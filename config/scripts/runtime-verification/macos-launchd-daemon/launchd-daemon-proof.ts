@@ -12,6 +12,7 @@ import { proveDelivery, proveTrust } from './launchd-jit-delivery-proof'
 import { proveOneCrash, proveOneStrike } from './launchd-one-strike-proof'
 import { measureTail } from './launchd-tail-proof'
 import { askInTerminal, countForks, moveBunToBun } from './launchd-update-proof'
+import { watchRegistrations } from './launchd-registration-proof'
 import { recordPrivacy } from './launchd-privacy-proof'
 import {
   check,
@@ -294,6 +295,8 @@ async function main(): Promise<void> {
     await measureColdLaunch('node')
   } else if (phase === 'cold-bun-jit') {
     await measureColdLaunch('bun-jit')
+  } else if (phase === 'registered') {
+    await watchRegistrations()
   } else if (phase === 'air') {
     await measureLight()
   } else if (phase === 'light') {

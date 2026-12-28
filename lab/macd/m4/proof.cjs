@@ -9629,11 +9629,11 @@ async function readPsStdoutInProcess(args, options) {
   return result ? stdoutLikeExecFile(args, result) : null;
 }
 async function readPsStdoutBudgeted(args, options) {
-  const registered = registerPsFallbackRequest();
+  const registered2 = registerPsFallbackRequest();
   const result = await runPsFallback(
     args,
     { env: options.env, maxOutputBytes: options.maxOutputBytes },
-    registered,
+    registered2,
     monotonicNow() + options.timeoutMs,
     options.background
   );
@@ -38938,9 +38938,9 @@ var require_timers = __commonJS({
        * before the specified function or code is executed.
        * @param {*} arg
        */
-      constructor(callback, delay13, arg) {
+      constructor(callback, delay14, arg) {
         this._onTimeout = callback;
-        this._idleTimeout = delay13;
+        this._idleTimeout = delay14;
         this._timerArg = arg;
         this.refresh();
       }
@@ -38985,8 +38985,8 @@ var require_timers = __commonJS({
        * when the timer expires.
        * @returns {NodeJS.Timeout|FastTimer}
        */
-      setTimeout(callback, delay13, arg) {
-        return delay13 <= RESOLUTION_MS ? setTimeout(callback, delay13, arg) : new FastTimer(callback, delay13, arg);
+      setTimeout(callback, delay14, arg) {
+        return delay14 <= RESOLUTION_MS ? setTimeout(callback, delay14, arg) : new FastTimer(callback, delay14, arg);
       },
       /**
        * The clearTimeout method cancels an instantiated Timer previously created
@@ -39012,8 +39012,8 @@ var require_timers = __commonJS({
        * when the timer expires.
        * @returns {FastTimer}
        */
-      setFastTimeout(callback, delay13, arg) {
-        return new FastTimer(callback, delay13, arg);
+      setFastTimeout(callback, delay14, arg) {
+        return new FastTimer(callback, delay14, arg);
       },
       /**
        * The clearTimeout method cancels an instantiated FastTimer previously
@@ -39039,8 +39039,8 @@ var require_timers = __commonJS({
        * @deprecated
        * @param {number} [delay=0] The delay in milliseconds to add to the now value.
        */
-      tick(delay13 = 0) {
-        fastNow += delay13 - RESOLUTION_MS + 1;
+      tick(delay14 = 0) {
+        fastNow += delay14 - RESOLUTION_MS + 1;
         onTick();
         onTick();
       },
@@ -45273,21 +45273,21 @@ var require_client_h1 = __commonJS({
         this.connection = "";
         this.maxResponseSize = client[kMaxResponseSize];
       }
-      setTimeout(delay13, type) {
-        if (delay13 !== this.timeoutValue || type & USE_FAST_TIMER ^ this.timeoutType & USE_FAST_TIMER) {
+      setTimeout(delay14, type) {
+        if (delay14 !== this.timeoutValue || type & USE_FAST_TIMER ^ this.timeoutType & USE_FAST_TIMER) {
           if (this.timeout) {
             timers.clearTimeout(this.timeout);
             this.timeout = null;
           }
-          if (delay13) {
+          if (delay14) {
             if (type & USE_FAST_TIMER) {
-              this.timeout = timers.setFastTimeout(onParserTimeout, delay13, this.timeoutWeakRef);
+              this.timeout = timers.setFastTimeout(onParserTimeout, delay14, this.timeoutWeakRef);
             } else {
-              this.timeout = setTimeout(onParserTimeout, delay13, this.timeoutWeakRef);
+              this.timeout = setTimeout(onParserTimeout, delay14, this.timeoutWeakRef);
               this.timeout?.unref();
             }
           }
-          this.timeoutValue = delay13;
+          this.timeoutValue = delay14;
         } else if (this.timeout) {
           if (this.timeout.refresh) {
             this.timeout.refresh();
@@ -55404,10 +55404,10 @@ var require_unixTerminal = __commonJS({
             written = 0;
           }
           if (!written && misses >= IMMEDIATE_RETRIES) {
-            var delay13 = misses >= IMMEDIATE_RETRIES + 32 ? 2 : EAGAIN_RETRY_DELAY_MS;
+            var delay14 = misses >= IMMEDIATE_RETRIES + 32 ? 2 : EAGAIN_RETRY_DELAY_MS;
             this._writeRetry = setTimeout(function() {
               return _this._processWriteQueue(misses + 1);
-            }, delay13);
+            }, delay14);
             return;
           }
           task.offset += written;
@@ -57215,11 +57215,11 @@ function inspectDaemonHostImage(record4, options = {}) {
     if (deleted) {
       return result(root ? "severed" : "not-ephemeral");
     }
-    const resolves = proc.exists(`/proc/${record4.pid}/root${path2}`);
+    const resolves2 = proc.exists(`/proc/${record4.pid}/root${path2}`);
     if (root) {
-      return result(resolves ? "intact" : "severed");
+      return result(resolves2 ? "intact" : "severed");
     }
-    return result(resolves ? "not-ephemeral" : "severed");
+    return result(resolves2 ? "not-ephemeral" : "severed");
   } catch {
     return unknown3();
   }
@@ -86004,8 +86004,8 @@ function drawJitter() {
 }
 function backoffDelayMs(baseMs, failures, jitter, maxMs) {
   const exponent = Math.min(Math.max(0, failures - 1), MAX_FLUSH_BACKOFF_EXPONENT);
-  const delay13 = baseMs * 2 ** exponent;
-  const capped = void 0 === maxMs ? delay13 : Math.min(delay13, Math.max(maxMs, baseMs));
+  const delay14 = baseMs * 2 ** exponent;
+  const capped = void 0 === maxMs ? delay14 : Math.min(delay14, Math.max(maxMs, baseMs));
   return Math.round(capped * jitter);
 }
 var MAX_FLUSH_BACKOFF_EXPONENT, MAX_FLUSH_BACKOFF_MS, JITTER, NO_JITTER;
@@ -95720,9 +95720,9 @@ var init_daemon_out_of_process_launcher = __esm({
 
 // config/scripts/runtime-verification/macos-launchd-daemon/launchd-daemon-proof.ts
 init_macos_daemon_fork_reason();
-var import_node_fs44 = require("node:fs");
-var import_node_path78 = require("node:path");
-var import_promises84 = require("node:timers/promises");
+var import_node_fs45 = require("node:fs");
+var import_node_path79 = require("node:path");
+var import_promises85 = require("node:timers/promises");
 init_macos_daemon_bundle();
 init_macos_daemon_jit_copy();
 init_daemon_process_start_time();
@@ -99115,14 +99115,14 @@ function startDaemonJitDelivery() {
   const retryLater = (version3) => {
     const failed = failures.get(version3) ?? 0;
     failures.set(version3, failed + 1);
-    const delay13 = DAEMON_JIT_RETRY_DELAYS_MS[failed];
-    if (delay13 === void 0 || stop2.signal.aborted) {
+    const delay14 = DAEMON_JIT_RETRY_DELAYS_MS[failed];
+    if (delay14 === void 0 || stop2.signal.aborted) {
       return;
     }
     const retry = setTimeout(() => {
       retries.delete(version3);
       void installOnce(version3);
-    }, delay13);
+    }, delay14);
     unrefTimer(retry);
     retries.set(version3, retry);
   };
@@ -99342,7 +99342,10 @@ async function proveOneCrash(crash) {
     await retireUnusedMacDaemonCopy((0, import_node_path75.join)(root, name));
   }
   check2(copies().length === 0, "the copies of this profile are deleted");
-  check2(registeredHelpers().length === 0, `no copy stays registered after ${crash}`);
+  check2(
+    registeredHelpers().length === 0,
+    `no copy stays registered after ${crash}: ${registeredHelpers().join(" ")}`
+  );
 }
 
 // config/scripts/runtime-verification/macos-launchd-daemon/launchd-jit-delivery-proof.ts
@@ -99679,11 +99682,88 @@ async function askInTerminal(state) {
   session2.release();
 }
 
-// config/scripts/runtime-verification/macos-launchd-daemon/launchd-privacy-proof.ts
-var import_node_child_process6 = require("node:child_process");
+// config/scripts/runtime-verification/macos-launchd-daemon/launchd-registration-proof.ts
 var import_node_fs43 = require("node:fs");
 var import_node_path77 = require("node:path");
 var import_promises83 = require("node:timers/promises");
+init_macos_daemon_bundle();
+init_macos_daemon_bundle_retirement();
+var registered = () => run("/bin/sh", [
+  "-c",
+  `/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -dump Bundle | awk '/^path:/{p=$0} /^reg date:/{if (p ~ /Orca/) print p " | " $0}' | sed 's/  */ /g'`
+]).split("\n").filter(Boolean);
+var resolves = () => run("/usr/bin/osascript", [
+  "-l",
+  "JavaScript",
+  "-e",
+  `ObjC.import('AppKit'); const w = $.NSWorkspace.sharedWorkspace; const u = w.URLForApplicationWithBundleIdentifier('com.stablyai.orca'); const a = w.URLsForApplicationsWithBundleIdentifier('com.stablyai.orca'); JSON.stringify({ opens: u.js ? u.path.js : null, all: a.js.map((x) => x.path.js) })`
+]);
+async function watchRegistrations() {
+  const say = (when) => {
+    const list = registered();
+    console.log(`[registered] ${when}: ${list.length}
+${list.map((l) => `    ${l}`).join("\n")}`);
+  };
+  say("before any launch");
+  console.log(`[registered] macOS opens ${resolves()}`);
+  for (const runtime of ["node", "bun-jit"]) {
+    for (const signal of ["SIGTERM", "SIGKILL", "SIGSEGV"]) {
+      if (signal === "SIGSEGV" && process.env.ORCA_PROOF_NO_SUDO) {
+        continue;
+      }
+      const tag = `${runtime} ${signal}`;
+      freshProfile(`registered-${runtime}-${signal.toLowerCase()}`);
+      profile.version = JIT_VERSION;
+      const before = new Set(registered());
+      const mine = () => registered().filter((l) => !before.has(l));
+      selectRuntime(runtime);
+      const preparing = performance.now();
+      await prepareCopy(runtime);
+      console.log(
+        `[registered] ${tag}: copy made in ${Math.round(performance.now() - preparing)} ms, new ${JSON.stringify(mine())}`
+      );
+      const { session: session2 } = await launch();
+      const { pid } = session2;
+      check2(runtimeOf(pid) === runtime, `${tag}: runs on ${runtime}`);
+      await session2.openShell("kept");
+      await (0, import_promises83.setTimeout)(2e3);
+      console.log(`[registered] ${tag}: running, new ${JSON.stringify(mine())}`);
+      process.kill(pid, signal);
+      const at2 = performance.now();
+      session2.release();
+      while (isAlive(pid) && performance.now() - at2 < 1e4) {
+        await (0, import_promises83.setTimeout)(50);
+      }
+      for (const ms of [500, 3e3, 1e4]) {
+        await (0, import_promises83.setTimeout)(Math.max(0, ms - (performance.now() - at2)));
+        console.log(`[registered] ${tag}: ${ms} ms after, new ${JSON.stringify(mine())}`);
+      }
+      console.log(`[registered] ${tag}: with it, macOS opens ${resolves()}`);
+      selectRuntime("node");
+      const next = await launch();
+      await (0, import_promises83.setTimeout)(1e3);
+      await stop(next.session);
+      quitApp();
+      const root = getMacDaemonBundleRoot(profile.userData);
+      const copies = () => (0, import_node_fs43.readdirSync)(root).filter((name) => name.startsWith("terminal-host-"));
+      for (const name of copies()) {
+        releaseMacDaemonCopy((0, import_node_path77.join)(root, name));
+        await retireUnusedMacDaemonCopy((0, import_node_path77.join)(root, name));
+      }
+      const left = mine();
+      console.log(
+        `[registered] ${left.length ? "LEFT" : "NONE LEFT"} ${tag}: copies on disk ${copies().length}, ${JSON.stringify(left)}`
+      );
+    }
+  }
+  say("at the end");
+}
+
+// config/scripts/runtime-verification/macos-launchd-daemon/launchd-privacy-proof.ts
+var import_node_child_process6 = require("node:child_process");
+var import_node_fs44 = require("node:fs");
+var import_node_path78 = require("node:path");
+var import_promises84 = require("node:timers/promises");
 init_macos_daemon_bundle();
 init_macos_daemon_bundle_retirement();
 function privacyLogBetween(startedAt, endedAt = /* @__PURE__ */ new Date()) {
@@ -99706,7 +99786,7 @@ async function recordPrivacy(state) {
     const startedAt = /* @__PURE__ */ new Date();
     await prepareCopy(state);
     firstRun = [startedAt, /* @__PURE__ */ new Date()];
-    await (0, import_promises83.setTimeout)(1e3);
+    await (0, import_promises84.setTimeout)(1e3);
     helpers.firstRun = registeredHelpers();
   }
   const { session: session2 } = await launch();
@@ -99715,21 +99795,21 @@ async function recordPrivacy(state) {
   await session2.openShell("privacy");
   await session2.shell("privacy", 'ls "$HOME"');
   helpers.terminal = registeredHelpers();
-  const answer = (0, import_node_path77.join)(profile.userData, "terminal.json");
+  const answer = (0, import_node_path78.join)(profile.userData, "terminal.json");
   const askedAt = /* @__PURE__ */ new Date();
   const status = await session2.shell("privacy", `"${probe2}" > "${answer}"; echo $?`);
   check2(status === "0", `the terminal's probe ran (${status})`);
   if (process.env.ORCA_PROOF_EXTRA) {
-    const extra = (0, import_node_path77.join)(profile.userData, "extra.txt");
+    const extra = (0, import_node_path78.join)(profile.userData, "extra.txt");
     await session2.shell(
       "privacy",
       `/bin/sh "${process.env.ORCA_PROOF_EXTRA}" > "${extra}" 2>&1; echo $?`
     );
-    report.extra = (0, import_node_fs43.readFileSync)(extra, "utf8").split("\n");
+    report.extra = (0, import_node_fs44.readFileSync)(extra, "utf8").split("\n");
   }
   let asked = privacyLogBetween(askedAt);
   while (asked.length === 0 && Date.now() - askedAt.getTime() < 2e4) {
-    await (0, import_promises83.setTimeout)(1e3);
+    await (0, import_promises84.setTimeout)(1e3);
     asked = privacyLogBetween(askedAt);
   }
   report.privacyLog = {
@@ -99744,7 +99824,7 @@ async function recordPrivacy(state) {
   };
   report.firstRunPrivacyLog = firstRun ? privacyLogBetween(...firstRun) : void 0;
   const askers = {
-    terminal: JSON.parse((0, import_node_fs43.readFileSync)(answer, "utf8")),
+    terminal: JSON.parse((0, import_node_fs44.readFileSync)(answer, "utf8")),
     app: JSON.parse((0, import_node_child_process6.execFileSync)(probe2, { encoding: "utf8" }))
   };
   for (const [asker, { responsible }] of Object.entries(askers)) {
@@ -99760,8 +99840,8 @@ async function recordPrivacy(state) {
   helpers.asked = registeredHelpers();
   const executable = askers.terminal.responsible;
   await stop(session2);
-  const copy = (0, import_node_path77.dirname)((0, import_node_path77.dirname)((0, import_node_path77.dirname)((0, import_node_path77.dirname)((0, import_node_path77.dirname)(executable)))));
-  check2((0, import_node_path77.dirname)(copy) === getMacDaemonBundleRoot(profile.userData), "the terminal ran from a copy");
+  const copy = (0, import_node_path78.dirname)((0, import_node_path78.dirname)((0, import_node_path78.dirname)((0, import_node_path78.dirname)((0, import_node_path78.dirname)(executable)))));
+  check2((0, import_node_path78.dirname)(copy) === getMacDaemonBundleRoot(profile.userData), "the terminal ran from a copy");
   releaseMacDaemonCopy(copy);
   await retireUnusedMacDaemonCopy(copy);
   helpers.retired = registeredHelpers();
@@ -99818,7 +99898,7 @@ async function lifecycle() {
   await spawnProvider(upgraded.session, profile.userData);
   const parked = `${appPath}.replaced`;
   const bunPid = upgraded.session.pid;
-  (0, import_node_fs44.renameSync)(appPath, parked);
+  (0, import_node_fs45.renameSync)(appPath, parked);
   try {
     await upgraded.session.openShell("after-update");
     check2(
@@ -99830,7 +99910,7 @@ async function lifecycle() {
       "its identity survives the replacement"
     );
   } finally {
-    (0, import_node_fs44.renameSync)(parked, appPath);
+    (0, import_node_fs45.renameSync)(parked, appPath);
   }
   upgraded.session.release();
   selectRuntime("node");
@@ -99886,7 +99966,7 @@ async function measure() {
       check2(runtimeOf(session2.pid) === runtime, `pair ${pair} measures ${runtime}`);
       await session2.openShell("measured");
       await session2.shell("measured", "echo $((6*7))");
-      await (0, import_promises84.setTimeout)(5e3);
+      await (0, import_promises85.setTimeout)(5e3);
       samples[runtime].push({ readyMs, ...memoryMb(session2.pid) });
       await stop(session2);
     }
@@ -99947,11 +100027,11 @@ async function endYoungDaemons() {
       if (n2 % 3 === 2) {
         await session2.openShell("young");
       }
-      await (0, import_promises84.setTimeout)([0, 50, 150, 300, 600][n2 % 5]);
+      await (0, import_promises85.setTimeout)([0, 50, 150, 300, 600][n2 % 5]);
       const startedAt = performance.now();
       process.kill(pid, "SIGTERM");
       while (isAlive(pid) && performance.now() - startedAt < 1e4) {
-        await (0, import_promises84.setTimeout)(20);
+        await (0, import_promises85.setTimeout)(20);
       }
       if (isAlive(pid)) {
         console.log(
@@ -99959,7 +100039,7 @@ async function endYoungDaemons() {
 ${run("/bin/sh", ["-c", `sudo /usr/bin/sample ${pid} 2 2>&1 | head -400; ps -o stat=,etime=,time= -p ${pid}; tail -5 "${profile.userData}"/logs/daemon.log`])}`
         );
         while (isAlive(pid) && performance.now() - startedAt < 6e4) {
-          await (0, import_promises84.setTimeout)(200);
+          await (0, import_promises85.setTimeout)(200);
         }
         if (isAlive(pid)) {
           process.kill(pid, "SIGKILL");
@@ -99967,7 +100047,7 @@ ${run("/bin/sh", ["-c", `sudo /usr/bin/sample ${pid} 2 2>&1 | head -400; ps -o s
       }
       took.push(Math.round(performance.now() - startedAt));
       session2.release();
-      await (0, import_promises84.setTimeout)(300);
+      await (0, import_promises85.setTimeout)(300);
     }
     console.log(`[young] ${runtime} ${took.join(" ")}`);
     check2(Math.max(...took) < 1e4, `60 young ${runtime} daemons end within 10 s of SIGTERM`);
@@ -100006,6 +100086,8 @@ async function main() {
     await measureColdLaunch("node");
   } else if (phase === "cold-bun-jit") {
     await measureColdLaunch("bun-jit");
+  } else if (phase === "registered") {
+    await watchRegistrations();
   } else if (phase === "air") {
     await measureLight();
   } else if (phase === "light") {
@@ -100028,14 +100110,14 @@ async function main() {
 main().catch((error62) => {
   console.error(error62);
   report.error = String(error62);
-  const log = (0, import_node_path78.join)(profile.userData, "logs");
+  const log = (0, import_node_path79.join)(profile.userData, "logs");
   console.error(
-    (0, import_node_fs44.existsSync)(log) ? run("/bin/sh", ["-c", `tail -n 60 "${log}"/*`]) : "no daemon log"
+    (0, import_node_fs45.existsSync)(log) ? run("/bin/sh", ["-c", `tail -n 60 "${log}"/*`]) : "no daemon log"
   );
   process.exitCode = 1;
 }).finally(() => {
-  (0, import_node_fs44.writeFileSync)(reportPath, JSON.stringify(report, null, 2));
-  console.log((0, import_node_fs44.readFileSync)(reportPath, "utf8"));
+  (0, import_node_fs45.writeFileSync)(reportPath, JSON.stringify(report, null, 2));
+  console.log((0, import_node_fs45.readFileSync)(reportPath, "utf8"));
   process.exit();
 });
 /*! Bundled license information:

@@ -301,7 +301,57 @@ if (what === 'identity') {
   identity()
 } else {
   const proof = await bundleProof()
-  if (what === 'proof') {
+  if (what === 'registered') {
+    const LS =
+      '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
+    const list = () =>
+      all('/bin/sh', [
+        '-c',
+        `${LS} -dump Bundle | grep '^path:.*Orca' | sed 's/  */ /g; s/ (0x.*//' | sort`
+      ])
+    let known = list()
+    const step = (name) => {
+      const now = list()
+      const added = now.split('\n').filter((l) => l && !known.includes(l))
+      say(`[who] ${name}: ${added.length ? added.join(' ; ') : 'registers nothing'}`)
+      known = now
+    }
+    say(`[who] at the start: ${known || 'nothing'}`)
+    const o = phase(proof, 'registered')
+    for (const l of o.match(/^(?:\[registered\]|    path).*$/gm) ?? []) {
+      say(l)
+    }
+    step('after the crashes')
+    // The commands of the identity part, one at a time.
+    for (const [n, p] of [
+      ['app', app(NEW)],
+      ['node helper', helper(NEW)],
+      ['bun helper', bunHelper(NEW)]
+    ]) {
+      for (const [c, a] of [
+        ['/usr/bin/codesign', ['-dvvv', p]],
+        ['/usr/bin/codesign', ['--verify', '--deep', '--strict', p]],
+        ['/usr/bin/codesign', ['--verify', '--strict', '--check-notarization', '-R=notarized', p]],
+        ['/usr/sbin/spctl', ['-a', '-vv', '-t', 'exec', p]],
+        ['/usr/bin/xcrun', ['stapler', 'validate', p]]
+      ]) {
+        all(c, a)
+        spawnSync('/bin/sleep', ['2'])
+        step(`${n}: ${c.split('/').at(-1)} ${a[0]}`)
+      }
+    }
+    for (const p of [
+      'trust',
+      'delivery',
+      'lifecycle',
+      'strike-planted',
+      'crash-kill',
+      'crash-segv'
+    ]) {
+      phase(proof, p)
+      step(`phase ${p}`)
+    }
+  } else if (what === 'proof') {
     for (const p of [
       'trust',
       'delivery',

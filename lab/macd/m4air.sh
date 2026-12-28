@@ -33,7 +33,7 @@ j,exe,w,a,p,t,new=sys.argv[1:]
 plistlib.dump({'Label':j,'ProgramArguments':[exe,w+'/proof.cjs',a,p,w+'/'+p+'.json'],'RunAtLoad':True,'StandardOutPath':w+'/'+p+'.log','StandardErrorPath':w+'/'+p+'.log','EnvironmentVariables':{'HOME':w+'/home','USER':'m4air','LOGNAME':'m4air','SHELL':'/bin/sh','PATH':'/usr/bin:/bin:/usr/sbin:/sbin','TMPDIR':t,'LANG':'en_US.UTF-8','ELECTRON_RUN_AS_NODE':'1','ORCA_BACKGROUND_LAUNCH':'1','NEW':new,'PAIRS':'2','ORCA_PROOF_NO_SUDO':'1','ORCA_TELEMETRY_DISABLED':'1','DO_NOT_TRACK':'1','ORCA_DISABLE_MACOS_LOGIN_SHELL':'1','RUNNER_TEMP':w+'/r.noindex','ORCA_PROOF_ASSETS':w+'/assets','ORCA_PRIVACY_PROBE':w+'/probe','ORCA_PROOF_EXTRA':w+'/extra.sh'}},open(w+'/job.plist','wb'))
 PY
     launchctl bootstrap "gui/$(id -u)" "$W/job.plist"; for _ in $(seq 600); do launchctl print "gui/$(id -u)/$J" 2>/dev/null | grep -q 'last exit code = [0-9]' && break; sleep 2; done
-    launchctl print "gui/$(id -u)/$J" | grep 'last exit'; launchctl bootout "gui/$(id -u)/$J"; grep -E 'ok:|FAILED|Error' "$W/$p.log" | cut -c1-170; grep -E '^\[(handover|load|strike)\]' "$W/$p.log"; done ;;
+    launchctl print "gui/$(id -u)/$J" | grep 'last exit'; launchctl bootout "gui/$(id -u)/$J"; grep -E 'ok:|FAILED|Error' "$W/$p.log" | cut -c1-170; grep -E '^\[(handover|load|strike|registered)\]' "$W/$p.log"; done ;;
 sum) cd "$W" || exit 9; plutil -convert json -o /dev/null privacy-node.json 2>/dev/null; for p in privacy-node privacy-bun-jit; do [ -f $p.json ] || continue; echo "== $p"; /usr/bin/python3 - "$W/$p.json" <<'PY'
 import json,sys
 r=json.load(open(sys.argv[1])); a=r.get('askers',{})
@@ -42,6 +42,8 @@ for l in r.get('privacyLog',{}).get('entries',[])[:0]: print('log',l[:420])
 print('identity',{k:(v['identifier'],v['uuid']) for k,v in r.items() if k.endswith('Identity')})
 PY
   done ;;
+who) LSD() { "$LS" -dump Bundle | grep '^path:.*Orca' | sed 's/  */ /g; s/ (0x.*//' | sort; }; cd "$W" || exit 9; N=$W/r.noindex/app-new/Orca.app; mkdir -p "$W/r.noindex/bun"; zstd -dqc "assets/good/$Z" 2>/dev/null | tar -xf - -C "$W/r.noindex/bun" || python3 -c 'print("no zstd")'
+  LSD > k; for p in "$N" "$N/Contents/Helpers/Orca Agents.app" "$W/r.noindex/bun/Orca Agents.app"; do [ -d "$p" ] || { echo "no $p"; continue; }; for c in "codesign -dvvv" "codesign --verify --deep --strict" "codesign --verify --strict --check-notarization -R=notarized" "spctl -a -vv -t exec" "xcrun stapler validate"; do $c "$p" >/dev/null 2>&1; sleep 2; LSD > n; echo "[who] $c ${p#$W/}: $(comm -13 k n | tr '\n' ';')"; mv n k; done; done ;;
 clean) for l in $(launchctl list | awk '{print $3}' | grep '^com.stablyai.orca.terminal.'); do for d in "$W"/r.noindex/orca-proof-*; do [ -d "$d" ] && case $l in com.stablyai.orca.terminal.$(key "$d").*) echo "removing my job $l"; launchctl bootout "gui/$(id -u)/$l";; esac; done; done
   ps axww -o pid=,args= | grep "$W/" | grep -v -e grep -e m4air.sh | cut -c1-150
   find "$W" -name '*.app' -maxdepth 6 -prune -print 2>/dev/null | while read -r b; do "$LS" -u "$b" 2>/dev/null; done

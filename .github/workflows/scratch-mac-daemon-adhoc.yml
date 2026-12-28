@@ -52,7 +52,7 @@ jobs:
       - name: Check
         run: |
           red=0; for p in $PART; do case $p in
-          identity | proof | cold | privacy | performance) node lab/macd/run.mjs $p || red=1 ;;
+          identity | registered | proof | cold | privacy | performance) node lab/macd/run.mjs $p || red=1 ;;
           *) node lab/macd/bun-app.mjs $p || red=1 ;; esac; done; exit $red
       - if: always()
         run: rm -rf "$LAB/dl" "$LAB/apps" "$LAB/bun" "$LAB/assets" "$LAB/altered" "$LAB/privacy"
