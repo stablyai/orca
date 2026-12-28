@@ -1,5 +1,6 @@
 // Apart from bot-mcp-apps.ts, which the weekly app check loads in plain Node and so imports nothing.
-import { botToolUrlOrigin } from '../../bot-tools'
+import { botToolUrlOrigin, type BotOwnTool } from '../../bot-tools'
+import { isBotUrlTool } from '../tools/bot-tool-labels'
 import { BOT_MCP_APPS, botMcpAppUrl, parseWebUrl, type BotMcpApp } from './bot-mcp-apps'
 
 /** One of the app's own sites, whatever the path, so an older or scoped address still counts. */
@@ -22,8 +23,8 @@ function isAtTypedHost(app: BotMcpApp, saved: URL): boolean {
   )
 }
 
-/** The listed app a tool's saved address belongs to; its name on the bot proves nothing. */
-export function botMcpAppAt(url: string): BotMcpApp | null {
+/** The listed app a saved address belongs to. */
+function botMcpAppAt(url: string): BotMcpApp | null {
   const saved = parseWebUrl(url)
   if (!saved) {
     return null
@@ -34,4 +35,14 @@ export function botMcpAppAt(url: string): BotMcpApp | null {
     BOT_MCP_APPS.find((app) => isAtTypedHost(app, saved)) ??
     null
   )
+}
+
+/** The listed app a tool is, by its saved address; its name on the bot proves nothing. */
+export function botMcpAppOf(
+  tool: Pick<BotOwnTool, 'name' | 'detail' | 'remote'>
+): BotMcpApp | null {
+  // A saved address is never empty: a shared bot's host withheld it, so only the name is left.
+  return tool.detail === '' && isBotUrlTool(tool)
+    ? (BOT_MCP_APPS.find((app) => app.id === tool.name) ?? null)
+    : botMcpAppAt(tool.detail)
 }

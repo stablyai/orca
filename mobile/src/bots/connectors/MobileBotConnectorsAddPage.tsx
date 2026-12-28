@@ -34,7 +34,7 @@ export function MobileBotConnectorsAddPage(props: {
     // A sign-in still under way finishes in the browser.
     (connection) => connection.status !== 'pending'
   )
-  // As the desktop's Add to <bot>: only a server at the app's address counts, never one of its name.
+  // As the desktop's Add to <bot>: a server at the app's address counts, not one of its name.
   const toolApps = botToolAppsOf(props.tools.tools?.own ?? [], {})
   const setUpSlack = (teamId: string | undefined) =>
     props.setPage({ kind: 'slack-setup', teamId, from: props.page })

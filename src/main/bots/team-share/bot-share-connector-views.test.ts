@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { GoogleStatusView } from '../../../shared/google/google-connect-types'
 import { makeTestBot } from '../core/bot.test-fixture'
-import { botShareGoogleStatus } from './bot-share-connector-views'
+import { botToolAppsOf } from '#shared/bots/connectors/bot-connector-entries'
+import type { BotOwnTool } from '#shared/bot-tools'
+import { botShareGoogleStatus, botShareTools } from './bot-share-connector-views'
 
 // Every value a teammate must not read says SECRET, including a field no view knows yet.
 const FUTURE = { futureField: 'SECRET future field' }
@@ -61,5 +63,29 @@ describe('a teammate’s view of the shared bot’s connectors', () => {
       }
     ])
     expect(view.bots).toEqual([{ id: 'bot-shared', name: 'Shared' }])
+  })
+})
+
+// The host withholds a shared bot's addresses, so its apps are known by name there and only there.
+describe('the apps a bot has as tools', () => {
+  const appsOf = (own: BotOwnTool[]) =>
+    botToolAppsOf(own, {}).map(({ tool, app }) => [tool.name, app?.id ?? null])
+  const sharedAppsOf = (own: BotOwnTool[]) =>
+    appsOf(botShareTools({ agent: 'claude', own, inherited: [] }).own)
+  const notion = { name: 'notion', detail: 'https://mcp.notion.com/mcp', remote: true }
+
+  it('knows an added app on a shared bot', () => {
+    expect(sharedAppsOf([notion])).toEqual([['notion', 'notion']])
+  })
+
+  it('never takes a shared command for an app of its name', () => {
+    const command = { name: 'notion', detail: 'npx notion-notes', remote: false }
+    expect(sharedAppsOf([command])).toEqual([])
+  })
+
+  it('goes by the address alone on a bot of one’s own', () => {
+    const elsewhere = { ...notion, detail: 'https://notion-proxy.example.com/mcp' }
+    expect(appsOf([elsewhere])).toEqual([['notion', null]])
+    expect(appsOf([{ ...notion, name: 'work-notes' }])).toEqual([['work-notes', 'notion']])
   })
 })
