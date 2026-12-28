@@ -88,42 +88,46 @@ afterEach(() => {
 })
 
 class TestRuntime extends OrcaRuntimeService {
+  get claudeSessionMoves() {
+    return this.parts.usageLimits.claudeSessionMoves
+  }
+
   markWsl(ptyId: string): void {
-    const pty = this.ptysById.get(ptyId)
+    const pty = this.parts.records.ptysById.get(ptyId)
     if (pty) {
       pty.launchAgent = 'claude'
-      this.terminalIdentity.setPtyIsWsl(pty, true)
+      this.parts.records.terminalIdentity.setPtyIsWsl(pty, true)
     }
   }
 
   markClaudeLaunch(ptyId: string): void {
-    const pty = this.ptysById.get(ptyId)
+    const pty = this.parts.records.ptysById.get(ptyId)
     if (pty) {
       pty.launchAgent = 'claude'
     }
   }
 
   useClaudeAccounts(state: ClaudeRateLimitAccountsState): void {
-    vi.spyOn(this.accounts, 'getClaudeAccountsSnapshot').mockReturnValue(state)
+    vi.spyOn(this.parts.host.accounts, 'getClaudeAccountsSnapshot').mockReturnValue(state)
   }
 
   restartNote(ptyId: string) {
-    return this.claudePaneMoves.restartedPanes.get(ptyId)
+    return this.parts.usageLimits['paneMoves'].claude.restartedPanes.get(ptyId)
   }
 
   recordedAgentEnv(ptyId: string) {
-    return this.ptysById.get(ptyId)?.launchConfig?.agentEnv
+    return this.parts.records.ptysById.get(ptyId)?.launchConfig?.agentEnv
   }
 
   recordAgentEnv(ptyId: string, agentEnv: Record<string, string>): void {
-    const pty = this.ptysById.get(ptyId)
+    const pty = this.parts.records.ptysById.get(ptyId)
     if (pty) {
       pty.launchConfig = { agentArgs: '', agentEnv }
     }
   }
 
   replaceIncarnation(ptyId: string): void {
-    const pty = this.ptysById.get(ptyId)
+    const pty = this.parts.records.ptysById.get(ptyId)
     if (pty) {
       Object.assign(pty, { incarnationId: 'replaced' })
     }
@@ -132,14 +136,18 @@ class TestRuntime extends OrcaRuntimeService {
   /** Shows a recorded Claude 2.1.316 screen in the terminal. */
   async showClaudeScreen(ptyId: string, prompt: 'empty' | 'middle'): Promise<void> {
     const name = `claude-2-1-316-default-unlabelled-${prompt}.txt`
-    this.onPtyData(ptyId, readFileSync(join(__dirname, '../../__fixtures__', name), 'utf8'), 1)
-    await this.headlessTerminals.get(ptyId)?.writeChain
+    this.parts.ingestion.onPtyData(
+      ptyId,
+      readFileSync(join(__dirname, '../../__fixtures__', name), 'utf8'),
+      1
+    )
+    await this.parts.screens.headlessTerminals.get(ptyId)?.writeChain
   }
 
   /** Runs `onScan` at each check for the conversation live in another pane. */
   onLiveElsewhereScan(onScan: (scan: number) => void | Promise<void>): void {
     let scans = 0
-    const { providerSessionHolders } = this
+    const { providerSessionHolders } = this.parts.resume
     const scan = providerSessionHolders.isLiveInAnotherPane.bind(providerSessionHolders)
     vi.spyOn(providerSessionHolders, 'isLiveInAnotherPane').mockImplementation(async (...args) => {
       await onScan(++scans)
@@ -233,8 +241,12 @@ function setupRuntime(args: {
       getFolderWorkspaces: () => [workspace],
       getFolderWorkspace: () => workspace,
       getWorkspaceSession: () => session,
-      setWorkspaceSession: (next: WorkspaceSessionState) => {
-        session = next
+      parts: {
+        sessionSnapshots: {
+          setWorkspaceSession: (next) => {
+            session = next
+          }
+        }
       },
       getSettings: () => ({
         claudeManagedAccounts: args.accounts,
@@ -269,7 +281,7 @@ function setupRuntime(args: {
   }
   const stopped: string[] = []
   const spawned: { command: string | undefined; env: Record<string, string> | undefined }[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     stopAndWait: async (ptyId: string) => {
