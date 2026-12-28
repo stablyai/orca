@@ -56,16 +56,29 @@ const terminalScrollIntentKeyBindingByTerminal = new WeakMap<TerminalScrollInten
 let nextTerminalScrollIntentRevision = 1
 let nextTerminalScrollIntentKeyBinding = 1
 
-/** Runs `listener` once the terminal's intent next becomes follow-output; returns a canceller. Fires immediately when already following. */
+/** Runs `listener` once the terminal's intent next becomes follow-output; returns a canceller. Fires immediately when already following, or when the reader is using a full-screen app over the pin. */
 export function onTerminalScrollIntentFollowOutput(
   terminal: TerminalScrollIntentTarget,
   listener: () => void
 ): () => void {
-  if (getTerminalScrollIntentKind(terminal) === 'followOutput') {
+  if (
+    getTerminalScrollIntentKind(terminal) === 'followOutput' ||
+    (readStoredIntent(terminal)?.usedInAlternateScreen &&
+      readTerminalScrollBufferSnapshot(terminal)?.bufferType === 'alternate')
+  ) {
     listener()
     return () => {}
   }
   return addTerminalFollowOutputWaiter(terminal, listener)
+}
+
+/** A newly opened full-screen app holds repaints for the pin until the reader uses it. */
+export function resetTerminalAlternateScreenUse(terminal: TerminalScrollIntentTarget): void {
+  const existing = readStoredIntent(terminal)
+  // A replay re-enters the alternate screen of the app the reader is already using.
+  if (existing && !isTerminalScrollIntentRebuildInFlight(terminal)) {
+    existing.usedInAlternateScreen = false
+  }
 }
 
 function writeIntent(
@@ -170,7 +183,8 @@ export function syncTerminalScrollIntentFromViewport(
     snapshot.bufferType === 'alternate'
   ) {
     if (options.allowBufferShrink) {
-      // The reader is using the full-screen app, so a repaint held for the pin must not leave it stale.
+      // The reader is using the full-screen app, so repaints held for the pin must not leave it stale.
+      existing.usedInAlternateScreen = true
       notifyTerminalFollowOutputWaiters(terminal)
     }
     return

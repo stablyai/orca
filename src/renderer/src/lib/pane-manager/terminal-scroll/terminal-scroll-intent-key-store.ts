@@ -9,6 +9,8 @@ export type TerminalScrollIntent = {
   viewportY: number
   baseY: number
   revision: number
+  /** The reader has used the full-screen app that covers this normal-buffer pin. */
+  usedInAlternateScreen?: boolean
 }
 
 // Stable leaf pins survive remount, unlike terminal WeakMaps. Strong string keys require explicit release only when the leaf is gone permanently.
