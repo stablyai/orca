@@ -8,6 +8,11 @@ import {
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { useAppStore } from '@/store'
 import { runSelectedWorktreeDelete } from './delete-worktree-flow'
+import {
+  readWorktreeDeleteIdentities,
+  resolveWorktreeBatchDeleteTargets,
+  toWorktreeDeleteIdentities
+} from './worktree-delete-request'
 import { isFolderWorkspaceDelete } from './delete-worktree-dialog-copy'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 
@@ -43,6 +48,22 @@ describe('deleting a workspace whose id a paired server also has on its SSH host
     // The server's own copy left the list after its delete was confirmed.
     expect(getWorktreeOnHostFromState(state(ssh), id, 'runtime:box')).toBeUndefined()
     expect(getWorktreeOnHostFromState(state(own, ssh), id, 'runtime:box')).toBe(own)
+  })
+
+  it('refuses a confirmed delete when only another owner still has the id', () => {
+    const resolve = (confirmed: Worktree, left: Worktree) =>
+      resolveWorktreeBatchDeleteTargets(
+        readWorktreeDeleteIdentities(toWorktreeDeleteIdentities([confirmed])),
+        (worktreeId, hostId) => getWorktreeOnHostFromState(state(left), worktreeId, hostId)
+      )
+    const unstamped = makeWorktree({ id, repoId: 'app' })
+    const stamped = makeWorktree({ id, repoId: 'app', hostId: 'local' })
+    const otherServer = { ...ssh, runtimeOwnerEnvironmentId: 'other' }
+
+    expect(resolve(unstamped, ssh)).toBeNull()
+    expect(resolve(ssh, otherServer)).toBeNull()
+    expect(resolve(unstamped, stamped)).toEqual([stamped])
+    expect(resolve(ssh, ssh)).toEqual([ssh])
   })
 
   it("asks before deleting the copy left behind, despite Don't ask again", () => {
