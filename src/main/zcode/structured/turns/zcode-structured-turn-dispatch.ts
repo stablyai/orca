@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import { isAbortSignalReason, throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
+import {
+  isAbortSignalReason,
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '#shared/concurrency/abort-signal-reason'
 import { errorMessage } from '#shared/errors/error-message'
 import {
   agentSessionFailureFact,
@@ -141,7 +145,10 @@ function sendZcodeTurn(
     signal: dispatch.signal,
     abortBeforeWriteOnly: true as const,
     invalidateBeforeWrite: context,
-    onWrite: () => lane.translator.beginSend(identity, content, dispatch.requestedAt ?? Date.now())
+    onWrite: () => {
+      input.instructions?.markWritten(identity)
+      lane.translator.beginSend(identity, content, dispatch.requestedAt ?? Date.now())
+    }
   }
   if (!useV4) {
     return connection.request(
@@ -178,15 +185,15 @@ function sendZcodeTurn(
   )
 }
 
-async function admitZcodeTurn(input: ZcodeTurn) {
+async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
   const { connection, lane, dispatch, options, modeWrites } = input
-  // Events and RPC replies can arrive in either order, including during an overlapping steer.
-  const identity: ZcodeInputIdentity = {
-    clientMessageId: dispatch.clientMessageId,
-    providerMessageId: null
-  }
   let body = dispatch.body
   for (let attempt = 0; attempt < 8; attempt += 1) {
+    // Wait outside host ordering until a matching event or reply confirms the first input.
+    const pending = input.instructions?.pendingBefore(identity)
+    if (pending) {
+      await waitForPromiseWithSignal(pending, dispatch.signal)
+    }
     throwIfSignalAborted(dispatch.signal)
     assertLiveInputTurn(dispatch.liveTurnId, lane.openTurnId)
     const prepared = await prepareZcodeTurn(input, body)
@@ -213,6 +220,9 @@ async function admitZcodeTurn(input: ZcodeTurn) {
       if (modeWrites && !modeWrites.canSend(mode)) {
         return { kind: 'acquire', reason: 'permission' }
       }
+      if (input.instructions?.beginDelivery(identity) === false) {
+        return { kind: 'prepare' }
+      }
       sentPlan = prepared.useV4 ? options.modes.isPlan : undefined
       context = input.instructions?.signal
       const response = sendZcodeTurn(input, prepared, identity, context)
@@ -229,7 +239,7 @@ async function admitZcodeTurn(input: ZcodeTurn) {
     if (admission.kind === 'sent') {
       try {
         const response = asRecord(await admission.response)
-        return { state: 'received' as const, response, sentPlan, identity, context }
+        return { state: 'received' as const, response, sentPlan }
       } catch (error) {
         // Only a compacted, provably unwritten frame may go back through admission.
         if (
@@ -257,13 +267,18 @@ async function admitZcodeTurn(input: ZcodeTurn) {
 
 export async function dispatchZcodeTurn(input: ZcodeTurn): Promise<AgentSessionDispatchOutcome> {
   const { providerSessionId, options, lane, dispatch, modeWrites } = input
+  const identity: ZcodeInputIdentity = {
+    clientMessageId: dispatch.clientMessageId,
+    providerMessageId: null
+  }
+  let confirmed = false
   try {
     await modeWrites?.waitForTurn(OPTION_TIMEOUT_MS, dispatch.signal)
     throwIfSignalAborted(dispatch.signal)
     assertLiveInputTurn(dispatch.liveTurnId, lane.openTurnId)
     await applyDispatchExecutionOptions(input)
     await dispatch.beforeDispatch?.()
-    const sent = await admitZcodeTurn(input)
+    const sent = await admitZcodeTurn(input, identity)
     if (sent.state === 'unknown') {
       return sent
     }
@@ -285,12 +300,12 @@ export async function dispatchZcodeTurn(input: ZcodeTurn): Promise<AgentSessionD
       }
       options.modes.clearPlanSync(sent.sentPlan)
     }
-    input.instructions?.markDelivered(sent.context)
+    confirmed = true
     const providerMsgId =
       readString(response?.messageId) ??
       readString(response?.inputId) ??
       readString(asRecord(response?.input)?.messageId) ??
-      sent.identity.providerMessageId
+      identity.providerMessageId
 
     if (providerMsgId) {
       return {
@@ -313,5 +328,7 @@ export async function dispatchZcodeTurn(input: ZcodeTurn): Promise<AgentSessionD
     }
     lane.translator.forgetSend(dispatch.clientMessageId)
     return rejectedZcodeDispatch(errorMessage(error))
+  } finally {
+    input.instructions?.finishDelivery(identity, confirmed)
   }
 }

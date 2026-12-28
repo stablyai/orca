@@ -1,10 +1,16 @@
 import { removeFolderContextFile } from '../../../acp/launch/acp-folder-context-file'
+import type { ZcodeInputIdentity } from '../timeline/zcode-timeline-translator'
 
 const MAX_INSTRUCTION_BYTES = 100 * 1024
 
 export class ZcodeSessionInstructions {
   private context = new AbortController()
   private delivered = false
+  private sending?: {
+    input: ZcodeInputIdentity
+    written: boolean
+    done: PromiseWithResolvers<void>
+  }
 
   constructor(private readonly text: string) {}
 
@@ -16,16 +22,43 @@ export class ZcodeSessionInstructions {
     return this.delivered ? '' : this.text
   }
 
-  markDelivered(context: AbortSignal | undefined): void {
-    if (context === this.signal) {
-      this.delivered = true
+  pendingBefore(input: ZcodeInputIdentity): Promise<void> | undefined {
+    return this.sending?.input === input ? undefined : this.sending?.done.promise
+  }
+
+  beginDelivery(input: ZcodeInputIdentity): boolean {
+    if (this.sending) {
+      return this.sending.input === input
     }
+    if (!this.delivered) {
+      this.sending = { input, written: false, done: Promise.withResolvers<void>() }
+    }
+    return true
+  }
+
+  markWritten(input: ZcodeInputIdentity): void {
+    if (this.sending?.input === input) {
+      this.sending.written = true
+    }
+  }
+
+  finishDelivery(input: ZcodeInputIdentity, confirmed: boolean): void {
+    if (this.sending?.input !== input) {
+      return
+    }
+    this.delivered = confirmed
+    this.sending.done.resolve()
+    this.sending = undefined
   }
 
   compacted(): void {
     const previous = this.context
     this.context = new AbortController()
     this.delivered = false
+    // An unwritten input keeps its place while it goes back through host admission.
+    if (this.sending?.written) {
+      this.finishDelivery(this.sending.input, false)
+    }
     previous.abort()
   }
 }

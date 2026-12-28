@@ -10,6 +10,7 @@ import type {
 } from '../../app-server/zcode-app-server-connection-types'
 import { isZcodeSessionNotFound } from '../../app-server/zcode-app-server-errors'
 import { buildZcodeProviderRuntimeHeadersReply } from '../credentials/zcode-account-config-push'
+import type { ZcodeSessionInstructions } from '../launch/zcode-structured-instructions'
 import type { ZcodeStructuredResolvedLaunch } from '../launch/zcode-structured-launch-resolution'
 import { permissionModeOfZcodeMode } from '../options/zcode-collaboration-modes'
 import type { ZcodeStructuredOptions } from '../options/zcode-structured-options'
@@ -33,7 +34,7 @@ export type ZcodeSessionProtocolContext = {
   readonly getPrompts: () => ZcodeStructuredPrompts | null
   readonly getProviderSessionId: () => string | null
   readonly isClosedOrExited: () => boolean
-  readonly onCompacted: () => void
+  readonly instructions?: ZcodeSessionInstructions
   readonly clearActiveCompact: () => void
   readonly getActiveCompact: () => StructuredAgentSessionCommandRun | null
   readonly onLifecycle: (event: StructuredAgentSessionLifecycleEvent) => void
@@ -138,7 +139,7 @@ export function handleZcodeNotification(
         ? { ...payloadRec, turnId: eventTurnId }
         : rawPayload
     if (type === 'message.upserted' && payloadRec?.compactBoundary) {
-      ctx.onCompacted()
+      ctx.instructions?.compacted()
     }
     const reportedMode = payloadRec ? readString(payloadRec.mode) : undefined
     const hasPlanFlag = payloadRec !== null && typeof payloadRec.planEnabled === 'boolean'
@@ -157,6 +158,9 @@ export function handleZcodeNotification(
       })
     }
     const translated = lane.translator.sessionEvent(type, payload, now)
+    if (translated.settledSend) {
+      ctx.instructions?.finishDelivery(translated.settledSend, true)
+    }
     if (translated.events.length > 0) {
       lane.applyAll(translated.events)
     }
@@ -177,7 +181,7 @@ export function handleZcodeNotification(
     }
     if (translated.turnEnded && ctx.getActiveCompact()) {
       if (type === 'turn.completed') {
-        ctx.onCompacted()
+        ctx.instructions?.compacted()
       }
       ctx.clearActiveCompact()
     }

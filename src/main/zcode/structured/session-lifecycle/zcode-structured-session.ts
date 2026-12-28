@@ -494,7 +494,7 @@ export class ZcodeStructuredSession {
       getPrompts: () => this.prompts,
       getProviderSessionId: () => this._providerSessionId,
       isClosedOrExited: () => this._closing || this._rootExited,
-      onCompacted: () => this.instructions?.compacted(),
+      instructions: this.instructions,
       clearActiveCompact: () => {
         this.activeCompactCommand = null
       },

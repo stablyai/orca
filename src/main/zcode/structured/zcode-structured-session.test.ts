@@ -309,40 +309,49 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
     expect(pinnedRefusal.permissionMode).toBe('ask')
   })
 
-  it('keeps each native message ID when a Plan steer is acknowledged before the original send', async () => {
-    const lane = testLane('sess_1')
-    const options = new ZcodeStructuredOptions()
+  it('sends instructions once and keeps both IDs when a Plan steer replies first', async () => {
+    const prompts: unknown[] = []
+    let handlers: ZcodeAppServerHandlers = {}
     const started = Promise.withResolvers<void>()
     const firstReply = Promise.withResolvers<{ accepted: boolean }>()
-    const { connection } = fakeConnection((method) => {
-      if (method === 'session/send') {
-        const turn = { turnId: 't1', input: 'Start', messageId: 'm1' }
-        lane.applyAll(lane.translator.sessionEvent('turn.started', turn, 1).events)
-        started.resolve()
-        return firstReply.promise
+    const { connection } = fakeConnection((method, params) => {
+      if (method === 'session/create') {
+        return modeSnapshot('sess_1', 'build')
       }
-      if (method === 'v4/command') {
-        const steer = { turnId: 't1', input: 'Plan first', messageId: 'm2' }
-        lane.applyAll(lane.translator.sessionEvent('turn.steerDrained', steer, 2).events)
+      if (method === 'session/send' || method === 'v4/command') {
+        const first = method === 'session/send'
+        const body = asJsonRecord(params)
+        const input = first ? body?.content : asJsonRecord(body?.payload)?.text
+        prompts.push(input)
+        handlers.onNotification?.('session/event', {
+          type: first ? 'turn.started' : 'turn.steerDrained',
+          payload: { turnId: 't1', input, messageId: first ? 'm1' : 'm2' }
+        })
+        if (first) {
+          started.resolve()
+          return firstReply.promise
+        }
         return { status: 'accepted' }
       }
-      throw new Error(`Unexpected request ${method}`)
+      return {}
     })
-    const session = { connection, lane, options, providerSessionId: 'sess_1', workspacePath: '.' }
-    const first = dispatchZcodeTurn({
-      ...session,
-      dispatch: userDispatch('c1', [{ type: 'text', text: 'Start' }])
+    const launch = fakeLaunch({ instructions: 'Review rules\n' })
+    const session = createTestSession(launch, connection, (h) => {
+      handlers = h
     })
+    await openTestSession(session, 'ask')
+    const first = session.dispatch(userDispatch('c1', [{ type: 'text', text: 'Start' }]))
     await started.promise
-    options.modes.adopt('build', true)
-    const second = await dispatchZcodeTurn({
-      ...session,
-      dispatch: userDispatch('c2', [{ type: 'text', text: 'Plan first' }])
-    })
+    session.options.modes.adopt('build', true)
+    const second = await session.dispatch(
+      userDispatch('c2', [{ type: 'text', text: 'Plan first' }])
+    )
     firstReply.resolve({ accepted: true })
 
+    expect(prompts).toEqual(['Review rules\nStart', 'Plan first'])
     expect(second).toMatchObject({ state: 'accepted', providerIdentity: { uuid: 'm2' } })
     expect(await first).toMatchObject({ state: 'accepted', providerIdentity: { uuid: 'm1' } })
+    await session.close()
   })
 
   it('syncs Plan with local and inline images and only uses legacy Plan when confirmed', async () => {
