@@ -238,7 +238,11 @@ export function AccountDirectory({
                     }
                   }}
                 >
-                  <span className="ml-5">{t('accounts.directory.more', 'More providers')}</span>
+                  <span className="ml-5">
+                    {all
+                      ? t('accounts.directory.fewer', 'Fewer providers')
+                      : t('accounts.directory.more', 'More providers')}
+                  </span>
                   <ChevronDown className="mr-6.5 motion-safe:transition-transform motion-safe:duration-200 [[aria-expanded=true]>&]:rotate-180" />
                 </Button>
               </div>
