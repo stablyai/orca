@@ -62,14 +62,17 @@ export async function prepareManagedWslCodexHomeBeforeShellLaunch(args: {
     WSL_MANAGED_HOME_REALPATH_TIMEOUT_MS,
     null
   )
-  if (!realHome || !wslRuntimeHomePathsEqual(realHome, target.runtimeHomePath)) {
+  if (
+    !realHome ||
+    !wslRuntimeHomePathsEqual(realHome, target.runtimeHomePath) ||
+    resolveManagedWslCodexShellPreflightTarget(args.env)?.runtimeHomePath !== target.runtimeHomePath
+  ) {
     return null
   }
   const install =
     args.install ??
     ((home: string, hookTarget: CodexWslRuntimeHookTarget) =>
       codexHookService.installForRuntimeHomeSerialized(home, hookTarget))
-  // The guest shell asking is the user opening a terminal there: the install may touch its distro.
   return await runAsWslUserAct(target.wslDistro, async () =>
     install(target.runtimeHomePath, { runtime: 'wsl', wslDistro: target.wslDistro })
   )

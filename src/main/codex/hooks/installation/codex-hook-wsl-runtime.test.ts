@@ -9,8 +9,34 @@ import {
   writeCodexTrustGrantLedgerHome
 } from '../../trust/grants/codex-trust-grant-ledger'
 import { readHookTrustEntries } from '../../trust/toml/config-toml-trust'
+import {
+  clearManagedWslCodexHomes,
+  recordManagedWslCodexHome
+} from '../../configuration/homes/managed-wsl-codex-home-registry'
 import { refreshWslRuntimeUserHooks } from './codex-hook-wsl-runtime'
 import type { CodexWslRuntimeHookInstallPlan } from './codex-wsl-hook-install-plan'
+import { resolveManagedWslCodexShellPreflightTarget } from './managed-wsl-home-shell-preflight'
+
+it('rejects a retained WSL shell’s Codex preflight outside the launched account and distro', () => {
+  const guest = '/home/dev/.local/share/orca/codex-accounts/Work/home'
+  const host = String.raw`\\wsl.localhost\Ubuntu\home\dev\.local\share\orca\codex-accounts\Work\home`
+  const resolve = (home: string, distro: string) =>
+    resolveManagedWslCodexShellPreflightTarget({
+      CODEX_HOME: home,
+      ORCA_CODEX_HOME: home,
+      WSL_DISTRO_NAME: distro
+    })
+  expect(resolve(guest, 'Ubuntu')).toBeNull()
+  recordManagedWslCodexHome('Ubuntu', host)
+  try {
+    expect(resolve(guest, 'ubuntu')).toEqual({ runtimeHomePath: host, wslDistro: 'ubuntu' })
+    expect(resolve(guest, 'Debian')).toBeNull()
+    expect(resolve(guest.toLowerCase(), 'Ubuntu')).toBeNull()
+  } finally {
+    clearManagedWslCodexHomes()
+  }
+  expect(resolve(guest, 'Ubuntu')).toBeNull()
+})
 
 describe('refreshWslRuntimeUserHooks', () => {
   let tmpDir: string

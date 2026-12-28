@@ -1,16 +1,7 @@
 import { win32 as pathWin32 } from 'node:path'
-import {
-  foldWslUncPathCaseInsensitiveParts,
-  parseWslUncPath,
-  toWindowsWslPath
-} from '#shared/file-access/wsl-paths'
+import { foldWslUncPathCaseInsensitiveParts, parseWslUncPath } from '#shared/file-access/wsl-paths'
 
-type ManagedWslCodexHome = {
-  runtimeHomePath: string
-  linuxHomePath: string
-}
-
-const managedHomesByDistro = new Map<string, Map<string, ManagedWslCodexHome>>()
+const managedHomesByDistro = new Map<string, Map<string, string>>()
 
 function distroKey(distro: string): string {
   return distro.trim().toLowerCase()
@@ -64,34 +55,17 @@ export function recordManagedWslCodexHome(distro: string, runtimeHomePath: strin
     return
   }
   const homes = managedHomesByDistro.get(distroKey(normalizedDistro)) ?? new Map()
-  homes.set(linuxHomePath, { runtimeHomePath, linuxHomePath })
+  homes.set(linuxHomePath, runtimeHomePath)
   managedHomesByDistro.set(distroKey(normalizedDistro), homes)
 }
 
-function resolveRecordedManagedWslCodexHome(distro: string, linuxHomePath: string): string | null {
-  if (
-    !distro.trim() ||
-    /[\\/\r\n]/.test(distro) ||
-    !isAbsolutePosixPathWithoutDotSegments(linuxHomePath)
-  ) {
-    return null
-  }
-  return managedHomesByDistro.get(distroKey(distro))?.get(linuxHomePath)?.runtimeHomePath ?? null
+export function clearManagedWslCodexHomes(): void {
+  managedHomesByDistro.clear()
 }
 
+// Older plain shells also ran preflight. Only a Codex terminal can register a home for it.
 export function resolveManagedWslCodexHome(distro: string, linuxHomePath: string): string | null {
-  if (
-    !distro.trim() ||
-    /[\\/\r\n]/.test(distro) ||
-    !isAbsolutePosixPathWithoutDotSegments(linuxHomePath) ||
-    !isOrcaManagedWslCodexHome(linuxHomePath)
-  ) {
-    return null
-  }
-  return (
-    resolveRecordedManagedWslCodexHome(distro, linuxHomePath) ??
-    toWindowsWslPath(linuxHomePath, distro)
-  )
+  return managedHomesByDistro.get(distroKey(distro))?.get(linuxHomePath) ?? null
 }
 
 export function wslRuntimeHomePathsEqual(left: string | undefined, right: string): boolean {

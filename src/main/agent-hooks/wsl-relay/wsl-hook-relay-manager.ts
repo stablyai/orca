@@ -22,7 +22,10 @@ import type { MultiplexerTransport } from '../../ssh/protocol/ssh-multiplexer-tr
 import { AGENT_HOOK_REQUEST_REPLAY_METHOD } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { sanitizeWslHookInstanceKey } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { recordManagedWslCodexHome } from '../../codex/configuration/homes/managed-wsl-codex-home-registry'
+import {
+  clearManagedWslCodexHomes,
+  recordManagedWslCodexHome
+} from '../../codex/configuration/homes/managed-wsl-codex-home-registry'
 import {
   createWslRelayRecoveryForManager,
   markWslRelayFailed,
@@ -41,6 +44,7 @@ export class WslHookRelayManager {
   private reportedHookDistros = new Set<string>()
   private defaultDistro: string | null = null
   private disposed = false
+  private generation = 0
   private warnedBundleMissing = false
   constructor(deps: Partial<WslHookRelayManagerDeps> = {}) {
     this.deps = { ...defaultWslHookRelayDeps, ...deps }
@@ -93,6 +97,8 @@ export class WslHookRelayManager {
   /** Nonpermanent disposal allows relays to restart when hooks are re-enabled. */
   disposeAll({ permanent = true }: { permanent?: boolean } = {}): void {
     this.disposed ||= permanent
+    this.generation++
+    clearManagedWslCodexHomes()
     this.idle.dispose(permanent)
     for (const state of this.states.values()) {
       this.recovery.clearTimers(state)
@@ -114,13 +120,14 @@ export class WslHookRelayManager {
     requestedDistro: string | null,
     launch?: WslHookLaunch
   ): Promise<void> {
+    const generation = this.generation
     const distro = requestedDistro ?? (await this.resolveDefaultDistro())
-    if (!distro || this.disposed) {
+    if (!distro || this.generation !== generation) {
       return
     }
     // Before the state check, so concurrent ensures still join one start. A passive restore's env
     // prep ensures the relay before its hold (#35813): its wsl.exe must not start the distro.
-    if ((await this.deps.blockedForExec(distro)) || this.disposed) {
+    if ((await this.deps.blockedForExec(distro)) || this.generation !== generation) {
       return
     }
     const key = wslHookRelayStateKey(distro)
