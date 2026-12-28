@@ -55,7 +55,8 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   },
   // Clear of the edge fades at either end.
   listContent: {
-    paddingVertical: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.xl,
     flexGrow: 1
   },
   fab: {

@@ -58,7 +58,7 @@ import { withScheduledChatContinues } from './wsl-move-blocking-chats'
 import { wslHostRemovalPending, type WslMoveHostConnectMode } from './wsl-move-host-connect'
 import { isWslMoveHostReady, prepareWslMoveOrchestratorHost } from './wsl-move-orchestrator-host'
 import { noteWslMoveFinished } from '../../wsl/host-lifecycle/wsl-host-setup-failures'
-import { notingLeftBehind } from './wsl-move-left-behind-hold'
+import { notingGivenBack, notingLeftBehind } from './wsl-move-left-behind-hold'
 import { holdOnlineForStoppedMoves } from './wsl-move-stopped-hold-online'
 import type { relayedPhoneHold } from './wsl-move-relayed-phones'
 import { wslMoveUserPresence } from './wsl-move-user-away'
@@ -171,7 +171,9 @@ function createOrchestrator(
     settleMove: (distro) => settleWslMoveOnly(driverDeps(), distro),
     movedDistros: () => movedWslDistros(userDataPath),
     releaseForNewHost: (distro) =>
-      releaseWslMovesForNewHostNow(store, userDataPath, distro, driverDeps),
+      releaseWslMovesForNewHostNow(store, userDataPath, distro, driverDeps).then((release) =>
+        notingGivenBack(distro, release)
+      ),
     turnOnRetakeAutomations: (ids) => turnOnWslMoveRetakeAutomations(store, ids),
     checkMovedDistro: (distro, move) => checkWslMovedDistro(userDataPath, distro, move),
     load: sidecar.load,

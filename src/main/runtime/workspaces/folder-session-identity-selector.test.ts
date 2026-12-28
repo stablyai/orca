@@ -78,9 +78,11 @@ it('reads model settings from the registered task folder of only the selected in
     })
   )
   expect((await runtime.showManagedWorktree(`id:${id}`)).path).toBe('/tasks/one')
-  expect(await runtime.modelCatalogWorkspaceFolder.resolve(`id:${id}`)).toBe('/tasks/one')
+  expect(await runtime.parts.chats.modelCatalogWorkspaceFolder.resolve(`id:${id}`)).toBe(
+    '/tasks/one'
+  )
   expect(
-    await runtime.modelCatalogWorkspaceFolder.resolve(
+    await runtime.parts.chats.modelCatalogWorkspaceFolder.resolve(
       'id:repo::/proj::workspace:22222222-2222-4222-8222-222222222222'
     )
   ).toBeNull()
