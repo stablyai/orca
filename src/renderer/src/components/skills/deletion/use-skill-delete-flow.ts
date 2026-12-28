@@ -24,6 +24,7 @@ import {
   skillDeletePlacementSummary,
   skillDeleteRetainedSourceLines
 } from './skill-delete-copy'
+import { skillCopies, skillDeleteRows, skillDeleteRowsIn } from './skill-delete-rows'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
 export type SkillDeleteFlow = {
@@ -41,13 +42,16 @@ export type SkillDeleteFlow = {
 function toRequest(skills: readonly DiscoveredSkill[]): SkillDeleteRequest {
   return {
     operationId: createBrowserUuid(),
-    skills: skills.map((skill) => ({
-      id: skill.id,
-      directoryPath: skill.directoryPath,
-      skillFilePath: skill.skillFilePath,
-      name: skill.name,
-      updatedAt: skill.updatedAt
-    }))
+    skills: skills.flatMap((skill) =>
+      skillCopies(skill).map(({ id, directoryPath, skillFilePath, updatedAt, folderDigest }) => ({
+        id,
+        directoryPath,
+        skillFilePath,
+        name: skill.name,
+        updatedAt,
+        folderDigest
+      }))
+    )
   }
 }
 
@@ -115,13 +119,15 @@ export function useSkillDeleteFlow(
         if (actionable.length === 0) {
           // Persist blocked reasons instead of offering destructive confirmation for a plan that removes nothing.
           setResults((current) => new Map(current).set(runtimeTarget, blockedOnlyResult(plan)))
-          toast.error(skillDeleteNothingToDoLabel(plan.skills.length))
+          toast.error(skillDeleteNothingToDoLabel(skills.length))
           return false
         }
+        const rows = skillDeleteRows(skills, plan)
+        const removedRows = skillDeleteRowsIn(rows, actionable)
         const confirmed = await confirm({
           title: translate('common.delete', 'Delete'),
           description: [
-            skillDeleteActionLabel(actionable.length),
+            skillDeleteActionLabel(removedRows.length),
             hostLabel
               ? translate('auto.components.skills.SkillDelete.confirmHost', 'On {{host}}.', {
                   host: hostLabel
@@ -129,10 +135,8 @@ export function useSkillDeleteFlow(
               : null,
             skillDeletePlacementSummary(plan),
             // Permanent, so name what goes along unselected, or the paths of a single skill.
-            plan.skills.length > skills.length
-              ? actionable.map((skill) => skill.name).join(', ')
-              : null,
-            actionable.length === 1
+            rows.length > skills.length ? removedRows.map((row) => row.name).join(', ') : null,
+            removedRows.length === 1
               ? actionable.flatMap((skill) => skill.placements.map((p) => p.path)).join('\n')
               : null,
             ...skillDeleteRetainedSourceLines(plan),
@@ -154,7 +158,8 @@ export function useSkillDeleteFlow(
         if (!mountedRef.current) {
           return true
         }
-        const deleted = outcome.skills.filter((skill) => skill.status === 'deleted').length
+        const kept = outcome.skills.filter((skill) => skill.status !== 'deleted')
+        const deleted = rows.length - skillDeleteRowsIn(rows, kept).length
         if (deleted > 0) {
           toast.success(skillDeletedToast(deleted))
         }

@@ -1,11 +1,7 @@
 import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type {
-  RuntimeTerminalFocus,
-  RuntimeTerminalShow
-} from '../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalFocus } from '../../shared/terminal/runtime/runtime-terminal-contracts'
 import { isUnobservedTerminalExit } from '../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import type { RuntimeTerminalReveal } from '../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import { RuntimeClient } from '../runtime/client'
 import { resolveEnvironment } from '../runtime/pairing/environments'
 
@@ -22,7 +18,7 @@ export async function revealPairedTerminalOnLocalDesktop(
   }
   try {
     const environment = await resolveEnvironment(client.userDataPath, client.environmentSelector)
-    const shown = await client.call<{ terminal: RuntimeTerminalShow }>(
+    const shown = await client.call(
       'terminal.show',
       { terminal: handle },
       { timeoutMs: REVEAL_STEP_TIMEOUT_MS }
@@ -36,7 +32,7 @@ export async function revealPairedTerminalOnLocalDesktop(
       return null
     }
     const desktop = new RuntimeClient(client.userDataPath, REVEAL_STEP_TIMEOUT_MS, null, null)
-    const revealed = await desktop.call<{ reveal: RuntimeTerminalReveal }>('terminal.reveal', {
+    const revealed = await desktop.call('terminal.reveal', {
       worktreeId,
       tabId,
       leafId,

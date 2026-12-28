@@ -1,7 +1,4 @@
-import {
-  logicalKeyTokenFromInput,
-  physicalCodeKeyTokenFromInput
-} from '../../../shared/keybindings/input'
+import { logicalKeyTokenFromInput, physicalCodeKeyTokenFromInput } from '#shared/keybindings/input'
 
 export function isMacAppPasteInput(input: Electron.Input): boolean {
   return (

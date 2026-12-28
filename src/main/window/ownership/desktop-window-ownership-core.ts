@@ -4,11 +4,11 @@ import {
   type WindowOwnershipPayload,
   type WindowOwnershipSnapshot,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import type {
   OtherWindowTabOverview,
   WindowBoundsRect
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import {
   settleHeldPtyInput,
   type MainHeldPtyInputSegment

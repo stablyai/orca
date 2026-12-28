@@ -93,7 +93,7 @@ export function skillDeletePlacementSummary(plan: SkillDeletePlan): string | nul
 }
 
 /** Honor both separators and retain roots because a renderer can display paths from a different host OS. */
-function parentDirectory(path: string): string {
+export function parentDirectory(path: string): string {
   const index = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
   if (index < 0) {
     return path

@@ -33,6 +33,24 @@ export function enclosingSkillsIn(
   }
 }
 
+/** `changed` plus every folder holding a kept skill, or that skill is deleted after all, and its copies. */
+export function keptWithChangedSkills(
+  changed: readonly SkillDeletePlanEntry[],
+  enclosingSkills: (path: string) => SkillDeletePlanEntry[],
+  copiesOf: (entry: SkillDeletePlanEntry) => SkillDeletePlanEntry[],
+  semantics: SkillPathSemantics
+): Set<SkillDeletePlanEntry> {
+  const { dirname } = semantics.sep === '\\' ? pathWin32 : pathPosix
+  const kept = new Set(changed)
+  // Entries added on the way are visited too.
+  for (const entry of kept) {
+    for (const other of [...enclosingSkills(dirname(entry.canonicalPath)), ...copiesOf(entry)]) {
+      kept.add(other)
+    }
+  }
+  return kept
+}
+
 /** One removal per outermost folder; one holding another removal's link goes after that link. */
 export function groupNestedSkills(
   entries: readonly SkillDeletePlanEntry[],

@@ -52,7 +52,7 @@ export type MobileNativeChatSession = MobileSessionItemPresentation & {
   /** `olderPages === 'loading'`, kept because recorded RPC fixtures read it. */
   loadingEarlier: boolean
   olderPages?: OlderPagePhase
-  loadEarlier: () => void
+  loadEarlier: (maxPages?: number) => void
   /** Latest provider turn boundary from the transcript feed; absent from older hosts. */
   transcriptLifecycle?: NativeChatTurnLifecycle
   /** When the rows on screen were saved, while they are an earlier launch's copy no read has confirmed. */

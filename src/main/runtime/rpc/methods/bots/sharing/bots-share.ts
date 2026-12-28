@@ -1,12 +1,12 @@
 // Sharing a bot by link: build the candidate, publish it, move or stop the bot's one link.
-import type { Bot } from '../../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   BotSharePartView,
   BotSharePublish,
   BotSharePrepare,
   BotShareStatusParams,
   BotShareStop
-} from '../../../../../../shared/rpc-contract/bots-share-params'
+} from '#shared/rpc-contract/bots-share-params'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 

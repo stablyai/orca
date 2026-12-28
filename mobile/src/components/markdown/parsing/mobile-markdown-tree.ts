@@ -30,6 +30,7 @@ import {
 } from './markdown-linkify-prose-boundary'
 import { mobileMarkdownUnknownTags, splitTagLines, showTags } from './mobile-markdown-unknown-tags'
 import { mobileMarkdownGitHubStrikethrough } from './mobile-markdown-strikethrough'
+import { mobileMarkdownCodexFileCitations } from './mobile-markdown-codex-file-citations'
 import { mobileMarkdownWindowsPaths } from './mobile-markdown-windows-paths'
 import { withLastBlockClosed, type MarkdownRead } from './mobile-markdown-forming-tail'
 
@@ -40,10 +41,14 @@ const markdown = new MarkdownIt({ html: true, linkify: true })
   .use(cjkFriendly)
   .use(mobileMarkdownMath)
   .use(mobileMarkdownWindowsPaths)
+  .use(mobileMarkdownCodexFileCitations)
   .use(mobileMarkdownUnknownTags)
   .use(mobileMarkdownGitHubStrikethrough)
 // Every href parses as a link, file: included; routeMarkdownHref decides what a tap opens.
 markdown.validateLink = () => true
+const decodeLinkText = markdown.normalizeLinkText
+// A bare web address reads as typed: decoded, `%20` is a space and `%0A` breaks the line.
+markdown.normalizeLinkText = (url) => (/^https?:/i.test(url) ? url : decodeLinkText(url))
 configureProseLinkify(markdown)
 
 const LINE_BREAK_TAG = /^<br\s*\/?>$/i
@@ -140,7 +145,7 @@ function summaryPhrasing(html: string, env: MathEnv): PhrasingContent[] {
 /** markdown-it's flat token stream as the mdast tree the renderer draws. */
 function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
   const root: Root = { type: 'root', children: [] }
-  const lines = source.split('\n')
+  const lines = source.includes('\r') ? source.split(/\r\n?|\n/) : source.split('\n')
   const stack: Parent[] = [root]
   let table: Table | undefined
   const open = (node: Parent & RootContent): void => {
