@@ -19,9 +19,8 @@ jobs:
       matrix:
         arch: [arm64, x64]
         arm:
-          - { name: p731f, ref: f39390d93efb5b0668dd6ba62c97b572af36b180, fix: 1 }
-          - { name: p732f, ref: 31cf3cb7c0050c5ea8fd03963d55f855a9c97642, fix: 1 }
-          - { name: mainold, ref: fa0d357c0915259a2972f234097c660a2f9bc4f3 }
+          - { name: p282fh, ref: 3e2a08ec327c7ff7220bc8d6e8ab073cb7476c39, fix: 1, host: 1 }
+          - { name: mainh, ref: ca105d5891dedbd3ca3fc824302e6834ca5c9732, host: 1 }
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 90
     env: { TARGET: 'linux-${{ matrix.arch }}-glibc', K: '${{ matrix.arm.name }}' }
@@ -37,6 +36,7 @@ jobs:
       - name: Native helpers (same steps as the publish workflow)
         run: |
           set -euo pipefail
+          if [ -n '${{ matrix.arm.host }}' ]; then V=d785a30f152398afcc3be6f59f7c3c41b3a38d4c; git fetch -q --depth=1 origin $V; git checkout -q $V -- native/orca-terminal-host; git status --short; fi
           (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
           node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
           node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
