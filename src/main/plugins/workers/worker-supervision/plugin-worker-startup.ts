@@ -22,6 +22,8 @@ export type PluginWorkerSpawnSpec = {
   allowProposed?: true
   /** Not reaped when idle: Orca waits on it (hooks), so a cold start must not be on that path. */
   keepWarm?: true
+  /** Keeps a chat app connected: always restarted, never beside its predecessor, closed gently. */
+  holdsConnection?: true
 }
 
 /** A requested worker and the checks every spawn of it, including crash restarts, must pass. */
@@ -38,6 +40,7 @@ export type PluginWorkerFactory = (options: {
   entryPath: string
   grantedCapabilities: readonly PluginCapabilityKind[]
   allowProposed?: boolean
+  holdsConnection?: boolean
   executeHostCall: PluginWorkerHostCallExecutor
   onPanelPost?: (post: PluginWorkerPanelPost) => void
   log: PluginWorkerLogSink
@@ -83,6 +86,7 @@ export async function startPluginWorkerAttempt(options: {
       entryPath: options.entryPath,
       grantedCapabilities: options.spec.grantedCapabilities,
       allowProposed: options.spec.allowProposed === true,
+      holdsConnection: options.spec.holdsConnection === true,
       executeHostCall: options.executeHostCall,
       onPanelPost: options.onPanelPost,
       log: options.log,

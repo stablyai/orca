@@ -8,6 +8,7 @@ import type {
   PluginWorkerFactory,
   PluginWorkerSpawnSpec
 } from './worker-supervision/plugin-worker-startup'
+import { PluginWorkerRestartingError } from './worker-supervision/plugin-worker-restarting-error'
 import {
   buildPluginWorkerSpawnSpec,
   pluginWorkerSpawnSpecsEqual
@@ -123,6 +124,10 @@ export class PluginWorkerController {
       this.activationErrors.delete(plugin.pluginKey)
       return handle
     } catch (error) {
+      if (error instanceof PluginWorkerRestartingError) {
+        this.activationErrors.delete(plugin.pluginKey)
+        throw error
+      }
       // Why: a deactivate or spec change cancelled this activation; its error must not outlive the clear.
       if (this.stopTokens.get(plugin.pluginKey) === stopToken) {
         this.activationErrors.set(plugin.pluginKey, errorMessage(error))
@@ -184,8 +189,8 @@ export class PluginWorkerController {
     this.manager.reapIdle()
   }
 
-  dispose(): Promise<void> {
+  dispose(closeWithinMs?: number): Promise<void> {
     this.reconcileGeneration += 1
-    return this.manager.disposeAll()
+    return this.manager.disposeAll(closeWithinMs)
   }
 }

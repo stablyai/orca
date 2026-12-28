@@ -50,7 +50,7 @@ type PluginWorkerRuntimeOptions = {
 
 type PluginWorkerRuntime = {
   handleMessage(raw: unknown): Promise<void>
-  /** Awaits deactivate within PLUGIN_WORKER_SHUTDOWN_GRACE_MS, then exits; later calls are no-ops. */
+  /** Awaits deactivate within the shutdown grace, then exits; later calls are no-ops. */
   shutdown(): Promise<void>
   /** Rejects every `orca.*` call still waiting for the parent, e.g. once the parent is gone. */
   failPendingHostCalls(error: PluginError): void
@@ -71,6 +71,7 @@ export function createPluginWorkerRuntime(
   let initialized = false
   let shuttingDown = false
   let deactivate: (() => unknown) | null = null
+  let shutdownGraceMs = PLUGIN_WORKER_SHUTDOWN_GRACE_MS
 
   async function withCancelSignal<T>(
     id: number,
@@ -100,6 +101,7 @@ export function createPluginWorkerRuntime(
       return
     }
     initialized = true
+    shutdownGraceMs = input.shutdownGraceMs ?? shutdownGraceMs
     // File URLs support Windows ESM imports; split either separator for cross-platform manifests.
     const entryUrl = pathToFileURL(join(input.pluginRoot, ...input.mainEntry.split(/[\\/]/))).href
     await options.prepareModuleLoading?.(input.pluginRoot)
@@ -233,7 +235,7 @@ export function createPluginWorkerRuntime(
       Promise.resolve()
         .then(deactivate)
         .catch((error: unknown) => send(pluginWorkerLog('error', toWorkerErrorMessage(error)))),
-      PLUGIN_WORKER_SHUTDOWN_GRACE_MS,
+      shutdownGraceMs,
       undefined
     )
     exit(0)
