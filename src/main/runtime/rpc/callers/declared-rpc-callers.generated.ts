@@ -2186,6 +2186,8 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     teammate: { class: 'own', hostWindow: 'none' }
   },
   'network.browserTunnel': { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
+  'network.mobileBrowserTunnel': { phone: 'paired-desktop', teammate: 'refused' },
+  'network.mobileBrowserTunnel.unsubscribe': { phone: 'paired-desktop', teammate: 'refused' },
   'network.portForward': { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
   'notifications.getMissedSince': { phone: 'paired-desktop', teammate: 'refused' },
   'notifications.pushCoverage': { phone: 'refused', teammate: 'refused' },
@@ -2677,6 +2679,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
   },
+  'terminal.documentsOpened': { phone: 'refused', teammate: 'refused' },
   'terminal.ensureAgentSession': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }

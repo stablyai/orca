@@ -16,7 +16,7 @@ import {
   type PairingOfferUnavailable
 } from '../runtime-rpc-pairing-types'
 import { BotShareDeviceStore } from './bot-share-device-store'
-import { isPairedRemoteClientDevice } from './device-entry'
+import { isPairedMobileDevice, isPairedRemoteClientDevice } from './device-entry'
 import { DeviceRegistry } from './device-registry'
 import { hasPersistedPairedRemoteClients } from './device-registry-file-read'
 import type { PairedDevicesChange } from './device-registry-store'
@@ -65,12 +65,15 @@ export class HostPairingIdentity {
     return this.descriptor
   }
 
-  readonly hasPairedRemoteClients = (): boolean | Promise<boolean> =>
-    this.registry
-      ? this.registry.listDevices({ fresh: true }).some(isPairedRemoteClientDevice)
+  readonly hasPairedRemoteClients = (scope?: 'mobile'): boolean | Promise<boolean> => {
+    // A phone paired on this computer (a simulator) still shows terminal previews.
+    const matches = scope === 'mobile' ? isPairedMobileDevice : isPairedRemoteClientDevice
+    return this.registry
+      ? this.registry.listDevices({ fresh: true }).some(matches)
       : this.deps.enableWebSocket && !this.failure
-        ? hasPersistedPairedRemoteClients(this.deps.userDataPath)
+        ? hasPersistedPairedRemoteClients(this.deps.userDataPath, matches)
         : false
+  }
 
   publishDescriptor(descriptor: RuntimeHostDescriptor | null): void {
     this.descriptor = descriptor

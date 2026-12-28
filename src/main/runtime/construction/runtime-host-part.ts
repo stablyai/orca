@@ -60,7 +60,8 @@ export class RuntimeHostPart implements RuntimeHost {
   readonly getAcceptedAgentReply: RuntimeInputs['getAcceptedAgentReply']
   readonly subscribeAgentStatusRowChanges: RuntimeInputs['subscribeAgentStatusRowChanges']
 
-  private readHasPairedRemoteClients: (() => boolean | Promise<boolean>) | null = null
+  private readHasPairedRemoteClients: ((scope?: 'mobile') => boolean | Promise<boolean>) | null =
+    null
   private readonly agentLaunchRecordWarmup = createAgentLaunchRecordWarmupGate({
     isOpen: () => peekOpenedAgentSessionRecordStore() !== null,
     open: () => this.openAgentSessionRecordStore()
@@ -152,13 +153,13 @@ export class RuntimeHostPart implements RuntimeHost {
   readonly pairedDeviceAccount: PairedDeviceAccountLookup = (...args) =>
     this.inputs.getPairedDeviceAccount(...args)
 
-  /** Reports whether this host has any authenticated off-computer paired clients (#74772). */
-  setHasPairedRemoteClients(read: () => boolean | Promise<boolean>): void {
+  /** Reports whether this host has any authenticated off-computer paired clients (#74772); 'mobile' asks for a paired phone. */
+  setHasPairedRemoteClients(read: (scope?: 'mobile') => boolean | Promise<boolean>): void {
     this.readHasPairedRemoteClients = read
   }
 
-  async hasPairedRemoteClients(): Promise<boolean> {
-    return (await this.readHasPairedRemoteClients?.()) === true
+  async hasPairedRemoteClients(scope?: 'mobile'): Promise<boolean> {
+    return (await this.readHasPairedRemoteClients?.(scope)) === true
   }
 
   getClientSettings() {

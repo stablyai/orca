@@ -17,7 +17,7 @@ import {
   recordWindowsPtyCliPathPrefix
 } from '../../cli/launchers/orca-cli-child-path'
 import { appendAgentFallbackDirsToChildPath } from '../../managed-agent-cli/managed-agent-cli-registry'
-import { resolveTerminalBrowserCommand } from './terminal-browser-command'
+import { applyTerminalOpenRouting } from './terminal-open-routing'
 import { getManagedWslCliDir, getWslCliCommandName } from '../../cli/wsl/wsl-managed-cli'
 import { stripLegacyTerminalShimEnv } from '../shell-startup/legacy-terminal-shim-dir'
 import { mergePersistedWindowsPath } from '../environment/windows-environment-path'
@@ -337,15 +337,7 @@ export function buildPtyHostEnv(
     includeCodexAppFallback: !opts.isWsl
   })
 
-  if (
-    opts.routeBrowserOpensToClient === true &&
-    baseEnv.BROWSER === undefined &&
-    process.env.BROWSER === undefined
-  ) {
-    baseEnv.BROWSER = opts.isWsl
-      ? getWslCliCommandName(opts.isPackaged)
-      : resolveTerminalBrowserCommand(cliLauncher)
-  }
+  applyTerminalOpenRouting(baseEnv, opts, cliLauncher)
   // Browser-relayed, headless, and paired desktop hosts can all have viewers on another machine (#74772).
   applyRemoteViewerClipboardEnv(baseEnv, {
     launchAgent: opts.launchAgent,

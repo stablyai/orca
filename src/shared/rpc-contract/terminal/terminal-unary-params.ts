@@ -4,6 +4,7 @@ import { OptionalString, requiredString } from '../rpc-param-primitives'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { SpawnIntentParam, TerminalColorQueryReplyColorsParam } from './agent-session-params'
 import { windowTabStartInputParams } from './window-tab-start-params'
+import { TERMINAL_OPEN_DOCUMENT_MAX_PATHS } from '../../terminal/open-relay/terminal-open-document'
 import { forkParentSessionIdSchema } from '../../workspace-session/workspace-session-sleeping-agents'
 import {
   canonicalizeWindowsShellOverride,
@@ -119,6 +120,13 @@ export const AgentTeamsTmuxCompat = lazyZodSchema(() =>
     envPane: requiredString('Missing tmux pane identity'),
     cwd: OptionalString,
     argv: z.array(z.string())
+  })
+)
+
+export const TerminalDocumentsOpened = lazyZodSchema(() =>
+  z.object({
+    paneKey: requiredString('Missing pane key'),
+    paths: z.array(z.string().min(1).max(4096)).min(1).max(TERMINAL_OPEN_DOCUMENT_MAX_PATHS)
   })
 )
 

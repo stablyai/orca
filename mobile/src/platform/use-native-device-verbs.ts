@@ -24,10 +24,11 @@ import { recomputeOn } from '../hooks/recompute-on'
 import { BRIDGE_DIRECT_PAIRINGS_VERB } from '../mobile-web-shell/bridge/native-capabilities/bridge-direct-pairings-verb'
 import { directPairingInstallationIds } from '../host-descriptors/direct-pairing-installations'
 
-export type NativeDeviceVerb = Exclude<
+type ShellServedVerb = Exclude<
   BridgeNativeVerb,
   'native.storage.read' | BridgeHostFileVerb | 'native.image.act' | typeof BRIDGE_STORE_VERB
 >
+export type NativeDeviceVerb = Exclude<ShellServedVerb, 'native.browser.local'>
 
 // Tie stateful audio/media handlers to the page session so replacement documents cannot inherit abandoned microphones or staged handles.
 export function useNativeDeviceVerbs(

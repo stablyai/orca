@@ -92,6 +92,9 @@ export async function readPersistedPairedDevices(
 }
 
 /** Async read-only check before DeviceRegistry boots so startup PTYs see existing paired remote clients (#74772). */
-export async function hasPersistedPairedRemoteClients(userDataPath: string): Promise<boolean> {
-  return (await readPersistedPairedDevices(userDataPath)).devices.some(isPairedRemoteClientDevice)
+export async function hasPersistedPairedRemoteClients(
+  userDataPath: string,
+  matches: (device: DeviceEntry) => boolean = isPairedRemoteClientDevice
+): Promise<boolean> {
+  return (await readPersistedPairedDevices(userDataPath)).devices.some(matches)
 }

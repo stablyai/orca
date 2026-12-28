@@ -42,6 +42,13 @@ export class SocketBinaryStreams {
     return this.router.registerRawMessage(connectionId, handler)
   }
 
+  onBrowserTunnelFrame(
+    connectionId: string | undefined,
+    handler: (bytes: Uint8Array<ArrayBufferLike>) => void
+  ): () => void {
+    return this.router.registerBrowserTunnel(connectionId, handler)
+  }
+
   receive(
     bytes: Uint8Array<ArrayBufferLike>,
     ws: WebSocket,

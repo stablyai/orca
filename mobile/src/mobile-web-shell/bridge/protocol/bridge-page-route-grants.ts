@@ -20,3 +20,17 @@ export const BridgePageRouteGrantsSchema = z
   .max(BRIDGE_MAX_PAGE_ROUTES)
 
 export type BridgePageRouteGrants = z.infer<typeof BridgePageRouteGrantsSchema>
+
+/** A manifest's route grants when they parse, else the first issue; neither when there are none. */
+export function parseBridgePageRouteGrants(pageRouteGrants: unknown): {
+  grants: BridgePageRouteGrants | null
+  issue: string | null
+} {
+  if (pageRouteGrants === undefined) {
+    return { grants: null, issue: null }
+  }
+  const parsed = BridgePageRouteGrantsSchema.safeParse(pageRouteGrants)
+  return parsed.success
+    ? { grants: parsed.data, issue: null }
+    : { grants: null, issue: parsed.error.issues[0]?.message ?? 'unknown' }
+}

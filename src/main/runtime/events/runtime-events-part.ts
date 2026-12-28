@@ -18,6 +18,7 @@ import type { RuntimeWorktreeLifecycleEvent } from '../workspaces/lifecycle/work
 import { RuntimeWorkspaceNavigation } from '../workspaces/startup/runtime-workspace-navigation'
 import type { RuntimeEvents, RuntimeEventsDeps } from './runtime-events-contract'
 import { StructuredPromptSettlements } from './structured-prompt-settlements'
+import type { TerminalOpenedDocument } from '../terminal/open-relay/terminal-opened-documents'
 
 export class RuntimeEventsPart implements RuntimeEvents {
   /** First, because the fields below send on it. */
@@ -151,6 +152,11 @@ export class RuntimeEventsPart implements RuntimeEvents {
   /** A relayed server's agent rows changed. */
   notifyRelayHostRowsChanged(hostId: `runtime:${string}`): void {
     this.emitClientEvent({ type: 'relayHostRowsChanged', hostId })
+  }
+
+  /** A local terminal ran `open` on a worktree file a phone can preview. */
+  notifyTerminalDocumentOpened(document: TerminalOpenedDocument & { worktreeId: string }): void {
+    this.emitClientEvent({ type: 'terminalDocumentOpened', ...document })
   }
 
   private emitAgentListChanged(paneKeys: ReadonlySet<string> | null): void {
