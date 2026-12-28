@@ -1,4 +1,6 @@
 import { ipcMain, nativeImage } from 'electron'
+import { ACCOUNT_AVATAR_CHANGED } from '#shared/orca-profiles/account-avatar'
+import { sendToAllFullWindows } from '../../window/app-window-routing'
 import { OrcaAccountAvatarStore } from '../../orca-profiles/orca-account-avatar'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { Store } from '../../persistence/loading-store/store'
@@ -12,7 +14,6 @@ import { isMultiProfileUiEnabled } from '../../orca-profiles/profile-ui-scope'
 import type { OrcaAccountService } from '../../orca-profiles/orca-account-service'
 import { onOrcaCloudSessionInvalidated } from '../../orca-profiles/cloud-session/profile-cloud-session-invalidation'
 import {
-  broadcastAccountAvatarChanged,
   broadcastOrcaProfileAuthStatusChanged,
   broadcastOrcaProfileSignInProgressChanged,
   broadcastTeamPolicyChanges
@@ -21,6 +22,7 @@ import {
   getOrcaCloudSignInProgress,
   onOrcaCloudSignInProgressChanged
 } from '../../orca-profiles/cloud-auth/profile-cloud-sign-in-progress'
+import { isFullTrustUIRendererMainFrame } from '../ui'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import type { RegisterOrcaProfileHandlersOptions } from './orca-profile-action-handlers'
 
@@ -62,19 +64,29 @@ export function registerOrcaProfileHandlers(
     getProfileUserDataPath,
     (bytes) => !nativeImage.createFromBuffer(bytes).isEmpty()
   )
-  ipcMain.handle('orcaProfiles:readAvatar', () => avatar.read())
-  ipcMain.handle('orcaProfiles:beginAvatar', (_, version: string) => avatar.begin(version))
-  ipcMain.handle('orcaProfiles:saveAvatar', async (_, id: string, src: string) => {
+  ipcMain.handle('orcaProfiles:readAvatar', (event) =>
+    isFullTrustUIRendererMainFrame(event) ? avatar.read() : null
+  )
+  ipcMain.handle('orcaProfiles:beginAvatar', (event, version: string) =>
+    isFullTrustUIRendererMainFrame(event) ? avatar.begin(version) : null
+  )
+  ipcMain.handle('orcaProfiles:saveAvatar', async (event, id: string, src: string) => {
+    if (!isFullTrustUIRendererMainFrame(event)) {
+      return false
+    }
     const saved = await avatar.save(id, src)
     if (saved) {
-      broadcastAccountAvatarChanged()
+      sendToAllFullWindows(ACCOUNT_AVATAR_CHANGED)
     }
     return saved
   })
-  ipcMain.handle('orcaProfiles:resetAvatar', async (_, version: string) => {
+  ipcMain.handle('orcaProfiles:resetAvatar', async (event, version: string) => {
+    if (!isFullTrustUIRendererMainFrame(event)) {
+      return false
+    }
     const reset = await avatar.reset(version)
     if (reset) {
-      broadcastAccountAvatarChanged()
+      sendToAllFullWindows(ACCOUNT_AVATAR_CHANGED)
     }
     return reset
   })

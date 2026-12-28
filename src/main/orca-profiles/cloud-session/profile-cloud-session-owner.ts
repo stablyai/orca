@@ -112,7 +112,7 @@ export function beginAccountSignOut(profileId: string, userDataPath: string): ()
   account.pendingSignOuts++
   return () => {
     account.pendingSignOuts--
-    return owner.account === account && !owner.signedOut
+    return owner.account === account
   }
 }
 

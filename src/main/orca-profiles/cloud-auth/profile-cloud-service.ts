@@ -51,12 +51,6 @@ import {
 import * as connectAttempts from './profile-cloud-connect-attempts'
 import { loadOrCreateHostInstallationId } from '../../runtime/hosts/platform-probe/host-descriptor'
 
-function invalidateOutstandingCloudConnectAttempts(): number {
-  const epoch = connectAttempts.supersedeCloudConnectAttempts()
-  endOrcaCloudSignInProgress()
-  return epoch
-}
-
 export function getCurrentOrcaProfileAuthStatus(userDataPath: string): OrcaProfileAuthStatus {
   return getOrcaProfileAuthStatusFromProfile(ensureActiveOrcaProfile(userDataPath), userDataPath)
 }
@@ -165,7 +159,8 @@ export async function signOutCurrentOrcaProfile(
   userDataPath: string
 ): Promise<SignOutCurrentOrcaProfileResult> {
   // Pending browser sign-ins must not relink after explicit sign-out.
-  const signOutEpoch = invalidateOutstandingCloudConnectAttempts()
+  connectAttempts.supersedeCloudConnectAttempts()
+  endOrcaCloudSignInProgress()
   const active = ensureActiveOrcaProfile(userDataPath)
   const configState = getOrcaCloudAuthConfig()
   const session = readCloudSession(active.profile.id, userDataPath)
@@ -181,22 +176,22 @@ export async function signOutCurrentOrcaProfile(
       originalSession = finish()
     }
   }
-  if (!originalSession || connectAttempts.cloudConnectLinkEpoch() > signOutEpoch) {
+  // Only a new login on the captured profile supersedes explicit local sign-out.
+  if (!originalSession) {
     const current = ensureActiveOrcaProfile(userDataPath)
-    // A failed profile switch or another sign-out also advances the epoch without replacing this login.
-    if (!originalSession || current.profile.id !== active.profile.id) {
-      return {
-        status: 'signed-out',
-        auth: getCurrentOrcaProfileAuthStatus(userDataPath),
-        activeProfileId: current.index.activeProfileId,
-        profiles: current.index.profiles
-      }
+    return {
+      status: 'signed-out',
+      auth: getCurrentOrcaProfileAuthStatus(userDataPath),
+      activeProfileId: current.index.activeProfileId,
+      profiles: current.index.profiles
     }
   }
   signOutCloudSession(active.profile.id, userDataPath)
   const list = unlinkOrcaProfileFromCloud(active.profile.id, userDataPath)
   try {
-    clearRelayRegionPreferenceCache(userDataPath)
+    if (list.activeProfileId === active.profile.id) {
+      clearRelayRegionPreferenceCache(userDataPath)
+    }
   } catch {
     // A leftover latency cache must not fail the sign-out itself.
   }

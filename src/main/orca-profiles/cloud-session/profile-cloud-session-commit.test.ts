@@ -408,18 +408,50 @@ describe('commitExchangedCloudSession', () => {
     expect(await store.reset(await version())).toBe(true)
   })
 
+  it('unlinks the original account when its refresh token is revoked during sign-out', async () => {
+    const { account, store } = avatarStore()
+    const leave = Promise.withResolvers<void>()
+    left.mockImplementationOnce(async () => leave.promise)
+    const pending = account.signOut()
+    const session = sessionFromExchange(exchangeFor('user-a', 'a-token'))
+    expect(signOutRevokedCloudSession(profileId, userDataPath, session)).toBe(true)
+    leave.resolve()
+    await expect(pending).resolves.toMatchObject({ status: 'signed-out', auth: { state: 'local' } })
+    expect(linkedUserId()).toBeUndefined()
+    expect(await store.read()).toBeNull()
+  })
+
+  it('finishes sign-out on the original profile without touching the newly active login', async () => {
+    const { account, store, begin } = avatarStore()
+    expect(await store.save(await begin(), png)).toBe(true)
+    const other = await createLocalOrcaProfile({ name: 'Other' }, userDataPath)
+    const leave = Promise.withResolvers<void>()
+    left.mockImplementationOnce(async () => leave.promise)
+    const pending = account.signOut()
+    setActiveOrcaProfile(other.profile.id, userDataPath)
+    const replacement = exchangeFor('user-b', 'b-token')
+    signInCloudSession(other.profile.id, userDataPath, replacement)
+    linkOrcaProfileToCloud(other.profile.id, replacement.cloud, userDataPath)
+    leave.resolve()
+    await expect(pending).resolves.toMatchObject({
+      status: 'signed-out',
+      activeProfileId: other.profile.id,
+      auth: { state: 'connected', cloud: { userId: 'user-b' } }
+    })
+    expect(storedRefreshToken()).toBeNull()
+    expect((await store.read())?.src).toBeNull()
+    setActiveOrcaProfile(profileId, userDataPath)
+    expect(linkedUserId()).toBeUndefined()
+    expect(await store.read()).toBeNull()
+  })
+
   it('denies avatar changes until the latest sign-out finishes', async () => {
-    vi.stubEnv('ORCA_CLOUD_API_URL', 'https://auth.example.test')
-    vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'client-sample')
+    const { account } = avatarStore()
     const firstLeave = Promise.withResolvers<void>()
     const secondLeave = Promise.withResolvers<void>()
     left
       .mockImplementationOnce(async () => firstLeave.promise)
       .mockImplementationOnce(async () => secondLeave.promise)
-    const account = new OrcaAccountService({
-      openBrowser: async () => {},
-      userDataPath: () => userDataPath
-    })
     expect(account.avatarWriteSession()).toMatchObject({ userId: 'user-a' })
     const first = account.signOut()
     const second = account.signOut()
@@ -433,12 +465,7 @@ describe('commitExchangedCloudSession', () => {
   })
 
   it('allows a new selection after failed sign-out without reviving the old one', async () => {
-    vi.stubEnv('ORCA_CLOUD_API_URL', 'https://auth.example.test')
-    vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'client-sample')
-    const account = new OrcaAccountService({
-      openBrowser: async () => {},
-      userDataPath: () => userDataPath
-    })
+    const { account } = avatarStore()
     const original = account.avatarWriteSession()
     expect(original).toMatchObject({ userId: 'user-a' })
     left.mockRejectedValueOnce(new Error('offline'))
@@ -449,12 +476,7 @@ describe('commitExchangedCloudSession', () => {
   })
 
   it('rejects stale avatar writes after reauthentication and revocation', async () => {
-    vi.stubEnv('ORCA_CLOUD_API_URL', 'https://auth.example.test')
-    vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'client-sample')
-    const account = new OrcaAccountService({
-      openBrowser: async () => {},
-      userDataPath: () => userDataPath
-    })
+    const { account } = avatarStore()
     const original = account.avatarWriteSession()
     expect(original).toMatchObject({ userId: 'user-a', signInOrigin: 'https://auth.example.test' })
     const leave = Promise.withResolvers<void>()
