@@ -1,3 +1,4 @@
+import { BoundedMap } from '#shared/collections/bounded-map'
 import {
   isNotificationCooldownActive,
   notificationSlotKey,
@@ -112,19 +113,38 @@ export function mirrorCoverage(
     })
 }
 
-// Up to two keys per queued alert. Each eligible phone reserves its own pair.
-const MAX_PUSH_DELIVERY_KEYS = 2 * 256
+// A phone can hold workspace and pane slots plus a displaced alert's receipt.
+const MAX_PUSH_DELIVERIES = 256
+const displacedSlot = (workspace: string, alertId: string) =>
+  JSON.stringify([workspace, 'alert', alertId])
 
+type LocalAlert = { id: string; question: boolean }
 type QueuedPush = { digest: string; registrationId: string; receiptId?: string }
 
 export class PushBurstSlots {
+  private readonly questions = new BoundedMap<string, LocalAlert>({
+    maxEntries: MAX_PUSH_DELIVERIES
+  })
   private readonly reservedAt = new Map<string, number>()
   private readonly deliveries = new Map<
     string,
-    { queued: Promise<QueuedPush | undefined>; alertId?: string; recordedAt: number }
+    { queued: Promise<QueuedPush | undefined>; alert?: LocalAlert; recordedAt: number }
   >()
 
   constructor(private readonly now: () => number = Date.now) {}
+
+  beginAlert(event: MobileNotificationDispatchEvent): LocalAlert | undefined {
+    const id = pushAlertId(event)
+    if (!id) {
+      return
+    }
+    const alert = { id, question: phoneAlertPane(event)?.needsInput === true }
+    if (alert.question) {
+      // Even a filtered or throttled repeat supersedes the previous question's receipt.
+      this.questions.set(notificationSlotKey(pushBurstSubject(event), id), alert)
+    }
+    return alert
+  }
 
   reserve(holder: string, event: MobileNotificationDispatchEvent, at: number): string[] | null {
     const workspace = notificationSlotKey(holder, pushBurstSubject(event))
@@ -133,19 +153,29 @@ export class PushBurstSlots {
       workspace,
       event,
       at,
-      MAX_PUSH_DELIVERY_KEYS
+      2 * MAX_PUSH_DELIVERIES
     )
     for (const slot of slots ?? []) {
+      const previous = this.deliveries.get(slot)
       this.deliveries.delete(slot)
+      if (slot !== workspace && previous?.alert?.question) {
+        const key = displacedSlot(workspace, previous.alert.id)
+        this.deliveries.delete(key)
+        this.deliveries.set(key, previous)
+      }
     }
     return slots
   }
 
-  recordDelivery(slots: string[], queued: Promise<QueuedPush | undefined>, alertId?: string): void {
-    const delivery = { queued, alertId, recordedAt: this.now() }
+  recordDelivery(
+    slots: string[],
+    queued: Promise<QueuedPush | undefined>,
+    alert?: LocalAlert
+  ): void {
+    const delivery = { queued, alert, recordedAt: this.now() }
     for (const slot of slots) {
       this.deliveries.set(slot, delivery)
-      if (this.deliveries.size > MAX_PUSH_DELIVERY_KEYS) {
+      if (this.deliveries.size > 3 * MAX_PUSH_DELIVERIES) {
         const oldest = this.deliveries.keys().next()
         if (!oldest.done) {
           this.deliveries.delete(oldest.value)
@@ -168,7 +198,7 @@ export class PushBurstSlots {
     if (
       pane.needsInput ||
       isNotificationCooldownActive(this.reservedAt.get(key), now) ||
-      (alertId && this.deliveries.get(key)?.alertId === alertId)
+      (alertId && this.deliveries.get(key)?.alert?.id === alertId)
     ) {
       return key
     }
@@ -181,6 +211,10 @@ export class PushBurstSlots {
   ): Promise<PushCoverageResult> {
     const askedAt = this.now()
     const pane = coveragePane(request)
+    const question =
+      pane?.needsInput && request.alertId
+        ? this.questions.peek(notificationSlotKey(request.subject, request.alertId))
+        : undefined
     // A stalled retry must not cost the other phones their coverage.
     let answerNow = (): void => {}
     const late = new Promise<undefined>((resolve) => {
@@ -189,22 +223,38 @@ export class PushBurstSlots {
     const timer = setTimeout(answerNow, PUSH_COVERAGE_ANSWER_BUDGET_MS)
     timer.unref?.()
     try {
+      const read = async (digest: string, slot: string, deadline = late) => {
+        const at = this.reservedAt.get(slot)
+        const delivery = this.deliveries.get(slot)
+        if (!delivery) {
+          return
+        }
+        const held = isNotificationCooldownActive(at, askedAt)
+        const sameAlert =
+          !!request.alertId &&
+          request.alertId === delivery.alert?.id &&
+          (!delivery.alert.question || delivery.alert === question)
+        if (!held && (askedAt < delivery.recordedAt || !sameAlert)) {
+          return
+        }
+        const queued = await Promise.race([delivery.queued, deadline])
+        return queued?.digest === digest && (held || queued.receiptId)
+          ? { queued, at, held, sameAlert }
+          : undefined
+      }
+
       const answers = await Promise.all(
         Array.from(new Set(request.tokenDigests), async (digest) => {
           const workspace = notificationSlotKey(digestHolder(digest), request.subject)
           const slot = this.coverageSlot(workspace, pane, request.alertId, askedAt)
-          const at = this.reservedAt.get(slot)
-          const delivery = this.deliveries.get(slot)
-          if (!delivery) {
-            return
+          const current = read(digest, slot)
+          const earlier = question && displacedSlot(workspace, question.id)
+          if (!earlier || !this.deliveries.has(earlier)) {
+            return [await current]
           }
-          const held = isNotificationCooldownActive(at, askedAt)
-          const sameAlert = !!request.alertId && request.alertId === delivery.alertId
-          if (!held && (askedAt < delivery.recordedAt || !sameAlert)) {
-            return
-          }
-          const queued = await Promise.race([delivery.queued, late])
-          return queued?.digest === digest ? { queued, at, held, sameAlert } : undefined
+          // Never delay a successful burst waiting for a superseded send.
+          const deadline = current.then((answer) => (answer ? undefined : late))
+          return Promise.all([current, read(digest, earlier, deadline)])
         })
       )
       // A different phone's retry can outlast both a pairing and the burst.
@@ -216,19 +266,23 @@ export class PushBurstSlots {
       const now = this.now()
       const coveredTokenDigests: string[] = []
       const receipts: NonNullable<PushCoverageResult['receipts']> = []
-      for (const answer of answers) {
-        if (!answer || registered.get(answer.queued.registrationId) !== answer.queued.digest) {
-          continue
-        }
-        const { queued, at, held, sameAlert } = answer
-        // Legacy peers decide at ask time, even if a send retry crosses five seconds.
-        if (
-          held &&
-          (!request.alertId || !queued.receiptId || isNotificationCooldownActive(at, now))
-        ) {
-          coveredTokenDigests.push(queued.digest)
-        } else if (sameAlert && queued.receiptId && now >= askedAt) {
-          receipts.push({ tokenDigest: queued.digest, receiptId: queued.receiptId })
+      for (const candidates of answers) {
+        for (const answer of candidates) {
+          if (!answer || registered.get(answer.queued.registrationId) !== answer.queued.digest) {
+            continue
+          }
+          const { queued, at, held, sameAlert } = answer
+          // Legacy peers decide at ask time, even if a send retry crosses five seconds.
+          if (
+            held &&
+            (!request.alertId || !queued.receiptId || isNotificationCooldownActive(at, now))
+          ) {
+            coveredTokenDigests.push(queued.digest)
+            break
+          } else if (sameAlert && queued.receiptId && now >= askedAt) {
+            receipts.push({ tokenDigest: queued.digest, receiptId: queued.receiptId })
+            break
+          }
         }
       }
       return { coveredTokenDigests, ...(receipts.length ? { receipts } : {}) }

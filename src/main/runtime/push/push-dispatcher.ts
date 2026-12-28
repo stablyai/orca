@@ -7,7 +7,6 @@ import type { MobileNotificationEvent } from './notifications/runtime-mobile-not
 import { isAgentSessionQuestionAttentionKey } from '../../../shared/agent-session/view/agent-session-attention'
 import {
   PushBurstSlots,
-  pushAlertId,
   pushBurstHolder,
   mirrorCoverage,
   type MirrorCoverage,
@@ -115,14 +114,14 @@ export class PushDispatcher {
 
   private send(event: MobileNotificationEvent, covered?: MirrorCoverage): void {
     try {
+      const alert =
+        event.type === 'notification' && event.emittedAt !== undefined && !event.executionHost
+          ? this.slots.beginAlert(event)
+          : undefined
       const plan = this.planSend(event, covered)
       if (!plan) {
         return
       }
-      const alertId =
-        event.type === 'notification' && event.emittedAt !== undefined && !event.executionHost
-          ? pushAlertId(event)
-          : undefined
       for (const sound of [true, false]) {
         const targets = plan.targets.filter(
           (target) => (target.registration.filter.sound !== false) === sound
@@ -133,7 +132,7 @@ export class PushDispatcher {
             batch,
             { ...plan.notification, ...(!sound ? { sound: false } : {}) },
             0,
-            alertId ? 'request' : covered?.receipts
+            alert ? 'request' : covered?.receipts
           )
           for (const { slots, registration } of batch) {
             const { registrationId, tokenDigest } = registration
@@ -144,7 +143,7 @@ export class PushDispatcher {
                   result && { digest: tokenDigest, registrationId, receiptId: result.receiptId }
                 )
               })
-              this.slots.recordDelivery(slots, receipt, alertId)
+              this.slots.recordDelivery(slots, receipt, alert)
             }
           }
         }
