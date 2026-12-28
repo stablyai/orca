@@ -36,8 +36,12 @@ export function withUploadRows(
       (view === 'search' || view.has(row.folderChain?.[0] ?? row.relativePath))
     ) {
       for (const upload of uploads) {
-        if (upload.parent === row.relativePath || row.folderChain?.includes(upload.parent)) {
+        if (upload.parent === row.relativePath) {
           merged.push(node(upload, row.depth + 1))
+          placed.add(upload.id)
+        } else if (row.folderChain?.includes(upload.parent)) {
+          // The upload belongs to an earlier folder in a compacted chain, not inside its tail row.
+          merged.push({ ...node(upload, row.depth), showDestination: true })
           placed.add(upload.id)
         }
       }
