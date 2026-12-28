@@ -6,6 +6,9 @@ import { GlabNonListResponseError } from './glab-api-response'
 export function classifyGlabError(stderr: string): ClassifiedError {
   const s = stderr.toLowerCase()
   const trimmed = stderr.trim()
+  if (isRejectedGlabToken(stderr)) {
+    return classified('permission_denied', 'gitlab.issuePermissionDenied')
+  }
   if (s.includes('http 403') || s.includes('forbidden') || s.includes('insufficient_scope')) {
     return classified('permission_denied', 'gitlab.issuePermissionDenied')
   }
