@@ -34,12 +34,12 @@ import {
   runWorkspaceLifecycleCommand,
   workspaceLifecycleKey,
   type ObservingRuntime,
-  type QueuedWorkspaceLookups
+  type LifecycleKeyLookups
 } from '../lifecycle/workspace-lifecycle-commands'
 
 export type WorkspaceSleepRuntime = ObservingRuntime & {
   parts: {
-    catalog: QueuedWorkspaceLookups
+    catalog: LifecycleKeyLookups
     workspaces: Pick<
       RuntimeWorkspacesPart,
       'notifyWorkspaceSleep' | 'workspaceLifecycle' | 'workspaceSleepPlatform'

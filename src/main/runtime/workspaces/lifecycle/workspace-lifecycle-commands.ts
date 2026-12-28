@@ -54,14 +54,14 @@ export function workspaceLifecycleKey(hostId: ExecutionHostId, worktreeId: strin
 type QueueRuntime = { parts: { workspaces: Pick<RuntimeWorkspaces, 'workspaceLifecycle'> } }
 
 /** Which repo and host a workspace belongs to, for the queue its commands wait in. */
-export type QueuedWorkspaceLookups = {
+export type LifecycleKeyLookups = {
   listRepos: () => readonly LaunchHostRepo[]
   showManagedWorktree: (
     selector: string
   ) => Promise<{ id: string; repoId: string; hostId?: string | null }>
 }
 
-type LifecycleRuntime = QueueRuntime & { parts: { catalog: QueuedWorkspaceLookups } }
+type LifecycleRuntime = QueueRuntime & { parts: { catalog: LifecycleKeyLookups } }
 
 export type ObservingRuntime = {
   parts: {
