@@ -7,7 +7,7 @@ import {
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store'
 import { useShallow } from '@/store/shallow'
-import { runtimeStatusSubscriptionsFor } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { resolveAiVaultSearchSettings } from '#shared/ai-vault/search/ai-vault-search-settings'
 import { createListenerSet } from '#shared/collections/listener-set'
 import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
@@ -29,7 +29,7 @@ function currentConsent(environmentId: string): Consent | undefined {
 
 /** Asking or searching a sleeping computer would start it. */
 function isConnected(environmentId: string): boolean {
-  const status = runtimeStatusSubscriptionsFor(useAppStore).readStatuses().get(environmentId)
+  const status = readRuntimeStatuses().get(environmentId)
   return runtimeHostContactForEntry(status).verdict === 'live'
 }
 
