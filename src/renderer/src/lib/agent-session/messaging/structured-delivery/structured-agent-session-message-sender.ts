@@ -1,4 +1,5 @@
 import { settleStructuredLaunchFirstMessageFromJournal } from '@/lib/agent-session/launch/structured-agent-session-launch-input'
+import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentJournalCursor } from '../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionWriteNotDoneParts } from '../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
@@ -227,7 +228,7 @@ function createSendReservation(
             return
           }
           if (result.kind === 'recorded') {
-            settleRecorded(pending, result.submission, 'reply', result.cursor)
+            settleRecorded(pending, result.submission, { target, cursor: result.cursor })
           } else if (result.kind === 'unconfirmed') {
             retainUnconfirmed(pending)
           } else if (result.failure) {
@@ -246,7 +247,8 @@ export function settleStructuredAgentSessionSendsFromJournal(
   sessionId: string,
   submissions: readonly AgentJournalSubmission[],
   queuedMessageIds: readonly string[],
-  cursor?: AgentJournalCursor | null
+  cursor?: AgentJournalCursor | null,
+  queuedMessages?: readonly AgentSessionQueuedMessage[] | null
 ): void {
   const entries = getStructuredAgentSessionPendingSends(sessionId)
   let facts: ReturnType<typeof structuredAgentSessionSettledSends> | undefined
@@ -263,11 +265,13 @@ export function settleStructuredAgentSessionSendsFromJournal(
       finish(entry, 'recorded', undefined, 'queued')
     } else if (
       entry.phase === 'recorded' &&
-      structuredAgentSessionReadCoversSend(cursor, entry.recordedCursor)
+      (entry.recordedDisposition === 'queued'
+        ? queuedMessages && queuedMessages !== entry.recordedQueue
+        : structuredAgentSessionReadCoversSend(cursor, entry.recordedCursor))
     ) {
       finish(entry, 'recorded', undefined, entry.recordedDisposition)
     } else if (submission) {
-      settleRecorded(entry, submission, 'journal')
+      settleRecorded(entry, submission)
     }
   }
 }

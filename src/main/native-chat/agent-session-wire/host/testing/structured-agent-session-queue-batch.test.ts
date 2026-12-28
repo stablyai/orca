@@ -172,14 +172,16 @@ it.each(['idle', 'live'])(
 
 it.each(['idle', 'live'])('%s restores rejected cards in order for retry', async (mode) => {
   const image = { type: 'image-ref' as const, path: '/fixture/picture.png' }
+  const secondImage = { type: 'image-ref' as const, path: '/fixture/second.png' }
   const skill = { name: 'review', path: '/fixture/review/SKILL.md' }
   const finish = await seedQueue([
     { ...hostTestMessage(''), blocks: [image] },
     {
       ...hostTestMessage(''),
       blocks: [
-        { type: 'text', text: 'check' },
-        { type: 'text', text: 'this with $review' }
+        { type: 'text', text: 'check [Image #1]' },
+        { type: 'text', text: 'this with $review' },
+        secondImage
       ],
       typedBy: {
         by: 'device',
@@ -213,7 +215,11 @@ it.each(['idle', 'live'])('%s restores rejected cards in order for retry', async
     blocks: [
       { type: 'text', text: 'Queued 1\n\n' },
       image,
-      { type: 'text', text: '\n\n---\n\nQueued 2 (from Jamie)\n\ncheck\nthis with $review' }
+      {
+        type: 'text',
+        text: '\n\n---\n\nQueued 2 (from Jamie)\n\ncheck [Image #2]\nthis with $review'
+      },
+      secondImage
     ],
     skills: [skill]
   })

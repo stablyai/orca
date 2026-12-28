@@ -21,6 +21,7 @@ import {
   releaseNativeChatComposerSubmission,
   type DraftSubmission
 } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import { imageSendAttachments } from '@/lib/agent-session/launch/prompt/launch-prompt-images'
 import { getStructuredAgentSessionLaunchOwner } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
 import {
   MAX_BLOCKS,
@@ -71,16 +72,6 @@ export type PendingCreationQueuedChatDelivery = {
     /** Leave to write the chat's draft, taken while its tab is open; removing its workspace revokes it. */
     draftClaim?: DraftSubmission
   }) => Promise<boolean>
-}
-
-function sendAttachments(
-  images: NonNullable<PendingQueuedChatMessage['attachments']>
-): StructuredAgentSessionAttachment[] {
-  return images.map(({ path, connectionId }) => ({
-    path,
-    previewUri: '',
-    ...(connectionId ? { connectionId } : {})
-  }))
 }
 
 export function batchPendingChatMessages(
@@ -146,7 +137,12 @@ export function batchPendingChatMessages(
     ...queued.flatMap((message) => message.skills ?? [])
   ]
   // Keep separate delivery when one send would exceed the host's limits.
-  const { blocks } = structuredAgentSessionSendBody(text, sendAttachments(attachments), [], audio)
+  const { blocks } = structuredAgentSessionSendBody(
+    text,
+    imageSendAttachments(attachments),
+    [],
+    audio
+  )
   if (
     skills.length > MAX_SKILL_REFS ||
     blocks.length > MAX_BLOCKS ||
@@ -189,7 +185,7 @@ export function capturePendingCreationQueuedChatMessages(
 ): PendingCreationQueuedChatDelivery {
   const messages = pending?.queuedChatMessages ?? []
   const inputs = messages.map((message): QueuedInput => {
-    const attachments = sendAttachments(message.attachments ?? [])
+    const attachments = imageSendAttachments(message.attachments ?? [])
     return {
       id: message.id,
       text: message.text,
@@ -205,7 +201,8 @@ export function capturePendingCreationQueuedChatMessages(
     }
   })
   const delivery: PendingCreationQueuedChatDelivery = {
-    heldAttachments: pending?.heldChatAttachments && sendAttachments(pending.heldChatAttachments),
+    heldAttachments:
+      pending?.heldChatAttachments && imageSendAttachments(pending.heldChatAttachments),
     deliverToTab: (tabId, firstMessage) => {
       if (tabId === null) {
         // No chat opened: the pending creation keeps the messages and their files for Retry.

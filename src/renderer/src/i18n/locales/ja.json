@@ -48,6 +48,7 @@
       "intro": {
         "title": "サイドバーを自分好みに",
         "body": "使うセクションだけを表示できます: プロジェクト、Bots、または新しいスレッド表示。",
+        "bodyWithoutThreads": "使うセクションだけを表示できます: プロジェクトまたはBots。",
         "notNow": "後で",
         "preview": "試してみる",
         "previewTitle": "表示するセクションを選択",
@@ -2422,6 +2423,17 @@
           "noRoute": "no route to host",
           "terminal": "ターミナル"
         }
+      },
+      "unifiedSidebar": {
+        "title": "統合サイドバー",
+        "description": "スレッドとワークスペースを 1 つのサイドバーリストにまとめ、「新規」は作成ダイアログではなくスタートページを開きます。スレッドセクションを置き換えます。スレッド履歴はこのコンピュータに保存されます。",
+        "kw": {
+          "sidebar": "サイドバー",
+          "threads": "スレッド",
+          "workspaces": "ワークスペース",
+          "projects": "プロジェクト",
+          "archive": "アーカイブ"
+        }
       }
     },
     "recoverServer": {
@@ -2455,6 +2467,11 @@
     "openIn": {
       "labelRequired": "このアプリを保存するには、メニューのラベルを入力してください。",
       "commandRequired": "このアプリを保存するには、ターミナルコマンドを入力してください。"
+    },
+    "unifiedSidebar": {
+      "newChatsStartIn": "新しいチャットの開始先",
+      "newChatsStartInDescription": "「前回のワークスペース」は直前にいた場所を開きます。「新規ワークスペース」は常に独自のコピーで開始します。",
+      "lastWorkspace": "前回のワークスペース"
     }
   },
   "menu": {
@@ -2800,16 +2817,14 @@
               }
             }
           },
-          "localBaseRefShallowHistoryTitle": "ローカルの {{value0}} は更新されていません: シャロークローン",
-          "localBaseRefShallowHistoryNamed": "「{{value0}}」は {{value1}} から作成されており、影響はありません。このクローンには最近の履歴しかないため、Git はローカルの {{value2}} が単に遅れているだけかを確認できず、Orca はローカルの {{value2}} ブランチを更新できませんでした。すべての新しいワークスペースでこれを解決するには、次を一度実行してください:",
-          "localBaseRefShallowHistory": "ワークスペースは {{value0}} から作成されており、影響はありません。このクローンには最近の履歴しかないため、Git はローカルの {{value1}} が単に遅れているだけかを確認できず、Orca はローカルの {{value1}} ブランチを更新できませんでした。すべての新しいワークスペースでこれを解決するには、次を一度実行してください:",
-          "localBaseRefRefreshTurnOff": "チェックを無効化",
-          "localBaseRefRefreshTurnOffHelp": "「チェックを無効化」の動作",
           "localBaseRefRefreshDisable": "無効化",
           "localBaseRefRefreshDisableTooltip": "{{value0}} の確認を停止",
           "localBaseRefClose": "閉じる",
-          "localBaseRefRefreshTurnOffTooltip": "Orca の設定 {{value0}} をオフにします。ワークスペースの作成時に Orca はローカルの {{value1}} を更新しなくなり、この警告も表示されなくなります。新規ワークスペースには影響しません。設定 › Git とレビュー からいつでも再度オンにできます。",
-          "localBaseRefUnshallow": "完全な履歴を取得",
+          "localBaseRefShallowTitle": "ローカルの {{value0}} を更新できませんでした",
+          "localBaseRefShallowReason": "このリポジトリの履歴は一部しかダウンロードされていません。残りをダウンロードすると、Orca が {{value0}} を最新に保てます。",
+          "localBaseRefShallowDetail": "新しいワークスペースに影響はありません。ダウンロードはターミナルで実行され、大きなリポジトリでは時間がかかることがあります。次にワークスペースを作成するときに、Orca が {{value0}} の更新を再試行します。",
+          "localBaseRefUnshallow": "ダウンロード",
+          "localBaseRefUnshallowTooltip": "ターミナルで {{value0}} を実行します",
           "localBaseRefUnshallowFailed": "このワークスペースのターミナルを開けませんでした",
           "localBaseRefUnshallowFailedDescription": "代わりに、このリポジトリのターミナルで {{value0}} を実行してください。",
           "localBaseRefRefreshTurnedOff": "Orca はローカルの {{value0}} を更新しなくなります",
@@ -16267,9 +16282,6 @@
             "d7a5942e41": "{{value0}}: {{value1}} 件未解決",
             "c56ba7fa06": "差分",
             "94c42b252e": "MD",
-            "b6922abb13": "ブランチ比較をロードできません。",
-            "715d229c86": "ブランチ比較は使用できません",
-            "97d8b03cdf": "ブランチ比較に失敗しました",
             "834cb3f23d": "AI で修正",
             "60bd988f0b": "AI 修正",
             "461575b9bc": "AIでコミットメッセージを生成",
@@ -16455,7 +16467,10 @@
             "clearNotesFromFile_one": "{{path}} から {{count}} 件のメモを消去しますか？",
             "generateCommitFailed": "コミットメッセージの生成に失敗しました",
             "loadCommitsFailed": "コミットの読み込みに失敗しました",
-            "pullAutostashConflict": "プルしました。未コミットの変更はきれいに再適用できず、stash に保存されています。"
+            "pullAutostashConflict": "プルしました。未コミットの変更はきれいに再適用できず、stash に保存されています。",
+            "compareUnavailableWith": "{{ref}} と比較できません",
+            "compareBaseNotFound": "{{ref}} が見つかりませんでした",
+            "compareUnbornHead": "このブランチにはまだコミットがありません"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "選択した Agent を開始できませんでした。",
@@ -22499,8 +22514,8 @@
         "imageUnavailable": "プレビューは利用できません",
         "agents": "Agent",
         "recent": "最近",
-        "sessionAttachmentsStarting": "{{agent}} のチャットを起動中です。開くまで待ってから、ファイルを再度添付してください。",
-        "sessionAttachmentsFailed": "{{agent}} チャットを開けませんでした。チャットで [再試行] を使用して、ファイルを再度添付してください。",
+        "sessionAttachmentsStarting": "{{agent}} のチャットを起動中です。開いたらもう一度送信してください。",
+        "sessionAttachmentsFailed": "{{agent}} チャットを開けませんでした。チャットで [再試行] を選び、もう一度送信してください。",
         "moreControls": "その他のチャット操作",
         "exitPlanMode": "プランモードを終了",
         "permissionAppliesNextMessage": "{{saved}} は次のメッセージから適用されます。現在は {{active}} を使用しています",
@@ -24518,7 +24533,8 @@
       },
       "needsYou": {
         "tag": "対応が必要",
-        "answered": "回答済み"
+        "answered": "回答済み",
+        "count": "対応が必要 · {{count}}"
       },
       "botFold": {
         "count": "{{count}} 件の更新",
@@ -27209,7 +27225,7 @@
     },
     "hiddenProjects": {
       "hidden": "{{name}} を非表示にしました",
-      "hiddenDescription": "ターミナルと Agent は実行を続けます。一覧の下にある「非表示のプロジェクト」から再表示できます。",
+      "hiddenDescription": "ターミナルと Agent は実行を続けます。プロジェクト一覧の末尾から再表示できます。",
       "undo": "元に戻す",
       "hideFailed": "{{name}} を非表示にできませんでした。ホストの Orca を更新する必要がある可能性があります。",
       "showFailed": "{{name}} を再表示できませんでした。",
@@ -27223,8 +27239,9 @@
       "keywordHidden": "非表示",
       "keywordSidebar": "サイドバー",
       "hideFromSidebar": "サイドバーから非表示",
-      "sectionTitle": "非表示のプロジェクト ({{count}})",
-      "allHidden": "すべてのプロジェクトが非表示になっています。下の「非表示のプロジェクト」から表示してください。",
+      "sectionTitle_one": "{{count}} 件のプロジェクトを非表示中",
+      "sectionTitle_other": "{{count}} 件のプロジェクトを非表示中",
+      "allHidden": "すべてのプロジェクトが非表示になっています。下の一覧を展開してプロジェクトを再表示できます。",
       "undoGone": "{{name}} は Orca から削除されました。",
       "settingsGroup": "サイドバー",
       "showOnHostAriaLabel": "{{host}} の {{name}} をサイドバーに表示",
@@ -27308,7 +27325,19 @@
       "startFailed": "削除を開始できませんでした",
       "startFailedDetail": "何も削除されませんでした。もう一度お試しください。"
     },
-    "workspaceChangeNotSaved": "変更を保存できませんでした。もう一度お試しください。"
+    "workspaceChangeNotSaved": "変更を保存できませんでした。もう一度お試しください。",
+    "unified": {
+      "show": "表示",
+      "agentStatus": "Agent の状態",
+      "openWorker": "ワーカーを開く · {{name}}",
+      "showThreads": "スレッド",
+      "showWorkspaces": "ワークスペース",
+      "view": "表示",
+      "filter": "フィルター",
+      "doneThreads": "完了済みのスレッド",
+      "plainTerminals": "通常のターミナル",
+      "closedThreads": "閉じたスレッド"
+    }
   },
   "editor": {
     "recoveredText": {
@@ -28151,7 +28180,8 @@
     "close": "閉じる",
     "save": "保存",
     "undo": "元に戻す",
-    "deleteNamed": "「{{name}}」を削除しますか？"
+    "deleteNamed": "「{{name}}」を削除しますか？",
+    "back": "戻る"
   },
   "fileExplorer": {
     "root": {
@@ -29169,6 +29199,7 @@
       "notPending": "削除待ちではなくなりました。",
       "checkedOut": "別のワークツリーでチェックアウトされています。",
       "moved": "ワークスペースの削除後に変更されました。",
+      "unverified": "デフォルトブランチを確認できませんでした。Git で確認してください。",
       "hostAmbiguous": "複数のホストに一致します。",
       "projectUnavailable": "プロジェクトが見つかりません。",
       "runtimeUnavailable": "ホストを利用できません。",
@@ -29184,6 +29215,12 @@
       "batchRow": "<branch/>：<reason/>",
       "moreCount_one": "+ 他 {{count}} 件"
     },
+    "reviewKeptBranches": "保持されたブランチを確認",
+    "reviewKeptBranchesWarning": "ブランチを削除すると、未マージのコミットが失われる可能性があります。",
+    "protectedBranchLabel": "保護済み",
+    "unverifiedBranchLabel": "デフォルト不明",
+    "protectedBranchDescription": "このブランチは保護されています。",
+    "unverifiedBranchDescription": "Orca はデフォルトブランチを確認できませんでした。",
     "preservedBranchDescription": "Git が安全に削除できませんでした。",
     "detachedCommitsWorkspaceTitle": "ワークスペースを削除し、コミットを保存しました",
     "detachedCommitsWorktreeTitle": "ワークツリーを削除し、コミットを保存しました",
@@ -29194,7 +29231,8 @@
   },
   "workspace": {
     "sourceSearch": {
-      "failed": "{{value0}} を検索できませんでした。"
+      "failed": "{{value0}} を検索できませんでした。",
+      "branches": "ブランチ"
     },
     "branchChoice": {
       "title": "このワークツリーのブランチ",
@@ -30501,7 +30539,18 @@
     "fewerModels": "追加のモデルを折りたたむ",
     "openIn": "開く場所",
     "surfaceChat": "チャット",
-    "surfaceTerminal": "ターミナル"
+    "surfaceTerminal": "ターミナル",
+    "inTerminal": "ターミナルで",
+    "opensInTerminal": "ターミナルで開きます",
+    "nothingMatches": "「{{query}}」に一致する項目はありません",
+    "contactGroup": "ボットグループ",
+    "contactBot": "ボット",
+    "reasoning": "推論",
+    "openInTerminal": "ターミナルで開く",
+    "bots": "ボット",
+    "models": "モデル",
+    "searchBotsAndModels": "ボットとモデルを検索",
+    "countMore": "ほか {{count}} 件"
   },
   "wslMove": {
     "entry": {
@@ -34866,6 +34915,10 @@
       "toolCodexNoSignInPage": "Codex は {{name}} のサインインページを返しませんでした。",
       "toolClaudeSignInFailed": "Claude は {{name}} へのサインインを開始できませんでした。",
       "toolClaudeNoSignInPage": "Claude は {{name}} のサインインページを開きませんでした。",
+      "toolsChanged": "このエディターを開いた後にツールが変更されました。保存する前に、閉じて開き直してください。",
+      "mcpServerGone": "このサーバーはこのホスト上にもう存在しません。",
+      "mcpServerNameTaken": "このホストにはすでに {{name}} という名前のサーバーがあります。",
+      "mcpServerStale": "エディターを開いた後にこのサーバーが変更されました。保存する前に開き直してください。",
       "groupMessageIdReused": "このメッセージ ID はすでに使用されています。",
       "groupChangedBeforeSend": "グループが変更されました。送信する前に現在のメンバーを確認してください。",
       "groupEmptyBeforeSend": "すべてのボットがこのグループを退出しました。送信する前にボットを追加してください。",
@@ -35198,7 +35251,8 @@
         "noKeyring": "このコンピュータにはシステムのキーリングがないため、Orca はここにサインイン情報を保存できません。",
         "denied": "アクセスが許可されませんでした。",
         "expired": "サインインの有効期限が切れました。もう一度お試しください。",
-        "couldNotSignIn": "サインインできませんでした。もう一度お試しください。"
+        "couldNotSignIn": "サインインできませんでした。もう一度お試しください。",
+        "forServer": "{{server}}: {{message}}"
       },
       "lostLogin": "保存されたサインイン情報またはキーがありません"
     },
@@ -36774,7 +36828,7 @@
     "location": "新規スレッドの作成先…",
     "search": "ワークスペースを検索…",
     "noMatch": "一致するワークスペースがありません",
-    "home": "ホーム",
+    "home": "プロジェクトなし",
     "currentLabel": "現在",
     "noResume": "このターミナルの Agent には再開できる会話がありません。",
     "findOlder": "すべてのセッション履歴を検索しますか？",
@@ -36782,9 +36836,10 @@
     "findAll": "全セッションを検索",
     "missing": "セッション履歴からこの会話を開けません。",
     "unavailable": "このワークスペースは利用できません。別のワークスペースを選択してください。",
+    "openElsewhere": "このワークスペースは別のウィンドウで開いています。そのウィンドウでスレッドを開始してください。",
     "loading": "設定の読み込みが完了してから、もう一度お試しください。",
-    "host": "このホストではホームを利用できません。開いているワークスペースでスレッドを開始してください。",
-    "homeError": "ホームを開けませんでした。",
+    "host": "このホストでは、プロジェクトなしのスレッドを利用できません。開いているワークスペースで開始してください。",
+    "homeError": "プロジェクトなしのスレッドを開始できませんでした。",
     "noAgent": "スレッドを開始するには、設定で利用可能なデフォルトの Agent を選択してください。",
     "moved": "ワークスペースのホストが変更されました。もう一度お試しください。",
     "display": "スレッドの表示設定",
@@ -36793,7 +36848,27 @@
     "projectName": "プロジェクト名",
     "agentIcon": "Agent アイコン",
     "timestamp": "最終アクティビティの時刻",
-    "status": "ステータス表示"
+    "status": "ステータス表示",
+    "limited": "制限中",
+    "unconfirmed": "未確認",
+    "newChat": "新規チャット",
+    "options": "スレッドのオプション",
+    "optionsActiveFilters_one": "スレッドのオプション（{{count}} 件のフィルターが有効）",
+    "optionsActiveFilters_other": "スレッドのオプション（{{count}} 件のフィルターが有効）",
+    "markDone": "完了にする",
+    "markedDoneToast": "完了にしました",
+    "terminal": "ターミナル",
+    "earlier": "それ以前 {{count}} 件",
+    "none": "まだスレッドはありません。ワークスペースで Agent を開始するとここに表示されます。",
+    "markNotDone": "未完了にする",
+    "markRead": "既読にする",
+    "markUnread": "未読にする",
+    "reopenInNewTab": "新しいタブで開く",
+    "archiveRunning": "このスレッドは実行中です。先に停止または応答してください。",
+    "running": "実行中",
+    "fewer": "表示数を減らす",
+    "showMore": "さらに表示",
+    "moreInHistory": "セッション履歴にほか {{count}} 件"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL ディストリビューション '{{distro}}' は実行されていません。",
@@ -36961,5 +37036,85 @@
       "recordsUnreadable": "Orca は {{path}} にあるこのリポジトリのワークツリー レコードを読み取れませんでした。フォルダーにアクセスできることを確認してから、再確認してください。",
       "failed": "Orca はこのプロジェクトに WSL 内のワークスペースがあるか確認できませんでした。"
     }
+  },
+  "startPage": {
+    "searchingFor": "「{{query}}」を検索中…",
+    "chatWith": "{{name}} とチャット",
+    "messageContact": "{{name}} にメッセージ",
+    "contactAway": "{{name}} は現在チャットできません。",
+    "notSaid": "{{name}} に接続できませんでした。もう一度お試しください。",
+    "keptAsDraft": "送信できなかったため、Orca が下書きとして保存しました。",
+    "openTerminal": "ターミナルを開く",
+    "openAgent": "{{agent}} を開く",
+    "createWorkspace": "ワークスペースを作成",
+    "title": "何に取り組みますか？",
+    "send": "送信",
+    "newWorkspace": "新規ワークスペース",
+    "where": "場所: {{place}}",
+    "whereWithOptions": "場所: {{place}}（オプション設定済み）",
+    "fromSource": "Issue、PR、ブランチから作成",
+    "nameHintLink": "名前またはリンク（任意）",
+    "nameHintBranch": "名前、#1234、ブランチ、またはリンク（任意）",
+    "nameHint": "名前、#1234、またはリンク（任意）",
+    "searchIssues": "Issue を検索またはリンクを貼り付け",
+    "searchSources": "Issue、PR、ブランチを検索またはリンクを貼り付け",
+    "useItsBranchHint": "新しいコミットは {{branch}} に追加されます",
+    "useItsBranch": "このブランチを使用",
+    "branchName": "ブランチ名",
+    "unsavedPreset": "未保存のチェックアウトプリセットがあります。作成するには新規ワークスペースのオプションで保存するかキャンセルしてください。",
+    "nameLabel": "ワークスペース名またはソース",
+    "noProject": "プロジェクトなし",
+    "command": "実行するコマンド",
+    "commandPlaceholder": "実行するコマンド（任意）",
+    "disconnected": "{{name}} は切断されています。",
+    "branchInUse": "別のワークスペースがすでに {{branch}} を使用しています。",
+    "taskPlaceholder": "タスクを入力（/ でスキル、@ でファイル）",
+    "taskPlaceholderFiles": "タスクを入力（@ でファイル）",
+    "baseBranchLookupFailedHelp": "もう一度試すか、オプションで別の開始ブランチを選択してください。",
+    "missingBaseBranchHelp": "最初のコミットを作成するか（例: main）、オプションで別の開始ブランチを選択してからもう一度お試しください。",
+    "projectOrFolder": "プロジェクトまたはフォルダー",
+    "clearProject": "プロジェクトなしで作業",
+    "startFrom": "開始元",
+    "whereSearch": "ワークスペースを検索",
+    "namedPlace": "{{place}}「{{name}}」",
+    "findSource": "Issue、PR、ブランチを検索",
+    "findGroupSource": "Issue と PR を検索",
+    "taskPlaceholderSources": "タスクを入力（/ でスキル、@ でファイル、# で Issue）",
+    "findIssue": "Issue を検索",
+    "branchChoice": "このワークスペースのブランチ",
+    "mainCheckout": "メインチェックアウト",
+    "projectFolder": "プロジェクトフォルダー",
+    "newWorkspaceOptions": "新規ワークスペースのオプション",
+    "githubIssues": "GitHub Issue",
+    "pullRequests": "PR",
+    "gitlab": "GitLab Issue と MR",
+    "linearIssues": "Linear Issue",
+    "jiraIssues": "Jira Issue",
+    "branches": "ブランチ",
+    "add": "ファイルや Issue などを追加",
+    "addHeading": "追加",
+    "attachFiles": "ファイルを添付",
+    "linkHeading": "リンク",
+    "searchGithubIssues": "GitHub Issue を検索",
+    "searchPullRequests": "PR を検索",
+    "sourceHint": "入力して検索、またはリンクを貼り付けます。",
+    "emptyPasteLink": "別のプロジェクトのものを使うにはリンクを貼り付けてください。",
+    "noOpenIssues": "オープンな Issue はありません",
+    "noIssues": "Issue はまだありません",
+    "noOpenPullRequests": "オープンな PR はありません",
+    "noPullRequests": "PR はまだありません",
+    "noGitlab": "Issue または MR はありません",
+    "noGitlabHelp": "別のフィルターを試すか、リンクを貼り付けてください。",
+    "noLinearIssues": "Linear Issue はありません",
+    "noLinearIssuesHelp": "別のワークスペースを試すか、リンクを貼り付けてください。",
+    "findJiraIssue": "Jira Issue を検索",
+    "noBranches": "ほかのブランチはありません",
+    "noBranchesHelp": "すでにワークスペースがあるブランチは表示されません。",
+    "noSourcesYet": "表示する項目はまだありません",
+    "noMatchesFor": "「{{query}}」に一致する項目はありません",
+    "noMatchesHelp": "キーワードを減らすか、リンクを貼り付けてください。",
+    "showClosedIssues": "クローズ済みの Issue を表示",
+    "showClosedPullRequests": "マージ済みとクローズ済みを表示",
+    "noTypedSources": "Issue や PR はまだありません"
   }
 }

@@ -3,6 +3,7 @@ import type {
   structuredAgentSessionSendBody,
   StructuredAgentSessionTargetSelection
 } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 // Keep unanswered sends in memory only for the sender and mounted views.
 
@@ -35,6 +36,8 @@ export type StructuredAgentSessionPendingSend = {
   uploadFailureReason?: StructuredAgentSessionUploadFailureReason
   /** A read past this acknowledgement supersedes the echo even when its row is off-page. */
   recordedCursor?: AgentJournalCursor
+  /** The queue list shown when the host queued this send; a newer one without its card means the card is gone. */
+  recordedQueue?: readonly AgentSessionQueuedMessage[] | null
   /** Captured placement only, never evidence that the host received this input. */
   afterSequence?: number
   /** Its request went out, so it may have reached the host. */

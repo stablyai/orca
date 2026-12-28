@@ -11,8 +11,9 @@ export function snapshotReplayOptions(meta?: SnapshotMeta): ProcessPtyOutputOpti
     ...(meta?.pendingEscapeTailAnsi ? { pendingEscapeTailAnsi: meta.pendingEscapeTailAnsi } : {}),
     // Owner-proven flags require their snapshot sequence boundary; unsequenced images supply no protocol evidence.
     ...(meta?.kittyKeyboardFlags !== undefined && meta.seq !== undefined
-      ? { kittyKeyboardFlags: meta.kittyKeyboardFlags, snapshotSeq: meta.seq }
+      ? { kittyKeyboardFlags: meta.kittyKeyboardFlags }
       : {}),
+    ...(meta?.seq !== undefined ? { snapshotSeq: meta.seq } : {}),
     ...(meta?.terminalOwner && meta.seq !== undefined ? { terminalOwner: meta.terminalOwner } : {}),
     ...(meta?.lastTitle !== undefined && meta.seq !== undefined
       ? { lastTitle: meta.lastTitle }

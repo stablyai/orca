@@ -86,6 +86,7 @@ export type OwnershipWorktreeCreationLaunchPayload = {
   readonly requestedSurface?: 'chat' | 'terminal'
   readonly structuredLaunch: boolean
   readonly setup?: WorktreeSetupLaunch
+  readonly terminalCommand?: string
   readonly issueCommand?: { readonly command: string; readonly env?: Record<string, string> }
   readonly defaultTabs?: WorktreeDefaultTabsLaunch
   readonly setupOnly?: boolean
