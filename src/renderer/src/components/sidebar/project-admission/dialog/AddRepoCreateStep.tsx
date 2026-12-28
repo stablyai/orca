@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/class-names'
+import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
   CreateProjectLocationField,
   CreateProjectParentBrowser
@@ -171,6 +172,12 @@ export function CreateStep({
             {...nameError.props}
             value={createName}
             onChange={(e) => onNameChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !isImeCompositionKeyDown(e)) {
+                e.preventDefault()
+                submit()
+              }
+            }}
             placeholder={t('auto.components.sidebar.AddRepoCreateStep.0ae45b8238', 'my-project')}
             className="h-11 text-sm font-mono"
             disabled={isCreating}

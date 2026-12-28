@@ -5,7 +5,7 @@ import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { peerCoordinatorCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { COORDINATOR_PANE_KEY } from '../rpc-test-harness'
-import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 
 type BriefResult = {
   dispatchId: string
