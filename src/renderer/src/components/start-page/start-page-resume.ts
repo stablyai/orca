@@ -1,4 +1,7 @@
-import type { ComposerSnapshotSource } from '@/hooks/composer-state/composer-choices'
+import type {
+  ComposerFilled,
+  ComposerSnapshotSource
+} from '@/hooks/composer-state/composer-choices'
 import type { ComposerCardProps } from '@/hooks/useComposerState'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '#shared/new-workspace/workspace-source'
@@ -14,7 +17,7 @@ export function withoutRemovedProject(
   data: ComposerModalData,
   repos: readonly Pick<Repo, 'id'>[]
 ): ComposerModalData {
-  const { initialRepoId, initialWorkspaceTarget, linkedWorkItem, resumed } = data
+  const { initialRepoId, initialWorkspaceTarget, resumed } = data
   const hostId = initialWorkspaceTarget?.hostId ?? LOCAL_EXECUTION_HOST_ID
   if (
     !resumed?.choices ||
@@ -25,7 +28,13 @@ export function withoutRemovedProject(
   ) {
     return data
   }
-  const { note, autoName, autoNote } = resumed.choices
+  return withoutProject(data)
+}
+
+/** What a form holds that does not depend on its project. */
+export function withoutProject(data: ComposerModalData): ComposerModalData {
+  const { linkedWorkItem, recovery, resumed } = data
+  const { note, autoName, autoNote } = resumed?.choices ?? {}
   const keepsSource = linkedWorkItem && shouldPreserveWorkspaceSourceOnRepoChange(linkedWorkItem)
   return {
     prefilledName: data.prefilledName,
@@ -34,7 +43,12 @@ export function withoutRemovedProject(
     startsWorkspace: data.startsWorkspace,
     reopened: data.reopened,
     telemetrySource: data.telemetrySource,
-    resumed: { ...resumed, members: undefined, choices: { note, autoName, autoNote } }
+    recovery,
+    resumed: resumed && {
+      ...resumed,
+      members: undefined,
+      choices: { note, autoName, autoNote }
+    }
   }
 }
 
@@ -85,6 +99,42 @@ export function startPageResume({
       ...resumed,
       choices: form.choices,
       openedName: modalData.resumed ? modalData.resumed.openedName : modalData.prefilledName
+    }
+  }
+}
+
+/** Opening data for Reopen, when a create failed after its form had closed. */
+export function reopenedCreate({
+  modalData,
+  cardProps,
+  form,
+  filled,
+  agent
+}: Pick<StartPageResumeInput, 'modalData' | 'cardProps' | 'form'> & {
+  filled: ComposerFilled
+  agent: Omit<NonNullable<ComposerModalData['recovery']>, 'note'>
+}): ComposerModalData {
+  const { setupDecision, defaultSetupDecision, note } = cardProps
+  const { choices } = form
+  const resumed = { places: {}, command: '', projectless: false }
+  const data = startPageResume({ modalData, cardProps, form, projectGroupId: null, resumed })
+  return {
+    ...data,
+    startsWorkspace: true,
+    reopened: true,
+    initialGitHubWorkItem: filled.pullRequest ?? undefined,
+    recovery: { ...agent, note },
+    resumed: {
+      ...resumed,
+      openedName: data.resumed?.openedName,
+      choices: {
+        ...choices,
+        // The dialog does not track whether Run or Skip was the user's own pick.
+        setupDecision:
+          choices.setupDecision ??
+          (setupDecision !== defaultSetupDecision ? (setupDecision ?? undefined) : undefined),
+        ...filled.autoFills
+      }
     }
   }
 }

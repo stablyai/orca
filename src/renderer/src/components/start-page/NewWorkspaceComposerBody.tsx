@@ -7,7 +7,7 @@ import {
   hasComposerModalUnsavedDraft,
   type ComposerModalData
 } from '../new-workspace/composer/composer-modal-data'
-import { composerSnapshot } from '../new-workspace/composer/composer-snapshot'
+import { reopenedCreate, withoutProject } from './start-page-resume'
 import { useComposerSubmitShortcut } from '../new-workspace/composer/use-composer-submit-shortcut'
 import { useCreateAfterEmojiShortcodes } from '../new-workspace/composer/use-create-after-emoji-shortcodes'
 import { toast } from 'sonner'
@@ -76,7 +76,8 @@ function useComposerLaunch(
     composerRef,
     submitQuick,
     createDisabled: formDisabled,
-    parentBranchPrefill,
+    snapshotSource,
+    readFilled,
     prompt,
     nameInputRef,
     selectAddedProjectRepo,
@@ -116,10 +117,6 @@ function useComposerLaunch(
     resumed ? { prefilledName: resumed.openedName } : modalData,
     pickerDraft
   )
-  const snapshot = composerSnapshot(modalData, cardProps, parentBranchPrefill, {
-    ...quickAgentPick,
-    agent: quickAgent
-  })
   const page = useStartPage({
     modalData,
     composer,
@@ -160,17 +157,27 @@ function useComposerLaunch(
       return
     }
     const createOptions = readCreateOptions()
+    const reopenData = {
+      ...reopenedCreate({
+        modalData,
+        cardProps,
+        form: snapshotSource,
+        filled: readFilled(),
+        agent: { ...quickAgentPick, agent: quickAgent }
+      }),
+      ...(prompt.value ? { initialPrompt: prompt.value } : {})
+    }
     await submitQuick(quickAgent, {
       // Blank Terminal is the setup-only create: no agent, and no extra shell beside setup.
       setupOnly: quickAgent === null && !terminalCommand,
       ...(terminalCommand ? { terminalCommand } : {}),
       launchChoice: launchSelection.choice,
       ...createOptions,
+      reopenData: (keepsProject) => (keepsProject ? reopenData : withoutProject(reopenData)),
       onLegacyPreparationFailure: (error) => {
         if (isSubmissionCancelled()) {
           return
         }
-        const reopened = { ...snapshot, ...(prompt.value ? { initialPrompt: prompt.value } : {}) }
         toast.error(getWorkspaceCreateErrorToastMessage(formatWorkspaceCreateError(error)), {
           action: {
             label: translate('auto.lib.composerCreateHandoff.reopen', 'Reopen'),
@@ -179,7 +186,7 @@ function useComposerLaunch(
                 return
               }
               if (!isSubmissionCancelled() && useAppStore.getState().activeModal === 'none') {
-                useAppStore.getState().openModal('new-workspace-composer', reopened)
+                useAppStore.getState().openModal('new-workspace-composer', reopenData)
               }
             }
           }
@@ -198,7 +205,11 @@ function useComposerLaunch(
     readPickerInputs,
     readCreateOptions,
     isSubmissionCancelled,
-    snapshot
+    modalData,
+    cardProps,
+    snapshotSource,
+    readFilled,
+    quickAgentPick
   ])
   const submission = useCreateAfterEmojiShortcodes(
     cardProps,
@@ -232,7 +243,7 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
     ...(modalData.initialBaseBranch ? { initialBaseBranch: modalData.initialBaseBranch } : {}),
     initialBaseBranchStartPoint: modalData.initialBaseBranchStartPoint,
     initialChoices: modalData.resumed?.choices,
-    keepsSetupChoice: taskBox !== undefined,
+    keepsSetupChoice: taskBox !== undefined || modalData.resumed !== undefined,
     onCreated: onClose,
     isSubmissionCancelled,
     isInFront,
