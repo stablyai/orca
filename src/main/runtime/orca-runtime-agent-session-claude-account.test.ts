@@ -44,7 +44,7 @@ function createRuntime() {
       })
     })
   )
-  Object.assign(runtime, {
+  Object.assign(runtime.parts.catalog, {
     resolveTerminalWorkspaceLaunchScope: vi.fn(async () => ({
       id: 'worktree-1',
       path: '/tmp/worktree-1',
