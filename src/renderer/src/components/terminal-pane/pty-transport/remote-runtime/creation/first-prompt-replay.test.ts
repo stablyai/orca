@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
-import { createRemoteRuntimeTransportMocks } from '../../remote/remote-runtime-pty-transport-test-harness'
-import type { MultiplexSubscriptionCallbacks } from '../../remote/remote-runtime-pty-transport-stream-fixtures'
+import { createRemoteRuntimeTransportMocks } from '@/components/terminal-pane/pty-transport/remote/remote-runtime-pty-transport-test-harness'
+import type { MultiplexSubscriptionCallbacks } from '@/components/terminal-pane/pty-transport/remote/remote-runtime-pty-transport-stream-fixtures'
 
-const typedIn = vi.hoisted(() => vi.fn(async (_prompt: { content: string }) => true))
+const typedIn = vi.hoisted(() =>
+  vi.fn(async (_prompt: { content: string; submit: boolean }) => true)
+)
 
 vi.mock('@/store/index', () => ({
   useAppStore: { getState: () => ({ tabsByWorktree: {} }), subscribe: () => () => {} }
@@ -51,12 +53,13 @@ function loseFirstCreateAnswer(): string[] {
 it.each([
   // Before the create, each open plans the opposite; only the launch that ran knows how its prompt went.
   { delivery: 'draft', command: 'claude --prefill FIX', legacyPaste: null, typed: [] },
-  { delivery: 'auto-submit', command: 'claude', legacyPaste: 'FIX', typed: ['FIX'] }
+  { delivery: 'auto-submit', command: 'claude', legacyPaste: 'FIX', typed: [['FIX', true]] }
 ] as const)(
   'gives the agent its $delivery prompt once when the pane is opened again after a lost answer',
   async ({ delivery, command, legacyPaste, typed }) => {
     const commands = loseFirstCreateAnswer()
-    const { createRemoteRuntimePtyTransport } = await import('../remote-runtime-pty-transport')
+    const { createRemoteRuntimePtyTransport } =
+      await import('@/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport')
     const launchConfig = { agentCommand: 'claude', agentArgs: '', agentEnv: {} }
     const transport = createRemoteRuntimePtyTransport('env-1', {
       worktreeId: 'wt-1',
@@ -90,6 +93,6 @@ it.each([
     await vi.waitFor(() => expect(bridge.subscribeFrameCount()).toBe(1))
 
     expect(commands).toEqual([command, command])
-    expect(typedIn.mock.calls.map(([prompt]) => prompt.content)).toEqual(typed)
+    expect(typedIn.mock.calls.map(([{ content, submit }]) => [content, submit])).toEqual(typed)
   }
 )
