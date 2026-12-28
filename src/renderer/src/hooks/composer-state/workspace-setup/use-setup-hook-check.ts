@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { HookCheckResult } from '#shared/rpc-contract/repo-rpc-results'
 import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
@@ -16,7 +16,7 @@ export function useSetupHookCheck({
   const [checkedHooksContextKey, setCheckedHooksContextKey] = useState<string | null>(null)
 
   const selectedContextKeyRef = useRef(selectedRepoHookContextKey)
-  useEffect(() => {
+  useLayoutEffect(() => {
     selectedContextKeyRef.current = selectedRepoHookContextKey
   }, [selectedRepoHookContextKey])
 
