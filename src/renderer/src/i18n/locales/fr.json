@@ -3265,9 +3265,9 @@
       "noHosts": "Aucun hôte correspondant",
       "noProjects": "Aucun projet correspondant",
       "selectAllMatching": "Sélectionner toutes les correspondances ({{value0}})",
-      "selectedCollapsed": "{{value0}} sélectionnés — supprimez-les via les chips ou via Effacer",
-      "clearHosts": "Effacer les hôtes",
-      "clearProjects": "Effacer les projets",
+      "selectedCollapsed": "Sélection : {{value0}} — retirez des éléments avec les puces ou utilisez le bouton de désélection à côté",
+      "clearHosts": "Désélectionner les hôtes",
+      "clearProjects": "Désélectionner les projets",
       "back": "Retour",
       "scopedTo": "Portée :",
       "ariaActiveCount_one": "Filtre : {{count}} actif.",
@@ -3504,7 +3504,7 @@
                   "dismissRenameError": "Mettez à jour le runtime distant pour ignorer les erreurs de nommage automatique",
                   "github": {
                     "pr": {
-                      "suppression": "Mettre à jour le runtime distant pour dissocier les requêtes pull GitHub"
+                      "suppression": "Mettre à jour le runtime distant pour dissocier les pull requests GitHub"
                     }
                   }
                 }
@@ -4024,7 +4024,7 @@
             "triageFollowups": "Trier et créer des tickets de suivi",
             "readTicketSummary": "Récupérer tout le contexte de l'issue Linear liée avant de commencer le travail.",
             "readTicketPrompt": "Utilisez {{value0}} pour lire l'issue Linear liée à ce worktree, puis résumez l'objectif et les critères d'acceptation avant de commencer.",
-            "postUpdateSummary": "Commenter la progression ou un résumé d'achèvement vers l'issue Linear.",
+            "postUpdateSummary": "Publier un point d’avancement ou un bilan de fin de tâche en commentaire sur l’issue Linear.",
             "postUpdatePrompt": "Utilisez {{value0}} pour publier une mise à jour d'achèvement sur l'issue Linear associée, avec ce qui a changé et comment cela a été vérifié.",
             "moveStateSummary": "Faites avancer l'état du workflow Linear au fur et à mesure de la progression des travaux.",
             "moveStatePrompt": "Utilisez {{value0}} pour passer l'issue Linear associée à In Review maintenant que la modification est prête.",
@@ -4910,9 +4910,9 @@
         "filesViewed_one": "{{viewed}} / {{count}} fichier consulté",
         "filesViewed_other": "{{viewed}} / {{count}} fichiers consultés",
         "filesViewed_many": "{{viewed}} / {{count}} fichiers consultés",
-        "updatedRelativeTime": "mis à jour {{time}}",
+        "updatedRelativeTime": "mise à jour {{time}}",
         "authorOpenedThisIssue": "<author/> a ouvert cette issue",
-        "middotUpdatedRelativeTime": "· mis à jour {{time}}",
+        "middotUpdatedRelativeTime": "· mise à jour {{time}}",
         "resolvedThreadBy": "Discussion résolue de {{author}}",
         "resolvedCommentBy": "Commentaire résolu de {{author}}",
         "unableToIdentifyItem": "Impossible d'identifier cet élément GitHub. Rouvrez-le depuis Tâches.",
@@ -5366,7 +5366,7 @@
         "closePullRequestFailed": "Échec de la fermeture de la pull request",
         "reopenPullRequestFailed": "Échec de la réouverture de la pull request",
         "diffLoadTimedOut": "Délai dépassé lors du chargement de ce diff.",
-        "updatedRelativeTime": "mis à jour {{time}}",
+        "updatedRelativeTime": "mise à jour {{time}}",
         "resolvedThreadBy": "Discussion résolue de {{author}}",
         "resolvedCommentBy": "Commentaire résolu de {{author}}",
         "mentionSource": {
@@ -11098,7 +11098,7 @@
           "found_theme_other": "{{value0}} thèmes trouvés",
           "found_theme_many": "{{value0}} thèmes trouvés",
           "found_in_source": " dans {{value0}}",
-          "clear_all": "Tout effacer",
+          "clear_all": "Tout désélectionner",
           "select_all": "Tout sélectionner",
           "colors_only": "Couleurs uniquement",
           "no_themes_found": "Aucun thème Warp personnalisé trouvé.",
@@ -20559,7 +20559,7 @@
             "cad3384faa": "Modifier la note",
             "508ee678a5": "Ouvrir dans le navigateur",
             "noteAuthorFallback": "Note",
-            "sentMeta": "envoyé"
+            "sentMeta": "envoyée"
           },
           "DiffCommentPopover": {
             "2b3ce6d394": "Annuler",
@@ -22083,7 +22083,7 @@
         "noGitLabMrsTitle": "Aucune merge request GitLab",
         "noGitLabMrsDescription": "Aucune MR GitLab ne correspond à ce filtre.",
         "noGitLabWorkTitle": "Aucun travail GitLab",
-        "noGitLabWorkDescription": "Aucun work GitLab ne correspond à ce filtre."
+        "noGitLabWorkDescription": "Aucun élément GitLab ne correspond à ce filtre."
       },
       "taskSourceContextSummary": {
         "sourceUnavailable": "Source {{value0}} indisponible : {{value1}}",
@@ -22160,8 +22160,8 @@
         "priority": "Priorité",
         "assignee": "Assigné",
         "labels": "Étiquettes",
-        "countSelected": "{{count}} sélectionnés",
-        "selected": "sélectionnés",
+        "countSelected": "Sélection : {{count}}",
+        "selected": "sélectionné",
         "searchPriority": "Filtrer par priorité…",
         "searchStatus": "Filtrer par statut…",
         "searchLabels": "Filtrer par étiquette…",
@@ -22424,10 +22424,10 @@
         "activityMonitorCount_many": "Surveillance de {{count}} tâches en arrière-plan"
       },
       "linear-issue-attribute-filter-coverage-notice": {
-        "statusPartialTeamCoverage": "Filtrage des statuts des équipes {{value0}} sur {{value1}} : les problèmes des équipes restantes ne sont pas inclus.",
-        "labelsPartialTeamCoverage": "Filtrage de {{value0}} sur les étiquettes d'équipe {{value1}} : les problèmes des équipes restantes ne sont pas inclus.",
-        "statusAtIdLimit": "Filtrer le maximum que cela peut contenir : les statuts des équipes {{value0}}. Les lignes sélectionnées sont laissées de côté.",
-        "labelsAtIdLimit": "Filtrer le maximum que cela peut contenir : étiquettes d'équipe {{value0}}. Les lignes sélectionnées sont laissées de côté."
+        "statusPartialTeamCoverage": "Filtrage sur {{value0}} des {{value1}} statuts d’équipe : les issues des équipes restantes ne sont pas incluses.",
+        "labelsPartialTeamCoverage": "Filtrage sur {{value0}} des {{value1}} étiquettes d’équipe : les issues des équipes restantes ne sont pas incluses.",
+        "statusAtIdLimit": "Filtrage limité à {{value0}} statuts d’équipe. Les lignes sélectionnées au-delà sont exclues.",
+        "labelsAtIdLimit": "Filtrage limité à {{value0}} étiquettes d’équipe. Les lignes sélectionnées au-delà sont exclues."
       },
       "native": {
         "chat": {
@@ -22440,7 +22440,7 @@
       },
       "ComposerParentWorktreePicker": {
         "searchPlaceholder": "Rechercher des espaces de travail...",
-        "noMatches": "Aucun match.",
+        "noMatches": "Aucun résultat.",
         "nestUnder": "Imbriquer sous",
         "none": "Aucun"
       },
@@ -22513,8 +22513,8 @@
         }
       },
       "HostedReviewUnlinkMenuItem": {
-        "label": "Dissocier {{value0}} de l'espace de travail",
-        "description": "Orca masquera les détails {{value0}} {{value1}} pour cet espace de travail. Le {{value0}} et la branche sur {{value2}} ne seront pas modifiés."
+        "label": "Dissocier la {{value0}} de l'espace de travail",
+        "description": "Orca masquera les détails de la {{value0}} {{value1}} pour cet espace de travail. La {{value0}} et la branche sur {{value2}} ne seront pas modifiées."
       },
       "UnexpectedSignoutCard": {
         "9f2c1a4b7d": "Vous avez été déconnecté",
@@ -24525,7 +24525,7 @@
         "effortApplyFailed": "Impossible d’appliquer l’effort {{value}}."
       },
       "githubPeek": {
-        "updated": "mis à jour {{time}}",
+        "updated": "mise à jour {{time}}",
         "oneComment": "1 commentaire",
         "comments": "{{count}} commentaires",
         "unavailable": "Aperçu indisponible.",
@@ -28115,9 +28115,9 @@
     "linkedReviewUnavailable": "Impossible de charger la pull request liée.",
     "loadingReviewDetails": "Chargement des détails de la revue…",
     "unlinked": {
-      "title": "Demande de tirage non liée",
+      "title": "PR non liée",
       "description": "La PR #{{number}} est masquée pour cet espace de travail. Liez-la à nouveau pour restaurer les vérifications et les détails de la revue.",
-      "relink": "Lien PR #{{number}}"
+      "relink": "Lier la PR #{{number}}"
     },
     "diverged": {
       "title": "La branche a divergé",
@@ -28148,7 +28148,7 @@
     "sectionAgentStarted": "Démarré dans {{value0}}",
     "actionSaveFailed": "Impossible d’enregistrer cette action. Réessayez dans les paramètres.",
     "unlinkedPr": {
-      "status": "PR #{{number}} non lié"
+      "status": "PR #{{number}} non liée"
     },
     "discard": {
       "deleteUntrackedFileDescription": "Cela supprimera définitivement ce fichier non suivi. Cette action est irréversible.",
@@ -28238,11 +28238,11 @@
       "stagedFiles": "La liste des fichiers indexés, séparés par des sauts de ligne, pour générer le message de commit.",
       "stagedPatch": "Le patch Git indexé utilisé pour générer le message de commit.",
       "baseBranch": "La branche cible sélectionnée dans l’éditeur de création de PR.",
-      "currentTitle": "Le titre du PR saisi dans l’éditeur avant le début de la génération.",
-      "currentBody": "La description du PR saisie dans l’éditeur avant le début de la génération.",
+      "currentTitle": "Le titre de la PR saisi dans l’éditeur avant le début de la génération.",
+      "currentBody": "La description de la PR saisie dans l’éditeur avant le début de la génération.",
       "commitSummary": "La liste des commits de la branche par rapport à la base, séparés par des sauts de ligne.",
       "changedFiles": "Un résumé des fichiers modifiés entre la branche et sa base.",
-      "patch": "Le diff de la branche par rapport à sa base utilisé pour générer les détails du PR.",
+      "patch": "Le diff de la branche par rapport à sa base utilisé pour générer les détails de la PR.",
       "firstPrompt": "La première demande de l’utilisateur dans cet espace de travail ou ce chat.",
       "assistantMessage": "La réponse initiale de l’agent, lorsqu’Orca en dispose.",
       "linkedIssue": "Le numéro de l’issue GitHub liée à cet espace de travail. Vide si aucune issue GitHub n’est liée (y compris pour les espaces liés à GitLab). Préférez les modèles avec instructions : « Fixes #{linkedIssue} » seul devient « Fixes # » sans lien."
