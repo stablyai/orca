@@ -1,61 +1,24 @@
-import type { NetworkProxySettings } from '#shared/network/network-proxy'
+import type { DesktopUsageReading } from '#shared/backend/desktop-http-contract'
 import { getMainHttpClient, type MainHttpClient } from '../network/http-client'
 
-export type RateLimitMiniMaxCookieRequest = {
-  mode: 'session-cookie-jar' | 'manual-cookie-header'
-  cookie: string
-  endpoint: string
-  groupId: string | null
-  signal: AbortSignal
-}
-
-export type RateLimitCursorDashboardToken = {
-  subject: string
-  raw: string
-}
-
-export type RateLimitCursorDashboardOptions = {
-  method?: 'GET' | 'POST'
-  signal?: AbortSignal
-  networkProxySettings?: NetworkProxySettings
-}
-
-export type RateLimitCursorDashboardResponse = {
-  status: number
-  retryAfter: string | null
-  bodyText: string
-}
-
 export type RateLimitHttpClient = MainHttpClient & {
-  /** True when cookie-based rate-limit providers can use a desktop Chromium partition (directly or via relay). */
-  sessionCookieSupported?: boolean
-  fetchMiniMaxWithCookie?(args: RateLimitMiniMaxCookieRequest): Promise<Response>
-  clearMiniMaxSessionCookieJar?(): Promise<void>
-  fetchOpenCodeWithCookies?(
-    url: string,
-    init: RequestInit | undefined,
-    authCookies: readonly { name: string; value: string }[],
-    networkProxySettings?: NetworkProxySettings
-  ): Promise<Response>
-  fetchCursorDashboard?(
-    url: string,
-    token: RateLimitCursorDashboardToken,
-    options: RateLimitCursorDashboardOptions
-  ): Promise<RateLimitCursorDashboardResponse>
+  /** Backend mode only: main runs this work with the same functions normal mode uses. */
+  readInMain?<T>(reading: DesktopUsageReading, signal?: AbortSignal): Promise<T>
 }
 
-let rateLimitHttpClientOverride: RateLimitHttpClient | null = null
+let override: RateLimitHttpClient | null = null
 
-/** Backend mode installs a relayed client for rate limits only, leaving the global HTTP client untouched. */
+/** Backend mode relays usage requests only; the backend's general HTTP client stays as it is. */
 export function setRateLimitHttpClient(client: RateLimitHttpClient | null): void {
-  rateLimitHttpClientOverride = client
+  override = client
 }
 
 export function getRateLimitHttpClient(): RateLimitHttpClient {
-  return rateLimitHttpClientOverride ?? getMainHttpClient()
+  return override ?? getMainHttpClient()
 }
 
-export function isRateLimitSessionCookieSupported(): boolean {
+/** Usage from a session cookie needs a desktop browser session, here or in main. */
+export function isSessionCookieUsageSupported(): boolean {
   const client = getRateLimitHttpClient()
-  return client.sessionCookieSupported ?? client.partitionSession !== undefined
+  return client.partitionSession !== undefined || client.readInMain !== undefined
 }

@@ -19,9 +19,8 @@ import {
   mapCodexRateLimitWindow
 } from './codex-rate-limit-window-mapper'
 import { mapBackendRateLimitResetCredits } from './codex-reset-credit-client'
+import { CODEX_USAGE_URL } from '../usage-endpoints'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
-
-const CODEX_USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage'
 
 type BackendRateLimitWindow = {
   used_percent?: number

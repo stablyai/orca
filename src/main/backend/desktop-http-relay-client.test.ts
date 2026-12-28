@@ -1,25 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DESKTOP_TELEMETRY_BATCH_URL } from '#shared/backend/desktop-http-contract'
+import {
+  DESKTOP_TELEMETRY_BATCH_URL,
+  DESKTOP_USAGE_READING_METHOD
+} from '#shared/backend/desktop-http-contract'
 import {
   applySavedProxySettings,
   beginSavedProxyWaitForBackendRun,
   relayDesktopHttpFetch,
   relayTelemetryHttpFetch
 } from '../host/desktop-http-relay'
-import { relayRateLimitHttpFetch } from '../host/desktop-rate-limit-http-relay'
+import { relayUsageHttpFetch, relayUsageReading } from '../host/desktop-rate-limit-relay'
 import { setDefaultProxySessionResolver } from '../network/electron-default-proxy-session'
-import { getMainHttpClient, setMainHttpClient, type MainHttpClient } from '../network/http-client'
-import { fetchCursorDashboard } from '../rate-limits/providers/cursor/cursor-request-session'
-import { fetchDeepSeekUsage } from '../rate-limits/providers/deepseek/deepseek-fetcher'
+import { setMainHttpClient, type MainHttpClient } from '../network/http-client'
+import { CURSOR_USAGE_SUMMARY_URL } from '../rate-limits/providers/cursor/cursor-request-session'
 import {
-  fetchMiniMaxWithSessionCookieJar,
-  getMiniMaxEndpointUrl
-} from '../rate-limits/providers/minimax/minimax-request-context'
-import { fetchOpenCodeGoRateLimits } from '../rate-limits/providers/opencode-go/opencode-go-usage-fetcher'
-import {
-  isRateLimitSessionCookieSupported,
-  setRateLimitHttpClient
-} from '../rate-limits/rate-limit-http-client'
+  CLAUDE_OAUTH_USAGE_URL,
+  DEEPSEEK_BALANCE_URL
+} from '../rate-limits/providers/usage-endpoints'
 import { createDesktopRateLimitHttpClient } from './desktop-http-relay-client'
 
 const VALID_TELEMETRY_PARAMS = {
@@ -33,7 +30,6 @@ const VALID_TELEMETRY_PARAMS = {
 
 describe('desktop HTTP relay', () => {
   afterEach(() => {
-    setRateLimitHttpClient(null)
     setMainHttpClient(null)
     setDefaultProxySessionResolver(null)
     beginSavedProxyWaitForBackendRun()
@@ -142,316 +138,116 @@ describe('desktop HTTP relay', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(3)
   })
 
-  it('isolates provider cookies across rate-limit requests, enforces provider URLs, and scrubs leaked cookie values', async () => {
-    const sent: {
-      partition: string | null
-      url: string
-      cookies: string[]
-      cookieHeader: string | null
-    }[] = []
-    const partitionCookies = new Map<string, Map<string, string>>()
-    const getJar = (partition: string): Map<string, string> => {
-      let jar = partitionCookies.get(partition)
-      if (!jar) {
-        jar = new Map()
-        partitionCookies.set(partition, jar)
-      }
+  const usageClient = () =>
+    createDesktopRateLimitHttpClient(
+      (method, params, signal = new AbortController().signal) =>
+        method === DESKTOP_USAGE_READING_METHOD
+          ? relayUsageReading(params, signal)
+          : relayUsageHttpFetch(params, signal),
+      new AbortController().signal
+    )
+
+  it('never lets one usage provider cookie reach another provider request', async () => {
+    const sent: { host: string; partition: string | null; cookies: string[] }[] = []
+    const jars = new Map<string, Map<string, string>>()
+    const jarOf = (partition: string): Map<string, string> => {
+      const jar = jars.get(partition) ?? new Map<string, string>()
+      jars.set(partition, jar)
       return jar
     }
+    const send = (partition: string | null, url: string, init?: RequestInit): Response => {
+      const header = new Headers(init?.headers).get('cookie')
+      const jar = partition === null ? [] : [...jarOf(partition)].map(([k, v]) => `${k}=${v}`)
+      const { host, pathname } = new URL(url)
+      sent.push({ host, partition, cookies: header ? [...jar, header] : jar })
+      return Response.json(pathname.endsWith('/orgs') ? [{ id: 'org_abc' }] : {}, {
+        headers: { 'set-cookie': 'from=provider' }
+      })
+    }
     type PartitionSession = ReturnType<NonNullable<MainHttpClient['partitionSession']>>
-    const makePartitionSession = (partition: string): PartitionSession =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rate-limit cookie sessions only invoke clearStorageData, setProxy, closeAllConnections, resolveProxy, cookies.set, and fetch on Electron.Session.
-      ({
-        clearStorageData: async () => {
-          getJar(partition).clear()
-        },
-        setProxy: async () => {},
-        closeAllConnections: async () => {},
-        resolveProxy: async () => 'DIRECT',
-        cookies: {
-          set: async (details: { name: string; value: string }) => {
-            getJar(partition).set(details.name, details.value)
-          }
-        },
-        fetch: async (url: string, init?: RequestInit) => {
-          const jar = getJar(partition)
-          sent.push({
-            partition,
-            url,
-            cookies: [...jar.entries()].map(([k, v]) => `${k}=${v}`),
-            cookieHeader: new Headers(init?.headers).get('cookie')
-          })
-          if (url.includes('/console/api/orgs')) {
-            return new Response(JSON.stringify([{ id: 'org_abc' }]), {
-              status: 200,
-              headers: {
-                'content-type': 'application/json',
-                'set-cookie': 'leaked_oc=should_not_cross'
-              }
-            })
-          }
-          if (url.includes('/console/api/go/status')) {
-            return new Response(
-              JSON.stringify({
-                access: {
-                  meters: {
-                    fiveHour: { usedMicroCents: 20, limitMicroCents: 100 },
-                    week: { usedMicroCents: 10, limitMicroCents: 100 }
-                  }
-                }
-              }),
-              {
-                status: 200,
-                headers: {
-                  'content-type': 'application/json',
-                  'set-cookie': 'leaked_status=should_not_cross'
-                }
-              }
-            )
-          }
-          if (url.includes('/console/api/billing/status')) {
-            return Response.json({ balance: 0 })
-          }
-          return new Response(
-            JSON.stringify({ base_resp: { status_code: 0 }, model_remains: [] }),
-            {
-              status: 200,
-              headers: {
-                'content-type': 'application/json',
-                'set-cookie': 'leaked_mm=should_not_cross'
-              }
-            }
-          )
-        }
-      }) as unknown as PartitionSession
-
-    const plainFetch = vi.fn(async (url: string, init?: RequestInit) => {
-      sent.push({
-        partition: null,
-        url,
-        cookies: [],
-        cookieHeader: new Headers(init?.headers).get('cookie')
-      })
-      return new Response(
-        JSON.stringify({
-          is_available: true,
-          balance_infos: [
-            {
-              currency: 'USD',
-              total_balance: '10.00',
-              granted_balance: '0.00',
-              topped_up_balance: '10.00'
-            }
-          ]
-        }),
-        {
-          status: 200,
-          headers: { 'content-type': 'application/json', 'set-cookie': 'plain_cookie=no' }
-        }
-      )
-    })
-    const fetchFromPartition = vi.fn(async (partition: string, url: string, init?: RequestInit) => {
-      const jar = getJar(partition)
-      sent.push({
-        partition,
-        url,
-        cookies: [...jar.entries()].map(([k, v]) => `${k}=${v}`),
-        cookieHeader: new Headers(init?.headers).get('cookie')
-      })
-      return Response.json({ billingCycleStart: '2026-12-01' })
-    })
-    const fetchThroughProxy = vi.fn(async () => Response.json({ five_hour: null }))
-
     setMainHttpClient({
-      fetch: plainFetch,
-      appliesConfiguredProxy: true,
-      fetchThroughProxy,
-      fetchFromPartition,
+      fetch: async (url, init) => send(null, url, init),
+      fetchFromPartition: async (partition, url, init) => send(partition, url, init),
       proxySession: () => null,
-      partitionSession: makePartitionSession
-    })
-    expect(await applySavedProxySettings({})).toBe(true)
-
-    const lifetime = new AbortController()
-    const callSpy = vi.fn((_method: string, params: unknown, signal?: AbortSignal) =>
-      relayRateLimitHttpFetch(params, signal ?? new AbortController().signal)
-    )
-    const relayed = createDesktopRateLimitHttpClient(callSpy, lifetime.signal)
-    setRateLimitHttpClient(relayed)
-
-    // MiniMax cookie support comes from the limits client without modifying the global client.
-    expect(isRateLimitSessionCookieSupported()).toBe(true)
-    expect(relayed.appliesConfiguredProxy).toBe(true)
-
-    const mmSecret = 'mm_tok_secret_111'
-    const ocSecret = 'oc_sess_secret_222'
-    const curSecret = 'cur_jwt_secret_333'
-
-    const [mmRes, ocRes, curRes, dsRes] = await Promise.all([
-      fetchMiniMaxWithSessionCookieJar({
-        cookie: `_token=${mmSecret}`,
-        endpoint: getMiniMaxEndpointUrl('overseas'),
-        groupId: null,
-        signal: new AbortController().signal
-      }),
-      fetchOpenCodeGoRateLimits(`__Host-console_session=${ocSecret}`),
-      fetchCursorDashboard(
-        'https://cursor.com/api/usage-summary',
-        { subject: 'user_1', raw: curSecret, expiresAtMs: null },
-        {}
-      ),
-      fetchDeepSeekUsage('ds-test-key', 'saved')
-    ])
-
-    expect(mmRes.response.status).toBe(200)
-    expect(mmRes.response.headers.get('set-cookie')).toBeNull()
-    expect(ocRes.status).toBe('ok')
-    expect(curRes.status).toBe(200)
-    expect(dsRes.status).toBe('ok')
-
-    // Each provider's cookie appeared only on its own partition and host, never on another provider's request.
-    const byHost = (host: string) => sent.filter((entry) => new URL(entry.url).hostname === host)
-    const mmSent = byHost('platform.minimax.io')
-    const ocSent = byHost('opencode.ai')
-    const curSent = byHost('cursor.com')
-    const dsSent = byHost('api.deepseek.com')
-    expect(mmSent).toHaveLength(1)
-    expect(mmSent[0].partition).toBe('orca-minimax-rate-limit-fetch')
-    expect(mmSent[0].cookies).toEqual([`_token=${mmSecret}`])
-    expect(ocSent.length).toBeGreaterThanOrEqual(2)
-    for (const entry of ocSent) {
-      expect(entry.partition).toBe('orca-opencode-go-rate-limit-fetch')
-      expect(entry.cookies).toEqual([`__Host-console_session=${ocSecret}`])
-      expect(entry.cookieHeader).toBeNull()
-    }
-    expect(curSent).toHaveLength(1)
-    expect(curSent[0].partition).toBe('orca-cursor-rate-limit-fetch')
-    expect(curSent[0].cookies).toEqual([`WorkosCursorSessionToken=user_1%3A%3A${curSecret}`])
-    expect(dsSent).toHaveLength(1)
-    expect(dsSent[0].partition).toBeNull()
-    expect(dsSent[0].cookies).toEqual([])
-    expect(dsSent[0].cookieHeader).toBeNull()
-
-    // Every partition cookie jar is cleared after completion.
-    for (const jar of partitionCookies.values()) {
-      expect(jar.size).toBe(0)
-    }
-
-    // Main rejects non-provider URLs, cross-provider cookie URLs, Cookie headers on plain requests, and non-Claude proxy overrides.
-    for (const bad of [
-      {
-        kind: 'plain',
-        url: 'https://evil.example/usage',
-        method: 'GET',
-        headers: [],
-        body: null,
-        redirect: 'error',
-        maxBytes: 1024
-      },
-      {
-        kind: 'plain',
-        url: 'https://api.deepseek.com/user/balance',
-        method: 'GET',
-        headers: [['Cookie', `_token=${mmSecret}`]],
-        body: null,
-        redirect: 'error',
-        maxBytes: 1024
-      },
-      {
-        kind: 'plain',
-        url: 'https://api.deepseek.com/user/balance',
-        method: 'GET',
-        headers: [],
-        body: null,
-        redirect: 'error',
-        maxBytes: 1024,
-        proxy: { httpProxyUrl: 'http://proxy.test:3128' }
-      },
-      {
-        kind: 'minimax-cookie',
-        mode: 'session-cookie-jar',
-        endpoint: 'https://opencode.ai/console/api/orgs',
-        cookie: `_token=${mmSecret}`,
-        groupId: null,
-        maxBytes: 1024
-      },
-      {
-        kind: 'opencode-cookie',
-        url: 'https://cursor.com/api/usage-summary',
-        headers: [],
-        redirect: 'error',
-        maxBytes: 1024,
-        authCookies: [{ name: '__Host-console_session', value: ocSecret }]
-      },
-      {
-        kind: 'cursor-cookie',
-        url: 'https://api.deepseek.com/user/balance',
-        method: 'GET',
-        subject: 'user_1',
-        rawToken: curSecret
-      }
-    ]) {
-      await expect(relayRateLimitHttpFetch(bad, new AbortController().signal)).rejects.toThrow()
-    }
-
-    // beforeSend runs synchronously in the backend before crossing to main; throwing skips the relay call.
-    const callsBeforeHook = callSpy.mock.calls.length
-    await expect(
-      relayed.fetch('https://api.anthropic.com/api/oauth/usage', {
-        beforeSend: () => {
-          throw new Error('blocked before send')
-        }
-      })
-    ).rejects.toThrow('blocked before send')
-    expect(callSpy.mock.calls.length).toBe(callsBeforeHook)
-
-    // Claude per-account proxy relays through main's fetchThroughProxy.
-    await relayed.fetchThroughProxy!(
-      { httpProxyUrl: 'http://claude-proxy.test:3128', httpProxyBypassRules: '' },
-      'https://api.anthropic.com/api/oauth/usage',
-      { method: 'GET' }
-    )
-    expect(fetchThroughProxy).toHaveBeenCalledWith(
-      { httpProxyUrl: 'http://claude-proxy.test:3128', httpProxyBypassRules: '' },
-      'https://api.anthropic.com/api/oauth/usage',
-      expect.objectContaining({ method: 'GET', credentials: 'omit' })
-    )
-
-    // Cookie secrets never leak into thrown error messages returning to the backend.
-    setMainHttpClient({
-      fetch: plainFetch,
-      proxySession: () => null,
-      partitionSession: () =>
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: opencode-go cookie session setup only invokes clearStorageData, setProxy, closeAllConnections, resolveProxy, cookies.set, and fetch on Electron.Session.
+      partitionSession: (partition) =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cookie readings use only these Session members.
         ({
-          clearStorageData: async () => {},
-          setProxy: async () => {},
-          closeAllConnections: async () => {},
+          clearStorageData: async () => jarOf(partition).clear(),
           resolveProxy: async () => 'DIRECT',
           cookies: {
-            set: async () => {
-              throw new Error(`failed storing ${ocSecret}`)
-            }
+            set: async ({ name, value }: { name: string; value: string }) =>
+              jarOf(partition).set(name, value)
           },
-          fetch: async () => Response.json({})
+          fetch: async (url: string, init?: RequestInit) => send(partition, url, init)
         }) as unknown as PartitionSession
     })
+    await applySavedProxySettings({})
+    const client = usageClient()
+    const token = { raw: 'cursor-secret', subject: 'user_1', expiresAtMs: null }
+    const [, , , balance] = await Promise.all([
+      client.readInMain?.({
+        provider: 'minimax',
+        cookie: '_token=minimax-secret',
+        endpointMode: 'overseas'
+      }),
+      client.readInMain?.({ provider: 'opencode-go', cookie: 'auth=opencode-secret' }),
+      client.readInMain?.({
+        provider: 'cursor',
+        url: CURSOR_USAGE_SUMMARY_URL,
+        method: 'GET',
+        token
+      }),
+      client.fetch(DEEPSEEK_BALANCE_URL)
+    ])
+
+    expect(balance.headers.get('set-cookie')).toBeNull()
+    const seen = new Map(sent.map(({ host, partition, cookies }) => [host, { partition, cookies }]))
+    expect(Object.fromEntries(seen)).toEqual({
+      'platform.minimax.io': {
+        partition: 'orca-minimax-rate-limit-fetch',
+        cookies: ['_token=minimax-secret']
+      },
+      'opencode.ai': {
+        partition: 'orca-opencode-go-rate-limit-fetch',
+        cookies: ['auth=opencode-secret']
+      },
+      'cursor.com': {
+        partition: 'orca-cursor-rate-limit-fetch',
+        cookies: ['WorkosCursorSessionToken=user_1%3A%3Acursor-secret']
+      },
+      'api.deepseek.com': { partition: null, cookies: [] }
+    })
+    expect([...jars.values()].every((jar) => jar.size === 0)).toBe(true)
+
+    const count = sent.length
+    await expect(client.fetch('https://evil.example/usage')).rejects.toThrow('not allowed')
     await expect(
-      relayRateLimitHttpFetch(
-        {
-          kind: 'opencode-cookie',
-          url: 'https://opencode.ai/console/api/orgs',
-          headers: [],
-          redirect: 'error',
-          maxBytes: 1024,
-          authCookies: [{ name: '__Host-console_session', value: ocSecret }]
-        },
-        new AbortController().signal
-      )
-    ).rejects.toThrow(/\[REDACTED\]/)
-    // Global client stays unaffected when only rate-limit override is installed.
-    setMainHttpClient(null)
-    expect(getMainHttpClient().partitionSession).toBeUndefined()
-    expect(isRateLimitSessionCookieSupported()).toBe(true)
+      client.readInMain?.({ provider: 'cursor', url: DEEPSEEK_BALANCE_URL, method: 'GET', token })
+    ).rejects.toThrow('not allowed')
+    await expect(
+      client.fetch(DEEPSEEK_BALANCE_URL, { headers: { Cookie: 'auth=opencode-secret' } })
+    ).rejects.toThrow('cannot carry cookies')
+    expect(sent).toHaveLength(count)
+  })
+
+  it('keeps a refusal status and its retry header when the error body is oversized or stalls', async () => {
+    let cancelled = 0
+    setMainHttpClient({
+      fetch: async (url) =>
+        new Response(new ReadableStream({ cancel: () => void (cancelled += 1) }), {
+          status: 429,
+          headers: {
+            'retry-after': '120',
+            ...(url === DEEPSEEK_BALANCE_URL ? {} : { 'content-length': '2097153' })
+          }
+        }),
+      proxySession: () => null
+    })
+    await applySavedProxySettings({})
+    for (const url of [DEEPSEEK_BALANCE_URL, CLAUDE_OAUTH_USAGE_URL]) {
+      const reply = await usageClient().fetch(url)
+      expect([reply.status, reply.headers.get('retry-after')]).toEqual([429, '120'])
+    }
+    expect(cancelled).toBe(2)
   })
 })

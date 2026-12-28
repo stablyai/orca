@@ -1,4 +1,5 @@
 import { getRateLimitHttpClient } from '../../rate-limit-http-client'
+import { GROK_BILLING_CREDITS_URL, GROK_BILLING_DEFAULT_URL } from '../usage-endpoints'
 import type {
   ProviderRateLimits,
   RateLimitWindow
@@ -26,13 +27,6 @@ import {
   type GrokCliCommandOptions
 } from './grok-cli-usage'
 
-// xAI requires the billing endpoint/headers used by Grok CLI.
-const GROK_CLI_PROXY_BASE =
-  process.env.GROK_CLI_CHAT_PROXY_BASE_URL?.trim().replace(/\/$/, '') ||
-  'https://cli-chat-proxy.grok.com/v1'
-const BILLING_CREDITS_URL = `${GROK_CLI_PROXY_BASE}/billing?format=credits`
-// Some unified accounts expose monthly budget only in the default billing view.
-const BILLING_DEFAULT_URL = `${GROK_CLI_PROXY_BASE}/billing`
 const API_TIMEOUT_MS = 10_000
 const WEEKLY_WINDOW_MINUTES = 10_080
 const MONTHLY_WINDOW_MINUTES = 43_200
@@ -215,7 +209,7 @@ async function fetchMonthlyUsageFallback(
   session: GrokAuthSession,
   signal?: AbortSignal
 ): Promise<GrokMonthlyFallbackOutcome> {
-  const outcome = await fetchBillingData(BILLING_DEFAULT_URL, session, signal)
+  const outcome = await fetchBillingData(GROK_BILLING_DEFAULT_URL, session, signal)
   if (outcome.kind === 'result') {
     return outcome
   }
@@ -284,7 +278,7 @@ export async function fetchGrokRateLimits(
   }
 
   try {
-    const outcome = await fetchBillingData(BILLING_CREDITS_URL, session, options.signal)
+    const outcome = await fetchBillingData(GROK_BILLING_CREDITS_URL, session, options.signal)
     if (outcome.kind === 'result') {
       return outcome.result
     }

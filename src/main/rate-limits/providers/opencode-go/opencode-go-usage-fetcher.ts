@@ -1,3 +1,4 @@
+import type { Session } from 'electron'
 import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import type {
   ExtraUsageBalance,
@@ -7,8 +8,7 @@ import type {
 import {
   clearOpenCodeSessionCookies,
   createOpenCodeRequestSession,
-  OPENCODE_BASE_URL,
-  type OpenCodeRequestSession
+  OPENCODE_BASE_URL
 } from './opencode-go-request-session'
 import {
   isOpenCodeGoExplicitNoAccessPayload,
@@ -18,6 +18,8 @@ import {
   parseOpenCodeGoStatusPayload,
   parseOpenCodeGoWorkspaceIds
 } from './opencode-go-status-parsing'
+import { errorMessage } from '#shared/errors/error-message'
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 
@@ -71,7 +73,8 @@ export async function fetchOpenCodeGoRateLimits(
   cookie: string,
   workspaceIdOverride?: string,
   networkProxySettings?: NetworkProxySettings,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  partition?: string
 ): Promise<ProviderRateLimits> {
   if (signal?.aborted) {
     return makeOpenCodeUnavailable('OpenCode Go usage request cancelled')
@@ -90,10 +93,31 @@ export async function fetchOpenCodeGoRateLimits(
     )
   }
 
+  const { readInMain } = getRateLimitHttpClient()
+  if (readInMain) {
+    return readInMain<ProviderRateLimits>(
+      {
+        provider: 'opencode-go',
+        cookie: authCookies.map(({ name, value }) => `${name}=${value}`).join('; '),
+        workspaceIdOverride,
+        proxy: networkProxySettings
+      },
+      signal
+    ).catch((error: unknown) =>
+      signal?.aborted
+        ? makeOpenCodeUnavailable('OpenCode Go usage request cancelled')
+        : makeOpenCodeError(errorMessage(error), 'network')
+    )
+  }
+
   // Chromium may reject manual Cookie headers on Windows; use an isolated jar for normal auth attachment.
-  let openCodeSession: OpenCodeRequestSession
+  let openCodeSession: Session
   try {
-    openCodeSession = await createOpenCodeRequestSession(authCookies, networkProxySettings)
+    openCodeSession = await createOpenCodeRequestSession(
+      authCookies,
+      networkProxySettings,
+      partition
+    )
   } catch (error) {
     return makeOpenCodeError(error instanceof Error ? error.message : 'Unknown error')
   }
@@ -120,7 +144,7 @@ function makeOpenCodeUnavailable(error: string): ProviderRateLimits {
 }
 
 function startOptionalBillingFetch(
-  openCodeSession: OpenCodeRequestSession,
+  openCodeSession: Session,
   workspaceId: string,
   callerSignal?: AbortSignal
 ) {
@@ -173,7 +197,7 @@ function makeOpenCodeError(
 }
 
 async function fetchOpenCodeGoRateLimitsWithSession(
-  openCodeSession: OpenCodeRequestSession,
+  openCodeSession: Session,
   workspaceIdOverride?: string,
   signal?: AbortSignal
 ): Promise<ProviderRateLimits> {

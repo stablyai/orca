@@ -4,6 +4,7 @@ import type {
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { getRateLimitHttpClient } from '../../rate-limit-http-client'
+import { zcodeCustomerInfoUrl } from '../usage-endpoints'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 import type { ZcodeUsageCredentials } from './zcode-usage-credentials'
 import { isPlainRecord } from '#shared/validation/plain-record'
@@ -137,7 +138,7 @@ export async function discoverZcodeTeamScopes(
 ): Promise<ZcodeTeamDiscoveryResult> {
   let customerInfoUrl: string
   try {
-    customerInfoUrl = `${new URL(credentials.quotaUrl).origin}/api/biz/customer/getCustomerInfo`
+    customerInfoUrl = zcodeCustomerInfoUrl(new URL(credentials.quotaUrl).origin)
   } catch {
     return { kind: 'unavailable' }
   }

@@ -5,22 +5,15 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 export const DESKTOP_JIRA_HTTP_FETCH_METHOD = 'jira.http'
 /** Usage data HTTP sent by the backend through main's Chromium networking (own rpc bucket). */
 export const DESKTOP_TELEMETRY_HTTP_FETCH_METHOD = 'telemetry.http'
-/** Provider rate-limit HTTP sent by the backend through main's Chromium networking (own rpc bucket). */
-export const DESKTOP_RATE_LIMIT_HTTP_FETCH_METHOD = 'rateLimits.http'
+/** One provider usage request sent through main's Chromium networking (own rpc bucket). */
+export const DESKTOP_USAGE_HTTP_FETCH_METHOD = 'usageLimits.http'
+/** Usage work main runs itself with the functions normal mode uses (own rpc bucket). */
+export const DESKTOP_USAGE_READING_METHOD = 'usageLimits.reading'
 export const DESKTOP_TELEMETRY_HOST = 'https://us.i.posthog.com'
 export const DESKTOP_TELEMETRY_BATCH_URL = `${DESKTOP_TELEMETRY_HOST}/batch/`
 export const DESKTOP_HTTP_DEFAULT_MAX_BYTES = 32 * 1024 * 1024
-export const DESKTOP_RATE_LIMIT_HTTP_MAX_BYTES = 2 * 1024 * 1024
 
 const header = () => z.tuple([z.string().max(256), z.string().max(16_384)])
-const optionalProxySettings = () =>
-  z
-    .object({
-      httpProxyUrl: z.string().max(4096).optional(),
-      httpProxyBypassRules: z.string().max(4096).optional()
-    })
-    .strip()
-    .optional()
 
 export const DesktopHttpFetchParamsSchema = lazyZodSchema(() =>
   z
@@ -52,72 +45,50 @@ export const DesktopTelemetryHttpFetchParamsSchema = lazyZodSchema(() =>
     .strip()
 )
 
-export const DesktopRateLimitHttpParamsSchema = lazyZodSchema(() =>
-  z.discriminatedUnion('kind', [
-    z
-      .object({
-        kind: z.literal('plain'),
-        url: z
-          .string()
-          .max(16_384)
-          .refine((url) => /^https?:\/\//i.test(url), 'Only http and https URLs are allowed'),
-        method: z.enum(['GET', 'POST']),
-        headers: z.array(header()).max(64),
-        body: z.string().max(65_536).nullable(),
-        redirect: z.enum(['follow', 'error', 'manual']),
-        maxBytes: z.number().int().positive().max(DESKTOP_RATE_LIMIT_HTTP_MAX_BYTES),
-        proxy: optionalProxySettings()
-      })
-      .strip(),
-    z
-      .object({
-        kind: z.literal('minimax-cookie'),
-        mode: z.enum(['session-cookie-jar', 'manual-cookie-header']),
-        endpoint: z.string().max(2048),
-        cookie: z.string().min(1).max(32_768),
-        groupId: z.string().max(256).nullable(),
-        maxBytes: z.number().int().positive().max(DESKTOP_RATE_LIMIT_HTTP_MAX_BYTES)
-      })
-      .strip(),
-    z
-      .object({
-        kind: z.literal('minimax-clear')
-      })
-      .strip(),
-    z
-      .object({
-        kind: z.literal('opencode-cookie'),
-        url: z.string().max(2048),
-        headers: z.array(header()).max(64),
-        redirect: z.enum(['follow', 'error', 'manual']),
-        maxBytes: z.number().int().positive().max(DESKTOP_RATE_LIMIT_HTTP_MAX_BYTES),
-        authCookies: z
-          .array(
-            z
-              .object({
-                name: z.enum(['auth', '__Host-auth', '__Host-console_session']),
-                value: z.string().min(1).max(16_384)
-              })
-              .strip()
-          )
-          .min(1)
-          .max(3),
-        proxy: optionalProxySettings()
-      })
-      .strip(),
-    z
-      .object({
-        kind: z.literal('cursor-cookie'),
-        url: z.string().max(2048),
-        method: z.enum(['GET', 'POST']),
-        subject: z.string().min(1).max(512),
-        rawToken: z.string().min(1).max(16_384),
-        proxy: optionalProxySettings()
-      })
-      .strip()
+const proxySettings = () =>
+  z
+    .object({ httpProxyUrl: z.string().nullish(), httpProxyBypassRules: z.string().nullish() })
+    .optional()
+
+export const DesktopUsageHttpFetchParamsSchema = lazyZodSchema(() =>
+  z.object({ request: DesktopHttpFetchParamsSchema, proxy: proxySettings() })
+)
+
+export const DesktopUsageReadingSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('provider', [
+    z.object({
+      provider: z.literal('minimax'),
+      cookie: z.string(),
+      groupId: z.string().nullish(),
+      models: z.union([z.string(), z.array(z.string()).readonly()]).nullish(),
+      endpointMode: z.enum(['overseas', 'cn'])
+    }),
+    z.object({ provider: z.literal('minimax-clear') }),
+    z.object({
+      provider: z.literal('opencode-go'),
+      cookie: z.string(),
+      workspaceIdOverride: z.string().optional(),
+      proxy: proxySettings()
+    }),
+    z.object({
+      provider: z.literal('cursor'),
+      url: z.string(),
+      method: z.enum(['GET', 'POST']),
+      token: z.object({
+        raw: z.string(),
+        subject: z.string(),
+        expiresAtMs: z.number().nullable()
+      }),
+      proxy: proxySettings()
+    }),
+    z.object({
+      provider: z.literal('kimi'),
+      runtime: z.enum(['host', 'wsl']),
+      wslDistro: z.string().nullable()
+    })
   ])
 )
-export type DesktopRateLimitHttpParams = z.infer<typeof DesktopRateLimitHttpParamsSchema>
+export type DesktopUsageReading = z.infer<typeof DesktopUsageReadingSchema>
 
 // JSON crosses as text (always UTF-8); every other body is base64 so no bytes are lost.
 export const DesktopHttpFetchResultSchema = lazyZodSchema(() =>

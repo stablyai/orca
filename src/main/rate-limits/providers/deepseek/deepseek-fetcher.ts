@@ -8,9 +8,9 @@ import type {
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response-body'
 import { getRateLimitHttpClient } from '../../rate-limit-http-client'
+import { DEEPSEEK_BALANCE_URL } from '../usage-endpoints'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 
-export const DEEPSEEK_BALANCE_URL = 'https://api.deepseek.com/user/balance'
 const DEEPSEEK_REQUEST_TIMEOUT_MS = 15_000
 const DEEPSEEK_MAX_RESPONSE_BYTES = 32_768
 

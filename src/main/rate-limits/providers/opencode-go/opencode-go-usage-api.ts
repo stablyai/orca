@@ -1,5 +1,6 @@
 import { ensureElectronProxyFromEnvironment } from '../../../network/proxy-settings'
 import { getRateLimitHttpClient } from '../../rate-limit-http-client'
+import { OPENCODE_GO_USAGE_API_URL } from '../usage-endpoints'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { delayUnlessAborted } from '../../../../shared/concurrency/abort-aware-delay'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
@@ -11,7 +12,6 @@ import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import type { UsageRateLimitFailureKind } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
-export const OPENCODE_GO_USAGE_API_URL = 'https://opencode.ai/zen/go/v1/usage'
 const API_TIMEOUT_MS = 15_000
 const MAX_ERROR_BODY_CHARS = 4_000
 const FETCH_ATTEMPTS = 3

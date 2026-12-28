@@ -22,6 +22,7 @@ import {
   type MiniMaxModelList
 } from './minimax-fetcher-data'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 
 const API_TIMEOUT_MS = 15_000
 const CN_COOKIE_PRIMARY_MAX_TIMEOUT_MS = 7_500
@@ -34,6 +35,7 @@ export type FetchMiniMaxRateLimitsOptions = {
   endpointMode?: MiniMaxEndpoint
   apiKey?: string | null
   signal?: AbortSignal
+  partition?: string
 }
 
 async function fetchMiniMaxResponseWithCookie(args: {
@@ -41,6 +43,7 @@ async function fetchMiniMaxResponseWithCookie(args: {
   endpoint: string
   groupId: string | null
   signal: AbortSignal
+  partition?: string
 }): Promise<MiniMaxFetchResponse> {
   try {
     return await fetchMiniMaxWithSessionCookieJar(args)
@@ -137,6 +140,16 @@ export async function fetchMiniMaxRateLimits(
       'missing-credentials'
     )
   }
+  const { readInMain } = getRateLimitHttpClient()
+  if (readInMain) {
+    const { groupId, models, signal } = options
+    return readInMain<ProviderRateLimits>(
+      { provider: 'minimax', cookie, groupId, models, endpointMode },
+      signal
+    ).catch((error: unknown) =>
+      makeMiniMaxError(redactMiniMaxSecret(errorMessage(error)), 'network')
+    )
+  }
   const groupId =
     options.groupId?.trim() || extractMiniMaxCookieValue(cookie, 'minimax_group_id_v2')
   const endpoints = options.endpoint
@@ -148,7 +161,8 @@ export async function fetchMiniMaxRateLimits(
         cookie,
         endpoint,
         groupId,
-        signal
+        signal,
+        partition: options.partition
       })
       return await parseMiniMaxUsageResponse(fetchResult, options.models)
     } catch (error) {

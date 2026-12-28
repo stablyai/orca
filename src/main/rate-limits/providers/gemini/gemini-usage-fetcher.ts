@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { getRateLimitHttpClient } from '../../rate-limit-http-client'
+import { RETRIEVE_QUOTA_URL } from '../usage-endpoints'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type {
   ProviderRateLimits,
@@ -22,8 +23,6 @@ import {
   deriveSessionSummary
 } from './gemini-bucket-formatting'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
-
-const RETRIEVE_QUOTA_URL = 'https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota'
 
 const QuotaBucketSchema = lazyZodSchema(() =>
   z.object({ remainingFraction: z.number().finite(), resetTime: z.string(), modelId: z.string() })

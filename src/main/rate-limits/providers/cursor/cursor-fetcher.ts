@@ -21,19 +21,18 @@ import {
 } from './cursor-usage-mapping'
 import { CURSOR_ON_DEMAND_BUCKET_NAME } from '../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
 import {
-  CURSOR_DASHBOARD_ORIGIN,
+  CURSOR_CURRENT_PERIOD_USAGE_URL,
   CURSOR_EXPIRED_MESSAGE,
   CURSOR_SIGNED_OUT_MESSAGE,
+  CURSOR_USAGE_SUMMARY_URL,
   cursorAccountFingerprint,
+  cursorLegacyUsageUrl,
   cursorUsageSource,
   fetchCursorDashboardJson,
   makeCursorRateLimitResult,
   type CursorDashboardJsonOutcome
 } from './cursor-request-session'
 
-const USAGE_SUMMARY_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/usage-summary`
-const CURRENT_PERIOD_USAGE_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/dashboard/get-current-period-usage`
-const LEGACY_USAGE_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/usage`
 // Shorter than any monthly billing cycle (28-31 days), e.g. a weekly Premium seat.
 const SUB_MONTHLY_PERIOD_MINUTES = 27 * 24 * 60
 // Bounded across the 3 credential sources (keychain, CLI auth file, IDE desktop DB).
@@ -64,7 +63,7 @@ async function fetchCurrentPeriodUsage(
   let current: CursorDashboardJsonOutcome
   try {
     current = await fetchCursorDashboardJson(
-      CURRENT_PERIOD_USAGE_URL,
+      CURSOR_CURRENT_PERIOD_USAGE_URL,
       session,
       signal,
       networkProxySettings,
@@ -133,7 +132,7 @@ async function fetchSummaryWithAuthFallback(
     const session = sessionRef.current
     triedTokens.add(session.token.raw)
     const outcome = await fetchCursorDashboardJson(
-      USAGE_SUMMARY_URL,
+      CURSOR_USAGE_SUMMARY_URL,
       session,
       options.signal,
       options.networkProxySettings
@@ -270,7 +269,7 @@ export async function fetchCursorRateLimits(
 
     // Older request-quota plans lack individualUsage; try per-model quotas before declaring no allowance.
     const legacy = await fetchCursorDashboardJson(
-      `${LEGACY_USAGE_URL}?user=${encodeURIComponent(activeSession.token.subject)}`,
+      cursorLegacyUsageUrl(activeSession.token.subject),
       activeSession,
       options.signal,
       options.networkProxySettings

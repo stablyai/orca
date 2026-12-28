@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join, win32 as pathWin32 } from 'node:path'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
+import { errorMessage } from '#shared/errors/error-message'
 import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import type {
   ProviderRateLimits,
@@ -172,6 +173,17 @@ export async function fetchKimiRateLimits(options?: {
     return result('error', `WSL Kimi home unavailable for ${home.wslDistro ?? 'default distro'}`, {
       authProvenance
     })
+  }
+  const { readInMain } = getRateLimitHttpClient()
+  if (readInMain) {
+    // Main resolves the folder and its usage address itself.
+    const { runtime, wslDistro } = home
+    return readInMain<ProviderRateLimits>({ provider: 'kimi', runtime, wslDistro }, signal).catch(
+      (error: unknown) =>
+        signal?.aborted
+          ? result('unavailable', null)
+          : result('error', errorMessage(error), { failureKind: 'network', authProvenance })
+    )
   }
   const readResult = await readCredentials(home.path, signal)
   if (signal?.aborted) {

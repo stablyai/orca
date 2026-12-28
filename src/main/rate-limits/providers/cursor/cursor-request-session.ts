@@ -6,8 +6,8 @@ import type {
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
-import { getMainHttpClient } from '../../../network/http-client'
-import { getRateLimitHttpClient, type RateLimitHttpClient } from '../../rate-limit-http-client'
+import { readFetchResponseTextWithinLimit } from '#shared/network/fetch-response-body'
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 import type { CursorAuthSession } from './cursor-auth'
@@ -18,6 +18,16 @@ import {
 } from './cursor-session-token'
 
 export const CURSOR_DASHBOARD_ORIGIN = 'https://cursor.com'
+export const CURSOR_USAGE_SUMMARY_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/usage-summary`
+export const CURSOR_CURRENT_PERIOD_USAGE_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/dashboard/get-current-period-usage`
+export const cursorLegacyUsageUrl = (subject: string): string =>
+  `${CURSOR_DASHBOARD_ORIGIN}/api/usage?user=${encodeURIComponent(subject)}`
+export const isCursorUsageUrl = (url: string, { subject }: CursorSessionToken): boolean =>
+  [
+    CURSOR_USAGE_SUMMARY_URL,
+    CURSOR_CURRENT_PERIOD_USAGE_URL,
+    cursorLegacyUsageUrl(subject)
+  ].includes(url)
 export const CURSOR_SIGNED_OUT_MESSAGE =
   'No Cursor sign-in on this computer — sign in with Cursor IDE or `cursor-agent login`'
 export const CURSOR_EXPIRED_MESSAGE =
@@ -75,14 +85,19 @@ export type CursorDashboardResponse = {
   bodyText: string
 }
 
-async function readResponsePayload(res: Response): Promise<CursorDashboardResponse> {
+async function readResponsePayload(
+  res: Response,
+  maxBytes?: number
+): Promise<CursorDashboardResponse> {
   const retryAfter = res.headers.get('retry-after')
   if (res.status < 200 || res.status >= 300) {
     // Cancel unused error bodies immediately so large 401/429/5xx payloads are neither buffered nor leaked.
     await res.body?.cancel().catch(() => undefined)
     return { status: res.status, retryAfter, bodyText: '' }
   }
-  const bodyText = await res.text().catch(() => '')
+  const bodyText = await (
+    maxBytes ? readFetchResponseTextWithinLimit(res, maxBytes) : res.text()
+  ).catch(() => '')
   return { status: res.status, retryAfter, bodyText }
 }
 
@@ -98,7 +113,7 @@ export async function fetchCursorDashboard(
     signal?: AbortSignal
     timeoutMs?: number
     networkProxySettings?: NetworkProxySettings
-    direct?: boolean
+    maxBytes?: number
   } = {}
 ): Promise<CursorDashboardResponse> {
   const method = options.method ?? 'GET'
@@ -110,15 +125,10 @@ export async function fetchCursorDashboard(
     Referer: `${CURSOR_DASHBOARD_ORIGIN}/dashboard`,
     ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {})
   }
-  const client: RateLimitHttpClient = options.direct
-    ? getMainHttpClient()
-    : getRateLimitHttpClient()
-  if (!options.direct && client.fetchCursorDashboard) {
-    return client.fetchCursorDashboard(url, token, {
-      method,
-      signal: requestSignal,
-      networkProxySettings: options.networkProxySettings
-    })
+  const client = getRateLimitHttpClient()
+  if (client.readInMain) {
+    const { networkProxySettings: proxy } = options
+    return client.readInMain({ provider: 'cursor', url, method, token, proxy }, requestSignal)
   }
   if (!client.partitionSession) {
     const res = await client.fetch(url, {
@@ -129,7 +139,7 @@ export async function fetchCursorDashboard(
       ...(method === 'POST' ? { method, body: '{}' } : {}),
       signal: requestSignal
     })
-    return readResponsePayload(res)
+    return readResponsePayload(res, options.maxBytes)
   }
 
   await acquireCursorPartition(requestSignal)
@@ -170,7 +180,10 @@ export async function fetchCursorDashboard(
             requestSignal
           )
         : await waitForPromiseWithSignal(cursorSession.fetch(url, fetchInit), requestSignal)
-      return await waitForPromiseWithSignal(readResponsePayload(res), requestSignal)
+      return await waitForPromiseWithSignal(
+        readResponsePayload(res, options.maxBytes),
+        requestSignal
+      )
     } finally {
       await waitForPromiseWithSignal(
         clearCursorSessionCookies(cursorSession).catch(() => undefined),

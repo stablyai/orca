@@ -10,6 +10,7 @@ import {
   type CodexBackendRequest
 } from './codex-backend-auth'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
+import { CODEX_RESET_CREDIT_CONSUME_URL, CODEX_RESET_CREDITS_URL } from '../usage-endpoints'
 
 const REDEEM_BACKEND_TIMEOUT_MS = 30_000
 
@@ -147,10 +148,7 @@ async function fetchBackendRateLimitResetCredits(
   if (!headers || signal.aborted) {
     return null
   }
-  const response = await request('https://chatgpt.com/backend-api/wham/rate-limit-reset-credits', {
-    headers,
-    signal
-  })
+  const response = await request(CODEX_RESET_CREDITS_URL, { headers, signal })
   if (!response.ok) {
     console.warn('[codex-reset-credits] read failed', { status: response.status })
     await cancelUnreadResponseBody(response)
@@ -238,15 +236,12 @@ export async function consumeCodexRateLimitResetCreditFromBackend(
   if (!headers) {
     throw new Error('Codex not signed in')
   }
-  const response = await request(
-    'https://chatgpt.com/backend-api/wham/rate-limit-reset-credits/consume',
-    {
-      method: 'POST',
-      headers: { ...headers, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ redeem_request_id: options.idempotencyKey }),
-      signal
-    }
-  )
+  const response = await request(CODEX_RESET_CREDIT_CONSUME_URL, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ redeem_request_id: options.idempotencyKey }),
+    signal
+  })
   if (!response.ok) {
     await cancelUnreadResponseBody(response)
     throw new Error(`Codex reset failed: HTTP ${response.status}`)

@@ -99,21 +99,17 @@ export async function waitForSavedProxyAppliedForRun(signal: AbortSignal): Promi
 
 export async function readRelayedResponse(
   response: Response,
-  maxBytes: number,
-  options?: { omitSetCookie?: boolean }
+  maxBytes: number
 ): Promise<DesktopHttpFetchResult> {
   const bytes = await readFetchResponseBytesWithinLimit(response, maxBytes)
   const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const text = isTextualContentType(response.headers.get('content-type'))
-  const headers = [...response.headers.entries()].filter(
-    ([name]) => !options?.omitSetCookie || name.toLowerCase() !== 'set-cookie'
-  )
   return {
     status: response.status,
     statusText: response.statusText,
     url: response.url,
     redirected: response.redirected,
-    headers,
+    headers: [...response.headers.entries()],
     body: buffer.toString(text ? 'utf8' : 'base64'),
     bodyEncoding: text ? 'text' : 'base64'
   }
