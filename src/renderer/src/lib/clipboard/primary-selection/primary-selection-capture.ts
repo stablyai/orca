@@ -1,4 +1,4 @@
-import { selectedTableCellsText } from '#shared/markdown/table-cell-selection'
+import { selectedTableCells, selectedTableCellsText } from '#shared/markdown/table-cell-selection'
 import { PRIMARY_SELECTION_MAX_LENGTH } from './primary-selection'
 
 const TEXT_INPUT_TYPES = new Set(['', 'email', 'password', 'search', 'tel', 'text', 'url'])
@@ -86,16 +86,16 @@ function readDocumentSelection(): string | null {
   if (!selection || selection.isCollapsed) {
     return null
   }
-  // Unselected cells between the selected ones do not count towards the limit.
-  const cells = selectedTableCellsText(selection)
-  if (
-    cells === null
-      ? selectionTextLengthExceeds(selection, PRIMARY_SELECTION_MAX_LENGTH)
-      : cells.length > PRIMARY_SELECTION_MAX_LENGTH
-  ) {
+  const cells = selectedTableCells(selection)
+  // Measured before any text is built, and without the unselected cells in between.
+  const isTooLong = cells
+    ? cells.reduce((length, cell) => length + cell.textContent.length, 0) >
+      PRIMARY_SELECTION_MAX_LENGTH
+    : selectionTextLengthExceeds(selection, PRIMARY_SELECTION_MAX_LENGTH)
+  if (isTooLong) {
     return null
   }
-  const text = cells ?? selection.toString()
+  const text = selectedTableCellsText(selection) ?? selection.toString()
   return text.length > 0 ? text : null
 }
 
