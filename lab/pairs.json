@@ -1,45 +1,48 @@
 {
- "name": "lines",
+ "name": "trial-forced",
+ "forced": true,
  "modes": [
+  "node-ab",
   "bun-ab",
   "bun-daemon-ab"
  ],
  "parts": [
-  1,
-  2,
-  3,
-  4,
-  5,
-  6,
-  7,
-  8
+  1
  ],
- "atOnce": 12,
- "floods": 120,
- "appRun": 52341855668,
- "serverRun": 52341855732,
+ "atOnce": 3,
+ "floods": 9,
+ "appRun": 52389462253,
+ "serverRun": 52389462175,
  "arms": {
-  "old": {
+  "main": {
    "app": "main",
-   "server": "main"
+   "server": "mainslow"
   },
-  "new": {
+  "fix": {
    "app": "main",
-   "server": "doubled"
+   "server": "fixslow"
+  },
+  "oldapp": {
+   "app": "324",
+   "server": "fixslow"
+  },
+  "oldserver": {
+   "app": "main",
+   "server": "324"
   }
  },
  "orders": [
   [
-   "old",
-   "new",
-   "new",
-   "old"
+   "main",
+   "fix",
+   "oldapp",
+   "oldserver"
   ],
   [
-   "new",
-   "old",
-   "old",
-   "new"
+   "fix",
+   "main",
+   "oldserver",
+   "oldapp"
   ]
  ]
 }

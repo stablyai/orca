@@ -295,7 +295,7 @@ export function inServer(container) {
 
 // Two counters over the same frames. The first ones read xterm's rows, as in the two judged runs before; `seen` reads
 // the layer that the user sees (lab/frames-rule.txt).
-const METER = `function () {
+const METER = `function (stream) {
   const s = this, t = s.pane.terminal, screen = t.element.querySelector('.xterm-screen'), rows = screen.querySelector('.xterm-rows')
   const m = (globalThis.__meter = { on: false })
   m.start = () => Object.assign(m, { on: true, images: 0, pushed: 0, asked: 0, back: 0, blank: 0, gap: 0, gapFed: 0, last: performance.now(), fed: 0, top: 0, seen: false, held: 0, seenBack: 0, seenBlank: 0, seenGap: 0, seenTop: 0, seenText: null, seenAt: 0, max: 0, setback: null, setbacks: [], ready: false, stale: undefined, first: null })
@@ -344,6 +344,45 @@ const METER = `function () {
     requestAnimationFrame(tick)
   }
   requestAnimationFrame(tick)
+  // Every row the terminal still holds above the end marker must be the next number.
+  m.lines = (id) => {
+    const b = t.buffer.active, rows = []
+    for (let i = 0; i < b.length; i++) rows.push(b.getLine(i).translateToString(true))
+    const end = rows.lastIndexOf('done-' + id + '-42'), r = { rows: end, repeats: 0, missing: 0, changed: 0, first: [] }
+    const odd = (k, i) => { r[k]++; if (r.first.length < 6) r.first.push([k, i, rows.slice(Math.max(0, i - 2), i + 3)]) }
+    if (end < 0) return { ...r, rows: -1, changed: 1 }
+    if (rows[end - 1] !== '1000000') odd(Number(rows[end - 1]) < 1000000 ? 'missing' : 'changed', end)
+    let top = end - 1
+    for (let i = end - 1; i > 0; i--) {
+      if (/-42$|^\\S+:.*\\$ /.test(rows[i - 1]) || rows[i] === '1') break
+      const a = rows[i - 1], c = rows[i]; top = i - 1
+      if (!/^\\d+$/.test(a)) odd('changed', i - 1)
+      else if (/^\\d+$/.test(c) && +c !== +a + 1) odd(+c <= +a ? 'repeats' : 'missing', i)
+    }
+    // After the marker only the prompt: a second copy of the end is a repeat too.
+    const after = rows.slice(end + 1).filter(Boolean)
+    if (after.length > 1) odd(after.some((x) => /^\\d+$/.test(x) || x.includes('done-')) ? 'repeats' : 'changed', end + 1)
+    const same = rows.filter((x) => x === 'done-' + id + '-42').length
+    if (same > 1) odd('repeats', end)
+    return { ...r, top }
+  }
+  // Positions of all that the app is about to draw, in the order it gets it.
+  const w = (m.at = { on: Boolean(stream), pictures: 0, across: 0, shown: 0, gaps: 0, log: [] })
+  if (stream) {
+    let at = stream.expectedSeq ?? null
+    const c = stream.callbacks, note = (...a) => { w.log.push([Math.round(performance.now()), ...a]); if (w.log.length > 400) w.log.splice(0, 200) }
+    const over = (k, f) => { const was = c[k]; c[k] = function (...a) { f(...a); return was.apply(this, a) } }
+    over('onSnapshot', (d, x) => { w.pictures++; note('picture', x?.seq ?? null, d.length); if (typeof x?.seq === 'number') at = x.seq })
+    over('onData', (d, x) => {
+      if (typeof x?.seq !== 'number') { note('no position', d.length, d.slice(0, 20)); return }
+      const from = x.seq - (x.rawLength ?? d.length)
+      const kind = at === null || from === at ? '' : from > at ? 'gaps' : x.seq > at ? 'across' : 'shown'
+      if (kind) w[kind]++
+      note(kind || 'output', from, x.seq)
+      at = kind === 'shown' ? at : x.seq
+    })
+    wrap(s, 'applyMainBufferSnapshot', (x) => note('asked picture', x?.seq ?? null))
+  }
   return 'measuring'
 }`
 /** Counts painted images and still periods in the visible terminal. */
@@ -357,7 +396,7 @@ export async function meter(page) {
     ).result.filter((x) => /^\d+$/.test(x.name))
     const got = await follow(send, list.at(-1).value.objectId)
     if (!got.session) throw new Error('no session to measure')
-    const r = await call(send, got.session, METER)
+    const r = await send('Runtime.callFunctionOn', { objectId: got.session, functionDeclaration: METER, arguments: [got.stream ? { objectId: got.stream } : { value: null }] })
     if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400))
     return r.result.value
   } finally {

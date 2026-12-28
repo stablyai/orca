@@ -20,7 +20,7 @@ jobs:
     needs: plan
     strategy: { fail-fast: false, max-parallel: '${{ fromJSON(needs.plan.outputs.at) }}', matrix: { part: '${{ fromJSON(needs.plan.outputs.parts) }}', mode: '${{ fromJSON(needs.plan.outputs.modes) }}' } }
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 170
     env: { GH_TOKEN: '${{ github.token }}', MODE: '${{ matrix.mode }}', PART: '${{ matrix.part }}', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
     steps:
       - uses: actions/checkout@v6
@@ -55,12 +55,12 @@ jobs:
         run: |
           set -euo pipefail
           mapfile -t order < <(jq -r --argjson p "$PART" '.orders[($p-1) % (.orders|length)][]' lab/pairs.json)
-          export REPEATS=$(jq -r .floods lab/pairs.json); cd lab/ui; i=0
+          export REPEATS=$(jq -r .floods lab/pairs.json) FORCED=$(jq -r '.forced // false' lab/pairs.json); cd lab/ui; i=0
           for arm in "${order[@]}"; do
             i=$((i+1)); O="$HOME/out/$i-$arm"
             for phase in setup test; do
               L="$HOME/lab-$i-$phase"; P="$O"; [ $phase = setup ] && P="$O/setup"; mkdir -p "$L/run" "$P"; chmod 700 "$L/run"; cp "$HOME"/lab/key* "$L/"
-              ok=0; ( . "$HOME/pairs/$arm/$phase"; PW_TEST_SCREENSHOT_NO_FONTS_READY=1 DISPLAY=:99 ARM=$arm LABHOME="$L" OUT="$P" timeout 1500 node drive.mjs ) || ok=$?
+              ok=0; ( . "$HOME/pairs/$arm/$phase"; PW_TEST_SCREENSHOT_NO_FONTS_READY=1 DISPLAY=:99 ARM=$arm LABHOME="$L" OUT="$P" timeout 3000 node drive.mjs ) || ok=$?
               pkill -f orca-ide || true; sleep 3; rm -rf "$L"
               if [ $ok != 0 ]; then echo "session $i $arm $phase ended with $ok"; break; fi
             done

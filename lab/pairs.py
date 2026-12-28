@@ -1,4 +1,4 @@
-"""Judges pairs-rule-mixed.txt or pairs-rule-lines.txt: python3 -I pairs.py <mixed|lines> <dir with the jobs> [--trial]"""
+"""Judges pairs-rule-mixed.txt pairs-rule-lines.txt or pairs-rule-drop.txt: python3 -I pairs.py <mixed|lines|drop> <dir with the jobs> [--trial]"""
 import collections, glob, json, math, os, statistics as st, sys
 KIND, DIR, TRIAL = sys.argv[1], sys.argv[2], '--trial' in sys.argv
 MIXED = KIND == 'mixed'
@@ -33,6 +33,16 @@ for mode, want in SERVERS.items():
             for b in n['bad']:
                 if b.get('later'):
                     print('  LASTING', os.path.basename(p), os.path.basename(d), json.dumps(b)[:600])
+            if KIND == 'drop':
+                assert size == len(n['lines']) == len(n['pos']), f'void: {d} has floods without a line check'
+                for q in n['lines']:
+                    for k, v in zip(('floods with repeats', 'floods with missing lines', 'floods with changed lines'), q[1:4]):
+                        c[k] += v > 0
+                for q in n['pos']:
+                    for k, v in zip(('pictures', 'blocks across a picture', 'blocks shown already', 'gaps in positions'), q):
+                        c[k] += v
+                for o in n['odd']:
+                    print('  ODD', os.path.basename(p), os.path.basename(d), json.dumps(o)[:500])
             floods[arm] += size
             for k, v in c.items():
                 total[mode, arm, k] += v
@@ -72,6 +82,10 @@ for a in OTHERS:
         if not MIXED:
             good.append(hi <= 0.05)
         print(f"{'' if MIXED else 'pass  ' if hi <= 0.05 else 'MISS  '}{a} output time {s}: {m:+.1%} ({lo:+.1%} to {hi:+.1%})")
+    if KIND == 'drop':
+        lost = sum(total[s, a, 'floods with missing lines'] for s in SERVERS)
+        good.append(lost == 0)
+        print('pass ' if lost == 0 else 'MISS ', a, 'floods with missing lines', lost)
     if MIXED:
         print(a, 'NOT WORSE' if all(good) else 'WORSE' if any(clear) else 'NOT ANSWERED')
     else:

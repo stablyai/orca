@@ -1178,13 +1178,23 @@ if (MODE.endsWith('-ab')) {
       n.otherLayer += Number(Boolean(wrong) !== Boolean(judge(l.under, id)))
       return wrong
     }
+    const FORCED = process.env.FORCED === 'true'
+    n.lines = []
+    n.pos = []
+    n.odd = []
+    n.asked = []
+    const count = (r) => r.repeats + r.missing + r.changed
+    if (FORCED) execFileSync('docker', ['cp', 'ask.py', 'h1:/usr/local/bin/ask.py'])
     n.starts = []
     for (let i = 0; i < REPEATS; i++) {
       const id = `f${i}x${Date.now().toString(36)}`
       const t = Date.now()
       n.starts.push(t)
       await p().evaluate(() => globalThis.__meter.start())
-      await ui.type(`seq 1 1000000; echo x > /tmp/${id}; echo done-${id}-$((40+2))`)
+      const ask = FORCED && i % 3 === 2
+      const at0 = await p().evaluate(() => { const { pictures, across, shown, gaps, on } = __meter.at; return { pictures, across, shown, gaps, on } })
+      must(at0.on, 'positions are not recorded')
+      await ui.type(`${ask ? `python3 /usr/local/bin/ask.py /tmp/${id}.ask` : 'seq 1 1000000'}; echo x > /tmp/${id}; echo done-${id}-$((40+2))`)
       let froze = false
       try {
         await ui.see(new RegExp(`done-${id}-42`), 25000)
@@ -1195,6 +1205,17 @@ if (MODE.endsWith('-ab')) {
       await sleep(600)
       n.meters.push(await p().evaluate(() => globalThis.__meter.stop()))
       const wrong = await look(id)
+      const r = await p().evaluate((id) => __meter.lines(id), id)
+      n.lines.push([r.rows, r.repeats, r.missing, r.changed, r.top])
+      n.pos.push(await p().evaluate((a) => ['pictures', 'across', 'shown', 'gaps'].map((k) => __meter.at[k] - a[k]), at0))
+      if (ask) n.asked.push(hx('h1', `cat /tmp/${id}.ask`, { ok: false }))
+      if (count(r) || wrong) {
+        const log = await p().evaluate(() => __meter.at.log)
+        if (!(froze || wrong)) await sleep(5000)
+        const later = await p().evaluate((id) => __meter.lines(id), id)
+        n.odd.push({ at: i, ask, r, pos: n.pos.at(-1), later: froze || wrong ? null : { repeats: later.repeats, missing: later.missing, changed: later.changed } })
+        if (n.odd.length <= 12) fs.writeFileSync(`${OUT}/odd-${i}.json`, JSON.stringify({ id, r, later, log }))
+      }
       if (!froze) n.ms.push(ms)
       if (froze || wrong) {
         const b = {
@@ -1227,6 +1248,7 @@ if (MODE.endsWith('-ab')) {
     must(n.bad.length === 0, `${n.bad.length} of ${REPEATS} ended on a wrong screen`)
   })
   if (process.env.PAIR) await proof('still the same server')
+  if (process.env.FORCED === 'true') await (await import('./events.mjs')).events({ p, step, brief, G, row })
   await quit()
   process.exit(0)
 }
