@@ -58,7 +58,6 @@ const VERSION = /^\d{1,4}(\.\d{1,5}){2}$/
 const UNRELEASED = /preview|alpha|beta|experimental|latest|internal|test/i
 const NEW = 'New models'
 const KNOWN = 'Changes to known models'
-const SKIPPED = 'Not used this time, our rows stay'
 const WITHHELD = ['hidden', 'restricted', 'preview', 'beta', 'internal', 'deprecated', 'disabled']
 
 /** A reason that is safe to print: it never quotes what a source sent. */
@@ -330,20 +329,19 @@ async function check(baseText, memory, fetchFn, readers) {
   memory.failing = Object.fromEntries(
     [...failed].map(([key]) => [key, (memory.failing[key] ?? 0) + 1])
   )
-  const usable = failed.has('list') ? [] : [...changes]
-  for (const [key, why] of failed) {
-    const lasting = memory.failing[key] >= 3
-    usable.push({
-      title: lasting ? 'Failed three times in a row' : SKIPPED,
-      key: `failed ${key}`,
-      text: `${key}: ${why}`
-    })
-  }
+  const usable = failed.has('list') ? [] : changes
+  const trouble = [...failed].map(([key, why]) => ({
+    title: 'Failed three times in a row',
+    key: `failed ${key}`,
+    text: `${key}: ${why}`,
+    lasting: memory.failing[key] >= 3
+  }))
   // A source that recovered is reported again if it fails again.
   memory.keys = [...reported].filter(
     (key) => !key.startsWith('failed ') || failed.has(key.slice(7))
   )
-  const fresh = usable.filter(({ title, key }) => title !== SKIPPED && !memory.keys.includes(key))
+  const due = [...usable, ...trouble.filter(({ lasting }) => lasting)]
+  const fresh = due.filter(({ key }) => !memory.keys.includes(key))
   if (fresh.length === 0) {
     return null
   }
@@ -351,8 +349,8 @@ async function check(baseText, memory, fetchFn, readers) {
   const sections = Map.groupBy(fresh, ({ title }) => title)
   sections.set('Known before, still part of this batch', before)
   sections.set(
-    SKIPPED,
-    usable.filter(({ title }) => title === SKIPPED)
+    'Not used this time, our rows stay',
+    trouble.filter((item) => !fresh.includes(item))
   )
   const text = [...sections]
     .filter(([, items]) => items.length > 0)
@@ -368,8 +366,10 @@ async function check(baseText, memory, fetchFn, readers) {
   return `Batch ${id}\n\n${text}`
 }
 
-/** `check` finds and remembers a batch, `ack` marks it as reported, `write` puts its exact bytes in the file. */
-// check | ack <batch> | write <batch>, each with --state <memory file> and maybe --file <list>
+/**
+ * check | ack <batch> | write <batch>, each with --state <memory file> and maybe --file <list>.
+ * `check` remembers what it shows, `ack` marks it as reported, `write` puts exactly that in the file.
+ */
 export async function run(
   argv,
   { fetch: fetchFn = fetch, readers = ['', 'v1.4.324'], out = console.log } = {}
