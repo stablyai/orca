@@ -46,11 +46,11 @@ export function applyHostHookOrcaCliEnv(env: Record<string, string | undefined>)
   Object.assign(env, childEnv)
 }
 
-/**
- * Keep host paths for the hook's distro lookup. The prefix puts the managed CLI first on PATH. Pane
- * identity is blanked, since wsl.exe would otherwise carry the host's values in through WSLENV.
- */
-export function wslHookOrcaCliEnv(): { env: Record<string, string>; scriptPrefix: string } {
+// The caller maps host paths into the guest. Blank pane identity so WSLENV can't carry it in.
+export function wslHookOrcaCliEnv(): {
+  env: Record<string, string>
+  scriptPrefix: string
+} {
   const blankedIdentity = Object.fromEntries(INHERITED_PANE_IDENTITY_KEYS.map((key) => [key, '']))
   if (!hasAppEnvironment()) {
     return { env: blankedIdentity, scriptPrefix: '' }

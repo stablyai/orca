@@ -2,13 +2,13 @@ import { readFileSync, existsSync } from 'node:fs'
 import { windowsComSpec } from '@orca/process-host/windows-system-binary'
 import { wslBridgeOfflineDistroOfPath } from '../wsl/host-lifecycle/wsl-bridge-offline'
 import { access } from 'node:fs/promises'
-import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
-import { MAX_ORCA_YAML_BYTES } from '#shared/workspace-setup/orca-yaml-file-limit'
+import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
+import { MAX_ORCA_YAML_BYTES } from '../../shared/workspace-setup/orca-yaml-file-limit'
 import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
-import { parseOrcaYaml, parseOrcaYamlFile } from '#shared/workspace-setup/orca-yaml'
-import { resolveHookCommandSourcePolicy } from '#shared/workspace-setup/hooks/hook-command-source-policy'
+import { parseOrcaYaml, parseOrcaYamlFile } from '../../shared/workspace-setup/orca-yaml'
+import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
-import { getHookRuntimeTarget, getHookWslContext, resolveWslHookPaths } from './hook-runtime-target'
+import { getHookRuntimeTarget, hookWslDistro, resolveHookWslPaths } from './hook-runtime-target'
 import { getSetupEnvVars, type HookWorkspaceIdentity } from './setup-hook-env-vars'
 import { devcontainerSetup } from './devcontainer-setup'
 import { buildPosixRunnerScript } from './setup-runner-script-text'
@@ -19,9 +19,9 @@ import { dropIncoherentCondaActivationEnv } from '../pty/shell-startup/conda-act
 import { runWslProcess } from '../wsl/execution/wsl-runner'
 import { orcaYamlPath } from './orca-yaml-path'
 import type { HookRuntimeTarget } from './hook-runtime-target'
-import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
-import type { WorkspaceHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
-import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
+import type { OrcaHooks } from '../../shared/workspace-setup/orca-yaml-hook-types'
+import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
+import type { ProjectExecutionRuntimeResolution } from '../../shared/execution-host/project-execution-runtime'
 import { spawn } from 'node:child_process'
 import {
   forceTerminateProcessTree,
@@ -180,25 +180,31 @@ export async function runHook(
   }
 
   const steps = hookName === 'setup' ? devcontainerSetup(repo, script) : undefined
-  const runtimeTarget = getHookRuntimeTarget(projectRuntime)
-  const wslInfo = getHookWslContext(cwd, runtimeTarget)
-
-  if (wslInfo) {
+  const distro = hookWslDistro(cwd, getHookRuntimeTarget(projectRuntime))
+  if (distro) {
     const wslCli = wslHookOrcaCliEnv()
-    let guest
-    try {
-      guest = await resolveWslHookPaths(wslInfo.distro, cwd, {
-        ...wslCli.env,
-        ...getSetupEnvVars(repo, cwd, options.identity)
-      })
-    } catch (error) {
-      return hookSpawnFailure(error, { hookName, cwd })
+    const deadline = Date.now() + timeoutMs
+    const context = await resolveHookWslPaths(
+      distro,
+      [cwd, repo.path, options.identity?.workspacePath ?? cwd, ...Object.values(wslCli.env)],
+      deadline
+    )
+    if (!context) {
+      return classifyHookProcessResult(
+        { code: null, stdout: '', stderr: '', timedOut: true },
+        { hookName, cwd, timeoutMs }
+      )
     }
+    const { toShellPath } = context
+    const wslEnv = getSetupEnvVars(repo, cwd, options.identity, toShellPath)
     // Forward unattended Git flags to WSL; keep host askpass out of the guest.
-    const guardedEnv = promptGuardShellEnv(guest.env)
+    const guardedEnv = promptGuardShellEnv(wslEnv)
     const guestEnv: Record<string, string> = {
       ...options.extraEnv,
-      ...guest.env
+      ...Object.fromEntries(
+        Object.entries(wslCli.env).map(([key, value]) => [key, toShellPath(value)])
+      ),
+      ...wslEnv
     }
     for (const [key, value] of Object.entries(guardedEnv)) {
       if (value !== undefined && (key === 'GIT_TERMINAL_PROMPT' || key === 'GCM_INTERACTIVE')) {
@@ -208,14 +214,14 @@ export async function runHook(
 
     await options.verifyCheckout?.()
     return runWslProcess({
-      distro: wslInfo.distro,
+      distro,
       loginPath: 'preferred',
       script: `${wslCli.scriptPrefix}${buildPosixRunnerScript(script, steps)}`,
       // Match native Bash hook semantics; sh would reject Bash-only scripts inside WSL.
       shell: 'bash',
-      cwd: guest.path,
+      cwd: toShellPath(cwd),
       env: guestEnv,
-      timeoutMs
+      timeoutMs: Math.max(0, deadline - Date.now())
     })
       .then((result) => classifyHookProcessResult(result, { hookName, cwd, timeoutMs }))
       .catch((error: unknown) => hookSpawnFailure(error, { hookName, cwd }))

@@ -1,6 +1,7 @@
 import { parseWslPath } from '../wsl/filesystem/unc-path-access'
-import { resolveWslGuestPaths } from '../wsl/filesystem/wsl-guest-drive-path'
-import { getSetupPathEnv } from './setup-hook-env-vars'
+import { windowsDrivePathToLinux } from '#shared/file-access/wsl-paths'
+import { settleWslAutomountRoot, wslAutomountRootFor } from '../wsl/filesystem/wsl-automount-root'
+import { assertWslDistroRunningForExec } from '../wsl/discovery/wsl-background-exec-gate'
 import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 
 export type HookRuntimeTarget = {
@@ -28,32 +29,63 @@ export function getHookRuntimeTarget(
   return projectRuntime.wslDistro ? { wslDistro: projectRuntime.wslDistro } : undefined
 }
 
-export function getHookWslContext(
-  cwd: string,
-  runtimeTarget?: HookRuntimeTarget
-): { distro: string } | null {
-  const distro = parseWslPath(cwd)?.distro ?? runtimeTarget?.wslDistro?.trim()
-  return distro ? { distro } : null
+export type HookWslContext = {
+  distro: string
+  root: string
+  toShellPath: (path: string) => string
 }
 
-/** Resolve the cwd or runner and its environment against the same live drive mounts. */
-export async function resolveWslHookPaths(
+export function hookWslDistro(cwd: string, target: HookRuntimeTarget | undefined) {
+  return parseWslPath(cwd)?.distro ?? target?.wslDistro?.trim()
+}
+
+export function getHookWslContext(
+  cwd: string,
+  target: HookRuntimeTarget | undefined,
+  runnerPaths: readonly string[]
+) {
+  const distro = hookWslDistro(cwd, target)
+  return distro ? resolveHookWslPaths(distro, [cwd, ...runnerPaths]) : null
+}
+
+export async function resolveHookWslPaths(
   distro: string,
-  path: string,
-  env: Record<string, string>
-): Promise<{ path: string; env: Record<string, string> }> {
-  // A group hook can run in the parent while its workspace names a child.
-  const paths = [path, env.ORCA_ROOT_PATH, env.ORCA_WORKTREE_PATH]
-  if (env.ORCA_WSL_CLI_DIR) {
-    paths.push(env.ORCA_WSL_CLI_DIR, env.ORCA_USER_DATA_PATH)
-  }
-  const [guestPath, root, workspace, cliDir, userData] = await resolveWslGuestPaths(distro, paths)
-  return {
-    path: guestPath,
-    env: {
-      ...env,
-      ...getSetupPathEnv(root, workspace),
-      ...(cliDir ? { ORCA_WSL_CLI_DIR: cliDir, ORCA_USER_DATA_PATH: userData } : {})
+  paths: readonly string[],
+  hookDeadline?: number
+): Promise<HookWslContext | null> {
+  if (paths.some((path) => /^[a-z]:[/\\]/i.test(path))) {
+    // Preparing a runner writes a file, so only an actual hook may start a stopped distro.
+    const controller = hookDeadline === undefined ? null : new AbortController()
+    const lookup = settleWslAutomountRoot(
+      distro,
+      controller
+        ? { signal: controller.signal }
+        : { admit: () => assertWslDistroRunningForExec(distro, { fresh: true }) }
+    )
+    if (lookup) {
+      const timer =
+        hookDeadline === undefined
+          ? undefined
+          : setTimeout(() => controller?.abort(), hookDeadline - Date.now())
+      try {
+        await lookup
+      } catch (error) {
+        if (controller?.signal.aborted) {
+          return null
+        }
+        console.warn(
+          `[hooks] ${String(error)}; using WSL mount root ${wslAutomountRootFor(distro)}`
+        )
+      } finally {
+        clearTimeout(timer)
+      }
     }
+  }
+  const root = wslAutomountRootFor(distro)
+  return {
+    distro,
+    root,
+    toShellPath: (path) =>
+      windowsDrivePathToLinux(path, root) ?? parseWslPath(path)?.linuxPath ?? path
   }
 }
