@@ -1,6 +1,14 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { buildAgentResumeStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-resume-startup'
+import { useAppStore } from '@/store/index'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { resolveAgentResumeLaunchTarget } from './agent-resume-launch-target'
+import { launchSleepingAgentSession } from './sleeping-agent-session-launch'
 import {
   resolveLocalWindowsTerminalRuntimeOptions,
   resolveLocalWindowsTerminalShellOverrideForTab
@@ -140,5 +148,203 @@ describe('a bridge chat restored after Run on Windows, with its saved wsl.exe ta
       })
     ).toBeNull()
     expect(resumeBridgeChat({ cwd: '/mnt/c/repo' })).toBeNull()
+  })
+})
+
+describe('sleeping-agent resume scopes repo and worktree lookup to the target host', () => {
+  const initialStoreState = useAppStore.getState()
+
+  afterEach(() => {
+    useAppStore.setState(initialStoreState, true)
+  })
+
+  const makeRepo = (overrides: Partial<Repo> & Pick<Repo, 'id' | 'path'>): Repo => ({
+    displayName: 'app',
+    badgeColor: '#000',
+    addedAt: 1,
+    ...overrides
+  })
+
+  const makeRuntimeStatus = (overrides: Partial<RuntimeStatus>): RuntimeStatus => ({
+    runtimeId: 'rt-1',
+    rendererGraphEpoch: 1,
+    graphStatus: 'ready',
+    authoritativeWindowId: 1,
+    liveTabCount: 0,
+    liveLeafCount: 0,
+    ...overrides
+  })
+
+  const makeSshState = (
+    targetId: string,
+    remotePlatform: SshConnectionState['remotePlatform']
+  ): SshConnectionState => ({
+    targetId,
+    status: 'connected',
+    error: null,
+    reconnectAttempt: 0,
+    remotePlatform
+  })
+
+  function launchCommand(worktreeId: string, cwd: string): { ok: boolean; command?: string } {
+    const record: SleepingAgentSessionRecord = {
+      paneKey: 'tab-1:11111111-1111-4111-8111-111111111111',
+      tabId: 'tab-1',
+      worktreeId,
+      agent: 'claude',
+      providerSession: { key: 'session_id', id: 'sess-123', cwd },
+      prompt: 'continue',
+      state: 'working',
+      origin: 'quit',
+      capturedAt: 1_000,
+      updatedAt: 1_000
+    }
+    let tabId = ''
+    const ok = launchSleepingAgentSession(record, {
+      suppressNavigation: true,
+      onSessionLaunched: (id) => {
+        tabId = id
+      }
+    })
+    return {
+      ok,
+      command: tabId ? useAppStore.getState().pendingStartupByTabId[tabId]?.command : undefined
+    }
+  }
+
+  it('quotes a local Windows worktree for its Windows shell when an SSH twin repo precedes it', () => {
+    const sshRepo = makeRepo({
+      id: 'repo-1',
+      path: '/home/dev/app',
+      connectionId: 'ssh-linux',
+      executionHostId: 'ssh:ssh-linux'
+    })
+    const localRepo = makeRepo({
+      id: 'repo-1',
+      path: 'C:\\work\\app',
+      executionHostId: 'local'
+    })
+    const localWorktree = makeWorktree({
+      id: 'repo-1::C:\\work\\app-wt',
+      repoId: 'repo-1',
+      path: 'C:\\work\\app-wt',
+      hostId: 'local'
+    })
+    useAppStore.setState({
+      repos: [sshRepo, localRepo],
+      worktreesByRepo: { 'repo-1': [localWorktree] },
+      settings: { ...getDefaultSettings('C:\\work'), terminalWindowsShell: 'cmd.exe' }
+    })
+
+    expect(launchCommand(localWorktree.id, 'C:\\work\\app-wt\\packages\\web')).toEqual({
+      ok: true,
+      command: 'cd /d "C:\\work\\app-wt\\packages\\web" && claude "--resume" "sess-123"'
+    })
+    expect(launchCommand(localWorktree.id, '/home/dev/app')).toEqual({
+      ok: false,
+      command: undefined
+    })
+  })
+
+  it('keeps a paired Windows server native worktree on PowerShell when a nested-SSH twin precedes it', () => {
+    const nestedSshRepo = makeRepo({
+      id: 'repo-1',
+      path: '/home/dev/app',
+      connectionId: 'nested-linux',
+      executionHostId: 'runtime:win-box'
+    })
+    const nativeWinRepo = makeRepo({
+      id: 'repo-1',
+      path: 'C:\\work\\app',
+      executionHostId: 'runtime:win-box'
+    })
+    const nativeWorktree = makeWorktree({
+      id: 'repo-1::C:\\work\\app-wt',
+      repoId: 'repo-1',
+      path: 'C:\\work\\app-wt',
+      hostId: 'runtime:win-box',
+      runtimeOwnerEnvironmentId: 'win-box'
+    })
+    useAppStore.setState({
+      repos: [nestedSshRepo, nativeWinRepo],
+      worktreesByRepo: { 'repo-1': [nativeWorktree] },
+      runtimeStatusByEnvironmentId: new Map([
+        [
+          'win-box',
+          {
+            checkedAt: 1_000,
+            status: makeRuntimeStatus({
+              hostPlatform: 'win32',
+              terminalWindowsShell: 'powershell.exe'
+            })
+          }
+        ]
+      ])
+    })
+
+    expect(launchCommand(nativeWorktree.id, 'C:\\work\\app-wt\\packages\\web')).toEqual({
+      ok: true,
+      command:
+        "Set-Location -LiteralPath 'C:\\work\\app-wt\\packages\\web'; claude '--resume' 'sess-123'"
+    })
+  })
+
+  it('resolves launchCwd from the active host copy on twin worktrees and keeps legacy unstamped SSH rows', () => {
+    const localRepo = makeRepo({ id: 'repo-1', path: 'C:\\work\\app', executionHostId: 'local' })
+    const serverRepo = makeRepo({
+      id: 'repo-1',
+      path: '/srv/app',
+      executionHostId: 'runtime:linux-srv'
+    })
+    const localTwin = makeWorktree({
+      id: 'repo-1::shared-wt',
+      repoId: 'repo-1',
+      path: 'C:\\work\\app-wt',
+      hostId: 'local'
+    })
+    const serverTwin = makeWorktree({
+      id: 'repo-1::shared-wt',
+      repoId: 'repo-1',
+      path: '/srv/app-wt',
+      hostId: 'runtime:linux-srv',
+      runtimeOwnerEnvironmentId: 'linux-srv'
+    })
+    useAppStore.setState({
+      repos: [localRepo, serverRepo],
+      worktreesByRepo: { 'repo-1': [localTwin, serverTwin] },
+      activeWorktreeId: 'repo-1::shared-wt',
+      activeWorkspaceExecutionHostId: 'runtime:linux-srv',
+      runtimeStatusByEnvironmentId: new Map([
+        ['linux-srv', { checkedAt: 1_000, status: makeRuntimeStatus({ hostPlatform: 'linux' }) }]
+      ])
+    })
+
+    expect(launchCommand('repo-1::shared-wt', '/srv/app-wt')).toEqual({
+      ok: true,
+      command: "claude '--resume' 'sess-123'"
+    })
+
+    const legacySshRepo = makeRepo({
+      id: 'repo-legacy',
+      path: '/home/dev/legacy',
+      connectionId: 'ssh-linux'
+    })
+    const legacyWorktree = makeWorktree({
+      id: 'repo-legacy::/home/dev/legacy-wt',
+      repoId: 'repo-legacy',
+      path: '/home/dev/legacy-wt'
+    })
+    useAppStore.setState({
+      repos: [legacySshRepo],
+      worktreesByRepo: { 'repo-legacy': [legacyWorktree] },
+      activeWorktreeId: null,
+      activeWorkspaceExecutionHostId: null,
+      sshConnectionStates: new Map([['ssh-linux', makeSshState('ssh-linux', 'linux')]])
+    })
+
+    expect(launchCommand(legacyWorktree.id, '/home/dev/legacy-wt')).toEqual({
+      ok: true,
+      command: "claude '--resume' 'sess-123'"
+    })
   })
 })

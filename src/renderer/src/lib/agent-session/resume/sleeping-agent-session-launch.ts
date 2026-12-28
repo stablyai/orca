@@ -1,9 +1,21 @@
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
+import {
+  getConnectionIdForWorktreeCopy,
+  getConnectionIdFromState
+} from '@/lib/workspace/ownership/connection-owner-resolution'
+import { resolveQualifiedWorktreeExecutionOwner } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { findRepoOfWorktree } from '@/store/repos/repo-host-identity'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { buildAgentResumeStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import { tuiAgentToAgentKind } from '../../../../../shared/agent-status/identity/agent-kind'
+import {
+  getRepoSshConnectionId,
+  isLocalExecutionHost,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { persistAgentLaunchTabOrder } from '@/lib/agent-session/launch/pane/launch-agent-tab-order'
 import {
   resolveRuntimeHostReportedPlatform,
@@ -31,16 +43,58 @@ export type ResumeSleepingAgentSessionsOptions = {
   onSessionLaunched?: (tabId: string) => void
 }
 
-function getResumeLaunchTarget(worktreeId: string): AgentResumeLaunchTarget {
-  const state = useAppStore.getState()
-  const worktree = state.getKnownWorktreeById(worktreeId)
-  const repo = worktree ? state.repos.find((entry) => entry.id === worktree.repoId) : null
+type AppStoreState = ReturnType<typeof useAppStore.getState>
+
+function resolveResumeWorktree(
+  state: AppStoreState,
+  worktreeId: string,
+  executionHostId: ExecutionHostId
+) {
+  // Scope to the resolved host; fall back to qualified owner resolution for legacy unstamped rows.
+  return (
+    state.getKnownWorktreeById(worktreeId, executionHostId) ??
+    resolveQualifiedWorktreeExecutionOwner(
+      selectWorktreesByRepo(state),
+      state.repos,
+      worktreeId,
+      executionHostId
+    )?.worktree
+  )
+}
+
+function resolveResumeConnectionId(
+  state: AppStoreState,
+  worktreeId: string,
+  executionHostId: ExecutionHostId,
+  worktree: ReturnType<typeof resolveResumeWorktree>
+): string | null | undefined {
+  if (parseWorkspaceKey(worktreeId)?.type !== 'folder' && worktree) {
+    // Match both execution host and nested SSH target so twin repos on another host or the same
+    // server never supply a different host's SSH connectionId.
+    const repo = findRepoOfWorktree(state.repos, worktree)
+    if (repo) {
+      return getRepoSshConnectionId(repo)
+    }
+  }
+  const copyConnectionId = getConnectionIdForWorktreeCopy(state, worktreeId, executionHostId)
+  return copyConnectionId !== undefined
+    ? copyConnectionId
+    : getConnectionIdFromState(state, worktreeId)
+}
+
+function getResumeLaunchContext(
+  state: AppStoreState,
+  worktreeId: string
+): { resumeTarget: AgentResumeLaunchTarget; launchCwd: string | undefined } {
   // The resume tab is created without a shell override, so the global Windows shell wins.
   const executionHostId = getExecutionHostIdForWorktree(state, worktreeId)
+  const worktree = resolveResumeWorktree(state, worktreeId, executionHostId)
   // Why: a folder or nested-SSH workspace on a server runs on its SSH target, not the server.
-  const connectionId = repo?.connectionId ?? getConnectionIdFromState(state, worktreeId)
-  return resolveAgentResumeLaunchTarget({
-    projectRuntime: getLocalProjectExecutionRuntimeContext(state, worktreeId),
+  const connectionId = resolveResumeConnectionId(state, worktreeId, executionHostId, worktree)
+  const resumeTarget = resolveAgentResumeLaunchTarget({
+    projectRuntime: isLocalExecutionHost(executionHostId)
+      ? getLocalProjectExecutionRuntimeContext(state, worktreeId)
+      : undefined,
     connectionId,
     executionHostId,
     worktreePath: worktree?.path,
@@ -48,7 +102,8 @@ function getResumeLaunchTarget(worktreeId: string): AgentResumeLaunchTarget {
     remotePlatform: resolveSshHostReportedPlatform(
       state,
       executionHostId,
-      runtimeEnvironmentIdUnlessTwin(state, worktreeId),
+      worktree?.runtimeOwnerEnvironmentId?.trim() ||
+        runtimeEnvironmentIdUnlessTwin(state, worktreeId),
       connectionId
     ),
     runtimeHostPlatform: resolveRuntimeHostReportedPlatform(readRuntimeStatuses(), executionHostId),
@@ -57,6 +112,7 @@ function getResumeLaunchTarget(worktreeId: string): AgentResumeLaunchTarget {
       executionHostId
     )
   })
+  return { resumeTarget, launchCwd: worktree?.path }
 }
 
 // Mobile wake runs on the desktop host renderer; create recovery tabs without stealing desktop navigation.
@@ -66,7 +122,7 @@ export function launchSleepingAgentSession(
 ): boolean {
   const state = useAppStore.getState()
   const launchConfig = record.launchConfig
-  const resumeTarget = getResumeLaunchTarget(record.worktreeId)
+  const { resumeTarget, launchCwd } = getResumeLaunchContext(state, record.worktreeId)
   const startupPlan = buildAgentResumeStartupPlan({
     agent: record.agent,
     providerSession: record.providerSession,
@@ -81,7 +137,7 @@ export function launchSleepingAgentSession(
     platform: resumeTarget.platform,
     agentHostPlatform: resumeTarget.agentHostPlatform,
     shell: resumeTarget.shell,
-    launchCwd: state.getKnownWorktreeById(record.worktreeId)?.path
+    launchCwd
   })
   if (!startupPlan) {
     toast.error(
