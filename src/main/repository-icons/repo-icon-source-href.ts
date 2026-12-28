@@ -3,6 +3,7 @@ const LINK_ICON_HTML_RE =
   /<link\b(?=[^>]*\brel=["'](?:icon|shortcut icon)["'])(?=[^>]*\bhref=["']([^"'?]+))[^>]*>/iy
 const LINK_ICON_OBJECT_RE =
   /(?=[^}]*\brel\s*:\s*["'](?:icon|shortcut icon)["'])(?=[^}]*\bhref\s*:\s*["']([^"'?]+))[^}]*/iy
+const LINK_OBJECT_PROP_RE = /\b(?:rel|href)\s*:/i
 const MAX_EXTRACTED_ICON_HREFS = 16
 
 type IndexedHref = { index: number; href: string }
@@ -33,11 +34,12 @@ function collectHtmlIconHrefs(source: string): IndexedHref[] {
   return matches
 }
 
-const LINK_OBJECT_PROP_RE = /\b(?:rel|href)\s*:/i
-
 function pushOpenBraces(source: string, from: number, to: number, openBraces: number[]): void {
-  for (let i = source.indexOf('{', from); i !== -1 && i < to; i = source.indexOf('{', i + 1)) {
-    openBraces.push(i)
+  // indexOf would rescan the rest of the file for every closing brace.
+  for (let i = from; i < to; i++) {
+    if (source[i] === '{') {
+      openBraces.push(i)
+    }
   }
 }
 
