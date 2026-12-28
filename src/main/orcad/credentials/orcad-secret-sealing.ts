@@ -8,6 +8,10 @@ const KEY_INFO = 'orca-headless-secret-store/v1'
 
 export const ORCAD_MASTER_KEY_BYTES = 32
 
+export function isOrcadSealedSecret(raw: Buffer): boolean {
+  return raw.subarray(0, MAGIC.length).equals(MAGIC)
+}
+
 /** Mix host binding into the key so a copied profile cannot unseal on another host. */
 export function deriveOrcadSealingKey(masterKey: Buffer, hostBinding: string): Buffer {
   return Buffer.from(hkdfSync('sha256', masterKey, hostBinding, KEY_INFO, ORCAD_MASTER_KEY_BYTES))

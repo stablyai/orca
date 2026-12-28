@@ -2,10 +2,7 @@ import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type { LinearCollectionResult } from '../../../../../shared/linear/workspace-types'
 import type { LinearFetchOptions, LinearSlice } from './linear-slice-contract'
 import { clampLinearIssueListLimit } from '../../../../../shared/linear/issue-read-limits'
-import {
-  credentialDecryptionMessage,
-  isIntegrationCredentialDecryptionError
-} from '../../../../../shared/secure-storage/integration-credential-errors'
+import { integrationCredentialErrorMessage } from '../../../../../shared/secure-storage/integration-credential-errors'
 import { linearListIssues, linearSearchIssues } from '@/runtime/linear/runtime-linear-client'
 import { getSelectedWorkspaceId, linearListCacheKey, linearSearchCacheKey } from './linear-cache'
 import { inflightListRequests, inflightSearchRequests } from './linear-slice-request-state'
@@ -20,8 +17,9 @@ import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 
 function throwReadError(error: unknown): never {
   console.warn('[linear] issue read failed:', error)
-  if (isIntegrationCredentialDecryptionError(error)) {
-    throw new Error(credentialDecryptionMessage('Linear'))
+  const credentialError = integrationCredentialErrorMessage(error)
+  if (credentialError !== null) {
+    throw new Error(credentialError)
   }
   throw error
 }

@@ -2,15 +2,13 @@ import type { LinearIssueData } from '@/store/slices/linear/linear-issue-read'
 import type { LinearIssueView } from '@/store/slices/linear/linear-issue-read-lifecycle'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import {
-  credentialDecryptionMessage,
-  isIntegrationCredentialDecryptionError
-} from '../../../../../shared/secure-storage/integration-credential-errors'
+import { integrationCredentialErrorMessage } from '../../../../../shared/secure-storage/integration-credential-errors'
 import { isLinearIssueAttributeFilterUnsupportedError } from '@/runtime/linear/runtime-linear-client'
 
 export function linearIssueReadError(error: unknown, t: Translate = translate): string {
-  if (isIntegrationCredentialDecryptionError(error)) {
-    return credentialDecryptionMessage('Linear')
+  const credentialError = integrationCredentialErrorMessage(error)
+  if (credentialError !== null) {
+    return credentialError
   }
   if (isLinearIssueAttributeFilterUnsupportedError(error)) {
     return error.message

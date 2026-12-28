@@ -1,9 +1,6 @@
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type { LinearSlice } from './linear-slice-contract'
-import {
-  credentialDecryptionMessage,
-  isIntegrationCredentialDecryptionError
-} from '../../../../../shared/secure-storage/integration-credential-errors'
+import { integrationCredentialErrorMessage } from '../../../../../shared/secure-storage/integration-credential-errors'
 import { linearGetIssue } from '@/runtime/linear/runtime-linear-issue-client'
 import { inflightIssueRequests } from './linear-slice-request-state'
 import {
@@ -41,8 +38,9 @@ export function createLinearIssueDetailActions(
         dispatch: () =>
           linearGetIssue(scope.settings, id, workspaceId).catch((error: unknown) => {
             console.warn('[linear] fetchLinearIssue failed:', error)
-            if (isIntegrationCredentialDecryptionError(error)) {
-              throw new Error(credentialDecryptionMessage('Linear'))
+            const credentialError = integrationCredentialErrorMessage(error)
+            if (credentialError !== null) {
+              throw new Error(credentialError)
             }
             throw error
           }),

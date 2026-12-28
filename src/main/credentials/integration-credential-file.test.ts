@@ -7,6 +7,12 @@ import {
   setSecretStore,
   type SecretStore
 } from '../../shared/secure-storage/secret-store'
+import {
+  credentialDecryptionMessage,
+  credentialSealedElsewhereMessage,
+  isIntegrationCredentialDecryptionError,
+  linearIssueReadFailureMessage
+} from '../../shared/secure-storage/integration-credential-errors'
 import { DesktopBackendSecretStore } from '../backend/desktop-backend-secret-store'
 import {
   DESKTOP_SECRETS_SEAL_METHOD,
@@ -152,5 +158,44 @@ describe('integration-credential-file async secret sealing', () => {
     await expect(readStoredCredentialToken('Jira', sealed)).rejects.toBeInstanceOf(
       CredentialDecryptionError
     )
+  })
+
+  it('names the other Orca app when its seal is what makes a credential unreadable', async () => {
+    const desktopStore: SecretStore = {
+      isEncryptionAvailable: () => true,
+      encryptString: (value) =>
+        Buffer.concat([Buffer.from('v11'), Buffer.from([0, 255]), Buffer.from(value)]),
+      decryptString: () => {
+        throw new Error(
+          'Error while decrypting the ciphertext provided to safeStorage.decryptString.'
+        )
+      },
+      describeProtectionGap: () => null,
+      describeSealing: () => ({ kind: 'os-keychain' })
+    }
+    const readError = (raw: Buffer): Promise<unknown> =>
+      readStoredCredentialToken('Linear', raw).catch((error: unknown) => error)
+    const sealedByServer = syncStore.encryptString('lin_api_secret')
+    const sealedByDesktop = desktopStore.encryptString('lin_api_secret')
+
+    for (const [store, foreign, own] of [
+      [desktopStore, sealedByServer, sealedByDesktop],
+      [
+        syncStore,
+        sealedByDesktop,
+        Buffer.concat([sealedByServer.subarray(0, -1), Buffer.from([0])])
+      ]
+    ] as const) {
+      setSecretStore(store)
+      const foreignError = await readError(foreign)
+      expect(foreignError).toBeInstanceOf(CredentialDecryptionError)
+      expect(foreignError).toHaveProperty('message', credentialSealedElsewhereMessage('Linear'))
+      expect(isIntegrationCredentialDecryptionError(foreignError)).toBe(true)
+      expect(linearIssueReadFailureMessage(foreignError)).toBe(
+        credentialSealedElsewhereMessage('Linear')
+      )
+      // Its own damaged seal keeps the original advice.
+      expect(await readError(own)).toHaveProperty('message', credentialDecryptionMessage('Linear'))
+    }
   })
 })

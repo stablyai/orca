@@ -2,12 +2,16 @@ import { chmod, stat } from 'node:fs/promises'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { inCredentialFileOrder, stageCredentialFile } from './credential-file-io'
 import { isSecretUnavailableError } from './protected-secret-async-cache'
+import { isOrcadSealedSecret } from '../orcad/credentials/orcad-secret-sealing'
 import {
   credentialDecryptionMessage,
+  credentialSealedElsewhereMessage,
   type IntegrationCredentialService
 } from '../../shared/secure-storage/integration-credential-errors'
 
 const MAX_CONCURRENT_ASYNC_SECRET_OPS = 8
+// Chromium's OSCrypt version tags, which start every Electron safeStorage ciphertext.
+const SAFE_STORAGE_PREFIXES = ['v10', 'v11']
 let activeAsyncSecretOps = 0
 const asyncSecretWaiters: (() => void)[] = []
 
@@ -80,8 +84,12 @@ export async function restrictCredentialFileToOwner(path: string): Promise<void>
 }
 
 export class CredentialDecryptionError extends Error {
-  constructor(service: IntegrationCredentialService) {
-    super(credentialDecryptionMessage(service))
+  constructor(service: IntegrationCredentialService, sealedElsewhere = false) {
+    super(
+      sealedElsewhere
+        ? credentialSealedElsewhereMessage(service)
+        : credentialDecryptionMessage(service)
+    )
     this.name = 'CredentialDecryptionError'
   }
 }
@@ -121,9 +129,16 @@ function readPlaintextLegacyCredential(
   const plaintext = decodeUtf8(raw)
   // Legacy plaintext is printable UTF-8; reject ciphertext masquerading as an auth-header value.
   if (plaintext === null || hasControlCharacter(plaintext)) {
-    throw new CredentialDecryptionError(service)
+    throw new CredentialDecryptionError(service, isSealedByOtherOrcaApp(raw))
   }
   return usableToken(plaintext)
+}
+
+/** Whether undecryptable bytes carry the other runtime's seal: orcad's host key or safeStorage. */
+function isSealedByOtherOrcaApp(raw: Buffer): boolean {
+  return getSecretStore().describeSealing?.().kind === 'host-key'
+    ? SAFE_STORAGE_PREFIXES.includes(raw.toString('latin1', 0, 3))
+    : isOrcadSealedSecret(raw)
 }
 
 function usableToken(token: string): string | null {
