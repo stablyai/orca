@@ -1,7 +1,7 @@
 import React from 'react'
-import { RefreshCw, Settings2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { shortRefLabel } from '#shared/source-control/short-ref-label'
 import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
 
 export type BranchCompareStatusHeadSnapshot = {
@@ -51,6 +51,41 @@ export function shouldRefreshBranchCompareForRemoteStatus(
   )
 }
 
+export function compareNeedsOtherBase(summary: GitBranchCompareSummary): boolean {
+  return summary.status === 'no-merge-base' || summary.status === 'invalid-base'
+}
+
+export function compareUnavailableMessage(summary: GitBranchCompareSummary, t: Translate): string {
+  const ref = shortRefLabel(summary.baseRef.trim())
+  switch (summary.status) {
+    case 'no-merge-base':
+      return t(
+        'auto.components.right.sidebar.SourceControl.scopeNoSharedHistory',
+        'No shared history with {{ref}}',
+        { ref }
+      )
+    case 'invalid-base':
+      return t(
+        'auto.components.right.sidebar.SourceControl.compareBaseNotFound',
+        '{{ref}} was not found',
+        { ref }
+      )
+    case 'unborn-head':
+      return t(
+        'auto.components.right.sidebar.SourceControl.compareUnbornHead',
+        'This branch has no commits yet'
+      )
+    case 'error':
+    case 'loading':
+    case 'ready':
+      return t(
+        'auto.components.right.sidebar.SourceControl.compareUnavailableWith',
+        "Can't compare with {{ref}}",
+        { ref }
+      )
+  }
+}
+
 export function CompareUnavailable({
   summary,
   onChangeBaseRef,
@@ -61,46 +96,27 @@ export function CompareUnavailable({
   onRetry: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const changeBaseRefAllowed =
-    summary.status === 'invalid-base' ||
-    summary.status === 'no-merge-base' ||
-    summary.status === 'error'
-
+  // Retrying can't fix a wrong base; refresh stays in the overflow menu.
+  const needsOtherBase = compareNeedsOtherBase(summary)
   return (
-    <div className="m-3 rounded-md border border-border/60 bg-muted/20 px-3 py-3 text-xs">
-      <div className="font-medium text-foreground">
-        {summary.status === 'error'
-          ? t('auto.components.right.sidebar.SourceControl.97d8b03cdf', 'Branch compare failed')
-          : t(
-              'auto.components.right.sidebar.SourceControl.715d229c86',
-              'Branch compare unavailable'
-            )}
+    <div className="flex flex-col items-start px-3 pt-1 pb-3 text-xs">
+      <div
+        className="max-w-full text-muted-foreground [overflow-wrap:anywhere]"
+        title={summary.status === 'error' ? summary.errorMessage : undefined}
+      >
+        {compareUnavailableMessage(summary, t)}
       </div>
-      <div className="mt-1 text-muted-foreground [overflow-wrap:anywhere]">
-        {summary.errorMessage ??
-          t(
-            'auto.components.right.sidebar.SourceControl.b6922abb13',
-            'Unable to load branch compare.'
-          )}
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {changeBaseRefAllowed && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-7 text-xs"
-            onClick={onChangeBaseRef}
-          >
-            <Settings2 className="size-3.5" />
-            {t('auto.components.right.sidebar.SourceControl.476b77745b', 'Change Base Ref')}
-          </Button>
-        )}
-        <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={onRetry}>
-          <RefreshCw className="size-3.5" />
-          {t('auto.components.right.sidebar.SourceControl.286dbda4d6', 'Retry')}
-        </Button>
-      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        className="mt-2"
+        onClick={needsOtherBase ? onChangeBaseRef : onRetry}
+      >
+        {needsOtherBase
+          ? t('auto.components.right.sidebar.SourceControl.476b77745b', 'Change Base Ref')
+          : t('auto.components.right.sidebar.SourceControl.286dbda4d6', 'Retry')}
+      </Button>
     </div>
   )
 }
