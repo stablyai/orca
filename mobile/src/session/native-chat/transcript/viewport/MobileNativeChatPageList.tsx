@@ -223,7 +223,7 @@ export function MobileNativeChatPageList({
         s,
         cur,
         freshTail || isFollowing(),
-        scrollMotion.current.dir,
+        scrollMotion.current,
         resting(),
         box
       )
