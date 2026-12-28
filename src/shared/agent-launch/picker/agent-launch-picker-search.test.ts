@@ -216,6 +216,21 @@ describe('model picker search', () => {
     expect(rows('dsl')).not.toContain('dsh · deepseek/deepseek-v4.1-flash')
   })
 
+  it('retains an alternative direct candidate for typo splits', () => {
+    const rows = (modelId: string, query: string) =>
+      searchAgentPickerModels(
+        [entry('dsh', 'DeepSeek Harness', [model(modelId, 'DeepSeek')])],
+        query
+      ).map(({ model: row }) => row.id)
+    expect(rows('deepinfra/deepseek', 'deepdeepinfra')).toEqual(['deepinfra/deepseek'])
+    expect(rows('deepinfra/deepseek', 'deepdeepinfa')).toEqual(['deepinfra/deepseek'])
+    // The typo query must not depend on which word the direct half picks first.
+    expect(rows('deepseek/deepinfra', 'deepdeepinfa')).toEqual(['deepseek/deepinfra'])
+    // Mirror case: the right half is direct and the left half carries the typo.
+    expect(rows('deepinfra/deepseek', 'deepinfadeep')).toEqual(['deepinfra/deepseek'])
+    expect(rows('deepseek/deepinfra', 'deepinfadeep')).toEqual(['deepseek/deepinfra'])
+  })
+
   it('keeps two-character agent prefix filtering', () => {
     const shared: AgentPickerEntry[] = [
       entry('claude', 'Claude', []),
@@ -261,6 +276,62 @@ describe('model picker search', () => {
     expect(rows('pi', 'copilot')).toEqual(['pi · pi-model', 'copilot · copilot-model'])
     // Same-level substring matches keep the active pane first.
     expect(rows('p', 'copilot')[0]).toBe('copilot · copilot-model')
+  })
+
+  it('lets an exactly named agent lead the active pane models and rows', () => {
+    const shared: AgentPickerEntry[] = [
+      entry('claude-agent-teams', 'Claude Agent Teams', [model('claude-opus-5-5', 'Opus 5.5')]),
+      entry('claude', 'Claude', [model('claude-sonnet-5-5', 'Sonnet 5.5')])
+    ]
+    const rows = (query: string, paneAgent?: TuiAgent) =>
+      searchAgentPickerModels(shared, query, undefined, paneAgent).map(
+        ({ entry: owner, model: row }) => `${owner.agent} · ${row.id}`
+      )
+    expect(rows('claude', 'claude-agent-teams')).toEqual([
+      'claude · claude-sonnet-5-5',
+      'claude-agent-teams · claude-opus-5-5'
+    ])
+    expect(
+      orderAgentPickerAgentRows(
+        shared,
+        filterAgentPickerEntries(shared, 'claude'),
+        'claude',
+        'claude-agent-teams'
+      ).map((row) => row.agent)
+    ).toEqual(['claude', 'claude-agent-teams'])
+    // An alias match such as "ant" still keeps the active Ante tab ahead of Antigravity.
+    const ant: AgentPickerEntry[] = [
+      entry('antigravity', 'Antigravity', [model('gemini-4-neon', 'Gemini 4 Neon')]),
+      entry('ante', 'Ante', [model('ante-1', 'Ante One')])
+    ]
+    expect(searchAgentPickerModels(ant, 'ant', undefined, 'ante')[0].entry.agent).toBe('ante')
+  })
+
+  it('keeps named-agent priority when literal-provider sorting moves legacy models last', () => {
+    const shared: AgentPickerEntry[] = [
+      entry('codex', 'Codex', [
+        model('openai-codex/gpt-5.3-codex', 'GPT-5.3-Codex', { isLegacy: true })
+      ]),
+      entry('pi', 'Pi', [model('openai-codex/gpt-5.3-codex', 'GPT-5.3-Codex')])
+    ]
+    const rows = (query: string, paneAgent?: TuiAgent) =>
+      searchAgentPickerModels(shared, query, undefined, paneAgent).map(
+        ({ entry: owner, model: row }) => `${owner.agent} · ${row.id}`
+      )
+    // Within the named group legacy rows still follow current ones, but the named group stays first.
+    expect(rows('codex openai-codex/gpt-5.3-codex')).toEqual([
+      'codex · openai-codex/gpt-5.3-codex',
+      'pi · openai-codex/gpt-5.3-codex'
+    ])
+    expect(rows('codex openai-codex/gpt-5.3-codex', 'pi')).toEqual([
+      'codex · openai-codex/gpt-5.3-codex',
+      'pi · openai-codex/gpt-5.3-codex'
+    ])
+    // No named agent: current models stay ahead of legacy models across agents.
+    expect(rows('openai-codex/gpt-5.3-codex')).toEqual([
+      'pi · openai-codex/gpt-5.3-codex',
+      'codex · openai-codex/gpt-5.3-codex'
+    ])
   })
 
   it('orders agent rows with explicitly named agents ahead of the active pane', () => {

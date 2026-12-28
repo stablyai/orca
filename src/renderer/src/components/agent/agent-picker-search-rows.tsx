@@ -17,7 +17,10 @@ import {
   searchAgentPickerModels,
   type AgentPickerSetup
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
-import { orderAgentPickerAgentRows } from '#shared/agent-launch/picker/agent-launch-picker-priority'
+import {
+  agentPickerPaneRowsCanGroup,
+  orderAgentPickerAgentRows
+} from '#shared/agent-launch/picker/agent-launch-picker-priority'
 import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentMenuRowTooOld } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
@@ -274,8 +277,7 @@ export function AgentPickerSearchResults({
   const showOtherAgents =
     paneAgent !== undefined &&
     hasOtherRows &&
-    paneRowsFirst(agents, paneAgent, (candidate) => candidate.agent) &&
-    paneRowsFirst(results, paneAgent, (setup) => setup.entry.agent) &&
+    agentPickerPaneRowsCanGroup(agents, results, paneAgent, namedOtherAgent) &&
     (!namedOtherAgent || hasPaneRows)
   const choicesBlock =
     choices.length > 0 ? (
@@ -322,24 +324,6 @@ export function AgentPickerSearchResults({
       {choicesBlock}
     </div>
   )
-}
-
-function paneRowsFirst<T>(
-  items: readonly T[],
-  paneAgent: AgentLaunchSetupSearch['paneAgent'],
-  agentOf: (item: T) => string
-): boolean {
-  let seenOther = false
-  for (const item of items) {
-    if (agentOf(item) === paneAgent) {
-      if (seenOther) {
-        return false
-      }
-    } else {
-      seenOther = true
-    }
-  }
-  return true
 }
 
 const matchRanges = (text: string, pattern: RegExp | null): MatchRange[] =>

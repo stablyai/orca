@@ -434,10 +434,19 @@ export function searchAgentPickerModels(
       shareNamedLiteralMatches(namedAgents),
       literalTerms
     )
-    results = orderSearchedAgentPickerSetups(
-      matches.map(({ setup }) => setup),
-      query
-    )
+    const setups = matches.map(({ setup }) => setup)
+    if (namedAgents.size) {
+      const orderNamed = (named: boolean) =>
+        orderSearchedAgentPickerSetups(
+          setups.filter(({ entry }) => namedAgents.has(entry.agent) === named),
+          query
+        )
+      // Why: keep current-before-legacy ordering inside each group; sorting all rows together would
+      // let another agent's current model move ahead of the explicitly named agent's legacy one.
+      results = [...orderNamed(true), ...orderNamed(false)]
+    } else {
+      results = orderSearchedAgentPickerSetups(setups, query)
+    }
   } else if (priorityAgents.length) {
     const priority = new Set(priorityAgents)
     let remaining = budget

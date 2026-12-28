@@ -213,33 +213,46 @@ function typoSplitScore(term: string, words: readonly string[], length: number):
   let best = 0
   // One half may carry a single typo, and only when the other half matches exactly or by prefix.
   for (let split = 2; split <= length - 2; split += 1) {
-    let leftDirect = 0
-    let leftIndex = -1
-    let rightDirect = 0
-    let rightIndex = -1
+    // Two direct candidates per half, as in directSplitScore: when the best candidate is also the
+    // typo word, the second can still supply the direct half from a distinct word.
+    let left1 = 0
+    let left1Index = -1
+    let left2 = 0
+    let left2Index = -1
+    let right1 = 0
+    let right1Index = -1
+    let right2 = 0
+    let right2Index = -1
     for (let index = 0; index < words.length; index += 1) {
       const word = words[index]
-      if (!leftDirect) {
-        const left = partMatch(word, term, 0, split)
-        if (left) {
-          leftDirect = left
-          leftIndex = index
-        }
+      const left = partMatch(word, term, 0, split)
+      if (left > left1) {
+        left2 = left1
+        left2Index = left1Index
+        left1 = left
+        left1Index = index
+      } else if (left > left2) {
+        left2 = left
+        left2Index = index
       }
-      if (!rightDirect) {
-        const right = partMatch(word, term, split, length)
-        if (right) {
-          rightDirect = right
-          rightIndex = index
-        }
+      const right = partMatch(word, term, split, length)
+      if (right > right1) {
+        right2 = right1
+        right2Index = right1Index
+        right1 = right
+        right1Index = index
+      } else if (right > right2) {
+        right2 = right
+        right2Index = index
       }
     }
     const leftLength = split
     const rightLength = length - split
-    if (leftDirect && rightLength >= 3) {
+    if (left1 && rightLength >= 3) {
       const part = term.slice(split)
       for (let index = 0; index < words.length; index += 1) {
-        if (index === leftIndex) {
+        const direct = left1Index !== index ? left1 : left2Index !== index ? left2 : 0
+        if (!direct) {
           continue
         }
         const word = words[index]
@@ -247,18 +260,18 @@ function typoSplitScore(term: string, words: readonly string[], length: number):
           continue
         }
         if (isWithinOnePickerEdit(part, word)) {
-          const score = SCORE_SPLIT_TYPO + (leftDirect === SCORE_EXACT ? 0.8 : 0)
+          const score = SCORE_SPLIT_TYPO + (direct === SCORE_EXACT ? 0.8 : 0)
           if (score > best) {
             best = score
           }
-          break
         }
       }
     }
-    if (rightDirect && leftLength >= 3) {
+    if (right1 && leftLength >= 3) {
       const part = term.slice(0, split)
       for (let index = 0; index < words.length; index += 1) {
-        if (index === rightIndex) {
+        const direct = right1Index !== index ? right1 : right2Index !== index ? right2 : 0
+        if (!direct) {
           continue
         }
         const word = words[index]
@@ -266,11 +279,10 @@ function typoSplitScore(term: string, words: readonly string[], length: number):
           continue
         }
         if (isWithinOnePickerEdit(part, word)) {
-          const score = SCORE_SPLIT_TYPO + (rightDirect === SCORE_EXACT ? 0.8 : 0)
+          const score = SCORE_SPLIT_TYPO + (direct === SCORE_EXACT ? 0.8 : 0)
           if (score > best) {
             best = score
           }
-          break
         }
       }
     }
