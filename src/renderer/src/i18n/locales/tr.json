@@ -16412,6 +16412,7 @@
           "plansTitle": "Kodlama planları",
           "plansDescription": "Her hesabın kota pencerelerini izlemek için bir veya daha fazla Z.AI ya da Zhipu BigModel planı bağlayın. İlk plan, durum çubuğundaki kompakt göstergeyi besler.",
           "addPlan": "Plan ekle",
+          "splitSiteAndKey": "Bu eski Orca sunucusu plan sitesini ve API anahtarını ayrı ayrı kaydeder. Tek tek değiştirin.",
           "multiPlanOutdatedHost": "Birden fazla GLM Coding Plan eklemek için uzak sunucudaki Orca'yı güncelleyin.",
           "unreadableBadge": "Okunamıyor",
           "editPlan": "Düzenle",

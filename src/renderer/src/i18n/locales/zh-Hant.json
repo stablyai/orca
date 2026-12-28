@@ -16408,6 +16408,7 @@
           "plansTitle": "編程方案",
           "plansDescription": "連結一個或多個 Z.AI 或 Zhipu BigModel 方案，分別查看每個帳號的用量。狀態列簡潔檢視顯示第一個方案。",
           "addPlan": "新增方案",
+          "splitSiteAndKey": "此 Orca 主機版本較舊，方案網站與 API 金鑰需分開儲存，請逐項修改。",
           "multiPlanOutdatedHost": "請更新遠端伺服器上的 Orca，以新增多個 GLM Coding Plan。",
           "unreadableBadge": "無法讀取",
           "editPlan": "編輯",

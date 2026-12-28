@@ -23,6 +23,8 @@ export function ZcodePlanForm(props: {
   disabled: boolean
   labelDisabled: boolean
   siteDisabled: boolean
+  /** Older hosts commit site and key as separate writes, so they must not be saved together. */
+  separateSiteAndKey?: boolean
   host: UsageCredentialHost
   hostNamed?: boolean
   onSubmit: (values: { label: string; site: ZcodePlanSite; apiKey?: string }) => Promise<boolean>
@@ -33,7 +35,9 @@ export function ZcodePlanForm(props: {
   const [label, setLabel] = useState(props.initialLabel)
   const [site, setSite] = useState(props.initialSite)
   const [key, setKey] = useState('')
-  const needsKey = props.mode === 'add' || props.labelDisabled || site !== props.initialSite
+  const needsKey =
+    props.mode === 'add' ||
+    (!props.separateSiteAndKey && (props.labelDisabled || site !== props.initialSite))
   const blocked = props.busy || props.disabled
   const saveDisabled = blocked || (needsKey && !key.trim())
   return (

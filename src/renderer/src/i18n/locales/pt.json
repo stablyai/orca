@@ -12876,6 +12876,7 @@
           "plansTitle": "Planos de codificação",
           "plansDescription": "Vincule um ou mais planos da Z.AI ou Zhipu BigModel para monitorar as janelas de cota de cada conta. O primeiro plano alimenta o medidor compacto da barra de status.",
           "addPlan": "Adicionar plano",
+          "splitSiteAndKey": "Este host mais antigo do Orca salva o site do plano e a chave de API separadamente. Altere um por vez.",
           "multiPlanOutdatedHost": "Atualize o Orca no servidor remoto para adicionar vários GLM Coding Plans.",
           "unreadableBadge": "Ilegível",
           "editPlan": "Editar",
