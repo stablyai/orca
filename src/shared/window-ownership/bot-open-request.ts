@@ -43,7 +43,12 @@ export type BotOpenTarget =
   | { readonly kind: 'home' }
   | { readonly kind: 'item'; readonly uid: string }
   | { readonly kind: 'itemNumber'; readonly number: number }
-  | { readonly kind: 'settings'; readonly place?: BotOpenSettingsPlace }
+  /** `requestId`: the access request to open the confirmation of, as the receiving window lists it. */
+  | {
+      readonly kind: 'settings'
+      readonly place?: BotOpenSettingsPlace
+      readonly requestId?: string
+    }
   | { readonly kind: 'connectors'; readonly entryKey?: string }
   | { readonly kind: 'people' }
   | { readonly kind: 'web'; readonly url: string; readonly background: boolean }
@@ -144,7 +149,17 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
       if (raw.place !== undefined && !isBotOpenSettingsPlace(raw.place)) {
         return null
       }
-      return raw.place !== undefined ? { kind: 'settings', place: raw.place } : { kind: 'settings' }
+      if (
+        raw.requestId !== undefined &&
+        (!isNonEmptyString(raw.requestId) || raw.requestId.length > 128)
+      ) {
+        return null
+      }
+      return {
+        kind: 'settings',
+        ...(raw.place !== undefined ? { place: raw.place } : {}),
+        ...(raw.requestId !== undefined ? { requestId: raw.requestId } : {})
+      }
     }
     case 'connectors': {
       if (raw.entryKey !== undefined && !isNonEmptyString(raw.entryKey)) {

@@ -121,15 +121,24 @@ function hasId(value: unknown): value is { id: unknown } {
 }
 
 /** A window also keeps copies of other windows' statuses, which can lag: the one with the tab decides. */
-function windowsWithTab(windows: readonly MirroredRows[], paneKey: string): MirroredRows[] {
-  const tabId = parsePaneKey(paneKey)?.tabId
-  return windows.filter((rows) =>
-    SEAM_TAB_MAP_FIELDS.some((field) =>
-      Array.from(rows.get(field)?.values() ?? [])
-        .flat()
-        .some((tab) => hasId(tab) && tab.id === tabId)
-    )
-  )
+function windowsByTab(windows: readonly MirroredRows[]): Map<unknown, MirroredRows[]> {
+  const byTab = new Map<unknown, MirroredRows[]>()
+  for (const rows of windows) {
+    const tabIds = new Set<unknown>()
+    for (const field of SEAM_TAB_MAP_FIELDS) {
+      for (const tabs of rows.get(field)?.values() ?? []) {
+        for (const tab of [tabs].flat()) {
+          if (hasId(tab)) {
+            tabIds.add(tab.id)
+          }
+        }
+      }
+    }
+    for (const tabId of tabIds) {
+      byTab.set(tabId, [...(byTab.get(tabId) ?? []), rows])
+    }
+  }
+  return byTab
 }
 
 function newestStatus(statuses: readonly unknown[]): unknown {
@@ -167,9 +176,15 @@ export function receiveActivityWindowMirror(onFirstUpdate: () => void): () => vo
     const windows = Array.from(rowsByWindow.values())
     const records = new Map<MirroredField, Record<string, unknown>>()
     const statuses: AgentStatusReplacement[] = []
+    let tabHolders: Map<unknown, MirroredRows[]> | null = null
     for (const [field, key] of changes) {
+      if (field === STATUSES && windows.length > 1) {
+        tabHolders ??= windowsByTab(windows)
+      }
       const holders =
-        field === STATUSES && windows.length > 1 ? windowsWithTab(windows, key) : windows
+        field === STATUSES && tabHolders
+          ? (tabHolders.get(parsePaneKey(key)?.tabId) ?? [])
+          : windows
       const values = Array.from(holders.length > 0 ? holders : windows, (rows) =>
         rows.get(field)?.get(key)
       ).filter((value) => value !== undefined && value !== null)

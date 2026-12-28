@@ -64,12 +64,20 @@ function linkHost(): BotSettingsHost {
  * The bot's settings at `place`, in the host the link was clicked in: Settings › Bots from Settings,
  * else the bot's panel, which switches to the bot's page first. Settings when its page can't open.
  */
-export function openBotSettings(target: BotRef | string, place?: BotSettingsPlace): void {
+export function openBotSettings(
+  target: BotRef | string,
+  place?: BotSettingsPlace,
+  accessRequestId?: string
+): void {
   const bot = findSettingsBot(target)
   if (
     linkHost() !== 'page' &&
     bot &&
-    routeBotOpen(bot, place ? { kind: 'settings', place } : { kind: 'settings' })
+    routeBotOpen(bot, {
+      kind: 'settings',
+      ...(place ? { place } : {}),
+      ...(accessRequestId ? { requestId: accessRequestId } : {})
+    })
   ) {
     return
   }

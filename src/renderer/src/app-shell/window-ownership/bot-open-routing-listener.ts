@@ -11,6 +11,7 @@ import { translate } from '@/i18n/i18n'
 import { botErrorMessage } from '@/components/bots/core/bot-presentation'
 import { openBotChatTab, startAndOpenBotChat } from '@/components/bots/chats/bot-session-open'
 import { openBotConnectorsTab, openBotSettings } from '@/lib/bots/settings/bot-settings-open'
+import { readRequests, reviewAccessRequest } from '@/lib/bot-access-requests'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { openBotItem, openBotItemNumber } from '@/components/bots/items/opening/bot-item-open'
 import {
@@ -184,9 +185,20 @@ export async function applyBotOpenRequest(request: BotOpenRequest, order?: numbe
       }
       return
     }
-    case 'settings':
-      runFromOwnerRouting(() => openBotSettings(bot, target.place))
+    case 'settings': {
+      const request = target.requestId
+        ? readRequests().find(
+            (entry) =>
+              entry.requestId === target.requestId &&
+              entry.botId === bot.id &&
+              entry.hostId === bot.hostId
+          )
+        : undefined
+      runFromOwnerRouting(() =>
+        request ? reviewAccessRequest(request) : openBotSettings(bot, target.place)
+      )
       return
+    }
     case 'connectors':
       runFromOwnerRouting(() => openBotConnectorsTab(bot, target.entryKey))
       return
