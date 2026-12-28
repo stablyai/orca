@@ -15,8 +15,6 @@ import { normalizedTranscriptPath } from './codex-rollout-paths'
 import { SKIPPED_REVIEWER_RECOVERY } from './codex-subagent-reviewer'
 import { prefetchCodexSubagentTranscript } from './codex-subagent-transcript-reads'
 
-type RolloutPathInHome = (path: string, home: string) => Promise<string | undefined>
-
 // Mirrors parseHookEnvelope's reading so the prefetch keys match what normalization reads; the parse is handed to it.
 function hookPayload(body: unknown): Record<string, unknown> | undefined {
   const envelope = record(body)
@@ -58,8 +56,7 @@ async function prefetchParent(
 export async function prefetchCodexHookRolloutReads(
   state: HookListenerState,
   body: unknown,
-  reads: PrefetchedRolloutReads = createPrefetchedRolloutReads(),
-  pathInHome?: RolloutPathInHome
+  reads: PrefetchedRolloutReads = createPrefetchedRolloutReads()
 ): Promise<PrefetchedRolloutReads> {
   const paneKey = hookPaneKey(body)
   const payload = hookPayload(body)
@@ -74,18 +71,7 @@ export async function prefetchCodexHookRolloutReads(
       'hookType'
     ]) ?? readFirstString(payload, ['hook_event_name', 'hookEventName'])
   const agentId = readString(payload, 'agent_id')
-  let transcriptPath = readFirstString(payload, ['transcript_path', 'transcriptPath'])
-  const home = record(body)?.codexHome
-  if (pathInHome && transcriptPath && typeof home === 'string') {
-    const path = await pathInHome(transcriptPath, home)
-    if (reads.closed) {
-      return reads
-    }
-    if (path) {
-      payload.transcript_path = path
-      transcriptPath = path
-    }
-  }
+  const transcriptPath = readFirstString(payload, ['transcript_path', 'transcriptPath'])
   const transcript = state.codexSubagentTranscriptByPaneKey.get(paneKey)
   if (!agentId) {
     // A root SessionStart resets the pane and reads nothing.
@@ -131,8 +117,7 @@ const HOOK_PREFETCH_MAX_MS = 20_000
 /** Prefetches within a time bound; reads still pending afterwards are deferred to the poll and start nothing further. */
 export async function prefetchCodexHookRolloutReadsWithin(
   state: HookListenerState,
-  body: unknown,
-  pathInHome?: RolloutPathInHome
+  body: unknown
 ): Promise<PrefetchedRolloutReads> {
   const reads = createPrefetchedRolloutReads()
   await new Promise<void>((resolve) => {
@@ -142,7 +127,7 @@ export async function prefetchCodexHookRolloutReadsWithin(
       clearTimeout(timer)
       resolve()
     }
-    prefetchCodexHookRolloutReads(state, body, reads, pathInHome).then(done, done)
+    prefetchCodexHookRolloutReads(state, body, reads).then(done, done)
   })
   reads.closed = true
   return reads
@@ -155,8 +140,7 @@ export class CodexHookRolloutPrefetcher {
   /** Call `release` once the hook is normalized and applied. */
   async prefetch(
     state: HookListenerState,
-    body: unknown,
-    pathInHome?: RolloutPathInHome
+    body: unknown
   ): Promise<{ reads: PrefetchedRolloutReads; release: () => void }> {
     const key = hookPaneKey(body) ?? ''
     const previous = this.tails.get(key)
@@ -172,7 +156,7 @@ export class CodexHookRolloutPrefetcher {
     this.tails.set(key, turn)
     // Every turn's prefetch is time-bounded and its release follows synchronously, so the wait for `previous` is bounded too.
     await previous
-    const reads = await prefetchCodexHookRolloutReadsWithin(state, body, pathInHome)
+    const reads = await prefetchCodexHookRolloutReadsWithin(state, body)
     return {
       reads,
       release: () => {

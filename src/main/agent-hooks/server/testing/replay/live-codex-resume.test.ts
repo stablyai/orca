@@ -1,17 +1,9 @@
-import { runProcess } from '@orca/process-host'
-import { getManagedScript } from '../../../../codex/hooks/definitions/codex-hook-script'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../../agent-hook-server'
-import {
-  buildBody,
-  GOOD_PANE,
-  ingestProgramStatusOsc,
-  PANE,
-  postHookEvent
-} from '../server.test-fixtures'
+import { buildBody, ingestProgramStatusOsc, PANE, postHookEvent } from '../server.test-fixtures'
 
 vi.mock('../../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
@@ -39,12 +31,15 @@ function reportIdle(): void {
   ingestProgramStatusOsc(server, '\x1b]7501;state=idle:app=codex\x1b\\')
 }
 
-function relaunch(launchedAt = server.getStatusSnapshot()[0].receivedAt + 1): void {
+function relaunch(
+  launchedAt = server.getStatusSnapshot()[0].receivedAt + 1,
+  transcriptPath?: string
+): void {
   server.recordLaunchResumeIdentity({
     paneKey: PANE,
     worktreeId: 'wt-1',
     agentType: 'codex',
-    providerSession: { key: 'session_id', id: SESSION },
+    providerSession: { key: 'session_id', id: SESSION, transcriptPath },
     launchedAt
   })
 }
@@ -88,75 +83,54 @@ it('keeps a completed Codex turn until a new prompt or a new session', async () 
   ])
 })
 
-it.skipIf(process.platform === 'win32').each(['live', 'spool'])(
-  'keeps the linked account path from a %s Codex hook and ignores a private copy',
-  async (mode) => {
-    const home = join(userDataPath, 'Zoë B')
-    const tail = join(
-      'sessions',
-      '2026',
-      '12',
-      '14',
-      `rollout-2026-12-14T00-00-00-${SESSION}.jsonl`
-    )
-    const path = join(userDataPath, '.codex', tail)
-    mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, '')
-    mkdirSync(home)
-    symlinkSync(join(userDataPath, '.codex', 'sessions'), join(home, 'sessions'), 'dir')
-    const script = join(userDataPath, 'hook.sh')
-    writeFileSync(script, getManagedScript())
-    const env = server.buildPtyEnv()
-    if (mode === 'spool') {
-      server.stop()
-    }
-    const send = async (codexHome: string, paneKey: string) => {
-      const result = await runProcess({
-        program: '/bin/sh',
-        args: [script],
-        env: {
-          ...env,
-          PATH: '/usr/bin:/bin',
-          HOME: userDataPath,
-          CODEX_HOME: codexHome,
-          ORCA_PANE_KEY: paneKey
-        },
-        input: JSON.stringify({
-          hook_event_name: 'UserPromptSubmit',
-          prompt: 'hello',
-          session_id: SESSION,
-          transcript_path: path
-        }),
-        timeoutMs: 5000
-      })
-      expect(result.code).toBe(0)
-    }
-    const other = join(userDataPath, 'private')
-    mkdirSync(dirname(join(other, tail)), { recursive: true })
-    writeFileSync(join(other, tail), 'different')
-    await send(other, GOOD_PANE)
-    await send(home, PANE)
-    if (mode === 'spool') {
-      server = new AgentHookServer()
-      await server.start({ userDataPath, env: 'production' })
-    }
-    const saved = (pane: string) =>
-      server.getStatusSnapshot().find((row) => row.paneKey === pane)?.providerSession
-        ?.transcriptPath
-    expect(saved(GOOD_PANE)).toBe(path)
-    expect(saved(PANE)).toBe(join(home, tail))
+function sharedRollout() {
+  const tail = join('sessions', '2026', '12', '14', `rollout-2026-12-14T00-00-00-${SESSION}.jsonl`)
+  const system = join(userDataPath, '.codex', tail)
+  mkdirSync(dirname(system), { recursive: true })
+  writeFileSync(system, '')
+  const account = (id: string) => {
+    const home = join(userDataPath, 'codex-accounts', id, 'home')
+    mkdirSync(home, { recursive: true })
+    symlinkSync(join(userDataPath, '.codex', 'sessions'), join(home, 'sessions'), 'junction')
+    return join(home, tail)
   }
-)
+  return { system, a: account('a'), b: account('b') }
+}
 
-it('takes a new launch path before the first turn of the same conversation', async () => {
-  await hook('UserPromptSubmit', { prompt: 'hello', transcript_path: '/old.jsonl' })
+const savedPath = () => server.getStatusSnapshot()[0].providerSession?.transcriptPath
+
+it('keeps the launch account through system hooks and an Orca restart', async () => {
+  const { system, b } = sharedRollout()
+  relaunch(1, b)
+  await hook('UserPromptSubmit', { prompt: 'hello', transcript_path: system })
+  await hook('Stop', { transcript_path: system })
   await restart()
-  server.recordLaunchResumeIdentity({
-    paneKey: PANE,
-    worktreeId: 'wt-1',
-    agentType: 'codex',
-    providerSession: { key: 'session_id', id: SESSION, transcriptPath: '/new.jsonl' },
-    launchedAt: server.getStatusSnapshot()[0].receivedAt + 1
+  expect(savedPath()).toBe(b)
+  await hook('UserPromptSubmit', { prompt: 'again', transcript_path: system })
+  expect(savedPath()).toBe(b)
+})
+
+it('takes the new account before a turn even when a late hook beat the launch record', async () => {
+  const { a, b, system } = sharedRollout()
+  relaunch(1, a)
+  const launchedAt = 2
+  await hook('Stop', { transcript_path: system })
+  relaunch(launchedAt, b)
+  await restart()
+  expect(savedPath()).toBe(b)
+  relaunch(undefined, system)
+  expect(savedPath()).toBe(system)
+})
+
+it('honors another account in the hook and a manual resume after exit', async () => {
+  const { a, b, system } = sharedRollout()
+  relaunch(1, b)
+  await hook('UserPromptSubmit', { prompt: 'hello', transcript_path: a })
+  expect(savedPath()).toBe(a)
+  server.reconcileEndedProcessForPaneKeys([PANE], {
+    preserveResumeIdentity: true,
+    confirmedExit: 'proven'
   })
-  expect(server.getStatusSnapshot()[0].providerSession?.transcriptPath).toBe('/new.jsonl')
+  await hook('UserPromptSubmit', { prompt: 'again', transcript_path: system })
+  expect(savedPath()).toBe(system)
 })

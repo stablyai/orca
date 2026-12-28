@@ -1,5 +1,5 @@
 import { isPerAccountManagedCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
-import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { lstatIfPresent, sameFile } from '../bridges/codex-legacy-session-copy-name-ops'
 import { codexRolloutLocation } from './codex-rollout-path-in-home'
 import { trustedCodexResumeHomes } from './codex-session-resume-home'
 import { prepareCodexPinnedLaunchHome as prepareCodexPinnedLaunchHomeWithDeps } from './codex-pinned-launch-home-preparation'
@@ -20,12 +20,15 @@ import {
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../pty/host-env/codex-home'
+import {
+  CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE,
+  codexHomePathsEqual
+} from '../../../pty/host-env/codex-home'
 import type { PrepareCodexSessionResume } from '../../../pty/host-env/types'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { startCodexThreadLockProbe, WRITER_LOCKS } from '../shared-store/codex-thread-writer-locks'
 import { join, relative } from 'node:path'
-import { lstat, mkdir, realpath } from 'node:fs/promises'
+import { mkdir, realpath } from 'node:fs/promises'
 import { CODEX_WINDOWS_RESTART_UNAVAILABLE } from '../../../pty/host-env/codex-resume'
 import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
 import { threadIdsOf } from '../bridges/codex-legacy-session-copy-writer-locks'
@@ -34,7 +37,6 @@ import {
   assertCrossHomeSharingAllowed,
   isCodexHostHomeBlocked,
   resolveEligibleSelectedCodexTarget,
-  resolveCodexHostHomeOwner,
   type CodexResumeBlockedSelectionInput
 } from './codex-resume-account-eligibility'
 
@@ -111,15 +113,6 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     let selectedAccountCodexHome = runtimeHome.resolveSelectedHostAccountCodexHomePathForResume()
     let targetHome = selectedAccountCodexHome ?? systemHomePath
     let { transcriptPath } = args.providerSession
-    const location = !args.accountRestart && transcriptPath && codexRolloutLocation(transcriptPath)
-    const saved = location && isPerAccountManagedCodexHome(location.home) ? location : undefined
-    if (
-      saved &&
-      !automaticSwitching &&
-      resolveCodexHostHomeOwner(saved.home, systemHomePath, initialSettings) === undefined
-    ) {
-      throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
-    }
     if (args.accountRestart && transcriptPath) {
       const rollout = parseCodexRolloutThreadId(transcriptPath)
       if (!rollout) {
@@ -128,6 +121,25 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       // /review can report the parent thread with the child's rollout.
       if (rollout.threadId !== args.providerSession.id.toLowerCase()) {
         transcriptPath = undefined
+      }
+    }
+    const location = transcriptPath && codexRolloutLocation(transcriptPath)
+    const saved = location && isPerAccountManagedCodexHome(location.home) ? location : undefined
+    const systemPath = saved && join(systemHomePath, saved.tail)
+    const untrusted = saved && !trustedHomes.some((home) => codexHomePathsEqual(home, saved.home))
+    // Unsharing can restore an older private copy while Codex keeps appending to the shared one.
+    if (transcriptPath && systemPath && !untrusted) {
+      const [account, system] = await Promise.all([
+        lstatIfPresent(transcriptPath).catch(() => null),
+        lstatIfPresent(systemPath).catch(() => null)
+      ])
+      if (
+        account?.isFile() &&
+        system?.isFile() &&
+        !sameFile(account, system) &&
+        system.size > account.size
+      ) {
+        transcriptPath = systemPath
       }
     }
     await settleLegacySessionCopyBeforeResume(transcriptPath, resolveOrcaManagedCodexHomePath())
@@ -303,19 +315,14 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       }
     })
     if (preparation.outcome === 'fresh') {
-      // Only retry after normal provenance has also checked compressed and archived copies.
-      if (
-        saved &&
-        transcriptPath &&
-        (!sharingEnabled || effectiveUseSelectedAccount) &&
-        (await lstat(transcriptPath).then(() => false, isDefinitiveAbsence))
-      ) {
+      if (untrusted && !automaticSwitching && !args.useSelectedAccount) {
+        throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+      }
+      // Try the shared copy only after provenance has checked compressed and archived rollouts.
+      if (systemPath && systemPath !== transcriptPath) {
         return prepareCodexSessionResumeForLaunch({
           ...args,
-          providerSession: {
-            ...args.providerSession,
-            transcriptPath: join(systemHomePath, saved.tail)
-          }
+          providerSession: { ...args.providerSession, transcriptPath: systemPath }
         })
       }
       if (

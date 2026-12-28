@@ -28,7 +28,7 @@ export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
       buildWindowsCmdPaneEarlyExitLine(),
       WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD,
       WINDOWS_NESTED_CODEX_GUARD,
-      buildWindowsAgentHookPostCommand('codex', { extraFields: [['codexHome', 'CODEX_HOME']] }),
+      buildWindowsAgentHookPostCommand('codex'),
       'exit /b 0',
       ''
     ].join('\r\n')

@@ -158,12 +158,10 @@ export function mergeAgentHookRequestHeaders(body: unknown, headers: IncomingHtt
   if (!metadata.paneKey) {
     return body
   }
-  const codexHome = readHookHeader(headers, 'x-orca-codex-home')
   return {
     ...metadata,
     agentProcess: readHookHeader(headers, 'x-orca-agent-process'),
     tmuxPane: readHookHeader(headers, 'x-orca-tmux-pane'),
-    codexHome: codexHome && Buffer.from(codexHome, 'latin1').toString('utf8'),
     payload: body
   }
 }

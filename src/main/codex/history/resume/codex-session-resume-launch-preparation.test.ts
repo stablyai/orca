@@ -1,4 +1,14 @@
-import { link, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  link,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  stat,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -7,7 +17,10 @@ import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { resolveCodexPaneLaunchAccount } from '../../configuration/homes/codex-pane-launch-account'
 import * as writerLocks from '../shared-store/codex-thread-writer-locks'
 import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../pty/host-env/codex-home'
-import { prepareCodexResumeHome } from '../../../pty/host-env/codex-resume'
+import {
+  prepareCodexResumeHome,
+  resolveCodexResumeLaunch
+} from '../../../pty/host-env/codex-resume'
 import { prepareWindowsCodexAccountRestart } from '../../../pty/host-env/codex-restart-runtime'
 import { createCodexSessionResumeLaunchPreparation } from './codex-session-resume-launch-preparation'
 import { resolveCodexHostHomeOwner } from './codex-resume-account-eligibility'
@@ -107,35 +120,105 @@ async function setupSeededHomes(overrides: Partial<GlobalSettings> = {}) {
 }
 
 describe('R1490 real-start Codex resume routing', () => {
-  it('refuses a removed manual account and retains shared history when sharing is turned off', async () => {
+  it('refuses a removed account on wake but moves shared history on explicit Restart', async () => {
     const env = await setupSeededHomes({ automaticAccountSwitching: false })
-    const systemPath = join(env.systemHome, 'sessions', DAY_REL)
-    await mkdir(join(env.systemHome, 'sessions', '2026', '12', '14'), { recursive: true })
-    await link(env.rolloutA, systemPath)
-    await rm(env.homeA, { recursive: true })
-    const accounts = env.getSettings().codexManagedAccounts
-    env.setSettings({ codexManagedAccounts: accounts.filter((a) => a.id !== 'acc-a') })
-    const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
-      getRuntimeHome: () => ({
-        ...env.runtimeHome,
-        getHostCodexHomePathsForSessionDiscovery: () => [env.homeB, env.homeC]
-      }),
-      getSettings: env.getSettings
+    await rename(join(env.homeA, 'sessions'), join(env.systemHome, 'sessions'))
+    await symlink(join(env.systemHome, 'sessions'), join(env.homeA, 'sessions'), 'junction')
+    env.setSettings({
+      codexManagedAccounts: env.getSettings().codexManagedAccounts.filter((a) => a.id !== 'acc-a')
     })
-    const resume = () =>
-      prepareCodexSessionResumeForLaunch({
+    const { prepareCodexSessionResumeForLaunch: prepare } =
+      createCodexSessionResumeLaunchPreparation({
+        getRuntimeHome: () => ({
+          ...env.runtimeHome,
+          getHostCodexHomePathsForSessionDiscovery: () => [env.homeB, env.homeC]
+        }),
+        getSettings: env.getSettings
+      })
+    const args = {
+      providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
+      target: { runtime: 'host' }
+    } as const
+    await expect(prepare(args)).rejects.toThrow(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+    expect(await prepare({ ...args, useSelectedAccount: true })).toMatchObject({
+      outcome: 'resume',
+      codexHomePath: env.homeB
+    })
+    env.setSettings({ automaticAccountSwitching: true })
+    expect(await prepare(args)).toMatchObject({ outcome: 'resume', codexHomePath: env.homeB })
+  })
+
+  it('recognizes a saved account through a linked data folder', async () => {
+    const env = await setupSeededHomes({ automaticAccountSwitching: false })
+    const alias = join(env.root, 'alias')
+    await mkdir(alias)
+    await symlink(join(env.root, 'codex-accounts'), join(alias, 'codex-accounts'), 'junction')
+    const { prepareCodexSessionResumeForLaunch: prepare } =
+      createCodexSessionResumeLaunchPreparation({
+        getRuntimeHome: () => ({
+          ...env.runtimeHome,
+          getHostCodexHomePathsForSessionDiscovery: () => [
+            join(alias, 'codex-accounts', 'acc-a', 'home')
+          ]
+        }),
+        getSettings: env.getSettings
+      })
+    const linkedHome = join(alias, 'codex-accounts', 'acc-a', 'home')
+    env.setSettings({
+      codexManagedAccounts: env
+        .getSettings()
+        .codexManagedAccounts.map((a) =>
+          a.id === 'acc-a' ? { ...a, managedHomePath: linkedHome } : a
+        )
+    })
+    expect(
+      await prepare({
         providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
         target: { runtime: 'host' }
       })
-    await expect(resume()).rejects.toThrow(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
-    env.setSettings({ automaticAccountSwitching: true })
-    expect(await resume()).toMatchObject({ outcome: 'resume', codexHomePath: env.homeB })
-    env.setSettings({
-      automaticAccountSwitching: false,
-      codexManagedAccounts: accounts,
-      codexShareHistoryAcrossAccounts: false
-    })
-    expect(await resume()).toMatchObject({ outcome: 'resume', transcriptPath: systemPath })
+    ).toMatchObject({ outcome: 'resume', codexHomePath: linkedHome })
+  })
+
+  it.each(['empty', 'shorter'])(
+    'uses the system rollout when the private history is %s',
+    async (state) => {
+      const env = await setupSeededHomes({ automaticAccountSwitching: false })
+      const systemPath = join(env.systemHome, 'sessions', DAY_REL)
+      await mkdir(join(env.systemHome, 'sessions', '2026', '12', '14'), { recursive: true })
+      await writeFile(systemPath, `${ROLLOUT_BYTES}{"type":"turn_context"}\n`)
+      if (state === 'empty') {
+        await rm(env.rolloutA)
+      }
+      const { prepareCodexSessionResumeForLaunch: prepare } =
+        createCodexSessionResumeLaunchPreparation({
+          getRuntimeHome: () => env.runtimeHome,
+          getSettings: env.getSettings
+        })
+      const args = {
+        providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
+        target: { runtime: 'host' }
+      } as const
+      expect(await prepare(args)).toMatchObject({ outcome: 'resume', transcriptPath: systemPath })
+      env.setSettings({ codexShareHistoryAcrossAccounts: false })
+      expect(await prepare(args)).toMatchObject({ outcome: 'resume', transcriptPath: systemPath })
+    }
+  )
+
+  it('does not seed a discovered path on an ID-only History launch', async () => {
+    const env = await setupSeededHomes({ automaticAccountSwitching: false })
+    const { prepareCodexSessionResumeForLaunch: prepare } =
+      createCodexSessionResumeLaunchPreparation({
+        getRuntimeHome: () => env.runtimeHome,
+        getSettings: env.getSettings
+      })
+    const launch = prepareCodexResumeHome(prepare, {
+      launchAgent: 'codex',
+      providerSession: { key: 'session_id', id: THREAD_ID },
+      target: { runtime: 'host' }
+    })!
+    const result = await resolveCodexResumeLaunch(`codex resume ${THREAD_ID}`, launch)
+    expect(result.codexResumeHome?.transcriptPath).toBe(env.rolloutA)
+    expect(result.providerSession?.transcriptPath).toBeUndefined()
   })
 
   it('moves unbridged, bridged, and healthy-origin rollouts to the eligible selected home with exact bytes', async () => {

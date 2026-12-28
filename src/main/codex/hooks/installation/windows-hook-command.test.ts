@@ -65,7 +65,6 @@ describe.skipIf(process.platform !== 'win32')('Codex hook delivery through Power
             ([key]) => !key.startsWith('ORCA_') && key !== 'CODEX_THREAD_ID'
           )
         ),
-        CODEX_HOME: home,
         ORCA_BACKGROUND_LAUNCH: '1',
         ORCA_AGENT_HOOK_PORT: '1',
         ORCA_AGENT_HOOK_TOKEN: 'stale-token',
@@ -104,7 +103,6 @@ describe.skipIf(process.platform !== 'win32')('Codex hook delivery through Power
         expect(tokens).toEqual(CODEX_EVENTS.map(() => 'unicode-test-token'))
         expect(posts.map((post) => post.get('payload')).sort()).toEqual([...payloads].sort())
         for (const post of posts) {
-          expect(post.get('codexHome')).toBe(home)
           expect(post.get('paneKey')).toBe(env.ORCA_PANE_KEY)
           expect(post.get('worktreeId')).toBe(env.ORCA_WORKTREE_ID)
         }
