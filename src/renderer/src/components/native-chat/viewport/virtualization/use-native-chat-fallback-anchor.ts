@@ -1,31 +1,11 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
-import {
-  drawnLayoutRows,
-  hasUnreportedJump,
-  jumpToOffset,
-  readerScrollOffset
-} from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
+import { UNSEEN_SCROLL_PX } from './use-native-chat-scroll-margin'
 
 type DrawnRows = {
   keys: readonly string[]
   rows: readonly VirtualItem[]
-}
-
-/** How far the virtualizer's own anchoring moved its offset since the last commit. React can render a
- *  list more than once before committing it, and only the first of those moves it. */
-export function createAnchorShift() {
-  let shift = 0
-  return {
-    rendered: (before: number | null | undefined, after: number | null): void => {
-      shift += (after ?? 0) - (before ?? after ?? 0)
-    },
-    commit: (): number => {
-      const committed = shift
-      shift = 0
-      return committed
-    }
-  }
+  offset: number | null
 }
 
 /**
@@ -34,70 +14,53 @@ export function createAnchorShift() {
  * leaves the offset on unrelated rows. Keep the next remaining row where the reader saw it; when it
  * was below the viewport, put the new row that opens it (the folded turn's prompt) at the top.
  */
-export function fallbackAnchorOffset({
-  previous,
-  keys,
-  measure,
-  anchorShift,
-  renderOffset,
-  currentOffset,
-  liveOffset,
-  viewportHeight
-}: {
-  previous: DrawnRows
-  keys: readonly string[]
-  measure: () => readonly VirtualItem[]
-  anchorShift: number
-  /** The virtualizer's offset once it took this list, and with its rows measured. */
-  renderOffset: number
-  currentOffset: number
-  /** Where the reader has really scrolled to by now. */
-  liveOffset: number
+function fallbackAnchorOffset(
+  previous: DrawnRows,
+  keys: readonly string[],
+  virtualizer: Virtualizer<HTMLDivElement, Element>,
+  renderOffset: number,
+  currentOffset: number,
   viewportHeight: number
-}): number | null {
-  // Resolving its anchor moved the virtualizer's offset, or left it on a row still listed. Dropped,
-  // the offset is still in the old layout.
-  const firstDrawn = previous.rows[0]
-  if (!firstDrawn || anchorShift !== 0) {
+): number | null {
+  // The row topping the last drawn viewport is the virtualizer's anchor; still listed, it resolved.
+  // Dropped, the render-time offset is still in the old layout and inside that row, unless a scroll
+  // crossed a row since the last commit.
+  const drawnOffset = previous.offset
+  const top =
+    drawnOffset === null ? undefined : previous.rows.findLast((row) => row.start <= drawnOffset)
+  if (!top) {
     return null
   }
-  const anchor = previous.rows.findLast((row) => row.start <= renderOffset) ?? firstDrawn
-  if (keys.includes(String(anchor.key))) {
+  const topKey = String(top.key)
+  if (keys.includes(topKey) || top !== previous.rows.findLast((row) => row.start <= renderOffset)) {
     return null
   }
-  // The reader in the old layout: without what this commit's measurements added to both offsets.
-  const readerOffset = renderOffset + liveOffset - currentOffset
-  const readerRow = previous.rows.findLast((row) => row.start <= readerOffset) ?? firstDrawn
   const listed = new Set(keys)
-  const readerIndex = previous.keys.indexOf(String(readerRow.key))
-  const survivor = previous.keys.find((key, index) => index >= readerIndex && listed.has(key))
+  const topIndex = previous.keys.indexOf(topKey)
+  const survivor = previous.keys.find((key, index) => index > topIndex && listed.has(key))
   if (survivor === undefined) {
     return null
   }
   const survivorIndex = keys.indexOf(survivor)
   const drawnStart = previous.rows.find((row) => String(row.key) === survivor)?.start
-  const viewportOffset = drawnStart === undefined ? viewportHeight : drawnStart - readerOffset
-  const measurements = measure()
-  // Past the drawn rows nothing tells what the reader sees, so move them with the nearest one.
-  if (
-    viewportOffset < viewportHeight ||
-    (drawnStart !== undefined && readerOffset < firstDrawn.start)
-  ) {
-    const item = measurements[survivorIndex]
+  const viewportOffset = drawnStart === undefined ? viewportHeight : drawnStart - renderOffset
+  // Materialize the new layout before reading its measurements.
+  virtualizer.getTotalSize()
+  if (viewportOffset < viewportHeight) {
+    const item = virtualizer.measurementsCache[survivorIndex]
     return item ? Math.max(0, item.start - viewportOffset) : null
   }
   const above = keys[survivorIndex - 1]
   const opensSurvivor = above !== undefined && !previous.keys.includes(above)
-  const item = measurements[opensSurvivor ? survivorIndex - 1 : survivorIndex]
+  const item = virtualizer.measurementsCache[opensSurvivor ? survivorIndex - 1 : survivorIndex]
   // Already topping the viewport, as a row re-keyed in place does: leave the reader inside it.
-  return item && !(item.start <= liveOffset && liveOffset < item.end) ? item.start : null
+  return item && !(item.start <= currentOffset && currentOffset < item.end) ? item.start : null
 }
 
 export function useNativeChatFallbackAnchor({
   itemKeys,
   scrollRef,
   virtualizer,
-  offsetBeforeRender,
   isVisible,
   isAlignPending,
   endAlign
@@ -105,7 +68,6 @@ export function useNativeChatFallbackAnchor({
   itemKeys: readonly string[]
   scrollRef: React.RefObject<HTMLDivElement | null>
   virtualizer: Virtualizer<HTMLDivElement, Element>
-  offsetBeforeRender: number | null | undefined
   isVisible: boolean
   isAlignPending: () => boolean
   endAlign: () => void
@@ -113,14 +75,12 @@ export function useNativeChatFallbackAnchor({
   const drawnRef = useRef<DrawnRows | null>(null)
   // Read after the virtualizer's render-time anchoring and before mounting rows compensate it.
   const renderOffset = virtualizer.scrollOffset
-  const [listAnchorShift] = useState(createAnchorShift)
-  listAnchorShift.rendered(offsetBeforeRender, renderOffset)
   useLayoutEffect(() => {
-    const anchorShift = listAnchorShift.commit()
     const previous = drawnRef.current
     const container = scrollRef.current
     const currentOffset = virtualizer.scrollOffset
-    // The virtualizer anchors only when the count or an edge key changes; skip jumps still settling.
+    // The virtualizer anchors only when the count or an edge key changes; skip jumps still
+    // settling and scroll writes it has yet to hear of.
     if (
       previous &&
       (previous.keys.length !== itemKeys.length ||
@@ -132,30 +92,25 @@ export function useNativeChatFallbackAnchor({
       currentOffset !== null &&
       container.clientHeight > 0 &&
       !isAlignPending() &&
-      !hasUnreportedJump(virtualizer)
+      Math.abs(container.scrollTop - currentOffset) <= UNSEEN_SCROLL_PX
     ) {
-      const target = fallbackAnchorOffset({
+      const target = fallbackAnchorOffset(
         previous,
-        keys: itemKeys,
-        measure: () => {
-          // Materialize the new layout before reading its measurements.
-          virtualizer.getTotalSize()
-          return virtualizer.measurementsCache
-        },
-        anchorShift,
+        itemKeys,
+        virtualizer,
         renderOffset,
         currentOffset,
-        liveOffset: readerScrollOffset(virtualizer),
-        viewportHeight: container.clientHeight
-      })
+        container.clientHeight
+      )
       if (target !== null) {
         endAlign()
-        jumpToOffset(virtualizer, target)
+        virtualizer.scrollToOffset(target)
       }
     }
     drawnRef.current = {
       keys: itemKeys,
-      rows: drawnLayoutRows(virtualizer)
+      rows: virtualizer.getVirtualItems(),
+      offset: virtualizer.scrollOffset
     }
   })
 }

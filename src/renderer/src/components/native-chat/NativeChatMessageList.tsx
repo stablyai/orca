@@ -30,7 +30,6 @@ import { useNativeChatTranscriptRowContext } from './conversation/slots/use-nati
 import { splitNativeChatSlotsWaitingBehindLiveTurn } from './conversation/slots/native-chat-transcript-slot-selection'
 import { parentQueueSendsNext } from './conversation/slots/native-chat-transcript-input'
 import { useNativeChatTranscriptSlots } from './conversation/slots/use-native-chat-transcript-slots'
-import { useNativeChatDisclosureMemory } from './messages/disclosure/native-chat-disclosure-store'
 import { useNativeChatTranscriptWindow } from './viewport/virtualization/use-native-chat-transcript-window'
 import { useNativeChatHistoryRetention } from './viewport/history/use-native-chat-history-retention'
 import { useNativeChatSubagentScope } from './subagents/use-native-chat-subagent-scope'
@@ -245,13 +244,9 @@ export function NativeChatMessageList({
     isVisible && session.readCurrent === true,
     transcriptKey
   )
-  const disclosureMemory = useNativeChatDisclosureMemory(transcriptKey)
   const transcriptWindow = useNativeChatTranscriptWindow({
     scrollRef,
     slots,
-    disclosures: disclosureMemory,
-    expandSignal,
-    revealedDiff: navigationRequest.revealedDiff,
     unfoldedForFind,
     isVisible,
     // Rail jumps, diff reveals and subagent reveals share one mutually exclusive pin.
@@ -386,7 +381,7 @@ export function NativeChatMessageList({
             showJump={showJump || session.returnToLive !== undefined}
             onJump={navigation.jumpToLatest}
             label={scope.regionLabel}
-            disclosureMemory={disclosureMemory}
+            memoryKey={transcriptKey}
             overlays={
               <>
                 <NativeChatMessageRail

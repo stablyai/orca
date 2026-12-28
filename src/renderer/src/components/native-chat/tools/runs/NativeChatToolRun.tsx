@@ -1,6 +1,5 @@
 import { useContext, useMemo } from 'react'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
-import { nativeChatToolRunDisclosureKey } from '../../messages/disclosure/native-chat-disclosure-keys'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import { Check } from 'lucide-react'
@@ -98,7 +97,7 @@ export function NativeChatToolRun({
   const runKey =
     disclosureId === undefined
       ? undefined
-      : nativeChatToolRunDisclosureKey(disclosureId, expandSignal, revealedDiff?.requestId)
+      : `run:${disclosureId}:${expandSignal}:${revealedDiff?.requestId ?? '-'}`
   const { open, setOpen, deferToolRunMount } = useNativeChatDisclosure(
     runKey,
     revealedDiff ? true : expandSignal

@@ -4,7 +4,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useInsertionEffect,
   useMemo,
   useState,
   useSyncExternalStore
@@ -40,8 +39,6 @@ export const MAX_NATIVE_CHAT_DISCLOSURES = 512
 
 const NO_DISCLOSURES: ReadonlyMap<string, boolean> = new Map()
 
-const disclosureSlot = (memoryKey = ''): string => `disclosures:${memoryKey}`
-
 // One tab listener per transcript. Scrolling and other changes to the tab leave every disclosure alone.
 function observeDisclosures(tab: NativeChatViewTab, slot: string) {
   const read = () => readNativeChatViewMemory<ReadonlyMap<string, boolean>>(tab, slot)
@@ -70,58 +67,19 @@ function observeDisclosures(tab: NativeChatViewTab, slot: string) {
   return { read: (key: string) => read()?.get(key), subscribe }
 }
 
-/** The part of a transcript's disclosures that outlives its rows. */
-export type NativeChatDisclosureMemory = Pick<
-  NativeChatDisclosureStore,
-  'read' | 'toolRunMeasurements'
-> & {
-  slot: string
-  /** Without a chat tab to keep them, the viewport's own disclosures are read from here. */
-  holdLocal: (open: ReadonlyMap<string, boolean>) => void
-}
-
-function createDisclosureMemory(
-  tab: NativeChatViewTab | null,
-  slot: string,
-  toolRunMeasurements: Map<string, VirtualItem[]>
-): NativeChatDisclosureMemory {
-  let local = NO_DISCLOSURES
-  return {
-    slot,
-    read: (key) =>
-      (tab ? readNativeChatViewMemory<ReadonlyMap<string, boolean>>(tab, slot) : local)?.get(key),
-    toolRunMeasurements,
-    holdLocal: (open) => {
-      local = open
-    }
-  }
-}
-
-/** Reads disclosures above the viewport that owns them, without rerendering as they change. */
-export function useNativeChatDisclosureMemory(memoryKey: string): NativeChatDisclosureMemory {
-  const tab = useContext(NativeChatViewTabContext)
-  const [toolRunMeasurements] = useState(() => new Map<string, VirtualItem[]>())
-  return useMemo(
-    () => createDisclosureMemory(tab, disclosureSlot(memoryKey), toolRunMeasurements),
-    [tab, memoryKey, toolRunMeasurements]
-  )
-}
-
 /** `memoryKey` names the transcript within its chat tab, so a released chat view returns with its disclosures. */
 export function useNativeChatDisclosures(
   memoryKey?: string,
-  deferToolRunMount = false,
-  memory?: NativeChatDisclosureMemory
+  deferToolRunMount = false
 ): NativeChatDisclosureStore {
   const tab = useContext(NativeChatViewTabContext)
-  const slot = memory?.slot ?? disclosureSlot(memoryKey)
+  const slot = `disclosures:${memoryKey ?? ''}`
   const [open, setOpen] = useNativeChatViewState<ReadonlyMap<string, boolean>>(
     slot,
     NO_DISCLOSURES,
     KEPT_TRANSCRIPTS_PER_TAB
   )
-  const [ownMeasurements] = useState(() => new Map<string, VirtualItem[]>())
-  const toolRunMeasurements = memory?.toolRunMeasurements ?? ownMeasurements
+  const [toolRunMeasurements] = useState(() => new Map<string, VirtualItem[]>())
   const [reasoningScroll] = useState(() => new Map<string, NativeChatReasoningScroll>())
   const write = useCallback(
     (key: string, next: boolean, group?: string) => {
@@ -155,7 +113,6 @@ export function useNativeChatDisclosures(
   )
   // A tab-backed context stays stable so opening a result only rerenders the rows whose values changed.
   const local = tab ? NO_DISCLOSURES : open
-  useInsertionEffect(() => memory?.holdLocal(local), [memory, local])
   return useMemo(() => {
     const reader = tab ? observeDisclosures(tab, slot) : { read: (key: string) => local.get(key) }
     return { ...reader, write, toolRunMeasurements, reasoningScroll, deferToolRunMount }

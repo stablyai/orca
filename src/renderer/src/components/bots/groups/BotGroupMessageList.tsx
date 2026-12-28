@@ -4,17 +4,10 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
-  useMemo,
   useRef
 } from 'react'
-import type { Virtualizer } from '@tanstack/react-virtual'
+import { elementScroll } from '@tanstack/react-virtual'
 import { useWindowedVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
-import {
-  createLiveScrollToFn,
-  isItemAboveReader,
-  readerScrollOffset
-} from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
-import { useLiveScrollCommit } from '@/lib/list-interaction/virtualized-scrolling/use-live-scroll-commit'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
@@ -99,12 +92,12 @@ export function BotGroupMessageList({
   /** Owner posts whose stored turns and remote asks are both empty. */
   unaskedOwnerIds: ReadonlySet<string>
 }): React.JSX.Element {
-  const virtualizerRef = useRef<Virtualizer<HTMLDivElement, Element> | null>(null)
+  const virtualizerScrollOffset = useRef<(() => number | null | undefined) | null>(null)
   const { scrollMargin, sizerRef } = useNativeChatScrollMargin({
     scrollRef,
     isVisible,
     programmaticScrollMarks,
-    virtualizerRef
+    scrollOffset: virtualizerScrollOffset
   })
   const getItemKey = useCallback(
     (index: number) => (messages[index] ? rowKey(messages[index]) : index),
@@ -122,11 +115,6 @@ export function BotGroupMessageList({
   )
   const rangeExtractor = useBotGroupMessageRange(messages, scrollRef, isVisible, findActive)
   const restoredAnchorKeyRef = useRef<string | null>(null)
-  const scrollToFn = useMemo(
-    () => createLiveScrollToFn(programmaticScrollMarks),
-    [programmaticScrollMarks]
-  )
-  useLiveScrollCommit(virtualizerRef)
   const { virtualizer, virtualItems, totalSize } = useWindowedVirtualizer(
     {
       count: messages.length,
@@ -142,9 +130,17 @@ export function BotGroupMessageList({
       anchorTo: 'end',
       followOnAppend: false,
       scrollEndThreshold: -1,
-      scrollToFn
+      scrollToFn: (offset, options, instance) => {
+        const element = instance.scrollElement
+        const previous = element?.scrollTop
+        elementScroll(offset, options, instance)
+        const landing = element?.scrollTop
+        if (element && previous !== undefined && landing !== undefined && landing !== previous) {
+          programmaticScrollMarks.mark(landing)
+        }
+      }
     },
-    (item, _delta, instance) => {
+    (item, delta, instance) => {
       // Do not shift scrollTop when the restored anchor row first measures above the fold.
       if (
         restoredAnchorKeyRef.current !== null &&
@@ -157,14 +153,15 @@ export function BotGroupMessageList({
       if (isFollowingEnd()) {
         return false
       }
+      const offset = instance.scrollOffset ?? 0
       const firstMeasure = !instance.itemSizeCache.has(item.key)
       return firstMeasure
-        ? item.start < readerScrollOffset(instance)
-        : isItemAboveReader(item, instance)
+        ? item.start < offset
+        : item.end <= offset && (delta < 0 || instance.scrollDirection !== 'backward')
     }
   )
   useLayoutEffect(() => {
-    virtualizerRef.current = virtualizer
+    virtualizerScrollOffset.current = () => virtualizer.scrollOffset
   }, [virtualizer])
 
   // Anchor reading position by message id + row offset so remounting with estimated row heights lands on the exact row.

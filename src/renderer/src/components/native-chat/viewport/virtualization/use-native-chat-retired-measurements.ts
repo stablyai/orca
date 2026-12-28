@@ -21,11 +21,7 @@ function initialEstimator(heights: number[]): (index: number) => number {
   return (index) => heights[index] ?? FALLBACK_ROW_PX
 }
 
-export function useNativeChatItemLayout(
-  slots: readonly NativeChatTranscriptSlot[],
-  /** Stable while rows open and close, so a toggle lays nothing out again. */
-  estimateSlot: (slot: NativeChatTranscriptSlot) => number
-): {
+export function useNativeChatItemLayout(slots: readonly NativeChatTranscriptSlot[]): {
   keySlots: readonly NativeChatTranscriptSlot[]
   itemKeys: readonly string[]
   newKeys: readonly string[] | null
@@ -40,20 +36,13 @@ export function useNativeChatItemLayout(
   const itemKeys = newKeys ?? committed.keys
   // Hidden Activity trees commit without layout effects. Abandoned renders must never replace the keys.
   useInsertionEffect(() => commitTranscriptKeys(committed, itemKeys), [itemKeys, committed])
-  // The virtualizer keeps its first options for life, so give those a detached snapshot; later
-  // renders read the slots, whose rows may have opened since.
+  // The virtualizer keeps its first options for life. Only the initial estimator needs a detached height snapshot.
   const [initial] = useState(
-    () => new WeakMap([[slots, initialEstimator(slots.map(estimateSlot))]])
+    () => new WeakMap([[slots, initialEstimator(slots.map((slot) => slot.estimatedHeight))]])
   )
-  useInsertionEffect(() => {
-    initial.delete(slots)
-  }, [initial, slots])
   const estimateSize = useCallback(
-    (index: number) => {
-      const slot = slots[index]
-      return slot ? estimateSlot(slot) : FALLBACK_ROW_PX
-    },
-    [slots, estimateSlot]
+    (index: number) => slots[index]?.estimatedHeight ?? FALLBACK_ROW_PX,
+    [slots]
   )
   return { keySlots, itemKeys, newKeys, estimateSize: initial.get(slots) ?? estimateSize }
 }

@@ -1,9 +1,26 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import type { Virtualizer } from '@tanstack/react-virtual'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
-import { UNSEEN_SCROLL_PX } from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
+import type { ScrollGeometry } from '../scroll/native-chat-autoscroll'
 import { nativeChatScrollOffsetWithin } from './use-native-chat-viewport-align'
 
+/** Past this gap the DOM's offset is a write the virtualizer has yet to hear of. */
+export const UNSEEN_SCROLL_PX = 1
+
+/** `held` is the correction a wheel or touch hold defers, which the DOM's offset trails by. */
+export function hasUnseenScrollWrite(
+  offset: number,
+  element: ScrollGeometry | null,
+  held = 0
+): boolean {
+  const expected = offset - held
+  const written = element?.scrollTop ?? expected
+  // A shrink above the reader clamps the DOM offset to the new end; that is no unseen write.
+  const clamped =
+    element !== null &&
+    expected > written &&
+    written >= element.scrollHeight - element.clientHeight - UNSEEN_SCROLL_PX
+  return Math.abs(written - expected) > UNSEEN_SCROLL_PX && !clamped
+}
 /** Marks the older-history row; a bot chat's transcript makes room for it below the floating pill. */
 const OLDER_HISTORY_ROW_ATTRIBUTE = 'data-native-chat-older-history'
 
@@ -12,13 +29,13 @@ export function useNativeChatScrollMargin({
   scrollRef,
   isVisible,
   programmaticScrollMarks,
-  virtualizerRef
+  scrollOffset
 }: {
   scrollRef: React.RefObject<HTMLDivElement | null>
   isVisible: boolean
   programmaticScrollMarks: ProgrammaticScrollMarks
-  /** Set later: the virtualizer is made after the margin it needs. */
-  virtualizerRef: React.RefObject<Virtualizer<HTMLDivElement, Element> | null>
+  /** The virtualizer's scroll offset; the virtualizer is made after the margin it needs. */
+  scrollOffset: React.RefObject<(() => number | null | undefined) | null>
 }): { scrollMargin: number; sizerRef: (node: HTMLDivElement | null) => void } {
   const sizerElementRef = useRef<HTMLDivElement | null>(null)
   const [scrollMargin, setScrollMargin] = useState(0)
@@ -48,7 +65,7 @@ export function useNativeChatScrollMargin({
       const previous = container.scrollTop
       // Near the end the shrink has already clamped scrollTop; start from the offset the virtualizer meant.
       const atEnd = previous >= container.scrollHeight - container.clientHeight - UNSEEN_SCROLL_PX
-      const meant = virtualizerRef.current?.scrollOffset ?? previous
+      const meant = scrollOffset.current?.() ?? previous
       const base = atEnd ? Math.max(previous, meant) : previous
       container.scrollTop = base + offset - measuredScrollMargin.current
       if (container.scrollTop !== previous) {
@@ -57,7 +74,7 @@ export function useNativeChatScrollMargin({
     }
     measuredScrollMargin.current = offset
     setScrollMargin(offset)
-  }, [programmaticScrollMarks, scrollRef, virtualizerRef])
+  }, [programmaticScrollMarks, scrollOffset, scrollRef])
   // A hidden pane is display:none, so read again once it shows.
   useLayoutEffect(() => {
     if (isVisible) {
