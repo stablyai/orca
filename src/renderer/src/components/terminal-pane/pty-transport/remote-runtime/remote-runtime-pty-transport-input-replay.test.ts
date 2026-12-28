@@ -348,7 +348,42 @@ describe('remote pane input across a silent outage', () => {
     })
   })
 
-  it('never holds a drop without an upload, which has no Copy paths fallback', async () => {
+  it.each([
+    {
+      uploaded: true,
+      shell: '\x1bls',
+      outcome: { writtenIndices: [], failureReason: 'target-stale' }
+    },
+    {
+      uploaded: false,
+      shell: '\x1b/drops/a.txt ls/drops/b.txt ',
+      outcome: { writtenIndices: [0, 1] }
+    }
+  ])(
+    'never loses a dropped path behind an unconfirmed write once the user types (uploaded: $uploaded)',
+    async ({ uploaded, shell, outcome }) => {
+      const { transport } = await connectPane({ inputAck: 1 })
+      const drop = dropOnto(transport, uploaded)
+      subscriptionCallbacks?.onClose?.()
+      const escape = transport.sendInputAccepted?.('\x1b', 'driving')
+      const host = installInputHost()
+      host.losing = 'ack'
+      await reconnect({ inputAck: 1 }, 2)
+      await vi.waitFor(() => expect(host.shell).toBe('\x1b'))
+      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+      const written = drop()
+      // The write is queued a microtask after the drop.
+      await Promise.resolve()
+      transport.sendInput('ls', 'driving')
+      host.losing = null
+      emitInputAck(latestSubscribePayload().streamId, host.appliedSeq)
+      await expect(escape).resolves.toBe(true)
+      await expect(written).resolves.toMatchObject(outcome)
+      await vi.waitFor(() => expect(host.shell).toBe(shell))
+    }
+  )
+
+  it('refuses a drop without an upload while disconnected, as it has no Copy paths fallback', async () => {
     const { transport } = await connectPane({ inputAck: 1 })
     const drop = dropOnto(transport, false)
     subscriptionCallbacks?.onClose?.()
