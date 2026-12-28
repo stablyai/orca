@@ -37,10 +37,10 @@ const CERTAIN_FAILURE_PATTERN = new RegExp(
 const FAILURE_LINE_PATTERN = new RegExp(
   `${CERTAIN_FAILURE_PATTERN.source}|\\bpanicked at\\b|\\b[A-Z]\\w*(?:Error|Exception):\\s`
 )
-// Rule out most lines before the slower ANSI strip.
-const CERTAIN_FAILURE_HINT = /FAIL(?![\w=-])|rror(?:[^\w\s:]|\s[^a-z])/
+// Rule out most lines before the slower ANSI strip. `[^ -~]` allows for the escapes it removes.
+const CERTAIN_FAILURE_HINT = /FAIL(?![\w=-]|:?\s+0\b)|rror(?:[^ -Z\\-~]| [A-Z]+\d| [A-Z]*[^ -~])/
 const FAILURE_LINE_HINT = new RegExp(
-  `${CERTAIN_FAILURE_HINT.source}|rror:[^\\w:]|xception\\W|panicked`
+  `${CERTAIN_FAILURE_HINT.source}|(?:rror|xception)(?::[^!-~]|[^ -~])|panicked`
 )
 
 function matchesPattern(candidate: string, pattern: RegExp): boolean {
