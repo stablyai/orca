@@ -81,7 +81,7 @@ export async function callMcpAppTool(
   args: Record<string, unknown>,
   confirm: (tool: string) => Promise<boolean>
 ): Promise<McpAppToolResult> {
-  const call = (approvedTool?: string) =>
+  const call = (approvedTool?: string, confirmationId?: string) =>
     callStructuredAgentSession<AgentSessionMcpAppCallToolResult>(
       row.target,
       'agentSession.mcpAppCallTool',
@@ -90,15 +90,21 @@ export async function callMcpAppTool(
         itemId: row.itemId,
         name: approvedTool ?? name,
         arguments: args,
-        ...(approvedTool !== undefined ? { confirmed: true } : {})
+        ...(approvedTool !== undefined ? { confirmed: true } : {}),
+        ...(confirmationId ? { confirmationId } : {})
       }
     )
   let answer = await call()
   if (!answer.ok && 'confirm' in answer) {
-    if (!(await confirm(answer.confirm.tool))) {
+    const { tool, confirmationId } = answer.confirm
+    const alias = row.target.kind === 'local' && tool !== name
+    if (alias && !confirmationId) {
+      throw new Error('This tool confirmation expired. Repeat the action to confirm again.')
+    }
+    if (!(await confirm(tool))) {
       throw new Error('Declined by the user.')
     }
-    answer = await call(answer.confirm.tool)
+    answer = alias ? await call(name, confirmationId) : await call(tool)
   }
   if (!answer.ok) {
     throw new Error(answer.message)

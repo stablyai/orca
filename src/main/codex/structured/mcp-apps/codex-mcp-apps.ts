@@ -1,6 +1,6 @@
 // Codex reports an MCP App on its tool-call item; the app's document and calls go through its app-server.
 
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import {
   MCP_APP_MAX_SNAPSHOT_BYTES,
   mcpAppToolCallableByApp,
@@ -40,9 +40,14 @@ const CODEX_MCP_APP_CALL_TIMEOUT_MS = 5 * 60_000
 // An app calling tools in a loop reads its server's listing once in this window, not per call.
 const LISTING_TTL_MS = 30_000
 const MAX_KEPT = 64
-const MAX_PENDING_CONFIRMATIONS = 4096
+// Partition the 4,096-key budget so one noisy card cannot evict a different chat.
+const MAX_PROMPT_CHATS = 64
+const MAX_PROMPTS_PER_CHAT = 64
 const CONFIRMATION_TTL_MS = 5 * 60_000
-const listings = new Map<string, { at: number; tools: Promise<Record<string, unknown>> }>()
+const listings = new Map<
+  string,
+  { at: number; tools: Promise<Record<string, unknown>>; session?: WeakRef<AppSession> }
+>()
 // The completion that last wrote each row: Codex reuses an item id, and so its row, in a later turn.
 const MAX_ROW_WRITERS = 4096
 const rowWriters = new Map<string, { live: object }>()
@@ -60,11 +65,16 @@ async function codexMcpTools(
   request: CodexMcpRequest,
   threadId: string,
   server: string,
+  session?: AppSession,
   refresh = false
 ): Promise<Record<string, unknown>> {
   const key = `${threadId}\u0000${server}`
   const kept = refresh ? undefined : listings.get(key)
-  let tools = kept && Date.now() - kept.at < LISTING_TTL_MS ? kept.tools : undefined
+  // A captured listing can lack a live owner. Dispatch only reuses this session's catalog.
+  let tools =
+    kept && (!session || kept.session?.deref() === session) && Date.now() - kept.at < LISTING_TTL_MS
+      ? kept.tools
+      : undefined
   if (!tools) {
     tools = request(
       'mcpServerStatus/list',
@@ -76,7 +86,8 @@ async function codexMcpTools(
       )
       return isPlainRecord(entry) && isPlainRecord(entry.tools) ? entry.tools : {}
     })
-    keep(listings, key, { at: Date.now(), tools }, MAX_KEPT)
+    const entry = { at: Date.now(), tools, session: session && new WeakRef(session) }
+    keep(listings, key, entry, MAX_KEPT)
     // Only this listing: a newer one may have replaced it while it failed.
     tools.catch(() => listings.get(key)?.tools === tools && listings.delete(key))
   }
@@ -322,11 +333,10 @@ type AppSession = Pick<CodexSession, 'threadId' | 'ended' | 'codexHome' | 'auth'
   connection: Pick<CodexSession['connection'], 'closed' | 'request'>
 }
 
-type PendingPrompt = {
-  requested: string
-  count: number
-  session: WeakRef<AppSession>
-  expires: number
+type PendingPrompt = { scope: string; expires: number }
+
+function expiredConfirmation(): Error {
+  return new Error('This tool confirmation expired. Repeat the action to confirm again.')
 }
 
 function liveThread(
@@ -349,42 +359,25 @@ function liveThread(
 export function createCodexMcpApps(
   sessions: ReadonlyMap<string, AppSession>
 ): StructuredAgentSessionMcpApps {
-  // The renderer retries the displayed name. Keep the original lookup, never the arguments.
-  const prompts = new Map<string, PendingPrompt>()
+  const chats = new Map<string, Map<string, PendingPrompt>>()
   return {
     callTool: async (sessionId, call, readSourceTool) => {
       const { session, request, threadId } = liveThread(sessions, sessionId)
-      const promptKey = (name: string) => {
-        const scope = [
-          sessionId,
-          threadId,
-          session.codexHome,
-          session.account,
-          session.auth?.epoch,
-          call.itemId,
-          call.server,
-          call.retriesDisplayedName,
-          name,
-          call.arguments
-        ]
-        return createHash('sha256').update(JSON.stringify(scope)).digest('hex')
-      }
-      let requested = call.tool
-      let refresh = false
-      if (call.confirmed) {
-        const key = promptKey(call.tool)
-        const prompt = prompts.get(key)
-        if (!prompt || prompt.expires <= Date.now() || session.auth?.retired) {
-          prompts.delete(key)
-          throw new Error('This tool confirmation expired. Repeat the action to confirm again.')
+      const { confirmationId, tool: requested } = call
+      let pending: PendingPrompt | undefined
+      if (confirmationId !== undefined) {
+        const prompts = chats.get(sessionId)
+        pending = prompts?.get(confirmationId)
+        // Consume before awaiting anything, including a catalog refresh that may fail.
+        prompts?.delete(confirmationId)
+        if (prompts?.size === 0) {
+          chats.delete(sessionId)
         }
-        requested = prompt.requested
-        refresh = prompt.session.deref() !== session
-        if (--prompt.count === 0) {
-          prompts.delete(key)
+        if (!call.confirmed || !pending || pending.expires <= Date.now()) {
+          throw expiredConfirmation()
         }
       }
-      const tools = await codexMcpTools(request, threadId, call.server, refresh)
+      const tools = await codexMcpTools(request, threadId, call.server, session, !!pending)
       const tool = Object.hasOwn(tools, requested)
         ? requested
         : matchingTool(tools, requested, await readSourceTool?.())
@@ -393,33 +386,54 @@ export function createCodexMcpApps(
         throw new Error(`The app cannot call ${call.tool}.`)
       }
       const annotations = isPlainRecord(definition.annotations) ? definition.annotations : {}
-      if (call.confirmed) {
-        if (
-          tool !== call.tool ||
-          sessions.get(sessionId) !== session ||
-          session.threadId !== threadId ||
-          session.auth?.retired
-        ) {
+      const needsApproval = annotations.readOnlyHint !== true
+      if (tool === requested) {
+        if (pending) {
+          throw expiredConfirmation()
+        }
+        if (needsApproval && !call.confirmed) {
           throw new McpAppConfirmationRequired(tool)
         }
-      } else if (annotations.readOnlyHint !== true) {
-        if (tool !== requested && !call.retriesDisplayedName) {
+      } else if (needsApproval || call.confirmed) {
+        if (!call.supportsAliasConfirmation) {
           throw new Error('This client cannot confirm a shortened tool name.')
         }
-        const id = promptKey(tool)
-        const previous = prompts.get(id)
-        const now = Date.now()
-        const count =
-          previous?.requested === requested && previous.expires > now ? previous.count + 1 : 1
-        // Declines stay in the renderer. A displaced approval must start over.
-        const entry = {
-          requested,
-          count,
-          session: new WeakRef(session),
-          expires: now + CONFIRMATION_TTL_MS
+        const meta = definition._meta
+        if (
+          sessions.get(sessionId) !== session ||
+          session.threadId !== threadId ||
+          session.auth?.retired ||
+          !isPlainRecord(meta)
+        ) {
+          throw expiredConfirmation()
         }
-        keep(prompts, id, entry, MAX_PENDING_CONFIRMATIONS)
-        throw new McpAppConfirmationRequired(tool)
+        // Only retain a digest of the request and the connection matched against the saved row.
+        const context = [
+          sessionId,
+          threadId,
+          session.codexHome,
+          session.account,
+          session.auth?.epoch,
+          call.itemId,
+          call.server,
+          requested,
+          tool,
+          call.arguments,
+          meta.connector_id,
+          meta.link_id
+        ]
+        const scope = createHash('sha256').update(JSON.stringify(context)).digest('hex')
+        if (!call.confirmed) {
+          const id = randomUUID()
+          const entries = chats.get(sessionId) ?? new Map<string, PendingPrompt>()
+          const expires = Date.now() + CONFIRMATION_TTL_MS
+          keep(entries, id, { scope, expires }, MAX_PROMPTS_PER_CHAT)
+          keep(chats, sessionId, entries, MAX_PROMPT_CHATS)
+          throw new McpAppConfirmationRequired(tool, id)
+        }
+        if (!pending || pending.scope !== scope || pending.expires <= Date.now()) {
+          throw expiredConfirmation()
+        }
       }
       const reply = await request(
         'mcpServer/tool/call',

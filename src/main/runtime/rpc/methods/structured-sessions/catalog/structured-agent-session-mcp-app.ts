@@ -56,7 +56,14 @@ async function answer<T>(
     return { ok: true, value: await run() }
   } catch (error) {
     if (error instanceof McpAppConfirmationRequired) {
-      return { ok: false, message: error.message, confirm: { tool: error.tool } }
+      return {
+        ok: false,
+        message: error.message,
+        confirm: {
+          tool: error.tool,
+          ...(error.confirmationId ? { confirmationId: error.confirmationId } : {})
+        }
+      }
     }
     return { ok: false, message: errorMessage(error) }
   }
@@ -92,16 +99,20 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AgentSessionMcpAppCallToolParams,
-    handler: ({ sessionId, itemId, name, arguments: args, confirmed }, ctx) =>
+    handler: ({ sessionId, itemId, name, arguments: args, confirmed, confirmationId }, ctx) =>
       answer(async () => {
         const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
         const agent = await agentOf(ctx, sessionId)
+        if (confirmationId !== undefined && (!confirmed || ctx.caller?.kind !== 'desktop')) {
+          throw new Error('Only local confirmation retries can include a confirmation ID.')
+        }
         const call = {
           itemId,
           server: app.server,
-          // Older paired renderers retry the short name, which can become a different exact tool.
-          retriesDisplayedName: ctx.caller?.kind === 'desktop',
+          // Paired clients may not support one-time confirmations.
+          supportsAliasConfirmation: ctx.caller?.kind === 'desktop',
           tool: name,
+          confirmationId,
           arguments: args,
           ...(confirmed ? { confirmed } : {})
         }
