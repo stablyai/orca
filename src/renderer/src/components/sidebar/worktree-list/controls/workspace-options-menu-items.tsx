@@ -108,7 +108,12 @@ function CardStyleOption({ icon, preserveWorkspaceBoardOpen }: OptionItemProps):
           }}
         >
           {WORKTREE_CARD_STYLES.map((style) => (
-            <DropdownMenuRadioItem key={style} value={style}>
+            <DropdownMenuRadioItem
+              key={style}
+              value={style}
+              // Keep the menu open for comparing styles, like OptionChoiceSubmenu.
+              onSelect={(e) => e.preventDefault()}
+            >
               {labels[style]}
             </DropdownMenuRadioItem>
           ))}
