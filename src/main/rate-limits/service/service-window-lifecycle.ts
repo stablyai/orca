@@ -1,3 +1,4 @@
+import { isSameUsageTarget } from './usage-reading-source'
 import type { BrowserWindow } from 'electron'
 import { hasMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
 import { hasMiniMaxApiKey } from '../../minimax/minimax-api-key-store'
@@ -22,8 +23,7 @@ export function isCodexFullGateRecent(
   if (
     !gate ||
     gate.generation !== currentGeneration ||
-    gate.target.runtime !== currentTarget.runtime ||
-    gate.target.wslDistro !== currentTarget.wslDistro ||
+    !isSameUsageTarget(gate.target, currentTarget) ||
     gate.reading !== reading
   ) {
     return false

@@ -174,7 +174,8 @@ export class CodexAccountSelection {
       if (
         requestedTarget.runtime !== normalizedAccountTarget.runtime ||
         (requestedTarget.wslDistro !== null &&
-          requestedTarget.wslDistro !== normalizedAccountTarget.wslDistro)
+          requestedTarget.wslDistro?.toLowerCase() !==
+            normalizedAccountTarget.wslDistro?.toLowerCase())
       ) {
         throw new Error('That Codex account belongs to a different runtime.')
       }

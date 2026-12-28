@@ -1,3 +1,4 @@
+import { resolveRuntimeSelection } from '#shared/agent-accounts/runtime-selection'
 import {
   getManagedAccountDisplayName,
   getManagedAccountPrimaryLabel
@@ -26,7 +27,7 @@ function getSingleConcreteCodexWslDistro(state: CodexRateLimitAccountsState): st
   const keys = new Set<string>()
   for (const [key, accountId] of Object.entries(state.activeAccountIdsByRuntime?.wsl ?? {})) {
     if (accountId && key !== '__default__') {
-      keys.add(key)
+      keys.add(getCodexStatusWslKey(key))
     }
   }
   for (const account of state.accounts) {
@@ -57,12 +58,8 @@ export function getCodexStatusActiveId(
   if (target.runtime === 'host') {
     return selection?.host ?? state.activeAccountId ?? null
   }
-  const distroSelection = selection?.wsl?.[getCodexStatusWslKey(target.wslDistro)]
-  if (target.wslDistro || distroSelection) {
-    return distroSelection ?? null
-  }
-  const selectedIds = Array.from(new Set(Object.values(selection?.wsl ?? {}).filter(Boolean)))
-  return selectedIds.length === 1 ? selectedIds[0] : null
+  const result = resolveRuntimeSelection(selection ?? { host: null, wsl: {} }, target)
+  return result.kind === 'selected' ? result.accountId : null
 }
 
 export function scopeCodexAuthFailure(
@@ -111,7 +108,14 @@ export function buildCodexStatusSwitchGroups(
   const groups: CodexStatusSwitchGroup[] = []
   const normalizedCurrentTarget = normalizeCodexStatusRuntimeTarget(state, currentTarget)
   const makeGroup = (target: CodexStatusRuntimeTarget): CodexStatusSwitchGroup => {
-    const activeId = getCodexStatusActiveId(state, target)
+    const result = resolveRuntimeSelection(
+      {
+        host: state.activeAccountIdsByRuntime?.host ?? state.activeAccountId,
+        wsl: state.activeAccountIdsByRuntime?.wsl ?? {}
+      },
+      target
+    )
+    const activeId = result.kind === 'selected' ? result.accountId : undefined
     const accountsForTarget = getCodexStatusAccountsForTarget(state, target)
     const systemDefaultLabel = translate(
       'auto.components.status.bar.StatusBar.c676918adc',
@@ -150,7 +154,9 @@ export function buildCodexStatusSwitchGroups(
 
   groups.push(makeGroup({ runtime: 'host', wslDistro: null }))
 
-  const wslKeys = new Set<string>(Object.keys(state.activeAccountIdsByRuntime?.wsl ?? {}))
+  const wslKeys = new Set<string>(
+    Object.keys(state.activeAccountIdsByRuntime?.wsl ?? {}).map(getCodexStatusWslKey)
+  )
   if (normalizedCurrentTarget.runtime === 'wsl') {
     wslKeys.add(getCodexStatusWslKey(normalizedCurrentTarget.wslDistro))
   }
@@ -178,7 +184,21 @@ export function buildCodexStatusSwitchGroups(
     }
     return a.localeCompare(b)
   })) {
-    groups.push(makeGroup({ runtime: 'wsl', wslDistro: key === '__default__' ? null : key }))
+    const accountDistro = state.accounts.find(
+      (account) =>
+        account.managedHomeRuntime === 'wsl' && getCodexStatusWslKey(account.wslDistro) === key
+    )?.wslDistro
+    const wslDistro =
+      currentTarget.wslDistro && getCodexStatusWslKey(currentTarget.wslDistro) === key
+        ? currentTarget.wslDistro
+        : key === '__default__'
+          ? null
+          : (accountDistro ?? key)
+    const group = makeGroup({ runtime: 'wsl', wslDistro })
+    if (accountDistro) {
+      group.label = getCodexStatusRuntimeLabel({ runtime: 'wsl', wslDistro: accountDistro })
+    }
+    groups.push(group)
   }
 
   return groups

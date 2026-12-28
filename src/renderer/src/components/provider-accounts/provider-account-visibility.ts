@@ -1,3 +1,4 @@
+import { resolveRuntimeSelection } from '#shared/agent-accounts/runtime-selection'
 import type {
   ClaudeManagedAccountRuntimeSelection,
   ClaudeRateLimitAccountsState,
@@ -45,15 +46,11 @@ export function getProviderAccountActiveIdForView(
   if (runtime.runtime === 'host') {
     return selection.activeAccountIdsByRuntime?.host ?? selection.activeAccountId ?? null
   }
-  if (runtime.wslDistro) {
-    return selection.activeAccountIdsByRuntime?.wsl?.[runtime.wslDistro] ?? null
-  }
-  const wsl = selection.activeAccountIdsByRuntime?.wsl ?? {}
-  if (wsl[WSL_DEFAULT_DISTRO_KEY]) {
-    return wsl[WSL_DEFAULT_DISTRO_KEY]
-  }
-  const selectedIds = Array.from(new Set(Object.values(wsl).filter(Boolean)))
-  return selectedIds.length === 1 ? selectedIds[0] : null
+  const result = resolveRuntimeSelection(
+    selection.activeAccountIdsByRuntime ?? { host: null, wsl: {} },
+    { runtime: 'wsl', wslDistro: runtime.wslDistro ?? null }
+  )
+  return result.kind === 'selected' ? result.accountId : null
 }
 
 export function providerAccountMatchesView(
@@ -76,7 +73,9 @@ export function providerAccountMatchesView(
   if (accountView.runtime !== 'wsl') {
     return false
   }
-  return runtime.wslDistro ? accountView.wslDistro === runtime.wslDistro : true
+  return runtime.wslDistro
+    ? accountView.wslDistro?.toLowerCase() === runtime.wslDistro?.toLowerCase()
+    : true
 }
 
 export function providerAccountIsActiveInView(

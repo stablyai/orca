@@ -1,5 +1,6 @@
 import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
+  comparableCodexLane,
   getCodexSelectionLaneKey,
   normalizeCodexAccountSelectionTarget
 } from '../../../../../shared/agent-accounts/codex/codex-selection-lane'
@@ -67,7 +68,7 @@ export function getCodexAccountSwitchLaneMatcher(args: {
     return (laneKey) => laneKey.startsWith(WSL_LANE_PREFIX)
   }
   const switchLaneKey = getCodexSelectionLaneKey(normalized)
-  return (laneKey) => laneKey === switchLaneKey
+  return (laneKey) => comparableCodexLane(laneKey) === comparableCodexLane(switchLaneKey)
 }
 
 export type CodexPaneSelectionLane = {
@@ -97,7 +98,10 @@ export function resolveCodexPaneSelectionLane(args: {
     return { laneKey, source: 'derived', derivedLaneKey: laneKey }
   }
   const derivedLaneKey = deriveLaneKeyForDiagnostics(args)
-  if (derivedLaneKey !== null && derivedLaneKey !== recorded) {
+  if (
+    derivedLaneKey !== null &&
+    comparableCodexLane(derivedLaneKey) !== comparableCodexLane(recorded ?? '')
+  ) {
     // Report divergence: the authoritative record otherwise hides bugs in fallback derivation.
     console.warn('[codex-lane] recorded launch lane disagrees with the derived one:', {
       ptyId: args.ptyId,
