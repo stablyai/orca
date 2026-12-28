@@ -3089,7 +3089,7 @@
         "add": "Bu repo için sunucu ekle",
         "files": "Bu reponun dosyalarından",
         "open": "{{file}} dosyasını aç",
-        "inheritedDescription": "{{host}} üzerindeki tüm çalışma alanları için etkin sunucular devralınır. Bu proje veya klasör için her sunucuyu aşağıdan açıp kapatabilirsiniz.",
+        "inheritedDescription": "{{host}} üzerindeki tüm çalışma alanları için etkin sunucular devralınır. Aşağıda sunuculara özel ayarlar yapabilirsiniz.",
         "manageGlobal": "Genel ayarları yönet",
         "scopeInherited": "Devralındı",
         "scopeOffHere": "Burada kapalı",
