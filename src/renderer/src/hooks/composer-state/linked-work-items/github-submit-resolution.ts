@@ -1,3 +1,4 @@
+import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
 import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
@@ -86,6 +87,8 @@ export function useGitHubSubmitResolution(
           selectedRepo &&
           selectedRepoIsGit &&
           startPointSelection?.repoId === selectedRepo.id &&
+          (!startPointSelection.onlyOnPickedRow ||
+            startPointSelection.pickedRow === getRepoRowIdentity(selectedRepo)) &&
           startPointIdentity.number === linkedWorkItemIdentity.number
         ) {
           const selectedPrStartPoint =
