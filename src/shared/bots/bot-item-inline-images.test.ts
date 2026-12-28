@@ -472,6 +472,56 @@ describe('collectBotItemInlineImageMatches', () => {
     const invalidResult = collectBotItemInlineImageMatches(invalidCarousel, [COMMITTED_A])
     expect(invalidResult.referencedImages).toEqual([])
     expect(invalidResult.unreferencedImages).toEqual([COMMITTED_A])
+
+    // Renderer selects only the first `language-*` token (`CommentMarkdownDocumentPre`), so a
+    // second `language-carousel` class renders as ordinary code rather than a carousel.
+    const secondClassCarousel = collectBotItemInlineImageMatches(
+      '<pre><code class="language-text language-carousel">![x](option-a.png)</code></pre>',
+      [COMMITTED_A]
+    )
+    expect(secondClassCarousel.referencedImages).toEqual([])
+    expect(secondClassCarousel.unreferencedImages).toEqual([COMMITTED_A])
+
+    const firstClassCarousel = collectBotItemInlineImageMatches(
+      '<pre><code class="language-carousel language-text">![x](option-a.png)</code></pre>',
+      [COMMITTED_A]
+    )
+    expect(firstClassCarousel.referencedImages).toEqual([COMMITTED_A])
+    expect(firstClassCarousel.unreferencedImages).toEqual([])
+  })
+
+  it('excludes raw HTML images inside highlighted code blocks while preserving unhighlighted ones', () => {
+    // NativeChatCodeBlock replaces `<pre>` children with highlighted text when both language and
+    // extracted text are non-empty, so raw `<img>` descendants do not render inline.
+    const highlightedCodeImg = collectBotItemInlineImageMatches(
+      '<pre><code class="language-text">prefix<img src="option-a.png"></code></pre>',
+      [COMMITTED_A]
+    )
+    expect(highlightedCodeImg.referencedImages).toEqual([])
+    expect(highlightedCodeImg.unreferencedImages).toEqual([COMMITTED_A])
+
+    const invalidCarouselRawImg = collectBotItemInlineImageMatches(
+      '<pre><code class="language-carousel">not-carousel<img src="option-a.png"></code></pre>',
+      [COMMITTED_A]
+    )
+    expect(invalidCarouselRawImg.referencedImages).toEqual([])
+    expect(invalidCarouselRawImg.unreferencedImages).toEqual([COMMITTED_A])
+
+    // When either language is absent or extracted text is empty, NativeChatCodeBlock renders its
+    // React children intact so raw `<img>` descendants still render inline.
+    const languageEmptyTextImg = collectBotItemInlineImageMatches(
+      '<pre><code class="language-text"><img src="option-a.png"></code></pre>',
+      [COMMITTED_A]
+    )
+    expect(languageEmptyTextImg.referencedImages).toEqual([COMMITTED_A])
+    expect(languageEmptyTextImg.unreferencedImages).toEqual([])
+
+    const plainPreCodeImg = collectBotItemInlineImageMatches(
+      '<pre><code>prefix<img src="option-a.png"></code></pre>',
+      [COMMITTED_A]
+    )
+    expect(plainPreCodeImg.referencedImages).toEqual([COMMITTED_A])
+    expect(plainPreCodeImg.unreferencedImages).toEqual([])
   })
 
   it('does not falsely match escaped backslashes or fail on malformed percent sequences', () => {

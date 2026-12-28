@@ -9,14 +9,18 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import type { BotItemCommentImage } from '../../../../../../shared/bots/items/bot-items'
 import { matchBotItemCommentImage } from '#shared/bots/bot-item-inline-images'
 import { isNativeChatPastedImagePath } from '../../../../../../shared/native-chat/attachments/native-chat-image-label'
-import {
-  isNativeChatFileHref,
-  routeNativeChatHref
-} from '#shared/native-chat/file-access/native-chat-href-routing'
+import { isNativeChatFileHref } from '#shared/native-chat/file-access/native-chat-href-routing'
 import { classifyRemoteChatImageUrl } from '#shared/native-chat/media/remote-chat-image-url'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { useNativeChatLinkClick } from '@/components/native-chat/links/actions/native-chat-link-click-context'
-import { nativeChatLinkActions } from '@/components/native-chat/links/actions/native-chat-link-target-actions'
+import {
+  useNativeChatLinkActionRequest,
+  useNativeChatLinkClick
+} from '@/components/native-chat/links/actions/native-chat-link-click-context'
+import { useBotItemLinkOpened } from '../links/bot-item-link-opened'
+import {
+  isBotItemLinkedImageInteractive,
+  runBotItemLinkedImageInteraction,
+  type BotItemLinkedImageSurface
+} from './bot-item-linked-image-action'
 import {
   NativeChatImageTile,
   NativeChatImageViewer
@@ -32,10 +36,7 @@ import {
   type ImageRef
 } from '../../../native-chat/media/images/transcript-image-source'
 import { NativeChatMarkdownImageLinkContext } from '@/components/native-chat/media/images/native-chat-markdown-image-link-context'
-import {
-  NativeChatMarkdownImageOwnerContext,
-  nativeChatTranscriptFileLinkContext
-} from '@/components/native-chat/media/images/native-chat-markdown-image-owner'
+import { NativeChatMarkdownImageOwnerContext } from '@/components/native-chat/media/images/native-chat-markdown-image-owner'
 
 const SHOWN = 5
 
@@ -76,68 +77,63 @@ export type BotItemCommentImageGallery = {
   viewerElement: React.JSX.Element
 }
 
-function useLinkedMarkdownImageHrefAction(): {
+function useLinkedMarkdownImageHrefAction(surface: BotItemLinkedImageSurface): {
   linkedHref: string | undefined
-  openLinkedHref: ((event: MouseEvent<HTMLElement>) => void) | undefined
+  handleClick: ((event: MouseEvent<HTMLElement>) => void) | undefined
+  handleAuxClick: ((event: MouseEvent<HTMLElement>) => void) | undefined
 } {
   const linkedHref = useContext(NativeChatMarkdownImageLinkContext)?.trim() || undefined
   const onLinkClick = useNativeChatLinkClick()
-  const fileLinkContext = nativeChatTranscriptFileLinkContext(
-    useContext(NativeChatMarkdownImageOwnerContext)
+  const linkActionHost = useNativeChatLinkActionRequest()
+  const owner = useContext(NativeChatMarkdownImageOwnerContext)
+  const onLinkOpened = useBotItemLinkOpened()
+  const interactive = isBotItemLinkedImageInteractive(linkedHref, Boolean(onLinkClick))
+
+  const handleClick = useCallback(
+    (event: MouseEvent<HTMLElement>) =>
+      runBotItemLinkedImageInteraction({
+        href: linkedHref,
+        surface,
+        interaction: 'click',
+        event,
+        onLinkClick,
+        linkActionHost,
+        owner,
+        onLinkOpened
+      }),
+    [linkActionHost, linkedHref, onLinkClick, onLinkOpened, owner, surface]
   )
-  const linkedRoute = linkedHref ? routeNativeChatHref(linkedHref) : null
-  const isWebLink = linkedRoute?.kind === 'web' && /^https?:/i.test(linkedRoute.url)
-  const openLinkedHref = useCallback(
-    (event: MouseEvent<HTMLElement>) => {
-      if (!linkedHref) {
-        return
-      }
-      event.stopPropagation()
-      const route = routeNativeChatHref(linkedHref)
-      if (route.kind === 'web' && /^https?:/i.test(route.url)) {
-        event.preventDefault()
-        const actions = nativeChatLinkActions(linkedHref, fileLinkContext)
-        if (actions) {
-          void actions.primary.run()
-        } else {
-          openAppHttpLink(route.url, { event })
-        }
-      } else {
-        onLinkClick?.(event, linkedHref)
-      }
-    },
-    [fileLinkContext, linkedHref, onLinkClick]
+
+  const handleAuxClick = useCallback(
+    (event: MouseEvent<HTMLElement>) =>
+      runBotItemLinkedImageInteraction({
+        href: linkedHref,
+        surface,
+        interaction: 'auxclick',
+        event,
+        onLinkClick,
+        linkActionHost,
+        owner,
+        onLinkOpened
+      }),
+    [linkActionHost, linkedHref, onLinkClick, onLinkOpened, owner, surface]
   )
+
   return {
     linkedHref,
-    openLinkedHref: linkedHref && (isWebLink || onLinkClick) ? openLinkedHref : undefined
+    handleClick: interactive ? handleClick : undefined,
+    handleAuxClick: interactive ? handleAuxClick : undefined
   }
 }
 
 function BotItemInlineImageFrame({ children }: { children: ReactNode }): React.JSX.Element {
-  const { openLinkedHref } = useLinkedMarkdownImageHrefAction()
+  const { handleClick, handleAuxClick } = useLinkedMarkdownImageHrefAction('tile')
   return (
     <span
       data-bot-item-inline-image=""
       className="my-1.5 inline-block max-w-full align-top"
-      onClickCapture={
-        openLinkedHref
-          ? (event) => {
-              if (event.metaKey || event.ctrlKey) {
-                openLinkedHref(event)
-              }
-            }
-          : undefined
-      }
-      onAuxClick={
-        openLinkedHref
-          ? (event) => {
-              if (event.button === 1) {
-                openLinkedHref(event)
-              }
-            }
-          : undefined
-      }
+      onClickCapture={handleClick}
+      onAuxClick={handleAuxClick}
     >
       {children}
     </span>
@@ -151,21 +147,17 @@ function BotItemInlineImageChip({
   label: string
   attribute: 'data-bot-item-inline-image-collapsed' | 'data-bot-item-inline-image-fallback'
 }): React.JSX.Element {
-  const { linkedHref, openLinkedHref } = useLinkedMarkdownImageHrefAction()
+  const { linkedHref, handleClick, handleAuxClick } = useLinkedMarkdownImageHrefAction('chip')
   const baseClass =
     'inline-flex max-w-full items-center gap-1 rounded border border-border bg-muted/50 px-1.5 py-px align-baseline text-xs text-muted-foreground'
-  if (openLinkedHref) {
+  if (handleClick) {
     return (
       <button
         type="button"
         {...{ [attribute]: '' }}
         title={linkedHref}
-        onClick={openLinkedHref}
-        onAuxClick={(event) => {
-          if (event.button === 1) {
-            openLinkedHref(event)
-          }
-        }}
+        onClick={handleClick}
+        onAuxClick={handleAuxClick}
         className={cn(
           baseClass,
           'cursor-pointer transition-colors hover:border-ring hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'

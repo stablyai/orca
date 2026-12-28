@@ -19,7 +19,7 @@ import { boundUnclosedHtmlComments } from '../markdown/markdown-html-comment-gua
 
 const RAW_HTML_IMAGE_TAG = /<img\b/i
 const SAFE_IMAGE_URL_PROTOCOL = /^(https?|ircs?|mailto|xmpp)$/i
-const LANGUAGE_CLASS_PREFIX = 'language-'
+const CODE_LANGUAGE_CLASS_PATTERN = /(?:^|\s)language-([^\s]+)/
 
 type ChatHastProcessor = ReturnType<typeof createProcessor>
 
@@ -67,23 +67,25 @@ function elementText(node: Nodes): string {
   return ''
 }
 
-function carouselCodeElement(pre: Element): Element | null {
+function elementClassName(element: Element): string | undefined {
+  const classes = element.properties.className
+  if (Array.isArray(classes)) {
+    const joined = classes.filter((item): item is string => typeof item === 'string').join(' ')
+    return joined || undefined
+  }
+  return typeof classes === 'string' && classes ? classes : undefined
+}
+
+/** Mirrors `CommentMarkdownDocumentPre`: only the first `language-*` token on the first child counts. */
+function preCodeBlockInfo(pre: Element): { element: Element; language: string | undefined } | null {
   const first = pre.children[0]
-  if (!first || first.type !== 'element' || first.tagName !== 'code') {
+  if (!first || first.type !== 'element') {
     return null
   }
-  const classes = first.properties.className
-  const list = Array.isArray(classes) ? classes : typeof classes === 'string' ? [classes] : []
-  for (const item of list) {
-    if (
-      typeof item === 'string' &&
-      item.startsWith(LANGUAGE_CLASS_PREFIX) &&
-      isMarkdownCarouselLanguage(item.slice(LANGUAGE_CLASS_PREFIX.length))
-    ) {
-      return first
-    }
+  return {
+    element: first,
+    language: elementClassName(first)?.match(CODE_LANGUAGE_CLASS_PATTERN)?.[1]
   }
-  return null
 }
 
 function visitRenderedImages(node: Nodes, visit: (destination: string) => void): void {
@@ -97,13 +99,20 @@ function visitRenderedImages(node: Nodes, visit: (destination: string) => void):
       return
     }
     if (node.tagName === 'pre') {
-      const code = carouselCodeElement(node)
-      if (code) {
-        const slides = parseMarkdownImageCarousel(elementText(code))
-        if (slides) {
-          for (const slide of slides) {
-            visit(slide.src)
+      const codeBlock = preCodeBlockInfo(node)
+      if (codeBlock?.language) {
+        if (isMarkdownCarouselLanguage(codeBlock.language)) {
+          const slides = parseMarkdownImageCarousel(elementText(codeBlock.element))
+          if (slides) {
+            for (const slide of slides) {
+              visit(slide.src)
+            }
+            return
           }
+        }
+        // NativeChatCodeBlock replaces `<pre>` children with highlighted text whenever both
+        // `language` and extracted text are non-empty, discarding raw `<img>` descendants.
+        if (elementText(node)) {
           return
         }
       }
