@@ -28,14 +28,16 @@ const noToggle = () => {}
 const agentRowKey = (row: AgentListRow) => row.key
 const feedAskRowKey = (line: FeedAskRow) => line.key
 
-/** Keep the newest rows visible even when an older line moves up from below the cutoff. */
-function visibleRows<T>(live: readonly T[], held: readonly T[], limit: number): T[] {
-  const top = live.slice(0, limit)
-  if (live === held) {
-    return top
+// A new row must appear at its live rank even if the preceding row is below the cutoff.
+function mergeFeedOrder(previous: string[], live: readonly string[]): string[] {
+  const current = new Set(live)
+  const known = new Set(previous)
+  if (known.size !== previous.length || current.size !== live.length) {
+    return [...live]
   }
-  const visible = new Set(top)
-  return held.filter((row) => visible.has(row))
+  const kept = previous.filter((key) => current.has(key))
+  let index = 0
+  return live.map((key) => (known.has(key) ? kept[index++]! : key))
 }
 
 /**
@@ -78,11 +80,11 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
     () => props.rows.filter((row) => rowWorks(row, props.now)),
     [props.rows, props.now]
   )
-  const heldWorking = useHeldListOrder(working, agentRowKey, holdOrder)
+  const heldWorking = useHeldListOrder(working, agentRowKey, holdOrder, { merge: mergeFeedOrder })
   const hostById = new Map(props.hosts.map((host) => [host.id, host]))
   // Named only when what's working really spans computers.
   const nameDesktop = new Set(heldWorking.map((agent) => agent.hostId)).size > 1
-  const shownWorking = visibleRows(working, heldWorking, FEED_WORKING_SHOWN)
+  const shownWorking = heldWorking.slice(0, FEED_WORKING_SHOWN)
   const shownWorkspaces = shownWorking.map(agentRowWorkspaceKey)
   const sharesWorkspace = (key: string) =>
     shownWorkspaces.indexOf(key) !== shownWorkspaces.lastIndexOf(key)
@@ -148,8 +150,8 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
     () => feedAskRows(asks, props.bots, props.unfetchedItemsByBot),
     [asks, props.bots, props.unfetchedItemsByBot]
   )
-  const heldLines = useHeldListOrder(lines, feedAskRowKey, holdOrder)
-  const shownLines = visibleRows(lines, heldLines, FEED_ASKS_SHOWN)
+  const heldLines = useHeldListOrder(lines, feedAskRowKey, holdOrder, { merge: mergeFeedOrder })
+  const shownLines = heldLines.slice(0, FEED_ASKS_SHOWN)
   const totalAsks = asks.length + (props.unfetchedAsks ?? 0)
   const moreAsks = heldLines.length - shownLines.length + (props.unfetchedBots ?? 0)
   const showNeedsYou = shownLines.length > 0 || (totalAsks > 0 && !props.asksLoading)

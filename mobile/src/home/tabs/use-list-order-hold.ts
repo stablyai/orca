@@ -122,8 +122,9 @@ export function useHeldListOrder<T>(
   items: readonly T[],
   getKey: (item: T) => string,
   holdOrder: ListOrderHold,
-  secondary?: ListOrderHold
+  options?: { secondary?: ListOrderHold; merge?: typeof mergeHeldOrder }
 ): readonly T[] {
+  const { secondary, merge = mergeHeldOrder } = options ?? {}
   const hold = holdOrder?.current ? holdOrder : secondary
   const deferred = hold?.current
   const [, refresh] = useReducer((revision: number) => revision + 1, 0)
@@ -139,14 +140,14 @@ export function useHeldListOrder<T>(
       return items
     }
     const liveKeys = items.map(getKey)
-    const heldKeys = mergeHeldOrder(previous.map(getKey), liveKeys)
+    const heldKeys = merge(previous.map(getKey), liveKeys)
     if (heldKeys.every((key, index) => key === liveKeys[index])) {
       return items
     }
     const byKey = new Map<string, T>()
     liveKeys.forEach((key, index) => byKey.set(key, items[index]!))
     return heldKeys.map((key) => byKey.get(key)!)
-  }, [getKey, deferred, items])
+  }, [getKey, deferred, items, merge])
   useLayoutEffect(() => {
     displayed.current = ordered
     // Gestures never render the tab. Only lists that deferred an actual move need a refresh.

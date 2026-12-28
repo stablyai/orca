@@ -221,7 +221,9 @@ export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
   )
 
   const orderHold = useOrderHold(props.active && strip.items.length > 0)
-  const items = useHeldListOrder(strip.items, keyOfStripItem, props.holdOrder, orderHold.holding)
+  const items = useHeldListOrder(strip.items, keyOfStripItem, props.holdOrder, {
+    secondary: orderHold.holding
+  })
 
   useLayoutEffect(() => {
     prevStateRef.current = strip
