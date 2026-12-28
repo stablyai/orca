@@ -43,7 +43,7 @@ export class RuntimeWorkspacePortCommands {
   }
 
   async kill(args: WorkspacePortKillRequest): Promise<WorkspacePortKillResult> {
-    return killWorkspacePort(this.host.requireStore(), args, () => this.probes(args.repoId))
+    return killWorkspacePort(this.host.requireStore(), args, () => this.probes())
   }
 
   // Why the workspace, not a client-named host: this server resolves where the workspace runs.
@@ -82,6 +82,7 @@ export class RuntimeWorkspacePortCommands {
           repoId: worktree.repoId,
           displayName: worktree.displayName,
           path: worktree.taskFolderRoot?.trim() || worktree.git.path,
+          checkoutPath: worktree.git.path,
           runsHere:
             routing.kind === 'resolved' &&
             routing.hostId === LOCAL_EXECUTION_HOST_ID &&
