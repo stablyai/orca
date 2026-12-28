@@ -40,7 +40,10 @@ import {
   ownsWorkspaceStatusCatalog,
   statusRelocationTarget
 } from '@/web/runtime/client/web-active-environment-ref'
-import { selectFolderWorkspaceOnHost } from '../workspaces/catalog/folder-workspace-record-index'
+import {
+  resolveQualifiedIndexedFolderWorkspace,
+  selectFolderWorkspaceOnHost
+} from '../workspaces/catalog/folder-workspace-record-index'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { WorkspaceStatusRelocation } from '#shared/rpc-contract/workspaces/workspace-status-relocation'
 
@@ -139,11 +142,20 @@ export function createFolderWorkspaceMutationActions(
     updateFolderWorkspace: async (callState, folderWorkspaceId, updates, options) => {
       const folderWorkspaceUpdates = getFolderWorkspaceUpdateCoordinator(get)
       const state = callState
-      const executionHostId =
-        options?.executionHostId ??
-        (state.activeWorktreeId === folderWorkspaceKey(folderWorkspaceId)
-          ? (state.activeWorkspaceExecutionHostId ?? undefined)
-          : undefined)
+      let executionHostId = options?.executionHostId
+      if (!executionHostId && updates.workspaceStatus !== undefined) {
+        // Neither local fallback nor the active selection identifies a hostless status edit.
+        const source = resolveQualifiedIndexedFolderWorkspace(state, folderWorkspaceId)
+        if (source.kind !== 'selected') {
+          return false
+        }
+        executionHostId = source.value.hostId
+      } else if (
+        !executionHostId &&
+        state.activeWorktreeId === folderWorkspaceKey(folderWorkspaceId)
+      ) {
+        executionHostId = state.activeWorkspaceExecutionHostId ?? undefined
+      }
       const owner = resolveOwner(state, {
         workspaceId: folderWorkspaceKey(folderWorkspaceId),
         hostId: executionHostId

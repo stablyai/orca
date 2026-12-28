@@ -83,7 +83,7 @@ export function createUpdateWorktreeMeta(
         get,
         workspaceScope.folderWorkspaceId,
         mutation,
-        executionHostId,
+        mutation.workspaceStatus === undefined ? executionHostId : requestedHost,
         guardedStatus ? existingWorktree?.workspaceStatus : undefined,
         relocationRuntimeId,
         relocationId

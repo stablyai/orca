@@ -105,6 +105,41 @@ async function removeQa(folder: FolderWorkspace, target: string) {
   return removal
 }
 
+it('refuses hostless status edits on twins even with an active SSH selection', async () => {
+  const before = useAppStore.getState()
+  const api = window.api
+  const rows = [local, ssh]
+  const worktreeId = 'folder:same'
+  const updates = { workspaceStatus: 'completed' }
+  useAppStore.setState({
+    activeWorktreeId: worktreeId,
+    activeWorkspaceExecutionHostId: 'ssh:box',
+    projectGroups: [makeGroup(), makeGroup({ id: 'ssh-group', connectionId: 'box' })],
+    folderWorkspaces: rows
+  })
+  Object.assign(window, {
+    api: {
+      folderWorkspaces: {
+        update: async ({ statusOwner }: { statusOwner: { hostId: string } }) => ({
+          ...(statusOwner.hostId === 'local' ? local : ssh),
+          ...updates
+        })
+      }
+    }
+  })
+  try {
+    expect((await before.updateWorktreeMeta(worktreeId, updates)).ok).toBe(false)
+    expect(await before.updateWorktreesMeta([{ worktreeId, updates }])).toEqual([])
+    expect(useAppStore.getState().folderWorkspaces.map((row) => row.workspaceStatus)).toEqual([
+      'todo',
+      'qa'
+    ])
+  } finally {
+    window.api = api
+    useAppStore.setState(before, true)
+  }
+})
+
 it('keeps a refused SSH relocation retryable when the local twin is listed first', async () => {
   const api = window.api
   const before = useAppStore.getState()
