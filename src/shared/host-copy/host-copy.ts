@@ -11,6 +11,11 @@ export const HOST_COPY = {
   mcpServerRemoved: 'Orca removed this server. Your next message restarts the chat without it.',
   claudeUnrenderableContent: 'Claude sent content Orca cannot display yet',
   commandNotStarted: 'The command has not started yet.',
+  chatCopyNoConversation: 'This chat has no saved conversation to copy.',
+  chatCopySaveUnconfirmed:
+    'Could not confirm this conversation was saved. Try again after the agent responds.',
+  chatCopyNotOnHost: 'This chat has no saved conversation available on this host.',
+  chatCopyAfterRewind: 'Send a message after rewinding this chat, then open it in a terminal.',
   piDialogTooLarge:
     'Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it.',
   skillSourceRepo: 'Repo {{name}}',
