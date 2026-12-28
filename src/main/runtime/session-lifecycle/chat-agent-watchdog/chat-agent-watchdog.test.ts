@@ -149,6 +149,49 @@ describe('ChatAgentWatchdog foreground reads across an exit', () => {
     expect(state.phase).toBe('exited')
     expect(state.exit?.exitCode).toBe(0)
   })
+
+  it('keeps a crash code when a shell command finishes before the exit is confirmed', async () => {
+    const confirmations: (() => void)[] = []
+    const pane: ChatAgentWatchdogPane = {
+      paneKey: 'tab-1:leaf-1',
+      ptyId: 'pty-1',
+      agent: 'claude',
+      sessionId: 'session-1'
+    }
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => [pane],
+      readForeground: async () => 'shell',
+      readOomKill: async () => false,
+      restart: async () => ({ ok: true }),
+      autoRestartEnabled: () => true,
+      save: () => {},
+      publish: () => {},
+      now: () => 1_000_000,
+      schedule: (run) => {
+        confirmations.push(run)
+        return () => {}
+      }
+    })
+    watchdog.restore([
+      [
+        pane.paneKey,
+        {
+          seenPtyId: pane.ptyId,
+          state: { phase: 'running', agent: 'claude', sessionId: 'session-1', attempts: [] }
+        }
+      ]
+    ])
+    watchdog.noteCommandFinished(pane.ptyId, 137)
+    watchdog.noteCommandFinished(pane.ptyId, 0)
+    for (const run of confirmations.splice(0)) {
+      run()
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    const { state } = watchdog.recordOf(pane.paneKey)!
+    expect(state.exit?.exitCode).toBe(137)
+    expect(state.phase).toBe('restarting')
+  })
 })
 
 describe('ChatAgentWatchdog exit without a code', () => {

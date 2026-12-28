@@ -4,14 +4,29 @@ const FINISH_MAX_AGE_MS = 30_000
 
 /** The shell's last reported exit code per terminal, for an exit a later foreground read confirms. */
 export class ChatAgentShellFinishes {
-  private readonly byPty = new Map<string, { exitCode: number | null; at: number }>()
+  private readonly byPty = new Map<
+    string,
+    { exitCode: number | null; at: number; confirming: boolean }
+  >()
   /** Terminals whose agent was stopped: commands run after it (`ls` returns 0) don't end the suspension. */
   private readonly suspended = new Set<string>()
 
   note(ptyId: string, exitCode: number | null, at: number): void {
-    this.byPty.set(ptyId, { exitCode, at })
+    this.byPty.set(ptyId, { exitCode, at, confirming: !isChatAgentSuspension(exitCode) })
     if (isChatAgentSuspension(exitCode)) {
       this.suspended.add(ptyId)
+    }
+  }
+
+  /** The agent's finish awaits its foreground read: a shell command finishing meanwhile is not the agent's. */
+  isConfirming(ptyId: string): boolean {
+    return this.byPty.get(ptyId)?.confirming === true
+  }
+
+  settle(ptyId: string, at: number): void {
+    const finish = this.byPty.get(ptyId)
+    if (finish?.at === at) {
+      this.byPty.set(ptyId, { ...finish, confirming: false })
     }
   }
 

@@ -110,9 +110,14 @@ export class ChatAgentWatchdog {
     if (!pane || record?.seenPtyId !== ptyId || record.state.phase !== 'running') {
       return
     }
+    // A command run in the shell before the agent's exit is confirmed must not replace the agent's code.
+    if (this.finishes.isConfirming(ptyId)) {
+      return
+    }
     this.generations.bump(pane.paneKey)
+    const at = this.deps.now()
     // Kept for a suspension too: the heartbeat then sees the shell and must not call it an exit.
-    this.finishes.note(ptyId, exitCode, this.deps.now())
+    this.finishes.note(ptyId, exitCode, at)
     if (isChatAgentSuspension(exitCode)) {
       return
     }
@@ -125,6 +130,7 @@ export class ChatAgentWatchdog {
         .then(({ foreground }) =>
           foreground === 'shell' && isCurrent() ? this.recordExit(pane, exitCode) : undefined
         )
+        .finally(() => this.finishes.settle(ptyId, at))
     }, FINISH_CONFIRM_DELAY_MS)
   }
 
