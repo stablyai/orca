@@ -1,0 +1,40 @@
+#!/bin/bash
+# LAB ONLY, on a disposable CI Mac. Needs $LAB/{main,pr}/Orca.app. Rule: lab/signed/RULE.md, part A.
+set -uo pipefail; [ -n "${GITHUB_ACTIONS:-}" ] || exit 9; H=$(cd "$(dirname "$0")" && pwd); cd "$LAB"; R=$LAB/report.txt; say() { echo "$@" | tee -a "$R"; }
+say "$(sw_vers -productVersion) $(uname -m)"
+for b in main pr; do A=$LAB/$b/Orca.app
+  say "== $b $(defaults read "$A/Contents/Info" CFBundleShortVersionString)"
+  codesign --verify --deep --strict "$A" && say "$b deep verify ok" || say "$b DEEP VERIFY FAILED"
+  say "$b $(spctl -a -vv -t exec "$A" 2>&1 | tr '\n' ' ')"; say "$b $(xcrun stapler validate "$A" 2>&1 | tail -1)"
+  codesign -d -r- "$A" 2>/dev/null > "$b.req"; codesign -d --entitlements - --xml "$A" 2>/dev/null > "$b.ent"; python3 -I "$H/facts.py" "$A" | sort > "$b.facts"
+  say "$b signed files $(wc -l < "$b.facts"), not ok: $(grep -vc 'verify=ok' "$b.facts")"
+done
+cmp main.req pr.req && say "designated requirement same"; cmp main.ent pr.ent && say "app entitlements same"
+say "-- difference in signed files"; diff main.facts pr.facts | grep '^[<>]' | tee -a "$R"
+python3 -I - "$LAB/pr/Orca.app" <<'P' | tee -a "$R"
+import plistlib,sys;d=plistlib.load(open(sys.argv[1]+'/Contents/Info.plist','rb'));print('pr id',d['CFBundleIdentifier'],'usage texts',sorted(k for k in d if k.endswith('UsageDescription')))
+P
+for b in main pr; do python3 -I -c "import plistlib,sys,json;d=plistlib.load(open(sys.argv[1],'rb'));[d.pop(k,0) for k in ('CFBundleVersion','CFBundleShortVersionString')];print(json.dumps(d,sort_keys=True,default=str))" "$b/Orca.app/Contents/Info.plist" > "$b.plist"; done
+cmp main.plist pr.plist && say "Info.plist same apart from version" || diff <(tr ',' '\n' < main.plist) <(tr ',' '\n' < pr.plist) | tee -a "$R"
+
+sudo launchctl enable system/com.openssh.sshd; sudo launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist 2>&1 || true; sudo systemsetup -setremotelogin on 2>&1 | head -2 || true
+[ -f key ] || ssh-keygen -q -t ed25519 -N '' -f "$LAB/key"
+sudo mkdir -p /usr/local/lab; sudo cp "$(command -v node)" /usr/local/lab/node; sudo cp "$H/host.mjs" "$LAB/params.cjs" /usr/local/lab/; sudo chmod -R a+rX /usr/local/lab
+up() { U=$1; local id=$((600 + $(dscl . -list /Users | wc -l))) d=/Users/$1
+  for kv in "" "UserShell /bin/zsh" "UniqueID $id" "PrimaryGroupID 20" "NFSHomeDirectory $d"; do sudo dscl . -create "$d" $kv; done; sudo dscl . -passwd "$d" "$(uuidgen)"
+  sudo dseditgroup -o edit -a "$U" -t user com.apple.access_ssh 2>/dev/null; sudo mkdir -p "$d/.ssh" "$d/.local/bin"; sudo cp key.pub "$d/.ssh/authorized_keys"
+  { echo '#!/usr/local/lab/node'; tail -n +2 "$H/kiro-cli"; } | sudo tee "$d/.local/bin/kiro-cli" >/dev/null; echo 'export PATH=$HOME/.local/bin:$PATH' | sudo tee "$d/.zshenv" "$d/.zprofile" >/dev/null
+  echo 3 | sudo tee "$d/turn-seconds" >/dev/null; sudo chown -R "$U:staff" "$d"; sudo chmod 755 "$d/.local/bin/kiro-cli"; sudo chmod 700 "$d/.ssh" "$d"
+  for _ in $(seq 60); do ssh -i "$LAB/key" -o StrictHostKeyChecking=no -o IdentitiesOnly=yes -o BatchMode=yes "$U@127.0.0.1" true 2>ssh.err && return; sleep .5; done; say "user $U cannot log in: $(tail -2 ssh.err)"; }
+for b in main pr; do
+  say "== SSH install with $b"; up "lab$b"; since=$(date '+%Y-%m-%d %H:%M:%S')
+  mv "$HOME/Library/Application Support/orca" "$LAB/profile-before-$b" 2>/dev/null
+  node "$H/app.mjs" "$LAB/$b/Orca.app" "lab$b" "$LAB/key" 2>&1 | tee "app-$b.txt" | tee -a "$R"; P=$(sed -n 's/^app pid //p' "app-$b.txt"); [[ "$P" =~ ^[1-9][0-9]+$ ]] || { say "no app"; exit 1; }
+  sudo -u "lab$b" -H env -i HOME="/Users/lab$b" USER="lab$b" PATH=/usr/bin:/bin /usr/local/lab/node /usr/local/lab/host.mjs 2>&1 | tail -20 | tee -a "$R"
+  sudo find "/Users/lab$b/.orca-remote" -name orca-process-query -exec ls -l {} \; -exec codesign --verify --strict -v {} \; 2>&1 | tee -a "$R"
+  sudo log show --start "$since" --style compact --predicate 'subsystem == "com.apple.TCC"' > "tcc-$b.txt" 2>/dev/null
+  say "$b privacy log: $(wc -l < "tcc-$b.txt") lines, prompts: $(grep -ciE 'PROMPTING' "tcc-$b.txt"), naming the helper: $(grep -c 'orca-process-query' "tcc-$b.txt")"
+  grep -iE 'PROMPTING' "tcc-$b.txt" | grep -oE 'service=[A-Za-z]+|kTCCService[A-Za-z]+' | sort | uniq -c | tee -a "$R"
+  kill -9 "$P"; sudo pkill -9 -u "lab$b"; sleep 3
+done
+say SIGNED_DONE

@@ -1,0 +1,46 @@
+# SCRATCH, never merged: the fixed server with a broken process reader. Rule: lab/signed/RULE.md, part B. Uses the servers of run 52384655030.
+name: scratch process reader fallback
+on:
+  push:
+    branches: [nwparker/scratch-bun-mac-measure2]
+    paths: [.github/workflows/scratch-bun-mac-stuck6.yml]
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  turn:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/perf }
+      - env: { GH_TOKEN: '${{ github.token }}', NEED: '2' }
+        run: |
+          until [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/52384655030/artifacts?per_page=50" --jq '[.artifacts[].name | select(test("^fix-(before|after)-(ARM64|X64)$"))] | unique | length')" = 4 ]; do sleep 180; done
+          # Lets that run's own Macs start first.
+          sleep 600; bash lab/perf/turn.sh
+  fallback:
+    needs: turn
+    strategy: { fail-fast: false, matrix: { include: [{ os: macos-15, arch: ARM64, other: X64 }, { os: macos-15-intel, arch: X64, other: ARM64 }] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: actions/download-artifact@v8
+        with: { name: 'fix-before-${{ matrix.arch }}', path: '${{ runner.temp }}/before', run-id: 52384655030, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v8
+        with: { name: 'fix-after-${{ matrix.arch }}', path: '${{ runner.temp }}/after', run-id: 52384655030, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v8
+        with: { name: 'fix-after-${{ matrix.other }}', path: '${{ runner.temp }}/other', run-id: 52384655030, github-token: '${{ github.token }}' }
+      - name: Rounds
+        env: { STOP_AFTER_MIN: '60', JOB_N: 'fallback-${{ matrix.arch }}', VS: before after }
+        run: |
+          set -euo pipefail
+          mkdir -p ~/lab; mv "$RUNNER_TEMP/before" "$RUNNER_TEMP/after" ~/lab/; bash lab/stuck/slots.sh "$HOME/lab"; sw_vers
+          (cd "$RUNNER_TEMP/other" && shasum -a 256 -c SHA256 && mkdir x && tar xzf orca-server-*.tar.gz -C x); cp "$(find "$RUNNER_TEMP/other/x" -name orca-process-query)" ~/lab/other-helper
+          ARMS=$(bash lab/signed/variants.sh "$HOME/lab"); echo "$ARMS"; cat ~/lab/slots/versions.json
+          cd ~/lab && node perf.mjs make:30 result.jsonl "$ARMS"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'fallback-${{ matrix.arch }}', path: ~/lab/result.jsonl, retention-days: 30 }
