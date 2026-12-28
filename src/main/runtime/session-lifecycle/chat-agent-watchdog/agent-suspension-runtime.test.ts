@@ -103,7 +103,7 @@ function foregroundOf(
   front: { name: string; shell: boolean }
 ): { namesAsked: number } {
   const reads = { namesAsked: 0 }
-  host.setPtyController({
+  host.parts.ptyHost.setPtyController({
     spawn: async () => ({ id: PTY }),
     write: () => true,
     kill: () => true,
