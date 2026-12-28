@@ -124,7 +124,7 @@ export const SIDEBAR_INPUT_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) =>
-      requireSwitchedOn(runtime.workspaceLifecycle).creationsSnapshot()
+      requireSwitchedOn(runtime.parts.workspaces.workspaceLifecycle).creationsSnapshot()
   }),
   defineMethod({
     name: 'sidebarInputs.reportView',
