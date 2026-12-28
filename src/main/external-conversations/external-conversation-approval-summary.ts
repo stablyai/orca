@@ -40,21 +40,24 @@ function fenced(inner: string): string {
   return `${fence}\n${inner}\n${fence}`
 }
 
-/** Builds a bounded approval summary: shell commands render fenced on markdown connectors and plain on Telegram and iMessage. */
+/** Builds a bounded approval summary: shell commands render fenced on markdown connectors and plain on Telegram and iMessage.
+ *  `exact`: whatever is approved stands in a block, where no sign of it can count as formatting. */
 export function formatConnectorApprovalSummary(
   body: ApprovalBody,
   tool: string,
-  options: { markdown: boolean }
+  options: { markdown: boolean; exact?: boolean }
 ): string | undefined {
-  const description = body.description?.trim() ?? ''
-  const rawDetail = body.detail?.trim() ?? ''
+  const { exact = false } = options
+  const written = body.description?.trim() ?? ''
+  const rawDetail = body.detail?.trim() || (exact ? written : '')
+  const description = exact && written === rawDetail ? '' : written
   const shell = readShellApprovalDetail(rawDetail, body.toolName ?? tool, description || undefined)
   const isCommand = shell !== null || isCommandToolName(body.toolName ?? tool)
-  const inBlock = options.markdown && isCommand
+  const inBlock = options.markdown && (isCommand || exact)
   const command = shell?.command ?? rawDetail
   const others = shell?.otherArguments ?? ''
   const join = (parts: string[], by: string) => parts.filter(Boolean).join(by)
-  const has = descriptionContainsCommand(description, command)
+  const has = !exact && descriptionContainsCommand(description, command)
   const parts = [has ? '' : command, has && description.includes(others) ? '' : others]
   const under = join(parts, '\n')
   const whole = join([description, under && inBlock ? fenced(under) : under], '\n\n')

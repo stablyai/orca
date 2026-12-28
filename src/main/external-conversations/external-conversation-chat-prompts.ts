@@ -162,7 +162,8 @@ export function pendingChatPrompt(
     link
   )
   const summary = formatConnectorApprovalSummary(body, tool, {
-    markdown: link.source !== 'telegram' && link.source !== 'imessage'
+    markdown: link.source !== 'telegram' && link.source !== 'imessage',
+    exact: link.source === 'plugin'
   })
   return {
     kind: 'approval',

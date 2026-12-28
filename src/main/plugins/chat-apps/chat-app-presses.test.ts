@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ChatPress, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import type { ConversationWatchListener } from '../../external-conversations/external-conversation-events'
+import { formatConnectorApprovalSummary } from '../../external-conversations/external-conversation-approval-summary'
 import { ChatAppPresses } from './chat-app-presses'
 import { ChatAppQuestions } from './chat-app-questions'
 
@@ -225,7 +226,7 @@ it('shows all of what is to be allowed, and takes the press only of who may', as
 it('leaves an approval to Orca when the app cannot show every button', async () => {
   const { say } = await ask(undefined, { prompt: APPROVAL, most: 1 })
   expect(say.mock.calls[0]![2]).toMatch(/Answer in Orca/)
-  expect(say.mock.calls[0]![2]).not.toMatch(/1\. Allow/)
+  expect(say.mock.calls[0]![2]).not.toContain('Allow')
   // Such as an approval that names a command only on its button.
   const label = `Always allow ${'x'.repeat(40)}`
   const long = { ...APPROVAL, options: [{ id: 'yes', label }] }
@@ -240,4 +241,17 @@ it('hides what Orca itself asks from a group, buttons too', async () => {
   expect(say.mock.calls[0]![3].buttons).toBeUndefined()
   const direct = await ask(undefined, { prompt, place: `${ACCOUNT}:room:direct` })
   expect(direct.say.mock.calls[0]![3].buttons).toHaveLength(2)
+})
+
+it.each([
+  ['a command that is also the description', { description: 'rm *.log *', detail: 'rm *.log *' }],
+  ['a command without a detail', { description: 'rm *.log *' }],
+  ['a command inside the description', { description: 'Run rm *.log *', detail: 'rm *.log *' }]
+])('shows every sign of %s', (_what, body) => {
+  const approval = { kind: 'approval' as const, title: 'Run a command?', options: [], ...body }
+  const options = { markdown: true, exact: true }
+  // Outside a block an app would take the stars for italics and hide them.
+  expect(formatConnectorApprovalSummary(approval, 'Run a command?', options)).toMatch(
+    /```\nrm \*\.log \*\n```$/
+  )
 })

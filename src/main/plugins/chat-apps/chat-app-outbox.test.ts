@@ -178,9 +178,10 @@ it('sends no part twice when Orca quits in the middle of a long answer', async (
 it('goes on with the next part when Orca quits during a pause between two', async () => {
   app = ({ text }) => (text === PARTS[1] ? { kind: 'later', afterMs: 60_000 } : { kind: 'done' })
   owe(LONG)
-  startOrca(12)
+  const { state } = startOrca(12)
   await expect.poll(() => asked.length).toBe(2)
   await expect.poll(() => vi.getTimerCount()).toBeGreaterThan(0)
+  await state.saved()
   app = () => ({ kind: 'done' })
   startOrca(12)
   await expect.poll(waiting).toBe(0)
