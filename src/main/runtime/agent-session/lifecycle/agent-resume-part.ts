@@ -1,4 +1,10 @@
-import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { storedPaneBindingIn } from '../../session-lifecycle/projection/stored-pane-binding'
+import type {
+  AgentProviderSessionMetadata,
+  SleepingAgentSessionRecord
+} from '#shared/agent-session/lifecycle/agent-session-resume'
 import type {
   AgentStatusClearIpcPayload,
   AgentStatusIpcPayload
@@ -68,6 +74,50 @@ export class AgentResumePart implements AgentResume {
     this.sleptAgentWakes = this.sleptAgentControls.sleptAgentWakes
 
     this.sleptWorkspaces = new SleptWorkspaces(deps)
+  }
+
+  // A launch-only row has no turn to save, but reopening reads the stored record first.
+  recordCodexLaunch(
+    paneKey: string,
+    result: { id: string; incarnationId?: string | null },
+    launch: AgentProviderSessionMetadata
+  ): void {
+    const { records, sessions } = this.deps
+    const pane = parsePaneKey(paneKey)
+    const pty = records.ptysById.get(result.id)
+    if (!pane || !pty || pty.incarnationId !== (result.incarnationId ?? null)) {
+      return
+    }
+    const { worktreeId } = pty
+    const host = sessions.sessionHostIdOfTab(worktreeId, pane.tabId)
+    this.inResumeRecordOrder(() =>
+      sessions.commitWorkspaceSessionEdit(host, (session) => {
+        const saved = session.sleepingAgentSessionsByPaneKey?.[paneKey]
+        const incarnation = session.terminalPtyIncarnationsByPaneKey?.[paneKey]
+        if (
+          !pty.connected ||
+          records.getPtyRecordForPaneKey(paneKey) !== pty ||
+          (incarnation && incarnation !== pty.incarnationId) ||
+          storedPaneBindingIn(session, { ...pane, worktreeId }) !== result.id ||
+          saved?.agent !== 'codex' ||
+          saved.paneKey !== paneKey ||
+          saved.worktreeId !== worktreeId ||
+          saved.connectionId ||
+          !agentProviderSessionsEqual('codex', saved.providerSession, launch) ||
+          saved.providerSession.transcriptPath === launch.transcriptPath
+        ) {
+          return null
+        }
+        const providerSession = { ...saved.providerSession, transcriptPath: launch.transcriptPath }
+        return {
+          ...session,
+          sleepingAgentSessionsByPaneKey: {
+            ...session.sleepingAgentSessionsByPaneKey,
+            [paneKey]: { ...saved, providerSession }
+          }
+        }
+      })
+    ).catch((error) => console.warn('[runtime] could not save Codex launch path', error))
   }
 
   recordHookStatusResume(row: AgentStatusIpcPayload): void {

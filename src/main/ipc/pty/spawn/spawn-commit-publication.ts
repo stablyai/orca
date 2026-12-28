@@ -170,6 +170,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     resumeArgvDropped: input.resumeArgvDropped,
     result
   })
+  recordCommittedCodexResume(input)
   const boundTarget = spawnWorktreeTarget(
     input.registration.worktreeId ?? undefined,
     args.connectionId
@@ -207,6 +208,23 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     runtime?.parts.usageLimits.reconcileHydratedTerminalLimit(input.paneKey)
   }
   return { kind: 'committed', result: input.response }
+}
+
+function recordCommittedCodexResume(input: PtySpawnCommitInput): void {
+  const { state } = input
+  const { args, result, deps, codexResumeLaunch: launch } = state
+  if (
+    input.paneKey &&
+    args.launchAgent === 'codex' &&
+    !result.isReattach &&
+    !input.resumeArgvDropped &&
+    !args.connectionId &&
+    state.codexResumeHomeSelected &&
+    launch?.codexResumeHome?.transcriptPath &&
+    launch.providerSession?.transcriptPath === launch.codexResumeHome.transcriptPath
+  ) {
+    deps.runtime?.parts.resume.recordCodexLaunch(input.paneKey, result, launch.providerSession)
+  }
 }
 
 function markRendererScopedHiddenAtCommit(state: PtySpawnCommitState): void {
