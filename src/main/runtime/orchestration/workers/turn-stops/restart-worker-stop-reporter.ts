@@ -162,7 +162,7 @@ export class RestartWorkerStopReporter {
 async function provenAgentExitThisStart(paneKey: string): Promise<boolean> {
   const startedAt = Math.trunc(performance.timeOrigin)
   return (
-    (await agentHookServer.checkAgentPresenceSince(paneKey, startedAt)) === 'exited' &&
-    agentHookServer.isAgentExitProven(paneKey)
+    agentHookServer.isAgentExitProven(paneKey) &&
+    (await agentHookServer.checkAgentPresenceSince(paneKey, startedAt)) === 'exited'
   )
 }
