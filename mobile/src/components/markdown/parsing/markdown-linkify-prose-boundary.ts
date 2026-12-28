@@ -119,6 +119,13 @@ export function keepUrlSuffix(
   return text.slice(suffix.length)
 }
 
+// A `%20` or other code marks a web address, not a file path.
+function hasEncodedLink(node: PhrasingContent): boolean {
+  return node.type === 'link'
+    ? /%[\da-f]{2}/i.test(plainText(node))
+    : 'children' in node && node.children.some(hasEncodedLink)
+}
+
 const PATH_FLANK = /[\w\\/]/
 
 // Keep a/__tests__/x.ts whole, but leave Markdown emphasis around a web address intact.
@@ -139,7 +146,7 @@ export function appendLiteralPath(
   const marker = tokens[opening]!.markup
   if (/[\\/]/.test(before) || (startsInUrl && /^[\\/]/.test(after))) {
     const literal = inner.nodes.map(plainText).join('')
-    if (!/\s|https?:\/\//i.test(literal)) {
+    if (!inner.nodes.some(hasEncodedLink) && !/\s|https?:\/\//i.test(literal)) {
       pushText(nodes, marker + literal + marker)
       return true
     }
