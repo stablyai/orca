@@ -2,7 +2,11 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { countPerFileCached } from '../../clone-result-cache/cached-file-counts.mjs'
 import { createGatedCallCollector } from '../../process-boundaries/gated-call-use-collector.mjs'
-import { readTrackedSources, runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import {
+  countPerFile,
+  readTrackedSources,
+  runCountRatchet
+} from '../../ratchet-baseline/ratchet-baseline.mjs'
 import { isTestOnlySourcePath } from '../../process-boundaries/test-only-source-path.mjs'
 
 // The terminal daemon and orcad serve every pane from one event loop; a blocking call there freezes all of them (#34410).
@@ -34,7 +38,12 @@ export function countBlockingCalls(rel, source) {
   return collector.collectUses(rel, source).count
 }
 
-export function collectDaemonBlockingCallCounts(root = process.cwd()) {
+export function collectDaemonBlockingCallCounts(root = process.cwd(), { fresh = false } = {}) {
+  const sources = readTrackedSources(root, SCAN_ROOTS, isScannedPath)
+  const count = (source, rel) => countBlockingCalls(rel, source)
+  if (fresh || process.env.CI || process.env.ORCA_FILE_COUNTS_CACHE === '0') {
+    return countPerFile(sources, count)
+  }
   return countPerFileCached(
     root,
     {
@@ -42,8 +51,8 @@ export function collectDaemonBlockingCallCounts(root = process.cwd()) {
       entry: import.meta.filename,
       packages: ['typescript-api']
     },
-    readTrackedSources(root, SCAN_ROOTS, isScannedPath),
-    (source, rel) => countBlockingCalls(rel, source)
+    sources,
+    count
   )
 }
 
@@ -58,7 +67,7 @@ export function main(root = process.cwd(), arg = undefined) {
         '# This is a RATCHET: counts may only go DOWN.',
         '# Prune after removing calls: pnpm check:daemon-blocking-call-ratchet --prune'
       ],
-      collect: collectDaemonBlockingCallCounts,
+      collect: (cwd) => collectDaemonBlockingCallCounts(cwd, { fresh: arg === '--prune' }),
       unit: 'blocking call(s)',
       fix: [
         `Child processes: ${PROCESS_ADVICE}. File writes: ${WRITE_ADVICE}.`,
