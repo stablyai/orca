@@ -23,7 +23,6 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.json': 'json',
   '.jsonc': 'json',
   '.code-workspace': 'json',
-  '.swcrc': 'json',
   '.geojson': 'json',
   '.webmanifest': 'json',
   // Excalidraw scenes are JSON documents; Source shows them as such.
