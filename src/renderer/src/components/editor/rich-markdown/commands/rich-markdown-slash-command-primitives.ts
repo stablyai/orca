@@ -127,6 +127,10 @@ export function insertToggle(editor: Editor, variant?: ToggleHeadingVariant): vo
         }
       ]
     })
-    .setTextSelection(insertAt + 1)
+    .command(({ tr }) => {
+      // A list item keeps its first paragraph above the toggle, which moves the title one further.
+      tr.setSelection(TextSelection.near(tr.doc.resolve(insertAt + 1)))
+      return true
+    })
     .run()
 }
