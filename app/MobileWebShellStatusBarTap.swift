@@ -1,12 +1,10 @@
 import UIKit
-import WebKit
 
-/// Catches the status-bar tap for a page. The document never scrolls and WebKit's overflow scrollers
-/// don't take the tap, so this scroll view, behind the web view where no touch reaches it, does.
+/// Catches the status-bar tap for a page, which neither its document nor WebKit's scrollers take.
+/// It sits behind the web view, where no touch reaches it, and never moves.
 final class MobileWebShellStatusBarTap: NSObject, UIScrollViewDelegate {
   var onTap: (() -> Void)?
   private let scrollView = UIScrollView()
-  private var enabled = false
 
   override init() {
     super.init()
@@ -16,6 +14,7 @@ final class MobileWebShellStatusBarTap: NSObject, UIScrollViewDelegate {
     scrollView.showsVerticalScrollIndicator = false
     scrollView.showsHorizontalScrollIndicator = false
     scrollView.contentInsetAdjustmentBehavior = .never
+    scrollView.panGestureRecognizer.isEnabled = false
     scrollView.accessibilityElementsHidden = true
   }
 
@@ -24,15 +23,8 @@ final class MobileWebShellStatusBarTap: NSObject, UIScrollViewDelegate {
     hostLayoutDidChange(bounds: hostView.bounds)
   }
 
-  /// UIKit ignores the tap while two scroll views on screen want it, so the web view's gives it up.
-  func setEnabled(_ value: Bool, webView: WKWebView?) {
-    enabled = value
+  func setEnabled(_ value: Bool) {
     scrollView.scrollsToTop = value
-    webView?.scrollView.scrollsToTop = !value
-  }
-
-  func attach(webView: WKWebView) {
-    webView.scrollView.scrollsToTop = !enabled
   }
 
   /// Full size and never at its top: UIKit only offers the tap to a scroll view that can move up.

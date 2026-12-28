@@ -87,16 +87,23 @@ Object.defineProperty(bridge, 'onmessage', { get: () => handler, set: (v) => { h
 Object.defineProperty(bridge, '__deliver', { value: deliver })
 Object.defineProperty(globalThis, 'orcaBridge', { value: bridge })
 
-// Each frame while the finger has the screen: where the top screen is drawn, for frame counting.
-let sampling = false
-function sample() {
-  const shield = document.querySelector('[data-testid="host-stack-tap-shield"]')
-  if (shield) {
-    const screens = [...(shield.parentElement?.children ?? [])].filter((n) => n !== shield) as HTMLElement[]
-    const top = screens.at(-1)
-    if (top) log.push(['frame', performance.now(), getComputedStyle(top).transform])
+// Each frame from a swipe's first step until a second after it ends: where the top screen is drawn.
+let tracked: HTMLElement | null = null
+let until = 0
+const deliverRaw = deliver
+g.__deliverFromNative = (json: string) => {
+  deliverRaw(json)
+  if (!json.includes('"backSwipe"')) return
+  if (tracked === null) {
+    tracked = ([...document.querySelectorAll('div')] as HTMLElement[]).find((n) => /^translateX\([\d.]+%\)$/.test(n.style.transform)) ?? null
+    if (tracked) requestAnimationFrame(sample)
   }
+  until = json.includes('"end"') ? performance.now() + 1000 : Infinity
+}
+function sample(t: number) {
+  if (tracked === null) return
+  log.push(['frame', t, getComputedStyle(tracked).transform])
+  if (performance.now() > until) { tracked = null; return }
   requestAnimationFrame(sample)
 }
-if (!sampling) { sampling = true; requestAnimationFrame(sample) }
 g.__harnessReport = () => JSON.stringify(log.splice(0))

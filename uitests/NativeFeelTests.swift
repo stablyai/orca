@@ -74,6 +74,24 @@ final class NativeFeelTests: XCTestCase {
     XCTAssertTrue(el("Escape").exists, "a drag from the middle went back")
     Thread.sleep(forTimeInterval: 1.0)
   }
+  // A sheet holds Back: the swipe doesn't move the screen, and a committed one closes the sheet.
+  func sheet(_ mode: String) {
+    open(mode, "sheet-\(mode)")
+    el("manta-1").tap()
+    XCTAssertTrue(el("Escape").waitForExistence(timeout: 20), "session never pushed")
+    Thread.sleep(forTimeInterval: 1.2)
+    el("More session actions").tap()
+    Thread.sleep(forTimeInterval: 1.5)
+    shot("sheet-\(mode)-open")
+    let y = Double(app.frame.height) * 0.3
+    mark("sheet-\(mode)-swipe")
+    drag([[3, y, 0], [120, y, 0.5], [250, y, 1.2], [250, y, 1.5]])
+    Thread.sleep(forTimeInterval: 1.5)
+    shot("sheet-\(mode)-after-swipe")
+    XCTAssertTrue(el("Escape").exists, "the swipe left the session instead of closing the sheet")
+  }
+  func test5SheetAfter() { sheet("after") }
+
   func test3SwipeBefore() { swipe("before") }
   func test4SwipeAfter() { swipe("after") }
 }

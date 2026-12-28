@@ -46,13 +46,12 @@ final class Host: UIView {
     dismiss.install(in: self, backEdgePan: backEdgeSwipe.pan)
     statusBarTap.install(in: self)
     webView.isOpaque = false; webView.backgroundColor = .clear; webView.scrollView.backgroundColor = .clear
-    webView.scrollView.contentInsetAdjustmentBehavior = .never; webView.scrollView.bounces = false
+    webView.scrollView.contentInsetAdjustmentBehavior = .never; webView.scrollView.bounces = false; webView.scrollView.scrollsToTop = false
     webView.allowsBackForwardNavigationGestures = false
     webView.translatesAutoresizingMaskIntoConstraints = false; addSubview(webView)
     NSLayoutConstraint.activate([webView.topAnchor.constraint(equalTo: topAnchor), webView.bottomAnchor.constraint(equalTo: bottomAnchor), webView.leadingAnchor.constraint(equalTo: leadingAnchor), webView.trailingAnchor.constraint(equalTo: trailingAnchor)])
     webView.scrollView.panGestureRecognizer.require(toFail: backEdgeSwipe.pan)
     dismiss.attach(webView: webView)
-    statusBarTap.attach(webView: webView)
     hideKeyboardAccessoryBar(of: webView); ignoreKeyboardNotifications(in: webView)
   }
   required init?(coder: NSCoder) { fatalError() }
@@ -92,7 +91,8 @@ final class VC: UIViewController, WKScriptMessageHandler {
     let shell = try! String(contentsOf: Bundle.main.url(forResource: "shell", withExtension: "js", subdirectory: "page")!, encoding: .utf8)
     config.userContentController.addUserScript(WKUserScript(source: cfg + shell, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     host = Host(config); host.frame = view.bounds; host.autoresizingMask = [.flexibleWidth, .flexibleHeight]; view.addSubview(host)
-    host.statusBarTap.setEnabled(after, webView: host.webView)
+    host.statusBarTap.setEnabled(after)
+    host.webView.scrollView.scrollsToTop = !after
     host.backEdgeSwipe.streams = after
     host.backEdgeSwipe.post = { [weak self] json in self?.deliver(json) ?? false }
     // The released app: one Back from the RN host once the swipe commits.
