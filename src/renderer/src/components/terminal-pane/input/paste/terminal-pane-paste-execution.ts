@@ -51,7 +51,8 @@ export function createTerminalPanePasteExecution(
   const isPanePasteTargetMounted = (
     pane: ManagedPane,
     transport: PtyTransport | undefined,
-    ptyId: string | null
+    ptyId: string | null,
+    mayBeUnconnected?: boolean
   ): boolean =>
     isTerminalPanePasteTargetCurrent({
       manager: managerRef.current,
@@ -59,6 +60,7 @@ export function createTerminalPanePasteExecution(
       paneId: pane.id,
       leafId: pane.leafId,
       transport,
+      mayBeUnconnected,
       ptyId
     })
 
@@ -79,11 +81,6 @@ export function createTerminalPanePasteExecution(
         activeElementAtDispatch,
         paneContainer: pane.container
       })
-    // Why here too: a paste held for a starting shell never reaches `isTargetCurrent`.
-    if (!isFocusCurrent()) {
-      setTerminalError(formatTerminalPasteExecutionError('stale-target'))
-      return false
-    }
     const execution = await pasteTextIntoTerminalPane({
       pane,
       text,
@@ -97,7 +94,8 @@ export function createTerminalPanePasteExecution(
       }),
       transport,
       inputKind: 'driving',
-      isTargetCurrent: () => isPanePasteTargetMounted(pane, transport, ptyId) && isFocusCurrent(),
+      isTargetCurrent: (mayBeUnconnected) =>
+        isPanePasteTargetMounted(pane, transport, ptyId, mayBeUnconnected) && isFocusCurrent(),
       canContinue: () => isPanePasteTargetMounted(pane, transport, ptyId),
       planOptions: options
     })

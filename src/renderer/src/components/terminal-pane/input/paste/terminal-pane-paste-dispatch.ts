@@ -3,7 +3,6 @@ import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime
 import { resolveProtectedMultilinePasteOptionsForPane } from './terminal-agent-paste-bracketing'
 import { resolveTerminalInputHostPlatform } from '../terminal-input-host-platform'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
-import { isTerminalInputTooLarge } from '#shared/terminal/input/terminal-input'
 import { pasteTerminalText } from './terminal-bracketed-paste'
 import { executeTerminalPastePlan } from './terminal-paste-executor'
 import { planTerminalPasteWithYield } from './terminal-paste-coordinator'
@@ -60,7 +59,7 @@ type PasteTextIntoTerminalPaneArgs = {
       >
     | undefined
   inputKind: 'driving' | 'launch'
-  isTargetCurrent: () => boolean
+  isTargetCurrent: (mayBeUnconnected?: boolean) => boolean
   canContinue: () => boolean
   planOptions?: Pick<
     TerminalPasteTextOptions,
@@ -80,18 +79,15 @@ export async function pasteTextIntoTerminalPane({
   canContinue,
   planOptions
 }: PasteTextIntoTerminalPaneArgs): Promise<TerminalPasteExecutionResult> {
-  const held =
+  const hold = (): boolean =>
     inputKind === 'driving' &&
-    !isTerminalInputTooLarge(text) &&
+    isTargetCurrent(true) &&
     transport?.earlyPaste?.hold(text, {
       opens: source !== 'programmatic',
       forceMarkers:
         planOptions?.forceBracketedPaste === true ||
         (planOptions?.forceBracketedPasteForMultiline === true && /[\r\n]/.test(text))
-    })
-  if (held) {
-    return { status: 'pasted', chunksWritten: 0, diagnostic: 'early paste: held', durationMs: 0 }
-  }
+    }) === true
   const plan = await planTerminalPasteWithYield({
     text,
     source,
@@ -115,6 +111,7 @@ export async function pasteTextIntoTerminalPane({
         ? (chunks, signal) => writeTerminalPastePtyInputBatch(transport, chunks, inputKind, signal)
         : undefined,
     isTargetCurrent,
+    hold,
     canContinue,
     isHoldingInput: isHolding
   })

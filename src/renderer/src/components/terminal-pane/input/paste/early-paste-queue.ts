@@ -54,10 +54,10 @@ function toWrites(input: HeldInput, markers: boolean): HeldInput[] {
     ? wrapTerminalBracketedPasteText(input.data)
     : normalizeTerminalPasteLineEndings(input.data)
   return isTerminalInputTooLarge(data, TERMINAL_PASTE_DIRECT_MAX_BYTES)
-    ? Array.from(iterateTerminalInputChunks(data), (chunk, index) => ({
+    ? Array.from(iterateTerminalInputChunks(data), (chunk) => ({
         data: chunk,
         isChunk: true,
-        isInsideMarkers: marked && index > 0
+        isInsideMarkers: marked
       }))
     : [{ data }]
 }
@@ -98,9 +98,9 @@ function createInputOwner(inner: PtyTransport, followsWake: EarlyPasteDeps['foll
 }
 
 /** The local transport drops its queued writes on detach, so go past that queue. */
-function writeBeforeDetach(inner: PtyTransport, inputs: HeldInput[]): void {
+function writeBeforeDetach(inner: PtyTransport, held: HeldInput[], markers: boolean): void {
   const ptyId = inner.getPtyId()
-  for (const input of inputs) {
+  for (const input of held.flatMap((entry) => toWrites(entry, markers))) {
     for (const chunk of iterateTerminalInputChunks(input.data)) {
       if (ptyId && !isRemoteRuntimePtyId(ptyId)) {
         writePtyOrHoldDuringRelease(ptyId, chunk, 'driving')
@@ -121,7 +121,7 @@ export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): 
   const isOpen = (): boolean => sending || held.length > 0
   const release = (markers: boolean): void => {
     shell.ready = true
-    held = held.flatMap((input) => toWrites(input, markers))
+    held.splice(0, held.length, ...held.flatMap((input) => toWrites(input, markers)))
     shell.stopWaiting()
     void flush()
   }
@@ -154,18 +154,22 @@ export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): 
         input.isChunk && inner.sendInputAccepted
           ? await inner.sendInputAccepted(input.data, 'driving')
           : inner.sendInput(input.data, 'driving')
+      // A remote pane can get another terminal while a chunk is on its way.
+      dropIf(owner.isReplaced())
       if (!accepted) {
-        // shortcut: a refused chunk may already be written, so a retry can repeat it; stop the paste instead if a caller ever re-attaches a live transport.
         batch.unshift(input)
       }
     }
     if (batch === held) {
       sending = false
       if (!accepted) {
-        // With no terminal it is lost: kept, it would run late in the next one.
-        if (!inner.isConnected() && !inner.isHoldingInput?.()) {
-          held = []
+        // As at a ready prompt, it ends the paste: it may be written, or too old for the transport.
+        if (batch[0].isChunk) {
+          cutHeld(batch)
+          deps.onReplaced()
         }
+        // With no terminal it is lost: kept, it would run late in the next one.
+        held = inner.isConnected() || inner.isHoldingInput?.() ? held : []
         deps.onRefused()
       }
     }
@@ -310,10 +314,7 @@ export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): 
     },
     detach(options) {
       dropIf(owner.isReplaced())
-      writeBeforeDetach(
-        inner,
-        takeHeld().flatMap((entry) => toWrites(entry, shell.pasteMode()))
-      )
+      writeBeforeDetach(inner, takeHeld(), shell.pasteMode())
       reset()
       inner.detach?.(options)
     },

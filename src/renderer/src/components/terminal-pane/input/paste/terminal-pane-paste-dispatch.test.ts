@@ -148,7 +148,10 @@ function createStartingPane({ fresh = true, connected = true, asked = PTY_ID, bo
       transport.earlyPaste?.shellStarted(PTY_ID, true)
     },
     type: (data: string) => transport.sendInput(data, 'driving'),
-    paste: (text: string) =>
+    paste: (
+      text: string,
+      isTargetCurrent = (mayBeUnconnected = false) => mayBeUnconnected || state.connected
+    ) =>
       pasteTextIntoTerminalPane({
         pane: { id: 1, leafId: 'leaf-1', terminal },
         text,
@@ -157,7 +160,7 @@ function createStartingPane({ fresh = true, connected = true, asked = PTY_ID, bo
         runtime: { platform: 'darwin', runtimeKey: `remote:${PTY_ID}`, kind: 'remote-runtime' },
         transport,
         inputKind: 'driving',
-        isTargetCurrent: () => state.connected,
+        isTargetCurrent,
         canContinue: () => true
       })
   }
@@ -276,9 +279,45 @@ describe('a paste made before the shell is ready', () => {
     expect(pane.sent).toEqual(['\x1b[200~echo demo\r\x1b[201~', 'x', 'y'])
   })
 
+  it('is not held for a pane that is gone', async () => {
+    const pane = createStartingPane()
+    await expect(pane.paste('echo demo\n', () => false)).resolves.toMatchObject({
+      status: 'cancelled'
+    })
+    pane.print(PASTE_MODE_ON)
+    expect(pane.sent).toEqual([])
+  })
+
+  it.each(['x', '\x03'])(
+    'ends at a refused chunk, which is not sent again, with %j typed meanwhile',
+    async (key) => {
+      const pane = createStartingPane()
+      await pane.paste(`${'a'.repeat(100_000)}\n`)
+      pane.state.refusing = true
+      pane.print(PASTE_MODE_ON)
+      pane.type(key)
+      await vi.advanceTimersByTimeAsync(1)
+      pane.state.refusing = false
+      pane.type('y')
+      // Enter after half a paste would run it, so an ordinary key goes with the rest.
+      expect(pane.sent.join('')).toBe(`${BRACKETED_PASTE_END}${key === 'x' ? '' : key}y`)
+    }
+  )
+
+  it('stops when the pane gets another terminal while a chunk is on its way', async () => {
+    const pane = createStartingPane()
+    await pane.paste(`${'a'.repeat(100_000)}\n`)
+    pane.print(PASTE_MODE_ON)
+    pane.state.ptyId = 'remote:env-1:pty-2'
+    await vi.advanceTimersByTimeAsync(1)
+    expect(pane.sent).toHaveLength(1)
+  })
+
   it('sends a paste over 1 MiB whole and in chunks, before the keys typed after it', async () => {
     const pane = createStartingPane()
-    await pane.paste(`${'a'.repeat(1_100_000)}\n`)
+    const pasted = pane.paste(`${'a'.repeat(1_100_000)}\n`)
+    await vi.advanceTimersByTimeAsync(100)
+    await pasted
     pane.type('x')
     pane.print(PASTE_MODE_ON)
     pane.type('y')
