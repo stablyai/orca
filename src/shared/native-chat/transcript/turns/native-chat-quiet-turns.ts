@@ -344,22 +344,25 @@ export function nativeChatUndrawnQuietAnswers(
   turns: NativeChatQuietAnswers & {
     automationTurns: ReadonlySet<string>
     working: (index: number) => boolean
+    /** Other rows that draw nothing, added as the set is built so no caller copies it. */
+    toldRows?: readonly number[]
   }
 ): ReadonlySet<number> {
+  const undrawn = undrawnMarkerAnswers(rows, turnKeys, turns)
   const held = heldReply(rows, turns)
-  const quiet = undrawnMarkerAnswers(rows, turnKeys, turns)
-  return held === -1 || quiet.has(held) ? quiet : new Set([...quiet, held])
+  if (held !== -1) {
+    undrawn.add(held)
+  }
+  turns.toldRows?.forEach((index) => undrawn.add(index))
+  return undrawn.size === 0 ? NO_ROWS : undrawn
 }
 
 function undrawnMarkerAnswers(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
   turns: Parameters<typeof nativeChatUndrawnQuietAnswers>[2]
-): ReadonlySet<number> {
+): Set<number> {
   const markerOnly = turns.markerRows.filter((index) => drawsOnlyQuietMarker(rows[index]!))
-  if (markerOnly.length === 0) {
-    return NO_ROWS
-  }
   const lastByTurn = new Map(markerOnly.map((index) => [turnKeys[index], index]))
   return new Set(
     markerOnly.filter((index) => {

@@ -13,6 +13,7 @@ import { useMobileNativeChatLatestTask } from '../tool-results/mobile-native-cha
 import { mobileNativeChatRowsToldBySteps } from './mobile-native-chat-told-by-steps'
 
 const NO_ROWS: ReadonlySet<number> = new Set()
+const NO_TOLD_ROWS: readonly number[] = []
 
 /** The turn facts quiet answers read by, and the replies that draw nothing, by row index. */
 export function useMobileNativeChatQuietAnswers({
@@ -49,21 +50,10 @@ export function useMobileNativeChatQuietAnswers({
     [botAnswers, changedTurns, rows, turnKeys]
   )
   const { actingTurns, answeredRows } = quietAnswers
-  const undrawnReplies = useMemo(
-    () =>
-      enabled
-        ? nativeChatUndrawnQuietAnswers(rows, turnKeys, {
-            ...quietAnswers,
-            automationTurns,
-            working: inLiveWorkingTurn
-          })
-        : NO_ROWS,
-    [automationTurns, enabled, inLiveWorkingTurn, quietAnswers, rows, turnKeys]
-  )
   const isLatest = useMobileNativeChatLatestTask()
-  const undrawnContent = useMemo(() => {
+  const toldRows = useMemo(() => {
     if (!enabled || !isLatest || !stepTurn) {
-      return undrawnReplies
+      return NO_TOLD_ROWS
     }
     const commands: number[] = []
     rows.forEach((row, index) => {
@@ -76,12 +66,13 @@ export function useMobileNativeChatQuietAnswers({
       }
     })
     if (commands.length === 0) {
-      return undrawnReplies
+      return NO_TOLD_ROWS
     }
-    const told = mobileNativeChatRowsToldBySteps(
+    return mobileNativeChatRowsToldBySteps(
       rows,
       turnKeys,
-      undrawnReplies,
+      // An undrawn reply lists no steps.
+      NO_ROWS,
       (_, index) => {
         const row = rows[index]!
         return (
@@ -92,8 +83,19 @@ export function useMobileNativeChatQuietAnswers({
       },
       { commands, isLatest }
     )
-    return told.length === 0 ? undrawnReplies : new Set([...undrawnReplies, ...told])
-  }, [enabled, isLatest, receipts, rows, stepTurn, turnKeys, undrawnReplies])
+  }, [enabled, isLatest, receipts, rows, stepTurn, turnKeys])
+  const undrawnContent = useMemo(
+    () =>
+      enabled
+        ? nativeChatUndrawnQuietAnswers(rows, turnKeys, {
+            ...quietAnswers,
+            automationTurns,
+            toldRows,
+            working: inLiveWorkingTurn
+          })
+        : NO_ROWS,
+    [automationTurns, enabled, inLiveWorkingTurn, quietAnswers, rows, toldRows, turnKeys]
+  )
   const undrawnRows = useMemo(() => {
     const boundaries = rows.flatMap((row, index) =>
       isAgentSessionReplyBoundary(row) ? [index] : []
