@@ -91,12 +91,37 @@ describe('CdpWsProxy', () => {
     await sendAndReceive(client, { id: 1, method: 'Target.getTargets' })
     const huge = '\n'.repeat(3_000_000)
 
+    const cut = `${'\n'.repeat(174_762)}\u2026`
+
     const logged = nextMessage(client)
     mock.emit('message', {}, 'Runtime.consoleAPICalled', {
       type: 'log',
       args: [
         { type: 'string', value: 'short' },
-        { type: 'string', value: huge }
+        { type: 'string', value: huge },
+        {
+          type: 'object',
+          subtype: 'error',
+          objectId: '1.2.3',
+          description: huge,
+          preview: { type: 'object', subtype: 'error', description: huge, properties: [] }
+        },
+        {
+          type: 'object',
+          subtype: 'map',
+          objectId: '1.2.4',
+          preview: {
+            type: 'object',
+            subtype: 'map',
+            properties: [{ name: huge, type: 'number', value: '1' }],
+            entries: [
+              {
+                key: { type: 'string', description: huge },
+                value: { type: 'string', description: huge }
+              }
+            ]
+          }
+        }
       ]
     })
     expect(await logged).toMatchObject({
@@ -105,20 +130,50 @@ describe('CdpWsProxy', () => {
         type: 'log',
         args: [
           { type: 'string', value: 'short' },
-          { type: 'string', value: `${'\n'.repeat(524_288)}\u2026` }
+          { type: 'string', value: cut },
+          {
+            type: 'object',
+            subtype: 'error',
+            objectId: '1.2.3',
+            description: cut,
+            preview: { type: 'object', subtype: 'error', description: cut, properties: [] }
+          },
+          {
+            type: 'object',
+            subtype: 'map',
+            objectId: '1.2.4',
+            preview: {
+              type: 'object',
+              subtype: 'map',
+              properties: [{ name: cut, type: 'number', value: '1' }],
+              entries: [
+                {
+                  key: { type: 'string', description: cut },
+                  value: { type: 'string', description: cut }
+                }
+              ]
+            }
+          }
         ]
       }
     })
 
     const thrown = nextMessage(client)
     mock.emit('message', {}, 'Runtime.exceptionThrown', {
-      exceptionDetails: { text: 'Uncaught', exception: { type: 'string', value: huge } }
+      exceptionDetails: {
+        text: 'Uncaught',
+        exception: { type: 'object', subtype: 'error', preview: { description: huge } }
+      }
     })
     expect(await thrown).toMatchObject({
       params: {
         exceptionDetails: {
           text: 'Uncaught',
-          exception: { type: 'string', value: `${'\n'.repeat(1_048_576)}\u2026` }
+          exception: {
+            type: 'object',
+            subtype: 'error',
+            preview: { description: `${'\n'.repeat(1_048_576)}\u2026` }
+          }
         }
       }
     })
