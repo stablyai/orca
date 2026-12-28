@@ -206,7 +206,8 @@ declare module 'orca/chat' {
 
   export interface Connection {
     history?(
-      // before: a message id. Without a thread, only what is in none.
+      // before: a message id. Orca leaves out what is not of exactly this chat and thread; without a
+      // thread, what is in one.
       from: { chat: string; thread?: string; before?: string },
       limit: number,
       signal: AbortSignal

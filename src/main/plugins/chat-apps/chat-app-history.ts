@@ -6,13 +6,14 @@ const HISTORY_MS = 2_000
 const MOST_MESSAGES = 20
 
 /** What was said right before a message, oldest first; undefined if the app cannot tell, null if it
- *  did not in time. `since`: without what this account wrote last there and all before that. */
-export async function readChatAppHistory(
+ *  did not in time. `heard`: what Orca has of it itself, all of it new to the assistant. `since`: of
+ *  the rest, only what came after the last post of this account there. */
+export async function readChatAppHistory<Heard extends Pick<ChatIncoming, 'id' | 'sentAt'>>(
   live: Pick<PluginChatConnection, 'can' | 'history'> | undefined,
   { id: before, chat, thread, sentAt = Infinity }: ChatIncoming,
   me: string,
-  since: boolean
-): Promise<ChatIncoming[] | null | undefined> {
+  { since, heard }: { since: boolean; heard: readonly Heard[] }
+): Promise<(ChatIncoming | Heard)[] | null | undefined> {
   if (!live?.can.includes('history')) {
     return undefined
   }
@@ -21,10 +22,16 @@ export async function readChatAppHistory(
   if (result.kind !== 'done' || !result.messages) {
     return null
   }
-  const messages = result.messages
-    .filter((message) => message.id !== before && (message.sentAt ?? 0) <= sentAt)
-    .slice(-MOST_MESSAGES)
-  return since
-    ? messages.slice(messages.findLastIndex(({ sender }) => sender.id === me) + 1)
-    : messages
+  const end = result.messages.findIndex(({ id }) => id === before)
+  // Never left to the plugin: words of another place would count as said here.
+  const told = result.messages
+    .slice(0, end === -1 ? undefined : end)
+    .filter((said) => said.chat.id === chat.id && said.thread === thread)
+    .filter((said) => said.text.trim() && (said.sentAt ?? 0) <= sentAt)
+  const unknown = told.slice(since ? told.findLastIndex(({ sender }) => sender.id === me) + 1 : 0)
+  const all = [...new Map([...unknown, ...heard].map((said) => [said.id, said])).values()]
+  const inOrder = all.every((said) => said.sentAt !== undefined)
+    ? all.toSorted((a, b) => a.sentAt! - b.sentAt!)
+    : all
+  return inOrder.slice(-MOST_MESSAGES)
 }

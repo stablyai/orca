@@ -4,7 +4,17 @@ import type { ChatConnected } from '#shared/plugins/workers/plugin-chat-protocol
 import { openFence } from '../../connector-cloud/connector-snapshot'
 import { closeBlock, CODE_UNITS, UTF8 } from '../../external-conversations/cut-prompt-text'
 import { findTextBreak } from '../../local-connectors/text-break'
-import { besideTag, checkTags, markTags, type NameOf, quietTags, unmarkTags } from './chat-app-tags'
+import {
+  checkTags,
+  markTags,
+  type NameOf,
+  quietFirstTag,
+  quietTags,
+  seenText,
+  startWithTags,
+  unmarkTags,
+  withoutSigns
+} from './chat-app-tags'
 
 /** An "@" that a chat app could read as a name, or as everybody; not the one of an e-mail address. */
 const PING = /(?<![\p{L}\p{N}_])@(?=[\p{L}\p{N}_])/gu
@@ -26,7 +36,8 @@ type Place = Shows & { inLink?: true; isAddress?: boolean }
 /** An answer in the small Markdown every chat app plugin knows: what the app cannot show of headings,
  *  tables, HTML and pictures becomes text and links, names ring nobody, the rest stays as written.
  *  Tags that may ring are still marked: see `takeTags`. */
-async function toPostMarkdown(markdown: string, shows: Shows): Promise<string> {
+async function toPostMarkdown(written: string, shows: Shows): Promise<string> {
+  const markdown = withoutSigns(written)
   try {
     const source = markTags(markdown)
     const root = (await loadMarkdownParser()).parse(source)
@@ -160,7 +171,7 @@ function split(text: string, max: number, unit: Unit): [string, string] {
       cut = table.row
       block = quietTags(table.head)
     } else {
-      cut = table && table.start > 0 ? table.start : besideTag(text, cut)
+      cut = table && table.start > 0 ? table.start : cut
     }
     head = text.slice(0, cut).trimEnd()
     const rest = `${block}${text.slice(cut).replace(block ? /^\n/ : /^\s*\n|^ /, '')}`
@@ -175,7 +186,7 @@ function split(text: string, max: number, unit: Unit): [string, string] {
     room -= over
   }
   // So little room that a code block or a tag cannot be kept whole.
-  const quiet = quietTags(text)
+  const quiet = quietFirstTag(text)
   if (quiet !== text) {
     return split(quiet, max, unit)
   }
@@ -216,7 +227,12 @@ export function cutPosts(
   text: string,
   { max, countIn }: ChatConnected['limits']['text']
 ): string[] {
-  const unit = countIn === 'bytes' ? UTF8 : CODE_UNITS
+  const plain = countIn === 'bytes' ? UTF8 : CODE_UNITS
+  // What stands between the signs of a tag is not in the post.
+  const unit: Unit = {
+    size: (part) => plain.size(seenText(part)),
+    start: (part, room) => startWithTags(part, plain.start(seenText(part), room).length)
+  }
   const posts: string[] = []
   let rest = text
   while (unit.size(rest) > max) {
@@ -244,6 +260,9 @@ export async function toPosts(
 
 /** For a post that got too long in the format of the app; null when there is nothing left to cut. */
 export function halvePost(text: string): string[] | null {
-  const halves = cutPosts(text, { max: Math.ceil(text.length / 2), countIn: 'characters' })
+  const halves = cutPosts(text, {
+    max: Math.ceil(seenText(text).length / 2),
+    countIn: 'characters'
+  })
   return halves.length > 1 ? halves : null
 }

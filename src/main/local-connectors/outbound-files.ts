@@ -74,10 +74,10 @@ const LOCAL_FILE_OUT_LIMITS: Record<FileSource, { maxBytes: number; maxImageByte
 export type LocalFileWay = {
   name: string
   maxBytes: number | null
-  /** `words`: the answer that has to be there first. */
+  /** `id`: also that of its words, which have to be there first. */
   send(
     files: readonly OutboundFileItem[],
-    reply: { id: string; words?: string }
+    reply: { id: string; hasWords: boolean }
   ): Promise<OutboundFileSendResult>
 }
 const isLocal = (s: ConnectorSource): s is FileSource =>
@@ -287,9 +287,9 @@ export async function sendLocalFiles(input: {
     prepared.push(check.item)
   }
   const text = input.text?.trim()
-  const words = text ? localReplyDeliveryId({ paneKey, replyId, turnId }) : undefined
+  const reply = { id: localReplyDeliveryId({ paneKey, replyId, turnId }), hasWords: Boolean(text) }
   const send = plugin
-    ? (files: readonly OutboundFileItem[]) => plugin.send(files, { id: replyId, words })
+    ? (files: readonly OutboundFileItem[]) => plugin.send(files, reply)
     : await senderOf(source, input)
   if (!send) {
     throw refusalFor(app, prepared[0]!.name, 'unreachable', 'none', [])
