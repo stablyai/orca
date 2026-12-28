@@ -3,6 +3,7 @@ import {
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
   isDocumentInvokeChannel,
+  isDocumentRuntimeMethod,
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   isDocumentNotifyChannel
 } from '#shared/backend/backend-document-ipc'
@@ -47,7 +48,7 @@ export function documentParams(
     params &&
     typeof params === 'object' &&
     'method' in params &&
-    (method === BACKEND_RUNTIME_CALL_METHOD || method === BACKEND_RUNTIME_SUBSCRIBE_METHOD)
+    isDocumentRuntimeMethod(method, params.method)
   ) {
     return {
       method: params.method,

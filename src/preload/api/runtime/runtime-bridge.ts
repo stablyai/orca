@@ -1,3 +1,8 @@
+import {
+  BACKEND_RUNTIME_CALL_METHOD,
+  BACKEND_RUNTIME_SUBSCRIBE_METHOD,
+  isDocumentRuntimeMethod
+} from '#shared/backend/backend-document-ipc'
 import type {
   RendererStatusPublication,
   RendererStatusAck
@@ -29,13 +34,18 @@ export const runtimeApi = {
     params?: unknown
     orchestration?: { contractVersion: number; requestId: string }
   }): Promise<RuntimeRpcResponse<unknown>> =>
-    documentIpcEnabled ? callRuntime(args) : ipcRenderer.invoke('runtime:call', args),
+    documentIpcEnabled && isDocumentRuntimeMethod(BACKEND_RUNTIME_CALL_METHOD, args.method)
+      ? callRuntime(args)
+      : ipcRenderer.invoke('runtime:call', args),
   subscribe: async (
     args: { method: string; params?: unknown },
     callback: (response: RuntimeRpcResponse<unknown>) => void
   ): Promise<RuntimeEnvironmentSubscriptionHandle> => {
     const subscriptionId = `desktop-${crypto.randomUUID()}`
-    if (documentIpcEnabled) {
+    if (
+      documentIpcEnabled &&
+      isDocumentRuntimeMethod(BACKEND_RUNTIME_SUBSCRIBE_METHOD, args.method)
+    ) {
       return subscribeRuntime(subscriptionId, args, callback)
     }
     const channel = `runtime:subscription:${subscriptionId}`

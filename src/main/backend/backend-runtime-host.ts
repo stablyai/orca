@@ -288,7 +288,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     async invokeDocument(binding, method, params, signal) {
       if (method === BACKEND_RUNTIME_CALL_METHOD || method === BACKEND_RUNTIME_SUBSCRIBE_METHOD) {
         const delivery = documentLifecycle.delivery(binding)
-        if (!delivery || delivery.signal.aborted) {
+        if (!delivery) {
           throw new Error('The document has ended.')
         }
         return dispatchDesktopRuntime(dispatcher, control, method, params, signal, delivery)
