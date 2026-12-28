@@ -2,6 +2,7 @@ import { constants as fsConstants } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { lstat, open, readdir, readlink, realpath } from 'node:fs/promises'
 import path from 'node:path'
+import { gitBlobObjectId } from '../../git/objects/git-blob-object-id'
 import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
 import { checkpointWslDistro, runCheckpointGit } from './git-checkpoint-env'
 export {
@@ -167,8 +168,7 @@ export async function hashDiskAsGitBlob(
     const info = await lstat(input.hostPath)
     if (info.isSymbolicLink()) {
       const bytes = Buffer.from(await readlink(input.hostPath), 'utf8')
-      const algorithm = oidLength === 64 ? 'sha256' : 'sha1'
-      return createHash(algorithm).update(`blob ${bytes.byteLength}\0`).update(bytes).digest('hex')
+      return gitBlobObjectId(bytes, oidLength)
     }
     if (!info.isFile()) {
       return null

@@ -106,14 +106,6 @@ export async function readLocalIconFile(
   }
 }
 
-async function readLocalImageIcon(
-  repoPath: string,
-  relativePath: string
-): Promise<RepoIcon | null> {
-  const buffer = await readLocalIconFile(repoPath, relativePath, MAX_REPO_ICON_UPLOAD_BYTES)
-  return buffer ? repoIconFromImageBuffer(buffer, relativePath) : null
-}
-
 async function detectConventionalImageIcon(
   readIcon: (relativePath: string) => Promise<RepoIcon | null>
 ): Promise<RepoIcon | null> {
@@ -141,16 +133,20 @@ async function detectConventionalImageIcon(
   return null
 }
 
-async function detectLocalImageIcon(repoPath: string): Promise<RepoIcon | null> {
-  const conventionalIcon = await detectConventionalImageIcon((relativePath) =>
-    readLocalImageIcon(repoPath, relativePath)
-  )
+export async function detectImageIconFromFiles(
+  read: (relativePath: string, maxBytes: number) => Promise<Buffer | null>
+): Promise<RepoIcon | null> {
+  const readIcon = async (relativePath: string): Promise<RepoIcon | null> => {
+    const buffer = await read(relativePath, MAX_REPO_ICON_UPLOAD_BYTES)
+    return buffer && repoIconFromImageBuffer(buffer, relativePath)
+  }
+  const conventionalIcon = await detectConventionalImageIcon(readIcon)
   if (conventionalIcon) {
     return conventionalIcon
   }
   for (const sourceFile of REPO_ICON_SOURCE_FILE_CANDIDATES) {
     try {
-      const source = await readLocalIconFile(repoPath, sourceFile, MAX_REPO_ICON_SOURCE_BYTES)
+      const source = await read(sourceFile, MAX_REPO_ICON_SOURCE_BYTES)
       if (!source) {
         continue
       }
@@ -160,7 +156,7 @@ async function detectLocalImageIcon(repoPath: string): Promise<RepoIcon | null> 
       }
       for (const relativePath of iconHrefCandidates(href, sourceFile)) {
         try {
-          const icon = await readLocalImageIcon(repoPath, relativePath)
+          const icon = await readIcon(relativePath)
           if (icon) {
             return icon
           }
@@ -181,7 +177,9 @@ export function detectRepoFileIcon(
 ): Promise<RepoIcon | null> {
   switch (route.kind) {
     case 'local':
-      return detectLocalImageIcon(repoPath)
+      return detectImageIconFromFiles((path, maxBytes) =>
+        readLocalIconFile(repoPath, path, maxBytes)
+      )
     case 'ssh':
     case 'runtime':
       // Remote paths must never resolve to this machine's files.

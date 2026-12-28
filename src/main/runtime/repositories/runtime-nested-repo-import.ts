@@ -98,13 +98,15 @@ export class RuntimeNestedRepoImport {
       { createNestedProjectGroupResolver, resolveNestedRepoSelection },
       { createNestedRepoImportTargetResolver },
       { inspectGitRepoAccessAsync },
-      { detectRepoLocalMetadata }
+      { detectRepoLocalMetadata },
+      { NestedRepoIconRepairs }
     ] = await Promise.all([
       import('../../project-groups/nested-repo-discovery'),
       import('../../project-groups/nested-repo-import'),
       import('../../project-groups/nested-repo-import-target'),
       import('../../git/repositories/discovery/repo-detection'),
-      import('../../repository-icons/repo-icon-autodetect')
+      import('../../repository-icons/repo-icon-autodetect'),
+      import('../../project-groups/nested-repo-icon-repairs')
     ])
     const scan = await scanNestedRepos({ path: args.parentPath, options: { timeoutMs: 15_000 } })
     const selection = resolveNestedRepoSelection({ scan, projectPaths: args.projectPaths })
@@ -151,6 +153,7 @@ export class RuntimeNestedRepoImport {
       })
     )
     const importedProjectIdsByRepoPath = new Map<string, string>()
+    const iconRepairs = new NestedRepoIconRepairs('runtime')
     const importTargetResolver = createNestedRepoImportTargetResolver()
     for (const repoPath of selection.selectedPaths) {
       try {
@@ -172,9 +175,10 @@ export class RuntimeNestedRepoImport {
         const importRepoPath = await importTargetResolver.resolveLocal(repoPath)
         const normalizedImportRepoPath = normalizeRuntimePathForComparison(importRepoPath)
         // Clone and create save Git's resolved path, so a symlinked import root matches it too.
-        const resolvedImportRepoPath = await realpath(importRepoPath)
-          .then(normalizeRuntimePathForComparison)
-          .catch(() => null)
+        const canonicalRoot = await realpath(importRepoPath).catch(() => null)
+        const resolvedImportRepoPath = canonicalRoot
+          ? normalizeRuntimePathForComparison(canonicalRoot)
+          : null
         const alreadyImportedProjectId = importedProjectIdsByRepoPath.get(normalizedImportRepoPath)
         if (alreadyImportedProjectId) {
           results.push({
@@ -212,6 +216,7 @@ export class RuntimeNestedRepoImport {
           if (group && existing.projectGroupId !== group.id) {
             store.moveProjectToGroup(existing, group.id)
           }
+          iconRepairs.consider(existing, canonicalRoot)
           importedProjectIdsByRepoPath.set(normalizedImportRepoPath, existing.id)
           results.push({ path: repoPath, projectId: existing.id, status: 'already-known' })
           continue
@@ -261,6 +266,7 @@ export class RuntimeNestedRepoImport {
       }
     }
     this.deps.notifyReposChanged()
+    iconRepairs.start(store, () => this.deps.notifyReposChanged())
     const rootGroup = groupResolver.getRootGroup()
     return {
       ...(rootGroup && importedCount + alreadyKnownCount > 0 ? { group: rootGroup } : {}),
