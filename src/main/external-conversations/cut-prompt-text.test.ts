@@ -1,5 +1,6 @@
 // Nobody may approve something that isn't on the card, or whose missing words the card doesn't tell of.
 import { expect, it } from 'vitest'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { KIMI_ACP_DIALECT } from '../acp/acp-dialects/kimi-dialect'
 import { acpPermissionPresentation } from '../acp/requests/acp-timeline-requests'
@@ -129,6 +130,12 @@ it('shows a command exactly, whichever agent asks and whatever its description s
   const command = "echo '**sample**' \\ "
   const codex = (params: object) =>
     codexApprovalItem({ method: 'item/commandExecution/requestApproval', params, detail: null })
+  const openCode = (rawInput: object) => {
+    const title = command.trim()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a request reads only the name and input of the call.
+    const call = { name: title, input: rawInput } as AgentJournalToolCallItem
+    return acpPermissionPresentation(requested({ title, rawInput }), undefined, () => call).body
+  }
   const kimi = `Requesting approval to run command: ${command}`
   const content = [{ type: 'content', content: { type: 'text', text: kimi } }]
   const asked = [
@@ -140,7 +147,7 @@ it('shows a command exactly, whichever agent asks and whatever its description s
       'See ``` here',
       'A\r~~~'
     ].map((description) => approval(command, description)),
-    acpPermissionPresentation(requested({ title: command.trim(), rawInput: { command } })).body,
+    openCode({ command }),
     KIMI_ACP_DIALECT.request!('session/request_permission', requested({ title: 'Shell', content }))!
       .body
   ]
@@ -154,6 +161,8 @@ it('shows a command exactly, whichever agent asks and whatever its description s
     expect(await shownIn('telegram', body)).toContain(command.trim())
     expect(await shownIn('imessage', body)).toContain(command.trim())
   }
+  const long = openCode({ why: 'x'.repeat(4100), command })
+  expect(await shownIn('slack', long)).toContain("echo '**sample**'")
 })
 
 it('leaves plans and other approvals as they are', async () => {

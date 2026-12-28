@@ -50,11 +50,13 @@ export function acpPermissionPresentation(
   const toolName = untitled
     ? (dialect?.toolName?.(toolCall) ??
       toolCall.name ??
-      announced?.name ??
-      (isNamedByCommand ? 'shell' : undefined))
+      // The announced name can be that title again.
+      (isNamedByCommand ? 'shell' : announced?.name))
     : undefined
   const title = plan ? 'Review proposed plan' : toolName ? `Allow ${toolName}?` : toolCall.title
-  const input = untitled ? (toolCall.rawInput ?? announced?.input) : plan?.text
+  // The command first, so that a long argument cannot push it out.
+  const own = isNamedByCommand && isPlainRecord(rawInput) ? { command, ...rawInput } : rawInput
+  const input = untitled ? (own ?? announced?.input) : plan?.text
   const about =
     description ?? (dialect?.permissionContentIsReason ? permissionReason(toolCall) : '')
   return {
