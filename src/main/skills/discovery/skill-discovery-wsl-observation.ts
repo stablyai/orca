@@ -226,7 +226,7 @@ export function projectWslSkillDiscovery(
       mergeClaudeSyncedCopies(skillsByCanonicalPath, copyKeyByPath).map(
         ({ skillFolders, ...skill }) => ({
           ...skill,
-          ...skillFoldersCopy(skill.name, skillFolders),
+          ...skillFoldersCopy(skill, skillFolders),
           name: requestedBundledSkillName(skill.name, names)
         })
       )

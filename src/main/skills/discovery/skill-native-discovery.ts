@@ -367,7 +367,7 @@ export async function discoverSkills(args: {
       await withoutBundledSkillCompatibilityCopies(mergeClaudeSyncedCopies(seen, copyKeyByPath))
     ).map(({ skillFolders, ...skill }) => ({
       ...skill,
-      ...skillFoldersCopy(skill.name, skillFolders),
+      ...skillFoldersCopy(skill, skillFolders),
       name: requestedBundledSkillName(skill.name, args.names)
     }))
   )
