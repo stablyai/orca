@@ -284,6 +284,9 @@ export function pairedRows(runs, scenarios, options, notes, incomplete) {
         cpus.length,
         Math.round(os.totalmem() / 1024 ** 3),
         options.runs,
+        // Counts and maxima depend on how long a window lasts.
+        options.windowMs,
+        options.idleWindowMs,
         ...sizes
       ])
     )
