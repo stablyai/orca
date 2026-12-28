@@ -25,3 +25,9 @@ export function ownsWorkspaceStatusCatalog(target: RuntimeClientTarget): boolean
     target.kind === 'local' || target.environmentId === getActiveWebEnvironmentOrNull('loaded')?.id
   )
 }
+
+// A web client's "local" API is also a remote call. Use the environment transport so it can be pinned.
+export function statusRelocationTarget(target: RuntimeClientTarget): RuntimeClientTarget {
+  const web = getActiveWebEnvironmentOrNull('loaded')
+  return target.kind === 'local' && web ? { kind: 'environment', environmentId: web.id } : target
+}

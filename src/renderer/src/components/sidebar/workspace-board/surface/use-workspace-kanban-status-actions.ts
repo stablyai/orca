@@ -5,12 +5,13 @@ import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-wor
 import { resolveQualifiedFolderWorkspaceResult } from '#shared/folder-workspaces/folder-workspace-execution-host'
 import { folderGroupIndex } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { useEffect } from 'react'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   finishRemoval,
   pendingRemovals,
   prepareRemoval,
   removalScope,
+  saveRemoval,
   withRemovalLock,
   type PendingRemoval
 } from './workspace-status-removal'
@@ -153,9 +154,7 @@ function removeStatus(
         reportFailure()
         return
       }
-      if (removal.cards.length) {
-        localStorage.setItem(removal.key, JSON.stringify(removal))
-      }
+      saveRemoval(removal)
       const saved = await actions.setWorkspaceStatuses(next)
       if (saved && scope === removalScope()) {
         useAppStore.getState().recordFeatureInteraction('workspace-board-actions')
@@ -181,16 +180,37 @@ export function useWorkspaceKanbanStatusActions(args: BoardActions & { open: boo
       return
     }
     const scope = removalScope()
-    void runBoardEdit(editHost(), setWorkspaceStatuses, async () => {
-      if (scope !== removalScope()) {
-        return
+    const waiting = new Set<string>()
+    const recover = () =>
+      void runBoardEdit(editHost(), setWorkspaceStatuses, async () => {
+        if (scope !== removalScope()) {
+          return
+        }
+        for (const removal of pendingRemovals(scope)) {
+          await withRemovalLock(removal, () =>
+            reconcileRemoval({ setWorkspaceStatuses, updateWorktreeMeta }, removal, true)
+          )
+          if (
+            localStorage.getItem(removal.key) &&
+            useAppStore
+              .getState()
+              .committedWorkspaceStatuses.some((column) => column.id === removal.statusId)
+          ) {
+            waiting.add(removal.statusId)
+          }
+        }
+      }).catch(() => reportFailure())
+    recover()
+    return subscribeAppStoreKeys(['committedWorkspaceStatuses'], () => {
+      const columns = useAppStore.getState().committedWorkspaceStatuses
+      for (const id of waiting) {
+        if (!columns.some((column) => column.id === id)) {
+          waiting.delete(id)
+          recover()
+          break
+        }
       }
-      for (const removal of pendingRemovals(scope)) {
-        await withRemovalLock(removal, () =>
-          reconcileRemoval({ setWorkspaceStatuses, updateWorktreeMeta }, removal, true)
-        )
-      }
-    }).catch(() => reportFailure())
+    })
   }, [open, ready, profile, setWorkspaceStatuses, updateWorktreeMeta])
 
   // Each edit builds a full catalog. Replay it after the previous save or rollback.

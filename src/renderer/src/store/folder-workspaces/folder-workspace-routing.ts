@@ -57,6 +57,9 @@ export function mergeFolderWorkspaceUpdateResponse(
       continue
     }
     Object.assign(next, { [field]: updated[field] })
+    if (field === 'workspaceStatus') {
+      next.workspaceStatusRevision = updated.workspaceStatusRevision
+    }
   }
   next.updatedAt = Math.max(current.updatedAt, updated.updatedAt)
   return next

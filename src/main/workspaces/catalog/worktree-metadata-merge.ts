@@ -83,7 +83,12 @@ export function mergeWorktree(
           sparsePresetId: meta?.sparsePresetId
         }
       : {}),
-    ...recordedFields(meta, ['baseRef', 'pushTarget', 'priorWorktreeIds']),
+    ...recordedFields(meta, [
+      'baseRef',
+      'pushTarget',
+      'priorWorktreeIds',
+      'workspaceStatusRevision'
+    ]),
     workspaceStatus: meta?.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
     diffComments: meta?.diffComments,
     mobileDiffReview: meta?.mobileDiffReview

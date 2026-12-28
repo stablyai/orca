@@ -52,11 +52,14 @@ export type RuntimeManagedWorktreeMetadataPorts = {
 function currentRelocationStatus(
   current: WorktreeMeta | undefined,
   move: NonNullable<RequestedWorktreeMetadata['relocateStatus']>
-): string {
+): { workspaceStatus: string; workspaceStatusRevision: number } {
   if (current?.instanceId !== move.instanceId) {
     throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
   }
-  return current?.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID
+  return {
+    workspaceStatus: current?.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
+    workspaceStatusRevision: current?.workspaceStatusRevision ?? 0
+  }
 }
 
 export async function updateRuntimeManagedWorktreeMetadata(args: {
@@ -208,8 +211,11 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
       args.store.getWorktreeMetaForHost(target.id, target.hostId),
       relocateStatus
     )
-    if (status !== relocateStatus.from) {
-      return { ...worktree, workspaceStatus: status }
+    if (
+      status.workspaceStatus !== relocateStatus.from ||
+      status.workspaceStatusRevision !== (relocateStatus.revision ?? 0)
+    ) {
+      return { ...worktree, ...status }
     }
     assertRelocationDestination(relocateStatus, args.store.getUI?.().workspaceStatuses)
     written.workspaceStatus = relocateStatus.to

@@ -216,6 +216,12 @@ export class FolderWorkspacePersistenceOperations {
         ? linkedTaskSourceContext
         : null
     }
+    if (
+      updates.workspaceStatus !== undefined &&
+      updates.workspaceStatus !== workspace.workspaceStatus
+    ) {
+      workspace.workspaceStatusRevision = (workspace.workspaceStatusRevision ?? 0) + 1
+    }
     for (const key of [
       'comment',
       'isArchived',

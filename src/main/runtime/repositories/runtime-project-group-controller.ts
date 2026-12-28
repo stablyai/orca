@@ -315,6 +315,7 @@ export class RuntimeProjectGroupController {
       if (
         !current ||
         current.createdAt !== move.createdAt ||
+        (current.workspaceStatusRevision ?? 0) !== (move.revision ?? 0) ||
         current.workspaceStatus !== move.from
       ) {
         return current ?? null

@@ -55,6 +55,7 @@ export function mergeWorktreeMetaForWrite(
   identity?: WorktreeMetaIdentity
 ): WorktreeMeta {
   const {
+    workspaceStatusRevision: _workspaceStatusRevision,
     diffCommentsBase: _diffCommentsBase,
     deliveredDiffCommentSnapshots,
     mobileDiffReviewFileKey,
@@ -79,6 +80,13 @@ export function mergeWorktreeMetaForWrite(
     ...identity
   }
   const nextInstanceId = identity?.instanceId ?? metaUpdates.instanceId
+  if (
+    base &&
+    (updated.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID) !==
+      (base.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID)
+  ) {
+    updated.workspaceStatusRevision = (base.workspaceStatusRevision ?? 0) + 1
+  }
   const rotatingInstance =
     Boolean(existing?.instanceId) &&
     Boolean(nextInstanceId) &&

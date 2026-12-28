@@ -165,6 +165,10 @@ export function normalizeFolderWorkspaces(
       ...(typeof raw.workspaceStatus === 'string' && raw.workspaceStatus.trim().length > 0
         ? { workspaceStatus: raw.workspaceStatus }
         : {}),
+      ...(Number.isSafeInteger(raw.workspaceStatusRevision) &&
+      (raw.workspaceStatusRevision ?? 0) > 0
+        ? { workspaceStatusRevision: raw.workspaceStatusRevision }
+        : {}),
       ...(isTuiAgent(raw.createdWithAgent) ? { createdWithAgent: raw.createdWithAgent } : {}),
       ...(raw.pendingFirstAgentMessageRename === true
         ? { pendingFirstAgentMessageRename: true }

@@ -6,6 +6,7 @@ import type { WorkspaceStatusDefinition } from '../../worktree/types'
 export const WorkspaceStatusRelocation = lazyZodSchema(() =>
   z.object({
     from: z.string().min(1),
+    revision: z.number().int().nonnegative().optional(),
     to: z.string().min(1),
     catalogOnOwner: z.boolean().optional(),
     instanceId: z.string().optional(),

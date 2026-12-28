@@ -50,7 +50,7 @@ export function createUpdateWorktreeMeta(
   get: AppStoreGet
 ): WorktreeSlice['updateWorktreeMeta'] {
   const update: WorktreeSlice['updateWorktreeMeta'] = async (worktreeId, updates, options) => {
-    const shouldApply = options?.shouldApply
+    const { shouldApply, relocationRuntimeId, suppressHostedReviewRefresh } = options ?? {}
     const existingWorktree = findKnownWorktreeById(get(), worktreeId, options?.executionHostId)
     const executionHostId =
       options?.executionHostId ??
@@ -69,7 +69,8 @@ export function createUpdateWorktreeMeta(
         workspaceScope.folderWorkspaceId,
         mutation,
         executionHostId,
-        guardedStatus ? existingWorktree?.workspaceStatus : undefined
+        guardedStatus ? existingWorktree?.workspaceStatus : undefined,
+        relocationRuntimeId
       )
     }
     const lookup = linkedPullRequestLookup(get(), existingWorktree, mutation, {
@@ -126,24 +127,13 @@ export function createUpdateWorktreeMeta(
           target,
           worktree,
           executionHostId,
-          guardedStatus
+          guardedStatus,
+          relocationRuntimeId
         )
         if (status === undefined) {
-          const refreshed = await get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId), {
-            executionHostId,
-            forceFresh: true
-          })
-          return refreshed
-            ? { ok: true }
-            : {
-                ok: false,
-                error: translate(
-                  'worktree.nestedRemoval.refreshFailed',
-                  'Could not refresh the workspace list'
-                )
-              }
+          return await refreshReplacedWorktree(get, worktreeId, executionHostId)
         }
-        plan.updates.workspaceStatus = status
+        Object.assign(plan.updates, status)
       } else {
         await persistWorktreeMeta(
           target,
@@ -156,7 +146,7 @@ export function createUpdateWorktreeMeta(
       if (showOnlyOnceSaved) {
         set(applyPlan)
       }
-      if (!options?.suppressHostedReviewRefresh) {
+      if (!suppressHostedReviewRefresh) {
         refreshHostedReview(get, plan, worktree)
       }
     } catch (err) {
@@ -202,6 +192,27 @@ export function createUpdateWorktreeMeta(
 
 type WorktreeMetaMutation = Parameters<WorktreeSlice['updateWorktreeMeta']>[1]
 
+async function refreshReplacedWorktree(
+  get: AppStoreGet,
+  worktreeId: string,
+  executionHostId?: ExecutionHostId
+): ReturnType<WorktreeSlice['updateWorktreeMeta']> {
+  const refreshed = await get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId), {
+    executionHostId,
+    forceFresh: true,
+    requireAuthoritative: true
+  })
+  return refreshed
+    ? { ok: true }
+    : {
+        ok: false,
+        error: translate(
+          'worktree.nestedRemoval.refreshFailed',
+          'Could not refresh the workspace list'
+        )
+      }
+}
+
 /** Records the attachments an edit started from, so the host can merge it with other edits. */
 function withAttachmentBase(
   updates: WorktreeMetaMutation,
@@ -223,7 +234,8 @@ async function updateFolderMeta(
   folderWorkspaceId: string,
   mutation: WorktreeMetaMutation,
   executionHostId: ExecutionHostId | undefined,
-  previousStatus?: string
+  previousStatus?: string,
+  relocationRuntimeId?: string
 ): ReturnType<WorktreeSlice['updateWorktreeMeta']> {
   const folderUpdates = getFolderWorkspaceMetaUpdates(mutation)
   if (Object.keys(folderUpdates).length === 0) {
@@ -233,7 +245,8 @@ async function updateFolderMeta(
     // Rejected folder updates revert optimistic state; report failure or the dialog closes on an undone save.
     const updated = await get().updateFolderWorkspace(folderWorkspaceId, folderUpdates, {
       executionHostId,
-      previousStatus
+      previousStatus,
+      relocationRuntimeId
     })
     return updated
       ? { ok: true }

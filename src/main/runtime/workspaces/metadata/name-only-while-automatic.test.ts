@@ -3,6 +3,7 @@ import { getDefaultUIState } from '#shared/orca-profiles/constants'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import { WORKTREE_META_PERSISTED_DEFAULTS } from '#shared/worktree/metadata/meta-persisted-defaults'
 import { WorktreeSet } from '#shared/rpc-contract/workspaces/worktree-params'
+import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcContext } from '../../rpc/core'
@@ -59,6 +60,34 @@ it('rejects mixed relocation and lineage edits before either can take effect', (
   expect(
     WorktreeSet.safeParse({ ...request, isUnread: false, acknowledgeAttention: true }).success
   ).toBe(false)
+})
+
+it('preserves a newer assignment back to the same column during a delayed relocation', async () => {
+  const { rows, context } = metadataOwner()
+  rows[ID].workspaceStatus = 'qa'
+  const pending = WORKTREE_SET_METHOD.handler(
+    WorktreeSet.parse({
+      worktree: `id:${ID}`,
+      relocateStatus: {
+        from: 'qa',
+        to: 'todo',
+        revision: 0,
+        instanceId: 'root',
+        catalogOnOwner: true
+      }
+    }),
+    context
+  )
+  rows[ID] = mergeWorktreeMetaForWrite(rows[ID], { workspaceStatus: 'done' })
+  rows[ID] = mergeWorktreeMetaForWrite(rows[ID], {
+    workspaceStatus: 'qa',
+    workspaceStatusRevision: 0
+  })
+  expect((await pending).worktree).toMatchObject({
+    workspaceStatus: 'qa',
+    workspaceStatusRevision: 2
+  })
+  expect(rows[ID].workspaceStatus).toBe('qa')
 })
 
 it('refuses a retired destination on the catalog owner', async () => {

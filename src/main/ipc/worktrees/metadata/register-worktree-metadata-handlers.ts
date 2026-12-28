@@ -101,6 +101,7 @@ export function registerWorktreeMetadataHandlers(
         const current = store.getWorktreeMetaForHost(target.id, target.hostId)
         if (
           current?.instanceId !== move.instanceId ||
+          (current?.workspaceStatusRevision ?? 0) !== (move.revision ?? 0) ||
           (current?.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID) !== move.from
         ) {
           return current ?? null

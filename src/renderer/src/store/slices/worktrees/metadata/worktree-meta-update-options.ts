@@ -9,6 +9,7 @@ export type WorktreeMetaUpdateOptions = {
   /** Required to mutate one row when the legacy locator exists on multiple hosts. */
   executionHostId?: ExecutionHostId
   shouldApply?: WorktreeMetaUpdateGuard
+  relocationRuntimeId?: string
   /** Skip the automatic review refetch when the caller owns an equivalent refresh. */
   suppressHostedReviewRefresh?: boolean
 }

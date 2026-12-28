@@ -217,7 +217,7 @@ export type RepoSlice = {
   fetchProjectGroups: (options: RuntimeCatalogFetchOptions) => Promise<void>
   fetchProjectGroupsForAllHosts: (options?: AllHostCatalogFetchOptions) => Promise<void>
   fetchFolderWorkspaces: (
-    options: RuntimeCatalogFetchOptions & { withGroups?: boolean }
+    options: RuntimeCatalogFetchOptions & { withGroups?: boolean; requireAuthoritative?: boolean }
   ) => Promise<void>
   fetchFolderWorkspacesForAllHosts: (
     options?: AllHostCatalogFetchOptions & { withGroups?: boolean }
@@ -278,7 +278,11 @@ export type RepoSlice = {
   updateFolderWorkspace: (
     folderWorkspaceId: string,
     updates: FolderWorkspaceUpdates,
-    options?: { executionHostId?: ExecutionHostId; previousStatus?: string }
+    options?: {
+      executionHostId?: ExecutionHostId
+      previousStatus?: string
+      relocationRuntimeId?: string
+    }
   ) => Promise<boolean>
   deleteFolderWorkspace: (
     folderWorkspaceId: string,

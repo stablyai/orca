@@ -27,8 +27,45 @@ import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/f
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { isLocalSharedUnreadUpdate } from '../slices/workspace-attention/shared-workspace-unread'
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
-import { ownsWorkspaceStatusCatalog } from '@/web/runtime/client/web-active-environment-ref'
+import {
+  ownsWorkspaceStatusCatalog,
+  statusRelocationTarget
+} from '@/web/runtime/client/web-active-environment-ref'
 import { selectFolderWorkspaceOnHost } from '../workspaces/catalog/folder-workspace-record-index'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { WorkspaceStatusRelocation } from '#shared/rpc-contract/workspaces/workspace-status-relocation'
+
+function unchangedStatus(workspace: FolderWorkspace, move: WorkspaceStatusRelocation) {
+  return (
+    workspace.workspaceStatus === move.from &&
+    (workspace.workspaceStatusRevision ?? 0) === move.revision
+  )
+}
+
+function relocationFailed(workspace: FolderWorkspace, move?: WorkspaceStatusRelocation) {
+  return move && (workspace.createdAt !== move.createdAt || unchangedStatus(workspace, move))
+}
+
+function folderRelocation(
+  source: FolderWorkspace | undefined,
+  from: string | undefined,
+  to: string | undefined,
+  catalogOnOwner: boolean
+) {
+  if (!from) {
+    return undefined
+  }
+  if (!source || !to) {
+    throw new Error('Missing source or destination for folder status relocation')
+  }
+  return {
+    from,
+    to,
+    catalogOnOwner,
+    revision: source.workspaceStatusRevision ?? 0,
+    createdAt: source.createdAt
+  }
+}
 
 /** Folder create/update/delete bodies; createRepoSlice loads them on first call. Update and delete
  *  take the store as it was when the caller invoked them, since they read it before their first await. */
@@ -117,37 +154,26 @@ export function createFolderWorkspaceMutationActions(
         Object.keys(updates) as FolderWorkspaceUpdateField[]
       )
       try {
-        if (options?.previousStatus && !sourceWorkspace) {
-          return false
-        }
-        const relocateStatus =
-          options?.previousStatus && updates.workspaceStatus
-            ? {
-                from: options.previousStatus,
-                to: updates.workspaceStatus,
-                catalogOnOwner: ownsWorkspaceStatusCatalog(target),
-                createdAt: sourceWorkspace?.createdAt
-              }
-            : undefined
+        const relocateStatus = folderRelocation(
+          sourceWorkspace,
+          options?.previousStatus,
+          updates.workspaceStatus,
+          ownsWorkspaceStatusCatalog(target)
+        )
         const updated =
           target.kind === 'local' && !relocateStatus
             ? await window.api.folderWorkspaces.update({ folderWorkspaceId, updates })
             : (
                 await callRuntimeRpc(
-                  target,
+                  relocateStatus ? statusRelocationTarget(target) : target,
                   'folderWorkspace.update',
                   relocateStatus
                     ? { folderWorkspaceId, updates: {}, relocateStatus, requireUniqueId: true }
                     : { folderWorkspaceId, updates },
-                  { timeoutMs: 15_000 }
+                  { timeoutMs: 15_000, expectedEnvironmentRuntimeId: options?.relocationRuntimeId }
                 )
               ).folderWorkspace
-        if (
-          !updated ||
-          (relocateStatus &&
-            (updated.workspaceStatus === relocateStatus.from ||
-              updated.createdAt !== relocateStatus.createdAt))
-        ) {
+        if (!updated || relocationFailed(updated, relocateStatus)) {
           await reconcileFailedFolderWorkspaceUpdate({
             target,
             folderWorkspaceId,
@@ -186,7 +212,7 @@ export function createFolderWorkspaceMutationActions(
               !current ||
               (relocateStatus &&
                 (current.createdAt !== relocateStatus.createdAt ||
-                  current.workspaceStatus !== relocateStatus.from))
+                  !unchangedStatus(current, relocateStatus)))
             ) {
               return s
             }

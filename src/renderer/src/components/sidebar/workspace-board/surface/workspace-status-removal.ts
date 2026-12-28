@@ -8,8 +8,16 @@ import { WORKSPACE_STATUS_RELOCATION_CAPABILITY } from '#shared/remote-runtime/p
 import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { Worktree } from '#shared/worktree/types'
-import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
-import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { getRuntimeEnvironmentStatus } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
+import {
+  getRuntimeEnvironmentRevision,
+  isRuntimeEnvironmentContinuationPending,
+  resolveContinuedRuntimeEnvironmentRevision
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { resolveQualifiedIndexedFolderWorkspace } from '@/store/workspaces/catalog/folder-workspace-record-index'
+import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { tryRuntimeTargetForWorktreeOwner } from '@/store/slices/worktrees/listing/worktree-owner-target'
@@ -32,6 +40,8 @@ const removalSchema = lazyZodSchema(() =>
         instanceId: z.string().optional(),
         createdAt: z.number().optional(),
         workspaceStatus: z.string().optional(),
+        workspaceStatusRevision: z.number().int().nonnegative().optional(),
+        attemptedTarget: z.string().optional(),
         runtimeOwnerEnvironmentId: z.string().optional(),
         environmentId: z.string().optional(),
         revision: z.number().optional()
@@ -42,7 +52,7 @@ const removalSchema = lazyZodSchema(() =>
 
 type Removal = z.infer<typeof removalSchema>
 type Card = Removal['cards'][number]
-export type PendingRemoval = Removal & { key: string }
+export type PendingRemoval = Removal & { key: string; runtimes?: Map<string, string> }
 
 // A second window opening the board must not retire a live writer's recovery record.
 export async function withRemovalLock(removal: PendingRemoval, operation: () => Promise<void>) {
@@ -124,20 +134,18 @@ export async function prepareRemoval(
       instanceId: row.instanceId,
       createdAt: row.createdAt,
       workspaceStatus: row.workspaceStatus,
+      workspaceStatusRevision: row.workspaceStatusRevision,
       runtimeOwnerEnvironmentId: row.runtimeOwnerEnvironmentId,
       ...owner(state, row)
     }))
-  const environments = new Set(cards.map((card) => card.environmentId))
-  for (const id of environments) {
-    if (
-      id &&
-      !(await runtimeEnvironmentSupportsCapability(
-        id,
-        WORKSPACE_STATUS_RELOCATION_CAPABILITY,
-        15_000
-      ))
-    ) {
-      return null
+  const runtimes = new Map<string, string>()
+  for (const id of new Set(cards.map((card) => card.environmentId))) {
+    if (id) {
+      const runtimeId = await relocationRuntime(id)
+      if (!runtimeId) {
+        return null
+      }
+      runtimes.set(id, runtimeId)
     }
   }
   const latest = useAppStore.getState()
@@ -148,7 +156,46 @@ export async function prepareRemoval(
   ) {
     throw new Error('Workspace catalog or owner changed')
   }
-  return { key: `${scope}${createNonSecureContextUuid()}`, statusId, index, target, cards }
+  return {
+    key: `${scope}${createNonSecureContextUuid()}`,
+    statusId,
+    index,
+    target,
+    cards,
+    runtimes
+  }
+}
+
+async function relocationRuntime(id: string) {
+  const status = await getRuntimeEnvironmentStatus(id, 15_000)
+  return status.capabilities?.includes(WORKSPACE_STATUS_RELOCATION_CAPABILITY)
+    ? status.runtimeId
+    : undefined
+}
+
+function matchesPairing(card: Card) {
+  if (!card.environmentId) {
+    return true
+  }
+  const web = getActiveWebEnvironmentOrNull('loaded')
+  if (card.environmentId === web?.id) {
+    return card.revision === (web.pairingRevision ?? web.createdAt)
+  }
+  const id = pairingEnvironmentId(card.environmentId)
+  if (
+    isRemovedRuntimeEnvironmentId(
+      card.environmentId,
+      useAppStore.getState().removedRuntimeEnvironmentIds
+    )
+  ) {
+    return false
+  }
+  const revision = resolveContinuedRuntimeEnvironmentRevision(id, card.revision)
+  const current = getRuntimeEnvironmentRevision(id)
+  if (current === undefined || isRuntimeEnvironmentContinuationPending(id, revision)) {
+    throw new Error('Workspace pairing is not yet confirmed')
+  }
+  return card.revision !== undefined && revision === current
 }
 
 function sameOwner(state: AppState, card: Card) {
@@ -158,7 +205,114 @@ function sameOwner(state: AppState, card: Card) {
     return false
   }
   const current = owner(state, row)
-  return current.environmentId === card.environmentId && current.revision === card.revision
+  return current.environmentId === card.environmentId && matchesPairing(card)
+}
+
+// Absence in a partially hydrated sidebar is not proof of deletion.
+async function refreshMissingCard(card: Card, reads: Map<string, Promise<boolean>>) {
+  const state = useAppStore.getState()
+  const host = normalizeExecutionHostId(card.hostId)
+  if (!host) {
+    return false
+  }
+  const scope = parseWorkspaceKey(card.id)
+  const folder = scope?.type === 'folder'
+  const repoId = getRepoIdFromWorktreeId(card.id)
+  const listingHost = card.environmentId ? toRuntimeExecutionHostId(card.environmentId) : host
+  const key = JSON.stringify([listingHost, folder ? null : repoId])
+  let read = reads.get(key)
+  if (!read) {
+    read = folder
+      ? state
+          .fetchFolderWorkspaces({
+            runtimeEnvironmentId: card.environmentId ?? null,
+            requireAuthoritative: true,
+            withGroups: true
+          })
+          .then(() => true)
+      : state.fetchWorktrees(repoId, {
+          executionHostId: listingHost,
+          forceFresh: true,
+          requireAuthoritative: true
+        })
+    reads.set(key, read)
+  }
+  if (!(await read) || !matchesPairing(card)) {
+    return false
+  }
+  return (
+    !folder ||
+    resolveQualifiedIndexedFolderWorkspace(useAppStore.getState(), scope.folderWorkspaceId, host)
+      .kind !== 'ambiguous'
+  )
+}
+
+function sameAssignment(row: Worktree | undefined, card: Card) {
+  return (
+    !!row &&
+    row.identity?.key === card.identityKey &&
+    row.instanceId === card.instanceId &&
+    row.createdAt === card.createdAt &&
+    row.runtimeOwnerEnvironmentId === card.runtimeOwnerEnvironmentId &&
+    (row.workspaceStatusRevision ?? 0) === (card.workspaceStatusRevision ?? 0) &&
+    row.workspaceStatus === card.workspaceStatus
+  )
+}
+
+function separateOwner(card: Card) {
+  return !!card.environmentId && card.environmentId !== getActiveWebEnvironmentOrNull('loaded')?.id
+}
+
+function hasColumn(id: string) {
+  return useAppStore.getState().committedWorkspaceStatuses.some((column) => column.id === id)
+}
+
+async function recoverCard(
+  card: Card,
+  reads: Map<string, Promise<boolean>>,
+  probes: Map<string, Promise<string | undefined>>
+) {
+  const host = normalizeExecutionHostId(card.hostId)
+  if (!host || !matchesPairing(card)) {
+    return
+  }
+  if (
+    !useAppStore.getState().getKnownWorktreeById(card.id, host) &&
+    !(await refreshMissingCard(card, reads))
+  ) {
+    throw new Error('Workspace listing is unavailable')
+  }
+  const state = useAppStore.getState()
+  const row = state.getKnownWorktreeById(card.id, host)
+  if (!row || !sameOwner(state, card)) {
+    return
+  }
+  // The previous writer may have closed between the remote write and the catalog recheck.
+  if (
+    card.attemptedTarget &&
+    row.workspaceStatus === card.attemptedTarget &&
+    card.workspaceStatus !== card.attemptedTarget
+  ) {
+    card = {
+      ...card,
+      workspaceStatus: card.attemptedTarget,
+      workspaceStatusRevision: (card.workspaceStatusRevision ?? 0) + 1
+    }
+  }
+  if (!sameAssignment(row, card)) {
+    return
+  }
+  const id = card.environmentId
+  if (!id) {
+    return { card }
+  }
+  const probe = probes.get(id) ?? relocationRuntime(id)
+  probes.set(id, probe)
+  const runtimeId = await probe
+  if (!runtimeId) {
+    throw new Error('Workspace status relocation is unavailable')
+  }
+  return { card, runtimeId }
 }
 
 async function moveCard(
@@ -167,31 +321,110 @@ async function moveCard(
   target: string,
   update: AppState['updateWorktreeMeta']
 ) {
-  const state = useAppStore.getState()
   const host = normalizeExecutionHostId(card.hostId)
-  const row = host && state.getKnownWorktreeById(card.id, host)
-  if (!host || !row || !removal.key.startsWith(removalScope())) {
+  if (!host || !removal.key.startsWith(removalScope()) || !hasColumn(target)) {
     return false
   }
-  if (!sameOwner(state, card) || !needsMove(state, row, removal.statusId)) {
+  const state = useAppStore.getState()
+  const row = state.getKnownWorktreeById(card.id, host)
+  if (!row) {
+    return false
+  }
+  if (
+    !sameOwner(state, card) ||
+    !sameAssignment(row, card) ||
+    !needsMove(state, row, card.workspaceStatus ?? removal.statusId)
+  ) {
     return true
+  }
+  const relocationRuntimeId = card.environmentId && removal.runtimes?.get(card.environmentId)
+  if (card.environmentId && !relocationRuntimeId) {
+    return false
   }
   const result = await update(
     card.id,
     { workspaceStatus: target },
     {
       executionHostId: host,
+      relocationRuntimeId,
       shouldApply: (current) =>
-        removal.key.startsWith(removalScope()) &&
-        !!current &&
-        current.identity?.key === card.identityKey &&
-        current.instanceId === card.instanceId &&
-        current.createdAt === card.createdAt &&
-        current.runtimeOwnerEnvironmentId === card.runtimeOwnerEnvironmentId &&
-        current.workspaceStatus === card.workspaceStatus
+        removal.key.startsWith(removalScope()) && sameAssignment(current, card)
     }
   )
   return result.ok
+}
+
+export function saveRemoval({ key, statusId, index, target, cards }: PendingRemoval) {
+  if (cards.length) {
+    localStorage.setItem(key, JSON.stringify({ statusId, index, target, cards }))
+  }
+}
+
+async function recoverCards(removal: PendingRemoval) {
+  const reads = new Map<string, Promise<boolean>>()
+  const probes = new Map<string, Promise<string | undefined>>()
+  const results = await Promise.allSettled(
+    removal.cards.map((card) => recoverCard(card, reads, probes))
+  )
+  const pending: Card[] = []
+  const cards: Card[] = []
+  const runtimes = new Map<string, string>()
+  results.forEach((result, i) => {
+    if (result.status === 'rejected') {
+      pending.push(removal.cards[i])
+    } else if (result.value) {
+      const { card, runtimeId } = result.value
+      cards.push(card)
+      if (card.environmentId && runtimeId) {
+        runtimes.set(card.environmentId, runtimeId)
+      }
+    }
+  })
+  return { removal: { ...removal, cards, runtimes }, pending }
+}
+
+async function dispatchMoves(
+  removal: PendingRemoval,
+  target: string,
+  update: AppState['updateWorktreeMeta'],
+  pending: Card[]
+) {
+  removal.cards = removal.cards.filter(
+    (card) =>
+      !card.attemptedTarget ||
+      card.attemptedTarget !== card.workspaceStatus ||
+      !hasColumn(card.attemptedTarget)
+  )
+  const remote = removal.cards.some(separateOwner)
+  if (remote) {
+    removal.cards = removal.cards.map((card) =>
+      separateOwner(card) ? { ...card, attemptedTarget: target } : card
+    )
+    saveRemoval({ ...removal, target, cards: [...pending, ...removal.cards] })
+  }
+  const results = await Promise.allSettled(
+    removal.cards.map((card) => moveCard(removal, card, target, update))
+  )
+  if (!removal.key.startsWith(removalScope())) {
+    return 'done'
+  }
+  const confirmed =
+    !remote || ((await useAppStore.getState().refreshWorkspaceStatuses()) && hasColumn(target))
+  if (!removal.key.startsWith(removalScope())) {
+    return 'done'
+  }
+  removal.cards.forEach((card, i) => {
+    const result = results[i]
+    if (result.status === 'rejected' || !result.value || (!confirmed && separateOwner(card))) {
+      pending.push(card)
+    }
+  })
+  if (pending.length) {
+    saveRemoval({ ...removal, target, cards: pending })
+    return 'retry'
+  }
+  localStorage.removeItem(removal.key)
+  return 'done'
 }
 
 export async function finishRemoval(
@@ -202,46 +435,42 @@ export async function finishRemoval(
   if (!removal.key.startsWith(removalScope())) {
     return 'done'
   }
+  let pending: Card[] = []
   if (refresh && removal.cards.length) {
     const saved = localStorage.getItem(removal.key)
     if (!saved) {
       return 'done'
     }
-    removal = { ...removalSchema.parse(JSON.parse(saved)), key: removal.key }
+    const restored = { ...removalSchema.parse(JSON.parse(saved)), key: removal.key }
+    const recovered = await recoverCards(restored)
+    removal = recovered.removal
+    pending = recovered.pending
   }
-  if (refresh && !(await useAppStore.getState().refreshWorkspaceStatuses())) {
+  if (
+    (refresh || removal.cards.some(separateOwner)) &&
+    !(await useAppStore.getState().refreshWorkspaceStatuses())
+  ) {
     return 'retry'
   }
   if (!removal.key.startsWith(removalScope())) {
     return 'done'
   }
-  const columns = useAppStore.getState().committedWorkspaceStatuses
-  if (columns.some((column) => column.id === removal.statusId)) {
-    if (removal.cards.length) {
+  if (hasColumn(removal.statusId)) {
+    // An interrupted request may still arrive after this snapshot. Only a settled write is final.
+    if (!refresh && removal.cards.length) {
       localStorage.removeItem(removal.key)
     }
     return 'present'
   }
-  const target =
-    columns.find((column) => column.id === removal.target)?.id ??
-    columns[Math.min(removal.index, columns.length - 1)]?.id
-  if (!target) {
-    return 'retry'
+  if (!removal.cards.length && !pending.length) {
+    if (refresh) {
+      localStorage.removeItem(removal.key)
+    }
+    return 'done'
   }
-  const results = await Promise.allSettled(
-    removal.cards.map((card) => moveCard(removal, card, target, update))
-  )
-  const cards = removal.cards.filter((_, i) => {
-    const result = results[i]
-    return result.status === 'rejected' || !result.value
-  })
-  if (cards.length && localStorage.getItem(removal.key)) {
-    const { key, ...data } = removal
-    localStorage.setItem(key, JSON.stringify({ ...data, target, cards }))
-    return 'retry'
-  }
-  if (removal.cards.length) {
-    localStorage.removeItem(removal.key)
-  }
-  return 'done'
+  const columns = useAppStore.getState().committedWorkspaceStatuses
+  const target = hasColumn(removal.target)
+    ? removal.target
+    : columns[Math.min(removal.index, columns.length - 1)]?.id
+  return target ? dispatchMoves(removal, target, update, pending) : 'retry'
 }
