@@ -5,7 +5,7 @@ import { isEquivalentPaneKey, paneKeyMatchSuffix } from '../pane-key-match'
 import {
   formatOrcaSessionAddress,
   type OrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 
 type SharedRunBinding = {
   run_id: string

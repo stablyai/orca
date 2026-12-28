@@ -6,7 +6,7 @@ import { OrchestrationDb } from '../orchestration-db'
 import { runIdsWithPointerWorkBoundToPane } from './run-pane-pointer-work'
 import { headlessCoordinatorKey } from '../../addressing/headless-coordinator-key'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { handOverCoordinatorChatRuns } from './run-coordinator-handover'
 import { deleteRetiredRun } from '../maintenance/settled-run-retirement'
 

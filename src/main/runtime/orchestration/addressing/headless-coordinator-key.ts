@@ -1,4 +1,4 @@
-import { parseBotAddress } from '../../../../shared/bot-roster'
+import { parseBotAddress } from '#shared/bot-roster'
 
 // The second colon keeps a bot named like a terminal leaf from ever matching a real pane key.
 export const HEADLESS_COORDINATOR_KEY_PREFIX = 'headless-bot::'

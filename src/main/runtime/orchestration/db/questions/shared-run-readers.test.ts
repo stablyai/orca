@@ -2,7 +2,7 @@ import { getQuestionTaker } from '../messages/mail-taker'
 import { afterEach, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { leaveSharedRun } from '../runs/shared-run-coordinators'
 import { dropReaderlessRunQuestions } from './readerless-run-questions'
 

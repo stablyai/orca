@@ -1,8 +1,8 @@
-import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { afterEach, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
 import { runIdsWithPointerWorkBoundToPane } from './run-pane-pointer-work'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { handOverCoordinatorChatRuns, handOverCoordinatorRuns } from './run-coordinator-handover'
 
 let db: OrchestrationDb
