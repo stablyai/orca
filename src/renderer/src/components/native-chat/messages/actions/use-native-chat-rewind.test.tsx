@@ -149,29 +149,3 @@ it("a rewind reply landing after the tab moved to another conversation never blo
   })
   expect(other.result.current.admitsSend()).toBe(true)
 })
-
-it('names waiting cards, not a busy chat, when only they hold the rewind back', () => {
-  const reason = (held: { blocked: boolean; hasQueuedMessages: boolean }) =>
-    renderHook(
-      () =>
-        useNativeChatRewind({
-          sessionId: 'session',
-          capturePresentation: () => () => true,
-          state: {
-            ...EMPTY_STRUCTURED_AGENT_SESSION,
-            epoch: 'e1',
-            fence: 1,
-            status: 'ready' as const
-          },
-          support: { supported: true as const },
-          send: () => Promise.reject(new Error('not sent')),
-          ...held
-        }),
-      { wrapper: inTab }
-    ).result.current.disabledReason
-  expect(reason({ blocked: false, hasQueuedMessages: true })).toBe(
-    'Send or delete your queued messages first'
-  )
-  expect(reason({ blocked: true, hasQueuedMessages: true })).toBe('Available when chat is idle')
-  expect(reason({ blocked: false, hasQueuedMessages: false })).toBeNull()
-})

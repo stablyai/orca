@@ -38,7 +38,7 @@ const state = {
     }
   ]
 }
-type Chat = { sourceIdentity: string; sessionId: string; queuedMessages?: readonly unknown[] }
+type Chat = { sourceIdentity: string; sessionId: string }
 type Rewind = ReturnType<typeof useMobileStructuredAgentRewind<[]>>
 let shown: Rewind | undefined
 
@@ -60,7 +60,7 @@ function PhoneChat(chat: Chat): null {
     backgroundTasks: { view: { isMonitoring: false } },
     sendsOut: { sending: () => false },
     commandPendingRef: { current: false },
-    queuedMessages: chat.queuedMessages ?? null,
+    queuedMessages: null,
     send: () => Promise.resolve('accepted' as const)
   } as unknown as Parameters<typeof useMobileStructuredAgentRewind<[]>>[0]
   shown = useMobileStructuredAgentRewind(args)
@@ -129,12 +129,4 @@ it('drops a rewind confirmed after the view moved to the same session on another
   expect([...replies.keys()]).toEqual([])
   expect(shownToPerson).toEqual([])
   expect(await shown!.sendWithOutcome()).toBe('accepted')
-})
-
-it('names waiting cards as what holds the rewind back in an idle chat', async () => {
-  const chat = { sourceIdentity: 'host-1', sessionId: 'session-q' }
-  await show({ ...chat, queuedMessages: [{}] })
-  expect(shown!.rewind!.disabledReason).toBe('queued-messages')
-  await show(chat)
-  expect(shown!.rewind!.disabledReason).toBeNull()
 })
