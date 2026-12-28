@@ -24,7 +24,7 @@ export const documentIpcEnabled =
 let connection: BackendPortRpc | undefined
 let transport: ReturnType<typeof demuxBackendPort> | undefined
 let lastIncarnation: string | undefined
-const portOpenListeners = new Set<(replacement: boolean) => void>()
+const portOpenListeners = new Set<(replacement: boolean, restarted: boolean) => void>()
 const reconnectListeners = new Set<() => void>()
 const streamListeners = new Map<string, Set<(payload: unknown) => void>>()
 let connecting:
@@ -138,8 +138,8 @@ function runAttempt(
       transport = next
       connection = client
       connecting = undefined
-      portOpenListeners.forEach((listener) => listener(replacement))
       entry.resolve(client)
+      portOpenListeners.forEach((listener) => listener(replacement, restarted))
       publishConnection(true)
       if (restarted) {
         reconnectListeners.forEach((listener) => listener())
@@ -254,7 +254,9 @@ export function sendStream(frame: BackendStreamFrame): boolean {
   return transport.sendStream(frame)
 }
 
-export function onPortOpen(listener: (replacement: boolean) => void): () => void {
+export function onPortOpen(
+  listener: (replacement: boolean, restarted: boolean) => void
+): () => void {
   portOpenListeners.add(listener)
   return () => {
     portOpenListeners.delete(listener)

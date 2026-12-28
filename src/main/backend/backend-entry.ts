@@ -1,3 +1,4 @@
+import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '#shared/backend/backend-document-ipc'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
@@ -62,7 +63,11 @@ const documents = new BackendDocumentPeers(
   incarnation,
   async (binding, method, params, signal) => {
     if (runtimeHost) {
-      if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD && process.parentPort) {
+      if (
+        (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD ||
+          method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) &&
+        process.parentPort
+      ) {
         return runtimeHost.invokeControl(method, params, signal)
       }
       return runtimeHost.invokeDocument(binding, method, params, signal)

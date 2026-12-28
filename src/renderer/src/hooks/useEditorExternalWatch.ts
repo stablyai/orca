@@ -161,7 +161,7 @@ export function useEditorExternalWatch(): void {
     symlinkedFolders.routeHandOversTo((payload) => handleFsChanged(payload, null))
     const fileWatches = new VisibleFileWatches(reconcileFileWatch)
     fileWatchesRef.current = fileWatches
-    const unsubscribeBackendReady = window.api?.agentStatus?.onBackendReady?.(() => {
+    const restoreWatches = (previousBackendAlive: boolean): void => {
       reacquireLocalWatchRoots(
         heldWatchRoots,
         (worktreePath, error) =>
@@ -190,10 +190,14 @@ export function useEditorExternalWatch(): void {
           }
         }
       )
-      fileWatches.reacquire()
-    })
-
+      fileWatches.reacquire(previousBackendAlive)
+    }
+    const unsubscribeBackendReady = window.api?.agentStatus?.onBackendReady?.(() =>
+      restoreWatches(false)
+    )
+    const unsubscribePort = window.api?.fs?.onPortReplaced?.(() => restoreWatches(true))
     return () => {
+      unsubscribePort?.()
       unsubscribeBackendReady?.()
       unsubscribe()
       fileWatches.dispose()
