@@ -50,13 +50,13 @@ let port: number
 let listedMethods: AuthenticationType[]
 let receivedMethods: AuthenticationType[]
 let onKeyboardAuth: ((ctx: KeyboardAuthContext) => void) | null
-let acceptPublicKey: boolean
+let publicKeySignatureMode: 'none' | 'partial-kbi' | 'reject-after-pk-ok'
 
 beforeEach(() => {
   listedMethods = ['publickey', 'password']
   receivedMethods = []
   onKeyboardAuth = null
-  acceptPublicKey = false
+  publicKeySignatureMode = 'none'
 })
 
 beforeAll(async () => {
@@ -70,11 +70,13 @@ beforeAll(async () => {
     (client) => {
       client.on('authentication', (ctx) => {
         receivedMethods.push(ctx.method)
-        if (ctx.method === 'publickey' && acceptPublicKey) {
-          if (ctx.signature) {
+        if (ctx.method === 'publickey' && publicKeySignatureMode !== 'none') {
+          if (!ctx.signature) {
+            ctx.accept()
+          } else if (publicKeySignatureMode === 'partial-kbi') {
             ctx.reject(['keyboard-interactive'], true)
           } else {
-            ctx.accept()
+            ctx.reject(listedMethods)
           }
           return
         }
@@ -413,9 +415,49 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
     expect(prompts).toEqual([])
   })
 
+  it('never asks a publickey-only host for a password when an SSH agent signature is rejected', async () => {
+    listedMethods = ['publickey']
+    publicKeySignatureMode = 'reject-after-pk-ok'
+    const parsedKey = utils.parseKey(unencryptedKey)
+    if (parsedKey instanceof Error) {
+      throw parsedKey
+    }
+    const userKey: ParsedKey = Array.isArray(parsedKey) ? parsedKey[0] : parsedKey
+    const agentPath =
+      process.platform === 'win32'
+        ? `\\\\.\\pipe\\orca-fallback-reject-${process.pid}-${Date.now()}`
+        : join(fakeHome, `agent-reject-${Date.now()}.sock`)
+    let signed = 0
+    const agentServer: AgentServer = createServer((socket) => {
+      const protocol = new AgentProtocol(false)
+      protocol.on('identities', (request) => protocol.getIdentitiesReply(request, [userKey]))
+      protocol.on('sign', (request, _key, data, options) => {
+        signed += 1
+        protocol.signReply(request, userKey.sign(data, options.hash))
+      })
+      socket.on('error', () => {})
+      socket.pipe(protocol).pipe(socket)
+    })
+    await new Promise<void>((resolve) => agentServer.listen(agentPath, resolve))
+    try {
+      const prompts: SshCredentialKind[] = []
+      await expect(
+        connectWithPrompts(
+          { ...baseTarget, identityAgent: agentPath, identityFileNone: true, port },
+          { answers: { password: REMOTE_PASSWORD } },
+          prompts
+        )
+      ).rejects.toThrow(/All configured authentication methods failed/)
+      expect(signed).toBe(1)
+      expect(prompts).toEqual([])
+    } finally {
+      agentServer.close()
+    }
+  })
+
   it('keeps keyboard-interactive as a second factor after an SSH agent key is partially accepted', async () => {
     listedMethods = ['publickey']
-    acceptPublicKey = true
+    publicKeySignatureMode = 'partial-kbi'
     const challenges: string[] = []
     onKeyboardAuth = (ctx) => {
       ctx.prompt([{ prompt: 'Verification code: ', echo: false }], (answers) => {

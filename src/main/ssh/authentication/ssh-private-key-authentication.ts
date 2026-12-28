@@ -7,7 +7,6 @@ const deferredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const offeredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const passwordListedByHost = new WeakSet<ConnectConfig>()
 const keyboardInteractiveListedByHost = new WeakSet<ConnectConfig>()
-const agentSignedByConfig = new WeakSet<ConnectConfig>()
 const agentSignObservers = new WeakMap<ConnectConfig, AgentSignObserver>()
 const firstMethodsListedByHost = new WeakMap<ConnectConfig, readonly string[]>()
 
@@ -76,7 +75,6 @@ export function configurePrivateKeyAuthentication(
   let agentSigned = false
   const onAgentSign: AgentSignObserver = (withdraw) => {
     agentSigned = true
-    agentSignedByConfig.add(config)
     return agentSignObservers.get(config)?.(withdraw) ?? (() => {})
   }
   config.authHandler = (authsLeft, partialSuccess, next) => {
@@ -107,8 +105,9 @@ export function configurePrivateKeyAuthentication(
     }
     let attempt = queue.shift()
     // Like OpenSSH, skip methods the host does not list: never disclose a password, touch a
-    // missing agent, or send a key/challenge the host rejected. After an agent sign, ssh2 hides
-    // the server's partial-success authsLeft update, so keep keyboard-interactive as a second factor.
+    // missing agent, or send a key/challenge the host rejected. After an agent sign, ssh2's
+    // USERAUTH_FAILURE handler returns early for `agent` before updating `authsLeft`/`partialSuccess`,
+    // so keep `keyboard-interactive` once to allow a second factor and let its reply refresh `authsLeft`.
     while (
       attempt &&
       Array.isArray(authsLeft) &&
@@ -177,7 +176,6 @@ export function didHostListAuthMethods(config: ConnectConfig): boolean {
 export function mayHostAcceptPasswordOrChallenge(config: ConnectConfig): boolean {
   return (
     !firstMethodsListedByHost.has(config) ||
-    agentSignedByConfig.has(config) ||
     passwordListedByHost.has(config) ||
     keyboardInteractiveListedByHost.has(config)
   )
