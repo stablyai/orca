@@ -1,7 +1,7 @@
 {
-  "commit": "f86640dbaf4b7eb1d3f4c858d9198295907ebd81",
+  "commit": "cdf1764ab68d810f0ba115dee7be65290cff5fd1",
   "version": "1.4.326-hourly.202612281700",
-  "revision": 4,
+  "revision": 5,
   "sides": [
     "main",
     "doubled"
@@ -11,7 +11,7 @@
     "doubled"
   ],
   "commits": {
-    "main": "f86640dbaf4b7eb1d3f4c858d9198295907ebd81",
+    "main": "cdf1764ab68d810f0ba115dee7be65290cff5fd1",
     "doubled": "5e5a09dbbbdf7686edab3aac88afeae7aeb4b6d1"
   }
 }
