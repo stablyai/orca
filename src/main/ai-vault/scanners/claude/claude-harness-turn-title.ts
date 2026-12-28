@@ -11,11 +11,14 @@ import { decodeSessionMessage } from '../../transcripts/session-decoded-message'
 // These envelopes wrap what a lead agent asked for; the rest of the harness markup names nothing.
 const MESSAGE_ENVELOPE = /^\s*<(teammate-message|agent-message)(?:\s[^>]*)?>([\s\S]*?)(?:<\/\1>|$)/
 // One turn can deliver several messages; sticky, so malformed text is not searched again and again.
-const NEXT_MESSAGE_ENVELOPE = new RegExp(MESSAGE_ENVELOPE.source.slice(1), 'gy')
+const NEXT_MESSAGE_ENVELOPE =
+  /\s*(?:Another Claude session sent a message[^:\n]*:\s*)?<(teammate-message|agent-message|cross-session-message|channel(?=\s+source=))(?:\s([^>]*))?>([\s\S]*?)(?:<\/\1>|$)/gy
 // Claude's own state reports between teammates; any other JSON is what an agent wrote.
 const TEAMMATE_STATUS =
   /^\s*\{\s*"type"\s*:\s*"(?:idle_notification|teammate_terminated|mode_set_request|task_(?:assignment|completed)|shutdown_(?:request|response|approved|rejected)|(?:plan_approval|(?:sandbox_)?permission)_(?:request|response))"[\s\S]*\}\s*$/
-const MESSAGE_SENDER = /^\s*<[a-z-]+[^>]*?\s(?:teammate_id|from)="([^"]+)"/
+// Another session's `from` is an address, so its name goes first.
+const MESSAGE_SENDER =
+  /^(?:(?:[^>]*?\s)?(?:teammate_id|from-name|user)|(?:[^>]*?\s)?from)="([^"]+)"/
 // Claude answers with this text, so a longer user turn that starts with it was typed.
 const TYPED_AFTER_NO_RESPONSE = /^\s*no response requested\.\s*\S/i
 // Claude can also save a `!` command and its output as one text.
@@ -33,9 +36,9 @@ function claudeCommandText(text: string): string | null {
 
 function claudeMessageTexts(text: string): string {
   return Array.from(text.matchAll(NEXT_MESSAGE_ENVELOPE))
-    .filter(([, , message]) => message.trim() && !TEAMMATE_STATUS.test(message))
-    .map(([envelope, , message]) => {
-      const sender = MESSAGE_SENDER.exec(envelope)?.[1]
+    .filter(([, , , message]) => message.trim() && !TEAMMATE_STATUS.test(message))
+    .map(([, , attributes = '', message]) => {
+      const sender = MESSAGE_SENDER.exec(attributes)?.[1]
       return sender ? `${sender}: ${message.trim()}` : message
     })
     .join('\n')
