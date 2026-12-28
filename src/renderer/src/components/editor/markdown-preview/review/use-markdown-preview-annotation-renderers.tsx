@@ -80,11 +80,13 @@ export function useMarkdownPreviewAnnotationRenderers({
       const activeSelectedText =
         annotationSelection?.blockKey === blockKey ? annotationSelection.selectedText : undefined
 
+      const getBlockText = (): string =>
+        getMarkdownReviewHighlightedText(content, { startLine, lineNumber: range.endLine })
+      const blockText = commentsForBlock.length > 0 ? getBlockText() : undefined
+
       const handleSubmit = async (body: string): Promise<boolean> => {
-        const selectedText =
-          activeSelectedText ??
-          annotationQuote ??
-          getMarkdownReviewHighlightedText(content, { startLine, lineNumber: range.endLine })
+        // annotationQuote is cut to fit the card, so save the block's own text for the agent.
+        const selectedText = activeSelectedText ?? getBlockText()
         const result = await addDiffComment(commentOwner, {
           worktreeId: sourceWorktree.id,
           filePath: sourceRelativePath,
@@ -158,6 +160,7 @@ export function useMarkdownPreviewAnnotationRenderers({
                   startLine={comment.startLine}
                   label={null}
                   quote={
+                    (comment.selectedText === blockText ? annotationQuote : undefined) ??
                     formatMarkdownReviewCardQuote(comment.selectedText) ??
                     annotationQuote ??
                     getMarkdownReviewCardQuote(content, comment)
