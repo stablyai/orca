@@ -35,7 +35,10 @@ export async function inheritOmpLaunchEnvironment(
       }
       addWslEnvKeys(env, keys)
     }
-    return undefined
+    // Older Windows installs exposed their existing status copy through WSLENV.
+    return options.reuseOmpStatus
+      ? withTimeout(piTitlebarExtensionService.existingOmpStatusExtension(), 100, undefined)
+      : undefined
   }
   const command = resolveSetupAgentSequenceLaunchCommand(env, options.launchCommand)
   const agent = options.launchAgent ?? detectExplicitPiAgentKindFromCommand(command)

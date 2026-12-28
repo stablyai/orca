@@ -8,6 +8,7 @@ import {
   recognizeAgentLaunchCommand
 } from '#shared/agent-launch/startup/agent-command-line-intent'
 import {
+  finalOverrideCommand,
   foregroundAgentCommand,
   unwrapAgentCommandSlice
 } from '#shared/agent-launch/startup/agent-command-setup-prefix'
@@ -18,6 +19,10 @@ import {
   unwrapHermesStartupQuery
 } from '#shared/agent-launch/startup/hermes-startup-query'
 import { isFreshOmpLaunchCommand } from '#shared/agent-launch/startup/omp-fresh-launch'
+import {
+  tokenizeStartupCommand,
+  type AgentStartupShell
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import {
   isSequencedAgentStartup,
   SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV
@@ -95,9 +100,6 @@ function afterRunnerOptions(tokens: readonly string[], index: number): number {
 }
 
 function agentInvocationTokens(tokens: string[], index = envProgramIndex(tokens)): string[] {
-  if (tokens[index] === 'command' || tokens[index] === 'exec') {
-    index++
-  }
   const name = executableName(tokens[index] ?? '')
   const directRunner = name === 'npx' || name === 'bunx'
   const runnerCommand = afterRunnerOptions(tokens, index + 1)
@@ -132,6 +134,9 @@ function agentInvocationTokens(tokens: string[], index = envProgramIndex(tokens)
   }
   const program = tokens.slice(index)
   const entry = scanInterpreterArgv(program, executableName(program[0] ?? ''))
+  if (entry && 'inlineSourceIndex' in entry) {
+    return []
+  }
   if (entry && 'index' in entry) {
     program[entry.index] = entry.token.replace(/\.(?:[mc]?js|pyw?)$/i, '')
     return program.slice(entry.index)
@@ -139,18 +144,76 @@ function agentInvocationTokens(tokens: string[], index = envProgramIndex(tokens)
   return program
 }
 
-function overrideInvocation(words: string[], override: string | undefined): string[] | undefined {
-  if (!override?.trim()) {
+// Inspection commands and launchers without a recognized execution mode cannot stand in for an agent.
+const NON_AGENT_PROGRAMS = new Set(
+  (
+    '. builtin cd command echo exec export false hash help printf set sleep source test true type unset ' +
+    'cat git grep ls man ps readlink realpath rg where whereis which cmd get-command write-output ' +
+    'npm pnpm yarn bun mise uv direnv'
+  ).split(' ')
+)
+
+function overrideInvocation(
+  words: string[],
+  override: string | undefined,
+  shell: AgentStartupShell
+): string[] | undefined {
+  if (
+    !override?.trim() ||
+    words[0].startsWith('-') ||
+    NON_AGENT_PROGRAMS.has(executableName(words[0]))
+  ) {
     return undefined
   }
-  const expected = agentInvocationTokens(
-    tokenizeCommandLine(extractAgentLaunchCommand(override.trim()))
-  )
+  const parsed = tokenizeStartupCommand(extractAgentLaunchCommand(override.trim()), shell)
+  if (!parsed.ok) {
+    return undefined
+  }
+  const expected = agentInvocationTokens(parsed.tokens)
   if (!expected.length || !expected.every((token, i) => token === words[i])) {
     return undefined
   }
   const separator = expected.indexOf('--')
-  return separator !== -1 && expected[separator + 1] ? words.slice(separator + 1) : words
+  if (separator !== -1 && expected[separator + 1]) {
+    if (
+      !recognizeAgentProcess(expected[separator + 1]) ||
+      expected.slice(1, separator).some((arg) => ['--help', '--version', '-h', '-V'].includes(arg))
+    ) {
+      return undefined
+    }
+    return words.slice(separator + 1)
+  }
+  // A tool inspecting an agent name (e.g. npm ls codex) is not a configured agent executable.
+  return expected.slice(1).some((word) => recognizeAgentProcess(word)) ? undefined : words
+}
+
+function hookCommandTokens(invocation: string, shell: AgentStartupShell) {
+  const parsed = tokenizeStartupCommand(invocation, shell)
+  if (!parsed.ok) {
+    return []
+  }
+  // Substitution can supply a headless subcommand. Never expand a user's command to find out.
+  for (const [index, span] of parsed.spans.entries()) {
+    const token = parsed.tokens[index]
+    if (token === '--') {
+      break
+    }
+    if (!span.shellExpands) {
+      continue
+    }
+    const word = invocation.slice(span.start, span.end)
+    if (/\$\(|`/.test(word)) {
+      return []
+    }
+    if (
+      /^(?:\$|%)/.test(token) &&
+      !(index === 0 && /[/\\]/.test(token) && recognizeAgentProcess(token)) &&
+      !(word.startsWith('"') && ['-m', '--model'].includes(parsed.tokens[index - 1]))
+    ) {
+      return []
+    }
+  }
+  return parsed.tokens
 }
 
 // An env wrapper can override the shell prefix or explicitly select the system account.
@@ -177,7 +240,8 @@ function resolveHookInvocation(
   planned: TuiAgent | undefined,
   startup: string,
   env: NodeJS.ProcessEnv | undefined,
-  shellPath?: string
+  shellPath?: string,
+  override?: string
 ) {
   const shell =
     resolveLocalWindowsAgentStartupShell({
@@ -185,20 +249,51 @@ function resolveHookInvocation(
       isRemote: false,
       terminalWindowsShell: shellPath
     }) ?? 'posix'
-  const { start, end, codexHome } = unwrapAgentCommandSlice(startup, shell)
-  const launch = extractAgentLaunchCommand(startup.slice(start, end))
+  const outer = unwrapAgentCommandSlice(startup, shell)
+  let codexHome = outer.codexHome
+  let launch = extractAgentLaunchCommand(startup.slice(outer.start, outer.end))
+  if (override && /[;&]/.test(override)) {
+    const span = unwrapAgentCommandSlice(override, shell)
+    const expected = extractAgentLaunchCommand(override.slice(span.start, span.end))
+    if (
+      launch === expected ||
+      (launch.startsWith(expected) && /^[ \t]/.test(launch[expected.length]))
+    ) {
+      const last = finalOverrideCommand(expected, shell)
+      if (last) {
+        const tail = last + launch.slice(expected.length)
+        const inner = unwrapAgentCommandSlice(tail, shell)
+        if (inner.codexHome !== undefined) {
+          codexHome = inner.codexHome
+        } else if (planned === 'codex' && /\bCODEX_HOME\b/i.test(expected.slice(0, -last.length))) {
+          // An opaque setup command can change the account before Codex runs.
+          return undefined
+        }
+        launch = extractAgentLaunchCommand(tail.slice(inner.start, inner.end))
+        override = last
+      }
+    }
+  }
   const query =
     planned === 'hermes' && env?.[ORCA_HERMES_STARTUP_QUERY_ENV]
       ? unwrapHermesStartupQuery(launch)
       : undefined
-  const invocation =
+  let invocation =
     (!planned || planned === 'omp') && isFreshOmpLaunchCommand(launch)
       ? launch
       : foregroundAgentCommand(
           extractAgentLaunchCommand(query ?? unwrapCodexStartupImageCommand(launch)),
           shell
         )
-  return { invocation, codexHome }
+  if (shell === 'posix') {
+    invocation = invocation.replace(/^(?:exec|command)[ \t]+(?:--[ \t]+)?/, '')
+  }
+  // Orca's own guards include shell expansions for the draft or prompt.
+  const tokens =
+    query || isFreshOmpLaunchCommand(invocation)
+      ? tokenizeCommandLine(invocation)
+      : hookCommandTokens(invocation, shell)
+  return { invocation, tokens, codexHome, override, shell }
 }
 
 /** An explicit terminal create/split command can start an agent without a host launch plan. */
@@ -218,16 +313,28 @@ export function terminalHookLaunch(
   if (!startup) {
     return undefined
   }
-  const { invocation, codexHome } = resolveHookInvocation(launchAgent, startup, env, shellPath)
-  const planned = launchAgent ?? resolveLaunchCommandPaneAgent(invocation)
+  const resolved = resolveHookInvocation(
+    launchAgent,
+    startup,
+    env,
+    shellPath,
+    launchAgent && getSettings?.()?.agentCmdOverrides?.[launchAgent]?.trim()
+  )
+  if (!resolved) {
+    return undefined
+  }
+  const { invocation, tokens, codexHome, override, shell } = resolved
+  const programIndex = envProgramIndex(tokens)
+  const planned =
+    launchAgent ??
+    resolveLaunchCommandPaneAgent(invocation) ??
+    (programIndex > 0 ? resolveLaunchCommandPaneAgent(tokens[programIndex]) : undefined)
   const target = planned && normalizeAgentHookWriteTarget(planned)
   if (!planned || !target) {
     return undefined
   }
-  const tokens = tokenizeCommandLine(invocation)
-  const programIndex = envProgramIndex(tokens)
   let words = agentInvocationTokens(tokens, programIndex)
-  if (!words.length) {
+  if (!words[0]) {
     return undefined
   }
   let program =
@@ -240,7 +347,7 @@ export function terminalHookLaunch(
     (name.startsWith('codex-') && !CODEX_NATIVE_BASENAME.test(name)) ||
     (name.startsWith('grok-') && !/^grok-(?:cli$|\d|linux-|darwin-|win32-)/.test(name))
   ) {
-    const configured = overrideInvocation(words, getSettings?.()?.agentCmdOverrides?.[planned])
+    const configured = overrideInvocation(words, override, shell)
     if (!configured) {
       return undefined
     }

@@ -1,4 +1,5 @@
 import * as claude from './claude-agent-view'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { resolveSetupAgentSequenceLaunchCommand } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
 import {
   detectExplicitPiAgentKindFromCommand,
@@ -9,7 +10,10 @@ import { ensureOpenCodeStartupPromptForLaunch } from '../../opencode/startup-pro
 import { mimoCodeHookService } from '../../mimo/hook-service'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { ensureMuseManagedHooksForConfigHome } from '../../agent-hooks/installation/managed-agent-hook-registry'
-import { getLoadedWslHookRelayManager } from '../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
+import {
+  getLoadedWslHookRelayManager,
+  loadWslPtyHookRelay
+} from '../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
 import { wslInteropHealthMonitor } from '../../wsl/execution/wsl-interop-health'
 import { piTitlebarExtensionService } from '../../pi/managed-extensions/titlebar-extension-service'
 import {
@@ -24,7 +28,10 @@ import { mergePersistedWindowsPath } from '../environment/windows-environment-pa
 import { resolveCodexShellLaunchPreflightCommand } from '../shell-startup/codex-shell-launch-preflight'
 import { buildLaunchProxyEnv } from '../../../shared/network/network-proxy'
 import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agent-selection'
-import type { PtyHookSelection } from '../../agent-hooks/installation/agent-hook-host-settings'
+import type {
+  ptyHookSettings,
+  PtyHookSelection
+} from '../../agent-hooks/installation/agent-hook-host-settings'
 import type { BuildPtyHostEnvOptions } from './types'
 import { stripInheritedOrcaCodexHomeOverride } from './codex-home'
 import {
@@ -39,7 +46,11 @@ import { restoreOrStripOverlayEnv } from '../../../shared/agent-launch/startup/a
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from './spawn-env-keys'
 import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
 import { applyManagedDataAccountEnvironment } from '../../managed-data-accounts/launch-environment'
-import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './opencode-config'
+import {
+  applyOpenCodeStatusPluginEnv,
+  captureOpenCodeSourceConfig,
+  existingOpenCodeOverlay
+} from './opencode-config'
 import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
 
 function ensureMuseManagedHooksForPty(
@@ -66,6 +77,20 @@ function ensureMuseManagedHooksForPty(
   }
 }
 
+export async function preparePtyHookEnv(
+  env: Record<string, string>,
+  hooks: ReturnType<typeof ptyHookSettings>,
+  isWsl: boolean,
+  distro: string | null
+) {
+  const [wslHookRelay, claudePlugins, overlay] = await Promise.all([
+    isWsl && hooks.enabled ? loadWslPtyHookRelay(distro, hooks) : null,
+    claude.prepareClaudePluginEnv(env, hooks, isWsl),
+    isWsl ? undefined : withTimeout(existingOpenCodeOverlay(env, hooks.reuseHook), 100, undefined)
+  ])
+  return { wslHookRelay, ...claudePlugins, existingOpenCodeOverlay: overlay }
+}
+
 /** Mutate host-local PTY environment only for local execution; SSH cannot use these loopback endpoints or filesystem paths. */
 export function buildPtyHostEnv(
   id: string,
@@ -87,7 +112,11 @@ export function buildPtyHostEnv(
     opts.hookAgent && !opts.launchAgent ? { ...opts, launchAgent: opts.hookAgent } : opts
   ensureMuseManagedHooksForPty(museConfigHome, hookOptions)
   const claudeAllowed = allowLocalHook?.('claude')
-  const viewOptions = claudeAllowed ? opts : { ...opts, agentStatusHooksEnabled: false }
+  const reuseClaude = opts.reuseHook?.('claude')
+  const viewOptions =
+    claudeAllowed || (reuseClaude && opts.existingClaudeAgentView)
+      ? opts
+      : { ...opts, agentStatusHooksEnabled: false }
   claude.applyClaudeAgentViewEnv(baseEnv, viewOptions)
   const piAgentKind = isPiCompatibleAgentType(hookOptions.launchAgent)
     ? hookOptions.launchAgent
@@ -95,7 +124,7 @@ export function buildPtyHostEnv(
       ? detectExplicitPiAgentKindFromCommand(command)
       : null
   const hasLaunchCommand = Boolean(command?.trim())
-  const reuseOmpStatus = opts.reuseOmpStatus && !opts.launchAgent && !hasLaunchCommand
+  const reuseOmpStatus = opts.reuseHook?.('omp')
 
   // Unattended agents must fail instead of waiting on OS credential prompts.
   applyTerminalGitCredentialPromptGuard(baseEnv, {
@@ -159,7 +188,7 @@ export function buildPtyHostEnv(
       : null
   if (opts.agentStatusHooksEnabled) {
     Object.assign(baseEnv, agentHookServer.buildPtyEnv())
-    if (claudeAllowed) {
+    if (claudeAllowed || (reuseClaude && opts.existingClaudeHookPlugin)) {
       claude.applyClaudeHookPluginEnv(baseEnv, opts)
     }
     if (wslHookRelay) {
@@ -170,14 +199,20 @@ export function buildPtyHostEnv(
       if (guestEndpoint) {
         baseEnv.ORCA_AGENT_HOOK_ENDPOINT = guestEndpoint
       }
-      if (claudeAllowed) {
+      if (claudeAllowed || reuseClaude) {
         claude.applyWslClaudeAgentViewEnv(baseEnv, opts, wslHookRelay, distro)
       }
       // OpenCode must load status hooks from its guest-resident overlay.
-      const opencodeOverlayDir = openCodeAgent
-        ? wslHookRelay.getOpenCodeOverlayDir(distro, openCodeAgent)
+      const variant =
+        openCodeAgent ??
+        (['opencode', 'opencode2'] as const).find(
+          (agent) => opts.reuseHook?.(agent) && wslHookRelay.getOpenCodeOverlayDir(distro, agent)
+        )
+      const opencodeOverlayDir = variant
+        ? wslHookRelay.getOpenCodeOverlayDir(distro, variant)
         : null
-      if (opencodeOverlayDir) {
+      if (variant && opencodeOverlayDir) {
+        baseEnv.ORCA_OPENCODE_AGENT = variant
         baseEnv.OPENCODE_CONFIG_DIR = opencodeOverlayDir
         baseEnv.ORCA_OPENCODE_CONFIG_DIR = opencodeOverlayDir
         delete baseEnv.ORCA_OPENCODE_SOURCE_CONFIG_DIR
@@ -221,7 +256,7 @@ export function buildPtyHostEnv(
       // Keep guarded OMP launches supplied with a fresh config even when its
       // managed status extension is disabled.
       Object.assign(baseEnv, piTitlebarExtensionService.buildFreshOmpEnv())
-      if (reuseOmpStatus && !opts.isWsl && opts.existingOmpExtension) {
+      if (reuseOmpStatus && opts.existingOmpExtension) {
         baseEnv.ORCA_OMP_STATUS_EXTENSION = opts.existingOmpExtension
       }
     }

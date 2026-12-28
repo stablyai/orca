@@ -7,18 +7,58 @@ it('identifies interactive split commands without a launch plan and preserves a 
   const parse = (command: string) => terminalHookLaunch(undefined, command, {}, 'wsl.exe')
   expect(parse('codex')?.agent).toBe('codex')
   expect(parse('omp --model demo')?.agent).toBe('omp')
+  expect(parse('exec codex')?.agent).toBe('codex')
+  expect(parse('command -- claude --model opus')?.agent).toBe('claude')
+  expect(parse('exec env -u CODEX_HOME LANG=C codex')).toEqual({ agent: 'codex', codexHome: null })
   expect(parse("CODEX_HOME='/home/Work' codex fork session")).toEqual({
     agent: 'codex',
     codexHome: '/home/Work'
   })
   for (const command of [
     'echo codex',
+    'command -v codex',
+    'exec env LANG=C codex exec task',
+    'env "" codex',
+    'env -C "" codex',
+    'codex --model "" exec task',
+    'codex $(echo --version)',
+    'env -S "codex --version"',
     'codex -v',
     'codex --version',
     'codex exec task',
     'mimo run task'
   ]) {
     expect(parse(command)).toBeUndefined()
+  }
+})
+
+it('reads only the configured foreground command after setup and keeps its flags and home', () => {
+  const parse = (override: string, args = '', command = override) =>
+    terminalHookLaunch('codex', command + args, {}, 'wsl.exe', () => ({
+      agentCmdOverrides: { codex: override }
+    }))
+  const override = "source 'work && test'; CODEX_HOME='/home/Work' codex"
+  expect(parse(override, ' fork session', `cd /work && ${override}`)).toEqual({
+    agent: 'codex',
+    codexHome: '/home/Work'
+  })
+  expect(parse('nvm use 22 && codex')?.agent).toBe('codex')
+  expect(parse(override, ' exec task')).toBeUndefined()
+  expect(parse(override, ' --version')).toBeUndefined()
+  expect(parse('source .env && codex', 'er')).toBeUndefined()
+  expect(parse('source .env && codex', '', 'source other && codex')).toBeUndefined()
+  for (const other of [
+    'echo codex',
+    'command -v codex',
+    'npm ls codex',
+    'source .env && codex --model "" exec task',
+    'source .env && claude',
+    'export A=1; echo codex',
+    'printf data | codex',
+    'true || codex',
+    'source .env && codex &'
+  ]) {
+    expect(parse(other)).toBeUndefined()
   }
 })
 

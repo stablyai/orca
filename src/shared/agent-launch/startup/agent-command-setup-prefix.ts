@@ -126,6 +126,35 @@ function redirectTargetEnd(
   return end > start ? end : -1
 }
 
+/** Only a configured override can declare a setup chain before the agent. */
+export function finalOverrideCommand(
+  override: string,
+  shell: AgentStartupShell
+): string | undefined {
+  const stop = shell === 'cmd' ? /[&|<>\r\n]/ : /[;#&|<>\r\n]/
+  let start = 0
+  while (start < override.length) {
+    if (shell === 'powershell' && start && /^[ \t]*&[ \t]+/.test(override.slice(start))) {
+      return override.slice(start).trimStart()
+    }
+    const end = scanShellTokenEnd(override, start, shell, stop, true)
+    if (end <= start || !override.slice(start, end).trim()) {
+      return undefined
+    }
+    if (end === override.length) {
+      return start ? override.slice(start).trimStart() : undefined
+    }
+    if (override.startsWith('&&', end)) {
+      start = end + 2
+    } else if (override[end] === (shell === 'cmd' ? '&' : ';')) {
+      start = end + 1
+    } else {
+      return undefined
+    }
+  }
+  return undefined
+}
+
 /** Keep the first foreground invocation, including options that follow a diagnostic redirection. */
 export function foregroundAgentCommand(command: string, shell: AgentStartupShell): string {
   const operators = shell === 'cmd' ? /[&|<>\r\n]/ : /[;&|<>\r\n]/

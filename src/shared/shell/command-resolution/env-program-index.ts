@@ -14,8 +14,11 @@ function envCommandPosition(tokens: readonly string[], offset: number): number {
     if (ENV_EMPTY_FLAGS.has(token)) {
       index += 1
     } else if (ENV_VALUE_FLAGS.has(token)) {
+      if (!tokens[index + 1]) {
+        return tokens.length
+      }
       index += 2
-    } else if (/^(?:-[uCP].+|--(?:unset|chdir)=)/.test(token)) {
+    } else if (/^(?:-[uCP].+|--(?:unset|chdir)=.+)/.test(token)) {
       index += 1
     } else if (token.startsWith('-')) {
       // Split-string options need another parse before their executable is known.

@@ -1,6 +1,7 @@
 import type { PluginSources, MaterializePiResult } from '../installation/plugin-sources'
 import { RelayClaudeAgentViewPlugin } from './claude-agent-view-plugin'
-import { mirrorOpenCodeConfig } from '../opencode/opencode-overlay-mirror'
+import { matchesOpenCodeMirror, mirrorOpenCodeConfig } from '../opencode/opencode-overlay-mirror'
+import { resolveOpenCodeSourceConfigDir } from './plugin-overlay-env'
 import {
   writeOpenCodeStartupPromptPlugin,
   OPENCODE_STARTUP_PROMPT_PLUGIN_DIRECTORY
@@ -10,7 +11,8 @@ import { materializeOmpFreshConfig } from '../../../shared/agent-launch/startup/
 // Install remotely because host paths and Electron services are unavailable to the relay.
 // Receive plugin source at session-ready: relay and desktop update independently, so bundled copies could stay stale.
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { PLUGIN_SOURCE_MAX_BYTES } from '../installation/plugin-source-limit'
 import { writeOverlayOpenCodePluginAtomically } from '../../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -144,6 +146,45 @@ export class PluginOverlayManager {
     const pluginPath = join(pluginsDir, pluginFileName)
     writeOpenCodeTuiPlugin(pluginsDir, pluginFileName, source, 'overlay')
     writeOverlayOpenCodePluginAtomically(pluginPath, source)
+  }
+
+  /** The relay can restart before the next typed launch. Report only existing files, without installing. */
+  installedWslPlugins(instanceKey: string) {
+    const installed: Record<string, string> = {}
+    const inspect = (agent: string, file: string, overlay?: string) => {
+      try {
+        const info = lstatSync(file)
+        if (info.isFile() && info.size <= PLUGIN_SOURCE_MAX_BYTES) {
+          if (overlay) {
+            const env = process.env
+            const source =
+              resolveOpenCodeSourceConfigDir(env as Record<string, string>, env.SHELL) ??
+              resolveOpenCodeConfigDirectory(env, this.homeDir)
+            if (!matchesOpenCodeMirror(source, overlay, ORCA_OPENCODE_PLUGIN_ENTRIES)) {
+              return
+            }
+          }
+          const contents = readFileSync(file, 'utf8')
+          const marker = `// ${ORCA_MANAGED_EXTENSION_MARKER}\n`
+          if (agent === 'omp' && !contents.startsWith(marker)) {
+            return
+          }
+          installed[agent] = createHash('sha256')
+            .update(agent === 'omp' ? contents.slice(marker.length) : contents)
+            .digest('hex')
+        }
+      } catch {
+        // Missing and unreadable plugins wait for an explicit launch.
+      }
+    }
+    const omp = join(this.getDefaultPiAgentDir('omp'), 'extensions', PI_EXTENSION_FILE)
+    inspect('omp', omp)
+    for (const agent of ['opencode', 'opencode2'] as const) {
+      const root = agent === 'opencode' ? this.opencodeRoot : this.opencode2Root
+      const dir = join(root, safeDirName(instanceKey))
+      inspect(agent, getRelayOpenCodePluginPath(dir, agent), dir)
+    }
+    return installed
   }
 
   // Materialize the pane’s overlay; missing source/write failure returns null so the CLI can run without status reporting.

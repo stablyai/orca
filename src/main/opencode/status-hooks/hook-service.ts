@@ -1,4 +1,5 @@
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { lstat, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   existsSync,
@@ -22,6 +23,7 @@ import {
   type OpenCodeOverlayManifest
 } from './opencode-overlay-manifest'
 import { resolveOpenCodeConfigDirectory } from '#shared/agent-launch/plugins/opencode/opencode-config-directory'
+import { nodeFileContentsEqual } from '#shared/file-content/node-file-content-equality'
 import {
   getOpenCodeLegacySharedConfigDir,
   OPENCODE2_LEGACY_HOOKS_DIR,
@@ -152,6 +154,44 @@ export class OpenCodeHookService {
         return false
       }
     })
+  }
+
+  async existingSourceOverlay(source: string): Promise<string | undefined> {
+    const dir = this.getSourceOverlayDir(source)
+    const plugins = join(dir, 'plugins')
+    try {
+      for (const path of [this.getOverlayRoot(), dir, plugins]) {
+        if (!isSafeDescendCandidate(await lstat(path))) {
+          return undefined
+        }
+      }
+      // A new or deleted config entry must not be hidden behind a stale mirror.
+      const manifestPath = join(dir, OPENCODE_OVERLAY_MANIFEST_FILE)
+      const manifest = await lstat(manifestPath)
+      const plugin = join(plugins, this.pluginFileName)
+      const sourcePlugins = await stat(join(source, 'plugins')).catch(
+        (error: NodeJS.ErrnoException) => {
+          if (error.code !== 'ENOENT') {
+            throw error
+          }
+          return undefined
+        }
+      )
+      if (
+        !manifest.isFile() ||
+        manifest.size > 1024 * 1024 ||
+        JSON.parse(await readFile(manifestPath, 'utf8'))?.sourceConfigDir !== source ||
+        (await stat(source)).mtimeMs > manifest.mtimeMs ||
+        (sourcePlugins && sourcePlugins.mtimeMs > manifest.mtimeMs) ||
+        !(await lstat(plugin)).isFile() ||
+        !(await nodeFileContentsEqual(plugin, this.config.pluginSource()))
+      ) {
+        return undefined
+      }
+      return dir
+    } catch {
+      return undefined
+    }
   }
 
   // Refresh pre-1.4.209 server-only plugins for future loads; running services may retain cached modules.

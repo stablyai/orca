@@ -60,7 +60,7 @@ export function usableAgentDir(
   return expanded.length <= AGENT_DIR_MAX_LENGTH && isAbsolute(expanded) ? resolve(expanded) : null
 }
 
-function usableOmpConfigDir(
+export function usableOmpConfigDir(
   value: string | undefined,
   home: string,
   platform?: NodeJS.Platform

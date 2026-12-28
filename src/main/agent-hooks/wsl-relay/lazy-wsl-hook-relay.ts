@@ -1,4 +1,8 @@
-import { agentHookHostSettings } from '../installation/agent-hook-host-settings'
+import {
+  agentHookHostSettings,
+  type ptyHookSettings
+} from '../installation/agent-hook-host-settings'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { WslHookRelayManager } from './wsl-hook-relay-manager'
 import type { awaitExplicitAgentPluginGuestReadiness } from './wsl-agent-plugin-readiness'
@@ -55,6 +59,21 @@ export function loadWslHookRelayManager(): Promise<WslHookRelayManager> {
     pendingManager = pending
   }
   return pendingManager
+}
+
+export async function loadWslPtyHookRelay(
+  distro: string | null,
+  hooks: ReturnType<typeof ptyHookSettings>
+) {
+  const manager = await loadWslHookRelayManager()
+  if (
+    (hooks.reuseHook('omp') || hooks.reuseHook('opencode') || hooks.reuseHook('opencode2')) &&
+    !manager.getGuestEndpointFilePath(distro)
+  ) {
+    // Give a warm guest a chance to report existing paths. No agent means transport only.
+    await withTimeout(manager.ensureForDistro(distro), 300, undefined)
+  }
+  return manager
 }
 
 export async function awaitWslAgentPluginGuestReadiness(

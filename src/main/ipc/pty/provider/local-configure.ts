@@ -8,8 +8,6 @@ import { inheritOmpLaunchEnvironment } from '../../../pty/host-env/omp-launch-en
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
-import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
 import { findWindowsPwshAsync } from '../../../providers/shell-launch/windows/powershell-launch-async'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { ptyWorktreeId } from '../../../providers/local-pty/local-pty-provider-state'
@@ -22,7 +20,7 @@ import {
   stampWslOrchestrationCompatibilityHost
 } from '../../../pty/shell-startup/wsl-orca-env'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import { buildPtyHostEnv } from '../../../pty/host-env/assembly'
+import { buildPtyHostEnv, preparePtyHookEnv } from '../../../pty/host-env/assembly'
 import { stampRuntimeSourceEnv } from '../../../../shared/remote-runtime/host-catalog/runtime-source-env'
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
 import {
@@ -34,10 +32,7 @@ import { isCurrentPtyExit, ptyOwnership } from '../../../providers/pty/ownership
 import { inProcessProvider } from './in-process'
 import { clearProviderPtyState } from './state-cleanup'
 import { visibleRendererPtys } from '../delivery/visibility-state'
-import {
-  awaitWslAgentPluginGuestReadiness,
-  loadWslHookRelayManager
-} from '../../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
+import { awaitWslAgentPluginGuestReadiness } from '../../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
 import { prepareAntigravityAccountForTerminalLaunch } from '../../../antigravity/accounts/native-account-launch'
 
 export function configureLocalPtyProvider(args: {
@@ -93,14 +88,19 @@ export function configureLocalPtyProvider(args: {
           })) ?? null)
     )
     const skipCodexHomeEnv = isWsl && !selectedCodexHomePath
-    const hooks = ptyHookSettings(getSettings, isWsl, hookAgent)
+    const hooks = ptyHookSettings(
+      getSettings,
+      isWsl,
+      hookAgent,
+      !ctx.launchAgent && !ctx.command?.trim()
+    )
     const ptySettings = hooks.settings
     const existingOmpExtension = await inheritOmpLaunchEnvironment(baseEnv, {
-      reuseOmpStatus: hooks.reuseOmpStatus,
+      reuseOmpStatus: hooks.reuseHook('omp'),
       shellPath: ctx.shellPath,
       explicitEnv: ctx.explicitEnv,
       isWsl: ctx.isWsl,
-      launchAgent: ctx.launchAgent,
+      launchAgent: ctx.launchAgent ?? hookAgent,
       launchCommand: ctx.command
     })
     // A home override comes from spawn preflight, which already prepared the guest.
@@ -125,16 +125,8 @@ export function configureLocalPtyProvider(args: {
         launchAgent: hookAgent
       })
     }
-    const { enabled: agentStatusHooksEnabled, claudeEnabled } = hooks
-    const [wslHookRelay, claudeSideloadRefused, hasPairedRemoteClients] = await Promise.all([
-      isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),
-      agentStatusHooksEnabled && claudeEnabled
-        ? isClaudeSideloadingRefused({
-            configDir: readEnvironmentVariable(baseEnv, 'CLAUDE_CONFIG_DIR', process.platform),
-            env: { ...process.env, ...baseEnv },
-            machineOnly: isWsl
-          })
-        : Promise.resolve(false),
+    const [plugins, hasPairedRemoteClients] = await Promise.all([
+      preparePtyHookEnv(baseEnv, hooks, isWsl, ctx.wslDistro ?? null),
       runtime?.hasPairedRemoteClients?.() ?? Promise.resolve(false)
     ])
     await readPersistedWindowsPathSegmentsAsync()
@@ -144,7 +136,7 @@ export function configureLocalPtyProvider(args: {
       userDataPath: getAppEnvironment().getPath('userData'),
       selectedCodexHomePath,
       skipCodexHomeEnv,
-      wslHookRelay,
+      ...plugins,
       stripInheritedOrcaCodexHome: shouldStripInheritedOrcaCodexHome({
         target: codexSelectionTarget,
         selectedCodexHomePath,
@@ -159,7 +151,6 @@ export function configureLocalPtyProvider(args: {
       existingOmpExtension,
       ...hooks.options(),
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
-      claudeSideloadRefused,
       networkProxySettings: ptySettings,
       explicitEnv: ctx.explicitEnv,
       routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.(),

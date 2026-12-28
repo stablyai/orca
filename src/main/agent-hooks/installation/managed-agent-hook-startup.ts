@@ -8,6 +8,7 @@ import {
   type BirthProofStore
 } from './agent-hook-birth-proof'
 import { watchClaudePermissionHookSettings } from './claude-permission-hook-reconcile'
+import { captureAgentHookLaunch } from './agent-hook-launch-state'
 import { hydrateAgentCliShellPath } from './local-agent-cli-presence'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
 
@@ -21,10 +22,19 @@ export function reconcileStartupManagedAgentHooks(host: {
     .then(async ({ refreshManagedAgentHookScripts }) => {
       if (!host.isQuitting() && readAgentHookAdmissionPhase(host.getSettings()) !== 'waiting') {
         // Existing terminals can still invoke a script from an earlier build.
-        await refreshManagedAgentHookScripts(
-          { resolveWindowsRuntimePath: false },
-          host.getSettings()
-        )
+        const current = captureAgentHookLaunch('omp')
+        const enabled = () =>
+          !host.isQuitting() &&
+          current() &&
+          isAgentStatusHooksEnabledForAgent(host.getSettings(), 'omp')
+        await Promise.all([
+          refreshManagedAgentHookScripts({ resolveWindowsRuntimePath: false }, host.getSettings()),
+          enabled() &&
+            import('../../pi/managed-extensions/titlebar-extension-service').then(
+              ({ piTitlebarExtensionService }) =>
+                piTitlebarExtensionService.refreshInstalledOmpStatusExtensions(enabled)
+            )
+        ])
       }
     })
     .catch((error: unknown) => console.warn('[agent-hooks] script refresh failed:', error))

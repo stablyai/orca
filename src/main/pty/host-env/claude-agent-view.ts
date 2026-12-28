@@ -1,11 +1,53 @@
-import type { PtyHookSelection } from '../../agent-hooks/installation/agent-hook-host-settings'
+import type {
+  ptyHookSettings,
+  PtyHookSelection
+} from '../../agent-hooks/installation/agent-hook-host-settings'
 import { delimiter } from 'node:path'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '#shared/agent-hook-listener/providers/claude/claude-hook-plugin'
 import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
-import { getClaudeHookPluginDir } from '../../claude/hooks/claude-hook-plugin'
+import { getClaudeHookPluginDir, hasClaudeHookPlugin } from '../../claude/hooks/claude-hook-plugin'
+import { isClaudeSideloadingRefused } from '../../claude/configuration/claude-sideload-policy'
 import type { WslHookRelayManager } from '../../agent-hooks/wsl-relay/wsl-hook-relay-manager'
 import type { BuildPtyHostEnvOptions } from './types'
+
+export async function prepareClaudePluginEnv(
+  env: Record<string, string>,
+  hooks: ReturnType<typeof ptyHookSettings>,
+  isWsl: boolean
+) {
+  const reuse = hooks.reuseHook('claude')
+  if (!hooks.enabled || (!hooks.claudeEnabled && !reuse)) {
+    return {}
+  }
+  const configDir = readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', process.platform)
+  let existingClaudeHookPlugin = false
+  let existingClaudeAgentView
+  if (reuse && !isWsl) {
+    const view = getClaudeAgentViewService()
+    const installed = await withTimeout(
+      Promise.all([
+        hasClaudeHookPlugin(),
+        hooks.settings?.claudeSubagentNavigationEnabled !== false && view.readInstalled(configDir)
+      ]),
+      100,
+      undefined
+    )
+    if (!installed || (!installed[0] && !installed[1])) {
+      return {}
+    }
+    existingClaudeHookPlugin = installed[0]
+    existingClaudeAgentView = installed[1] || undefined
+  }
+  const claudeSideloadRefused = await isClaudeSideloadingRefused({
+    configDir,
+    env: { ...process.env, ...env },
+    machineOnly: isWsl
+  })
+  return { claudeSideloadRefused, existingClaudeHookPlugin, existingClaudeAgentView }
+}
 
 /** Drop an inherited Orca plugin path (named by `markerKey`) so a nested Orca's panes don't load another Orca's plugin. */
 export function stripInheritedClaudePluginDir(
@@ -39,7 +81,9 @@ export function applyClaudeAgentViewEnv(
   ) {
     return
   }
-  const cached = getClaudeAgentViewService(opts.userDataPath).read(env.CLAUDE_CONFIG_DIR)
+  const cached =
+    opts.existingClaudeAgentView ??
+    getClaudeAgentViewService(opts.userDataPath).read(env.CLAUDE_CONFIG_DIR)
   if (!cached) {
     return
   }

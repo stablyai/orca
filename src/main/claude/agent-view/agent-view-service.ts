@@ -1,4 +1,5 @@
-import { stat } from 'node:fs/promises'
+import { lstat, readFile, stat } from 'node:fs/promises'
+import { nodeFileContentsEqual } from '#shared/file-content/node-file-content-equality'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
@@ -14,7 +15,12 @@ import { hasSavedHostClaudeAccount } from '../../claude-accounts/selection/runti
 import { claudeProfileHomeAccountId } from '../../claude-accounts/profiles/claude-profile-paths'
 import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 import { reconcileClaudeAgentViewConfig } from './agent-view-config'
-import { ensureClaudeAgentViewPluginAsync } from './agent-view-plugin'
+import {
+  CLAUDE_AGENT_VIEW_PLUGIN_FILES,
+  claudeAgentViewPluginDir,
+  ensureClaudeAgentViewPluginAsync
+} from './agent-view-plugin'
+import { markerName, ownership } from './agent-view-binding-plan'
 import { getManagedAgentHookTarget } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import { detectLocalManagedAgentCliPresence } from '../../agent-hooks/installation/local-agent-cli-presence'
 
@@ -183,6 +189,27 @@ export class ClaudeAgentViewService {
     return this.pluginRoot && this.configs.has(resolve(configDir))
       ? { pluginDir: this.pluginRoot, configDir }
       : undefined
+  }
+
+  async readInstalled(configDir = this.defaultConfig) {
+    const pluginDir = claudeAgentViewPluginDir(this.userDataPath)
+    try {
+      for (const [name, content] of Object.entries(CLAUDE_AGENT_VIEW_PLUGIN_FILES)) {
+        const file = join(pluginDir, name)
+        if (!(await lstat(file)).isFile() || !(await nodeFileContentsEqual(file, content))) {
+          return undefined
+        }
+      }
+      const path = join(configDir, markerName)
+      const info = await lstat(path)
+      if (!info.isFile() || info.size > 1024 * 1024) {
+        return undefined
+      }
+      const marker = JSON.parse(await readFile(path, 'utf8'))
+      return marker?.owner === ownership.owner ? { pluginDir, configDir } : undefined
+    } catch {
+      return undefined
+    }
   }
 
   private enqueue(run: () => Promise<void>): Promise<void> {

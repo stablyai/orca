@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { posix } from 'node:path'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 import {
@@ -217,6 +219,7 @@ export async function installWslRelayGuestFromHome(
   const homeResult = (await mux.request(WSL_HOOK_FS_METHODS.home)) as {
     ok?: boolean
     home?: string
+    installedPlugins?: Record<string, string>
     portFallback?: boolean
     boundPort?: number
   }
@@ -230,6 +233,50 @@ export async function installWslRelayGuestFromHome(
   }
   state.guestHome = homeResult.home
   state.guestEndpointFilePath = wslHookRelayEndpointFilePath(homeResult.home, instanceKey)
+  // A restarted guest reports fingerprints only. Reuse the known locations without sending an install request.
+  const installed = homeResult.installedPlugins
+  if (installed) {
+    state.ompStatusExtension = undefined
+    state.opencodeOverlayDir = undefined
+    state.opencode2OverlayDir = undefined
+    const digest = (source: string) => createHash('sha256').update(source).digest('hex')
+    for (const agent of ['omp', 'opencode', 'opencode2'] as const) {
+      if (
+        !installed[agent] ||
+        !isAgentStatusHooksEnabledForAgent(deps.managedHookSettings(), agent)
+      ) {
+        continue
+      }
+      const sources = deps.pluginSources(agent)
+      const source =
+        agent === 'omp'
+          ? sources.ompExtensionSource
+          : agent === 'opencode'
+            ? sources.opencodePluginSource
+            : sources.opencode2PluginSource
+      if (!source || installed[agent] !== digest(source)) {
+        continue
+      }
+      if (agent === 'omp') {
+        state.ompStatusExtension = posix.join(
+          homeResult.home,
+          '.omp/agent/extensions/orca-agent-status.ts'
+        )
+      } else {
+        const dir = posix.join(
+          homeResult.home,
+          '.orca-relay',
+          `${agent}-overlays`,
+          digest(instanceKey).slice(0, 32)
+        )
+        if (agent === 'opencode') {
+          state.opencodeOverlayDir = dir
+        } else {
+          state.opencode2OverlayDir = dir
+        }
+      }
+    }
+  }
 }
 
 export function reportWslHookInstallOnce(

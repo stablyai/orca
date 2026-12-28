@@ -107,20 +107,26 @@ function serverAgentHookFilter(settings: HookSettings): HookServerStartOptions['
 
 export type PtyHookSelection = {
   hookAgent?: TuiAgent
-  reuseOmpStatus?: boolean
+  reuseHook?: (agent: TuiAgent) => boolean
   existingOmpExtension?: string
+  existingOpenCodeOverlay?: { agent: 'opencode' | 'opencode2'; source: string; dir: string }
+  existingClaudeHookPlugin?: boolean
+  existingClaudeAgentView?: { pluginDir: string; configDir: string }
   allowLocalHook?: (agent: TuiAgent) => boolean
 }
 
 export function ptyHookSettings(
   getSettings: (() => GlobalSettings | undefined) | undefined,
   isWsl: boolean,
-  launchAgent?: TuiAgent
+  launchAgent?: TuiAgent,
+  bareShell = false
 ) {
   const settings = agentHookHostSettings(getSettings?.(), isWsl)
   const target = launchAgent && normalizeAgentHookWriteTarget(launchAgent)
   const enabled = isAgentStatusHooksEnabled(settings)
-  const reuseOmpStatus = !launchAgent && isAgentStatusHooksEnabledForAgent(settings, 'omp')
+  // A blank shell may inherit an existing integration. Only allowLocalHook can authorize a write.
+  const reuseHook = (agent: TuiAgent) =>
+    bareShell && !launchAgent && isAgentStatusHooksEnabledForAgent(settings, agent)
   const allowLocalHook = (agent: TuiAgent) =>
     agent === target &&
     !!launchAgent &&
@@ -128,14 +134,15 @@ export function ptyHookSettings(
   return {
     settings,
     enabled,
-    reuseOmpStatus,
+    reuseHook,
     claudeEnabled: allowLocalHook('claude'),
     options() {
       const current = agentHookHostSettings(getSettings?.(), isWsl)
       return {
         agentStatusHooksEnabled: enabled && isAgentStatusHooksEnabled(current),
         hookAgent: launchAgent,
-        reuseOmpStatus: reuseOmpStatus && isAgentStatusHooksEnabledForAgent(current, 'omp'),
+        reuseHook: (agent: TuiAgent) =>
+          reuseHook(agent) && isAgentStatusHooksEnabledForAgent(current, agent),
         allowLocalHook,
         disabledTuiAgents: current?.disabledTuiAgents
       }

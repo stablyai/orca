@@ -86,10 +86,12 @@ async function main(): Promise<void> {
   }))
 
   // Cache host-shipped plugin sources for the relay lifetime so repeat installs cannot rebuild beneath running agents.
-  const installPlugins = createInstallPluginsHandler(new PluginOverlayManager(), process.env)
+  const overlay = new PluginOverlayManager()
+  const installPlugins = createInstallPluginsHandler(overlay, process.env)
   dispatcher.onRequest(AGENT_HOOK_INSTALL_PLUGINS_METHOD, async (params) => installPlugins(params))
 
   registerWslHookFsHandlers(dispatcher, homedir(), () => ({
+    installedPlugins: overlay.installedWslPlugins(instanceKey),
     portFallback: hookServer.usedPortFallback,
     boundPort: hookServer.getCoordinates().port
   }))

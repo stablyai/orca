@@ -5,6 +5,7 @@ import {
 import { openCode2HookService, openCodeHookService } from '../../opencode/status-hooks/hook-service'
 import { resolveOpenCodeSourceConfigDir } from './pi-agent'
 import { restoreOrStripOverlayEnv } from '#shared/agent-launch/startup/agent-overlay-env'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { resolveOpenCodeConfigDirectory } from '#shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { readSessionShellStartupEnvVar } from '../shell-startup/shell-startup-env'
@@ -35,6 +36,33 @@ export function captureOpenCodeSourceConfig(
   return { inheritedEnv, directory: isLegacyDirectory(directory) ? undefined : directory }
 }
 
+function serviceFor(agent: 'opencode' | 'opencode2') {
+  return agent === 'opencode2' ? openCode2HookService : openCodeHookService
+}
+
+export async function existingOpenCodeOverlay(
+  env: Record<string, string>,
+  reuse: NonNullable<PtyHookSelection['reuseHook']>
+) {
+  const agents = (['opencode', 'opencode2'] as const).filter(reuse)
+  if (!agents.length) {
+    return undefined
+  }
+  const { directory } = captureOpenCodeSourceConfig(
+    { ...env },
+    getAppEnvironment().getPath('userData')
+  )
+  if (directory) {
+    for (const agent of agents) {
+      const dir = await serviceFor(agent).existingSourceOverlay(directory)
+      if (dir) {
+        return { agent, source: directory, dir }
+      }
+    }
+  }
+  return undefined
+}
+
 export function applyOpenCodeStatusPluginEnv(
   id: string,
   env: Record<string, string>,
@@ -42,6 +70,8 @@ export function applyOpenCodeStatusPluginEnv(
   options: Pick<
     BuildPtyHostEnvOptions & PtyHookSelection,
     | 'allowLocalHook'
+    | 'reuseHook'
+    | 'existingOpenCodeOverlay'
     | 'launchAgent'
     | 'agentStatusHooksEnabled'
     | 'disabledTuiAgents'
@@ -49,14 +79,16 @@ export function applyOpenCodeStatusPluginEnv(
     | 'shellPath'
   >
 ): 'opencode' | 'opencode2' | null {
-  const { launchAgent } = options
-  const agent =
-    (launchAgent === 'opencode' || launchAgent === 'opencode2') &&
-    options.agentStatusHooksEnabled &&
-    isTuiAgentEnabled(launchAgent, options.disabledTuiAgents) &&
-    options.allowLocalHook?.(launchAgent)
-      ? launchAgent
-      : null
+  const { launchAgent, existingOpenCodeOverlay: overlay } = options
+  const existing =
+    !options.isWsl &&
+    !launchAgent &&
+    overlay &&
+    overlay.source === config.directory &&
+    options.reuseHook?.(overlay.agent)
+      ? overlay
+      : undefined
+  const agent = existing?.agent ?? launchAgent
   restoreOrStripOverlayEnv(
     env,
     {
@@ -68,20 +100,30 @@ export function applyOpenCodeStatusPluginEnv(
     config.inheritedEnv
   )
   delete env.ORCA_OPENCODE_AGENT
-  if (!agent) {
+  if (
+    (agent !== 'opencode' && agent !== 'opencode2') ||
+    !options.agentStatusHooksEnabled ||
+    !isTuiAgentEnabled(agent, options.disabledTuiAgents) ||
+    (!existing && !options.allowLocalHook?.(agent))
+  ) {
     return null
   }
   env.ORCA_OPENCODE_AGENT = agent
   // WSL owns its config writes; only the guest overlay may enter a WSL pane.
-  if (!options.isWsl) {
+  if (existing) {
+    serviceFor(agent).configDirGc.reference(existing.dir)
+    env.OPENCODE_CONFIG_DIR = existing.dir
+  } else if (!options.isWsl) {
     const executionEnv = { ...process.env, ...env }
     const shellConfigHome = readSessionShellStartupEnvVar('XDG_CONFIG_HOME', env, options.shellPath)
     const defaultConfigDir = resolveOpenCodeConfigDirectory({
       ...executionEnv,
       XDG_CONFIG_HOME: shellConfigHome ?? executionEnv.XDG_CONFIG_HOME
     })
-    const service = agent === 'opencode2' ? openCode2HookService : openCodeHookService
-    Object.assign(env, service.buildPtyEnv(id, config.directory, defaultConfigDir, 'managed'))
+    Object.assign(
+      env,
+      serviceFor(agent).buildPtyEnv(id, config.directory, defaultConfigDir, 'managed')
+    )
   }
   if (env.OPENCODE_CONFIG_DIR) {
     // Shell startup can re-export the default; preserve this pane's overlay and original source.

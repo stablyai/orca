@@ -5,6 +5,9 @@ import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { createHash } from 'node:crypto'
+import { writeFileAtomicallyIfUnchanged } from '../../filesystem/atomic-file-publication'
+import { usableOmpConfigDir } from '../../agent-hooks/installation/plugin-hook-directories'
+import { readShellStartupEnvVarsAsync } from '../../pty/shell-startup/shell-startup-env-async'
 import {
   ORCA_PI_AGENT_STATUS_EXTENSION_FILE,
   getPiAgentStatusExtensionSource
@@ -168,6 +171,54 @@ export class PiTitlebarExtensionService {
   buildFreshOmpEnv(): Record<string, string> {
     return {
       ORCA_OMP_FRESH_CONFIG: materializeOmpFreshConfig(this.ompFallbackDir())
+    }
+  }
+
+  /** Upgrade existing OMP code before a shell can pass it to --extension. Never run an old transport. */
+  async refreshInstalledOmpStatusExtensions(enabled: () => boolean): Promise<void> {
+    const home = homedir()
+    const dirs = new Set([
+      this.ompFallbackDir(),
+      join(getDefaultPiAgentDir('omp', undefined), 'extensions')
+    ])
+    const { SHELL, XDG_CONFIG_HOME, PI_CONFIG_DIR } = process.env
+    const shell = await readShellStartupEnvVarsAsync(
+      ['PI_CONFIG_DIR'],
+      home,
+      SHELL,
+      XDG_CONFIG_HOME
+    )
+    for (const value of [PI_CONFIG_DIR, ...(shell.PI_CONFIG_DIR ?? [])]) {
+      const dir = usableOmpConfigDir(value, home)
+      if (dir) {
+        dirs.add(join(dir, 'extensions'))
+      }
+    }
+    for (const dir of dirs) {
+      if (!enabled() || !isAbsolute(dir) || dir.startsWith('\\\\')) {
+        continue
+      }
+      const path = join(dir, ORCA_PI_AGENT_STATUS_EXTENSION_FILE)
+      try {
+        const info = await lstat(path)
+        if (!info.isFile() || info.size > 1024 * 1024) {
+          continue
+        }
+        const previous = await readFile(path, 'utf8')
+        if (
+          !previous.startsWith(`// ${ORCA_MANAGED_EXTENSION_MARKER}\n`) ||
+          !previous.includes("const CONFIGURED_HOOK_PATH = '/hook/omp'") ||
+          !previous.includes('ORCA_AGENT_HOOK_ENDPOINT')
+        ) {
+          continue
+        }
+        const source = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource('omp'))
+        if (previous !== source && enabled()) {
+          writeFileAtomicallyIfUnchanged(path, previous, source, { mode: info.mode & 0o777 })
+        }
+      } catch {
+        // Missing, unreadable or concurrently replaced files wait for an explicit launch.
+      }
     }
   }
 
