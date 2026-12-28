@@ -279,11 +279,18 @@ describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped a
       daemonRuns: '',
       endpointGone: true,
       survives: false
+    },
+    {
+      running: 'a shell, where nobody can confirm a restart',
+      hostRuns: SHELL_IN_TERMINAL,
+      daemonRuns: '',
+      headless: true,
+      survives: false
     }
   ])(
     'keeps it: $survives, when it runs $running',
     { timeout: 60_000 },
-    async ({ hostRuns, daemonRuns, endpointGone, survives }) => {
+    async ({ hostRuns, daemonRuns, endpointGone, headless, survives }) => {
       const socketPath = getDaemonSocketPath(dir)
       const tokenPath = getDaemonTokenPath(dir)
       const at = (name: string) => join(dir, name)
@@ -317,6 +324,7 @@ describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped a
         // The whole grace period has already passed without an answer.
         recoveryDeadlineMs: Date.now(),
         attributedReason: null,
+        preserveUnresponsiveWork: !headless,
         initialOwner: await incarnation.readDaemonPidRecordAsync(getDaemonPidPath(dir)),
         adoptionIdentity: null,
         releaseAdoptionClient: () => {},

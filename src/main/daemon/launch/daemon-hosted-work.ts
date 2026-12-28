@@ -1,4 +1,5 @@
 import { runProcess } from '@orca/process-host'
+import { walkLinuxProcesses } from '#shared/process-observation/tables/linux-proc-process-walk'
 import { childrenByParent, descendants } from '#shared/process-observation/tables/process-tree-walk'
 import { readDetachedTerminalHostPids } from '../../pty/rust-pty-host/rust-pty-host-pid-files'
 import { readWindowsProcessIdentityTableFresh } from '../../windows/windows-process-table'
@@ -10,14 +11,28 @@ const PS_COLUMNS = ['pid=', 'ppid=', 'tpgid=', 'stat=', 'comm='].flatMap((column
 const WINDOWS_CONSOLE_HOSTS = new Set(['conhost.exe', 'openconsole.exe'])
 
 type ProcessRow = {
-  parent: number
+  parent: number | null
   name: string
   /** A terminal's shell or a chat agent, rather than one of the daemon's own helpers. */
   isWork: boolean
   startedAtMs?: number
 }
 
-async function readPosixProcesses(): Promise<Map<number, ProcessRow> | null> {
+function posixProcessRow(
+  parent: number | null,
+  terminalGroup: number,
+  state: string,
+  name: string
+): ProcessRow {
+  return {
+    parent,
+    name,
+    // Linux keeps 15 characters of a name, so `orca-provider-exec` reads `orca-provider-e`.
+    isWork: !state.startsWith('Z') && (terminalGroup > 0 || name.startsWith('orca-provider-e'))
+  }
+}
+
+async function readPosixProcessesWithPs(): Promise<Map<number, ProcessRow> | null> {
   // Every user's processes: macOS terminals start under a root-owned `login`.
   const result = await runProcess({
     program: 'ps',
@@ -25,26 +40,39 @@ async function readPosixProcesses(): Promise<Map<number, ProcessRow> | null> {
     timeoutMs: PS_TIMEOUT_MS,
     maxOutputBytes: PS_MAX_OUTPUT_BYTES,
     env: { ...process.env, LC_ALL: 'C', LANG: 'C' }
-  })
-  if (result.timedOut || result.outputTruncated || result.code !== 0) {
+  }).catch(() => null)
+  if (!result || result.timedOut || result.outputTruncated || result.code !== 0) {
     return null
   }
   const processes = new Map<number, ProcessRow>()
   for (const line of result.stdout.split('\n')) {
     const match = /^\s*(\d+)\s+(\d+)\s+(-?\d+)\s+(\S+)\s+(.*?)\s*$/.exec(line)
-    if (!match) {
-      continue
+    if (match) {
+      const name = match[5]!.slice(match[5]!.lastIndexOf('/') + 1)
+      const row = posixProcessRow(Number(match[2]), Number(match[3]), match[4]!, name)
+      processes.set(Number(match[1]), row)
     }
-    const name = match[5]!.slice(match[5]!.lastIndexOf('/') + 1)
-    const hasTerminal = Number(match[3]) > 0
-    processes.set(Number(match[1]), {
-      parent: Number(match[2]),
-      name,
-      // Linux keeps 15 characters of a name, so `orca-provider-exec` reads `orca-provider-e`.
-      isWork: !match[4]!.startsWith('Z') && (hasTerminal || name.startsWith('orca-provider-e'))
-    })
   }
-  return processes
+  return processes.size > 0 ? processes : null
+}
+
+/** A Linux `ps` can be missing or reject the columns (BusyBox); /proc holds the same facts. */
+async function readLinuxProcessesFromProc(): Promise<Map<number, ProcessRow> | null> {
+  const processes = await walkLinuxProcesses()
+  return (
+    processes &&
+    new Map(
+      [...processes].map(([pid, { parent, terminalGroup, state, name }]) => [
+        pid,
+        posixProcessRow(parent, terminalGroup, state, name)
+      ])
+    )
+  )
+}
+
+async function readPosixProcesses(): Promise<Map<number, ProcessRow> | null> {
+  const processes = await readPosixProcessesWithPs()
+  return processes ?? (process.platform === 'linux' ? readLinuxProcessesFromProc() : null)
 }
 
 async function readWindowsProcesses(): Promise<Map<number, ProcessRow>> {

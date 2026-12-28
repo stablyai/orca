@@ -300,8 +300,8 @@ export async function prepareDaemonReplacement(
           options.restartOwner,
           expectedOwner
         ),
-        // A timeout can't tell slow from dead; only a restart the user asked for may end running work.
-        preserveHostedWork: !options.restartOwner,
+        // A timeout can't tell slow from dead; where the user can restart, only they may end running work.
+        preserveHostedWork: options.preserveUnresponsiveWork === true && !options.restartOwner,
         onOwnerConfirmedAbsent
       }),
     reprobeOwner,

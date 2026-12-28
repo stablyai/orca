@@ -167,6 +167,8 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         macosLoginSessionWatch: process.platform === 'darwin' && !state.isServeMode,
         // Desktop and serve share one per-machine restore budget.
         spawnAdmission: resolveTerminalSpawnAdmissionMode(),
+        // Headless serve has nobody to confirm the Restart that clears a hung daemon.
+        preserveUnresponsiveWork: !state.isServeMode,
         manualRestart: options.manualRestart,
         restartOwner: options.restartOwner,
         shouldInstall: options.shouldInstall,
