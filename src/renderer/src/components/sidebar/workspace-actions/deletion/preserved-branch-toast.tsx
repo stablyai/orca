@@ -1,4 +1,5 @@
 // @protected-copy
+import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type {
@@ -17,7 +18,7 @@ type PreservedBranchToastBodyProps = {
   branch: string
   description: string
   forceDeleteLabel: string | undefined
-  onForceDelete: (() => void) | undefined
+  onForceDelete: (() => Promise<void>) | undefined
   onAlwaysForceDelete: (() => Promise<void>) | undefined
 }
 
@@ -73,6 +74,7 @@ function PreservedBranchToastBody({
   onAlwaysForceDelete
 }: PreservedBranchToastBodyProps): React.JSX.Element {
   const t = useTranslate()
+  const [deleting, setDeleting] = useState(false)
   return (
     <div className="flex w-full min-w-0 flex-col items-start gap-2.5">
       <div className="flex w-full min-w-0 flex-col items-start gap-1.5">
@@ -103,7 +105,11 @@ function PreservedBranchToastBody({
           <WorktreeForceDeleteButton
             menuSide="top"
             menuAlign="start"
-            onForceDelete={onForceDelete}
+            disabled={deleting}
+            onForceDelete={() => {
+              setDeleting(true)
+              void onForceDelete().finally(() => setDeleting(false))
+            }}
             onAlwaysForceDelete={onAlwaysForceDelete}
             moreActionsLabel={t(
               'workspaceDeletion.moreBranchActions',
@@ -130,7 +136,7 @@ function PreservedBranchToastBody({
 export function showPreservedBranchToast(
   result: RemoveWorktreeResult | undefined,
   worktree: PreservedBranchWorktree | undefined,
-  onForceDelete: (branchName: string, expectedHead: string) => void,
+  onForceDelete: (branchName: string, expectedHead: string) => void | Promise<'keep' | 'dismiss'>,
   onAlwaysForceDelete?: () => Promise<void>
 ): void {
   const preservedBranch = result?.preservedBranch
@@ -147,9 +153,16 @@ export function showPreservedBranchToast(
     : undefined
   const description = getPreservedBranchDescription(preservedBranch.reason)
   const forceDelete = expectedHead
-    ? (): void => {
-        onForceDelete(branch, expectedHead)
-        toast.dismiss(toastId)
+    ? async (): Promise<void> => {
+        // A later removal can reuse this branch and tip while the host checks the first one.
+        const current = toast.getToasts().find((entry) => entry.id === toastId)
+        if (
+          (await onForceDelete(branch, expectedHead)) !== 'keep' &&
+          current &&
+          toast.getToasts().includes(current)
+        ) {
+          toast.dismiss(toastId)
+        }
       }
     : undefined
 

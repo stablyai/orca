@@ -5,6 +5,7 @@ import { resolveGitPathValue } from '../../../../shared/git/metadata/git-metadat
 import { isSafeGitRefName } from '../../../../shared/git/status/git-status-upstream-ref'
 import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import { openDirectory } from '../../../../shared/open-directory'
 import { iterateProcessOutputLines } from '../../../../shared/process-observation/process-output-field-scanner'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { isFullGitObjectId } from '../../refs/resolution/commit-object-ref'
@@ -18,6 +19,8 @@ import {
 
 const MAX_SYMBOLIC_REF_PROBES = 4
 const REMOTE_ROWS_PER_SLICE = 1024
+const MAX_LOOSE_ENTRIES = 128
+const MAX_HEAD_ARGUMENT_BYTES = 8192
 
 // Callers pass a short name, which can itself begin with refs/heads/.
 export function isAlwaysProtectedBranch(branchName: string): boolean {
@@ -58,10 +61,43 @@ async function remoteHeadDirectory(exec: GitExecOptionsForWorktree): Promise<str
   return root && (await lstat(join(root, '..', '..', 'HEAD')).catch(() => null)) ? root : null
 }
 
-async function possibleRemoteHeads(
-  exec: GitExecOptionsForWorktree,
-  lower: string
-): Promise<'protected' | Set<string>> {
+// The files backend keeps every symbolic ref loose, even after packing the tracked branches.
+async function looseRemoteHeads(root: string, signal?: AbortSignal): Promise<Set<string> | null> {
+  const dirs = ['']
+  const names = new Set(['origin'])
+  let remaining = MAX_LOOSE_ENTRIES
+  for (const prefix of dirs) {
+    signal?.throwIfAborted()
+    const entries = await openDirectory(join(root, prefix)).catch((error) => {
+      if (!prefix && error?.code === 'ENOENT') {
+        return []
+      }
+      throw error
+    })
+    for await (const entry of entries) {
+      // Leave case folding and filesystem Unicode normalization to Git.
+      if (
+        --remaining < 0 ||
+        entry.isSymbolicLink() ||
+        (entry.name.toLowerCase() === 'head' && entry.name !== 'HEAD') ||
+        (entry.isDirectory() && /[^\p{ASCII}]/u.test(entry.name))
+      ) {
+        return null
+      }
+      if (entry.isDirectory()) {
+        dirs.push(prefix ? `${prefix}/${entry.name}` : entry.name)
+      } else if (prefix && entry.name === 'HEAD') {
+        if (!isSafeGitRefName(`refs/remotes/${prefix}/HEAD`)) {
+          return null
+        }
+        names.add(prefix)
+      }
+    }
+  }
+  return names
+}
+
+async function configuredRemotes(exec: GitExecOptionsForWorktree): Promise<Set<string>> {
   const remotes = await gitExecFileAsync(['remote'], exec)
   const names = new Set(['origin'])
   let rows = 0
@@ -74,25 +110,53 @@ async function possibleRemoteHeads(
       names.add(name)
     }
   }
+  return names
+}
+
+async function possibleRemoteHeads(
+  exec: GitExecOptionsForWorktree,
+  lower: string
+): Promise<'protected' | Set<string>> {
+  // On Windows openDirectory materializes the entire directory. Keep broad scans in Git.
+  const root = process.platform === 'win32' ? undefined : await remoteHeadDirectory(exec)
+  const loose = root ? await looseRemoteHeads(root, exec.signal).catch(() => null) : null
+  if (loose && loose.size <= MAX_SYMBOLIC_REF_PROBES) {
+    return loose
+  }
+  const names = loose ?? (await configuredRemotes(exec))
+  const refs = loose ? Array.from(loose, (name) => `refs/remotes/${name}/HEAD`) : []
   const { stdout } = await gitExecFileAsync(
-    ['for-each-ref', '--format=%(refname)%00%(symref)', 'refs/remotes/**/HEAD'],
+    [
+      'for-each-ref',
+      '--format=%(refname)%00%(symref)',
+      ...(refs.length && refs.join(' ').length <= MAX_HEAD_ARGUMENT_BYTES
+        ? refs
+        : ['refs/remotes/**/HEAD'])
+    ],
     exec
   )
+  let rows = 0
   for (const line of iterateProcessOutputLines(stdout)) {
     rows += 1
     if (rows % REMOTE_ROWS_PER_SLICE === 0) {
       await yieldToEventLoop(undefined, { signal: exec.signal })
     }
     const [ref, target] = line.split('\0')
+    if (!ref.endsWith('/HEAD')) {
+      continue
+    }
     const prefix = ref.slice(0, -4)
-    if (target?.startsWith(prefix) && target.slice(prefix.length).toLowerCase() === lower) {
+    if (target?.toLowerCase() === prefix.toLowerCase() + lower) {
       return 'protected'
     }
     names.delete(prefix.slice('refs/remotes/'.length, -1))
   }
   // for-each-ref omits dangling symbolic HEADs. Only files can rule out absent loose refs.
-  const root = names.size > MAX_SYMBOLIC_REF_PROBES ? await remoteHeadDirectory(exec) : null
-  if (root) {
+  if (loose || names.size <= MAX_SYMBOLIC_REF_PROBES) {
+    return names
+  }
+  const directory = root === undefined ? await remoteHeadDirectory(exec) : root
+  if (directory) {
     // Recheck origin even if it was absent or changed during a long loose-file scan.
     names.add('origin')
     const candidates = names.values()
@@ -106,7 +170,7 @@ async function possibleRemoteHeads(
           continue
         }
         exec.signal?.throwIfAborted()
-        const file = await lstat(join(root, name, 'HEAD')).catch(
+        const file = await lstat(join(directory, name, 'HEAD')).catch(
           (error) => error?.code !== 'ENOENT'
         )
         if (file) {
@@ -170,7 +234,7 @@ export async function defaultBranchProtection(
       [...missing].map(async (name) => {
         const prefix = `refs/remotes/${name}/`
         const ref = await readHead(`${prefix}HEAD`)
-        return ref?.startsWith(prefix) && ref.slice(prefix.length).toLowerCase() === lower
+        return ref?.toLowerCase() === prefix.toLowerCase() + lower
       })
     )
     return defaults.some(Boolean) ? 'protected' : undefined

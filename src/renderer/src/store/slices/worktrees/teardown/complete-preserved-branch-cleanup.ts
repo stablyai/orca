@@ -46,13 +46,14 @@ export async function completePreservedBranchCleanup({
         ? { ...removalResult, preservedBranch: { ...preservedBranch, head: undefined } }
         : removalResult,
       worktreeBeforeRemoval,
-      (branch, expectedHead) => {
-        void get().forceDeletePreservedBranch(
+      async (branch, expectedHead) => {
+        const result = await get().forceDeletePreservedBranch(
           worktreeId,
           branch,
           expectedHead,
           branchCleanupOptions
         )
+        return !result.ok && result.refusalCode === 'default_branch_unverified' ? 'keep' : 'dismiss'
       },
       honorsAlwaysDelete
         ? () => get().updateSettingsOrThrow({ alwaysForceDeletePreservedBranches: true })
