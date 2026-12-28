@@ -1,17 +1,17 @@
 /** Puts pasted arguments on one line, so words on two lines stay two words. */
 export function joinArgumentLines(text: string): string {
   const joined = text.replace(
-    // Quoted text and escaped characters are matched first, so a sign inside them is not a line's end.
-    /'[^']*'|"(?:\\[^]|[^"\\])*"|\\[^\r\n]|(?<=\s)[\\`^](?=[\r\n])/g,
-    (part) => {
-      if (part.length === 1) {
-        // A shell's line continuation: `\`, or PowerShell's and cmd's own sign.
-        return ''
+    /('[^']*'|"(?:\\[^]|[^"\\])*")|(\\[^\S\r\n](?=[\r\n]))|\\[^\r\n]|(?<=\s)[\\`^](?=[\r\n])/g,
+    (part: string, quoted?: string, escapedSpaceAtEnd?: string) => {
+      if (quoted) {
+        // Shells differ on signs inside quotes, so none is removed there.
+        return joinLines(quoted, /\s/)
       }
-      if (part.startsWith("'")) {
-        return joinLines(part, /\s/)
+      if (escapedSpaceAtEnd) {
+        return `${escapedSpaceAtEnd} `
       }
-      return part.startsWith('"') ? part.replace(/(?<=\s)\\(?=[\r\n])/g, '') : part
+      // A lone sign is a shell's line continuation: `\`, or PowerShell's and cmd's own.
+      return part.length === 1 ? '' : part
     }
   )
   // The shell joins the words around a `\` that touches the first one.
