@@ -5,6 +5,9 @@ import { OrchestrationError } from '../../orchestration-error'
 import { LEGACY_CONTRACT_VERSION } from '../contract-constants'
 import { findCallerWorkerDispatches, workerRunBindingRefusal } from './worker-run-binding'
 import { repointUnreadRunMail } from './run-coordinator-handover'
+import { joinSharedRun } from './shared-run-coordinators'
+import { refreshPaneLessRunActivity } from '../maintenance/settled-run-retention'
+import { headlessCoordinatorKey } from '../../addressing/headless-coordinator-key'
 import { noteRunQuestionTakers } from '../questions/run-question-takers'
 import {
   runBoundToCoordinator,
@@ -56,15 +59,13 @@ export class RunBindingStore extends OrchestrationStore {
         this.db.exec('ROLLBACK')
         return undefined
       }
-      const facts = this.readBindingFactsOrRefuse(run, coordinator, params)
-      const refusal = legacyTakeoverRefusal(
-        facts,
-        () => findCallerWorkerDispatches(this.orchestration, coordinator).length > 0
-      )
-      if (refusal) {
-        throw refusal
+      this.refuseUnrelatedCaller(run, coordinator, params.takeoverLegacy === true)
+      effects = run.shared
+        ? this.joinSharedBinding(run.id, coordinator, params.takeoverLegacy === true)
+        : this.bindSoleCoordinator(run, coordinator, params)
+      if (run.shared || headlessCoordinatorKey(coordinator.terminalHandle ?? '')) {
+        refreshPaneLessRunActivity(this.orchestration, run.id)
       }
-      effects = this.applyBinding(params.runId, coordinator, planRunBinding(facts))
       this.db.exec('COMMIT')
     } catch (error) {
       this.db.exec('ROLLBACK')
@@ -74,14 +75,53 @@ export class RunBindingStore extends OrchestrationStore {
     return this.orchestration.runs.getRun(params.runId)
   }
 
-  /** Refuses a caller who may never coordinate this Run; `legacyTakeoverRefusal` judges the rest. */
-  private readBindingFactsOrRefuse(
+  private bindSoleCoordinator(
     run: RunRow,
     coordinator: OrchestrationCoordinatorKey,
     params: RunBindingRequest
-  ): RunBindingFacts {
+  ): RunBindingEffects {
+    const facts = this.readBindingFactsOrRefuse(run, coordinator, params)
+    const refusal = legacyTakeoverRefusal(
+      facts,
+      () => findCallerWorkerDispatches(this.orchestration, coordinator).length > 0
+    )
+    if (refusal) {
+      throw refusal
+    }
+    return this.applyBinding(run.id, coordinator, planRunBinding(facts))
+  }
+
+  /** Joining a shared Run keeps its other coordinators, its generation and their deliveries. */
+  private joinSharedBinding(
+    runId: string,
+    coordinator: OrchestrationCoordinatorKey,
+    takeoverLegacy: boolean
+  ): RunBindingEffects {
+    if (takeoverLegacy) {
+      throw new OrchestrationError('invalid_argument', 'A shared Run cannot take over legacy work.')
+    }
+    const unbound = this.orchestration.runs.unbindOtherRunsForCoordinator(coordinator, runId)
+    const joined = joinSharedRun(this.orchestration, runId, coordinator)
+    return {
+      changedMailboxes: new Set(joined ? [...unbound, `run:${runId}`] : unbound),
+      sessions: new Set(
+        coordinator.orcaSessionId !== null && (joined || unbound.length > 0)
+          ? [coordinator.orcaSessionId]
+          : []
+      ),
+      rebound: false,
+      movedLegacyMail: false,
+      bindsCoordinator: joined
+    }
+  }
+
+  /** Refuses a caller who may never coordinate this Run; `legacyTakeoverRefusal` judges the rest. */
+  private refuseUnrelatedCaller(
+    run: RunRow,
+    coordinator: OrchestrationCoordinatorKey,
+    takeoverLegacy: boolean
+  ): void {
     const sameBinding = runBoundToCoordinator(run, coordinator)
-    const takeoverLegacy = params.takeoverLegacy === true
     const peerRun = this.orchestration.peerRuns.getPeerRun(run.id)
     if (peerRun && !sameBinding) {
       // A paired Orca's Run has that Orca as its only consumer; it never binds anything here.
@@ -92,15 +132,23 @@ export class RunBindingStore extends OrchestrationStore {
       )
     }
     // Why: before the legacy gate, so a worker never sees its --takeover-legacy recovery command.
-    const workerRefusal = sameBinding
-      ? null
-      : workerRunBindingRefusal(this.orchestration, coordinator, run.id, {
-          takeover: takeoverLegacy,
-          bind: true
-        })
+    const workerRefusal =
+      sameBinding && !run.shared
+        ? null
+        : workerRunBindingRefusal(this.orchestration, coordinator, run.id, {
+            takeover: takeoverLegacy,
+            bind: true
+          })
     if (workerRefusal) {
       throw workerRefusal
     }
+  }
+
+  private readBindingFactsOrRefuse(
+    run: RunRow,
+    coordinator: OrchestrationCoordinatorKey,
+    params: RunBindingRequest
+  ): RunBindingFacts {
     const { legacyPrincipals, legacyCoordinatorMail } = this.orchestration
     const adopted = legacyPrincipals.getLegacyAdoption()?.adopted_run_id === run.id
     const authority = params.legacyCoordinatorAuthority
@@ -125,8 +173,8 @@ export class RunBindingStore extends OrchestrationStore {
     return {
       run,
       coordinator,
-      sameBinding,
-      takeoverLegacy,
+      sameBinding: runBoundToCoordinator(run, coordinator),
+      takeoverLegacy: params.takeoverLegacy === true,
       adopted,
       provenLegacyCoordinator,
       hasActiveLegacyWork,

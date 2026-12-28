@@ -49,6 +49,8 @@ export type RuntimeMessageWaiter = {
   questionDispatchId?: string
   /** The check named this mailbox, so moving the caller's default inbox leaves it waiting. */
   named?: boolean
+  /** Whether this check's caller may still read the mailbox, when several callers share it. */
+  stillReads?: () => boolean
   typeFilter: string[] | undefined
   resolve: (result: MessageWaitResult) => void
   timeout: NodeJS.Timeout | null
@@ -108,6 +110,7 @@ export class RuntimeMessageWaiters {
       signal?: AbortSignal
       questionDispatchId?: string
       named?: boolean
+      stillReads?: () => boolean
     }
   ): Promise<MessageWaitResult> {
     return new Promise((resolve) => {
@@ -117,6 +120,7 @@ export class RuntimeMessageWaiters {
         runCheck: options?.runCheck,
         questionDispatchId,
         named: options?.named,
+        stillReads: options?.stillReads,
         typeFilter: options?.typeFilter,
         resolve,
         timeout: null,
@@ -180,6 +184,15 @@ export class RuntimeMessageWaiters {
     }
     for (const waiter of waiters) {
       if (!options?.keepNamed || !waiter.named) {
+        this.resolve(waiter, 'cancelled')
+      }
+    }
+  }
+
+  /** End only the waits whose caller no longer reads the mailbox; its other readers keep waiting. */
+  cancelDeparted(handle: string): void {
+    for (const waiter of this.waitersByHandle.get(handle) ?? []) {
+      if (waiter.stillReads?.() === false) {
         this.resolve(waiter, 'cancelled')
       }
     }

@@ -4,6 +4,7 @@ import type { z } from 'zod'
 import { notShared, type RpcContext } from '../../../core'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { startFederatedWorker } from '../../../../orchestration/legacy-remote-home/federated-worker-start'
+import { refuseGrantedRemoteTerminal } from './start/placement/explicit-worker-terminal-validation'
 import { startLocalWorker } from './start/local-worker-start'
 import type { WorkerFollowUp } from './follow-up/worker-follow-up-placement'
 import { withWorkerStartNext } from '../receipt-next'
@@ -86,13 +87,9 @@ export async function startWorker(
     startParams.origin !== undefined
       ? await checkedWorkerOrigin(startParams.origin, ctx, startFollowUp?.of)
       : undefined
-  const prepared = await prepareWorkerStart(
-    withCheckedWorkerOrigin(startParams, checked),
-    ctx,
-    startFollowUp
-  )
-  const { params, followUp, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
-    prepared
+  const input = withCheckedWorkerOrigin(startParams, checked)
+  const prepared = await prepareWorkerStart(input, ctx, startFollowUp)
+  const { params, followUp, coordinator, helperCreator, taskDeps, existingTask, withRun } = prepared
   const db = runtime.getOrchestrationDb()
   const { linkedParams, withLink } = prepareWorkerQuestionLink(
     db,
@@ -102,12 +99,13 @@ export async function startWorker(
   )
   const { mode, chatLineage } = decideStartMode(runtime, db, params, orchestrationCaller, followUp)
   if (params.on) {
+    refuseGrantedRemoteTerminal(prepared.senderGrantRunId, params.terminal)
     // Remote workers are terminal-only; carry the mode receipt to explain structured-preference fallback.
     const receipt = await startFederatedWorker({
       params: linkedParams,
       runtime,
       db,
-      bindRunId: () => bindRun().run.id,
+      bindRunId: () => prepared.commitRun().run.id,
       task: existingTask,
       taskDeps,
       orchestrationMutation,
@@ -125,7 +123,7 @@ export async function startWorker(
     },
     runtime,
     db,
-    bindRun: () => bindRun().run,
+    bindRun: () => prepared.commitRun().run,
     taskDeps,
     coordinator,
     callerSession: orchestrationCaller,
@@ -137,7 +135,8 @@ export async function startWorker(
     chatLineage,
     helperCreator,
     itemWaitEvent: checked?.itemWaitEvent,
-    followUp
+    followUp,
+    senderGrantRunId: prepared.senderGrantRunId
   })
   await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
   const note = { itemUid: checked?.itemUid, chatLineage, terminal: params.terminal }
@@ -224,22 +223,22 @@ export async function prepareWorkerStart(
         followUp
       )
     : undefined
-  const { bindRun, helperCreator } = qualified
-    ? { bindRun: () => ({ run: qualified.run, created: false }), helperCreator: qualified.creator }
-    : resolveWorkerStartRun(runtime, {
-        coordinator,
-        from: params.from,
-        callerSession: orchestrationCaller,
-        runId: params.run,
-        // The Run takes the title its first Task gets.
-        objective: params.spec
-          ? buildOrchestrationTaskDisplayMetadata({
-              spec: params.spec,
-              taskTitle: params.taskTitle
-            }).taskTitle
-          : undefined,
-        taskReferences: [...(params.parent ? [params.parent] : []), ...(taskDeps ?? [])]
-      })
+  const selected = resolveWorkerStartRun(runtime, {
+    qualified,
+    coordinator,
+    from: params.from,
+    callerSession: orchestrationCaller,
+    runId: params.run,
+    // The Run takes the title its first Task gets.
+    objective: params.spec
+      ? buildOrchestrationTaskDisplayMetadata({
+          spec: params.spec,
+          taskTitle: params.taskTitle
+        }).taskTitle
+      : undefined,
+    taskReferences: [...(params.parent ? [params.parent] : []), ...(taskDeps ?? [])]
+  })
+  const { bindRun, helperCreator } = selected
   // Name the Run in every receipt so a reused, stale binding is visible.
   const withRun = (receipt: unknown): unknown => {
     if (!receipt || typeof receipt !== 'object') {
@@ -267,6 +266,7 @@ export async function prepareWorkerStart(
   }
   if (followUp) {
     const placement = await followUp.place(() => {
+      selected.requireSenderGrant()
       if (
         helperCreator &&
         db.dispatchDepth.resolveCreatorDispatchId(
@@ -305,8 +305,7 @@ export async function prepareWorkerStart(
     params,
     followUp,
     coordinator,
-    bindRun,
-    helperCreator,
+    ...selected,
     taskDeps,
     existingTask,
     withRun

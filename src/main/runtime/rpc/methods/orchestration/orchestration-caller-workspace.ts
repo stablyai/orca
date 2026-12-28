@@ -4,6 +4,7 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { TerminalQueriesPart } from '../../../terminal/query/terminal-queries-part'
 import type { OrchestrationEntryCaller } from '../../../orchestration/addressing/orchestration-caller-identity'
+import { headlessCoordinatorKey } from '../../../orchestration/addressing/headless-coordinator-key'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 
 export type DispatchCallerWorkspaceRuntime = Pick<
@@ -26,6 +27,10 @@ export async function resolveDispatchCallerWorktreeId(
   if (callerSession) {
     return callerSession.workspaceId
   }
+  // A headless `bot:<name>` caller has no terminal, so it names workspaces explicitly.
+  if (headlessCoordinatorKey(callerHandle)) {
+    return HEADLESS_CALLER_HAS_NO_WORKSPACE
+  }
   if (isStructuredWorkerHandle(callerHandle)) {
     const worktreeId = runtime.getOrchestrationDispatchAuthority?.(callerHandle)?.worktreeId ?? null
     if (worktreeId) {
@@ -36,3 +41,4 @@ export async function resolveDispatchCallerWorktreeId(
 }
 
 const PEER_COORDINATOR_HAS_NO_WORKSPACE = 'peer-coordinator-has-no-workspace'
+const HEADLESS_CALLER_HAS_NO_WORKSPACE = 'headless-caller-has-no-workspace'

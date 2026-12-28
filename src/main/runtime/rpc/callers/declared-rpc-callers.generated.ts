@@ -2267,6 +2267,8 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'orchestration.runCreate': { phone: 'refused', teammate: 'refused' },
   'orchestration.runCurrent': { phone: 'refused', teammate: 'refused' },
   'orchestration.runList': { phone: 'refused', teammate: 'refused' },
+  'orchestration.runSenderGrant': { phone: 'refused', teammate: 'refused' },
+  'orchestration.runSenderRevoke': { phone: 'refused', teammate: 'refused' },
   'orchestration.runShow': { phone: 'refused', teammate: 'refused' },
   'orchestration.runStop': { phone: 'refused', teammate: 'refused' },
   'orchestration.runUse': { phone: 'refused', teammate: 'refused' },

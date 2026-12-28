@@ -24,6 +24,9 @@ import type {
   WorkerShowResult
 } from '../../orchestration/workers/orchestration-worker-view-results'
 
+/** A headless caller allowed to start workers in a Run, and whether its grant still holds. */
+export type RunSender = { sender: string; current: boolean }
+
 type RunSummary = { id: string; objective: string }
 type BoundRun = RunSummary & { consumer_generation: number }
 type DispatchSummary = { id: string; task_id: string; status: string }
@@ -96,7 +99,10 @@ export type OrchestrationRpcResults = {
     /** Hosts before v1.4.163 answer every Run at once, without it. */
     nextCursor?: string | null
   }
+  'orchestration.runSenderGrant': { run: string; senders: RunSender[] }
+  'orchestration.runSenderRevoke': { run: string; revoked: boolean; senders: RunSender[] }
   'orchestration.runShow': {
+    senders?: RunSender[]
     run: BoundRun & { legacy: number; created_at: string }
     removedWork?: RunRemovedWork
   }

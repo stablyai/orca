@@ -1,6 +1,7 @@
 import type { AgentStatus } from '../../../../../shared/agent-status/title/agent-title-core'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { RunRow } from '../../db/orchestration-records'
+import { runIdsWithPointerWorkBoundToPane } from '../../db/runs/run-pane-pointer-work'
 import { dispatchReadsMail } from '../../db/dispatch-mailbox-selection'
 import { liveDispatchMailboxes, liveRemoteDispatchMailboxes } from './live-dispatch-mailboxes'
 
@@ -131,7 +132,7 @@ export class OrchestrationMailboxOwner {
     // One indexed query for the bound Runs that have mail; a Run without mail has nothing to deliver.
     const runsWithMail = db
       ? terminal.paneKeys
-          .flatMap((paneKey) => db.runs.runIdsWithPointerWorkBoundToPane(paneKey))
+          .flatMap((paneKey) => runIdsWithPointerWorkBoundToPane(db, paneKey))
           .map((id) => `run:${id}`)
       : []
     // A Dispatch this terminal works is a second live inbox beside a helper Run it coordinates.

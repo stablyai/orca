@@ -45,5 +45,7 @@ export type LocalWorkerStartRequest = {
   /** Set when a worker starts its own helper; the helper reports to this Dispatch. */
   helperCreator?: DispatchContextRow
   followUp?: WorkerFollowUp
+  /** The Run a sender grant admitted this start into; its coordinators cannot become the worker. */
+  senderGrantRunId?: string
   itemWaitEvent?: number
 }

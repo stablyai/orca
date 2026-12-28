@@ -40,6 +40,7 @@ export function createWorkerFollowUpQualification<
     run: (id: string) => R | undefined
     caller: () => ReturnType<typeof createDispatchCreatorEvaluation>
     maxDepth: () => number
+    granted?: (id: string) => R | undefined
   }
 ) {
   let caller: ReturnType<typeof createDispatchCreatorEvaluation> | undefined
@@ -48,7 +49,7 @@ export function createWorkerFollowUpQualification<
   return (
     runId: string,
     followUp: ReturnType<typeof workerFollowUpArguments>
-  ): OrchestrationAdmission<{ run: R; creator?: D }> => {
+  ): OrchestrationAdmission<{ run: R; creator?: D; granted?: true }> => {
     let failure: Error | undefined
     const selected = existingWorkerStartRunAdmission(
       read.coordinated(),
@@ -63,7 +64,8 @@ export function createWorkerFollowUpQualification<
         const creator = id.value ? read.dispatch(id.value) : undefined
         const run = creator ? read.run(creator.run_id) : undefined
         return creator && run ? { creator, run } : undefined
-      }
+      },
+      read.granted
     )
     if (failure) {
       return { kind: 'refused', error: failure }
@@ -76,7 +78,7 @@ export function createWorkerFollowUpQualification<
         kind: 'refused',
         error: new OrchestrationError(
           'consumer_fenced',
-          'worker-start needs the coordinator bound to the Run, or a worker on an active Dispatch in it.'
+          'worker-start needs the coordinator bound to the Run, a worker on an active Dispatch in it, or a sender the coordinator granted with run-grant-sender.'
         )
       }
     }
