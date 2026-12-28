@@ -1,3 +1,7 @@
+import {
+  workerWorkspace,
+  type WorkerWorkspace
+} from '#shared/orchestration/workers/worker-workspace'
 import { OrchestrationStore } from '../orchestration-store'
 import type { DispatchStatus } from '../orchestration-records'
 import type { WorkerAutoCloseState } from '../../../../../shared/orchestration/workers/worker-auto-close'
@@ -76,6 +80,7 @@ function resolveAnchorRowId(
 }
 
 type WorkerTerminalListingParams = {
+  includeDetails?: boolean
   runId?: string
   limit?: number
   after?: WorkerTerminalOrderingKey
@@ -85,6 +90,8 @@ type WorkerTerminalListingParams = {
 }
 
 type ListedWorkerTerminal = {
+  taskTitle?: string
+  placement?: WorkerWorkspace
   dispatchId: string
   taskId: string
   runId: string
@@ -106,6 +113,17 @@ type ListedWorkerTerminal = {
   coordinatedFrom: string | null
   createdAt: string
   databaseId: number
+}
+
+function workspaceAtLaunch(worktreeId: string | null, effects: string | null): WorkerWorkspace {
+  if (effects) {
+    try {
+      return workerWorkspace(worktreeId, JSON.parse(effects))
+    } catch {
+      // A damaged effect must not hide the dispatch.
+    }
+  }
+  return workerWorkspace(worktreeId)
 }
 
 export function listWorkerTerminalResources(
@@ -174,6 +192,7 @@ export function listWorkerTerminalResources(
               COALESCE(w.agent_terminal_handle, d.assignee_handle) AS raw_agent_terminal_handle,
               COALESCE(r.pane_key, d.assignee_pane_key) AS raw_pane_key,
               COALESCE(w.worktree_id, r.worktree_id) AS worktree_id,
+              ${params.includeDetails ? 'COALESCE(t.task_title, t.display_name) AS task_title, w.effects,' : ''}
               w.stage AS worker_stage,
               ${WORKER_TERMINAL_HANDED_ON_TO_SQL} AS handed_on_to,
               t.parent_id AS parent_task_id,
@@ -201,6 +220,8 @@ export function listWorkerTerminalResources(
     raw_agent_terminal_handle: string | null
     raw_pane_key: string | null
     worktree_id: string | null
+    task_title: string | null
+    effects: string | null
     worker_stage: string | null
     handed_on_to: string | null
     parent_task_id: string | null
@@ -229,6 +250,12 @@ export function listWorkerTerminalResources(
     return {
       dispatchId: row.dispatch_id,
       taskId: row.task_id,
+      ...(params.includeDetails
+        ? {
+            taskTitle: row.task_title ?? undefined,
+            placement: workspaceAtLaunch(row.worktree_id, row.effects)
+          }
+        : {}),
       runId: row.run_id,
       parentTaskId: row.parent_task_id,
       workerState: row.worker_state,

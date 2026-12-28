@@ -75,6 +75,7 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
     ? ` A stop is owed; this Orca sends it when ${server.name} answers.`
     : ''
   return {
+    taskTitle: runtime.getOrchestrationDb().tasks.getTaskTitle(record.task_id, record.run_id),
     dispatch: {
       id: record.dispatch_id,
       runId: record.run_id,
@@ -93,7 +94,18 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
       state: record.worker_state ?? record.status,
       stage: 'server_record',
       agentTerminalHandle: null,
-      worktreeId: null,
+      worktreeId: record.worktree_id,
+      effects:
+        record.worktree_path || record.worktree_name
+          ? [
+              {
+                kind: 'worktree',
+                id: record.worktree_id,
+                path: record.worktree_path ?? undefined,
+                displayName: record.worktree_name ?? undefined
+              }
+            ]
+          : undefined,
       lastError: record.last_failure,
       updatedAt: server.asOf
     },
@@ -142,6 +154,10 @@ async function remoteWorkerListRow(
   return {
     dispatchId: record.dispatch_id,
     taskId: record.task_id,
+    taskTitle: record.task_title ?? undefined,
+    worktreeId: record.worktree_id,
+    worktreePath: record.worktree_path ?? undefined,
+    worktreeName: record.worktree_name ?? undefined,
     runId: record.run_id,
     workerState: record.worker_state ?? record.status,
     dispatchStatus: record.status,

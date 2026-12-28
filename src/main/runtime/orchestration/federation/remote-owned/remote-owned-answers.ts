@@ -1,5 +1,6 @@
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { z } from 'zod'
+import { isRuntimePathAbsolute } from '#shared/file-access/cross-platform-path'
 import type { OrchestrationMethodAccessDeclaration } from '../../../rpc/methods/orchestration/access/orchestration-method-access'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
@@ -19,9 +20,22 @@ const WorktreeEffects = lazyZodSchema(() =>
     effects: z.array(z.unknown())
   })
 )
-const WorktreeEffect = lazyZodSchema(() =>
-  z.object({ kind: z.literal('worktree'), id: z.string().min(1) })
-)
+const WorktreeEffect = lazyZodSchema(() => {
+  // Ignore malformed or oversized details independently, without losing the workspace ID.
+  const name = z.string().min(1).max(1024).optional().catch(undefined)
+  return z.object({
+    kind: z.literal('worktree'),
+    id: z.string().min(1),
+    path: z
+      .string()
+      .max(32_768)
+      .refine((path) => isRuntimePathAbsolute(path))
+      .optional()
+      .catch(undefined),
+    displayName: name,
+    name
+  })
+})
 
 /** A server's receipt for a worker start: the Dispatch it started, for which Task and Run. */
 export const StartedOnServer = lazyZodSchema(() =>
@@ -84,15 +98,16 @@ export function paramsForServer(
 }
 
 /** The workspace a server's start (or follow-up) answer says its worker runs in, created or reused. */
-export function answeredWorktreeId(answer: unknown): string | null {
+export function answeredWorktree(answer: unknown) {
   const parsed = WorktreeEffects.safeParse(answer)
   for (const effect of parsed.success ? parsed.data.effects : []) {
     const worktree = WorktreeEffect.safeParse(effect)
     if (worktree.success) {
-      return worktree.data.id
+      const { id, path, displayName, name } = worktree.data
+      return { worktreeId: id, worktreePath: path, worktreeName: displayName ?? name }
     }
   }
-  return null
+  return {}
 }
 
 /** The server got nothing, or never answered, so whatever the call did there is unknown here. */

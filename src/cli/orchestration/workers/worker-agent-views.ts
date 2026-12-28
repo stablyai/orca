@@ -1,3 +1,7 @@
+import {
+  workerWorkspace,
+  type WorkerWorkspace
+} from '#shared/orchestration/workers/worker-workspace'
 import { workerSettings } from '../../../shared/orchestration/workers/worker-settings'
 import { renderOrchestrationArgv, type OrchestrationAgentView } from '../agent-view'
 import type { WorkerListRunScope } from './worker-list-run-scope'
@@ -14,7 +18,8 @@ import type {
   WorkerShowResult
 } from '#shared/orchestration/workers/orchestration-worker-view-results'
 
-type WorkerShowFields = {
+type WorkerShowFields = WorkerWorkspace & {
+  taskTitle?: string
   settings?: ReturnType<typeof workerSettings>
   dispatchId: string
   taskId?: string
@@ -33,7 +38,6 @@ type WorkerShowFields = {
   terminal?: string
   terminalState?: string
   handedOnTo?: string
-  workspace?: string
   server?: string
   asOf?: string
   lastReport?: string
@@ -54,6 +58,7 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
     return {
       dispatchId: value.dispatch?.id ?? value.worker.dispatchId ?? 'unknown',
       taskId: value.dispatch?.taskId,
+      taskTitle: value.taskTitle,
       runId: value.dispatch?.runId ?? value.projection?.runId,
       followUpOf: value.dispatch?.followUpOf ?? undefined,
       followedBy: value.dispatch?.followedBy ?? undefined,
@@ -76,7 +81,10 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
       terminalState:
         value.projection?.resource?.terminalState ?? ownTerminal?.releaseState ?? undefined,
       handedOnTo: value.handedOnTo ?? undefined,
-      workspace: value.projection?.workspace?.id ?? value.worker.worktreeId ?? undefined,
+      ...workerWorkspace(
+        value.projection?.workspace?.id ?? value.worker.worktreeId,
+        value.worker.effects
+      ),
       server: value.server?.name,
       asOf: value.server?.asOf,
       lastReport: value.lastReport ?? undefined,
@@ -104,7 +112,8 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
   }
 }
 
-type WorkerListRow = {
+type WorkerListRow = WorkerWorkspace & {
+  taskTitle?: string
   dispatchId: string
   taskId: string
   state: string
@@ -115,7 +124,6 @@ type WorkerListRow = {
   agent?: string
   terminal?: string
   terminalState?: string
-  workspace?: string
   host?: string
   coordinatedFrom?: string
   asOf?: string
@@ -137,9 +145,13 @@ export const WORKER_LIST_VIEW: OrchestrationAgentView<ScopedWorkerList, WorkerLi
   fields: (value) => ({
     workers: value.workers.map((worker) => {
       const projection = worker.projection
+      const workspace = workerWorkspace(
+        projection?.workspace?.id ?? worker.resource?.worktreeId ?? worker.worktreeId
+      )
       return {
         dispatchId: worker.dispatchId,
         taskId: worker.taskId,
+        taskTitle: worker.taskTitle,
         state: worker.workerState,
         outcome:
           projection?.outcome && projection.outcome !== worker.workerState
@@ -152,8 +164,9 @@ export const WORKER_LIST_VIEW: OrchestrationAgentView<ScopedWorkerList, WorkerLi
           : undefined,
         terminal: worker.agentTerminalHandle ?? undefined,
         terminalState: worker.terminalState ?? undefined,
-        // Older runtimes send no projection; the terminal resource row still names both.
-        workspace: projection?.workspace?.id ?? worker.resource?.worktreeId ?? undefined,
+        workspace: workspace.workspace,
+        worktreePath: worker.worktreePath ?? workspace.worktreePath,
+        worktreeName: worker.worktreeName,
         host: projection?.host.id ?? remoteHost(worker.server),
         coordinatedFrom: worker.coordinatedFrom ?? undefined,
         asOf: worker.server?.asOf,

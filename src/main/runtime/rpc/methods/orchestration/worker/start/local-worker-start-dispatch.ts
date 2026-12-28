@@ -1,3 +1,4 @@
+import type { Worktree } from '#shared/worktree/types'
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { OrchestrationWorkerLaunchReceipt } from './launch/worker-launch-preferences'
@@ -31,7 +32,7 @@ export function createLocalWorkerStartDispatch(
     requestedWorktree,
     createsWorktree,
     mode,
-    resolvedWorktreeId,
+    resolvedWorktree,
     repoSelector,
     agent,
     launchReceipt
@@ -40,12 +41,13 @@ export function createLocalWorkerStartDispatch(
     requestedWorktree: string
     createsWorktree: boolean
     mode: WorkerStartModeReceipt
-    resolvedWorktreeId: string | undefined
+    resolvedWorktree: Pick<Worktree, 'id' | 'path' | 'taskFolderRoot' | 'displayName'> | undefined
     repoSelector: string | undefined
     agent: TuiAgent | undefined
     launchReceipt: OrchestrationWorkerLaunchReceipt
   }
 ) {
+  const resolvedWorktreeId = resolvedWorktree?.id
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
   if (retainedRun && followUp) {
     qualifyLiveWorkerFollowUp(
@@ -76,9 +78,15 @@ export function createLocalWorkerStartDispatch(
     retained?.authority.paneKey
   )
   const run = retainedRun ?? bindRun()
-  const effects: WorkerEffect[] = resolvedWorktreeId
+  const effects: WorkerEffect[] = resolvedWorktree
     ? [
-        { kind: 'worktree', action: 'reused', id: resolvedWorktreeId },
+        {
+          kind: 'worktree',
+          action: 'reused',
+          id: resolvedWorktree.id,
+          path: resolvedWorktree.taskFolderRoot ?? resolvedWorktree.path,
+          displayName: resolvedWorktree.displayName
+        },
         { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }
       ]
     : []

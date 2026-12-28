@@ -95,8 +95,10 @@ CREATE TABLE IF NOT EXISTS remote_dispatches (
   -- 1 when this Orca's own receipt of the start named that creator as its asker; a creator copied
   -- by adoption alone is 0, so only the start's answer lets its outcome report where it was asked.
   asker_proven       INTEGER NOT NULL DEFAULT 0,
-  -- The server's workspace the start created, when its answer named one.
-  worktree_id        TEXT
+  -- The workspace created or reused on the server, as described at launch.
+  worktree_id        TEXT,
+  worktree_path      TEXT,
+  worktree_name      TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_run ON remote_dispatches(run_id);
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_task ON remote_dispatches(task_id);

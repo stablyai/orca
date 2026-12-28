@@ -74,6 +74,7 @@ export function readWorkerTerminalListPage(
 ): WorkerTerminalListPageReadResult {
   if (args.mode === 'unpaged') {
     const rows = listWorkerTerminalResources(connection, {
+      includeDetails: true,
       runId: args.runId,
       terminalState: args.terminalState,
       limit: args.maxSnapshotRows + 1
@@ -95,7 +96,10 @@ export function readWorkerTerminalListPage(
   }
 
   if (args.mode === 'v3_snapshot') {
-    const rows = listWorkerTerminalResources(connection, { dispatchIds: args.dispatchIds })
+    const rows = listWorkerTerminalResources(connection, {
+      includeDetails: true,
+      dispatchIds: args.dispatchIds
+    })
     if (
       rows.length !== args.dispatchIds.length ||
       rows.some((row, index) => row.dispatchId !== args.dispatchIds[index])
@@ -141,6 +145,7 @@ export function readWorkerTerminalListPage(
   let rows: WorkerTerminalListRow[]
   try {
     rows = listWorkerTerminalResources(connection, {
+      includeDetails: true,
       runId: args.runId,
       terminalState: args.terminalState,
       snapshot,

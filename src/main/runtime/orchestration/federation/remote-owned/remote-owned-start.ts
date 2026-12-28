@@ -43,7 +43,7 @@ import { resolveRemoteOwnedWorktreeLinkage } from '../cross-machine-child-parent
 import { remoteForwardKey } from './remote-forward-caller'
 import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
 import {
-  answeredWorktreeId,
+  answeredWorktree,
   errorData,
   failedBeforeSending,
   failedStartOutcome,
@@ -244,7 +244,7 @@ export async function startRemoteOwnedWorker(
       peerRunId: started.data.run?.id,
       answeredTaskId: started.data.taskId,
       agent,
-      worktreeId: answeredWorktreeId(receipt),
+      ...answeredWorktree(receipt),
       ...failedStartOutcome(receipt)
     })
     if (!recorded) {

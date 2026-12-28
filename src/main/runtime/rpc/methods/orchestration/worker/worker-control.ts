@@ -60,18 +60,20 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
           `Worker Dispatch ${params.dispatch} was not found.`
         )
       }
+      const taskTitle = db.tasks.getTaskTitle(dispatch.task_id, dispatch.run_id)
       const federated = db.federatedDispatches.getFederatedDispatch(params.dispatch)
       if (federated) {
-        return showFederatedWorker({
+        const shown = await showFederatedWorker({
           runtime,
           db,
           dispatchId: params.dispatch,
           dispatch,
           federated
         })
+        return { ...shown, taskTitle }
       }
       if (!worker) {
-        return showContextOnlyWorker(runtime, db, dispatch)
+        return { ...(await showContextOnlyWorker(runtime, db, dispatch)), taskTitle }
       }
       if (worker.state === 'starting') {
         worker = settleRestartCutStart(db, params.dispatch, runtime) ?? worker
@@ -93,6 +95,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       worker = db.workerDispatches.getWorkerDispatch(params.dispatch) ?? worker
       const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(params.dispatch)
       return {
+        taskTitle,
         dispatch: { ...exposeDispatchContext(shownDispatch), ...successor },
         worker: exposeWorker(worker),
         ...projectWorkerShowCustody(runtime, db, params.dispatch, resource, statuses),

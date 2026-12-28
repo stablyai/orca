@@ -99,6 +99,8 @@ orca orchestration worker-keep-open --dispatch <dispatchId>
 orca orchestration worker-start --task <taskId> --retry-of <dispatchId> --agent codex
 ```
 
+The concise `worker-start`, `worker-list` and `worker-show` results include `taskTitle`, `worktreePath` and `worktreeName` when known. Use `workspace` as the stable ID and `worktreePath` for the directory on the worker's computer. The name and directory describe the placement at launch. Older records and paired servers can omit details they did not record.
+
 When a worker stops at a permission prompt, the escalation names the prompt. Only a person can allow it, so carry on with other work until its closing message arrives; if it is holding up the task, deny it with a reason and the worker carries on another way:
 
 ```bash

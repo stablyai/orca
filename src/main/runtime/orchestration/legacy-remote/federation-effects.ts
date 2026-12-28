@@ -5,7 +5,8 @@ export type FederationEffect = {
   action?: string
   role?: string
   id?: string
-  /** A created worktree's name. */
+  path?: string
+  displayName?: string
   name?: string
   /** Epoch ms when a created worktree finished creation, for cleanup ownership checks without a terminal row. */
   createdAt?: number

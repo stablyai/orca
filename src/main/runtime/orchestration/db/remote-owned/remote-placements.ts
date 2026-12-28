@@ -201,13 +201,11 @@ export function releaseRemotePlacement(
  */
 export function recordRemoteStart(
   db: OrchestrationDb,
-  params: RemoteStartAnswer & {
-    conversationId: string
-    dispatchId: string
-    requestKey: string
-    /** The workspace the server's answer says the start created. */
-    worktreeId?: string | null
-  }
+  params: RemoteStartAnswer &
+    RemoteDispatchIdentity & {
+      conversationId: string
+      requestKey: string
+    }
 ): RemoteDispatchRow | undefined {
   const transaction = beginLifecycleWriteTransaction(db.db, 'record_remote_start')
   try {

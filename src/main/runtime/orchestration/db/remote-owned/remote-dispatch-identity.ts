@@ -16,6 +16,8 @@ export type RemoteDispatchIdentity = {
   taskId: string
   agent?: string | null
   worktreeId?: string | null
+  worktreePath?: string
+  worktreeName?: string
   earlierDispatchId?: string | null
 }
 
@@ -45,6 +47,9 @@ export function ensureRemoteDispatchRecord(
       `Dispatch ${identity.dispatchId} is recorded here for another server, Run or Task, so a paired server cannot change it.`
     )
   }
+  // A queue item may have named the workspace before the launch reply arrived.
+  const sameWorkspace =
+    identity.worktreeId && (known?.worktree_id == null || known.worktree_id === identity.worktreeId)
   db.db
     .prepare(
       `WITH creator AS (
@@ -64,14 +69,17 @@ export function ensureRemoteDispatchRecord(
        )
        INSERT INTO remote_dispatches (
          dispatch_id, conversation_id, run_id, environment_id, task_id, agent,
-         creator_orca_session_id, creator_pane_key, creator_handle, creator_turn_source, worktree_id
+         creator_orca_session_id, creator_pane_key, creator_handle, creator_turn_source,
+         worktree_id, worktree_path, worktree_name
        )
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, (SELECT session FROM chosen), (SELECT pane FROM chosen),
-         (SELECT handle FROM asker), (SELECT turn FROM asker), ?7
+         (SELECT handle FROM asker), (SELECT turn FROM asker), ?7, ?9, ?10
        WHERE true
        ON CONFLICT(dispatch_id) DO UPDATE SET
          agent = COALESCE(remote_dispatches.agent, excluded.agent),
          worktree_id = COALESCE(remote_dispatches.worktree_id, excluded.worktree_id),
+         worktree_path = COALESCE(remote_dispatches.worktree_path, excluded.worktree_path),
+         worktree_name = COALESCE(remote_dispatches.worktree_name, excluded.worktree_name),
          creator_orca_session_id = CASE
            WHEN remote_dispatches.creator_orca_session_id IS NULL
              AND remote_dispatches.creator_pane_key IS NULL
@@ -93,7 +101,9 @@ export function ensureRemoteDispatchRecord(
       identity.taskId,
       identity.agent ?? null,
       identity.worktreeId ?? null,
-      identity.earlierDispatchId ?? null
+      identity.earlierDispatchId ?? null,
+      sameWorkspace ? (identity.worktreePath ?? null) : null,
+      sameWorkspace ? (identity.worktreeName ?? null) : null
     )
   return writtenRow(getRemoteDispatch(db, identity.dispatchId), `Dispatch ${identity.dispatchId}`)
 }
