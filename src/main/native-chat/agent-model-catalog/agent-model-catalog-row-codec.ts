@@ -172,6 +172,8 @@ function parsePersistedConfigured(value: unknown): AgentModelCatalogConfiguredDe
     modelId,
     ...(sameModelIds.length > 0 ? { sameModelIds } : {}),
     ...(effort ? { effort } : {}),
+    ...(configured.fromDiscovery === true ? { fromDiscovery: true } : {}),
+    ...(typeof configured.inputStamp === 'string' ? { inputStamp: configured.inputStamp } : {}),
     at: configured.at
   }
 }
@@ -210,6 +212,20 @@ export function parseCatalogEntry(
     unavailable,
     verifiedAt
   )
+  const fallback = asPlainRecord(row.startupFallback)
+  if (
+    entry?.agent === 'dsh' &&
+    fallback &&
+    inputStamp &&
+    verifiedAt === undefined &&
+    discovered &&
+    discovered.complete !== false
+  ) {
+    entry.startupFallback = {
+      ...(typeof fallback.retryAt === 'number' && { retryAt: fallback.retryAt }),
+      ...(fallback.restarted === true && { restarted: true })
+    }
+  }
   return entry ? { ...entry, models: pool.internModelList(entry.models) } : null
 }
 
@@ -223,6 +239,8 @@ function persistedEntry(entry: AgentModelCatalogEntry): unknown {
     ...(entry.configured ? { configured: entry.configured } : {}),
     ...(entry.inputStamp !== undefined ? { inputStamp: entry.inputStamp } : {}),
     ...(entry.verifiedAt !== undefined ? { verifiedAt: entry.verifiedAt } : {}),
+    ...(entry.startupFallback &&
+      entry.verifiedAt === undefined && { startupFallback: entry.startupFallback }),
     ...(entry.unavailable ? { unavailable: true } : {})
   }
 }

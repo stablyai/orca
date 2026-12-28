@@ -1,6 +1,12 @@
 import { OrchestrationStore } from '../db/orchestration-store'
-import { readAnswerSenderRelayReport } from '../mailbox/senders/answer-sender-relay-report'
+import { encodeFederatedControlMessage } from './federation-control-message'
+import {
+  answerSenderRelayReport,
+  readAnswerSenderRelayReport
+} from '../mailbox/senders/answer-sender-relay-report'
 import type {
+  MessageRow,
+  QuestionRow,
   WorkerReportOutcome,
   FederationRelayDirection,
   FederationRelayItemRow
@@ -15,6 +21,67 @@ import {
 } from '../workers/reports/worker-report-admission'
 
 export class FederationRelayQueueStore extends OrchestrationStore {
+  private findRelayItem(
+    dispatchId: string,
+    direction: FederationRelayDirection,
+    key: { messageId: string } | { questionId: string }
+  ): FederationRelayItemRow | undefined {
+    // Earlier replies used generated relay ids. Acknowledged items still identify answered questions.
+    const byQuestion = 'questionId' in key
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * from federation_relay_items is exactly its row type.
+    return this.db
+      .prepare(
+        byQuestion
+          ? `SELECT * FROM federation_relay_items
+             WHERE dispatch_id = ? AND direction = ? AND kind = 'reply' AND json_valid(payload)
+               AND json_extract(payload, '$.questionId') = ? LIMIT 1`
+          : 'SELECT * FROM federation_relay_items WHERE dispatch_id = ? AND direction = ? AND message_id = ?'
+      )
+      .get(dispatchId, direction, byQuestion ? key.questionId : key.messageId) as
+      | FederationRelayItemRow
+      | undefined
+  }
+
+  hasQuestionReply(question: QuestionRow): boolean {
+    return !!this.findRelayItem(question.dispatch_id, 'to_worker', {
+      questionId: question.message_id
+    })
+  }
+
+  enqueueQuestionReply(question: QuestionRow, message: MessageRow): void {
+    const dispatchId = question.dispatch_id
+    // The execution host settles a question once. Later replies travel as mail in its thread.
+    if (question.answer_message_id !== message.id) {
+      this.enqueueFederationRelay({
+        dispatchId,
+        direction: 'to_worker',
+        kind: 'control_message',
+        messageId: message.id,
+        payload: encodeFederatedControlMessage({
+          from: message.from_handle,
+          subject: message.subject,
+          body: message.body,
+          type: message.type,
+          priority: message.priority,
+          threadId: question.message_id,
+          payload: null
+        })
+      })
+      return
+    }
+    this.enqueueFederationRelay({
+      dispatchId,
+      direction: 'to_worker',
+      kind: 'reply',
+      answerSenderReport: answerSenderRelayReport(message.answer_sender_snapshot),
+      payload: JSON.stringify({
+        questionId: question.message_id,
+        answerMessageId: message.id,
+        body: message.body
+      })
+    })
+  }
+
   enqueueFederationRelay(params: {
     dispatchId: string
     direction: FederationRelayDirection
@@ -37,17 +104,9 @@ export class FederationRelayQueueStore extends OrchestrationStore {
     }
     // Nests as a savepoint, so a caller can commit its own record of the report with it.
     return runLifecycleWriteTransaction(this.db, 'federation_relay_enqueue', () => {
-      // A stable message id makes a repeated report a no-op.
       const queued =
         params.messageId &&
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * from federation_relay_items is exactly its row type.
-        (this.db
-          .prepare(
-            'SELECT * FROM federation_relay_items WHERE dispatch_id = ? AND direction = ? AND message_id = ?'
-          )
-          .get(params.dispatchId, params.direction, params.messageId) as
-          | FederationRelayItemRow
-          | undefined)
+        this.findRelayItem(params.dispatchId, params.direction, { messageId: params.messageId })
       if (queued) {
         return queued
       }

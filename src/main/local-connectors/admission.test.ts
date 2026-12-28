@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { makeTestBot } from '../bots/core/bot.test-fixture'
-import { LocalConnectorAdmission, MAX_TEAMMATE_CONTEXT_LINES } from './admission'
+import {
+  installLocalThreadMute,
+  LocalConnectorAdmission,
+  MAX_TEAMMATE_CONTEXT_LINES
+} from './admission'
 
 function makeBot(
   overrides: { paused?: boolean; members?: { id: string; workspaceId: string }[] } = {}
@@ -117,6 +121,25 @@ describe('LocalConnectorAdmission invariants', () => {
       const lines = capped.takeTeammateContext()
       expect(lines).toHaveLength(MAX_TEAMMATE_CONTEXT_LINES)
       expect(lines[0]?.text).toBe('line-5')
+    }
+  })
+
+  it('lets a person, never another bot, bring the assistant back into a thread it left', () => {
+    installLocalThreadMute('lark', { isMuted: () => true, unmute: async () => {} })
+    try {
+      const admission = new LocalConnectorAdmission('lark')
+      const asks = (fromBot: boolean) =>
+        admission.evaluate(makeBot(), 'u-owner', {
+          accountId: 'acct-1',
+          place: { kind: 'group', chatId: 'grp-1', threadId: 'th-1' },
+          author: { id: 'u-member', fromBot },
+          text: 'one more thing',
+          mentioned: true
+        })
+      expect(asks(true)).toEqual({ kind: 'ignore', muted: true })
+      expect(asks(false)).toMatchObject({ kind: 'admit', reopenedLeftThread: true })
+    } finally {
+      installLocalThreadMute('lark', null)
     }
   })
 })

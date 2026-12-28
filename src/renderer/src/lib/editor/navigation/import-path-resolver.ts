@@ -11,6 +11,7 @@ import {
 } from './package-subpath-imports-resolver'
 import type { PackageSubpathMode } from './package-subpath-targets'
 import { extractRequirePathAtColumn } from './require-path-specifier'
+import { stripInlineTypeModifier } from './named-reexport-specifiers'
 import { buildTsconfigAliasCandidates, loadWorktreeTsconfigPaths } from './tsconfig-paths-resolver'
 import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
 
@@ -45,6 +46,9 @@ const ES_NAMED_IMPORT_STATEMENT =
   /^[^\S\r\n]*import\s+(?:type\s+)?((?:[$\w]+\s*,\s*)?(?:\{[^};]{0,2048}\}|\*\s+as\s+[$\w]+)|[$\w]+)\s+from\s+['"]([^'"\n]{1,512})['"]/gm
 const PYTHON_FROM_IMPORT_STATEMENT =
   /^[^\S\r\n]*from\s+(\.+[\w.]*)\s+import\s+(?:\(([^)]{0,2048})\)|([^\n#]{1,512}))/gm
+
+const PYTHON_NON_CODE =
+  /"(?:\\(?:\r\n|[\s\S])|[^"\\\r\n])*"?|'(?:\\(?:\r\n|[\s\S])|[^'\\\r\n])*'?|#[^\r\n]*|\\\r?\n/g
 
 /** True when the cursor line itself is an import or `export ... from` statement (not an `export function/const` declaration). */
 export function isImportOrExportLine(lineText: string, family: LanguageFamilyId): boolean {
@@ -164,6 +168,11 @@ function extractEsImportSpecifierAtColumn(
   return null
 }
 
+/** Blanks strings and `#` comments and joins `\` continuations; expects triple-quoted strings already removed. */
+export function normalizePythonImportText(importText: string): string {
+  return importText.replace(PYTHON_NON_CODE, ' ')
+}
+
 /** Finds an import in `sourceText` that binds `symbolName` locally (relative or tsconfig alias). */
 export function findLocalSymbolImport(
   sourceText: string,
@@ -193,14 +202,14 @@ export function findLocalSymbolImport(
     return null
   }
   if (family === 'python') {
-    for (const match of sourceText.matchAll(PYTHON_FROM_IMPORT_STATEMENT)) {
+    const code = normalizePythonImportText(sourceText)
+    for (const match of code.matchAll(PYTHON_FROM_IMPORT_STATEMENT)) {
       const specifier = match[1]
       const rawNames = match[2] ?? match[3]
       if (!specifier || !rawNames) {
         continue
       }
-      const cleaned = rawNames.replace(/#[^\n]*/g, '')
-      for (const part of cleaned.split(',')) {
+      for (const part of rawNames.split(',')) {
         const trimmed = part.trim()
         if (!trimmed) {
           continue
@@ -234,7 +243,7 @@ function matchEsImportClause(
   if (braceStart !== -1 && braceEnd > braceStart) {
     const inside = bindings.slice(braceStart + 1, braceEnd)
     for (const rawItem of inside.split(',')) {
-      const item = rawItem.replace(/^\s*type\s+/, '').trim()
+      const item = stripInlineTypeModifier(rawItem)
       if (!item) {
         continue
       }

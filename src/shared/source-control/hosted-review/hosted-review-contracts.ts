@@ -268,6 +268,8 @@ export type HostedReviewCreationEligibilityArgs = {
   currentHeadOid?: string | null
   /** The user's Create PR: it may start the repo's stopped WSL distro. */
   wakeWslDistro?: boolean
+  /** Paired clients only: answer with the repo's review template as `body`. */
+  includeTemplate?: boolean
 }
 
 export type HostedReviewDecision = 'approved' | 'changes_requested' | 'review_required' | null

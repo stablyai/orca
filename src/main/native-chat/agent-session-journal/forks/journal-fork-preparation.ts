@@ -25,6 +25,11 @@ export type JournalForkPreparationResult =
 
 const MAX_ROWS = 64
 const MAX_BYTES = 1024 * 1024
+// By message, not by acceptance: a failed send was never accepted.
+const VISIBLE_SUBMISSION = `CASE WHEN kind='message' AND message_role='user' THEN
+  (SELECT payload_json FROM journal_submission_attempts submission INDEXED BY journal_submission_item
+    WHERE submission.session_id=item.session_id AND submission.epoch=item.epoch
+      AND submission.item_id=item.item_id AND submission.current=1) END`
 
 /** One reserved connection, with disk-backed preparation surviving only this finite copy. */
 export class JournalForkPreparation {
@@ -60,6 +65,11 @@ export class JournalForkPreparation {
         WHERE session_id=? AND epoch=? AND hidden=0 AND context_clear=1`)
           .get(input.source.sessionId, this.epoch)!.floor
       )
+      if (this.floor) {
+        // The headers read each visible message's own submission, so nothing before the clear is walked.
+        this.phase = 'headers'
+        this.after = 0
+      }
     } catch (error) {
       this.abort()
       throw error
@@ -109,20 +119,11 @@ export class JournalForkPreparation {
           let exhausted = true
           for (const row of this.db
             .prepare(`SELECT ordinal,payload_json FROM journal_submission_attempts
-            WHERE session_id=? AND epoch=? AND current=1 AND ordinal>? AND (?=0 OR accepted_sequence>?) ORDER BY ordinal LIMIT ?`)
-            .iterate(...prefix, this.after, this.floor, this.floor, MAX_ROWS - units)) {
-            const submission: AgentJournalSubmission = JSON.parse(String(row.payload_json))
-            const keys = savedRewindKeys([submission])
-            const itemId = agentJournalItemKey({
-              provider: 'orca',
-              clientMessageId: submission.clientMessageId
-            })
+            WHERE session_id=? AND epoch=? AND current=1 AND ordinal>? ORDER BY ordinal LIMIT ?`)
+            .iterate(...prefix, this.after, MAX_ROWS - units)) {
             this.db
               .prepare('INSERT OR REPLACE INTO temp.fork_aliases VALUES(?,?)')
-              .run(itemId, keys.providerKey(itemId))
-            if (keys.omitted.has(itemId)) {
-              this.omit(itemId)
-            }
+              .run(...this.readSubmission(row.payload_json))
             this.after = Number(row.ordinal)
             account(row)
             if (!budget()) {
@@ -143,7 +144,8 @@ export class JournalForkPreparation {
           const binds = first ? [...prefix, this.floor] : prefix
           for (const row of this.db
             .prepare(`SELECT item_id,sequence,sequence_index,ordinal,turn_item_id,turn_id,provider_turn_id,
-              COALESCE((SELECT provider_key FROM temp.fork_aliases alias WHERE alias.item_id=item.item_id),item_id) AS provider_key
+              COALESCE((SELECT provider_key FROM temp.fork_aliases alias WHERE alias.item_id=item.item_id),item_id) AS provider_key,
+              ${this.floor ? VISIBLE_SUBMISSION : 'NULL'} AS submission_json
             FROM journal_items item INDEXED BY journal_items_visible_position
             WHERE session_id=? AND epoch=? AND hidden=0${first ? ' AND sequence>?' : ''}
               AND (sequence,sequence_index,ordinal)>(?,?,?) ORDER BY sequence,sequence_index,ordinal LIMIT ?`)
@@ -151,7 +153,9 @@ export class JournalForkPreparation {
             headers.push([
               ++this.after,
               row.item_id,
-              row.provider_key,
+              row.submission_json === null
+                ? row.provider_key
+                : this.readSubmission(row.submission_json)[1],
               row.turn_item_id,
               row.turn_id,
               row.provider_turn_id,
@@ -302,6 +306,20 @@ export class JournalForkPreparation {
     try {
       this.close()
     } catch {}
+  }
+
+  /** The submission's item and provider keys; a send the agent never got is left out of the fork. */
+  private readSubmission(payload: unknown): [itemId: string, providerKey: string] {
+    const submission: AgentJournalSubmission = JSON.parse(String(payload))
+    const keys = savedRewindKeys([submission])
+    const itemId = agentJournalItemKey({
+      provider: 'orca',
+      clientMessageId: submission.clientMessageId
+    })
+    if (keys.omitted.has(itemId)) {
+      this.omit(itemId)
+    }
+    return [itemId, keys.providerKey(itemId)]
   }
 
   private omit(id: string): void {

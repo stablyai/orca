@@ -1,15 +1,15 @@
-import { planTabDrop } from '../../../shared/window-ownership/tab-window-destinations'
+import { planTabDrop } from '#shared/window-ownership/tab-window-destinations'
 import {
   workspaceIdentityOf,
   type WindowOwnershipSnapshot,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { planWindowMoveActions } from '../../../shared/window-ownership/window-move-planner'
+} from '#shared/window-ownership/window-claims'
+import { planWindowMoveActions } from '#shared/window-ownership/window-move-planner'
 import type {
   WindowDropHighlight,
   WindowDropHighlightItem,
   WindowDropTab
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 
 export function evaluateTargetHighlight(args: {
   readonly sourceWindowKey: string

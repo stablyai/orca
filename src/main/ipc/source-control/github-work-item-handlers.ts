@@ -37,6 +37,7 @@ export function registerGitHubWorkItemHandlers(
       args: {
         repoPath: string
         repoId?: string | null
+        repoOwnerExecutionHostId?: string
         sourceContext?: TaskSourceContext | null
         number: number
         ownerRepo?: GitHubOwnerRepo

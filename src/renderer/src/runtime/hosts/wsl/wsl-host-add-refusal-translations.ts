@@ -36,6 +36,14 @@ export const WSL_HOST_ADD_REFUSAL_TRANSLATIONS: Record<
       ? null
       : translate('sidebar.wslHosts.addErrors.distroStopped', ADD.distroStopped, { distro })
   },
+  distroStoppedInSetUp: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate('sidebar.wslHosts.addErrors.distroStoppedInSetUp', ADD.distroStoppedInSetUp, {
+          distro
+        })
+  },
   distroUnverifiable: ({ text }) => {
     const distro = text('distro')
     return distro === null

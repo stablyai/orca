@@ -24,6 +24,19 @@ export function showFileLinkUnverifiableToast(filePath: string, error: unknown):
   )
 }
 
+export function showFileLinkMovedProjectToast(
+  filePath: string,
+  { displayName, distro }: { displayName: string; distro: string }
+): void {
+  toast.error(
+    translate(
+      'components.native-chat.fileLinks.movedProjectFile',
+      "Can't open {{file}} here: {{project}} was moved to {{distro}}. Open the file from the project there.",
+      { file: filePath, project: displayName, distro }
+    )
+  )
+}
+
 /** The path exists, but this computer has no route to it (e.g. a paired workspace folder no explorer owns). */
 export function showFileLinkFolderUnavailableToast(filePath: string): void {
   toast.error(
