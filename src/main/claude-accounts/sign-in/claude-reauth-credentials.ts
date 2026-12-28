@@ -156,19 +156,18 @@ async function transferDarwinCredentials(
     }
     for (const r of await Promise.allSettled(ops)) {
       if (r.status === 'rejected') {
-        console.warn('[claude-accounts] Could not restore previous credentials:', r.reason)
+        console.warn('[claude-accounts] Could not restore previous credentials.')
       }
     }
   }
   try {
     if (stagingKc) {
       const mergedKc = mergeCredentials([prevFileRaw, prevKc], stagingKc, preserveExisting, aliases)
-      await writeActiveClaudeKeychainCredentials(realDir, mergedKc, (confirmed) => {
-        // Never delete a previously absent item on an ambiguous write failure.
-        if (previous.has(realDir) || confirmed) {
-          touched.add(realDir)
-        }
-      })
+      // A failed write is unclear: restore an item that was there, but never delete a new one.
+      if (previous.has(realDir)) {
+        touched.add(realDir)
+      }
+      await writeActiveClaudeKeychainCredentials(realDir, mergedKc, () => touched.add(realDir))
     }
     const mergedFile = stagingFileRaw
       ? mergeCredentials([prevKc, prevFileRaw], stagingFileRaw, preserveExisting, aliases)

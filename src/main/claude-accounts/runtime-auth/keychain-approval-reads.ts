@@ -1,7 +1,6 @@
 import { readKeychainPassword } from '../../macos-keychain/generic-password'
 
 export const APPROVAL_TIMEOUT_MS = 60_000
-export const ALIAS_SKIPPED = new Error('Keychain alias was not queried.')
 const QUIET_MS = 10 * 60_000
 type Read = { started: number; result: Promise<string | null> }
 const reads = new Map<string, Read | number>()
@@ -15,16 +14,8 @@ export function approvalFailure(error: unknown) {
   return code === 51 || code === 128 || code === 36 ? 'refused' : undefined
 }
 
-export function forgetKeychainApproval(service: string, account?: string): void {
-  if (account) {
-    reads.delete(key(service, account))
-    return
-  }
-  for (const id of reads.keys()) {
-    if (id.startsWith(`${service}\0`)) {
-      reads.delete(id)
-    }
-  }
+export function forgetKeychainApproval(service: string, account: string): void {
+  reads.delete(key(service, account))
 }
 
 function current(id: string) {
@@ -72,15 +63,7 @@ export function readInBackground(
   if (typeof entry === 'number') {
     throw new Error('Could not read the macOS Keychain item for the Claude login.')
   }
-  if (!entry) {
-    return start(service, account).result
-  }
-  return entry.result.catch((error) => {
-    if (error === ALIAS_SKIPPED) {
-      return readInBackground(service, account, signal)
-    }
-    throw error
-  })
+  return (entry ?? start(service, account)).result
 }
 
 export async function readForSignIn(service: string, account: string) {
@@ -89,7 +72,7 @@ export async function readForSignIn(service: string, account: string) {
     try {
       return { value: await joined.result, started: joined.started }
     } catch (error) {
-      if (error !== ALIAS_SKIPPED && approvalFailure(error) !== 'timeout') {
+      if (approvalFailure(error) !== 'timeout') {
         throw error
       }
     }

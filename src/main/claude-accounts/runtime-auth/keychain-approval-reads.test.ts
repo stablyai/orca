@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { transferStagedClaudeCredentials } from '../sign-in/claude-reauth-credentials'
 import { PassThrough } from 'node:stream'
 import type * as ChildProcess from 'node:child_process'
 import type * as FsPromises from 'node:fs/promises'
@@ -8,7 +12,12 @@ import {
   snapshotClaudeKeychainCredentials,
   writeActiveClaudeKeychainCredentials
 } from './keychain'
+import { waitForSharedKeychainRead } from '../../macos-keychain/generic-password'
 
+const pollKeychain = (dir: string, batch = false) =>
+  waitForSharedKeychainRead((signal) =>
+    readActiveClaudeKeychainCredentialsStrict(dir, signal, batch)
+  )
 const { execFile, writeLarge } = vi.hoisted(() => ({ execFile: vi.fn(), writeLarge: vi.fn() }))
 vi.mock('node:child_process', async (importOriginal) => ({
   ...(await importOriginal<typeof ChildProcess>()),
@@ -33,12 +42,18 @@ function fakeKeychain(dir: string) {
     answer: (error: Error | null, stdout: string) => void
     killed: boolean
   }[] = []
-  const state = { prompts, date: '20200101000000', stored: '' }
+  const items = new Map<string, string>()
+  const state = { prompts, items, refused: '', date: '20200101000000', stored: '' }
   execFile.mockImplementation((_file, args, _options, answer) => {
-    if (args[0] !== '-i' && !args.includes(service)) {
+    const target = args[args.indexOf('-s') + 1]
+    if (args[0] === 'delete-generic-password') {
+      answer(items.delete(target) ? null : missing, '', '')
+    } else if (args[0] !== '-i' && target !== service && !items.has(target)) {
       answer(missing, '', '')
     } else if (args[0] !== '-i' && !args.includes('-w')) {
       answer(null, `"mdat"<timedate>=0x00  "${state.date}Z\\000"`, '')
+    } else if (items.has(target)) {
+      answer(target === state.refused ? denied : null, items.get(target), '')
     } else if (state.stored) {
       answer(null, state.stored, '')
     } else {
@@ -58,7 +73,7 @@ function fakeKeychain(dir: string) {
 beforeEach(() => {
   vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
   vi.useFakeTimers({ now: Date.UTC(2026, 0, 1), toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-  writeLarge.mockResolvedValue(undefined)
+  writeLarge.mockReset().mockResolvedValue(undefined)
 })
 
 afterEach(() => {
@@ -79,7 +94,7 @@ it('accepts a late approval on the first snapshot after restart', async () => {
 it('shares a single approval between a poll and sign-in', async () => {
   const dir = '/shared'
   const { prompts } = fakeKeychain(dir)
-  const poll = readActiveClaudeKeychainCredentialsStrict(dir)
+  const poll = pollKeychain(dir)
   const snapshot = snapshotClaudeKeychainCredentials(dir)
   await vi.advanceTimersByTimeAsync(0)
   expect(prompts).toHaveLength(1)
@@ -91,7 +106,7 @@ it('shares a single approval between a poll and sign-in', async () => {
 it('suppresses polls after silence but lets sign-in try again', async () => {
   const dir = '/silent'
   const { prompts } = fakeKeychain(dir)
-  const poll = () => readActiveClaudeKeychainCredentialsStrict(dir).catch(() => 'unavailable')
+  const poll = () => pollKeychain(dir).catch(() => 'unavailable')
   const first = poll()
   await vi.advanceTimersByTimeAsync(60_250)
   expect(await first).toBe('unavailable')
@@ -108,7 +123,7 @@ it('suppresses polls after silence but lets sign-in try again', async () => {
 it('rechecks an item rotated while a shared prompt was open', async () => {
   const dir = '/rotation'
   const state = fakeKeychain(dir)
-  const poll = readActiveClaudeKeychainCredentialsStrict(dir).catch(() => null)
+  const poll = pollKeychain(dir).catch(() => null)
   await vi.advanceTimersByTimeAsync(3250)
   await poll
   state.date = '20260101000002'
@@ -123,7 +138,7 @@ it('rechecks an item rotated while a shared prompt was open', async () => {
 it('keeps the renewal process alive for a sign-in after the poll leaves', async () => {
   const dir = '/profile-link'
   const { prompts } = fakeKeychain('/profile-real')
-  const poll = readActiveClaudeKeychainCredentialsStrict(dir, true).catch(() => 'unavailable')
+  const poll = pollKeychain(dir, true).catch(() => 'unavailable')
   await vi.advanceTimersByTimeAsync(0)
   prompts[0].stderr.write(
     'find-generic-password: returned -25300\nunknown command "orca-keychain-lookup-complete"\n'
@@ -145,4 +160,69 @@ it('keeps a successful large write when verification is denied', async () => {
   await vi.advanceTimersByTimeAsync(0)
   prompts[0].answer(denied, '')
   await expect(write).resolves.toBeUndefined()
+})
+
+const fresh = JSON.stringify({ claudeAiOauth: { accessToken: 'new' } })
+
+it('restores the other spelling after a successful create and denied verification', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-rollback-'))
+  const folder = (name: string) => ({ configDir: join(root, name), readPath: join(root, name) })
+  const staging = folder('staging')
+  const target = folder('saved-link')
+  const alias = claudeKeychainService(folder('saved-real').configDir)
+  const primary = claudeKeychainService(target.configDir)
+  const state = fakeKeychain(staging.configDir)
+  const { items } = state
+  state.refused = primary
+  items.set(claudeKeychainService(staging.configDir), fresh)
+  items.set(alias, login)
+  writeLarge.mockImplementation(async (service: string, _account: string, value: string) => {
+    items.set(service, value)
+  })
+  try {
+    const rollback = await transferStagedClaudeCredentials(staging, target, null, true)
+    await rollback()
+    expect(items.has(primary)).toBe(false)
+    expect(items.get(alias)).toBe(login)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('keeps an MCP renewal during the other spelling’s prompt', async () => {
+  const dir = join(tmpdir(), 'another-link')
+  const state = fakeKeychain(join(tmpdir(), 'another-real'))
+  const primary = claudeKeychainService(dir)
+  state.items.set(primary, login)
+  const snapshot = snapshotClaudeKeychainCredentials(dir)
+  await vi.advanceTimersByTimeAsync(5000)
+  const renewed = '{"mcpOAuth":{"s":{"accessToken":"renewed"}}}'
+  state.items.set(primary, renewed)
+  state.date = '20260101000005'
+  state.prompts[0].answer(null, fresh)
+  state.stored = fresh
+  expect((await snapshot).active).toBe(renewed)
+})
+
+it('keeps a complete renewal during verification but rejects a cut-off login', async () => {
+  const dir = '/renewed'
+  const { prompts } = fakeKeychain(dir)
+  const write = writeActiveClaudeKeychainCredentials(dir, login)
+  await vi.advanceTimersByTimeAsync(0)
+  prompts[0].answer(null, fresh)
+  await expect(write).resolves.toBeUndefined()
+  const truncated = writeActiveClaudeKeychainCredentials(dir, login)
+  await vi.advanceTimersByTimeAsync(0)
+  prompts[1].answer(null, fresh.slice(0, -1))
+  await expect(truncated).rejects.toThrow('Could not verify')
+})
+
+it('keeps a successful small write when verification goes unanswered', async () => {
+  const dir = '/small'
+  const { prompts } = fakeKeychain(dir)
+  const write = writeActiveClaudeKeychainCredentials(dir, fresh).catch(() => 'failed')
+  await vi.advanceTimersByTimeAsync(0)
+  prompts[0].answer(null, '')
+  await vi.advanceTimersByTimeAsync(60_250)
+  expect(await write).toBeUndefined()
 })

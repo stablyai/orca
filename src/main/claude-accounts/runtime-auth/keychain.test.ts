@@ -8,7 +8,12 @@ import {
   readActiveClaudeKeychainCredentialsStrict,
   writeActiveClaudeKeychainCredentials
 } from './keychain'
+import { waitForSharedKeychainRead } from '../../macos-keychain/generic-password'
 
+const pollKeychain = (dir: string, batch = false) =>
+  waitForSharedKeychainRead((signal) =>
+    readActiveClaudeKeychainCredentialsStrict(dir, signal, batch)
+  )
 const keychainTest = it.runIf(
   process.platform === 'darwin' && process.env.ORCA_TEST_TEMP_KEYCHAIN === '1'
 )
@@ -32,7 +37,7 @@ keychainTest(
         await (value
           ? writeActiveClaudeKeychainCredentials(dir, value)
           : deleteActiveClaudeKeychainCredentials(dir))
-        expect(await readActiveClaudeKeychainCredentialsStrict(dir)).toBe(value)
+        expect(await pollKeychain(dir)).toBe(value)
       }
     } finally {
       await deleteActiveClaudeKeychainCredentials(dir).finally(() => vi.unstubAllEnvs())
@@ -57,12 +62,12 @@ keychainTest(
     await writeActiveClaudeKeychainCredentials(alias, original)
     await writeActiveClaudeKeychainCredentials(staging.configDir, fresh)
     const rollback = await transferStagedClaudeCredentials(staging, target, null, true)
-    expect(await readActiveClaudeKeychainCredentialsStrict(target.configDir)).toBe(
+    expect(await pollKeychain(target.configDir)).toBe(
       JSON.stringify({ claudeAiOauth: { accessToken: 'new' }, mcpOAuth })
     )
-    expect(await readActiveClaudeKeychainCredentialsStrict(alias)).toBeNull()
+    expect(await pollKeychain(alias)).toBeNull()
     await rollback()
-    expect(await readActiveClaudeKeychainCredentialsStrict(target.configDir)).toBeNull()
-    expect(await readActiveClaudeKeychainCredentialsStrict(alias)).toBe(original)
+    expect(await pollKeychain(target.configDir)).toBeNull()
+    expect(await pollKeychain(alias)).toBe(original)
   }
 )
