@@ -34232,6 +34232,8 @@
         "app": "APP",
         "sample": "Pode publicar depois disso",
         "line": "Quando você responde a uma thread do Slack pelo Orca, a mensagem sai como <picker>{{name}}</picker>",
+        "lineOff": "Novos chats de threads do Slack ficam <picker>só no Orca</picker> por padrão",
+        "mirrorToggle": "Publicar respostas no Slack por padrão",
         "waitingOn": "Mudar para {{name}} exige que {{installer}} aprove no Slack.",
         "waiting": "Mudar para {{name}} exige aprovação no Slack."
       },

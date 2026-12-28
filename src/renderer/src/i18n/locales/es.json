@@ -34361,6 +34361,8 @@
         "app": "APP",
         "sample": "Lánzalo después de eso",
         "line": "Cuando respondes a un hilo de Slack desde Orca, se publica como <picker>{{name}}</picker>",
+        "lineOff": "Los nuevos chats de hilos de Slack se quedan <picker>solo en Orca</picker> de forma predeterminada",
+        "mirrorToggle": "Publicar respuestas en Slack de forma predeterminada",
         "waitingOn": "Para cambiar a {{name}}, {{installer}} tiene que aprobarlo en Slack.",
         "waiting": "Para cambiar a {{name}}, hace falta aprobarlo en Slack."
       },

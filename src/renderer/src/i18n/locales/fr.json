@@ -35593,6 +35593,8 @@
         "app": "APP",
         "sample": "On le livre après ça",
         "line": "Quand vous répondez à un fil Slack depuis Orca, le message est publié en tant que <picker>{{name}}</picker>",
+        "lineOff": "Les nouveaux chats de fils Slack restent <picker>uniquement dans Orca</picker> par défaut",
+        "mirrorToggle": "Publier les réponses sur Slack par défaut",
         "waitingOn": "Passer à {{name}} nécessite l’approbation de {{installer}} dans Slack.",
         "waiting": "Passer à {{name}} nécessite une approbation dans Slack."
       },

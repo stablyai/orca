@@ -33478,6 +33478,8 @@
         "app": "APP",
         "sample": "Danach ausliefern",
         "line": "Wenn du in Orca auf einen Slack-Thread antwortest, wird als <picker>{{name}}</picker> gepostet",
+        "lineOff": "Neue Slack-Thread-Chats bleiben standardmäßig <picker>nur in Orca</picker>",
+        "mirrorToggle": "Antworten standardmäßig in Slack posten",
         "waitingOn": "Damit der Wechsel zu {{name}} möglich ist, muss {{installer}} ihn in Slack genehmigen.",
         "waiting": "Für den Wechsel zu {{name}} ist eine Genehmigung in Slack nötig."
       },

@@ -34202,6 +34202,8 @@
         "app": "UYGULAMA",
         "sample": "Ondan sonra yayımla",
         "line": "Orca’dan bir Slack yazışmasına verdiğiniz yanıt <picker>{{name}}</picker> adına gönderilir",
+        "lineOff": "Yeni Slack yazışması sohbetleri varsayılan olarak <picker>yalnızca Orca’da</picker> kalır",
+        "mirrorToggle": "Yanıtları varsayılan olarak Slack’e gönder",
         "waitingOn": "{{name}} adına gönderim yapabilmek için {{installer}} kullanıcısının Slack’te onay vermesi gerekiyor.",
         "waiting": "{{name}} adına gönderim yapabilmek için Slack’te onay gerekiyor."
       },

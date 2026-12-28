@@ -33541,6 +33541,8 @@
         "app": "APP",
         "sample": "那之後就發布吧",
         "line": "從 Orca 回覆 Slack 討論串時，會以 <picker>{{name}}</picker> 的身分發布",
+        "lineOff": "新的 Slack 討論串聊天預設<picker>只留在 Orca</picker>",
+        "mirrorToggle": "預設將回覆發布到 Slack",
         "waitingOn": "切換為 {{name}} 需要 {{installer}} 在 Slack 中核准。",
         "waiting": "切換為 {{name}} 需要在 Slack 中獲得核准。"
       },

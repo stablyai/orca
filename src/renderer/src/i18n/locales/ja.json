@@ -33776,6 +33776,8 @@
         "app": "アプリ",
         "sample": "そのあとでリリースしましょう",
         "line": "Orca から Slack のスレッドに返信すると、<picker>{{name}}</picker> として投稿されます",
+        "lineOff": "新しい Slack スレッドのチャットは、デフォルトで<picker>Orca のみ</picker>に残ります",
+        "mirrorToggle": "デフォルトで返信を Slack に投稿",
         "waitingOn": "{{name}} に切り替えるには、{{installer}} が Slack で承認する必要があります。",
         "waiting": "{{name}} に切り替えるには、Slack での承認が必要です。"
       },
