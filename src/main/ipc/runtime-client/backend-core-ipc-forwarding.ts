@@ -10,13 +10,12 @@ import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
   BACKEND_RENDERER_NOTIFY_CHANNELS,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-  BACKEND_RUNTIME_UNAVAILABLE_CODE,
   type BackendCoreIpcInvokeChannel,
   type BackendCoreIpcNotifyChannel
 } from '../../../shared/backend/backend-runtime-contract'
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { PR_REFRESH_BACKEND_INCARNATION } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
+import { coreIpcError } from '#shared/backend/backend-document-ipc'
 import {
   isFullAppWindowKind,
   mainWindowWebContents,
@@ -40,7 +39,6 @@ export type BackendCoreIpcForwarder = {
   listRepos(event: IpcMainInvokeEvent): Promise<unknown>
 }
 
-const PORT_DISCONNECTED_MESSAGE = 'Orca disconnected. Try again after it reconnects.'
 const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>(
   BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS
 )
@@ -71,13 +69,6 @@ export function createBackendCoreIpcForwarder(
     noteAiVaultScanProgress?: (scanKey: string, active: boolean) => void
   }
 ): BackendCoreIpcForwarder {
-  const { disconnected, startFailed, unavailableTimeout } = backendRoleMessages('runtime')
-  const unavailableMessages = new Set([
-    disconnected,
-    startFailed,
-    unavailableTimeout,
-    PORT_DISCONNECTED_MESSAGE
-  ])
   const activeControllers = new Set<AbortController>()
 
   const isCurrentRenderer = ({
@@ -151,12 +142,7 @@ export function createBackendCoreIpcForwarder(
       }
       return result
     } catch (error) {
-      if (error instanceof Error && unavailableMessages.has(error.message)) {
-        throw Object.assign(new Error(`${BACKEND_RUNTIME_UNAVAILABLE_CODE}: ${error.message}`), {
-          code: BACKEND_RUNTIME_UNAVAILABLE_CODE
-        })
-      }
-      throw error
+      throw coreIpcError(error)
     } finally {
       activeControllers.delete(controller)
       lifetime?.signal.removeEventListener('abort', abortCall)

@@ -27,8 +27,11 @@ import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS
 } from './backend-runtime-ipc-channels'
 
-/** Single error code returned when a forwarded desktop runtime call or stream loses its backend. */
-export const BACKEND_RUNTIME_UNAVAILABLE_CODE = 'backend_unavailable'
+import { BACKEND_RUNTIME_UNAVAILABLE_CODE } from './backend-document-ipc'
+export {
+  BACKEND_RUNTIME_UNAVAILABLE_CODE,
+  BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD
+} from './backend-document-ipc'
 
 export const BACKEND_RUNTIME_CALL_METHOD = 'runtime-call.dispatch'
 export const BACKEND_RUNTIME_SUBSCRIBE_METHOD = 'runtime-subscribe.start'
@@ -36,7 +39,6 @@ export const BACKEND_RUNTIME_STREAM_EVENT_METHOD = 'runtime-stream.event'
 export const BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD = 'runtime-cleanup.connection'
 export const BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD = 'runtime-terminal.invoke'
 export const BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD = 'runtime-terminal.notify'
-export const BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD = 'runtime-ipc.invoke'
 export const BACKEND_RUNTIME_CORE_IPC_HOST_METHOD = 'runtime-ipc.host'
 export const BACKEND_RUNTIME_JIRA_IMAGE_METHOD = 'runtime-ipc.jiraImage'
 

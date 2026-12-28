@@ -23,15 +23,7 @@ export type BackendSupervisorOptions = {
   onRuntimeControl?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>
 }
 
-export function backendRoleMessages(role: BackendSupervisorRole) {
-  const n = role === 'runtime' ? 'Orca backend' : 'Usage'
-  const a = role === 'runtime' ? 'restarting it' : 'refreshing the usage view'
-  return {
-    disconnected: `${n} disconnected. Try again after it reconnects.`,
-    startFailed: `${n} could not start. Try ${a}.`,
-    unavailableTimeout: `${n} is still unavailable. Try ${a}.`
-  }
-}
+export { backendRoleMessages } from '#shared/backend/backend-service-constants'
 
 export function createResettableTimer(delayMs: number, onTimeout: () => void, unref = false) {
   let timer: ReturnType<typeof setTimeout> | undefined

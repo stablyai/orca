@@ -6,7 +6,10 @@ import {
   BACKEND_PUBLIC_USAGE_METHOD,
   UsageCallParams
 } from '../../shared/backend/backend-service-contract'
-import { BACKEND_RUNTIME_RPC_LIMITS } from '../../shared/backend/backend-runtime-contract'
+import {
+  BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
+  BACKEND_RUNTIME_RPC_LIMITS
+} from '../../shared/backend/backend-runtime-contract'
 import { setDesktopCoreOwnerForProcess } from '../../shared/backend/desktop-core-owner-switch'
 import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -58,6 +61,9 @@ const documents = new BackendDocumentPeers(
   incarnation,
   async (binding, method, params, signal) => {
     if (runtimeHost) {
+      if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD && process.parentPort) {
+        return runtimeHost.invokeControl(method, params, signal)
+      }
       return runtimeHost.invokeDocument(binding, method, params, signal)
     }
     await usage!.ready
