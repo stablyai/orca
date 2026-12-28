@@ -2690,7 +2690,7 @@
         "configuredCliAgentUnknown": "Usar o agente CLI configurado",
         "clearCliArguments": "Limpe os argumentos CLI para usar o agente de cada chat.",
         "cliArgumentsPlaceholder": "Argumentos opcionais para um agente CLI de nomes configurado",
-        "recipeDescription": "Gere um nome curto a partir da primeira mensagem de um novo chat.",
+        "recipeDescription": "Gera um nome curto a partir da primeira mensagem de um novo chat.",
         "customCommandDescription": "Compartilhado pelas receitas de comando personalizado. Passe a entrada com {prompt} ou omita para usar stdin.",
         "saveFailed": "Não foi possível salvar as configurações de nomes dos chats.",
         "searchAgent": "agente",
@@ -3172,7 +3172,7 @@
     },
     "voice": {
       "cleanup": {
-        "recipeDescription": "Revise o texto ditado antes de inseri-lo."
+        "recipeDescription": "Revisa o texto ditado antes de inseri-lo."
       }
     },
     "general": {
@@ -3497,7 +3497,7 @@
     "notifications": {
       "perfNotices": {
         "orcaChatHistory": {
-          "description": "Sugira excluir chats junto com seu espaço de trabalho quando o histórico ocupar muito espaço.",
+          "description": "Sugere excluir chats junto com o respectivo espaço de trabalho quando o histórico ocupar muito espaço.",
           "label": "Histórico de chats volumoso"
         },
         "disk": {
@@ -3520,7 +3520,7 @@
       "dockUnreadBadge": {
         "label": "Contagem de não lidos no ícone do Dock",
         "taskbarLabel": "Contagem de não lidos no ícone da barra de tarefas",
-        "description": "Conte espaços de trabalho com atividade não lida. Desativado por padrão.",
+        "description": "Conta espaços de trabalho com atividade não lida. Desativado por padrão.",
         "search": {
           "dock": "dock",
           "taskbar": "barra de tarefas",
@@ -7650,7 +7650,7 @@
           "cookieSelectedEndpoint": "Armazenado localmente e enviado ao endpoint do MiniMax selecionado para atualizações de uso.",
           "copySelectedConsoleCookie": "Abra o console selecionado, entre e depois copie o cabeçalho de requisição Cookie do DevTools (Network → qualquer requisição remains → Cookie).",
           "apiKeySelectedEndpoint": "Cole a chave de API do seu console do MiniMax → API keys. Armazenada localmente e enviada ao endpoint do MiniMax selecionado para atualizações de uso. A chave de API tem prioridade sobre o cookie.",
-          "apiKeyInstructions": "Copie a chave de MiniMax → Chaves de API. Ela substitui o cookie até você selecionar Esquecer chave.",
+          "apiKeyInstructions": "Copie a chave de MiniMax → API keys. Ela substitui o cookie até você selecionar Esquecer chave.",
           "62ab430f94": "Cole o cabeçalho Cookie completo de DevTools → Network → qualquer solicitação a opencode.ai no seu navegador, incluindo __Host-console_session (por exemplo,",
           "d5267cce63": "). O cookie de autenticação antigo sozinho não é suficiente. A autenticação do OpenCode Go é baseada na web e compartilhada entre os terminais do Windows e do WSL.",
           "0335bd31d5": "Cole o cabeçalho Cookie completo de opencode.ai, incluindo __Host-console_session, para consultar os limites de uso.",
@@ -8593,8 +8593,8 @@
           "8afa676615": "Agentes",
           "c7ad095d96": "Carregando configurações...",
           "acc7bbdefd": "Pressione ESC novamente para sair das configurações",
-          "43b68e10f0": "Você tem alterações não salvas do Autor de IA do Git. Sair vai descartá-las.",
-          "17bdee4ff1": "Descartar alterações não salvas do Autor de IA do Git?",
+          "43b68e10f0": "Você tem configurações de IA não salvas. Sair vai descartá-las.",
+          "17bdee4ff1": "Descartar configurações de IA não salvas?",
           "65358016ea": "Descartar",
           "devDescription": "Ferramentas exclusivas para desenvolvedores testarem estados de UI.",
           "linearTitle": "Linear",
@@ -9110,14 +9110,14 @@
         },
         "AgentsPane": {
           "d83834f5e6": "Detectando agentes instalados…",
-          "024bd95089": "agentes",
+          "024bd95089": "agente(s)",
           "e8da2af684": "Disponível para instalar",
-          "ed3e110e61": "detectado",
+          "ed3e110e61": "detectado(s)",
           "03e1a5081a": "em {{value0}}",
-          "25a41a9aad": "Detectar novamente os agentes instalados no servidor ativo",
+          "25a41a9aad": "Detectar novamente os agentes instalados neste servidor",
           "remoteDetectionFailed": "Não foi possível detectar os agentes instalados. Verifique a conexão com o host e tente novamente.",
           "retryDetection": "Tentar novamente",
-          "02e0143be5": "Instalado",
+          "02e0143be5": "Instalados",
           "f9f127d664": "Personalize o executável, os argumentos de inicialização e o ambiente.",
           "f95b5c79b8": "Instalar",
           "fe4d630c94": "Documentação",
@@ -9148,7 +9148,7 @@
             "title": "Suspender agentes ociosos",
             "toggleLabel": "Alternar suspensão do agente"
           },
-          "ca2219fe5e": "Mostre um mascote no canto inferior direito. Use o menu do mascote na barra de status para trocá-lo, enviar uma imagem ou ocultá-lo.",
+          "ca2219fe5e": "Mostra um bichinho no canto inferior direito. Use o menu do bichinho na barra de status para trocá-lo, enviar uma imagem ou ocultá-lo.",
           "dd6f0a1d45": "Bichinho",
           "0e89a574ae": "Bichinho animado flutuante no canto inferior direito.",
           "nativeChat": {
@@ -9194,7 +9194,7 @@
             "confirmAppRailDescription": "A Central de atividades fica na barra de apps. Ao ativar a central, o recurso experimental Barra de apps também será ativado.",
             "confirmAppRailCancel": "Cancelar",
             "confirmAppRailConfirm": "Ativar ambas",
-            "copy": "Adiciona uma caixa de entrada de Atividade à barra de aplicativos para agentes aguardando você, avisos de conclusão não lidos e solicitações de bots. Requer a barra de aplicativos."
+            "copy": "Adiciona uma caixa de entrada de Atividade à barra de apps para agentes aguardando você, avisos de conclusão não lidos e solicitações de bots. Requer a Barra de apps."
           },
           "appRail": {
             "title": "Barra de apps",
@@ -10708,7 +10708,7 @@
           "3325d996cb": "Atualizar uso",
           "a8f3e2c1b4": "Créditos semanais",
           "b7e2d9f0a3": "Mesma % de créditos semanais da tela grok /usage no terminal.",
-          "c6d1a8f4e2": "Reinicia {{when}}",
+          "c6d1a8f4e2": "Redefinição: {{when}}",
           "e6dadc1e2b": "Uso mensal",
           "75e396bf42": "Uso mensal incluído para contas Grok com cobrança unificada.",
           "b36fa2c908": "Conectado. O Orca lê a sessão da Grok CLI armazenada no disco.",
@@ -11579,7 +11579,7 @@
           "nestedWorkerDepthDescription": "Defina quantos níveis de workers podem executar. Com 1, apenas o coordenador pode iniciar workers.",
           "7bc082f4de": "Copiar comando de instalação",
           "workerAutoReleaseTitle": "Fechar automaticamente workers concluídos",
-          "workerAutoReleaseDescription": "Feche o terminal ou chat do worker 2 minutos após ele terminar, a menos que você escolha Manter aberto. Mais trabalho reinicia o tempo.",
+          "workerAutoReleaseDescription": "Fecha o terminal ou chat do worker 2 minutos após ele terminar, a menos que você escolha Manter aberto. Se houver mais trabalho, a contagem do tempo reinicia.",
           "workerAutoReleaseKeywordClose": "fechar",
           "workerAutoReleaseKeywordRelease": "liberar",
           "coordinatorApprovalsTitle": "Permitir que coordenadores aprovem permissões de workers",
@@ -12264,7 +12264,7 @@
           "loading": "Carregando…",
           "settingsLink": "Configurações do Copilot",
           "title": "GitHub Copilot",
-          "subtitle": "Leia créditos do seu login local na Copilot CLI. O Orca nunca usa nem armazena seu token do GitHub.",
+          "subtitle": "Lê créditos do seu login local na Copilot CLI. O Orca nunca usa nem armazena seu token do GitHub.",
           "signedOutHelp": "Execute copilot login em um terminal e clique em Atualizar uso aqui.",
           "bucketChat": "Chat",
           "bucketCompletions": "Autocompletar"
@@ -12290,7 +12290,7 @@
           "usageTitle": "Uso do plano",
           "usageDescription": "O Cursor cobra dois saldos que são renovados a cada ciclo de cobrança, além de gastos sob demanda quando eles se esgotam.",
           "planTotal": "Plano",
-          "resets": "Renova {{when}}",
+          "resets": "Redefinição: {{when}}",
           "usageLabel": "Uso",
           "noAllowance": "O Cursor não informou uma franquia de uso para esta conta.",
           "staleUsage": "Último uso conhecido — a atualização mais recente falhou: {{reason}}"
@@ -27872,7 +27872,7 @@
           "keepIgnoredFiles": "Manter espaços de trabalho com arquivos ignorados",
           "keepIgnoredFilesDescription": "Não protege espaços de trabalho de bots concluídos, node_modules nem saídas de build. Arquivos .env e configurações locais excluídos não podem ser recuperados.",
           "alwaysKeptLabel": "Sempre mantidos",
-          "alwaysKeptList": "Espaços de trabalho fixados, agentes ou terminais em execução, alterações não salvas no editor, alterações não commitadas, commits não enviados."
+          "alwaysKeptList": "Espaços de trabalho fixados, agentes ou terminais em execução, alterações não salvas no editor, alterações não commitadas e commits não enviados (espaços de trabalho de bots em uma branch nomeada mantêm a própria branch)."
         },
         "activity": {
           "loadFailed": "Não foi possível carregar a atividade: {{error}}",
@@ -30788,8 +30788,8 @@
       "cookieFiles": "Arquivos de cookies",
       "allFiles": "Todos os arquivos",
       "importPetBundle": "Selecionar um pacote .codex-pet",
-      "pickPet": "Selecionar mascote",
-      "petImage": "Imagem do mascote",
+      "pickPet": "Selecionar bichinho",
+      "petImage": "Imagem do bichinho",
       "importWarpTheme": "Importar tema do Warp",
       "warpThemeYaml": "YAML de tema do Warp",
       "importWarpFolder": "Importar pasta de temas do Warp",
