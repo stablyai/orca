@@ -167,7 +167,11 @@ export function claudeToolRunsOnScreen(lines: readonly string[]): boolean {
 const BACKGROUND_SHELLS_RE = /\u00B7\s*\d+\s+shells?\b/u
 
 /** Claude's footer still counts background shells. Only rows below its composer: a turn-end line above keeps its old count. */
-export function claudeBackgroundShellsOnScreen(lines: readonly string[]): boolean {
+export function claudeBackgroundShellsOnScreen(
+  screenLines: readonly string[],
+  tailRows?: readonly RuntimeTerminalRowMetadata[]
+): boolean {
+  const lines = unwrapTerminalLines(screenLines, tailRows)
   const promptIndex = lines.findLastIndex((line) => COMPOSER_PROMPT_RE.test(line))
   const composerEnd = lines.findLastIndex((line) => RULE_ONLY_RE.test(line))
   if (promptIndex === -1 || composerEnd < promptIndex) {

@@ -1,15 +1,21 @@
 import { expect, it } from 'vitest'
 import { RestoredAgentDialogs, type RestoredAgentDialogsHost } from './restored-agent-dialogs'
+import type { TrustedTerminalScreen } from '../output/trusted-terminal-screens'
+
+type Screen = { lines: readonly string[] | null; tailRows?: TrustedTerminalScreen['tailRows'] }
 
 function dialogsShowing(
-  screen: { lines: readonly string[] | null },
+  screen: Screen,
   getPty: RestoredAgentDialogsHost['getPty'] = () => undefined
 ) {
   return new RestoredAgentDialogs(
     { getPty, prefersProvider: () => false, readWaitScreen: async () => null },
     { read: () => null },
     { currentProviderFrame: () => null, captureProviderFrame: async () => null },
-    { read: () => (screen.lines ? { lines: screen.lines } : null) }
+    {
+      read: () => (screen.lines ? { lines: screen.lines, tailRows: screen.tailRows } : null),
+      catchUp: async () => {}
+    }
   )
 }
 
@@ -54,4 +60,14 @@ it('lets a busy title seen live outrank a restored shell hold, without ending it
   pty.lastAgentStatus = 'working'
   pty.lastAgentStatusObservedLive = false
   expect(dialogs.readBackgroundShells('pty-1')).toBe('listed')
+})
+
+it('reads a shell count a narrow pane wrapped across rows', () => {
+  const lines = [
+    ...composer,
+    '  \u23F5\u23F5 bypass permissions on \u00B7 2 s',
+    'hells \u00B7 \u2193 to manage'
+  ]
+  const tailRows = lines.map((_, index) => ({ wrapped: index === 4, trailingSpaces: 0 }))
+  expect(dialogsShowing({ lines, tailRows }).readBackgroundShells('pty-1')).toBe('listed')
 })

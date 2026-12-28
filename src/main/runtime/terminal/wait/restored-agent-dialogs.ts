@@ -32,6 +32,7 @@ export class RestoredAgentDialogs {
   private readonly ruledOut = new Set<string>()
   /** PTYs whose screen has listed no background shells since this runtime attached; their restored holds are spent. */
   private readonly shellsRuledOut = new Set<string>()
+  private readonly shellScreenRequests = new Set<string>()
 
   constructor(
     private readonly host: RestoredAgentDialogsHost,
@@ -40,7 +41,7 @@ export class RestoredAgentDialogs {
       TerminalScreens,
       'currentProviderFrame' | 'captureProviderFrame'
     >,
-    private readonly trustedScreens: Pick<TrustedTerminalScreens, 'read'>
+    private readonly trustedScreens: Pick<TrustedTerminalScreens, 'read' | 'catchUp'>
   ) {}
 
   /** Only a caught-up screen painted without any dialog rules one out; a blank grid may be a seed in flight.
@@ -52,7 +53,8 @@ export class RestoredAgentDialogs {
     return !this.ruledOut.has(ptyId)
   }
 
-  /** Same latch for a restored background-shell hold; an unread screen is no evidence either way. */
+  /** Same latch for a restored background-shell hold; an unread screen is no evidence either way.
+   *  Status readers are synchronous, so a pane no current screen covers asks for one the next read judges. */
   readBackgroundShells(ptyId: string): RestoredShellsReading {
     if (this.shellsRuledOut.has(ptyId)) {
       return 'gone'
@@ -61,11 +63,15 @@ export class RestoredAgentDialogs {
     if (this.liveTitleSupersedesHold(ptyId)) {
       return 'gone'
     }
-    const lines = this.currentLines(ptyId)
-    if (!lines?.some((line) => line.trim() !== '')) {
+    const screen = this.trustedScreens.read(ptyId)
+    if (!screen) {
+      this.requestShellScreen(ptyId)
       return 'unread'
     }
-    if (claudeBackgroundShellsOnScreen(lines)) {
+    if (!screen.lines.some((line) => line.trim() !== '')) {
+      return 'unread'
+    }
+    if (claudeBackgroundShellsOnScreen(screen.lines, screen.tailRows)) {
       return 'listed'
     }
     this.shellsRuledOut.add(ptyId)
@@ -116,6 +122,18 @@ export class RestoredAgentDialogs {
     ) {
       this.ruledOut.add(ptyId)
     }
+  }
+
+  /** One bounded request per pane at a time, however many status readers ask. */
+  private requestShellScreen(ptyId: string): void {
+    if (this.shellScreenRequests.has(ptyId)) {
+      return
+    }
+    this.shellScreenRequests.add(ptyId)
+    void this.trustedScreens
+      .catchUp(ptyId)
+      .catch(() => undefined)
+      .finally(() => this.shellScreenRequests.delete(ptyId))
   }
 
   /** A busy title seen live is newer than any restored row; an idle one is Claude's normal title while shells run. */
