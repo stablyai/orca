@@ -13,7 +13,6 @@ import { readCodexItemStreamRecord } from '../items/codex-structured-item-stream
 import type { CodexHelperName } from '../items/codex-collab-agent-item-translation'
 import {
   boundStreamItem,
-  codexRowStart,
   codexStructuredItemKey
 } from '../items/codex-structured-item-stream-bounds'
 import { codexCommandOutlivesTurn } from '../items/codex-command-lifecycle'
@@ -183,7 +182,7 @@ export class CodexJournalItems {
       translated.body,
       {
         ...this.deps.attributionFor(event.threadId, turnId),
-        ...codexRowStart(item, startedAt)
+        ...(startedAt === undefined ? {} : { observedAt: startedAt })
       },
       turnId,
       item,
@@ -242,7 +241,9 @@ export class CodexJournalItems {
       turnId,
       identity,
       item: retainedItem,
-      ...(startedAt === undefined ? {} : { startedAt }),
+      ...(startedAt === undefined || (item.type === 'reasoning' && !persisted)
+        ? {}
+        : { startedAt }),
       ...(this.helperName ? { helperName: this.helperName } : {})
     })
     return identity
@@ -309,7 +310,7 @@ export class CodexJournalItems {
         if (body) {
           const admission = appendCodexLifecycleItem(this.deps.sink, evicted.identity, body, {
             ...this.deps.attributionFor(evicted.threadId, evicted.turnId),
-            ...codexRowStart(evicted.item, evicted.startedAt)
+            ...(evicted.startedAt === undefined ? {} : { observedAt: evicted.startedAt })
           })
           if (!admission.accepted) {
             return admission

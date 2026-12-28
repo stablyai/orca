@@ -17,8 +17,7 @@ import {
   CodexPendingPatchStore,
   codexStructuredItemKey,
   MAX_CODEX_ITEM_STREAM_PENDING_PATCH_BYTES,
-  codexItemStreamState,
-  codexRowStart
+  codexItemStreamState
 } from './codex-structured-item-stream-bounds'
 import {
   CODEX_ITEM_STREAM_TYPES,
@@ -83,7 +82,8 @@ export function createCodexStructuredItemStreams(
   const append = (key: string, state: CodexItemStreamState, text: string): boolean => {
     const body = codexRunningStreamBody(state.item, text)
     const committed = codexShowsLiveText(state.item) ? live.committed(key) : undefined
-    const options = { ...attributionOf(key), ...codexRowStart(state.item, state.startedAt) }
+    const observed = state.startedAt === undefined ? {} : { observedAt: state.startedAt }
+    const options = { ...attributionOf(key), ...observed }
     if (!body) {
       return true
     }
@@ -236,7 +236,7 @@ export function createCodexStructuredItemStreams(
       producers.set(key, { threadId, turnId })
       trimStates()
     },
-    handle: (threadId, method, params) => {
+    handle: (threadId, method, params, observedAt) => {
       const paramsRecord = readCodexItemStreamRecord(params)
       const itemId = readCodexItemStreamString(paramsRecord, 'itemId')
       if (method === PATCH_UPDATED_METHOD) {
@@ -280,9 +280,12 @@ export function createCodexStructuredItemStreams(
       if (closedRows.has(key)) {
         return ADMITTED
       }
-      ensureState(threadId, itemId, type ?? 'reasoning', params)
+      const state = ensureState(threadId, itemId, type ?? 'reasoning', params)
       const delta = method === REASONING_PART_METHOD ? '\n' : paramsRecord.delta
       if (typeof delta === 'string') {
+        if (state.item.type === 'reasoning' && state.startedAt === undefined && /\S/.test(delta)) {
+          state.startedAt = observedAt
+        }
         pendingCheckpoints.add(key)
         tracker.noteDirty(key)
         if (!coalescer.append(key, delta)) {
