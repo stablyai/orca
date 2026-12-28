@@ -161,6 +161,8 @@ export function useVirtualizedScrollAnchor<
   programmaticScrollMarksRef.current = programmaticScrollMarks
   const prevRestoreSignalRef = useRef<string | undefined>(undefined)
 
+  // Some lists render their scroller only once they have rows, after this hook first ran.
+  const hasRows = rows.length > 0
   useLayoutEffect(() => {
     const el = scrollElementRef.current
     if (!el) {
@@ -251,8 +253,8 @@ export function useVirtualizedScrollAnchor<
       el.removeEventListener(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT, recordRequestedAnchor)
       el.removeEventListener('scroll', onScroll)
     }
-    // Only stable refs: row-dependent cleanup would overwrite the pre-delete anchor.
-  }, [anchorRef, scrollElementRef, scrollOffsetRef])
+    // Otherwise only stable refs: cleanup on every row change would overwrite the pre-delete anchor.
+  }, [anchorRef, hasRows, scrollElementRef, scrollOffsetRef])
 
   useLayoutEffect(() => {
     const anchor = anchorRef.current
