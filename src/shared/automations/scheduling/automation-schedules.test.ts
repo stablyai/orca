@@ -42,6 +42,15 @@ describe('automation schedules', () => {
     expect(getAutomationScheduleInputError('FREQ=DAıLY;BYHOUR=9;BYMINUTE=0')).not.toBeNull()
   })
 
+  it('only describes minute intervals that stay even across hours and days', () => {
+    expect(formatAutomationSchedule('*/10 * * * *')).toBe('Every 10 minutes')
+    expect(formatAutomationSchedule('*/1 * * * *')).toBe('Every minute')
+    expect(formatAutomationSchedule('35,5 * * * *')).toBe('Every 30 minutes')
+    expect(formatAutomationSchedule('*/7 * * * *')).toBe('*/7 * * * *')
+    expect(formatAutomationSchedule('*/10 9-17 * * *')).toBe('*/10 9-17 * * *')
+    expect(formatAutomationSchedule('*/10 * * * MON')).toBe('*/10 * * * MON')
+  })
+
   // Follow the local-time occurrence tests: Windows Node may ignore runtime TZ changes.
   it.skipIf(process.platform === 'win32')('keeps the configured time on spring-forward day', () => {
     const timeZone = 'America/New_York'

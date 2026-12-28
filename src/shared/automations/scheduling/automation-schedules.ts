@@ -112,11 +112,22 @@ function classifyParsedCronSchedule(
     ? everyDayOfMonth || everyDayOfWeek
     : everyDayOfMonth && everyDayOfWeek
   const unrestrictedCalendar = everyDayOfMonth && unrestrictedMonth
-  if (minute !== null && setContainsRange(rule.hours, 0, 23) && unrestrictedMonth && everyDay) {
-    return {
-      kind: 'hourly',
-      minute,
-      label: `Hourly at :${String(minute).padStart(2, '0')}`
+  if (unrestrictedMonth && everyDay && setContainsRange(rule.hours, 0, 23)) {
+    if (minute !== null) {
+      return {
+        kind: 'hourly',
+        minute,
+        label: `Hourly at :${String(minute).padStart(2, '0')}`
+      }
+    }
+    // Include the gap to the next hour, which is shorter for steps like */7.
+    const interval = 60 / rule.minutes.size
+    if ([...rule.minutes].every((value) => rule.minutes.has((value + interval) % 60))) {
+      return {
+        kind: 'custom',
+        expression: escapeTerminalControlCharacters(source, true),
+        label: interval === 1 ? 'Every minute' : `Every ${interval} minutes`
+      }
     }
   }
   if (minute !== null && hour !== null && unrestrictedMonth && everyDay) {
