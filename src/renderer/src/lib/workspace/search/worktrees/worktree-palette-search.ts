@@ -1,10 +1,10 @@
 import { isWorktreeRetiredByRemoval } from '../../../../../../shared/worktree/removal/removal-visibility'
 import { matchPaletteDocument } from '../../../../../../shared/palette-match/match-document'
-import { prepareCompactPaletteQuery } from '../../../../../../shared/palette-match/compact-query-match'
+import { prepareCompactPaletteQuery } from '#shared/palette-match/compact-query-match'
 import {
   matchPaletteDocumentWholeQuery,
   matchPaletteDocumentWholeQueryTypo
-} from '../../../../../../shared/palette-match/palette-whole-query-fallbacks'
+} from '#shared/palette-match/palette-whole-query-fallbacks'
 import { preparePaletteQuery } from '../../../../../../shared/palette-match/palette-query'
 import type { MatchRange } from '../../../../../../shared/palette-match/normalized-text'
 import type { PaletteResultQualityClass } from '../../../../../../shared/palette-match/match-quality'
