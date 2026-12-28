@@ -22,6 +22,27 @@ import {
 } from './hermes-managed-plugin-source'
 import { isFileMissing } from '../../shared/errors/errno-code'
 import { errorMessage } from '../../shared/errors/error-message'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
+import { resolveDefaultHermesHomeAsync } from './hermes-default-home'
+
+export async function getHermesHomeAsync(): Promise<string> {
+  const explicit = readEnvironmentVariable(process.env, 'HERMES_HOME')?.trim()
+  return (
+    explicit ||
+    resolveDefaultHermesHomeAsync({
+      directoryExists: async (candidate) => {
+        try {
+          return (await stat(candidate)).isDirectory()
+        } catch (error) {
+          if (isFileMissing(error)) {
+            return false
+          }
+          throw error
+        }
+      }
+    })
+  )
+}
 
 export function getConfigPath(home: string): string {
   return join(home, 'config.yaml')

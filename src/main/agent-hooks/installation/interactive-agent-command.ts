@@ -3,7 +3,7 @@ import { AGENT_PROMPT_FLAGS } from '#shared/agent-launch/catalog/agent-prompt-fl
 import { OMP_LAUNCH_VALUE_OPTIONS } from '#shared/agent-launch/permissions/omp-launch-option-names'
 import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
 import { codexArgsStartTui } from '#shared/agent-launch/startup/codex-shared-server-command'
-import { hermesOptionTakesValue } from '#shared/agent-launch/startup/hermes-profile'
+import { hermesOptionTakesValue } from '#shared/agent-launch/startup/hermes-profile-flag'
 import { isHeadlessOneShotAgentCommand } from '#shared/agent-status/process/agent-headless-command'
 import {
   agentArgOptionTokens,

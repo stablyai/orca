@@ -2,11 +2,8 @@
 // Orca's chats and its plugin follow it too.
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import {
-  HERMES_PROFILE_NAME,
-  hermesProfileRoot,
-  parseHermesProfileFlag
-} from '#shared/agent-launch/startup/hermes-profile'
+import { HERMES_PROFILE_NAME, hermesProfileRoot } from '#shared/agent-launch/startup/hermes-profile'
+import { parseHermesProfileFlag } from '#shared/agent-launch/startup/hermes-profile-flag'
 import { hermesProfileIsLive } from '#shared/hermes/hermes-active-profile-home'
 import { isFileMissing } from '#shared/errors/errno-code'
 import {

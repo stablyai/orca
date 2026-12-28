@@ -12,7 +12,7 @@ import {
   unwrapAgentCommandSlice
 } from '#shared/agent-launch/startup/agent-command-setup-prefix'
 import { unwrapCodexStartupImageCommand } from '#shared/agent-launch/startup/codex-startup-image-command'
-import { parseHermesProfileFlag } from '#shared/agent-launch/startup/hermes-profile'
+import { parseHermesProfileFlag } from '#shared/agent-launch/startup/hermes-profile-flag'
 import {
   ORCA_HERMES_STARTUP_QUERY_ENV,
   unwrapHermesStartupQuery
@@ -27,7 +27,8 @@ import {
   tokenizeCommandLine
 } from '#shared/agent-status/process/agent-command-line-entrypoint'
 import { recognizeAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
-import { ENV_VALUE_FLAGS, envProgramIndex } from '#shared/shell/launch/command-environment'
+import { ENV_VALUE_FLAGS } from '#shared/shell/launch/command-environment'
+import { envProgramIndex } from '#shared/shell/command-resolution/env-program-index'
 import { getCommandTokenPathBasename } from '#shared/shell/command-resolution/command-token-scanner'
 import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { resolveLocalWindowsAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'

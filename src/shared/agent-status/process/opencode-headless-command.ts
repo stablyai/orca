@@ -1,4 +1,4 @@
-import { envProgramIndex } from '../../shell/launch/command-environment'
+import { envProgramIndex } from '../../shell/command-resolution/env-program-index'
 import { getCommandTokenPathBasename } from '../../shell/command-resolution/command-token-scanner'
 import type { AgentStartupShell } from '../../agent-launch/startup/tui-agent-startup-shell'
 import { startupProgramTokenIndex } from '../../agent-launch/startup/powershell-call-operator'

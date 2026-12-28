@@ -1,6 +1,4 @@
 import { statSync } from 'node:fs'
-import { stat } from 'node:fs/promises'
-import { isFileMissing } from '#shared/errors/errno-code'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
@@ -79,25 +77,6 @@ export async function resolveDefaultHermesHomeAsync(
 export function getHermesHome(env: NodeJS.ProcessEnv = process.env, homeDir?: string): string {
   const explicit = readEnvironmentVariable(env, 'HERMES_HOME')?.trim()
   return explicit ? explicit : resolveDefaultHermesHome({ env, homeDir })
-}
-
-export async function getHermesHomeAsync(): Promise<string> {
-  const explicit = readEnvironmentVariable(process.env, 'HERMES_HOME')?.trim()
-  return (
-    explicit ||
-    resolveDefaultHermesHomeAsync({
-      directoryExists: async (candidate) => {
-        try {
-          return (await stat(candidate)).isDirectory()
-        } catch (error) {
-          if (isFileMissing(error)) {
-            return false
-          }
-          throw error
-        }
-      }
-    })
-  )
 }
 
 export { resolveHermesActiveProfileHome } from '#shared/hermes/hermes-active-profile-home'

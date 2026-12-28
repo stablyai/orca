@@ -18,11 +18,11 @@ import {
   removeOrcaStatusContent
 } from './hermes-config-yaml'
 import { HERMES_CHAT_PLUGIN_NAME, HERMES_PLUGIN_NAME } from './hermes-managed-plugin-source'
-import { getHermesHomeAsync } from './hermes-default-home'
 import { hermesSettingsHome, hermesTerminalHome } from './hermes-arguments-profile'
 import { ensureHermesGatewayPluginCurrent } from './hermes-gateway-plugin-currency'
 import {
   getConfigPath,
+  getHermesHomeAsync,
   getPluginDir,
   getPluginFilesState,
   listHermesProfileHomes,
