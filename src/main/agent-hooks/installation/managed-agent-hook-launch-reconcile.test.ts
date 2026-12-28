@@ -54,6 +54,8 @@ it('reads only the configured foreground command after setup and keeps its flags
     'echo codex',
     'command -v codex',
     'npm ls codex',
+    'pgrep codex',
+    'Get-Process codex',
     'source .env && codex --model "" exec task',
     'source .env && claude',
     'export A=1; echo codex',
@@ -132,6 +134,13 @@ it('skips background commands without mistaking a prompt or option value for one
   expect(claude('remote-control --name demo')).toBeUndefined()
   expect(claude('--remote-control rc')).toBe('claude')
   expect(claude('-pv')).toBeUndefined()
+  expect(claude('--input-format stream-json')).toBeUndefined()
+  expect(claude('--input-format=stream-json')).toBeUndefined()
+  expect(claude('--input-format text')).toBe('claude')
+  expect(claude('--include-partial-messages')).toBeUndefined()
+  expect(claude('-- --include-partial-messages')).toBe('claude')
+  expect(claude('--tmux')).toBeUndefined()
+  expect(claude('--tmux -w feature')).toBe('claude')
   expect(claude('--model stop -- auth status')).toBeUndefined()
   expect(claude('--model stop -- "auth status"')).toBe('claude')
   expect(claude('-- stop')).toBe('claude')

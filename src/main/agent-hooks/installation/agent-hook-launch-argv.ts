@@ -178,6 +178,7 @@ const NON_AGENT_PROGRAMS = new Set(
   (
     '. builtin cd command echo exec export false hash help printf set sleep source test true type unset ' +
     'cat git grep ls man ps readlink realpath rg where whereis which cmd get-command write-output ' +
+    'xargs pgrep pkill kill killall tasklist taskkill get-process stop-process ' +
     'npm pnpm yarn bun mise uv direnv ollama caffeinate firejail ' +
     'open start file find stat locate head tail less more rm cp mv touch curl wget brew pip pipx ' +
     'check probe version info list show search install uninstall update upgrade ' +

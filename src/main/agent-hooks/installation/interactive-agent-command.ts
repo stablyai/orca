@@ -248,6 +248,9 @@ const NON_INTERACTIVE_FLAGS: Partial<Record<TuiAgent, readonly string[]>> = {
   claude: [
     '-v',
     '--init-only',
+    '--forward-subagent-text',
+    '--include-partial-messages',
+    '--replay-user-messages',
     '--no-session-persistence',
     '--bare',
     '--safe-mode',
@@ -356,6 +359,18 @@ export function isInteractiveHookCommand(agent: TuiAgent, invocation: readonly s
   }
   if (agent === 'codex') {
     return codexArgsStartTui(args)
+  }
+  if (agent === 'claude') {
+    if (findOptionOccurrence(args, ['--input-format'], true)?.value === 'stream-json') {
+      return false
+    }
+    // Claude attaches tmux to the worktree session, but exits without a worktree.
+    if (
+      findOptionOccurrence(args, ['--tmux'], true) &&
+      !findOptionOccurrence(args, ['--worktree', '-w'], true)
+    ) {
+      return false
+    }
   }
   if (
     isAgentToolCommand(agent, args, words[args.length + 2]) ||
