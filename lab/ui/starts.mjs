@@ -1,3 +1,4 @@
+/* oxlint-disable eslint/curly, eslint/no-unused-vars, eslint/max-lines -- throwaway lab script, never merged */
 /* METHOD.md of lab/mem, STARTS: one setup (MODE) on one new host, first start of a fresh copy and a later start. */
 import fs from 'node:fs'
 import { spawnSync, execFileSync } from 'node:child_process'
@@ -8,7 +9,7 @@ const read = (label, n) => {
   hx('h1', 'sync', { user: 'root' })
   const r = spawnSync('docker', ['exec', '-u', 'root', 'h1', 'python3', '/tmp/smaps.py', 'tester|orca'], { encoding: 'utf8', maxBuffer: 1 << 27 })
   const v = JSON.parse(r.stdout); fs.writeFileSync(`${OUT}/smaps-${label}.json`, r.stdout)
-  const s = hostState('h1'); n[label] = { server: [s.server, s.serverPid, s.serverMb], daemon: [s.daemon, s.daemonPid, s.daemonMb], cgMb: Math.round(v.cg['memory.current'] / 1048576), procs: v.procs.length, env: v.procs.map((p) => [p.pid, p.ppid, p.exe.split('/').pop(), p.env]) }
+  const s = hostState('h1'); n[label] = { server: [s.server, s.serverPid, s.serverMb], daemon: [s.daemon, s.daemonPid, s.daemonMb], cgMb: Math.round(v.cg['memory.current'] / 1048576), procs: v.procs.length, upS: Math.round(+hx('h1', `echo $(( $(cut -d. -f1 /proc/uptime) - $(cut -d' ' -f22 /proc/${s.serverPid}/stat) / 100 ))`, { ok: false }).trim()), cpuS: Math.round(+hx('h1', `echo $(( $(cut -d' ' -f14 /proc/${s.serverPid}/stat) + $(cut -d' ' -f15 /proc/${s.serverPid}/stat) ))`, { ok: false }).trim() / 100), env: v.procs.map((p) => [p.pid, p.ppid, p.exe.split('/').pop(), p.env]) }
 }
 const starts = {}
 const cache = () => { const s = hostState('h1'); const r = { server: s.server, serverPid: s.serverPid }
@@ -49,10 +50,13 @@ await step('setup', async (n) => {
 const docker4g = () => spawnSync('docker', ['update', '--memory', '4g', '--memory-swap', '4g', 'h1'])
 const phases = async (tag) => {
   await step(`${tag}: idle and work`, async (n) => {
-    await sleep(120000); read(`${tag}-idle`, n)
+    await sleep(30000); read(`${tag}-idle30`, n); await sleep(90000); read(`${tag}-idle120`, n); await sleep(270000); read(`${tag}-idle390`, n)
     n.outputMs = []; for (let i = 0; i < 3; i++) n.outputMs.push(await output())
     await ui.run('h1', 'cd ~/demo; for i in $(seq 40); do echo $i >> rows.txt; git status -s; done; git diff | head -50'); await calls()
-    await sleep(120000); read(`${tag}-work`, n); right(); n.start = cache()
+    await sleep(10000); read(`${tag}-work10`, n); await sleep(110000); read(`${tag}-work120`, n); await sleep(270000); read(`${tag}-work390`, n)
+    // The server looks again only after 2, 4, 8 or 15 minutes of rest, so one much later reading.
+    if (tag === 'later') { await sleep(780000); read(`${tag}-work1170`, n) }
+    right(); n.start = cache()
   }, F)
   await limits(`${tag}: limits`)
   docker4g()
