@@ -94,7 +94,11 @@ export function extractLogicalLineFileLinkReadings(
   logicalLine: WrappedLogicalLine,
   windowsHost = false
 ): TerminalFileLinkReadings {
-  return extractTerminalFileLinkReadings(logicalLine.text, windowsHost, {
+  const lineText =
+    logicalLine.printedLength === undefined
+      ? logicalLine.text
+      : logicalLine.text.slice(0, logicalLine.printedLength)
+  return extractTerminalFileLinkReadings(lineText, windowsHost, {
     trimmedLineStart: (logicalLine.rows[0]?.columns[0] ?? 0) > 0
   })
 }

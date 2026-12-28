@@ -27,8 +27,29 @@ export type WrappedLogicalLine = {
   text: string
   rows: WrappedLogicalRow[]
   fingerprint: string
+  /** Text length through the last cell printed in the buffer, excluding unused row padding. */
+  printedLength?: number
   // xterm treats a multiline range as covering the blank tail of its first row.
   linkRangeRow?: number
+}
+
+function printedLineTextLength(line: TerminalLinkBufferLine, columns: number[]): number {
+  if (!line.getCell) {
+    return columns.length - 1
+  }
+  let endColumn = 0
+  for (let x = line.length - 1; x >= 0; x--) {
+    const cell = line.getCell(x)
+    if ((cell?.getChars?.() ?? '') !== '') {
+      endColumn = x + Math.max(cell?.getWidth?.() ?? 1, 1)
+      break
+    }
+  }
+  let length = 0
+  while (length < columns.length - 1 && (columns[length] ?? endColumn) < endColumn) {
+    length++
+  }
+  return length
 }
 
 const MAX_SOFT_WRAPPED_LINK_ROWS = 200
@@ -157,6 +178,7 @@ export function buildWrappedLogicalLine(
   }
 
   let text = ''
+  let printedLength = 0
   const rows: WrappedLogicalRow[] = []
   for (let rowY = startY; rowY <= endY; rowY++) {
     const line = buffer.getLine(rowY)
@@ -176,19 +198,28 @@ export function buildWrappedLogicalLine(
     if (text.length + rowText.length > MAX_SOFT_WRAPPED_LINK_CHARS) {
       return null
     }
+    const rowColumns = trim ? columns.slice(0, -1) : columns
+    const rowStart = text.length
     rows.push({
       y: rowY,
       text: rowText,
       sourceText,
-      columns: trim ? columns.slice(0, -1) : columns,
-      startIndex: text.length,
+      columns: rowColumns,
+      startIndex: rowStart,
       isWrapped: line.isWrapped,
       lineLength: line.length
     })
     text += rowText
+    printedLength = Math.max(
+      printedLength,
+      rowStart + Math.min(rowText.length, printedLineTextLength(line, rowColumns))
+    )
   }
 
-  return toWrappedLogicalLine(rows, text)
+  return {
+    ...toWrappedLogicalLine(rows, text),
+    printedLength
+  }
 }
 
 function hasQuoteAndOnePrintedTrailingSpace(

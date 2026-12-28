@@ -18,7 +18,12 @@ function readGitPathField(lineText: string): { start: number; field: string } | 
       ? { start: summaryPrefix.length, field: line.slice(summaryPrefix.length, similarity.index) }
       : null
   }
-  const fieldPrefix = (NUMSTAT_PREFIX.exec(line) ?? SUMMARY_MODE_PREFIX.exec(line))?.[0]
+  // --numstat puts the raw filename last; preserve a trailing space that is part of its name.
+  const numstatPrefix = NUMSTAT_PREFIX.exec(lineText)?.[0]
+  if (numstatPrefix) {
+    return { start: numstatPrefix.length, field: lineText.slice(numstatPrefix.length) }
+  }
+  const fieldPrefix = SUMMARY_MODE_PREFIX.exec(line)?.[0]
   if (fieldPrefix) {
     return { start: fieldPrefix.length, field: line.slice(fieldPrefix.length) }
   }

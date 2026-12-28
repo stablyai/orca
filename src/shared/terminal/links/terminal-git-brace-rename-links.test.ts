@@ -1,10 +1,28 @@
+import { Terminal } from '@xterm/headless'
 import { expect, it } from 'vitest'
+import { findTerminalFileLinksAtBufferPosition } from './terminal-link-buffer-hit-testing'
 import { extractTerminalFileLinkReadings } from './terminal-links'
 
 const renamed = (lineText: string) =>
   extractTerminalFileLinkReadings(lineText).repoRootGuesses.map(
     ({ pathText, startIndex, endIndex }) => [pathText, startIndex, endIndex]
   )
+
+
+async function repoRootLinksAt(
+  output: string,
+  position: { x: number; y: number },
+  rows = 4
+): Promise<[string, number, number][]> {
+  const terminal = new Terminal({ cols: 80, rows, allowProposedApi: true })
+  try {
+    await new Promise<void>((resolve) => terminal.write(output, resolve))
+    return findTerminalFileLinksAtBufferPosition(terminal.buffer.active, position, terminal.cols)
+      .repoRootGuesses.map(({ pathText, startIndex, endIndex }) => [pathText, startIndex, endIndex])
+  } finally {
+    terminal.dispose()
+  }
+}
 
 // Why blanks: a terminal row holds the tabs git prints as cells up to the next tab stop.
 it('links the new file from a git numstat rename that shares a directory', () => {
@@ -64,4 +82,23 @@ it('reads the path on git lines that name one file from the repo root', () => {
   expect(renamed('3915528286 1234 package.json')).toEqual([])
   expect(renamed('12345 3 package.json')).toEqual([])
   expect(renamed('123 4567 package.json')).toEqual([])
+})
+
+it('ignores unused 80-column padding but keeps a printed trailing space in numstat links', async () => {
+  const ordinary = await repoRootLinksAt('0\t0\tpackages/web/app.ts\r\n', { x: 20, y: 1 })
+  expect(ordinary).toContainEqual(['packages/web/app.ts', 16, 35])
+  expect(ordinary.some(([path]) => path.endsWith(' '))).toBe(false)
+
+  const trailing = await repoRootLinksAt(
+    '0\t0\tdocs/start.md => guide.md \r\n',
+    { x: 35, y: 1 }
+  )
+  expect(trailing).toContainEqual(['guide.md ', 33, 42])
+  expect(trailing.some(([path]) => path === 'guide.md')).toBe(false)
+})
+
+it('keeps a printed trailing space across a soft-wrapped 80-column numstat row', async () => {
+  const path = `src/${'a'.repeat(64)}.md `
+  const links = await repoRootLinksAt(`0\t0\t${path}\r\n`, { x: 2, y: 2 })
+  expect(links).toContainEqual([path, 16, 88])
 })
