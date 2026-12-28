@@ -10,6 +10,10 @@ import {
   getOptionalStringFlagAllowingEmpty,
   getRequiredStringFlag
 } from '../arguments/flags'
+import {
+  DEFAULT_REPO_BADGE_COLOR,
+  normalizeRepoBadgeColor
+} from '#shared/repository/appearance/repo-badge-color'
 import { resolveRepoPathArgument } from './repo-path-arguments'
 import { withWslProjectHostNextStep } from './wsl-project-host-next-step'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -94,10 +98,16 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     const visibility = getOptionalStringFlag(flags, 'external-worktree-visibility')
     const browserProfile = getOptionalStringFlag(flags, 'browser-profile')
     const upstream = getOptionalStringFlagAllowingEmpty(flags, 'upstream')
-    if (visibility === undefined && browserProfile === undefined && upstream === undefined) {
+    const badgeColorFlag = getOptionalStringFlag(flags, 'badge-color')
+    if (
+      visibility === undefined &&
+      browserProfile === undefined &&
+      upstream === undefined &&
+      badgeColorFlag === undefined
+    ) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Pass --upstream, --external-worktree-visibility, or --browser-profile.'
+        'Pass --upstream, --external-worktree-visibility, --browser-profile, or --badge-color.'
       )
     }
     if (
@@ -114,6 +124,14 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     if (upstream !== undefined && upstream.trim() !== 'none') {
       throw new RuntimeClientError('invalid_argument', '--upstream must be none.')
     }
+    const badgeColor =
+      badgeColorFlag === 'none' ? DEFAULT_REPO_BADGE_COLOR : normalizeRepoBadgeColor(badgeColorFlag)
+    if (badgeColorFlag !== undefined && !badgeColor) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--badge-color must be a hex color such as #14b8a6, or none.'
+      )
+    }
     const browserProfileId =
       browserProfile === undefined
         ? undefined
@@ -125,7 +143,8 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
         ...(visibility === undefined
           ? {}
           : { externalWorktreeVisibility: visibility === 'inherit' ? null : visibility }),
-        ...(browserProfileId === undefined ? {} : { browserProfileId })
+        ...(browserProfileId === undefined ? {} : { browserProfileId }),
+        ...(badgeColor ? { badgeColor } : {})
       }
     })
     // A host from before per-repo browser profiles drops the field and still answers with its row.
@@ -135,9 +154,9 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     ) {
       throw new RuntimeClientError(
         'incompatible_runtime',
-        visibility === undefined
+        visibility === undefined && badgeColor === null
           ? 'This Orca host does not support per-repo browser profiles. Update Orca on that host.'
-          : 'This Orca host does not support per-repo browser profiles, so only the worktree visibility was saved. Update Orca on that host.'
+          : 'This Orca host does not support per-repo browser profiles, so only the other changes were saved. Update Orca on that host.'
       )
     }
     printResult(result, json, formatRepoShow)

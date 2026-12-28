@@ -1751,6 +1751,7 @@ const ORCA_CLI_WORKTREES_REFERENCE_MARKDOWN = [
   "ORCA repo hide --repo id:<repoId> --json",
   "ORCA repo set --repo id:<repoId> --external-worktree-visibility show --json",
   "ORCA repo set --repo id:<repoId> --browser-profile <id> --json",
+  "ORCA repo set --repo id:<repoId> --badge-color \"#14b8a6\" --json",
   "ORCA repo set-base-ref --repo id:<repoId> --ref origin/main --json",
   "```",
   "",
