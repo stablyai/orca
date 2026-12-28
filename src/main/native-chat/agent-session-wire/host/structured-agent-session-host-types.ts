@@ -208,6 +208,8 @@ export type StructuredAgentSessionHostDeps = {
   resolveLaunchArgs?: (
     provider: AgentSessionRecord['provider']
   ) => Promise<string[] | undefined> | string[] | undefined
+  /** Whether the agent's current launch arguments set an effort. */
+  launchArgsSetEffort?: (provider: AgentSessionRecord['provider']) => Promise<boolean>
   resolveLaunchEnv?: (
     provider: AgentSessionRecord['provider']
   ) => Promise<Record<string, string> | undefined> | Record<string, string> | undefined

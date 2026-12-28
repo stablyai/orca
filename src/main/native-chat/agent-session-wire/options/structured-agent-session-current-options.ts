@@ -38,7 +38,13 @@ export function structuredAgentSessionCurrentOptions({
   const model =
     choices.model ?? (reported.current.model || selected.current.model || displayDefault)
   // A saved effort the saved model's listing lacks is no input; that model's own default runs.
-  const effort = savedEffectiveEffort({ model, effort: storedEffort }, agent, restingOptions)
+  const { effort, standIn: level } = savedEffectiveEffort(
+    { model, effort: storedEffort },
+    agent,
+    restingOptions
+  )
+  // Shown and sent, never saved; the answer at rest withholds it under launch arguments.
+  const standIn = level === restingOptions.current.effort ? level : undefined
   const saved: Readonly<Record<string, string>> = effort ? { ...choices, effort } : choices
   const projected = projectCurrent?.({ ...saved, ...(model ? { model } : {}) })
   const current = {
@@ -48,9 +54,11 @@ export function structuredAgentSessionCurrentOptions({
     // Another running model's reported effort counts only if the selected model's listing offers it.
     effort:
       effort ??
+      standIn ??
       (model === reported.current.model
         ? reported.current.effort
-        : savedEffectiveEffort({ model, effort: reported.current.effort }, agent, restingOptions)),
+        : savedEffectiveEffort({ model, effort: reported.current.effort }, agent, restingOptions)
+            .effort),
     // A running model's Fast says nothing about another selected model, which keeps its own default.
     fastMode:
       selected.current.fastMode ??
@@ -77,6 +85,9 @@ export function structuredAgentSessionCurrentOptions({
     if (current[key] !== undefined && saved[key] !== undefined) {
       acceptedInputSources[key] = 'saved'
     }
+  }
+  if (standIn) {
+    acceptedInputSources.effort = 'seeded'
   }
   if (saved.fastMode === undefined && selected.current.fastMode === false) {
     acceptedInputSources.fastMode = 'policy'
