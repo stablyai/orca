@@ -11,6 +11,7 @@ import type { DispatchContextRow } from '../../db/orchestration-records'
 export type RemoteItemOrigin = {
   checked?: { origin: string; itemUid: string; linkedItem: LinkedBotItem }
   originRef: string | null
+  requiresReplay: boolean
 }
 
 /** Validates `--item` before touching a paired server, or inherits `origin_ref` on retry. */
@@ -20,13 +21,8 @@ export async function resolveRemoteItemOrigin(
   params: { origin?: string; retryOf?: string },
   orchestrationCaller: RpcContext['orchestrationCaller'],
   attemptHere: DispatchContextRow | undefined,
-  requestKey?: string
+  reserved?: string
 ): Promise<RemoteItemOrigin> {
-  // The same request sent again: its worker may already run for the item it reserved.
-  const reserved =
-    params.origin !== undefined && requestKey
-      ? db.dispatches.reservedRemoteOrigin(requestKey)
-      : undefined
   const checked =
     params.origin !== undefined
       ? await checkedWorkerOrigin(
@@ -41,7 +37,11 @@ export async function resolveRemoteItemOrigin(
     attemptHere?.origin_ref ??
     (params.retryOf ? db.dispatches.remoteDispatch(params.retryOf)?.origin_ref : undefined) ??
     null
-  return { checked, originRef }
+  return {
+    checked,
+    originRef,
+    requiresReplay: reserved !== undefined && reserved === checked?.origin
+  }
 }
 
 /** Records a terminal fallback note on the linked item when a chat-lineage remote start used a terminal. */

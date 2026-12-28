@@ -190,14 +190,6 @@ export class DispatchStore extends OrchestrationStore {
     return getRemoteDispatch(this.orchestration, dispatchId)
   }
 
-  /** The origin a start on a paired server reserved, found by the request key it goes out under. */
-  reservedRemoteOrigin(requestKey: string): string | undefined {
-    const row = this.db
-      .prepare('SELECT origin_ref FROM remote_placements WHERE request_key = ?')
-      .get(requestKey)
-    return typeof row?.origin_ref === 'string' ? row.origin_ref : undefined
-  }
-
   /** The newest Dispatches a chat created, by the Orca session id it is addressed by. */
   listDispatchIdsCreatedBySession(orcaSessionId: string, limit: number): string[] {
     const rows = this.db

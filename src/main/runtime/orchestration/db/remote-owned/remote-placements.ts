@@ -58,6 +58,7 @@ export function reserveRemotePlacement(
     creator: DispatchCreator
     /** Local item origin (`bot-item:<uid>`), kept only on this Orca. */
     originRef?: string | null
+    requireReplay?: boolean
   }
 ): { placement: RemotePlacementRow; task: TaskRow; nothingSent: boolean; sendAttempt: number } {
   const transaction = beginLifecycleWriteTransaction(db.db, 'reserve_remote_placement')
@@ -95,6 +96,13 @@ export function reserveRemotePlacement(
         nothingSent: existing.never_sent_at !== null,
         sendAttempt
       }
+    }
+    if (params.requireReplay) {
+      throw new OrchestrationError(
+        'invalid_argument',
+        'The reservation for this item replay is no longer available. No effects were applied.',
+        { effectsApplied: false }
+      )
     }
     const task =
       db.tasks.getTask(params.taskId) ??
