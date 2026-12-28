@@ -36,6 +36,10 @@ describe('codexExactCommandDisplay', () => {
     expect(codexExactCommandDisplay(`/bin/bash -lc 'echo [REDACTED_SECRET]'`)).toBeNull()
     // Bytes Orca's own sanitizer would rewrite were never shown verbatim: never store them.
     expect(codexExactCommandDisplay('export API_KEY=abcdefgh12345678')).toBeNull()
+    const projKey = ['sk', 'proj', 'AbCdEfGhIjKlMnOpQrSt_012345-6789'].join('-')
+    const antKey = ['sk', 'ant', 'api03', 'AbCdEfGhIjKlMnOpQrSt_012345-6789'].join('-')
+    expect(codexExactCommandDisplay(`OPENAI_API_KEY=${projKey} node run.js`)).toBeNull()
+    expect(codexExactCommandDisplay(`ANTHROPIC_API_KEY=${antKey} node run.js`)).toBeNull()
     expect(codexExactCommandDisplay(`echo \uD800`)).toBeNull()
     expect(codexExactCommandDisplay('x'.repeat(CODEX_EXACT_COMMAND_MAX_BYTES + 1))).toBeNull()
     expect(codexExactCommandDisplay('é'.repeat(CODEX_EXACT_COMMAND_MAX_BYTES / 2))).not.toBeNull()
