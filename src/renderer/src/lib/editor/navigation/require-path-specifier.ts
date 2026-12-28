@@ -35,11 +35,7 @@ function isPhpCommentOrStringAt(lineText: string, index: number): boolean {
   let quote = ''
   let inBlockComment = false
   // Quotes, `#` and `//` in template HTML before the open tag are not PHP.
-  const phpStart = Math.max(
-    0,
-    lineText.lastIndexOf('<?php', index),
-    lineText.lastIndexOf('<?=', index)
-  )
+  const phpStart = /^.*<\?(?!xml)/i.exec(lineText.slice(0, index))?.[0].length ?? 0
   for (let i = phpStart; i < index; i += 1) {
     const ch = lineText[i]
     const next = lineText[i + 1]
