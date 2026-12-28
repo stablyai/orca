@@ -1,6 +1,8 @@
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { createEncryptedApiKeyFileStore } from '../credentials/encrypted-api-key-file-store'
+import { isSecretUnavailableError } from '../credentials/protected-secret-async-cache'
 import { savedCredentialUnreadable } from '../credentials/saved-credential-readability'
 import type {
   OpenAiCompatibleSpeechProvider,
@@ -16,7 +18,8 @@ const store = createEncryptedApiKeyFileStore({
   fileName: 'openai-compatible-speech-provider.enc',
   envelopePrefix: 'orca-openai-compatible-speech:v1:',
   providerLabel: 'OpenAI-compatible speech provider',
-  logScope: 'speech'
+  logScope: 'speech',
+  requireEncryption: isDesktopCoreOwnerBackend
 })
 
 export const hasOpenAiCompatibleSpeechProvider = store.has
@@ -74,7 +77,10 @@ async function savedKeyFor(baseUrl: string): Promise<string> {
     return saved !== null && isSameOpenAiCompatibleEndpoint(saved.baseUrl, baseUrl)
       ? saved.apiKey
       : ''
-  } catch {
+  } catch (error) {
+    if (isDesktopCoreOwnerBackend() && isSecretUnavailableError(error)) {
+      throw error
+    }
     // An unreadable saved provider has no key worth keeping.
     return ''
   }

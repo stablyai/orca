@@ -15,6 +15,7 @@ import { registerBackendAccountsIpcHandlers } from './backend-accounts-ipc-regis
 import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
 import type { BackendCoreIpcHost } from './backend-core-ipc-host'
 import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
+import { registerBackendSpeech } from './backend-desktop-groups-ipc-registration'
 import { registerBackendDesktopCoreCalls } from './backend-desktop-core-ipc-registration'
 import { registerBackendDesktopStateIpcHandlers } from './backend-desktop-state-ipc-registration'
 import { installBackendDesktopSync } from './backend-desktop-sync'
@@ -144,6 +145,7 @@ export async function registerBackendIpcRows(
   })
   registerCleanup(registerBackendOrcaProfilesIpcHandlers(ipcOptions))
   registerCleanup(registerBackendEmulatorHandlers(ipcOptions))
+  registerBackendSpeech(ipcOptions)
   registerBackendMobileIpcHandlers(coreIpcHost.registrar, services.rpc)
   registerBackendSkillsIpcHandlers(ipcOptions)
   registerCleanup(registerBackendNativeChatIpcHandlers(ipcOptions))

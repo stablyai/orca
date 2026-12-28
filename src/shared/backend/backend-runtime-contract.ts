@@ -281,6 +281,8 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       consoleOrigin: z.string().optional()
     }),
     z.object({ op: z.literal('deviceClipboard'), text: z.string() }),
+    z.object({ op: z.literal('speechMicrophone') }),
+    z.object({ op: z.literal('speechLocale') }),
     z.object({ op: z.literal('trash'), path: z.string().min(1) }),
     z.object({
       op: z.literal('jiraGrant'),

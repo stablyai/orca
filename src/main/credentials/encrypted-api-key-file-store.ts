@@ -33,12 +33,14 @@ export function createEncryptedApiKeyFileStore({
   fileName,
   envelopePrefix,
   providerLabel,
-  logScope
+  logScope,
+  requireEncryption
 }: {
   fileName: string
   envelopePrefix: string
   providerLabel: string
   logScope: string
+  requireEncryption?: () => boolean
 }): EncryptedApiKeyFileStore {
   type CachedApiKey = {
     path: string
@@ -115,6 +117,9 @@ export function createEncryptedApiKeyFileStore({
       return envelope.payload.toString('utf8')
     }
     if (!isElectronSyncEncryptionAvailable()) {
+      if (requireEncryption?.()) {
+        throw new Error('secrets_unavailable: encryption is unavailable')
+      }
       throw new Error(`${providerLabel} API key could not be decrypted`)
     }
     return unsealElectronSyncSecret(envelope.payload)
@@ -163,6 +168,9 @@ export function createEncryptedApiKeyFileStore({
     cachedApiKey = null
     const prepared = await sealElectronSyncSecretOrPlaintext(trimmed)
     if (prepared.kind === 'plaintext') {
+      if (requireEncryption?.()) {
+        throw new Error('secrets_unavailable: encryption is unavailable')
+      }
       console.warn(
         `[${logScope}] safeStorage encryption unavailable — storing ${providerLabel} API key in plaintext`
       )

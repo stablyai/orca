@@ -1,3 +1,4 @@
+import { onSpeechWindowFocus } from '../speech/speech-model-warmup'
 import { EventEmitter } from 'node:events'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import type { BackendWindowGraphLifecycleEvent } from '#shared/backend/backend-window-graph-ipc-channels'
@@ -88,6 +89,9 @@ function createWindowDirectory(
   }
   const upsertRow = (row: BackendWindowTableRow): void => {
     const existing = byKey.get(row.windowKey)
+    if (row.focused && (!existing?.row.focused || existing.row.focusRank !== row.focusRank)) {
+      onSpeechWindowFocus()
+    }
     if (
       existing &&
       existing.row.windowId === row.windowId &&

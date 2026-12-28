@@ -3,7 +3,12 @@ import {
   credentialFileExists,
   stageCredentialFile
 } from '../credentials/credential-file-io'
-import { getSecretStore } from '../../shared/secure-storage/secret-store'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
+import {
+  isElectronSyncEncryptionAvailable,
+  sealElectronSyncSecretOrPlaintext,
+  unsealElectronSyncSecret
+} from '../credentials/electron-sync-secret-sealing'
 import { readCredentialFileProtection } from '../credentials/credential-file-protection'
 import {
   classifyUnenvelopedCredential,
@@ -78,14 +83,16 @@ export async function saveOpenAiSpeechApiKey(apiKey: string): Promise<void> {
       throw new Error('OpenAI API key is required')
     }
     await ensureOrcaUserDir()
-    if (getSecretStore().isEncryptionAvailable()) {
-      await stageCredentialFile(getOpenAiKeyPath(), getSecretStore().encryptString(trimmed))
-      cachedOpenAiSpeechApiKey = trimmed
-      return
+    const sealed = await sealElectronSyncSecretOrPlaintext(trimmed)
+    if (sealed.kind === 'plaintext') {
+      if (isDesktopCoreOwnerBackend()) {
+        throw new Error('secrets_unavailable: encryption is unavailable')
+      }
+      console.warn(
+        '[speech] secret encryption unavailable — storing OpenAI speech key in plaintext'
+      )
     }
-
-    console.warn('[speech] secret encryption unavailable — storing OpenAI speech key in plaintext')
-    await stageCredentialFile(getOpenAiKeyPath(), trimmed)
+    await stageCredentialFile(getOpenAiKeyPath(), sealed.payload)
     cachedOpenAiSpeechApiKey = trimmed
   })
 }
@@ -104,13 +111,13 @@ export async function readOpenAiSpeechApiKey(): Promise<string> {
       const raw = await readFile(keyPath)
       const legacyJson = await readLegacyJsonStoredOpenAiKey()
       if (legacyJson) {
-        cachedOpenAiSpeechApiKey = getSecretStore().decryptString(
+        cachedOpenAiSpeechApiKey = await unsealElectronSyncSecret(
           Buffer.from(legacyJson.encryptedKeyBase64, 'base64')
         )
         return cachedOpenAiSpeechApiKey
       }
-      cachedOpenAiSpeechApiKey = getSecretStore().isEncryptionAvailable()
-        ? decryptOrLegacyPlaintext(raw)
+      cachedOpenAiSpeechApiKey = isElectronSyncEncryptionAvailable()
+        ? await decryptOrLegacyPlaintext(raw)
         : plaintextOnly(raw)
       return cachedOpenAiSpeechApiKey
     } catch {
@@ -128,9 +135,9 @@ function plaintextOnly(raw: Buffer): string {
 }
 
 // Keys saved before sealing remain plaintext until migration or re-save.
-function decryptOrLegacyPlaintext(raw: Buffer): string {
+async function decryptOrLegacyPlaintext(raw: Buffer): Promise<string> {
   try {
-    return getSecretStore().decryptString(raw)
+    return await unsealElectronSyncSecret(raw)
   } catch (error) {
     if (classifyUnenvelopedCredential(raw) === 'plaintext') {
       return raw.toString('utf8')
