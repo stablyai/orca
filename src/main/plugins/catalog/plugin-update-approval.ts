@@ -108,17 +108,20 @@ export async function installCatalogReleaseWithApproval(input: {
 }): Promise<PluginCatalogInstallOutcome> {
   const { pluginService } = input
   // Why read first: the install replaces the version whose approval an update may keep.
-  const predecessor = readApprovedPredecessor(
-    pluginService.options,
-    pluginService.findValidPlugin(input.pluginKey)
-  )
+  const readPredecessor = () =>
+    readApprovedPredecessor(pluginService.options, pluginService.findValidPlugin(input.pluginKey))
+  const predecessor = readPredecessor()
   const previousVmRecipes = predecessor
     ? await readPluginVmRecipeIdentities(predecessor.rootDir, predecessor.manifest)
     : null
   const result = await pluginService.replaceVersion(input.pluginKey, async () => {
+    if (predecessor && !readPredecessor()) {
+      return { ok: false as const, error: 'the plugin was turned off or removed meanwhile' }
+    }
     const installed = await input.install()
     if (installed.ok) {
-      await pluginService.refresh()
+      // Again, for a process that only came up during the install.
+      await pluginService.replaceVersion(input.pluginKey, () => pluginService.refresh())
     }
     return installed
   })

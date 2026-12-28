@@ -174,17 +174,26 @@ export async function settlePluginCliCandidate(
   const { service, applyConsent } = deps
   const { pluginKey } = candidate
   const previous = (await deps.catalogs.installer.readInstallLockfile()).plugins[pluginKey] ?? null
-  const predecessor = readApprovedPredecessor(service.options, service.findValidPlugin(pluginKey))
+  const installed = service.findValidPlugin(pluginKey)
+  const predecessor = readApprovedPredecessor(service.options, installed)
   const repositoryMoved = previous ? pluginInstallMove(previous.source, candidate.location) : null
-  const growth = predecessor ? await readPreviewAccessGrowth(predecessor, candidate) : null
+  // Whoever has a chat app is asked, also while it is off or when the new version has none.
+  const replacesChatApp =
+    installed?.isDev === false && (installed.manifest.contributes.chatApps?.length ?? 0) > 0
+  const known = replacesChatApp ? installed : predecessor
+  const growth = known ? await readPreviewAccessGrowth(known, candidate) : null
   const keepsApproval =
-    growth !== null && repositoryMoved === null && !pluginUpdateNeedsApproval(growth)
+    predecessor !== null &&
+    growth !== null &&
+    repositoryMoved === null &&
+    !pluginUpdateNeedsApproval(growth)
   // Why: updating a plugin that is not running grants nothing; it stays as the user left it.
   const grants = action === 'install' || predecessor !== null
   // Why a move needs the flag for every kind: a content-only fingerprint does not name its source.
   const needsFlag =
-    grants &&
-    (repositoryMoved !== null || (!keepsApproval && pluginNeedsCliApproval(candidate.manifest)))
+    replacesChatApp ||
+    (grants &&
+      (repositoryMoved !== null || (!keepsApproval && pluginNeedsCliApproval(candidate.manifest))))
   if (needsFlag) {
     const update: PluginApprovalUpdateInfo | undefined = previous
       ? { fromVersion: previous.version, growth, repositoryMoved }

@@ -5,7 +5,7 @@ const KEY = 'samples.chat'
 afterEach(() => vi.unstubAllEnvs())
 
 /** One automatic pass over an approved plugin whose official catalog lists 1.1.0. */
-async function pass(contributes: object) {
+async function pass(contributes: object, wentBack = false) {
   vi.resetModules()
   vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '1')
   const { PluginAutoUpdater } = await import('./plugin-auto-updater')
@@ -39,7 +39,10 @@ async function pass(contributes: object) {
       marketplaceSourceId: 'official',
       resolvedCommit: release.commit
     }),
-    install: async () => {
+    install: async (_preview: unknown, options: { expectedInstalledContentHash?: string }) => {
+      if (options.expectedInstalledContentHash !== current.contentHash) {
+        return { ok: false, error: 'plugin changed' }
+      }
       current = next
       return { ...next, ok: true, version: '1.1.0', resolvedCommit: release.commit }
     }
@@ -61,7 +64,11 @@ async function pass(contributes: object) {
     firstSeen: { firstSeen: async () => 0 },
     isEnabled: () => true,
     refreshCatalogs: async () => undefined,
-    refreshKillList: async () => undefined,
+    refreshKillList: async () => {
+      if (wentBack) {
+        current = plugin('0.9.0')
+      }
+    },
     approve: async () => undefined,
     onChanged: () => undefined
   })
@@ -77,4 +84,6 @@ it('never installs an update of a chat app plugin on its own, also when it wants
     held: { [KEY]: { version: '1.1.0', reason: 'chat-app' } }
   })
   expect(await pass({})).toEqual({ version: '1.1.0', held: {} })
+  // What was compared is not what it would replace any more.
+  expect(await pass({}, true)).toEqual({ version: '0.9.0', held: {} })
 })

@@ -62,6 +62,7 @@ async function runUpdate(options: {
   repositoryMoved?: boolean
   dev?: boolean
   disabledDuringInstall?: boolean
+  disabledDuringWait?: boolean
   enableIfData?: boolean
 }) {
   const previous = discovered(options.before, 'sha-old', options.dev)
@@ -91,6 +92,9 @@ async function runUpdate(options: {
       },
       replaceVersion: async (_key, replace) => {
         steps.push('no post under way')
+        if (options.disabledDuringWait) {
+          disabled.push(KEY)
+        }
         const result = await replace()
         steps.push('posts may go')
         return result
@@ -134,7 +138,23 @@ describe('catalog update approval', () => {
   it('installs and starts the new version only while no chat post is under way', async () => {
     const before = SAMPLES['trusted-worker']()
     const { steps } = await runUpdate({ before, after: { ...before, version: '1.1.0' } })
-    expect(steps).toEqual(['no post under way', 'installed', 'new version runs', 'posts may go'])
+    expect(steps).toEqual([
+      'no post under way',
+      'installed',
+      'no post under way',
+      'new version runs',
+      'posts may go',
+      'posts may go'
+    ])
+  })
+
+  // The wait for a post can take 30 seconds, and approving the update would turn it on again.
+  it('installs nothing when the plugin was turned off while an update waited', async () => {
+    const before = SAMPLES['trusted-worker']()
+    const after = { ...before, version: '1.1.0' }
+    const { outcome, steps } = await runUpdate({ before, after, disabledDuringWait: true })
+    expect(outcome.ok).toBe(false)
+    expect(steps).not.toContain('installed')
   })
 
   for (const [type, sample] of Object.entries(SAMPLES)) {

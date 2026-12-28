@@ -238,7 +238,12 @@ export class PluginAutoUpdater {
       // Why at the last await: the user may turn auto-update off while this pass waits.
       install: async () =>
         this.options.isEnabled()
-          ? installer.install(preview, { requireInstalled: true, trigger: 'auto_update' })
+          ? installer.install(preview, {
+              requireInstalled: true,
+              // Compared with this version only; the user may have gone back to another one meanwhile.
+              expectedInstalledContentHash: plugin.contentHash ?? undefined,
+              trigger: 'auto_update'
+            })
           : { ok: false, error: 'automatic updates were turned off' },
       approve: this.options.approve
     })
