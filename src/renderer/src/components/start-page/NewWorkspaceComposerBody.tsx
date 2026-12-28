@@ -258,6 +258,7 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
     ...(modalData.initialBaseBranch ? { initialBaseBranch: modalData.initialBaseBranch } : {}),
     initialBaseBranchStartPoint: modalData.initialBaseBranchStartPoint,
     initialChoices: modalData.resumed?.choices ?? restored?.choices,
+    restoredRow: restored?.repoRow,
     keepsSetupChoice: taskBox !== undefined,
     onCreated: onClose,
     isSubmissionCancelled,

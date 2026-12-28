@@ -13,17 +13,21 @@ import {
   getComposerSetupInspectionCommit,
   readWorkspaceSetupInspection
 } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
-import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
-import { keptSetupChoiceFor, type KeptSetupChoice } from './kept-setup-choice'
+import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 
 type CheckPhase = 'background' | 'submit'
+type KeptChoice = {
+  repoId: string
+  decision: 'run' | 'skip'
+  /** After Reopen: the only project copy (`getRepoRowIdentity`) it counts on, which no draft can say. */
+  onlyOnRow?: string
+}
 
 /** The selected repo's setup script: what its host answered, and whether this workspace runs it. */
 export function useSetupScript({
   repoId,
   selectedRepo,
-  repos,
   executionHostId,
   runtimeEnvironmentId,
   support,
@@ -33,25 +37,25 @@ export function useSetupScript({
 }: {
   repoId: string
   selectedRepo: Repo | undefined
-  /** Every copy, to tell which one an older draft's choice is for. */
-  repos: readonly Repo[]
   executionHostId: ExecutionHostId | null
   runtimeEnvironmentId: string | null
   support: FolderSetupSupport
   /** False while the start page would open a chat instead: then nothing asks the host. */
   enabled: boolean
   /** What a saved draft had chosen, for its own repo. */
-  initialChoice: KeptSetupChoice | null
+  initialChoice: KeptChoice | null
   /** The start page's Run/Skip stands until its user changes it, also after a new answer. */
   keepsChoice: boolean
 }) {
   // The newest answer of any repo; it counts only while that repo is the selected one.
   const [answer, setAnswer] = useState<{ repoKey: string; hooks: OrcaHooks | null } | null>(null)
   const [decision, setDecision] = useState<'run' | 'skip' | null>(null)
-  const [lastKeptChoice, setKeptChoice] = useState(initialChoice)
-  const keptChoice = keptSetupChoiceFor(lastKeptChoice, repoId, selectedRepo, repos)
-  const keptDecision = keptChoice?.decision
+  const [keptChoice, setKeptChoice] = useState(initialChoice)
   const rowKey = selectedRepo && getRepoRowIdentity(selectedRepo)
+  const keptDecision =
+    keptChoice?.repoId === repoId && (!keptChoice.onlyOnRow || keptChoice.onlyOnRow === rowKey)
+      ? keptChoice.decision
+      : null
   const pendingCheckRef = useRef<{ key: string; promise: Promise<HookCheckResult> } | null>(null)
 
   const repoKey = enabled && executionHostId ? JSON.stringify([executionHostId, repoId]) : null
@@ -138,11 +142,16 @@ export function useSetupScript({
   const chooseDecision = useCallback(
     (choice: 'run' | 'skip'): void => {
       setDecision(choice)
-      if (keepsChoice) {
-        setKeptChoice({ repoId, decision: choice, rowKey })
+      // A dialog keeps an answer only over a restored one, which would come back otherwise.
+      if (keepsChoice || keptChoice) {
+        setKeptChoice({
+          repoId,
+          decision: choice,
+          onlyOnRow: keepsChoice ? undefined : rowKey
+        })
       }
     },
-    [keepsChoice, repoId, rowKey]
+    [keepsChoice, keptChoice, repoId, rowKey]
   )
 
   const needsChoice = requiresExplicitSetupChoice && !decision
@@ -180,7 +189,7 @@ export function useSetupScript({
     setupConfig,
     decision,
     setDecision: chooseDecision,
-    keptChoice,
+    keptDecision: keptChoice?.onlyOnRow ? null : keptDecision,
     defaultDecision,
     resolvedSetupDecision,
     requiresExplicitSetupChoice,

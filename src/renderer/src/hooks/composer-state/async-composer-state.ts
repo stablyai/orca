@@ -19,8 +19,14 @@ export function useComposerAsyncState(
     'composerTargetStore' | 'runtimeTargetSelection' | 'sourceContextState'
   >
 ) {
-  const { initialChoices, initialGitHubWorkItem, initialName, initialNote, initialRepoId } =
-    groups.composerTargetStore
+  const {
+    initialChoices,
+    initialGitHubWorkItem,
+    initialName,
+    initialNote,
+    initialRepoId,
+    restoredRow
+  } = groups.composerTargetStore
   const { selectedRepo } = groups.runtimeTargetSelection
   const { initialLinkedWorkItemSeed, name, note, setName } = groups.sourceContextState
 
@@ -76,10 +82,8 @@ export function useComposerAsyncState(
         item: initialGitHubWorkItem,
         linkedWorkItem: initialLinkedWorkItemSeed,
         repoId: selectedRepo?.id ?? initialRepoId,
-        pickedRow:
-          initialChoices?.pullRequestPick?.row ??
-          (selectedRepo && getRepoRowIdentity(selectedRepo)),
-        onlyOnPickedRow: initialChoices?.pullRequestPick?.onlyThere
+        pickedRow: restoredRow ?? (selectedRepo && getRepoRowIdentity(selectedRepo)),
+        onlyOnPickedRow: restoredRow !== undefined
       })
     )
   const smartSourceSelectionRef = useRef<SmartSourceSelection | null>(

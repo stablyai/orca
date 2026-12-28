@@ -18,9 +18,6 @@ import type { BaseBranchStartPoint } from './workspace-target/composer-target-st
 export type ComposerChoices = {
   note?: string
   setupDecision?: 'run' | 'skip'
-  /** The project copy (`getRepoRowIdentity`) that answer is for. */
-  setupDecisionRow?: string
-  pullRequestPick?: PullRequestPick
   sparse?: { presetId: string; directories: string }
   compareBaseRef?: string
   branchNameOverride?: string
@@ -33,14 +30,6 @@ export type ComposerChoices = {
   pushTarget?: GitPushTarget
   forkPushWarning?: string
 } & ComposerAutoFills
-
-/** Where the PR was picked; its number and branches can mean something else on another project copy. */
-type PullRequestPick = {
-  /** `getRepoRowIdentity` of that copy; absent while its computer had not answered. */
-  row?: string
-  /** After Reopen: Create looks the PR up on that copy alone, also from a saved draft. */
-  onlyThere?: boolean
-}
 
 type ComposerAutoFills = {
   /** The name still is the one its source gave it. */
@@ -65,7 +54,10 @@ export type ComposerFilled = {
   autoFills: ComposerAutoFills
   /** The picked PR, whose start point Create looks up again. */
   pullRequest: GitHubWorkItem | null
-  pullRequestPick: PullRequestPick | undefined
+  /** The project copy it was picked on. */
+  pullRequestRow: string | undefined
+  /** Reopen brought it back for that copy alone, which no draft can say. */
+  pullRequestRestored: boolean
 }
 
 export function composerSnapshotSource(
@@ -86,15 +78,15 @@ export function composerSnapshotSource(
     selectedEphemeralVmRecipeId
   } = groups.runtimeTargetSelection
   const { note, taskSourceContext } = groups.sourceContextState
-  const { keptChoice } = groups.setupScript
   const { selectedPresetId, request } = groups.sparseCheckout
   const identity = groups.workspaceIdentityState
-  const decision = isProjectGroupTarget ? groups.groupSetup.decision : keptChoice?.decision
+  const decision = isProjectGroupTarget
+    ? groups.groupSetup.decision
+    : groups.setupScript.keptDecision
   return {
     choices: {
       note: note || undefined,
       setupDecision: decision ?? undefined,
-      setupDecisionRow: isProjectGroupTarget ? undefined : keptChoice?.rowKey,
       sparse:
         selectedPresetId && request
           ? { presetId: selectedPresetId, directories: request.directories.join('\n') }
@@ -136,10 +128,8 @@ export function readComposerFilled(
       branchAutoName: branchAutoNameRef.current || undefined
     },
     pullRequest: source?.kind === 'github-pr' ? withoutListDetails(source.item) : null,
-    pullRequestPick:
-      source?.kind === 'github-pr'
-        ? { row: source.pickedRow, onlyThere: source.onlyOnPickedRow || undefined }
-        : undefined
+    pullRequestRow: source?.kind === 'github-pr' ? source.pickedRow : undefined,
+    pullRequestRestored: source?.kind === 'github-pr' && source.onlyOnPickedRow === true
   }
 }
 
