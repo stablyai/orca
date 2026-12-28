@@ -11,7 +11,8 @@ export async function answerByTyping<C extends { promptId: string }>(input: {
   host: ExternalConversationHost
   key: ConversationKey
   deliveryId: string
-  message: Pick<ConnectorMessage, 'text' | 'asker' | 'reply'>
+  consumeClosed?: boolean
+  message: Pick<ConnectorMessage, 'text' | 'asker' | 'reply' | 'validate'>
   /** Whether its sender may answer, and wrote it after seeing `card`. */
   mayAnswer: (card: C) => boolean
   retire: (cards: readonly C[], why: PromptCardRetirement) => Promise<void>
@@ -26,9 +27,9 @@ export async function answerByTyping<C extends { promptId: string }>(input: {
   if (!card || !message.text.trim() || !input.mayAnswer(card)) {
     return false
   }
-  const { text, asker, reply } = message
+  const { text, asker, reply, validate } = message
   const result = await seam.receipts.run(key, deliveryId, 'connector.send', [text], () =>
-    seam.answer(host, key, card.promptId, { text }, { deliveryId, asker, reply })
+    seam.answer(host, key, card.promptId, { text }, { deliveryId, asker, reply, validate })
   )
   const accepted = result.outcome === 'accepted'
   // Not pending: somebody was faster, and the words still reach the chat.
@@ -36,7 +37,7 @@ export async function answerByTyping<C extends { promptId: string }>(input: {
     if (cards.drop(card)) {
       await input.retire([card], { kind: accepted ? 'answered_here' : 'closed' })
     }
-    return accepted
+    return accepted || input.consumeClosed === true
   }
   await input.say("Couldn't confirm your answer. Check the question in Orca.")
   return true

@@ -165,8 +165,15 @@ export class LarkBridge {
       client: this.deps.getClient(routed.app.appId),
       seam: this.deps.seam(),
       host: this.deps.host(),
-      router: this.deps.getRouter()
-    }).catch((error: unknown) => this.failed(routed, error))
+      router: this.deps.getRouter(),
+      resolveOwnerDm: this.deps.resolveOwnerDm
+    }).catch(async (error: unknown) => {
+      if (error instanceof Error && error.message.startsWith('owner_dm_')) {
+        await this.ownerDmUnavailable(routed)
+        return true
+      }
+      return this.failed(routed, error)
+    })
 
   private async failed(routed: LarkRoutedMessage, error: unknown): Promise<never> {
     const { appId } = routed.app
