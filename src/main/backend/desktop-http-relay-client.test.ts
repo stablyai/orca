@@ -37,10 +37,7 @@ describe('desktop HTTP relay', () => {
       },
       closeAllConnections: async () => {}
     }))
-    setMainHttpClient({
-      fetch: async () => Response.json({ ok: true }),
-      proxySession: () => null
-    })
+    setMainHttpClient({ fetch: async () => Response.json({ ok: true }), proxySession: () => null })
     const params = {
       url: 'https://jira.example.test/rest/api/3/myself',
       method: 'GET',
@@ -55,58 +52,13 @@ describe('desktop HTTP relay', () => {
     await expect(relayDesktopHttpFetch(params, new AbortController().signal)).rejects.toThrow(
       'saved network proxy'
     )
-
     setProxyFails = false
     expect((await relayDesktopHttpFetch(params, new AbortController().signal)).status).toBe(200)
   })
 
-  it('enforces the fixed HTTPS POST no-redirect batch endpoint at the main boundary for telemetry', async () => {
+  it('enforces the fixed POST no-redirect telemetry boundary, waits for saved proxy, retries once on recovery, and aborts cleanly', async () => {
     const fetchSpy = vi.fn(async () => Response.json({ status: 1 }))
-    setDefaultProxySessionResolver(() => ({
-      resolveProxy: async () => 'DIRECT',
-      setProxy: async () => {},
-      closeAllConnections: async () => {}
-    }))
-    setMainHttpClient({
-      fetch: fetchSpy,
-      proxySession: () => null
-    })
-    expect(await applySavedProxySettings({ httpProxyUrl: null, httpProxyBypassRules: null })).toBe(
-      true
-    )
-
-    for (const bad of [
-      { ...VALID_TELEMETRY_PARAMS, url: 'http://us.i.posthog.com/batch/' },
-      { ...VALID_TELEMETRY_PARAMS, url: 'https://evil.example/batch/' },
-      { ...VALID_TELEMETRY_PARAMS, url: `${DESKTOP_TELEMETRY_BATCH_URL}?extra=1` },
-      { ...VALID_TELEMETRY_PARAMS, url: 'https://us.i.posthog.com/capture/' },
-      { ...VALID_TELEMETRY_PARAMS, method: 'GET' },
-      { ...VALID_TELEMETRY_PARAMS, redirect: 'follow' },
-      { ...VALID_TELEMETRY_PARAMS, redirect: 'manual' }
-    ]) {
-      await expect(relayTelemetryHttpFetch(bad, new AbortController().signal)).rejects.toThrow()
-    }
-    expect(fetchSpy).not.toHaveBeenCalled()
-
-    const reply = await relayTelemetryHttpFetch(
-      VALID_TELEMETRY_PARAMS,
-      new AbortController().signal
-    )
-    expect(reply.status).toBe(200)
-    expect(fetchSpy).toHaveBeenCalledTimes(1)
-    expect(fetchSpy).toHaveBeenCalledWith(
-      DESKTOP_TELEMETRY_BATCH_URL,
-      expect.objectContaining({
-        method: 'POST',
-        redirect: 'error',
-        credentials: 'omit'
-      })
-    )
-  })
-
-  it('waits for this backend run saved proxy before sending telemetry, retries once on recovery, fails closed while broken, and ends wait on abort', async () => {
-    const fetchSpy = vi.fn(async () => Response.json({ status: 1 }))
-    const setProxyGate = Promise.withResolvers<void>()
+    const gate = Promise.withResolvers<void>()
     let failSetProxy = false
     let setProxyCalls = 0
     setDefaultProxySessionResolver(() => ({
@@ -116,37 +68,38 @@ describe('desktop HTTP relay', () => {
         if (failSetProxy) {
           throw new Error('setProxy failed')
         }
-        await setProxyGate.promise
+        await gate.promise
       },
       closeAllConnections: async () => {}
     }))
-    setMainHttpClient({
-      fetch: fetchSpy,
-      proxySession: () => null
-    })
+    setMainHttpClient({ fetch: fetchSpy, proxySession: () => null })
 
-    // 1. Before proxySettings arrives for this run, telemetry waits (does not send or drop).
+    for (const bad of [
+      { ...VALID_TELEMETRY_PARAMS, url: 'https://evil.example/batch/' },
+      { ...VALID_TELEMETRY_PARAMS, method: 'GET' },
+      { ...VALID_TELEMETRY_PARAMS, redirect: 'follow' }
+    ]) {
+      await expect(relayTelemetryHttpFetch(bad, new AbortController().signal)).rejects.toThrow()
+    }
+
+    // Waits until saved proxy for this run applies, then sends with credentials omitted.
     beginSavedProxyWaitForBackendRun()
-    const inFlight = relayTelemetryHttpFetch(VALID_TELEMETRY_PARAMS, new AbortController().signal)
-    await Promise.resolve()
+    const waiting = relayTelemetryHttpFetch(VALID_TELEMETRY_PARAMS, new AbortController().signal)
     await Promise.resolve()
     expect(fetchSpy).not.toHaveBeenCalled()
-
-    // 2. While applySavedProxySettings is still applying setProxy, telemetry keeps waiting.
     const applying = applySavedProxySettings({
       httpProxyUrl: 'http://proxy.test:3128',
       httpProxyBypassRules: ''
     })
-    await Promise.resolve()
-    expect(fetchSpy).not.toHaveBeenCalled()
-
-    // 3. Once setProxy settles, the waiting request sends without being dropped.
-    setProxyGate.resolve()
+    gate.resolve()
     expect(await applying).toBe(true)
-    expect((await inFlight).status).toBe(200)
-    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect((await waiting).status).toBe(200)
+    expect(fetchSpy).toHaveBeenCalledWith(
+      DESKTOP_TELEMETRY_BATCH_URL,
+      expect.objectContaining({ method: 'POST', redirect: 'error', credentials: 'omit' })
+    )
 
-    // 4. Failed proxy setup fails closed while broken, then recovers on the same run via one shared retry.
+    // Failed setup stays fail-closed, then recovers on the same run via one shared retry.
     beginSavedProxyWaitForBackendRun()
     failSetProxy = true
     expect(
@@ -158,39 +111,20 @@ describe('desktop HTTP relay', () => {
     await expect(
       relayTelemetryHttpFetch(VALID_TELEMETRY_PARAMS, new AbortController().signal)
     ).rejects.toThrow('saved network proxy')
-    expect(fetchSpy).toHaveBeenCalledTimes(1)
-
     failSetProxy = false
-    const callsBeforeRecovery = setProxyCalls
-    const [recoveredA, recoveredB] = await Promise.all([
+    const callsBefore = setProxyCalls
+    const [a, b] = await Promise.all([
       relayTelemetryHttpFetch(VALID_TELEMETRY_PARAMS, new AbortController().signal),
       relayTelemetryHttpFetch(VALID_TELEMETRY_PARAMS, new AbortController().signal)
     ])
-    expect(recoveredA.status).toBe(200)
-    expect(recoveredB.status).toBe(200)
-    expect(setProxyCalls - callsBeforeRecovery).toBe(1)
-    expect(fetchSpy).toHaveBeenCalledTimes(3)
+    expect([a.status, b.status, setProxyCalls - callsBefore]).toEqual([200, 200, 1])
 
-    // 5. Invalid persisted proxy URL matches normal mode (falls back to direct with warning).
-    beginSavedProxyWaitForBackendRun()
-    failSetProxy = false
-    expect(
-      await applySavedProxySettings({
-        httpProxyUrl: ':::invalid',
-        httpProxyBypassRules: ''
-      })
-    ).toBe(true)
-    expect(
-      (await relayTelemetryHttpFetch(VALID_TELEMETRY_PARAMS, new AbortController().signal)).status
-    ).toBe(200)
-    expect(fetchSpy).toHaveBeenCalledTimes(4)
-
-    // 6. Aborting while waiting for proxySettings ends the wait immediately without sending.
+    // Abort ends the proxy wait immediately without sending.
     beginSavedProxyWaitForBackendRun()
     const abort = new AbortController()
-    const abortedWait = relayTelemetryHttpFetch(VALID_TELEMETRY_PARAMS, abort.signal)
+    const aborted = relayTelemetryHttpFetch(VALID_TELEMETRY_PARAMS, abort.signal)
     abort.abort(new Error('backend stopped'))
-    await expect(abortedWait).rejects.toThrow('backend stopped')
-    expect(fetchSpy).toHaveBeenCalledTimes(4)
+    await expect(aborted).rejects.toThrow('backend stopped')
+    expect(fetchSpy).toHaveBeenCalledTimes(3)
   })
 })

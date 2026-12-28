@@ -1,26 +1,21 @@
 import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import type { BackendBootstrap } from '#shared/backend/backend-service-contract'
-import {
-  BACKEND_TELEMETRY_IPC_INVOKE_CHANNELS,
-  BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
-  DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD
-} from '#shared/backend/backend-telemetry-ipc-channels'
+import { DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD } from '#shared/backend/backend-telemetry-ipc-channels'
 import { DESKTOP_TELEMETRY_HTTP_FETCH_METHOD } from '#shared/backend/desktop-http-contract'
-import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import type { Store } from '../persistence/loading-store/store'
 import { initTelemetry, shutdownTelemetry, trackAppOpenedOnce } from '../telemetry/client'
 import { initCohortClassifier } from '../telemetry/cohort-classifier'
 import { resolveConsent } from '../telemetry/consent'
 import { initOnboardingCohortClassifier } from '../telemetry/onboarding-cohort-classifier'
 import { setTelemetryFetchTransport } from '../telemetry/posthog-transport'
-import { registerTelemetryHandlers } from '../telemetry/telemetry-ipc-handlers'
 import { createDesktopHttpRelayFetch } from './desktop-http-relay-client'
 import type { BackendServiceCleanup } from './service-composition'
 
 const TELEMETRY_CLIENT_START_FALLBACK_MS = 15_000
 
 export type BackendTelemetryHost = {
-  registerIpcHandlers(registrar: AgentHookIpcRegistrar): () => void
+  onMainWindowLoaded(): void
+  hasInstalledBrowserExtensions(): Promise<boolean> | boolean
 }
 
 /** Starts desktop usage data inside the runtime backend; never called by standalone orcad servers. */
@@ -107,18 +102,7 @@ export function installBackendTelemetry(args: {
       ))
 
   return {
-    registerIpcHandlers(registrar) {
-      registerTelemetryHandlers(store, { registrar, hasInstalledBrowserExtensions })
-      registrar.on(BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL, onMainWindowLoaded)
-      return () => {
-        for (const channel of BACKEND_TELEMETRY_IPC_INVOKE_CHANNELS) {
-          registrar.removeHandler?.(channel)
-        }
-        registrar.removeListener?.(
-          BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
-          onMainWindowLoaded
-        )
-      }
-    }
+    onMainWindowLoaded,
+    hasInstalledBrowserExtensions
   }
 }

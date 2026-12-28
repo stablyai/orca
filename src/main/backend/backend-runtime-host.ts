@@ -205,7 +205,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     notifyHost,
     setWindowSurface: (surface) => terminalIpcHost.setWindowSurface(surface),
     registerCleanup,
-    registerTelemetryIpc: (registrar) => backendTelemetry?.registerIpcHandlers(registrar),
+    telemetry: backendTelemetry,
     awaitAfterProfileSave: (pending) => {
       pendingNotebookShutdown = pending
     }

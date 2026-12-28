@@ -17,6 +17,8 @@ import { registerBackendLocalToolsIpcHandlers } from './backend-local-tools-ipc-
 import { registerBackendNotebookIpcHandlers } from './backend-notebook-ipc-registration'
 import { installBackendPowerSignals } from './backend-power-signals'
 import { registerBackendSkillsIpcHandlers } from './backend-skills-ipc-registration'
+import { registerBackendTelemetryIpcHandlers } from './backend-telemetry-ipc-registration'
+import type { BackendTelemetryHost } from './backend-telemetry-host'
 import type { BackendDesktopWindowSurface } from './backend-terminal-ipc-host'
 import { registerBackendTerminalServiceIpcHandlers } from './backend-terminal-service-ipc-registration'
 import { installBackendWindowBroadcast } from './backend-window-broadcast'
@@ -24,7 +26,6 @@ import { registerBackendWindowGraphIpcHandlers } from './backend-window-graph-ip
 import { installBackendWindowHost } from './backend-window-host'
 import { installBackendWindowRelays } from './backend-window-relays'
 import { installBackendWslReask } from './backend-wsl-reask'
-import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import type { BackendExposedCoreServices } from './core-runtime'
 import type { BackendServiceCleanup } from './service-composition'
 
@@ -43,7 +44,7 @@ export type RegisterBackendIpcRowsOptions = {
   notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
   setWindowSurface: (surface: BackendDesktopWindowSurface | null) => void
   registerCleanup: (cleanup: BackendServiceCleanup) => void
-  registerTelemetryIpc?: (registrar: AgentHookIpcRegistrar) => (() => void) | undefined
+  telemetry?: BackendTelemetryHost
   awaitAfterProfileSave?: (pending: Promise<void>) => void
 }
 
@@ -62,7 +63,7 @@ export async function registerBackendIpcRows(
     notifyHost,
     setWindowSurface,
     registerCleanup,
-    registerTelemetryIpc,
+    telemetry,
     awaitAfterProfileSave
   } = options
   const hasLiveDesktopRenderer = (): boolean => coreIpcHost.syntheticSenderCount() > 0
@@ -141,9 +142,10 @@ export async function registerBackendIpcRows(
     }).dispose
   )
   registerCleanup(registerBackendDesktopCoreCalls(ipcOptions))
-  const disposeTelemetryIpc = registerTelemetryIpc?.(coreIpcHost.registrar)
-  if (disposeTelemetryIpc) {
-    registerCleanup(disposeTelemetryIpc)
+  if (telemetry) {
+    registerCleanup(
+      registerBackendTelemetryIpcHandlers({ store, registrar: coreIpcHost.registrar, telemetry })
+    )
   }
   registerBackendIntegrationIpcHandlers({
     ...ipcOptions,
