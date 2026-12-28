@@ -9102,6 +9102,11 @@
         "namesRepeat": "每個標頭或環境變數名稱都必須唯一。",
         "rowInvalid": "請為每一列輸入有效的名稱和值，或移除該列。"
       },
+      "paste": {
+        "notConfig": "請貼上伺服器 URL 或啟動命令，或在「編輯詳細資料」中輸入設定。",
+        "badUrl": "請使用不含內嵌憑證的 HTTP 或 HTTPS URL。",
+        "badCommand": "請使用一條引號成對的啟動命令，或手動輸入詳細資料。不支援 shell 運算式。"
+      },
       "signInFailure": {
         "unsupported": "尚不支援此應用程式。",
         "unavailable": "無法連線到此應用程式。請檢查網址後再試一次。",
@@ -10390,7 +10395,14 @@
     "restartSkippedOnly_one": "無法重新啟動 {{count}} 個工作階段（忙碌中或已關閉）",
     "restartedWithSkipped_one": "已重新啟動 {{count}} 個工作階段 · 已略過 {{skipped}} 個",
     "restarted_one": "已重新啟動 {{count}} 個工作階段",
-    "workspacesCount_one": "{{count}} 個工作區"
+    "workspacesCount_one": "{{count}} 個工作區",
+    "paste": {
+      "badCommand": "請直接把值寫進 mcp add 命令：Orca 無法填入 $VARIABLES 或其他 shell 運算式。",
+      "unsupported": "Orca 無法照原樣新增此伺服器：它使用 SSE、自己的 OAuth 用戶端，或從環境讀取的值。",
+      "badAddCommand": "請檢查 mcp add 命令：需要伺服器名稱，以及 URL 或啟動命令。",
+      "badJson": "請檢查貼上的 JSON：無法解析。",
+      "none": "Orca 找不到可新增的伺服器。不支援 SSE 伺服器、有自己的 OAuth 用戶端或工具篩選器的伺服器，以及從環境讀取的值（${VAR}）。"
+    }
   },
   "hostFolders": {
     "chooseFolderTitle": "選擇資料夾",
