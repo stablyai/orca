@@ -123,10 +123,11 @@ export function BrowserGuestAnnotateOverlays({
     ? browserAnnotationDraftKey(pendingAnnotationPayload)
     : null
   const drafts = useBrowserAnnotationDrafts(
-    activeTool !== null,
-    pendingDraftKey,
+    toolSwitch,
     currentUrl,
-    toolSwitch?.leftByUserRef
+    pendingDraftKey,
+    selectedPayloads,
+    grab.cancelledByNavigation || !canPickElements
   )
   if (activeTool !== 'annotate' && notesOpen) {
     setNotesOpen(false)

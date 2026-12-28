@@ -16,7 +16,8 @@ import { isSafeDisplayText, toSafeDisplayLine } from '#shared/text/display-text-
 import type { OrchestrationEnvironmentCallOptions } from '../../runtime/orchestration/federation/environment-transport'
 
 const ROSTER_READ_TIMEOUT_MS = 4_000
-const PAIRED_ROSTER_MAX_BOTS = 200
+// Keeps parsing a broken or hostile reply short; far above any real roster, as the excess is dropped.
+const PAIRED_ROSTER_MAX_BOTS = 1_000
 const PAIRED_ROSTER_NAME_MAX_LENGTH = 200
 const PAIRED_ROSTER_MAX_LINKED = 64
 const PAIRED_ROSTER_LINKED_MAX_LENGTH = 120

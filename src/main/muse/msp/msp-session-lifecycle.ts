@@ -1,16 +1,12 @@
-// Helper routines for MuseMspSession: input encoding, open/resume negotiation, subagent hydration, and gap backfill.
+// Helper routines for MuseMspSession: open/resume negotiation, subagent hydration, and gap backfill.
 
-import { readFile } from 'node:fs/promises'
-import {
-  AGENT_SESSION_ATTACHMENT_MAX_BYTES,
-  AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
-} from '#shared/agent-session/agent-session-attachments'
-import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import type {
   AgentSessionProviderHandle,
   AgentSessionProviderHandleLink
 } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { agentInlineImageMimeType } from '#shared/native-chat/input/composer/agent-inline-image-types'
+import { agentSessionProviderHandleKey } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { providerTimelineSink } from '../../native-chat/agent-session-timeline/provider-timeline-plan'
 import type {
@@ -19,62 +15,28 @@ import type {
   StructuredAgentSessionLifecycleEvent
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
+import { noteProfileSignIn } from '../../managed-data-accounts/profile-sign-in-marks'
 import type { MspConnection } from './msp-connection'
-import { buildMuseSessionConfig, type MuseMspResolvedLaunch } from './msp-launch'
+import {
+  MUSE_LOSS_WARNING_KINDS,
+  buildMuseSessionConfig,
+  isMuseLossWarningReason,
+  type MuseMspResolvedLaunch
+} from './msp-launch'
 import { buildMuseReportedOptions, parseMuseModelCatalog } from './msp-options'
 import type { MuseMspPrompts } from './msp-prompts'
 import {
   MSP_ERROR_CODES,
   MspRpcError,
+  isMspAuthError,
   mspSessionResumeResultSchema,
   mspSessionStartResultSchema,
   type MspSessionConfig,
-  type MspSessionSnapshot,
-  type MspTurnInputPart
+  type MspSessionSnapshot
 } from './msp-protocol'
 import type { MuseMspSubagents } from './msp-subagents'
 
 const OPEN_TIMEOUT_MS = 30_000
-
-export async function buildMspTurnInputParts(
-  body: AgentJournalMessageItem
-): Promise<MspTurnInputPart[]> {
-  const parts: MspTurnInputPart[] = []
-  let imageCount = 0
-  for (const block of body.blocks) {
-    if (block.type === 'text') {
-      if (block.text.length > 0) {
-        parts.push({ type: 'text', text: block.text })
-      }
-      continue
-    }
-    if (block.type === 'image-ref' && block.path) {
-      imageCount += 1
-      if (imageCount > AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT) {
-        throw new Error(
-          `Muse accepts at most ${AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT} images per turn`
-        )
-      }
-      const mediaType = agentInlineImageMimeType(block.path)
-      if (!mediaType) {
-        throw new Error(`Unsupported image type for Muse: ${block.path}`)
-      }
-      const bytes = await readFile(block.path)
-      if (bytes.byteLength > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-        throw new Error('Image attachment exceeds maximum size for Muse')
-      }
-      parts.push({
-        type: 'image',
-        mediaType,
-        base64Data: bytes.toString('base64')
-      })
-    }
-  }
-  if (parts.length === 0) {
-    parts.push({ type: 'text', text: '' })
-  }
-  return parts
-}
 
 export async function openOrResumeMuseSession(input: {
   connection: MspConnection
@@ -85,6 +47,7 @@ export async function openOrResumeMuseSession(input: {
   session: MspSessionSnapshot
   viewCursor: string
   newConversation: boolean
+  resumeNotFound?: boolean
 }> {
   const { connection, launch, sessionConfig, signal } = input
   const startNew = async () => {
@@ -105,6 +68,14 @@ export async function openOrResumeMuseSession(input: {
     return startNew()
   }
 
+  const parseResumed = (result: unknown) => {
+    const parsed = mspSessionResumeResultSchema.parse(result)
+    if (parsed.session.sessionId !== launch.resumeSessionId) {
+      throw new Error('Muse resumed a different session id than requested')
+    }
+    return { session: parsed.session, viewCursor: parsed.viewCursor, newConversation: false }
+  }
+
   try {
     const { result } = await connection.command(
       'session/resume',
@@ -116,8 +87,7 @@ export async function openOrResumeMuseSession(input: {
       },
       { timeoutMs: OPEN_TIMEOUT_MS, signal }
     )
-    const parsed = mspSessionResumeResultSchema.parse(result)
-    return { session: parsed.session, viewCursor: parsed.viewCursor, newConversation: false }
+    return parseResumed(result)
   } catch (error) {
     if (
       !(error instanceof MspRpcError) ||
@@ -137,10 +107,10 @@ export async function openOrResumeMuseSession(input: {
         },
         { timeoutMs: OPEN_TIMEOUT_MS, signal }
       )
-      const parsed = mspSessionResumeResultSchema.parse(result)
-      return { session: parsed.session, viewCursor: parsed.viewCursor, newConversation: false }
+      return parseResumed(result)
     }
-    return startNew()
+    const started = await startNew()
+    return error.code === MSP_ERROR_CODES.notFound ? { ...started, resumeNotFound: true } : started
   }
 }
 
@@ -149,16 +119,19 @@ export async function hydrateMuseSubagents(input: {
   mspSessionId: string
   subagents: MuseMspSubagents
   applyEvents: (events: ProviderTimelineEvent[]) => void
-}): Promise<void> {
+}): Promise<'loaded' | 'failed'> {
   const { connection, mspSessionId, subagents, applyEvents } = input
   if (connection.closed) {
-    return
+    return 'loaded'
   }
-  const res = await connection
-    .request<{ subagents?: Record<string, unknown>[] }>('subagent/list', {
+  let res: { subagents?: Record<string, unknown>[] } | null
+  try {
+    res = await connection.request<{ subagents?: Record<string, unknown>[] }>('subagent/list', {
       sessionId: mspSessionId
     })
-    .catch(() => null)
+  } catch {
+    return connection.closed ? 'loaded' : 'failed'
+  }
   const at = Date.now()
   for (const row of res?.subagents ?? []) {
     const subagentId = typeof row.subagentId === 'string' ? row.subagentId : undefined
@@ -178,13 +151,13 @@ export async function hydrateMuseSubagents(input: {
         ...(typeof row.name === 'string' ? { objective: row.name } : {}),
         ...(typeof row.controlStatus === 'string' ? { controlStatus: row.controlStatus } : {}),
         status:
-          row.controlStatus === 'closed'
-            ? 'completed'
-            : row.controlStatus === 'running' ||
-                row.controlStatus === 'starting' ||
-                row.controlStatus === 'accepted'
-              ? 'inProgress'
-              : 'completed'
+          row.controlStatus === 'closed' || row.controlStatus === 'cancelled'
+            ? 'cancelled'
+            : row.controlStatus === 'failed'
+              ? 'failed'
+              : row.controlStatus === 'completed'
+                ? 'completed'
+                : 'inProgress'
       },
       at
     )
@@ -192,6 +165,7 @@ export async function hydrateMuseSubagents(input: {
       applyEvents(events)
     }
   }
+  return 'loaded'
 }
 
 export async function fillMuseViewGap(input: {
@@ -260,7 +234,13 @@ export async function initializeAndOpenMuseSession(input: {
       sessionConfig,
       signal
     })
+    noteProfileSignIn('muse', launch.env, true)
     return { ...opened, catalog }
+  } catch (error) {
+    if (isMspAuthError(error)) {
+      noteProfileSignIn('muse', launch.env, false)
+    }
+    throw error
   } finally {
     if (startingMcp.length > 0) {
       onStartingMcpServers?.([])
@@ -276,7 +256,7 @@ export function finalizeMuseMspExit(input: {
   sessionId: string
   fence: number
   generation: string
-  lane: JsonlRpcTimelineLane
+  lane: JsonlRpcTimelineLane | undefined
   prompts: MuseMspPrompts | undefined
   subagents: MuseMspSubagents | undefined
   activeCompactTurn: StructuredAgentSessionCommandRun | null
@@ -287,15 +267,15 @@ export function finalizeMuseMspExit(input: {
   if (prompts) {
     const withdrawn = prompts.withdrawAll('agentEnded', false)
     if (withdrawn.length > 0) {
-      lane.apply(withdrawn)
+      lane?.apply(withdrawn)
     }
   }
   if (input.activeCompactTurn) {
-    lane.forgetCommand(input.activeCompactTurn.turnId)
+    lane?.forgetCommand(input.activeCompactTurn.turnId)
     input.clearActiveCompactTurn()
   }
   subagents?.dispose(at)
-  lane.finalize({
+  lane?.finalize({
     type: 'session.ended',
     verdict:
       expected || requestedClose
@@ -316,6 +296,7 @@ export function finalizeMuseMspExit(input: {
 
 export function createMuseMspTimelineLane(input: {
   sessionId: string
+  namespace: string
   generation: string
   sink: NonNullable<ReturnType<typeof providerTimelineSink>>
   pauseReading: () => void
@@ -329,13 +310,13 @@ export function createMuseMspTimelineLane(input: {
   }) => void
   onLaneFailed: (reason: string) => void
 }) {
-  const { sessionId, generation, sink, heldSends, pendingTurnItems } = input
+  const { sessionId, namespace, generation, sink, heldSends, pendingTurnItems } = input
   return new JsonlRpcTimelineLane({
     sink,
     sessionId,
     agent: 'muse',
     generation,
-    namespace: sessionId,
+    namespace,
     pauseReading: input.pauseReading,
     resumeReading: input.resumeReading,
     onInputAccepted: (clientMessageId) => {
@@ -386,10 +367,40 @@ export function routeMuseServerRequest(input: {
   throw new MspRpcError(-32601, `Unsupported MSP server request: ${input.method}`)
 }
 
+export function buildMuseStartWarningRows(input: {
+  providerSessionId: string
+  priorLosses?: readonly NonNullable<AgentSessionProviderHandleLink['replaces']>[]
+  replaced?: AgentSessionProviderHandleLink['replaces']
+}): ProviderTimelineEvent[] {
+  const entries = [...(input.priorLosses ?? []), ...(input.replaced ? [input.replaced] : [])]
+  const rows: ProviderTimelineEvent[] = []
+  for (const { key, reason } of entries) {
+    if (!isMuseLossWarningReason(reason)) {
+      continue
+    }
+    const row = agentSessionFailureWords(agentSessionFailureFact(MUSE_LOSS_WARNING_KINDS[reason]), {
+      surface: 'row',
+      agentName: 'Muse'
+    })
+    rows.push({
+      type: 'item.update',
+      // Keep ACP's item key so legacy acp/muse chats dedupe existing loss warnings after migration.
+      item: `session-not-restored:${key}`,
+      lossWarning: true,
+      body: { kind: 'status', tone: 'warning', ...row },
+      join: { thread: input.providerSessionId }
+    })
+  }
+  return rows
+}
+
 export function buildMuseSessionOpenResult(input: {
   sessionId: string
   viewCursor: string
   newConversation: boolean
+  previous: AgentSessionProviderHandleLink | null
+  unsaved?: boolean
+  resumeSessionId: string | null
   fence: number
   model: string | undefined
   effort: string | undefined
@@ -397,6 +408,17 @@ export function buildMuseSessionOpenResult(input: {
   linkId: string
   transport: 'muse-msp'
 }) {
+  if (
+    !input.newConversation &&
+    input.resumeSessionId &&
+    input.sessionId !== input.resumeSessionId
+  ) {
+    throw new Error('Muse resumed a different session id than requested')
+  }
+  const now = Date.now()
+  const previousKey = input.previous
+    ? agentSessionProviderHandleKey(input.previous.handle)
+    : undefined
   const link: AgentSessionProviderHandleLink = {
     linkId: input.linkId,
     handle: {
@@ -407,7 +429,12 @@ export function buildMuseSessionOpenResult(input: {
     },
     origin: input.newConversation ? 'created' : 'resumed',
     mintedAtFence: input.fence,
-    observedAt: Date.now()
+    observedAt: now,
+    ...(input.newConversation && previousKey
+      ? input.unsaved
+        ? { supersedesKey: previousKey }
+        : { replaces: { key: previousKey, reason: 'restore-failed' as const, replacedAt: now } }
+      : {})
   }
   return {
     link,

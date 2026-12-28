@@ -45,7 +45,10 @@ export const PROJECT_RUNTIME_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ProjectReadInlineIcons,
     handler: ({ ids }, { runtime }) =>
-      readCatalogIcons([...runtime.listVisibleRepos(), ...runtime.listProjects()], ids)
+      readCatalogIcons(
+        [...runtime.parts.catalog.listVisibleRepos(), ...runtime.listProjects()],
+        ids
+      )
   }),
   defineMethod({
     name: 'project.update',

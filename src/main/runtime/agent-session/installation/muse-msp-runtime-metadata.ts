@@ -13,7 +13,9 @@ import {
   resolveMuseAccountDir,
   resolveMuseMspCommandAsync
 } from '../../../muse/msp/msp-launch'
+import { activeMuseManagedAccountEnv } from '../../../muse/muse-managed-account-env'
 import { MUSE_MSP_AGENT } from '../../../muse/muse-msp-agent-definition'
+import { MUSE_TRANSCRIPT_IMPORT } from '../../../muse/muse-transcript-import'
 import { lazyModelCatalogProbe } from '../model-catalog/lazy-model-catalog-probe'
 import type { StructuredAgentRuntimeMetadata } from './structured-agent-runtime-registration-types'
 
@@ -52,7 +54,7 @@ export const MUSE_MSP_RUNTIME_METADATA: StructuredAgentRuntimeMetadata = {
       { legacy: false }
     )
   }),
-  transcriptImport: null,
+  transcriptImport: MUSE_TRANSCRIPT_IMPORT,
   sessionHistory: {
     rowAgents: ['muse'],
     rowSessionId: (link) => link.handle.nativeId,
@@ -73,5 +75,8 @@ export const MUSE_MSP_RUNTIME_METADATA: StructuredAgentRuntimeMetadata = {
     }
   },
   resolveAccountHome: async ({ launchEnv }) =>
-    agentSessionAccountHome(MUSE_MSP_AGENT, resolveMuseAccountDir(launchEnv))
+    agentSessionAccountHome(
+      MUSE_MSP_AGENT,
+      activeMuseManagedAccountEnv().XDG_DATA_HOME ?? resolveMuseAccountDir(launchEnv)
+    )
 }

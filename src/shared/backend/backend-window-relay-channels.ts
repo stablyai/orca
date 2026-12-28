@@ -21,6 +21,7 @@ export const BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS = [
   'ui:activateWorktree',
   'ui:createTerminal',
   'ui:splitTerminal',
+  'ui:terminalSplitEqualized',
   'ui:focusTerminal',
   'ui:focusEditorTab',
   'ui:moveSessionTab',

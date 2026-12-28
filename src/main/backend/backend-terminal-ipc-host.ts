@@ -193,7 +193,7 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
       if (documents) {
         runtime.windowOwnership.setPorts({ ptys: documents })
       }
-      terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime)
+      terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime.parts.views)
     },
     setWindowSurface(surface: BackendDesktopWindowSurface | null): void {
       windowSurface = disposed ? null : surface

@@ -354,7 +354,7 @@ export function installBackendWindowRelays(deps: {
   setWorkspaceOwnerWindowResolver((worktreeId, ptyId) => {
     const windowKey =
       (ptyId ? runtime.windowOwnership.groups.ownerOfPty(ptyId) : undefined) ??
-      runtime.windowOwnership.ownerOf(runtime.resolveWorkspaceIdentity(worktreeId))
+      runtime.windowOwnership.ownerOf(runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId))
     const window = dir.live(dir.byKey.get(windowKey))?.window
     return window ? { windowKey, window } : null
   })

@@ -104,6 +104,7 @@ export function revealTerminalSessionInHoldingWindow(args: {
       ...(opts.leafId !== undefined ? { leafId: opts.leafId } : {}),
       ...(opts.splitFromLeafId !== undefined ? { splitFromLeafId: opts.splitFromLeafId } : {}),
       ...(opts.splitDirection !== undefined ? { splitDirection: opts.splitDirection } : {}),
+      ...(opts.equalizeSplit !== undefined ? { equalizeSplit: opts.equalizeSplit } : {}),
       ...(opts.splitTelemetrySource !== undefined
         ? { splitTelemetrySource: opts.splitTelemetrySource }
         : {}),
