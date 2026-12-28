@@ -1,5 +1,4 @@
 import React, { useCallback, useState } from 'react'
-import { Collapse } from '@/components/ui/collapse'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -353,8 +352,6 @@ function AntigravitySwitcherForOwner({
       />
     ) : null
 
-  const showPanelFooter = changed || resetCreditsFooter !== null
-
   return (
     <ProviderDetailsMenu
       provider={antigravity}
@@ -367,8 +364,8 @@ function AntigravitySwitcherForOwner({
       variant="account"
       accountLabel={accountLabel}
       panelFooter={
-        <Collapse open={showPanelFooter} className="!mt-0">
-          <div className="space-y-2 pt-3">
+        changed || resetCreditsFooter ? (
+          <div className="space-y-2">
             {resetCreditsFooter}
             {changed ? (
               <p className="text-[11px] text-muted-foreground">
@@ -379,12 +376,12 @@ function AntigravitySwitcherForOwner({
               </p>
             ) : null}
           </div>
-        </Collapse>
+        ) : undefined
       }
       open={open}
       onOpenChange={handleOpenChange}
     >
-      <Collapse open={rows.length > 0}>
+      {rows.length > 0 ? (
         <AccountSwitchSection
           heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
           targets={rows}
@@ -416,13 +413,14 @@ function AntigravitySwitcherForOwner({
             </AccountSwitchRowItem>
           ))}
         </AccountSwitchSection>
-      </Collapse>
-      <Collapse open={rows.length === 0}>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={openAccountSettings}>
-          {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
-        </DropdownMenuItem>
-      </Collapse>
+      ) : (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={openAccountSettings}>
+            {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
+          </DropdownMenuItem>
+        </>
+      )}
     </ProviderDetailsMenu>
   )
 }

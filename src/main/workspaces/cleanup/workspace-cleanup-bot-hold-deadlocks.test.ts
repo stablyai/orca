@@ -247,8 +247,8 @@ describe('bot workspace cleanup hold deadlocks', () => {
     const live = async (i: string) => (i === inc('5') ? 'live' : 'exited')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sweep stub provides DB and liveness hooks.
     const sRt = {
-      getExistingOrchestrationDb: () => db,
       parts: {
+        orchestration: { getExistingOrchestrationDb: () => db },
         ptyHost: { inspectTerminalProcessIncarnationLiveness: live },
         workers: { getExactWorkerProviderSession: () => null }
       }

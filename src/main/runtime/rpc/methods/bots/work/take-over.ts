@@ -17,6 +17,8 @@ import {
 import { chatThatTookIt } from '../../../../../bots/runs/bot-automation-sessions'
 import { forgetPairedReads } from '../../../../../bots/work/bot-paired-handed-agents'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeHostPart } from '../../../../construction/runtime-host-part'
+import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import type { RuntimeWorkspacesPart } from '../../../../workspaces/runtime-workspaces-part'
 import { ownerOnly } from '../access/caller-gates'
 import { defineMethod, InvalidArgumentError } from '../../../core'
@@ -94,15 +96,21 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
 
 /** Stamps `how: 'handed-over'` on the workspace's owning host once the bot accepts the hand-over. */
 async function stampHandedOverWorkspace(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'readStoreInstallationId' | 'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
-  > & { parts: { workspaces: Pick<RuntimeWorkspacesPart, 'updateManagedWorktreeMeta'> } },
+  runtime: {
+    parts: {
+      host: Pick<RuntimeHostPart, 'readStoreInstallationId'>
+      orchestration: Pick<
+        RuntimeOrchestrationPart,
+        'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
+      >
+      workspaces: Pick<RuntimeWorkspacesPart, 'updateManagedWorktreeMeta'>
+    }
+  },
   bot: Bot,
   workspace: BotTakeOver['workspace'],
   originChatSessionId: string | undefined
 ): Promise<void> {
-  const installationId = await runtime.readStoreInstallationId().catch(() => undefined)
+  const installationId = await runtime.parts.host.readStoreInstallationId().catch(() => undefined)
   if (!installationId) {
     return
   }
@@ -115,13 +123,15 @@ async function stampHandedOverWorkspace(
   const selector = `id:${workspace.id}`
   const isPaired =
     Boolean(workspace.environment) &&
-    (await runtime.resolveOrchestrationWorkerServer(workspace.environment!).then(
-      () => true,
-      () => false
-    ))
+    (await runtime.parts.orchestration
+      .resolveOrchestrationWorkerServer(workspace.environment!)
+      .then(
+        () => true,
+        () => false
+      ))
   await (
     isPaired
-      ? runtime.callOrchestrationWorkerServer(
+      ? runtime.parts.orchestration.callOrchestrationWorkerServer(
           workspace.environment!,
           'worktree.set',
           { worktree: selector, botOwner },
@@ -138,7 +148,9 @@ async function stampHandedOverWorkspace(
 /** A paired computer's workspace keeps its link to the bot in that computer's store; the bot keeps
  *  where to ask, so its Activity can show the agents there. */
 async function rememberPairedWorkspace(
-  runtime: Pick<OrcaRuntimeService, 'bots' | 'callOrchestrationWorkerServer'>,
+  runtime: Pick<OrcaRuntimeService, 'bots'> & {
+    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'callOrchestrationWorkerServer'> }
+  },
   bot: Bot,
   workspace: BotTakeOver['workspace']
 ): Promise<void> {
