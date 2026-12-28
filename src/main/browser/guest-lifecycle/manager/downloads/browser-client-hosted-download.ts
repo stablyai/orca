@@ -1,3 +1,7 @@
+import {
+  BrowserClientDownloadCommitUnconfirmed,
+  BrowserClientDownloadCanceled
+} from '../../../client-hosts/file-transfers/browser-client-download-routing'
 import { BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES } from '../../../../../shared/browser/client-hosting/browser-client-file-channel-protocol'
 import type { BrowserDownloadFinishedEvent } from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
 import type { ActiveDownload } from './browser-active-download'
@@ -33,12 +37,16 @@ export async function settleClientHostedDownload(
       // Cancellation already reported this outcome.
       return
     }
-    console.error('[browser-download] Failed to save download to the remote workspace:', error)
-    downloads.finish(
-      download.downloadId,
-      'failed',
-      'Could not save the download to the remote workspace.'
-    )
+    if (error instanceof BrowserClientDownloadCanceled) {
+      downloads.finish(download.downloadId, 'canceled', error.message)
+      return
+    }
+    const message =
+      error instanceof BrowserClientDownloadCommitUnconfirmed
+        ? error.message
+        : 'Could not save the download to the remote workspace.'
+    console.error('[browser-download]', message, error)
+    downloads.finish(download.downloadId, 'failed', message)
   }
 }
 

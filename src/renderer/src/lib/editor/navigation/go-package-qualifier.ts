@@ -63,6 +63,11 @@ function listImportSpecs(tree: Tree): (Node | null)[] {
   return specs
 }
 
+/** Whether only a version folder spells the name: `v2` for `store/v2`, whose package is usually `store`. */
+export function isNamedByVersionFolder({ name, isAliased }: GoPackageQualifier): boolean {
+  return !isAliased && MAJOR_VERSION_SEGMENT.test(name)
+}
+
 /** Whether a file with this package clause, in this directory, can belong to the imported package. */
 export function matchesGoPackageQualifier(
   qualifier: GoPackageQualifier,

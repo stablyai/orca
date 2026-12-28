@@ -16,6 +16,7 @@ import {
 import { resolveDirectImportDefinitions } from './direct-import-definition-resolver'
 import {
   isImportedDirectory,
+  isNamedByVersionFolder,
   matchesGoPackageQualifier,
   type GoPackageQualifier
 } from './go-package-qualifier'
@@ -32,9 +33,10 @@ import {
   type TreeSitterGrammarId
 } from './language-grammar-registry'
 import { findNamedReexportAtCursor } from './named-reexport-specifiers'
-import { extractGoPackageName } from './package-sibling-resolver'
+import { extractGoPackageName, resolvePackageSiblingDefinitions } from './package-sibling-resolver'
 import { lookupSameFileDefinitions, type SameFileDefinitions } from './same-file-definition-scan'
 import { findDefinitionsInText, scanSameFileDefinitions } from './navigation-worker-client'
+import { withLineContent } from './parsed-source-lines'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
 export type SymbolDefinitionTarget = {
@@ -48,6 +50,8 @@ export type SymbolDefinitionTarget = {
   endLine: number
   /** 1-based end column. */
   endColumn: number
+  /** The line as parsed, when the target was found in a file read from disk. */
+  lineContent?: string
   /** True when the target is the start of a whole module rather than a declaration. */
   isModule?: boolean
 }
@@ -133,7 +137,9 @@ export async function resolveSymbolDefinitions(
     return cached
   }
 
-  const findDefs = host.findDefinitions ?? findDefinitionsInText
+  const findSites = host.findDefinitions ?? findDefinitionsInText
+  const findDefs: typeof findSites = async (grammarId, content, symbolName) =>
+    withLineContent(await findSites(grammarId, content, symbolName), content)
   const allowAliasImports = grammar.family === 'ecmascript'
   const cacheScopeKey = `${request.runtimeEnvironmentId ?? 'local'}\0${request.worktreeId ?? ''}`
   const hasWorktree = Boolean(request.worktreePath)
@@ -206,7 +212,15 @@ export async function resolveSymbolDefinitions(
   if (request.signal?.aborted) {
     return []
   }
-  const goPackage = sameFile?.goPackageQualifier ?? null
+  const goPackage = await confirmGoPackage(
+    sameFile?.goPackageQualifier ?? null,
+    request,
+    host,
+    cacheScopeKey
+  )
+  if (request.signal?.aborted) {
+    return []
+  }
   // `store.New` names the imported package's `New`, never one in this file or package.
   if (sameFile && goPackage) {
     sameFile = { ...sameFile, targets: [], ownDeclTargets: [], outOfScopeTargets: [] }
@@ -364,6 +378,28 @@ export async function resolveSymbolDefinitions(
     resolutionCache.set(cacheKey, results)
   }
   return results
+}
+
+/** Go forbids a package-level name that a file also imports, so a sibling's `v2` rules out the import `store/v2`. */
+async function confirmGoPackage(
+  qualifier: GoPackageQualifier | null,
+  request: ResolveDefinitionRequest,
+  host: DefinitionSearchHost,
+  cacheScopeKey: string
+): Promise<GoPackageQualifier | null> {
+  if (!qualifier || !request.worktreePath || !isNamedByVersionFolder(qualifier)) {
+    return qualifier
+  }
+  const siblingDeclarations = await resolvePackageSiblingDefinitions({
+    ...request,
+    family: 'go',
+    symbolName: qualifier.name,
+    cacheScopeKey,
+    host,
+    findDefs: async (...args) =>
+      (await scanSameFileDefinitions(...args, 1, 1, { moduleScopeOnly: true })).sites
+  })
+  return siblingDeclarations.length > 0 ? null : qualifier
 }
 
 /** Every file can, unless the symbol is qualified by an imported package that the file is not part of. */

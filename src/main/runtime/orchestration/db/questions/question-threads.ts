@@ -372,7 +372,7 @@ export class QuestionStore extends OrchestrationStore {
       .flatMap((row) => (typeof row.message_id === 'string' ? [row.message_id] : []))
   }
 
-  closeQuestionsForDispatch(dispatchId: string): string[] {
+  closeQuestionsForDispatch(dispatchId: string, continuesWorker = false): string[] {
     return this.notifyCrewAfter('closeQuestionsForDispatch', dispatchId, () => {
       // Unread automatic notices belong to the ended task; ordinary coordinator mail can start a follow-up.
       const { inbox } = this.orchestration
@@ -384,7 +384,7 @@ export class QuestionStore extends OrchestrationStore {
         )
       }
       // Every settlement passes here, so transfer helper mail to the Run here too.
-      handHelperMailToRun(this.orchestration, dispatchId)
+      handHelperMailToRun(this.orchestration, dispatchId, continuesWorker)
       const questionIds = this.listPendingQuestionIdsForDispatch(dispatchId)
       if (questionIds.length === 0) {
         return []

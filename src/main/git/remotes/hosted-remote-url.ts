@@ -74,7 +74,7 @@ export function parseHostedRemote(remoteUrl: string, sshHostname?: string): Host
 
   try {
     const url = new URL(trimmed)
-    if (!['git:', 'http:', 'https:', 'ssh:'].includes(url.protocol.toLowerCase())) {
+    if (!['git:', 'http:', 'https:', 'ssh:', 'ssh+git:'].includes(url.protocol.toLowerCase())) {
       return null
     }
     const hosted = providerForHost(sshHostname ?? url.hostname)
