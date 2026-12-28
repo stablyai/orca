@@ -155,7 +155,7 @@ with an opaque origin and `connect-src 'none'`: inline your scripts and styles, 
 for images and fonts, and do not rely on storage, workers or WASM loaded by URL there.
 
 Orca Mobile lists an html panel under Host ⋯ › Plugins only when the panel sets `mobile: true`
-and its plugin has a worker (`trusted-worker`; needs `engines.orca` `>=1.4.315`). The phone loads
+and its plugin has a worker (`trusted-worker`; needs `engines.orca` `>=1.4.325`). The phone loads
 it the same way, as one sandboxed document with `connect-src 'none'`, so the same rules apply, but
 there the frame still resolves `<link rel="dns-prefetch">` and `preconnect` host names: a plugin
 without a worker, whose network is otherwise closed, stays on the desktop. It reaches its worker with `orca.plugin.request`
