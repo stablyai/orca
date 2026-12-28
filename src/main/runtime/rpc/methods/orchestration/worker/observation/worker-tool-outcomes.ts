@@ -179,7 +179,7 @@ export async function readStructuredToolCalls(
         ? 'Some journal entries are missing or cannot verify a dispatch and outcome.'
         : undefined
   return {
-    toolCallSummary: { coverage: reason ? 'partial' : 'complete', reason, ...counts },
+    toolCallSummary: { coverage: reason ? 'partial' : 'complete', reason, ...counts } as const,
     toolCalls
   }
 }
