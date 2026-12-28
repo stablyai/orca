@@ -221,7 +221,7 @@ export function A2uiAtomSurfaceFrame({
             // client model arrives now, spliced ahead of the agent writes that landed since,
             // and held deltas stack over both.
             const saved = a2uiClientModel(sessionId, surfaceId)
-            if (saved !== undefined && !savedAtFeed) {
+            if (saved !== undefined && saved.version !== fedVersion) {
               link.post(
                 a2uiToolResult([
                   {
@@ -312,9 +312,9 @@ export function A2uiAtomSurfaceFrame({
       // initialize handshake carries, and every later feed rides the notification path —
       // held until the document is ready, like the deltas.
       let snapshotSent = false
-      // Whether the registration feed already carried the saved model: when the reply lands
-      // later, the initialized flip splices it ahead of the agent writes that landed since.
-      let savedAtFeed = false
+      // The snapshot version the registration feed carried: when a newer one lands before
+      // initialization, the flip restores that one instead of the older feed.
+      let fedVersion = -1
       const handle: A2uiAtomFrameHandle = {
         feed: (messages: readonly A2uiWireMessage[]) => {
           if (snapshotSent) {
@@ -322,7 +322,7 @@ export function A2uiAtomSurfaceFrame({
             return
           }
           snapshotSent = true
-          savedAtFeed = a2uiClientModel(sessionId, surfaceId) !== undefined
+          fedVersion = a2uiClientModel(sessionId, surfaceId)?.version ?? -1
           host.setToolCall({
             input: {},
             result: { content: [], structuredContent: { messages } }

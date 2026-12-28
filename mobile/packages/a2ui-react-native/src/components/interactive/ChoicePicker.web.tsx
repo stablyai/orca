@@ -67,7 +67,12 @@ export const ChoicePicker = createReactComponent(
 
     // Radio-group keyboard: roving focus, arrows move and select, Space or Enter acts on the
     // focused row. RN-web handles Space activation only for button roles, so the group owns it.
-    const [focusIndex, setFocusIndex] = useState(0);
+    // Focus rides the option value, so a shrinking option list cannot strand the index.
+    const [focusValue, setFocusValue] = useState<string | null>(null);
+    const focusIndex = Math.max(
+      0,
+      options.findIndex((option) => option.value === focusValue)
+    );
     const rowRefs = useRef<Array<{ focus?: () => void } | null>>([]);
     const onGroupKeyDown = (event: { key?: string; preventDefault: () => void }): void => {
       if (options.length === 0) return;
@@ -94,9 +99,11 @@ export const ChoicePicker = createReactComponent(
         default:
           return;
       }
+      const target = options[next];
+      if (target === undefined) return;
       event.preventDefault();
-      setFocusIndex(next);
-      handleSelectionChange(options[next]!.value);
+      setFocusValue(target.value);
+      handleSelectionChange(target.value);
       rowRefs.current[next]?.focus?.();
     };
     const groupA11y = {
@@ -126,7 +133,7 @@ export const ChoicePicker = createReactComponent(
                 ref={(node) => {
                   rowRefs.current[index] = node as { focus?: () => void } | null;
                 }}
-                onFocus={() => setFocusIndex(index)}
+                onFocus={() => setFocusValue(option.value)}
                 className="flex-row items-center gap-2 rounded-lg border px-3 py-2"
                 style={{ borderColor: selected ? accentColor : borderColor }}
               >

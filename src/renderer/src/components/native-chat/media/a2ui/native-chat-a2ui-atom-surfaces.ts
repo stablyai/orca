@@ -147,12 +147,15 @@ type ClientModel = {
   model: unknown
   rank: A2uiTranscriptRank | undefined
   seq: number
+  /** Bumped per save: a frame compares the snapshot it fed against the current one. */
+  version: number
 }
 
 const clientModels = new Map<string, Map<string, ClientModel>>()
 // Bumped when a session retires: a delayed snapshot from a retired generation must not
 // resurrect the models the release just cleared.
 const sessionGenerations = new Map<string, number>()
+let saveVersion = 0
 
 export function saveA2uiClientModel(
   sessionId: string,
@@ -169,7 +172,7 @@ export function saveA2uiClientModel(
     models = new Map()
     clientModels.set(sessionId, models)
   }
-  models.set(surfaceId, { model, rank, seq: appendSeq })
+  models.set(surfaceId, { model, rank, seq: appendSeq, version: saveVersion++ })
 }
 
 export function a2uiClientModel(sessionId: string, surfaceId: string): ClientModel | undefined {
@@ -255,21 +258,35 @@ function prunePaths(model: unknown, discovered: readonly Entry[]): unknown {
       const segments = path
         .split('/')
         .map((segment) => segment.replace(/~1/g, '/').replace(/~0/g, '~'))
-        .filter((segment) => segment !== '')
+      if (segments[0] === '') {
+        segments.shift()
+      }
       if (segments.length === 0) {
+        return {}
+      }
+      if (segments.every((segment) => segment === '')) {
         return {}
       }
       let current: Record<string, unknown> = pruned
       let landed = true
       for (const segment of segments.slice(0, -1)) {
-        if (typeof current[segment] !== 'object' || current[segment] === null) {
+        if (
+          !Object.hasOwn(current, segment) ||
+          typeof current[segment] !== 'object' ||
+          current[segment] === null
+        ) {
           landed = false
           break
         }
-        current = current[segment] as Record<string, unknown>
+        // Copy the level before deleting from it: the saved model must stay whole.
+        const child = current[segment] as Record<string, unknown>
+        const copy = { ...child }
+        current[segment] = copy
+        current = copy
       }
-      if (landed) {
-        delete current[segments.at(-1) as string]
+      const last = segments.at(-1) as string
+      if (landed && Object.hasOwn(current, last)) {
+        delete current[last]
       }
     }
   }

@@ -14,6 +14,9 @@ export type A2uiOrderedEntry<T> = {
   value: T
   order: A2uiTranscriptRank | undefined
   seq: number
+  /** Creates only: whether the create installed the generation, or failed as a duplicate.
+   *  A logged create is a request; only an installed one supersedes a later delete. */
+  installed?: boolean
 }
 
 // The helpers read `order` and `seq` only, so the atom log's `message`-shaped entries fit too.
@@ -183,15 +186,26 @@ function isStrictAncestor(candidate: string, path: string): boolean {
 }
 
 /** The value at a path's segments, when the walk lands. The pointer segments decode before the
- *  property read: ~1 is `/` and ~0 is `~`, the order the renderer's own decoder uses. */
+ *  property read: ~1 is `/` and ~0 is `~`, the order the renderer's own decoder uses. The
+ *  leading separator drops; interior and trailing empty segments are property names, and an own
+ *  property check keeps a `__proto__` segment from reading the prototype. */
 function subtreeAt(value: unknown, path: string): unknown {
   let current = value
-  for (const segment of path.split('/')) {
-    const decoded = segment.replace(/~1/g, '/').replace(/~0/g, '~')
-    if (decoded === '') {
-      continue
+  const segments = path.split('/')
+  if (segments[0] === '') {
+    segments.shift()
+  }
+  for (const segment of segments) {
+    if (segments.every((rest) => rest === '')) {
+      return current
     }
-    if (typeof current !== 'object' || current === null || !(decoded in current)) {
+    const decoded = segment.replace(/~1/g, '/').replace(/~0/g, '~')
+    if (
+      typeof current !== 'object' ||
+      current === null ||
+      Array.isArray(current) ||
+      !Object.hasOwn(current, decoded)
+    ) {
       return undefined
     }
     current = (current as Record<string, unknown>)[decoded]
@@ -223,6 +237,15 @@ export function narrowAncestorReplayWrites<T>(
     }
     const write = a2uiModelWrite(accessors.valueOf(entry))
     if (write === undefined) {
+      out.push(entry)
+      continue
+    }
+    // A batch path that equals or contains the write's path covers it completely: the write
+    // stays intact. Narrowing applies when the batch only reaches strict descendants.
+    const covered = batchPaths.some(
+      (path) => path === write.path || isStrictAncestor(path, write.path)
+    )
+    if (covered) {
       out.push(entry)
       continue
     }

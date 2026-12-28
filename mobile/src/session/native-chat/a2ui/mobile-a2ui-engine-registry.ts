@@ -144,25 +144,34 @@ export function feedMobileA2uiEnvelopes(
         continue
       }
       createdInBatch.add(surfaceId)
+      // A create over a live surface fails as a duplicate: the log records the request, but only
+      // an installed create counts as the replacement a later delete would supersede.
+      entry.installed = engine.getSurface(surfaceId) === undefined
       ready.push(envelope)
     } else if (isDelete(envelope)) {
       // A delete of an absent surface is a generation boundary: the held updates ranked before
       // it die with the generation, the ones ranked after it belong to a replacement create,
       // and the queue's other surfaces are never this delete's concern. A replacement create
       // that mounted before the delete supersedes it the same way: applying the older delete
-      // now would remove the surface the transcript keeps.
-      const superseded =
-        order !== undefined &&
-        log.entries.some(
-          (held) =>
-            held !== entry &&
-            'createSurface' in held.value &&
-            held.order !== undefined &&
-            compareA2uiTranscriptRanks(held.order, order) > 0
-        )
+      // now would remove the surface the transcript keeps. A replacement create that mounted
+      // and failed as a duplicate does not supersede it: the delete ends the old generation,
+      // and the rejected create installs the new one with everything ranked after it.
+      const laterCreates =
+        order === undefined
+          ? []
+          : orderedA2uiEntries(log.entries).filter(
+              (held) =>
+                held !== entry &&
+                'createSurface' in held.value &&
+                held.order !== undefined &&
+                compareA2uiTranscriptRanks(held.order, order) > 0
+            )
+      const superseded = laterCreates.some((held) => held.installed === true)
+      const rejectedReplacement = order !== undefined && laterCreates.length > 0 && !superseded
       if (
         (engine.getSurface(surfaceId) === undefined && !createdInBatch.has(surfaceId)) ||
-        superseded
+        superseded ||
+        rejectedReplacement
       ) {
         const boundary = order ?? { space: 0, sequence: 0, index: 0 }
         const targets = (held: PendingEnvelope): boolean =>
@@ -176,6 +185,14 @@ export function feedMobileA2uiEnvelopes(
             sessionId,
             queue.filter((held) => keptQueue.includes(held))
           )
+        }
+        if (rejectedReplacement) {
+          const generation = orderedA2uiEntries(log.entries).filter(
+            (held) =>
+              held.order !== undefined && compareA2uiTranscriptRanks(held.order, boundary) > 0
+          )
+          ready.push(envelope)
+          ready.push(...generation.map((held) => held.value))
         }
         continue
       }

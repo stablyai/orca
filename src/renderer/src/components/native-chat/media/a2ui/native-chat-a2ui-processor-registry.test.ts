@@ -437,6 +437,38 @@ describe('a2ui replay narrowing', () => {
     ).toEqual([rootWrite, finalX])
   })
 
+  it('keeps a historical write a batch path covers completely', () => {
+    // The batch writes / and /x: the exact / overlap covers the retained root write, so it
+    // stays intact and its draft survives instead of narrowing to /x.
+    const rootWrite = {
+      updateDataModel: { surfaceId: 's', path: '/', value: { x: 'new', draft: 'new' } }
+    }
+    const batchRoot = {
+      updateDataModel: { surfaceId: 's', path: '/', value: { x: 'old', draft: 'old' } }
+    }
+    const batchX = { updateDataModel: { surfaceId: 's', path: '/x', value: 'final' } }
+    const batch = [entry(batchRoot, 1, 2), entry(batchX, 1, 3)]
+    const entries = [entry(create, 0, 0), entry(rootWrite, 2, 1), ...batch]
+    const sliced = a2uiReplaySlice(entries, rank(1), rank(2), batch, accessors)
+    expect(
+      narrowAncestorReplayWrites(sliced, batch, narrowAccessors).map((held) => held.value)
+    ).toEqual([batchRoot, batchX, rootWrite])
+  })
+
+  it('preserves interior empty pointer segments', () => {
+    // The renderer keeps an interior empty segment as a property name; the walk must too.
+    const rootWrite = {
+      updateDataModel: { surfaceId: 's', path: '/', value: { obj: { '': { x: 'new' } } } }
+    }
+    const late = { updateDataModel: { surfaceId: 's', path: '/obj//x', value: 'old' } }
+    const batch = [entry(late, 1, 2)]
+    const entries = [entry(create, 0, 0), entry(rootWrite, 2, 1), ...batch]
+    const sliced = a2uiReplaySlice(entries, rank(1), rank(2), batch, accessors)
+    expect(
+      narrowAncestorReplayWrites(sliced, batch, narrowAccessors).map((held) => held.value)
+    ).toEqual([late, { updateDataModel: { surfaceId: 's', path: '/obj//x', value: 'new' } }])
+  })
+
   it('decodes pointer segments when reading the subtree', () => {
     // The renderer decodes ~1 and ~0; the walk must, or the narrowed write reads the encoded
     // segment as a property name and the subtree comes back undefined.
@@ -519,6 +551,71 @@ describe('a2ui client model splice', () => {
       updateDataModel: { surfaceId: 'order_summary', path: '/', value: { draft: 'edited' } }
     }
     expect(handle.feed.mock.calls[0]![0]).toEqual([CREATE, lateX, components, restore])
+  })
+})
+
+describe('a2ui generation installation', () => {
+  it('installs a rejected replacement when its delete arrives', () => {
+    // Mount ranks 0, 2, 3, 1: the rank-2 create lands over the live old generation and fails
+    // as a duplicate; the rank-1 delete must end the old generation and install the rejected
+    // replacement with the writes ranked after it.
+    const replacement: A2uiWireMessage = {
+      version: '1.0',
+      createSurface: {
+        surfaceId: 'order_summary',
+        catalogId: BASIC_CATALOG,
+        components: [
+          { id: 'root', component: 'Card', child: 'col' },
+          { id: 'col', component: 'Column', children: ['headline'] },
+          { id: 'headline', component: 'Text', text: { '@path': '/orderId' } }
+        ],
+        dataModel: { orderId: 'ORD-77' }
+      }
+    }
+    const stateUpdate: A2uiWireMessage = {
+      version: '1.0',
+      updateDataModel: { surfaceId: 'order_summary', path: '/state', value: 'new' }
+    }
+    const processor = getA2uiProcessor('rejected-replacement-session')
+    feedA2uiMessages('rejected-replacement-session', [CREATE], rank(0))
+    feedA2uiMessages('rejected-replacement-session', [replacement], rank(2))
+    feedA2uiMessages('rejected-replacement-session', [stateUpdate], rank(3))
+    feedA2uiMessages('rejected-replacement-session', [DELETE_SURFACE], rank(1))
+    expect(processor.getSurfaces().get('order_summary')?.dataModel.get('/')).toMatchObject({
+      orderId: 'ORD-77',
+      state: 'new'
+    })
+  })
+})
+
+describe('a2ui snapshot pruning', () => {
+  it('prunes own properties without touching the prototype or the saved model', () => {
+    const protoWrite: A2uiWireMessage = {
+      version: '1.0',
+      updateDataModel: { surfaceId: 'order_summary', path: '/__proto__/toString', value: 1 }
+    }
+    const nestedWrite: A2uiWireMessage = {
+      version: '1.0',
+      updateDataModel: { surfaceId: 'order_summary', path: '/obj/x', value: 2 }
+    }
+    recordA2uiAtomFence('prune-proto-session', [CREATE], rank(0))
+    saveA2uiClientModel(
+      'prune-proto-session',
+      'order_summary',
+      { obj: { x: 'new' }, keep: 'kept' },
+      rank(1),
+      a2uiSessionGeneration('prune-proto-session')
+    )
+    recordA2uiAtomFence('prune-proto-session', [protoWrite, nestedWrite], rank(1))
+
+    const handle = { feed: vi.fn(), post: vi.fn() }
+    registerA2uiAtomFrame('prune-proto-session', 'order_summary', handle)
+    const restore = handle.feed.mock.calls[0]![0]![3] as A2uiWireMessage & {
+      updateDataModel?: { value?: unknown }
+    }
+    expect(restore.updateDataModel?.value).toEqual({ obj: {}, keep: 'kept' })
+    // The intermediate walk never reached Object.prototype, and the saved model stayed whole.
+    expect(typeof ({} as Record<string, unknown>).toString).toBe('function')
   })
 })
 
