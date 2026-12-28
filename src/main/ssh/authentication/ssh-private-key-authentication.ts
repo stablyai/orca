@@ -7,6 +7,7 @@ const deferredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const offeredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const passwordListedByHost = new WeakSet<ConnectConfig>()
 const passwordRefusedByHost = new WeakSet<ConnectConfig>()
+const firstFactorAcceptedByHost = new WeakSet<ConnectConfig>()
 const agentSignObservers = new WeakMap<ConnectConfig, AgentSignObserver>()
 const firstMethodsListedByHost = new WeakMap<ConnectConfig, readonly string[]>()
 const lastMethodsListedByHost = new WeakMap<ConnectConfig, readonly string[]>()
@@ -24,7 +25,8 @@ function authMethodName(attempt: AuthenticationType | AnyAuthMethod): Authentica
 function buildAuthQueue(
   config: ConnectConfig,
   keys: PrivateKeyFile[],
-  onAgentSign: AgentSignObserver
+  onAgentSign: AgentSignObserver,
+  offerAgent: boolean
 ): (AuthenticationType | AnyAuthMethod)[] {
   const username = config.username ?? ''
   const queue: (AuthenticationType | AnyAuthMethod)[] = [{ type: 'none', username }]
@@ -39,7 +41,7 @@ function buildAuthQueue(
       passphrase: config.passphrase
     })
   }
-  if (config.agent) {
+  if (config.agent && offerAgent) {
     queue.push({
       type: 'agent',
       username,
@@ -56,8 +58,9 @@ export function configurePrivateKeyAuthentication(
   config: ConnectConfig,
   keys: PrivateKeyFile[],
   passphraseKeyPath?: string,
-  options: { deferKeyboardInteractive?: () => boolean } = {}
+  options: { deferKeyboardInteractive?: () => boolean; offerAgent?: boolean } = {}
 ): void {
+  const { offerAgent = true } = options
   const firstKey = keys[0]
   if (firstKey) {
     config.privateKey = firstKey.contents
@@ -77,6 +80,7 @@ export function configurePrivateKeyAuthentication(
   let passwordSent = false
   const onAgentSign: AgentSignObserver = (withdraw) => {
     agentSigned = true
+    firstFactorAcceptedByHost.add(config)
     return agentSignObservers.get(config)?.(withdraw) ?? (() => {})
   }
   config.authHandler = (authsLeft, partialSuccess, next) => {
@@ -90,12 +94,15 @@ export function configurePrivateKeyAuthentication(
         firstMethodsListedByHost.set(config, authsLeft)
       }
     }
+    if (partialSuccess) {
+      firstFactorAcceptedByHost.add(config)
+    }
     if (passwordSent && authsLeft != null && !partialSuccess) {
       passwordRefusedByHost.add(config)
     }
     if (authsLeft == null) {
       agentSigned = false
-      queue = buildAuthQueue(config, keys, onAgentSign)
+      queue = buildAuthQueue(config, keys, onAgentSign, offerAgent)
       partialSuccessStagesLeft = MAX_PARTIAL_SUCCESS_STAGES
     } else if (partialSuccess && partialSuccessStagesLeft > 0) {
       // A stage was accepted and the host now demands another method. Restart from a fresh queue
@@ -103,7 +110,7 @@ export function configurePrivateKeyAuthentication(
       // exhausts MaxAuthTries before the challenge is ever shown.
       partialSuccessStagesLeft -= 1
       const offered = Array.isArray(authsLeft) ? authsLeft : []
-      queue = buildAuthQueue(config, keys, onAgentSign).filter((attempt) => {
+      queue = buildAuthQueue(config, keys, onAgentSign, offerAgent).filter((attempt) => {
         const method = authMethodName(attempt)
         return method !== 'none' && offered.includes(method)
       })
@@ -169,6 +176,16 @@ export function didHostListPassword(config: ConnectConfig): boolean {
 /** True once the host refused the password dialled with this config; one accepted as a first factor is not refused. */
 export function didHostRefusePassword(config: ConnectConfig): boolean {
   return passwordRefusedByHost.has(config)
+}
+
+/** True once the host accepted a key, password or challenge from this config as one of several factors. */
+export function didHostAcceptFirstFactor(config: ConnectConfig): boolean {
+  return firstFactorAcceptedByHost.has(config)
+}
+
+/** True when the host still accepted public keys at its last reply. */
+export function doesHostStillListPublicKey(config: ConnectConfig): boolean {
+  return lastMethodsListedByHost.get(config)?.includes('publickey') ?? false
 }
 
 /** True when the host still accepted keyboard-interactive at its last reply; an accepted challenge drops off the list. */
