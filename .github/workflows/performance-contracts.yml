@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check compiled CSS and preflight selection on three platforms
+run-name: Verify pinned CSS startup and fallback routing on three platforms
 on:
   workflow_dispatch:
 
@@ -25,8 +25,8 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: bb869d06392b45d1a0f1b68dc62fb0d3f5fd848e
-          fetch-depth: 2
+          ref: 3005423ca49f678b0ca242e03a71c13903edcf4e
+          fetch-depth: 3
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
@@ -38,8 +38,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = bb869d06392b45d1a0f1b68dc62fb0d3f5fd848e
-          test "$(git rev-parse HEAD^)" = 9ea29e8f22c2366b4ca31a248b4f22d42f4fda16
+          test "$(git rev-parse HEAD)" = 3005423ca49f678b0ca242e03a71c13903edcf4e
+          test "$(git rev-parse HEAD~2)" = 9ea29e8f22c2366b4ca31a248b4f22d42f4fda16
           export RUNDIR="$RUNNER_TEMP/style-check"
           export CANDIDATES="$RUNDIR" TMPDIR="$RUNNER_TEMP"
           mkdir -p "$RUNDIR"
@@ -108,6 +108,64 @@ jobs:
            strictEqual(selected.steps[0].program,process.env.VARIANT==='old'?process.execPath:'/pinned-bun')
           }
           console.log('PASS same check, 5 change scenarios',process.env.VARIANT)
+          PROBE
+          cat > "$CANDIDATES/fallback.mjs" <<'PROBE'
+          import{resolve,join}from 'node:path'
+          import{pathToFileURL}from 'node:url'
+          import{strictEqual,ok,notStrictEqual,deepStrictEqual}from 'node:assert'
+          import{readFileSync,writeFileSync,mkdtempSync,mkdirSync,rmSync,unlinkSync}from 'node:fs'
+          import{spawnSync}from 'node:child_process'
+          import{tmpdir}from 'node:os'
+          const dir=resolve('config/scripts/preflight/changed-checks')
+          const load=name=>import(pathToFileURL(resolve(dir,name+'.mjs')).href)
+          const {planChangedChecks}=await load('check-changed-selection')
+          const {buildTasks}=await load('check-changed')
+          const {computePassHash}=await load('check-changed-pass-cache')
+          const {resolvePinnedBunExecutable,readPinnedBunVersion}=await load('../../tool-invocation/pinned-bun-executable')
+          const root=process.cwd()
+          const text=readFileSync(join(dir,'check-changed.mjs'),'utf8')
+          const start=text.indexOf('  let resolvedBun'),stop=text.indexOf('  const ratchetCount',start)
+          ok(start>0&&stop>start)
+          const launcher=new Function('root','resolvePinnedBunExecutable','runProcessSync',text.slice(start,stop)+'\nreturn bun')
+          const files=['package.json']
+          const {checks}=planChangedChecks(files,{scriptsDir:resolve('config/scripts')})
+          const plan={staticAnalysis:false,typecheckProjects:[],unitTests:{related:[],colocated:[]},checks}
+          const target='compiled :has() restyle scope'
+          function routes(bun){
+           return new Map(buildTasks(root,plan,{files,mergeBase:'HEAD',maxWorkers:2,bun,transitive:false,treeEnv:{}}).map(c=>[c.name,c.steps[0].program]))
+          }
+          const pin=resolvePinnedBunExecutable(root)
+          ok(pin&&pin!=='bun'&&pin!==process.execPath)
+          const expected=routes(()=>pin)
+          const fallback=routes(()=>'bun')
+          fallback.set(target,process.execPath)
+          const variants=['match','wrong','absent','timeout','exit','throws']
+          for(const variant of variants){
+           let resolutions=0
+           const choose=launcher(root, (...args)=>{resolutions++;return variant==='absent'?null:resolvePinnedBunExecutable(...args)},variant==='match'?undefined:()=>{
+             if(variant==='throws')throw Error('missing executable')
+             return {code:variant==='exit'?1:0,timedOut:variant==='timeout',stdout:variant==='wrong'?'0.0.1':readPinnedBunVersion(root)}
+           })
+           const out=routes(choose)
+           deepStrictEqual(out,variant==='match'?expected:fallback,variant)
+           strictEqual(out.get(target),variant==='match'?pin:process.execPath)
+           strictEqual(resolutions,1)
+          }
+          const fake=mkdtempSync(join(tmpdir(),'fallback-'))
+          try{
+           mkdirSync(join(fake,'config'))
+           const pinfile=join(fake,'config','.bun-version')
+           const hash=()=>computePassHash(fake,'HEAD',[])
+           const empty=hash()
+           writeFileSync(pinfile,'0.0.1')
+           const wrong=hash()
+           notStrictEqual(wrong,empty)
+           writeFileSync(pinfile,readPinnedBunVersion(root))
+           notStrictEqual(hash(),wrong)
+           unlinkSync(pinfile)
+           strictEqual(empty,hash())
+          }finally{rmSync(fake,{recursive:true,force:true})}
+          console.log('PASS',expected.size,'routed tasks',variants.join(','),'one probe, pin hash changed')
           PROBE
           cat > "$CANDIDATES/report.py" <<'PROBE'
           import json,os
@@ -179,11 +237,14 @@ jobs:
           set -euo pipefail
           e=config/scripts/preflight/changed-checks/check-changed-selection.mjs
           h=config/scripts/static-analysis/renderer-styles/check-has-restyle-scope.mjs
-          test "$(git diff --name-only HEAD^ HEAD)" = "$e"
-          git restore --source=HEAD^ --worktree -- "$e"
+          cdp=${e%/*}
+          files=("$e" "$cdp/check-changed.mjs" "$cdp/check-changed-pass-cache.mjs")
+          test "$(git diff --name-only HEAD~2 HEAD|sort)" = "$(printf '%s\n' "${files[@]}"|sort)"
+          git restore --source=HEAD~2 --worktree -- "${files[@]}"
           VARIANT=old node "$RUNDIR/route.mjs"
-          git restore --source=HEAD --worktree -- "$e"
+          git restore --source=HEAD --worktree -- "${files[@]}"
           VARIANT=new node "$RUNDIR/route.mjs"
+          node "$RUNDIR/fallback.mjs"
           for rt in node node_modules/.bin/bun;do
            label=${rt##*/}
            "$rt" "$RUNDIR/proof.mjs" "$RUNDIR/$label.json"
@@ -234,8 +295,8 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: bb869d06392b45d1a0f1b68dc62fb0d3f5fd848e
-          fetch-depth: 2
+          ref: 3005423ca49f678b0ca242e03a71c13903edcf4e
+          fetch-depth: 3
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
@@ -247,8 +308,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = bb869d06392b45d1a0f1b68dc62fb0d3f5fd848e
-          test "$(git rev-parse HEAD^)" = 9ea29e8f22c2366b4ca31a248b4f22d42f4fda16
+          test "$(git rev-parse HEAD)" = 3005423ca49f678b0ca242e03a71c13903edcf4e
+          test "$(git rev-parse HEAD~2)" = 9ea29e8f22c2366b4ca31a248b4f22d42f4fda16
           export RUNDIR="$RUNNER_TEMP/style-check"
           export CANDIDATES="$RUNDIR" TMPDIR="$RUNNER_TEMP"
           mkdir -p "$RUNDIR"
@@ -317,6 +378,64 @@ jobs:
            strictEqual(selected.steps[0].program,process.env.VARIANT==='old'?process.execPath:'/pinned-bun')
           }
           console.log('PASS same check, 5 change scenarios',process.env.VARIANT)
+          PROBE
+          cat > "$CANDIDATES/fallback.mjs" <<'PROBE'
+          import{resolve,join}from 'node:path'
+          import{pathToFileURL}from 'node:url'
+          import{strictEqual,ok,notStrictEqual,deepStrictEqual}from 'node:assert'
+          import{readFileSync,writeFileSync,mkdtempSync,mkdirSync,rmSync,unlinkSync}from 'node:fs'
+          import{spawnSync}from 'node:child_process'
+          import{tmpdir}from 'node:os'
+          const dir=resolve('config/scripts/preflight/changed-checks')
+          const load=name=>import(pathToFileURL(resolve(dir,name+'.mjs')).href)
+          const {planChangedChecks}=await load('check-changed-selection')
+          const {buildTasks}=await load('check-changed')
+          const {computePassHash}=await load('check-changed-pass-cache')
+          const {resolvePinnedBunExecutable,readPinnedBunVersion}=await load('../../tool-invocation/pinned-bun-executable')
+          const root=process.cwd()
+          const text=readFileSync(join(dir,'check-changed.mjs'),'utf8')
+          const start=text.indexOf('  let resolvedBun'),stop=text.indexOf('  const ratchetCount',start)
+          ok(start>0&&stop>start)
+          const launcher=new Function('root','resolvePinnedBunExecutable','runProcessSync',text.slice(start,stop)+'\nreturn bun')
+          const files=['package.json']
+          const {checks}=planChangedChecks(files,{scriptsDir:resolve('config/scripts')})
+          const plan={staticAnalysis:false,typecheckProjects:[],unitTests:{related:[],colocated:[]},checks}
+          const target='compiled :has() restyle scope'
+          function routes(bun){
+           return new Map(buildTasks(root,plan,{files,mergeBase:'HEAD',maxWorkers:2,bun,transitive:false,treeEnv:{}}).map(c=>[c.name,c.steps[0].program]))
+          }
+          const pin=resolvePinnedBunExecutable(root)
+          ok(pin&&pin!=='bun'&&pin!==process.execPath)
+          const expected=routes(()=>pin)
+          const fallback=routes(()=>'bun')
+          fallback.set(target,process.execPath)
+          const variants=['match','wrong','absent','timeout','exit','throws']
+          for(const variant of variants){
+           let resolutions=0
+           const choose=launcher(root, (...args)=>{resolutions++;return variant==='absent'?null:resolvePinnedBunExecutable(...args)},variant==='match'?undefined:()=>{
+             if(variant==='throws')throw Error('missing executable')
+             return {code:variant==='exit'?1:0,timedOut:variant==='timeout',stdout:variant==='wrong'?'0.0.1':readPinnedBunVersion(root)}
+           })
+           const out=routes(choose)
+           deepStrictEqual(out,variant==='match'?expected:fallback,variant)
+           strictEqual(out.get(target),variant==='match'?pin:process.execPath)
+           strictEqual(resolutions,1)
+          }
+          const fake=mkdtempSync(join(tmpdir(),'fallback-'))
+          try{
+           mkdirSync(join(fake,'config'))
+           const pinfile=join(fake,'config','.bun-version')
+           const hash=()=>computePassHash(fake,'HEAD',[])
+           const empty=hash()
+           writeFileSync(pinfile,'0.0.1')
+           const wrong=hash()
+           notStrictEqual(wrong,empty)
+           writeFileSync(pinfile,readPinnedBunVersion(root))
+           notStrictEqual(hash(),wrong)
+           unlinkSync(pinfile)
+           strictEqual(empty,hash())
+          }finally{rmSync(fake,{recursive:true,force:true})}
+          console.log('PASS',expected.size,'routed tasks',variants.join(','),'one probe, pin hash changed')
           PROBE
           cat > "$CANDIDATES/report.py" <<'PROBE'
           import json,os
@@ -388,11 +507,14 @@ jobs:
           set -euo pipefail
           e=config/scripts/preflight/changed-checks/check-changed-selection.mjs
           h=config/scripts/static-analysis/renderer-styles/check-has-restyle-scope.mjs
-          test "$(git diff --name-only HEAD^ HEAD)" = "$e"
-          git restore --source=HEAD^ --worktree -- "$e"
+          cdp=${e%/*}
+          files=("$e" "$cdp/check-changed.mjs" "$cdp/check-changed-pass-cache.mjs")
+          test "$(git diff --name-only HEAD~2 HEAD|sort)" = "$(printf '%s\n' "${files[@]}"|sort)"
+          git restore --source=HEAD~2 --worktree -- "${files[@]}"
           VARIANT=old node "$RUNDIR/route.mjs"
-          git restore --source=HEAD --worktree -- "$e"
+          git restore --source=HEAD --worktree -- "${files[@]}"
           VARIANT=new node "$RUNDIR/route.mjs"
+          node "$RUNDIR/fallback.mjs"
           for rt in node node_modules/.bin/bun;do
            label=${rt##*/}
            "$rt" "$RUNDIR/proof.mjs" "$RUNDIR/$label.json"
