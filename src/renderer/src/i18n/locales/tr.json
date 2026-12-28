@@ -4791,7 +4791,7 @@
         "noSavedConversation": "Bu sohbette kopyalanabilecek kayıtlı bir konuşma yok."
       },
       "workspacePortScan": {
-        "serverSshUpdateRequired": "SSH cihazlarındaki bağlantı noktalarını görmek için sunucuyu güncelleyin.",
+        "serverSshUpdateRequired": "Sunucunun SSH cihazlarındaki bağlantı noktalarını görmek için sunucuyu güncelleyin.",
         "hostMismatch": "Sunucu, bu çalışma alanının çalıştığı cihaz yerine başka bir cihazı taradı."
       },
       "rateLimits": {
@@ -5139,7 +5139,7 @@
       "FirstLaunchBanner": {
         "b9e1b966c7": "Bildirimi kapat",
         "94cc673726": "Anladım",
-        "fc5cc29955": "Vazgeç",
+        "fc5cc29955": "Devre dışı bırak",
         "d1deebb050": "Gizlilik politikası",
         "958d2cc31b": "Hangi özellikleri kullandığınızın anonim sayıları, neyi öncelikli geliştireceğimize karar vermemize yardımcı olur. Dosya içeriği, istemler, terminal çıktısı veya sizi tanımlayan hiçbir şey gönderilmez. Ayarlar -> Gizlilik ve Telemetri'den istediğiniz zaman değiştirebilirsiniz.",
         "9784b4d7bc": "Sırada neyi geliştireceğimize karar vermemize yardımcı olun",
@@ -7469,7 +7469,7 @@
             "85482c57bc": "Hızlı komutu çalıştır",
             "b775303755": "Hızlı komutu çalıştır: {{value0}}",
             "37e1bb90ce": "Çalıştır: {{value0}}",
-            "77ac113df0": "Başlat {{value0}}: {{value1}}",
+            "77ac113df0": "{{value0}} ajanını başlat: {{value1}}",
             "7b1c9d6ae1": "Çalıştır"
           },
           "shell": {
@@ -15032,7 +15032,7 @@
         "EphemeralVmsPane": {
           "loadError": "Tarifler yüklenemedi.",
           "copyError": "İstem kopyalanamadı.",
-          "skillDescription": "Repository'e ait ortam tariflerini kurar, oluşturur, doğrular ve kimlik doğrulaması yapar.",
+          "skillDescription": "Repository'ye ait ortam tariflerini kurar, oluşturur, doğrular ve kimlik doğrulaması yapar.",
           "whatTitle": "Becerinin sizinle birlikte yaptıkları",
           "whatScaffold": "Sağlayıcınız için tarifi ve betikleri yazar; bir Orca sunucusu veya SSH üzerinden bağlanır.",
           "whatBuild": "Yeniden kullanılabilir bir temel imaj oluşturur ve ajanınızın oturumunu açar.",
@@ -18743,7 +18743,7 @@
             "c4fd14299d": "Şirket",
             "4ab9433660": "İş",
             "febfbe0cd5": "Araçlar",
-            "ecf63ec3ef": "Başlat",
+            "ecf63ec3ef": "Fırlatma",
             "31826b712e": "API",
             "70bef15d40": "Katmanlar",
             "b5fac337aa": "İşlem",
@@ -18848,9 +18848,9 @@
         },
         "OnboardingFlow": {
           "1b5e182e9f": "Orca'ya Hoş Geldiniz",
-          "adaa0aa627": "Onboarding adımı {{value0}}'a git: {{value1}}",
+          "adaa0aa627": "Başlangıç rehberinin {{value0}}. adımına git: {{value1}}",
           "a249f81538": "Orca",
-          "277ba45540": "Orca onboarding",
+          "277ba45540": "Orca başlangıç rehberi",
           "97c42cda00": "Şunlar için GitHub CLI'yi kurun:",
           "ae3b00ca82": "GitHub görevlerini ayarla",
           "ff92d15436": "Orca, ajanlar işlerini bitirdiğinde veya yardıma ihtiyaç duyduğunda size bildirim gönderecek.",
@@ -18870,7 +18870,7 @@
         },
         "OnboardingSkipConfirmationDialog": {
           "9f47f345a4": "Uzun sürmeyecek!",
-          "e4726b2d50": "Onboarding atlansın mı?"
+          "e4726b2d50": "Başlangıç rehberi atlansın mı?"
         },
         "ThemeStep": {
           "a4b254779d": "macOS Option tuşu",
@@ -19186,7 +19186,7 @@
           "title": "Özel ağ adresi",
           "description": "Telefonunuzun ulaşabileceği bir adres duyurun, örneğin bir Tailscale ana bilgisayar adı, IP adresi veya ters proxy URL'si.",
           "label": "Adres",
-          "placeholder": "home.example.com:8443 or https://example.com/orca",
+          "placeholder": "home.example.com:8443 veya https://example.com/orca",
           "hint": "Bir IPv4/IPv6 adresi, ana bilgisayar adı veya tam HTTP(S)/WebSocket URL'si girin. Bağlantı noktaları isteğe bağlıdır.",
           "cancel": "İptal",
           "use": "Adresi kullan",
@@ -19203,7 +19203,7 @@
         "WindowsFirewallNotice": {
           "repair-success": "Windows Güvenlik Duvarı artık Orca Mobile'a özel ağlarda izin veriyor",
           "repair-failed": "Windows Güvenlik Duvarı kuralları güncellenemedi",
-          "public-title": "Windows bu ağı genel olarak işaretliyor",
+          "public-title": "Windows bu ağı genel ağ olarak işaretliyor",
           "missing-title": "Windows Güvenlik Duvarı üzerinden telefon bağlantılarına izin ver",
           "public-description": "Orca Mobile bağlantılarına izin vermeden önce bu güvenilir Wi-Fi ağını Özel olarak değiştirin.",
           "missing-description": "Windows eşleştirme sunucusunu engelleyebilir. Özel ağlarda bu Orca uygulaması ve TCP {{port}} bağlantı noktası için bir kural ekleyin.",
@@ -19743,9 +19743,9 @@
           },
           "FeatureTipsModal": {
             "c169298e4d": "Bitti",
-            "3c6c478462": "X'te işi bitirdiğinde ona inceleme görevini gönder.”",
+            "3c6c478462": "X'teki işini bitirdiğinde ona inceleme görevini gönder.”",
             "298301b7a0": "worktree",
-            "864e2db28f": "“Ajanın çalıştığı",
+            "864e2db28f": "“Ajan",
             "4795ac2d4a": "Şunu sormayı deneyin:",
             "53905bd076": "Geliştirme önizlemesi: beceri kurulum terminali açılıyor.",
             "1da82af45b": "Orca CLI dikkat gerektiriyor",
@@ -20088,12 +20088,12 @@
           "kernelDead": "Çekirdek sonlandı",
           "selectKernel": "Çekirdek Seç",
           "notPython": "Bu dosya bir Python yorumlayıcısı değil.",
-          "interrupt": "Kes",
+          "interrupt": "Durdur",
           "restart": "Çekirdeği yeniden başlat",
           "runAll": "Tümünü çalıştır",
           "clearAll": "Tüm çıktıları temizle",
           "notResponding": "Yanıt vermiyor. Çekirdeği yeniden başlatın",
-          "findingPython": "Python ortamları bulunuyor…",
+          "findingPython": "Python ortamları aranıyor…",
           "recommended": "Önerilen",
           "pythonOnPath": "PATH üzerindeki Python",
           "browsePython": "Python için göz at…",
@@ -20158,13 +20158,13 @@
           "bbe8369097": "İçindekiler'i kapat",
           "4680a4b808": "H{{value0}} seviyesine daralt",
           "a5daadd68b": "Tümünü genişlet",
-          "111e66b85d": "{{value0}} başlık seviyesine daralt",
+          "111e66b85d": "Şu başlık seviyesine daralt: {{value0}}",
           "f3de856175": "Tüm başlık seviyelerini genişlet",
           "0dc7b2f05a": "Seviyeye göre daralt",
           "06357eea60": "İçindekiler",
           "27d0a9c49a": "İçindekiler",
-          "65b036a6c8": "{{value0}} genişlet",
-          "97ad46f11f": "{{value0}} daralt",
+          "65b036a6c8": "{{value0}} öğesini genişlet",
+          "97ad46f11f": "{{value0}} öğesini daralt",
           "8f4d2c1a9b": "İçindekiler'i yeniden boyutlandır"
         },
         "MarkdownTemplatePicker": {
@@ -20892,7 +20892,7 @@
             "notice": {
               "unknownError": "Çökme raporu isteği tamamlanamadı; hata nedeni alınamadı.",
               "ticketUploaded": "{{value0}} tanılama kaydı yüklendi ancak bağlantılandırılmadı.",
-              "uncheckDiagnostics": "\"Son tanılama günlüklerini ekle\" seçeneğinin işaretini kaldırıp tekrar deneyin veya ayrıntıları kopyalayın.",
+              "uncheckDiagnostics": "\"Son günlükleri ekle (maskelenmiş)\" seçeneğinin işaretini kaldırıp tekrar deneyin veya ayrıntıları kopyalayın.",
               "checkConnection": "Bağlantınızı kontrol edip tekrar deneyin veya ayrıntıları kopyalayın.",
               "notSent": "Çökme raporu gönderilmedi",
               "copyDetails": "Ayrıntıları Kopyala",
@@ -20925,7 +20925,7 @@
             "4a9568f773": "Geri",
             "4f86e2a10b": "Turu atla",
             "d974f32a83": "Turu kapat",
-            "complete": "Tamamlandı"
+            "complete": "Bitir"
           },
           "ContextualTourProgressDots": {
             "dcd6e6b03e": "Adım {{value0}}/{{value1}}",
@@ -22481,7 +22481,7 @@
           "loadMoreFailed": "Daha fazla artifact yüklenemedi.",
           "publishingOff": "Yayınlama kapalı",
           "publishingOffCopy": "Bu cihazda henüz genel bir artifact bağlantısı oluşturabilecek bir şey yok. Ayarlar → Artifact'ler'den yayınlamaya izin verin, ardından açık bir HTML veya Markdown dosyasından paylaşın ya da ajanınızdan isteyin.",
-          "openArtifactsSettings": "Yapıt ayarları",
+          "openArtifactsSettings": "Artifact ayarları",
           "retry": "Yeniden dene",
           "reconnectHeading": "Orca'da yeniden oturum açın",
           "reconnectCopy": "Hesabınız üzerinden paylaşılan artifact'leri görüntülemek ve yönetmek için yeniden oturum açın.",
@@ -27284,10 +27284,10 @@
       "fileMoveFailed": "“{{name}}” taşınamadı.",
       "fileRenameFailed": "“{{name}}” yeniden adlandırılamadı.",
       "worktreeCreateFailed": "Worktree oluşturulamadı.",
-      "missingBaseBranchHelp": "İlk commit’i oluşturun (örneğin main üzerinde) veya kaynak branch seçiminden mevcut bir branch'i seçip yeniden deneyin.",
+      "missingBaseBranchHelp": "İlk commit’i oluşturun (örneğin main üzerinde) veya “Şuradan Oluştur” alanından mevcut bir branch'i seçip yeniden deneyin.",
       "baseBranchLookupFailedTitle": "Temel branch belirlenemedi",
       "baseBranchLookupFailedMessage": "Bu deponun varsayılan temel branch'i aranırken Git başarısız oldu veya zaman aşımına uğradı.",
-      "baseBranchLookupFailedHelp": "Yeniden deneyin veya kaynak branch seçiminden bir temel branch seçin.",
+      "baseBranchLookupFailedHelp": "Yeniden deneyin veya “Şuradan Oluştur” alanından bir temel branch seçin.",
       "dropTooManyPaths": "Tek seferde çok fazla dosya veya klasör bıraktınız.",
       "dropPathsTooLarge": "Bırakma yolu listesi çok büyük.",
       "fileOwnerResolveFailed": "Dosyanın sahibi belirlenemedi.",
@@ -29443,7 +29443,7 @@
       "instanceLabel": "Diğer Orca örneği",
       "processId": "PID {{pid}}",
       "preparingTitle": "Güncellemeniz hazırlanıyor",
-      "preparingSummary": "Yeniden başlatmadan önce çalışan Orca örnekleri kontrol ediliyor.",
+      "preparingSummary": "Yeniden başlamadan önce çalışan Orca örnekleri kontrol ediliyor.",
       "later": "Daha sonra",
       "retainedDownload": "Orca açık kalır. Yeniden indirmeniz gerekmez.",
       "retryInstallation": "Kurulumu yeniden dene",
@@ -29521,11 +29521,11 @@
       "summary": "Ekibiniz Orca {{version}} sürümünü gerektiriyor. Güncellemek için yeniden başlatın.",
       "title": "Ekibiniz Orca {{version}} sürümünü gerektiriyor",
       "restartNow": "Şimdi yeniden başlat",
-      "countdown": "Geri sayım bittikten sonra Orca oturumlarınızı kaydedip yeniden başlatacak. Etkin ajanlar yeniden başlatmayı geciktirebilir.",
-      "waiting": "Orca yeniden başlatmadan önce etkin ajanları bekliyor.",
+      "countdown": "Geri sayım bittikten sonra Orca oturumlarınızı kaydedip yeniden başlayacak. Etkin ajanlar yeniden başlatmayı geciktirebilir.",
+      "waiting": "Orca yeniden başlamadan önce etkin ajanları bekliyor.",
       "retry": "Orca bu güncellemeyi bir sonraki başlatışında yeniden deneyecek.",
       "manual": "Otomatik yükleme yapılamadı. Bu güncellemeyi elle yükleyin.",
-      "deadline": "{{deadline}} öncesinde yeniden başlatın. Orca yeniden başlatmadan önce oturumlarınızı kaydeder.",
+      "deadline": "{{deadline}} öncesinde yeniden başlatın. Orca yeniden başlamadan önce oturumlarınızı kaydeder.",
       "download": "İndirmeleri aç"
     },
     "remoteUpdateBusy": "Bu sunucu zaten güncelleniyor. Güncelleme tamamlandığında yeniden kontrol edin."
