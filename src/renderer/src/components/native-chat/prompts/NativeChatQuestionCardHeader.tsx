@@ -1,5 +1,6 @@
 import type { RefObject } from 'react'
 import { X } from 'lucide-react'
+import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -30,7 +31,7 @@ export function nativeChatQuestionCardLabel(
 const HEADER_FOCUS_CLASSES =
   '[&_button:focus-visible]:border-transparent [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-ring [&_button:focus-visible]:ring-inset'
 
-/** The card's header: quiet step count + fold/cancel on multi-step, or question sharing its row with fold/cancel on single-step. */
+/** The card's header: who it waits on, the step count and fold/cancel, then the question on its own line. */
 export function NativeChatQuestionCardHeader({
   index,
   total,
@@ -73,55 +74,47 @@ export function NativeChatQuestionCardHeader({
       </div>
     ) : null
 
-  const title = (
-    <div
-      data-native-chat-dock-floor-lines={2}
-      className={cn(
-        'native-chat-question-card-question min-h-[1lh] min-w-0 text-sm font-medium text-foreground',
-        total > 1 ? 'px-4 pt-1 pb-2' : 'flex-1'
-      )}
-    >
-      <div data-native-chat-dock-content data-testid="native-chat-question-card-title">
-        {question}
-      </div>
-    </div>
-  )
-  return total > 1 ? (
+  return (
     <div
       ref={headerRef}
       data-native-chat-dock-pinned
-      className={cn('shrink-0', HEADER_FOCUS_CLASSES)}
+      className={cn('@container shrink-0', HEADER_FOCUS_CLASSES)}
     >
-      <div className="flex items-center justify-between gap-2 pt-2.5 pr-3 pb-0.5 pl-4">
-        <span
-          dir="ltr"
-          data-native-chat-question-count
-          className="text-xs font-normal whitespace-nowrap text-muted-foreground tabular-nums"
-        >
-          <span aria-hidden="true">{`${index + 1} / ${total}`}</span>
-          <span className="sr-only">
-            {t('components.native-chat.question.stepOf', '{{value0}} of {{value1}}', {
-              value0: index + 1,
-              value1: total
-            })}
+      <div className="flex min-h-6 items-center gap-2 pt-2.5 pr-3 pl-4 text-xs">
+        <span className="flex min-w-3.5 items-center gap-1.5 font-semibold text-(--needs-you-text)">
+          <AgentQuestionIcon
+            className="size-3.5 shrink-0 text-(--needs-you-text)"
+            strokeWidth={2.25}
+          />
+          <span className="truncate @max-[15rem]:sr-only">
+            {t('components.native-chat.question.needsAnswer', 'Needs your answer')}
           </span>
         </span>
-        {actions}
+        {total > 1 ? (
+          <span
+            dir="ltr"
+            data-native-chat-question-count
+            className="whitespace-nowrap text-muted-foreground tabular-nums"
+          >
+            <span aria-hidden="true">{`${index + 1} / ${total}`}</span>
+            <span className="sr-only">
+              {t('components.native-chat.question.stepOf', '{{value0}} of {{value1}}', {
+                value0: index + 1,
+                value1: total
+              })}
+            </span>
+          </span>
+        ) : null}
+        {actions ? <div className="ml-auto">{actions}</div> : null}
       </div>
-      {title}
-    </div>
-  ) : (
-    <div
-      ref={headerRef}
-      data-native-chat-dock-pinned
-      className={cn(
-        'flex shrink-0 items-start gap-2 pt-3 pb-1.5 pl-4',
-        actions ? 'pr-3' : 'pr-4',
-        HEADER_FOCUS_CLASSES
-      )}
-    >
-      {title}
-      {actions ? <div className="-mt-0.5 flex shrink-0 items-center">{actions}</div> : null}
+      <div
+        data-native-chat-dock-floor-lines={2}
+        className="native-chat-question-card-question min-h-[1lh] min-w-0 px-4 pt-1.5 pb-3 text-sm text-foreground"
+      >
+        <div data-native-chat-dock-content data-testid="native-chat-question-card-title">
+          {question}
+        </div>
+      </div>
     </div>
   )
 }
