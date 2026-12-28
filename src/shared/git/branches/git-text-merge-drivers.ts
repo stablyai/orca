@@ -6,8 +6,8 @@ const UNION_KEY = 'merge.union.driver'
 // Union can put back a line the branch removed, so only a branch side that just adds lines may use it.
 // Comparing blobs keeps a clean filter from hiding a removed line; -w stores the empty base of a file both sides added.
 const ADDITIONS_ONLY_UNION_DRIVER =
-  'u=; case $(git diff --no-ext-diff --shortstat $(git hash-object -w --no-filters %O %B)) in ' +
-  '*deletion*) ;; *insertion*) u=--union ;; esac; git merge-file -q $u %A %O %B'
+  'u=; o=$(git hash-object -w --no-filters %O %B) && set -- $(git diff --no-ext-diff --numstat $o) && ' +
+  'case $1:$2 in [1-9]*:0) u=--union ;; esac; git merge-file -q $u %A %O %B'
 
 /**
  * Global args that keep merge drivers from hiding a branch's edit; throws when the drivers cannot be read or overridden.
