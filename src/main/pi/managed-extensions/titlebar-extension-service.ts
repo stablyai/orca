@@ -2,7 +2,7 @@ import { materializeOmpFreshConfig } from '../../../shared/agent-launch/startup/
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { lstat, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, relative } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { createHash } from 'node:crypto'
 import { nodeFileContentsEqual } from '#shared/file-content/node-file-content-equality'
@@ -13,7 +13,10 @@ import {
 } from '../../filesystem/durable-file-write'
 import { fileStatSignature } from '../../filesystem/file-stat-signature'
 import { pendingOmpHookRefresh } from '../../agent-hooks/installation/agent-hook-launch-state'
-import { usableOmpConfigDir } from '../../agent-hooks/installation/plugin-hook-directories'
+import {
+  usableAgentDir,
+  usableOmpConfigDir
+} from '../../agent-hooks/installation/plugin-hook-directories'
 import { readShellStartupEnvVarsAsync } from '../../pty/shell-startup/shell-startup-env-async'
 import {
   ORCA_PI_AGENT_STATUS_EXTENSION_FILE,
@@ -24,7 +27,7 @@ import {
   getPiPrefillExtensionSource
 } from './prefill-extension-source'
 import { ORCA_PI_EXTENSION_FILE, getPiTitlebarExtensionSource } from './titlebar-extension-source'
-import { safeRemoveOverlay } from '../../pty/scrollback/overlay-mirror'
+import { isSafeDescendCandidate, safeRemoveOverlay } from '../../pty/scrollback/overlay-mirror'
 import { migrateLegacyOmpOverlayState } from './legacy-omp-overlay-migration'
 import type { PiAgentKind } from '../../../shared/agent-launch/catalog/pi-agent-kind'
 
@@ -141,7 +144,22 @@ export class PiTitlebarExtensionService {
   }
 
   /** Refreshes Orca-owned extension files in a Pi agent dir; user-owned files with these names stay. */
-  installManagedExtensions(sourceAgentDir: string, kind: PiAgentKind): PiManagedExtensionEnv {
+  installManagedExtensions(
+    sourceAgentDir: string,
+    kind: PiAgentKind,
+    piAgentDir?: string
+  ): PiManagedExtensionEnv {
+    const statusSource = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource(kind))
+    // Pi auto-loads every extension in a shared home. OMP supports an explicit --extension.
+    if (
+      kind === 'omp' &&
+      relative(piAgentDir ?? getDefaultPiAgentDir('pi', undefined), sourceAgentDir) === ''
+    ) {
+      return {
+        sourceAgentDir,
+        statusExtensionPath: this.writeOmpFallbackStatusExtension(statusSource)
+      }
+    }
     const extensionsDir = join(sourceAgentDir, 'extensions')
     try {
       mkdirSync(extensionsDir, { recursive: true })
@@ -160,7 +178,6 @@ export class PiTitlebarExtensionService {
       )
     }
     const statusExtensionPath = join(extensionsDir, ORCA_PI_AGENT_STATUS_EXTENSION_FILE)
-    const statusSource = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource(kind))
     const statusResult = this.writeManagedExtension(statusExtensionPath, statusSource)
 
     return {
@@ -181,22 +198,22 @@ export class PiTitlebarExtensionService {
     }
   }
 
-  /** Upgrade existing OMP code before a shell can pass it to --extension. Never run an old transport. */
-  async refreshInstalledOmpStatusExtensions(enabled: () => boolean): Promise<void> {
+  // Typed Pi loads the installed file itself, including its unsent-draft reporting.
+  async refreshInstalledStatusExtensions(
+    kind: 'pi' | 'omp',
+    enabled: () => boolean
+  ): Promise<void> {
     const home = homedir()
-    const dirs = new Set([
-      this.ompFallbackDir(),
-      join(getDefaultPiAgentDir('omp', undefined), 'extensions')
-    ])
-    const { SHELL, XDG_CONFIG_HOME, PI_CONFIG_DIR } = process.env
-    const shell = await readShellStartupEnvVarsAsync(
-      ['PI_CONFIG_DIR'],
-      home,
-      SHELL,
-      XDG_CONFIG_HOME
-    )
-    for (const value of [PI_CONFIG_DIR, ...(shell.PI_CONFIG_DIR ?? [])]) {
-      const dir = usableOmpConfigDir(value, home)
+    const dirs = new Set<string>()
+    if (kind === 'omp') {
+      dirs.add(this.ompFallbackDir())
+    }
+    dirs.add(join(getDefaultPiAgentDir(kind, undefined), 'extensions'))
+    const { SHELL, XDG_CONFIG_HOME } = process.env
+    const key = kind === 'omp' ? 'PI_CONFIG_DIR' : 'PI_CODING_AGENT_DIR'
+    const shell = await readShellStartupEnvVarsAsync([key], home, SHELL, XDG_CONFIG_HOME)
+    for (const value of [process.env[key], ...(shell[key] ?? [])]) {
+      const dir = kind === 'omp' ? usableOmpConfigDir(value, home) : usableAgentDir(value, home)
       if (dir) {
         dirs.add(join(dir, 'extensions'))
       }
@@ -208,24 +225,31 @@ export class PiTitlebarExtensionService {
       const path = join(dir, ORCA_PI_AGENT_STATUS_EXTENSION_FILE)
       try {
         const info = await lstat(path, { bigint: true })
-        if (!info.isFile() || info.size > 1024 * 1024) {
+        if (
+          !info.isFile() ||
+          info.nlink !== 1n ||
+          info.size > 1024 * 1024 ||
+          !isSafeDescendCandidate(await lstat(dir))
+        ) {
           continue
         }
         const previous = await readFile(path, 'utf8')
         if (
           !previous.startsWith(`// ${ORCA_MANAGED_EXTENSION_MARKER}\n`) ||
-          !previous.includes("const CONFIGURED_HOOK_PATH = '/hook/omp'") ||
-          !previous.includes('ORCA_AGENT_HOOK_ENDPOINT')
+          !previous.includes(`const CONFIGURED_HOOK_PATH = '/hook/${kind}'`) ||
+          !previous.includes('ORCA_AGENT_HOOK_ENDPOINT') ||
+          !previous.trimEnd().endsWith('\n}')
         ) {
           continue
         }
-        const source = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource('omp'))
-        if (previous !== source && enabled()) {
+        const source = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource(kind))
+        if (!previous.includes(source) && enabled()) {
           await writeFileDurableIfCurrent(
             durableWriteTempPath(path),
             path,
             source,
             async () =>
+              isSafeDescendCandidate(await lstat(dir)) &&
               (await nodeFileContentsEqual(path, previous)) &&
               fileStatSignature(await lstat(path, { bigint: true })) === fileStatSignature(info) &&
               enabled(),
@@ -276,7 +300,7 @@ export class PiTitlebarExtensionService {
     ptyId: string,
     existingAgentDir: string | undefined,
     kind: PiAgentKind,
-    options?: { configDirName?: string }
+    options?: { configDirName?: string; piAgentDir?: string }
   ): Record<string, string> {
     const freshConfigEnv = kind === 'omp' ? this.buildFreshOmpEnv() : {}
     const sourceAgentDir = existingAgentDir || getDefaultPiAgentDir(kind, options?.configDirName)
@@ -293,7 +317,7 @@ export class PiTitlebarExtensionService {
       migrateLegacyOmpOverlayState(sourceAgentDir, this.getSourceOverlayDir(sourceAgentDir, 'omp'))
     }
 
-    const installed = this.installManagedExtensions(sourceAgentDir, kind)
+    const installed = this.installManagedExtensions(sourceAgentDir, kind, options?.piAgentDir)
     const env: Record<string, string> = { ...freshConfigEnv }
     if (kind === 'omp') {
       env.ORCA_OMP_SOURCE_AGENT_DIR = installed.sourceAgentDir

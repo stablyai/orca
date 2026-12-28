@@ -165,6 +165,20 @@ describe('local plugin selection', () => {
     expect(status(primeDir)).toBe(true)
   })
 
+  it('keeps OMP out of Pi’s auto-loaded extensions when both homes resolve to the same path', () => {
+    const settings = selected('pi', 'omp')
+    const shared = { ORCA_OMP_SOURCE_AGENT_DIR: `${piDir}${sep}.` }
+    const status = join(piDir, 'extensions', 'orca-agent-status.ts')
+    const omp = () => launch(settings, { launchAgent: 'omp' }, shared).ORCA_OMP_STATUS_EXTENSION
+    const fallback = assertInsideRoot(omp())
+    expect(existsSync(fallback)).toBe(true)
+    expect(existsSync(status)).toBe(false)
+    launch(settings, { launchAgent: 'pi' })
+    const pi = readFileSync(status, 'utf8')
+    expect(omp()).toBe(fallback)
+    expect(readFileSync(status, 'utf8')).toBe(pi)
+  })
+
   it('leaves a custom OpenCode folder alone through startup and unrelated launches', async () => {
     const settings = selected('opencode', 'omp', 'pi')
     const source = join(root, 'custom')

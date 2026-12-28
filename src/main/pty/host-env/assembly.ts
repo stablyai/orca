@@ -264,7 +264,8 @@ export function buildPtyHostEnv(
       isTuiAgentEnabled('omp', disabledTuiAgents)
     ) {
       const ompEnv = piTitlebarExtensionService.buildPtyEnv(id, preexistingOmpAgentDir, 'omp', {
-        configDirName: baseEnv.PI_CONFIG_DIR
+        configDirName: baseEnv.PI_CONFIG_DIR,
+        piAgentDir: preexistingPiAgentDir
       })
       Object.assign(baseEnv, ompEnv)
       exposePiManagedExtensionEnv(baseEnv, 'omp', ompEnv)

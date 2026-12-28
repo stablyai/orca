@@ -25,10 +25,20 @@ export async function reconcileStartupManagedAgentHooks(host: {
     if (!ready()) {
       return
     }
-    // Existing terminals can still invoke a script from an earlier build.
-    const current = captureAgentHookLaunch('omp')
-    const enabled = () =>
-      ready() && current() && isAgentStatusHooksEnabledForAgent(host.getSettings(), 'omp')
+    const refreshExtensions = (agent: 'pi' | 'omp') => {
+      const current = captureAgentHookLaunch(agent)
+      const enabled = () =>
+        ready() && current() && isAgentStatusHooksEnabledForAgent(host.getSettings(), agent)
+      if (!enabled()) {
+        return
+      }
+      const refresh = import('../../pi/managed-extensions/titlebar-extension-service').then(
+        ({ piTitlebarExtensionService }) =>
+          piTitlebarExtensionService.refreshInstalledStatusExtensions(agent, enabled)
+      )
+      // Only OMP needs the extension path before the shell starts.
+      return agent === 'omp' ? trackOmpHookRefresh(refresh) : refresh
+    }
     await Promise.all([
       // Grok and Kiro need login-shell homes. OMP must be ready for earlier shells.
       Promise.resolve(host.loginHomesReady)
@@ -41,13 +51,8 @@ export async function reconcileStartupManagedAgentHooks(host: {
             )
           }
         }),
-      enabled() &&
-        trackOmpHookRefresh(
-          import('../../pi/managed-extensions/titlebar-extension-service').then(
-            ({ piTitlebarExtensionService }) =>
-              piTitlebarExtensionService.refreshInstalledOmpStatusExtensions(enabled)
-          )
-        )
+      refreshExtensions('omp'),
+      refreshExtensions('pi')
     ])
   } catch (error) {
     console.warn('[agent-hooks] script refresh failed:', error)
