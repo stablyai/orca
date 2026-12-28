@@ -10,8 +10,6 @@ import {
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 
-export const botLaunchCatalogDeadline = () => Date.now() + 3_000
-
 export type LaunchOptionsStageTarget = {
   sessionId: string
   targetSelection: StructuredAgentSessionTargetSelection | null

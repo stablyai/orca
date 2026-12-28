@@ -35,7 +35,6 @@ import {
   openTestAgentSessionDatabase
 } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import {
-  botLaunchCatalogDeadline,
   type AtRestAgentSessionOptionsReplacement,
   replaceAgentSessionRecordOptions,
   replaceAtRestAgentSessionOptionsBatch
@@ -584,13 +583,12 @@ describe('clearing a pinned bot model', () => {
     const clear = (options: Record<string, string> = {}) =>
       applyStructuredAgentSessionLaunchOptionsBatch(host, [...records.keys()], {
         provider,
-        deadline: botLaunchCatalogDeadline(),
         editedKeys: ['model'],
         options,
         previousOptions: initialOptions,
         changedBy: { at: 42, via: 'settings' }
       })
-    return Object.assign(context, { records, clear, operations })
+    return { ...context, records, clear, operations }
   }
 
   async function resumeAndPromptAntigravity(persistedOptions: Record<string, string>) {
@@ -676,45 +674,47 @@ describe('clearing a pinned bot model', () => {
     }
   )
 
-  it.each(['start', 'serializer', 'sibling'])('applies a clear after a slow %s', async (delay) => {
-    vi.useFakeTimers({ now: 0, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  it('retries a clear after a slow start during a failed login read', async () => {
+    vi.useFakeTimers({ now: 0, toFake: ['Date'] })
     onTestFinished(() => void vi.useRealTimers())
     const start = Promise.withResolvers<void>()
-    const chat = launchSyncHarness('codex', old, ({ sessionId, records }) => {
-      if (delay === 'sibling' && sessionId === firstId) {
-        vi.setSystemTime(4_000)
-        return { origin: 'unknown' }
-      }
-      return delay !== 'start' || records?.live ? saved : { origin: 'unknown' }
-    })
+    const chat = launchSyncHarness('codex', old, ({ records, deadline }) =>
+      records?.live && deadline === Date.now() + 3_000 ? saved : { origin: 'unknown' }
+    )
+    chat.deps.launchAccountHome = async () => {
+      chat.startFlights.set(firstId, { outcome: start.promise })
+      throw new Error('offline')
+    }
+    await chat.clear()
+    vi.setSystemTime(4_000)
     const record = chat.records.get(firstId)!
-    const id = delay === 'sibling' ? 'warm' : firstId
-    if (delay === 'sibling') {
-      chat.records.set(id, { ...record, sessionId: id })
-    } else if (delay === 'serializer') {
-      chat.sessions.set(firstId, {})
-      chat.serialize = (_, run) => start.promise.then(run)
-    } else {
-      chat.deps.launchAccountHome = async () => {
-        chat.startFlights.set(firstId, { outcome: start.promise })
-        throw new Error('offline')
-      }
-    }
-    const edit = chat.clear()
-    await vi.advanceTimersByTimeAsync(4_000)
-    await edit
-    if (delay === 'start') {
-      const lease = agentSessionLeaseFixture({ sessionId: firstId, runtimeFence: 8 })
-      chat.records.set(firstId, { ...record, lease })
-      chat.sessions.set(firstId, { child: { accountHome: record.accountHome } })
-      chat.startFlights.delete(firstId)
-    }
+    const lease = agentSessionLeaseFixture({ sessionId: firstId, runtimeFence: 8 })
+    chat.records.set(firstId, { ...record, lease })
+    chat.sessions.set(firstId, { child: { accountHome: record.accountHome } })
+    chat.startFlights.delete(firstId)
     start.resolve()
-    for (const op of chat.operations) {
-      await op
+    await Promise.all(chat.operations)
+    expect(chat.records.get(firstId)?.options).toEqual({ model: 'new' })
+    expect(chat.records.get(firstId)?.pendingModelChange).toMatchObject(labels)
+  })
+
+  it('stops looking up cold chats after the first saved stamp times out', async () => {
+    vi.useFakeTimers({ now: 0, toFake: ['Date'] })
+    onTestFinished(() => void vi.useRealTimers())
+    const initial = { model: 'old', effort: 'low' }
+    let lookups = 0
+    const { records, clear } = launchSyncHarness('codex', initial, ({ deadline }) => {
+      lookups++
+      vi.setSystemTime(deadline ?? 0)
+      return { origin: 'unknown' }
+    })
+    for (const sessionId of ['chat-2', 'chat-3']) {
+      records.set(sessionId, { ...records.get(firstId)!, sessionId })
     }
-    expect(chat.records.get(id)?.options).toEqual({ model: 'new' })
-    expect(chat.records.get(id)?.pendingModelChange).toMatchObject(labels)
+    const before = structuredClone(records)
+    await clear()
+    expect(lookups).toBe(1)
+    expect(records).toEqual(before)
   })
 
   it('retries a clear when restart recovery releases the owner during lookup', async () => {

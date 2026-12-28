@@ -11,10 +11,7 @@ import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-s
 import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import {
-  botLaunchCatalogDeadline,
-  type LaunchOptionsStageTarget
-} from '../../runtime/agent-session/records/agent-session-record-options'
+import type { LaunchOptionsStageTarget } from '../../runtime/agent-session/records/agent-session-record-options'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { workspaceConversationKeys } from '../../runtime/agent-session/records/agent-session-conversation-key-index'
 import { readBotGroupPermissionSessions } from '../groups/bot-group-permission-sessions'
@@ -74,8 +71,7 @@ async function syncGroupSeats(
   botId: string,
   committed: Pick<Bot, 'agent' | 'launch'>,
   previousSetup: Pick<Bot, 'agent' | 'launch'> | undefined,
-  changedBy: AgentSessionChangeOrigin | undefined,
-  deadline: number
+  changedBy: AgentSessionChangeOrigin | undefined
 ): Promise<void> {
   const next = botLaunchSeedOptions(committed.launch)
   const previous = botLaunchSeedOptions(previousSetup?.launch)
@@ -92,7 +88,6 @@ async function syncGroupSeats(
   for (let i = 0; i < seatIds.length; i += SEAT_BATCH) {
     await host.mutations.applyLaunchOptionsBatch(seatIds.slice(i, i + SEAT_BATCH), {
       provider: committed.agent,
-      deadline,
       options,
       editedKeys,
       ...(changedBy ? { changedBy } : {})
@@ -119,7 +114,6 @@ export function syncBotLaunchOptions(
   changedBy?: AgentSessionChangeOrigin
 ): Promise<BotLaunchSyncStatus> {
   return runKeyedSerializedOperation(launchSyncQueues, botId, async () => {
-    const deadline = botLaunchCatalogDeadline()
     try {
       const host = await requireStructuredHost(runtime).catch(() => null)
       if (!host) {
@@ -190,13 +184,12 @@ export function syncBotLaunchOptions(
         .map((c) => c.sessionId)
       await host.mutations.applyLaunchOptionsBatch(targetIds, {
         provider: bot.agent,
-        deadline,
         options,
         ...(previousOptions ? { previousOptions } : {}),
         ...(changedBy ? { changedBy } : {}),
         ...(stageTargets.length > 0 ? { stageTargets } : {})
       })
-      await syncGroupSeats(runtime, host, bot.id, committed, previousSetup, changedBy, deadline)
+      await syncGroupSeats(runtime, host, bot.id, committed, previousSetup, changedBy)
       return 'synced'
     } catch (error: unknown) {
       console.warn("[bots] could not propagate updated launch options to bot's chats", botId, error)
