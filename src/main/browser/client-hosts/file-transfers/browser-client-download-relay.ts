@@ -196,8 +196,8 @@ export class BrowserClientDownloadRelay {
         stagingPath,
         () => assertNotCanceled(transfer),
         (chunk) => {
-          transfer.confirming = chunk.final && transfer.confirmsSave
-          if (transfer.confirming) {
+          transfer.confirming = chunk.final
+          if (chunk.final && transfer.confirmsSave) {
             void this.filesystem.removeDirectory(transfer.directory).catch(() => undefined)
           }
           return this.write(authority, { transferId, filename, ...chunk })
