@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { LinearIssueAttributeFilterSchema } from './linear-issue-attribute-filter-params'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   OptionalFiniteNumber,
@@ -43,7 +44,8 @@ export const SearchIssues = lazyZodSchema(() =>
   z.object({
     query: requiredString('Missing query'),
     limit: OptionalFiniteNumber,
-    workspaceId: OptionalString
+    workspaceId: OptionalString,
+    attributeFilter: LinearIssueAttributeFilterSchema.optional()
   })
 )
 

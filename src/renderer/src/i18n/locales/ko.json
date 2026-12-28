@@ -4785,6 +4785,7 @@
         "851017590d": "Linear 액세스 추가",
         "228b25028f": "여기에서 직접 할당된 Linear 이슈를 찾아보고 작업을 시작하세요.",
         "6d56559467": "Linear 계정 연결",
+        "linearSearchLimit": "검색 결과가 한도에 도달했습니다. 다른 결과를 보려면 검색 범위를 좁히세요.",
         "linearLoginUnreadableTitle": "Linear 다시 연결",
         "linearLoginUnreadableBody": "저장된 Linear 로그인을 읽을 수 없습니다. 설정에서 다시 연결하세요.",
         "eee68073b2": "Jira에서 열기",

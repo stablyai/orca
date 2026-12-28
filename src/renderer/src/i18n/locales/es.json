@@ -4873,6 +4873,7 @@
         "851017590d": "Agregar acceso a Linear",
         "228b25028f": "Explora y empieza a trabajar en tus issues asignados de Linear directamente desde aquí.",
         "6d56559467": "Conecta tu cuenta Linear",
+        "linearSearchLimit": "Se alcanzó el límite de resultados. Acota la búsqueda para ver otras coincidencias.",
         "linearLoginUnreadableTitle": "Vuelve a conectar Linear",
         "linearLoginUnreadableBody": "No se puede leer el inicio de sesión guardado de Linear. Vuelve a conectarlo en Ajustes.",
         "eee68073b2": "Abrir en Jira",

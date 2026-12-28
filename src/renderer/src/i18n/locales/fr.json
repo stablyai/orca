@@ -5533,6 +5533,7 @@
         "851017590d": "Ajouter l'accès Linear",
         "228b25028f": "Parcourez vos tickets Linear assignés et démarrez le travail directement depuis ici.",
         "6d56559467": "Connectez votre compte Linear",
+        "linearSearchLimit": "Limite de résultats atteinte. Affinez la recherche pour voir d’autres résultats.",
         "linearLoginUnreadableTitle": "Reconnectez Linear",
         "linearLoginUnreadableBody": "Impossible de lire la connexion Linear enregistrée. Reconnectez-la dans les réglages.",
         "eee68073b2": "Ouvrir dans Jira",

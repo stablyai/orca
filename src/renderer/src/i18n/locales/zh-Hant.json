@@ -5942,6 +5942,7 @@
         "851017590d": "新增 Linear 存取",
         "228b25028f": "直接從這裡瀏覽並開始處理指派給你的 Linear 議題。",
         "6d56559467": "連線你的 Linear 帳戶",
+        "linearSearchLimit": "搜尋結果已達上限。請縮小搜尋範圍以查看其他相符項目。",
         "linearLoginUnreadableTitle": "重新連結 Linear",
         "linearLoginUnreadableBody": "無法讀取已儲存的 Linear 登入資訊。請在「設定」中重新連結。",
         "eee68073b2": "在 Jira 中開啟",

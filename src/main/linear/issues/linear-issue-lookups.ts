@@ -2,6 +2,8 @@ import {
   LINEAR_AUTHENTICATION_ERROR,
   isIntegrationCredentialDecryptionError
 } from '../../../shared/secure-storage/integration-credential-errors'
+import { buildLinearListIssueFilter } from './issue-list-filter'
+import type { LinearIssueAttributeFilter } from '#shared/linear/issue-attribute-filter'
 import type { LinearIssue } from '../../../shared/linear/issue-types'
 import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-types'
 import { acquire, release } from '../requests/linear-request-concurrency'
@@ -187,8 +189,15 @@ export async function getIssueCommentThreadRoot(
 export async function searchIssues(
   query: string,
   limit = 20,
-  workspaceId?: LinearWorkspaceSelection | null
+  workspaceId?: LinearWorkspaceSelection | null,
+  attributeFilter?: LinearIssueAttributeFilter
 ): Promise<LinearIssue[]> {
+  const filter = buildLinearListIssueFilter({ filter: 'all', attributeFilter })
+  if (filter && workspaceId === 'all') {
+    throw new Error(
+      'Linear attribute filters require a concrete workspace; "all" workspaces is not supported.'
+    )
+  }
   const entries = await getClients(workspaceId)
   if (entries.length === 0) {
     return []
@@ -201,7 +210,7 @@ export async function searchIssues(
         const result = await entry.client.client.rawRequest<
           LinearIssueConnectionResponse,
           LinearRawVariables
-        >(SEARCH_ISSUES_QUERY, { term: query, first: limit })
+        >(SEARCH_ISSUES_QUERY, { term: query, first: limit, ...(filter ? { filter } : {}) })
         const nodes = result.data?.searchIssues?.nodes ?? []
         return nodes.map((issue) => mapRawIssueForWorkspace(entry, issue))
       } catch (error) {

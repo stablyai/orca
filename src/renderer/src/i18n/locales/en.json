@@ -5957,6 +5957,7 @@
         "851017590d": "Add Linear access",
         "228b25028f": "Browse and start work on your assigned Linear issues directly from here.",
         "6d56559467": "Connect your Linear account",
+        "linearSearchLimit": "Search reached its result limit. Refine the search to see other matches.",
         "linearLoginUnreadableTitle": "Reconnect Linear",
         "linearLoginUnreadableBody": "Unable to read saved Linear login. Reconnect it in Settings.",
         "eee68073b2": "Open in Jira",

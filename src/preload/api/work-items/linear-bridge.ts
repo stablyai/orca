@@ -23,8 +23,12 @@ export const linearApi = {
   testConnection: (args?: { workspaceId?: string }) =>
     ipcRenderer.invoke('linear:testConnection', args),
 
-  searchIssues: (args: { query: string; limit?: number; workspaceId?: string }) =>
-    ipcRenderer.invoke('linear:searchIssues', args),
+  searchIssues: (args: {
+    query: string
+    limit?: number
+    workspaceId?: string
+    attributeFilter?: unknown
+  }) => ipcRenderer.invoke('linear:searchIssues', args),
 
   listIssues: (args?: {
     filter?: 'assigned' | 'created' | 'all' | 'completed'

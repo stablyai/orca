@@ -5943,6 +5943,7 @@
         "851017590d": "Linear-Zugriff hinzufügen",
         "228b25028f": "Zugewiesene Linear-Issues direkt hier durchsuchen und die Arbeit daran starten.",
         "6d56559467": "Linear-Konto verbinden",
+        "linearSearchLimit": "Ergebnislimit erreicht. Verfeinere die Suche, um weitere Treffer zu sehen.",
         "linearLoginUnreadableTitle": "Linear erneut verbinden",
         "linearLoginUnreadableBody": "Die gespeicherten Linear-Anmeldedaten konnten nicht gelesen werden. Linear in den Einstellungen erneut verbinden.",
         "eee68073b2": "In Jira öffnen",

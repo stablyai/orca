@@ -19112,6 +19112,7 @@
         "linearOverdue": "Em atraso · {{date}}",
         "linearOpenAttachedWorkspace": "Abrir espaço de trabalho anexado a {{value0}}",
         "linearWorktreesColumn": "Espaços de Trabalho",
+        "linearSearchLimit": "Limite de resultados atingido. Refine a busca para ver outras correspondências.",
         "linearLoginUnreadableTitle": "Reconectar Linear",
         "linearLoginUnreadableBody": "Não foi possível ler o login salvo do Linear. Reconecte-o nas Configurações.",
         "jiraTextMatchesNotice": "Mostrando correspondências de texto. O Jira não conseguiu executar esta busca como JQL.",

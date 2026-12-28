@@ -4784,6 +4784,7 @@
         "851017590d": "添加 Linear 访问",
         "228b25028f": "直接从这里浏览并开始处理分配给你的 Linear 议题",
         "6d56559467": "连接你的 Linear 账户",
+        "linearSearchLimit": "搜索结果已达上限。请缩小搜索范围以查看其他匹配项。",
         "linearLoginUnreadableTitle": "重新连接 Linear",
         "linearLoginUnreadableBody": "无法读取已保存的 Linear 登录信息，请在设置中重新连接",
         "eee68073b2": "在 Jira 中打开",

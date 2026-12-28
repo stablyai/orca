@@ -5942,6 +5942,7 @@
         "851017590d": "Linear erişimi ekle",
         "228b25028f": "Size atanan Linear sorunlarına buradan göz atın ve doğrudan çalışmaya başlayın.",
         "6d56559467": "Linear hesabınızı bağlayın",
+        "linearSearchLimit": "Sonuç sınırına ulaşıldı. Diğer eşleşmeler için aramayı daraltın.",
         "linearLoginUnreadableTitle": "Linear'ı yeniden bağla",
         "linearLoginUnreadableBody": "Kayıtlı Linear oturum açma bilgileri okunamıyor. Ayarlar'dan yeniden bağlayın.",
         "eee68073b2": "Jira'da aç",
