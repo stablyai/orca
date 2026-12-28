@@ -362,49 +362,36 @@ export async function resolveSymbolDefinitions(
   }
   // Uses alone can fill the cap, in arbitrary order; then search for the lines that declare it.
   const reachedCap = mentions.totalMatches >= MAX_RIPGREP_RESULTS
-  const searchDeclarations = (): Promise<SearchResult | null> =>
-    host
-      .searchFiles(
-        {
-          ...textSearch,
-          query: buildDeclarationPattern(escapeRegex(request.symbolName), grammar.family),
-          useRegex: true,
-          wholeWord: false,
-          maxResults: MAX_DECLARATION_RESULTS
-        },
-        request.signal
-      )
-      .catch(() => null)
-  let declarations: SearchResult | null = null
-
-  const javaImport = grammar.family === 'java' ? findJavaTypeImport(request) : null
-  if (javaImport) {
-    // `import b.B;` names one type, so a same-named type of another package is not a match.
-    const findImported = (files: SearchFileResult[]): Promise<SymbolDefinitionTarget[]> =>
-      findInFiles(
-        files.filter((file) =>
-          javaImport.isNamedLike(normalizeRelativePath(file.relativePath, request.worktreePath))
-        ),
-        javaImport.isDeclaredIn
-      )
-    let imported = await findImported(mentions.files)
-    if (reachedCap && !request.signal?.aborted) {
-      declarations = await searchDeclarations()
-      imported = [...imported, ...(await findImported(declarations?.files ?? []))]
-    }
-    if (request.signal?.aborted) {
-      return []
-    }
-    if (imported.length > 0) {
-      resolutionCache.set(cacheKey, imported)
-      return imported
-    }
-    readCandidates.clear()
+  const declarationSearch: SearchOptions = {
+    ...textSearch,
+    query: buildDeclarationPattern(escapeRegex(request.symbolName), grammar.family),
+    useRegex: true,
+    wholeWord: false,
+    maxResults: MAX_DECLARATION_RESULTS
   }
+  let declarationResult: Promise<SearchResult | null> | undefined
+  const searchDeclarations = (): Promise<SearchResult | null> =>
+    (declarationResult ??= host.searchFiles(declarationSearch, request.signal).catch(() => null))
+
+  const importedTypes =
+    grammar.family === 'java'
+      ? await findImportedJavaTypes(
+          request,
+          mentions.files,
+          reachedCap,
+          searchDeclarations,
+          findInFiles
+        )
+      : []
+  if (importedTypes.length > 0) {
+    resolutionCache.set(cacheKey, importedTypes)
+    return importedTypes
+  }
+  readCandidates.clear()
 
   let results = await findInFiles(mentions.files)
   if (results.length === 0 && reachedCap && !request.signal?.aborted) {
-    declarations ??= await searchDeclarations()
+    const declarations = await searchDeclarations()
     if (!declarations) {
       return []
     }
@@ -418,6 +405,36 @@ export async function resolveSymbolDefinitions(
     resolutionCache.set(cacheKey, results)
   }
   return results
+}
+
+/** `import b.B;` names one type, so a same-named type of another package is not a match. */
+async function findImportedJavaTypes(
+  request: ResolveDefinitionRequest,
+  mentions: SearchFileResult[],
+  reachedCap: boolean,
+  searchDeclarations: () => Promise<SearchResult | null>,
+  findInFiles: (
+    files: SearchFileResult[],
+    canDeclare: (fileText: string) => boolean
+  ) => Promise<SymbolDefinitionTarget[]>
+): Promise<SymbolDefinitionTarget[]> {
+  const javaImport = findJavaTypeImport(request)
+  if (!javaImport) {
+    return []
+  }
+  const findImported = (files: SearchFileResult[]): Promise<SymbolDefinitionTarget[]> =>
+    findInFiles(
+      files.filter((file) =>
+        javaImport.isNamedLike(normalizeRelativePath(file.relativePath, request.worktreePath))
+      ),
+      javaImport.isDeclaredIn
+    )
+  const imported = await findImported(mentions)
+  if (reachedCap && !request.signal?.aborted) {
+    const declarations = await searchDeclarations()
+    imported.push(...(await findImported(declarations?.files ?? [])))
+  }
+  return request.signal?.aborted ? [] : imported
 }
 
 /** Go forbids a package-level name that a file also imports, so a sibling's `v2` rules out the import `store/v2`. */
