@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -6,6 +6,7 @@ import type { JournalConnectorReplyFill } from '#shared/agent-session/journal/jo
 import type { ChatOutgoing, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { ConversationWatchListener } from '../../external-conversations/external-conversation-events'
 import { makeFakeJournal } from '../../lark/__tests__/fake-reply-journal'
+import { sendLocalFiles } from '../../local-connectors/outbound-files'
 import { ChatAppOutbox, type ChatAppOwnerNotice } from './chat-app-outbox'
 import { ChatAppQuestions } from './chat-app-questions'
 import { ChatAppStateStore } from './chat-app-state-store'
@@ -66,7 +67,7 @@ function startOrca(max = 4_000) {
     me: { id: 'scout' },
     server: 'chat.example.com',
     can: [],
-    limits: { text: { max, countIn: 'characters' } },
+    limits: { text: { max, countIn: 'characters' }, files: { maxBytes: 100 } },
     start: () => undefined,
     edit: async () => ({ kind: 'unknown' }),
     remove: async () => ({ kind: 'unknown' }),
@@ -403,4 +404,53 @@ it('sends nothing before it is written down that it goes', async () => {
   await vi.advanceTimersByTimeAsync(15_000)
   await expect.poll(waiting).toBe(0)
   expect(texts()).toEqual(['hello'])
+})
+
+/** As `orca bot reply --file` does it. */
+function reply(outbox: ChatAppOutbox, names: string[], text?: string) {
+  const files = names.map((name) => ({ name, path: join(folder, name) }))
+  files.forEach(({ name, path }) => writeFileSync(path, name === 'big' ? 'x'.repeat(101) : 'x'))
+  const key = { source: 'plugin' as const, externalId: `${ID}:room:thread/t1` }
+  return sendLocalFiles({
+    runtime: { parts: { bots: { chatAppHostLifecycle: outbox } } },
+    journal: saved.journal,
+    paneKey: 'pane-1',
+    replyId: `reply-${asked.length}`,
+    target: { key, turnId: 1 },
+    text,
+    files
+  })
+}
+
+it('posts files after the words that wait, and none before words that have to wait longer', async () => {
+  const { outbox } = startOrca()
+  owe('look at this', { place: 'room:thread/t1', message: 'q1' })
+  await reply(outbox, ['a.png', 'b.pdf'])
+  expect(asked.map(({ text, files }) => files?.[0]?.name ?? text)).toEqual([
+    'look at this',
+    'a.png',
+    'b.pdf'
+  ])
+  expect(asked.map(({ thread }) => thread)).toEqual(['t1', 't1', 't1'])
+  app = () => ({ kind: 'later', afterMs: 60_000 })
+  owe('and this', { place: 'room:thread/t1', message: 'q2' })
+  await expect(reply(outbox, ['c.png'])).rejects.toThrow('nothing was posted')
+  expect(asked.filter(({ files }) => files)).toHaveLength(2)
+})
+
+// Else the assistant sends what is there already again, or never the rest.
+it('says which files are there when one of them fails, and sends none that is too big', async () => {
+  const { outbox } = startOrca()
+  app = ({ files }) =>
+    files?.[0]?.name === 'b'
+      ? { kind: 'never', why: 'refused', text: 'No such type' }
+      : { kind: 'done' }
+  const refused = 'My App refused b: No such type. Already posted: a; send only the rest.'
+  await expect(reply(outbox, ['a', 'b', 'c'])).rejects.toThrow(refused)
+  expect(asked).toHaveLength(2)
+  app = () => ({ kind: 'unknown' })
+  await expect(reply(outbox, ['d', 'e'])).rejects.toThrow('may have been sent')
+  expect(asked).toHaveLength(3)
+  await expect(reply(outbox, ['f', 'big'])).rejects.toThrow('Nothing was posted')
+  expect(asked).toHaveLength(3)
 })

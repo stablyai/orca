@@ -171,9 +171,7 @@ declare module 'orca/chat' {
     ): Promise<Result> // never, too-long: it has more than maxBytes
   }
 
-  // Orca does not call the parts below yet.
-
-  // Files out.
+  // Files out. Each comes in a post of its own, with an empty text.
 
   export interface Limits {
     files?: { maxBytes: number }
@@ -181,6 +179,8 @@ declare module 'orca/chat' {
   export interface Outgoing {
     files?: { name: string; path: string }[]
   }
+
+  // Orca does not call the parts below yet.
 
   // Buttons and forms.
 

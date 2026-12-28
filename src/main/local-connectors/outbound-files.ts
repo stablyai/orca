@@ -63,6 +63,12 @@ const LOCAL_FILE_OUT_LIMITS: Record<FileSource, { maxBytes: number; maxImageByte
   telegram: { maxBytes: 50 * MB, maxImageBytes: 10 * MB },
   imessage: { maxBytes: 50 * MB, maxImageBytes: 50 * MB }
 }
+/** For an app that says itself how big a file may be; null: it takes none. */
+export type LocalFileWay = {
+  name: string
+  maxBytes: number | null
+  send(files: readonly OutboundFileItem[]): Promise<OutboundFileSendResult>
+}
 const isLocal = (s: ConnectorSource): s is FileSource =>
   s === 'lark' || s === 'telegram' || s === 'imessage'
 
@@ -87,14 +93,13 @@ function refusalEnding(detail = ''): string {
 }
 
 function refusalFor(
-  source: FileSource,
+  s: string,
   name: string,
   reason: OutboundFileRefusalReason,
   textState: 'none' | 'queued' | 'posted',
   postedFiles: readonly string[],
   detail?: string
 ): ConnectorActError {
-  const s = CONNECTOR_SOURCE_NAMES[source]
   const posted = [
     ...(textState === 'posted' ? ['the text'] : []),
     ...(postedFiles.length > 0 ? [postedFiles.join(', ')] : [])
@@ -136,14 +141,22 @@ function refusalFor(
 export async function prepareLocalOutboundFile(
   source: FileSource,
   file: { path: string; name: string }
-): Promise<
+): Promise<PreparedFile> {
+  const limits = LOCAL_FILE_OUT_LIMITS[source]
+  return limits
+    ? prepareFile(CONNECTOR_SOURCE_NAMES[source], limits, file)
+    : { ok: false, refusal: 'invalid_args', message: localTextOnlyRefusal(source).message }
+}
+
+type PreparedFile =
   | { ok: true; item: OutboundFileItem }
   | { ok: false; refusal: 'invalid_args' | 'too_large'; message: string }
-> {
-  const limits = LOCAL_FILE_OUT_LIMITS[source]
-  if (!limits) {
-    return { ok: false, refusal: 'invalid_args', message: localTextOnlyRefusal(source).message }
-  }
+
+async function prepareFile(
+  app: string,
+  limits: { maxBytes: number; maxImageBytes: number },
+  file: { path: string; name: string }
+): Promise<PreparedFile> {
   const info = await stat(file.path).catch(() => null)
   const problem: [refusal: 'invalid_args' | 'too_large', detail: string] | null = !info
     ? ['invalid_args', 'file not found']
@@ -154,7 +167,7 @@ export async function prepareLocalOutboundFile(
         : info.size > limits.maxBytes
           ? [
               'too_large',
-              `too large (${(info.size / MB).toFixed(1)} MB); ${CONNECTOR_SOURCE_NAMES[source]} accepts files up to ${limits.maxBytes / MB} MB`
+              `too large (${(info.size / MB).toFixed(1)} MB); ${app} accepts files up to ${Number((limits.maxBytes / MB).toFixed(1))} MB`
             ]
           : null
   if (problem) {
@@ -172,6 +185,24 @@ export async function prepareLocalOutboundFile(
   }
 }
 
+type SendInput = Parameters<typeof sendLocalFiles>[0]
+
+async function senderOf(
+  source: ConnectorSource,
+  { runtime, replyId, target }: SendInput
+): Promise<LocalFileWay['send'] | null> {
+  const [liveHost, lifecycle] =
+    source === 'lark'
+      ? [runtime.larkHost, runtime.larkHostLifecycle]
+      : source === 'telegram'
+        ? [runtime.telegramHost, runtime.telegramHostLifecycle]
+        : source === 'imessage'
+          ? [runtime.imessageHost, null]
+          : [null, null]
+  const host = liveHost ?? (await lifecycle?.startIfConfigured().catch(() => null))
+  return host ? (files) => host.bridge.sendFiles(target.key.externalId, replyId, files) : null
+}
+
 /** Validates files, drains earlier queued words via the connector, and sends files synchronously. */
 export async function sendLocalFiles(input: {
   runtime: ReplyDrainers & {
@@ -180,6 +211,9 @@ export async function sendLocalFiles(input: {
     telegramHost?: SenderHost | null
     telegramHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
     imessageHost?: SenderHost | null
+    parts?: {
+      bots?: { chatAppHostLifecycle?: { filesTo(id: string): LocalFileWay | null } | null }
+    }
   }
   journal: ConnectorReplyJournal | null | undefined
   paneKey: string
@@ -193,12 +227,24 @@ export async function sendLocalFiles(input: {
   const { paneKey, replyId, journal, runtime } = input
   const { key, place, turnId } = input.target
   const { source, externalId } = key
-  if (!isLocal(source) || !LOCAL_FILE_OUT_LIMITS[source]) {
+  const plugin =
+    source === 'plugin' ? runtime.parts?.bots?.chatAppHostLifecycle?.filesTo(externalId) : undefined
+  if (!isLocal(source) && source !== 'plugin') {
     throw localTextOnlyRefusal(source)
+  }
+  const app = plugin?.name ?? CONNECTOR_SOURCE_NAMES[source]
+  if (plugin?.maxBytes === null) {
+    throw new ConnectorActError(
+      'connector_refused',
+      `Nothing was posted: ${app} takes no files from Orca. Say in words that ${input.files[0]!.name} is in Orca.`
+    )
   }
   const prepared: OutboundFileItem[] = []
   for (const f of input.files) {
-    const check = await prepareLocalOutboundFile(source, f)
+    const check =
+      source !== 'plugin'
+        ? await prepareLocalOutboundFile(source, f)
+        : await prepareFile(app, { maxBytes: plugin?.maxBytes ?? Infinity, maxImageBytes: 0 }, f)
     if (!check.ok) {
       throw new ConnectorActError(
         'connector_invalid_request',
@@ -207,22 +253,16 @@ export async function sendLocalFiles(input: {
     }
     prepared.push(check.item)
   }
-  const [liveHost, lifecycle] =
-    source === 'lark'
-      ? [runtime.larkHost, runtime.larkHostLifecycle]
-      : source === 'telegram'
-        ? [runtime.telegramHost, runtime.telegramHostLifecycle]
-        : [runtime.imessageHost, null]
-  const host = liveHost ?? (await lifecycle?.startIfConfigured().catch(() => null))
-  if (!host) {
-    throw refusalFor(source, prepared[0]!.name, 'unreachable', 'none', [])
+  const send = plugin ? plugin.send : await senderOf(source, input)
+  if (!send) {
+    throw refusalFor(app, prepared[0]!.name, 'unreachable', 'none', [])
   }
   const text = input.text?.trim()
   if (text) {
     await queueLocalReply(journal, { paneKey, replyId, key, text: input.text!, turnId })
     wakeReplyDrainers(runtime)
   }
-  const { sent, failed, failedDetail } = await host.bridge.sendFiles(externalId, replyId, prepared)
+  const { sent, failed, failedDetail } = await send(prepared)
   if (sent > 0 || failed === 'unknown_outcome') {
     connectorPostAttempts.attempted(paneKey, replyId, externalId)
   }
@@ -230,7 +270,7 @@ export async function sendLocalFiles(input: {
   if (failed) {
     const postedFiles = prepared.slice(0, sent).map((f) => f.name)
     const textState = !text ? 'none' : sent === 0 && failed === 'unreachable' ? 'queued' : 'posted'
-    throw refusalFor(source, prepared[sent]!.name, failed, textState, postedFiles, failedDetail)
+    throw refusalFor(app, prepared[sent]!.name, failed, textState, postedFiles, failedDetail)
   }
   return {
     status: 'posted',

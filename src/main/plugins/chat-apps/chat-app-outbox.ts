@@ -21,6 +21,11 @@ import {
   dropStaleBindingReplies,
   type DiscardableReplyJournal
 } from '../../local-connectors/disconnect-replies'
+import type {
+  LocalFileWay,
+  OutboundFileItem,
+  OutboundFileSendResult
+} from '../../local-connectors/outbound-files'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
 import type { ChatAppInboxAccount } from './chat-app-inbox'
 import { cutPosts, halvePost, toPostMarkdown } from './chat-app-post-text'
@@ -64,7 +69,7 @@ type Outcome = 'over' | 'wait'
  *  that nothing is sent twice and nothing is lost without a word. */
 export class ChatAppOutbox {
   private readonly open = new Map<string, Open>()
-  private readonly running = new Set<string>()
+  private readonly running = new Map<string, Promise<void>>()
   private readonly again = new Set<string>()
   private readonly pauses = new Map<string, ReturnType<typeof setTimeout>>()
   /** One post at a time in each chat, also of two conversations. */
@@ -147,12 +152,55 @@ export class ChatAppOutbox {
     return { chat, message: result.id, ...(thread ? { thread } : {}) }
   }
 
+  /** How a file of the assistant gets there; null while the account is not connected. */
+  filesTo(externalId: string): LocalFileWay | null {
+    const open = this.open.get(parsePluginConversation(externalId).account)
+    return open
+      ? {
+          name: open.account.appName,
+          maxBytes: open.connection.limits.files?.maxBytes ?? null,
+          send: (files) => this.sendFiles(open, externalId, files)
+        }
+      : null
+  }
+
+  /** Each in a post of its own, after the words that wait for this chat. */
+  private async sendFiles(
+    open: Open,
+    externalId: string,
+    files: readonly OutboundFileItem[]
+  ): Promise<OutboundFileSendResult> {
+    const account = open.account.id
+    this.drain(account)
+    await this.running.get(account)
+    if (this.pauses.has(externalId) || this.pauses.has(`${account}:`)) {
+      return { sent: 0, failed: 'unreachable' }
+    }
+    const to: { thread?: string; alone?: true } = {}
+    for (const [sent, { name, path }] of files.entries()) {
+      const post = { ...newPost(''), files: [{ name, path }] }
+      const result = await this.send(open, externalId, post, { ...to, joins: true })
+      if (!result || result.kind === 'later') {
+        return { sent, failed: 'unreachable' }
+      }
+      if (result.kind === 'unknown') {
+        return { sent, failed: 'unknown_outcome' }
+      }
+      if (result.kind === 'never') {
+        const failed = result.why === 'too-long' ? 'too_large' : 'rejected'
+        return { sent, failed, failedDetail: result.text }
+      }
+      to.alone ??= result.alone
+      to.thread ??= threadAround(result)
+    }
+    return { sent: files.length }
+  }
+
   /** One pass at a time, so that none sends from what it read before another one was done. */
   private drain(account: string): void {
     this.again.add(account)
     if (!this.running.has(account)) {
-      this.running.add(account)
-      void this.passes(account)
+      this.running.set(account, this.passes(account))
     }
   }
 
@@ -378,7 +426,7 @@ export class ChatAppOutbox {
   private async send(
     open: Open,
     externalId: string,
-    post: Pick<ChatOutgoing, 'id' | 'text' | 'working'>,
+    post: Pick<ChatOutgoing, 'id' | 'text' | 'working' | 'files'>,
     options: {
       replyTo?: string
       joins?: true
@@ -404,8 +452,14 @@ export class ChatAppOutbox {
         root === undefined ? (id ?? options.thread) : state.threadOf(account.id, chat, externalId)
       const thread = options.alone ? options.thread : known
       const question = options.alone || kind === 'direct' ? undefined : (replyTo ?? root)
-      const { id: postId, text, working } = post
-      const plain = { id: postId, chat, text, ...(working ? { working } : {}) }
+      const { id: postId, text, working, files } = post
+      const plain = {
+        id: postId,
+        chat,
+        text,
+        ...(working ? { working } : {}),
+        ...(files ? { files } : {})
+      }
       let alone: true | undefined
       let result = await connection.send({
         ...plain,
