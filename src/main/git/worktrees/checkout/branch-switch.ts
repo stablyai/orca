@@ -12,6 +12,7 @@ import {
 import type { GitStatusResult } from '../../../../shared/git/status/git-status-types'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { isGitWorktreeMutationInFlight } from '../../command-runner/git-worktree-mutation-state'
+import { literalPathspec } from '../../source-control/git-pathspec'
 import { readOperationInProgress } from '../../source-control/mutations/git-conflict-operation'
 import {
   gitOptionsForWorktree,
@@ -113,9 +114,10 @@ function changedFilesReason(status: GitStatusResult): string {
   return `Commit or discard ${files} before switching branches.`
 }
 
-/** Submodule `ignore` config hides edits from the panel's status; refuse only on edits inside one. */
+/** Submodule `ignore` config hides edits from the panel's status; refuse when a switch could lose one. */
 async function firstHiddenSubmoduleEdit(
   worktreePath: string,
+  targetRevision: string,
   options: GitRuntimeOptions
 ): Promise<string | null> {
   const execution = gitOptionsForWorktree(worktreePath, {
@@ -144,7 +146,7 @@ async function firstHiddenSubmoduleEdit(
     ],
     execution
   )
-  let untrackedOnly: string | undefined
+  const untrackedOnly: string[] = []
   for (const line of stdout.split('\n')) {
     // `1 XY S<c><m><u> …`: m means tracked edits inside, u untracked files; a commit mismatch
     // alone is left alone, since it is not an edit.
@@ -160,17 +162,32 @@ async function firstHiddenSubmoduleEdit(
     if (sub[2] === 'M') {
       return path
     }
-    untrackedOnly ??= path
+    untrackedOnly.push(path)
   }
-  if (untrackedOnly === undefined) {
+  if (untrackedOnly.length === 0) {
     return null
   }
-  // A recursing checkout silently overwrites untracked files inside; an unreadable setting counts as on.
+  // Checkout deletes untracked files inside when it recurses or replaces the submodule; a failed read refuses.
+  const readExecution = gitReadOptionsForWorktree(worktreePath, execution)
   const recurse = await gitExecFileAsync(
     ['config', '--bool', '--default', 'false', '--get', 'submodule.recurse'],
-    gitReadOptionsForWorktree(worktreePath, execution)
+    readExecution
   ).catch(() => null)
-  return recurse?.stdout.trim() === 'false' ? null : untrackedOnly
+  if (recurse?.stdout.trim() !== 'false') {
+    return untrackedOnly[0]
+  }
+  const pathspecs = untrackedOnly.map((path) => literalPathspec(path, worktreePath, options))
+  const tree = await gitExecFileAsync(
+    ['ls-tree', '-z', '--full-tree', targetRevision, '--', ...pathspecs],
+    readExecution
+  ).catch(() => null)
+  const keptSubmodules = new Set(
+    tree?.stdout
+      .split('\0')
+      .filter((entry) => entry.startsWith('160000 '))
+      .map((entry) => entry.slice(entry.indexOf('\t') + 1))
+  )
+  return untrackedOnly.find((path) => !keptSubmodules.has(path)) ?? null
 }
 
 async function readRefusal(
@@ -179,7 +196,8 @@ async function readRefusal(
   creating: boolean,
   options: GitRuntimeOptions,
   deps: BranchSwitchDeps,
-  commitTarget: boolean
+  commitTarget: boolean,
+  targetRevision: string
 ): Promise<{ refusal: string | null; previousBranch: string | null; alreadyOnTarget: boolean }> {
   const status = await deps.getStatus()
   if (status.readError !== undefined) {
@@ -238,7 +256,7 @@ async function readRefusal(
     if (status.entries.length > 0) {
       return refuse(changedFilesReason(status))
     }
-    const hiddenSubmodule = await firstHiddenSubmoduleEdit(worktreePath, options)
+    const hiddenSubmodule = await firstHiddenSubmoduleEdit(worktreePath, targetRevision, options)
     if (hiddenSubmodule) {
       return refuse(
         `Commit, stash or clean the changes inside submodule ${hiddenSubmodule} before switching branches.`
@@ -275,7 +293,12 @@ export async function switchBranchGuarded(
       creating,
       options,
       deps,
+      commitTarget,
       commitTarget
+        ? branch
+        : resolved.creation?.kind === 'remote'
+          ? resolved.creation.startPoint
+          : `refs/heads/${branch}`
     )
     if (refusal !== null) {
       throw new BranchSwitchRefusedError(refusal)

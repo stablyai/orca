@@ -135,6 +135,33 @@ it('keeps an untracked file in an ignored submodule that a recursing switch woul
   expect(readFileSync(join(lib, 'new'), 'utf8')).toBe('mine\n')
 })
 
+it('keeps an untracked file in an ignored submodule that the target replaces with a file', async () => {
+  const identity = ['-c', 'user.name=Dev', '-c', 'user.email=dev@example.invalid']
+  for (const name of ['kept', 'replaced']) {
+    git('init', '-q', name)
+    git('-C', name, ...identity, 'commit', '-q', '--allow-empty', '-m', 'base')
+    git('submodule', 'add', `./${name}`, name)
+    git('config', '-f', '.gitmodules', `submodule.${name}.ignore`, 'dirty')
+  }
+  git('submodule', 'absorbgitdirs')
+  git('add', '.gitmodules')
+  git('commit', '-q', '-m', 'add submodules')
+  git('checkout', '-q', '-B', 'feat')
+  git('rm', '-q', 'replaced')
+  writeFileSync(join(repo, 'replaced'), 'a file\n')
+  git('add', 'replaced')
+  git('commit', '-q', '-m', 'replace submodule with a file')
+  git('checkout', '-q', 'main')
+  git('submodule', 'update', '-q', '--init')
+  writeFileSync(join(repo, 'kept', 'new'), 'mine\n')
+  writeFileSync(join(repo, 'replaced', 'new'), 'mine\n')
+
+  await expect(switchToFeat()).rejects.toThrow(
+    'Commit, stash or clean the changes inside submodule replaced before switching branches.'
+  )
+  expect(readFileSync(join(repo, 'replaced', 'new'), 'utf8')).toBe('mine\n')
+})
+
 it.each([
   [
     'error: The following untracked working tree files would be removed by checkout:\r\n\ta.env\r\n\tb c.env\r\nPlease move or remove them before you switch branches.\r\nAborting\r\n',
