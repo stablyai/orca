@@ -295,7 +295,7 @@ jobs:
           } finally {fs.rmSync(root,{recursive:true,force:true})}
           PROBE
 
-          export STUDY="$RUNDIR"
+          export STUDY="$RUNDIR" TMPDIR="$RUNDIR"
           tsa=config/scripts/static-analysis
           git show HEAD^:"$tsa/process-boundaries/check-folder-cycle-ratchet.mjs" > "$RUNDIR/folder-old.mjs"
           git show HEAD^:"$tsa/ratchet-baseline/ratchet-baseline.mjs" > "$RUNDIR/baseline14-old.mjs"
