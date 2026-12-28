@@ -45,14 +45,15 @@ function retainStillPresent<T>(
 
 function isRetiredConfirmedPost(
   previous: MobileNativeChatSavedDraft,
-  current: MobileNativeChatSavedDraft
+  current: MobileNativeChatSavedDraft,
+  retainedImages: readonly MobileNativeChatSavedImage[]
 ): boolean {
   const previousUnconfirmed = previous.unconfirmedPost
   if (
     previousUnconfirmed === undefined ||
     current.unconfirmedPost?.id === previousUnconfirmed.id ||
     unconfirmedPostImagesHash(previous.images) !== previousUnconfirmed.imagesHash ||
-    unconfirmedPostImagesHash(current.images) !== previousUnconfirmed.imagesHash
+    unconfirmedPostImagesHash(retainedImages) !== previousUnconfirmed.imagesHash
   ) {
     return false
   }
@@ -61,6 +62,22 @@ function isRetiredConfirmedPost(
     ? draftTextHash(previousTrimmed) === previousUnconfirmed.restoredHash
     : previousTrimmed.length === previousUnconfirmed.textLength &&
         draftTextHash(previousTrimmed) === previousUnconfirmed.textHash
+}
+
+function unsentPrefixBeforeConfirmedPost(previous: MobileNativeChatSavedDraft): string {
+  const returned = previous.unconfirmedPost
+  if (!returned) {
+    return ''
+  }
+  const kept = previous.text.trimEnd()
+  if (kept.length < returned.textLength) {
+    return ''
+  }
+  const before = kept.slice(0, kept.length - returned.textLength)
+  const suffix = kept.slice(kept.length - returned.textLength)
+  const words = before.trimEnd()
+  const startsParagraph = words === '' || before.slice(words.length).includes('\n\n')
+  return draftTextHash(suffix) === returned.textHash && startsParagraph ? words : ''
 }
 
 function retainStillPresentImages(
@@ -94,11 +111,16 @@ function fallbackSavedDraft(
   current: MobileNativeChatSavedDraft,
   textCleared: boolean
 ): MobileNativeChatSavedDraft | null {
-  const retiredConfirmedPost = isRetiredConfirmedPost(previous, current)
-  const { images, retainedImageIds } = retiredConfirmedPost
-    ? { images: [], retainedImageIds: [] }
-    : retainStillPresentImages(previous.images, current.images)
-  const rawText = current.text === '' || textCleared || retiredConfirmedPost ? '' : previous.text
+  const retained = retainStillPresentImages(previous.images, current.images)
+  const retiredConfirmedPost = isRetiredConfirmedPost(previous, current, retained.images)
+  const images = retiredConfirmedPost ? [] : retained.images
+  const retainedImageIds = retiredConfirmedPost ? [] : retained.retainedImageIds
+  const rawText =
+    current.text === '' || textCleared
+      ? ''
+      : retiredConfirmedPost
+        ? unsentPrefixBeforeConfirmedPost(previous)
+        : previous.text
   const text =
     rawText !== '' && images.length < previous.images.length
       ? queuedEditTextForKeptImages(
@@ -121,12 +143,7 @@ function fallbackSavedDraft(
   const files = retainStillPresent(previous.files, current.files, JSON.stringify)
   const inFlight = retainStillPresent(previous.inFlight, current.inFlight, (send) => send.id)
   const queued = retainStillPresent(previous.queued ?? [], current.queued ?? [], JSON.stringify)
-  const targetSelection =
-    previous.targetSelection !== undefined &&
-    current.targetSelection !== undefined &&
-    JSON.stringify(previous.targetSelection) === JSON.stringify(current.targetSelection)
-      ? previous.targetSelection
-      : undefined
+  const targetSelection = current.targetSelection
   const previousUnconfirmed = previous.unconfirmedPost
   const unconfirmedPost =
     previousUnconfirmed !== undefined &&
