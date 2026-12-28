@@ -13,7 +13,7 @@ import {
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { ChatTabsPart } from '../../session-tabs/chat/chat-tabs-part'
 import type { SessionTabClosingPart } from '../../session-lifecycle/close/session-tab-closing-part'
-import { isHeldInChatTab } from './structured-agent-session-tab-guard'
+import { closeUnheldSideChat, isHeldInChatTab } from './structured-agent-session-tab-guard'
 import { errorMessage } from '../../../../shared/errors/error-message'
 
 export { isHeldInChatTab }
@@ -279,13 +279,13 @@ export async function retireCapturedStructuredSessionSurface(
   const closingSideChat =
     cause === 'user-close' &&
     host.deps.store.getConversation(sessionId)?.forkedFrom?.sideChat === 'open'
+  const hasTeammate = () =>
+    runtime?.parts.chats.chatTabPeople(sessionId).some((person) => person !== 'owner') ?? false
   const obsolete = new Error('Chat tab was replaced')
   try {
     await host.tabs.setSessionTabVisibility(sessionId, false, undefined, {
       deferHiddenNotice: true,
-      userClose:
-        closingSideChat &&
-        !runtime?.parts.chats.chatTabPeople(sessionId).some((person) => person !== 'owner'),
+      shouldCloseSideChat: closingSideChat ? () => !hasTeammate() : undefined,
       ...(background ? { background } : {}),
       check: () => {
         if (!current()) {
@@ -304,6 +304,10 @@ export async function retireCapturedStructuredSessionSurface(
     failure = error
     const scope = 'tab-close-hide'
     host.deps.logger.warn('recording a closed chat tab failed', { scope, sessionId, error })
+  }
+  // A teammate can finish closing after admission but before our tab removal is published.
+  if (closingSideChat && getStructuredAgentSessionHost() === host) {
+    await closeUnheldSideChat(sessionId, hasTeammate)
   }
   return requireInstalledHost && getStructuredAgentSessionHost() !== host
     ? { committed: false }

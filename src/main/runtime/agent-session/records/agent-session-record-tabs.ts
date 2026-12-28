@@ -84,9 +84,11 @@ export class AgentSessionRecordTabs {
     tabId?: string,
     options: AgentSessionTabVisibilityOptions = {}
   ): Promise<void> {
+    const now = options.now ?? (visible ? Date.now() : undefined)
     return this.transactions
-      .command(
-        {
+      .commandIfNeeded(() => {
+        options.check?.()
+        return {
           kind: 'tab-visibility',
           sessionId,
           visible,
@@ -94,11 +96,10 @@ export class AgentSessionRecordTabs {
           legacyTabIds: this.transactions.legacySessionTabIds,
           ...(options.writerFence ? { writerFence: options.writerFence } : {}),
           ...(options.background ? { background: true } : {}),
-          ...(options.userClose ? { userClose: true } : {}),
-          ...(visible ? { now: options.now ?? Date.now() } : {})
-        },
-        options.check
-      )
+          ...(options.shouldCloseSideChat?.() ? { userClose: true as const } : {}),
+          ...(visible ? { now } : {})
+        }
+      })
       .then((tab) => options.capture?.(tab))
   }
 

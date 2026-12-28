@@ -230,7 +230,7 @@ export function createStructuredAgentSessionTabSurface(
       /** Defer hidden notices while a failed close could restore visibility. */
       options?: {
         deferHiddenNotice?: boolean
-        userClose?: boolean
+        shouldCloseSideChat?: () => boolean
         check?: () => void
         writerFence?: Int32Array
         capture?: (tabId: string | null) => void
@@ -247,7 +247,7 @@ export function createStructuredAgentSessionTabSurface(
           options?.capture?.(id)
         },
         background: options?.background,
-        userClose: options?.userClose,
+        shouldCloseSideChat: options?.shouldCloseSideChat,
         ...(visible ? { now: host.deps.now?.() ?? Date.now() } : {})
       })
       if (!visible && !options?.deferHiddenNotice) {

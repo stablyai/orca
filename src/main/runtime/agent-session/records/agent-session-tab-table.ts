@@ -156,7 +156,7 @@ export type AgentSessionTabVisibilityOptions = {
   capture?: (tabId: string | null) => void
   /** Hide the tab but keep the chat open (see `isSessionInBackground`). */
   background?: boolean
-  userClose?: boolean
+  shouldCloseSideChat?: () => boolean
   now?: number
 }
 

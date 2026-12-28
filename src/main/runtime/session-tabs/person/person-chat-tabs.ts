@@ -3,6 +3,7 @@
 // only; it never writes the owner's chat tabs or the chat's host tab row. Ordered as the
 // owner's are: each write changes the live row synchronously and issues its save through the one
 // ordered layout save, so call order is the order everywhere.
+import { closeUnheldSideChat } from '../../agent-session/lifecycle/structured-agent-session-tab-guard'
 import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { structuredAgentSessionTabCloseCause } from '../chat/structured-agent-session-tab-close-cause'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -164,7 +165,10 @@ export class PersonChatTabs {
     const tabId = this.savedChatTabId(list, sessionId) ?? structuredAgentSessionTabId(sessionId)
     await this.host.saveChanges(list, [{ close: sessionId, tabId }])
     if (userClose) {
-      await this.closeLastSideChatView(sessionId)
+      await closeUnheldSideChat(
+        sessionId,
+        (home) => this.listsHolding(home, sessionId).length !== 0
+      )
     }
   }
 
@@ -237,25 +241,6 @@ export class PersonChatTabs {
       structuredAgentSessionTabCloseCause(close.reason) === 'user-close'
     )
     return committedMobileSessionTabClose(this.selections, list, [chat.id])
-  }
-
-  // A teammate's last view can close after the owner's. Leave the background run alone.
-  private async closeLastSideChatView(sessionId: string): Promise<void> {
-    const store = getStructuredAgentSessionHost()?.deps.store
-    const chat = store?.getConversation(sessionId)
-    if (!store || chat?.forkedFrom?.sideChat !== 'open') {
-      return
-    }
-    const held = () =>
-      store.isSessionTabVisible(sessionId) ||
-      this.listsHolding(chat.location.workspaceId, sessionId).length !== 0
-    if (!held()) {
-      await store.updateRecord(sessionId, { kind: 'close-side-chat' }, () => {
-        if (held() || getStructuredAgentSessionHost()?.deps.store !== store) {
-          throw new Error('Side chat view changed during close')
-        }
-      })
-    }
   }
 
   /** The chat a tab of the list shows: live, or saved while the list is not live yet. */

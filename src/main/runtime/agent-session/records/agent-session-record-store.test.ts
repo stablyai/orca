@@ -669,6 +669,65 @@ describe('workspace location rekey', () => {
   })
 })
 
+it('retires a side fork when the last teammate leaves during the owner close', async () => {
+  const store = await open()
+  const sessionId = '0dc3738f-c30b-4388-84df-9f686ca035ba'
+  await establishOwner(store, {
+    sessionId,
+    forkedFrom: {
+      sessionId: 'orca-side-v1-0dc3738f-c30b-4388-84df-9f686ca035ba',
+      itemId: 'reply',
+      childBoundary: { kind: 'start' },
+      sideChat: 'open'
+    }
+  })
+  await store.showSessionTabs([sessionId])
+  const { retireCapturedStructuredSessionSurface } =
+    await import('../lifecycle/structured-agent-session-close')
+  let teammate = false
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test runs only the captured close against a real tab table.
+  const host = { deps: { store }, tabs: store } as unknown as Parameters<
+    typeof retireCapturedStructuredSessionSurface
+  >[0]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supply just the other person's tab and an empty owner presentation.
+  const runtime = {
+    parts: {
+      chats: {
+        chatTabPeople: () => (teammate ? ['owner', 'mate'] : ['owner']),
+        currentLocalStructuredSessionPresentation: () => null,
+        removeCapturedStructuredSessionSavedTabs: () => {}
+      }
+    }
+  } as unknown as Parameters<typeof retireCapturedStructuredSessionSurface>[3]
+  const close = () =>
+    retireCapturedStructuredSessionSurface(
+      host,
+      sessionId,
+      {
+        tableId: store.getSessionTabId(sessionId),
+        presentation: { raw: null, saved: [] }
+      },
+      runtime,
+      false,
+      false,
+      'user-close'
+    )
+
+  const first = close()
+  teammate = true
+  await first
+  expect(store.isSessionTabVisible(sessionId)).toBe(false)
+  expect(store.getRecord(sessionId)?.forkedFrom?.sideChat).toBe('open')
+  await store.setSessionTabVisibility(sessionId, true)
+  const closing = close()
+  teammate = false
+  expect(store.isSessionTabVisible(sessionId)).toBe(true)
+  await closing
+  expect(store.getRecord(sessionId)?.forkedFrom?.sideChat).toBe('closed')
+  await store.showSessionTabs([sessionId])
+  expect(store.listVisibleSessionIds()).toEqual([])
+})
+
 it('rejects stale tab restores after a user closes a side fork, even after restart', async () => {
   const store = await open()
   const side = '0dc3738f-c30b-4388-84df-9f686ca035ba'
@@ -686,7 +745,7 @@ it('rejects stale tab restores after a user closes a side fork, even after resta
   await store.showSessionTabs([side, regular])
   await expect(
     store.setSessionTabVisibility(side, false, undefined, {
-      userClose: true,
+      shouldCloseSideChat: () => true,
       check: () => {
         throw new Error('view changed')
       }
@@ -696,10 +755,12 @@ it('rejects stale tab restores after a user closes a side fork, even after resta
   expect(store.getRecord(side)?.forkedFrom?.sideChat).toBe('open')
   await store.setSessionTabVisibility(side, false)
   await store.setSessionTabVisibility(side, true)
-  await store.setSessionTabVisibility(side, false, undefined, { userClose: true })
-  await store.setSessionTabVisibility(side, false, undefined, { userClose: true })
+  await store.setSessionTabVisibility(side, false, undefined, { shouldCloseSideChat: () => true })
+  await store.setSessionTabVisibility(side, false, undefined, { shouldCloseSideChat: () => true })
   await store.setConversationName(side, 'Late conversation name')
-  await store.setSessionTabVisibility(regular, false, undefined, { userClose: true })
+  await store.setSessionTabVisibility(regular, false, undefined, {
+    shouldCloseSideChat: () => true
+  })
   await closeTestAgentSessionDatabase(directory)
   const restored = await open()
   await restored.showSessionTabs([side, regular])
