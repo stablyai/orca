@@ -1,0 +1,8 @@
+{
+  "adhoc": "1.4.325",
+  "helper_run": "",
+  "check": [
+    { "os": "macos-15", "part": "updater", "smoke": true },
+    { "os": "macos-15-intel", "part": "updater", "smoke": true }
+  ]
+}

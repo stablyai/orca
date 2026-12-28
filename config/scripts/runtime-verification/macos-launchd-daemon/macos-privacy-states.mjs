@@ -14,7 +14,7 @@ const USER_DB = join(homedir(), 'Library/Application Support/com.apple.TCC/TCC.d
 const ALLOWED = 2
 const DENIED = 0
 /** Camera, Contacts and the rest stay undecided, so a lost or invented decision would show. */
-const GRANTS = [
+const ALL_GRANTS = [
   [SYSTEM_DB, 'Accessibility', ALLOWED],
   [SYSTEM_DB, 'ScreenCapture', ALLOWED],
   [SYSTEM_DB, 'ListenEvent', DENIED],
@@ -32,6 +32,19 @@ const read = (program, args) =>
 const sh = (script) => read('/bin/sh', ['-c', script])
 const sql = (db, statement) => read('sudo', ['/usr/bin/sqlite3', db, statement])
 
+/** A macOS 27 runner has no per-user file where older ones keep it. */
+const DATABASES = [SYSTEM_DB, USER_DB].filter((db) => {
+  try {
+    sql(db, 'SELECT count(*) FROM access;')
+    return true
+  } catch {
+    console.log(`[privacy] FINDING no ${db}\n${sh(`sudo ls -la "${join(db, '..')}" 2>&1 || true`)}`)
+    return false
+  }
+})
+const GRANTS =
+  process.platform === 'darwin' ? ALL_GRANTS.filter(([db]) => DATABASES.includes(db)) : []
+
 function requirementBlob(scratch, target) {
   const requirement = sh(`/usr/bin/codesign -d -r- "${target}" 2>/dev/null`)
     .split('designated => ')[1]
@@ -42,7 +55,7 @@ function requirementBlob(scratch, target) {
 }
 
 /** One row per permission for the app's designated requirement, as System Settings writes them. */
-function grant(scratch, appPath) {
+export function grant(scratch, appPath) {
   const orca = requirementBlob(scratch, appPath)
   const finder = requirementBlob(scratch, '/System/Library/CoreServices/Finder.app')
   for (const [db, service, decision] of GRANTS) {
@@ -57,8 +70,8 @@ function grant(scratch, appPath) {
 }
 
 /** Every Orca row, which is what System Settings lists. */
-const privacyRows = () =>
-  [SYSTEM_DB, USER_DB].flatMap((db) =>
+export const privacyRows = () =>
+  DATABASES.flatMap((db) =>
     sql(
       db,
       "SELECT service, client, auth_value, hex(csreq) FROM access WHERE client LIKE '%orca%' ORDER BY 1, 2;"
@@ -141,10 +154,12 @@ function createObserver({ scratch, proof, sources }) {
     read(LSREGISTER, ['-f', installed])
     const reportPath = join(scratch, `privacy-${name}.json`)
     const report = await openAsItsOwnApp(installed, [proof, installed, phase], reportPath, {
+      NEW: process.env.NEW,
       ORCA_PRIVACY_PROBE: probe,
       ORCA_PROOF_ASSETS: process.env.ORCA_PROOF_ASSETS,
       RUNNER_TEMP: scratch,
-      PATH: '/usr/bin:/bin:/usr/sbin:/sbin'
+      PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
+      ELECTRON_RUN_AS_NODE: '1'
     })
     assert.deepEqual(report.firstRunPrivacyLog ?? [], [], `${name}: the first run asks for nothing`)
     assert.deepEqual(report.helpers.retired, [], `${name}: a retired copy leaves no registration`)
@@ -221,7 +236,7 @@ export async function repeatFirstPrivacyChecks({ scratch, proof, next }) {
     for (let pair = 0; pair < 10; pair++) {
       for (const runtime of pair % 2 === 0 ? ['node', 'bun-jit'] : ['bun-jit', 'node']) {
         if (history === 'new') {
-          for (const db of [SYSTEM_DB, USER_DB]) {
+          for (const db of DATABASES) {
             sql(db, `DELETE FROM access WHERE client = '${APP_ID}';`)
           }
           sh('sudo /usr/bin/killall tccd || true; sleep 2')

@@ -7,13 +7,17 @@ import { getMacDaemonBundleRoot } from '../../../../src/main/daemon/executable-h
 import { claimReadyMacDaemonJitCopy } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-jit-copy'
 import { START_TIME_TOLERANCE_MS } from '../../../../src/main/daemon/endpoint/identity/daemon-process-start-time'
 import { spawnProvider } from './launchd-daemon-session'
-import { explainMemory, measurePerformance } from './launchd-performance-proof'
+import { explainMemory, measureLight, measurePerformance } from './launchd-performance-proof'
 import { proveDelivery, proveTrust } from './launchd-jit-delivery-proof'
 import { proveOneCrash, proveOneStrike } from './launchd-one-strike-proof'
+import { measureTail } from './launchd-tail-proof'
+import { askInTerminal, countForks, moveBunToBun } from './launchd-update-proof'
+import { watchRegistrations } from './launchd-registration-proof'
 import { recordPrivacy } from './launchd-privacy-proof'
 import {
   check,
   codeIdentity,
+  isAlive,
   memoryMb,
   run,
   runtimeOf,
@@ -42,6 +46,10 @@ async function lifecycle(): Promise<void> {
   freshProfile('lifecycle')
   profile.version = INSTALLED_VERSION
   selectRuntime('node')
+  // Node's first copy can take longer than a launch waits on a slow Intel runner; `cold` measures that.
+  const copying = performance.now()
+  await prepareCopy('node')
+  console.log(`[lifecycle] Node's first copy took ${Math.round(performance.now() - copying)} ms`)
   const node = await launch()
   await proveIdentity(node.session, 'node')
   await node.session.openShell('kept')
@@ -66,6 +74,17 @@ async function lifecycle(): Promise<void> {
     'the Node daemon hands its live terminal to the Bun daemon'
   )
   await upgraded.session.openShell('fresh')
+  for (const [cols, rows] of [
+    [132, 43],
+    [61, 17],
+    [80, 24]
+  ]) {
+    await upgraded.session.client.request('resize', { sessionId: 'fresh', cols, rows })
+    check(
+      (await upgraded.session.shell('fresh', 'stty size')) === `${rows} ${cols}`,
+      `Bun resizes a terminal to ${cols}x${rows}`
+    )
+  }
   check(
     (await upgraded.session.shell('fresh', 'echo $((6*7))')) === '42',
     'Bun serves a new terminal'
@@ -109,7 +128,7 @@ async function lifecycle(): Promise<void> {
   kept.session.release()
 
   // The next update is what returns it to Node, with the same terminal.
-  profile.version = '1.0.2'
+  profile.version = '1.4.326'
   const downgraded = await launch()
   await proveIdentity(downgraded.session, 'node')
   await downgraded.session.openShell('kept')
@@ -207,8 +226,60 @@ async function measureColdLaunch(runtime: Runtime): Promise<void> {
   )
 }
 
+/** SIGTERM to daemons 0 to 600 ms after they answer, a third of them with a terminal. */
+async function endYoungDaemons(): Promise<void> {
+  for (const runtime of ['node', 'bun-jit'] as const) {
+    freshProfile(`young-${runtime}`)
+    selectRuntime(runtime)
+    await prepareCopy(runtime)
+    const took: number[] = []
+    for (let n = 0; n < 60; n++) {
+      const { session } = await launch()
+      const { pid } = session
+      check(runtimeOf(pid) === runtime, `young ${n} runs on ${runtime}`)
+      if (n % 3 === 2) {
+        await session.openShell('young')
+      }
+      await delay([0, 50, 150, 300, 600][n % 5])
+      const startedAt = performance.now()
+      process.kill(pid, 'SIGTERM')
+      while (isAlive(pid) && performance.now() - startedAt < 10_000) {
+        await delay(20)
+      }
+      if (isAlive(pid)) {
+        console.log(
+          `[young] ${runtime} ${n}: ${pid} STILL THERE after 10 s\n${run('/bin/sh', ['-c', `sudo /usr/bin/sample ${pid} 2 2>&1 | head -400; ps -o stat=,etime=,time= -p ${pid}; tail -5 "${profile.userData}"/logs/daemon.log`])}`
+        )
+        while (isAlive(pid) && performance.now() - startedAt < 60_000) {
+          await delay(200)
+        }
+        if (isAlive(pid)) {
+          process.kill(pid, 'SIGKILL')
+        }
+      }
+      took.push(Math.round(performance.now() - startedAt))
+      session.release()
+      await delay(300)
+    }
+    console.log(`[young] ${runtime} ${took.join(' ')}`)
+    check(Math.max(...took) < 10_000, `60 young ${runtime} daemons end within 10 s of SIGTERM`)
+  }
+}
+
 async function main(): Promise<void> {
-  if (phase === 'privacy-node') {
+  if (phase === 'moves') {
+    await moveBunToBun()
+  } else if (phase === 'tail') {
+    await measureTail()
+  } else if (phase === 'forks') {
+    await countForks()
+  } else if (phase === 'who-launchd') {
+    await askInTerminal('launchd')
+  } else if (phase === 'who-forked') {
+    await askInTerminal('forked')
+  } else if (phase === 'young') {
+    await endYoungDaemons()
+  } else if (phase === 'privacy-node') {
     await recordPrivacy('node')
   } else if (phase === 'privacy-bun-jit') {
     await recordPrivacy('bun-jit')
@@ -228,6 +299,12 @@ async function main(): Promise<void> {
     await measureColdLaunch('node')
   } else if (phase === 'cold-bun-jit') {
     await measureColdLaunch('bun-jit')
+  } else if (phase === 'registered') {
+    await watchRegistrations()
+  } else if (phase === 'air') {
+    await measureLight()
+  } else if (phase === 'light') {
+    await lifecycle()
   } else if (phase === 'trust') {
     await proveTrust()
   } else if (phase === 'delivery') {

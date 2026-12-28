@@ -41,10 +41,13 @@ import { check, isAlive, registeredHelpers } from './macos-process-inspection'
 export async function startApp(version: string): Promise<void> {
   quitApp()
   profile.version = version
-  writeFileSync(
-    join(profile.userData, 'bun-aot-staged-helpers-policy-stable.json'),
-    JSON.stringify({ revision: 1_000, helpers: { 'macos-daemon-v4': { rolloutPercent: 0 } } })
-  )
+  // An adhoc version reads the policy of the `next` channel.
+  for (const channel of ['stable', 'next']) {
+    writeFileSync(
+      join(profile.userData, `bun-aot-staged-helpers-policy-${channel}.json`),
+      JSON.stringify({ revision: 1_000, helpers: { 'macos-daemon-v4': { rolloutPercent: 0 } } })
+    )
+  }
   setInstalledBunAotRuntimePath(join(resourcesPath, 'runtime', 'bun-aot', 'orca-runtime'))
   await prepareStagedBunAotHelpers({
     userDataPath: profile.userData,
@@ -96,7 +99,7 @@ export async function proveOneStrike(kind: 'exits' | 'hangs' | 'planted'): Promi
   const second = await launch()
   await proveIdentity(second.session, 'node')
   await stop(second.session)
-  await startApp('1.0.2')
+  await startApp('1.4.326')
   check(daemonJitSelection() === 'on', 'the next app version tries it again')
   quitApp()
   report[`strike-${kind}`] = { refusedAfterMs, firstMs: first.readyMs, secondMs: second.readyMs }
@@ -143,5 +146,8 @@ export async function proveOneCrash(crash: 'SIGKILL' | 'SIGSEGV'): Promise<void>
     await retireUnusedMacDaemonCopy(join(root, name))
   }
   check(copies().length === 0, 'the copies of this profile are deleted')
-  check(registeredHelpers().length === 0, `no copy stays registered after ${crash}`)
+  check(
+    registeredHelpers().length === 0,
+    `no copy stays registered after ${crash}: ${registeredHelpers().join(' ')}`
+  )
 }

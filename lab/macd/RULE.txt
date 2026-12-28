@@ -1,0 +1,60 @@
+Pass rule and plan, written 2026-12-28 before any run of these checks. Subject: the Bun terminal service on Mac (switch macos-daemon-v4)
+with a signed, notarized helper made by publish-mac-daemon-jit-runtime.yml from main for ONE adhoc build. "NEW" = that build, "OLD" =
+published 1.4.324 (its terminals run on Node unless its own older switch is on, which it is not here).
+
+General   Every line must hold on macOS 15, 26 and 27 Apple silicon and 15 Intel. A step that could not run is "not tested", never "pass".
+          A fault of the harness or the runner is fixed or rerun, and both runs are reported. "smoke" runs are never counted. A green tick
+          is not evidence: counts and numbers are read from the logs. Nothing here is loosened after a result.
+Helper    The app fetches the workflow's artifact itself from a server on the same machine (ORCA_DAEMON_JIT_RUNTIME_URL). Its checksum,
+          signature and self-check stay on. The switch is on only through the policy file of the test profile. Telemetry off.
+
+IDENTITY  sha256 of the packed and unpacked helper match its .sha256. App, Node helper and Bun helper pass codesign --verify --deep
+          --strict, meet the app's own designated requirement, are notarized and accepted by Gatekeeper; same team, identifier
+          com.stablyai.orca, entitlements and executable UUID. App and helpers have the designated requirement of 1.4.324, letter by letter.
+PRIVACY   macOS decides the same in a terminal on Node and on Bun, before and after grants, across 1.4.324 -> NEW (Node) -> Bun -> fallback
+          to Node -> 1.4.324. No prompt logged, no privacy row added or changed, no login item added. ONE violation = no-go.
+APP       launchd owns the daemon, from the profile's copy. Terminals open, take typing, resize (stty size is right), end 23 MB of output
+          exactly. Ctrl+C during endless output: 20 of 20 per runtime stop it within 5 s, and the terminal then takes typing.
+          Every shell keeps its process number and takes typing after: quit and reopen; 1.4.324 -> NEW with live terminals, then the next
+          start, now on Bun or still on the old daemon; switch off (the running daemon stays; restart of terminals gives Node); a
+          relaunch after the app was killed without warning. ONE lost terminal = no-go.
+FAULTS    One kill -9 or SIGSEGV of a running Bun daemon: a daemon answers within 60 s, the marker of macos-daemon-v4 is written, and it is
+          Node then and after an app restart. A Bun daemon that hangs at its start: Node answers within 45 s, marker written, still Node
+          after an app restart. Helper missing, corrupt, cut off, altered or ad-hoc signed: refused, terminals work on Node, nothing left.
+FROZEN    A running Bun daemon that stops answering (SIGSTOP) while the app is closed: the next app start replaces it, a terminal works on Node
+          within 90 s, the marker is written, and it is still Node after another start. The same on Node, to compare: Bun must not lose a
+          shell that Node keeps. With the app open: SIGSTOP for 60 s, then SIGCONT, on both; Bun must not lose a shell that Node keeps and
+          must take typing again. What the breaker does there is reported.
+FREEZE    Added 2026-12-28 before any run, because a terminal over SSH froze more often with the Bun daemon (14 against 5 in 2,000, Linux). The
+          app's window is really shown (CI only), its terminal drawn as text. A flood is `seq 1 1000000` and a line after it. FROZEN = that
+          line is not on the screen after 45 s. 500 floods per runtime and machine type, in blocks of 125: node, bun, bun, node. For each
+          freeze: does the daemon side have the line, does Enter bring it back. Bun must not freeze more often than Node: over all machine
+          types together, Fisher's exact test, one-sided, p < 0.05 = no-go. More on Bun with p >= 0.05: the same number is run once more and
+          both are pooled; still more = "undecided", said as such. Floods that never started are harness faults and listed apart.
+REBOOT    A runner cannot reboot. Two stand-ins. Orderly: app ended, SIGTERM to the daemon, its launchd job removed, all shells gone; the app
+          then opens with a working terminal on Bun again and no marker. Power cut: all killed with -9 and the start number in the daemon's
+          run record changed to another boot's; again Bun, no marker. A real reboot stays "not tested".
+NUMBERS   Bun against Node of the same build, alternating, 6 pairs per machine type, two terminals each. Blocks if:
+          - median footprint of the daemon with all programs it started is higher on Bun by > 5 %: 5 s after start, after 5 quiet minutes,
+            or 5 minutes after the work;
+          - median start (warm), flood time, Ctrl+C time or typing p50 is worse by > 10 % AND by > 5 ms, or typing p95 by > 10 % AND > 10 ms.
+          Between "not worse" and these limits: reported as a cost, with the numbers. If the runner's own spread (first against last three
+          Node samples) is wider than the limit, the answer is "undecided" and that is said. First start after the download (cold) is
+          reported, 12 pairs; it blocks only above Node's by > 25 % and > 250 ms.
+          Corrected 2026-12-28 after the smoke runs, before any judged run: both daemons start the Rust terminal host on Mac, not only Bun's.
+          Its own footprint is listed as a separate line for both.
+REAL MAC  One M4 Air with a normal Orca in use, which is not touched: PRIVACY as it stands there (no grant made, no prompt answered), launchd
+          start, lifecycle, one crash, one hung start, memory. Its installed app, daemon, ~/.orca and launch agents are the same after.
+
+GO        IDENTITY, PRIVACY, APP, FAULTS and REAL MAC hold, FROZEN and FREEZE are no worse than Node, NUMBERS does not block.
+
+PUBLISHED Added 2026-12-28 before any of these runs. NEW = published v1.4.325 (tag commit baae60bf2c9, has #88121), all files from their real
+          address, no address override; the switch only through the test profile's policy file. macOS 15, 26, 27 Apple silicon and 15 Intel.
+          identity  IDENTITY above, on the published files.        proof    trust, delivery, lifecycle, strike-planted, crashes: no failure. The
+          Intel lifecycle phase can still fork (red 2 of 3 on the build before); it stays red if it does, and is not rerun to get a pass.
+          privacy   PRIVACY above.                                 fresh    APP above for one version, with the app's own download.
+          updater   1.4.324 with 12 live terminals of 8,000 lines updates itself to NEW through its own updater, with the Bun helper fetched
+                    ahead: Node to Bun, three reopens, then Bun to Node. Every shell keeps its process number and takes typing each time, a
+                    running loop goes on, and under NEW no terminal has fewer than 4,900 of its 5,000 lines. ONE lost terminal or ONE short
+                    terminal under NEW = no-go. Back to Node goes through 1.4.324, because nobody here can sign a later version.
+          A fault of the harness is fixed and that part alone rerun; both runs are reported. M4 Air: function only.

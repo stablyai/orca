@@ -1,0 +1,66 @@
+# SCRATCH, never merged: lab/macd/RULE.txt on one adhoc build with its signed Bun helper. A push that changes jobs.json starts it.
+name: scratch mac 325
+on:
+  push:
+    branches: [nwparker/scratch-mac-325]
+    paths: [lab/macd/jobs.json]
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { j: '${{ steps.m.outputs.j }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: echo "j=$(jq -c . lab/macd/jobs.json)" >> "$GITHUB_OUTPUT"
+  check:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.j).check[0]
+    strategy:
+      {
+        fail-fast: false,
+        max-parallel: 5,
+        matrix: { job: '${{ fromJSON(needs.plan.outputs.j).check }}' }
+      }
+    name: ${{ matrix.job.os }} ${{ matrix.job.part }}
+    runs-on: ${{ matrix.job.os }}
+    timeout-minutes: 350
+    env:
+      {
+        PAIRS: '${{ matrix.job.pairs || 6 }}',
+        FLOODS: '${{ matrix.job.floods || 125 }}',
+        NEW: '${{ fromJSON(needs.plan.outputs.j).adhoc }}',
+        HELPER_RUN: '${{ fromJSON(needs.plan.outputs.j).helper_run }}',
+        PART: '${{ matrix.job.part }}'
+      }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+        with: { native-runtime: node }
+      - name: Fetch both apps and both signed helpers
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          set -euo pipefail
+          A=$(node -p process.arch); S=$([ $A = arm64 ] && echo -arm64 || true); L=$RUNNER_TEMP/lab; echo "LAB=$L" >> $GITHUB_ENV
+          gh release download v1.4.324 -R stablyai/orca -D "$L/dl/1.4.324" -p "Orca-1.4.324$S-mac.zip" -p "orca-daemon-runtime-darwin-$A.zst*"
+          mkdir -p "$L/dl/$NEW"; cd "$L/dl/$NEW"; B=https://github.com/stablyai/orca/releases/download/v$NEW
+          for f in "Orca-$NEW$S-mac.zip" "orca-daemon-runtime-darwin-$A.zst" "orca-daemon-runtime-darwin-$A.zst.sha256"; do curl -fsSL --retry 3 -o "$f" "$B/$f" || ${{ matrix.job.smoke || false }}; done; cd -
+          shasum -a 256 "$L"/dl/*/* | tee "$L/sums.txt"
+      - name: Check
+        run: |
+          red=0; for p in $PART; do case $p in
+          identity | registered | proof | cold | privacy | performance) node lab/macd/run.mjs $p || red=1 ;;
+          *) node lab/macd/bun-app.mjs $p || red=1 ;; esac; done; exit $red
+      - if: always()
+        run: rm -rf "$LAB/dl" "$LAB/apps" "$LAB/bun" "$LAB/assets" "$LAB/altered" "$LAB/privacy"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'macd-${{ matrix.job.os }}-${{ strategy.job-index }}',
+            path: '${{ runner.temp }}/lab',
+            retention-days: 30
+          }
