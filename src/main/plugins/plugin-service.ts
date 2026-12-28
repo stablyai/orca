@@ -328,8 +328,13 @@ export class PluginService {
   /** Runs `replace`, which brings another version, while the plugin has no chat post under way: of one
    *  that is cut off nobody knows whether it arrived. */
   async replaceVersion<T>(pluginKey: string, replace: () => Promise<T>): Promise<T> {
-    const resume = await this.runningWorker(pluginKey)?.chat?.holdPosts()
+    const chat = this.runningWorker(pluginKey)?.chat
+    const resume = await chat?.holdPosts()
     try {
+      if (chat && this.disposed) {
+        // The end of its process ended the wait.
+        throw new Error('Orca is quitting')
+      }
       return await replace()
     } finally {
       resume?.()
