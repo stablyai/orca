@@ -1,4 +1,4 @@
-import { pairedTeammateView } from '../../runtime/paired-teammate-view'
+import { pairedTeammateView } from './paired-teammate-view'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '#shared/backend/desktop-core-owner-switch'
 import {
   backendUsageTransport,
