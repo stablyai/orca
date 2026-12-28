@@ -3,14 +3,9 @@ import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialize
 import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import type { Bot } from '#shared/bot-types'
 import { parsePluginConversation } from '#shared/connectors/plugin-chat-accounts'
-import type {
-  ChatButton,
-  ChatOutgoing,
-  ChatSendResult
-} from '#shared/plugins/workers/plugin-chat-protocol'
+import type { ChatOutgoing, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
 import { toSafeDisplayLine } from '#shared/text/display-text-safety'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
-import type { BotOwnerNoticeCode } from '../../bots/core/bot-owner-notice-copy'
 import {
   leaveLineOutdated,
   notifyLocalLeaveLineTaken
@@ -34,8 +29,15 @@ import {
   type ChatAppFilePlace
 } from './chat-app-file-posts'
 import type { ChatAppInboxAccount } from './chat-app-inbox'
-import { answerKey, newPost, questionOf, type Row } from './chat-app-answer-rows'
-import { halvePost, toPosts } from './chat-app-post-text'
+import {
+  answerKey,
+  type ChatAppOwnerNotice,
+  type ChatAppSayOptions,
+  newPost,
+  questionOf,
+  type Row
+} from './chat-app-answer-rows'
+import { halvePost, postsAsWritten, toPosts } from './chat-app-post-text'
 import { keep, type ChatAppPlan, type ChatAppStateStore } from './chat-app-state-store'
 import { takeTags } from './chat-app-tags'
 
@@ -46,17 +48,6 @@ const DAY_MS = 24 * HOUR_MS
 const LATER_MS = 15_000
 const DETAIL_MAX_CHARS = 120
 const MOST_REMEMBERED = 200
-
-export type ChatAppOwnerNotice = {
-  botId: string
-  /** Of several notices about the same within seconds, only the first is shown. */
-  about: string
-  code: Extract<BotOwnerNoticeCode, `answer${string}`>
-  appName: string
-  /** What the plugin said, or the post that may be missing. */
-  detail?: string
-  sessionId: string
-}
 
 export type ChatAppOutboxDeps = {
   state: ChatAppStateStore
@@ -128,22 +119,18 @@ export class ChatAppOutbox {
     this.bindings.clear()
   }
 
-  /** Something short beside the answers: a refusal or a question. Not repeated and not kept.
-   *  `asksIn`: the chat with the question; the owner hears if it may not have arrived. */
+  /** Something short beside the answers: a refusal or a question. Not repeated and not kept. */
   async say(
     account: string,
     externalId: string,
     text: string,
-    {
-      asksIn,
-      buttons,
-      ...options
-    }: { replyTo?: string; joins?: true; asksIn?: string; buttons?: ChatButton[] } = {}
+    { asksIn, asWritten, buttons, ...options }: ChatAppSayOptions = {}
   ): Promise<ChatAppSaid> {
     const open = this.open.get(account)
     let result: ChatAppSaid = { kind: 'later' }
     let thread: string | undefined
-    const posts = open ? await toPosts(text, open.connection.limits.text) : []
+    const limits = open?.connection.limits.text
+    const posts = limits ? await (asWritten ? postsAsWritten : toPosts)(text, limits) : []
     for (const [index, post] of posts.entries()) {
       const isLast = index === posts.length - 1
       const next = { ...newPost(post), ...(buttons && isLast ? { buttons } : {}) }

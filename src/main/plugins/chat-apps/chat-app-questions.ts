@@ -2,13 +2,13 @@ import { randomBytes } from 'node:crypto'
 import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
 import { parsePluginConversation, pluginIdPart } from '#shared/connectors/plugin-chat-accounts'
 import type {
-  ChatButton,
   ChatIncoming,
   ChatMessageAt,
   ChatPress,
   ChatPressed
 } from '#shared/plugins/workers/plugin-chat-protocol'
 import {
+  approvalLook,
   ConnectorPromptCards,
   connectorPromptText,
   promptCardEnd,
@@ -31,13 +31,16 @@ import { localReplyAccount } from '../../external-conversations/local-connector-
 import { rewatchLocal } from '../../external-conversations/external-conversation-watch-audiences'
 import type { SenderRole } from '../../local-connectors/sender-role'
 import type { ChatAppInboxAccount } from './chat-app-inbox'
+import type { ChatAppSayOptions } from './chat-app-answer-rows'
 import { postAt } from './chat-app-file-posts'
 import type { ChatAppOutbox } from './chat-app-outbox'
 import { cutPosts, escapePostText } from './chat-app-post-text'
 import type { ChatAppStateStore } from './chat-app-state-store'
 import type { ChatAppWorkingPosts } from './chat-app-working-posts'
 
-/** A question that the assistant asked in the chat, as a post. */
+type Option = { id: string; label: string }
+
+/** A question or an approval of the assistant in the chat, as a post. */
 type Card = {
   /** What its buttons begin with. */
   token: string
@@ -48,7 +51,11 @@ type Card = {
   /** Of that post, when it has buttons. */
   text?: string
   sentAt?: number
-  choices?: readonly { id: string; label: string }[]
+  /** What typing answers. */
+  choices?: readonly Option[]
+  /** What the buttons answer, in their order. */
+  options?: readonly Option[]
+  isApproval: boolean
   /** The assistant works on meanwhile, so other words are for it. */
   isAside: boolean
   /** Nobody knows whether it arrived. Only a press would prove it. */
@@ -177,7 +184,7 @@ export class ChatAppQuestions {
     const [token = '', index] = button.split('-')
     const card = this.cards.find(token) ?? (await this.onTheWay.get(token))
     const place = card && parsePluginConversation(card.externalId)
-    const choice = card?.choices?.[Number(index)]
+    const choice = card?.options?.[Number(index)]
     if (
       !choice ||
       place?.account !== account ||
@@ -219,8 +226,8 @@ export class ChatAppQuestions {
       }
       this.cards.drop(card)
       const end = isOver
-        ? promptCardEnd({ kind: 'closed' }, false)
-        : promptCardPressed(choice.label, sender.name ?? sender.id, false)
+        ? promptCardEnd({ kind: 'closed' }, card.isApproval)
+        : promptCardPressed(choice.label, sender.name ?? sender.id, card.isApproval)
       return {
         ...(isOver ? { note: CLOSED } : {}),
         post: { text: this.withEnd(card, end), buttons: [] }
@@ -243,7 +250,7 @@ export class ChatAppQuestions {
     const { externalId, at, text } = card
     const live = this.deps.outbox.connectionOf(parsePluginConversation(externalId).account)
     if (at && text !== undefined && live?.can.includes('edit')) {
-      const change = { text: this.withEnd(card, promptCardEnd(why, false)), buttons: [] }
+      const change = { text: this.withEnd(card, promptCardEnd(why, card.isApproval)), buttons: [] }
       if ((await live.edit(at, change)).kind === 'done') {
         return
       }
@@ -300,11 +307,21 @@ export class ChatAppQuestions {
     const takesWords = choices || (prompt.kind === 'unsupported' && prompt.byReply)
     const asksIn = this.deps.seam()?.linkedChat(conversation)?.sessionId
     const most = outbox.connectionOf(account)?.limits.buttons?.max ?? 0
+    const isApproval = prompt.kind === 'approval'
+    const options = masked || prompt.kind === 'unsupported' ? [] : prompt.options
     const buttons =
-      choices && choices.length <= most
-        ? choices.map(({ label }, index) => ({ id: `${token}-${index}`, label }))
+      options.length > 0 && options.length <= most
+        ? options.map((option, index) => {
+            const style = isApproval ? approvalLook(option) : undefined
+            return { id: `${token}-${index}`, label: option.label, ...(style ? { style } : {}) }
+          })
         : undefined
-    const list = fitOptionMeanings((room) => optionMeanings(choices ?? [], room, true).join('\n'))
+    const list = fitOptionMeanings((room) =>
+      optionMeanings(options, room, true)
+        // A number would be typed, and an approval is not.
+        .map((line) => (choices ? line : line.replace(/^\d+\./, '\u2022')))
+        .join('\n')
+    )
     const how = takesWords
       ? howToAnswer(
           isDirect,
@@ -312,14 +329,20 @@ export class ChatAppQuestions {
           choices ? 'the number or the words of your choice' : 'your answer'
         )
       : connectorPromptText(prompt, isDirect).how
-    const inWords = masked ? text : [text, list, how].filter(Boolean).join('\n\n')
-    const saysAll = choices?.every((it) => !it.description && it.label.length <= MOST_ON_BUTTON)
+    const inWords = masked ? text : [text, choices && list, how].filter(Boolean).join('\n\n')
+    const saysAll = options.every((it) => !it.description && it.label.length <= MOST_ON_BUTTON)
+    // Nothing may be left out of what somebody allows.
+    const asWritten = isApproval
     let result = buttons
-      ? await this.say(externalId, saysAll ? text : `${text}\n\n${list}`, { asksIn, buttons })
+      ? await this.say(externalId, saysAll ? text : `${text}\n\n${list}`, {
+          asksIn,
+          asWritten,
+          buttons
+        })
       : undefined
     const hasButtons = result !== undefined && result.kind !== 'never'
     if (!result || !hasButtons) {
-      result = await this.say(externalId, inWords, { asksIn })
+      result = await this.say(externalId, inWords, { asksIn, asWritten })
     }
     // It may be there, so it is not asked again.
     const isUnsure = result.kind === 'unknown'
@@ -346,6 +369,8 @@ export class ChatAppQuestions {
       text: hasButtons ? result.text : undefined,
       sentAt,
       choices,
+      options,
+      isApproval,
       isAside: isAsyncQuestionPrompt(prompt),
       ...(isUnsure ? { isUnsure } : {})
     }
@@ -354,7 +379,7 @@ export class ChatAppQuestions {
   private say(
     externalId: string,
     text: string,
-    options: { asksIn?: string; buttons?: ChatButton[] } = {}
+    options: Omit<ChatAppSayOptions, 'joins' | 'replyTo'> = {}
   ) {
     const { account } = parsePluginConversation(externalId)
     return this.deps.outbox.say(account, externalId, text, { joins: true, ...options })

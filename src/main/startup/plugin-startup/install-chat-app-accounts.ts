@@ -8,7 +8,7 @@ import { runtimeBotOwnerNotice } from '../../bots/automations/bot-could-not-fini
 import { botOwnerNoticeText } from '../../bots/core/bot-owner-notice-copy'
 import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import type { ChatAppOwnerNotice } from '../../plugins/chat-apps/chat-app-outbox'
+import type { ChatAppOwnerNotice } from '../../plugins/chat-apps/chat-app-answer-rows'
 import type { Store } from '../../persistence/loading-store/store'
 import { installChatAppHost } from '../../plugins/chat-apps/chat-app-host-install'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'

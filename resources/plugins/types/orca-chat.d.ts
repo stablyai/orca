@@ -214,7 +214,8 @@ declare module 'orca/chat' {
     ): Promise<Result<{ messages: Incoming[] }>> // the last ones, oldest first, also those of the bot
   }
 
-  // Buttons, on the choices of a question. Still written as text if there are more choices than `max`.
+  // Buttons, for a choice, and to allow or deny something. With more of them than `max` a choice is
+  // answered by typing, and an approval in Orca.
   // This part may change: no app that wants its answer within seconds has used it yet.
 
   export interface Limits {
@@ -232,6 +233,7 @@ declare module 'orca/chat' {
   export interface Button {
     id: string // at most 40 plain characters; give it back unchanged
     label: string // a long one also stands in the text of the post
+    style?: 'good' | 'bad' // for example Allow and Deny
   }
 
   export interface Chat {
@@ -251,12 +253,6 @@ declare module 'orca/chat' {
   }
 
   // Orca does not call the parts below yet.
-
-  // Colours of buttons, for example Allow and Deny.
-
-  export interface Button {
-    style?: 'good' | 'bad'
-  }
 
   // Forms: several questions at once.
 

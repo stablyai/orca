@@ -11,7 +11,8 @@ import type {
 } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { ConversationWatchListener } from '../../external-conversations/external-conversation-events'
 import { makeFakeJournal } from '../../lark/__tests__/fake-reply-journal'
-import { ChatAppOutbox, type ChatAppOwnerNotice } from './chat-app-outbox'
+import type { ChatAppOwnerNotice } from './chat-app-answer-rows'
+import { ChatAppOutbox } from './chat-app-outbox'
 import { ChatAppQuestions } from './chat-app-questions'
 import { ChatAppStateStore } from './chat-app-state-store'
 
@@ -256,6 +257,12 @@ it('rings nobody with a name in an answer, and leaves code and addresses as they
   const [first, block] = texts()[0]!.split(/\n+/)
   expect(first).toBe(`Thanks ${quiet}ben and ${quiet}all, ${kept}, https://example.com/@ben`)
   expect(block).toBe(`${quiet}all`)
+})
+
+it('leaves nothing out of what somebody is to allow, and rings nobody with it', async () => {
+  const { outbox } = startOrca()
+  await outbox.say(ID, `${ID}:dm:direct`, 'rm a <!-- b --> <b>c</b> @all', { asWritten: true })
+  expect(asked[0]!.text).toBe('rm a <!-- b --> <b>c</b> @\u200ball')
 })
 
 it('rings only a person who was seen in this chat, and only in the words of the assistant', async () => {
