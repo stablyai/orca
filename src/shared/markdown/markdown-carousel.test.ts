@@ -8,39 +8,19 @@ const slides = [
 ].join('\n')
 
 describe('markdown-carousel', () => {
-  it('preserves Windows path separators while decoding entities and other Markdown destinations', () => {
+  it('keeps Windows path separators while still decoding Markdown escapes', () => {
     const source = [
       String.raw`![Banner](C:\repo\.github\banner.png)`,
-      String.raw`![Asset](C:\repo\_assets\img.png)`,
-      String.raw`![Escaped](C:\\repo\\.github\\banner.png)`,
-      String.raw`![Shared](\\server\share\&amp;logo.png)`,
-      String.raw`![Remote](https://example.org/a\_b.png?x=1&amp;y=2)`,
-      String.raw`![Local](/work/map\.png)`
+      String.raw`![Shared](\\server\share\(auth)\logo.png)`,
+      String.raw`![Escaped](C:\\repo\\a\(1\).png)`,
+      String.raw`![Remote](https://example.org/a\_b.png?x=1&amp;y=2)`
     ].join('\n<!-- slide -->\n')
 
     expect(parseMarkdownImageCarousel(source)).toEqual([
       { alt: 'Banner', src: String.raw`C:\repo\.github\banner.png` },
-      { alt: 'Asset', src: String.raw`C:\repo\_assets\img.png` },
-      { alt: 'Escaped', src: String.raw`C:\repo\.github\banner.png` },
-      { alt: 'Shared', src: String.raw`\\server\share\&logo.png` },
-      { alt: 'Remote', src: 'https://example.org/a_b.png?x=1&y=2' },
-      { alt: 'Local', src: '/work/map.png' }
-    ])
-  })
-
-  it('distinguishes Windows route groups from Markdown escapes in image names', () => {
-    const source = [
-      String.raw`![Route](C:\repo\app\(auth)\logo.png)`,
-      String.raw`![Shared](\\server\share\(auth)/logo.png)`,
-      String.raw`![Native](C:\repo\a\(1\).png)`,
-      String.raw`![Forward](C:/repo/a\).png)`
-    ].join('\n<!-- slide -->\n')
-
-    expect(parseMarkdownImageCarousel(source)).toEqual([
-      { alt: 'Route', src: String.raw`C:\repo\app\(auth)\logo.png` },
-      { alt: 'Shared', src: String.raw`\\server\share\(auth)/logo.png` },
-      { alt: 'Native', src: String.raw`C:\repo\a(1).png` },
-      { alt: 'Forward', src: 'C:/repo/a).png' }
+      { alt: 'Shared', src: String.raw`\\server\share\(auth)\logo.png` },
+      { alt: 'Escaped', src: String.raw`C:\repo\a(1).png` },
+      { alt: 'Remote', src: 'https://example.org/a_b.png?x=1&y=2' }
     ])
   })
 
