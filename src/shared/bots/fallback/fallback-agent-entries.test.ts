@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  fallbackEffortChoices,
   fallbackEntryTarget,
   fallbackModelRefusal,
   readSharedFallbackEntries,
@@ -130,4 +131,10 @@ it('builds the move target from the entry, with no options for the default model
     agent: 'claude',
     options: { model: 'opus', effort: 'high' }
   })
+})
+
+it('offers the launch-only efforts of an unlisted model in the effort picker', () => {
+  expect(fallbackEffortChoices('opencode', 'openai/gpt-5').map((choice) => choice.value)).toEqual(
+    expect.arrayContaining(['high', 'default'])
+  )
 })
