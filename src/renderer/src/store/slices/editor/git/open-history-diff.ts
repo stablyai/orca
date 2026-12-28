@@ -31,7 +31,10 @@ export function createOpenHistoryDiff(
         contentOwner.operationProvenance?.generation.route.executionHostId ?? undefined
       )
       const placementId = options?.placementWorkspaceId ?? worktreeId
-      const intent = editorPlacementIntent(get, placementId)
+      const intent = editorPlacementIntent(get, placementId, {
+        action: 'openBranchDiff',
+        args: [worktreeId, worktreePath, entry, compare, language, options]
+      })
       const isPreview = resolveEditorPreviewIntent(get(), options?.preview)
       let editorItemTargetGroupId = options?.targetGroupId
       set((s) => {
@@ -119,7 +122,10 @@ export function createOpenHistoryDiff(
         contentOwner.operationProvenance?.generation.route.executionHostId ?? undefined
       )
       const placementId = options?.placementWorkspaceId ?? worktreeId
-      const intent = editorPlacementIntent(get, placementId)
+      const intent = editorPlacementIntent(get, placementId, {
+        action: 'openCommitDiff',
+        args: [worktreeId, worktreePath, entry, compare, language, options]
+      })
       const isPreview = resolveEditorPreviewIntent(get(), options?.preview)
       let editorItemTargetGroupId = options?.targetGroupId
       set((s) => {

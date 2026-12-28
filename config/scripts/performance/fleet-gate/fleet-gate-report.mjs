@@ -234,6 +234,24 @@ export const PAIR_METRICS = [
   }
 ]
 
+function judgePair(row, normal, baseline, diff, deltas, incomplete) {
+  const { floor, baseline: reference } = normal ?? {}
+  if (![floor, reference].every((n) => Number.isFinite(n) && n >= 0)) {
+    row.verdict = 'not judged here (no floor)'
+    return
+  }
+  row.floor = round(floor)
+  if (incomplete.length) {
+    row.verdict = 'INCOMPLETE (workload or probe gap)'
+  } else if (floor > Math.min(baseline, reference) * 0.1) {
+    row.verdict = 'not judged here (floor > 10%)'
+  } else if (diff <= floor) {
+    row.verdict = 'ok'
+  } else {
+    row.verdict = deltas.every((d) => d > 0) ? 'FAIL' : 'INCOMPLETE (too noisy)'
+  }
+}
+
 export function pairedRows(runs, scenarios, options, notes, incomplete) {
   notes.push(
     'Start runs from spawn to the workspace list and a letter in the workspace title field. Clicks end on target workspace content or the last chat message. Keys end on the letter in drawn terminal rows or composer text. All stop two frames after the DOM update.'
@@ -282,7 +300,12 @@ export function pairedRows(runs, scenarios, options, notes, incomplete) {
   const rows = []
   // Each arm's nth entry belongs to the nth pair, even on reversed rounds.
   const armValues = (arm, scenario, key) =>
-    runs.filter((run) => run.arm === arm).map((run) => run.windows[scenario]?.metrics?.[key])
+    runs
+      .filter((run) => run.arm === arm)
+      .map((run) => {
+        const window = run.windows[scenario]
+        return window?.undriven ? undefined : window?.metrics?.[key]
+      })
   for (const scenario of ['start', ...scenarios]) {
     for (const metric of PAIR_METRICS) {
       if (metric.scenarios && !metric.scenarios.includes(scenario)) {
@@ -322,34 +345,22 @@ export function pairedRows(runs, scenarios, options, notes, incomplete) {
         continue
       }
       floors[key] = { floor: median(deltas.map(Math.abs)), baseline: median(values) }
-      const { floor, baseline: normal } =
-        (options.writeFloors ? floors : calibration?.floors)?.[key] ?? {}
-      if (!Number.isFinite(floor) || floor < 0 || !Number.isFinite(normal) || normal < 0) {
-        row.verdict = 'not judged here (no floor)'
-        continue
-      }
-      row.floor = round(floor)
-      if (incomplete.length) {
-        row.verdict = 'INCOMPLETE (workload or probe gap)'
-      } else if (floor > Math.min(baseline, normal) * 0.1) {
-        row.verdict = 'not judged here (floor > 10%)'
-      } else if (diff <= floor) {
-        row.verdict = 'ok'
-      } else {
-        row.verdict = deltas.every((d) => d > 0) ? 'FAIL' : 'INCOMPLETE (too noisy)'
-      }
+      const normal = (options.writeFloors ? floors : calibration?.floors)?.[key]
+      judgePair(row, normal, baseline, diff, deltas, incomplete)
     }
   }
-  const complete =
-    !incomplete.length &&
-    !rows.some((row) => row.verdict === 'n/a') &&
-    !runs.some((r) => scenarios.some((n) => r.windows[n]?.undriven))
+  const complete = !incomplete.length && !rows.some((row) => row.verdict === 'n/a')
   for (const mode of new Set(runs.map((r) => r.mode))) {
     const arm = runs.filter((r) => r.mode === mode)
     const start = Math.max(...arm.map((r) => r.startBlock))
     const blocks = scenarios.map((phase) => ({
       phase,
-      ms: Math.max(...arm.map((r) => r.windows[phase]?.metrics?.stallMaxMs).filter(Number.isFinite))
+      ms: Math.max(
+        ...arm
+          .filter((r) => !r.windows[phase]?.undriven)
+          .map((r) => r.windows[phase]?.metrics?.stallMaxMs)
+          .filter(Number.isFinite)
+      )
     }))
     const longest = blocks.sort((a, b) => b.ms - a.ms)[0]
     const measured = Number.isFinite(longest.ms)
@@ -365,7 +376,12 @@ export function pairedRows(runs, scenarios, options, notes, incomplete) {
     }
   }
   if (options.writeFloors) {
-    if (busy || !complete) {
+    if (
+      busy ||
+      incomplete.length ||
+      !rows.length ||
+      rows.some((row) => !['ok', 'info'].includes(row.verdict))
+    ) {
       incomplete.push('Calibration unavailable')
     } else {
       fs.writeFileSync(options.writeFloors, JSON.stringify({ fingerprint, floors }, null, 2))

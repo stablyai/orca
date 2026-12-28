@@ -23,6 +23,7 @@ import {
   runtimeCallQueuePool,
   updateEnvironmentFromResponse
 } from './web-runtime-session'
+import { gitWriteRpcResponseTimeoutMs } from '#shared/git/commands/git-write-rpc-timeout'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type {
@@ -50,7 +51,7 @@ export async function callRuntimeEnvelope<TResult = unknown>(
   method: string,
   params?: unknown,
   timeoutMs?: number,
-  responseTimeoutMs?: number,
+  responseTimeoutMs = gitWriteRpcResponseTimeoutMs(method),
   beforeSend?: () => void
 ): Promise<RuntimeRpcResponse<TResult>> {
   const environment = requireActiveEnvironment()
@@ -186,7 +187,7 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
   const assertPairing = () => assertEnvironmentPairing(selector, expectedEnvironmentPairingRevision)
   assertPairing()
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
-    return manuallyDisconnectedResponse(environment)
+    return manuallyDisconnectedResponse(environment, { requestSent: false })
   }
   const response = await runtimeCallQueuePool.enqueue(
     environment.id,
@@ -194,7 +195,7 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
     () => {
       assertPairing()
       if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
-        return Promise.resolve(manuallyDisconnectedResponse(environment))
+        return Promise.resolve(manuallyDisconnectedResponse(environment, { requestSent: false }))
       }
       return callPinnedToRuntime(
         getClientForEnvironment(environment),

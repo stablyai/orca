@@ -28,6 +28,7 @@ const TERMINAL_TITLE_INTERVAL_MS = 200
 const MIN_TYPING_SAMPLES = 2
 const STREAM_LOAD_PROMPT = 'fleet gate stream-load'
 const STREAMER_MAX_MS = 600_000
+const CHAT_OFFSET = COMBINED_TERMINALS + 5
 const STREAM_START_BATCH = 5
 const STREAM_MOUNT_SETTLE_MS = 120
 const STREAM_SETTLE_MS = 1_500
@@ -332,6 +333,46 @@ export async function measureCombinedLoadWindow({
   }
 }
 
+async function startCombinedStreams(page, stub, streamer, worktrees, handles) {
+  await pointClaudeAtStub(page, stub.command)
+  await page.evaluate(() =>
+    window.__store.getState().updateSettings({ nativeChatIdleStopMinutes: 0 })
+  )
+
+  const startedTerminals = await startStreamingTerminals(
+    page,
+    worktrees.slice(0, COMBINED_TERMINALS),
+    streamer.scriptPath,
+    streamer.startFile,
+    streamer.stopFile
+  )
+  handles.push(...startedTerminals.handles)
+  // Mount and attach all 25 terminal watchers before releasing the title storm, so slow builds
+  // don't stall setup before the measured typing windows even begin.
+  await attachStreamingTerminalWatchers(page, startedTerminals.terminals)
+
+  const launchesBefore = countLaunches(stub.launchLog)
+  // Spread the stub's five-second update cycle across the measurement.
+  const chatBurst = { requested: 0, sessionIds: [], refused: [] }
+  for (let i = 0; i < COMBINED_CHATS; i += 5) {
+    if (i) {
+      await sleep(1000)
+    }
+    const batch = await createChatBurst(page, 5, CHAT_OFFSET + i, STREAM_LOAD_PROMPT)
+    chatBurst.requested += batch.requested
+    chatBurst.sessionIds.push(...batch.sessionIds)
+    chatBurst.refused.push(...batch.refused)
+  }
+  await page.evaluate((targets) => globalThis.__fleetGateRenderer.watchLoad(targets), {
+    terminals: startedTerminals.terminals,
+    sessionIds: chatBurst.sessionIds
+  })
+  const launchedChats =
+    (await waitForLaunches(stub.launchLog, launchesBefore + chatBurst.sessionIds.length)) -
+    launchesBefore
+  return { startedTerminals, chatBurst, launchedChats }
+}
+
 /**
  * Runs the combined-load scenario across two measured segments (focused terminal + focused chat composer)
  * while 25 terminals and 25 native chats stream continuously in the background.
@@ -347,7 +388,7 @@ export async function runCombinedLoad({ app, page, windowMs, runDir, stub, measu
     }
   }
   const worktrees = await listFleetWorktrees(page)
-  const neededWorktrees = COMBINED_TERMINALS + COMBINED_CHATS + 5
+  const neededWorktrees = CHAT_OFFSET + COMBINED_CHATS
   if (worktrees.length < neededWorktrees) {
     return {
       driven: { note: `only ${String(worktrees.length)} fleet worktrees` },
@@ -361,16 +402,10 @@ export async function runCombinedLoad({ app, page, windowMs, runDir, stub, measu
   const terminalWorktrees = worktrees.slice(0, COMBINED_TERMINALS)
   const focusedTerminalWorktree = worktrees[COMBINED_TERMINALS]
   const focusedChatWorktree = worktrees[COMBINED_TERMINALS + 1]
-  const chatOffset = COMBINED_TERMINALS + 5
-  const chatWorktrees = worktrees.slice(chatOffset, chatOffset + COMBINED_CHATS)
-
-  await pointClaudeAtStub(page, stub.command)
-  await page.evaluate(() =>
-    window.__store.getState().updateSettings({ nativeChatIdleStopMinutes: 0 })
-  )
+  const chatWorktrees = worktrees.slice(CHAT_OFFSET, CHAT_OFFSET + COMBINED_CHATS)
 
   const streamer = writeTerminalStreamerScript(path.join(runDir, 'combined-load'))
-  let terminalHandles = []
+  const terminalHandles = []
   let cleanedUp = false
   const cleanup = async () => {
     if (cleanedUp) {
@@ -421,37 +456,8 @@ export async function runCombinedLoad({ app, page, windowMs, runDir, stub, measu
   }
 
   try {
-    const startedTerminals = await startStreamingTerminals(
-      page,
-      terminalWorktrees,
-      streamer.scriptPath,
-      streamer.startFile,
-      streamer.stopFile
-    )
-    terminalHandles = startedTerminals.handles
-    // Mount and attach all 25 terminal watchers before releasing the title storm, so slow builds
-    // don't stall setup before the measured typing windows even begin.
-    await attachStreamingTerminalWatchers(page, startedTerminals.terminals)
-
-    const launchesBefore = countLaunches(stub.launchLog)
-    // Spread the stub's five-second update cycle across the measurement.
-    const chatBurst = { requested: 0, sessionIds: [], refused: [] }
-    for (let i = 0; i < COMBINED_CHATS; i += 5) {
-      if (i) {
-        await sleep(1000)
-      }
-      const batch = await createChatBurst(page, 5, chatOffset + i, STREAM_LOAD_PROMPT)
-      chatBurst.requested += batch.requested
-      chatBurst.sessionIds.push(...batch.sessionIds)
-      chatBurst.refused.push(...batch.refused)
-    }
-    await page.evaluate((targets) => globalThis.__fleetGateRenderer.watchLoad(targets), {
-      terminals: startedTerminals.terminals,
-      sessionIds: chatBurst.sessionIds
-    })
-    const launchedChats =
-      (await waitForLaunches(stub.launchLog, launchesBefore + chatBurst.sessionIds.length)) -
-      launchesBefore
+    const streams = await startCombinedStreams(page, stub, streamer, worktrees, terminalHandles)
+    const { startedTerminals, chatBurst, launchedChats } = streams
     const halfMs = Math.max(5_000, Math.floor(windowMs / 2))
     const segments = []
     const mainSnapshots = []

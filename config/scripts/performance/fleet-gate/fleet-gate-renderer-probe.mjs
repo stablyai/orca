@@ -55,8 +55,6 @@ function installPageCounters() {
       tab?.ptyId
     )
   }
-  let load
-  let stopLoad
   let frameRafId = null
   let trackingFrames = false
   let loafObserver = null
@@ -128,8 +126,72 @@ function installPageCounters() {
       return false
     },
     ptyFor,
+    startTypingEcho() {
+      typingEcho?.dispose?.()
+      typingEcho = null
+      if (typeof window.api?.pty?.onData !== 'function') {
+        return false
+      }
+      const st = window.__store?.getState?.()
+      const wid = st?.activeWorktreeId
+      const tabs = wid ? (st.tabsByWorktree?.[wid] ?? []) : []
+      const activeId = wid ? (st.activeTabIdByWorktree?.[wid] ?? tabs[0]?.id) : null
+      const tab = tabs.find((entry) => entry.id === activeId) ?? tabs[0]
+      const targetPtyId = ptyFor({ worktreeId: wid, tabId: tab?.id })
+      if (!targetPtyId) {
+        throw new Error('No focused PTY')
+      }
+      let echoed = 0
+      const unsubscribe = window.api.pty.onData((payload) => {
+        if ((targetPtyId && payload.id !== targetPtyId) || typeof payload.data !== 'string') {
+          return
+        }
+        for (const ch of stripAnsi(payload.data)) {
+          const expected = echoed % 20 === 19 ? ' ' : 'a'
+          if (ch === expected) {
+            echoed += 1
+          }
+        }
+      })
+      typingEcho = {
+        snapshot: () => ({ echoed }),
+        dispose: () => unsubscribe?.()
+      }
+      return true
+    },
+    snapshotTypingEcho() {
+      return typingEcho?.snapshot() ?? null
+    },
+    stopTypingEcho() {
+      typingEcho?.dispose?.()
+      typingEcho = null
+    },
+    reset(options = {}) {
+      stopFrames()
+      for (const key of Object.keys(state)) {
+        state[key] = 0
+      }
+      if (options?.trackFrames) {
+        startFrames()
+      }
+    },
+    snapshot() {
+      stopFrames()
+      return { ...state }
+    }
+  }
+}
+
+function installLoadCounters() {
+  const renderer = globalThis.__fleetGateRenderer
+  if (renderer.watchLoad) {
+    return
+  }
+  let load
+  let stopLoad
+  Object.assign(renderer, {
     async watchLoad({ terminals, sessionIds }) {
-      const ids = new Set(terminals.map(ptyFor).filter(Boolean))
+      const ids = new Set(terminals.map(renderer.ptyFor).filter(Boolean))
       const chats = new Set(sessionIds)
       if (ids.size !== terminals.length || chats.size !== sessionIds.length) {
         throw new Error('Missing stream identities')
@@ -192,61 +254,8 @@ function installPageCounters() {
         ),
         parts: slices.map((slice) => counts(slice, elapsed / 1000 / parts))
       }
-    },
-    startTypingEcho() {
-      typingEcho?.dispose?.()
-      typingEcho = null
-      if (typeof window.api?.pty?.onData !== 'function') {
-        return false
-      }
-      const st = window.__store?.getState?.()
-      const wid = st?.activeWorktreeId
-      const tabs = wid ? (st.tabsByWorktree?.[wid] ?? []) : []
-      const activeId = wid ? (st.activeTabIdByWorktree?.[wid] ?? tabs[0]?.id) : null
-      const tab = tabs.find((entry) => entry.id === activeId) ?? tabs[0]
-      const targetPtyId = ptyFor({ worktreeId: wid, tabId: tab?.id })
-      if (!targetPtyId) {
-        throw new Error('No focused PTY')
-      }
-      let echoed = 0
-      const unsubscribe = window.api.pty.onData((payload) => {
-        if ((targetPtyId && payload.id !== targetPtyId) || typeof payload.data !== 'string') {
-          return
-        }
-        for (const ch of stripAnsi(payload.data)) {
-          const expected = echoed % 20 === 19 ? ' ' : 'a'
-          if (ch === expected) {
-            echoed += 1
-          }
-        }
-      })
-      typingEcho = {
-        snapshot: () => ({ echoed }),
-        dispose: () => unsubscribe?.()
-      }
-      return true
-    },
-    snapshotTypingEcho() {
-      return typingEcho?.snapshot() ?? null
-    },
-    stopTypingEcho() {
-      typingEcho?.dispose?.()
-      typingEcho = null
-    },
-    reset(options = {}) {
-      stopFrames()
-      for (const key of Object.keys(state)) {
-        state[key] = 0
-      }
-      if (options?.trackFrames) {
-        startFrames()
-      }
-    },
-    snapshot() {
-      stopFrames()
-      return { ...state }
     }
-  }
+  })
 }
 
 function offsetToLocation(source, offset) {
@@ -262,6 +271,7 @@ function offsetToLocation(source, offset) {
 
 export async function installRendererProbe(page) {
   await page.evaluate(installPageCounters)
+  await page.evaluate(installLoadCounters)
   const cdp = await page.context().newCDPSession(page)
   const scripts = []
   const onScriptParsed = (event) => scripts.push(event)
