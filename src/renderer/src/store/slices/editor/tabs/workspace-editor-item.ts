@@ -1,3 +1,5 @@
+import { isShownInAnotherWindow } from '@/runtime/workspace-layout/frames/layout-frame-source-holds'
+import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { editorContentIsReferenced } from './workspace-editor-files'
 import type { AppState } from '../../../types'
@@ -112,6 +114,15 @@ export function getReplaceablePreviewFileId(
 ): string | null {
   // Why: callers resolve intent first, but this helper is shared by five open paths — keep it correct for a caller that doesn't.
   if (!areEditorPreviewTabsEnabled(state)) {
+    return null
+  }
+  // Main may answer with another window's tab and keep the preview; if not, its frame drops the record.
+  if (
+    isShownInAnotherWindow(
+      worktreeId,
+      runtimeEnvironmentIdUnlessTwin(state, worktreeId) ?? undefined
+    )
+  ) {
     return null
   }
   const previewTab = replaceablePreviewTab(

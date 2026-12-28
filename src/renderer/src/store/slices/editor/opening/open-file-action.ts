@@ -8,6 +8,7 @@ import { editorBufferIdForFile } from '../buffers/editor-buffer-identity-cache'
 import { dropKeptLateEdits } from '../buffers/editor-buffer-kept'
 import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { notifyEditorFileChosen } from './editor-file-chosen'
+import { isTabShownElsewhere } from './open-in-window-showing-file'
 import { applyOpenFileToState } from './open-file-apply'
 import type { OpenFileApplyScratch } from './open-file-apply'
 import {
@@ -32,12 +33,15 @@ export function createOpenFileAction(
     file: Omit<OpenFile, 'id' | 'isDirty'>,
     options: OpenFileOptions | undefined,
     linkIntent: EditorOpenLinkIntent | null,
-    /** The view once it is drawn; null when none was. */
-    onShown?: (result: EditorOpenResult | null) => void,
+    /** The view once it is drawn; null when none was, with the file's id if another window shows it. */
+    onShown?: (result: EditorOpenResult | null, fileIdElsewhere?: string) => void,
     alias?: OpenFile
   ): { fileId: string; result: EditorOpenResult | null } => {
     const editorItemWorktreeId = options?.placementWorkspaceId ?? file.worktreeId
-    const intent = editorPlacementIntent(get, editorItemWorktreeId)
+    const intent = editorPlacementIntent(get, editorItemWorktreeId, {
+      action: 'openFile',
+      args: [file, options]
+    })
     const scratch: OpenFileApplyScratch = {
       editorItemFileId: file.filePath,
       editorItemTargetGroupId: options?.targetGroupId,
@@ -138,7 +142,8 @@ export function createOpenFileAction(
       settled.result = view
         ? { fileId: scratch.editorItemFileId, viewStateId: view.id, groupId: view.groupId }
         : null
-      onShown?.(settled.result)
+      const isElsewhere = !view && isTabShownElsewhere(get(), editorItemWorktreeId, shownId)
+      onShown?.(settled.result, isElsewhere ? scratch.editorItemFileId : undefined)
     })
     // A tab main has yet to draw: the view the window proposed, shown once its frame is in.
     const proposedGroupId =
@@ -236,12 +241,12 @@ export function createOpenFileAction(
           file,
           { ...options, focusEditor: true },
           intent,
-          (result) => {
+          (result, fileIdElsewhere) => {
             // Why: created and reused views must land identically; creating in another group leaves focus behind.
             if (result) {
               get().focusGroup?.(file.worktreeId, result.groupId)
             }
-            onShown?.(result)
+            onShown?.(result, fileIdElsewhere)
           },
           alias
         ).result

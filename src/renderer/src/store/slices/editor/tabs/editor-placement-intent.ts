@@ -5,16 +5,38 @@ import {
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import type { AppState } from '../../../types'
+import {
+  isTabShownElsewhere,
+  openInWindowShowingTab,
+  type EditorOpenCall
+} from '../opening/open-in-window-showing-file'
 import { editorContentIsReferenced } from './workspace-editor-files'
 
 /** Protect the content before a reducer publishes it, until the synchronous or main-owned tab settles. */
-export function editorPlacementIntent(get: () => AppState, workspaceId: string) {
+export function editorPlacementIntent(
+  get: () => AppState,
+  workspaceId: string,
+  /** The open itself, for the window that already shows its file. */
+  call?: EditorOpenCall
+) {
   let settle: ((outcome: string | null) => void) | undefined
   let entityId = ''
   const requestId = createBrowserUuid()
   const onSettled = (outcome: string | null) => {
-    if (outcome === null && entityId && !editorContentIsReferenced(get(), entityId)) {
+    const isElsewhere = outcome !== null && isTabShownElsewhere(get(), workspaceId, outcome)
+    const isUnused = outcome === null || (isElsewhere && !(entityId in get().editorDrafts))
+    if (isUnused && entityId && !editorContentIsReferenced(get(), entityId)) {
       get().closeFile(entityId, { captureRecentlyClosed: false })
+    }
+    if (isElsewhere) {
+      // The open selected its file; go back to the tab that is still shown here.
+      const groupId = get().activeGroupIdByWorktree[workspaceId]
+      if (groupId) {
+        get().focusGroup(workspaceId, groupId)
+      }
+      if (call) {
+        openInWindowShowingTab(workspaceId, outcome, call)
+      }
     }
   }
   return {
