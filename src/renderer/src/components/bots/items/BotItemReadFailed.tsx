@@ -59,22 +59,25 @@ export function BotItemActivityFailed({
       >
         {retrying ? <RetryingIcon /> : <FailedIcon />}
       </span>
-      <span title={reason} className="min-w-0 flex-1 font-medium text-foreground">
-        {part === 'activity'
-          ? t('bots.items.view.activityFailed', "Couldn't load activity")
-          : t('bots.items.view.earlierFailed', "Couldn't load earlier activity")}
-      </span>
-      <Button
-        variant="outline"
-        size="xs"
-        className="-my-0.5 aria-disabled:pointer-events-none"
-        disabled={offline}
-        // Not `disabled`: that would drop focus while it retries.
-        aria-disabled={retrying || undefined}
-        onClick={retrying ? undefined : onRetry}
-      >
-        {t('bots.items.retry', 'Retry')}
-      </Button>
+      {/* Retry goes under the words when their longest one leaves it no room. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5">
+        <span title={reason} className="min-w-min flex-1 font-medium text-foreground">
+          {part === 'activity'
+            ? t('bots.items.view.activityFailed', "Couldn't load activity")
+            : t('bots.items.view.earlierFailed', "Couldn't load earlier activity")}
+        </span>
+        <Button
+          variant="outline"
+          size="xs"
+          className="-my-0.5 aria-disabled:pointer-events-none"
+          disabled={offline}
+          // Not `disabled`: that would drop focus while it retries.
+          aria-disabled={retrying || undefined}
+          onClick={retrying ? undefined : onRetry}
+        >
+          {t('bots.items.retry', 'Retry')}
+        </Button>
+      </div>
     </div>
   )
 }
