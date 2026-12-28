@@ -197,6 +197,7 @@ describe('workspace.deleteActive', () => {
 
     // Host-qualified in-flight deletion is also refused.
     useAppStore.setState({
+      repos: [REPO, { ...REPO, connectionId: 'box' }],
       worktreesByRepo: { 'repo-1': [MAIN_WT, { ...FEATURE_WT, hostId: 'ssh:box' }] },
       activeWorkspaceExecutionHostId: 'ssh:box',
       deleteStateByWorktreeId: {
@@ -209,6 +210,27 @@ describe('workspace.deleteActive', () => {
       }
     })
     expect(makeHandlers().get('workspace.deleteActive')?.()).toBe(false)
+
+    // The same target resolves once nothing is in flight, so the refusal above is the delete state's.
+    useAppStore.setState({ deleteStateByWorktreeId: {} })
+    expect(resolveActiveWorkspaceDeleteIntent(useAppStore.getState())).toMatchObject({
+      worktree: { id: FEATURE_WT.id, hostId: 'ssh:box' }
+    })
+
+    // An SSH worktree of a paired server: the row says ssh:box, the server owns the repo.
+    useAppStore.setState({
+      repos: [REPO, { ...REPO, connectionId: 'box', executionHostId: 'runtime:server' }],
+      worktreesByRepo: {
+        'repo-1': [
+          MAIN_WT,
+          { ...FEATURE_WT, hostId: 'ssh:box', runtimeOwnerEnvironmentId: 'server' }
+        ]
+      }
+    })
+    expect(resolveActiveWorkspaceDeleteIntent(useAppStore.getState())).toMatchObject({
+      worktree: { id: FEATURE_WT.id, hostId: 'ssh:box' }
+    })
+    useAppStore.setState({ repos: [REPO] })
 
     // Active modal blocks re-triggering.
     useAppStore.setState({

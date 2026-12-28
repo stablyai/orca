@@ -12,7 +12,7 @@ import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { resolveQualifiedIndexedFolderWorkspace } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { useAppStore } from '@/store/index'
-import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
+import { findRepoOfWorktree } from '@/store/repos/repo-host-identity'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import type { AppState } from '@/store/types'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
@@ -57,9 +57,8 @@ export function resolveActiveWorkspaceDeleteIntent(
     return null
   }
   const matchingRepos = getIndexedReposById(state.repos, target.repoId)
-  const targetHostId = target.hostId
-  const repo = targetHostId
-    ? matchingRepos.find((entry) => repoMatchesHostIdentity(entry, target.repoId, targetHostId))
+  const repo = target.hostId
+    ? findRepoOfWorktree(matchingRepos, target)
     : matchingRepos.length === 1
       ? matchingRepos[0]
       : undefined
