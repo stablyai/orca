@@ -1,7 +1,8 @@
 // One host read about a bot (its Activity, its chats tree, its Items), shared by every surface showing
 // that bot: one read at a time per bot, asks during it shared by one more after it.
+import { documentHidden } from '../core/bot-visibility-listener'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
-import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { reuseEqualJson } from '../../../../../shared/reuse-equal-json'
 import type { BotChangeKind, BotChangeScope } from '#shared/bots/core/bot-change-scope'
 import { BotReadMoreFailed } from '../../../../../shared/bots/core/bot-read-more-failed'
@@ -30,7 +31,7 @@ export type BotHostRead<T> = {
   /** The kinds of change to the bot that can change this read. */
   kinds: readonly BotChangeKind[]
   /** `parts`: only these changed (`BotHostReadOptions`); absent: read whole. */
-  request: (bot: BotRef, parts?: readonly string[] | null) => void
+  request: (bot: BotRef, parts?: readonly string[] | null | 'background') => void
   /** More of the value (its next page), read at once in turn with the rest; the value it lands, or
    *  null when that read failed or the last surface closed. */
   requestMore: (bot: BotRef) => Promise<T | null>
@@ -51,22 +52,52 @@ export type BotHostRead<T> = {
   refreshFailed: (key: string) => boolean
   /** A read of the bot landed since its surfaces opened it (a kept value alone doesn't count). */
   landed: (key: string) => boolean
+  /** Wall-clock ms when a whole read last landed for this bot (0 until one lands). */
+  lastLandedAt: (key: string) => number
   /** A read of the bot is scheduled or in flight. */
   reading: (key: string) => boolean
+  /** A notice arrived while the window was hidden and has not yet started a refresh. */
+  hasMissed: (key: string) => boolean
   /** Reading, or owed a read a hidden window deferred: the value may be behind. */
   pending: (key: string) => boolean
   /** Told when this bot's `pending` flips, separately from its value. */
   subscribePending: (key: string, listener: () => void) => () => void
-  /** A notice the window deferred while hidden; pending until the next read starts. */
-  noteMissed: (bot: BotRef) => void
+  /** A notice the window deferred while hidden; pending until a covering read starts. */
+  noteMissed: (bot: BotRef, parts: readonly string[] | null) => void
 }
 
 export type BotHostReadState = 'loading' | 'ready' | 'failed'
 
-export function createBotHostRead<T>(
-  method: RpcMethodName,
+/** The reads whose params are only the bot. */
+type BotReadMethod =
+  | 'bots.activity'
+  | 'bots.chatTree'
+  | 'bots.items.owner.list'
+  | 'pairedServerAsks.list'
+
+export function createBotHostRead<T, Method extends BotReadMethod>(
+  method: Method,
   /** The default read's value, from its reply and the host incarnation it was sent to. */
-  pick: (result: never, authority: BotReadAuthority) => T,
+  pick: (result: RpcResultByMethod[Method], authority: BotReadAuthority) => T,
+  failure: string,
+  kinds: readonly BotChangeKind[],
+  minIntervalMs?: number,
+  keepLast?: boolean | number,
+  options?: BotHostReadOptions<T>
+): BotHostRead<T>
+/** A read with its own `load`, so `pick` never runs. */
+export function createBotHostRead<T>(
+  method: BotReadMethod,
+  pick: (result: RpcResultByMethod[BotReadMethod]) => unknown,
+  failure: string,
+  kinds: readonly BotChangeKind[],
+  minIntervalMs: number,
+  keepLast: boolean | number,
+  options: BotHostReadOptions<T> & Required<Pick<BotHostReadOptions<T>, 'load'>>
+): BotHostRead<T>
+export function createBotHostRead<T>(
+  method: BotReadMethod,
+  pick: (result: RpcResultByMethod[BotReadMethod], authority: BotReadAuthority) => T,
   failure: string,
   kinds: readonly BotChangeKind[],
   /** The least time between two reads' starts; asks in between share the one after it. */
@@ -78,8 +109,7 @@ export function createBotHostRead<T>(
 ): BotHostRead<T> {
   const entries = new Map<string, BotReadEntry<T>>()
   const pendingListeners = new Map<string, Set<() => void>>()
-  const readDefault = (bot: BotRef): Promise<{ result: never; authority: BotReadAuthority }> =>
-    callBotRpcWithAuthority<never>(bot, method, { botId: bot.id })
+  const readDefault = (bot: BotRef) => callBotRpcWithAuthority(bot, method, { botId: bot.id })
   // Closed-surface cache only (active entries live in `entries` and never consume the kept budget).
   const keptValues = createBotHostKeptValues<T>(
     keepLast,
@@ -106,15 +136,19 @@ export function createBotHostRead<T>(
   const read = async (key: string, entry: BotReadEntry<T>, whole: boolean): Promise<void> => {
     const current = ++entry.latest
     entry.inFlight = true
-    entry.missed = false
     entry.startedAt = Date.now()
     // Parts only onto a good value: after a failed read, what it missed is unknown.
     const previous = entry.value
+    const waiting = whole ? 'whole' : entry.parts
+    const returning = waiting === 'background'
     const ask = botReadLoadAsk(
-      whole ? 'whole' : entry.parts,
+      returning && entry.landed && entry.missed instanceof Set ? entry.missed : waiting,
       entry.more.length > 0,
       Boolean(previous && !entry.failure)
     )
+    ask.background ||= returning && !ask.more
+    ask.pageUnmoved = !entry.landed || !!entry.failure || !!entry.missed
+    consumeMissed(entry, ask.whole ? null : ask.parts)
     const reportWholeRead = ask.whole ? options?.watchWholeRead?.(key) : undefined
     const waiters = entry.more
     entry.parts = null
@@ -134,6 +168,9 @@ export function createBotHostRead<T>(
     const land = (value: T | null): boolean => {
       const first = !entry.landed
       entry.landed = true
+      if (ask.whole) {
+        entry.lastLandedAt = Date.now()
+      }
       if (value !== entry.value || entry.failure || first) {
         entry.value = value
         entry.failure = null
@@ -208,15 +245,23 @@ export function createBotHostRead<T>(
   }
 
   // Asks from one commit's consumers, and those while a read runs, share one read.
-  const request = (bot: BotRef, named?: readonly string[] | null): void => {
+  const request = (bot: BotRef, named?: readonly string[] | null | 'background'): void => {
     const entry = entryFor(bot)
-    entry.parts = addBotReadAsk(
-      entry.parts,
-      options?.partsOf ? named : null,
-      options?.maxParts ?? 0
-    )
+    const max = options?.maxParts ?? 0
+    const hadParts = entry.parts instanceof Set
+    if (named === 'background' && entry.parts instanceof Set) {
+      entry.missed = addBotReadAsk(entry.missed, [...entry.parts], max)
+      entry.parts = 'background'
+    } else if (entry.parts === 'background' && Array.isArray(named)) {
+      entry.missed = addBotReadAsk(entry.missed, named, max)
+    } else {
+      entry.parts = addBotReadAsk(entry.parts, options?.partsOf ? named : null, max)
+    }
     if (entry.parts) {
       schedule(botRefKey(bot), entry)
+      if (entry.parts === 'whole' && (named === null || Array.isArray(named) || hadParts)) {
+        entry.missed = 'whole'
+      }
     }
   }
 
@@ -283,6 +328,9 @@ export function createBotHostRead<T>(
         return
       }
       const whole = qualifyBotSettledWaiters(entry.settled)
+      if (!whole && !entry.more.length && documentHidden()) {
+        deferHiddenReturn(entry)
+      }
       if (whole || entry.parts || entry.more.length > 0) {
         void read(key, entry, whole)
       } else if (!isBotReadPending(entry)) {
@@ -339,11 +387,32 @@ export function createBotHostRead<T>(
       return entry.value ? 'ready' : (entry.failure ?? 'loading')
     },
     landed: (key) => entries.get(key)?.landed ?? false,
+    lastLandedAt: (key) => entries.get(key)?.lastLandedAt ?? 0,
     reading: (key) => Boolean(entries.get(key)?.inFlight || entries.get(key)?.scheduled),
-    ...botReadPendingApi(entries, pendingListeners),
+    hasMissed: (key) => Boolean(entries.get(key)?.missed),
+    ...botReadPendingApi(entries, pendingListeners, options?.maxParts ?? 0),
     refreshFailed: (key) => {
       const entry = entries.get(key)
       return Boolean(entry?.value) && entry?.failure === 'failed'
     }
+  }
+}
+
+function deferHiddenReturn<T>(entry: BotReadEntry<T>): void {
+  if (entry.failure && entry.parts instanceof Set) {
+    entry.missed = 'whole'
+    entry.parts = null
+  } else if (entry.parts === 'background') {
+    entry.parts = null
+  }
+}
+
+function consumeMissed<T>(entry: BotReadEntry<T>, parts: readonly string[] | null): void {
+  const missed = entry.missed
+  if (parts && missed instanceof Set) {
+    parts.forEach((part) => missed.delete(part))
+  }
+  if (!parts || (missed instanceof Set && !missed.size)) {
+    entry.missed = null
   }
 }

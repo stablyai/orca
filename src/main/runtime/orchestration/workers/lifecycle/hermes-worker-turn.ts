@@ -1,4 +1,5 @@
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalRecordsPart } from '../../../terminal/records/terminal-records-part'
+import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import type { PaneAgentsPart } from '../../../agent-session/status/pane-agents-part'
 import type { TerminalInputPart } from '../../../terminal/input/terminal-input-part'
 import { selectLatestAgentStatusRow } from '../../../workspaces/process-listing/runtime-hook-agent-row-selection'
@@ -8,11 +9,10 @@ import { isEquivalentPaneKey } from '../../db/pane-key-match'
 
 const TURN_END_WAIT_MS = 10_000
 
-type HermesTurnRuntime = Pick<
-  OrcaRuntimeService,
-  'getTerminalPaneKey' | 'subscribeAgentStatusRowChanges'
-> & {
+type HermesTurnRuntime = {
   parts: {
+    records: Pick<TerminalRecordsPart, 'getTerminalPaneKey'>
+    host: Pick<RuntimeHostPart, 'subscribeAgentStatusRowChanges'>
     agents: Pick<PaneAgentsPart, 'readAgentStatusOfPanes'>
     input: Pick<TerminalInputPart, 'sendTerminal'>
     workers: Pick<AgentWorkersPart, 'workerStopInput'>
@@ -46,7 +46,7 @@ export async function withHermesWorkerTurn<T>(
 /** Hermes runs turns in a gateway that outlives the pane and queues input sent during one. Its turn-end
  *  hook proves that one turn ended, not that the gateway is idle. */
 async function stopHermesTurn(runtime: HermesTurnRuntime, handle: string): Promise<boolean> {
-  const paneKey = runtime.getTerminalPaneKey(handle)
+  const paneKey = runtime.parts.records.getTerminalPaneKey(handle)
   if (!paneKey) {
     return false
   }
@@ -78,7 +78,7 @@ async function interruptTurn(
 ): Promise<boolean> {
   const { promise, resolve } = Promise.withResolvers<boolean>()
   const settle = () => resolve(ended())
-  const unsubscribe = runtime.subscribeAgentStatusRowChanges((changed) => {
+  const unsubscribe = runtime.parts.host.subscribeAgentStatusRowChanges((changed) => {
     if (isEquivalentPaneKey(changed, paneKey) && ended()) {
       resolve(true)
     }

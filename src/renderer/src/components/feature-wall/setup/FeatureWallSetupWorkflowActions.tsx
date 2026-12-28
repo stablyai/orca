@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAppStore } from '@/store/index'
+import { selectOpenCreateFormData } from '@/store/slices/ui/start-page-state'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isSameRepoTarget } from '@/store/repos/repo-host-identity'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
@@ -81,6 +82,7 @@ export function WorkspacesAction(props: { done: boolean }): React.JSX.Element | 
         const tourRequestId = createSetupGuideTourRequestId()
         openModal('new-workspace-composer', {
           initialRepoId: repo.id,
+          startsWorkspace: true,
           telemetrySource: 'unknown',
           contextualTourSource: 'setup_guide_parallel_work',
           setupGuideTourRequestId: tourRequestId
@@ -282,10 +284,5 @@ export function requestSetupGuideTourWhenReady(args: RequestContextualTourWhenRe
 }
 
 export function isSetupGuideWorkspaceComposerRequestCurrent(requestId: string): boolean {
-  const state = useAppStore.getState()
-  const modalData = state.modalData as { setupGuideTourRequestId?: unknown }
-  return (
-    state.activeModal === 'new-workspace-composer' &&
-    modalData.setupGuideTourRequestId === requestId
-  )
+  return selectOpenCreateFormData(useAppStore.getState())?.setupGuideTourRequestId === requestId
 }

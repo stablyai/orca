@@ -436,7 +436,19 @@
       "startFailed": "Löschen konnte nicht gestartet werden",
       "startFailedDetail": "Es wurde nichts gelöscht. Erneut versuchen."
     },
-    "workspaceChangeNotSaved": "Die Änderung konnte nicht gespeichert werden. Erneut versuchen."
+    "workspaceChangeNotSaved": "Die Änderung konnte nicht gespeichert werden. Erneut versuchen.",
+    "unified": {
+      "show": "Anzeigen",
+      "agentStatus": "Agentenstatus",
+      "openWorker": "Worker öffnen · {{name}}",
+      "showThreads": "Threads",
+      "showWorkspaces": "Arbeitsbereiche",
+      "view": "Ansicht",
+      "filter": "Filter",
+      "doneThreads": "Als erledigt markierte Threads",
+      "plainTerminals": "Einfache Terminals",
+      "closedThreads": "Geschlossene Threads"
+    }
   },
   "app": {
     "saving": {
@@ -1192,6 +1204,7 @@
       "intro": {
         "title": "Gestalte deine Seitenleiste",
         "body": "Zeige nur die Bereiche, die du nutzt: Projekte, Bots oder die neue Threads-Ansicht.",
+        "bodyWithoutThreads": "Zeige nur die Bereiche, die du nutzt: Projekte oder Bots.",
         "notNow": "Nicht jetzt",
         "preview": "Ausprobieren",
         "previewTitle": "Wähle deine Bereiche",
@@ -2445,6 +2458,12 @@
       }
     },
     "bots": {
+      "useWorkers": "Worker-Agenten verwenden",
+      "useWorkersDescription": "Bots geben Codearbeit an andere Agenten weiter, sodass mehrere Aufgaben gleichzeitig laufen können. Wenn deaktiviert, erledigen sie dies selbst.",
+      "trackTasks": "Aufgaben und Fragen verfolgen",
+      "defaultSaveFailed": "Diese Einstellung konnte für deine Bots nicht gespeichert werden.",
+      "trackTasksDescription": "Bots listen sie unter „Braucht dich“ und „In Bearbeitung“. Wenn deaktiviert, erscheinen sie nur im Chat.",
+      "onlyForBot": "Nur für {{name}}",
       "permissionDefaultTooltipTeamDisabled": "Dein Team hat „{{configured}}“ deaktiviert. Der Bot startet deshalb im Modus „{{mode}}“.",
       "fileChangedOnDisk": "{{file}} wurde auf dem Datenträger geändert.",
       "pictureCurrent": "Aktuelles Bild",
@@ -3566,6 +3585,17 @@
           "noRoute": "no route to host",
           "terminal": "terminal"
         }
+      },
+      "unifiedSidebar": {
+        "title": "Einheitliche Seitenleiste",
+        "description": "Threads und Arbeitsbereiche teilen sich eine Liste in der Seitenleiste, und „Neu“ öffnet eine Startseite statt des Erstellen-Dialogs. Ersetzt den Bereich „Threads“. Der Thread-Verlauf bleibt auf diesem Computer.",
+        "kw": {
+          "sidebar": "Seitenleiste",
+          "threads": "Threads",
+          "workspaces": "Arbeitsbereiche",
+          "projects": "Projekte",
+          "archive": "archivieren"
+        }
       }
     },
     "recoverServer": {
@@ -3599,6 +3629,11 @@
     "openIn": {
       "labelRequired": "Gib eine Menübeschriftung ein, um diese App zu speichern.",
       "commandRequired": "Gib einen Terminalbefehl ein, um diese App zu speichern."
+    },
+    "unifiedSidebar": {
+      "newChatsStartIn": "Neue Chats starten in",
+      "newChatsStartInDescription": "„Letzter Arbeitsbereich“ öffnet dort, wo du zuletzt warst. „Neuer Arbeitsbereich“ startet immer mit einer eigenen Kopie.",
+      "lastWorkspace": "Letzter Arbeitsbereich"
     }
   },
   "menu": {
@@ -5917,6 +5952,7 @@
         "d3d0998b7d": "Neu: GitHub-Issue",
         "6244a02f46": "In Linear öffnen",
         "606a85c774": "Offen",
+        "openAction": "Öffnen",
         "592a55611b": "Weitere Teams auswählen oder aktualisieren; Teamfilter gelten für die aktuell abgerufenen Issues.",
         "618107fab3": "Keine abgerufenen Issues entsprechen den ausgewählten Teams",
         "903c7af49f": "Keine Linear-Issues gefunden",
@@ -16379,9 +16415,9 @@
           "noServers": "Keine Server",
           "makeLocalDefault": "Neue Projekte auf diesem Computer öffnen",
           "updateArrow": "→ {{version}}",
-          "wslProjectsMoved": "Einige WSL-Projekte lassen sich nur in der Orca-App auf dem betreffenden Computer öffnen",
+          "wslProjectsMoved": "Einige WSL-Projekte nur in der Orca-App",
           "wslProjectsMovedHelp": "Die Orca-App auf dem betreffenden Computer hat einige Projekte auf einen WSL-Host verschoben, und orca serve kann sie nicht öffnen. Beende orca serve dort und öffne die Orca-App, um sie zu verwenden.",
-          "wslProjectsNeedApp": "Die WSL-Projekte dieses Servers benötigen die Orca-App",
+          "wslProjectsNeedApp": "WSL-Projekte benötigen die Orca-App",
           "wslProjectsNeedAppHelp": "Dieser Server enthält Projekte in einer WSL-Distribution. WSL-Hosts laufen nur in der Orca-App; verwende daher für diese Projekte die Orca-App auf dem betreffenden Computer als Server statt orca serve.",
           "sharedLinks_one": "Geteilt · {{count}} Link",
           "sharedLinks_other": "Geteilt · {{count}} Links"
@@ -23417,7 +23453,10 @@
         "autoPermissionUnavailable": "{{agent}} bietet „Genehmigen lassen“ auf diesem Computer oder in diesem Konto nicht an. Wähle eine andere Berechtigung und sende deine Nachricht dann erneut.",
         "conversationOpenElsewhere": "Ein anderes Codex-Fenster, ein Terminal oder ein Chat hält diese Unterhaltung geöffnet. Schließe sie dort und versuche es erneut.",
         "conversationHeldByOrcaServer": "Orcas eigener Codex-Server hält diese Unterhaltung noch geöffnet. Schließe deine anderen Codex-Chats, warte etwa zwei Minuten und versuche es dann erneut.",
-        "sessionBackendChanged": "Die Anmeldung bei Antigravity hat sich geändert, daher wird dieser Chat in einer neuen Unterhaltung fortgesetzt, die die früheren Nachrichten enthält.",
+        "sessionSignInChanged": "Die Anmeldeeinstellung hat sich geändert. Deshalb wird dieser Chat in einer neuen Antigravity-Unterhaltung fortgesetzt.",
+        "sessionModels": "Die verfügbaren Antigravity-Modelle passten nicht zur bisherigen Unterhaltung. Deshalb wird dieser Chat in einer neuen Unterhaltung fortgesetzt.",
+        "sessionUnreadable": "Orca konnte den gespeicherten Eintrag für diese Antigravity-Unterhaltung nicht lesen. Deshalb wird dieser Chat in einer neuen Unterhaltung fortgesetzt.",
+        "sessionBackendChanged": "Dieser Chat wird in einer neuen Antigravity-Unterhaltung fortgesetzt.",
         "sessionReplacedForMcpServers": "Die MCP-Serverkonfiguration der gespeicherten Unterhaltung ist möglicherweise veraltet, daher wird dieser Chat mit den bisherigen Nachrichten in einer neuen Unterhaltung fortgesetzt.",
         "sessionRestoredWithHistory": "{{agent}} konnte die frühere Sitzung nicht wieder öffnen, daher wird dieser Chat in einer neuen Unterhaltung fortgesetzt, die die früheren Nachrichten enthält.",
         "agentSwitchUnavailable": "{{targetAgent}} ist auf dem Computer, auf dem dieser Chat läuft, nicht verfügbar. Der Chat bleibt bei {{agent}}. Installiere {{targetAgent}} dort oder wähle einen anderen Agenten.",
@@ -23940,6 +23979,7 @@
         "queueAfterStop": "Nachricht zur Bearbeitung nach dem Stopp in die Warteschlange stellen",
         "sendAfterStop": "Nachricht zur Bearbeitung nach dem Stopp senden",
         "thinking": "Denkt nach",
+        "thinkingFor": "Denkt seit {{duration}} nach",
         "workingFor": "Arbeitet seit {{value0}}",
         "workedFor": "{{value0}} lang gearbeitet",
         "interruptedAfter": "Nach {{value0}} unterbrochen",
@@ -24277,6 +24317,7 @@
         "unavailableFolderChanged": "Orca kann nicht bestätigen, dass dieser Laufwerksbuchstabe noch auf den Ordner verweist, in dem der Snapshot erstellt wurde.",
         "unavailableExpired": "Der Datei-Snapshot für diese Nachricht ist nicht mehr verfügbar.",
         "filesRestoreFailedAfterRewind": "Der Chat wurde zurückgesetzt, aber die Arbeitsbereichsdateien konnten nicht wiederhergestellt werden. Dateiänderungen auf dem Datenträger wurden behalten.",
+        "filesKeptAfterRewind": "Einige Dateien wurden behalten, weil Orca nicht feststellen konnte, ob sie schon vor dieser Nachricht vorhanden waren.",
         "filesPartlyRestored": "Der Chat wurde zurückgesetzt, aber die Dateien in {{folder}} wurden möglicherweise nur teilweise wiederhergestellt. Eine Sicherung deiner vorherigen Dateien blieb in {{backupDir}} erhalten.",
         "filesRestorePartialAfterRewind": "Der Chat wurde zurückgesetzt, aber Wiederherstellung und Rollback der Arbeitsbereichsdateien wurden nicht sauber abgeschlossen. Eine Sicherung deiner vorherigen Dateien blieb auf dem Datenträger erhalten."
       },
@@ -24969,7 +25010,8 @@
         "questionNotSent": "{{agent}} hat deine Frage nicht erhalten",
         "questionNotSentDetail": "Deine Frage ist noch in diesem Chat. /btw erneut senden, um es noch einmal zu versuchen.",
         "questionUnconfirmed": "{{agent}} konnte nicht bestätigen, dass der Nebenchat deine Frage erhalten hat",
-        "questionUnconfirmedDetail": "Vor einer erneuten Frage den Nebenchat prüfen. Deine Frage ist noch in diesem Chat."
+        "questionUnconfirmedDetail": "Vor einer erneuten Frage den Nebenchat prüfen. Deine Frage ist noch in diesem Chat.",
+        "pendingSwitch": "Nebenchats verwenden {{target}}. Zurückwechseln oder zuerst eine normale Nachricht senden, um den Agenten zu wechseln."
       },
       "urlRequest": {
         "title": "Anmeldung angefordert",
@@ -26074,6 +26116,17 @@
     },
     "settings": {
       "TerminalInteraction": {
+        "animateSplits": "Terminal-Teilungen animieren",
+        "animateSplitsDescription": "Größe von Bereichen beim Teilen oder Schließen eines Terminals flüssig ändern.",
+        "equalizeSplits": "Terminal-Teilungen gleichmäßig verteilen",
+        "equalizeSplitsDescription": "Platz in einer Zeile oder Spalte beim Teilen oder Schließen eines Bereichs gleichmäßig verteilen.",
+        "balance": "ausgleichen",
+        "equalizeSplitsFailed": "Die gleichmäßige Verteilung der Terminal-Teilungen konnte nicht deaktiviert werden.",
+        "equalizeSplitsNotice": "Der Platz wird jetzt gleichmäßig auf geteilte Terminals verteilt.",
+        "equalizeSplitsNoticeBody": "Orca verteilt den Platz in der gesamten Zeile oder Spalte neu, wenn du einen Bereich teilst oder schließt.",
+        "equalizeSplitsDiagram": "Ein Bereich nahm früher die Hälfte des Platzes ein und zwei Bereiche jeweils ein Viertel. Jetzt erhält jeder Bereich ein Drittel.",
+        "settingsLink": "Einstellungen › Terminal",
+        "turnOff": "Deaktivieren",
         "copyTrimsGutterDescription": "Nur führende Leerzeichen entfernen, die alle ausgewählten Zeilen gemeinsam haben.",
         "copyOnSelectDescription": "Ausgewählten Text in Terminals und Chats automatisch kopieren.",
         "scrollOnUserInputDescription": "Beim Tippen oder Einfügen zur neuesten Ausgabe springen.",
@@ -28235,7 +28288,8 @@
     "close": "Schließen",
     "save": "Speichern",
     "undo": "Rückgängig",
-    "deleteNamed": "„{{name}}“ löschen?"
+    "deleteNamed": "„{{name}}“ löschen?",
+    "back": "Zurück"
   },
   "terminal": {
     "codexRestart": {
@@ -29224,7 +29278,8 @@
   },
   "workspace": {
     "sourceSearch": {
-      "failed": "In {{value0}} konnte nicht gesucht werden."
+      "failed": "In {{value0}} konnte nicht gesucht werden.",
+      "branches": "Branches"
     },
     "branchChoice": {
       "title": "Branch für diesen Worktree",
@@ -30892,6 +30947,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} ist pausiert",
     "runFailures": {
       "botProviderErrorNotSaved": "Der Durchgang des Bots ist fehlgeschlagen, aber diese Ausführung hat den Fehler des Anbieters nicht gespeichert. Der ursprüngliche Chat enthält möglicherweise weitere Details.",
       "providerDetail": "Fehler: {{detail}}",
@@ -31611,7 +31667,8 @@
       "addAnotherServer": "Weiteren Server hinzufügen",
       "telegram": "Chatte mit dem Bot in Telegram-Gruppen, Foren-Themen und Direktnachrichten.",
       "lark": "Chatte mit dem Bot in Feishu- oder Lark-Gruppen und Direktnachrichten.",
-      "title": "Konnektoren"
+      "title": "Konnektoren",
+      "teams": "Chatte mit dem Assistenten in Microsoft Teams-Kanälen, -Threads und Direktnachrichten."
     },
     "files": {
       "tab": "Dateien"
@@ -32713,7 +32770,8 @@
         "intercom": "Unterhaltungen, Kontakte und Artikel durchsuchen",
         "discord": "Kanäle, Threads und Direktnachrichten",
         "telegram": "Gruppen, Themen und Direktnachrichten",
-        "lark": "Gruppen, Threads und Direktnachrichten"
+        "lark": "Gruppen, Threads und Direktnachrichten",
+        "teams": "Kanäle, Threads und Direktnachrichten"
       },
       "composioLine": {
         "outlook": "E-Mail, Kalender und Kontakte",
@@ -34586,7 +34644,8 @@
       "webhooksHostChat": "Für Webhooks muss {{host}} bei Orca Cloud angemeldet sein. Ich erstelle den Webhook, sobald das der Fall ist.",
       "eventsHostChat": "Für {{source}}-Ereignisse muss {{host}} bei Orca Cloud angemeldet sein. Ich speichere diese Regel, sobald das der Fall ist.",
       "webhooksNotReaching": "Orca Cloud erreicht {{name}} nicht. Deshalb lassen sich noch keine Webhooks erstellen.",
-      "discord": "Discord wird über Orca Cloud verbunden. Melde dich bei Orca an, um fortzufahren."
+      "discord": "Discord wird über Orca Cloud verbunden. Melde dich bei Orca an, um fortzufahren.",
+      "teams": "Microsoft Teams wird über Orca Cloud verbunden. Melde dich bei Orca an, um fortzufahren."
     },
     "tabs": {
       "homeDetail": "Home: der Hauptchat des Bots. Hier findest du sein Gedächtnis, seine Automatisierungen und die Anfragen anderer.",
@@ -34694,7 +34753,7 @@
       "toolNameTakenByCodexStdio": "Codex hat bereits ein Tool namens {{name}}. Benenne das Tool {{name}} dieses Bots um.",
       "toolNotUpdated": "Das Tool wurde nicht aktualisiert.",
       "toolSignInAddressIncomplete": "Füge die vollständige Adresse ein, auf der die Anmeldeseite geendet hat.",
-      "toolSignInAddressWrong": "Das ist nicht die Adresse, auf der diese Anmeldung endet. Öffne die Anmeldeseite erneut, melde dich an und füge dann die Adresse aus deinem Browser ein.",
+      "toolSignInAddressWrong": "Diese Adresse passt nicht zu dieser Anmeldung. Füge die letzte Adresse ein, die dein Browser nach der Anmeldung angezeigt hat, oder starte die Anmeldung erneut.",
       "toolSignInEnded": "Die Anmeldung war bereits beendet oder abgelaufen. Beginne mit „Anmelden“ noch einmal.",
       "toolNotFound": "Dieser Bot hat kein Tool namens {{name}}.",
       "toolNeedsNoSignIn": "{{name}} verwendet seine gespeicherten Werte und braucht keine Anmeldung.",
@@ -35438,6 +35497,8 @@
         "groupsHeading": "{{service}}-Gruppen",
         "addPeopleOrGroups": "Personen oder Gruppen hinzufügen",
         "noMatchWithGroups": "Keine Gruppe oder Person für „{{query}}“ gefunden",
+        "noMatchColleaguesDetail": "Hier erscheinen Gruppen, denen {{name}} angehört, und Personen, die der Bot in {{org}} suchen darf.",
+        "findColleagues": "Um alle Kollegen nach Namen zu finden, <permissions>erlaube dieser App die Personensuche</permissions>",
         "noMatchWithGroupsDetail": "Hier erscheinen Gruppen, denen {{name}} angehört, und Personen, die der Bot in {{org}} gesehen hat.",
         "outsidersWithGroups": "Alle anderen in {{org}}, die keiner der Gruppen {{groups}} angehören, erhalten den Hinweis, dass nur der Eigentümer oder eingeladene Personen fragen dürfen.",
         "groupNoteOne": "Alle in der Gruppe {{groups}} können {{name}} per @Erwähnung in der Gruppe fragen. Sie können dem Bot keine Direktnachrichten senden und keine Aktionen genehmigen.",
@@ -35485,6 +35546,16 @@
         "denied": "Der Zugriff wurde nicht erteilt. Du kannst diesen Tab schließen.",
         "expired": "Diese Anmeldung ist abgelaufen. Starte sie in Orca erneut."
       }
+    },
+    "workIntro": {
+      "title": "Worker-Agenten und Aufgabenverfolgung sind jetzt optional",
+      "body": "Deine Bots können die Arbeit auch selbst erledigen und Aufgaben sowie Fragen nur im Chat behalten.",
+      "openSettings": "Einstellungen öffnen",
+      "keep": "Unverändert lassen",
+      "exampleRequest": "Login-Fehler beheben",
+      "exampleTask": "Ursache finden und beheben",
+      "exampleWorker": "Login-Problem beheben",
+      "exampleQuestion": "Node 18 entfernen?"
     },
     "sharedAgents": {
       "ownerOffline": "Der Computer von {{ownerName}} ist offline",
@@ -35683,6 +35754,93 @@
     "chatAgentSwitch": {
       "thisChatOnly": "Nur dieser Chat",
       "defaultStays": "Der Standard von {{name}} bleibt {{agent}}. Wechsle im Home-Chat, um ihn zu ändern."
+    },
+    "teams": {
+      "setup": {
+        "checking": "Teams wird geprüft…",
+        "continue": "Weiter mit Microsoft",
+        "signedInAt": "angemeldet bei {{company}}",
+        "title": "Microsoft Teams verbinden",
+        "close": "Schließen",
+        "retry": "Erneut versuchen",
+        "details": "Details",
+        "waiting": "Schließe die Anmeldung bei Microsoft in deinem Browser ab…",
+        "nothingNew": "Noch nichts Neues von Teams."
+      },
+      "problem": {
+        "signInNext": "Verwende dein Geschäftskonto. Falls du das getan hast, hat dein Admin Orca vielleicht auf bestimmte Personen beschränkt: Bitte darum, hinzugefügt zu werden.",
+        "notTheMaker": "Jemand anderes hat bei {{company}} begonnen, {{name}} einzurichten.",
+        "notTheMakerUnnamed": "Jemand anderes in deiner Firma hat begonnen, {{name}} einzurichten.",
+        "notTheMakerNext": "Microsoft lässt nur diese Person weitermachen. Frag sie, oder melde dich mit dem Konto an, mit dem du begonnen hast.",
+        "anotherAccount": "Anderes Konto verwenden",
+        "signIn": "Die Anmeldung bei Microsoft wurde nicht abgeschlossen.",
+        "blocked": "{{name}} wurde bei {{company}} in Teams blockiert oder entfernt.",
+        "blockedUnnamed": "{{name}} wurde in Teams blockiert oder entfernt.",
+        "blockedNext": "Nur dein Teams-Admin kann das wieder zulassen.",
+        "blockedMessage": "Bitte lass den Assistenten {{name}} im Teams Admin Center unter „Apps verwalten“ wieder zu.",
+        "broken": "Die Identität von {{name}} bei {{company}} ist weg oder vertraut Orca nicht mehr.",
+        "brokenUnnamed": "Die Identität von {{name}} bei Microsoft ist weg oder vertraut Orca nicht mehr.",
+        "brokenNext": "Jemand hat sie in Microsoft Entra geändert. Richte {{name}} neu ein, um das zu beheben.",
+        "setUpAgain": "Neu einrichten",
+        "failed": "Microsoft hat nicht geantwortet, während {{name}} erstellt wurde.",
+        "failedNext": "Es ist nichts verloren. Versuche es erneut, um dort weiterzumachen. Wenn es weiter fehlschlägt, trenne die Verbindung und richte {{name}} neu ein."
+      },
+      "prepare": {
+        "seen": "So sehen ihn andere in Teams.",
+        "check": "Prüfe zuerst Name und Bild. Spätere Änderungen brauchen wieder deinen Teams-Admin."
+      },
+      "done": {
+        "title": "{{name}} ist in Teams",
+        "at": "bei {{company}}",
+        "tryIt": "Erwähne @{{name}} in einem Kanal, in dem er ist",
+        "example": "@{{name}} fass diesen Thread zusammen",
+        "direct": "In einer Direktnachricht musst du ihn nicht erwähnen.",
+        "open": "Teams öffnen",
+        "finish": "Fertig"
+      },
+      "admin": {
+        "comeBack": "Du kannst dieses Fenster schließen und danach hierher zurückkommen.",
+        "message": "Nachricht für deinen Admin",
+        "copy": "Nachricht kopieren"
+      },
+      "consent": {
+        "ask": "Ein Microsoft-Admin bei {{company}} muss Orca einmal für alle dort zulassen.",
+        "askUnnamed": "Ein Microsoft-Admin deiner Firma muss Orca einmal für alle dort zulassen.",
+        "message": "Orca ist eine App für KI-Assistenten. Ich hätte meinen, {{name}}, gern in unserem Teams.\nBitte lass Orca einmal für unsere Firma zu: {{link}}\nOrca kann dann Assistenten zur Genehmigung einreichen, aber keine Nachrichten lesen."
+      },
+      "allowed": {
+        "signIn": "Orca ist bei {{company}} zugelassen. Melde dich noch einmal an, um {{name}} zu erstellen.",
+        "signInUnnamed": "Deine Firma lässt Orca zu. Melde dich noch einmal an, um {{name}} zu erstellen."
+      },
+      "making": "{{name}} wird in Teams erstellt…",
+      "review": {
+        "waiting": "Warten auf deinen Teams-Admin…",
+        "message": "Bitte veröffentliche den Assistenten {{name}} für Microsoft Teams: {{link}}\nFalls unsere Firma neue Apps blockiert, stelle ihn bitte auch für andere bereit.\nEr liest Nachrichten nur in Teams und Chats, denen er hinzugefügt wurde."
+      },
+      "upload": {
+        "send": "{{company}} nimmt keine Apps direkt von Personen an. Schick diese Datei deinem Teams-Admin, der sie unter „Apps verwalten“ hochlädt.",
+        "sendUnnamed": "Deine Firma nimmt keine Apps direkt von Personen an. Schick diese Datei deinem Teams-Admin, der sie unter „Apps verwalten“ hochlädt.",
+        "message": "Bitte lade die angehängte App, den Assistenten {{name}}, im Teams Admin Center unter „Apps verwalten“ hoch.\nVeröffentliche sie dann, damit andere sie hinzufügen können.\nEr liest Nachrichten nur in Teams und Chats, denen er hinzugefügt wurde."
+      },
+      "published": {
+        "add": "{{name}} ist veröffentlicht. Füge ihn einem Team hinzu oder schreib ihm direkt.",
+        "cantAdd": "Du findest ihn nicht oder kannst ihn nicht hinzufügen? Dein Teams-Admin muss {{name}} für andere bereitstellen, und in manchen Firmen dürfen nur Teambesitzer Apps hinzufügen."
+      },
+      "openInTeams": "In Teams öffnen",
+      "unknown": "Orca kann {{name}} in Teams nicht prüfen.",
+      "file": {
+        "failed": "Die Datei konnte nicht gespeichert werden. Versuche es erneut.",
+        "save": "Datei speichern"
+      },
+      "errors": {
+        "off": "Microsoft Teams ist für dieses Orca-Konto nicht verfügbar.",
+        "unanswered": "Microsoft hat nicht geantwortet. Versuche es erneut.",
+        "rateLimited": "Zu viele Versuche. Warte eine Minute und versuche es dann erneut.",
+        "signedOut": "Melde dich bei Orca Cloud an, um Microsoft Teams zu verbinden.",
+        "unreachable": "Orca Cloud war nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
+        "unknownBot": "Orca Cloud kennt diesen Assistenten nicht. Versuche es in einer Minute noch einmal.",
+        "otherHost": "Dieser Assistent gehört zu einem anderen Computer. Verbinde ihn dort."
+      }
     }
   },
   "plugins": {
@@ -35786,7 +35944,18 @@
     "fewerModels": "Weniger Modelle",
     "openIn": "Öffnen in",
     "surfaceChat": "Chat",
-    "surfaceTerminal": "Terminal"
+    "surfaceTerminal": "Terminal",
+    "inTerminal": "im Terminal",
+    "opensInTerminal": "Wird im Terminal geöffnet",
+    "nothingMatches": "Keine Treffer für „{{query}}“",
+    "contactGroup": "Bot-Gruppe",
+    "contactBot": "Bot",
+    "reasoning": "Denkprozess",
+    "openInTerminal": "Im Terminal öffnen",
+    "bots": "Bots",
+    "models": "Modelle",
+    "searchBotsAndModels": "Bots und Modelle suchen",
+    "countMore": "{{count}} weitere"
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} steuert einen Browser-Tab",
@@ -36007,6 +36176,7 @@
     "retry": "Erneut versuchen",
     "request": "Sprache anfragen",
     "byPublisher": "von {{publisher}}",
+    "orcaOfficial": "Offiziell von Orca",
     "deviceTag": "dein Gerät",
     "get": "Laden",
     "didNotLoad": "Nicht geladen",
@@ -36822,6 +36992,7 @@
     "findAll": "Alle Sitzungen durchsuchen",
     "missing": "Dieses Gespräch ist im Sitzungsverlauf nicht verfügbar.",
     "unavailable": "Dieser Arbeitsbereich ist nicht verfügbar. Wähle einen anderen aus.",
+    "openElsewhere": "Dieser Arbeitsbereich ist in einem anderen Fenster geöffnet. Starte den Thread dort.",
     "loading": "Warte, bis die Einstellungen geladen sind, und versuche es erneut.",
     "host": "Threads ohne Projekt sind auf diesem Host nicht verfügbar. Starte den Thread in einem geöffneten Arbeitsbereich.",
     "homeError": "Ein Thread ohne Projekt konnte nicht gestartet werden.",
@@ -36833,7 +37004,27 @@
     "projectName": "Projektname",
     "agentIcon": "Agentensymbol",
     "timestamp": "Letzte Aktivität",
-    "status": "Statusanzeige"
+    "status": "Statusanzeige",
+    "limited": "Begrenzt",
+    "unconfirmed": "Unbestätigt",
+    "newChat": "Neuer Chat",
+    "options": "Thread-Optionen",
+    "optionsActiveFilters_one": "Thread-Optionen ({{count}} Filter aktiv)",
+    "optionsActiveFilters_other": "Thread-Optionen ({{count}} Filter aktiv)",
+    "markDone": "Als erledigt markieren",
+    "markedDoneToast": "Als erledigt markiert",
+    "terminal": "Terminal",
+    "earlier": "{{count}} ältere",
+    "none": "Noch keine Threads. Starte einen Agenten in einem Arbeitsbereich, um ihn hier zu sehen.",
+    "markNotDone": "Als nicht erledigt markieren",
+    "markRead": "Als gelesen markieren",
+    "markUnread": "Als ungelesen markieren",
+    "reopenInNewTab": "In neuem Tab öffnen",
+    "archiveRunning": "Dieser Thread läuft noch. Stoppe oder beantworte ihn zuerst.",
+    "running": "Läuft",
+    "fewer": "Weniger anzeigen",
+    "showMore": "Mehr anzeigen",
+    "moreInHistory": "{{count}} weitere im Sitzungsverlauf"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL-Distribution „{{distro}}“ läuft nicht.",
@@ -37006,5 +37197,85 @@
       "recordsUnreadable": "Orca konnte die Worktree-Einträge dieses Repositorys unter {{path}} nicht lesen. Stelle sicher, dass der Ordner erreichbar ist, und prüfe dann erneut.",
       "failed": "Orca konnte nicht prüfen, ob dieses Projekt Arbeitsbereiche in WSL hat."
     }
+  },
+  "startPage": {
+    "searchingFor": "Suche nach „{{query}}“…",
+    "chatWith": "Mit {{name}} chatten",
+    "messageContact": "Nachricht an {{name}}",
+    "contactAway": "{{name}} kann gerade nicht chatten.",
+    "notSaid": "{{name}} konnte nicht erreicht werden. Versuche es erneut.",
+    "keptAsDraft": "Das hat nicht geklappt. Orca hat es als Entwurf behalten.",
+    "openTerminal": "Terminal öffnen",
+    "openAgent": "{{agent}} öffnen",
+    "createWorkspace": "Arbeitsbereich erstellen",
+    "title": "Woran sollen wir arbeiten?",
+    "send": "Senden",
+    "newWorkspace": "Neuer Arbeitsbereich",
+    "where": "Wo: {{place}}",
+    "whereWithOptions": "Wo: {{place}}, Optionen gesetzt",
+    "fromSource": "Aus einem Issue, PR oder Branch",
+    "nameHintLink": "Name oder Link (optional)",
+    "nameHintBranch": "Name, #1234, Branch oder Link (optional)",
+    "nameHint": "Name, #1234 oder Link (optional)",
+    "searchIssues": "Issues suchen oder Link einfügen",
+    "searchSources": "Issues, PRs und Branches suchen oder Link einfügen",
+    "useItsBranchHint": "Neue Commits landen auf {{branch}}",
+    "useItsBranch": "Dessen Branch verwenden",
+    "branchName": "Branch-Name",
+    "unsavedPreset": "Ungespeicherte Checkout-Voreinstellung. Speichere oder verwirf sie in den Optionen für neue Arbeitsbereiche, um fortzufahren.",
+    "nameLabel": "Name oder Quelle des Arbeitsbereichs",
+    "noProject": "Kein Projekt",
+    "command": "Auszuführender Befehl",
+    "commandPlaceholder": "Auszuführender Befehl (optional)",
+    "disconnected": "{{name}} ist getrennt.",
+    "branchInUse": "Ein Arbeitsbereich verwendet {{branch}} bereits.",
+    "taskPlaceholder": "Aufgabe beschreiben, / für Skills, @ für Dateien",
+    "taskPlaceholderFiles": "Aufgabe beschreiben, @ für Dateien",
+    "baseBranchLookupFailedHelp": "Versuche es erneut oder wähle in den Optionen einen anderen Basis-Branch.",
+    "missingBaseBranchHelp": "Erstelle einen ersten Commit (z. B. auf main) oder wähle in den Optionen einen anderen Basis-Branch und versuche es erneut.",
+    "projectOrFolder": "Projekt oder Ordner",
+    "clearProject": "Ohne Projekt arbeiten",
+    "startFrom": "Starten von",
+    "whereSearch": "Arbeitsbereiche suchen",
+    "namedPlace": "{{place}} „{{name}}“",
+    "findSource": "Issues, PRs und Branches suchen",
+    "findGroupSource": "Issues und PRs suchen",
+    "taskPlaceholderSources": "Aufgabe beschreiben, / für Skills, @ für Dateien, # für Issues",
+    "findIssue": "Issues suchen",
+    "branchChoice": "Branch für diesen Arbeitsbereich",
+    "mainCheckout": "Haupt-Checkout",
+    "projectFolder": "Projektordner",
+    "newWorkspaceOptions": "Optionen für neue Arbeitsbereiche",
+    "githubIssues": "GitHub-Issues",
+    "pullRequests": "Pull Requests",
+    "gitlab": "GitLab-Issues und -MRs",
+    "linearIssues": "Linear-Issues",
+    "jiraIssues": "Jira-Issues",
+    "branches": "Branches",
+    "add": "Dateien, Issues und mehr hinzufügen",
+    "addHeading": "Hinzufügen",
+    "attachFiles": "Dateien anhängen",
+    "linkHeading": "Verknüpfen",
+    "searchGithubIssues": "GitHub-Issues suchen",
+    "searchPullRequests": "Pull Requests suchen",
+    "sourceHint": "Zum Suchen tippen oder Link einfügen.",
+    "emptyPasteLink": "Füge einen Link ein, um ein Element aus einem anderen Projekt zu verwenden.",
+    "noOpenIssues": "Keine offenen Issues",
+    "noIssues": "Noch keine Issues",
+    "noOpenPullRequests": "Keine offenen Pull Requests",
+    "noPullRequests": "Noch keine Pull Requests",
+    "noGitlab": "Keine Issues oder Merge Requests",
+    "noGitlabHelp": "Versuche einen anderen Filter oder füge einen Link ein.",
+    "noLinearIssues": "Keine Linear-Issues",
+    "noLinearIssuesHelp": "Versuche einen anderen Arbeitsbereich oder füge einen Link ein.",
+    "findJiraIssue": "Jira-Issue suchen",
+    "noBranches": "Keine weiteren Branches",
+    "noBranchesHelp": "Branches, die bereits einen Arbeitsbereich haben, werden nicht aufgelistet.",
+    "noSourcesYet": "Noch nichts anzuzeigen",
+    "noMatchesFor": "Keine Treffer für „{{query}}“",
+    "noMatchesHelp": "Versuche es mit weniger Wörtern oder füge einen Link ein.",
+    "showClosedIssues": "Geschlossene Issues anzeigen",
+    "showClosedPullRequests": "Zusammengeführte und geschlossene anzeigen",
+    "noTypedSources": "Noch keine Issues oder Pull Requests"
   }
 }

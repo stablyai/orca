@@ -95,7 +95,7 @@ export function botItemAccessOfCaller(
   if (identity.sessionId && readBotConversationActsFor(sources, rootOf(identity.sessionId))) {
     return botItemAccessOfChat(sources, identity.sessionId)
   }
-  const dispatch = sources
+  const dispatch = sources.parts.orchestration
     .getOrchestrationDb()
     .dispatchLookup.getActiveDispatchForIdentity(identity.handle, identity.paneKey ?? undefined)
   if (!dispatch?.acts_for) {

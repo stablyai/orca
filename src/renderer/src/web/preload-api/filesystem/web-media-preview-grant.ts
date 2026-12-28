@@ -8,17 +8,17 @@ import {
   remoteFileRequest
 } from '../../../../../shared/file-access/remote-file-locator'
 import type { RemoteFilePreviewAddress } from '../../../../../shared/file-preview/remote-file-preview-address'
-import type { RuntimeFileReadChunkResult } from '../../../../../shared/file-content/runtime-file-read'
-import {
-  RUNTIME_MEDIA_STREAM_PATH,
-  type RuntimeMediaStreamGrant
-} from '#shared/file-preview/runtime-media-stream'
+import { RUNTIME_MEDIA_STREAM_PATH } from '#shared/file-preview/runtime-media-stream'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import {
   RuntimeRpcCallError,
   unwrapRuntimeRpcResult
 } from '../../../runtime/rpc/calls/runtime-rpc-result'
-import { readFileInChunks } from '../../../runtime/files/reads/runtime-paged-file-read'
-import type { RuntimeFileSnapshot } from '../../../runtime/files/reads/runtime-file-range-client'
+import {
+  readFileInChunks,
+  remoteFileTooLargeError
+} from '../../../runtime/files/reads/runtime-paged-file-read'
 import { callEnvironmentEnvelope } from '../../runtime/client/web-runtime-calls'
 import { resolveEnvironment } from '../../runtime/client/web-runtime-session'
 import { getPreferredWebRuntimeConnection } from '../../pairing/web-runtime-environment'
@@ -86,9 +86,12 @@ export function createWebRuntimeFilePreviewGrant(): (args: RemoteFilePreviewAddr
     }
     const statReq = remoteFileRequest(args.worktree, args, 'stat')
     const chunkReq = remoteFileRequest(args.worktree, args, 'readChunk')
-    const callPinned = async <TResult>(method: string, params: unknown): Promise<TResult> =>
+    const callPinned = async <Method extends TypedReplyMethod>(
+      method: Method,
+      params: unknown
+    ): Promise<RpcResultByMethod[Method]> =>
       unwrapRuntimeRpcResult(
-        await callEnvironmentEnvelope<TResult>(
+        await callEnvironmentEnvelope<RpcResultByMethod[Method]>(
           args.environmentId,
           method,
           params,
@@ -99,10 +102,7 @@ export function createWebRuntimeFilePreviewGrant(): (args: RemoteFilePreviewAddr
     const streamBase = mediaStreamBase(args.environmentId)
     if (streamBase) {
       try {
-        const stream = await callPinned<RuntimeMediaStreamGrant>(
-          'files.openMediaStream',
-          statReq.params
-        )
+        const stream = await callPinned('files.openMediaStream', statReq.params)
         const mediaUrl = `${streamBase}${stream.token}`
         if (await servesMedia(mediaUrl)) {
           return {
@@ -122,9 +122,9 @@ export function createWebRuntimeFilePreviewGrant(): (args: RemoteFilePreviewAddr
     }
     const paged = await readFileInChunks(
       {
-        stat: () => callPinned<RuntimeFileSnapshot>(statReq.method, statReq.params),
+        stat: () => callPinned(statReq.method, statReq.params),
         readChunk: (offset, length) =>
-          callPinned<RuntimeFileReadChunkResult>(chunkReq.method, {
+          callPinned(chunkReq.method, {
             ...chunkReq.params,
             offset,
             length
@@ -132,6 +132,10 @@ export function createWebRuntimeFilePreviewGrant(): (args: RemoteFilePreviewAddr
       },
       { maxBytes: WEB_MEDIA_PREVIEW_MAX_BYTES }
     )
+    if (paged.kind === 'too_large') {
+      // Null would reach the editor as an unknown binary, which hides the reason.
+      throw remoteFileTooLargeError(paged.size)
+    }
     if (paged.kind !== 'ok' || paged.bytes.byteLength === 0) {
       return null
     }

@@ -2401,6 +2401,17 @@
           "noRoute": "no route to host",
           "terminal": "터미널"
         }
+      },
+      "unifiedSidebar": {
+        "title": "통합 사이드바",
+        "description": "스레드와 워크스페이스가 하나의 사이드바 목록을 공유하며, 새로 만들기를 누르면 생성 대화상자 대신 시작 페이지가 열립니다. 스레드 섹션을 대체합니다. 스레드 기록은 이 컴퓨터에 유지됩니다.",
+        "kw": {
+          "sidebar": "사이드바",
+          "threads": "스레드",
+          "workspaces": "워크스페이스",
+          "projects": "프로젝트",
+          "archive": "보관"
+        }
       }
     },
     "recoverServer": {
@@ -2443,6 +2454,7 @@
       "intro": {
         "title": "나에게 맞는 사이드바 만들기",
         "body": "사용하는 섹션만 표시하세요: 프로젝트, Bots 또는 새로운 스레드 보기.",
+        "bodyWithoutThreads": "사용하는 섹션만 표시하세요: 프로젝트 또는 Bots.",
         "notNow": "나중에",
         "preview": "사용해 보기",
         "previewTitle": "섹션 선택",
@@ -2455,6 +2467,11 @@
       },
       "description": "최소 한 개의 섹션은 표시하세요.",
       "botsUnavailable": "Bots가 꺼져 있습니다."
+    },
+    "unifiedSidebar": {
+      "newChatsStartIn": "새 채팅 시작 위치",
+      "newChatsStartInDescription": "마지막 워크스페이스는 이전 위치에서 엽니다. 새 워크스페이스는 항상 자체 사본으로 시작합니다.",
+      "lastWorkspace": "마지막 워크스페이스"
     }
   },
   "menu": {
@@ -4758,7 +4775,8 @@
         "7f3f7b4c18": "설명(선택사항, Markdown)",
         "d3d0998b7d": "GitHub 이슈 새로 만들기",
         "6244a02f46": "Linear에서 열기",
-        "606a85c774": "열기",
+        "606a85c774": "열림",
+        "openAction": "열기",
         "592a55611b": "더 많은 팀을 선택하거나 새로고침해 보세요. 팀 필터는 현재 가져온 이슈 세트에 적용됩니다.",
         "618107fab3": "선택한 팀과 일치하는 가져온 이슈가 없습니다",
         "903c7af49f": "Linear 이슈를 찾을 수 없습니다.",
@@ -22266,7 +22284,10 @@
         "codexSystemHomeMissing": "이 채팅을 시작하려 할 때 Codex의 시스템 기본 폴더가 없었습니다. 이 채팅을 실행하는 컴퓨터에서 이 채팅과 같은 HOME을 사용하는 터미널을 열고 지원되는 동일한 Codex 설치로 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`를 실행하세요. Codex가 ~/.codex를 생성하면 해당 명령을 중지하고 채팅을 다시 시도하세요.",
         "autoPermissionUnavailable": "이 컴퓨터 또는 계정에서는 {{agent}}의 ‘자동 승인’ 옵션을 사용할 수 없습니다. 다른 권한을 선택한 후 메시지를 다시 보내세요.",
         "conversationOpenElsewhere": "다른 Codex 창, 터미널 또는 채팅에서 이 대화가 열려 있습니다. 해당 위치에서 닫고 다시 시도하세요.",
-        "sessionBackendChanged": "Antigravity 로그인 상태가 변경되어 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
+        "sessionSignInChanged": "로그인 설정이 변경되어 이 채팅은 새 Antigravity 대화로 이어집니다.",
+        "sessionModels": "Antigravity에서 사용 가능한 모델이 이 채팅의 이전 대화와 일치하지 않아 새 대화로 이어집니다.",
+        "sessionUnreadable": "Orca가 이 Antigravity 대화의 저장된 기록을 읽지 못해 채팅이 새 대화로 이어집니다.",
+        "sessionBackendChanged": "이 채팅은 새 Antigravity 대화로 이어집니다.",
         "sessionReplacedForMcpServers": "저장된 대화의 MCP 서버 설정이 오래되었을 수 있어 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
         "sessionRestoredWithHistory": "{{agent}}에서 이전 세션을 다시 열 수 없어 이 채팅은 이전 메시지를 포함한 새 대화에서 계속됩니다.",
         "agentSwitchUnavailable": "이 채팅을 실행하는 컴퓨터에서 {{targetAgent}}을(를) 사용할 수 없어 이 채팅은 계속 {{agent}}을(를) 사용합니다. 해당 컴퓨터에 {{targetAgent}}을(를) 설치하거나 다른 에이전트를 선택하세요.",
@@ -22677,6 +22698,7 @@
         "queueAfterStop": "중지 후에 실행할 메시지를 대기열에 추가",
         "sendAfterStop": "중지 후에 실행할 메시지 보내기",
         "thinking": "생각 중",
+        "thinkingFor": "{{duration}} 동안 생각 중",
         "workingFor": "{{value0}} 작업 중",
         "workedFor": "{{value0}} 작업 완료",
         "interruptedAfter": "{{value0}} 후 중단됨",
@@ -23335,6 +23357,7 @@
         "unavailableFolderChanged": "Orca가 이 드라이브 문자가 여전히 스냅샷을 만든 폴더를 가리키는지 확인할 수 없습니다.",
         "unavailableExpired": "이 메시지의 파일 스냅샷을 더 이상 사용할 수 없습니다.",
         "filesRestoreFailedAfterRewind": "채팅은 되돌렸지만 워크스페이스 파일을 복원하지 못했습니다. 디스크의 파일 변경 사항은 유지되었습니다.",
+        "filesKeptAfterRewind": "이 메시지 이전부터 있던 파일인지 Orca가 확인할 수 없어 일부 파일을 그대로 두었습니다.",
         "filesPartlyRestored": "채팅은 되돌렸지만 {{folder}}의 파일은 일부만 복원되었을 수 있습니다. 이전 파일의 백업이 {{backupDir}}에 보관되었습니다.",
         "filesRestorePartialAfterRewind": "채팅은 되돌렸지만 워크스페이스 파일 복원 및 롤백이 완전히 끝나지 않았습니다. 이전 파일의 백업이 디스크에 보관되었습니다."
       },
@@ -24920,6 +24943,14 @@
     },
     "settings": {
       "TerminalInteraction": {
+        "animateSplits": "터미널 분할 애니메이션",
+        "animateSplitsDescription": "터미널을 분할하거나 닫을 때 창 크기를 부드럽게 조정합니다.",
+        "equalizeSplits": "터미널 분할 균등화",
+        "equalizeSplitsDescription": "창을 분할하거나 닫을 때 행 또는 열의 공간을 균등하게 공유합니다.",
+        "balance": "균형",
+        "equalizeSplitsFailed": "터미널 분할 균등화를 끌 수 없습니다.",
+        "equalizeSplitsNotice": "이제 터미널 분할이 공간을 균등하게 공유합니다.",
+        "turnOff": "끄기",
         "copyTrimsGutterDescription": "선택한 모든 줄에 공통된 앞쪽 공백만 제거합니다.",
         "copyOnSelectDescription": "터미널과 채팅에서 선택한 텍스트를 자동으로 복사합니다.",
         "scrollOnUserInputDescription": "입력하거나 붙여넣으면 최신 출력으로 이동합니다.",
@@ -27322,6 +27353,18 @@
     "workspaceDelete": {
       "startFailed": "삭제를 시작하지 못했습니다",
       "startFailedDetail": "아무것도 삭제되지 않았습니다. 다시 시도하세요."
+    },
+    "unified": {
+      "show": "표시",
+      "agentStatus": "에이전트 상태",
+      "openWorker": "워커 열기 · {{name}}",
+      "showThreads": "스레드",
+      "showWorkspaces": "워크스페이스",
+      "view": "보기",
+      "filter": "필터",
+      "doneThreads": "완료로 표시된 스레드",
+      "plainTerminals": "일반 터미널",
+      "closedThreads": "닫힌 스레드"
     }
   },
   "editor": {
@@ -28165,7 +28208,8 @@
     "close": "닫기",
     "save": "저장",
     "undo": "실행 취소",
-    "deleteNamed": "“{{name}}”을(를) 삭제할까요?"
+    "deleteNamed": "“{{name}}”을(를) 삭제할까요?",
+    "back": "뒤로"
   },
   "fileExplorer": {
     "root": {
@@ -29348,7 +29392,8 @@
       "suspendFailed": "VM 워크스페이스를 일시 중지하지 못했습니다"
     },
     "sourceSearch": {
-      "failed": "{{value0}}을(를) 검색하지 못했습니다."
+      "failed": "{{value0}}을(를) 검색하지 못했습니다.",
+      "branches": "브랜치"
     }
   },
   "tabHoverCard": {
@@ -30524,7 +30569,18 @@
     "fewerModels": "모델 접기",
     "openIn": "열기 방식",
     "surfaceChat": "채팅",
-    "surfaceTerminal": "터미널"
+    "surfaceTerminal": "터미널",
+    "inTerminal": "터미널에서",
+    "opensInTerminal": "터미널에서 열림",
+    "nothingMatches": "“{{query}}”와 일치하는 항목 없음",
+    "contactGroup": "봇 그룹",
+    "contactBot": "봇",
+    "reasoning": "추론",
+    "openInTerminal": "터미널에서 열기",
+    "bots": "봇",
+    "models": "모델",
+    "searchBotsAndModels": "봇 및 모델 검색",
+    "countMore": "{{count}}개 더 보기"
   },
   "wslMove": {
     "entry": {
@@ -30931,6 +30987,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}}이(가) 일시 중지되었습니다",
     "runFailures": {
       "botProviderErrorNotSaved": "봇의 턴이 실패했지만 이번 실행에는 공급자의 오류가 저장되지 않았습니다. 원래 채팅에 더 자세한 내용이 있을 수 있습니다.",
       "providerDetail": "오류: {{detail}}",
@@ -31752,7 +31809,8 @@
       "addAnotherServer": "다른 서버 추가",
       "telegram": "Telegram 그룹, 포럼 토픽 및 다이렉트 메시지에서 봇과 채팅하세요.",
       "lark": "Feishu 또는 Lark 그룹 및 다이렉트 메시지에서 봇과 채팅하세요.",
-      "title": "커넥터"
+      "title": "커넥터",
+      "teams": "Microsoft Teams 채널, 스레드, 다이렉트 메시지에서 어시스턴트와 채팅하세요."
     },
     "files": {
       "tab": "파일"
@@ -32959,7 +33017,8 @@
         "intercom": "대화, 연락처, 문서 검색",
         "discord": "채널, 스레드 및 다이렉트 메시지",
         "telegram": "그룹, 토픽 및 다이렉트 메시지",
-        "lark": "그룹, 스레드 및 다이렉트 메시지"
+        "lark": "그룹, 스레드 및 다이렉트 메시지",
+        "teams": "채널, 스레드 및 다이렉트 메시지"
       },
       "composioLine": {
         "outlook": "메일, 캘린더, 연락처",
@@ -34716,7 +34775,8 @@
       "webhooksHostChat": "웹훅을 사용하려면 {{host}}이(가) Orca Cloud에 로그인되어 있어야 합니다. 로그인되면 만들겠습니다.",
       "eventsHostChat": "{{source}} 이벤트를 사용하려면 {{host}}이(가) Orca Cloud에 로그인되어 있어야 합니다. 로그인되면 이 규칙을 저장하겠습니다.",
       "webhooksNotReaching": "Orca Cloud가 {{name}}에 연결되지 않아 아직 웹훅을 만들 수 없습니다.",
-      "discord": "Discord는 Orca Cloud를 통해 연결됩니다. 계속하려면 Orca에 로그인하세요."
+      "discord": "Discord는 Orca Cloud를 통해 연결됩니다. 계속하려면 Orca에 로그인하세요.",
+      "teams": "Microsoft Teams는 Orca Cloud를 통해 연결됩니다. 계속하려면 Orca에 로그인하세요."
     },
     "tabs": {
       "homeDetail": "홈: 봇의 기본 채팅입니다. 메모리, 자동화, 다른 사람의 요청이 여기로 들어옵니다.",
@@ -34825,7 +34885,7 @@
       "toolNameTakenByCodexStdio": "Codex에 이미 {{name}}(이)라는 도구가 있습니다. 이 봇의 {{name}} 도구 이름을 바꾸세요.",
       "toolNotUpdated": "도구가 업데이트되지 않았습니다.",
       "toolSignInAddressIncomplete": "로그인 페이지가 마지막에 표시한 주소 전체를 붙여 넣으세요.",
-      "toolSignInAddressWrong": "이 로그인이 끝나는 주소가 아닙니다. 연결로 다시 시작해 로그인한 다음 브라우저에 표시된 주소를 붙여 넣으세요.",
+      "toolSignInAddressWrong": "이 주소는 이번 로그인에 해당하지 않습니다. 로그인 후 브라우저에 마지막으로 표시된 주소를 붙여넣거나 로그인을 다시 시작하세요.",
       "toolSignInEnded": "로그인이 이미 끝났거나 시간이 초과되었습니다. 연결로 다시 시작하세요.",
       "toolNotFound": "이 봇에 {{name}}(이)라는 도구가 없습니다.",
       "toolNeedsNoSignIn": "{{name}}은(는) 저장된 값을 사용하므로 로그인이 필요 없습니다.",
@@ -35568,6 +35628,8 @@
         "groupsHeading": "{{service}} 그룹",
         "addPeopleOrGroups": "사람 또는 그룹 추가",
         "noMatchWithGroups": "“{{query}}”에 일치하는 그룹이나 사람이 없습니다",
+        "noMatchColleaguesDetail": "{{name}} 참여 그룹과 {{org}}에서 검색할 수 있는 사용자가 여기에 표시됩니다.",
+        "findColleagues": "모든 동료를 이름으로 찾으려면 <permissions>이 앱에 사용자 검색을 허용하세요</permissions>",
         "noMatchWithGroupsDetail": "{{name}} 참여 그룹과 {{org}}에서 확인된 사용자가 여기에 표시됩니다.",
         "outsidersWithGroups": "{{groups}} 그룹 밖의 {{org}} 나머지 사용자에게는 소유자 또는 초대된 사람만 질문할 수 있다고 안내됩니다.",
         "groupNoteOne": "{{groups}} 그룹의 모든 사람이 해당 그룹에서 @{{name}} 멘션으로 질문할 수 있습니다. 다이렉트 메시지를 보내거나 작업을 승인할 수는 없습니다.",
@@ -35813,6 +35875,93 @@
       "removed": "{{name}} 고정 해제됨",
       "position": "{{name}}, {{count}}개 중 {{at}}번째",
       "last": "마지막 대기 중인 결정"
+    },
+    "teams": {
+      "setup": {
+        "checking": "Teams 확인 중…",
+        "continue": "Microsoft로 계속",
+        "signedInAt": "{{company}}에 로그인됨",
+        "title": "Microsoft Teams 연결",
+        "close": "닫기",
+        "retry": "다시 시도",
+        "details": "세부 정보",
+        "waiting": "브라우저에서 Microsoft 로그인을 마무리하세요…",
+        "nothingNew": "아직 Teams에 새로운 소식이 없습니다."
+      },
+      "problem": {
+        "signInNext": "회사 계정을 사용하세요. 이미 사용했다면 관리자가 Orca를 일부 사람에게만 허용했을 수 있습니다. 추가해 달라고 요청하세요.",
+        "notTheMaker": "{{company}}에서 다른 사람이 {{name}} 설정을 시작했습니다.",
+        "notTheMakerUnnamed": "회사의 다른 사람이 {{name}} 설정을 시작했습니다.",
+        "notTheMakerNext": "Microsoft에서는 그 사람만 완료할 수 있습니다. 그 사람에게 요청하거나 처음 사용한 계정으로 로그인하세요.",
+        "anotherAccount": "다른 계정 사용",
+        "signIn": "Microsoft 로그인이 완료되지 않았습니다.",
+        "blocked": "{{company}}의 Teams에서 {{name}}이(가) 차단되거나 제거되었습니다.",
+        "blockedUnnamed": "Teams에서 {{name}}이(가) 차단되거나 제거되었습니다.",
+        "blockedNext": "Teams 관리자만 다시 허용할 수 있습니다.",
+        "blockedMessage": "Teams 관리 센터의 앱 관리에서 어시스턴트 {{name}}을(를) 다시 허용해 주세요.",
+        "broken": "{{company}}에 있는 {{name}}의 ID가 없어졌거나 더 이상 Orca를 신뢰하지 않습니다.",
+        "brokenUnnamed": "Microsoft에 있는 {{name}}의 ID가 없어졌거나 더 이상 Orca를 신뢰하지 않습니다.",
+        "brokenNext": "누군가 Microsoft Entra에서 변경했습니다. 해결하려면 {{name}}을(를) 다시 설정하세요.",
+        "setUpAgain": "다시 설정",
+        "failed": "{{name}}을(를) 만드는 동안 Microsoft가 응답하지 않았습니다.",
+        "failedNext": "잃어버린 것은 없습니다. 다시 시도하면 이어서 진행합니다. 계속 실패하면 연결을 해제하고 {{name}}을(를) 다시 설정하세요."
+      },
+      "prepare": {
+        "seen": "Teams에서 이렇게 보입니다.",
+        "check": "먼저 이름과 사진을 확인하세요. 나중에 바꾸려면 Teams 관리자가 다시 필요합니다."
+      },
+      "done": {
+        "title": "{{name}}이(가) Teams에 추가되었습니다",
+        "at": "{{company}}",
+        "tryIt": "참여 중인 채널에서 @{{name}}을(를) 멘션하세요",
+        "example": "@{{name}} 이 스레드를 요약해 줘",
+        "direct": "다이렉트 메시지에서는 멘션하지 않아도 됩니다.",
+        "open": "Teams 열기",
+        "finish": "완료"
+      },
+      "admin": {
+        "comeBack": "이 창을 닫았다가 완료되면 여기로 돌아오세요.",
+        "message": "관리자에게 보낼 메시지",
+        "copy": "메시지 복사"
+      },
+      "consent": {
+        "ask": "{{company}}의 Microsoft 관리자가 모두를 위해 Orca를 한 번 허용해야 합니다.",
+        "askUnnamed": "회사의 Microsoft 관리자가 모두를 위해 Orca를 한 번 허용해야 합니다.",
+        "message": "Orca는 AI 어시스턴트 앱입니다. 제 어시스턴트 {{name}}을(를) 우리 Teams에서 쓰고 싶습니다.\n우리 회사에서 Orca를 한 번 허용해 주세요: {{link}}\n그러면 Orca가 승인용 어시스턴트를 설정할 수 있지만 메시지는 읽을 수 없습니다."
+      },
+      "allowed": {
+        "signIn": "{{company}}에서 Orca가 허용되었습니다. {{name}}을(를) 만들려면 한 번 더 로그인하세요.",
+        "signInUnnamed": "회사에서 Orca를 허용했습니다. {{name}}을(를) 만들려면 한 번 더 로그인하세요."
+      },
+      "making": "Teams에서 {{name}} 만드는 중…",
+      "review": {
+        "waiting": "Teams 관리자를 기다리는 중…",
+        "message": "Microsoft Teams용 어시스턴트 {{name}}을(를) 게시해 주세요: {{link}}\n우리 회사가 새 앱을 차단한다면 사람들이 사용할 수 있게도 해 주세요.\n추가된 팀과 채팅의 메시지만 읽습니다."
+      },
+      "upload": {
+        "send": "{{company}}에서는 개인이 직접 제출한 앱을 받지 않습니다. 이 파일을 Teams 관리자에게 보내세요. 관리자가 앱 관리에서 업로드합니다.",
+        "sendUnnamed": "회사에서는 개인이 직접 제출한 앱을 받지 않습니다. 이 파일을 Teams 관리자에게 보내세요. 관리자가 앱 관리에서 업로드합니다.",
+        "message": "첨부한 앱(어시스턴트 {{name}})을 Teams 관리 센터의 앱 관리에서 업로드해 주세요.\n그런 다음 사람들이 추가할 수 있도록 게시해 주세요.\n추가된 팀과 채팅의 메시지만 읽습니다."
+      },
+      "published": {
+        "add": "{{name}}이(가) 게시되었습니다. 팀에 추가하거나 직접 메시지를 보내세요.",
+        "cantAdd": "찾을 수 없거나 추가할 수 없나요? Teams 관리자가 {{name}}을(를) 사람들이 사용할 수 있게 해야 하며, 일부 회사에서는 팀 소유자만 앱을 추가할 수 있습니다."
+      },
+      "openInTeams": "Teams에서 열기",
+      "unknown": "Orca가 Teams에서 {{name}}을(를) 확인할 수 없습니다.",
+      "file": {
+        "failed": "파일을 저장할 수 없습니다. 다시 시도하세요.",
+        "save": "파일 저장"
+      },
+      "errors": {
+        "off": "이 Orca 계정에서는 Microsoft Teams를 사용할 수 없습니다.",
+        "unanswered": "Microsoft가 응답하지 않았습니다. 다시 시도하세요.",
+        "rateLimited": "시도 횟수가 너무 많습니다. 1분 뒤에 다시 시도하세요.",
+        "signedOut": "Microsoft Teams를 연결하려면 Orca Cloud에 로그인하세요.",
+        "unreachable": "Orca Cloud에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 시도하세요.",
+        "unknownBot": "Orca Cloud에서 이 어시스턴트를 찾을 수 없습니다. 1분 후 다시 시도하세요.",
+        "otherHost": "이 어시스턴트는 다른 컴퓨터에 속해 있습니다. 그 컴퓨터에서 연결하세요."
+      }
     }
   },
   "plugins": {
@@ -36814,6 +36963,7 @@
     "findAll": "모든 세션 검색",
     "missing": "세션 기록에서 이 대화를 열 수 없습니다.",
     "unavailable": "이 워크스페이스를 사용할 수 없습니다. 다른 워크스페이스를 선택하세요.",
+    "openElsewhere": "이 워크스페이스는 다른 창에서 열려 있습니다. 그 창에서 스레드를 시작하세요.",
     "loading": "설정을 모두 불러온 후 다시 시도하세요.",
     "host": "이 호스트에서는 프로젝트 없는 스레드를 사용할 수 없습니다. 열려 있는 워크스페이스에서 시작하세요.",
     "homeError": "프로젝트 없는 스레드를 시작할 수 없습니다.",
@@ -36825,7 +36975,27 @@
     "projectName": "프로젝트 이름",
     "agentIcon": "에이전트 아이콘",
     "timestamp": "마지막 활동 시간",
-    "status": "상태 표시기"
+    "status": "상태 표시기",
+    "limited": "제한됨",
+    "unconfirmed": "미확인",
+    "newChat": "새 채팅",
+    "options": "스레드 옵션",
+    "optionsActiveFilters_one": "스레드 옵션(필터 {{count}}개 활성)",
+    "optionsActiveFilters_other": "스레드 옵션(필터 {{count}}개 활성)",
+    "markDone": "완료로 표시",
+    "markedDoneToast": "완료로 표시됨",
+    "terminal": "터미널",
+    "earlier": "이전 {{count}}개",
+    "none": "아직 스레드가 없습니다. 워크스페이스에서 에이전트를 시작하면 여기에 표시됩니다.",
+    "markNotDone": "미완료로 표시",
+    "markRead": "읽음으로 표시",
+    "markUnread": "읽지 않음으로 표시",
+    "reopenInNewTab": "새 탭에서 열기",
+    "archiveRunning": "이 스레드는 실행 중입니다. 먼저 중지하거나 응답하세요.",
+    "running": "실행 중",
+    "fewer": "간략히 표시",
+    "showMore": "더 보기",
+    "moreInHistory": "세션 기록에 {{count}}개 더 있음"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 배포판 '{{distro}}'이(가) 실행 중이 아닙니다.",
@@ -36993,5 +37163,85 @@
       "recordsUnreadable": "Orca가 {{path}}에서 이 저장소의 워크트리 기록을 읽을 수 없습니다. 폴더에 접근할 수 있는지 확인한 후 다시 확인하세요.",
       "failed": "Orca가 이 프로젝트에 WSL 안의 워크스페이스가 있는지 확인하지 못했습니다."
     }
+  },
+  "startPage": {
+    "searchingFor": "“{{query}}” 검색 중…",
+    "chatWith": "{{name}}와 채팅",
+    "messageContact": "{{name}}에게 메시지 보내기",
+    "contactAway": "{{name}}은 지금 채팅할 수 없습니다.",
+    "notSaid": "{{name}}에 연결할 수 없습니다. 다시 시도하세요.",
+    "keptAsDraft": "전송되지 않아 Orca가 초안으로 보관했습니다.",
+    "openTerminal": "터미널 열기",
+    "openAgent": "{{agent}} 열기",
+    "createWorkspace": "워크스페이스 만들기",
+    "title": "무엇을 작업할까요?",
+    "send": "보내기",
+    "newWorkspace": "새 워크스페이스",
+    "where": "위치: {{place}}",
+    "whereWithOptions": "위치: {{place}}, 옵션 설정됨",
+    "fromSource": "이슈, PR 또는 브랜치에서",
+    "nameHintLink": "이름 또는 링크(선택)",
+    "nameHintBranch": "이름, #1234, 브랜치 또는 링크(선택)",
+    "nameHint": "이름, #1234 또는 링크(선택)",
+    "searchIssues": "이슈 검색 또는 링크 붙여넣기",
+    "searchSources": "이슈, PR, 브랜치 검색 또는 링크 붙여넣기",
+    "useItsBranchHint": "새 커밋이 {{branch}}에 추가됩니다",
+    "useItsBranch": "해당 브랜치 사용",
+    "branchName": "브랜치 이름",
+    "unsavedPreset": "저장되지 않은 체크아웃 프리셋입니다. 생성하려면 새 워크스페이스 옵션에서 저장하거나 취소하세요.",
+    "nameLabel": "워크스페이스 이름 또는 소스",
+    "noProject": "프로젝트 없음",
+    "command": "실행할 명령",
+    "commandPlaceholder": "실행할 명령(선택)",
+    "disconnected": "{{name}} 연결이 끊어졌습니다.",
+    "branchInUse": "다른 워크스페이스가 이미 {{branch}}를 사용 중입니다.",
+    "taskPlaceholder": "작업 설명, 스킬은 /, 파일은 @",
+    "taskPlaceholderFiles": "작업 설명, 파일은 @",
+    "baseBranchLookupFailedHelp": "다시 시도하거나 옵션에서 시작할 다른 브랜치를 선택하세요.",
+    "missingBaseBranchHelp": "초기 커밋을 생성하거나(예: main) 옵션에서 시작할 다른 브랜치를 선택한 뒤 다시 시도하세요.",
+    "projectOrFolder": "프로젝트 또는 폴더",
+    "clearProject": "프로젝트 없이 작업",
+    "startFrom": "시작 기준",
+    "whereSearch": "워크스페이스 검색",
+    "namedPlace": "{{place}} “{{name}}”",
+    "findSource": "이슈, PR 및 브랜치 검색",
+    "findGroupSource": "이슈 및 PR 검색",
+    "taskPlaceholderSources": "작업 설명, 스킬은 /, 파일은 @, 이슈는 #",
+    "findIssue": "이슈 검색",
+    "branchChoice": "이 워크스페이스의 브랜치",
+    "mainCheckout": "기본 체크아웃",
+    "projectFolder": "프로젝트 폴더",
+    "newWorkspaceOptions": "새 워크스페이스 옵션",
+    "githubIssues": "GitHub 이슈",
+    "pullRequests": "PR",
+    "gitlab": "GitLab 이슈 및 MR",
+    "linearIssues": "Linear 이슈",
+    "jiraIssues": "Jira 이슈",
+    "branches": "브랜치",
+    "add": "파일, 이슈 등 추가",
+    "addHeading": "추가",
+    "attachFiles": "파일 첨부",
+    "linkHeading": "연결",
+    "searchGithubIssues": "GitHub 이슈 검색",
+    "searchPullRequests": "PR 검색",
+    "sourceHint": "검색어를 입력하거나 링크를 붙여넣으세요.",
+    "emptyPasteLink": "다른 프로젝트의 항목을 사용하려면 링크를 붙여넣으세요.",
+    "noOpenIssues": "열린 이슈 없음",
+    "noIssues": "아직 이슈 없음",
+    "noOpenPullRequests": "열린 PR 없음",
+    "noPullRequests": "아직 PR 없음",
+    "noGitlab": "이슈 또는 MR 없음",
+    "noGitlabHelp": "다른 필터를 시도하거나 링크를 붙여넣으세요.",
+    "noLinearIssues": "Linear 이슈 없음",
+    "noLinearIssuesHelp": "다른 워크스페이스를 시도하거나 링크를 붙여넣으세요.",
+    "findJiraIssue": "Jira 이슈 찾기",
+    "noBranches": "다른 브랜치 없음",
+    "noBranchesHelp": "이미 워크스페이스가 있는 브랜치는 표시되지 않습니다.",
+    "noSourcesYet": "아직 표시할 항목 없음",
+    "noMatchesFor": "“{{query}}”와 일치하는 항목 없음",
+    "noMatchesHelp": "더 적은 단어로 시도하거나 링크를 붙여넣으세요.",
+    "showClosedIssues": "닫힌 이슈 표시",
+    "showClosedPullRequests": "병합됨 및 닫힘 표시",
+    "noTypedSources": "아직 이슈나 PR 없음"
   }
 }

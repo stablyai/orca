@@ -24,6 +24,7 @@ import { namedOrCallerBot } from '../access/caller-bot'
 import { readBotChats } from '../chats/chat-list'
 import { isAgentRpcCaller } from '../../../callers/rpc-caller-identity'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 // Older clients keep a date before U+FF1A in a fact's words, both as sent and as edited.
 const DATE_IN_WORDS = /^\d{4}-\d{2}-\d{2}\uFF1A/
@@ -121,7 +122,9 @@ export const BOT_MEMORY_METHODS = [
           return botMemoryChange(file, editBotMemoryFact(file, fact, params.text))
         }
       )
-      return params.fact === undefined ? { alreadyInMemory: stated } : {}
+      return params.fact === undefined
+        ? ({ alreadyInMemory: stated } satisfies RpcResultByMethod['bots.memory.edit'])
+        : {}
     }
   }),
   defineMethod({

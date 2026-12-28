@@ -111,23 +111,3 @@ export type PtyHostDeps = {
     'recordPtyWorktree' | 'refreshFloatingWorkspacePtyLiveness' | 'refreshRecordsWithInventory'
   >
 }
-
-/** What the runtime service offers its callers from here. */
-export const PTY_HOST_API = [
-  'acquireWorktreeTerminalSpawn',
-  'clearPtyStopRequest',
-  'getPtyLivenessVerdict',
-  'getTerminalSize',
-  'hasLocalAgentPty',
-  'inspectTerminalProcessIncarnationLiveness',
-  'isPtyStopRequested',
-  'markPtyLivenessLive',
-  'markPtyLivenessUnverifiable',
-  'markPtyStopRequested',
-  'recordInProcessPtyExit',
-  'setLocalPtyProviderStartupAwaiter',
-  'setPtyController',
-  'subscribeToPtyExit',
-  'terminalUpdateAdmission',
-  'waitForPtyExitRecord'
-] as const
