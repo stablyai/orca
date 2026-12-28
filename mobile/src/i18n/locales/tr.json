@@ -3103,6 +3103,7 @@
       "retry": "Paylaşmayı yeniden dene",
       "savingVideo": "Video kaydediliyor…",
       "saveVideoFailed": "Video kaydedilemedi",
+      "videoSaveUnconfirmed": "Videonun kaydedilip kaydedilmediği doğrulanamadı. Yeniden kaydetmeden önce galerinizi kontrol edin.",
       "videoTooLarge": "256 MB’tan büyük videolar telefona kaydedilemez",
       "videoHostOutdated": "Video kaydetmek için bu çalışma alanının çalıştığı yerde Orca’yı güncelleyin"
     },
