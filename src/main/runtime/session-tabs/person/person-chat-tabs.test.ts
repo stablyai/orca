@@ -1,9 +1,16 @@
-// A teammate's chat opens and closes in their own list take effect in call order, live at once and
-// saved in the order issued: under a main-owned layout a save lands later, and nothing waits on it.
+// Teammate chat tabs share an ordered layout queue. A side chat's last close depends on saved views.
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '#shared/workspace-session/teammate-homes-session-partition'
+import {
+  closeTrackedTopologyStores,
+  emptyTerminalSessionProfile,
+  openTopologyStore
+} from '../../../persistence/terminal-topology/testing/terminal-topology-profile-fixture'
+import { applyWindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
+import { createChatTabLayoutQueue } from '../chat/agent-session-tab-layout-queue'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { releasedChat } from '../../agent-session/records/agent-session-past-conversations.test-fixture'
 import { seedTestAgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store-persistence.test-fixture'
@@ -17,7 +24,7 @@ import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-
 import type { ChatTabChange } from '../chat/agent-session-tab-layout'
 import { projectStructuredSessionTab } from '../chat/structured-session-tab-publication'
 import { MobileSessionSnapshotsByWorktree } from '../publication/mobile-session-snapshots-by-worktree'
-import { PersonChatTabs } from './person-chat-tabs'
+import { PersonChatTabs, type PersonChatTabsHost } from './person-chat-tabs'
 import { teammateTabListKey } from '../../../bots/team-share/teammate-rules'
 
 const LIST = personWorkspaceKey({
@@ -28,7 +35,9 @@ const LIST = personWorkspaceKey({
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-function harness(immediate = false) {
+type Layout = Pick<PersonChatTabsHost, 'savedLists' | 'saveChanges'>
+
+function harness(immediate = false, layout?: Layout) {
   const snapshots = new MobileSessionSnapshotsByWorktree()
   const storeSnapshot = (list: string, snapshot: RuntimeMobileSessionTabsSnapshot) => (
     snapshots.set(list, snapshot),
@@ -63,6 +72,7 @@ function harness(immediate = false) {
         }
       })
     },
+    ...layout,
     project: (input) =>
       projectStructuredSessionTab(
         {
@@ -127,11 +137,12 @@ describe('closing a shared side chat', () => {
   })
   afterEach(async () => {
     setStructuredAgentSessionHost(null)
+    await closeTrackedTopologyStores()
     await closeTestAgentSessionRecordStores()
     await rm(directory, { recursive: true, force: true })
   })
 
-  async function sideChatViews() {
+  async function sideChatViews(layout?: Layout) {
     const sessionId = '0dc3738f-c30b-4388-84df-9f686ca035ba'
     const record = releasedChat(sessionId, 'claude', ['source'], {
       location: {
@@ -153,7 +164,7 @@ describe('closing a shared side chat', () => {
     const { retireCapturedStructuredSessionSurface } =
       await import('../../agent-session/lifecycle/structured-agent-session-close')
     const mate = { botId: 'bot-1', accountId: 'usr_mate' }
-    const { tabs, saved, live } = harness(true)
+    const { tabs, saved, live } = harness(true, layout)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test runs only the captured close against a real tab table.
     const host = {
       deps: { store },
@@ -207,6 +218,44 @@ describe('closing a shared side chat', () => {
       closeById: () => tabs.closeFor([teammateTabListKey(mate)], sessionId, true)
     }
   }
+
+  it('keeps the teammate view retryable when the layout queue only logs a refused close', async () => {
+    const profile = await openTopologyStore(directory, emptyTerminalSessionProfile())
+    const savedLists = () => profile.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
+    const saved = () => savedLists().unifiedTabs?.[LIST]?.map((tab) => tab.entityId) ?? []
+    let writable = true
+    const queue = createChatTabLayoutQueue({
+      sessionOf: savedLists,
+      hostIdOf: () => TEAMMATE_HOMES_SESSION_PARTITION,
+      apply: (command, run) =>
+        applyWindowLayoutCommand(
+          profile,
+          () => (writable ? [TEAMMATE_HOMES_SESSION_PARTITION] : []),
+          command,
+          {},
+          run
+        )
+    })
+    const h = await sideChatViews({
+      savedLists,
+      saveChanges: (worktreeId, changes) => queue(changes.map((change) => ({ worktreeId, change })))
+    })
+    await h.openMate()
+    expect(saved()).toEqual([h.sessionId])
+    writable = false
+    await expect(h.closeMate()).rejects.toThrow('Could not save the side chat tab close')
+    expect(h.live()).toEqual([h.sessionId])
+    expect(saved()).toEqual([h.sessionId])
+    expect(h.store.isSessionTabVisible(h.sessionId)).toBe(true)
+
+    writable = true
+    await expect(h.closeMate()).resolves.toMatchObject({ retirementConfirmed: true })
+    expect(h.live()).toEqual([])
+    expect(saved()).toEqual([])
+    expect(h.state()).toBe('open')
+    await h.close()
+    expect(h.state()).toBe('closed')
+  })
 
   it.each([false, true])(
     'closes the last view across another tab publication (activate: %s)',

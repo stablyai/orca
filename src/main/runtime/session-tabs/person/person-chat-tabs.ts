@@ -1,8 +1,6 @@
 // The one owner of a chat tab in a teammate's own workspace (`person:`) in a shared agent's Home:
 // open, close, rename and restore. A row there lives in that workspace's snapshot and saved session
-// only; it never writes the owner's chat tabs or the chat's host tab row. Ordered as the
-// owner's are: each write changes the live row synchronously and issues its save through the one
-// ordered layout save, so call order is the order everywhere.
+// only; it never writes the owner's chat tabs or the chat's host tab row. Layout saves run in order.
 import {
   closeSideChatView,
   sideChatRetiring
@@ -149,7 +147,7 @@ export class PersonChatTabs {
     return saved
   }
 
-  /** A last side tab stays retryable until retirement commits. Other rows drop immediately. */
+  /** Keep a side tab retryable until its retirement or layout close commits. */
   async close(list: string, sessionId: string, userClose = false): Promise<void> {
     this.hydrate(list)
     const host = userClose ? getStructuredAgentSessionHost() : undefined
@@ -182,6 +180,8 @@ export class PersonChatTabs {
             }
             beginRetirement()
           })
+          await this.removeTab(list, sessionId)
+          return
         } catch (error) {
           if (error !== changed) {
             throw error
@@ -191,11 +191,24 @@ export class PersonChatTabs {
           }
         }
       }
-      await this.removeTab(list, sessionId)
+      // A refused layout save only logs; a surviving saved row would veto the next view's retirement.
+      await this.saveClose(list, sessionId)
+      if (!current()) {
+        return
+      }
+      if (this.savedChatTabId(list, sessionId)) {
+        throw new Error('Could not save the side chat tab close. Try again.')
+      }
+      this.removeLiveTab(list, sessionId)
     })
   }
 
-  private async removeTab(list: string, sessionId: string): Promise<void> {
+  private removeTab(list: string, sessionId: string): Promise<void> {
+    this.removeLiveTab(list, sessionId)
+    return this.saveClose(list, sessionId)
+  }
+
+  private removeLiveTab(list: string, sessionId: string): void {
     if (!this.hydrated.has(list)) {
       this.closedBeforeHydration.set(
         list,
@@ -209,8 +222,11 @@ export class PersonChatTabs {
       this.host.forgetTabs(list, [personChatTabId(sessionId)])
     }
     this.index.untrackLive(list, sessionId)
+  }
+
+  private saveClose(list: string, sessionId: string): Promise<void> {
     const tabId = this.savedChatTabId(list, sessionId) ?? structuredAgentSessionTabId(sessionId)
-    await this.host.saveChanges(list, [{ close: sessionId, tabId }])
+    return this.host.saveChanges(list, [{ close: sessionId, tabId }])
   }
 
   /** A person's own workspace in their agent's Home; null for the owner and everywhere else. */
