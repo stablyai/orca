@@ -48,13 +48,13 @@ import { worktreeCreateDedupeOptions } from '../../../workspaces/creation/worktr
 
 function removalSelector(
   worktree: string | { selector: string; runtimeId: string },
-  runtime: { getRuntimeId(): string },
+  host: { getRuntimeId(): string },
   branchName?: string
 ): string {
   if (typeof worktree === 'string') {
     return worktree
   }
-  if (worktree.runtimeId !== runtime.getRuntimeId()) {
+  if (worktree.runtimeId !== host.getRuntimeId()) {
     throw new Error(
       branchName
         ? notPendingMessage(branchName)
@@ -104,7 +104,7 @@ export const WORKTREE_METHODS = [
       // Older desktops ignore it, so these children stay standalone there.
       crossStoreLineage: runtime.parts.catalog.listCrossStoreLineage(),
       // Paired clients name this store by it when linking a child on another machine.
-      installationId: await runtime.readStoreInstallationId()
+      installationId: await runtime.parts.host.readStoreInstallationId()
     })
   }),
   defineMethod({
@@ -115,7 +115,10 @@ export const WORKTREE_METHODS = [
     handler: async (params, { runtime }) =>
       await runtime.parts.projects.resolveCallerParentForAnotherStore(
         params,
-        await readCallerStoreInstallationId(runtime.getRuntimeId(), getCanonicalUserDataPath())
+        await readCallerStoreInstallationId(
+          runtime.parts.host.getRuntimeId(),
+          getCanonicalUserDataPath()
+        )
       )
   }),
   WORKTREE_SHOW_METHOD,
@@ -240,7 +243,7 @@ export const WORKTREE_METHODS = [
     params: WorktreeRemoveRequest,
     handler: async ({ worktree, supportsManualBranchRetry: manualRetry, ...request }, context) => {
       const { runtime } = context
-      const selector = removalSelector(worktree, runtime)
+      const selector = removalSelector(worktree, runtime.parts.host)
       const params = { ...request, worktree: selector }
       assertCanAnswerCallerFirst(params)
       if (runtime.parts.workspaces.ownsRecipeWorkspaceRemoval(params)) {
@@ -301,7 +304,7 @@ export const WORKTREE_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeForceDeleteBranch,
     handler: async ({ worktree, branchName, expectedHead, hostId }, { runtime }) => {
-      const selector = removalSelector(worktree, runtime, branchName)
+      const selector = removalSelector(worktree, runtime.parts.host, branchName)
       const owner = resolvePairedCallerHostId(
         () => runtime.parts.catalog.listRepos(),
         selector,
