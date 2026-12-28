@@ -1139,7 +1139,7 @@
       "useWorkersDescription": "Los bots delegan el trabajo de código a otros agentes, para que se puedan ejecutar varias tareas a la vez. Cuando está desactivado, lo hacen ellos mismos.",
       "trackTasks": "Seguir tareas y preguntas",
       "defaultSaveFailed": "No se pudo guardar esta configuración para tus bots.",
-      "trackTasksDescription": "Los bots las muestran en «Te necesita» e «En curso». Cuando está desactivado, solo aparecen en el chat.",
+      "trackTasksDescription": "Los bots las muestran en «Te necesita» y «En curso». Cuando está desactivado, solo aparecen en el chat.",
       "onlyForBot": "Solo para {{name}}",
       "permissionDefaultTooltipTeamDisabled": "Tu equipo desactivó «{{configured}}», así que el bot se inicia en el modo «{{mode}}».",
       "fileChangedOnDisk": "{{file}} cambió en el disco.",
@@ -24162,7 +24162,7 @@
         "questionNotSentDetail": "Tu pregunta sigue en este chat. Vuelve a enviar /btw para reintentarlo.",
         "questionUnconfirmed": "{{agent}} no pudo confirmar que el chat lateral recibiera tu pregunta",
         "questionUnconfirmedDetail": "Revisa el chat lateral antes de volver a preguntar. Tu pregunta sigue en este chat.",
-        "pendingSwitch": "Los chats laterales usan {{target}}. Vuelve atrás o envía primero un mensaje normal para cambiar de agente."
+        "pendingSwitch": "Los chats laterales usan {{target}}. Vuelve a ese agente o envía primero un mensaje normal para cambiar de agente."
       },
       "urlRequest": {
         "title": "Inicio de sesión solicitado",
