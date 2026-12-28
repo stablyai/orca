@@ -246,7 +246,7 @@ export function quietBotResultText(message: string): string {
 }
 
 export type QuietBotAnswerRow = {
-  /** An assistant row in a bot's chat. */
+  /** In a bot's chat, where a dressed marker counts and one beside a reply's words goes too. */
   botAnswer: boolean
   /** Still streaming, so the marker may yet be followed by more. */
   streaming: boolean
@@ -265,7 +265,10 @@ function isGrowingMarker(words: string): boolean {
 }
 
 /** Whether a whole reply still arriving may yet end as only the marker. */
-export function mayEndAsQuietMarker(message: string): boolean {
+export function mayEndAsQuietMarker(message: string, botAnswer: boolean): boolean {
+  if (!botAnswer) {
+    return BOT_QUIET_MARKER.startsWith(message.trimStart()) || isExactQuietMarker(message)
+  }
   const lastLine = message.trim().replace(LEADING_MARKER_LINES, '').trimStart()
   return !lastLine.replace(MARKER_DRESSING, '') || isGrowingMarker(lastLine)
 }
@@ -277,13 +280,13 @@ export function quietBotSaysNothingToReport(
   return !row.inAutomationTurn && !row.inActingTurn
 }
 
-/** A bot chat's answer never draws its marker; only a settled turn that said and did nothing reads
- *  "Nothing to report", and not under the automation row that opened it. */
+/** An agent's reply never draws as only its marker; only a settled turn that said and did nothing
+ *  reads "Nothing to report", and not under the automation row that opened it. */
 export function quietBotAnswer(
   words: string,
   row: QuietBotAnswerRow
 ): { quiet: boolean; words: string; nothingToReport: boolean } {
-  if (!row.botAnswer) {
+  if (!row.botAnswer && !isExactQuietMarker(words)) {
     return { quiet: false, words, nothingToReport: false }
   }
   // Still streaming, the marker may be arriving or followed by more: hold back what could be it.
@@ -329,10 +332,13 @@ export function quietBotAnswerBlocks(
   blocks: NativeChatBlock[],
   row: QuietBotAnswerRow
 ): { blocks: NativeChatBlock[]; nothingToReport: boolean } {
-  if (!row.botAnswer) {
-    return { blocks, nothingToReport: false }
-  }
   const hasText = (block: NativeChatBlock) => isTextBlock(block) && Boolean(block.text.trim())
+  if (!row.botAnswer) {
+    const texts = blocks.filter(isTextBlock).filter(hasText)
+    if (texts.length !== 1 || !isExactQuietMarker(texts[0]!.text)) {
+      return { blocks, nothingToReport: false }
+    }
+  }
   const hasMarker = (block: NativeChatBlock) => isTextBlock(block) && isQuietBotResult(block.text)
   const firstText = blocks.findIndex(hasText)
   if (firstText === -1) {
