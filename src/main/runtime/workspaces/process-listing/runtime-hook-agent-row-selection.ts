@@ -20,6 +20,7 @@ import { publishedSessionFields } from '../../session-lifecycle/projection/publi
 
 /** One hook-server row projected into the shape the runtime's own readers consume. */
 export type RuntimeAgentRowSnapshot = {
+  observation?: AgentStatusIpcPayload['observation']
   paneSleep?: AgentStatusIpcPayload['paneSleep']
   paneKey: string
   worktreeId?: string
@@ -205,6 +206,7 @@ export function selectFreshAgentRowForMobileTab(args: {
     ...(match.worktreeId ? { worktreeId: match.worktreeId } : {}),
     ...(match.tabId ? { tabId: match.tabId } : {}),
     payload: pickParsedAgentStatusPayload(match),
+    ...(match.observation ? { observation: match.observation } : {}),
     stateStartedAt: match.stateStartedAt ?? match.receivedAt,
     ...pickHostTurnEnd(match),
     updatedAt: match.receivedAt,

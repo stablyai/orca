@@ -84,7 +84,7 @@
       "certificateChallengeChanged": "La demande de certificat a changé. Rechargez la page et examinez le nouvel avertissement.",
       "certificateChallengeUnavailable": "Cette demande de certificat n'est plus disponible. Rechargez la page pour en demander une nouvelle.",
       "certificateProceedFailed": "Orca n'a pas pu approuver cette demande de certificat. Rechargez la page et réessayez.",
-      "sshRoutedHint": "Cette page parcourt l'hôte SSH de l'espace de travail : l'hôte peut être déconnecté ou incapable d'accéder à ce site.",
+      "sshRoutedHint": "Cette page passe par l'hôte SSH de l'espace de travail : l'hôte peut être déconnecté ou incapable d'accéder à ce site.",
       "recheckSshRoute": "Exécuter la vérification de la connexion",
       "notRunningTitle": "Rien ne tourne encore sur {{host}}",
       "notRunningDescription": "Démarrez le serveur de développement de cette adresse.",
@@ -138,20 +138,20 @@
       "connectionLostBody": "Réessayez lorsque le serveur sera de nouveau connecté.",
       "download": {
         "started": "Téléchargement de {{filename}}…",
-        "completed": "Téléchargé {{filename}}",
+        "completed": "{{filename}} téléchargé",
         "canceled": "Téléchargement annulé.",
         "failed": "Impossible de terminer le téléchargement."
       },
       "hostPaneOfflineTitle": "Cet appareil n'est plus connecté",
-      "hostPaneNamedTitle": "À l'affiche le {{device}}",
+      "hostPaneNamedTitle": "Affichage sur {{device}}",
       "hostPaneTitle": "Affichage sur un autre appareil",
-      "hostPaneOfflineDescription": "Cette page reste répertoriée afin que vous puissiez la fermer à partir d'ici. Il reviendra lorsque l'appareil se reconnectera.",
+      "hostPaneOfflineDescription": "Cette page reste répertoriée afin que vous puissiez la fermer à partir d'ici. Elle reviendra lorsque l'appareil se reconnectera.",
       "hostPaneDescription": "Cette page s'affiche sur l’ordinateur associé qui l'a ouverte.",
       "hostRowClose": "Fermer la page hébergée",
       "hostRowCloseFailed": "Impossible de fermer cette page. L'appareil qui l'héberge est peut-être occupé : réessayez.",
-      "hostRowOfflineNamed": "Hors ligne — a été hébergé le {{device}}",
+      "hostRowOfflineNamed": "Hors ligne — était hébergé sur {{device}}",
       "hostRowOffline": "Hors ligne : l'appareil qui l'héberge s'est arrêté",
-      "hostRowNamed": "Hébergé le {{device}}",
+      "hostRowNamed": "Hébergé sur {{device}}",
       "hostRow": "Hébergé sur un autre appareil",
       "teammatePaneTitle": "Ouvert sur l’ordinateur de {{name}}",
       "teammatePaneDescription": "Les onglets du navigateur de {{name}} s’affichent sur son propre ordinateur."
@@ -182,12 +182,12 @@
       "browseLocally": "Naviguer en local",
       "forwardingBlockedTitle": "Le serveur SSH bloque le trafic du navigateur",
       "sshUnavailableTitle": "Connexion SSH indisponible",
-      "forwardingBlockedDescription": "Ce serveur refuse le transfert TCP (souvent « AllowTcpForwarding no » dans sa configuration sshd), nécessaire à sa navigation. Demandez à son administrateur d'autoriser le transfert ou naviguez plutôt à partir de cet appareil.",
-      "sshUnavailableDescription": "Les pages de cet espace de travail parcourent son hôte SSH et cette connexion n'est pas disponible pour le moment. Reconnectez l'hôte, puis réessayez.",
+      "forwardingBlockedDescription": "Ce serveur refuse le transfert TCP (souvent « AllowTcpForwarding no » dans sa configuration sshd), nécessaire pour naviguer par son intermédiaire. Demandez à son administrateur d'autoriser le transfert ou naviguez plutôt à partir de cet appareil.",
+      "sshUnavailableDescription": "Les pages de cet espace de travail passent par son hôte SSH et cette connexion n'est pas disponible pour le moment. Reconnectez l'hôte, puis réessayez.",
       "showDetails": "Afficher les détails"
     },
     "sshEgress": {
-      "routedTooltip": "Parcourir {{value0}}",
+      "routedTooltip": "Navigation via {{value0}}",
       "localTooltip": "Navigation depuis cet appareil, et non depuis {{value0}}",
       "routedDetail": "Le trafic et le DNS transitent par {{value0}}.",
       "localDetail": "Les pages se chargent depuis cette machine et son réseau.",
@@ -198,7 +198,7 @@
       "settingsLink": "Paramètres de routage"
     },
     "remoteEgress": {
-      "clientHostedTooltip": "Parcourir {{value0}}",
+      "clientHostedTooltip": "Navigation via {{value0}}",
       "streamedTooltip": "Navigation sur {{value0}}",
       "clientHostedDetail": "La page s'affiche sur cet appareil. Le trafic réseau et le DNS passent par l'hôte distant.",
       "streamedDetail": "La page s'exécute sur l'hôte distant et est diffusée sur cet appareil.",
@@ -264,7 +264,7 @@
         "notAuthorized": "Non autorisé",
         "profileNotFound": "Profil de session introuvable.",
         "invalidBrowserProfile": "Nom de profil de navigateur invalide.",
-        "browserNotFound": "Aucun navigateur trouvé sur ce système.",
+        "browserNotFound": "Navigateur introuvable sur ce système.",
         "browserProfileDatabaseMissing": "Aucune base de données de cookies trouvée pour le profil « {{profile}} ».",
         "fileUnreadable": "Impossible de lire le fichier sélectionné.",
         "fileInvalidJson": "Le fichier ne contient pas de JSON valide.",
@@ -708,6 +708,7 @@
       "intro": {
         "title": "Une barre latérale à votre image",
         "body": "N’affichez que les sections que vous utilisez : Projets, Bots ou la nouvelle vue Fils.",
+        "bodyWithoutThreads": "N’affichez que les sections que vous utilisez : Projets ou Bots.",
         "notNow": "Pas maintenant",
         "preview": "Essayer",
         "previewTitle": "Choisissez vos sections",
@@ -1079,7 +1080,7 @@
         "resetRequiredCommand": "Réinitialisez-le à partir de la ligne de commande : orca browser identity set --mode <mode> --reset",
         "optionClean": "Nettoyé",
         "optionCleanTooltip": "Supprime les jetons Orca et Electron pour correspondre aux sessions Chrome importées.",
-        "optionNative": "Indigène",
+        "optionNative": "Natif",
         "optionNativeTooltip": "Conserve l'identité intégrée d'Electron pour les sites qui rejettent l'identité nettoyée.",
         "restartRequired": "Redémarrage requis",
         "unavailable": "L'identité du navigateur n'est pas disponible."
@@ -3135,6 +3136,17 @@
           "noRoute": "no route to host",
           "terminal": "terminal"
         }
+      },
+      "unifiedSidebar": {
+        "title": "Barre latérale unifiée",
+        "description": "Les fils et les espaces de travail partagent une même liste dans la barre latérale, et Nouveau ouvre une page d’accueil au lieu de la boîte de dialogue de création. Remplace la section Fils. L’historique des fils reste sur cet ordinateur.",
+        "kw": {
+          "sidebar": "barre latérale",
+          "threads": "fils",
+          "workspaces": "espaces de travail",
+          "projects": "projets",
+          "archive": "archiver"
+        }
       }
     },
     "recoverServer": {
@@ -3168,6 +3180,11 @@
     "openIn": {
       "labelRequired": "Saisissez un libellé de menu pour enregistrer cette application.",
       "commandRequired": "Saisissez une commande de terminal pour enregistrer cette application."
+    },
+    "unifiedSidebar": {
+      "newChatsStartIn": "Les nouveaux chats démarrent dans",
+      "newChatsStartInDescription": "Dernier espace de travail ouvre là où vous étiez. Nouvel espace de travail démarre toujours avec sa propre copie.",
+      "lastWorkspace": "Dernier espace de travail"
     }
   },
   "menu": {
@@ -13642,7 +13659,7 @@
             "c638ae989d": "terminal",
             "d3f1c48677": "Notifiez quand un terminal en arrière-plan émet un caractère de cloche (bell).",
             "193e1f107c": "tâche",
-            "dd9d3e5f0f": "idle",
+            "dd9d3e5f0f": "inactif",
             "5f7472d3fb": "terminé",
             "7fa07e9600": "agent",
             "10d83ef8dc": "Notifiez quand un agent de codage passe de l'état actif à l'état inactif.",
@@ -15391,7 +15408,7 @@
           "keywordPermission": "autorisation",
           "keywordHtml": "HTML",
           "keywordMarkdown": "Markdown",
-          "keywordUpload": "télécharger",
+          "keywordUpload": "téléverser",
           "09f41ce46c": "Afficher le bouton Artefacts",
           "7b2b114099": "Ouvrir Artefacts"
         },
@@ -23596,6 +23613,7 @@
         "queueAfterStop": "Mettez un message en file d'attente pour l'exécuter après l'arrêt",
         "sendAfterStop": "Envoyez un message pour l'exécuter après l'arrêt",
         "thinking": "Réflexion en cours",
+        "thinkingFor": "Réflexion depuis {{duration}}",
         "workingFor": "En cours depuis {{value0}}",
         "workedFor": "A travaillé pendant {{value0}}",
         "interruptedAfter": "Interrompu après {{value0}}",
@@ -26048,6 +26066,14 @@
     },
     "settings": {
       "TerminalInteraction": {
+        "animateSplits": "Animer les divisions de terminal",
+        "animateSplitsDescription": "Redimensionne les volets en douceur lorsque vous divisez ou fermez un terminal.",
+        "equalizeSplits": "Égaliser les divisions de terminal",
+        "equalizeSplitsDescription": "Répartit l’espace uniformément dans une ligne ou une colonne lorsque vous divisez ou fermez un volet.",
+        "balance": "équilibrer",
+        "equalizeSplitsFailed": "Impossible de désactiver l’égalisation des divisions de terminal.",
+        "equalizeSplitsNotice": "Les divisions de terminal partagent désormais l’espace équitablement.",
+        "turnOff": "Désactiver",
         "copyTrimsGutterDescription": "Supprimez uniquement les espaces initiaux communs à toutes les lignes sélectionnées.",
         "copyOnSelectDescription": "Copiez automatiquement le texte sélectionné dans les terminaux et les chats.",
         "scrollOnUserInputDescription": "Allez à la sortie la plus récente lorsque vous tapez ou collez.",
@@ -26153,7 +26179,7 @@
         "usageLimitContinueUpdateFailed": "Impossible de mettre à jour le paramètre sur {{host}}.",
         "idleStopTitle": "Arrêter les agents inactifs après",
         "idleStopCopy": "Libérez de la mémoire jusqu’à ce que votre prochain message relance l’agent. Choisissez Jamais pour les agents qui travaillent entre les tours.",
-        "idleStopSearchIdle": "idle",
+        "idleStopSearchIdle": "inactif",
         "idleStopSearchTimeout": "délai",
         "idleStopSearchKeepAlive": "maintenir actif",
         "idleStopNever": "Jamais",
@@ -26817,7 +26843,7 @@
       },
       "mobile": {
         "remote": {
-          "localDescription": "Le téléphone doit être sur le même réseau ou sur Tailscale que {{host}}.",
+          "localDescription": "Le téléphone doit être sur le même réseau que {{host}} ou connecté au même réseau Tailscale.",
           "offline": "{{host}} est hors ligne. Reconnectez-vous à {{host}} pour associer un téléphone.",
           "overview": "Votre téléphone se connecte directement à {{host}}.",
           "pathGroup": "Comment le téléphone joint {{host}}",
@@ -26848,10 +26874,10 @@
           "mobileSignedOutShort": "Déconnecté",
           "mobileExpiredShort": "Connexion expirée",
           "mobileUpdateFirstShort": "Mettez d’abord Orca à jour",
-          "mobileSingleSignedOut": "n’est pas connecté — nécessaire pour l’accès direct depuis le téléphone.",
+          "mobileSingleSignedOut": "n’est pas connecté à Orca — nécessaire pour l’accès direct depuis le téléphone.",
           "mobileSingleExpired": "connexion expirée — nécessaire pour l’accès direct depuis le téléphone.",
           "mobileSingleUpdateFirst": "nécessite une mise à jour d’Orca pour l’accès direct depuis le téléphone.",
-          "mobileSingleCantSave": "impossible d’enregistrer la connexion : {{reason}}"
+          "mobileSingleCantSave": "ne peut pas enregistrer la connexion : {{reason}}"
         }
       },
       "TerminalPredictiveEcho": {
@@ -28072,7 +28098,19 @@
       "startFailed": "Impossible de lancer la suppression",
       "startFailedDetail": "Rien n'a été supprimé. Réessayez."
     },
-    "workspaceChangeNotSaved": "Impossible d'enregistrer la modification. Réessayez."
+    "workspaceChangeNotSaved": "Impossible d'enregistrer la modification. Réessayez.",
+    "unified": {
+      "show": "Afficher",
+      "agentStatus": "Statut de l’agent",
+      "openWorker": "Ouvrir le worker · {{name}}",
+      "showThreads": "Fils",
+      "showWorkspaces": "Espaces de travail",
+      "view": "Affichage",
+      "filter": "Filtrer",
+      "doneThreads": "Fils marqués comme terminés",
+      "plainTerminals": "Terminaux simples",
+      "closedThreads": "Fils fermés"
+    }
   },
   "editor": {
     "recoveredText": {
@@ -28735,7 +28773,8 @@
     "close": "Fermer",
     "save": "Enregistrer",
     "undo": "Annuler",
-    "deleteNamed": "Supprimer « {{name}} » ?"
+    "deleteNamed": "Supprimer « {{name}} » ?",
+    "back": "Retour"
   },
   "fileExplorer": {
     "root": {
@@ -29954,7 +29993,8 @@
   },
   "workspace": {
     "sourceSearch": {
-      "failed": "Impossible de rechercher dans {{value0}}."
+      "failed": "Impossible de rechercher dans {{value0}}.",
+      "branches": "Branches"
     },
     "branchChoice": {
       "title": "Branche pour cet arbre de travail",
@@ -30695,7 +30735,7 @@
     "notNow": "Pas maintenant",
     "global": {
       "title": "Exécuter sous Windows les nouveaux projets sur un lecteur Windows",
-      "why": "Les nouveaux projets que vous ajoutez sur un lecteur Windows (comme C:\\) s’exécutent dans WSL par défaut. Orca met fin à cette prise en charge : Utiliser Windows fait donc s’exécuter sous Windows les nouveaux projets sur un lecteur Windows, où les agents devront peut-être vous reconnecter.",
+      "why": "Les nouveaux projets que vous ajoutez sur un lecteur Windows (comme C:\\) s’exécutent dans WSL par défaut. Orca met fin à cette prise en charge : Utiliser Windows fait donc s’exécuter sous Windows les nouveaux projets sur un lecteur Windows, où vous devrez peut-être vous reconnecter à vos agents.",
       "useWindows": "Utiliser Windows",
       "dontAskAgain": "Ne plus demander",
       "movedWorkspace": "Les agents de l’espace de travail de {{name}} dans {{from}} démarreront avec la configuration de {{to}} ; ses terminaux continueront de démarrer dans {{from}}.",
@@ -30704,7 +30744,7 @@
     },
     "project": {
       "title": "Exécuter {{name}} sous Windows",
-      "why": "{{name}} se trouve sur un lecteur Windows mais s’exécute dans {{distro}}. Orca arrête cette prise en charge ; exécutez-le plutôt sous Windows (recommandé). Les agents devront peut-être se reconnecter sous Windows.",
+      "why": "{{name}} se trouve sur un lecteur Windows mais s’exécute dans {{distro}}. Orca arrête cette prise en charge ; exécutez-le plutôt sous Windows (recommandé). Vous devrez peut-être vous reconnecter à vos agents sous Windows.",
       "whyMixed": "Orca exécute déjà Git pour {{name}} sous Windows, mais démarre ses agents et ses terminaux dans {{distro}}. Orca met fin à cette prise en charge mixte. Exécutez-les aussi sous Windows (recommandé), ou clonez le projet dans {{distro}} pour les y garder. Vous devrez peut-être vous reconnecter à vos agents sous Windows.",
       "ownTerminal": "Vous pouvez toujours ouvrir vous-même un terminal {{distro}}.",
       "cloneOffer": "Pour continuer à travailler dans {{distro}}, clonez plutôt le dépôt dedans. Les modifications non validées ne sont pas copiées.",
@@ -31163,7 +31203,18 @@
     "fewerModels": "Moins de modèles",
     "openIn": "Ouvrir dans",
     "surfaceChat": "Chat",
-    "surfaceTerminal": "Terminal"
+    "surfaceTerminal": "Terminal",
+    "inTerminal": "dans le terminal",
+    "opensInTerminal": "S’ouvre dans le terminal",
+    "nothingMatches": "Aucun résultat pour « {{query}} »",
+    "contactGroup": "Groupe de bots",
+    "contactBot": "Bot",
+    "reasoning": "Raisonnement",
+    "openInTerminal": "Ouvrir dans le terminal",
+    "bots": "Bots",
+    "models": "Modèles",
+    "searchBotsAndModels": "Rechercher des bots et des modèles",
+    "countMore": "{{count}} de plus"
   },
   "wslMove": {
     "entry": {
@@ -31368,7 +31419,7 @@
       "sharedAutomationBlocked": "Il partage une automatisation avec un autre projet, et Orca ne peut pas encore déplacer certaines de leurs données enregistrées : les deux restent donc sur cet ordinateur.",
       "savedStateClash": "Ses données enregistrées entrent en conflit avec un autre projet de ce déplacement : il reste donc sur cet ordinateur.",
       "outsideWorkspaceTabsMore": "Il a des onglets ouverts dans des dossiers que cette distro ne peut pas atteindre ({{paths}} et {{more}} de plus). Montez leurs lecteurs dans WSL, ou fermez les terminaux, fichiers et onglets de navigateur de ces espaces de travail, puis cliquez sur Revérifier. Les chats peuvent rester ouverts.",
-      "outsideWorkspaceTabs": "Il a des onglets ouverts dans un dossier que cette distro ne peut pas atteindre ({{paths}}). Montez son lecteur dans WSL, ou fermez-y les terminaux, fichiers et onglets de navigateur, puis cliquez sur Revérifier. Les chats peuvent rester ouverts.",
+      "outsideWorkspaceTabs": "Il a des onglets ouverts à des emplacements que cette distro ne peut pas atteindre ({{paths}}). Pour chaque dossier, montez son lecteur dans WSL, ou fermez-y les terminaux, fichiers et onglets de navigateur. Cliquez ensuite sur Revérifier. Les chats peuvent rester ouverts.",
       "folderNotInDistro": "Son dossier n’existe pas dans cette distro : il reste donc sur cet ordinateur."
     },
     "reloadToast": {
@@ -31448,7 +31499,7 @@
       "autoMovedNoticeSkippedNamed_one": "{{count}} projet est resté sur cet ordinateur car son dossier existe déjà en tant que projet sur l’hôte WSL : {{names}}. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
       "autoMovedNoticeSkippedNamed_many": "{{count}} projets sont restés sur cet ordinateur car leur dossier existe déjà en tant que projet sur l’hôte WSL : {{names}}. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
       "autoMovedNoticeSkippedNamed_other": "{{count}} projets sont restés sur cet ordinateur car leur dossier existe déjà en tant que projet sur l’hôte WSL : {{names}}. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
-      "autoMovedNoticeSkippedNamesMore": "{{names}} et {{others}} autres"
+      "autoMovedNoticeSkippedNamesMore": "{{names}} et {{others}} de plus"
     },
     "bridgePrompt": {
       "label": "Déplacer les projets vers l'hôte {{distro}}",
@@ -37548,6 +37599,7 @@
     "findAll": "Rechercher dans toutes les sessions",
     "missing": "Cette conversation n’est pas disponible dans l’historique des sessions.",
     "unavailable": "Cet espace de travail est indisponible. Choisissez-en un autre.",
+    "openElsewhere": "Cet espace de travail est ouvert dans une autre fenêtre. Démarrez-y le fil.",
     "loading": "Attendez le chargement des paramètres, puis réessayez.",
     "host": "Les fils sans projet ne sont pas disponibles sur cet hôte. Commencez plutôt dans un espace de travail ouvert.",
     "homeError": "Impossible de démarrer un fil sans projet.",
@@ -37559,7 +37611,28 @@
     "projectName": "Nom du projet",
     "agentIcon": "Icône de l’agent",
     "timestamp": "Heure de la dernière activité",
-    "status": "Indicateur d’état"
+    "status": "Indicateur d’état",
+    "limited": "Limité",
+    "unconfirmed": "Non confirmé",
+    "newChat": "Nouveau chat",
+    "options": "Options des fils",
+    "optionsActiveFilters_one": "Options des fils ({{count}} filtre actif)",
+    "optionsActiveFilters_other": "Options des fils ({{count}} filtres actifs)",
+    "markDone": "Marquer comme terminé",
+    "markedDoneToast": "Marqué comme terminé",
+    "terminal": "Terminal",
+    "earlier": "{{count}} plus anciens",
+    "none": "Aucun fil pour l’instant. Démarrez un agent dans un espace de travail pour le voir ici.",
+    "markNotDone": "Marquer comme non terminé",
+    "markRead": "Marquer comme lu",
+    "markUnread": "Marquer comme non lu",
+    "reopenInNewTab": "Ouvrir dans un nouvel onglet",
+    "archiveRunning": "Ce fil est en cours d’exécution. Arrêtez-le ou répondez-y d’abord.",
+    "running": "En cours",
+    "fewer": "Afficher moins",
+    "showMore": "Afficher plus",
+    "moreInHistory": "{{count}} de plus dans l’historique des sessions",
+    "optionsActiveFilters_many": "Options des fils ({{count}} filtres actifs)"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "La distribution WSL « {{distro}} » n’est pas en cours d’exécution.",
@@ -37737,5 +37810,85 @@
       "recordsUnreadable": "Orca n’a pas pu lire les entrées de worktrees de ce dépôt dans {{path}}. Vérifiez que le dossier est accessible, puis relancez la vérification.",
       "failed": "Orca n’a pas pu vérifier si ce projet contient des espaces de travail dans WSL."
     }
+  },
+  "startPage": {
+    "searchingFor": "Recherche de « {{query}} »…",
+    "chatWith": "Discuter avec {{name}}",
+    "messageContact": "Envoyer un message à {{name}}",
+    "contactAway": "{{name}} ne peut pas discuter pour le moment.",
+    "notSaid": "Impossible de joindre {{name}}. Réessayez.",
+    "keptAsDraft": "L'envoi n'a pas abouti. Orca l'a conservé comme brouillon.",
+    "openTerminal": "Ouvrir un terminal",
+    "openAgent": "Ouvrir {{agent}}",
+    "createWorkspace": "Créer un espace de travail",
+    "title": "Sur quoi devrions-nous travailler ?",
+    "send": "Envoyer",
+    "newWorkspace": "Nouvel espace de travail",
+    "where": "Où : {{place}}",
+    "whereWithOptions": "Où : {{place}}, options définies",
+    "fromSource": "À partir d’une issue, d’une PR ou d’une branche",
+    "nameHintLink": "Nom ou lien (facultatif)",
+    "nameHintBranch": "Nom, #1234, branche ou lien (facultatif)",
+    "nameHint": "Nom, #1234 ou lien (facultatif)",
+    "searchIssues": "Rechercher des issues ou coller un lien",
+    "searchSources": "Rechercher des issues, PRs et branches, ou coller un lien",
+    "useItsBranchHint": "Les nouveaux commits iront sur {{branch}}",
+    "useItsBranch": "Utiliser sa branche",
+    "branchName": "Nom de branche",
+    "unsavedPreset": "Préréglage de checkout non enregistré. Enregistrez-le ou annulez-le dans les options du nouvel espace de travail pour créer.",
+    "nameLabel": "Nom ou source de l’espace de travail",
+    "noProject": "Aucun projet",
+    "command": "Commande à exécuter",
+    "commandPlaceholder": "Commande à exécuter (facultatif)",
+    "disconnected": "{{name}} est déconnecté.",
+    "branchInUse": "Un espace de travail utilise déjà {{branch}}.",
+    "taskPlaceholder": "Décrivez une tâche, / pour les compétences, @ pour les fichiers",
+    "taskPlaceholderFiles": "Décrivez une tâche, @ pour les fichiers",
+    "baseBranchLookupFailedHelp": "Réessayez ou choisissez une autre branche de départ dans les options.",
+    "missingBaseBranchHelp": "Créez un commit initial (par exemple sur main) ou choisissez une autre branche de départ dans les options, puis réessayez.",
+    "projectOrFolder": "Projet ou dossier",
+    "clearProject": "Travailler sans projet",
+    "startFrom": "Partir de",
+    "whereSearch": "Rechercher des espaces de travail",
+    "namedPlace": "{{place}} « {{name}} »",
+    "findSource": "Rechercher des issues, PRs et branches",
+    "findGroupSource": "Rechercher des issues et PRs",
+    "taskPlaceholderSources": "Décrivez une tâche, / pour les compétences, @ pour les fichiers, # pour les issues",
+    "findIssue": "Rechercher des issues",
+    "branchChoice": "Branche pour cet espace de travail",
+    "mainCheckout": "Checkout principal",
+    "projectFolder": "Dossier du projet",
+    "newWorkspaceOptions": "Options du nouvel espace de travail",
+    "githubIssues": "Issues GitHub",
+    "pullRequests": "Pull requests",
+    "gitlab": "Issues et MRs GitLab",
+    "linearIssues": "Issues Linear",
+    "jiraIssues": "Tickets Jira",
+    "branches": "Branches",
+    "add": "Ajouter des fichiers, issues et plus",
+    "addHeading": "Ajouter",
+    "attachFiles": "Joindre des fichiers",
+    "linkHeading": "Lier",
+    "searchGithubIssues": "Rechercher des issues GitHub",
+    "searchPullRequests": "Rechercher des pull requests",
+    "sourceHint": "Tapez pour rechercher ou collez un lien.",
+    "emptyPasteLink": "Collez un lien pour en utiliser un provenant d’un autre projet.",
+    "noOpenIssues": "Aucune issue ouverte",
+    "noIssues": "Aucune issue pour l’instant",
+    "noOpenPullRequests": "Aucune pull request ouverte",
+    "noPullRequests": "Aucune pull request pour l’instant",
+    "noGitlab": "Aucune issue ni merge request",
+    "noGitlabHelp": "Essayez un autre filtre ou collez un lien.",
+    "noLinearIssues": "Aucune issue Linear",
+    "noLinearIssuesHelp": "Essayez un autre espace de travail ou collez un lien.",
+    "findJiraIssue": "Rechercher un ticket Jira",
+    "noBranches": "Aucune autre branche",
+    "noBranchesHelp": "Les branches qui ont déjà un espace de travail ne sont pas listées.",
+    "noSourcesYet": "Rien à afficher pour l’instant",
+    "noMatchesFor": "Aucun résultat pour « {{query}} »",
+    "noMatchesHelp": "Essayez moins de mots ou collez un lien.",
+    "showClosedIssues": "Afficher les issues fermées",
+    "showClosedPullRequests": "Afficher fusionnées et fermées",
+    "noTypedSources": "Aucune issue ni pull request pour l’instant"
   }
 }

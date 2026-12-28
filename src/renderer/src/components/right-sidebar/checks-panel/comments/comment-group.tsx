@@ -14,6 +14,7 @@ import {
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
 import { HiddenCommentFold } from '@/components/github/HiddenCommentFold'
+import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
 import {
   getPRCommentGroupSurfaceClasses,
@@ -43,13 +44,15 @@ function ReplyComposer({
   ...composer
 }: React.ComponentProps<typeof RightPanelCommentComposer> & {
   replying: boolean
-}): React.JSX.Element | null {
+}): React.JSX.Element {
   const hasUnsentReply = useHasUnsentReviewText(composer.draftKey)
-  return replying || hasUnsentReply ? (
-    <div className={className}>
-      <RightPanelCommentComposer autoFocus={replying} {...composer} />
-    </div>
-  ) : null
+  return (
+    <Collapse open={replying || hasUnsentReply}>
+      <div className={className}>
+        <RightPanelCommentComposer autoFocus={replying} {...composer} />
+      </div>
+    </Collapse>
+  )
 }
 
 export function PRCommentGroupView({

@@ -14,7 +14,6 @@ export const AgentSettingsDialog = lazyWithRetry(
 )
 
 // Keep Add Project’s clone/SSH machinery outside the composer entry render, matching App loading.
-export const HostedAddRepoDialog = lazyWithRetry(
-  () => import('@/components/sidebar/project-admission/dialog/AddRepoDialog'),
-  { reloadKey: 'composer-add-repo' }
-)
+export const ComposerAddProjectDialog = lazyWithRetry(() => import('./ComposerAddProjectDialog'), {
+  reloadKey: 'composer-add-repo'
+})

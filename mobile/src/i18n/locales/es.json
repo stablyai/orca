@@ -29,7 +29,7 @@
       "unsureTitle": "No se pudo confirmar la eliminación",
       "unsureMessage": "Comprueba tu conexión a Internet y vuelve a intentarlo o envía un correo a help@stably.ai.",
       "failedTitle": "No se pudo eliminar tu cuenta",
-      "failedMessage": "No se cambió nada. Vuelve a intentarlo o envía un correo a help@stably.ai.",
+      "failedMessage": "Vuelve a intentarlo o envía un correo a help@stably.ai.",
       "failed": "No se pudo eliminar tu cuenta. No se cambió nada. Vuelve a intentarlo o envía un correo a help@stably.ai."
     },
     "noComputer": {

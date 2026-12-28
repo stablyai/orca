@@ -137,7 +137,7 @@ describe('orchestration mailbox crash recovery', () => {
       }
       return true
     })
-    first.runtime.setPtyController({
+    first.runtime.parts.ptyHost.setPtyController({
       write,
       writeWithSettlement: settledWriteStub(write),
       kill: vi.fn(),
