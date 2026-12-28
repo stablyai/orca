@@ -147,7 +147,9 @@ export class CodexJournalItems {
     const translated = withCodexItemLifecycle(
       codexCompletedItem(
         codexJournalItem(item, this.helperName, active?.item),
-        item.type === 'agentMessage' ? this.openReply(event, turnId, item, identity) : active,
+        item.type === 'agentMessage' || item.type === 'reasoning'
+          ? this.openWords(event, turnId, item, identity)
+          : active,
         this.streams
       ),
       lifecycle,
@@ -207,16 +209,15 @@ export class CodexJournalItems {
     return { handled: true, admission: CODEX_JOURNAL_ADMITTED }
   }
 
-  /** The reply this completion ends, also when Codex sent only its pieces and never its start. */
-  private openReply(
+  /** The reply or thought this completion ends, also when Codex sent only its pieces and never its start. */
+  private openWords(
     { method, threadId }: CodexJournalItemNotification,
     turnId: string | null,
     item: CodexThreadItem,
     identity: AgentJournalItemIdentity
   ): CodexActiveJournalItem | undefined {
-    const active = this.activeItems.get(codexStructuredItemKey(threadId, item.id))
-    // A crowded chat can drop the stream before the reply ends.
-    const written = this.streams.identity(threadId, item.id) ?? active?.identity
+    // Without its stream only the first words are at hand; the saved row can hold more.
+    const written = this.streams.identity(threadId, item.id)
     if (
       method !== 'item/completed' ||
       !written ||
@@ -224,6 +225,7 @@ export class CodexJournalItems {
     ) {
       return undefined
     }
+    const active = this.activeItems.get(codexStructuredItemKey(threadId, item.id))
     return active ?? { threadId, turnId, identity, item }
   }
 
