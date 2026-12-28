@@ -1,0 +1,116 @@
+import type { TuiAgent } from '../catalog/tui-agent'
+import type { AgentPickerEntry, AgentPickerModel } from './agent-launch-picker'
+import { agentPickerModels } from './agent-launch-picker-catalog'
+import {
+  AGENT_PICKER_SEARCH_LIMIT,
+  searchAgentPickerModels,
+  type AgentPickerSetup
+} from './agent-launch-picker-search'
+
+const VENDOR_AGENTS: Readonly<Record<string, TuiAgent>> = {
+  anthropic: 'claude',
+  chatgpt: 'codex',
+  google: 'antigravity',
+  openai: 'codex',
+  xai: 'grok'
+}
+
+const words = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .replace(/extra[\s-]*high/g, 'xhigh')
+    .split(/[\s_\-/·]+/)
+    .filter(Boolean)
+const compact = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+
+/** Whether one typed, missed, wrong or swapped letter separates two words. */
+function oneTypoApart(left: string, right: string): boolean {
+  if (Math.abs(left.length - right.length) > 1) {
+    return false
+  }
+  let at = 0
+  while (at < left.length && left[at] === right[at]) {
+    at += 1
+  }
+  const [a, b] = [left.slice(at), right.slice(at)]
+  return (
+    a.slice(1) === b.slice(1) ||
+    a === b.slice(1) ||
+    a.slice(1) === b ||
+    (a[0] === b[1] && a[1] === b[0] && a.slice(2) === b.slice(2))
+  )
+}
+
+/** The models a query names with its punctuation dropped ("gpt61"), one letter off ("sonet") or only by level. */
+function nearModels(entries: readonly AgentPickerEntry[], query: string): AgentPickerSetup[] {
+  const typed = words(query).map(compact).filter(Boolean)
+  const found: AgentPickerSetup[] = []
+  const match = (entry: AgentPickerEntry, model: AgentPickerModel): AgentPickerSetup | null => {
+    const names = [model.label, model.id, entry.label]
+    const tight = names.map(compact)
+    const parts = names.flatMap(words).map(compact)
+    let effort: AgentPickerModel['efforts'][number] | undefined
+    let named = false
+    for (const word of typed) {
+      if (
+        (word.length > 1 && tight.some((name) => name.includes(word))) ||
+        (word.length > 3 && parts.some((part) => oneTypoApart(word, part)))
+      ) {
+        named = true
+        continue
+      }
+      effort = model.efforts.find((level) =>
+        words(`${level.value} ${level.label}`).some(
+          (part) => word.length > 1 && part.startsWith(word)
+        )
+      )
+      if (!effort) {
+        return null
+      }
+    }
+    // A level alone lists the current models that have it.
+    return named || (effort && !model.isLegacy)
+      ? {
+          entry,
+          model,
+          choices: { model: model.id, ...(effort ? { options: { effort: effort.value } } : {}) },
+          label: model.label
+        }
+      : null
+  }
+  for (const entry of entries.filter(({ surfaces }) => surfaces.length)) {
+    for (const model of agentPickerModels(entry)) {
+      const setup = typed.length && !model.hidden ? match(entry, model) : null
+      if (setup && found.push(setup) >= AGENT_PICKER_SEARCH_LIMIT) {
+        return found
+      }
+    }
+  }
+  return found
+}
+
+/** `searchAgentPickerModels`, also by an agent's vendor, and forgiving when nothing matches as typed. */
+export function searchAgentPickerModelsForgivingly(
+  entries: readonly AgentPickerEntry[],
+  query: string
+): AgentPickerSetup[] {
+  const queryWords = words(query)
+  const vendorQuery = queryWords
+    .map((word) => (Object.hasOwn(VENDOR_AGENTS, word) ? VENDOR_AGENTS[word] : word))
+    .join(' ')
+  const hasVendorAlias = vendorQuery !== queryWords.join(' ')
+  const results = searchAgentPickerModels(entries, query)
+  if (hasVendorAlias) {
+    const listed = new Set(results.map(({ entry, model }) => `${entry.agent}\u0000${model.id}`))
+    results.unshift(
+      ...searchAgentPickerModels(entries, vendorQuery).filter(
+        ({ entry, model }) => !listed.has(`${entry.agent}\u0000${model.id}`)
+      )
+    )
+  }
+  if (results.length) {
+    return results.slice(0, AGENT_PICKER_SEARCH_LIMIT)
+  }
+  const near = nearModels(entries, query)
+  return near.length || !hasVendorAlias ? near : nearModels(entries, vendorQuery)
+}

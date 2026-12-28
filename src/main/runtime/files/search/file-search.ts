@@ -147,6 +147,7 @@ export class RuntimeFileSearch {
       followSymlinks?: boolean
       allowLegacyIncludeIgnored?: boolean
       scopePath?: string
+      hideDotfiles?: boolean
     } = {}
   ): Promise<RuntimeFileListResult> {
     const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
