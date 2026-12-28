@@ -156,6 +156,7 @@ export class ChatAppLine {
     }
     const end = await over
     this.live = null
+    this.show({ state: 'connecting' })
     if (performance.now() - since >= ALWAYS_RESTART_HEALTHY_MS) {
       this.failures = 0
     }

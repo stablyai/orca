@@ -273,6 +273,7 @@ describe('ChatAppConnectionKeeper', () => {
     })
     await passed(0)
     expect(keeper.list()[0]).toMatchObject({ account, state: 'connected', me: SCOUT })
+    expect(plugin.last).toMatchObject({ closed: false, input: { login: { token: 'first' } } })
     await startOrca()
     await passed(0)
     expect(plugin.last.input.login).toEqual({ token: 'first' })
