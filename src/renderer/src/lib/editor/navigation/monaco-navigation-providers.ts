@@ -164,11 +164,12 @@ export function registerExtraNavigationProviders(
         return null
       }
       const sourceText = model.getValue()
+      // A cursor just after the symbol (double-click) lands on the next token, e.g. `(`.
       const isIdent = await isIdentifierAtPosition(
         grammar.id,
         sourceText,
         position.lineNumber,
-        position.column
+        word.startColumn
       )
       if (!isIdent || token.isCancellationRequested) {
         return null
