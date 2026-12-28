@@ -63,6 +63,9 @@ export function MobileNativeChatComposerMic({
   const release = useMobileDictationCancelDrop(cancelRef, live?.cancel, onMicPressOut)
   // Focus taken from the field closes the keyboard, and the mic's blur ends a held press.
   const keepsField = useKeyboardPersistingTaps('always')
+  const unavailable = disabled && !micActive
+  // Safari tabs to a button only with an explicit tabindex, which React Native's types leave out.
+  const tabStop = { tabIndex: unavailable ? -1 : 0 }
   const menuKey = useHeldPressMenuKey(dictationMode === 'hold')
   const start = (run: (() => void) | undefined) =>
     run &&
@@ -101,7 +104,8 @@ export function MobileNativeChatComposerMic({
       onLongPress={dictationMode === 'hold' ? keepHeldPressThroughLongPress : undefined}
       // An answer card scrolls its recording controls into view under the finger.
       rejectResponderTermination={dictationMode === 'hold'}
-      disabled={disabled && !micActive}
+      disabled={unavailable}
+      {...tabStop}
       hitSlop={COMPOSER_CONTROL_HIT_SLOP}
     >
       {/* The icon swaps on press; as the page's touch target, its removal would send
