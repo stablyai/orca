@@ -178,11 +178,12 @@ function updateSshTarget(id: string, updates: SshTargetUpdateInput): SshTarget |
     setDesktopBrowserBridgeHostStopped(id, false)
   }
   const environmentId = getManagedOrcadFenceEnvironmentId(updated ?? undefined)
-  if (environmentId && updated) {
-    // Edited managed hosts need fresh tunnels and transports; unserved hosts have no managed route to redial.
-    const redial =
-      !allowsDirectSshRelay(updated) &&
-      (!before || fingerprintRuntimeSshTarget(before) !== fingerprintRuntimeSshTarget(updated))
+  if (
+    environmentId &&
+    updated &&
+    (!before || fingerprintRuntimeSshTarget(before) !== fingerprintRuntimeSshTarget(updated))
+  ) {
+    const redial = !allowsDirectSshRelay(updated)
     void runTargetLifecycle(id, async () => {
       await loadedManagedOrcadTunnels()?.close(environmentId)
       if (redial) {

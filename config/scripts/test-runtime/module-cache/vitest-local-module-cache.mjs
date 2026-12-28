@@ -49,7 +49,7 @@ function sharedModuleCache(root, key) {
 
 /**
  * Persist Vitest transforms between local runs. The policy hash covers what Vitest's
- * per-module key misses (lockfile, tsconfig, package.json, runner scripts), so any such
+ * per-module key misses (lockfile, tsconfig, package resolution, runner scripts), so any such
  * change starts a fresh directory. Worktrees of one clone share it. CI keeps its own shard-keyed cache.
  */
 export async function localModuleCacheEnv(root, env = process.env) {
@@ -59,7 +59,8 @@ export async function localModuleCacheEnv(root, env = process.env) {
   const local = localModuleCacheParent(root)
   // Lazy: the policy hash loads TypeScript sources that reclaim, which only needs the parent, avoids.
   const { moduleCachePolicyHash } = await import('../../ci/unit-cache/ci-unit-module-cache.mjs')
-  const policy = `${(await moduleCachePolicyHash(root)).slice(0, 16)}-node${process.versions.node}`
+  const policyHash = await moduleCachePolicyHash(root, { excludeRootScripts: true })
+  const policy = `${policyHash.slice(0, 16)}-node${process.versions.node}`
   const shared = sharedModuleCache(root, policy)
   const { parent, key } = shared ?? { parent: local, key: policy }
   pruneLocalModuleCaches(local, shared ? null : key)

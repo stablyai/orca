@@ -1,5 +1,9 @@
-import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  getPreferredPairedRuntimeConnection,
+  type KnownRuntimeEnvironment
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { getAcceptedRuntimeEnvironmentCapabilityOutcome } from '../connections/runtime-environment-capability-evidence'
 
 export function runtimeEnvironmentRevisionFailure(
   environment: KnownRuntimeEnvironment,
@@ -16,6 +20,31 @@ export function runtimeEnvironmentRevisionFailure(
     return null
   }
   return runtimeEnvironmentChangedFailure(environment, method, pairingChanged)
+}
+
+/**
+ * For a request that proves its runtime on its own socket: the saved id is last-used bookkeeping
+ * that can lag a restart, so this pairing's verified status may name the expected runtime instead.
+ */
+export function socketProvenRevisionFailure(
+  environment: KnownRuntimeEnvironment,
+  expectedPairingRevision: number | undefined,
+  method: string,
+  expectedRuntimeId: string | undefined
+): RuntimeRpcResponse<never> | null {
+  const verified =
+    expectedRuntimeId !== undefined &&
+    getAcceptedRuntimeEnvironmentCapabilityOutcome(
+      environment.id,
+      getPreferredPairedRuntimeConnection(environment),
+      expectedRuntimeId
+    ) !== null
+  return runtimeEnvironmentRevisionFailure(
+    environment,
+    expectedPairingRevision,
+    method,
+    verified ? undefined : expectedRuntimeId
+  )
 }
 
 export function runtimeEnvironmentChangedFailure(

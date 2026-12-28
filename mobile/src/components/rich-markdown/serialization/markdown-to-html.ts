@@ -1,7 +1,15 @@
 import { escapeLiteralHtml } from './markdown-escaping'
 import { renderInline } from './markdown-inline-render'
 import { markListBlock, renderItemInline, renderListItems } from './markdown-list-render'
-import { isBlockStart, isThematicBreak, parseListTree, trimQuoteText } from './markdown-list-parse'
+import {
+  endsTableBody,
+  emptyRunEnd,
+  isBlockStart,
+  isThematicBreak,
+  parseListTree,
+  opensWithEmptyItem,
+  trimQuoteText
+} from './markdown-list-parse'
 import { literalCorruptsHeading, readHeading } from './markdown-headings'
 import { closesFence, openingFence } from './markdown-code-fence'
 import { readIndentedCode } from './markdown-indented-code'
@@ -130,6 +138,8 @@ export function markdownToHtml(scope: RichMarkdownEditorScope, markdown: Markdow
   }[] = []
   // Indented blocks after a list belong to its items (read here as text), never to an indented code block.
   let listContinues = false
+  // Every marker in a run read as text stays text, so later ones skip the scan.
+  let emptyTextEnd = 0
   const pushBlock = (start: number, end: number, block: string) => {
     const markup =
       insideListItem && !parents.length ? markListBlock(block, lines, start, html.at(-1)) : block
@@ -225,7 +235,7 @@ export function markdownToHtml(scope: RichMarkdownEditorScope, markdown: Markdow
       const rows: string[][] = []
       while (index < lines.length) {
         const row = lines[index] ?? ''
-        if (!row.includes('|') || isBlockStart(row)) {
+        if (endsTableBody(row)) {
           break
         }
         rows.push(splitTableRow(row))
@@ -273,7 +283,10 @@ export function markdownToHtml(scope: RichMarkdownEditorScope, markdown: Markdow
       index = 0
       continue
     }
-    if (/^\s*(?:[-*+]|\d+[.)])[^\S\r\n\u2028\u2029]+/.test(line)) {
+    if (
+      sourceOffset + index >= emptyTextEnd &&
+      (/^\s*(?:[-*+]|\d+[.)])[^\S\r\n\u2028\u2029]+/.test(line) || opensWithEmptyItem(lines, index))
+    ) {
       const list = parseListTree(lines, index, (row) => quoteEnds.has(sourceOffset + row))
       // Empty marker produces no list item and no index progress; fall through as text instead of continuing forever.
       if (list.nextIndex > index) {
@@ -291,6 +304,7 @@ export function markdownToHtml(scope: RichMarkdownEditorScope, markdown: Markdow
         )
         continue
       }
+      emptyTextEnd = sourceOffset + emptyRunEnd(lines, index)
     }
     const paragraph: string[] = []
     while (
