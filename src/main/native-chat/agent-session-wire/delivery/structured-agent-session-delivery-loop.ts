@@ -72,6 +72,7 @@ export class StructuredAgentSessionDeliveryLoop {
     if (this.disposed) {
       return Promise.resolve()
     }
+    this.deps.onWake?.(sessionId)
     this.running.get(sessionId)?.woke()
     if (this.running.has(sessionId)) {
       return this.runs.get(sessionId) ?? Promise.resolve()
@@ -208,6 +209,9 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!child || child.close) {
       return { start: await progress.claim(sessionId, this.deps, oldest) }
     }
+    if (this.permissionReplacementHeldByWork(sessionId, child)) {
+      return this.stop(sessionId)
+    }
     return {
       ok: true,
       awaited: { generation: child.generation, fence: child.fence },
@@ -287,6 +291,9 @@ export class StructuredAgentSessionDeliveryLoop {
     if (session.child !== awaitedChild || awaitedChild.close) {
       return 'continue'
     }
+    if (this.permissionReplacementHeldByWork(sessionId, awaitedChild)) {
+      return this.stop(sessionId)
+    }
     const handOver = (bound: typeof next) =>
       beginStructuredAgentSessionInputHandover(
         this.deps,
@@ -316,6 +323,36 @@ export class StructuredAgentSessionDeliveryLoop {
       )
     }
     return 'continue'
+  }
+
+  private permissionReplacementHeldByWork(
+    sessionId: string,
+    child: NonNullable<
+      StructuredAgentSessionDeliveryLoopDeps['sessions'] extends ReadonlyMap<string, infer S>
+        ? S
+        : never
+    >['child']
+  ): boolean {
+    if (!child || child.phase !== 'ready' || child.close) {
+      return false
+    }
+    const mode = this.deps.immediatePermission?.(sessionId)
+    if (!mode) {
+      return false
+    }
+    const requiresAcquisition =
+      this.deps.adapter.permissionModeRequiresAcquisition?.(sessionId, mode) ??
+      (child.permissionMode !== undefined && mode !== child.permissionMode)
+    if (!requiresAcquisition) {
+      return false
+    }
+    const settlesPermission =
+      this.deps.adapter.settlesPermissionTransition?.(sessionId) ??
+      this.deps.adapter.settlePermissionTransition !== undefined
+    return (
+      this.deps.childWorkOpen(sessionId) ||
+      (!settlesPermission && this.deps.adapter.holdsDispatch?.(sessionId) === true)
+    )
   }
 
   /** Clear under serialization so the next accept can wake a new loop. */
