@@ -16,11 +16,14 @@ const PATH_SEPARATOR = /\\[a-z0-9]/i
 const placeholder = (char: string): string => `\uE000ESC${char.charCodeAt(0)}\uE001`
 
 export function holdMarkdownEscapes(text: string): string {
-  const held = text.includes('\\') ? holdBackslashEscapes(text) : text
-  // `&lt;` and `&nbsp;` read as their characters; like an escaped one, ASCII never formats text (`&lt;br>`).
-  return held.replace(ENTITY, (entity) => {
+  return text.includes('\\') ? holdBackslashEscapes(text) : text
+}
+
+/** Reads `&lt;` and `&nbsp;` as their characters; like an escaped one, punctuation never formats text. */
+export function holdCharacterReferences(text: string): string {
+  return text.replace(ENTITY, (entity) => {
     const char = decodeMarkdownEntity(entity)
-    return /^[!-~]$/.test(char) ? placeholder(char) : char
+    return /^[!-/:-@[-`{-~]$/.test(char) ? placeholder(char) : char
   })
 }
 

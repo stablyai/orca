@@ -4,6 +4,7 @@ import { nestEmphasisTags } from './telegram-emphasis-nesting'
 import { readFencedCodeBlock } from './telegram-markdown-code'
 import {
   decodeMarkdownAddress,
+  holdCharacterReferences,
   holdMarkdownEscapes,
   releaseMarkdownEscapes
 } from './telegram-markdown-escapes'
@@ -96,7 +97,9 @@ function formatInlineMarkdown(raw: string): string {
 
 function formatInlineEmphasis(raw: string): string {
   // Why: Telegram has no <br> tag; a vertical tab is whitespace that emphasis can still span.
-  let out = escapeTelegramHtml(holdMarkdownEscapes(raw).replace(/ ?(?<!\\)<br\s*\/?> ?/gi, '\v'))
+  const lines = holdMarkdownEscapes(raw).replace(/ ?(?<!\\)<br\s*\/?> ?/gi, '\v')
+  // Why after the tags: a character reference stands for text, so `<b&#114;>` is no line break.
+  let out = escapeTelegramHtml(holdCharacterReferences(lines))
   // Why: CommonMark emphasis needs a delimiter that touches text, so `2 * 3 * 4` stays literal.
   out = out.replace(BOLD, '<b>$1</b>')
   out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/gs, '<s>$1</s>')

@@ -208,9 +208,11 @@ describe('telegram-format', () => {
 
   it('never lets a character reference build a tag or name a placeholder', () => {
     expect(
-      markdownToTelegramHtml('`k` a <b&#114;> [r](https://a.example/&#xE000;CODE0&#xE001;)')
+      markdownToTelegramHtml(
+        '`k` a <b&#114;> <br&#32;/> *Dun&#101;* [r](https://a.example/&#xE000;CODE0&#xE001;)'
+      )
     ).toBe(
-      '<code>k</code> a &lt;br&gt; <a href="https://a.example/&amp;#xE000;CODE0&amp;#xE001;">r</a>'
+      '<code>k</code> a &lt;br&gt; &lt;br /&gt; <i>Dune</i> <a href="https://a.example/&amp;#xE000;CODE0&amp;#xE001;">r</a>'
     )
   })
 
