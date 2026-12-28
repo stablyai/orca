@@ -382,7 +382,10 @@ export function A2uiAtomSurfaceFrame({
               <span className="text-xs text-muted-foreground">
                 {t(
                   'components.native-chat.a2uiSurfaceFrame.connectPrompt',
-                  `This surface sends typed input to ${entry.origin}.`
+                  'This surface sends typed input to {{origin}}.',
+                  {
+                    origin: entry.origin
+                  }
                 )}
               </span>
               <button

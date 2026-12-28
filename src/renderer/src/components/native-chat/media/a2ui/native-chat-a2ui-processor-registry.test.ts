@@ -469,6 +469,34 @@ describe('a2ui replay narrowing', () => {
     ).toEqual([late, { updateDataModel: { surfaceId: 's', path: '/obj//x', value: 'new' } }])
   })
 
+  it('traverses array elements on the way to a subtree', () => {
+    // The narrowed write carries the element's name, not undefined: the walk enters arrays by
+    // their own indices.
+    const rootWrite = {
+      updateDataModel: { surfaceId: 's', path: '/', value: { items: [{ name: 'new' }] } }
+    }
+    const late = { updateDataModel: { surfaceId: 's', path: '/items/0/name', value: 'old' } }
+    const batch = [entry(late, 1, 2)]
+    const entries = [entry(create, 0, 0), entry(rootWrite, 2, 1), ...batch]
+    const sliced = a2uiReplaySlice(entries, rank(1), rank(2), batch, accessors)
+    expect(
+      narrowAncestorReplayWrites(sliced, batch, narrowAccessors).map((held) => held.value)
+    ).toEqual([late, { updateDataModel: { surfaceId: 's', path: '/items/0/name', value: 'new' } }])
+  })
+
+  it('drops a delivered write a trailing empty segment does not bound', () => {
+    // /obj/ names an empty property under obj, not an ancestor of /obj/x: the unrelated seed
+    // write leaves the slice instead of replaying over the user's typed value.
+    const seed = { updateDataModel: { surfaceId: 's', path: '/obj/', value: 'seed' } }
+    const late = { updateDataModel: { surfaceId: 's', path: '/obj/x', value: 'late' } }
+    const batch = [entry(late, 1, 2)]
+    const entries = [entry(create, 0, 0), entry(seed, 2, 1), ...batch]
+    const sliced = a2uiReplaySlice(entries, rank(1), rank(2), batch, accessors)
+    expect(
+      narrowAncestorReplayWrites(sliced, batch, narrowAccessors).map((held) => held.value)
+    ).toEqual([late])
+  })
+
   it('decodes pointer segments when reading the subtree', () => {
     // The renderer decodes ~1 and ~0; the walk must, or the narrowed write reads the encoded
     // segment as a property name and the subtree comes back undefined.

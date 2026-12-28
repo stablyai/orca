@@ -149,14 +149,21 @@ function hasCreate(entry: unknown): boolean {
   return typeof value === 'object' && value !== null && 'createSurface' in value
 }
 
-/** An exact match, or one path an ancestor (or descendant) of the other: `/` writes every path. */
+/** An exact match, or one path an ancestor of the other: `/` writes every path. Segment-wise,
+ *  so a trailing empty segment names a property instead of a boundary. */
 function overlapsModelPaths(a: string, b: string): boolean {
-  if (a === b || a === '' || b === '') {
-    return a === b
+  if (a === b) {
+    return true
   }
-  const ap = a.endsWith('/') ? a : `${a}/`
-  const bp = b.endsWith('/') ? b : `${b}/`
-  return b.startsWith(ap) || a.startsWith(bp)
+  const as = segmentsOf(a)
+  const bs = segmentsOf(b)
+  if (as.length === 0 || bs.length === 0) {
+    return a === '/' || b === '/'
+  }
+  return (
+    (as.length < bs.length && as.every((segment, index) => segment === bs[index])) ||
+    (bs.length < as.length && bs.every((segment, index) => segment === as[index]))
+  )
 }
 
 /** The model paths a wire message writes: empty for messages that touch no model path, and the
@@ -182,30 +189,56 @@ export function a2uiModelWrite(value: unknown): A2uiModelWrite | undefined {
 }
 
 function isStrictAncestor(candidate: string, path: string): boolean {
-  return candidate !== path && path.startsWith(candidate === '/' ? '/' : `${candidate}/`)
+  if (candidate === path) {
+    return false
+  }
+  const candidateSegments = segmentsOf(candidate)
+  const pathSegments = segmentsOf(path)
+  // The root covers everything; otherwise every candidate segment must be a complete leading
+  // segment of the path — a trailing empty segment names a property, not a boundary.
+  if (candidateSegments.length === 0) {
+    return true
+  }
+  return (
+    candidateSegments.length < pathSegments.length &&
+    candidateSegments.every((segment, index) => segment === pathSegments[index])
+  )
 }
 
-/** The value at a path's segments, when the walk lands. The pointer segments decode before the
- *  property read: ~1 is `/` and ~0 is `~`, the order the renderer's own decoder uses. The
- *  leading separator drops; interior and trailing empty segments are property names, and an own
- *  property check keeps a `__proto__` segment from reading the prototype. */
-function subtreeAt(value: unknown, path: string): unknown {
-  let current = value
+/** The path's pointer segments: the leading separator drops, interior and trailing empty
+ *  segments are property names, and the root is the empty segment list. */
+function segmentsOf(path: string): string[] {
   const segments = path.split('/')
   if (segments[0] === '') {
     segments.shift()
   }
-  for (const segment of segments) {
-    if (segments.every((rest) => rest === '')) {
-      return current
-    }
+  // The root: a lone trailing separator after the leading one dropped.
+  if (segments.length === 1 && segments[0] === '') {
+    return []
+  }
+  return segments
+}
+
+/** The value at a path's segments, when the walk lands. The pointer segments decode before the
+ *  property read: ~1 is `/` and ~0 is `~`, the order the renderer's own decoder uses. Own
+ *  properties guard every step, so a `__proto__` segment reads nothing; arrays traverse their
+ *  own indices. */
+function subtreeAt(value: unknown, path: string): unknown {
+  let current = value
+  for (const segment of segmentsOf(path)) {
     const decoded = segment.replace(/~1/g, '/').replace(/~0/g, '~')
-    if (
-      typeof current !== 'object' ||
-      current === null ||
-      Array.isArray(current) ||
-      !Object.hasOwn(current, decoded)
-    ) {
+    if (Array.isArray(current)) {
+      if (decoded === '' || String(Number(decoded)) !== decoded) {
+        return undefined
+      }
+      const index = Number(decoded)
+      if (index < 0 || index >= current.length) {
+        return undefined
+      }
+      current = current[index]
+      continue
+    }
+    if (typeof current !== 'object' || current === null || !Object.hasOwn(current, decoded)) {
       return undefined
     }
     current = (current as Record<string, unknown>)[decoded]

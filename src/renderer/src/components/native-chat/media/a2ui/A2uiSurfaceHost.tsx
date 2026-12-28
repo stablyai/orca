@@ -28,8 +28,11 @@ import {
   setA2uiActionSender
 } from './native-chat-a2ui-processor-registry'
 import {
+  a2uiDeliveredRank,
+  a2uiSessionGeneration,
   getA2uiAtomsSelection,
   recordA2uiAtomFence,
+  saveA2uiClientModel,
   subscribeA2uiAtomsSelection
 } from './native-chat-a2ui-atom-surfaces'
 
@@ -126,6 +129,34 @@ export function A2uiSurfaceHost({
     }
     return new Set([...own, ...selectedAtoms])
   }, [parsed, selectedAtoms])
+
+  // A selection switch replaces the native surface with the frame, and the frame's registration
+  // feed replays the agent log: the live native model, user edits included, rides into the
+  // snapshot the splice restores. The first run only records the carriers; a remount's frame
+  // saves its own model on pagehide, so only a switch transfers.
+  const carrierRef = useRef<ReadonlySet<string> | null>(null)
+  useEffect(() => {
+    const previous = carrierRef.current
+    carrierRef.current = extensionSurfaceIds
+    if (previous === null || owner === null || processor === undefined) {
+      return
+    }
+    for (const id of extensionSurfaceIds) {
+      if (previous.has(id)) {
+        continue
+      }
+      const model = processor.getSurfaces().get(id)?.dataModel.get('/')
+      if (model !== undefined) {
+        saveA2uiClientModel(
+          owner.sessionId,
+          id,
+          model,
+          a2uiDeliveredRank(owner.sessionId, id),
+          a2uiSessionGeneration(owner.sessionId)
+        )
+      }
+    }
+  }, [extensionSurfaceIds, owner, processor])
 
   useEffect(() => {
     if (owner === null || processor === undefined || parsed?.status !== 'parsed') {

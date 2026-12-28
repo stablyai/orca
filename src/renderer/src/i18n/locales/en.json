@@ -25772,7 +25772,9 @@
         "open": "New chat there"
       },
       "a2uiSurfaceFrame": {
-        "title": "A2UI surface"
+        "title": "A2UI surface",
+        "connectPrompt": "This surface sends typed input to {{origin}}.",
+        "connectAllow": "Allow"
       }
     },
     "tab": {
