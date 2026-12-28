@@ -25,6 +25,13 @@ const copilotQuotaSnapshotSchema = lazyZodSchema(() =>
   })
 )
 
+const copilotLegacyQuotaCountsSchema = lazyZodSchema(() =>
+  z.object({
+    chat: z.number().optional(),
+    completions: z.number().optional()
+  })
+)
+
 export const copilotUserResponseSchema = lazyZodSchema(() =>
   z.object({
     login: z.string().trim().min(1).optional(),
@@ -34,6 +41,10 @@ export const copilotUserResponseSchema = lazyZodSchema(() =>
     endpoints: z.object({ api: z.string().trim().min(1).optional() }).optional(),
     quota_reset_date_utc: z.string().trim().min(1).optional(),
     quota_reset_date: z.string().trim().min(1).optional(),
+    // Why lenient: Copilot Free's reset and legacy quotas may be null on other SKUs.
+    limited_user_reset_date: z.string().trim().min(1).optional().catch(undefined),
+    monthly_quotas: copilotLegacyQuotaCountsSchema.optional().catch(undefined),
+    limited_user_quotas: copilotLegacyQuotaCountsSchema.optional().catch(undefined),
     quota_snapshots: z
       .object({
         premium_interactions: copilotQuotaSnapshotSchema.optional(),
@@ -85,7 +96,8 @@ export function formatCopilotPlanType(
 }
 
 export function parseCopilotResetAt(response: CopilotUserResponse): number | null {
-  const raw = response.quota_reset_date_utc ?? response.quota_reset_date
+  const raw =
+    response.quota_reset_date_utc ?? response.quota_reset_date ?? response.limited_user_reset_date
   if (!raw) {
     return null
   }
@@ -172,7 +184,11 @@ export function mapCopilotUserToRateLimits(args: {
   }
   const chat = toBucket(
     COPILOT_CHAT_BUCKET_NAME,
-    usedPercentFromSnapshot(snapshots?.chat),
+    usedPercentFromSnapshot(snapshots?.chat) ??
+      usedPercentFromSnapshot({
+        entitlement: response.monthly_quotas?.chat,
+        remaining: response.limited_user_quotas?.chat
+      }),
     resetsAt
   )
   if (chat) {
@@ -180,7 +196,11 @@ export function mapCopilotUserToRateLimits(args: {
   }
   const completions = toBucket(
     COPILOT_COMPLETIONS_BUCKET_NAME,
-    usedPercentFromSnapshot(snapshots?.completions),
+    usedPercentFromSnapshot(snapshots?.completions) ??
+      usedPercentFromSnapshot({
+        entitlement: response.monthly_quotas?.completions,
+        remaining: response.limited_user_quotas?.completions
+      }),
     resetsAt
   )
   if (completions) {
