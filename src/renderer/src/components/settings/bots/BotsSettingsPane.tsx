@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { toast } from 'sonner'
 import { errorMessage } from '#shared/errors/error-message'
 import type { ReactNode } from 'react'
@@ -91,6 +92,7 @@ export function BotsSettingsPane({
         ) : null}
         {enabled ? (
           <BotWorkChoiceDefaultRows
+            hostId={LOCAL_EXECUTION_HOST_ID}
             settings={settings}
             onChange={async (updates) => {
               try {

@@ -224,7 +224,6 @@ testing-host.ts MockHostError
 testing-panel.ts StoredValue
 testing-plugin-data.ts MockPluginData
 use-mcp-host-workspaces.ts useMcpHostWorkspacesLoading
-use-native-chat-media-viewer-focus.ts nominateNativeChatMediaViewerReplacement
 use-page-recovery.ts buildIsAtFault
 use-phone-bot-item-question-steps.ts useBotItemHeldAnswers
 vitest-recording-scheduler.ts reactActQueuePrimed

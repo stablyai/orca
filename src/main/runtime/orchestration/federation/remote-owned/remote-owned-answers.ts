@@ -26,7 +26,7 @@ const WorktreeEffect = lazyZodSchema(() =>
 /** A server's receipt for a worker start: the Dispatch it started, for which Task and Run. */
 export const StartedOnServer = lazyZodSchema(() =>
   z.object({
-    dispatchId: z.string().min(1),
+    dispatchId: z.string().regex(/^[A-Za-z0-9._-]{1,128}$/),
     taskId: z.string().min(1).optional(),
     run: z.object({ id: z.string().min(1) }).optional(),
     agent: z.string().nullable().optional(),

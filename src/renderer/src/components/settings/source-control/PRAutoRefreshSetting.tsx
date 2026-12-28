@@ -65,7 +65,7 @@ function usePRAutoRefreshHostCadence(
     unsupported,
     update: async (cadence) => {
       try {
-        const result = await callRuntimeRpc<{ settings: Partial<GlobalSettings> }>(
+        const result = await callRuntimeRpc(
           { kind: 'environment', environmentId },
           'settings.update',
           { prAutoRefresh: cadence },

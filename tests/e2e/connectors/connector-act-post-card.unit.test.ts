@@ -51,8 +51,12 @@ async function fixture(hello: () => string[] = () => ['actions', 'post.card']) {
   } as unknown as StructuredAgentSessionHost)
   const sends: unknown[] = []
   const runtime = {
-    getRuntimeId: () => 'runtime',
-    parts: { browser: noClientBrowserPages },
+    parts: {
+      host: {
+        getRuntimeId: () => 'runtime'
+      },
+      browser: noClientBrowserPages
+    },
     bots: { enabled: () => true, list: () => [{ id: 'bot', folderWorkspaceId: 'bot-home' }] },
     lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
     getExternalConversationSeam: () => undefined,
