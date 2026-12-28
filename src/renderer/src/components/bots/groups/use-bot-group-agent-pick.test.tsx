@@ -103,11 +103,21 @@ function openRoom() {
     pick: (agent: string) =>
       act(async () => void result.current.transport.harnessSwitch?.switchTo(agent)),
     /** Starts a post; `sent` is its outcome once it has one. */
-    post: async (text: string, prepared?: Promise<{ text: string; attachments: [] }>) => {
+    post: async (
+      text: string,
+      prepared?: Promise<{ text: string; attachments: [] }>,
+      images: string[] = []
+    ) => {
       const outcome: { sent?: boolean | 'queued' } = {}
       await act(async () => {
         const request = prepared && { prepareAttachments: () => prepared }
-        void Promise.resolve(result.current.transport.send(text, [], request)).then((sent) => {
+        void Promise.resolve(
+          result.current.transport.send(
+            text,
+            images.map((path) => ({ id: path, path })),
+            request
+          )
+        ).then((sent) => {
           outcome.sent = sent
         })
       })
@@ -206,6 +216,31 @@ describe('useBotGroupAgentPick', () => {
     expect(host.posts).toEqual(['@Scout still Claude'])
     await act(async () => uploaded({ text: '@Scout look', attachments: [] }))
     expect(host.posts).toEqual(['@Scout still Claude'])
+  })
+
+  it('stops a post whose pick is made and fails while its files upload', async () => {
+    const room = openRoom()
+    await room.pick('codex')
+    await answer(0, true)
+    const post = await room.post('@Scout look', new Promise(() => {}))
+    room.address('sage')
+    await room.pick('codex')
+    await answer(1, false)
+    expect(host.errors).toEqual([])
+    room.address('scout')
+    await room.pick('pi')
+    await answer(2, false)
+    expect(post.sent).toBe(false)
+    expect(host.errors).toEqual([expect.stringContaining('Codex')])
+  })
+
+  it('holds a command-like post with images for every bot it names', async () => {
+    const room = openRoom()
+    await room.pick('codex')
+    await room.post('@Sage /compact and @Scout look', undefined, ['shot.png'])
+    expect(host.posts).toEqual([])
+    await answer(0, true)
+    expect(host.posts).toEqual(['@Sage /compact and @Scout look'])
   })
 
   it("holds an answer to a bot's question for that bot's pick", async () => {

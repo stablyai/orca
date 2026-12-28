@@ -156,7 +156,7 @@ export function useBotGroupComposerTransport(props: {
     const pending = { id: createBrowserUuid(), text, images }
     activeRef.current = { id: pending.id, decide: null }
     setPendingPost(pending)
-    const picksSaved = watchPicks(text, group, bots)
+    const picksSaved = watchPicks(text, images.length, group, bots)
     const message = await postToGroup(group, threadId, pending, picksSaved, onHeld)
     clearPending(pending.id)
     return message
@@ -224,7 +224,7 @@ export function useBotGroupComposerTransport(props: {
       }
 
       const messageId = createBrowserUuid()
-      const picksSaved = watchPicks(text, group, bots)
+      const picksSaved = watchPicks(text, images.length, group, bots)
       const sendGroup = group
       const sendThreadId = threadId
       registerBotItemPendingUpload(messageId, {
@@ -253,8 +253,9 @@ export function useBotGroupComposerTransport(props: {
       onSubmitted?.()
       let uploading = true
       // A pick that fails mid-upload stops the post now, not after files it will never carry.
-      void picksSaved()?.catch((error: unknown) => {
-        if (uploading && activeRef.current?.id === messageId) {
+      const watching = (): boolean => uploading && activeRef.current?.id === messageId
+      void picksSaved(watching)?.catch((error: unknown) => {
+        if (watching()) {
           onError(botErrorText(error))
           discardPendingPost()
         }

@@ -11,8 +11,8 @@ import { nextPickMade, type PickSave, trackPickSave, watchPickSaves } from './bo
 import type { BotGroupSession } from './BotGroupSessionReader'
 
 /** The picks still being saved, or null when there are none; rejects with the words to show when
- *  one fails. */
-export type BotGroupPicksSaved = () => Promise<void> | null
+ *  one fails. With `watching`, picks made later count too, for as long as it holds. */
+export type BotGroupPicksSaved = (watching?: () => boolean) => Promise<void> | null
 
 export function useBotGroupAgentPick(
   hostId: string | undefined,
@@ -22,7 +22,12 @@ export function useBotGroupAgentPick(
   harnessSwitch: NativeChatHarnessSwitchControl | null
   /** Called as a post starts, for the bots it addresses: a pick that had already failed by then
    *  is back on the old agent and holds nothing, while one that fails later stops the post. */
-  watchPicks: (text: string, group: BotGroup, bots: readonly Bot[]) => BotGroupPicksSaved
+  watchPicks: (
+    text: string,
+    images: number,
+    group: BotGroup,
+    bots: readonly Bot[]
+  ) => BotGroupPicksSaved
 } {
   const t = useTranslate()
   const control = chosen?.harnessSwitch ?? null
@@ -43,8 +48,8 @@ export function useBotGroupAgentPick(
     }
   }, [control, hostId, sessionId, worktreeId])
   const watchPicks = useCallback(
-    (text: string, group: BotGroup, bots: readonly Bot[]): BotGroupPicksSaved => {
-      const audience = botGroupDraftAudience(text, group, bots)
+    (text: string, images: number, group: BotGroup, bots: readonly Bot[]): BotGroupPicksSaved => {
+      const audience = botGroupDraftAudience(text, group, bots, images > 0)
       const addressed =
         audience === 'invalid'
           ? []
@@ -54,8 +59,8 @@ export function useBotGroupAgentPick(
       )
       const passed = new Set<PickSave>()
       const pending = (): PickSave[] => latest().filter((save) => !passed.has(save))
-      const settle = async (): Promise<void> => {
-        for (let saves = pending(); saves.length > 0; saves = pending()) {
+      const settle = async (watching = () => false): Promise<void> => {
+        for (let saves = pending(); saves.length > 0 || watching(); saves = pending()) {
           // Whichever settles first, so one bot's slow save never hides another's failure.
           const settled = await Promise.race([
             ...saves.map(async (save) => ({ save, saved: await save.done })),
@@ -77,7 +82,7 @@ export function useBotGroupAgentPick(
           passed.add(save)
         }
       }
-      return () => (pending().length > 0 ? settle() : null)
+      return (watching) => (watching || pending().length > 0 ? settle(watching) : null)
     },
     [t]
   )
