@@ -11,7 +11,7 @@ import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { failThenWake, hold, storeWith } from './automation-launch.test-fixture'
+import { bot, failThenWake, hold, storeWith } from './automation-launch.test-fixture'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -51,6 +51,14 @@ vi.mock('./observation/runtime-terminal-run-observer', () => ({
     resolveRunTerminal: () => null,
     observeCompletion: () => new Promise(() => {})
   })
+}))
+
+const wsl = vi.hoisted((): { blocked: { distro: string; state: 'stopped' } | null } => ({
+  blocked: null
+}))
+vi.mock('../wsl/filesystem/wsl-unc-access-gate', async (actual) => ({
+  ...(await actual<object>()),
+  blockedWslDistroForPath: async () => wsl.blocked
 }))
 
 /** A reused chat whose host admits the prompt once `journal` frees, in the host's order: the queued
@@ -116,23 +124,24 @@ async function reusedChatService() {
   return { store, automation, service }
 }
 
+beforeEach(() => {
+  testState.dir = mkdtempSync(join(tmpdir(), 'orca-automations-acceptance-test-'))
+  vi.useFakeTimers({
+    toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'performance']
+  })
+  vi.setSystemTime(new Date('2026-11-30T09:31:00Z'))
+})
+
+afterEach(async () => {
+  wsl.blocked = null
+  setStructuredAgentSessionHost(null)
+  await closeTestStores()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  rmSync(testState.dir, { recursive: true, force: true })
+})
+
 describe('a launch counts as taken once its agent has the prompt', () => {
-  beforeEach(() => {
-    testState.dir = mkdtempSync(join(tmpdir(), 'orca-automations-acceptance-test-'))
-    vi.useFakeTimers({
-      toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'performance']
-    })
-    vi.setSystemTime(new Date('2026-11-30T09:31:00Z'))
-  })
-
-  afterEach(async () => {
-    setStructuredAgentSessionHost(null)
-    await closeTestStores()
-    vi.useRealTimers()
-    vi.restoreAllMocks()
-    rmSync(testState.dir, { recursive: true, force: true })
-  })
-
   it("never admits a reused chat's prompt once its limit ran out while the journal was busy", async () => {
     const journal = hold(undefined)
     const committed = reusedChatHost(journal.held, Promise.resolve())
@@ -148,6 +157,43 @@ describe('a launch counts as taken once its agent has the prompt', () => {
 
     expect(failed).toMatchObject({ status: 'dispatch_failed', errorCode: 'chatDidNotTakeRun' })
     expect(committed).toEqual([])
+    service.stop()
+  })
+})
+
+describe('stopped WSL distro refusal', () => {
+  it('refuses and folds event runs without reserving the gate, while Run now still dispatches', async () => {
+    const { store, automation } = await storeWith({
+      bot: { botId: bot.id, runsIn: 'chat', resultsTo: 'chat' },
+      on: [{ id: 'ci', source: 'github', event: 'ci_finished', subject: 'acme/app#1' }]
+    })
+    const botDispatcher = vi.fn(async () => ({ workspaceId: 'f1', terminalSessionId: null }))
+    const service = new AutomationService(store, { botDispatcher })
+    const base = { triggerId: 'ci', source: 'github', event: 'ci_finished' } as const
+    const ci = (key: string) => ({ ...base, key, occurredAt: Date.now() })
+    const [reserve, created] = [vi.fn(async () => ({ event: ci('ci-1'), runId: 'r1' })), vi.fn()]
+    const runs = () => store.listAutomationRuns(automation.id)
+
+    wsl.blocked = { distro: 'Ubuntu', state: 'stopped' }
+    await service.runForEvent(automation.id, ci('ci-1'), { reserve, created })
+    await service.runForEvent(automation.id, ci('ci-2'), { reserve, created })
+    expect(runs()).toEqual([
+      expect.objectContaining({
+        status: 'skipped_unavailable',
+        errorCode: 'wslDistroStopped',
+        errorParams: { distro: 'Ubuntu' },
+        occurrenceCount: 2
+      })
+    ])
+    expect(reserve).not.toHaveBeenCalled()
+    expect(created).not.toHaveBeenCalled()
+    expect(botDispatcher).not.toHaveBeenCalled()
+
+    const manual = await service.runNow(automation.id)
+    await vi.waitFor(
+      () => expect(runs().find((r) => r.id === manual.id)?.status).toBe('dispatched'),
+      { timeout: 10_000 }
+    )
     service.stop()
   })
 })

@@ -149,9 +149,9 @@ export async function requestAutomationDispatch(
   if (refusal || !target.ok) {
     return refuse(refusal ?? automationRunFailure('noDispatchHost'))
   }
-  // The distro may have stopped since the tick decided; a manual run may start it.
+  // The distro may have stopped since admission; only a manual run may start it.
   const stopped =
-    run.trigger === 'scheduled'
+    run.trigger !== 'manual'
       ? await describeStoppedWslDistroRefusal(ctx.store, target)
       : describeOfflineWslRefusal(target)
   if (stopped) {
