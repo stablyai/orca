@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, shell, webContents } from 'electron'
-import { grantedHosts, rememberHost } from './plugin-external-host-grants'
 import { writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
+import { grantedHosts, rememberHost } from './plugin-external-host-grants'
 import type { PanelMessageBudget } from '../../../../shared/plugins/frames/plugin-panel-message-budget'
 import type { PluginDesktopFrameServices } from '../../workers/host-api/plugin-host-method-bindings'
 import {
@@ -26,6 +26,7 @@ const DESKTOP_FRAME_RATE_LIMIT = {
 
 // Every main window that hosts plugin frames; a call is honoured only from one of them.
 const hostWindows = new Set<BrowserWindow>()
+const trackedWindows = new WeakSet<BrowserWindow>()
 const budgets = new Map<string, PanelMessageBudget>()
 let services: PluginDesktopFrameServices | null = null
 const getAskOnce = memoizeSuccessfulLoad(() =>
@@ -101,8 +102,11 @@ export function installPluginDesktopFrameServices(
         remember: () => void
       }
 ): PluginDesktopFrameServices {
-  if (!hostWindows.has(window)) {
+  if ('getSettings' in store) {
     hostWindows.add(window)
+  }
+  if (!trackedWindows.has(window)) {
+    trackedWindows.add(window)
     window.once('closed', () => {
       hostWindows.delete(window)
       for (const key of budgets.keys()) {

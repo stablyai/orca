@@ -91,17 +91,16 @@ export async function createPluginWindowActions(call: PluginDesktopCall, store: 
     }
   }
   const bindHostViews: PluginStartupHost['bindHostViews'] = (
-    service,
+    _service,
     runtime,
     registerRollback
   ) => {
     registerRollback(() => setPluginHostRendererRequest(null))
-    setPluginHostRendererRequest(async (body, pluginKey) => {
+    setPluginHostRendererRequest(async (body, pluginKey, scope) => {
       const key = pluginHostWindowKey(runtime, body)
-      const reply = await call({ kind: 'view', pluginKey, key, body })
-      if (!service.findApprovedPlugin(pluginKey, true)) {
-        throw new Error('Plugin unavailable')
-      }
+      scope.assertActive()
+      const reply = await call({ kind: 'view', pluginKey, key, body }, scope.signal)
+      scope.assertActive()
       return pluginViewReplySchema.parse(reply)
     })
   }
