@@ -32,6 +32,7 @@ export type BotItemSlackDrainDeps = {
   knownAccountId: () => string | null
   hostId: () => Promise<string | null> | string | null
   cloudFeatures: () => ReadonlySet<string> | null
+  refreshCloudFeatures?: () => void
   hasActiveHello?: () => boolean
   bot: (
     id: string

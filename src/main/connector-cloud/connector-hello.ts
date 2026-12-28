@@ -44,7 +44,7 @@ import { jsonBytes } from './connector-snapshot'
 // sharing is on, since while it is off each one is answered unsupported and the cloud keeps it.
 // answers.itemLinks: an agent's item link reaches the cloud only for an item this machine has
 // (connector-item-links.ts). item.ask.card: Slack item-question cards and standalone item_answer
-// deliveries, listed only while enabled and this machine handles itemAnswer.
+// deliveries, listed only where this machine handles itemAnswer.
 const FEATURES = [
   'answer',
   CONNECTOR_ANSWER_TEXT_FEATURE,
