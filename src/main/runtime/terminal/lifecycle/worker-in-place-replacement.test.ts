@@ -436,9 +436,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         if (!hooks.includes('exit')) {
           agentHookServer.retireProcessAuthority(PANE_KEY, { confirmedExit: true })
         }
-        expect(await agentHookServer.checkAgentPresenceSince(PANE_KEY, 0)).toBe(
-          hooks.includes('successor') ? 'unverifiable' : 'exited'
-        )
+        expect(await agentHookServer.checkAgentPresenceSince(PANE_KEY, 0)).toBe('exited')
 
         await runtime.parts.recovery.continueAfterStartupRestoration(Promise.resolve())
         await runtime.parts.recovery.reportWorkerStopsAcrossRestartOnce()

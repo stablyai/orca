@@ -40,6 +40,10 @@ export class AgentExits {
     }
   }
 
+  withdrawProof(paneKey: string): void {
+    delete this.of(paneKey)?.proven
+  }
+
   /** A successor or worker attach invalidates the old agent's exit. */
   forget(paneKey: string): void {
     const forgotten = forgetAgentExit(this.exits, paneKey)

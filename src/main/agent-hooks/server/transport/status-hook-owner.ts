@@ -115,7 +115,7 @@ export class StatusHookOwner {
     replayedPaneKeys: Set<string>
   ): Promise<unknown> {
     // Why: records replay in order, so a per-record allowance would add up across panes.
-    const drain = { startedAt: Date.now(), answerBy: hookRootAnswerDeadline() }
+    const answerBy = hookRootAnswerDeadline()
     return drainAgentHookSpoolAsync({
       endpointDir,
       getPersistedLaunchTokenHash: (paneKey) =>
@@ -124,7 +124,7 @@ export class StatusHookOwner {
         if (!current()) {
           throw new Error('Status hook spool replay interrupted')
         }
-        await this.parts.spool.replay(record, drain)
+        await this.parts.spool.replay(record, answerBy)
         replayedPaneKeys.add(this.parts.aliases.resolve(record.paneKey))
       }
     })

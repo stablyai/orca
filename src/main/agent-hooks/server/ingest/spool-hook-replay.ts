@@ -3,6 +3,7 @@ import {
   buildSpoolHookBody,
   type SpoolRecord
 } from '#shared/agent-hook-listener/transport/agent-hook-spool'
+import { claimsPaneAfterExit } from '../exits/agent-exit-evidence'
 import type { AgentExits } from '../exits/agent-exits'
 import type { LaunchAuthority } from '../panes/launch-authority'
 import type { PaneKeyAliases } from '../panes/pane-key-aliases'
@@ -28,7 +29,7 @@ export class SpoolHookReplay {
       normalizer: Pick<LocalHookNormalizer, 'normalize'>
       ownerChecks: Pick<HookOwnerChecks, 'check'>
       transcriptPrefetch: Pick<HookTranscriptPrefetch, 'prefetchSpool'>
-      exits: Pick<AgentExits, 'get'>
+      exits: Pick<AgentExits, 'get' | 'withdrawProof'>
       paneGate: Pick<PaneStatusGate, 'decide'>
       launchAuthority: Pick<LaunchAuthority, 'observe'>
       followUp: Pick<LocalHookFollowUp, 'applyReplay'>
@@ -37,11 +38,8 @@ export class SpoolHookReplay {
     }
   ) {}
 
-  /** `drain.answerBy`: the one deadline a whole drain shares for its owner checks. */
-  replay(
-    record: SpoolRecord,
-    drain: { startedAt: number; answerBy?: number }
-  ): Promise<void> | void {
+  /** `answerBy`: the one deadline a whole drain shares for its owner checks. */
+  replay(record: SpoolRecord, answerBy?: number): Promise<void> | void {
     if (
       !isAgentHookSource(record.source) ||
       !this.parts.localHooks.accepts(record.source, record)
@@ -54,7 +52,7 @@ export class SpoolHookReplay {
         if (!current()) {
           throw new Error('Status hook spool replay interrupted')
         }
-        const run = () => this.apply(record, body, drain.startedAt)
+        const run = () => this.apply(record, body)
         ;(prefetched?.run ?? ((fn: () => void) => fn()))(run)
       } finally {
         prefetched?.release()
@@ -62,7 +60,7 @@ export class SpoolHookReplay {
     }
     const source = record.source
     const body = this.parts.aliases.normalizeHookBody(buildSpoolHookBody(record))
-    const pending = this.parts.ownerChecks.check(source, body, drain.answerBy)
+    const pending = this.parts.ownerChecks.check(source, body, answerBy)
     if (source === 'codex' || source === 'antigravity') {
       return Promise.resolve(pending)
         .then(() =>
@@ -73,7 +71,7 @@ export class SpoolHookReplay {
     return pending ? pending.then(() => applyWhileCurrent()) : applyWhileCurrent()
   }
 
-  private apply(record: SpoolRecord, body: unknown, drainStartedAt: number): void {
+  private apply(record: SpoolRecord, body: unknown): void {
     if (
       !isAgentHookSource(record.source) ||
       !this.parts.localHooks.accepts(record.source, record)
@@ -84,10 +82,14 @@ export class SpoolHookReplay {
     if (!normalized.event) {
       return
     }
-    const exit = this.parts.exits.get(this.parts.aliases.resolve(normalized.event.paneKey))
+    const paneKey = this.parts.aliases.resolve(normalized.event.paneKey)
+    const exit = this.parts.exits.get(paneKey)
     // Whole-second spool timestamps prove pre-exit ownership only with a full second of separation.
-    // An exit this drain recorded is dated now, so only the spool's order shows what followed it.
-    if (exit && exit.at < drainStartedAt && record.receivedAt + 1000 <= exit.at) {
+    if (exit && record.receivedAt + 1000 <= exit.at) {
+      // The dropped hook may be a live successor's, so this exit must not fail the pane's Dispatch.
+      if (claimsPaneAfterExit(normalized.event, exit)) {
+        this.parts.exits.withdrawProof(paneKey)
+      }
       return
     }
     const replay = { ...normalized.event, isReplay: true as const }
