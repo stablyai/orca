@@ -14,13 +14,13 @@ export type AskingAgentIdentity = { processIncarnation: string; launchTokenHash:
 type AskingAgentReaders = TerminalLaunchProofReaders & {
   handleForPane: (paneKey: string) => string | null
   terminalOf: (handle: string) => OrchestrationCompatibilityTerminalAuthority | null
+  /** The hash of the launch token main holds for the PTY's current process, or null. */
+  heldLaunchTokenHash: (ptyId: string) => string | null
 }
 
 /**
- * The terminal handle of the agent `identity` proved, or null. A shell that outlives its agent keeps its
- * process, so the process alone cannot tell the agent from the next one started there; the launch can.
- * The launch is judged by the step the agent's own commands pass (`proveTerminalLaunch`), so an asker is
- * answerable exactly when it could still authenticate a command of its own, including after a restart.
+ * The terminal handle of the agent `identity` proved, or null. A shell outlives its agent, so the launch, not the
+ * process, tells them apart: as the agent's own commands prove it, or as a local reattach re-holds it from the daemon.
  */
 export function confirmAskingAgent(
   read: AskingAgentReaders,
@@ -38,6 +38,13 @@ export function confirmAskingAgent(
   // Its terminal process still runs, so it is not proved gone; delivery reads the process table for the
   // agent itself, and only that agent process can read the answer.
   if (identity.launchTokenHash.startsWith(AGENT_PROCESS_MARK_PREFIX)) {
+    return handle
+  }
+  if (
+    terminal.hostScope.kind === 'local' &&
+    terminal.launchTokenHash === null &&
+    read.heldLaunchTokenHash(terminal.ptyId) === identity.launchTokenHash
+  ) {
     return handle
   }
   const proved = proveTerminalLaunch(read, terminal, identity.launchTokenHash, paneKey, {

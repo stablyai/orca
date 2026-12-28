@@ -23,6 +23,7 @@ export type OrchestrationCallerVerifierHost = {
   getDispatchAuthority(handle: string): OrchestrationCompatibilityTerminalAuthority | null
   attestHookAuthority: NonNullable<HostBindings['attestAgentHookCompatibilityAuthority']>
   paneOf: PtyPaneOf
+  heldLaunchTokenHash: (ptyId: string) => string | null
   restoredAuthorityByPtyId: Map<string, RestoredOrchestrationAuthorityReceipt>
   sshTerminals: ReadonlyMap<string, OrchestrationCompatibilitySshTerminal>
   sshAttachments: ReadonlyMap<string, OrchestrationCompatibilitySshAttachmentAuthority>
@@ -119,7 +120,8 @@ export class OrchestrationCallerVerifier {
       {
         ...this.launchProofReaders,
         handleForPane,
-        terminalOf: (handle) => this.host.getDispatchAuthority(handle)
+        terminalOf: (handle) => this.host.getDispatchAuthority(handle),
+        heldLaunchTokenHash: this.host.heldLaunchTokenHash
       },
       paneKey,
       identity

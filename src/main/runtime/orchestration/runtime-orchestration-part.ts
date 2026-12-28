@@ -1,10 +1,12 @@
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { createHash } from 'node:crypto'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { FleetAgentStatusEvidence } from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import type { OrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
 import { resolveNestedWorkerMaxDepth } from '#shared/orchestration/workers/nested-worker-depth'
 import type { RuntimeOrchestrationEnvelope } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { resolveLocalProjectRuntimeForWorktreeId } from '../../workspaces/execution-host/local-project-runtime-resolution'
+import { heldLaunchOf } from '../terminal/launch/launch-evidence'
 import { ClaudeAgentTeamsService } from '../terminal/agent-teams/claude-agent-teams-service'
 import type { TerminalIdentityReadContext } from '../terminal/query/terminal-identity-read-context'
 import { AgentOrchestrationReads } from './crew/agent-orchestration-reads'
@@ -97,6 +99,10 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
     attestHookAuthority: (claim) =>
       this.deps.host.inputs.attestAgentHookCompatibilityAuthority?.(claim) ?? null,
     paneOf: (pty) => this.deps.records().paneOfPty(pty),
+    heldLaunchTokenHash: (ptyId) => {
+      const token = heldLaunchOf(this.deps.records().ptysById.get(ptyId))?.token
+      return token ? createHash('sha256').update(token).digest('hex') : null
+    },
     restoredAuthorityByPtyId: this.restoredOrchestrationAuthorityByPtyId,
     sshTerminals: this.orchestrationSshAttachments.terminals,
     sshAttachments: this.orchestrationSshAttachments.attachments

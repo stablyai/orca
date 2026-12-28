@@ -11,6 +11,8 @@ type Pty = {
   restored?: boolean
   receiptForOtherPane?: boolean
   committedHash?: string
+  heldHash?: string
+  ssh?: boolean
 }
 
 function confirm(pty: Pty | null, launchTokenHash: string | null = LAUNCH): string | null {
@@ -26,8 +28,9 @@ function confirm(pty: Pty | null, launchTokenHash: string | null = LAUNCH): stri
           processIncarnation: pty.processIncarnation,
           paneKey: PANE,
           launchTokenHash: pty.launchTokenHash,
-          hostScope: { kind: 'local', hostId: 'local' }
+          hostScope: pty.ssh ? { kind: 'ssh', targetId: 'box' } : { kind: 'local', hostId: 'local' }
         },
+      heldLaunchTokenHash: () => pty?.heldHash ?? null,
       hostScopesEqual: () => true,
       restoredReceipt: () =>
         pty?.restored
@@ -73,6 +76,17 @@ describe('the agent that asked, still running in its pane', () => {
     expect(confirm({ ...reattached, committedHash: LAUNCH })).toBe('term_1')
     expect(confirm({ ...reattached, committedHash: 'hash_of_second_agent' })).toBe(null)
     expect(confirm({ ...reattached, committedHash: LAUNCH, receiptForOtherPane: true })).toBe(null)
+  })
+
+  it('stays the same agent across a restart by the launch main holds again, with no hook commitment', () => {
+    // A dev build relaunched from another folder reads another hook-server save, so nothing is committed.
+    const reattached = { processIncarnation: PROCESS, launchTokenHash: null, restored: true }
+    expect(confirm({ ...reattached, heldHash: LAUNCH })).toBe('term_1')
+    expect(confirm({ ...reattached, heldHash: 'hash_of_second_agent' })).toBe(null)
+    expect(confirm({ ...reattached, heldHash: LAUNCH, processIncarnation: 'pty_a:inc_2' })).toBe(
+      null
+    )
+    expect(confirm({ ...reattached, heldHash: LAUNCH, ssh: true })).toBe(null)
   })
 
   it('never confirms by the process alone: a shell outlives its agent, and a chat is known by its session', () => {
