@@ -22,7 +22,8 @@ export function loadRefreshedPullRequestDetails(
   repo: NonNullable<ChecksPanelGroups['workspace']['repo']>,
   branch: string,
   refreshedPR: PRInfo,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  isCurrentComments: () => boolean = isCurrent
 ) {
   const { setChecks, setChecksError, setChecksLoading } = checksRead
   const { setComments, setCommentsLoading } = commentsRead
@@ -92,7 +93,7 @@ export function loadRefreshedPullRequestDetails(
       }
     }),
     refreshedComments.finally(() => {
-      if (isCurrent()) {
+      if (isCurrentComments()) {
         setCommentsLoading(false)
       }
     })

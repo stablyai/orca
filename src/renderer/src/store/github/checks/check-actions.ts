@@ -98,9 +98,11 @@ export const createCheckActions = (
             repo !== undefined
           )
         : null
+    const existingInflight = !userRefresh ? inflightChecksRequests.get(inflightKey) : undefined
     if (
       !force &&
       !noCache &&
+      !existingInflight &&
       isFresh(cached, getPRChecksCacheTtl(cached)) &&
       (!headSha || cached.headSha === headSha)
     ) {

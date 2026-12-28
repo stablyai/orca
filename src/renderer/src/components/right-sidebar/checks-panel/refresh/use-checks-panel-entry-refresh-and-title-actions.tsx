@@ -3,7 +3,8 @@ import { appStoreActions } from '@/store/actions'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import React, { useCallback, useEffect, useRef } from 'react'
-import { ENTRY_REFRESH_GRACE_MS, shouldEntryRefresh } from './checks-entry-refresh'
+import { isGitHubPRMergeabilityPending } from '#shared/github/pull-requests/merge/pull-request-merge-state'
+import { ENTRY_REFRESH_GRACE_MS, getEntryRefreshPlan } from './checks-entry-refresh'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { toast } from 'sonner'
 
@@ -61,7 +62,13 @@ export function useChecksPanelEntryRefreshAndTitleActions({
     prCacheKey,
     prNumber
   } = review
-  const { checksFetchedAt, commentsFetchedAt, prFetchedAt } = eligibility
+  const {
+    checksFetchedAt,
+    commentsFetchedAt,
+    isGitHubPRCacheTarget,
+    isGitHubProviderEligible,
+    prFetchedAt
+  } = eligibility
   const { fetchChecks, fetchGitLabDetails } = polling
   const { fetchComments } = reviewData
   const handleEntryRefresh = useCallback(
@@ -89,11 +96,14 @@ export function useChecksPanelEntryRefreshAndTitleActions({
         }
         return
       }
+      if (!isGitHubProviderEligible) {
+        return
+      }
       enqueueGitHubPRRefresh(activeWorktreeId, 'active', 80)
-      if (options.refreshChecks) {
+      if (isGitHubPRCacheTarget && options.refreshChecks) {
         void fetchChecks({ force: true })
       }
-      if (options.refreshComments) {
+      if (isGitHubPRCacheTarget && options.refreshComments) {
         void fetchComments({ force: true })
       }
     },
@@ -108,6 +118,8 @@ export function useChecksPanelEntryRefreshAndTitleActions({
       fetchComments,
       fetchGitLabDetails,
       fetchHostedReviewForBranch,
+      isGitHubPRCacheTarget,
+      isGitHubProviderEligible,
       isGitLabReviewContext,
       linkedAzureDevOpsPR,
       linkedBitbucketPR,
@@ -121,7 +133,7 @@ export function useChecksPanelEntryRefreshAndTitleActions({
   // Check freshness on tab entry to catch external changes before TTL expiry.
   const entryKey =
     isPanelVisible && repo && !isFolder && branch
-      ? `${activeWorktreeId ?? ''}::${activeGitLabReview ? hostedReviewCacheKey : prCacheKey}`
+      ? `${activeWorktreeId ?? ''}::${activeGitLabReview ? hostedReviewCacheKey : prCacheKey}::${isGitLabReviewContext ? 'gitlab' : isGitHubProviderEligible ? 'github' : 'other'}`
       : ''
   const lastEntryKeyRef = useRef<string>('')
   useEffect(() => {
@@ -135,30 +147,34 @@ export function useChecksPanelEntryRefreshAndTitleActions({
     }
     lastEntryKeyRef.current = entryKey
 
-    const now = Date.now()
-    const stale = shouldEntryRefresh({
+    if (!isGitLabReviewContext && !isGitHubProviderEligible) {
+      return
+    }
+    const plan = getEntryRefreshPlan({
       prFetchedAt,
       checksFetchedAt,
       commentsFetchedAt,
-      prNumber,
-      now,
-      graceMs: ENTRY_REFRESH_GRACE_MS
+      prNumber: isGitLabReviewContext || isGitHubPRCacheTarget ? prNumber : null,
+      now: Date.now(),
+      graceMs: ENTRY_REFRESH_GRACE_MS,
+      mergeabilityPending:
+        isGitHubPRCacheTarget && !isGitLabReviewContext && isGitHubPRMergeabilityPending(pr)
     })
-    if (!stale) {
+    if (!plan.shouldRefresh) {
       return
     }
-    const cutoff = now - ENTRY_REFRESH_GRACE_MS
-    const refreshChecks =
-      prNumber !== null && (checksFetchedAt === undefined || checksFetchedAt < cutoff)
-    const refreshComments =
-      prNumber !== null && (commentsFetchedAt === undefined || commentsFetchedAt < cutoff)
-
     // Reset the previous PR's backoff so this forced fetch establishes its own baseline.
-    pollIntervalRef.current = 30_000
-    prevChecksRef.current = ''
-    handleEntryRefresh({ refreshChecks, refreshComments })
+    if (plan.refreshChecks) {
+      pollIntervalRef.current = 30_000
+      prevChecksRef.current = ''
+    }
+    handleEntryRefresh(plan)
   }, [
     entryKey,
+    isGitHubPRCacheTarget,
+    isGitHubProviderEligible,
+    isGitLabReviewContext,
+    pr,
     prFetchedAt,
     checksFetchedAt,
     commentsFetchedAt,

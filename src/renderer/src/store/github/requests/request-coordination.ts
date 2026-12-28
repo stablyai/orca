@@ -53,6 +53,7 @@ export type InflightComments = {
   requestId: number
   postedComments: PRComment[]
   savedReactions: PRCommentReactionChange[]
+  mutated?: boolean
 }
 export type InflightWorkItems = {
   promise: Promise<readonly GitHubWorkItem[] | undefined>
@@ -78,6 +79,38 @@ export const pendingPRCommentReactions = new Set<PRCommentReactionChange & { cac
 export const inflightWorkItemsRequests = new Map<string, InflightWorkItems>()
 export const inflightProjectViewRequests = new Map<string, InflightProjectView>()
 export const prRequestGenerations = new Map<string, number>()
+
+const activeCommentsRequests = new Map<string, Set<InflightComments>>()
+
+export function registerActiveCommentsRequest(cacheKey: string, entry: InflightComments): void {
+  let bucket = activeCommentsRequests.get(cacheKey)
+  if (!bucket) {
+    bucket = new Set()
+    activeCommentsRequests.set(cacheKey, bucket)
+  }
+  bucket.add(entry)
+}
+
+export function unregisterActiveCommentsRequest(cacheKey: string, entry: InflightComments): void {
+  const bucket = activeCommentsRequests.get(cacheKey)
+  if (!bucket) {
+    return
+  }
+  bucket.delete(entry)
+  if (bucket.size === 0) {
+    activeCommentsRequests.delete(cacheKey)
+  }
+}
+
+export function invalidateActiveCommentsRequests(cacheKey: string): void {
+  const bucket = activeCommentsRequests.get(cacheKey)
+  if (bucket) {
+    for (const entry of bucket) {
+      entry.mutated = true
+    }
+  }
+  inflightCommentsRequests.delete(cacheKey)
+}
 export const prRefreshStartedHostedReviewEntries = new Map<
   string,
   {

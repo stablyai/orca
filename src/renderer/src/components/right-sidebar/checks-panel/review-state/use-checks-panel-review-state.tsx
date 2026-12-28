@@ -32,6 +32,74 @@ import { getRuntimeGitRepoDiscoveryHostKey } from '@/runtime/source-control/git/
 import { useTranslate } from '@/i18n/use-translate'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
+function resolveGitHubReviewDetailKeys(
+  workspace: ChecksPanelGroups['workspace'],
+  review: ChecksPanelGroups['review'],
+  isGitHubReviewContext: boolean
+) {
+  const { activeWorktree, repo, settings } = workspace
+  const { activeReview, hostedReview, pr, prNumber } = review
+  const hasNonGitHubLinkedReview =
+    activeWorktree?.linkedGitLabMR != null ||
+    activeWorktree?.linkedBitbucketPR != null ||
+    activeWorktree?.linkedAzureDevOpsPR != null ||
+    activeWorktree?.linkedGiteaPR != null
+  const isGitHubProviderEligible = hasNonGitHubLinkedReview
+    ? false
+    : activeReview
+      ? activeReview.provider === 'github'
+      : hostedReview && hostedReview.provider !== 'unsupported'
+        ? hostedReview.provider === 'github'
+        : isGitHubReviewContext
+  const isGitHubPRCacheTarget = Boolean(
+    repo && prNumber && !hasNonGitHubLinkedReview && activeReview?.provider === 'github'
+  )
+  if (!isGitHubPRCacheTarget || !repo || !prNumber) {
+    return {
+      hasNonGitHubLinkedReview,
+      isGitHubProviderEligible,
+      isGitHubPRCacheTarget,
+      checksHeadCacheKey: '',
+      checksLegacyCacheKey: '',
+      commentsCacheKey: ''
+    }
+  }
+  const keyFor = (suffix: string) =>
+    getGitHubRepoCacheKey(
+      repo.path,
+      repo.id,
+      suffix,
+      settings,
+      repo.connectionId,
+      repo.executionHostId,
+      true
+    )
+  const checksHeadCacheKey = keyFor(prChecksCacheSuffix(prNumber, pr?.prRepo, pr?.headSha))
+  return {
+    hasNonGitHubLinkedReview,
+    isGitHubProviderEligible,
+    isGitHubPRCacheTarget,
+    checksHeadCacheKey,
+    checksLegacyCacheKey: pr?.headSha
+      ? keyFor(prChecksCacheSuffix(prNumber, pr?.prRepo))
+      : checksHeadCacheKey,
+    commentsCacheKey: keyFor(prCommentsCacheSuffix(prNumber, pr?.prRepo))
+  }
+}
+
+function resolveChecksCacheKey(
+  checksCache: Record<string, { headSha?: string } | undefined>,
+  headKey: string,
+  legacyKey: string,
+  prHeadSha: string | undefined
+): string {
+  if (!headKey || checksCache[headKey]) {
+    return headKey
+  }
+  const legacy = checksCache[legacyKey]
+  return legacy && (!prHeadSha || legacy.headSha === prHeadSha) ? legacyKey : headKey
+}
+
 export function useChecksPanelReviewState({
   workspace,
   panel,
@@ -41,7 +109,6 @@ export function useChecksPanelReviewState({
 }: Pick<ChecksPanelGroups, 'workspace' | 'panel' | 'creation' | 'gitStatus' | 'review'>) {
   const t = useTranslate()
   const {
-    activeWorktree,
     activeWorktreeId,
     activeWorktreePath,
     branch,
@@ -71,37 +138,24 @@ export function useChecksPanelReviewState({
     pr,
     prCacheKey,
     prRefreshStateNow,
-    prCachedHasPR,
-    prNumber
+    prCachedHasPR
   } = review
   // Select timestamps only to avoid rerunning entry-refresh on unrelated cache mutations.
   const prFetchedAt = useAppStoreKey('prCache', (prCache) =>
     prCacheKey ? prCache[prCacheKey]?.fetchedAt : undefined
   )
-  const checksCacheKey =
-    repo && prNumber
-      ? getGitHubRepoCacheKey(
-          repo.path,
-          repo.id,
-          prChecksCacheSuffix(prNumber, pr?.prRepo),
-          settings,
-          repo.connectionId,
-          repo.executionHostId,
-          true
-        )
-      : ''
-  const commentsCacheKey =
-    repo && prNumber
-      ? getGitHubRepoCacheKey(
-          repo.path,
-          repo.id,
-          prCommentsCacheSuffix(prNumber, pr?.prRepo),
-          settings,
-          repo.connectionId,
-          repo.executionHostId,
-          true
-        )
-      : ''
+  // Only GitHub uses its refresh coordinator; linked reviews disambiguate the provider resolver's null-to-GitHub default.
+  const {
+    hasNonGitHubLinkedReview,
+    isGitHubPRCacheTarget,
+    checksHeadCacheKey,
+    checksLegacyCacheKey,
+    commentsCacheKey
+  } = resolveGitHubReviewDetailKeys(workspace, review, true)
+  const prHeadSha = pr?.headSha
+  const checksCacheKey = useAppStoreKey('checksCache', (checksCache) =>
+    resolveChecksCacheKey(checksCache, checksHeadCacheKey, checksLegacyCacheKey, prHeadSha)
+  )
   const checksFetchedAt = useAppStoreKey('checksCache', (checksCache) =>
     checksCacheKey ? checksCache[checksCacheKey]?.fetchedAt : undefined
   )
@@ -185,15 +239,14 @@ export function useChecksPanelReviewState({
   const hostedReviewCreateProvider = resolveHostedReviewCreationProvider(
     hostedReviewCreation?.provider
   )
-  // Only GitHub uses its refresh coordinator; linked reviews disambiguate the provider resolver's null-to-GitHub default.
-  const hasNonGitHubLinkedReview =
-    activeWorktree?.linkedGitLabMR != null ||
-    activeWorktree?.linkedBitbucketPR != null ||
-    activeWorktree?.linkedAzureDevOpsPR != null ||
-    activeWorktree?.linkedGiteaPR != null
   const isGitHubReviewContext = hostedReviewCreation
     ? hostedReviewCreation.provider === 'github'
     : !hasNonGitHubLinkedReview
+  const isGitHubProviderEligible = resolveGitHubReviewDetailKeys(
+    workspace,
+    review,
+    isGitHubReviewContext
+  ).isGitHubProviderEligible
   const hostedReviewCreateCopy = localizedHostedReviewCopy(hostedReviewCreateProvider, t)
   // Demote cached absence to unknown across eligibility contexts; PR cache keys omit push targets.
   const prCachedHasPRForContext =
@@ -311,6 +364,11 @@ export function useChecksPanelReviewState({
   const createComposerOpen =
     !isFolder && !activeReview && Boolean(branch) && confirmedReadiness.confirmed
   return {
+    checksCacheKey,
+    checksRequestCacheKey: checksHeadCacheKey,
+    commentsCacheKey,
+    isGitHubProviderEligible,
+    isGitHubPRCacheTarget,
     prFetchedAt,
     checksFetchedAt,
     commentsFetchedAt,

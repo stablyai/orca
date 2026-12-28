@@ -1,4 +1,9 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { inflightChecksRequests } from '@/store/github/requests/request-coordination'
+import { ENTRY_REFRESH_GRACE_MS } from './checks-entry-refresh'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import {
   REVIEW_REFRESH_COOLDOWN_MS,
   subscribePRAutoRefreshCadence,
@@ -28,23 +33,14 @@ export function useChecksDetailTimer({
   fetchGitLabDetails: ChecksPanelPollingState['fetchGitLabDetails']
 }): void {
   const { isPanelVisible } = groups.panel
-  const { setChecks, setChecksLoading } = groups.checksRead
-  const { setComments, setCommentsLoading } = groups.commentsRead
+  const { setChecks } = groups.checksRead
   const { pollIntervalRef, prevChecksRef } = groups.readTracking
-  const { activeGitLabReview, pr, prNumber } = groups.review
+  const { activeGitLabReview, pr } = groups.review
+  const { isGitHubPRCacheTarget } = groups.eligibility
   const isGitLabReview = activeGitLabReview !== null
   // A new identity always schedules this timer's wake read, which settles what it resets. GitHub
   // comments have their own read (review data), so only a GitLab read owns comments here.
-  const [readIdentity, setReadIdentity] = useState(requestIdentity)
-  if (readIdentity !== requestIdentity) {
-    setReadIdentity(requestIdentity)
-    setChecks(null)
-    setChecksLoading(false)
-    if (isGitLabReview) {
-      setComments(undefined)
-      setCommentsLoading(false)
-    }
-  }
+  useChecksCacheSeedAndSync(groups, requestIdentity)
   const refreshRef = useRef<(() => void) | null>(null)
   const forceNextFetchRef = useRef(false)
   const lastIdentityRef = useRef<string | null>(null)
@@ -64,7 +60,7 @@ export function useChecksDetailTimer({
       pollIntervalRef.current = 60_000
       prevChecksRef.current = ''
     }
-    if (!isPanelVisible || (!isGitLabReview && !prNumber)) {
+    if (!isPanelVisible || (!isGitLabReview && !isGitHubPRCacheTarget)) {
       firstReadRef.current = true
       return
     }
@@ -125,14 +121,48 @@ export function useChecksDetailTimer({
         }
         const token = Symbol()
         const shown = firstReadRef.current
+        const currentChecksCacheKey = groupsRef.current.eligibility.checksCacheKey
+        const currentChecksRequestCacheKey = groupsRef.current.eligibility.checksRequestCacheKey
+        const currentChecksEntry = currentChecksCacheKey
+          ? useAppStore.getState().checksCache[currentChecksCacheKey]
+          : undefined
+        const currentChecksFetchedAt = currentChecksEntry?.fetchedAt
+        const currentHeadSha = groupsRef.current.review.pr?.headSha
+        const hasInflightChecks =
+          !isGitLabReview &&
+          Boolean(
+            (currentChecksRequestCacheKey &&
+              inflightChecksRequests.has(currentChecksRequestCacheKey)) ||
+            (currentChecksCacheKey && inflightChecksRequests.has(currentChecksCacheKey))
+          )
+        const checksEntryStale =
+          !isGitLabReview &&
+          (currentChecksFetchedAt === undefined ||
+            currentChecksFetchedAt < now - ENTRY_REFRESH_GRACE_MS)
         const force =
           forceNextFetchRef.current ||
           trigger === 'visibility' ||
-          (shown && Number.isFinite(lastAttemptAtRef.current))
+          (shown && (Number.isFinite(lastAttemptAtRef.current) || checksEntryStale))
         firstReadRef.current = false
         lastAttemptAtRef.current = now
         nextAttemptAtRef.current = Infinity
         forceNextFetchRef.current = false
+        // Honor the 15s revisit grace on warm remounts (including empty checks) unless a refresh is already in flight.
+        if (
+          !isGitLabReview &&
+          shown &&
+          !force &&
+          !checksEntryStale &&
+          !hasInflightChecks &&
+          currentChecksEntry?.data != null &&
+          (!currentHeadSha || currentChecksEntry.headSha === currentHeadSha)
+        ) {
+          setChecks(currentChecksEntry.data)
+          prevChecksRef.current = policyRef.current.accept(currentChecksEntry.data)
+          const delay = policyDelay()
+          nextAttemptAtRef.current = delay === null ? Infinity : now + delay
+          return
+        }
         // Only the timer's own tick is a background read the host may pace; the window coming
         // back, the panel opening and a changed aggregate state must read fresh.
         const background = trigger === 'timer' && !shown && !force
@@ -212,9 +242,10 @@ export function useChecksDetailTimer({
     fetchGitLabDetails,
     isPanelVisible,
     isGitLabReview,
-    prNumber,
+    isGitHubPRCacheTarget,
     pollIntervalRef,
-    prevChecksRef
+    prevChecksRef,
+    setChecks
   ])
 
   const aggregatePending = (activeGitLabReview?.status ?? pr?.checksStatus) === 'pending'
@@ -233,4 +264,53 @@ export function useChecksDetailTimer({
       refreshRef.current?.()
     }
   }, [aggregatePending, reviewState, policyRef])
+}
+
+function useChecksCacheSeedAndSync(
+  groups: ChecksPanelPollingGroups,
+  requestIdentity: string
+): void {
+  const { setChecks, setChecksLoading } = groups.checksRead
+  const { setComments, setCommentsLoading } = groups.commentsRead
+  const isGitLabReview = groups.review.activeGitLabReview !== null
+  const { checksCacheKey } = groups.eligibility
+  const [readIdentity, setReadIdentity] = useState<string | null>(null)
+  if (readIdentity !== requestIdentity) {
+    const initialMount = readIdentity === null
+    setReadIdentity(requestIdentity)
+    const seededChecks =
+      !isGitLabReview && checksCacheKey
+        ? (useAppStore.getState().checksCache[checksCacheKey]?.data ?? null)
+        : null
+    if (!initialMount || seededChecks !== null) {
+      setChecks(seededChecks)
+    }
+    if (!initialMount) {
+      setChecksLoading(false)
+      if (isGitLabReview) {
+        setComments(undefined)
+        setCommentsLoading(false)
+      }
+    }
+  }
+  const cachedChecksData = useAppStoreKey('checksCache', (checksCache) =>
+    !isGitLabReview && checksCacheKey ? checksCache[checksCacheKey]?.data : undefined
+  )
+  const lastSyncedRef = useRef<{ key: string; data: PRCheckDetail[] | null | undefined }>({
+    key: checksCacheKey,
+    data: cachedChecksData
+  })
+  useEffect(() => {
+    const prev = lastSyncedRef.current
+    lastSyncedRef.current = { key: checksCacheKey, data: cachedChecksData }
+    if (
+      isGitLabReview ||
+      !checksCacheKey ||
+      cachedChecksData == null ||
+      (prev.key === checksCacheKey && prev.data === cachedChecksData)
+    ) {
+      return
+    }
+    setChecks(cachedChecksData)
+  }, [isGitLabReview, checksCacheKey, cachedChecksData, setChecks])
 }
