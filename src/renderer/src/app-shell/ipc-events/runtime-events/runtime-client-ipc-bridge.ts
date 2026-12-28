@@ -165,11 +165,8 @@ export function registerRuntimeClientIpcBridge(
         Number.isFinite(failure.stateStartedAt) &&
         clientPtyIdOf(failure, environmentId)
       ) {
-        dispatchSwitchFailure({
-          ...failure,
-          paneKey: toClientPaneKey(failure.paneKey),
-          ownerWindowClosed: undefined
-        })
+        const paneKey = toClientPaneKey(failure.paneKey)
+        dispatchSwitchFailure({ ...failure, paneKey, ownerWindowClosed: undefined })
       }
     }
     if (emitRuntimeClientWindowEvent(environmentId, event)) {

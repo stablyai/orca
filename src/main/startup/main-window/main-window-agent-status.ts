@@ -90,10 +90,8 @@ export function sendAgentStatusToFullWindows(
     ownerWindowClosed = effectTarget !== null
   }
   if (statusEvent.switchFailure) {
-    effectTarget?.window.webContents.send('agentStatus:switchFailure', {
-      ...statusEvent,
-      ownerWindowClosed
-    })
+    const payload = { ...statusEvent, ownerWindowClosed }
+    effectTarget?.window.webContents.send('agentStatus:switchFailure', payload)
     return
   }
   if (ownerWindowClosed && effectTarget && paneKey) {

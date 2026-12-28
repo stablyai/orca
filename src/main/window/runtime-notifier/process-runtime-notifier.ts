@@ -297,11 +297,8 @@ export function ensureProcessRuntimeNotifier(
   state.detachClientEvents = runtime.onClientEvent(
     (event) => {
       if (event.type === 'terminalAgentAttention' && event.switchFailure) {
-        sendAgentStatusToFullWindows(
-          { ...event.switchFailure, switchFailure: true },
-          event.worktreeId,
-          null
-        )
+        const status = { ...event.switchFailure, switchFailure: true }
+        sendAgentStatusToFullWindows(status, event.worktreeId, null)
       } else if (event.type === 'linearLinkedIssueUpdated') {
         targets.sendToAllFull('linear:linkedIssueUpdated', event)
       } else if (ORCA_SIDEBAR_INPUTS_IS_MAIN && event.type === 'sidebarInputsChanged') {
