@@ -162,20 +162,44 @@ export function nextTerminalRecoveryLedger(
   }
 }
 
+/** Who is settling: a split shares one ledger, so a success must name the pane that reported it. */
+export type TerminalRecoverySettlement = {
+  /** Stable pane key (`session.cacheKey`) of the pane reporting this outcome. */
+  paneKey?: string
+  /** Set only where the pane's in-place owner retry was observed to reopen the pane. */
+  ownerRetryConfirmed?: true
+}
+
 /** Return null for stale settlement so callers leave the store untouched. */
 export function settledTerminalRecoveryLedger(
   tab: TerminalTab,
   generation: number,
-  outcome: Exclude<TerminalPaneRecoveryOutcome, 'pending'>
+  outcome: Exclude<TerminalPaneRecoveryOutcome, 'pending'>,
+  settlement?: TerminalRecoverySettlement
 ): TerminalTabRecoveryLedger | null {
   const ledger = tab.recovery
-  if (
-    !ledger ||
-    ledger.generation !== generation ||
-    ledger.outcome !== 'pending' ||
-    isSupersededLedger(tab, ledger)
-  ) {
+  if (!ledger || ledger.generation !== generation || isSupersededLedger(tab, ledger)) {
     return null
   }
-  return { ...ledger, outcome }
+  if (ledger.outcome === 'pending') {
+    return outcome === 'failed' && settlement?.paneKey
+      ? { ...ledger, outcome, failedPaneKey: settlement.paneKey }
+      : { ...ledger, outcome }
+  }
+  // Already settled. The only accepted supersession is the *same* pane's own failure cleared by the
+  // owner retry it armed, confirmed once that retry actually reopened the pane. An ordinary success
+  // (settled before the payload is re-checked), another split's success, a late success, a second
+  // failure or a timeout leaves the ledger alone.
+  if (
+    outcome === 'success' &&
+    ledger.outcome === 'failed' &&
+    settlement?.ownerRetryConfirmed === true &&
+    settlement.paneKey !== undefined &&
+    settlement.paneKey === ledger.failedPaneKey
+  ) {
+    const superseded: TerminalTabRecoveryLedger = { ...ledger, outcome }
+    delete superseded.failedPaneKey
+    return superseded
+  }
+  return null
 }

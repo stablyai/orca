@@ -41,8 +41,9 @@ import type { PreservedBranchForceDeleteFailure } from '../../../../../shared/gi
 import type { TerminalPaneRecoveryOutcome } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type {
   TerminalRecoveryRemountRequest,
-  TerminalRecoveryRemountResult
-} from '../../terminals/pty/terminal-tab-recovery-ledger'
+  TerminalRecoveryRemountResult,
+  TerminalRecoverySettlement
+} from '@/store/terminals/pty/terminal-tab-recovery-ledger'
 import type { RemoveWorktreeOptions } from './teardown/worktree-removal-options'
 import type { HostQualifiedDetectedWorktreeResult } from '../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 
@@ -267,12 +268,12 @@ export type WorktreeSlice = {
     tabId: string,
     request?: TerminalRecoveryRemountRequest
   ) => TerminalRecoveryRemountResult
-  /** Record what a mounted pane observed for its recovery attempt. Ignored
-   *  unless `generation` is the row's current, still-pending ledger epoch. */
+  /** Settle the current attempt. Only a confirmed retry by the failed pane can revise a failure. */
   settleTerminalTabRecovery: (
     tabId: string,
     generation: number,
-    outcome: Exclude<TerminalPaneRecoveryOutcome, 'pending'>
+    outcome: Exclude<TerminalPaneRecoveryOutcome, 'pending'>,
+    settlement?: TerminalRecoverySettlement
   ) => void
   setActiveFolderWorkspace: (
     folderWorkspaceId: string,
