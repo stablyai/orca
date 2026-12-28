@@ -27,7 +27,7 @@ import { AutomationProjectOptionRow } from './AutomationProjectOptionRow'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { AutomationBotTargetOptions } from './AutomationBotTargetOptions'
 import { botTargetLabel } from './automation-bot-target-label'
-import type { BotRef } from '@/lib/bot-hosts'
+import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { appStoreActions } from '@/store/actions'
 
 type BotTargetOption = Pick<Bot, 'id' | 'name' | 'avatar' | 'hostId'>
@@ -180,7 +180,7 @@ export default function AutomationProjectCombobox({
     (nextOpen: boolean) => {
       setOpen(nextOpen)
       if (nextOpen) {
-        setCommandValue(value)
+        setCommandValue(selectedBot ? botRefKey(selectedBot) : value)
         return
       }
       cancelFocusFrame()
@@ -188,7 +188,7 @@ export default function AutomationProjectCombobox({
       setHostMenuProjectKey(null)
       resetHostMenuHover()
     },
-    [cancelFocusFrame, resetHostMenuHover, value]
+    [cancelFocusFrame, resetHostMenuHover, selectedBot, value]
   )
 
   const handleSelect = useCallback(
@@ -296,8 +296,6 @@ export default function AutomationProjectCombobox({
               <AutomationBotTargetOptions
                 bots={filteredBots}
                 selectedBot={selectedBot}
-                highlightedValue={commandValue}
-                onHighlight={setCommandValue}
                 onSelect={handleSelectBot}
               />
               {recordedChoice ? (
