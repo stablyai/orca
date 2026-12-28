@@ -56,36 +56,41 @@ export function planWindowMembership(
       desired.set(identity, key)
     }
   }
+  const resolvedReservations: WorkspaceIdentity[] = []
   if (state.reservedOwners.size) {
     const seen = new Set(
       Array.from(catalog.rows, (row) => workspaceIdentityOf(row.hostId ?? 'local', row.id))
     )
     const known = (ws: WorkspaceIdentity) => seen.has(ws) || catalog.isListed?.(ws)
-    const unresolvedByWindow = new Map(
-      windows
-        .filter((w) => w.claims.length)
-        .map((w) => [
-          w.windowKey,
-          w.claims.some((claim) => {
-            if (claim.kind !== 'workspace' && claim.kind !== 'bot') {
-              return false
-            }
-            return !known(
-              workspaceIdentityOf(
-                claim.hostId,
-                claim.kind === 'bot' ? claim.homeWorkspaceKey : claim.workspaceKey
-              )
-            )
-          })
-        ])
-    )
+    // Direct claims already own their workspace without a row. A reserve would outlive a release.
+    const direct = new Set<WorkspaceIdentity>()
+    const unresolvedByWindow = new Map<string, boolean>()
+    for (const { windowKey, claims } of windows) {
+      if (!claims.length) {
+        continue
+      }
+      let unresolved = false
+      for (const claim of claims) {
+        if (claim.kind !== 'workspace' && claim.kind !== 'bot') {
+          continue
+        }
+        const ws = workspaceIdentityOf(
+          claim.hostId,
+          claim.kind === 'bot' ? claim.homeWorkspaceKey : claim.workspaceKey
+        )
+        direct.add(ws)
+        unresolved ||= !known(ws)
+      }
+      unresolvedByWindow.set(windowKey, unresolved)
+    }
     for (const [ws, key] of state.reservedOwners) {
-      if (!unresolvedByWindow.has(key) || (!unresolvedByWindow.get(key) && known(ws))) {
-        state.reservedOwners.delete(ws)
+      const unresolved = unresolvedByWindow.get(key)
+      if (direct.has(ws) || unresolved === undefined || (!unresolved && known(ws))) {
+        resolvedReservations.push(ws)
       } else if (!desired.has(ws)) {
         desired.set(ws, key)
       }
     }
   }
-  return { roots, desired, claimByWorkspace }
+  return { roots, desired, claimByWorkspace, resolvedReservations }
 }

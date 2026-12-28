@@ -48,7 +48,7 @@ const liveRegisteredWindowKeys = (): string[] =>
 
 /** Coordinates startup secondary-window restore and backend-restart claim reseed in backend mode. */
 export function createBackendWindowHostRestore(deps: {
-  readonly readOwners?: () => Readonly<Record<string, string>>
+  readonly readOwners: () => Readonly<Record<string, string>>
   readonly invoke: (call: BackendWindowHostCoreCall) => Promise<unknown>
   readonly isQuitting: () => boolean
   readonly clearStaleReaderIfNeeded: () => void
@@ -90,7 +90,7 @@ export function createBackendWindowHostRestore(deps: {
     return {
       records: toOwnershipRecords(records),
       owners: Object.fromEntries(
-        Object.entries(deps.readOwners?.() ?? {}).filter(([, key]) => keys.has(key))
+        Object.entries(deps.readOwners()).filter(([, key]) => keys.has(key))
       )
     }
   }
@@ -282,6 +282,9 @@ export function createBackendWindowHostRestore(deps: {
       const changed = incarnation === undefined || incarnation !== currentIncarnation
       if (currentIncarnation !== undefined && changed) {
         sawBackendRestart = true
+      }
+      if (currentIncarnation === undefined && startupRestoreDone) {
+        lastSyncedIncarnation = incarnation
       }
       currentIncarnation = incarnation
       onConnectedSync?.()

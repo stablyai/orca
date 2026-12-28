@@ -77,8 +77,14 @@ export function createRuntimeWindowOwnershipCatalog(
 
   return {
     getMembershipInput() {
-      const { store, rows, installationIdByStoreKey, pairedMetaByIdentity, unavailableWorktrees } =
-        collectUnfilteredCatalogRows(deps, deps.membershipScan)
+      const {
+        store,
+        rows,
+        installationIdByStoreKey,
+        pairedMetaByIdentity,
+        unavailableWorktrees,
+        pairedSnapshot
+      } = collectUnfilteredCatalogRows(deps, deps.membershipScan)
       const lineageById = store?.getAllWorktreeLineage() ?? {}
       const ownCrossStore = store?.getAllCrossStoreWorkspaceLineage() ?? {}
       const ownWorkspaceLineage = store?.getAllWorkspaceLineage() ?? {}
@@ -94,6 +100,7 @@ export function createRuntimeWindowOwnershipCatalog(
         },
         installationIdByStoreKey
       )
+      let liveHosts: Set<string> | undefined
       let registered: Set<ProjectIdentity> | undefined
       return {
         isListed(identity) {
@@ -102,14 +109,10 @@ export function createRuntimeWindowOwnershipCatalog(
             return false
           }
           if (parseExecutionHostId(hostId)?.kind === 'runtime') {
-            return (
-              deps
-                .getPairedServerRows()
-                ?.peekSnapshot()
-                ?.servers.some(
-                  (server) => server.hostId === hostId && server.freshness === 'live'
-                ) ?? false
+            liveHosts ??= new Set(
+              pairedSnapshot?.servers.filter((s) => s.freshness === 'live').map((s) => s.hostId)
             )
+            return liveHosts.has(hostId)
           }
           const key = getWorktreeIdFromHostIdentity(identity)
           if (parseWorkspaceKey(key)?.type === 'folder') {

@@ -159,7 +159,14 @@ export function collectUnfilteredCatalogRows(
   }
 
   const unavailableWorktrees = current ? undefined : membershipScan?.missingFrom(seen)
-  return { store, rows, installationIdByStoreKey, pairedMetaByIdentity, unavailableWorktrees }
+  return {
+    store,
+    rows,
+    installationIdByStoreKey,
+    pairedMetaByIdentity,
+    unavailableWorktrees,
+    pairedSnapshot
+  }
 }
 
 export function findCatalogWorkspaceRow(

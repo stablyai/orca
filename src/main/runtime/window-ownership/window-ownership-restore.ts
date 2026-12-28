@@ -41,12 +41,8 @@ async function refreshRestoreMembershipToState(
       return
     }
     const { membershipInput } = normalizeMembershipInput(ports.catalog.getMembershipInput())
-    const { roots, desired, claimByWorkspace } = planWindowMembership(
-      windowClaims,
-      membershipInput,
-      state
-    )
-    const diff = diffWorkspaceOwners(state.applied, desired)
+    const plan = planWindowMembership(windowClaims, membershipInput, state)
+    const diff = diffWorkspaceOwners(state.applied, plan.desired)
     const transferring = diff.changes
       .filter((change) => state.isTransferring(change.workspace))
       .map((change) => change.workspace)
@@ -54,7 +50,7 @@ async function refreshRestoreMembershipToState(
       await Promise.all(transferring.map((ws) => state.whenUnlocked(ws)))
       continue
     }
-    const parentChanged = state.syncParentWindowKeys(roots)
+    const parentChanged = state.syncParentWindowKeys(plan.roots)
     let ownersChanged = false
     for (const change of diff.changes) {
       if (change.toWindowKey === MAIN_WINDOW_KEY) {
@@ -69,7 +65,7 @@ async function refreshRestoreMembershipToState(
         ownersChanged = true
       }
     }
-    state.rememberAppliedClaims(claimByWorkspace, diff)
+    state.rememberAppliedClaims(plan, diff)
     if (parentChanged || ownersChanged) {
       state.publishStateChanged(ports)
     }

@@ -39,7 +39,7 @@ export type BackendWindowHostDeps = {
   readonly onWindowRowOpened?: (row: BackendWindowTableRow) => void
   readonly onRestoreFinished?: () => void
 }
-export type BackendWindowHost = { installed?: Promise<unknown>; dispose(): void }
+export type BackendWindowHost = { readonly installed: Promise<unknown>; dispose(): void }
 
 const noop = () => {}
 
@@ -249,9 +249,6 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
           return false
         }
         await own.finishRestore(new Set(req.args.registeredWindowKeys))
-        if (own.isFrozenForQuit()) {
-          return false
-        }
         for (const key of req.args.registeredWindowKeys) {
           if (key !== MAIN_WINDOW_KEY && runtime.parts.layout.hasLayoutSubscription(key)) {
             own.syncWindowPtyHolders(key)
@@ -322,7 +319,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
         own.beginRestore(Promise.resolve(restore.records), restore.owners),
         own.claimsReady
       ])
-    : undefined
+    : own.claimsReady
   return {
     installed,
     dispose(): void {

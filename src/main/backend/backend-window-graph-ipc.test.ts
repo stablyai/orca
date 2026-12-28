@@ -5,7 +5,9 @@ import {
   MAIN_WINDOW_KEY,
   projectIdentityOf,
   workspaceIdentityOf,
-  WINDOW_OWNERSHIP_PAYLOAD_VERSION
+  type Stage1WindowClaim,
+  type WorkspaceIdentity,
+  WINDOW_OWNERSHIP_PAYLOAD_VERSION as v
 } from '#shared/window-ownership/window-claims'
 
 const mocks = vi.hoisted(() => {
@@ -80,7 +82,11 @@ import {
 } from '../runtime/terminal/layout/orca-runtime-layout-owner-start-fixture'
 import { reportProfileStateSaveDelay } from '../startup/profile-startup/profile-state-save-delay'
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../window/app-window-registry'
-import type { WindowOwnershipCatalogPort } from '../runtime/window-ownership/window-ownership-ports'
+import { createNoopWindowOwnershipPorts } from '../runtime/window-ownership/window-ownership-validation'
+import {
+  makeOwnershipRow,
+  wsClaim
+} from '../runtime/window-ownership/window-ownership-service.test-fixture'
 import { createBackendWindowHostRestore } from '../window/ownership/backend-window-host-restore'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
@@ -94,18 +100,24 @@ const LEAF_A = '22222222-2222-4222-8222-222222222222'
 const TAB_B = '33333333-3333-4333-8333-333333333333'
 const LEAF_B = '44444444-4444-4444-8444-444444444444'
 
-function restartCatalog(): WindowOwnershipCatalogPort {
+function restartCatalog() {
   return {
-    getMembershipInput: () => ({ rows: [] }),
+    ...createNoopWindowOwnershipPorts().catalog,
     getRestoreCatalogSnapshot: () => ({
-      registeredProjects: new Set([projectIdentityOf('local', 'repo-1')]),
-      existingFolderWorkspaces: new Set()
+      registeredProjects: new Set(['repo-1', 'repo-2'].map((id) => projectIdentityOf('local', id))),
+      existingFolderWorkspaces: new Set<WorkspaceIdentity>()
     }),
     hasProject: () => true,
-    findWorkspaceRow: () => ({ exists: true, isArchived: false }),
-    getMainActiveWorkspace: () => null,
-    getMainActiveRepoId: () => null
+    findWorkspaceRow: () => ({ exists: true, isArchived: false })
   }
+}
+
+function record(windowKey: string, ...claims: Stage1WindowClaim[]) {
+  const first = claims[0]
+  const activeWorkspace =
+    first.kind === 'workspace' ? { hostId: first.hostId, workspaceKey: first.workspaceKey } : null
+  const view = { activeWorkspace, activeRepoId: first.kind === 'project' ? first.repoId : null }
+  return { windowKey, kind: first.kind, payload: { v, claims, view } }
 }
 
 function createRealRuntime() {
@@ -372,7 +384,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       timers.mockClear()
 
       await expect(sync([tab, tab])).rejects.toThrow('duplicate_runtime_tab_id')
-      expect.soft(runtime.getStatus()).toMatchObject(headless)
+      expect(runtime.getStatus()).toMatchObject(headless)
       expect(timers.mock.calls.filter(([, delay]) => delay === 15_000)).toHaveLength(0)
 
       const secondary = makeFakeWindow(95, 'workspace', 'ws-secondary')
@@ -392,16 +404,21 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     }
   })
 
-  it('keeps the first project layout through a missed scan until a listing proves removal', async () => {
+  it('keeps unlisted layouts across refused moves and honors releases during restore', async () => {
     vi.useFakeTimers()
     const runtime = createRealRuntime()
     const own = runtime.windowOwnership
     const identity = workspaceIdentityOf('local', WORKTREE_B)
+    const projectClaim = { kind: 'project', hostId: 'local', repoId: 'repo-1' } as const
+    const local = wsClaim('repo-2::/listed')
+    const localId = workspaceIdentityOf('local', local.workspaceKey)
+    const offline = { ...wsClaim('repo-3::/offline'), hostId: 'runtime:offline' } as const
+    const rows = [makeOwnershipRow(local.workspaceKey, 'repo-2')]
     let listed = false
     own.setPorts({
       catalog: {
         ...restartCatalog(),
-        getMembershipInput: () => ({ rows: [], isListed: () => listed }),
+        getMembershipInput: () => ({ rows, isListed: (ws) => listed && ws === identity }),
         waitForInitialRows: () => new Promise<void>(() => {}),
         findWorkspaceRow: () => ({ exists: false, isArchived: false })
       }
@@ -412,18 +429,8 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       registrar: core.registrar,
       callHost: async () => null,
       windowRestore: {
-        owners: { [identity]: 'project' },
-        records: [
-          {
-            windowKey: 'project',
-            kind: 'project',
-            payload: {
-              v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
-              claims: [{ kind: 'project', hostId: 'local', repoId: 'repo-1' }],
-              view: { activeWorkspace: null, activeRepoId: 'repo-1' }
-            }
-          }
-        ]
+        owners: { [identity]: 'project', [localId]: 'mixed' },
+        records: [record('project', projectClaim), record('mixed', local, offline)]
       }
     })
     try {
@@ -441,6 +448,15 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       expect(project).toContain(WORKTREE_B)
       expect(main).not.toContain(WORKTREE_B)
       expect(own.claimsSnapshot().ownerByWorkspace[identity]).toBe('project')
+      const refused = await own.release('project', projectClaim, { targetWindowKey: 'closed' })
+      expect(refused).toEqual({ ok: false, code: 'target_failed' })
+      await own.reconcileMembershipNow()
+      expect(own.ownerOf(identity)).toBe('project')
+      own.setPorts({ windows: createNoopWindowOwnershipPorts().windows })
+      expect((await own.release('mixed', local, { targetWindowKey: MAIN_WINDOW_KEY })).ok).toBe(
+        true
+      )
+      expect(own.ownerOf(localId)).toBe(MAIN_WINDOW_KEY)
       listed = true
       await own.reconcileMembershipNow()
       expect(own.ownerOf(identity)).toBe(MAIN_WINDOW_KEY)
@@ -453,9 +469,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
 
   it('after a restart, holds window notifier until finishRestore so a secondary workspace command never goes to main', async () => {
     const runtime = createRealRuntime()
-    runtime.windowOwnership.setPorts({
-      catalog: restartCatalog()
-    })
+    runtime.windowOwnership.setPorts({ catalog: restartCatalog() })
     publishHeadlessRuntimeGraph(runtime.parts.graph, { permanentHeadless: false })
     const coreHost = createBackendCoreIpcHost()
     const terminalHost = createBackendTerminalIpcHost()
@@ -568,22 +582,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       // Reseed claims and settle finishRestore; the same command now goes only to the secondary window.
       await invokeWindowHost({
         call: 'restore',
-        args: {
-          records: [
-            {
-              windowKey: 'ws-secondary',
-              kind: 'workspace',
-              payload: {
-                v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
-                claims: [{ kind: 'workspace', hostId: 'local', workspaceKey: WORKTREE_B }],
-                view: {
-                  activeWorkspace: { hostId: 'local', workspaceKey: WORKTREE_B },
-                  activeRepoId: null
-                }
-              }
-            }
-          ]
-        }
+        args: { records: [record('ws-secondary', wsClaim(WORKTREE_B))] }
       })
       await invokeWindowHost({
         call: 'finishRestore',
@@ -618,6 +617,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
         return req.call === 'restore' ? { restorable: [] } : null
       },
       isQuitting: () => false,
+      readOwners: () => ({}),
       clearStaleReaderIfNeeded: () => {}
     })
     try {
