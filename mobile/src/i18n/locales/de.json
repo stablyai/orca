@@ -3527,6 +3527,10 @@
       "updateAnywayCounted": "Auf diesem Host laufen Terminals. Sie laufen während des Updates weiter, und ihre Bereiche verbinden sich erneut, wenn der Orca-Server neu startet.",
       "serverUpdatedTo": "{{server}} auf {{version}} aktualisiert",
       "updateComputerFirst": "Zuerst {{computer}} aktualisieren",
+      "requiresVersion": "Erfordert {{product}} {{version}}+",
+      "switchTo": "Zu {{target}} wechseln",
+      "channelLag": "Erfordert {{product}} {{version}}+ (Kanal v{{latest}})",
+      "runItOn": "Auf {{host}} ausführen",
       "updateInstructions": "Update-Anleitung:",
       "failure": {
         "restartToInstallFailedMac": "Neustart zur Installation des Updates fehlgeschlagen. Beende Orca, öffne es erneut und versuche es noch einmal.",

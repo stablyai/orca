@@ -3466,6 +3466,10 @@
       "serverUpdatedTo": "{{server}} 已更新至 {{version}}",
       "updateComputerFirst": "請先更新 {{computer}}",
       "terminals_one": "{{count}} 個終端機",
+      "requiresVersion": "需要 {{product}} {{version}}+",
+      "switchTo": "切換到 {{target}}",
+      "channelLag": "需要 {{product}} {{version}}+（通道 v{{latest}}）",
+      "runItOn": "在 {{host}} 上執行",
       "updateInstructions": "更新說明：",
       "failure": {
         "restartToInstallFailedMac": "無法重新啟動以安裝更新。請結束並重新開啟 Orca，然後再試一次。",

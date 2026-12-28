@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { AgentSessionModelCatalogResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
@@ -10,6 +10,7 @@ import {
   agentPickerModels
 } from '../../../../../../src/shared/agent-launch/picker/agent-launch-picker-catalog'
 import type {
+  ModelListDemand,
   SessionOptionDescriptor,
   SessionOptionValue
 } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
@@ -43,6 +44,8 @@ export type MobileHarnessSwitchPickerData = {
   targetDescriptors: SessionOptionDescriptor[]
   targetModelLabel?: string
   setTargetOption: (id: string, value: SessionOptionValue) => Promise<boolean>
+  /** Reads the picked agent's lists again. */
+  demandTargetCatalog: (demand?: ModelListDemand) => void
 }
 
 export function harnessSwitchTargetWorktree(worktreeId: string): string | undefined {
@@ -280,11 +283,13 @@ export function useMobileHarnessSwitchPicker(args: {
     pendingSwitch && unavailableReason === null && pendingSwitch.agent !== activeAgent
       ? pendingSwitch.agent
       : null
+  const [demand, demandTargetCatalog] = useState<ModelListDemand>()
   const host = useHostTargetModelChoices(client, connected, {
     agent: targetAgent,
     worktree: harnessSwitchTargetWorktree(worktreeId),
     scopeKey: `${hostId}\n${worktreeId}\n${targetAgent ?? ''}`,
     pickedModel: pendingSwitch?.model,
+    demand,
     supportsEffortDiscovery:
       hostCapabilities?.includes(AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY) === true
   })
@@ -318,7 +323,8 @@ export function useMobileHarnessSwitchPicker(args: {
       retryInventory,
       targetDescriptors,
       targetModelLabel,
-      setTargetOption
+      setTargetOption,
+      demandTargetCatalog
     }),
     [agents, inventoryFailed, retryInventory, setTargetOption, targetDescriptors, targetModelLabel]
   )
