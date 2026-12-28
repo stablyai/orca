@@ -10,7 +10,6 @@ import {
   reportDaemonError,
   withManualRetry
 } from './desktop-daemon-retry'
-import { track } from '../../telemetry/client'
 import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
 import { getLocalPtyProvider } from '../../providers/pty/registry'
 import { hasInProcessTerminalSessions } from '../../providers/pty/kill-all'
@@ -288,13 +287,6 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
     startAgentHookServer: async () => {
       const settings = state.store?.getSettings()
       logStartupMilestone('startup-service-start', { service: 'agent-hook-server' })
-      // #11217: IDS resets of loopback POSTs otherwise silently stale all agent status; log/track transport interference.
-      agentHookServer.setTransportInterferenceListener((report) => {
-        track('agent_hook_transport_blocked', { count: report.count })
-      })
-      agentHookServer.setLateHookListener((report) => {
-        track('agent_hook_ran_long', report)
-      })
       const proof = pendingAgentHookBirthProof()
       if (proof) {
         void proof.then(() => {

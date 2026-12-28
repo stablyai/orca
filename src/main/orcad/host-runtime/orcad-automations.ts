@@ -14,7 +14,8 @@ export function startOrcadAutomations(
   runtime: OrcaRuntimeService,
   store: Store,
   usage: OrcadUsageClients,
-  registerCleanup: (cleanup: () => void) => void
+  registerCleanup: (cleanup: () => void) => void,
+  onTelemetryTick?: () => unknown
 ): AutomationService {
   // Loaded before this host built its runtime.
   const service = requireLoadedBotSubsystems().createRuntimeAutomationService({
@@ -22,7 +23,8 @@ export function startOrcadAutomations(
     runtime,
     ...usage,
     allowRemoteHostScheduling: true,
-    isHostQuitting: () => isHostShuttingDown() || runtime.parts.window.isFrozenForQuit()
+    isHostQuitting: () => isHostShuttingDown() || runtime.parts.window.isFrozenForQuit(),
+    ...(onTelemetryTick ? { onTelemetryTick } : {})
   })
   stopScheduler = () => service.stop()
   // Stop before final profile flush so runs cannot persist afterward.
