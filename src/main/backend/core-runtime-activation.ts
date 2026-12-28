@@ -335,7 +335,7 @@ export async function activateBackendRuntime(
   sweepOrcadWorktreeTrash(profileStore, worktreeRemovalLifetime.signal)
   const { automations } = startOrcadSchedulers(runtime, profileStore, usageClients, registerCleanup)
   connector.connect()
-  relay.start(rpc)
+  relay.start(rpc, host.relayNetwork?.())
   startOrcadDesktopPushService(runtime, rpc)
   if (bindHost !== null) {
     console.error(`[orcad] ${describeOrcadBindExposure(bindHost)}`)

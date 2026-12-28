@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, webContents } from 'electron'
+import { app, BrowserWindow, session, shell, webContents } from 'electron'
 import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
@@ -271,6 +271,9 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'profileSaveDelay') {
     reportProfileStateSaveDelay(parsed.delayed)
     return null
+  }
+  if (parsed.op === 'resolveProxy') {
+    return session.defaultSession.resolveProxy(parsed.url)
   }
   return applySavedProxySettings(parsed)
 }
