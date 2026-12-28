@@ -192,10 +192,10 @@ export function nativeChatPickerScannedSkills(
   }
   const namePrefix = profile.skillNamePrefix ?? ''
   return skills.map((skill) => {
-    if (skill.invocationName) {
-      return { ...skill, name: `${namePrefix}${skill.invocationName}`, displayName: skill.name }
+    const name = `${namePrefix}${skill.invocationName ?? pluginSkillName(skill) ?? skill.name}`
+    if (skill.invocationName && profile.skillIdFromDirectory) {
+      return { ...skill, name, displayName: skill.name }
     }
-    const name = `${namePrefix}${pluginSkillName(skill) ?? skill.name}`
     return name === skill.name ? skill : { ...skill, name }
   })
 }
