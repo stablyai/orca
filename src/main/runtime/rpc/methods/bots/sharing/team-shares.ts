@@ -1,11 +1,9 @@
 // Who a bot is shared with, by Orca account or invited email: its owner adds and removes them in Orca.
 import { randomUUID } from 'node:crypto'
-import { parseBotAvatar } from '#shared/bot-avatar'
-import type { Bot } from '#shared/bot-types'
 import {
+  withBotShareEmail,
   withBotShareInvites,
-  withBotShareRenewed,
-  withBotSharesEmailed
+  withBotShareRenewed
 } from '#shared/bots/sharing/bot-team-shares'
 import {
   BotTeamSharesAdd,
@@ -15,7 +13,6 @@ import {
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { ownerOnly, requireTeamSharing } from '../access/caller-gates'
 import { removeBotShare } from '../../../../../bots/team-share/bot-share-access'
-import { sendBotInviteEmail } from '../../../../../bots/team-share/bot-invite-email'
 
 const OWNER_ONLY = 'Only your owner shares you with people, in Orca.'
 
@@ -29,32 +26,6 @@ function sharerOnly(context: RpcContext): void {
   requireTeamSharing()
 }
 
-/** Emails each invite and marks the ones that went out; the share reaches them in Orca either way. */
-async function emailInvites(
-  context: RpcContext,
-  bot: Bot,
-  invites: readonly { shareId: string; email: string }[]
-): Promise<{ bot: Bot; emailed: string[] }> {
-  // One at a time: the cloud sends one invite per sharer at once and answers a second with 429.
-  const avatar = parseBotAvatar(bot.avatar)
-  const mascot = avatar?.kind === 'mascot' ? avatar.id : undefined
-  const emailed: string[] = []
-  for (const invite of invites) {
-    const email = { to: invite.email, agentName: bot.name, ...(mascot ? { mascot } : {}) }
-    if (await sendBotInviteEmail(context.runtime.botCloudAuth, email)) {
-      emailed.push(invite.shareId)
-    }
-  }
-  if (emailed.length === 0) {
-    return { bot, emailed }
-  }
-  const at = Date.now()
-  const marked = await context.runtime.bots.update(bot.id, (saved) => ({
-    shares: withBotSharesEmailed(saved.shares ?? [], new Set(emailed), at)
-  }))
-  return { bot: marked, emailed }
-}
-
 export const BOT_TEAM_SHARES_METHODS = [
   defineMethod({
     name: 'bots.teamShares.add',
@@ -62,26 +33,25 @@ export const BOT_TEAM_SHARES_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotTeamSharesAdd,
-    // added: the invites made now, each emailed before the answer; emails already on the list are kept.
+    // added: the invites made now, each emailed once the cloud has it (BotInviteMail); emails already
+    // on the list are kept.
     handler: async ({ botId, emails }, context) => {
       sharerOnly(context)
       const minted = new Set<string>()
-      const saved = await context.runtime.bots.update(botId, (current) => ({
+      const bot = await context.runtime.bots.update(botId, (current) => ({
         shares: withBotShareInvites(current.shares ?? [], emails, () => {
           const shareId = randomUUID()
           minted.add(shareId)
           return { shareId, addedAt: Date.now() }
         })
       }))
-      const made = (saved.shares ?? []).filter((share) => minted.has(share.shareId))
-      const { bot, emailed } = await emailInvites(context, saved, made)
+      const added = (bot.shares ?? []).filter((share) => minted.has(share.shareId))
       console.info('[bots] people added to the share list', {
         botId,
-        count: made.length,
-        emailed: emailed.length,
+        count: added.length,
         deviceId: context.pairedDeviceId ?? null
       })
-      return { bot, added: (bot.shares ?? []).filter((share) => minted.has(share.shareId)) }
+      return { bot, added }
     }
   }),
   defineMethod({
@@ -109,8 +79,11 @@ export const BOT_TEAM_SHARES_METHODS = [
       if (!saved || invite?.kind !== 'invite') {
         throw new InvalidArgumentError('That invite is no longer on the share list.')
       }
-      const { bot, emailed } = await emailInvites(context, saved, [invite])
-      return { bot, emailed: emailed.length > 0 }
+      const owed = await context.runtime.bots.update(botId, (current) => ({
+        shares: withBotShareEmail(current.shares ?? [], shareId, { emailOwed: true })
+      }))
+      const emailed = await context.runtime.botInviteMail.send(botId, invite)
+      return { bot: context.runtime.bots.list().find((bot) => bot.id === botId) ?? owed, emailed }
     }
   }),
   defineMethod({

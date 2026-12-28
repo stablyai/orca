@@ -23,6 +23,8 @@ export type TeamSharePerson =
       kind: 'invite'
       key: string
       email: string
+      /** The invite email went out; until then the person has not been told. */
+      emailed: boolean
     }
 
 /** What the Add field offers: an invite for a typed email; the host links it to their Orca account. */
@@ -58,7 +60,12 @@ export function teamSharePeople(shares: readonly BotShare[] | undefined): TeamSh
                 ? 'accepted'
                 : 'pending'
         }
-      : { kind: 'invite', key: share.shareId, email: share.email }
+      : {
+          kind: 'invite',
+          key: share.shareId,
+          email: share.email,
+          emailed: share.emailedAt !== undefined
+        }
   )
 }
 

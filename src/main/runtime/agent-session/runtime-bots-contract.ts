@@ -128,6 +128,7 @@ export const RUNTIME_BOTS_API = [
   'botChatTreeIndex',
   'botChatTreeWorkers',
   'botCloudAuth',
+  'botInviteMail',
   'botItems',
   'botLinkedSkillsFolderOfHome',
   'botShares',

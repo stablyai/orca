@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -18,6 +18,9 @@ import { BotShareDeviceStore } from '../../runtime/rpc/server/pairing/bot-share-
 import { connectorBots } from '../../connector-cloud/connector-places'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { withTeamSharingOn } from '../team-share/team-sharing-switch.test-fixture'
+import { BotInviteMail } from '../team-share/bot-invite-mail'
+import type { BotInviteCloudCall } from '../team-share/bot-invite-email'
+import { createBotHarness } from '../workspaces/bot-home-wiring.test-fixture'
 
 withTeamSharingOn()
 
@@ -219,5 +222,69 @@ describe('invite resolved on the host', () => {
     const removedDuring = hostWith([invite], [])
     await expect(resolveBotShareInvite(removedDuring.bots, resolved)).resolves.toBe(false)
     expect(removedDuring.writes).toEqual([undefined])
+  })
+})
+
+describe('an invite email', () => {
+  it('waits until the cloud has the share, is kept over a failed send, and goes once', async () => {
+    let bot = makeTestBot({
+      id: 'bot-1',
+      shares: [
+        {
+          kind: 'invite',
+          shareId: 'share-dora',
+          email: 'dora@example.com',
+          addedAt: 1,
+          emailOwed: true
+        },
+        // Made before invites were owed: never mailed by itself.
+        { kind: 'invite', shareId: 'share-old', email: 'old@example.com', addedAt: 1 }
+      ]
+    })
+    const answers = ['unreachable', 'sent']
+    const posted = vi.fn()
+    const cloudCall: BotInviteCloudCall = async (operation) => {
+      posted()
+      if (answers.shift() === 'unreachable') {
+        throw new Error('unreachable')
+      }
+      vi.stubGlobal('fetch', async () => Response.json({ sent: true }))
+      return { status: 'ok', value: await operation('token', 'https://auth.example.com') }
+    }
+    const mail = new BotInviteMail({
+      bots: () => ({
+        list: () => [bot],
+        update: async (_botId, edit) => (bot = { ...bot, ...edit(bot) })
+      }),
+      cloudCall: () => cloudCall
+    })
+    const listed = connectorBots({ getBots: () => [bot] })
+    const dora = { shareId: 'share-dora', email: 'dora@example.com' }
+
+    // Not said yet, then taken by a cloud that keeps the bot for another computer.
+    await expect(mail.send('bot-1', dora)).resolves.toBe(false)
+    mail.helloTaken(listed, [])
+    await expect(mail.send('bot-1', dora)).resolves.toBe(false)
+    expect(posted).not.toHaveBeenCalled()
+
+    // The cloud has it; the first send fails, and a later hello from an older cloud mails it once.
+    mail.helloTaken(listed, ['share-dora', 'share-old'])
+    await vi.waitFor(() => expect(posted).toHaveBeenCalledTimes(1))
+    await new Promise((resolve) => setImmediate(resolve))
+    mail.helloTaken(listed)
+    mail.helloTaken(listed)
+    await vi.waitFor(() => expect(bot.shares?.[0]).toHaveProperty('emailedAt'))
+    mail.helloTaken(listed)
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(posted).toHaveBeenCalledTimes(2)
+    vi.unstubAllGlobals()
+  })
+
+  it('names a share only once it is on disk, so a crash never takes back one people were told of', async () => {
+    const dirs: string[] = []
+    const harness = await createBotHarness(makeTestBot({ id: 'bot-1' }), dirs)
+    await harness.bots.update('bot-1', { shares })
+    expect(harness.flushes()).toBe(1)
+    dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true }))
   })
 })

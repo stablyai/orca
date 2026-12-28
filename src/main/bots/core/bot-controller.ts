@@ -264,6 +264,10 @@ export class BotController {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
       }
       store.saveBot(next)
+      if (updates.shares) {
+        // On disk before a hello tells the cloud: a crash first would take the share back everywhere.
+        await persistBotStore(store)
+      }
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {

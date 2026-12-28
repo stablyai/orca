@@ -53,7 +53,9 @@ export const BotShareSchema = lazyZodSchema(() =>
       email: BotShareEmailSchema,
       addedAt: z.number(),
       /** When its invite email last went out; absent while none has (its hourly limit, signed out). */
-      emailedAt: z.number().optional()
+      emailedAt: z.number().optional(),
+      /** The email goes out by itself once Orca Cloud has the share; absent on invites made before this. */
+      emailOwed: z.literal(true).optional().catch(undefined)
     })
   ])
 )
@@ -148,19 +150,21 @@ export function withBotShareInvites(
     if (next.length >= BOT_MAX_SHARES) {
       throw new Error(BOT_SHARES_FULL)
     }
-    next.push({ kind: 'invite', email, ...mint() })
+    next.push({ kind: 'invite', email, emailOwed: true, ...mint() })
   }
   return next
 }
 
-/** The list with those invites marked emailed at `at`; an entry no longer an invite is left as is. */
-export function withBotSharesEmailed(
+/** The list with that invite's email sent (`emailedAt`) or owed; an entry no longer an invite is left as is. */
+export function withBotShareEmail(
   shares: readonly BotShare[],
-  shareIds: ReadonlySet<string>,
-  at: number
+  shareId: string,
+  email: { emailedAt: number } | { emailOwed: true }
 ): BotShare[] {
   return shares.map((share) =>
-    share.kind === 'invite' && shareIds.has(share.shareId) ? { ...share, emailedAt: at } : share
+    share.kind === 'invite' && share.shareId === shareId
+      ? { ...share, emailOwed: undefined, ...email }
+      : share
   )
 }
 

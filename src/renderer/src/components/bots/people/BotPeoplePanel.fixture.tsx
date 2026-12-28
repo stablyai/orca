@@ -36,7 +36,7 @@ const ownersCopy: Bot = {
     share('acct-priya', 'Priya Shah'),
     share('acct-ben', 'Ben Cole'),
     share('acct-ana', 'Ana Ruiz', false),
-    { kind: 'invite', shareId: 'share-dan', email: 'dan@globex.co', addedAt: now }
+    { kind: 'invite', shareId: 'share-dan', email: 'dan@globex.co', addedAt: now, emailedAt: now }
   ]
 }
 

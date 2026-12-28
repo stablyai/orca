@@ -43,7 +43,9 @@ function useSubline(person: TeamSharePerson): string {
           ? t('bots.teamShare.invited', 'Invited')
           : person.email
     case 'invite':
-      return t('bots.teamShare.invited', 'Invited')
+      return person.emailed
+        ? t('bots.teamShare.invited', 'Invited')
+        : t('bots.teamShare.emailNotSent', 'Email not sent yet')
   }
 }
 
