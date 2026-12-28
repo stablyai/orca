@@ -8,11 +8,18 @@ import { beginBotItemQuestionOpen } from '@/components/bots/items/opening/bot-it
 import { openBotHome, readHostBots, refreshBotHost } from '@/lib/bot-catalog'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { takeLinkOpenOrder } from '@/lib/links/link-open-request'
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import type { BotOpenRequest, BotOpenTarget } from '#shared/window-ownership/bot-open-request'
 import { applyBotOpenRequest } from './bot-open-routing-listener'
+import { installBotOpenRoutingListener } from './window-ownership-routed-listeners'
 
+const ownershipSync = vi.hoisted(() => vi.fn<() => Promise<void>>())
+vi.mock('@/lib/workspace/ownership/window-ownership-client', async (orig) => ({
+  ...(await orig<object>()),
+  waitForInitialOwnershipSync: ownershipSync
+}))
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), error: vi.fn() } }))
 vi.mock('@/components/bots/chats/bot-session-open', () => ({
   openBotChatTab: vi.fn(async () => true)
@@ -44,9 +51,91 @@ const openedQuestions = () =>
   vi.mocked(openBotChatTab).mock.calls.map((call) => call[4]?.questionId ?? null)
 
 beforeEach(() => {
+  ownershipSync.mockResolvedValue(undefined)
   vi.mocked(readHostBots).mockReturnValue([fixtureCos])
   setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: true })
   useAppStore.setState({ workspaceSessionReady: true, terminalStartupRestorationReady: true })
+})
+
+it.each(['handler load', 'workspace startup', 'ownership sync'] as const)(
+  'keeps a newer workspace selection while a routed question waits for %s',
+  async (phase) => {
+    let moved = false
+    const order = takeLinkOpenOrder()
+    const sync = Promise.withResolvers<void>()
+    if (phase === 'workspace startup') {
+      useAppStore.setState({ workspaceSessionReady: false })
+    }
+    if (phase === 'ownership sync') {
+      setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
+      ownershipSync.mockReturnValueOnce(sync.promise)
+    }
+    if (phase === 'handler load') {
+      moved = true
+      useAppStore.setState({ activeWorktreeId: 'chosen' })
+    }
+    const opening = applyBotOpenRequest(question('old'), order, () => moved)
+    if (phase === 'ownership sync') {
+      await vi.waitFor(() => expect(ownershipSync).toHaveBeenCalled())
+    }
+    moved = true
+    useAppStore.setState({ activeWorktreeId: 'chosen', workspaceSessionReady: true })
+    sync.resolve()
+    await opening
+    expect(useAppStore.getState().activeWorktreeId).toBe('chosen')
+    expect(openedQuestions()).toEqual([])
+    expect(toast.info).not.toHaveBeenCalled()
+    await applyBotOpenRequest(question('new'), takeLinkOpenOrder(), () => false)
+    expect(openedQuestions()).toEqual(['new'])
+  }
+)
+
+it('allows a routed question through an automatic workspace restore', async () => {
+  useAppStore.setState({ workspaceSessionReady: false })
+  const opening = applyBotOpenRequest(question('restored'), takeLinkOpenOrder(), () => false)
+  runAsAutomaticWorkspaceOpen(() => {
+    useAppStore.setState({ activeWorktreeId: 'restored', workspaceSessionReady: true })
+  })
+  await opening
+  expect(openedQuestions()).toEqual(['restored'])
+})
+
+it('does not let a stale delayed question cancel a newer waiting question', async () => {
+  useAppStore.setState({ workspaceSessionReady: false })
+  const oldOrder = takeLinkOpenOrder()
+  const newer = applyBotOpenRequest(question('newer'), takeLinkOpenOrder(), () => false)
+  await applyBotOpenRequest(question('older'), oldOrder, () => true)
+  useAppStore.setState({ workspaceSessionReady: true })
+  await newer
+  expect(openedQuestions()).toEqual(['newer'])
+})
+
+it('keeps a workspace selection made after a question reaches the window listener', async () => {
+  let receive: ((value: BotOpenRequest) => void) | undefined
+  const api = Object.getOwnPropertyDescriptor(window, 'api')
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: {
+      ownership: { onBotOpen: (listener: typeof receive) => ((receive = listener), () => {}) }
+    }
+  })
+  const unsubs: (() => void)[] = []
+  try {
+    installBotOpenRoutingListener(unsubs)
+    receive?.(question('old'))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }))
+    useAppStore.setState({ activeWorktreeId: 'chosen' })
+    receive?.(question('new'))
+    await vi.waitFor(() => expect(openedQuestions()).toEqual(['new']))
+    expect(toast.info).not.toHaveBeenCalled()
+  } finally {
+    unsubs.forEach((stop) => stop())
+    if (api) {
+      Object.defineProperty(window, 'api', api)
+    } else {
+      Reflect.deleteProperty(window, 'api')
+    }
+  }
 })
 afterEach(() => {
   vi.clearAllMocks()

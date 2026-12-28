@@ -76,7 +76,8 @@ export async function openRoutedBotQuestion(
   sessionId: string,
   question: BotOpenQuestion,
   resolveBot: () => Promise<Bot | null>,
-  order = takeLinkOpenOrder()
+  order = takeLinkOpenOrder(),
+  hasNewerInput?: () => boolean
 ): Promise<void> {
   const isLatestLink = beginLinkOpenRequest(order)
   if (!isLatestLink()) {
@@ -89,10 +90,10 @@ export async function openRoutedBotQuestion(
   const requestId = beginBotItemQuestionOpen()
   const wanted = (): boolean =>
     order >= latestRoutedOrder && isCurrentBotItemQuestionOpen(requestId)
-  const current = (): boolean => isLatestLink() && wanted()
+  const current = (): boolean => isLatestLink() && wanted() && !hasNewerInput?.()
   // A background link takes over without the user having moved on, so that loss is said too.
   const missing = (): void => {
-    if (wanted() && (isLatestLink() || order < latestBackgroundOrder)) {
+    if (!hasNewerInput?.() && wanted() && (isLatestLink() || order < latestBackgroundOrder)) {
       toast.info(translate('nativeChat.linkedMessageMissing', "Couldn't find that message."))
     }
   }
@@ -106,7 +107,12 @@ export async function openRoutedBotQuestion(
     if (!current()) {
       return missing()
     }
-    const intent = watchChatOpenIntent()
+    const watch = watchChatOpenIntent()
+    const intent = {
+      ...watch,
+      moved: () => !!hasNewerInput?.() || watch.moved(),
+      linkOpened: () => !!hasNewerInput?.() || watch.linkOpened()
+    }
     try {
       const bot = await resolveBot()
       if (!current()) {

@@ -61,6 +61,9 @@ export async function applyBotOpenRequest(
   hasNewerInput?: (forwardedClickAt?: number) => boolean
 ): Promise<void> {
   const { target } = request
+  if (target.kind === 'chat' && target.question && !request.reviewId && hasNewerInput?.()) {
+    return
+  }
   if (target.kind !== 'item' || request.reviewId) {
     noteRoutedBotOpen(request, order)
   }
@@ -69,7 +72,14 @@ export async function applyBotOpenRequest(
   }
   if (target.kind === 'chat' && target.question) {
     const resolveBot = () => resolveTargetBot(request)
-    return openRoutedBotQuestion(request, target.sessionId, target.question, resolveBot, order)
+    return openRoutedBotQuestion(
+      request,
+      target.sessionId,
+      target.question,
+      resolveBot,
+      order,
+      hasNewerInput
+    )
   }
   if (target.kind === 'groupRoom') {
     return showRoutedGroupRoom(request, target.roomId)

@@ -2,6 +2,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentSessionHistoryResult } from '#shared/agent-session/agent-session-wire'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useStructuredAgentSessionHistoryWindow } from './use-structured-agent-session-history-window'
 
 const readHistory = vi.hoisted(() => vi.fn<() => Promise<AgentSessionHistoryResult>>())
@@ -62,3 +63,29 @@ it('restores the saved slice untouched by reads that were in flight when a quest
   act(() => void saved?.restore())
   expect(result.current.state?.items.map((item) => item.itemId)).toEqual(['m9'])
 })
+
+it.each([
+  [{ kind: 'environment', environmentId: 'other' }, 's1', 'e1'],
+  [{ kind: 'local' }, 's2', 'e1'],
+  [{ kind: 'local' }, 's1', 'e2']
+] satisfies [RuntimeClientTarget, string, string][])(
+  'does not restore a question checkpoint after the host, session or epoch changes',
+  async (target, sessionId, epoch) => {
+    readHistory.mockResolvedValueOnce(page(9))
+    const { result, rerender } = renderHook(
+      (props: { target: RuntimeClientTarget; sessionId: string; epoch: string }) =>
+        useStructuredAgentSessionHistoryWindow(props.target, props.sessionId, props.epoch),
+      { initialProps: { target: { kind: 'local' }, sessionId: 's1', epoch: 'e1' } }
+    )
+    await act(async () => void (await result.current.open(9)))
+    const saved: { current: ReturnType<typeof result.current.beginQuestionLive> } = {
+      current: null
+    }
+    act(() => {
+      saved.current = result.current.beginQuestionLive()
+    })
+    rerender({ target, sessionId, epoch })
+    expect(saved.current?.restore()).toBeNull()
+    expect(result.current.state).toBeNull()
+  }
+)
