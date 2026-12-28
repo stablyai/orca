@@ -14,7 +14,7 @@ export default function activate(orca: OrcaWorkerApi) {
         if (error instanceof ApiError && error.status === 401) {
           await signedOut(chat)
         }
-        throw readable(error)
+        throw error
       })
       const config = await api.call<Record<string, string>>('/config/client?format=old', { signal })
       const reader = new Reader(api, me, chat)
@@ -50,16 +50,6 @@ const nameOf = (user: User): string =>
 const signedOut = (chat: Chat): Promise<void> =>
   chat.status({ state: 'signed-out', text: 'Mattermost does not know this token.' })
 
-/** The words of the owner's error line. */
-function readable(error: unknown): unknown {
-  if (neverSent(error)) {
-    return new Error('there is no server at this address.')
-  }
-  return error instanceof ApiError || !(error instanceof TypeError)
-    ? error
-    : new Error('the server did not answer.')
-}
-
 async function send(
   api: MattermostApi,
   me: User,
@@ -91,7 +81,9 @@ async function send(
     if (error.status === 429) {
       return { kind: 'later', afterMs: error.retryAfterMs }
     }
-    const why = /message_length/.test(error.id) ? 'too-long' : 'refused'
+    // The thread is gone with its first message.
+    const isGone = error.id === 'api.post.create_post.root_id.app_error'
+    const why = isGone ? 'gone' : /message_length/.test(error.id) ? 'too-long' : 'refused'
     return { kind: 'never', why, text: error.message }
   }
 }
