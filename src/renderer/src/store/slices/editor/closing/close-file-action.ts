@@ -230,6 +230,7 @@ export function createCloseFileAction(
               fileIdsToClose
             )
           const shouldDeactivateWorktree =
+            opts?.keepWorktreeSelected !== true &&
             activeWorktreeId !== null &&
             !closesBackgroundFile &&
             remainingForWorktree.length === 0 &&

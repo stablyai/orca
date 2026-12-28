@@ -26,7 +26,10 @@ export function editorPlacementIntent(
     const isElsewhere = outcome !== null && isTabShownElsewhere(get(), workspaceId, outcome)
     const isUnused = outcome === null || (isElsewhere && !(entityId in get().editorDrafts))
     if (isUnused && entityId && !editorContentIsReferenced(get(), entityId)) {
-      get().closeFile(entityId, { captureRecentlyClosed: false })
+      get().closeFile(entityId, {
+        captureRecentlyClosed: false,
+        keepWorktreeSelected: isElsewhere
+      })
     }
     if (isElsewhere) {
       // The open selected its file; go back to the tab that is still shown here.
