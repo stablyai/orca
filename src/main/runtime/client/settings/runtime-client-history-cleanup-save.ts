@@ -29,7 +29,7 @@ export class HistoryCleanupSave {
     patch: Partial<GlobalSettings>
   ): void {
     store.updateSettings?.(patch, { notifyListeners: true })
-    if (touchesHistoryCleanup(updates) && store.flushPendingOrThrowAsync) {
+    if (touchesHistoryCleanup(updates)) {
       this.applied += 1
     }
   }
@@ -40,7 +40,7 @@ export class HistoryCleanupSave {
    *  applied, so the reply reports it unsaved and a save that lands later clears that. */
   async save(store: FlushStore, updates: WorkspaceChatHistorySettings): Promise<void> {
     const retry = this.unsaved && Object.values(updates).every((value) => value === undefined)
-    if ((!touchesHistoryCleanup(updates) && !retry) || !store.flushPendingOrThrowAsync) {
+    if (!touchesHistoryCleanup(updates) && !retry) {
       return
     }
     const covered = this.applied
