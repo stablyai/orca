@@ -4,7 +4,7 @@ import { GitHubDescriptionNotSentError } from './github-work-item-edit-mutations
 import { useUnsentGitHubText } from './use-unsent-github-text'
 
 /** Typed text outlives the Conversation tab; an untouched editor just closes with it. */
-export function useGitHubDescriptionEdit(body: string) {
+export function useGitHubDescriptionEdit(body: string, reviewKey?: string) {
   const {
     body: unsent,
     original,
@@ -15,7 +15,7 @@ export function useGitHubDescriptionEdit(body: string) {
     addUnconfirmedBody,
     send,
     discard
-  } = useUnsentGitHubText('description')
+  } = useUnsentGitHubText('description', reviewKey)
   const [startedHere, setStartedHere] = useState(false)
   // Text typed over an older description must not come back and hide the newer one.
   const current = edited && (startedHere || original === body)

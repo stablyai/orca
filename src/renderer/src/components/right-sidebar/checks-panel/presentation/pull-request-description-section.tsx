@@ -3,6 +3,7 @@ import { LoaderCircle, Pencil, TriangleAlert } from 'lucide-react'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
 import { documentCommentMarkdownComponents } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
+import { useGitHubDescriptionEdit } from '@/components/github/use-github-description-edit'
 import { NativeChatMarkdown } from '@/components/native-chat/markdown/NativeChatMarkdown'
 import { DescriptionBodyLoading } from '@/components/github/DescriptionBodyLoading'
 import { Button } from '@/components/ui/button'
@@ -10,11 +11,9 @@ import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
-import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
-import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
-import type { RightPanelCommentSubmitResult } from '../comments/right-panel-comment-composer'
+import type { GitHubDescriptionEdit } from '#shared/work-items/issue-mutation-types'
 import type {
   SidebarDescriptionData,
   SidebarDetailState
@@ -33,8 +32,8 @@ type PullRequestDescriptionSectionProps = {
   description: SidebarDetailState<SidebarDescriptionData>
   githubRepo?: GitHubRepositoryIdentity | null
   canEdit: boolean
-  /** Resolves once the shown body is the saved one. */
-  onSave: (nextBody: string) => Promise<RightPanelCommentSubmitResult>
+  /** Resolves once the shown body is the saved one; rejects with the reason to show. */
+  onSave: (nextBody: string, edit: GitHubDescriptionEdit) => Promise<void>
   onRetry: () => void
 }
 
@@ -50,41 +49,18 @@ function LoadedDescription({
   empty: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const [startedEdit, setStartedEdit] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const {
-    body: unsentBody,
-    edited,
-    setBody,
-    sending: saving,
-    send,
-    discard
-  } = useUnsentReviewText(`${reviewKey}::description`)
-  const draft = edited ? unsentBody : data.body
+  const edit = useGitHubDescriptionEdit(data.body, reviewKey)
   const editLabel = t('auto.components.PullRequestPage.da9aaa8bcf', 'Edit description')
 
   const closeEdit = (): void => {
-    setStartedEdit(false)
     setError(null)
-    discard()
+    edit.close()
   }
   const save = async (): Promise<void> => {
-    if (draft === data.body) {
-      closeEdit()
-      return
-    }
     setError(null)
     try {
-      const saved = await send(async () => {
-        const result = await onSave(draft)
-        if (!result.ok) {
-          setError(codeHostErrorText(result))
-        }
-        return result.ok
-      })
-      if (saved) {
-        setStartedEdit(false)
-      }
+      await edit.save(onSave)
     } catch (failure) {
       setError(
         readIpcErrorDetail(failure) ??
@@ -93,17 +69,17 @@ function LoadedDescription({
     }
   }
 
-  if (canEdit && (startedEdit || edited)) {
+  if (canEdit && edit.editing) {
     return (
       <>
         <Textarea
           variant="reading"
-          autoFocus={startedEdit}
+          autoFocus={edit.startedHere}
           rows={14}
           aria-label={t('auto.components.PullRequestPage.778683ec84', 'Description')}
-          value={draft}
-          disabled={saving}
-          onChange={(event) => setBody(event.target.value)}
+          value={edit.draft}
+          disabled={edit.saving}
+          onChange={(event) => edit.setDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
               event.preventDefault()
@@ -128,13 +104,18 @@ function LoadedDescription({
             type="button"
             variant="ghost"
             size="sidebar-form"
-            disabled={saving}
+            disabled={edit.saving}
             onClick={closeEdit}
           >
             {t('common.cancel', 'Cancel')}
           </Button>
-          <Button type="button" size="sidebar-form" disabled={saving} onClick={() => void save()}>
-            {saving ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
+          <Button
+            type="button"
+            size="sidebar-form"
+            disabled={edit.saving}
+            onClick={() => void save()}
+          >
+            {edit.saving ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
             {t('common.save', 'Save')}
           </Button>
         </div>
@@ -144,8 +125,8 @@ function LoadedDescription({
   return (
     <>
       {canEdit ? (
-        // Floats, so a full first line wraps beside it instead of running under it.
-        <span className="float-right -mt-2 -mr-1 flex can-hover:opacity-0 group-hover/description:opacity-100 has-focus-visible:opacity-100">
+        // Lies over the first line on hover; without hover it always shows, so it takes its own row.
+        <span className="-mt-2 -mr-1 flex justify-end can-hover:absolute can-hover:top-2 can-hover:-right-1 can-hover:z-10 can-hover:m-0 can-hover:rounded-md can-hover:bg-sidebar can-hover:opacity-0 group-hover/description:opacity-100 has-focus-visible:opacity-100">
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -153,7 +134,7 @@ function LoadedDescription({
                 variant="ghost-muted"
                 size="icon-xs"
                 aria-label={editLabel}
-                onClick={() => setStartedEdit(true)}
+                onClick={edit.start}
               >
                 <Pencil className="size-3.5" />
               </Button>
@@ -191,7 +172,7 @@ export function PullRequestDescriptionSection({
   return (
     <section
       aria-label={t('auto.components.PullRequestPage.778683ec84', 'Description')}
-      className="group/description max-w-[720px] pt-4 pb-6 text-sm leading-[22px] text-foreground"
+      className="group/description relative max-w-[720px] pt-4 pb-6 text-sm leading-[22px] text-foreground"
     >
       {description.status === 'loading' ? (
         <div
@@ -202,17 +183,13 @@ export function PullRequestDescriptionSection({
         </div>
       ) : description.status === 'error' ? (
         <div className="flex flex-wrap gap-x-2 text-muted-foreground">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span>
-                {t('pullRequestSidebar.couldNotLoadDescription', "Couldn't load description")}
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>{description.message}</TooltipContent>
-          </Tooltip>
+          <span>
+            {t('pullRequestSidebar.couldNotLoadDescription', "Couldn't load description")}
+          </span>
           <Button type="button" variant="link-quiet" size="inlineInherit" onClick={onRetry}>
             {t('common.retry', 'Retry')}
           </Button>
+          <p className="w-full text-xs wrap-anywhere">{description.message}</p>
         </div>
       ) : (
         <LoadedDescription

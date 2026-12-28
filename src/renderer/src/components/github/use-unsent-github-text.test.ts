@@ -5,6 +5,7 @@ import { afterEach, expect, it } from 'vitest'
 import { GitHubWorkItemTargetContext } from '@/lib/work-items/github/github-work-item-target-context'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { GitHubWorkItemTarget } from '../../../../shared/github/work-items/work-item-target'
+import { useGitHubDescriptionEdit } from './use-github-description-edit'
 import { useUnsentGitHubText } from './use-unsent-github-text'
 
 afterEach(cleanup)
@@ -65,4 +66,42 @@ it('keeps an approval without words locked until its answer arrives', async () =
   await act(async () => refuse())
   page = openReview(9)
   expect(page.result.current).toMatchObject({ verdict: 'COMMENT', sending: false })
+})
+
+it('never lets a kept description draft replace a newer description', async () => {
+  const open = (body: string) =>
+    renderHook((shown: string) => useGitHubDescriptionEdit(shown, 'review-7'), {
+      initialProps: body
+    })
+  let section = open('One\nTwo')
+  act(() => section.result.current.start())
+  act(() => section.result.current.setDraft('One, edited\nTwo'))
+  section.unmount()
+  section = open('One\nTwo')
+  expect(section.result.current).toMatchObject({ editing: true, draft: 'One, edited\nTwo' })
+
+  section.unmount()
+  section = open('One\nTwo\nThree')
+  expect(section.result.current).toMatchObject({ editing: false, draft: 'One\nTwo\nThree' })
+
+  act(() => section.result.current.start())
+  act(() => section.result.current.setDraft('One, edited\nTwo\nThree'))
+  section.rerender('One\nTwo\nThree\nFour')
+  const posts: unknown[] = []
+  const save = () =>
+    section.result.current.save(async (...post) => {
+      posts.push(post)
+      if (posts.length === 1) {
+        throw new Error('No answer')
+      }
+    })
+  await act(() => expect(save()).rejects.toThrow('No answer'))
+  await act(save)
+  expect(posts).toEqual([
+    ['One, edited\nTwo\nThree', { baseBody: 'One\nTwo\nThree', unconfirmedBodies: undefined }],
+    [
+      'One, edited\nTwo\nThree',
+      { baseBody: 'One\nTwo\nThree', unconfirmedBodies: ['One, edited\nTwo\nThree'] }
+    ]
+  ])
 })

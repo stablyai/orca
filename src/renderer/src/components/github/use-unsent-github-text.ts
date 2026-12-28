@@ -4,13 +4,14 @@ import { useGitHubWorkItemTarget } from '@/lib/work-items/github/github-work-ite
 import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { githubWorkItemTargetKey } from '../../../../shared/github/work-items/work-item-target'
 
-/** One text box of the open issue or pull request; its unsent text outlives the page. */
+/** One text box of the open issue or pull request, or of `reviewKey` where no target is provided. */
 export function useUnsentGitHubText(
-  box: 'review' | 'approval' | 'comment' | 'description' | `reply:${number}`
+  box: 'review' | 'approval' | 'comment' | 'description' | `reply:${number}`,
+  reviewKey?: string
 ) {
   const item = useGitHubWorkItemTarget()
   const instanceId = useId()
-  const itemKey = item
+  const targetKey = item
     ? [
         getEnvironmentRuntimeIdentityKey(
           item.target.kind === 'environment' ? item.target.environmentId : null
@@ -18,6 +19,7 @@ export function useUnsentGitHubText(
         githubWorkItemTargetKey(item.resource)
       ].join('\0')
     : null
+  const itemKey = reviewKey ?? targetKey
   const text = useUnsentReviewText(`${itemKey ?? instanceId}\0${box}`)
   const { discard } = text
 

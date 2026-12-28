@@ -25,7 +25,7 @@ The pull request sidebar used to show a strip of buttons above everything else. 
 - Opened 12 pull requests across 4 repositories and switched between them at 260, 420 and 800px.
 - Merged, marked ready and re-ran checks from the header on a draft and a failing pull request.`
 // GitHub's rules, not chat's: ~one~ tilde strikes, emoji names draw, and a carousel fence stays code.
-const GITHUB_TEXT = `A first paragraph long enough to fill its whole line and wrap beside the edit button, fixing #12310 :tada: with ~flaky~ checks and <kbd>Enter</kbd>.
+const GITHUB_TEXT = `A first paragraph long enough to fill its whole line and wrap under the edit button, fixing #12310 :tada: with ~flaky~ checks and <kbd>Enter</kbd>.
 
 | Provider | Description |
 | --- | --- |
@@ -42,6 +42,17 @@ const GITHUB_TEXT = `A first paragraph long enough to fill its whole line and wr
 \`\`\`
 
 @everyone see [the notes](https://example.com/notes) or src/renderer/src/components/right-sidebar/checks-panel/presentation/pull-request-description-section.tsx`
+
+const CODE_FIRST = `\`\`\`ts
+const pullRequestDescription = await readPullRequestDescription(reviewKey)
+\`\`\`
+
+After the code.`
+const TABLE_FIRST = `| Provider | Description |
+| --- | --- |
+| GitHub | Shown and edited here |
+
+After the table.`
 
 const loaded = (body: string): SidebarDetailState<SidebarDescriptionData> => ({
   status: 'loaded',
@@ -75,10 +86,9 @@ function SectionState({
             await new Promise(() => {})
           }
           if (save === 'fails') {
-            return { ok: false, error: 'You need write access to edit this pull request.' }
+            throw new Error('You need write access to edit this pull request.')
           }
           setDescription(loaded(body))
-          return { ok: true }
         }}
       />
     </div>
@@ -154,3 +164,7 @@ export const readOnly = sectionAt(350, { canEdit: false })
 export const githubText = sectionAt(350, { description: loaded(GITHUB_TEXT) })
 export const saving = sectionAt(350, { save: 'pending' }, changeAndSave)
 export const saveFailed = sectionAt(350, { save: 'fails' }, changeAndSave)
+export const codeFirst220 = sectionAt(220, { description: loaded(CODE_FIRST) })
+export const codeFirst350 = sectionAt(350, { description: loaded(CODE_FIRST) })
+export const tableFirst220 = sectionAt(220, { description: loaded(TABLE_FIRST) })
+export const tableFirst350 = sectionAt(350, { description: loaded(TABLE_FIRST) })
