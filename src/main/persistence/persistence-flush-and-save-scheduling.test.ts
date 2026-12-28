@@ -140,21 +140,27 @@ describe('Store', () => {
             discardResetAttempts: vi.fn(),
             resolveSystemDefault: vi.fn()
           } as unknown as ConstructorParameters<typeof CodexAccountSelection>[0])
-    return { selection, login }
+    await store.updateSettingsAndFlush({ pausedAccounts: { [provider]: ['a'] } })
+    return { selection, login, store }
   }
 
   it.each(['claude', 'codex'] as const)(
     'saves the %s removal before returning even if Orca stops immediately',
     async (provider) => {
-      const { selection, login } = await savedAccount(provider)
+      const { selection, login, store } = await savedAccount(provider)
+      const announced = {}
+      store.onSettingsChanged((updates) => Object.assign(announced, updates))
       await selection.remove('a')
       expect(existsSync(login)).toBe(false)
       expect(readPersistedState().settings[`${provider}ManagedAccounts`]).toEqual([])
+      expect(announced).toMatchObject({ providerAccountOrder: { [provider]: [] } })
+      expect(announced).toHaveProperty('pausedAccounts', {})
+      expect(announced).not.toHaveProperty('notifications')
     }
   )
 
   it('keeps the Codex login when saving fails and lets the user retry', async () => {
-    const { selection, login } = await savedAccount('codex')
+    const { selection, login, store } = await savedAccount('codex')
     vi.spyOn(
       ProfileStateSqliteAuthority.prototype,
       'writeSerializedDomains'
@@ -163,9 +169,29 @@ describe('Store', () => {
     })
     await expect(selection.remove('a')).rejects.toThrow('settings write failed')
     expect(existsSync(login)).toBe(true)
+    expect(store.getSettings()).toMatchObject({
+      pausedAccounts: { codex: ['a'] },
+      providerAccountOrder: { codex: ['a'] }
+    })
     await selection.remove('a')
     expect(existsSync(login)).toBe(false)
     expect(readPersistedState().settings.codexManagedAccounts).toEqual([])
+  })
+
+  it('does not restore a Codex selection cleared ahead of a queued removal', async () => {
+    const { selection, store } = await savedAccount('codex')
+    const [account] = store.getSettings().codexManagedAccounts
+    store.updateSettings({
+      codexManagedAccounts: [account, { ...account, id: 'b' }],
+      activeCodexManagedAccountId: 'b',
+      activeCodexManagedAccountIdsByRuntime: { host: 'b', wsl: {} }
+    })
+    const cleared = store.updateSettingsAndFlush({
+      activeCodexManagedAccountId: null,
+      activeCodexManagedAccountIdsByRuntime: { host: null, wsl: {} }
+    })
+    await Promise.all([cleared, selection.remove('a')])
+    expect(readPersistedState().settings.activeCodexManagedAccountIdsByRuntime?.host).toBeNull()
   })
 
   it('keeps Orca cleanup off after a failed opt-in, another save and a restart', async () => {

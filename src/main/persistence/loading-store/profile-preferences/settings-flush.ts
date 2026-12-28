@@ -46,7 +46,10 @@ export class SettingsFlush {
   async flush(
     updates: Partial<GlobalSettings>,
     options: SettingsFlushOptions,
-    apply: (updates: Partial<GlobalSettings>) => GlobalSettings,
+    apply: (
+      updates: Partial<GlobalSettings>,
+      capture: typeof notifySettingsChanged
+    ) => GlobalSettings,
     notifySettingsChanged: (updates: Partial<GlobalSettings>, origin?: number) => void
   ): Promise<GlobalSettings> {
     const { runtime } = this
@@ -70,7 +73,9 @@ export class SettingsFlush {
       if (options.deriveUpdates) {
         updates = { ...updates, ...options.deriveUpdates(previous) }
       }
-      const next = apply(updates)
+      const next = apply(updates, (applied) => {
+        changed = Object.entries(applied)
+      })
       // Launches and startup can read settings while a durable save is still tentative.
       if (
         updates.agentHookAdmission?.version === 3 ||
@@ -82,18 +87,10 @@ export class SettingsFlush {
           disabledTuiAgents: previous.disabledTuiAgents
         }
       }
-      const previousEntries = new Map(Object.entries(previous))
-      const updateKeys = new Set(Object.keys(updates))
-      changed = Object.entries(next).filter(
-        ([key, value]) => updateKeys.has(key) && !Object.is(previousEntries.get(key), value)
-      )
-      const rollback = createSettingsFlushRollback(
-        runtime,
-        this.switchWrites,
-        previous,
-        next,
-        updates
-      )
+      const rollback = createSettingsFlushRollback(runtime, this.switchWrites, previous, next, {
+        ...updates,
+        ...Object.fromEntries(changed)
+      })
       // Never let a later unrelated flush persist an unconfirmed choice.
       return {
         value: undefined,

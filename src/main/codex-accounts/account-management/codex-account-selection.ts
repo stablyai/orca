@@ -91,23 +91,24 @@ export class CodexAccountSelection {
 
   async remove(accountId: string): Promise<CodexRateLimitAccountsState> {
     const account = this.requireAccount(accountId)
-    const settings = this.dependencies.store.getSettings()
-    const previousSelection = normalizeCodexRuntimeSelection(settings)
-    const nextSelection = removeCodexAccountIdFromSelection(previousSelection, accountId)
-    const nextActiveId =
-      settings.activeCodexManagedAccountId === accountId ? null : nextSelection.host
-
+    let settings!: GlobalSettings
     // Saved before the home is deleted, so a stop cannot bring back a row without its login.
     await this.dependencies.store.updateSettingsAndFlush(
-      {
-        activeCodexManagedAccountId: nextActiveId,
-        activeCodexManagedAccountIdsByRuntime: nextSelection
-      },
+      {},
       {
         notifyListeners: true,
-        deriveUpdates: ({ codexManagedAccounts, managedAccountDisplayNames: display }) => {
+        deriveUpdates: (current) => {
+          settings = current
+          const { codexManagedAccounts, managedAccountDisplayNames: display } = current
+          const next = removeCodexAccountIdFromSelection(
+            normalizeCodexRuntimeSelection(current),
+            accountId
+          )
           const names = withManagedAccountDisplayName(display, 'codex', accountId, null)
           return {
+            activeCodexManagedAccountId:
+              current.activeCodexManagedAccountId === accountId ? null : next.host,
+            activeCodexManagedAccountIdsByRuntime: next,
             codexManagedAccounts: codexManagedAccounts.filter((entry) => entry.id !== accountId),
             ...(names ? { managedAccountDisplayNames: names } : {})
           }
@@ -117,9 +118,10 @@ export class CodexAccountSelection {
     this.dependencies.rateLimits.deleteAccountReadings?.('codex', accountId)
     this.dependencies.runtimeHome.syncForCurrentSelection()
     // Why: refresh blanks active usage bars, so run it only if a lane's selection changed (#24942).
+    const nextSelection = normalizeCodexRuntimeSelection(this.dependencies.store.getSettings())
     const selectionChanged = !isDeepStrictEqual(
-      previousSelection,
-      normalizeCodexRuntimeSelection(this.dependencies.store.getSettings())
+      normalizeCodexRuntimeSelection(settings),
+      nextSelection
     )
     if (account.managedHomeRuntime === 'host' && nextSelection.host === null) {
       this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
