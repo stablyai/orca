@@ -90,6 +90,9 @@ const IN_PLACE: {
     reports: batchDispatchReports(connection, args.reportDispatchIds, args.includeReportBody),
     reasons: readWorkerDockReasons(connection, args.reasonDispatchIds)
   }),
+  botItemCommentMail: () => {
+    throw new Error('botItemCommentMail needs an orchestration database file')
+  },
   inboxReply: readInboxReply,
   // Why: importing this query here would load it on main; only the thread runs it.
   mailboxesHoldingMail: () => {
