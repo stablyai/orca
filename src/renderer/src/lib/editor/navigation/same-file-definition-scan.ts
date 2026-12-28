@@ -63,6 +63,9 @@ const NON_MODULE_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<st
 const ECMASCRIPT_MEMBER_TYPE =
   /^(?:method_definition|abstract_method_signature|public_field_definition|field_definition)$/
 
+// `put<int>` and `template put<int>` wrap the called name.
+const CPP_TEMPLATE_CALL_NAME = /^(?:template_method|template_function|dependent_name)$/
+
 /** Splits the current file's same-name definitions by cursor and lexical visibility, reading real imports from the same parse. */
 export async function lookupSameFileDefinitions(
   request: ResolveDefinitionRequest,
@@ -193,7 +196,7 @@ function findMembersOutOfReach(
   return new Set(isLocalWithoutDefinition ? [] : members.map((node) => node.id))
 }
 
-/** `child->draw()` may call another class's `draw`, so `app::Widget::draw` waits until the headers miss. */
+/** `child->draw()` or `Base::draw()` may call another class's `draw`, so `app::Widget::draw` waits. */
 function findNestedCppMethods(
   tree: Tree,
   symbolName: string,
@@ -201,9 +204,23 @@ function findNestedCppMethods(
   lineNumber: number,
   column: number
 ): Set<number> {
-  const access = findNameNodeAtCursor(tree, symbolName, lineNumber, column)?.parent
+  const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
+  if (
+    !user ||
+    user.type === 'type_identifier' ||
+    definitionNodes.some(({ id }) => id === user.id)
+  ) {
+    return new Set()
+  }
+  let access = user.parent
+  while (access && CPP_TEMPLATE_CALL_NAME.test(access.type)) {
+    access = access.parent
+  }
   const receiver = access?.type === 'field_expression' && access.childForFieldName('argument')
-  if (!receiver || receiver.type === 'this') {
+  const namesAnotherOwner = receiver
+    ? receiver.type !== 'this'
+    : access?.type === 'qualified_identifier'
+  if (!namesAnotherOwner) {
     return new Set()
   }
   const nested = definitionNodes.filter(
