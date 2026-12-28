@@ -192,6 +192,12 @@ export function telemetryEventSampleRate(
     const slot = workflowOutcomeSlotFromProps(name, props)
     return slot === null || workflowOutcomeSlotsSeen.has(slot) ? 0 : 1
   }
+  if (name === 'claude_added_model_refused') {
+    const saved = savedTelemetry()
+    return isHealthSampled(saved?.installId) && saved?.addedModelRefusedDay !== utcDayNumber(now)
+      ? 1
+      : 0
+  }
   if (name === 'deleted_chats_discard') {
     if (!isHealthSampled(savedTelemetry()?.installId)) {
       return 0
@@ -211,6 +217,19 @@ export function noteTelemetryEventQueued(
 ): void {
   if (name === 'agent_hook_unattributed') {
     unattributedHookReasonsSeen.add(stringProp(props, 'reason') ?? '')
+    return
+  }
+  if (name === 'claude_added_model_refused') {
+    const { telemetry } = store.getSettings()
+    try {
+      if (telemetry) {
+        store.updateSettings({
+          telemetry: { ...telemetry, addedModelRefusedDay: utcDayNumber(now) }
+        })
+      }
+    } catch (err) {
+      console.warn('[telemetry] failed to persist added model refusal day', err)
+    }
     return
   }
   if (name === 'agent_hook_ran_long') {

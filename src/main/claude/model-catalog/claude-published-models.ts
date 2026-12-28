@@ -58,6 +58,18 @@ function withModels(listed: AgentSessionModelOption[], models: PublishedModel[])
   ]
 }
 
+/** Whether this Claude runs the model but is too old to list it, so only Orca's list offers it. */
+export function isAddedClaudeModel(id: string, version: string | null): boolean {
+  const row = knownModelRequirements().models.find((model) => model.id === baseModelId(id))
+  return (
+    row?.agent === 'claude' &&
+    version !== null &&
+    row.listedFrom !== undefined &&
+    compareAppVersions(version, row.listedFrom) < 0 &&
+    (row.runsFrom === null || compareAppVersions(version, row.runsFrom) >= 0)
+  )
+}
+
 const built = new WeakMap<
   AgentSessionModelOption[],
   { from: PublishedModel[]; version: string | null; rows: AgentSessionModelOption[] }
