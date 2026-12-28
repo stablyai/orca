@@ -183,10 +183,15 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
 
 function withCreatedTabReceipt(error: unknown, browserPageId: string): Error {
   const message = `${error instanceof Error ? error.message : String(error)}\nThe tab was created as ${browserPageId}; set its properties with \`orca browser tab set --page ${browserPageId}\`.`
-  if (error instanceof RuntimeClientError) {
-    return new RuntimeClientError(error.code, message, error.data)
+  if (!(error instanceof Error)) {
+    return new RuntimeClientError('runtime_error', message)
   }
-  return new RuntimeClientError('runtime_error', message)
+  // Amend in place so the runtime failure envelope and its runtime identity stay intact.
+  error.message = message
+  if (error instanceof RuntimeRpcFailureError) {
+    error.response.error.message = message
+  }
+  return error
 }
 
 // Why: BROWSER callers are often phone-only or headless sessions; when no desktop opens the page, the URL is their way on (#48645).

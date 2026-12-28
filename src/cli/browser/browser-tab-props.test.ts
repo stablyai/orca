@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { parseArgs, validateCommandAndFlags } from '../arguments/args'
 import { dispatch } from '../dispatch/dispatch'
+import { RuntimeRpcFailureError } from '../runtime/connection/types'
 import { RuntimeClient } from '../runtime/client'
 import { COMMAND_SPECS } from '../specs'
 import { parseBrowserTabColor, parseBrowserTabPinned } from './browser-tab-props'
@@ -17,7 +18,7 @@ function reply<T>(result: T): RuntimeRpcSuccess<T> {
 async function runCli(
   argv: string[],
   calls: RpcCall[],
-  options: { failProps?: boolean } = {}
+  options: { failProps?: boolean | Error } = {}
 ): Promise<string[]> {
   const lines: string[] = []
   const client = new RuntimeClient()
@@ -41,7 +42,9 @@ async function runCli(
     }
     if (method === 'session.tabs.setTabProps') {
       if (options.failProps) {
-        throw new Error('setTabProps failed')
+        throw typeof options.failProps === 'boolean'
+          ? new Error('setTabProps failed')
+          : options.failProps
       }
       return reply({ updated: true })
     }
@@ -156,6 +159,29 @@ describe('browser tab color and pin CLI', () => {
         failProps: true
       })
     ).rejects.toThrow('The tab was created as page-1')
+  })
+
+  it('keeps the runtime failure envelope when reporting the created page', async () => {
+    const calls: RpcCall[] = []
+    const failure = new RuntimeRpcFailureError({
+      id: 'rpc-1',
+      ok: false,
+      error: { code: 'runtime_error', message: 'setTabProps failed' },
+      _meta: { runtimeId: 'rt-9' }
+    })
+    const error = await runCli(
+      ['browser', 'tab', 'create', '--worktree', 'wt-1', '--color', 'red', '--json'],
+      calls,
+      { failProps: failure }
+    ).catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(RuntimeRpcFailureError)
+    expect((error as RuntimeRpcFailureError).response.id).toBe('rpc-1')
+    expect((error as RuntimeRpcFailureError).response._meta?.runtimeId).toBe('rt-9')
+    expect((error as RuntimeRpcFailureError).message).toContain('The tab was created as page-1')
+    expect((error as RuntimeRpcFailureError).response.error.message).toContain(
+      'The tab was created as page-1'
+    )
   })
 
   it('rejects an empty tab set and headless tab color before sending RPC', async () => {

@@ -145,6 +145,15 @@ export function readBrowserTabBar(
   return [...result, ...remaining]
 }
 
+/** Tab-bar entries from one explicitly addressed list snapshot, including a teammate's own list. */
+export function readBrowserTabBarForList(
+  snapshots: ReadonlyMap<string, RuntimeMobileSessionTabsSnapshot>,
+  list: string
+): BrowserTabBarEntry[] {
+  const snapshot = snapshots.get(list)
+  return snapshot ? [...extractSnapshotBrowserTabBarEntries(snapshot).result] : []
+}
+
 /**
  * Lists the tab bar's tabs first, live pages where loaded and the bar's record otherwise, then live
  * pages the bar does not show yet (just created, or a tab's other pages), then client-hosted pages.

@@ -13,6 +13,7 @@ import {
   resolveBrowserPageIdFromTabBar,
   type BrowserTabBarEntry
 } from '../tabs/browser-tab-listing'
+import { withOwnListTabBarProps } from '../tabs/browser-own-list-tab-props'
 import type { RuntimeBrowserClientPage } from './runtime-browser-page-registry'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 
@@ -28,6 +29,7 @@ export type BrowserClientPageQueryHost = Pick<
   | 'notifyHeadlessBrowserSessionTabsChanged'
   | 'notifyBrowserPageList'
   | 'readBrowserTabBar'
+  | 'readBrowserTabBarForList'
 >
 
 export type BrowserEngineTabs = {
@@ -52,11 +54,11 @@ export class BrowserClientPageQueries {
   /** A teammate's own list's rows (`withOwnTabList`): its client pages alone, no engine tab. */
   async browserOwnListTabs(list: string): Promise<BrowserTabListResult> {
     const pages = this.host.getRuntimeBrowserPageRegistry().pagesOf(list)
+    const tabs = pages.map((page) => clientPageTabRow(page, this.profileFor(page.browserProfileId)))
     return {
-      tabs: pages.map((page, index) => ({
-        ...clientPageTabRow(page, this.profileFor(page.browserProfileId)),
-        index
-      }))
+      tabs: withOwnListTabBarProps(tabs, this.host.readBrowserTabBarForList?.(list) ?? []).map(
+        (tab, index) => ({ ...tab, index })
+      )
     }
   }
 
