@@ -37,7 +37,6 @@ export function useLinearWorkspaceContext({
 >) {
   const queryClient = useQueryClient()
   const linearContextRequestIdRef = useRef(0)
-  const teamsWorkspaceIdRef = useRef<string | null>(null)
   const linearWorkspaceSwitchRef = useRef<{ pending: boolean; done: Promise<void> } | null>(null)
   // Not in the cleanup: a pick made just before leaving the screen still has to reach the host.
   useLayoutEffect(() => {
@@ -79,7 +78,6 @@ export function useLinearWorkspaceContext({
     const requestId = ++linearContextRequestIdRef.current
     const isCurrent = () =>
       clientRef.current === client && linearContextRequestIdRef.current === requestId
-    let readWorkspaceId = teamsWorkspaceIdRef.current
     try {
       // Untagged like the team and issue reads, so all of them follow the same host; account writes only
       // go out once the bound host is confirmed as that same tracker host.
@@ -99,7 +97,6 @@ export function useLinearWorkspaceContext({
       }
       const workspaces = status.workspaces ?? []
       const workspaceId = resolveLinearStatusWorkspaceId(status)
-      readWorkspaceId = workspaceId
       setLinearWorkspaces(workspaces)
       setSelectedLinearWorkspaceId(workspaceId)
       syncTaskHydrationLinearWorkspace(queryClient, hostId, workspaceId)
@@ -111,16 +108,10 @@ export function useLinearWorkspaceContext({
         return
       }
       const teams = linearWorkspaceTeamListRead.interpret(teamsReply)
-      teamsWorkspaceIdRef.current = workspaceId
       setLinearTeams(teams)
       setSelectedLinearTeamIds(reconcileTeamSelection(teams, defaultLinearTeamSelectionRef.current))
     } catch (err) {
       if (isCurrent()) {
-        // Another workspace's team filter would hide every issue of this one.
-        if (readWorkspaceId !== teamsWorkspaceIdRef.current) {
-          setLinearTeams([])
-          setSelectedLinearTeamIds(new Set())
-        }
         throw err
       }
     }

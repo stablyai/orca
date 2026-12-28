@@ -36,8 +36,7 @@ export async function listTeams(
         completed = true
         return teams
       } catch (error) {
-        const authError = isAuthError(error)
-        if (authError) {
+        if (isAuthError(error)) {
           await clearToken(entry.workspace.id)
           if (workspaceId !== 'all') {
             throw error
