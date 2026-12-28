@@ -92,9 +92,13 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     isGit: runtimeTargetSelection.selectedRepoIsGit,
     target: runtimeTargetSelection.selectedRepoTarget
   })
+  const { initialChoices, initialProjectGroupId, initialRepoId, preparingWorkspace } =
+    composerTargetStore
+  const { selectedProjectGroup } = initialTargetState
   // Both can ask a server, so they stay before the retired names, presets and agents.
   const groupSetup = useProjectGroupSetup(
-    runtimeTargetSelection.isProjectGroupTarget ? initialTargetState.selectedProjectGroup : null
+    preparingWorkspace && runtimeTargetSelection.isProjectGroupTarget ? selectedProjectGroup : null,
+    selectedProjectGroup?.id === initialProjectGroupId ? initialChoices?.setupDecision : undefined
   )
   const setupSupport = useFolderSetupSupport(runtimeTargetSelection.selectedRepo)
   const derivedComposerState = useDerivedComposerState({
@@ -111,6 +115,8 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     sourceContextState
   })
   const sparseCheckout = useSparseCheckout({
+    initial: options.initialChoices?.sparse,
+    enabled: preparingWorkspace,
     repoId: runtimeTargetSelection.repoId,
     executionHostId: runtimeTargetSelection.selectedRepoExecutionHostId,
     connectionId: runtimeTargetSelection.selectedRepo?.connectionId,
@@ -127,7 +133,14 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     selectedRepo: runtimeTargetSelection.selectedRepo,
     executionHostId: runtimeTargetSelection.selectedRepoExecutionHostId,
     runtimeEnvironmentId: runtimeTargetSelection.selectedRepoRuntimeEnvironmentId,
-    support: setupSupport
+    support: setupSupport,
+    enabled: preparingWorkspace,
+    // A project group keeps its own answer.
+    initialChoice:
+      initialRepoId && !initialProjectGroupId && initialChoices?.setupDecision
+        ? { repoId: initialRepoId, decision: initialChoices.setupDecision }
+        : null,
+    keepsChoice: composerTargetStore.keepsSetupChoice
   })
   const sshConnectActions = useSshConnectActions({
     repoId: runtimeTargetSelection.repoId,
@@ -203,7 +216,6 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     branchStartPointActions
   })
   const workItemSourceActions = useWorkItemSourceActions({
-    composerTargetStore,
     runtimeTargetSelection,
     sourceContextState,
     workspaceIdentityState,

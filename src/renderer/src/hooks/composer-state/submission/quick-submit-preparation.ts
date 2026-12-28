@@ -26,12 +26,17 @@ export function useQuickSubmitPreparation(
     | 'quickSubmitSourcePreparation'
   >
 ) {
-  const { enableIssueAutomation, isSubmissionCancelled, settings } = groups.composerTargetStore
+  const { enableIssueAutomation, isSubmissionCancelled, preparingWorkspace, settings } =
+    groups.composerTargetStore
   const { selectedRepo, selectedRepoExecutionHostId, selectedRepoIsGit } =
     groups.runtimeTargetSelection
   const { name, note } = groups.sourceContextState
-  const { branchIntent, branchNameOverridePreservesNameEdits, parentBranchPrefill, smartNameMode } =
-    groups.workspaceIdentityState
+  const {
+    branchIntent,
+    branchListNamesBranch,
+    branchNameOverridePreservesNameEdits,
+    parentBranchPrefill
+  } = groups.workspaceIdentityState
   const { branchAutoNameRef, revealSetupChoice } = groups.asyncComposerState
   const { needsChoice, needsRecheck, recheck, resolvedSetupDecision } = groups.setupScript
   const { prepareQuickSubmitSource } = groups.quickSubmitSourcePreparation
@@ -105,7 +110,8 @@ export function useQuickSubmitPreparation(
           enableIssueAutomation &&
           submitLinkedIssueNumber !== null &&
           canUseIssueCommandForLinkedItemProvider(submitLinkedWorkItemProvider) &&
-          selectedRepoExecutionHostId
+          selectedRepoExecutionHostId &&
+          preparingWorkspace
             ? {
                 provider: submitLinkedWorkItemProvider,
                 issueNumber: submitLinkedIssueNumber,
@@ -136,7 +142,7 @@ export function useQuickSubmitPreparation(
         preserveWorkspaceNameEdits:
           smartGitHubResolution.kind === 'pr-start-point' || branchNameOverridePreservesNameEdits,
         createBranchFromWorkspaceName:
-          smartGitHubResolution.kind === 'none' && smartNameMode === 'branches'
+          smartGitHubResolution.kind === 'none' && branchListNamesBranch
       })
 
       const settleSubmitBaseBranch = async (): Promise<string | undefined> => {
@@ -219,6 +225,7 @@ export function useQuickSubmitPreparation(
       note,
       parentBranchPrefill,
       prepareQuickSubmitSource,
+      preparingWorkspace,
       recheck,
       resolvedSetupDecision,
       selectedRepo,
@@ -226,7 +233,7 @@ export function useQuickSubmitPreparation(
       selectedRepoIsGit,
       revealSetupChoice,
       settings,
-      smartNameMode,
+      branchListNamesBranch,
       branchAutoNameRef
     ]
   )
