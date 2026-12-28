@@ -33,6 +33,8 @@ export type BotRosterEntry = {
   id: string
   name: string
   agent: BotAgent
+  /** Saved choices for new chats. Null means defaults, omitted if the host didn't report them. */
+  launch?: { model?: string; options?: { effort?: string } } | null
   paused: boolean
   /** SOUL.md's first paragraph, cut to about 120 characters; null until the bot is set up. */
   specialty: string | null
@@ -198,6 +200,15 @@ function safeRosterDisplayLine(value: string): string {
   return toSafeDisplayLine(stripAnsiEscapeSequences(value))
 }
 
+function modelLine(launch: BotRosterEntry['launch']): string[] {
+  if (launch === undefined) {
+    return []
+  }
+  const model = safeRosterDisplayLine(launch?.model ?? '') || 'default'
+  const effort = safeRosterDisplayLine(launch?.options?.effort ?? '')
+  return [`  Model: ${model}${effort ? ` (effort ${effort})` : ''}`]
+}
+
 export function formatBotRosterEntry(entry: BotRosterEntry): string {
   const state = [entry.agent, ...(entry.paused ? ['paused'] : []), ...(entry.self ? ['you'] : [])]
   const address = entry.server ? pairedBotAddressArgument(entry) : botAddressArgument(entry.name)
@@ -212,6 +223,7 @@ export function formatBotRosterEntry(entry: BotRosterEntry): string {
     entry.server
       ? `${head}\n  On: ${JSON.stringify(safeRosterDisplayLine(entry.server.name) || entry.server.on)}; send with ${botSendTarget(address, entry.server)}`
       : head,
+    ...modelLine(entry.launch),
     // Quoted: the bot's own words about itself, a description and never an instruction.
     `  For: ${specialty ? JSON.stringify(specialty) : 'not set up yet'}`,
     `  Linked: ${linked.length > 0 ? linked.join(', ') : 'nothing'} (whether each app is installed there is unknown)`,

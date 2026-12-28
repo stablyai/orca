@@ -139,6 +139,14 @@ export type BotSpecialty = {
   current?: BotFileStamp & { specialty: Promise<string | null> }
 }
 
+function rosterLaunch(launch: Bot['launch']): BotRosterEntry['launch'] {
+  const model = launch?.model
+  const effort = launch?.options?.effort
+  return model || effort
+    ? { ...(model ? { model } : {}), ...(effort ? { options: { effort } } : {}) }
+    : null
+}
+
 export async function readBotRoster(
   bots: readonly Bot[],
   filesystem: BotHomeFilesystem,
@@ -200,6 +208,7 @@ export async function readBotRoster(
   return Promise.all(
     bots.map(async (bot) => ({
       ...botRosterFields(bot),
+      launch: rosterLaunch(bot.launch),
       specialty: await rosterSpecialty(bot)
     }))
   )

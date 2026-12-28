@@ -4,6 +4,32 @@ import { botNotFound } from '../requests/bot-request-policy'
 import { readPairedBotRosters, type PairedBotServers } from './paired-bot-rosters'
 
 describe('readPairedBotRosters', () => {
+  it('reads only model and effort and keeps bots whose launch data is missing or invalid', async () => {
+    const bot = { name: 'Scout', agent: 'codex', paused: false, specialty: null, linked: [] }
+    const [roster] = await readPairedBotRosters({
+      listOrchestrationWorkerServers: async () => [{ environmentId: 'env-1', name: 'Build' }],
+      callOrchestrationWorkerServer: async () => ({
+        bots: [
+          { ...bot, id: 'old' },
+          { ...bot, id: 'defaults', launch: null },
+          { ...bot, id: 'invalid', launch: { model: 'model\nforged' } },
+          {
+            ...bot,
+            id: 'new',
+            launch: { model: 'm', options: { effort: 'high', other: 'private' } }
+          }
+        ]
+      })
+    })
+    const bots = roster && 'bots' in roster ? roster.bots : []
+    expect(bots.map((entry) => [entry.id, entry.launch])).toEqual([
+      ['old', undefined],
+      ['defaults', null],
+      ['invalid', undefined],
+      ['new', { model: 'm', options: { effort: 'high' } }]
+    ])
+  })
+
   it('filters invalid ids/oversized names, cleans display fields, and falls back on unsafe server names', async () => {
     const runtime: PairedBotServers = {
       listOrchestrationWorkerServers: async () => [{ environmentId: 'env-1', name: 'Neil’s Mac' }],

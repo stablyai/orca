@@ -33,6 +33,15 @@ const PairedRosterEntry = lazyZodSchema(() =>
     id: z.string().regex(PLAIN_BOT_ID_PATTERN),
     name: z.string().min(1).max(PAIRED_ROSTER_NAME_MAX_LENGTH),
     agent: z.enum(BOT_AGENTS),
+    launch: z
+      .object({
+        model: z.string().min(1).max(256).refine(isSafeDisplayText).optional(),
+        options: z
+          .object({ effort: z.string().min(1).max(64).refine(isSafeDisplayText).optional() })
+          .optional()
+      })
+      .nullish()
+      .catch(undefined),
     paused: z.boolean(),
     specialty: z
       .string()
