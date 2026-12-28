@@ -34,7 +34,7 @@ export function bindClaudeRefreshWait(child: ProviderChild, spec: ProviderSpawnS
 
 type Owner = { pid: number; parentPid?: number }
 type Stop = (owner: Owner | 'unknown' | 'free') => void
-type Group = { stops: Map<symbol, Stop>; controller: AbortController }
+type Group = { stops: Map<symbol, Stop>; controller: AbortController; reading?: boolean }
 const waiting = new Map<string, Group>()
 const logins = new Map<string, Promise<auth.ClaudeLoginCheck>>()
 const credentials = new PrioritySemaphore(2)
@@ -73,7 +73,7 @@ function waitForRelease(
       child.off('exit', finish)
       clearTimeout(initial)
       closed = true
-      if (group?.stops.delete(id) && !group.stops.size) {
+      if (group?.stops.delete(id) && !group.stops.size && !group.reading) {
         group.controller.abort()
         waiting.delete(lock)
       }
@@ -126,7 +126,7 @@ function waitForRelease(
       }
       group = waiting.get(lock) ?? { stops: new Map(), controller: new AbortController() }
       group.stops.set(id, check)
-      if (group.stops.size === 1) {
+      if (!waiting.has(lock)) {
         waiting.set(lock, group)
         void poll(lock, group)
       }
@@ -157,13 +157,17 @@ async function poll(lock: string, group: Group): Promise<void> {
   if (!release) {
     return
   }
+  group.reading = true
   const snapshot = [...stops.keys()]
   const owner = snapshot.length ? await lockOwner(lock).catch(() => 'unknown' as const) : 'free'
   release()
+  group.reading = false
   for (const id of snapshot) {
     stops.get(id)?.(owner)
   }
   if (stops.size) {
     setTimeout(() => void poll(lock, group), 100)
+  } else if (waiting.get(lock) === group) {
+    waiting.delete(lock)
   }
 }
