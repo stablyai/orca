@@ -285,6 +285,7 @@ export async function sleepWorkspace(
   let vmSuspendFailure: string | undefined
   let unverifiable = false
   let stoppedPtyIds: string[] | null = null
+  let unstopped: Promise<WorkspaceSleepHost[]> | null = null
   let chats = noChatStops()
   // A refused chat stays awake, so the workspace is not asleep and the window keeps it open.
   let refused = false
@@ -292,8 +293,10 @@ export async function sleepWorkspace(
     admit && ((sessionId, work) => admit(sessionId, work) || ((refused = true), false))
   try {
     try {
-      if (!target.noCopyOpen) {
-        stoppedPtyIds = await sleepTerminals(deps, worktreeId, terminalHost)
+      stoppedPtyIds = await sleepTerminals(deps, worktreeId, terminalHost)
+      // Now or never: after the chats, a shell the user opened there meanwhile would die.
+      if (!reopened()) {
+        unstopped = sleepCopies(deps, worktreeId, twinTerminalHosts)
       }
     } catch (error) {
       failure = errorMessage(error)
@@ -310,14 +313,7 @@ export async function sleepWorkspace(
     batch.chatsSettled()
   }
   // Before 'ended', while the window still holds the panes: a reopened one restarts after the stop.
-  const unstoppedHosts =
-    failure || refused || reopened()
-      ? []
-      : await sleepCopies(
-          deps,
-          worktreeId,
-          target.noCopyOpen ? [terminalHost, ...twinTerminalHosts] : twinTerminalHosts
-        )
+  const unstoppedHosts = (await unstopped) ?? []
   // A VM may carry another workspace's host: the whole batch's chats settle before any suspends.
   if (!failure && !refused && deps.suspendVm) {
     await batch.batchChatsSettled

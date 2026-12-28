@@ -153,8 +153,8 @@ export function followWorkspaceSleep(
     return
   }
   const entry = followed.get(worktreeId)
+  // Still watching for a reopening: another sleep of it may run. The watch ends with the first one.
   followed.delete(worktreeId)
-  entry?.stopWatchingReopen()
   entry?.settle(
     notice.slept
       ? { failed: false, records: notice.records }

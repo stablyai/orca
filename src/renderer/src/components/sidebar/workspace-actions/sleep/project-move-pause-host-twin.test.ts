@@ -12,6 +12,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import { createProjectMovePauseFollower } from './project-move-pause-follower'
 import { sleepWorktrees } from './sleep-worktree-flow'
+import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 
 const local: Repo = {
   id: 'p1b',
@@ -124,7 +125,6 @@ it.each<ExecutionHostId>(['local', 'runtime:env-1'])(
     const hosts = [{ kind: 'self' }, environment('env-1')]
     const [open, twin] = selected === 'local' ? hosts : hosts.toReversed()
     expect(target.terminalHost).toEqual(open)
-    expect(target.noCopyOpen).toBeUndefined()
     expect(target.twinTerminalHosts).toHaveLength(2)
     expect(target.twinTerminalHosts).toEqual(expect.arrayContaining([twin, environment('env-2')]))
   }
@@ -178,7 +178,6 @@ it('compares picked rows with the listing: a replaced one is asked about, a remo
     {
       worktreeId: WT,
       terminalHost: { kind: 'self', instanceId: 'desk' },
-      twinTerminalHosts: [],
       chatHosts: [{ kind: 'self' }]
     }
   ])
@@ -202,7 +201,6 @@ it('leaves out a selected copy removed meanwhile, and sleeps the rest', () => {
     {
       worktreeId: WT,
       terminalHost: { kind: 'self' },
-      twinTerminalHosts: [],
       chatHosts: [{ kind: 'self' }]
     }
   ])
@@ -235,8 +233,6 @@ it('keeps out a removed copy, and still names the last checkout, when it asks mo
     {
       worktreeId: WT,
       terminalHost: { ...environment('env-1'), instanceId: 'new' },
-      twinTerminalHosts: [],
-      noCopyOpen: true,
       chatHosts: [environment('env-1')]
     }
   ])
@@ -276,4 +272,57 @@ it('does not take a page this desktop shows for a local copy of a paired folder'
   expect(sleep.mock.calls[0][0].targets).toEqual([
     { worktreeId: id, terminalHost: environment('env-1'), chatHosts: [environment('env-1')] }
   ])
+})
+
+const remotePty = (environmentId: string) => `remote:${environmentId}@@term_1`
+/** Two paired servers and this computer hold the project; `ptyId` is the one terminal this window binds. */
+function boundTerminal(rows: Worktree[], ptyId: string | null, active: string | null): void {
+  useAppStore.setState({
+    repos: [
+      local,
+      ...['env-1', 'env-2'].map((id) => ({
+        ...local,
+        executionHostId: toRuntimeExecutionHostId(id)
+      }))
+    ],
+    worktreesByRepo: { p1b: rows },
+    tabsByWorktree: { [WT]: [makeTab({ id: 't1', worktreeId: WT })] },
+    ptyIdsByTabId: { t1: ptyId ? [ptyId] : [] },
+    activeWorktreeId: active,
+    activeWorkspaceExecutionHostId: null
+  })
+}
+
+// Which copy leads decides whose failure keeps the others running, so it must stay the one whose
+// terminals this window shows: opened without naming a host, or not open at all.
+it.each([
+  [WT, 'local-pty', { kind: 'self', instanceId: 'desk' }],
+  [null, 'local-pty', { kind: 'self', instanceId: 'desk' }],
+  [null, remotePty('env-1'), { ...environment('env-1'), instanceId: 'srv' }],
+  // Nothing shows one: the copy the user picked.
+  [null, null, { ...environment('env-1'), instanceId: 'srv' }]
+])('leads with the copy whose terminals are bound (active %s, pty %s)', (active, ptyId, leader) => {
+  const sleep = captureSleeps()
+  const server: Worktree = { ...paired('env-1'), instanceId: 'srv' }
+  boundTerminal([{ ...worktree, hostId: 'local', instanceId: 'desk' }, server], ptyId, active)
+
+  sleepWorktrees([server])
+  confirmDialog()
+
+  const [target] = sleep.mock.calls[0][0].targets
+  expect(target.terminalHost).toEqual(leader)
+  expect(target.twinTerminalHosts).toHaveLength(1)
+})
+
+// A host asked without the checkout it agreed to would stop whatever runs at that path now.
+it('asks no host about a confirmed copy that is no longer listed', () => {
+  const sleep = captureSleeps()
+  const server: Worktree = { ...paired('env-1'), instanceId: 'srv' }
+  boundTerminal([server, { ...paired('env-2'), instanceId: 'two' }], null, null)
+
+  sleepWorktrees([server])
+  useAppStore.setState({ worktreesByRepo: { p1b: [] } })
+  confirmDialog()
+
+  expect(sleep.mock.calls.flatMap(([request]) => request.targets)).toEqual([])
 })
