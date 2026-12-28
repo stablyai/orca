@@ -1,4 +1,7 @@
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  ProviderRateLimits,
+  RateLimitWindow
+} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import {
   readCursorAuthSession,
@@ -18,7 +21,6 @@ import {
   mapCursorLegacyRequestQuota,
   mapCursorUsageStatus,
   mapCursorUsageSummary,
-  parseCursorUsageStatus,
   parseCursorUsageSummary
 } from './cursor-usage-mapping'
 import { CURSOR_ON_DEMAND_BUCKET_NAME } from '../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
@@ -91,6 +93,30 @@ async function fetchCurrentPeriodUsage(
     (unified || usage.periodMinutes < SUB_MONTHLY_PERIOD_MINUTES || hasNonZeroUsage(usage))
     ? { kind: 'usage', usage }
     : { kind: 'summary' }
+}
+
+/** usage-summary's `overall` pool can lag the dashboard by days (#89159); any unusable reply keeps it. */
+async function fetchTeamMonthlyUsage(
+  session: CursorAuthSession,
+  signal: AbortSignal | undefined,
+  networkProxySettings: NetworkProxySettings | undefined,
+  summaryMonthly: RateLimitWindow
+): Promise<RateLimitWindow> {
+  try {
+    const status = await fetchCursorDashboardJson(
+      USAGE_STATUS_URL,
+      session,
+      signal,
+      networkProxySettings
+    )
+    return (
+      (status.kind === 'data'
+        ? mapCursorUsageStatus(status.data, summaryMonthly, Date.now())
+        : null) ?? summaryMonthly
+    )
+  } catch {
+    return summaryMonthly
+  }
 }
 
 function credentialFailure(readResult: CursorAuthReadResult): ProviderRateLimits | null {
@@ -255,30 +281,6 @@ export async function fetchCursorRateLimits(
       }
     }
 
-    // Team-limited enterprise accounts expose their allowance only as `individualUsage.overall`, whose legacy summary can lag ~7 days; the v2 usage-status meter the dashboard reads is current (#89159).
-    if (
-      mapped.monthly !== null &&
-      mapped.planType === 'enterprise' &&
-      !mapped.buckets.some((bucket) => bucket.name === CURSOR_ON_DEMAND_BUCKET_NAME)
-    ) {
-      const statusOutcome = await fetchCursorDashboardJson(
-        USAGE_STATUS_URL,
-        activeSession,
-        options.signal,
-        options.networkProxySettings
-      )
-      if (statusOutcome.kind === 'data') {
-        const status = mapCursorUsageStatus(parseCursorUsageStatus(statusOutcome.data))
-        if (status && status.monthly) {
-          return makeCursorRateLimitResult('ok', null, {
-            monthly: status.monthly,
-            planType: mapped.planType,
-            usageMetadata: metadata
-          })
-        }
-      }
-    }
-
     // Unlimited plans retain account/plan identity without a misleading quota bar.
     if (mapped.isUnlimited) {
       return makeCursorRateLimitResult('ok', null, {
@@ -287,8 +289,17 @@ export async function fetchCursorRateLimits(
       })
     }
     if (mapped.monthly || mapped.buckets.length > 0) {
+      const monthly =
+        mapped.monthly && mapped.isTeamOverall
+          ? await fetchTeamMonthlyUsage(
+              activeSession,
+              options.signal,
+              options.networkProxySettings,
+              mapped.monthly
+            )
+          : mapped.monthly
       return makeCursorRateLimitResult('ok', null, {
-        ...(mapped.monthly ? { monthly: mapped.monthly } : {}),
+        ...(monthly ? { monthly } : {}),
         ...(mapped.buckets.length > 0 ? { buckets: mapped.buckets } : {}),
         planType: mapped.planType,
         usageMetadata: metadata

@@ -32,6 +32,7 @@ const cursorUsageSummarySchema = lazyZodSchema(() =>
       billingCycleStart: z.unknown(),
       billingCycleEnd: z.unknown(),
       membershipType: z.unknown(),
+      limitType: z.unknown(),
       isUnlimited: z.unknown(),
       // The dashboard sends null for absent pools; optional-only schemas would reject the entire valid response.
       individualUsage: z
@@ -49,6 +50,7 @@ const cursorUsageSummarySchema = lazyZodSchema(() =>
 
 const cursorUsageStatusSchema = lazyZodSchema(() =>
   z.object({
+    availability: z.literal('available'),
     monthlyUsage: z
       .object({
         usedCents: z.unknown(),
@@ -57,13 +59,11 @@ const cursorUsageStatusSchema = lazyZodSchema(() =>
         resetsAt: z.unknown()
       })
       .partial()
-      .nullish()
   })
 )
 
 type CursorPool = z.infer<typeof cursorPoolSchema>
 export type CursorUsageSummary = z.infer<typeof cursorUsageSummarySchema>
-export type CursorUsageStatus = z.infer<typeof cursorUsageStatusSchema>
 
 const cursorCurrentPeriodSchema = lazyZodSchema(() =>
   z.object({
@@ -79,16 +79,13 @@ export function parseCursorUsageSummary(data: unknown): CursorUsageSummary {
   return parsed.success ? parsed.data : {}
 }
 
-export function parseCursorUsageStatus(data: unknown): CursorUsageStatus {
-  const parsed = cursorUsageStatusSchema.safeParse(data)
-  return parsed.success ? parsed.data : {}
-}
-
 export type CursorUsageMapping = {
   monthly: RateLimitWindow | null
   buckets: RateLimitBucket[]
   planType: string | null
   isUnlimited: boolean
+  /** `monthly` is a team-limited member's `overall` pool, with no plan pool beside it. */
+  isTeamOverall: boolean
 }
 
 export function parseCursorTimestampMs(value: unknown): number | null {
@@ -195,8 +192,22 @@ export function mapCursorUsageSummary(summary: CursorUsageSummary): CursorUsageM
     monthly: planPercent === null ? null : toWindow(planPercent),
     buckets,
     planType: typeof membership === 'string' && membership.trim() ? membership.trim() : null,
-    isUnlimited: summary.isUnlimited === true
+    isUnlimited: summary.isUnlimited === true,
+    isTeamOverall:
+      planPercent !== null && summary.limitType === 'team' && !summary.individualUsage?.plan
   }
+}
+
+function cursorPeriod(start: unknown, end: unknown): { startMs: number; endMs: number } | null {
+  const startMs = parseCursorTimestampMs(start)
+  const endMs = parseCursorTimestampMs(end)
+  return startMs !== null &&
+    endMs !== null &&
+    endMs > startMs &&
+    Number.isFinite(new Date(startMs).getTime()) &&
+    Number.isFinite(new Date(endMs).getTime())
+    ? { startMs, endMs }
+    : null
 }
 
 export type CursorCurrentPeriodUsage = CursorUsageMapping & { periodMinutes: number }
@@ -206,17 +217,11 @@ export function mapCursorCurrentPeriodUsage(payload: unknown): CursorCurrentPeri
   if (!parsed.success) {
     return null
   }
-  const startMs = parseCursorTimestampMs(parsed.data.billingCycleStart)
-  const endMs = parseCursorTimestampMs(parsed.data.billingCycleEnd)
-  if (
-    startMs === null ||
-    endMs === null ||
-    endMs <= startMs ||
-    !Number.isFinite(new Date(startMs).getTime()) ||
-    !Number.isFinite(new Date(endMs).getTime())
-  ) {
+  const period = cursorPeriod(parsed.data.billingCycleStart, parsed.data.billingCycleEnd)
+  if (!period) {
     return null
   }
+  const { startMs, endMs } = period
   const mapped = mapCursorUsageSummary({
     billingCycleStart: startMs,
     billingCycleEnd: endMs,
@@ -227,28 +232,35 @@ export function mapCursorCurrentPeriodUsage(payload: unknown): CursorCurrentPeri
     : null
 }
 
-/** Dashboard v2 usage-status monthly meter; legacy usage-summary runs up to ~7 days behind on team-limited accounts (#89159). */
-export function mapCursorUsageStatus(status: CursorUsageStatus): CursorUsageMapping | null {
-  const monthly = status.monthlyUsage
-  const usedCents = parseUsageNumber(monthly?.usedCents)
-  const limitCents = parseUsageNumber(monthly?.limitCents)
-  if (usedCents === null || limitCents === null || limitCents <= 0) {
+/** The dashboard's current monthly meter, or null unless it is usable at `nowMs`. */
+export function mapCursorUsageStatus(
+  payload: unknown,
+  summaryMonthly: RateLimitWindow,
+  nowMs: number
+): RateLimitWindow | null {
+  const parsed = cursorUsageStatusSchema.safeParse(payload)
+  if (!parsed.success) {
     return null
   }
-  const startMs = parseCursorTimestampMs(monthly?.periodStart)
-  const endMs = parseCursorTimestampMs(monthly?.resetsAt)
-  const windowMinutes = windowMinutesFor(startMs, endMs)
-  const description = resetDescription(endMs)
+  const monthly = parsed.data.monthlyUsage
+  const usedCents = parseUsageNumber(monthly.usedCents)
+  const limitCents = parseUsageNumber(monthly.limitCents)
+  if (usedCents === null || usedCents < 0 || limitCents === null || limitCents <= 0) {
+    return null
+  }
+  const usedPercent = clampPercent((usedCents / limitCents) * 100)
+  if (monthly.periodStart == null && monthly.resetsAt == null) {
+    return { ...summaryMonthly, usedPercent }
+  }
+  const period = cursorPeriod(monthly.periodStart, monthly.resetsAt)
+  if (!period || nowMs < period.startMs || nowMs >= period.endMs) {
+    return null
+  }
   return {
-    monthly: {
-      usedPercent: clampPercent((usedCents / limitCents) * 100),
-      windowMinutes,
-      resetsAt: endMs,
-      resetDescription: description
-    },
-    buckets: [],
-    planType: null,
-    isUnlimited: false
+    usedPercent,
+    windowMinutes: windowMinutesFor(period.startMs, period.endMs),
+    resetsAt: period.endMs,
+    resetDescription: resetDescription(period.endMs)
   }
 }
 
