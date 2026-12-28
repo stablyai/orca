@@ -83,6 +83,7 @@ export function closeTerminalSurfaceInWorkspaceSession(
   target: TerminalSurfaceCloseTarget,
   options: {
     force?: boolean
+    equalize?: boolean
     paneIncarnationId?: string
     reason: RuntimeSessionTabCloseReason
     now?: number
@@ -100,13 +101,17 @@ export function closeTerminalSurfaceInWorkspaceSession(
     }
     // The pane's own binding is passed so the retirement's stale-binding fence always admits it;
     // the incarnation seen when the close was asked refuses a pane restarted since.
-    const retired = retireTerminalSurfaceFromPersistence(session, {
-      worktreeId,
-      parentTabId: target.tabId,
-      leafId: target.leafId,
-      ptyId: layout.ptyIdsByLeafId?.[target.leafId] ?? '',
-      ...(options.paneIncarnationId ? { incarnationId: options.paneIncarnationId } : {})
-    })
+    const retired = retireTerminalSurfaceFromPersistence(
+      session,
+      {
+        worktreeId,
+        parentTabId: target.tabId,
+        leafId: target.leafId,
+        ptyId: layout.ptyIdsByLeafId?.[target.leafId] ?? '',
+        ...(options.paneIncarnationId ? { incarnationId: options.paneIncarnationId } : {})
+      },
+      options.equalize
+    )
     return {
       session: retired,
       ptyIdsToKill: [],
@@ -160,6 +165,7 @@ export type TerminalSurfaceCloseCommit = {
   worktreeId: string
   target: TerminalSurfaceCloseTarget
   options: TerminalSurfaceCloseOptions
+  equalize?: boolean
   /** The session as it was when the close was asked, before the writer admitted it. */
   requestedSession: WorkspaceSessionState | null | undefined
   /** The tab's owner identity still matches the one the close was asked against. */
@@ -220,6 +226,7 @@ export function terminalSurfaceCloseMutation(
       }
       const result = closeTerminalSurfaceInWorkspaceSession(session, commit.worktreeId, target, {
         force: commit.options.force,
+        equalize: commit.equalize,
         paneIncarnationId,
         reason: commit.options.reason ?? 'user'
       })

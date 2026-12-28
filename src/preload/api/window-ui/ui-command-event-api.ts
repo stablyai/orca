@@ -225,6 +225,7 @@ export type UiCommandEventApi = {
       leafId?: string
       splitFromLeafId?: string
       splitDirection?: 'horizontal' | 'vertical'
+      equalizeSplit?: boolean
       splitTelemetrySource?: TerminalPaneSplitSource
     }) => void
   ) => () => void

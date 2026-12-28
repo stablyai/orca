@@ -53,7 +53,7 @@ type AdmittedSpawnArgs = Parameters<Spawn>[0] & {
 type AfterAdmission = () => Promise<Partial<Parameters<Spawn>[0]>>
 
 /** The pane its placement names: a new tab, or a split beside its parent pane. */
-function admissionFor(args: AdmittedSpawnArgs): TerminalPaneAdmission {
+function admissionFor(args: AdmittedSpawnArgs, equalize?: boolean): TerminalPaneAdmission {
   const { tabId, leafId, placement } = args
   const workspace = tabListOfPty(args)
   if (placement?.kind === 'split') {
@@ -64,6 +64,7 @@ function admissionFor(args: AdmittedSpawnArgs): TerminalPaneAdmission {
       tabId,
       leafId: parentLeafId,
       direction,
+      ...(equalize ? { equalize } : {}),
       newLeafId: leafId
     }
   }
@@ -176,9 +177,10 @@ export async function spawnInAdmittedPane(
   controller: Pick<RuntimePtyController, 'spawn'>,
   {
     startStatus,
+    equalize,
     afterAdmission,
     ...args
-  }: AdmittedSpawnArgs & PaneStartArgs & { afterAdmission?: AfterAdmission }
+  }: AdmittedSpawnArgs & PaneStartArgs & { afterAdmission?: AfterAdmission; equalize?: boolean }
 ): ReturnType<Spawn> {
   const { groupId: _groupId, afterTabId: _afterTabId, index: _index, ...spawnArgs } = args
   const paneKey = `${args.tabId}:${args.leafId}`
@@ -245,7 +247,7 @@ export async function spawnInAdmittedPane(
         ? { outcome: undefined, result: await start(undefined) }
         : await startInAdmittedPane(
             store,
-            admissionFor(args),
+            admissionFor(args, equalize),
             hostIdOf(args),
             start,
             startStatus?.keepOnFailure

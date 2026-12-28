@@ -1,5 +1,9 @@
 import { isTerminalLeafId } from '../stable-pane-id'
-import type { TerminalLayoutSnapshot, TerminalPaneLayoutNode } from '../terminal-tab-types'
+import type {
+  TerminalLayoutSnapshot,
+  TerminalPaneLayoutNode,
+  TerminalPaneSplitDirection
+} from '../terminal-tab-types'
 
 /** The pane a rootless layout names: its active leaf, else its only bound leaf. */
 export function resolveRootlessTerminalLayoutLeafId(
@@ -82,20 +86,44 @@ export function layoutContainsLeafId(node: TerminalPaneLayoutNode | null, leafId
 
 export function removeLayoutLeaf(
   node: TerminalPaneLayoutNode | null,
-  leafId: string
+  leafId: string,
+  equalize = false
 ): TerminalPaneLayoutNode | null {
-  if (!node) {
-    return null
+  return removeLayoutLeaves(node, new Set([leafId]), equalize)
+}
+
+export function removeLayoutLeaves(
+  node: TerminalPaneLayoutNode | null,
+  leafIds: ReadonlySet<string>,
+  equalize = false
+): TerminalPaneLayoutNode | null {
+  const affected = equalize ? new Set<TerminalPaneLayoutNode>() : null
+  type Split = Extract<TerminalPaneLayoutNode, { type: 'split' }>
+
+  function remove(
+    current: TerminalPaneLayoutNode,
+    parentRun?: Split
+  ): TerminalPaneLayoutNode | null {
+    if (current.type === 'leaf') {
+      return leafIds.has(current.leafId) ? null : current
+    }
+    const run = parentRun?.direction === current.direction ? parentRun : current
+    const first = remove(current.first, run)
+    const second = remove(current.second, run)
+    if (first === current.first && second === current.second) {
+      return current
+    }
+    // Only the row or column that lost a child needs to share its space again.
+    if (!first || !second) {
+      affected?.add(run)
+    }
+    const next = first && second ? { ...current, first, second } : (first ?? second)
+    return next && current === run && affected?.has(run)
+      ? equalizeLayout(next, run.direction)
+      : next
   }
-  if (node.type === 'leaf') {
-    return node.leafId === leafId ? null : node
-  }
-  const first = removeLayoutLeaf(node.first, leafId)
-  const second = removeLayoutLeaf(node.second, leafId)
-  if (!first || !second) {
-    return first ?? second
-  }
-  return first === node.first && second === node.second ? node : { ...node, first, second }
+
+  return node && remove(node)
 }
 
 export type PaneSide = 'left' | 'right' | 'top' | 'bottom'
@@ -105,27 +133,41 @@ export function insertLeafBeside(
   targetLeafId: string,
   newLeafId: string,
   side: PaneSide,
-  ratio?: number
+  size?: number | 'equalize'
 ): TerminalPaneLayoutNode {
-  if (node.type === 'leaf') {
-    if (node.leafId !== targetLeafId) {
-      return node
+  const direction = side === 'left' || side === 'right' ? 'vertical' : 'horizontal'
+  const before = side === 'left' || side === 'top'
+  let equalizeAt: TerminalPaneLayoutNode | undefined
+
+  function insert(current: TerminalPaneLayoutNode, runRoot = current): TerminalPaneLayoutNode {
+    if (current.type === 'leaf') {
+      if (current.leafId !== targetLeafId) {
+        return current
+      }
+      if (size === 'equalize') {
+        equalizeAt = runRoot
+      }
+      const added: TerminalPaneLayoutNode = { type: 'leaf', leafId: newLeafId }
+      return {
+        type: 'split',
+        direction,
+        first: before ? added : current,
+        second: before ? current : added,
+        ...(typeof size === 'number' ? { ratio: size } : {})
+      }
     }
-    const added: TerminalPaneLayoutNode = { type: 'leaf', leafId: newLeafId }
-    const before = side === 'left' || side === 'top'
-    return {
-      type: 'split',
-      direction: side === 'left' || side === 'right' ? 'vertical' : 'horizontal',
-      first: before ? added : node,
-      second: before ? node : added,
-      ...(ratio !== undefined ? { ratio } : {})
+    // A perpendicular divider starts a separate row or column on each side.
+    const nextRun = current.direction === direction ? runRoot : undefined
+    const first = insert(current.first, nextRun)
+    const second = first === current.first ? insert(current.second, nextRun) : current.second
+    if (first === current.first && second === current.second) {
+      return current
     }
+    const split = { ...current, first, second }
+    return current === equalizeAt ? equalizeLayout(split, direction) : split
   }
-  return {
-    ...node,
-    first: insertLeafBeside(node.first, targetLeafId, newLeafId, side, ratio),
-    second: insertLeafBeside(node.second, targetLeafId, newLeafId, side, ratio)
-  }
+
+  return insert(node)
 }
 
 export function samePanesIgnoringRatios(
@@ -147,33 +189,42 @@ export function samePanesIgnoringRatios(
   )
 }
 
-function equalizeWeight(
-  node: TerminalPaneLayoutNode,
-  direction: 'vertical' | 'horizontal'
-): number {
-  return node.type === 'split' && node.direction === direction
-    ? equalizeWeight(node.first, direction) + equalizeWeight(node.second, direction)
-    : 1
-}
-
 /** A ratio this close to an even split is saved as none, as the desktop window saves it. */
 export const SPLIT_RATIO_TOLERANCE = 0.005
 
 /** Same-axis panes get equal shares, so three side by side become thirds, as the window does. */
-export function equalizeLayout(node: TerminalPaneLayoutNode): TerminalPaneLayoutNode {
-  if (node.type === 'leaf') {
-    return node
+export function equalizeLayout(
+  node: TerminalPaneLayoutNode,
+  onlyDirection?: TerminalPaneSplitDirection
+): TerminalPaneLayoutNode {
+  function balance(
+    current: TerminalPaneLayoutNode,
+    parentDirection?: TerminalPaneSplitDirection
+  ): { node: TerminalPaneLayoutNode; weight: number } {
+    if (current.type === 'leaf' || (onlyDirection && current.direction !== onlyDirection)) {
+      return { node: current, weight: 1 }
+    }
+    const first = balance(current.first, current.direction)
+    const second = balance(current.second, current.direction)
+    const total = first.weight + second.weight
+    const share = first.weight / total
+    const ratio =
+      Math.abs(share - 0.5) > SPLIT_RATIO_TOLERANCE ? Math.round(share * 1000) / 1000 : undefined
+    // A perpendicular group occupies one slot in its parent.
+    const weight = current.direction === parentDirection ? total : 1
+    if (current.ratio === ratio && current.first === first.node && current.second === second.node) {
+      return { node: current, weight }
+    }
+    return {
+      node: {
+        type: 'split',
+        direction: current.direction,
+        ...(ratio === undefined ? {} : { ratio }),
+        first: first.node,
+        second: second.node
+      },
+      weight
+    }
   }
-  const first = equalizeWeight(node.first, node.direction)
-  const second = equalizeWeight(node.second, node.direction)
-  const { ratio: _ratio, ...split } = node
-  const ratio = first / (first + second)
-  return {
-    ...split,
-    ...(Math.abs(ratio - 0.5) > SPLIT_RATIO_TOLERANCE
-      ? { ratio: Math.round(ratio * 1000) / 1000 }
-      : {}),
-    first: equalizeLayout(node.first),
-    second: equalizeLayout(node.second)
-  }
+  return balance(node).node
 }

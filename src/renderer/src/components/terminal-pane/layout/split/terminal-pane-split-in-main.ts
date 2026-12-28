@@ -16,6 +16,7 @@ export type SplitInMainRequest = {
   tabId: string
   sourceLeafId: string
   direction: 'vertical' | 'horizontal'
+  equalize?: boolean
   /** A promise is awaited before asking main; a known cwd or `inheritCwd` asks at once. */
   cwd?: string | Promise<string>
   /** Without `cwd`, local main reads the source pane's live cwd after it draws the pane; `fallback` when it can't. */
@@ -83,6 +84,7 @@ function sendPaneSplit(
       pane: { worktreeId, tabId: hostTabId, leafId: sourceLeafId },
       newLeafId,
       direction,
+      equalize: request.equalize,
       ...(cwd ? { cwd } : request.inheritCwd ? { inheritCwd: request.inheritCwd } : {}),
       ...(request.initialSize ? { initialSize: request.initialSize } : {}),
       ...(request.command ? { command: request.command } : {}),
@@ -93,7 +95,11 @@ function sendPaneSplit(
   void reply.then(
     () => {
       if (telemetry) {
-        recordCreatedTerminalPaneSplit(true, { source: telemetry.source, direction })
+        recordCreatedTerminalPaneSplit(true, {
+          source: telemetry.source,
+          direction,
+          equalize: request.equalize
+        })
       }
     },
     (error: unknown) => {

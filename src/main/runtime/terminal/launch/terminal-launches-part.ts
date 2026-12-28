@@ -126,20 +126,33 @@ export class TerminalLaunchesPart implements TerminalLaunches {
     return created
   }
 
-  async splitTerminal(...args: Parameters<TerminalSplits['split']>): Promise<RuntimeTerminalSplit> {
+  private equalizeSplits(requested: boolean | undefined): boolean {
+    return requested ?? this.deps.host.store?.getSettings().terminalEqualizeSplits !== false
+  }
+
+  async splitTerminal(
+    ...[handle, options, createdWorktree]: Parameters<TerminalSplits['split']>
+  ): Promise<RuntimeTerminalSplit> {
     const pinBridge = captureDesktopBrowserBridgeRequesterPin(this.deps.host.service)
-    const split = await this.terminalStarts.terminalSplits.split(...args)
+    const split = await this.terminalStarts.terminalSplits.split(
+      handle,
+      { ...options, equalize: this.equalizeSplits(options?.equalize) },
+      createdWorktree
+    )
     this.deps.agents.terminalActivity.noteSplit(split)
-    pinBridge({ kind: 'terminal', id: split.handle }, args[0])
+    pinBridge({ kind: 'terminal', id: split.handle }, handle)
     return split
   }
 
   /** `terminal.split` from a view that names its pane. */
   async splitTerminalPane(
-    ...args: Parameters<MainPaneSplits['splitNamed']>
+    ...[source, options]: Parameters<MainPaneSplits['splitNamed']>
   ): Promise<RuntimeTerminalSplit> {
     const pinBridge = captureDesktopBrowserBridgeRequesterPin(this.deps.host.service)
-    const split = await this.terminalStarts.mainPaneSplits.splitNamed(...args)
+    const split = await this.terminalStarts.mainPaneSplits.splitNamed(source, {
+      ...options,
+      equalize: this.equalizeSplits(options.equalize)
+    })
     this.deps.agents.terminalActivity.noteSplit(split)
     pinBridge({ kind: 'terminal', id: split.handle })
     return split

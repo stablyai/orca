@@ -49,7 +49,13 @@ export function splitPane(
   }
   const leafId = command.newLeafId ?? context.mintLeafId()
   const side = command.direction === 'vertical' ? 'right' : 'bottom'
-  const root = insertLeafBeside(tab.panes.root!, command.leafId, leafId, side, command.ratio)
+  const root = insertLeafBeside(
+    tab.panes.root!,
+    command.leafId,
+    leafId,
+    side,
+    command.ratio ?? (command.equalize ? 'equalize' : undefined)
+  )
   const next = updateTab(model, command.workspace, { ...tab, panes: { ...tab.panes, root } })
   if (!next.ok) {
     return next
@@ -82,7 +88,8 @@ export function closePane(model: WorkspaceLayoutModel, command: CommandOf<'close
   const retired = retireTerminalPane(
     model,
     { workspaceKey: command.workspace, tab },
-    command.leafId
+    command.leafId,
+    command.equalize
   )
   const tabClosed = !retired.workspaces[command.workspace]!.tabs.some(
     (entry) => entry.id === tab.id

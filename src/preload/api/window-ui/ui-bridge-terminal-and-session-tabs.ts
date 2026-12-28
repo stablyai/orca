@@ -60,6 +60,7 @@ export const uiTerminalAndSessionTabsApi = {
       leafId?: string
       splitFromLeafId?: string
       splitDirection?: 'horizontal' | 'vertical'
+      equalizeSplit?: boolean
       splitTelemetrySource?: TerminalPaneSplitSource
     }) => void
   ): (() => void) => {
@@ -90,6 +91,7 @@ export const uiTerminalAndSessionTabsApi = {
         leafId?: string
         splitFromLeafId?: string
         splitDirection?: 'horizontal' | 'vertical'
+        equalizeSplit?: boolean
         splitTelemetrySource?: TerminalPaneSplitSource
       }
     ) => callback(data)

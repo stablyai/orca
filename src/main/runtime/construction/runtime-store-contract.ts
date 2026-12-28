@@ -130,6 +130,7 @@ export type RuntimeStore = {
   removeBot: Store['removeBot']
   saveBotOfferDraft: Store['saveBotOfferDraft']
   getSettings(): Partial<Pick<GlobalSettings, 'uiLanguage'>> & {
+    terminalEqualizeSplits?: boolean
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
     checkAgentCliUpdates?: boolean
     agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']

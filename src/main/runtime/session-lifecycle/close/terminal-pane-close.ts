@@ -99,6 +99,7 @@ export class TerminalPaneClose {
     const retired = retireTerminalSurfacesFromSnapshot({
       snapshot,
       ptyId: row.ptyId ?? row.parentLayout?.ptyIdsByLeafId?.[leafId] ?? '',
+      equalize: this.deps.host.store?.getSettings().terminalEqualizeSplits !== false,
       exactSurfaces: [{ parentTabId: tabId, leafId }],
       exactOnly: true,
       ...(proof ? { retirementProofs: [proof] } : {})

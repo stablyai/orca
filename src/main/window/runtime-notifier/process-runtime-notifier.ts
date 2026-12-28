@@ -133,6 +133,7 @@ export function ensureProcessRuntimeNotifier(
         ...(opts.env ? { env: opts.env } : {}),
         worktreeId: opts.worktreeId,
         sourceLeafId: opts.sourceLeafId,
+        ...(opts.equalize ? { equalize: true } : {}),
         telemetrySource: opts.telemetrySource,
         newLeafId: opts.newLeafId,
         ...(opts.activate === false ? { activate: false } : {})

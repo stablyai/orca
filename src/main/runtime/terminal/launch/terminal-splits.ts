@@ -73,6 +73,7 @@ export class TerminalSplits {
         { worktreeId: leaf.worktreeId, tabId: leaf.tabId, leafId: leaf.leafId },
         {
           direction,
+          equalize: opts.equalize,
           inheritCwd: { ptyId: leaf.ptyId },
           command: opts.command,
           env: opts.env,
@@ -124,6 +125,7 @@ export class TerminalSplits {
       ...(opts.terminalImageViewerSupported !== undefined ? { env: opts.env } : {}),
       worktreeId: leaf.worktreeId,
       sourceLeafId: leaf.leafId,
+      equalize: opts.equalize,
       telemetrySource: opts.telemetrySource,
       newLeafId,
       ...(opts.activate === false ? { activate: false } : {})

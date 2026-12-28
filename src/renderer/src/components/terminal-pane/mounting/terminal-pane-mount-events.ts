@@ -81,6 +81,7 @@ export function installTerminalPaneMountEvents(args: {
         return
       }
       const splitOptions = {
+        equalize: detail.equalize,
         ...(detail.newLeafId ? { leafId: detail.newLeafId } : {}),
         ...(detail.ptyId ? { ptyId: detail.ptyId } : {}),
         ...(detail.activate === false ? { activate: false } : {})
