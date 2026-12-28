@@ -83,7 +83,7 @@ it('cancels a paused chat on owner Stop and leaves the pause notice for the next
 })
 
 it.each([false, true])('recovers Stop on a full page, legacy=%s', async (legacy) => {
-  const { reader, add } = fixture()
+  const { reader, writer, add } = fixture()
   disconnect(reader.state, reader.connection, reader.target)
   let now = start
   const call = workerCommands(
@@ -98,13 +98,16 @@ it.each([false, true])('recovers Stop on a full page, legacy=%s', async (legacy)
   }
   const { generation } = binding
   const scan = async () => (await call({ kind: 'scan', generation, signature: '[Scout]' })).rows
+  const earlier = add('before stop', 0, start, false)
   const count = legacy ? 199 : 200
   for (let i = 0; i < count; i++) {
     add(`waiting ${i}`, 0)
   }
+  const adjacent = add('just before stop', 0, start, false)
   if (legacy) {
     add('Stop', 0)
   }
+  await scan()
   await scan()
   await scan()
   if (legacy) {
@@ -115,6 +118,7 @@ it.each([false, true])('recovers Stop on a full page, legacy=%s', async (legacy)
   } else {
     add('Stop', 0)
   }
+  const later = add('after stop', 0, start, false)
   add('new', 0)
   const rows = await scan()
   expect(rows?.map((row) => row.text)).toEqual(
@@ -124,8 +128,12 @@ it.each([false, true])('recovers Stop on a full page, legacy=%s', async (legacy)
   if (legacy) {
     await call({ kind: 'ack', generation, keys: [rows![1].key] })
   }
+  // A late join inside the overlap and one outside it must both respect Stop.
+  writer
+    .prepare('INSERT INTO chat_message_join VALUES(1,?),(1,?),(1,?)')
+    .run(earlier, adjacent, later)
   now += 3_600_000
-  expect((await scan())?.map((row) => row.text)).toEqual(['new'])
+  expect((await scan())?.map((row) => row.text)).toEqual(['after stop', 'new'])
   now++
   add('old import', 0, start)
   expect(await scan()).toEqual([])

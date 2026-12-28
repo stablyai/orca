@@ -8,6 +8,7 @@ import {
   WAIT_FOR_ACCESS,
   DELIVERY_UNKNOWN,
   connectionKey,
+  transaction,
   disconnect
 } from './imessage-state'
 import { requireIMessageHost } from './imessage-switch'
@@ -173,12 +174,25 @@ export function workerCommands(
         }
       }
       case 'ackThroughStop':
-        state
-          .prepare(`DELETE FROM pending WHERE key IN (
-            SELECT p.key FROM pending p JOIN observed o ON o.key=p.key
-            WHERE o.source_id <= (SELECT source_id FROM observed WHERE key=?)
-          )`)
-          .run(command.key)
+        transaction(state, () => {
+          const through = state
+            .prepare('SELECT source_id FROM observed WHERE key=? AND generation=?')
+            .get(command.key, command.generation)?.source_id
+          if (typeof through !== 'number') {
+            return
+          }
+          // Messages can link an older row to the chat after Stop. Fence both the overlap
+          // scan and the separate retry list for rows still missing their chat join.
+          state
+            .prepare('UPDATE checkpoint SET baseline=max(baseline,?) WHERE generation=?')
+            .run(through, command.generation)
+          state.prepare('DELETE FROM missing_join WHERE source_id<=?').run(through)
+          state
+            .prepare(`DELETE FROM pending WHERE key IN (
+              SELECT p.key FROM pending p JOIN observed o ON o.key=p.key WHERE o.source_id<=?
+            )`)
+            .run(through)
+        })
         return {}
       case 'ack':
         state
