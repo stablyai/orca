@@ -20,7 +20,7 @@ export type LarkOwnerDmRoute = {
 
 export function resolveLarkOwnerDmRoute(
   routed: LarkRoutedMessage,
-  getApp: () => LarkAppCredential | undefined,
+  getApp: (requireOwnerMetadata?: boolean) => LarkAppCredential | undefined,
   chats: LarkOwnerDmChats | undefined
 ): LarkOwnerDmRoute | null {
   const { app, event, bot } = routed
@@ -35,16 +35,17 @@ export function resolveLarkOwnerDmRoute(
     return null
   }
   const selection = app.ownerDmSelection ?? { mode: 'independent' }
+  const requireOwnerMetadata = Boolean(
+    app.ownerDmSelection ||
+    app.ownerDmRevision ||
+    bot.larkApps?.some(
+      (entry) => entry.appId === app.appId && entry.region === app.region && entry.ownerOpenId
+    )
+  )
   const current = () => {
-    const live = getApp()
+    const live = getApp(requireOwnerMetadata)
     return Boolean(
       live &&
-      bot.larkApps?.some(
-        (entry) =>
-          entry.appId === app.appId &&
-          entry.region === app.region &&
-          entry.ownerOpenId === app.ownerOpenId
-      ) &&
       live.botId === bot.id &&
       live.installationId === app.installationId &&
       live.ownerOpenId === app.ownerOpenId &&

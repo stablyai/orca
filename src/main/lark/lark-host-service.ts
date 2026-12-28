@@ -143,7 +143,7 @@ export class LarkHostService {
         this.ownerRecovery.validate(routed)
         return resolveLarkOwnerDmRoute(
           routed,
-          () => this.ownerSettings.routedApp(routed.app.appId),
+          (strict) => this.ownerSettings.routedApp(routed.app.appId, strict),
           deps.ownerDmChats
         )
       },

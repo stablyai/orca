@@ -21,27 +21,22 @@ type SettingsDeps = {
 
 export class LarkOwnerDmSettingsController {
   constructor(private readonly deps: SettingsDeps) {}
-  routedApp(appId: string): LarkAppCredential | undefined {
+  routedApp(appId: string, requireOwnerMetadata = false): LarkAppCredential | undefined {
     const app = this.deps.getApp(appId)
-    if (
-      app?.ownerDmSelection &&
-      app.ownerDmSelection.mode !== 'independent' &&
-      !this.deps
-        .getBots()
-        .some(
-          (bot) =>
-            bot.id === app.botId &&
-            bot.larkApps?.some(
-              (entry) =>
-                entry.appId === appId &&
-                entry.region === app.region &&
-                entry.ownerOpenId === app.ownerOpenId
-            )
-        )
-    ) {
+    if (!app) {
       return undefined
     }
-    return app
+    const bot = this.deps.getBots().find((entry) => entry.id === app.botId)
+    if (!bot) {
+      return undefined
+    }
+    const owner = bot.larkApps?.find(
+      (entry) => entry.appId === appId && entry.region === app.region
+    )?.ownerOpenId
+    if (requireOwnerMetadata || app.ownerDmSelection || app.ownerDmRevision) {
+      return owner === app.ownerOpenId ? app : undefined
+    }
+    return owner !== undefined && owner !== app.ownerOpenId ? undefined : app
   }
   captureCardUpdate = (
     appId: string,
