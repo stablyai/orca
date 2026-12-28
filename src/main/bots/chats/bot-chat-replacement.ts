@@ -102,7 +102,7 @@ export async function handOverReplacedBotChatRuns(
           }
           return matched.length > 0
         })
-      if (heldMailboxes.length > 0 && runtime.structuredSessionMail) {
+      if (heldMailboxes.length > 0) {
         const nextTaker = mailTakerKey(sessionMailTaker(nextSessionId))
         const replacedTakers = [
           ...new Set([
@@ -112,7 +112,7 @@ export async function handOverReplacedBotChatRuns(
           ])
         ].filter((taker) => taker !== nextTaker)
         try {
-          await runtime.structuredSessionMail.settleMoved(heldMailboxes)
+          await runtime.parts.mail.structuredSessionMail.settleMoved(heldMailboxes)
         } catch (error) {
           console.warn("[bots] could not settle the replaced Home Chat's Run cards", error)
         }
@@ -125,7 +125,7 @@ export async function handOverReplacedBotChatRuns(
       for (const runId of movedRunIds) {
         const mailbox = `run:${runId}`
         if (db.inbox.getUndeliveredUnreadMessages(mailbox, ['question'], { limit: 1 }).length > 0) {
-          runtime.notifyMessageArrived?.(mailbox, 'question')
+          runtime.parts.mail.notifyMessageArrived(mailbox, 'question')
         }
       }
     }

@@ -4,11 +4,20 @@ import {
   normalizeHostedReviewBaseRef,
   normalizeHostedReviewHeadRef
 } from '#shared/source-control/hosted-review/hosted-review-refs'
+import {
+  deriveOriginStandInRemoteName,
+  isSameCloneRemote
+} from '#shared/git/remotes/git-remote-identity'
+import { parseGitRemoteFetchUrls } from '#shared/git/remotes/git-remote-url-index'
 import { isSafeGitRefName } from '#shared/git/status/git-status-upstream-ref'
+import type { BaseRefSearchResult } from '#shared/repository/repo-types'
 import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import { isShowRefNoMatchError } from '#shared/git/refs/git-show-ref-no-match'
-import { probeExactRefsViaForEachRef } from '../git/refs/resolution/exact-ref-probe'
+import {
+  probeExactRefsViaForEachRef,
+  probeFirstExactRef
+} from '../git/refs/resolution/exact-ref-probe'
 import {
   resolveConfiguredRemoteBranchName,
   resolveLocalBranchName
@@ -18,6 +27,7 @@ import {
   type PorcelainV1Record
 } from '../git/source-control/status/porcelain-v1-records'
 import { resolveDefaultBaseRefViaExec } from '#shared/git/refs/git-default-base-ref'
+import { readCachedRemoteVerbose } from '../git/remotes/remote-verbose-cache'
 import { isUnmappedRemoteBranch } from '../git/remotes/unmapped-remote-branch'
 import { getUpstreamStatus } from '../git/source-control/upstream/upstream'
 import {
@@ -133,11 +143,94 @@ async function runGitForHostedReview(
 export async function getDefaultBaseRef(
   repoPath: string,
   executionHostId: ExecutionHostId,
-  options: HostedReviewExecutionOptions = {}
-): Promise<string | null> {
-  return resolveDefaultBaseRefViaExec((argv) =>
-    runGitForHostedReview(repoPath, argv, executionHostId, options)
-  )
+  options: HostedReviewExecutionOptions & {
+    branch: string
+    savedBases?: readonly (string | undefined)[]
+  }
+): Promise<BaseRefSearchResult | null> {
+  const run: HostedReviewGitRun = (argv, commandOptions) =>
+    runGitForHostedReview(repoPath, argv, executionHostId, options, commandOptions)
+  const saved = options.savedBases?.map((ref) => ref?.trim() ?? '').filter(Boolean)
+  if (saved?.length) {
+    try {
+      requireReachableGitRoute(executionHostId)
+      const remotes = await readCachedRemoteVerbose(
+        repoPath,
+        getHostedReviewLocalGitOptions(options)
+      )
+      const base = await savedReviewBase(run, saved, stripRefPrefix(options.branch), remotes)
+      if (base) {
+        return base
+      }
+    } catch {
+      // Keep review status available, but don't suggest a different base on a failed read.
+      return null
+    }
+  }
+  const refName = await resolveDefaultBaseRefViaExec(run)
+  return refName ? { refName, localBranchName: normalizeHostedReviewBaseRef(refName) } : null
+}
+
+async function savedReviewBase(
+  run: HostedReviewGitRun,
+  saved: string[],
+  head: string,
+  remotes: string
+): Promise<BaseRefSearchResult | null> {
+  const urls = parseGitRemoteFetchUrls(remotes)
+  const names = new Set(urls.keys())
+  const primary = deriveOriginStandInRemoteName(remotes) ?? 'origin'
+  const onTarget = async (branch: string) => {
+    const tracking = `refs/remotes/${primary}/${branch}`
+    if (
+      branch === 'HEAD' ||
+      !isSafeGitRefName(tracking) ||
+      resolveConfiguredRemoteBranchName(tracking, names) !== branch
+    ) {
+      return null
+    }
+    const { foundRef, unknown } = await probeFirstExactRef(run, [tracking])
+    if (unknown) {
+      throw new Error('Could not verify the saved review base')
+    }
+    return foundRef
+      ? { refName: primary === 'origin' ? `origin/${branch}` : foundRef, localBranchName: branch }
+      : null
+  }
+  for (const ref of saved) {
+    const full = ref.startsWith('refs/') ? ref : `refs/remotes/${ref}`
+    const tracked = resolveConfiguredRemoteBranchName(full, names)
+    const bare = normalizeHostedReviewBaseRef(ref)
+    // The picker saves bare names, even if their first segment also names a remote.
+    if (tracked && bare === ref && !ref.startsWith('refs/')) {
+      if (ref === head) {
+        continue
+      }
+      const literal = await onTarget(ref)
+      if (literal) {
+        return literal
+      }
+    }
+    const branch = tracked ?? bare
+    if (!tracked && !ref.startsWith('refs/heads/') && branch !== ref) {
+      return null
+    }
+    // As on desktop, only a self base defers to the project setting.
+    if (branch === head) {
+      continue
+    }
+    // A branch on a different fork must not silently select the same name on the review's repository.
+    if (tracked) {
+      const remote = full.slice('refs/remotes/'.length, -tracked.length - 1)
+      const source = urls.get(remote)
+      const target = urls.get(primary)
+      if (!source || !target || (source !== target && !isSameCloneRemote(source, target))) {
+        return null
+      }
+    }
+    return onTarget(branch)
+  }
+  return null
 }
 
 async function readHostedReviewRemoteNames(run: HostedReviewGitRun): Promise<Set<string>> {
