@@ -233,8 +233,8 @@ function parseAzureDevOpsRemote(remoteUrl: string): AzureDevOpsRemote | null {
   if (!trimmed || trimmed.includes('\0') || isLocalFilesystemRemote(trimmed)) {
     return null
   }
-  // Azure DevOps SCP SSH clone URLs keep literal spaces in project and repository names.
-  const scp = /^(?:[^@/:\s\\]+@)?([^@:\s/\\]+):(?!\/\/|:)([^?#\\\r\n\t]+)$/.exec(trimmed)
+  // Azure DevOps project and repository names can contain spaces.
+  const scp = /^(?:[^@/:\s\\]+@)?([^@:\s/\\]+):(?!\/\/|:)([^?#\\\r\n\t\v\f]+)$/.exec(trimmed)
   if (scp) {
     return cloudSshRemote(scp[1], scp[2])
   }

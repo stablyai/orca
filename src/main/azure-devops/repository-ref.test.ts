@@ -1,5 +1,4 @@
 import { expect, it, vi } from 'vitest'
-import { buildComparePrUrl } from '../runtime/workspaces/task-folder/companion-compare-url'
 import {
   getAzureDevOpsRepoRef,
   parseAzureDevOpsRepoRef,
@@ -89,18 +88,13 @@ it('parses Azure DevOps SCP SSH remotes with spaces in project or repository nam
     })
   ).toEqual(spacedCloudRef)
 
-  expect(
-    buildComparePrUrl('git@ssh.dev.azure.com:v3/acme/My Project/Web App', 'feature/login')
-  ).toBe(
-    'https://dev.azure.com/acme/My%20Project/_git/Web%20App/pullrequestcreate?sourceRef=feature%2Flogin'
-  )
-
   for (const invalid of [
     'git@ssh.dev.azure.com:v3/acme/My Project/Web App?foo=1',
     'git@ssh.dev.azure.com:v3/acme/My Project/Web App#frag',
-    'git@ssh.dev.azure.com:v3/acme/My Project/Web App\nextra'
+    'git@ssh.dev.azure.com:v3/acme/My Project/Web App\nextra',
+    'git@ssh.dev.azure.com:v3/acme/My\vProject/Web App',
+    'git@github.com:v3/acme/My Project/Web App'
   ]) {
     expect(parseAzureDevOpsRepoRef(invalid), invalid).toBeNull()
   }
-  expect(buildComparePrUrl('git@github.com:acme/my repo', 'feature/login')).toBeNull()
 })

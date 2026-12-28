@@ -46,16 +46,12 @@ export function buildComparePrUrl(
     host = sshMatch?.[1] ? normalizeForgeWebHost(sshMatch[1]) : undefined
     repoPath = sshMatch?.[2] ? normalizeRepoPath(sshMatch[2]) : undefined
   }
+  if (!host || !repoPath) {
+    return null
+  }
   const encodedBranch = encodeURIComponent(branch)
   let candidate: string
-  if (!host || !repoPath) {
-    // Azure DevOps SCP SSH URLs keep literal spaces in project and repository names.
-    const azureWebBaseUrl = parseAzureDevOpsRepoRef(trimmed)?.webBaseUrl
-    if (!azureWebBaseUrl) {
-      return null
-    }
-    candidate = `${azureWebBaseUrl}/pullrequestcreate?sourceRef=${encodedBranch}`
-  } else if (
+  if (
     host.includes('gitlab') ||
     (!getPublicForgeProviderForHost(host) && isCachedGlabHost(host, gitOptions))
   ) {
