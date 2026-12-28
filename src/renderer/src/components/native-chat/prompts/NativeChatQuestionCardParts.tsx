@@ -6,11 +6,15 @@ import { endInterruptedMessage } from '@/lib/text-input/focus/native-chat-prompt
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatQuestionText } from './NativeChatQuestionText'
+import { splitNativeChatQuestionLead } from './native-chat-question-lead'
 import { focusPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import type { AgentJournalFreeTextInput } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AskAnswerSelection } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
 import type { NativeChatQuestionAttachments } from './use-native-chat-question-attachments'
+
+/** Past this an unsplit question is a paragraph, too heavy to set in semibold. */
+const SHORT_QUESTION_CHARS = 120
 
 /** Another surface's own look for the question card. */
 export type NativeChatQuestionCardLook = {
@@ -149,13 +153,27 @@ export function renderNativeChatQuestion(
   content: string,
   renderQuestion?: (content: string) => React.ReactNode
 ): React.ReactNode {
-  return renderQuestion ? (
-    renderQuestion(content)
-  ) : (
-    <NativeChatQuestionText
-      content={content}
-      className="break-words [overflow-wrap:anywhere] [&_p]:my-0 [&_.native-chat-p+p]:mt-2"
-    />
+  if (renderQuestion) {
+    return renderQuestion(content)
+  }
+  const { lead, detail } = splitNativeChatQuestionLead(content)
+  const textClassName = 'break-words [overflow-wrap:anywhere] [&_p]:my-0 [&_.native-chat-p+p]:mt-2'
+  return (
+    <>
+      <NativeChatQuestionText
+        content={lead}
+        className={cn(
+          textClassName,
+          detail || content.length <= SHORT_QUESTION_CHARS ? 'font-semibold' : 'font-medium'
+        )}
+      />
+      {detail ? (
+        <NativeChatQuestionText
+          content={detail}
+          className={cn(textClassName, 'mt-0.5 text-muted-foreground')}
+        />
+      ) : null}
+    </>
   )
 }
 
@@ -165,7 +183,7 @@ export function nativeChatQuestionSurfaceClassName(
   look?: NativeChatQuestionCardLook
 ): string {
   return cn(
-    'native-chat-question-card-surface relative z-[1] flex min-h-0 flex-col overflow-hidden rounded-xl border border-question-card-border bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))]',
+    'native-chat-question-card-surface native-chat-needs-you-tone native-chat-needs-you-wash relative z-[1] flex min-h-0 flex-col overflow-hidden rounded-xl border border-question-card-border bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))]',
     joined ? 'rounded-t-none' : 'shadow-sm',
     look?.surfaceClassName
   )
@@ -173,8 +191,8 @@ export function nativeChatQuestionSurfaceClassName(
 
 export function nativeChatQuestionFooterClassName(inlineAnswer: boolean): string {
   return cn(
-    'native-chat-question-card-footer relative flex shrink-0 flex-wrap gap-x-2 gap-y-1.5 px-2 pb-2',
-    inlineAnswer ? 'items-end justify-end pt-1' : 'items-center pt-2'
+    'native-chat-question-card-footer relative flex shrink-0 flex-wrap gap-x-2 gap-y-1.5 px-3 pb-3',
+    inlineAnswer ? 'items-end justify-end pt-2' : 'items-center pt-2'
   )
 }
 
@@ -202,7 +220,7 @@ export function QuestionFooterBackButtons(p: {
   return (
     <>
       {p.stepBack && (
-        <Button {...base} disabled={p.stepBackDisabled} onClick={p.stepBack} className="-ml-1">
+        <Button {...base} disabled={p.stepBackDisabled} onClick={p.stepBack} className="-ml-0.5">
           {t('components.native-chat.question.back', 'Back')}
         </Button>
       )}
