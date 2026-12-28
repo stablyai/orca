@@ -27,7 +27,7 @@ export async function prepareSavedPtyResume(
         }
       : null
   await captureSavedResumeCleanup(
-    ctx.deps.runtime,
+    ctx.deps.runtime?.parts.agents,
     ctx.deps.runtime?.parts.resume,
     ctx.deps.store,
     facts.savedResumePaneKey ?? null,
