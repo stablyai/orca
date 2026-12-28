@@ -11,11 +11,18 @@ type RotationOptions = {
   token: () => string | null
   assignment: () => RelayAssignment | null
   busy: () => boolean
-  /** Moves off an assignment the relay refused; false when that has to be tried again. */
+  /** Moves to a newer assignment after a refusal; false when there is none to move to yet. */
   replaceRefusedAssignment: (origin: RelayControlOrigin) => Promise<boolean>
   now?: () => number
   random?: () => number
 }
+
+const RETRY_MIN_MS = 5_000
+const RETRY_JITTER_MS = 10_001
+// A refusal is rarely temporary, so repeats are slower, except when the lease is about to end.
+const REFUSED_RETRY_MIN_MS = 30_000
+const REFUSED_RETRY_JITTER_MS = 30_001
+const LEASE_ENDING_MS = 120_000
 
 export function isRefusedAssignment(error: unknown): boolean {
   return (
@@ -46,7 +53,7 @@ export class RelayControlRotation {
     )
     this.timer = setTimeout(() => void this.rebind(origin), delay)
   }
-  private async rebind(origin: RelayControlOrigin): Promise<void> {
+  private async rebind(origin: RelayControlOrigin, refusedBefore = false): Promise<void> {
     this.timer = null
     if (!this.options.available() || origin !== this.options.current()) {
       return
@@ -66,18 +73,25 @@ export class RelayControlRotation {
         this.schedule()
       }
     } catch (error) {
-      this.retry(origin, isRefusedAssignment(error))
-    }
-  }
-  private retry(origin: RelayControlOrigin, refused: boolean): void {
-    if (this.options.available() && origin === this.options.current()) {
+      if (!this.options.available() || origin !== this.options.current()) {
+        return
+      }
+      const refused = isRefusedAssignment(error)
+      this.cancel()
       this.timer = setTimeout(
         () => void (refused ? this.replaceRefused(origin) : this.rebind(origin)),
-        5_000 + Math.floor((this.options.random ?? Math.random)() * 10_001)
+        this.retryDelayMs(origin, refused && refusedBefore)
       )
     }
   }
-  // The relay refuses every renewal at the old epoch, so repeating it only runs out the lease.
+  private retryDelayMs(origin: RelayControlOrigin, slow: boolean): number {
+    const random = (this.options.random ?? Math.random)()
+    const leaseLeftMs = origin.controlLeaseExpiresAt - (this.options.now ?? Date.now)()
+    return slow && leaseLeftMs > LEASE_ENDING_MS
+      ? REFUSED_RETRY_MIN_MS + Math.floor(random * REFUSED_RETRY_JITTER_MS)
+      : RETRY_MIN_MS + Math.floor(random * RETRY_JITTER_MS)
+  }
+  // A stale epoch is refused until the lease ends; only a newer assignment gets past that.
   private async replaceRefused(origin: RelayControlOrigin): Promise<void> {
     this.timer = null
     if (!this.options.available() || origin !== this.options.current()) {
@@ -85,15 +99,16 @@ export class RelayControlRotation {
     }
     let replaced = false
     try {
-      replaced = !this.options.busy() && (await this.options.replaceRefusedAssignment(origin))
+      replaced = await this.options.replaceRefusedAssignment(origin)
     } catch (error) {
       console.warn('[relay] replacing a refused assignment failed:', errorMessage(error))
     }
     if (replaced) {
       this.schedule()
     } else if (!this.timer) {
-      // A recovery that ran meanwhile may already have scheduled the next renewal.
-      this.retry(origin, true)
+      // The refusal may have been temporary, so the current epoch is still tried. A recovery that
+      // ran meanwhile may already have scheduled the next renewal.
+      await this.rebind(origin, true)
     }
   }
 }
