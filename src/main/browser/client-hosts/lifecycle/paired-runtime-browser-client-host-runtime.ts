@@ -1,4 +1,5 @@
-import type { hostedLease, hostedRoute } from '../../../backend-desktop/backend-hosted-browser'
+import type { BrowserNetworkExecutionHost } from '#shared/browser/client-hosting/browser-network-execution-host'
+import type { PairedRuntimeTunnelSubscribe } from '../../network/execution-routes/paired-runtime-browser-network-transport'
 import { BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import type { BrowserRouteViewer } from '../../routing/sessions/browser-route-session-policy'
 import { sharedHostKey } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
@@ -22,7 +23,10 @@ import {
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import { BrowserClientNetworkRouteRegistry } from '../../network/client-routes/browser-client-network-route-registry'
+import {
+  BrowserClientNetworkRouteRegistry,
+  type BrowserClientNetworkRoute
+} from '../../network/client-routes/browser-client-network-route-registry'
 import {
   browserAuthorityExecutionHostStorageIdentity,
   legacyBrowserNativeExecutionHostStorageIdentity
@@ -82,7 +86,16 @@ export {
 
 type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
   BrowserClientPageAuthorityIdentity & {
-    sockets?: { hostedLease: typeof hostedLease; hostedRoute: typeof hostedRoute }
+    sockets?: {
+      hostedLease(server: PairedRuntimeBrowserClientHostStart): PairedRuntimeTunnelSubscribe
+      hostedRoute(
+        server: PairedRuntimeBrowserClientHostStart,
+        authority: BrowserClientHostLeaseAuthority,
+        executionHost: BrowserNetworkExecutionHost,
+        unavailable: (error: Error) => void,
+        viewer: BrowserRouteViewer
+      ): BrowserClientNetworkRoute
+    }
     connection: PairedRuntimeConnection
     orcaProfileId: string
     storageScope: string
@@ -289,7 +302,7 @@ function createNetworkRoutes(
     authorityStorageKey,
     viewer,
     createRoute: (executionHost) =>
-      input.sockets?.hostedRoute(input, authority, executionHost, onUnavailable) ??
+      input.sockets?.hostedRoute(input, authority, executionHost, onUnavailable, viewer) ??
       new PairedRuntimeBrowserNetworkRoute({
         environmentId,
         connection,

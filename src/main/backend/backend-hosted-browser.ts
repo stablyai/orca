@@ -14,6 +14,7 @@ import { browserHostIdleStopRefusal } from '../browser/client-hosts/leases/brows
 import { subscribePreparedRemoteRuntimeTransport } from '../runtime/environments/shared-host-folder-scope'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import { getRuntimeEnvironmentCapabilityIncarnation } from '../runtime/environments/connections/runtime-environment-capability-evidence'
+import { onRuntimeEnvironmentRemoved } from '../runtime/environments/catalog/runtime-environment-removal-hooks'
 import { onRuntimeEnvironmentTransportGenerationRetired } from '../runtime/environments/connections/runtime-environment-transport-generation'
 
 import { getRuntimeEnvironmentStatusSnapshot } from '../runtime/environments/connections/runtime-environment-request-connections'
@@ -104,19 +105,28 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
     }
     // First control connection after restart also advances transport generation, without retiring the pairing.
     const incarnation = getRuntimeEnvironmentCapabilityIncarnation(call.environmentId)
+    const retire = (environmentId: string) => {
+      if (environmentId === call.environmentId) {
+        void control.call(HOSTED_BROWSER_EVENT, { id, op: 'closed' }).catch(() => {})
+        void close(id).catch(() => {})
+      }
+    }
+    const offRemoval = onRuntimeEnvironmentRemoved(retire)
+    const offGeneration = onRuntimeEnvironmentTransportGenerationRetired((retired) => {
+      if (
+        retired === call.environmentId &&
+        (getRuntimeEnvironmentCapabilityIncarnation(retired) !== incarnation ||
+          isRuntimeEnvironmentManuallyDisconnected(retired))
+      ) {
+        retire(retired)
+      }
+    })
     const handle: Handle = {
       abort,
-      stop: onRuntimeEnvironmentTransportGenerationRetired((retired) => {
-        if (
-          retired === call.environmentId &&
-          (getRuntimeEnvironmentCapabilityIncarnation(retired) !== incarnation ||
-            isRuntimeEnvironmentManuallyDisconnected(retired))
-        ) {
-          abort.abort()
-          void control.call(HOSTED_BROWSER_EVENT, { id, op: 'closed' }).catch(() => {})
-          void close(id).catch(() => {})
-        }
-      })
+      stop() {
+        offRemoval()
+        offGeneration()
+      }
     }
     handles.set(id, handle)
     const cancel = () => void close(id).catch(() => {})

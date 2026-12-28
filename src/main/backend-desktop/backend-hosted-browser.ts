@@ -10,6 +10,10 @@ import {
   sameBrowserClientNetworkRouteAddress,
   type BrowserClientNetworkRouteAddress as Address
 } from '../browser/network/client-routes/browser-client-network-route-address'
+import {
+  setBrowserRouteProxy,
+  type BrowserRouteViewer
+} from '../browser/routing/sessions/browser-route-session-policy'
 import { cutBrowserSession } from '../browser/sessions/requests/browser-session-request-gate'
 import { isOwnAppProcess } from '../browser/network/tunnels/remote-browser-socks-client-owner'
 import { openHostedHandle } from './backend-hosted-browser-control'
@@ -89,7 +93,8 @@ export function hostedRoute(
   { environmentId, pairingRevision }: HostedServer,
   lease: BrowserHostLeaseAuthority,
   executionHost: BrowserNetworkExecutionHost,
-  unavailable: (error: Error) => void
+  unavailable: (error: Error) => void,
+  viewer: BrowserRouteViewer = 'own-computer'
 ): BrowserClientNetworkRoute {
   let handle: ReturnType<typeof openHostedHandle> | undefined
   let address: Address | undefined
@@ -99,10 +104,14 @@ export function hostedRoute(
   let generation = 0
   const sessions = new Map<Electron.Session, (() => void) | undefined>()
   function cut(session: Electron.Session) {
-    if (sessions.get(session)) {
-      return
-    }
-    sessions.set(session, cutBrowserSession(session))
+    sessions.set(session, sessions.get(session) ?? cutBrowserSession(session))
+    // TURN over TCP skips webRequest. Replace the proxy even if another cut interrupted a restore.
+    const attempt = generation
+    void setBrowserRouteProxy(session, 1, 'own-computer').catch((error: Error) => {
+      if (!closed && held && attempt === generation && sessions.has(session)) {
+        unavailable(error)
+      }
+    })
     void session.closeAllConnections().catch(() => {})
   }
   function suspend() {
@@ -160,8 +169,17 @@ export function hostedRoute(
       if (address && !sameBrowserClientNetworkRouteAddress(address, next)) {
         throw new Error('browser_client_network_route_address_changed')
       }
-      if (closed || !owner.live() || owner !== handle || generation !== attempt) {
-        throw new Error('Browser route superseded')
+      const assertCurrent = () => {
+        if (closed || !owner.live() || owner !== handle || generation !== attempt) {
+          throw new Error('Browser route superseded')
+        }
+      }
+      assertCurrent()
+      if (held) {
+        for (const session of sessions.keys()) {
+          await setBrowserRouteProxy(session, next.port, viewer)
+          assertCurrent()
+        }
       }
       address = next
       held = false
@@ -171,7 +189,10 @@ export function hostedRoute(
       }
       return next
     } catch (error) {
-      if (!existing && owner === handle && generation === attempt) {
+      if (!closed && held && generation === attempt && owner === handle) {
+        suspend()
+      }
+      if (!existing && owner === handle) {
         await owner.close().catch(() => {})
       }
       throw error
