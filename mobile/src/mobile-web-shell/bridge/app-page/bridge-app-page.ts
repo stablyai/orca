@@ -46,6 +46,8 @@ export const NO_APP_FACTS: BridgeAppFacts = {
   returns: 0
 }
 
+const versionSchema = z.string().min(1).max(64)
+const runSchema = z.string().min(1).max(64)
 const speechLocaleSchema = z.string().min(1).max(35)
 const notificationDeliverySchema = z.strictObject({
   onlyWhenDesktopAway: z.boolean(),
@@ -61,8 +63,9 @@ export const appActParamsSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('reread-computers') }),
   z.strictObject({ action: z.literal('pair-with-code'), code: z.string().min(1).max(8192) }),
   z.strictObject({ action: z.literal('home-tab'), tab: z.string().min(1).max(32) }),
-  z.strictObject({ action: z.literal('open-update') }),
-  z.strictObject({ action: z.literal('dismiss-update') }),
+  // `version` is the one the user saw; the app may have found a newer one since.
+  z.strictObject({ action: z.literal('open-update'), version: versionSchema.optional() }),
+  z.strictObject({ action: z.literal('dismiss-update'), version: versionSchema }),
   z.strictObject({ action: z.literal('check-update') }),
   z.strictObject({
     action: z.literal('set-appearance'),
@@ -81,8 +84,9 @@ export const appActParamsSchema = z.discriminatedUnion('action', [
     action: z.literal('notification-delivery'),
     value: notificationDeliverySchema.optional()
   }),
-  z.strictObject({ action: z.literal('notification-test') }),
-  z.strictObject({ action: z.literal('stop-notification-test') }),
+  // `run` lets a screen stop only the test it started.
+  z.strictObject({ action: z.literal('notification-test'), run: runSchema }),
+  z.strictObject({ action: z.literal('stop-notification-test'), run: runSchema }),
   z.strictObject({ action: z.literal('renew-computer'), hostId: hostIdSchema }),
   // Rows kept for a computer this page has no bridge to.
   z.strictObject({
