@@ -25,6 +25,10 @@ export function useNativeChatFontSize(
       ) {
         return
       }
+      // A Play run's terminal keeps its own zoom keys.
+      if (e.target instanceof Element && e.target.closest('[data-native-chat-code-run-terminal]')) {
+        return
+      }
       const { settings, keybindings } = useAppStore.getState()
       if (!nativeChatOwnsFontZoom(settings?.nativeChatAppearance)) {
         return

@@ -11,6 +11,10 @@ describe('codeBlockTerminalScript', () => {
       script: 'cd repo\nmake\nls',
       shell: 'zsh'
     })
+    // A heredoc's delimiter can end in a space.
+    expect(codeBlockTerminalScript("cat <<'END ' > f\nhi\nEND \n", 'sh')?.script).toBe(
+      "cat <<'END ' > f\nhi\nEND "
+    )
     expect(codeBlockTerminalScript("printf 'a\\tb' > x\tq", 'sh')?.script).toBe(
       "printf 'a\\tb' > x\tq"
     )

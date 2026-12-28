@@ -174,7 +174,14 @@ export function useNativeChatFind(
     const platform = getShortcutPlatform()
     const onKeyDown = (e: KeyboardEvent): void => {
       const root = rootRef.current
-      if (e.defaultPrevented || !root || !(e.target instanceof Node) || !root.contains(e.target)) {
+      // A Play run's terminal keeps its own Mod+F.
+      if (
+        e.defaultPrevented ||
+        !root ||
+        !(e.target instanceof Element) ||
+        !root.contains(e.target) ||
+        e.target.closest('[data-native-chat-code-run-terminal]')
+      ) {
         return
       }
       if (!keybindingMatchesAction('chat.find', e, platform, useAppStore.getState().keybindings)) {

@@ -28,8 +28,9 @@ export function codeBlockTerminalScript(
   if (!shell) {
     return null
   }
-  const script = code.replace(/\r\n?/g, '\n').trim()
-  return script &&
+  // Only trailing newlines go: a space can end a heredoc delimiter or an escaped argument.
+  const script = code.replace(/\r\n?/g, '\n').replace(/\n+$/, '')
+  return script.trim() &&
     !HIDDEN_CHARACTERS.test(script) &&
     !NON_ASCII_SPACE.test(script) &&
     !PADDING_RUN.test(script)
