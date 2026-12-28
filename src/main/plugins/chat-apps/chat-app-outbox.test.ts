@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { JournalConnectorReplyFill } from '#shared/agent-session/journal/journal-connector-reply'
-import type { ChatOutgoing, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
+import type {
+  ChatConnected,
+  ChatOutgoing,
+  ChatSendResult
+} from '#shared/plugins/workers/plugin-chat-protocol'
 import type { ConversationWatchListener } from '../../external-conversations/external-conversation-events'
 import { makeFakeJournal } from '../../lark/__tests__/fake-reply-journal'
 import { sendLocalFiles } from '../../local-connectors/outbound-files'
@@ -48,7 +52,7 @@ afterEach(() => {
 })
 
 /** Orca starting on this folder, with the account connected. */
-function startOrca(max = 4_000) {
+function startOrca(max = 4_000, shows: Partial<ChatConnected['limits']['text']> = {}) {
   quit()
   const state = new ChatAppStateStore(join(folder, 'state.json'))
   const outbox = new ChatAppOutbox({
@@ -67,7 +71,7 @@ function startOrca(max = 4_000) {
     me: { id: 'scout' },
     server: 'chat.example.com',
     can: [],
-    limits: { text: { max, countIn: 'characters' }, files: { maxBytes: 100 } },
+    limits: { text: { max, countIn: 'characters', ...shows }, files: { maxBytes: 100 } },
     start: () => undefined,
     edit: async () => ({ kind: 'unknown' }),
     remove: async () => ({ kind: 'unknown' }),
@@ -250,6 +254,50 @@ it('rings nobody with a name in an answer, and leaves code and addresses as they
   const [first, block] = texts()[0]!.split(/\n+/)
   expect(first).toBe(`Thanks ${quiet}ben and ${quiet}all, ${kept}, https://example.com/@ben`)
   expect(block).toBe(`${quiet}all`)
+})
+
+it('rings only a person who was seen in this chat, and only where the app can tag', async () => {
+  const { state } = startOrca()
+  state.met(ID, { id: 'u:1', name: 'Maya Lind' }, 'dm')
+  state.met(ID, { id: 'u2', name: 'Ben' }, 'elsewhere')
+  const maya = '<@person:u%3A1|Maya>'
+  const prose = [
+    `${maya}, see <@person:u2|Ben>, <@person:all|all> and [@all](person:all) \\${maya}`,
+    `\`${maya}\` [${maya}](https://example.com/a)`,
+    `> ${maya}`,
+    `| Who |\n| --- |\n| ${maya} |`
+  ].join('\n\n')
+  owe(prose)
+  await expect.poll(waiting).toBe(0)
+  const again = startOrca(4_000, { mentions: true, rich: ['tables'] })
+  await again.state.ready()
+  owe(prose, { message: 'second' })
+  await expect.poll(waiting).toBe(0)
+  const [without, tagged] = texts()
+  const quiet = '@\u200b'
+  const ring = '[@Maya\u00a0Lind](person:u%3A1)'
+  expect(without).not.toContain('](person:')
+  expect(tagged!.split('\n\n')).toEqual([
+    `${ring}, see ${quiet}Ben, ${quiet}all and ${quiet}all ${quiet}Maya Lind`,
+    `\`<@person:u%3A1>\` [${quiet}Maya Lind](https://example.com/a)`,
+    `> ${quiet}Maya Lind`,
+    `| Who |\n| --- |\n| ${ring} |`
+  ])
+  await again.outbox.say(ID, `${ID}:dm:direct`, 'Ask [@all](person:all)?')
+  expect(texts().at(-1)).toBe(`Ask ${quiet}all?`)
+})
+
+it('keeps tables and headings for an app that shows them, and cuts a table between two rows', async () => {
+  startOrca(100, { rich: ['tables', 'headings'] })
+  const long = 'reads all of the old notes again and writes down what is new'
+  owe(`Who|Does\n:-|-:\nBo|x\nMaya|${long}\nNoor|a \\| b<br>c\n\nPlan\n===`)
+  await expect.poll(waiting).toBe(0)
+  const head = '| Who | Does |\n| :-- | --: |'
+  expect(texts()).toEqual([
+    `${head}\n| Bo | x |`,
+    `${head}\n| Maya | ${long} |`,
+    `${head}\n| Noor | a \\| b c |\n\n# Plan`
+  ])
 })
 
 it('knows that a post did not go which still waited for another one of the chat', async () => {

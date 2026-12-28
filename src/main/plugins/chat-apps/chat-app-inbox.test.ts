@@ -773,6 +773,16 @@ it('takes no message whose files the ended connection cannot bring any more', as
   await expect(written.then(() => taken)).rejects.toThrow('ended')
 })
 
+it('gives the assistant the tags of a message, each with the name that person has', async () => {
+  world.plugin.mentions = true
+  await startOrca()
+  await write({ text: 'ask [@Ben](person:ben) and [@Scout](person:scout)' })
+  await write({ text: 'and [@Noor](person:ben), [@Zoe](person:a%2Fb)' })
+  expect(taken[0]!.text).toContain('ask <@person:ben|Ben> and @Scout')
+  expect(taken[0]!.text).toContain('<@person:maya|Maya>]')
+  expect(taken[1]!.text).toContain('and <@person:ben|Ben>, <@person:a%2Fb|Zoe>')
+})
+
 it('goes on treating a group as one when it is called a direct chat later', async () => {
   await startOrca()
   await write({ addressed: 'nobody' })

@@ -122,9 +122,7 @@ export class ChatAppOutbox {
     const open = this.open.get(account)
     let result: ChatSendResult = { kind: 'later' }
     let thread: string | undefined
-    for (const post of open
-      ? cutPosts(await toPostMarkdown(text), open.connection.limits.text)
-      : []) {
+    for (const post of open ? await this.postsOf(open, externalId, text) : []) {
       const next = newPost(post)
       result = (await this.send(open!, externalId, next, { ...options, thread })) ?? result
       if (result.kind === 'unknown' && asksIn) {
@@ -373,11 +371,15 @@ export class ChatAppOutbox {
       ? null
       : localReplyText(row.fill, this.deps.bot(open.account.botId)?.name)
     return {
-      posts:
-        text === null
-          ? []
-          : cutPosts(await toPostMarkdown(text), open.connection.limits.text).map(newPost)
+      posts: text === null ? [] : (await this.postsOf(open, externalId, text)).map(newPost)
     }
+  }
+
+  private async postsOf(open: Open, externalId: string, text: string): Promise<string[]> {
+    const { chat } = parsePluginConversation(externalId)
+    const limits = open.connection.limits.text
+    const nameOf = (person: string) => this.deps.state.nameIn(open.account.id, chat, person)
+    return cutPosts(await toPostMarkdown(text, { ...limits, nameOf }), limits)
   }
 
   /** Counts as sent: it could appear twice, and the rest must not wait for it. */

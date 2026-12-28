@@ -23,6 +23,8 @@ export const CHAT_WORKER_METHODS = {
 
 /** The functions of a connection that a plugin may leave out. */
 export const CHAT_OPTIONAL_CALLS = ['edit', 'remove', 'busy', 'download'] as const
+/** What a chat app may show besides the simple text. */
+const CHAT_RICH_TEXT = ['tables', 'headings'] as const
 export type ChatOptionalCall = (typeof CHAT_OPTIONAL_CALLS)[number]
 
 /** worker → host: the plugin's `Chat`. Only `orca.chat` may send them, never `orca.host.call`. */
@@ -184,7 +186,13 @@ const chatConnectedSchema = lazyZodSchema(() =>
     limits: z.object({
       text: z.object({
         max: z.number().int().positive(),
-        countIn: word(['characters', 'bytes'], 'bytes').default('characters')
+        countIn: word(['characters', 'bytes'], 'bytes').default('characters'),
+        /** Words that a newer plugin knows and this Orca does not are left out. */
+        rich: z
+          .array(z.string())
+          .transform((shown) => CHAT_RICH_TEXT.filter((kind) => shown.includes(kind)))
+          .optional(),
+        mentions: z.boolean().optional()
       }),
       files: z.object({ maxBytes: z.number().int().positive() }).optional()
     })
