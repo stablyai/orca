@@ -34,7 +34,12 @@ function parseCliArgs(argv) {
   }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
-    if (arg === '--scenarios' && argv[i + 1]) {
+    if (arg === '--measure-scroll') {
+      options.scrollRttMs = Number(argv[++i])
+      if (!Number.isSafeInteger(options.scrollRttMs) || options.scrollRttMs < 0) {
+        throw new Error('--measure-scroll requires a non-negative round trip in milliseconds')
+      }
+    } else if (arg === '--scenarios' && argv[i + 1]) {
       options.scenarios = argv[++i]
         .split(',')
         .map((id) => id.trim())
@@ -354,12 +359,15 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
       fault.reject(new Error(`${frame.error.category}: ${frame.error.message}`))
     }
   })
-  await page.addInitScript(() => {
+  await page.addInitScript((domTerminal) => {
+    if (domTerminal) {
+      globalThis.__orcaTerminalWebgl = false
+    }
     globalThis.orcaBridge = {
       postMessage: (json) => globalThis.postToMockShell(json),
       onmessage: null
     }
-  })
+  }, scenario.domTerminal)
 
   const timer = setTimeout(
     () =>
@@ -417,6 +425,9 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
 
 assertRouteCoverageCompleteness()
 const options = parseCliArgs(process.argv.slice(2))
+if (options.scrollRttMs !== undefined && options.scenarios) {
+  throw new Error('Choose either --measure-scroll or --scenarios')
+}
 
 let selectedIds
 if (options.scenarios) {
@@ -436,20 +447,32 @@ if (options.scenarios) {
   selectedIds = MOBILE_WEB_SESSION_SCENARIOS.map((s) => s.id)
 }
 
-const scenariosToRun = MOBILE_WEB_SESSION_SCENARIOS.filter((s) => selectedIds.includes(s.id))
+const scenariosToRun =
+  options.scrollRttMs === undefined
+    ? MOBILE_WEB_SESSION_SCENARIOS.filter((s) => selectedIds.includes(s.id))
+    : (await import('./mobile-web-scroll-benchmark.mjs')).scrollBenchmarks(options.scrollRttMs)
 const mockHostUrl = await buildMockHostUrl()
 const { origin } = await servePage(options.bundleDir)
 const browser = await launchBrowser(options.browser, options.executablePath)
 
 const suiteStartedAt = Date.now()
 const pending = scenariosToRun.values()
-const concurrency = process.env.CI === 'true' ? Math.min(2, scenariosToRun.length) : 1
+const concurrency =
+  process.env.CI === 'true' && options.scrollRttMs === undefined
+    ? Math.min(2, scenariosToRun.length)
+    : 1
 
 async function runScenarios(worker) {
   // Separate module instances keep one worker's reset from clearing the other's RPC state.
   const mockHost = await import(`${mockHostUrl}#${worker}`)
   for (const scenario of pending) {
-    await runScenario({ scenario, browser, origin, mockHost, artifactsDir: options.artifactsDir })
+    await runScenario({
+      scenario,
+      browser,
+      origin,
+      mockHost: scenario.wrapHost?.(mockHost) ?? mockHost,
+      artifactsDir: options.artifactsDir
+    })
   }
 }
 
