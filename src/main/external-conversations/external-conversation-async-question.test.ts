@@ -582,10 +582,12 @@ describe('non-blocking async question state rule', () => {
     r.refresh()
     await r.flush()
 
-    const told = r.events
-      .flatMap((event) => (event.kind === 'prompt' ? [toConnectorEvent(event, new Set())] : []))
-      .findLast((event) => event?.kind === 'prompt' && event.prompt.promptId === 'ask-2')
-    expect(told).toMatchObject({ answered: true })
-    expect(told && 'closed' in told).toBe(closed)
+    const told = r.events.findLast((e) => e.kind === 'prompt' && e.prompt.promptId === 'ask-2')
+    const sentTo = (...features: string[]) => told && toConnectorEvent(told, new Set(features))
+    // What the released app sends, and all a cloud that doesn't list the word is sent.
+    const older = sentTo('prompts.audience')
+    expect(older).toMatchObject({ answered: true })
+    expect(older).not.toHaveProperty('closed')
+    expect(sentTo('prompts.closed')).toStrictEqual(closed ? { ...older, closed: true } : older)
   })
 })

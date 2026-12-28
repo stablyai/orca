@@ -123,6 +123,10 @@ export const CONNECTOR_REPLIES_PAUSED_FEATURE = 'replies.paused'
  *  it. */
 export const CONNECTOR_REPLIES_STOP_COVERED_FEATURE = 'replies.stopCovered'
 
+/** The cloud reads an answered prompt's `closed`. Its own constant, as the cloud's contract keeps
+ *  it. */
+export const CONNECTOR_CLOUD_PROMPTS_CLOSED_FEATURE = 'prompts.closed'
+
 /** This Orca takes a send's `resume` (Resume on a failed turn's status). Its own constant, as the
  *  cloud's contract keeps it. */
 export const CONNECTOR_RESUME_FEATURE = 'resume'

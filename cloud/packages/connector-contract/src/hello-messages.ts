@@ -257,6 +257,9 @@ export const CONNECTOR_REPLIES_OUTBOX_FEATURE = 'replies.outbox'
 export const CONNECTOR_REPLIES_PAUSED_FEATURE = 'replies.paused'
 // The cloud takes a reply's stop_covered outcome: told by its stopped turn's own notice.
 export const CONNECTOR_REPLIES_STOP_COVERED_FEATURE = 'replies.stopCovered'
+
+// This cloud reads an answered prompt's `closed`; a machine sends it only to one that lists this.
+export const CONNECTOR_CLOUD_PROMPTS_CLOSED_FEATURE = 'prompts.closed'
 // A machine feature: it answers a byReply prompt from an answer delivery's text.
 export const CONNECTOR_ANSWER_TEXT_FEATURE = 'answer.text'
 // A machine feature: it takes a send's `resume`, which continues a chat whose newest turn failed.
