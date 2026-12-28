@@ -17375,7 +17375,10 @@
             "operationRunUnknown": "Impossible de savoir quelle exécution est en pause : Abandonner est désactivé ici. Actualisez le contrôle de code source ou abandonnez-la dans un terminal.",
             "generateCommitFailed": "Échec de la génération du message de commit",
             "loadCommitsFailed": "Échec du chargement des commits",
-            "pullAutostashConflict": "Pull effectué. Vos modifications non commitées n’ont pas pu être réappliquées proprement ; elles sont conservées dans le stash."
+            "pullAutostashConflict": "Pull effectué. Vos modifications non commitées n’ont pas pu être réappliquées proprement ; elles sont conservées dans le stash.",
+            "compareUnavailableWith": "Impossible de comparer avec {{ref}}",
+            "compareBaseNotFound": "{{ref}} est introuvable",
+            "compareUnbornHead": "Cette branche n’a encore aucun commit"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "Impossible de démarrer l'agent sélectionné.",
@@ -34850,6 +34853,10 @@
       "toolCodexNoSignInPage": "Codex n’a fourni aucune page de connexion pour {{name}}.",
       "toolClaudeSignInFailed": "Claude n’a pas pu commencer la connexion à {{name}}.",
       "toolClaudeNoSignInPage": "Claude n’a ouvert aucune page de connexion pour {{name}}.",
+      "toolsChanged": "Les outils ont changé depuis l’ouverture de l’éditeur. Fermez-le et rouvrez-le avant d’enregistrer.",
+      "mcpServerGone": "Ce serveur ne se trouve plus sur cet hôte.",
+      "mcpServerNameTaken": "Cet hôte possède déjà un serveur nommé {{name}}.",
+      "mcpServerStale": "Ce serveur a changé depuis l’ouverture de l’éditeur. Rouvrez-le avant d’enregistrer.",
       "groupMessageIdReused": "L’identité du message a déjà été utilisée.",
       "groupChangedBeforeSend": "Le groupe a changé. Vérifiez les membres actuels avant d’envoyer.",
       "groupEmptyBeforeSend": "Tous les bots ont quitté ce groupe. Ajoutez un bot avant d’envoyer.",
@@ -35145,7 +35152,8 @@
         "noKeyring": "Cet ordinateur n’a pas de trousseau système, donc Orca ne peut pas enregistrer de connexion ici.",
         "denied": "L’accès n’a pas été autorisé.",
         "expired": "La connexion a expiré. Réessayez.",
-        "couldNotSignIn": "Connexion impossible. Réessayez."
+        "couldNotSignIn": "Connexion impossible. Réessayez.",
+        "forServer": "{{server}} : {{message}}"
       },
       "lostLogin": "Connexion ou clé enregistrée manquante"
     },
@@ -37467,7 +37475,7 @@
     "location": "Nouveau fil dans…",
     "search": "Rechercher un espace de travail…",
     "noMatch": "Aucun espace de travail correspondant",
-    "home": "Accueil",
+    "home": "Aucun projet",
     "currentLabel": "Actuel",
     "noResume": "Cet agent de terminal n’a fourni aucune conversation pouvant être reprise.",
     "findOlder": "Rechercher dans tout l’historique des sessions ?",
@@ -37476,8 +37484,8 @@
     "missing": "Cette conversation n’est pas disponible dans l’historique des sessions.",
     "unavailable": "Cet espace de travail est indisponible. Choisissez-en un autre.",
     "loading": "Attendez le chargement des paramètres, puis réessayez.",
-    "host": "L’accueil n’est pas disponible sur cet hôte. Démarrez le fil dans un espace de travail ouvert.",
-    "homeError": "Impossible d’ouvrir l’accueil.",
+    "host": "Les fils sans projet ne sont pas disponibles sur cet hôte. Commencez plutôt dans un espace de travail ouvert.",
+    "homeError": "Impossible de démarrer un fil sans projet.",
     "noAgent": "Pour démarrer un fil, choisissez un agent par défaut disponible dans les paramètres.",
     "moved": "L’hôte de l’espace de travail a changé. Réessayez.",
     "display": "Affichage des fils",
