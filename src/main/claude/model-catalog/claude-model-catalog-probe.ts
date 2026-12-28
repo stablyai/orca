@@ -17,7 +17,6 @@ import {
   claudeRoutesElsewhere
 } from '../structured/startup/claude-external-auth'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
-import { fileIdentity } from '../../native-chat/agent-model-catalog/agent-command-paths'
 import { knownCliVersion } from '../../agent-cli-update/agent-cli-installed-version'
 import {
   installedManagedAgentCommand,
@@ -209,6 +208,7 @@ export function createClaudeModelCatalogProbe(
     const settingSources = listIn === cwd ? CLAUDE_DEFAULT_SETTING_SOURCES : ['user']
     const args = argsFor(true, settingSources)
     const settings: Record<string, unknown>[] = []
+    let file: string | null = null
     const inputStamp = await claudeModelCatalogInputStamp({
       command,
       prefixArgs,
@@ -216,7 +216,8 @@ export function createClaudeModelCatalogProbe(
       env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
       configDir,
       settings: configuredArgs.extraArgs.settings,
-      onSettings: (text) => settings.push(parseJsonObject(text) ?? {})
+      onSettings: (text) => settings.push(parseJsonObject(text) ?? {}),
+      onExecutable: (identity) => (file = identity && JSON.stringify(identity))
     })
     const ownModels =
       settings.some((own) => NAMES_MODELS.some((key) => own[key] !== undefined)) ||
@@ -224,7 +225,6 @@ export function createClaudeModelCatalogProbe(
         launch: claudeLaunchExternalAuth(env),
         settings: { effective: { env: Object.assign({}, ...settings.map(({ env }) => env)) } }
       })
-    const file = JSON.stringify(await fileIdentity(command))
     return {
       inputStamp,
       withPublished: ownModels

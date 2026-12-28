@@ -31,7 +31,7 @@ function withModels(listed: AgentSessionModelOption[], models: PublishedModel[])
     const base = baseModelId(row.resolvedModel || row.id)
     return { row, ...(claudeModelVersion(base) ?? { family: base, version: [] }) }
   })
-  const ids = new Set(listed.map(({ id }) => id))
+  const taken = new Set(listed.map(({ id }) => id))
   const newest = new Map<string, (typeof rows)[number]>()
   for (const own of rows) {
     if (compareVersions(own.version, newest.get(own.family)?.version ?? []) > 0) {
@@ -43,7 +43,9 @@ function withModels(listed: AgentSessionModelOption[], models: PublishedModel[])
   const added = models.filter(({ id, family, version, section }) => {
     const follows = newest.get(family)
     const newer = follows ? compareVersions(version, follows.version) > 0 : section === 'main'
-    return newer && !bare.has(family) && !ids.has(id) && ids.add(id)
+    // The file may spell one release in two ways.
+    const release = [family, ...version].join(' ')
+    return newer && !bare.has(family) && !taken.has(id) && !taken.has(release) && taken.add(release)
   })
   const byFamily = Map.groupBy(added, ({ family }) => family)
   // Directly above the row they follow; a family the CLI lacks goes last.

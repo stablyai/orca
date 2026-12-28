@@ -49,6 +49,7 @@ export type PublishedModel = z.infer<typeof modelSchema> & { version: number[] }
 export type AgentCliModelRequirementList = {
   models: PublishedModel[]
   newestFirst: PublishedModel[]
+  signature: string
 }
 
 /** Only rows that can add a Claude model or ask for a version; a file without one is refused. */
@@ -65,11 +66,15 @@ function parseList(value: unknown): AgentCliModelRequirementList {
   if (models.length === 0) {
     throw new Error('model list has no usable row')
   }
-  return { models, newestFirst: models.toSorted((a, b) => compareVersions(b.version, a.version)) }
+  return {
+    models,
+    newestFirst: models.toSorted((a, b) => compareVersions(b.version, a.version)),
+    signature: JSON.stringify(models, (key, value) => (key === 'version' ? undefined : value))
+  }
 }
 
 const BUNDLED_LIST = parseList(bundled)
-let lastInvalidatedSignature = JSON.stringify(BUNDLED_LIST)
+let lastInvalidatedSignature = BUNDLED_LIST.signature
 
 async function fetchList(): Promise<AgentCliModelRequirementList> {
   const response = await getMainHttpClient().fetch(LIST_URL, {
@@ -100,9 +105,8 @@ export async function refreshModelRequirementsOnDemand(): Promise<{
   changed: boolean
 }> {
   const list = (await readPublishedList({ onDemandTtlMs: ON_DEMAND_TTL_MS })) ?? BUNDLED_LIST
-  const signature = JSON.stringify(list)
-  const changed = signature !== lastInvalidatedSignature
-  lastInvalidatedSignature = signature
+  const changed = list.signature !== lastInvalidatedSignature
+  lastInvalidatedSignature = list.signature
   return { list, changed }
 }
 

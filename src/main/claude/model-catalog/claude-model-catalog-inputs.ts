@@ -1,10 +1,11 @@
 import { join } from 'node:path'
+import { fileIdentity } from '../../native-chat/agent-model-catalog/agent-command-paths'
 import { agentModelCatalogInputStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 
 export async function claudeModelCatalogInputStamp(
   input: Pick<
     Parameters<typeof agentModelCatalogInputStamp>[0],
-    'command' | 'prefixArgs' | 'cwd' | 'env'
+    'command' | 'prefixArgs' | 'cwd' | 'env' | 'onExecutable'
   > & {
     configDir: string
     settings: string | null | undefined
@@ -28,6 +29,7 @@ export async function claudeModelCatalogInputStamp(
       return !text.startsWith('{') || !text.endsWith('}')
     })
   ) {
+    input.onExecutable?.(await fileIdentity(input.command))
     return undefined
   }
   const userSettings = join(input.configDir, 'settings.json')
