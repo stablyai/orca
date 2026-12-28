@@ -131,10 +131,7 @@ export function registerSharedAgentHookSettingsHandlers(
   registrar: IpcHandleRegistrar,
   broadcastChanged: () => void
 ): () => void {
-  const onChanged = (): void => {
-    broadcastChanged()
-  }
-  managedAgentHookEvents.on('changed', onChanged)
+  managedAgentHookEvents.on('changed', broadcastChanged)
   registrar.handle('settings:set-agent-hook-enabled', async (_event, args: unknown) => {
     const { setAgentHookRow } =
       await import('../../agent-hooks/installation/agent-hook-enable-result')
@@ -146,7 +143,7 @@ export function registerSharedAgentHookSettingsHandlers(
     return readAgentHookRows(store, agents)
   })
   return () => {
-    managedAgentHookEvents.off('changed', onChanged)
+    managedAgentHookEvents.off('changed', broadcastChanged)
   }
 }
 

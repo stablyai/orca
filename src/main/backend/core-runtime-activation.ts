@@ -85,7 +85,9 @@ export async function activateBackendRuntime(
   const { collectOrcadHealth } = await import('../orcad/diagnostics/orcad-health')
   const { agentHookServer } = await import('../agent-hooks/server/agent-hook-server')
   await import('../agent-hooks/installation/managed-agent-hook-controls')
-  const { applyHookSettings, hookServerSettings } =
+  const { ensureAgentHookBirthProof } =
+    await import('../agent-hooks/installation/agent-hook-birth-proof')
+  const { applyHookSettings, hookServerSettings, syncHookServerSettingsOnChange } =
     await import('../agent-hooks/installation/agent-hook-host-settings')
   const { bindFirstCliLaunch } =
     await import('../agent-hooks/installation/first-cli-launch-hook-notice')
@@ -147,8 +149,14 @@ export async function activateBackendRuntime(
   const { startOrcadStats } = await import('../orcad/host-runtime/orcad-stats')
   const stats = startOrcadStats(runtimeUserDataPath, agentHookServer, registerCleanup, profileStore)
   let activeRuntime: Parameters<NonNullable<BackendCoreHost['exposeRuntime']>>[0] | null = null
+  const isDesktop = Boolean(host.desktopProfile)
+  // Start the new-profile check before hook server or startup installs can read or write hooks.
+  const birthProof = isDesktop ? ensureAgentHookBirthProof(profileStore) : null
+  if (birthProof) {
+    void birthProof.then(() => applyHookSettings(agentHookServer, profileStore.getSettings()))
+  }
   await startOrcadAgentHookServer(agentHookServer, {
-    ...(host.desktopProfile
+    ...(isDesktop
       ? hookServerSettings(profileStore.getSettings(), () => activeRuntime)
       : { statusHooksEnabled: isAgentStatusHooksEnabled(profileStore.getSettings()) }),
     env: host.agentHookEnv ?? 'production',
@@ -161,22 +169,15 @@ export async function activateBackendRuntime(
   await timed('login-env-wait', () => loginEnvironment)
   const managedAgentHooks = startOrcadManagedAgentHooks(
     profileStore,
-    host.desktopProfile
-      ? (updates, settings) => {
-          if (
-            'agentHookAdmission' in updates ||
-            'agentStatusHooksEnabled' in updates ||
-            ('disabledTuiAgents' in updates && settings.agentHookAdmission?.version === 3)
-          ) {
-            applyHookSettings(agentHookServer, settings)
-          }
-        }
+    isDesktop
+      ? (updates, settings) => syncHookServerSettingsOnChange(agentHookServer, updates, settings)
       : (updates, settings) => {
           if ('agentStatusHooksEnabled' in updates) {
             agentHookServer.setStatusHooksEnabled(isAgentStatusHooksEnabled(settings))
           }
         },
-    registerCleanup
+    registerCleanup,
+    { desktopProfile: isDesktop }
   )
 
   // Boots the chat writer during the daemon wait, after login env; restoration consumes this attempt.
@@ -242,7 +243,7 @@ export async function activateBackendRuntime(
     }
   })
   activeRuntime = runtime
-  if (host.desktopTerminal) {
+  if (isDesktop) {
     bindFirstCliLaunch({ store: profileStore, sendToPty: runtime.sendAgentHookNotice })
   }
   bindOrcadStopTerminalAdmission(runtime.parts.ptyHost.terminalUpdateAdmission)

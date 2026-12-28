@@ -1,3 +1,4 @@
+import type { OrcaRootTrace } from '../agent-hook-listener/configuration/orca-root-trace-read'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
 import { defaultBackendRpcChannel, type BackendChannelLimits } from './backend-port-rpc-limits'
 
@@ -80,6 +81,7 @@ export type BackendBootstrap = {
   appPath: string
   isPackaged: boolean
   agentHookEndpointNamespace?: string
+  orcaRootTrace?: OrcaRootTrace
   desktopLaunchId?: string
   preferredSystemLanguages?: string[]
   wslHostsGate?: {
