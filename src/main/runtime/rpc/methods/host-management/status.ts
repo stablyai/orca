@@ -17,6 +17,7 @@ import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../../../hosts/platform-probe/runt
 import { isActiveManagedAuthBlocked } from '../../../../orca-profiles/cloud-auth/active-team-capabilities'
 import { botShareScopedView } from '../../../../bots/team-share/bot-share-scoped-view'
 import { workspaceTeammateOf } from '../../../../bots/team-share/agent-workspace-tracker'
+import { actingShareScopeOf } from '../../../../bots/team-share/teammate-view-caller'
 import {
   ensureBundledMobileWebBundleCheckedAsync,
   warmBundledMobileWebBundle
@@ -84,8 +85,8 @@ export const STATUS_METHODS = [
         ...(hostMachine
           ? ({ hostMachine } satisfies AddedReplyField<HostStatusReply, 'hostMachine'>)
           : {}),
-        // status.get answers before a managed sign-in; live load waits for it.
-        ...(isActiveManagedAuthBlocked()
+        // Live load is the owner's, on his view of a teammate too, and waits for a managed sign-in.
+        ...(actingShareScopeOf(context.callerScope) || isActiveManagedAuthBlocked()
           ? {}
           : ({
               hostCapacity: readRuntimeHostCapacity(

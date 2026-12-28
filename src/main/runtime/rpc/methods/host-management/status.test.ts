@@ -7,6 +7,7 @@ import {
   setManagedPolicyStateForTests
 } from '../../../../orca-profiles/managed-policy/managed-policy-state'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RpcCallerScope } from '../../callers/rpc-caller-scope'
 import { RpcDispatcher } from '../../dispatcher'
 import { STATUS_METHODS } from './status'
 
@@ -20,11 +21,11 @@ const working = {
   receivedAt: NOW
 } as AgentStatusIpcPayload
 
-async function readStatus(params?: unknown): Promise<unknown> {
+async function readStatus(params?: unknown, callerScope?: RpcCallerScope): Promise<unknown> {
   const runtime = new OrcaRuntimeService(null, undefined, {
     getAgentStatusSnapshot: () => [working]
   })
-  const dispatcher = new RpcDispatcher({ runtime, methods: STATUS_METHODS })
+  const dispatcher = new RpcDispatcher({ runtime, methods: STATUS_METHODS, callerScope })
   const response = await dispatcher.dispatch({
     id: '1',
     authToken: 'test',
@@ -34,7 +35,7 @@ async function readStatus(params?: unknown): Promise<unknown> {
   return response.ok ? response.result : response.error
 }
 
-// A shared agent's teammate view is bot-share-call-admission.test.ts's.
+// A bot-only teammate's view is bot-share-call-admission.test.ts's.
 describe('status.get host capacity', () => {
   beforeEach(() => vi.useFakeTimers({ now: NOW, toFake: ['Date'] }))
   afterEach(() => {
@@ -66,6 +67,24 @@ describe('status.get host capacity', () => {
     const status = await readStatus()
     expect(status).toHaveProperty('capabilities')
     expect(status).not.toHaveProperty('hostCapacity')
+  })
+
+  it('withholds the host from a workspace teammate, not from the owner viewing one', async () => {
+    const teammate: RpcCallerScope = {
+      kind: 'bot-share',
+      botId: 'bot-1',
+      accountId: 'usr_mate',
+      workspaceTier: true
+    }
+    const status = await readStatus(undefined, teammate)
+    expect(status).toHaveProperty('capabilities')
+    expect(status).not.toHaveProperty('hostCapacity')
+    expect(
+      await readStatus(undefined, { ...teammate, viewedBy: { accountId: 'usr_other' } })
+    ).not.toHaveProperty('hostCapacity')
+    expect(await readStatus(undefined, { ...teammate, viewedBy: 'owner' })).toHaveProperty(
+      'hostCapacity'
+    )
   })
 
   it('keeps a liveness probe to its two fields', async () => {

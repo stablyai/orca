@@ -103,7 +103,7 @@ export type RuntimeStatus = {
   peerFingerprint?: string
   /** Absent from older hosts and from hosts whose profile could not persist an installation id. */
   hostDescriptor?: RuntimeHostDescriptor
-  /** Absent from older hosts, liveness probes, shared-agent teammate views and hosts awaiting managed sign-in. */
+  /** Absent from older hosts, liveness probes, teammate views and hosts awaiting managed sign-in. */
   hostCapacity?: RuntimeHostCapacity
   terminalWindowsShell?: string | null
   /** Reported by Windows hosts so clients know whether a saved `git-bash` shell will fall back to PowerShell. */
