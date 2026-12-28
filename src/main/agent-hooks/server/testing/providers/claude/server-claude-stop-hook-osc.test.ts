@@ -364,4 +364,22 @@ it('keeps what a hook asked beside the agent state until the next prompt', async
   expect(row().userAttention).toBeDefined()
   await hook('UserPromptSubmit', { prompt: 'and then', ...turn })
   expect(row().userAttention).toBeUndefined()
+
+  // A turn's own late prompt answers what was asked before the turn, never what the turn asked.
+  const ask = () => {
+    vi.advanceTimersByTime(1)
+    server.setUserAttention(PANE, { at: Date.now() })
+    vi.advanceTimersByTime(1)
+  }
+  const next = { prompt_id: '22222222-2222-4222-8222-222222222222' }
+  ask()
+  await stop(next)
+  await hook('UserPromptSubmit', { prompt: 'go on', ...next })
+  expect(row().userAttention).toBeUndefined()
+  const last = { prompt_id: '33333333-3333-4333-8333-333333333333' }
+  await hook('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' }, ...last })
+  ask()
+  await stop(last)
+  await hook('UserPromptSubmit', { prompt: 'go on', ...last })
+  expect(row().userAttention).toBeDefined()
 })
