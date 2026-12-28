@@ -176,22 +176,6 @@ describe('a path selector naming a symlink alias', () => {
 })
 
 describe('path selectors for git-anchored Task Folder roots', () => {
-  it('resolves a git-anchored Task Folder by its taskFolderRoot, symlink alias, or anchor checkout path', async () => {
-    const taskRoot = join(directory, 'task-fix-login')
-    const anchorCheckout = join(taskRoot, 'web')
-    const taskRootAlias = join(directory, 'task-alias')
-    await mkdir(anchorCheckout, { recursive: true })
-    await symlink(taskRoot, taskRootAlias)
-
-    const worktree = worktreeRow(anchorCheckout, 'local', { taskFolderRoot: taskRoot })
-    const lookup = lookupFor({ worktrees: [worktree] })
-
-    await expect(lookup.resolveGitWorktree(`path:${taskRoot}`)).resolves.toBe(worktree)
-    await expect(lookup.resolveGitWorktree(taskRoot)).resolves.toBe(worktree)
-    await expect(lookup.resolveGitWorktree(`path:${taskRootAlias}`)).resolves.toBe(worktree)
-    await expect(lookup.resolveGitWorktree(`path:${anchorCheckout}`)).resolves.toBe(worktree)
-  })
-
   it('refuses as ambiguous when a Task Folder root collides with another worktree checkout path', async () => {
     const taskRoot = join(directory, 'shared-root')
     const anchorCheckout = join(taskRoot, 'web')

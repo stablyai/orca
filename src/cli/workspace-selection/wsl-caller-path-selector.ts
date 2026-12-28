@@ -45,16 +45,13 @@ export async function resolveCallerDistroPathSelector(
     client.call('worktree.list', { limit: 10_000 }),
     listFolderPaths(client)
   ])
-  const worktreePaths = worktrees.result.worktrees.flatMap((worktree) => {
-    const taskFolderRoot = worktree.taskFolderRoot?.trim()
-    return taskFolderRoot ? [worktree.path, taskFolderRoot] : [worktree.path]
-  })
   const matches = [
     ...new Set(
-      [...worktreePaths, ...folderPaths].filter((path) =>
-        isLinuxMountedPath
-          ? isWslUncPathForLinuxMountedPath(path, linuxPath)
-          : isWslUncPathForCallerLinuxPath(path, linuxPath, callerDistro!)
+      [...worktrees.result.worktrees.map((worktree) => worktree.path), ...folderPaths].filter(
+        (path) =>
+          isLinuxMountedPath
+            ? isWslUncPathForLinuxMountedPath(path, linuxPath)
+            : isWslUncPathForCallerLinuxPath(path, linuxPath, callerDistro!)
       )
     )
   ]
