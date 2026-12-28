@@ -15,6 +15,9 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { NativeChatDictationButton } from '@/components/native-chat/composer/controls/NativeChatDictationButton'
+import { useNativeChatDictation } from '@/components/native-chat/composer/editor/use-native-chat-dictation'
+import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import {
   getScreenSubmitModifierLabel,
   isScreenSubmitShortcut
@@ -35,6 +38,18 @@ import { useBrowserAnnotationImages } from './use-browser-annotation-images'
 import { BrowserAnnotationImageStrip } from './browser-annotation-image-strip'
 
 export type BrowserAnnotationDraft = { comment: string; intent: BrowserAnnotationIntent }
+
+// The dictation pill floats outside the card it dictates into. Radix reports a press only after its click, when the
+// pill's Finish or Cancel button is already gone and no longer has the pill as a parent.
+function keepOpenForDictationPill(event: Event): void {
+  const target = event.target
+  if (
+    target instanceof Element &&
+    (!target.isConnected || target.closest('[data-dictation-pill]'))
+  ) {
+    event.preventDefault()
+  }
+}
 
 export function PendingBrowserAnnotationCard({
   payload,
@@ -96,6 +111,8 @@ export function PendingBrowserAnnotationCard({
   }, [comment, intent, onDraftChange])
   const { images, imagePaths, saving, handlePaste, removeImage } =
     useBrowserAnnotationImages(worktreeId)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const dictation = useNativeChatDictation(textareaRef, false)
   const trimmed = comment.trim()
   const canAdd = Boolean(trimmed) && !saving
   const submitModifierLabel = getScreenSubmitModifierLabel()
@@ -150,6 +167,7 @@ export function PendingBrowserAnnotationCard({
           }
           handleEscape(event)
         }}
+        onInteractOutside={keepOpenForDictationPill}
       >
         {/* Selected element chips + DOM hierarchy stepping & clipboard actions. */}
         <div className="mb-2 flex items-start justify-between gap-2">
@@ -276,6 +294,7 @@ export function PendingBrowserAnnotationCard({
           {t('auto.components.browser.pane.BrowserPane.d2a7092e6e', 'Annotation comment')}
         </Label>
         <ImeTextarea
+          ref={textareaRef}
           id="browser-annotation-comment"
           value={comment}
           onChange={(event) => setComment(event.target.value)}
@@ -341,7 +360,24 @@ export function PendingBrowserAnnotationCard({
             )
           })}
         </ToggleGroup>
-        <div className="mt-3 flex justify-end gap-2">
+        <div className="mt-3 flex items-center justify-end gap-2">
+          {dictation.dictationDisabled ? null : (
+            <span className="mr-auto flex" {...keepFocusPressProps}>
+              <NativeChatDictationButton
+                compact
+                disabled={false}
+                isDictating={dictation.isDictating}
+                isHoldMode={dictation.isDictationHoldMode}
+                onToggle={() => {
+                  // Words land only while the comment has focus, and a keyboard press focuses the mic.
+                  textareaRef.current?.focus()
+                  dictation.toggleDictation()
+                }}
+                onHoldStart={dictation.startHoldDictation}
+                onHoldEnd={dictation.stopHoldDictation}
+              />
+            </span>
+          )}
           <Button size="sm" variant="ghost" className="h-8" onClick={onCancel}>
             {t('auto.components.browser.pane.BrowserPane.fa6ea61de3', 'Cancel')}
           </Button>
