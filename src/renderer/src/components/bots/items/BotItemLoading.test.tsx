@@ -122,3 +122,15 @@ it('holds room for a reply still on its way only during the visit that sent it',
   expect(document.querySelectorAll('[data-bot-item-comment-id]')).toHaveLength(2)
   expect(heldRoom()).toBeNull()
 })
+
+it('offers Copy only once the whole item is read, and keeps it when a later read fails', async () => {
+  const copy = (): Element | null => screen.queryByRole('button', { name: 'Copy item' })
+  const { rerender } = render(askedPage({}))
+  expect(copy()).toBeNull()
+  await act(async () => rerender(askedPage({ failed: true })))
+  expect(copy()).toBeNull()
+  await act(async () => rerender(askedPage({ events: [question], eventsRead: true })))
+  expect(copy()).toBeTruthy()
+  await act(async () => rerender(askedPage({ events: [question], eventsRead: true, failed: true })))
+  expect(copy()).toBeTruthy()
+})

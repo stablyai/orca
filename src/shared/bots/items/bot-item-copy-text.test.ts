@@ -94,6 +94,8 @@ describe('formatBotItemCopyText', () => {
           '',
           'Ready to merge.',
           '',
+          '[img.png]',
+          '',
           'Merge it now?\n   - Merge it (recommended)\n   - Wait'
         ].join('\n'),
         '**You**\n\n[only-image.png]',
@@ -140,6 +142,53 @@ describe('formatBotItemCopyText', () => {
 
     expect(formatBotItemCopyText(makeTestBotItem(8, { title: 'Look' }), events, t)).toBe(
       ['# #8 Look', '## Activity', '**You**', '[dialog.png]\n[Pasted image]'].join('\n\n')
+    )
+  })
+
+  it('names the files and images of a comment once each beside its words, without internal paths', () => {
+    const store = '/home/me/agent-session-attachments/01234567-89ab-cdef-0123-456789abcdef'
+    const image = { path: `${store}/stored.png`, name: 'dialog.png', bytes: 80 }
+    const comment = (id: string, data: Record<string, unknown>, at: number): BotItemEvent => ({
+      id,
+      kind: 'commented',
+      actor: { kind: 'orca', why: 'bot-status' },
+      data,
+      at
+    })
+    const prompt = `Is @${store}/spec.pdf final?`
+    const events = [
+      comment('file', { text: `@${store}/notes.txt` }, 1),
+      comment('image', { text: 'The dialog clips [Image #1]', images: [image] }, 2),
+      comment(
+        'all',
+        {
+          text: `See [Image #1]\n@"${store}/my notes.txt" @"${store}/my notes.txt" @${image.path} @${store}/orca-paste-1.txt`,
+          images: [image]
+        },
+        3
+      ),
+      comment(
+        'ask',
+        {
+          text: `Read it.\n\n${prompt}`,
+          ask: { context: 'Read it.', questions: [{ prompt, options: [] }] }
+        },
+        4
+      )
+    ]
+
+    expect(formatBotItemCopyText(makeTestBotItem(8, { title: 'Look' }), events, t)).toBe(
+      [
+        '# #8 Look',
+        '## Activity',
+        '[notes.txt]',
+        'The dialog clips',
+        '[dialog.png]',
+        'See',
+        '[dialog.png]\n[my notes.txt]\n[Pasted text]',
+        'Read it.',
+        'Is [spec.pdf] final?'
+      ].join('\n\n')
     )
   })
 

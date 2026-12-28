@@ -303,7 +303,7 @@ export function BotItemBody(
                         <BotItemHeader
                           bot={bot}
                           item={item}
-                          events={view.events}
+                          events={view.eventsRead ? view.events : null}
                           chatTitle={chatTitle}
                           deleted={deleted}
                           onStatus={(to) => notes.move([item], to)}

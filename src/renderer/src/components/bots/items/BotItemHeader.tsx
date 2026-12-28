@@ -51,7 +51,8 @@ export function BotItemHeader({
 }: {
   bot: Bot
   item: BotItem
-  events: readonly BotItemEvent[]
+  /** Null until the whole item is read: its list row alone would copy incomplete. */
+  events: readonly BotItemEvent[] | null
   chatTitle: string
   /** Gone from the host: its status can no longer change. */
   deleted: boolean
@@ -69,7 +70,7 @@ export function BotItemHeader({
     (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud?.userId
   )
   const copyText = useMemo(
-    () => formatBotItemCopyText(item, events, t, { viewer: bot, viewerAccountId }),
+    () => events && formatBotItemCopyText(item, events, t, { viewer: bot, viewerAccountId }),
     [bot, events, item, t, viewerAccountId]
   )
   return (
@@ -103,18 +104,20 @@ export function BotItemHeader({
             timestamp={item.createdAt}
             className="shrink-0 text-muted-foreground"
           />
-          <CopyTextButton
-            text={copyText}
-            label={t('bots.items.view.copyItem', 'Copy item')}
-            variant="ghost-muted-inset"
-            writeText={(text) =>
-              copyClipboardText({
-                text,
-                failureMessage: t('bots.items.view.copyFailed', "Couldn't copy item.")
-              })
-            }
-            className="ml-auto -mr-1.5 shrink-0"
-          />
+          {copyText !== null ? (
+            <CopyTextButton
+              text={copyText}
+              label={t('bots.items.view.copyItem', 'Copy item')}
+              variant="ghost-muted-inset"
+              writeText={(text) =>
+                copyClipboardText({
+                  text,
+                  failureMessage: t('bots.items.view.copyFailed', "Couldn't copy item.")
+                })
+              }
+              className="ml-auto -mr-1.5 shrink-0"
+            />
+          ) : null}
         </div>
         {snoozed && item.snoozedUntil !== null ? (
           <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">

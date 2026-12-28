@@ -2,45 +2,57 @@
 // waiting note, and comments in time order.
 import type { Bot } from '../../bot-types'
 import { isNativeChatPastedImagePath } from '../../native-chat/attachments/native-chat-image-label'
+import {
+  chatTextAttachmentName,
+  isChatAttachmentStorePath,
+  nativeChatTextAttachmentParts
+} from '../../native-chat/attachments/native-chat-text-attachment-references'
 import { stripSentImagePromptMarkers } from '../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { botItemActorName, showsBotItemSenderHeader } from './bot-item-actor-name'
-import { botItemAskOf, botItemAskText } from './bot-item-ask'
+import { botItemAskOf, botItemAskText, botItemQuestionShape } from './bot-item-ask'
 import { botItemCommentFiles } from './bot-item-comment-files'
 import {
   botItemCommentImages,
   formatBotItemNumber,
   type BotItem,
+  type BotItemCommentImage,
   type BotItemEvent
 } from './bot-items'
 
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
 
-function cleanCommentText(text: string, imageCount: number): string {
-  return botItemCommentFiles(stripSentImagePromptMarkers(text, imageCount)).words.trim()
+function commentFileName(path: string, t: Translate): string {
+  return `[${chatTextAttachmentName(path, t('components.native-chat.composer.pastedTextLabel', 'Pasted text'))}]`
 }
 
-function commentImageNames(event: BotItemEvent, t: Translate): string {
-  return botItemCommentImages(event.data)
-    .map(({ name }) =>
-      name.trim() && !isNativeChatPastedImagePath(name)
-        ? `[${name.trim()}]`
-        : `[${t('components.native-chat.composer.pastedImageLabel', 'Pasted image')}]`
-    )
-    .join('\n')
+function commentImageName({ name }: BotItemCommentImage, t: Translate): string {
+  return name.trim() && !isNativeChatPastedImagePath(name)
+    ? `[${name.trim()}]`
+    : `[${t('components.native-chat.composer.pastedImageLabel', 'Pasted image')}]`
 }
 
+/** As its card reads: the words, its images and files by name, then its questions. */
 function formatBotItemCommentCopyBody(event: BotItemEvent, t: Translate): string {
   const images = botItemCommentImages(event.data)
   const ask = botItemAskOf(event.data)
-  if (ask) {
-    const context = ask.context ? cleanCommentText(ask.context, images.length) : ''
-    return botItemAskText({
-      ...ask,
-      context: context || undefined
-    }).trim()
-  }
-  const rawText = typeof event.data.text === 'string' ? event.data.text : ''
-  return cleanCommentText(rawText, images.length) || commentImageNames(event, t)
+  const { words, files } = botItemCommentFiles(
+    stripSentImagePromptMarkers(botItemQuestionShape(event.data).body, images.length)
+  )
+  const imagePaths = new Set(images.map((image) => image.path))
+  const attachments = [
+    ...images.map((image) => commentImageName(image, t)),
+    ...files.filter((path) => !imagePaths.has(path)).map((path) => commentFileName(path, t))
+  ].join('\n')
+  const questions = ask
+    ? nativeChatTextAttachmentParts(
+        botItemAskText({ ...ask, context: undefined }),
+        true,
+        isChatAttachmentStorePath
+      )
+        .map((part) => (part.path ? commentFileName(part.path, t) : part.text))
+        .join('')
+    : ''
+  return [words.trim(), attachments, questions.trim()].filter(Boolean).join('\n\n')
 }
 
 /** Formats an item and its loaded comments as plain-text Markdown for the clipboard. */
