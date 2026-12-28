@@ -12,6 +12,7 @@ const SYNTAX_HIGHLIGHT_PRIORITY = -1
 const injectedStyleIds = new Set<number>()
 let styleSheetEl: HTMLStyleElement | null = null
 const ownerRanges = new Map<symbol, Map<number, StaticRange[]>>()
+const highlightsByStyle = new Map<number, Highlight>()
 
 function ensureStyleRule(styleId: number): void {
   if (injectedStyleIds.has(styleId) || typeof document === 'undefined' || !document.head) {
@@ -42,30 +43,36 @@ function ensureStyleRule(styleId: number): void {
   injectedStyleIds.add(styleId)
 }
 
-function rebuildHighlightBucket(styleId: number): void {
-  if (!supportsMarkdownCodeCssHighlights()) {
+function updateHighlightBucket(
+  styleId: number,
+  prevRanges: StaticRange[] | undefined,
+  nextRanges: StaticRange[] | undefined
+): void {
+  if (!supportsMarkdownCodeCssHighlights() || prevRanges === nextRanges) {
     return
   }
   const name = `${HIGHLIGHT_NAME_PREFIX}${styleId}`
-  let highlight: Highlight | null = null
-  for (const byStyle of ownerRanges.values()) {
-    const ranges = byStyle.get(styleId)
-    if (!ranges || ranges.length === 0) {
-      continue
+  let highlight = highlightsByStyle.get(styleId)
+  if (prevRanges && highlight) {
+    for (let i = 0; i < prevRanges.length; i += 1) {
+      highlight.delete(prevRanges[i]!)
     }
+  }
+  if (nextRanges && nextRanges.length > 0) {
     if (!highlight) {
       highlight = new Highlight()
       highlight.priority = SYNTAX_HIGHLIGHT_PRIORITY
+      highlightsByStyle.set(styleId, highlight)
     }
-    // Loop instead of spreading into new Highlight(...ranges) to avoid V8 argument stack overflow.
-    for (let i = 0; i < ranges.length; i += 1) {
-      highlight.add(ranges[i]!)
+    for (let i = 0; i < nextRanges.length; i += 1) {
+      highlight.add(nextRanges[i]!)
     }
-  }
-  if (highlight) {
     ensureStyleRule(styleId)
-    CSS.highlights.set(name, highlight)
-  } else {
+    if (CSS.highlights.get(name) !== highlight) {
+      CSS.highlights.set(name, highlight)
+    }
+  } else if (highlight && highlight.size === 0) {
+    highlightsByStyle.delete(styleId)
     CSS.highlights.delete(name)
   }
 }
@@ -75,22 +82,20 @@ export function setOwnerCodeHighlightRanges(owner: symbol, next: Map<number, Sta
   if (next.size === 0 && (!prev || prev.size === 0)) {
     return
   }
-  const affected = new Set<number>()
-  if (prev) {
-    for (const id of prev.keys()) {
-      affected.add(id)
-    }
-  }
-  for (const id of next.keys()) {
-    affected.add(id)
-  }
   if (next.size === 0) {
     ownerRanges.delete(owner)
   } else {
     ownerRanges.set(owner, next)
   }
-  for (const id of affected) {
-    rebuildHighlightBucket(id)
+  if (prev) {
+    for (const [id, prevRanges] of prev) {
+      updateHighlightBucket(id, prevRanges, next.get(id))
+    }
+  }
+  for (const [id, nextRanges] of next) {
+    if (!prev || !prev.has(id)) {
+      updateHighlightBucket(id, undefined, nextRanges)
+    }
   }
 }
 
@@ -100,8 +105,8 @@ export function clearOwnerCodeHighlightRanges(owner: symbol): void {
     return
   }
   ownerRanges.delete(owner)
-  for (const id of prev.keys()) {
-    rebuildHighlightBucket(id)
+  for (const [id, prevRanges] of prev) {
+    updateHighlightBucket(id, prevRanges, undefined)
   }
 }
 

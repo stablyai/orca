@@ -37,6 +37,7 @@ export type HighlightedMarkdownCodeIndex = {
 
 const PLAIN_LANGUAGES = new Set(['', 'plain', 'plaintext', 'text', 'txt'])
 const SPAN_CACHE_MAX_ENTRIES = 256
+const SPAN_CACHE_MAX_CODE_LENGTH = 32_768
 // Fallback DOM-span highlighting creates one <span> per token; cap it when CSS.highlights is unavailable.
 const MAX_DOM_SPAN_HIGHLIGHT_LENGTH = 8_192
 const INDEX_CACHE_MAX_ENTRIES = 64
@@ -281,17 +282,19 @@ export function highlightMarkdownCodeSpans(
   code: string
 ): readonly MarkdownCodeSpan[] | null {
   const lang = normalizeMarkdownHighlightLanguage(language)
-  if (!lang || !code || code.length > MAX_DOM_SPAN_HIGHLIGHT_LENGTH) {
+  if (!lang || !code) {
     return null
   }
   if (!isPierreHighlightsReady()) {
     void ensurePierreHighlightsLoaded().catch(() => {})
     return null
   }
-  const cacheKey = `${lang}\0${code}`
-  const cached = spanHighlightCache.get(cacheKey)
-  if (cached) {
-    return cached
+  const cacheKey = code.length <= SPAN_CACHE_MAX_CODE_LENGTH ? `${lang}\0${code}` : null
+  if (cacheKey) {
+    const cached = spanHighlightCache.get(cacheKey)
+    if (cached) {
+      return cached
+    }
   }
 
   let spans: MarkdownCodeSpan[]
@@ -327,7 +330,9 @@ export function highlightMarkdownCodeSpans(
     return null
   }
 
-  spanHighlightCache.set(cacheKey, spans)
+  if (cacheKey) {
+    spanHighlightCache.set(cacheKey, spans)
+  }
   return spans
 }
 
@@ -372,6 +377,9 @@ function visitPreCode(node: Root | Element): void {
           continue
         }
         const text = collectText(codeEl.children)
+        if (text.length > MAX_DOM_SPAN_HIGHLIGHT_LENGTH) {
+          continue
+        }
         const spans = highlightMarkdownCodeSpans(lang, text)
         if (spans) {
           codeEl.children = spans.map((span): ElementContent =>
