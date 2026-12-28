@@ -92,7 +92,7 @@ export function loadDesktopBrowserCommands(): Promise<RuntimeBrowserCommands> {
           current().snapshot.notes?.find(([key]) => key === id)?.[1] ?? [],
         readBrowserTabBar: (id) => {
           const { tabs } = current().snapshot
-          return id ? tabs.filter((tab) => tab.worktreeId === id) : tabs
+          return id ? tabs?.filter((tab) => tab.worktreeId === id) : tabs
         }
       })
     })

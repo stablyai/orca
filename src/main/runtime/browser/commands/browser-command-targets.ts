@@ -156,7 +156,7 @@ export class RuntimeBrowserCommandTargets {
         ? this.host.serveBrowserTabs.savedWorktreeOf(browserPageId)
         : this.host
             .readBrowserTabBar?.(undefined)
-            .find((tab) => !tab.clientHosted && tab.browserPageId === browserPageId)?.worktreeId)
+            ?.find((tab) => !tab.clientHosted && tab.browserPageId === browserPageId)?.worktreeId)
     if (owner === undefined) {
       return false
     }

@@ -16,7 +16,7 @@ export type BrowserHostSnapshot = {
     lookup: Lookup
     value: Awaited<ReturnType<Host[Lookup]>>
   }
-  tabs: BrowserTabBarEntry[]
+  tabs?: BrowserTabBarEntry[]
   notes?: [string, BrowserPageAnnotation[]][]
 }
 
@@ -45,18 +45,18 @@ export async function readBrowserHostSnapshot(
     command === 'browserTabShow' ||
     command === 'browserTabAnnotations' ||
     command === 'browserScreencast'
-  const skipBar = command === 'browserTabCreate' || (!needsList && page && livePages?.has(page))
-  const bar = skipBar ? [] : (host.readBrowserTabBar?.(value?.id) ?? [])
-  const pageId = page ? resolveBrowserPageIdFromTabBar(bar, page) : undefined
-  const selected = pageId ? bar.filter((tab) => tab.browserPageId === pageId) : bar
-  const snapshot: BrowserHostSnapshot = {
-    runtimeId: host.getRuntimeId(),
-    tabs: needsList ? bar : selected
-  }
+  const snapshot: BrowserHostSnapshot = { runtimeId: host.getRuntimeId() }
   if (selector && value) {
     const { id, repoId, hostId } = value
     snapshot.workspace = { selector, lookup, value: { id, repoId, hostId } }
   }
+  if (command === 'browserTabCreate' || (!needsList && page && livePages?.has(page))) {
+    return snapshot
+  }
+  const bar = host.readBrowserTabBar?.(value?.id) ?? []
+  const pageId = page ? resolveBrowserPageIdFromTabBar(bar, page) : undefined
+  const selected = pageId ? bar.filter((tab) => tab.browserPageId === pageId) : bar
+  snapshot.tabs = needsList ? bar : selected
   if (command === 'browserTabAnnotations') {
     const pages = pageId ? selected.slice(0, 1) : selected
     snapshot.notes = pages.map(({ browserPageId }) => [

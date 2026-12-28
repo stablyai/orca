@@ -96,7 +96,7 @@ export type RuntimeBrowserCommandHost = {
   /** A page's unsent notes; see readSavedBrowserPageAnnotations. */
   readBrowserPageAnnotations?(browserPageId: string): BrowserPageAnnotation[]
   /** The tab bar's browser tabs, loaded or not, from the published session snapshot. */
-  readBrowserTabBar?(worktreeId: string | undefined): BrowserTabBarEntry[]
+  readBrowserTabBar?(worktreeId: string | undefined): BrowserTabBarEntry[] | undefined
   retireRuntimeOwnedBrowserSessionTab?(
     worktreeId: string,
     browserPageId: string
