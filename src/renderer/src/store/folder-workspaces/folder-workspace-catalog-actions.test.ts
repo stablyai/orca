@@ -264,6 +264,8 @@ it.each([true, false])(
       expect(await finish(false)).toBe('retry')
       columns = [todo]
       let reconnect = true
+      const twin = { ...source, connectionId: 'box' }
+      let listed = [moved]
       callRuntimeRpcMock.mockImplementation((_target, method, params) => {
         if (method === 'projectGroup.list') {
           return { groups: [group] }
@@ -273,7 +275,7 @@ it.each([true, false])(
             advanceRuntimeEnvironmentConnectionGeneration('env-remote')
             reconnect = false
           }
-          return { folderWorkspaces: [moved] }
+          return { folderWorkspaces: listed }
         }
         return {
           folderWorkspace:
@@ -284,6 +286,15 @@ it.each([true, false])(
       })
       expect(await finish(true)).toBe('retry')
       expect(useAppStore.getState().folderWorkspaces).toEqual([source])
+      // The same paired runtime can also list an SSH twin with the same id and creation time.
+      for (listed of [[moved, twin], [twin, moved], [twin]]) {
+        expect(await finish(true)).toBe('retry')
+        expect(localStorage.getItem(removal.key)).not.toBeNull()
+        expect(
+          useAppStore.getState().folderWorkspaces.find((w) => w.connectionId === 'box')
+        ).toMatchObject({ workspaceStatus: 'qa' })
+      }
+      listed = [moved]
       expect(await finish(true)).toBe('done')
       expect(useAppStore.getState().folderWorkspaces).toMatchObject([
         ours

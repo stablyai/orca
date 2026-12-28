@@ -21,7 +21,7 @@ import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runt
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { isStatusPersistencePending } from '@/store/slices/worktrees/metadata/worktree-meta-persist'
-import { tryRuntimeTargetForWorktreeOwner } from '@/store/slices/worktrees/listing/worktree-owner-target'
+import { hostRouteForWorktreeOwner } from '@/store/slices/worktrees/listing/worktree-owner-target'
 import { ownerHostDefinesStatus } from '@/store/workspaces/status/host-workspace-status-columns'
 import {
   getActiveWebEnvironmentOrNull,
@@ -37,6 +37,7 @@ const removalSchema = lazyZodSchema(() =>
       z.object({
         id: z.string().min(1),
         hostId: z.string(),
+        pairedFolderHostId: z.string().optional(),
         identityKey: z.string().optional(),
         instanceId: z.string().optional(),
         createdAt: z.number().optional(),
@@ -100,10 +101,7 @@ function needsMove(state: AppState, row: Worktree, statusId: string) {
 }
 
 function owner(state: AppState, row: Worktree) {
-  const target = tryRuntimeTargetForWorktreeOwner(state, row.id, row.hostId ?? 'local')
-  if (!target) {
-    throw new Error('Workspace owner is unavailable')
-  }
+  const { target, at } = hostRouteForWorktreeOwner(state, row.id, row.hostId ?? 'local')
   const web = getActiveWebEnvironmentOrNull('loaded')
   const environmentId = target.kind === 'environment' ? target.environmentId : web?.id
   if (!environmentId) {
@@ -116,7 +114,9 @@ function owner(state: AppState, row: Worktree) {
   if (revision === undefined) {
     throw new Error('Workspace pairing is unavailable')
   }
-  return { environmentId, revision }
+  const pairedFolderHostId =
+    target.kind === 'environment' && parseWorkspaceKey(row.id)?.type === 'folder' ? at : undefined
+  return { environmentId, revision, pairedFolderHostId }
 }
 
 export async function prepareRemoval(
@@ -207,6 +207,9 @@ function sameOwner(state: AppState, card: Card) {
     return false
   }
   const current = owner(state, row)
+  if (current.pairedFolderHostId !== card.pairedFolderHostId) {
+    throw new Error('Cannot confirm the original folder workspace host')
+  }
   return current.environmentId === card.environmentId && matchesPairing(card)
 }
 

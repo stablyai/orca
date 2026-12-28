@@ -31,7 +31,8 @@ import {
 } from './folder-workspace-routing'
 import {
   getFolderWorkspaceUpdateIdentity,
-  reconcileFailedFolderWorkspaceUpdate
+  reconcileFailedFolderWorkspaceUpdate,
+  resolveFolderUpdateRow
 } from './folder-workspace-catalog'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { isLocalSharedUnreadUpdate } from '../slices/workspace-attention/shared-workspace-unread'
@@ -284,7 +285,8 @@ export function createFolderWorkspaceMutationActions(
         const catalogChanged = folderWorkspaceUpdates.catalogChanged(updateIdentity, updateTicket)
         if (latestFields.length > 0) {
           set((s) => {
-            const current = selectFolderWorkspaceOnHost(s, folderWorkspaceId, ownerHostId)
+            const selected = resolveFolderUpdateRow(s, folderWorkspaceId, ownerHostId, route)
+            const current = selected.kind === 'selected' ? selected.value.workspace : undefined
             if (
               !current ||
               (relocateStatus &&

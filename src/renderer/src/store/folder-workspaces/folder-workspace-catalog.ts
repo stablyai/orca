@@ -3,6 +3,7 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
+  getConnectionExecutionHostId,
   parseExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId,
@@ -18,10 +19,7 @@ import {
   type HostIdentityFence
 } from '../../runtime/rpc/environment-revisions/host-identity-fence'
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
-import {
-  resolveQualifiedIndexedFolderWorkspace,
-  selectFolderWorkspaceOnHost
-} from '../workspaces/catalog/folder-workspace-record-index'
+import { resolveQualifiedIndexedFolderWorkspace } from '../workspaces/catalog/folder-workspace-record-index'
 import { catalogOwnsHost } from '../project-groups/project-group-owner-routing'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -96,7 +94,10 @@ function getFolderWorkspaceHostIdentity(
   workspace: FolderWorkspace,
   resolveHostId: (workspace: FolderWorkspace) => ExecutionHostId
 ): string {
-  return JSON.stringify([resolveHostId(workspace), workspace.id])
+  const hostId = resolveHostId(workspace)
+  // A paired endpoint stamps its own folders and its SSH targets with the same runtime id.
+  const nested = parseExecutionHostId(hostId)?.kind === 'runtime' ? workspace.connectionId : null
+  return JSON.stringify([hostId, workspace.id, nested])
 }
 
 export function getFolderWorkspaceUpdateIdentity(
@@ -285,6 +286,24 @@ export function mergeFetchedFolderWorkspaceCatalog(
   }
 }
 
+/** An endpoint can return another physical folder at the same host-qualified id. */
+export function resolveFolderUpdateRow(
+  state: Pick<AppState, 'folderWorkspaces' | 'projectGroups' | 'repos'>,
+  id: string,
+  hostId: ExecutionHostId,
+  route: HostIdentityFence['route']
+) {
+  const result = resolveQualifiedIndexedFolderWorkspace<FolderWorkspace>(state, id, hostId)
+  if (
+    result.kind === 'selected' &&
+    route.target.kind === 'environment' &&
+    getConnectionExecutionHostId(result.value.connectionId) !== route.at
+  ) {
+    return { kind: 'ambiguous' as const }
+  }
+  return result
+}
+
 export async function reconcileFailedFolderWorkspaceUpdate(args: {
   fence: HostIdentityFence
   createdAt: number
@@ -310,18 +329,25 @@ export async function reconcileFailedFolderWorkspaceUpdate(args: {
       return
     }
     const state = args.get()
-    const current = selectFolderWorkspaceOnHost(state, args.folderWorkspaceId, args.ownerHostId)
-    if (!current || current.createdAt !== args.createdAt) {
+    const source = resolveFolderUpdateRow(
+      state,
+      args.folderWorkspaceId,
+      args.ownerHostId,
+      args.fence.route
+    )
+    if (source.kind !== 'selected' || source.value.workspace.createdAt !== args.createdAt) {
       return
     }
-    const result = resolveQualifiedIndexedFolderWorkspace<FolderWorkspace>(
+    const current = source.value.workspace
+    const result = resolveFolderUpdateRow(
       {
         folderWorkspaces: catalog.folderWorkspaces,
         projectGroups: state.projectGroups,
         repos: state.repos
       },
       args.folderWorkspaceId,
-      args.ownerHostId
+      args.ownerHostId,
+      args.fence.route
     )
     if (result.kind === 'ambiguous') {
       return

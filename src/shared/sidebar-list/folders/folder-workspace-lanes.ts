@@ -6,6 +6,7 @@ import {
   parseExecutionHostId
 } from '../../execution-host/execution-host'
 import { getFolderWorkspaceHostId } from '../../folder-workspaces/folder-workspace-host-id'
+import { getFolderWorkspaceHostIdentity } from '../../folder-workspaces/folder-workspace-worktree'
 import type { WorkspaceStatusDefinition } from '../../worktree/types'
 import {
   getWorkspaceStatus,
@@ -40,6 +41,7 @@ export function getRenderableFolderWorkspaces(
     }
   }
   const renderable: RenderableFolderWorkspace[] = []
+  const runtimeRows = new Set<string>()
   for (const folderWorkspace of folderWorkspaces) {
     const folderHost = parseExecutionHostId(folderWorkspace.executionHostId)
     const projectGroup =
@@ -49,6 +51,14 @@ export function getRenderableFolderWorkspaces(
     // A group filtered out for host visibility legitimately hides its workspaces.
     if (!projectGroup) {
       continue
+    }
+    // The selectable row key does not distinguish an endpoint's nested SSH targets.
+    if (folderHost?.kind === 'runtime') {
+      const key = getFolderWorkspaceHostIdentity(folderWorkspace)
+      if (runtimeRows.has(key)) {
+        continue
+      }
+      runtimeRows.add(key)
     }
     // Stamp an unstamped folder the way catalog adoption does, so its card, label and section name
     // the host it runs on (folder-workspace-execution-host.ts).
