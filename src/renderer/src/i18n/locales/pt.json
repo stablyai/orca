@@ -2726,7 +2726,7 @@
       "optionLayoutAlt": "ABC ou U.S. — Option envia sequências Alt/Esc",
       "optionLayoutCompose": "o layout usa Option para compor caracteres como @, €, [, ]",
       "optionLayoutUnknown": "layout desconhecido — Option compõe caracteres (padrão seguro)",
-      "optionShortcutHint": "Escolha Ambos para atalhos, Desativado para símbolos ou Esquerdo ou Direito para separar as funções.",
+      "optionShortcutHint": "Escolha Ambas para atalhos, Desativada para símbolos ou Esquerda ou Direita para separar as funções.",
       "windows": {
         "checkingAdministrator": "Verificando…",
         "unknownAdministrator": "Não foi possível determinar",
@@ -2784,7 +2784,7 @@
       },
       "wordSeparators": {
         "description": "Estes caracteres, incluindo espaços, separam palavras ao clicar duas vezes.",
-        "noSpaceHint": "Nenhum espaço incluído – clique duplo para selecionar entre espaços."
+        "noSpaceHint": "Nenhum espaço incluído — a seleção por clique duplo atravessará os espaços."
       },
       "fontSize": {
         "decrease": "Diminuir tamanho da fonte",
@@ -3361,7 +3361,7 @@
       "acrylic": "Desfoque acrílico",
       "blur": "Desfocado",
       "reducedEffects": "Desativado enquanto a configuração Reduzir efeitos visuais ou Reduzir transparência do sistema estiver ativada.",
-      "needsOpacity": "Reduza a opacidade do plano de fundo para menos de 1 para ver a área de trabalho através dos terminais.",
+      "needsOpacity": "Reduza a “Opacidade do Fundo” para menos de 1 para ver a área de trabalho através dos terminais.",
       "linuxCompositor": "O compositor determina se aplicará desfoque. Requer reinicialização.",
       "restartDescription": "Reinicie o Orca para aplicar a alteração do material da janela.",
       "keywords": {
@@ -7232,7 +7232,7 @@
             "6cddc858ba": "webgl",
             "4b4e80d850": "aceleração",
             "db82cb13b0": "gpu",
-            "8f9f953de7": "Automático tenta WebGL e usa DOM para GPUs desconhecidas ou por software.",
+            "8f9f953de7": "Auto tenta WebGL e recorre ao DOM para GPUs desconhecidas ou com renderização por software.",
             "d5e6c7fab1": "recursos de fonte",
             "a16224d16a": "calt",
             "6ded6297fe": "iosevka",
@@ -7242,7 +7242,7 @@
             "7ab424c4d3": "ligadura",
             "afc8d5f790": "ligaduras",
             "103cdb862f": "tipografia",
-            "893aa92997": "Combine caracteres em símbolos quando houver suporte. Automático reconhece fontes como Fira Code e JetBrains Mono.",
+            "893aa92997": "Combine caracteres em símbolos quando houver suporte. Auto reconhece fontes como Fira Code e JetBrains Mono.",
             "7341e3d00e": "altura de linha",
             "36a1b38bc8": "Controla o multiplicador de altura de linha do terminal.",
             "20ce287cc6": "peso",
@@ -7301,7 +7301,7 @@
             "ddd5efe113": "shell",
             "3de504994c": "Shell e argumentos usados em novos painéis locais de terminal interativo",
             "1733ccd3e9": "Shell do terminal",
-            "kitty_import": "Importar da Kitty",
+            "kitty_import": "Importar do Kitty",
             "kitty_import_description": "Importação única das configurações compatíveis de kitty.conf.",
             "10344a316c": "Separadores de Palavra",
             "b1061a2826": "Aceleração por GPU",
@@ -7792,7 +7792,7 @@
             },
             "showPinnedWorktreesInGroups": {
               "title": "Manter worktrees fixadas nas listas",
-              "description": "Mostre worktrees fixadas em Todas, Projeto, Status e PR, além de Fixadas.",
+              "description": "Mostra worktrees fixadas em Todos, Projeto, Status e PR, além de Fixados.",
               "pinned": "fixado",
               "worktree": "worktree",
               "workspace": "espaço de trabalho",
@@ -8324,7 +8324,7 @@
           "4263e940e0": "Pressionar a tecla JIS Yen (¥) envia uma barra invertida (\\\\) em vez disso.",
           "19f4935159": "JIS Yen (¥) para Barra Invertida (\\\\)",
           "1c337bef4a": "Controla se pressionar a tecla JIS Yen (¥) envia uma barra invertida (\\\\) em vez disso.",
-          "3fe1c5bfe0": "Desativado",
+          "3fe1c5bfe0": "Desativada",
           "c73d510938": "Direita",
           "e7aec1fd60": "Esquerda",
           "badb1219fc": "Ambas",
@@ -8338,7 +8338,7 @@
           "96be03b8eb": "PowerShell 7+",
           "d26174e1dd": "Windows PowerShell",
           "822f62ddcd": "Baixar PowerShell 7+",
-          "a016ffbeed": "Automático usa PowerShell 7+ se instalado; caso contrário, Windows PowerShell.",
+          "a016ffbeed": "Auto usa PowerShell 7+ se instalado; caso contrário, Windows PowerShell.",
           "5ed5c95344": "Escolha entre Windows PowerShell e PowerShell 7+ para novos painéis de terminal.",
           "3d88af864d": "Escolha Windows PowerShell ou PowerShell 7+ para novos painéis PowerShell.",
           "12e06178fa": "linhas",
@@ -8352,11 +8352,11 @@
           "69c64a479c": "Permita que apps do terminal escrevam na área de transferência do sistema, inclusive via SSH.",
           "9129b7e805": "Passar o mouse sobre um painel de terminal o ativa sem precisar clicar.",
           "96fe15def8": "Comportamento de rolagem, mouse e área de transferência para painéis de terminal.",
-          "9c0b1c1792": "Ativado",
+          "9c0b1c1792": "Ativada",
           "e0996d141a": "Auto tenta WebGL, com fallback para DOM em renderizadores não suportados ou arriscados.",
           "7eaccc1424": "O WebGL é sempre tentado para painéis de terminal.",
           "fe4acf36c6": "WebGL desativado; renderizador DOM para máxima compatibilidade.",
-          "f07dfb4466": "Automático tenta WebGL e usa DOM no Linux se a GPU for desconhecida ou renderizada por software.",
+          "f07dfb4466": "Auto tenta WebGL e recorre ao DOM no Linux se a GPU for desconhecida ou se a renderização for feita por software.",
           "72bc9334a0": "Comportamento do renderizador do terminal para painéis ativos e novos painéis.",
           "2fba319f21": "Renderização",
           "b637dd57a7": "WSL",
@@ -9032,7 +9032,7 @@
           "statusBarDescription": "Escolha quais indicadores mostrar.",
           "showPinnedWorktreesInGroups": {
             "title": "Manter worktrees fixadas nas listas",
-            "description": "Mostre worktrees fixadas em Todas, Projeto, Status e PR, além de Fixadas."
+            "description": "Mostra worktrees fixadas em Todos, Projeto, Status e PR, além de Fixados."
           },
           "e0f9902e18": "Mostrar botão Tarefas",
           "7e958ee950": "Mostrar Arquivos Ignorados pelo Git",
@@ -9310,15 +9310,15 @@
           "870377082f": "Desativadas",
           "84bd22f2cd": "Ativadas",
           "bc9ff84d61": "Auto",
-          "4b1f29598e": "Auto - desativado para \"{{value0}}\".",
-          "400e950ca5": "Auto - ativado para \"{{value0}}\".",
-          "04569feb07": "Sempre desativado, mesmo para fontes que as incluem.",
-          "7234abcd08": "Sempre ativado. Fontes sem ligaduras simplesmente renderizam como estão.",
+          "4b1f29598e": "Auto - desativadas para \"{{value0}}\".",
+          "400e950ca5": "Auto - ativadas para \"{{value0}}\".",
+          "04569feb07": "Sempre desativadas, mesmo para fontes que as incluem.",
+          "7234abcd08": "Sempre ativadas. Fontes sem ligaduras simplesmente renderizam como estão.",
           "855a76343a": "Importar do Ghostty",
-          "4415beb958": "desativado",
-          "4e7d41a9f0": "ativado",
+          "4415beb958": "desativadas",
+          "4e7d41a9f0": "ativadas",
           "dimUnfocusedPanes": "Escurece painéis sem foco.",
-          "kitty_import": "Importar da Kitty",
+          "kitty_import": "Importar do Kitty",
           "4adb9364f4": "Formato do Cursor",
           "4d8b35c479": "Opacidade do Painel Inativo",
           "55c3f22e7c": "Opacidade do Cursor",
@@ -13389,8 +13389,8 @@
           "installedFontsUnavailable": "Não foi possível listar as fontes instaladas. Digite qualquer nome de fonte instalada para usá-la."
         },
         "TerminalConfigImportModal": {
-          "kitty_title": "Importar da Kitty",
-          "kitty_description": "Revise as configurações que serão importadas do seu kitty.conf e os arquivos que ele inclui.",
+          "kitty_title": "Importar do Kitty",
+          "kitty_description": "Revise as configurações que serão importadas do seu kitty.conf e dos arquivos que ele inclui.",
           "kitty_not_found": "Nenhum kitty.conf encontrado neste computador. Escolha um arquivo de configuração para importar um de outro local."
         },
         "StatusBarUsageFormatSetting": {
@@ -27413,7 +27413,7 @@
       "TerminalInteraction": {
         "copyTrimsGutterDescription": "Remova apenas os espaços iniciais comuns a todas as linhas selecionadas.",
         "copyOnSelectDescription": "Copie automaticamente o texto selecionado em terminais e chats.",
-        "scrollOnUserInputDescription": "Vá para a saída mais recente ao digitar ou colar.",
+        "scrollOnUserInputDescription": "Vai para a saída mais recente quando você digita ou cola.",
         "4ed43d5060": "Remover indentação ao copiar",
         "4c690cdfc3": "Rolar para o final ao digitar"
       },
