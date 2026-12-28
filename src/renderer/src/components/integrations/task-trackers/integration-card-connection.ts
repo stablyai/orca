@@ -1,8 +1,8 @@
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import type { LinearConnectResult } from '../../../../../shared/rpc-contract/linear/linear-rpc-results'
 import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
-import type { HostSettingsReply } from '../../settings/host-scope/use-host-setting'
 import {
   hostAcceptsIntegrationWrite,
   type HostOwnedIntegration
