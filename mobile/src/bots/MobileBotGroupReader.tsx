@@ -1,20 +1,28 @@
 import { memo, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import {
   botGroupOperationAdmitted,
+  botGroupWokenOperation,
   createBotGroupJournalIndexer,
   type BotGroupLiveReader
 } from '../../../src/shared/bots/groups/bot-group'
 import { botGroupTakesOverOf } from '../../../src/shared/bots/groups/bot-group-turn-takeovers'
+import { readAgentJournalTurn } from '../../../src/shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { latestStructuredAgentSessionRequest } from '../../../src/shared/agent-session/requests/structured-agent-session-latest-request'
 import { createKeyedUpdateListeners } from '../host-screen/identity/updates/keyed-update-listeners'
 import { useAppActive } from '../hooks/use-now'
 import type { StructuredMobileSession } from '../session/native-chat/agent-session/mobile-structured-agent-session-contract'
 import type { StructuredAgentSessionHostSupport } from '../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
+import { useMobileChatAttentionRead } from '../session/native-chat/status/use-mobile-chat-attention-read'
 import { useMobileStructuredAgentSession } from '../session/native-chat/agent-session/use-mobile-structured-agent-session'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { MobileBotGroupReaderTurn } from './use-mobile-bot-group-transcript'
 
 const HISTORY_RETRY_INITIAL_MS = 500
 const HISTORY_RETRY_MAX_MS = 4_000
+// Members load one by one, so the room can flash one's request before settling on another's.
+const READ_AFTER_MS = 1_000
+// Long enough for the room to list a new answer; one it never lists has nothing more to show.
+const READ_UNDRAWN_AFTER_MS = 10_000
 
 export type MobileBotGroupSession = StructuredMobileSession & {
   groupTurnItems: BotGroupLiveReader
@@ -89,6 +97,7 @@ export const MobileBotGroupReader = memo(function Reader({
   report,
   onError,
   visible,
+  shownPromptId,
   connected
 }: {
   turn: MobileBotGroupReaderTurn
@@ -97,6 +106,8 @@ export const MobileBotGroupReader = memo(function Reader({
   sourceIdentity?: string
   support: StructuredAgentSessionHostSupport
   visible: boolean
+  /** The member whose request the room shows; the others' are only counted. */
+  shownPromptId: string | null
   connected: boolean
   report: (id: string, session: MobileBotGroupSession | null) => void
   onError: (message: string) => void
@@ -118,6 +129,42 @@ export const MobileBotGroupReader = memo(function Reader({
     () => indexJournal(session.journal, turn.operationIds, undefined, takesOver),
     [indexJournal, session.journal.items, session.journal.submissions, turn.operationIds, takesOver]
   )
+  const promptShown = (!session.permission && !session.question) || shownPromptId === turn.sessionId
+  // The session can answer a post before the room lists it.
+  const { items, submissions } = session.journal
+  const latestDrawn = useMemo(() => {
+    const latest = latestStructuredAgentSessionRequest(items, submissions)
+    const row =
+      latest &&
+      items.findLast(
+        (item) => item.itemId === latest.id || readAgentJournalTurn(item.body)?.turnId === latest.id
+      )
+    return (
+      !row ||
+      turn.operationIds.some(
+        (id) =>
+          id === botGroupWokenOperation(turn.sessionId, row.itemId) ||
+          groupTurnItems.readOperation(id).prompt === row ||
+          groupTurnItems(id).includes(row)
+      )
+    )
+  }, [groupTurnItems, items, submissions, turn])
+  const look = visible && promptShown ? (session.attentionRead?.observationKey ?? null) : null
+  const [steadyLook, setSteadyLook] = useState<string | null>(null)
+  useEffect(() => {
+    if (look === null) {
+      return
+    }
+    const timer = setTimeout(
+      () => setSteadyLook(look),
+      latestDrawn ? READ_AFTER_MS : READ_UNDRAWN_AFTER_MS
+    )
+    return () => {
+      clearTimeout(timer)
+      setSteadyLook(null)
+    }
+  }, [latestDrawn, look])
+  useMobileChatAttentionRead(session.attentionRead, look !== null && look === steadyLook)
   const { hasMore, loadEarlier, status } = session.session
   const active = useAppActive()
   // Queued or refused turns have no older rows to find.

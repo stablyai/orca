@@ -11,7 +11,7 @@ import {
   type StructuredSubjectRead
 } from '@/attention/agent-subject-read-actions'
 import { findStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
-import { structuredAttentionReadObservation } from './structured-attention-read-observation'
+import { structuredAttentionReadObservation } from '../../../../../../shared/agent-session/view/structured-attention-read-observation'
 import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'

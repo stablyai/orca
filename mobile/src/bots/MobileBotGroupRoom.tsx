@@ -120,6 +120,7 @@ export function MobileBotGroupRoom({
   const itemsOnPhone = useRouteCapability(BOTS_ITEMS_RUNTIME_CAPABILITY)
   const takesPhotos = useRouteCapability(BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY)
   const { working, prompts, report, updates } = useMobileBotGroupSessions()
+  const [shownPromptId, setShownPromptId] = useState<string | null>(null)
   const transcript = useMobileBotGroupTranscript(
     client,
     place,
@@ -213,6 +214,7 @@ export function MobileBotGroupRoom({
           report={report}
           onError={setError}
           visible={visible}
+          shownPromptId={shownPromptId}
           connected={connected}
         />
       ))}
@@ -290,7 +292,10 @@ export function MobileBotGroupRoom({
           }
         </MobileBotGroupTranscript>
         {group ? (
-          <MobileBotGroupApprovalDock {...{ group, bots, sessions: prompts, composer }} />
+          <MobileBotGroupApprovalDock
+            {...{ group, bots, sessions: prompts, composer }}
+            onShownSession={setShownPromptId}
+          />
         ) : null}
         <MobileNativeChatInputLockStatus
           lockReason="disconnected"

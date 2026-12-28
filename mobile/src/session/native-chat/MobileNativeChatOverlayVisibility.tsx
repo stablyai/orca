@@ -1,5 +1,6 @@
 import { Activity, memo, useState } from 'react'
 import { useRouteShown } from '../../navigation/route-shown'
+import { MobileNativeChatAttentionRead } from './status/use-mobile-chat-attention-read'
 import {
   MobileNativeChatOverlayContent,
   type MobileNativeChatOverlayProps
@@ -29,6 +30,7 @@ export function MobileNativeChatOverlay(
   }
   return (
     <Activity mode={shown && routeShown ? 'visible' : 'hidden'}>
+      <MobileNativeChatAttentionRead read={props.controller.nativeChatAttentionRead} />
       <FrozenWhenHiddenOverlayContent {...props} hidden={!shown || !routeShown} />
     </Activity>
   )
