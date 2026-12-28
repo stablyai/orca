@@ -207,3 +207,45 @@ it('leaves bare file:// in prose alone and does not cross newlines in quoted fil
   expect(multiline).toContain('keep this line')
   expect(multiline).not.toContain('alice')
 })
+
+it('redacts forward-slash Windows drive and home paths without touching tilde prose', () => {
+  const winInput = [
+    'open "C:/Users/alice/My Projects/secret-repo/a.log",',
+    'C:/secret.txt and C:/Users/alice/My\\ Docs/b.log'
+  ].join(' ')
+  const winOut = sanitizeCrashReportString(winInput, 4_000)
+  expect(winOut).toBe('open [redacted-path], [redacted-path] and [redacted-path]')
+  expect(sanitizeCrashReportString(winOut, 4_000)).toBe(winOut)
+
+  const homeInput = [
+    'read ~\\acme\\secret.txt and ~/secret.txt and',
+    '"~/My Notes/a.txt", \'~\\My Docs\\b.txt\', `~/My Notes/c.txt` and ~/My\\ Notes/d.txt'
+  ].join(' ')
+  const homeOut = sanitizeCrashReportString(homeInput, 4_000)
+  expect(homeOut).toBe(
+    'read [redacted-path] and [redacted-path] and [redacted-path], [redacted-path], [redacted-path] and [redacted-path]'
+  )
+  expect(sanitizeCrashReportString(homeOut, 4_000)).toBe(homeOut)
+
+  const prose =
+    'created ~/.codex, bare ~ and ~user, approx ~5/10, a~/b, a~\\b and https://example.com/~/docs'
+  expect(sanitizeCrashReportString(prose, 4_000)).toBe(prose)
+})
+
+it('never shows a secret that follows or is glued to a path', () => {
+  expect(sanitizeCrashReportString('cwd C:\\Users\\alice\\ failed to open')).toBe(
+    'cwd [redacted-path] failed to open'
+  )
+  const token = 'a1b2c3d4e5f6g7h8i9j0k1l2'
+  for (const [input, expected] of [
+    ['cwd C:/Users/alice\\ password: hunter2 x', 'cwd [redacted-path] x'],
+    ['cwd ~\\a\\ password: hunter2 x', 'cwd [redacted-path] x'],
+    ['C:/app,password: hunter2 x', '[redacted-path] x'],
+    ['"~/app failed, password="hunter2 abc"', '"[redacted-path] failed, password=[redacted]'],
+    [`~/app,bearer ${token} x`, '[redacted-path] x'],
+    ['password="C:/a b token=x y z"', 'password=[redacted]'],
+    ['\\\\srv\\share\\f&~/My\\ Docs/a&token: ~/x', '[redacted-path] Docs/a&token=[redacted]']
+  ]) {
+    expect(sanitizeCrashReportString(input)).toBe(expected)
+  }
+})
