@@ -13,7 +13,10 @@ import {
   materializePlainFolderTaskFolder,
   resolvePlainFolderMemberRelativePath
 } from './plain-folder-task-folder'
-import { maybeMaterializePlainFolderTaskFolder } from './plain-folder-task-folder-plan'
+import {
+  maybeMaterializePlainFolderTaskFolder,
+  resolvePlainFolderTaskRootPath
+} from './plain-folder-task-folder-plan'
 
 const tempDirs: string[] = []
 
@@ -211,6 +214,42 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     expect(await fs.readFile(configPath, 'utf8')).toBe('{}')
     const parentCompose = await fs.readFile(composePath, 'utf8')
     expect(parentCompose).toBe('version: "3.9"\n')
+  })
+
+  it('shares a suffix when an unprefixed branch already exists in the second Git member', async () => {
+    const parent = await createTempDir('orca-plain-branches-')
+    const workspaceDir = await createTempDir('orca-plain-workspaces-')
+    const companions = ['api', 'web'].map((id) => ({
+      memberId: id,
+      displayName: id,
+      segment: id,
+      kind: 'git' as const,
+      sourcePath: path.join(parent, id)
+    }))
+    for (const { sourcePath } of companions) {
+      await fs.mkdir(sourcePath)
+      initGitRepo(sourcePath)
+    }
+    execFileSync('git', ['branch', 'billing'], { cwd: path.join(parent, 'web') })
+    const plan = await resolvePlainFolderTaskRootPath({
+      repo: {
+        id: 'parent',
+        path: parent,
+        displayName: 'parent',
+        badgeColor: '#000000',
+        addedAt: 0,
+        kind: 'folder'
+      },
+      companions,
+      settings: { workspaceDir, nestWorkspaces: false, branchPrefix: 'none' },
+      requestedName: 'billing',
+      fallbackId: 'abc123'
+    })
+    expect(Object.fromEntries(plan.memberBranchNames)).toEqual({
+      api: 'billing-2',
+      web: 'billing-2'
+    })
+    expect(await fs.readdir(workspaceDir)).toEqual(['billing-2'])
   })
 
   it("suffixes every member past one member's remote-only branch, in each repo's prefix case", async () => {

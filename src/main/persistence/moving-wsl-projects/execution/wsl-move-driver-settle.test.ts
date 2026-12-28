@@ -2,12 +2,9 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { ORCAD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
-import {
-  WSL_MOVE_CUTOVER_PHASES,
-  type WslMoveCutover
-} from '../../../../shared/wsl-move/wsl-move-cutover'
-import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
+import { ORCAD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/orcad-runtime-capabilities'
+import { WSL_MOVE_CUTOVER_PHASES, type WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
+import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { writeWslMoveCutover } from '../cutover-recovery/wsl-move-cutover-journal'
 import { claimWslMoveRun, releaseWslMoveRun } from '../orchestration/wsl-move-running-moves'

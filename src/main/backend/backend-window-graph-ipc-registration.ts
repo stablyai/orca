@@ -101,6 +101,9 @@ export function registerBackendWindowGraphIpcHandlers({
       }
       return
     }
+    if (ev.op === 'loadFinished') {
+      return
+    }
     if (ev.op === 'rendererFailed') {
       activeReloadFences.delete(ev.windowId)
       graphPart.graphLifecycle.markGraphReloadFailed(ev.windowId, ev.reason)
@@ -172,7 +175,7 @@ export function registerBackendWindowGraphIpcHandlers({
     if (!senderWindow || typeof windowId !== 'number' || windowId <= 0) {
       return { accepted: false, reason: 'superseded' }
     }
-    return runtime.rendererStatusBatches.apply(windowId, batch)
+    return runtime.parts.tabs.rendererStatusBatches.apply(windowId, batch)
   })
 
   registrar.handle('runtime:getStatus', async (): Promise<RuntimeStatus> => {
@@ -193,11 +196,11 @@ export function registerBackendWindowGraphIpcHandlers({
   )
 
   registrar.handle('runtime:getBrowserRemoteViewerPages', () =>
-    runtime.getBrowserRemoteViewerPages()
+    runtime.parts.browser.getBrowserRemoteViewerPages()
   )
 
   registrar.handle('runtime:getClientHostedBrowserRows', () =>
-    runtime.listClientHostedBrowserRows()
+    runtime.parts.browser.listClientHostedBrowserRows()
   )
 
   registrar.handle(

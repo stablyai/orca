@@ -1,10 +1,10 @@
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
-import type { PluginEventName } from '../../../shared/plugins/manifest/plugin-manifest'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import type { PluginEventName } from '#shared/plugins/manifest/plugin-manifest'
 import {
   resolvePluginEditorTypography,
   type PluginEditorTypography
-} from '../../../shared/plugins/workers/plugin-host-api-editor-typography'
+} from '#shared/plugins/workers/plugin-host-api-editor-typography'
 
 /** What `editor.readTypography` reads: this Orca's own profile, never a remote host's. */
 export type PluginEditorTypographySource = {

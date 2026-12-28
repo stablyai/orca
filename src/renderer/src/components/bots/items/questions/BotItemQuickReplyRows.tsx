@@ -1,5 +1,5 @@
-// An open question's answers: one row per quick reply, the recommended one first, starred, on the
-// card's surface, then an Other… field. Keys 1–n pick a row and n+1 goes to the field while
+// An open question's answers: one row per quick reply, the recommended one first, marked
+// Suggested, then an Other… field. Keys 1–n pick a row and n+1 goes to the field while
 // the item's pane has focus outside any text field; Enter in an empty field picks the recommended reply.
 // A pick-several question (`multi`) renders checkboxes and toggles rows on click or key 1–n until
 // Send/Next (or Enter in Other…) submits every checked option and any typed text as one reply.
@@ -12,7 +12,8 @@ import {
   type BotItemQuickReply
 } from '../../../../../../shared/bots/items/bot-item-ask'
 import { BOT_ITEM_CHOICES_ATTRIBUTE } from '../comments/bot-item-comment-typing'
-import { QUICK_REPLY_ROW, QuickReplyKey } from './BotItemQuickReplyKey'
+import { NativeChatAnswerOptionBadge } from '../../../native-chat/prompts/NativeChatAnswerOptionBadge'
+import { QUICK_REPLY_REST, QUICK_REPLY_ROW } from './BotItemQuickReplyKey'
 import { BotItemQuickReplyOption } from './BotItemQuickReplyOption'
 import { BotItemQuickReplyOtherField } from './BotItemQuickReplyOtherField'
 import { BotItemQuickReplySubmitButton } from './BotItemQuickReplySubmitButton'
@@ -20,10 +21,6 @@ import { useQuickReplyPaneKeys } from './bot-item-quick-reply-nav'
 import { useBotItemOtherDictation } from './use-bot-item-other-dictation'
 
 const EMPTY_CHECKS: ReadonlySet<string> = new Set()
-
-/** An open question's rows: a tinted block on the body's edges, under the question. */
-const BOT_ITEM_OPEN_QUESTION_BLOCK =
-  'rounded-[10px] border border-border bg-foreground/[0.035] p-2 dark:bg-foreground/[0.04]'
 
 /** The open question's words, flush with the body above its rows. */
 export const BOT_ITEM_OPEN_QUESTION_TEXT = 'mb-2.5 font-semibold [&_p]:font-semibold'
@@ -195,7 +192,7 @@ export function BotItemQuickReplyRows({
       {...{ [BOT_ITEM_CHOICES_ATTRIBUTE]: otherKey }}
       role="group"
       aria-label={question}
-      className={cn(BOT_ITEM_OPEN_QUESTION_BLOCK, 'flex flex-col')}
+      className="flex flex-col gap-1.5"
     >
       {replies.map((reply, index) => {
         const on = multi ? checked.has(reply.label) : reply.label === current
@@ -220,11 +217,12 @@ export function BotItemQuickReplyRows({
           type="button"
           className={cn(
             QUICK_REPLY_ROW,
-            'text-muted-foreground outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50'
+            QUICK_REPLY_REST,
+            'text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50'
           )}
           onClick={() => onAnswerInBox('')}
         >
-          <QuickReplyKey label={String(otherKey)} />
+          <NativeChatAnswerOptionBadge label={String(otherKey)} />
           <span className="min-w-0 flex-1 truncate">
             {t('bots.items.ask.yourAnswer', 'Your answer…')}
           </span>

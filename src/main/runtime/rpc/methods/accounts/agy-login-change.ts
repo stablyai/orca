@@ -18,7 +18,7 @@ import {
   forgetAntigravityHostAcpChecks
 } from '../../../../antigravity/acp/antigravity-host-acp'
 import { sharedAgyLaunchHome, type AgyLaunchSettingsRuntime } from './antigravity-chat-backend'
-import type { AntigravityAccountTarget } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import type { AntigravityAccountTarget } from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import { getAntigravityAccountService } from '../../../../antigravity/accounts/native-account-host'
 
 function antigravityOrcaHomeCatalogFingerprints(): string[] {

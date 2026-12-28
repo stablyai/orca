@@ -4,8 +4,8 @@ import type {
   RemoteServerUpdateInstallResult,
   RemoteServerUpdaterSnapshot,
   RemoteServerUpdateSupport
-} from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
-import type { UpdateCheckOptions } from '../../../../shared/updater/update-status-types'
+} from '#shared/remote-runtime/host-catalog/remote-server-update'
+import type { UpdateCheckOptions } from '#shared/updater/update-status-types'
 
 type MaybePromise<T> = T | Promise<T>
 

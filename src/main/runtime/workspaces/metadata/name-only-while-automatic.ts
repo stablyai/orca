@@ -1,5 +1,5 @@
-import type { HostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import { worktreeDisplayName } from '../../../workspaces/catalog/worktree-metadata-merge'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
