@@ -23,7 +23,7 @@ export function readRestoredForm({
   const { baseBranchStartPoint, choices, repoRow } = form
   // Another copy can hold another PR of that number or another branch of that name.
   const pullRequest =
-    filled.pullRequest?.repoId === cardProps.repoId && filled.pullRequestRow === repoRow
+    filled.pullRequest?.repoId === cardProps.repoId && filled.pullRequestPick?.row === repoRow
       ? filled.pullRequest
       : null
   const isReview = linkedWorkItem?.type === 'pr' || linkedWorkItem?.type === 'mr'
@@ -39,7 +39,7 @@ export function readRestoredForm({
     choices: {
       ...filled.autoFills,
       namesBranch: choices.namesBranch,
-      pullRequestRow: repoRow,
+      pullRequestPick: pullRequest ? { row: repoRow, onlyThere: true } : undefined,
       ...(setupDecision && setupDecision !== defaultSetupDecision
         ? { setupDecision, setupDecisionRow: repoRow }
         : {}),

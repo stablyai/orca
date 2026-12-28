@@ -7,6 +7,7 @@ import { useAppStore } from '@/store'
 // Loaded up front: the first save would otherwise wait for this chunk.
 import '@/store/repos/repo-deferred-actions'
 import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
+import type { StartPageDraft } from '@/store/slices/ui/start-page-state'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { ProjectHostSetup } from '#shared/project/project-types'
@@ -75,11 +76,23 @@ function silentHost(): unknown {
   })
 }
 
-function openForm(): { card: () => Card; update: () => void; close: () => void } {
+/** With `onDraftChange` it opens as a start page, which reports its draft. */
+function openForm(onDraftChange?: (draft: StartPageDraft) => void): {
+  card: () => Card
+  update: () => void
+  close: () => void
+} {
   let card: Card | undefined
+  const taskBox = {
+    draftScopeKey: 'start-page:test',
+    submitted: { current: null },
+    threadListOnly: false,
+    render: () => null
+  }
   const body = () =>
     createElement(NewWorkspaceComposerBody, {
       modalData: store().modalData,
+      ...(onDraftChange ? { taskBox, onDraftChange } : {}),
       onClose: () => store().closeModal(),
       isSubmissionCancelled: () => false,
       renderPage: (form: ReactNode) => {
@@ -272,6 +285,39 @@ it('looks a pull request up after Reopen as it was picked, and only on that proj
     expect(requests()).toMatchObject(asks ? [] : [{ linkedPR: 7, baseBranch: undefined }])
     expect(reopened.card().createError?.message).toBe(asks ? 'timed out' : undefined)
     reopened.close()
+  }
+})
+
+it('looks a reopened pull request up only on its project copy, also from a saved draft', async () => {
+  addTwinCopies()
+  for (const [host, asks] of [
+    ['local', 1],
+    ['ssh:box', 0]
+  ] as const) {
+    useAppStore.setState({ pendingWorktreeCreations: {} })
+    store().openModal('new-workspace-composer', onThisComputer)
+    const form = openForm()
+    await pass(10)
+    act(() => form.card().onQuickAgentChange(null))
+    act(() => form.card().onSmartGitHubItemSelect(pullRequest))
+    ;(await reopenAfterFailedCreate(form)).close()
+
+    let draft: StartPageDraft | undefined
+    const page = openForm((reported) => (draft = reported))
+    await pass(10)
+    page.close()
+    store().openModal('new-workspace-composer', JSON.parse(JSON.stringify(draft!.resume)))
+    const resumed = openForm()
+    await pass(10)
+    act(() => resumed.card().onProjectHostSetupChange?.(`setup-${host}`))
+    await pass(10)
+    act(() => resumed.card().onCreate())
+    await pass(10)
+    expect(lookups).toHaveLength(asks)
+    lookups.splice(0).forEach(({ fail }) => fail())
+    await pass(100)
+    expect(requests()).toMatchObject(asks ? [] : [{ linkedPR: 7, baseBranch: undefined }])
+    resumed.close()
   }
 })
 
