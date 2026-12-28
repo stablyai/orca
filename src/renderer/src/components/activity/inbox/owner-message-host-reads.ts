@@ -26,6 +26,8 @@ export type OwnerMessageHostRead = {
   failed: boolean
   reading: boolean
   again: boolean
+  /** A clear settled during the read: its answer may still hold the cleared message. */
+  stale: boolean
   retryTimer: ReturnType<typeof setTimeout> | undefined
   stopNotices: () => void
 }
@@ -55,22 +57,19 @@ export function createOwnerMessageHostReads(options: {
     }
     read.reading = true
     read.again = false
+    read.stale = false
     const hostId = read.host.hostId
     const generation = botHostGeneration(hostId)
     // A host gone from the list, or reads stopped meanwhile, take nothing from a late answer.
     const live = (): boolean => reads.get(hostId) === read
-    let firstAnswer = false
+    let taken = false
     void callRuntimeRpc<OwnerMessageList>(read.host.target, 'ownerMessages.owner.list', undefined, {
       background: true
     })
       .then((value) => {
-        // A notice during the read means this answer may predate a change already made.
-        if (
-          live() &&
-          generation === botHostGeneration(hostId) &&
-          (!read.again || read.value === null)
-        ) {
-          firstAnswer = read.value === null
+        // A notice during the read only asks for another; the answer is still good.
+        if (live() && generation === botHostGeneration(hostId) && !read.stale) {
+          taken = true
           read.value = value
           read.failed = false
         }
@@ -87,8 +86,8 @@ export function createOwnerMessageHostReads(options: {
           return
         }
         const outdated = generation !== botHostGeneration(hostId)
-        // With a read queued, only a first answer shows; a failure waits for the queued read to settle.
-        if (!outdated && (!read.again || firstAnswer)) {
+        // With a read queued, a failure waits for the queued read to settle.
+        if (!outdated && (!read.again || taken)) {
           options.onChange()
         }
         if (read.again || outdated) {
@@ -120,6 +119,7 @@ export function createOwnerMessageHostReads(options: {
         failed: false,
         reading: false,
         again: false,
+        stale: false,
         retryTimer: undefined,
         stopNotices: () => {}
       }
@@ -156,6 +156,7 @@ export function createOwnerMessageHostReads(options: {
     readOne: (hostId) => {
       const read = reads.get(hostId)
       if (read) {
+        read.stale = read.reading
         readHost(read)
       }
     }

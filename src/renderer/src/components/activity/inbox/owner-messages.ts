@@ -102,9 +102,11 @@ export function retryOwnerMessages(): void {
 
 /** Hides them at once, each cleared on the computer that holds it; a refused clear brings its message back. */
 export function clearOwnerMessages(refs: readonly OwnerMessageRef[]): void {
-  refs.forEach(({ hostId, id }) => clearing.add(refKey(hostId, id)))
+  // A message already being cleared is not cleared twice: two answers could disagree.
+  const fresh = refs.filter(({ hostId, id }) => !clearing.has(refKey(hostId, id)))
+  fresh.forEach(({ hostId, id }) => clearing.add(refKey(hostId, id)))
   publish()
-  for (const { hostId, id } of refs) {
+  for (const { hostId, id } of fresh) {
     const read = hostReads.reads.get(hostId)
     if (!read) {
       clearing.delete(refKey(hostId, id))
