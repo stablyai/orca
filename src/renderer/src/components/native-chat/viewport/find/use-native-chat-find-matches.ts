@@ -91,8 +91,17 @@ function observeFindResize(
   if (!root || !bar || !transcript || typeof ResizeObserver === 'undefined') {
     return
   }
-  // A resize alone can briefly uncover a match the reader scrolled past.
+  let width = root.clientWidth
+  let height = root.clientHeight
+  const suspend = (): void => {
+    // Zoom can dispatch a scroll before the resize observer sees the new pane size.
+    if (width === root.clientWidth && height === root.clientHeight) {
+      keepVisible.current = false
+    }
+  }
+  // Don't pull the reader back mid-gesture. Recheck just once when scrolling settles.
   const rememberVisibility = (): void => {
+    transcript.addEventListener('scroll', suspend, { capture: true, once: true })
     const match = activeMatch()
     keepVisible.current =
       !!match &&
@@ -101,6 +110,8 @@ function observeFindResize(
   }
   rememberVisibility()
   const resize = new ResizeObserver(() => {
+    width = root.clientWidth
+    height = root.clientHeight
     const match = activeMatch()
     if (keepVisible.current && match && !match.collapsed) {
       revealMatch(match)
@@ -112,6 +123,7 @@ function observeFindResize(
   transcript.addEventListener('scrollend', rememberVisibility, true)
   return () => {
     resize.disconnect()
+    transcript.removeEventListener('scroll', suspend, true)
     transcript.removeEventListener('scrollend', rememberVisibility, true)
   }
 }
@@ -210,6 +222,7 @@ export function useNativeChatFindMatches({
     // A new query, or the active match's row scrolled out of the window: start from what is on screen.
     const bar = barRef.current?.getBoundingClientRect() ?? null
     const first = firstVisibleMatch(matches, scroller, bar)
+    keepVisibleRef.current = first.inView
     activate(matches, first.index)
     if (newQuery && first.index !== -1 && !first.inView) {
       revealMatch(matches[first.index])
