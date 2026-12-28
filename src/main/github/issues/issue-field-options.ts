@@ -164,8 +164,8 @@ export async function listAssignableUsers(
       }
     }
     return users
-  } catch {
-    return []
+  } catch (error) {
+    throw new Error('Failed to load assignees', { cause: error })
   } finally {
     release()
   }

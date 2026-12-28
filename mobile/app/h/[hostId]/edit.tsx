@@ -4,7 +4,10 @@ import { Alert, View, ActivityIndicator, KeyboardAvoidingView, ScrollView } from
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Check, CircleAlert } from 'lucide-react-native'
-import { useIsAccountComputer } from '../../../src/account/computers/use-account-computers'
+import {
+  useCanRemove,
+  useRemoveQuestion
+} from '../../../src/account/computers/use-account-computers'
 import { spacing } from '../../../src/theme/mobile-theme'
 import { MobileStateView } from '../../../src/components/feedback/MobileStateView'
 import { NavBarButton } from '../../../src/components/nav-bar/NavBarButton'
@@ -61,9 +64,9 @@ export default function EditHostScreen() {
   const [address, setAddress] = useState('')
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [confirmRemove, setConfirmRemove] = useState(false)
+  const [confirmRemove, setConfirmRemove] = useRemoveQuestion()
   const hostTitle = useHostDisplay(host).title
-  const onAccount = useIsAccountComputer(host)
+  const removable = useCanRemove(host)
   // Ref blocks re-entry before async setSaving rerenders.
   const savingRef = useRef(false)
   const routeRevision = useRef(0)
@@ -211,13 +214,13 @@ export default function EditHostScreen() {
   }
 
   async function handleRemove() {
-    if (!host || onAccount) {
+    if (!host || !removable) {
       return
     }
     try {
       await removeHostAndCloseClient(host.id, forgetHostClient, queryClient)
     } catch {
-      setConfirmRemove(true)
+      setConfirmRemove(host)
       Alert.alert(
         t('home.screen.removeComputerFailed', 'Couldn’t remove computer'),
         t('home.screen.tryAgain', 'Please try again.')
@@ -313,23 +316,23 @@ export default function EditHostScreen() {
               openUpdate={update === 'orca'}
             />
 
-            {onAccount ? null : (
+            {removable ? (
               <SettingsSection>
                 <ListRow
                   key="remove"
                   title={t('host.edit.removeComputer', 'Remove computer')}
                   destructive
                   disabled={saving}
-                  onPress={() => setConfirmRemove(true)}
+                  onPress={() => setConfirmRemove(host)}
                 />
               </SettingsSection>
-            )}
+            ) : null}
           </ScrollView>
         </KeyboardAvoidingView>
       )}
       <TransientToast message={toastMessage} bottomInset={insets.bottom} />
       <ConfirmModal
-        visible={confirmRemove && !onAccount}
+        visible={confirmRemove !== null}
         title={t('home.screen.removeComputerTitle', 'Remove computer')}
         message={t(
           'home.screen.removeComputerMessage',
@@ -341,7 +344,7 @@ export default function EditHostScreen() {
         confirmLabel={t('common.remove', 'Remove')}
         destructive
         onConfirm={() => void handleRemove()}
-        onCancel={() => setConfirmRemove(false)}
+        onCancel={() => setConfirmRemove(null)}
       />
     </View>
   )
