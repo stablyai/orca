@@ -56,7 +56,15 @@ export function typedSourceQuery(
   text: string,
   at = text.length
 ): { from: number; query: string } | null {
-  // Include the preceding boundary so slicing never makes an embedded # look standalone.
-  const match = TYPED_SOURCE.exec(text.slice(Math.max(0, at - 82), at))
-  return match ? { from: at - match[1].length - 1, query: match[1] } : null
+  // Include the preceding boundary so slicing never makes an embedded # look standalone. A character
+  // outside the basic plane takes two places: 80 in the query, one before the #.
+  const match = TYPED_SOURCE.exec(text.slice(Math.max(0, at - 163), at))
+  if (!match) {
+    return null
+  }
+  const from = at - match[1].length - 1
+  // In `https://example.com/文档#12` it is part of the address.
+  return /:\/\/\S*$/.test(text.slice(Math.max(0, from - 2048), from))
+    ? null
+    : { from, query: match[1] }
 }
