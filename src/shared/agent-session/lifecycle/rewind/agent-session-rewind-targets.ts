@@ -1,8 +1,14 @@
 import { AGENT_SESSION_FORKED_FROM_PRESENTATION } from '../records/agent-session-fork'
 import { isAgentSessionRewindTarget, savedRewindKeys } from './agent-session-rewind'
 import { readAgentJournalTurn } from '../records/agent-session-turn-record'
+import { dispatchWasWithdrawn } from '../../requests/structured-agent-session-dispatch-rejection'
+import { readAgentSessionFailureFact } from '../../failures/agent-session-failure'
+import { agentJournalSubmissionKey } from '../../journal/agent-session-journal-item-key'
 import type { StructuredAgentSessionState } from '../../view/live-read/structured-agent-session-reducer'
-import type { AgentJournalRenderItem } from '../../journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../journal/agent-session-journal-types'
 import type { AgentJournalCursor } from '../../journal/agent-session-journal-identity'
 import {
   agentSessionContextFloorSequence,
@@ -23,17 +29,31 @@ export function agentSessionRewindTargetIds(
   const openers = turnOpeners(items)
   const openerFor = (turn: string): string | undefined => openers.get(turn)
   const keys = savedRewindKeys(submissions)
+  const submissionFor = new Map(
+    submissions.map((s) => [agentJournalSubmissionKey(s.clientMessageId), s])
+  )
   return new Set(
     items
-      .filter(
-        (item) =>
+      .filter((item) => {
+        const submission = submissionFor.get(item.itemId)
+        return (
           item.sequence > floor &&
           isAgentSessionRewindTarget(item, openerFor) &&
           (portable
-            ? !keys.omitted.has(item.itemId)
+            ? !keys.omitted.has(item.itemId) || withdrawnUnwrittenRejection(submission)
             : !keys.hasSubmission(item.itemId) || keys.nativeIdentity(item.itemId) !== null)
-      )
+        )
+      })
       .map((item) => item.itemId)
+  )
+}
+
+function withdrawnUnwrittenRejection(submission: AgentJournalSubmission | undefined): boolean {
+  return (
+    submission?.dispatchState === 'rejected' &&
+    dispatchWasWithdrawn(submission) &&
+    !submission.answeredInTurn &&
+    readAgentSessionFailureFact(submission.rejection)?.neverReachedAgent === true
   )
 }
 
