@@ -55,15 +55,19 @@ export function onceHasRetryableStartFailure(
 }
 
 type OnceStartAttempt = Pick<AutomationRun, 'trigger'> &
-  Partial<Pick<AutomationRun, 'scheduledFor'>>
+  Partial<Pick<AutomationRun, 'scheduledFor' | 'event'>>
 
 /** Failed starts of one event, or of the deadline. Another only follows a failed one whose event the bot
- *  stopped taking, so each has its own tries. */
+ *  stopped taking, so each has its own tries. Two events can share a time, so one goes by its key. */
 function sameOccurrence<Run extends OnceStartAttempt>(
   failed: readonly Run[],
   of: OnceStartAttempt
 ): Run[] {
-  return failed.filter((run) => run.trigger === of.trigger && run.scheduledFor === of.scheduledFor)
+  return failed.filter(
+    (run) =>
+      run.trigger === of.trigger &&
+      (of.event ? run.event?.key === of.event.key : run.scheduledFor === of.scheduledFor)
+  )
 }
 
 function startsExhausted(failed: readonly OnceStartAttempt[]): boolean {

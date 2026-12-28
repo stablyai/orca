@@ -201,6 +201,17 @@ describe('a saved GitHub event of a bot limited to some repositories', () => {
     expect(wait.started).toEqual(['acme/web#5'])
   })
 
+  it('keeps the wait when a newer event of the same second fails its first start', async () => {
+    const wait = await waitWithFailedStarts(4, 10)
+    service = wait.service
+    wait.saveBot(limitedTo('acme/web'))
+    service.start()
+    wait.failures.push(new AutomationRetryableStartError('unreachable'))
+    await service.runForEvent(wait.automation.id, commentIn('acme/web'))
+    await wait.pass(3)
+    expect(wait.started).toEqual(['acme/web#5', 'acme/web#5'])
+  })
+
   it("sends an ended wait's run again from its card, and spends no try on a repository taken off", async () => {
     const wait = await waitWithFailedStarts(1)
     const { runtime, claimBotRunResend, sendAgain } = sendAgainFrom(wait)
