@@ -174,7 +174,8 @@ export function createComputerBridges(args: {
     receive: ({ hostId, frame }) => {
       const entry = open.get(hostId)
       const type = frameType(frame)
-      if (type === 'close') {
+      // A computer removed while the page has its bridge gets nothing more, not even rows on this phone.
+      if (type === 'close' || (entry && !args.isPaired(hostId))) {
         if (entry) {
           closeComputer(hostId, entry, true)
         }
