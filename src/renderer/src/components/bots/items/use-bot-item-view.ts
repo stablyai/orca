@@ -262,6 +262,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     }
   }, [hostId, id, uid, attempt, checkOwner])
 
+  const earlierSeq = useRef(0)
   const retryAfterMove = useRef<(() => void) | null>(null)
   useEffect(() => {
     const retry = retryAfterMove.current
@@ -274,10 +275,16 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     if (!before) {
       return
     }
+    const seq = ++earlierSeq.current
     retryAfterMove.current = null
     const stillCurrent = () => {
       const view = current.current
-      return view.hostId === hostId && view.uid === uid && view.loaded?.earlierCursor === before
+      return (
+        earlierSeq.current === seq &&
+        view.hostId === hostId &&
+        view.uid === uid &&
+        view.loaded?.earlierCursor === before
+      )
     }
     const read = async (owner: string): Promise<void> => {
       setLoadingEarlier(true)

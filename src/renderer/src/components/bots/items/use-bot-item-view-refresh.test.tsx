@@ -77,15 +77,22 @@ it('keeps a failed read and its reason up while Retry reads again, then recovers
 
 it('keeps a failed Show earlier up while Retry reads again, then recovers', async () => {
   const item = makeTestBotItem(22)
+  const stale = Promise.withResolvers<Page>()
+  const second = Promise.withResolvers<Page>()
   const again = Promise.withResolvers<Page>()
   showBotItem
     .mockReset()
     .mockResolvedValueOnce({ item, events: [], earlierCursor: 'e5' })
-    .mockRejectedValueOnce(refusal('No answer yet.'))
+    .mockReturnValueOnce(stale.promise)
+    .mockReturnValueOnce(second.promise)
     .mockReturnValueOnce(again.promise)
   const { result } = renderHook(() => useBotItemView(bot, item.uid, item))
   await act(async () => {})
   await act(async () => result.current.loadEarlier())
+  await act(async () => result.current.loadEarlier())
+  await act(async () => stale.reject(refusal('Stale failure.')))
+  expect(result.current).toMatchObject({ earlierFailed: false, loadingEarlier: true })
+  await act(async () => second.reject(refusal('No answer yet.')))
   expect(result.current).toMatchObject({
     earlierFailed: true,
     earlierFailedReason: 'No answer yet.',

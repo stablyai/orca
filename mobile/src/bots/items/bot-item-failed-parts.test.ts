@@ -22,6 +22,8 @@ vi.mock('react-native', () => ({
 vi.mock('lucide-react-native', () => ({ CircleAlert: 'CircleAlert' }))
 vi.mock('../../components/feedback/LoadingSpinner', () => ({ LoadingSpinner: 'LoadingSpinner' }))
 
+const FIXED_NOW = 1_700_000_000_000
+
 let renderer: ReactTestRenderer | null = null
 async function show(element: ReactElement): Promise<void> {
   await act(async () => {
@@ -35,6 +37,7 @@ async function show(element: ReactElement): Promise<void> {
 afterEach(async () => {
   await act(async () => renderer?.unmount())
   renderer = null
+  vi.useRealTimers()
 })
 
 const words = (): string[] =>
@@ -63,22 +66,27 @@ it('keeps older activity failed while Retry reads again, then recovers', async (
   await show(createElement(Harness))
   await answer(client, 0, 'e5')
   await act(async () => view!.loadEarlier())
-  await act(async () => client.requests[1]!.reject(new Error('No answer.')))
+  await act(async () => view!.loadEarlier())
+  await act(async () => client.requests[1]!.reject(new Error('Stale failure.')))
+  expect(view).toMatchObject({ earlierFailed: false, loadingEarlier: true })
+  await act(async () => client.requests[2]!.reject(new Error('No answer.')))
   expect(view).toMatchObject({ earlierFailed: true, loadingEarlier: false })
   await act(async () => view!.loadEarlier())
   expect(view).toMatchObject({ earlierFailed: true, loadingEarlier: true })
-  await answer(client, 2)
+  await answer(client, 3)
   expect(view).toMatchObject({ earlierFailed: false, loadingEarlier: false, hasEarlier: false })
 })
 
 it('offers Retry on an unsent comment, but only Discard on one that may have arrived', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(FIXED_NOW)
   await show(
     createElement(MobileBotItemUnsentLine, { notice: { kind: 'failure', canRetry: true } })
   )
   expect(words()).toEqual(['Not sent', 'Retry', 'Discard'])
   await show(
     createElement(MobileBotItemUnsentLine, {
-      notice: { kind: 'sending', showAt: Date.now() + 60_000, retry: true }
+      notice: { kind: 'sending', showAt: FIXED_NOW + 60_000, retry: true }
     })
   )
   expect(words()).toEqual(['Not sent', 'Retry'])

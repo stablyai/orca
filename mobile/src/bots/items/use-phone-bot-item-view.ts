@@ -152,15 +152,20 @@ export function usePhoneBotItemView({
   }, [client, uid, reads, attempt])
   useEffect(() => addBotItemViewReread(itemKey, () => setAttempt((value) => value + 1)), [itemKey])
 
+  const earlierSeq = useRef(0)
   const loadEarlier = useCallback(() => {
     const before = current.current?.earlierCursor
     if (!client || !before) {
       return
     }
+    const seq = ++earlierSeq.current
     setLoaded((prev) =>
       prev?.uid === uid && prev.earlierCursor === before ? { ...prev, loadingEarlier: true } : prev
     )
     void readBotItemEvents(client, uid, { newest: true, before }).then((page) => {
+      if (earlierSeq.current !== seq) {
+        return
+      }
       if (page.kind !== 'read') {
         // Only while the view is still on this item and cursor: a later page owns its own failure.
         setLoaded((prev) =>
