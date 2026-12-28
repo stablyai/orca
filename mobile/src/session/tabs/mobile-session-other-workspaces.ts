@@ -21,6 +21,8 @@ export type OtherWorkspaceRow = {
   /** Agents there waiting on you; the first one's ask is on the row and its tab is where a tap lands. */
   needsYou: number
   stateWord: string
+  /** The parsed ask's lead ("Allow Edit?"); empty when only the state is known. */
+  askWord: string
   ask: string
   paneKey: string | null
   activityAt: number | null
@@ -89,6 +91,7 @@ export function otherWorkspaceRows(
       name: row.displayName || row.repo,
       needsYou,
       stateWord: ask?.stateWord ?? (waiting ? agentStateLabel(waiting.state, t) : ''),
+      askWord: ask?.stateWord ?? '',
       ask:
         ask?.content ??
         (waiting

@@ -1,3 +1,8 @@
+import {
+  rethrowFileWriteError,
+  tagFileWriteStep,
+  type FileWriteStep
+} from '../../../filesystem/file-write-error'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import {
@@ -22,6 +27,7 @@ import {
 import { observeFilePublication } from '../../../filesystem/file-content-observation'
 import { fileIdentityKey } from '../../../filesystem/file-identity-key'
 import { isReplaceableReadOnlyBackup } from '../../../filesystem/rolling-file-backup'
+import { isBlankFileContent } from '../../../../shared/file-content/blank-file-content'
 
 const WINDOWS_RENAME_ATTEMPTS = 6
 const pathWriteQueues = new Map<string, Promise<void>>()
@@ -36,7 +42,8 @@ function isErrorCode(error: unknown, ...codes: string[]): boolean {
   )
 }
 
-async function resolveWritePath(configPath: string): Promise<string> {
+/** A linked file's target, so replacing it keeps the link; a broken link throws. */
+export async function resolveLinkedWritePath(configPath: string): Promise<string> {
   const linkInfo = await lstat(configPath).catch((error: unknown) => {
     if (isErrorCode(error, 'ENOENT')) {
       return null
@@ -51,7 +58,7 @@ export async function withHooksJsonPathLock<T>(
   configPath: string,
   run: () => Promise<T>
 ): Promise<T> {
-  const resolved = await resolveWritePath(configPath).catch(() => configPath)
+  const resolved = await resolveLinkedWritePath(configPath).catch(() => configPath)
   const lockKey = fileIdentityKey(resolved)
   const held = heldPathLocks.getStore()
   if (held?.has(lockKey)) {
@@ -110,7 +117,7 @@ async function publishNewFileAtomically(
     if (isErrorCode(error, 'EEXIST')) {
       throw new ConcurrentFileEditError(configPath)
     }
-    throw error
+    throw tagFileWriteStep(error, 'replace')
   }
 }
 
@@ -135,7 +142,7 @@ async function publishExistingFileAtomically(
         attempt < WINDOWS_RENAME_ATTEMPTS &&
         isErrorCode(error, 'EPERM', 'EACCES', 'EBUSY')
       if (!retryable) {
-        throw error
+        throw tagFileWriteStep(error, 'replace')
       }
       await delay(attempt * 50)
     }
@@ -149,7 +156,7 @@ async function writeHooksJsonAtomically(
 ): Promise<void> {
   let writePath: string
   try {
-    writePath = await resolveWritePath(configPath)
+    writePath = await resolveLinkedWritePath(configPath)
   } catch (error) {
     if (options?.expectedRaw !== undefined && isErrorCode(error, 'ENOENT')) {
       throw new ConcurrentFileEditError(configPath)
@@ -176,7 +183,7 @@ async function writeHooksJsonAtomically(
     if (options?.expectedRaw === undefined) {
       return
     }
-    const currentPath = await resolveWritePath(configPath).catch(() => null)
+    const currentPath = await resolveLinkedWritePath(configPath).catch(() => null)
     const currentRaw =
       currentPath === writePath
         ? await readFile(writePath, 'utf8').catch((error: unknown) =>
@@ -190,7 +197,11 @@ async function writeHooksJsonAtomically(
   if (options?.expectedRaw !== undefined && original !== options.expectedRaw) {
     throw new ConcurrentFileEditError(configPath)
   }
-  await mkdir(dirname(writePath), { recursive: true })
+  try {
+    await mkdir(dirname(writePath), { recursive: true })
+  } catch (error) {
+    throw tagFileWriteStep(error, 'folder')
+  }
   let mode = 0o600
   if (originalBuffer !== null) {
     try {
@@ -202,18 +213,23 @@ async function writeHooksJsonAtomically(
       throw error
     }
   }
+  // Any blank file (0-byte, whitespace or a crash's NULs, #18766) never replaces the last good backup.
+  const backupSource = original !== null && isBlankFileContent(original) ? null : originalBuffer
   const tmp = `${writePath}.${randomUUID()}.tmp`
   const backup = `${writePath}.bak`
   const backupTmp = `${backup}.${randomUUID()}.tmp`
+  let step: FileWriteStep | undefined
   try {
     // Windows read-only mode could prevent deleting a failed temporary write.
     const tmpMode = process.platform === 'win32' ? undefined : mode
+    step = 'temp'
     await writeFile(tmp, serialized, { encoding: 'utf8', mode: tmpMode, flag: 'wx' })
     if (process.platform !== 'win32') {
       await chmod(tmp, mode)
     }
+    step = 'backup'
     const backupLink =
-      originalBuffer !== null
+      backupSource !== null
         ? await lstat(backup).catch((error: unknown) => {
             if (isErrorCode(error, 'ENOENT')) {
               return null
@@ -229,12 +245,13 @@ async function writeHooksJsonAtomically(
         code: 'EISDIR'
       })
     }
-    if (originalBuffer !== null) {
-      await writeFile(backupTmp, originalBuffer, { mode: tmpMode, flag: 'wx' })
+    if (backupSource !== null) {
+      await writeFile(backupTmp, backupSource, { mode: tmpMode, flag: 'wx' })
       if (process.platform !== 'win32') {
         await chmod(backupTmp, mode)
       }
     }
+    step = undefined
     let published: boolean
     if (options?.expectedRaw === null) {
       await assertCurrent()
@@ -252,7 +269,7 @@ async function writeHooksJsonAtomically(
     }
     observeFilePublication(writePath, serialized)
     // Promote .bak only after hooks.json publishes; backup errors must not report a failed live write.
-    if (originalBuffer !== null) {
+    if (backupSource !== null) {
       try {
         if (process.platform === 'win32' && isReplaceableReadOnlyBackup(backupLink)) {
           await chmod(backup, 0o666)
@@ -262,6 +279,8 @@ async function writeHooksJsonAtomically(
         console.warn(`[agent-hooks] Failed to rotate backup ${backup}:`, backupError)
       }
     }
+  } catch (error) {
+    rethrowFileWriteError(step ? tagFileWriteStep(error, step) : error, writePath)
   } finally {
     await Promise.all([
       rm(tmp, { force: true }).catch(() => undefined),

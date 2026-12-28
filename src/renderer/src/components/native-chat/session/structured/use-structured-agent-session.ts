@@ -60,6 +60,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     state,
     stateRef,
     readCurrent,
+    catchUpFailed,
     loadingOlder,
     olderHistoryGeneration,
     initialHistoryAutoLoad,
@@ -80,19 +81,20 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     readable: held.readable,
     agentName: structuredAgentLabel(agent)
   })
-  const commandMenu = useStructuredAgentSessionCommandMenu(target, sessionId, readVisible)
+  const commandMenu = useStructuredAgentSessionCommandMenu(target, sessionId, readVisible, agent)
   // Kept with the tab: a command still in flight from a released view refuses a second one here.
   // Kept with the chat tab for this conversation and deleted when it settles, so replacements never pile up.
   const commandPending = useNativeChatViewGuardRef('command-pending', false)
   const legacyLaunchStop = useStructuredLegacyLaunchStop(sessionId)
-  const transportState = useStructuredAgentSessionTransportState(state, transportEnabled)
+  const transportState = useStructuredAgentSessionTransportState(state, transportEnabled, agent)
+  const readOptions = args.readComposerOptions !== false
   const options = useStructuredAgentSessionOptions({
     agent,
     sessionId,
     target,
     transportEnabled,
-    isVisible: args.isVisible,
-    providerVisible,
+    isVisible: args.isVisible && readOptions,
+    providerVisible: providerVisible && readOptions,
     providerStarting,
     ...(args.providerRunning ? { providerRunning: true } : {}),
     ...(args.hostOptionStamp ? { hostOptionStamp: args.hostOptionStamp } : {}),
@@ -120,7 +122,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   // Harnesses whose steer cancels the active turn always queue plain follow-ups instead of interrupting.
   const queue = {
     capability: queueCapability,
-    followUpsQueue: queueFollowUps || options.sessionSupport.steerInterrupts,
+    followUpsQueue: queueFollowUps || options.agentSteerInterrupts,
     isWorking,
     stopping: stopControl.stopping,
     session: transportState,
@@ -135,6 +137,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     cursor: state.cursor,
     submissions: transportState.submissions,
     queuedMessageIds,
+    queuedMessages: transportState.queuedMessages,
     queue,
     historyLoaded: transportEnabled && state.status === 'ready',
     isWorking: transportState.isWorking,
@@ -154,10 +157,9 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     target,
     state,
     contextFloor,
-    enabled: providerVisible
+    enabled: providerVisible && args.readRailOutline !== false
   })
 
-  const agentName = structuredAgentLabel(agent)
   const sending = sends.pending.some((entry) => entry.phase === 'sending')
   // What the host refuses a rewind behind; a command's own hold is the runner's below.
   const conversationBusy = transportState.conversationBusy || prompts.length > 0 || sending
@@ -178,7 +180,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     target,
     sessionId,
     epoch: state.epoch,
-    agentName,
+    agentName: structuredAgentLabel(agent),
     live: {
       chat: transportState,
       sends: sends.pending,
@@ -205,10 +207,14 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     send,
     agent
   })
+  const monitoring = transportState.backgroundTasks.isMonitoring
+  const liveQueue = transportEnabled && readCurrent && state.status === 'ready'
   const queuedController = useStructuredAgentSessionQueuedMessages({
     ...transportState,
     enabled: queueCapability === 'supported' && transportState.fence !== null,
-    batchCurrent: readCurrent && !conversationBusy,
+    // A running turn no longer blocks Send all; background monitoring alone still does.
+    batchCurrent: readCurrent && !sending && !monitoring,
+    nextWhileMonitoring: liveQueue && monitoring ? state.nextQueuedMessageId : null,
     hasPendingPrompt: prompts.length > 0,
     isWorking,
     chatAgent: agent,
@@ -229,12 +235,13 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     contextClear: transcript.contextClear,
     /** The transcript has caught up with the host since this pane last started reading. */
     readCurrent: transportEnabled && readCurrent,
+    catchUpFailed,
     rewind,
     conversationCommands: options.conversationCommands,
     accountUsage: options.accountUsage,
     compactInstructions: options.compactInstructions,
     ...structuredConversationCommandRunner({
-      agentName,
+      agentName: structuredAgentLabel(agent),
       pending: commandPending,
       // A /compact waits in line only where its card renders.
       commandsWait:
@@ -272,6 +279,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     retainHistory,
     trimHistory,
     prompts,
+    awaitingPromptAuthority: transportState.awaitingPromptAuthority,
     pending: sends.pending,
     /** A shared agent's held messages' lines, under the rows `messages` draws for them. */
     heldNotices: held.notices,
@@ -285,6 +293,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     submissions: transcript.submissions,
     send,
     isWorking,
+    sendsWait: transportState.sendsWait,
     queueSendsNext: transportState.queueSendsNext,
     workingStartedAt: transportState.turnTiming.workingStartedAt,
     settledTurns: transportState.turnTiming.settledTurns,

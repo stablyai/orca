@@ -4,24 +4,36 @@ use crate::unix_pty::{
     dup_nonblocking_cloexec, spawn_unix_pty, UnixPtyChild, UnixPtyMaster, UnixPtySpawnConfig,
 };
 #[cfg(windows)]
+use crate::startup_vt_filter::{
+    NextWriteAction, StartupVisibleOutputScanner, WindowsStartupWriteQueue,
+};
+#[cfg(windows)]
 use crate::windows_conpty::{
     spawn_windows_conpty, WinConPtyChild, WinConPtyKiller, WinConPtyMaster,
     WindowsConPtySpawnConfig,
 };
 use serde::{Deserialize, Serialize};
+#[cfg(unix)]
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 #[cfg(unix)]
 use std::time::{Duration, Instant};
+#[cfg(windows)]
+use std::time::Instant;
 
 #[cfg(unix)]
 use std::os::unix::io::{AsRawFd, RawFd};
 
 const READ_BUF_SIZE: usize = 64 * 1024;
+// Gathering reads speeds up typing beside a flood on macOS but slows it on Linux.
+#[cfg(target_os = "macos")]
+const READ_BATCH_BYTES: usize = 16 * 1024;
 pub const MAX_SESSION_META_BYTES: usize = 16 * 1024;
 const MAX_PENDING_WRITE_BYTES: usize = 16 * 1024 * 1024;
+#[cfg(windows)]
+const QUERY_REPLY_HEADROOM_BYTES: usize = 4 * 1024;
 const CONTROL_WRITE_HEADROOM_BYTES: usize = 4 * 1024;
 #[cfg(unix)]
 const WRITE_DRAIN_POLL_TIMEOUT_MS: i32 = 100;
@@ -45,6 +57,8 @@ pub struct SpawnRequest {
     pub name: Option<String>,
     pub cols: u16,
     pub rows: u16,
+    #[cfg(unix)]
+    pub pixels: Option<[u16; 2]>,
     #[serde(default)]
     pub active_process_limit: Option<u32>,
     #[serde(default)]
@@ -58,6 +72,8 @@ pub struct SpawnRequest {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SpawnResponse {
+    #[cfg(unix)]
+    pub applied_pixels: bool,
     pub pty_id: u32,
     pub pid: u32,
     pub pts_name: Option<String>,
@@ -178,18 +194,30 @@ struct ExitCoordination {
     exit_emitted: bool,
 }
 
+#[cfg(unix)]
 struct QueuedWrite {
     bytes: Vec<u8>,
-    #[cfg(unix)]
     expected_fg_pgid: Option<i32>,
 }
 
-#[derive(Default)]
+#[cfg(unix)]
 struct WriteQueue {
     chunks: VecDeque<QueuedWrite>,
     queued_bytes: usize,
     draining: bool,
     overflow_warned: bool,
+}
+
+#[cfg(unix)]
+impl WriteQueue {
+    fn new() -> Self {
+        Self {
+            chunks: VecDeque::new(),
+            queued_bytes: 0,
+            draining: false,
+            overflow_warned: false,
+        }
+    }
 }
 
 type PtyWriter = std::fs::File;
@@ -224,7 +252,12 @@ pub struct PtySession {
     last_fg_pgid: AtomicI32,
     // Strict lock order: writer -> write_queue -> master -> size -> killer -> job
     writer: Mutex<Option<PtyWriter>>,
+    #[cfg(unix)]
     write_queue: Mutex<WriteQueue>,
+    #[cfg(windows)]
+    write_queue: Mutex<WindowsStartupWriteQueue>,
+    #[cfg(windows)]
+    write_queue_condvar: Condvar,
     #[cfg(unix)]
     master: Mutex<Option<UnixPtyMaster>>,
     #[cfg(windows)]
@@ -283,6 +316,7 @@ impl PtySession {
                 name: req.name.as_deref(),
                 cols,
                 rows,
+                pixels: req.pixels.unwrap_or_default(),
             })?;
             (
                 spawned.master,
@@ -345,7 +379,12 @@ impl PtySession {
             uses_system_conpty,
             last_fg_pgid: AtomicI32::new(pid.and_then(|p| i32::try_from(p).ok()).unwrap_or(0)),
             writer: Mutex::new(Some(writer_file)),
-            write_queue: Mutex::new(WriteQueue::default()),
+            #[cfg(unix)]
+            write_queue: Mutex::new(WriteQueue::new()),
+            #[cfg(windows)]
+            write_queue: Mutex::new(WindowsStartupWriteQueue::new(Instant::now())),
+            #[cfg(windows)]
+            write_queue_condvar: Condvar::new(),
             master: Mutex::new(Some(master)),
             size: Mutex::new((cols, rows)),
             #[cfg(windows)]
@@ -374,6 +413,8 @@ impl PtySession {
         };
 
         let response = SpawnResponse {
+            #[cfg(unix)]
+            applied_pixels: req.pixels.is_some(),
             pty_id: req.pty_id,
             pid: pid.unwrap_or(0),
             pts_name,
@@ -750,8 +791,18 @@ impl PtySession {
                                     revents: 0,
                                 };
                                 // SAFETY: raw_fd is owned by `drain_file` for this entire thread's lifetime.
-                                let _ =
+                                let rc =
                                     unsafe { libc::poll(&mut pfd, 1, WRITE_DRAIN_POLL_TIMEOUT_MS) };
+                                if rc < 0 {
+                                    if io::Error::last_os_error().kind()
+                                        == io::ErrorKind::Interrupted
+                                    {
+                                        continue;
+                                    }
+                                    session.notify_input_closed("write_poll_error");
+                                    session.reset_write_queue();
+                                    return;
+                                }
                                 if (pfd.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL))
                                     != 0
                                 {
@@ -777,55 +828,52 @@ impl PtySession {
 
     #[cfg(windows)]
     fn enqueue_windows_write(self: &Arc<Self>, data: &[u8]) -> Result<(), String> {
-        self.enqueue_windows_write_with_limit(data, MAX_PENDING_WRITE_BYTES, false)
+        self.enqueue_windows_write_with_priority(data, false)
     }
 
     #[cfg(windows)]
     fn enqueue_windows_control(self: &Arc<Self>, data: &[u8]) -> Result<(), String> {
-        self.enqueue_windows_write_with_limit(
-            data,
-            MAX_PENDING_WRITE_BYTES + CONTROL_WRITE_HEADROOM_BYTES,
-            true,
-        )
+        self.enqueue_windows_write_with_priority(data, true)
     }
 
     #[cfg(windows)]
-    fn enqueue_windows_write_with_limit(
+    fn enqueue_windows_write_with_priority(
         self: &Arc<Self>,
         data: &[u8],
-        max_pending_bytes: usize,
         priority_front: bool,
     ) -> Result<(), String> {
-        const WINDOWS_WRITE_SLICE_BYTES: usize = 8 * 1024;
+        if self.disposed.load(Ordering::Acquire)
+            || self.input_closed.load(Ordering::Acquire)
+            || !self.is_alive.load(Ordering::Acquire)
+        {
+            return Err("PTY input is closed".to_string());
+        }
         let need_spawn = {
             let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
-            if queue.queued_bytes.saturating_add(data.len()) > max_pending_bytes {
-                if !queue.overflow_warned {
-                    queue.overflow_warned = true;
-                    eprintln!(
-                        "orca-terminal-host: PTY {} Windows write queue saturated ({} bytes pending); dropping overflow write without closing input",
-                        self.pty_id, queue.queued_bytes
-                    );
+            match queue.enqueue(
+                data,
+                Instant::now(),
+                MAX_PENDING_WRITE_BYTES,
+                QUERY_REPLY_HEADROOM_BYTES,
+                CONTROL_WRITE_HEADROOM_BYTES,
+                priority_front,
+            ) {
+                Ok(need_spawn) => {
+                    if !need_spawn {
+                        self.write_queue_condvar.notify_all();
+                    }
+                    need_spawn
                 }
-                return Err("PTY write buffer full".to_string());
-            }
-            queue.queued_bytes += data.len();
-            if priority_front {
-                queue.chunks.push_front(QueuedWrite {
-                    bytes: data.to_vec(),
-                });
-            } else {
-                for slice in data.chunks(WINDOWS_WRITE_SLICE_BYTES) {
-                    queue.chunks.push_back(QueuedWrite {
-                        bytes: slice.to_vec(),
-                    });
+                Err(()) => {
+                    if !queue.overflow_warned {
+                        queue.overflow_warned = true;
+                        eprintln!(
+                            "orca-terminal-host: PTY {} Windows write queue saturated ({} bytes pending); dropping overflow write without closing input",
+                            self.pty_id, queue.queued_bytes
+                        );
+                    }
+                    return Err("PTY write buffer full".to_string());
                 }
-            }
-            if queue.draining {
-                false
-            } else {
-                queue.draining = true;
-                true
             }
         };
         if need_spawn {
@@ -833,34 +881,33 @@ impl PtySession {
             let spawned = std::thread::Builder::new()
                 .name(format!("pty-wdrain-{}", self.pty_id))
                 .spawn(move || loop {
-                    if session.disposed.load(Ordering::Acquire)
-                        || session.input_closed.load(Ordering::Acquire)
-                    {
-                        session.reset_write_queue();
-                        return;
-                    }
                     let maybe_chunk = {
                         let mut queue = session
                             .write_queue
                             .lock()
                             .unwrap_or_else(|e| e.into_inner());
-                        match queue.chunks.pop_front() {
-                            Some(chunk) => {
-                                queue.queued_bytes =
-                                    queue.queued_bytes.saturating_sub(chunk.bytes.len());
-                                if queue.queued_bytes <= MAX_PENDING_WRITE_BYTES / 2 {
-                                    queue.overflow_warned = false;
-                                }
-                                Some(chunk)
+                        loop {
+                            if session.disposed.load(Ordering::Acquire)
+                                || session.input_closed.load(Ordering::Acquire)
+                                || !session.is_alive.load(Ordering::Acquire)
+                            {
+                                queue.clear();
+                                break None;
                             }
-                            None => {
-                                queue.draining = false;
-                                queue.overflow_warned = false;
-                                None
+                            match queue.next_action(Instant::now(), MAX_PENDING_WRITE_BYTES) {
+                                NextWriteAction::Write(bytes) => break Some(bytes),
+                                NextWriteAction::Wait(wait) => {
+                                    let (next_queue, _) = session
+                                        .write_queue_condvar
+                                        .wait_timeout(queue, wait)
+                                        .unwrap_or_else(|e| e.into_inner());
+                                    queue = next_queue;
+                                }
+                                NextWriteAction::Idle => break None,
                             }
                         }
                     };
-                    let Some(chunk) = maybe_chunk else {
+                    let Some(bytes) = maybe_chunk else {
                         return;
                     };
                     let mut guard = session.writer.lock().unwrap_or_else(|e| e.into_inner());
@@ -870,7 +917,7 @@ impl PtySession {
                         session.reset_write_queue();
                         return;
                     };
-                    if let Err(err) = writer.write_all(&chunk.bytes) {
+                    if let Err(err) = writer.write_all(&bytes) {
                         drop(guard);
                         session.notify_input_closed(&format!("write_failed: {err}"));
                         session.reset_write_queue();
@@ -887,22 +934,50 @@ impl PtySession {
         Ok(())
     }
 
-    fn reset_write_queue(&self) {
+    #[cfg(windows)]
+    fn on_windows_startup_visible_output(&self) {
         let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
-        queue.chunks.clear();
-        queue.queued_bytes = 0;
-        queue.draining = false;
-        queue.overflow_warned = false;
+        if queue.on_visible_output(Instant::now()) {
+            self.write_queue_condvar.notify_all();
+        }
     }
 
-    pub fn resize(&self, cols: u16, rows: u16) -> Result<(), String> {
+    #[cfg(windows)]
+    fn wake_windows_write_drainer(&self) {
+        let _queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
+        self.write_queue_condvar.notify_all();
+    }
+
+    fn reset_write_queue(&self) {
+        let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
+        #[cfg(unix)]
+        {
+            queue.chunks.clear();
+            queue.queued_bytes = 0;
+            queue.draining = false;
+            queue.overflow_warned = false;
+        }
+        #[cfg(windows)]
+        {
+            queue.clear();
+            self.write_queue_condvar.notify_all();
+        }
+    }
+
+    pub fn resize(&self, cols: u16, rows: u16, pixels: Option<[u16; 2]>) -> Result<(), String> {
         let cols = cols.max(1);
         let rows = rows.max(1);
         let guard = self.master.lock().unwrap_or_else(|e| e.into_inner());
         let Some(master) = guard.as_ref() else {
             return Ok(());
         };
-        master.resize(cols, rows)?;
+        #[cfg(unix)]
+        master.resize(cols, rows, pixels.unwrap_or_default())?;
+        #[cfg(windows)]
+        {
+            let _ = pixels;
+            master.resize(cols, rows)?;
+        }
         let mut size_guard = self.size.lock().unwrap_or_else(|e| e.into_inner());
         *size_guard = (cols, rows);
         Ok(())
@@ -973,18 +1048,15 @@ impl PtySession {
                 "WINCH" => {
                     let (cols, rows) = *self.size.lock().unwrap_or_else(|e| e.into_inner());
                     if rows > 1 {
-                        let _ = self.resize(cols, rows - 1);
-                        let _ = self.resize(cols, rows);
+                        let _ = self.resize(cols, rows - 1, None);
+                        let _ = self.resize(cols, rows, None);
                     } else if cols > 1 {
-                        let _ = self.resize(cols - 1, rows);
-                        let _ = self.resize(cols, rows);
+                        let _ = self.resize(cols - 1, rows, None);
+                        let _ = self.resize(cols, rows, None);
                     }
                     Ok(())
                 }
-                "INT" => {
-                    let _ = self.enqueue_windows_control(&[0x03]);
-                    Ok(())
-                }
+                "INT" => self.enqueue_windows_control(&[0x03]),
                 "TERM" | "KILL" | "HUP" => {
                     self.kill(Some(signal_name));
                     Ok(())
@@ -1245,6 +1317,8 @@ impl PtySession {
                 self.kill_tree_for_dispose(Some("SIGHUP"));
             }
             #[cfg(windows)]
+            self.wake_windows_write_drainer();
+            #[cfg(windows)]
             if self.is_alive.load(Ordering::Acquire) {
                 self.kill(Some("SIGKILL"));
             }
@@ -1372,7 +1446,12 @@ impl PtySession {
     }
 
     fn notify_input_closed(&self, reason: &str) {
-        if !self.input_closed.swap(true, Ordering::AcqRel)
+        let newly_closed = !self.input_closed.swap(true, Ordering::AcqRel);
+        #[cfg(windows)]
+        if newly_closed {
+            self.wake_windows_write_drainer();
+        }
+        if newly_closed
             && !self.disposed.load(Ordering::Acquire)
             && self.is_alive.load(Ordering::Acquire)
         {
@@ -1402,6 +1481,7 @@ impl PtySession {
         self.wakeup.wake();
         #[cfg(windows)]
         {
+            self.wake_windows_write_drainer();
             // Drop self.master outside its mutex and BEFORE locking self.writer to break any
             // blocked WriteFile in pty-wdrain.
             self.drop_master();
@@ -1474,6 +1554,12 @@ impl PtySession {
     #[cfg(unix)]
     fn run_unix_reader(&self, mut reader_file: std::fs::File, emit_data: DataCallback) {
         let read_fd = reader_file.as_raw_fd();
+        #[cfg(target_os = "macos")]
+        let nonblocking = {
+            // SAFETY: reader_file owns read_fd. Never hold prompt bytes across a blocking read.
+            let flags = unsafe { libc::fcntl(read_fd, libc::F_GETFL) };
+            flags >= 0 && flags & libc::O_NONBLOCK != 0
+        };
         let wakeup_fd = self.wakeup.read_fd;
         let mut buf = vec![0u8; READ_BUF_SIZE];
         let mut post_exit_deadline: Option<Instant> = None;
@@ -1536,12 +1622,18 @@ impl PtySession {
                 != 0
             {
                 let mut eof = false;
+                #[cfg(target_os = "macos")]
+                let (mut pending, mut pgid) = (0, 0);
                 loop {
                     if self.disposed.load(Ordering::Acquire) {
                         eof = true;
                         break;
                     }
-                    match reader_file.read(&mut buf) {
+                    #[cfg(target_os = "macos")]
+                    let space = &mut buf[pending..];
+                    #[cfg(not(target_os = "macos"))]
+                    let space = &mut buf;
+                    match reader_file.read(space) {
                         Ok(0) => {
                             eof = true;
                             break;
@@ -1549,9 +1641,21 @@ impl PtySession {
                         Ok(n) => {
                             let fg_pgid =
                                 process_inspect::foreground_pgrp(Some(read_fd)).unwrap_or(0);
+                            #[cfg(target_os = "macos")]
+                            if pending > 0 && pgid != fg_pgid {
+                                emit_data(self.pty_id, pgid, &buf[..pending]);
+                                buf.copy_within(pending..pending + n, 0);
+                                pending = 0;
+                            }
                             if fg_pgid > 0 {
                                 self.last_fg_pgid.store(fg_pgid, Ordering::Release);
                             }
+                            #[cfg(target_os = "macos")]
+                            {
+                                pending += n;
+                                pgid = fg_pgid;
+                            }
+                            #[cfg(not(target_os = "macos"))]
                             emit_data(self.pty_id, fg_pgid, &buf[..n]);
                             if !self.is_alive.load(Ordering::Acquire) {
                                 let now = Instant::now();
@@ -1562,6 +1666,18 @@ impl PtySession {
                                     break;
                                 }
                                 post_exit_deadline = Some((now + POST_EXIT_DRAIN_GRACE).min(hard));
+                            }
+                            #[cfg(target_os = "macos")]
+                            {
+                                if nonblocking && pending < READ_BATCH_BYTES && {
+                                    let gate =
+                                        self.pause_gate.0.lock().unwrap_or_else(|e| e.into_inner());
+                                    !gate.paused && !gate.closed
+                                } {
+                                    continue;
+                                }
+                                emit_data(self.pty_id, pgid, &buf[..pending]);
+                                pending = 0;
                             }
                             if !self.wait_while_paused() {
                                 eof = true;
@@ -1576,6 +1692,10 @@ impl PtySession {
                         }
                     }
                 }
+                #[cfg(target_os = "macos")]
+                if pending != 0 {
+                    emit_data(self.pty_id, pgid, &buf[..pending]);
+                }
                 if eof {
                     break;
                 }
@@ -1589,6 +1709,7 @@ impl PtySession {
     #[cfg(windows)]
     fn run_windows_reader(&self, mut reader: std::fs::File, emit_data: DataCallback) {
         let mut buf = vec![0u8; READ_BUF_SIZE];
+        let mut startup_scanner = Some(StartupVisibleOutputScanner::default());
         // Keep draining until ConPTY closes the output pipe (Ok(0) / Err) even after dispose(),
         // because ClosePseudoConsole blocks until the output pipe is drained.
         loop {
@@ -1598,6 +1719,12 @@ impl PtySession {
             match reader.read(&mut buf) {
                 Ok(0) => break,
                 Ok(n) => {
+                    if let Some(scanner) = startup_scanner.as_mut() {
+                        if scanner.feed(&buf[..n]) {
+                            startup_scanner = None;
+                            self.on_windows_startup_visible_output();
+                        }
+                    }
                     if !self.disposed.load(Ordering::Acquire) {
                         emit_data(self.pty_id, 0, &buf[..n]);
                     }
@@ -1824,6 +1951,8 @@ mod tests {
             name: Some("xterm-256color".to_string()),
             cols: 80,
             rows: 24,
+            #[cfg(unix)]
+            pixels: None,
             active_process_limit: None,
             conpty_dll_path: None,
             prefer_system_conpty: false,

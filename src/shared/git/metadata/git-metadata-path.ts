@@ -23,8 +23,16 @@ export function resolveGitMetadataPath(
   rawPath: string,
   options: GitMetadataPathOptions = {}
 ): string | null {
+  return resolveGitPathValue(basePath, rawPath.trim(), options)
+}
+
+/** Git config returns decoded path values where whitespace can be part of a directory name. */
+export function resolveGitPathValue(
+  basePath: string,
+  value: string,
+  options: GitMetadataPathOptions = {}
+): string | null {
   const platform = options.platform ?? process.platform
-  const value = rawPath.trim()
   if (!value) {
     return null
   }

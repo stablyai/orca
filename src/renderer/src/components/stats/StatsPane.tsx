@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BarChart3, Bot, Check, ChevronDown, Clock, GitPullRequest } from 'lucide-react'
-import { useAppStore } from '../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { StatCard } from './StatCard'
 import { ClaudeUsagePane } from './ClaudeUsagePane'
 import { CodexUsagePane } from './CodexUsagePane'
@@ -17,6 +17,7 @@ import {
 import { usageHostKey } from '../../store/slices/usage/usage-host'
 import type { StatsHostUsageSupport } from '../../store/slices/process-stats/stats'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'
+import { UsageOverviewLoadingState } from './usage-overview-sections'
 import { Button } from '../ui/button'
 import {
   DropdownMenu,
@@ -26,12 +27,15 @@ import {
 } from '../ui/dropdown-menu'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { getIntlLocale, translate } from '@/i18n/i18n'
+import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
-export { getStatsPaneSearchEntries } from './stats-search'
+import { appStoreActions } from '@/store/actions'
 
-function formatDuration(ms: number): string {
+function formatDuration(ms: number, intlLocale: string): string {
+  const narrow = (value: number, unit: 'day' | 'hour' | 'minute'): string =>
+    formatUiNarrowDuration(value, unit, intlLocale)
   if (ms <= 0) {
-    return '0m'
+    return narrow(0, 'minute')
   }
 
   const totalMinutes = Math.floor(ms / 60_000)
@@ -41,12 +45,12 @@ function formatDuration(ms: number): string {
   const remainingMinutes = totalMinutes % 60
 
   if (totalDays > 0) {
-    return `${totalDays}d ${remainingHours}h`
+    return `${narrow(totalDays, 'day')} ${narrow(remainingHours, 'hour')}`
   }
   if (totalHours > 0) {
-    return `${totalHours}h ${remainingMinutes}m`
+    return `${narrow(totalHours, 'hour')} ${narrow(remainingMinutes, 'minute')}`
   }
-  return `${totalMinutes}m`
+  return narrow(totalMinutes, 'minute')
 }
 
 function formatTrackingSince(
@@ -145,9 +149,9 @@ function StatsPaneContent({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const summary = useAppStore((s) => s.statsSummary)
-  const fetchStatsSummary = useAppStore((s) => s.fetchStatsSummary)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const summary = useAppStoreKey('statsSummary')
+  const fetchStatsSummary = appStoreActions.fetchStatsSummary
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [activeUsageTab, setActiveUsageTab] = useState<UsageTab>('overview')
   // Grok credits come from this computer's status bar, so a remote host has no Grok tab.
   const usageOptions = hostName
@@ -186,7 +190,7 @@ function StatsPaneContent({
                 />
                 <StatCard
                   label={t('auto.components.stats.StatsPane.1c96f433e2', 'Time agents worked')}
-                  value={formatDuration(summary.totalAgentTimeMs)}
+                  value={formatDuration(summary.totalAgentTimeMs, intlLocale)}
                   icon={<Clock className="size-4" />}
                 />
                 <StatCard
@@ -203,10 +207,30 @@ function StatsPaneContent({
             </>
           )}
         </div>
-      ) : null}
+      ) : (
+        <div className="space-y-3" aria-busy="true">
+          <div className="grid grid-cols-3 gap-3">
+            {Array.from({ length: 3 }, (_, index) => (
+              <div
+                key={index}
+                className="flex items-center gap-3 rounded-lg border border-border/50 bg-card/60 px-4 py-3"
+              >
+                <div className="size-9 shrink-0 animate-pulse rounded-md bg-muted/60 motion-reduce:animate-none" />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="h-5 w-16 animate-pulse rounded bg-muted/70 motion-reduce:animate-none" />
+                  <div className="h-3.5 w-24 animate-pulse rounded bg-muted/50 motion-reduce:animate-none" />
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="h-4 px-1">
+            <div className="h-3.5 w-36 animate-pulse rounded bg-muted/50 motion-reduce:animate-none" />
+          </div>
+        </div>
+      )}
 
       <div className="space-y-4">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-sm font-semibold text-foreground">
             {t('auto.components.stats.StatsPane.c79f073d4c', 'Usage Analytics')}
           </h3>
@@ -253,8 +277,12 @@ function StatsPaneContent({
         {/* Mount only the active panel to avoid hidden layout/focus churn jittering the scroll-tracked settings page. */}
         <div key={view}>
           {usageSupport === 'checking' ? (
-            // Panes would start reads before the host says whether it can answer them.
-            <ClaudeUsageLoadingState title={activeUsageOption.label} />
+            activeUsageTab === 'overview' ? (
+              <UsageOverviewLoadingState />
+            ) : (
+              // Panes would start reads before the host says whether it can answer them.
+              <ClaudeUsageLoadingState title={activeUsageOption.label} />
+            )
           ) : usageSupport === 'unsupported' && hostName ? (
             <StatsHostTooOldNotice name={hostName} />
           ) : activeUsageTab === 'overview' ? (

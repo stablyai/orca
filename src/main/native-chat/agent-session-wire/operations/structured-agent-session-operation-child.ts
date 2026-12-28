@@ -1,5 +1,5 @@
-import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionMutationEnvelope } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionWireRefusal } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionMutationEnvelope } from '#shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'

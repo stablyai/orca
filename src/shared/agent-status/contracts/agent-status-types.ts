@@ -1,3 +1,4 @@
+import { readAgentSessionUsageLimit } from '../../agent-session/failures/agent-session-usage-limit'
 // Normalize explicit hook/OSC status; a guarded interrupt fallback supplies done when the cancellation hook is missing.
 
 import type { ProgramStatusFacet } from '../../program-status/facet'
@@ -17,7 +18,7 @@ import {
   normalizeInteractivePromptField,
   normalizeOptionalField,
   normalizeOptionalMultilineField,
-  normalizePromptField,
+  normalizeStatusPromptField,
   normalizeTurnCompletedAtField,
   normalizeBackgroundCommandsField
 } from './agent-status-field-normalization'
@@ -45,10 +46,28 @@ export type AgentStatusOrchestrationContext = {
   displayName?: string
   parentTerminalHandle?: string
   parentPaneKey?: string
+  /** Sidebar nesting only. A past assignment does not route notifications to a coordinator. */
+  restoredParentPaneKey?: string
   coordinatorHandle?: string
   orchestrationRunId?: string
   /** Durable orchestration categories combined with the current push-fed status observation. */
   attention?: OrchestrationFleetAttention
+}
+
+/** A past assignment kept only to nest its row; the chat no longer reports to a coordinator. */
+export function isRestoredLineage(
+  orchestration: Pick<AgentStatusOrchestrationContext, 'restoredParentPaneKey'>
+): boolean {
+  return orchestration.restoredParentPaneKey !== undefined
+}
+
+/** True while a worker's Dispatch has not been runtime-confirmed settled (omitted status fails closed). */
+export function hasUnsettledOrchestrationDispatch(
+  orchestration: Pick<AgentStatusOrchestrationContext, 'dispatchStatus'> | null | undefined
+): boolean {
+  return orchestration
+    ? !['completed', 'failed', 'circuit_broken'].includes(orchestration.dispatchStatus ?? '')
+    : false
 }
 
 export type AgentStatusEntry = {
@@ -58,6 +77,8 @@ export type AgentStatusEntry = {
   state: AgentStatusState
   /** Ongoing work that does not require foreground agent execution. Only valid while working. */
   workingMode?: AgentWorkingMode
+  /** Working only for a conversation command (e.g. /compact), never a user request turn. */
+  commandOnly?: true
   /** Cache the latest prompt across tool events until a new prompt/reset; empty means unknown. */
   prompt: string
   /** Timestamp (ms) of the last status update. */
@@ -103,6 +124,7 @@ export type AgentStatusEntry = {
   toolInput?: string
   /** Keep full AskUserQuestion JSON for cards, not toolInput previews; clear when the agent moves on. */
   interactivePrompt?: string
+  interactivePromptObservation?: AgentStatusRowFacets['observation']
   /** Most recent assistant message preview, when the hook carried one. */
   lastAssistantMessage?: string
   /** Dashboard may show tool output, but native-chat streaming must not present tool stdout as assistant prose. */
@@ -114,6 +136,10 @@ export type AgentStatusEntry = {
   interrupted?: boolean
   /** True when this `done` is a session boundary, not a completed turn. See AgentStatusPayload. */
   sessionBoundary?: boolean
+  /** See AgentStatusPayload. */
+  hasEarlierTurns?: true
+  /** See AgentStatusPayload. */
+  permissionSettled?: true
   /** Dispatch hierarchy belongs to panes, not worktrees: workers can share the coordinator's worktree. */
   orchestration?: AgentStatusOrchestrationContext
   /** Live in-process subagents/teammates of this pane's session. Absent when
@@ -156,6 +182,8 @@ export type AgentStatusPayload = {
   state: AgentStatusState
   /** Ongoing work that does not require foreground agent execution. Only valid while working. */
   workingMode?: AgentWorkingMode
+  /** Working only for a conversation command (e.g. /compact), never a user request turn. Set only from a chat's session summary. */
+  commandOnly?: true
   prompt?: string
   agentType?: AgentType
   model?: string
@@ -171,6 +199,8 @@ export type AgentStatusPayload = {
   interrupted?: boolean
   /** done session boundaries (connect/resume/clear) are not turn completions; notifications/automations/badges/end clocks must ignore them (STA-3386). */
   sessionBoundary?: boolean
+  /** This boundary reopened or compacted a conversation. Absent for a new one, older hosts, and agents that do not say. */
+  hasEarlierTurns?: true
   /** Wall-clock ms when the lead turn ended while Claude background inventory kept the pane `working`.
    *  `stateStartedAt` stays pinned for that whole working run, so this is the per-turn identity.
    *  Present on the gated `working` row and that turn's later all-clear `done`. Event-only — not stored on AgentStatusEntry. */
@@ -184,6 +214,13 @@ export type AgentStatusPayload = {
   mainAgent?: AgentMainAgentStatus
   /** The execution host awaits a launched Claude task’s wake-up or its finishing turn. */
   claudeTaskWakeupPending?: 'notification' | 'finishing-turn'
+  /** Whether the agent's input box holds unsent text, as the agent itself reports it (Pi); absent when
+   *  unreported. Host-local: mail delivery reads it; it is not published to paired clients. */
+  composerDraft?: boolean
+  /** The permission request this `working` run followed ended itself. Absent when another agent's
+   *  event moved the row while the request may still wait, and from older hosts. A relay sets it on every
+   *  `working` row with no request open; the receiving host keeps it only after a wait. */
+  permissionSettled?: true
 }
 
 /** Parsing always supplies prompt (empty if omitted); optional tool/assistant fields distinguish no update from explicit clearing. */
@@ -211,13 +248,15 @@ export function pickParsedAgentStatusPayload(
       : {}),
     ...(row.interrupted !== undefined ? { interrupted: row.interrupted } : {}),
     ...(row.sessionBoundary !== undefined ? { sessionBoundary: row.sessionBoundary } : {}),
+    ...(row.hasEarlierTurns ? { hasEarlierTurns: row.hasEarlierTurns } : {}),
     ...(row.turnCompletedAt !== undefined ? { turnCompletedAt: row.turnCompletedAt } : {}),
     ...(row.subagents !== undefined ? { subagents: row.subagents } : {}),
     ...(row.backgroundCommands !== undefined ? { backgroundCommands: row.backgroundCommands } : {}),
     ...(row.mainAgent !== undefined ? { mainAgent: row.mainAgent } : {}),
     ...(row.claudeTaskWakeupPending !== undefined
       ? { claudeTaskWakeupPending: row.claudeTaskWakeupPending }
-      : {})
+      : {}),
+    ...(row.permissionSettled ? { permissionSettled: row.permissionSettled } : {})
   }
 }
 
@@ -265,15 +304,17 @@ function normalizeAgentTurnFailure(value: unknown): AgentTurnFailure | undefined
   if (typeof value !== 'object' || value === null) {
     return undefined
   }
-  const { error, message, resetsAt } = value as Record<string, unknown>
+  const { error, message, resetsAt, usageLimit } = value as Record<string, unknown>
   if (typeof error !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(error)) {
     return undefined
   }
   const text = normalizeOptionalMultilineField(message, MAX_PROVIDER_DIAGNOSTIC_CHARS)
   const reset =
     typeof resetsAt === 'number' && Number.isFinite(resetsAt) && resetsAt > 0 ? resetsAt : undefined
+  const limit = readAgentSessionUsageLimit(usageLimit)
   return {
     error,
+    ...(limit ? { usageLimit: limit } : {}),
     ...(text ? { message: text } : {}),
     ...(reset !== undefined ? { resetsAt: reset } : {})
   }
@@ -302,6 +343,7 @@ export function normalizeMainAgentStatusField(value: unknown): AgentMainAgentSta
     ...(state === 'done' && isAgentTurnOutcome(obj.outcome) ? { outcome: obj.outcome } : {}),
     ...(failure ? { failure } : {}),
     ...(state === 'working' && obj.stopping === true ? { stopping: true as const } : {}),
+    ...(state === 'done' && obj.shellEndWatched === true ? { shellEndWatched: true as const } : {}),
     stateStartedAt: obj.stateStartedAt
   }
 }
@@ -323,7 +365,7 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
   return {
     state: state as AgentStatusState,
     workingMode: state === 'working' && obj.workingMode === 'monitoring' ? 'monitoring' : undefined,
-    prompt: normalizePromptField(obj.prompt),
+    prompt: normalizeStatusPromptField(obj.prompt),
     // Why: normalize like the other single-line fields so embedded newlines (e.g. `agentType: "claude\nrogue"`) can't break single-line UI and equality checks.
     agentType: normalizeOptionalField(obj.agentType, AGENT_TYPE_MAX_LENGTH),
     model: normalizeOptionalField(obj.model, AGENT_MODEL_MAX_LENGTH),
@@ -346,6 +388,9 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
     // Why: only meaningful on `done`; coerce to undefined elsewhere so it can't leak stale truth across transitions.
     interrupted: obj.interrupted === true && state === 'done' ? true : undefined,
     sessionBoundary: obj.sessionBoundary === true && state === 'done' ? true : undefined,
+    ...(obj.hasEarlierTurns === true && obj.sessionBoundary === true && state === 'done'
+      ? { hasEarlierTurns: true as const }
+      : {}),
     turnCompletedAt: normalizeTurnCompletedAtField(obj.turnCompletedAt, state),
     subagents: normalizeAgentSubagentsField(obj.subagents),
     backgroundCommands: normalizeBackgroundCommandsField(obj.backgroundCommands, state),
@@ -355,6 +400,10 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
     (obj.claudeTaskWakeupPending === 'notification' ||
       obj.claudeTaskWakeupPending === 'finishing-turn')
       ? { claudeTaskWakeupPending: obj.claudeTaskWakeupPending }
+      : {}),
+    ...(typeof obj.composerDraft === 'boolean' ? { composerDraft: obj.composerDraft } : {}),
+    ...(obj.permissionSettled === true && state === 'working'
+      ? { permissionSettled: true as const }
       : {})
   }
 }

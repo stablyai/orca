@@ -7,7 +7,6 @@ import {
   type LatencyPercentiles,
   type TypingScaleCensus
 } from './diagnostic-summary'
-import './echo-instrumentation'
 import type { InstrumentedPane } from './echo-instrumentation'
 import { listProbePanes } from './pane-target'
 import {

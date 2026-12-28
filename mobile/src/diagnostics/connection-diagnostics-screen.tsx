@@ -15,6 +15,7 @@ import type {
   MobileConnectionDiagnosticPath
 } from './connection/connection-log-types'
 import type { ConnectionState } from '../transport/connection/connection-state'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 
 export function ConnectionDiagnosticsScreen({
   device,
@@ -42,13 +43,14 @@ export function ConnectionDiagnosticsScreen({
   hosts?: readonly { id: string; name: string }[]
   onSelectHost?: (hostId: string) => void
 }) {
+  const t = useMobileTranslation()
   const [copiedScope, setCopiedScope] = useState<{ hostId: string | null } | null>(null)
   const [submissionStates, setSubmissionStates] = useState<DiagnosticsSubmissionStates>({})
 
   const diagnosisArgs = host
     ? { endpoint: host.endpoint, state, activePath, pendingPath, entries }
     : null
-  const diagnosis = diagnosisArgs ? diagnoseConnection(diagnosisArgs) : null
+  const diagnosis = diagnosisArgs ? diagnoseConnection(diagnosisArgs, t) : null
   const incidentId = diagnosisArgs ? getReportableConnectionIncidentId(diagnosisArgs) : null
   const hostId = host?.id ?? null
   const submissionKey = hostId && incidentId ? `${hostId}:${incidentId}` : null

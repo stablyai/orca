@@ -1,4 +1,5 @@
 import React from 'react'
+import { Collapse } from '@/components/ui/collapse'
 import {
   CodexResetActionButton,
   CodexResetCredits,
@@ -11,14 +12,17 @@ import {
   AccountRuntimeToggle,
   CodexRestartStatusPrompt
 } from '../composition/StatusBarAccountControls'
-import { AccountUsageGauge } from './AccountUsageGauge'
 import {
-  InlineUsageSignInAction,
-  InlineUsageSkeleton,
-  isUnavailableInactiveUsage
-} from '../usage/InlineProviderUsage'
+  AccountUsageGauge,
+  AccountUsageReading,
+  AccountUsageUnavailable
+} from './AccountUsageGauge'
+import { InlineUsageSignInAction, isUnavailableInactiveUsage } from '../usage/InlineProviderUsage'
+import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import { canOfferReset } from '../usage/usage-row-actions'
+import { useResetExpiryClock } from '../usage/useResetCountdownClock'
+import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { AccountSwitchSection } from './AccountSwitchList'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { useCodexSwitcherController } from './use-codex-switcher-controller'
@@ -128,7 +132,7 @@ function CodexSwitcherForOwner({
         ? activeSignInRequired && canSignInLocally
         : isUnavailableInactiveUsage(limits) ||
           (limits?.status === 'error' && isCodexUsageSignInRequired(limits)))
-    return { target, inactiveUsage, showSignInAction }
+    return { target, inactiveUsage, showSignInAction, usageId }
   })
   // The active row stays in place; only inactive rows move under "Usage unavailable".
   const isUnavailableUsageRow = (row: (typeof rows)[number]): boolean =>
@@ -137,12 +141,19 @@ function CodexSwitcherForOwner({
   const renderRow = ({
     target,
     inactiveUsage,
-    showSignInAction
+    showSignInAction,
+    usageId
   }: (typeof rows)[number]): React.JSX.Element => (
     <AccountSwitchRowItem
       label={target.name}
       detail={target.detail}
       active={target.active}
+      paused={
+        owner.wslHostDistro === null &&
+        target.runtimeTarget.runtime === 'host' &&
+        target.id !== null &&
+        ownerUsage.pausedAccounts?.codex?.has(target.id)
+      }
       key={`${selectedGroup?.key}:${target.id ?? 'system'}`}
       onSelect={(event) => {
         // Why: keep the menu open so the follow-up "restart live Codex tabs" prompt stays in this interaction.
@@ -167,12 +178,13 @@ function CodexSwitcherForOwner({
         ) : undefined
       }
     >
-      {showSignInAction ? null : renderUsage(target.active, inactiveUsage)}
+      {showSignInAction ? null : renderUsage(target.active, inactiveUsage, usageId)}
     </AccountSwitchRowItem>
   )
   function renderUsage(
     active: boolean,
-    inactiveUsage: (typeof rows)[number]['inactiveUsage']
+    inactiveUsage: (typeof rows)[number]['inactiveUsage'],
+    usageId: string | null
   ): React.ReactNode {
     if (active) {
       return (
@@ -183,21 +195,22 @@ function CodexSwitcherForOwner({
         />
       )
     }
-    if (inactiveUsage?.isFetching && !inactiveUsage.rateLimits) {
-      return <InlineUsageSkeleton />
+    const limits = inactiveUsage?.rateLimits
+    // A login with no usage to read (API key, Bedrock) is a finished read without a reading.
+    const hasReading = limits && (limits.status !== 'unavailable' || hasUsageData(limits))
+    if (inactiveUsage?.isFetching && !hasReading) {
+      return <AccountUsageReading />
     }
-    return inactiveUsage?.rateLimits ? (
-      <AccountUsageGauge
-        limits={inactiveUsage.rateLimits}
-        isFetching={inactiveUsage.isFetching}
-        detailed
-      />
-    ) : null
+    if (hasReading) {
+      return <AccountUsageGauge limits={limits} isFetching={inactiveUsage.isFetching} detailed />
+    }
+    // Why: a remote host may predate per-account readings, and an unread id is never read.
+    return hasActiveRuntimeEnvironment || !usageId ? null : <AccountUsageUnavailable />
   }
 
-  const showRowReset =
-    resetCreditCount !== null &&
-    (isRedeemingReset || canOfferReset(displayedCodex, { canRedeemReset }))
+  const now = useResetExpiryClock(usageResetTimes(displayedCodex))
+  const showResetButton = isRedeemingReset || canOfferReset(displayedCodex, { canRedeemReset, now })
+  const showRowReset = resetCreditCount !== null && showResetButton
   const rowResetAction = showRowReset ? (
     <CodexResetActionButton
       resetCreditCount={resetCreditCount}
@@ -213,6 +226,9 @@ function CodexSwitcherForOwner({
     : rosterKnown
       ? activeTarget?.label
       : undefined
+
+  const showResetCreditsFooter =
+    !signInRequired && resetCreditCount !== null && resetCreditCount > 0
 
   return (
     <ProviderDetailsMenu
@@ -250,33 +266,35 @@ function CodexSwitcherForOwner({
           : undefined
       }
       panelFooter={
-        !signInRequired && resetCreditCount !== null && resetCreditCount > 0 ? (
-          <CodexResetCredits
-            unsupportedRuntime={
-              owner.wslHostDistro !== null || selectedGroup?.runtimeTarget.runtime === 'wsl'
-                ? 'wsl'
-                : undefined
-            }
-            resetCreditCount={resetCreditCount}
-            resetCreditExpiry={resetCreditExpiry}
-            canRedeemReset={isRedeemingReset || canOfferReset(displayedCodex, { canRedeemReset })}
-            isRedeemingReset={isRedeemingReset}
-            resetFailed={resetFailed}
-            disabled={resetBlocked}
-            onReset={handleResetMenuSelect}
-            renderAction={(action) => (
-              <DropdownMenuItem
-                asChild
-                disabled={isRedeemingReset}
-                onSelect={(event) => {
-                  event.preventDefault()
-                }}
-              >
-                {action}
-              </DropdownMenuItem>
-            )}
-          />
-        ) : undefined
+        <Collapse open={showResetCreditsFooter} className="!mt-0">
+          <div className="pt-3">
+            <CodexResetCredits
+              unsupportedRuntime={
+                owner.wslHostDistro !== null || selectedGroup?.runtimeTarget.runtime === 'wsl'
+                  ? 'wsl'
+                  : undefined
+              }
+              resetCreditCount={resetCreditCount ?? 0}
+              resetCreditExpiry={resetCreditExpiry}
+              canRedeemReset={showResetButton}
+              isRedeemingReset={isRedeemingReset}
+              resetFailed={resetFailed}
+              disabled={resetBlocked}
+              onReset={handleResetMenuSelect}
+              renderAction={(action) => (
+                <DropdownMenuItem
+                  asChild
+                  disabled={isRedeemingReset}
+                  onSelect={(event) => {
+                    event.preventDefault()
+                  }}
+                >
+                  {action}
+                </DropdownMenuItem>
+              )}
+            />
+          </div>
+        </Collapse>
       }
       topContent={
         !hasActiveRuntimeEnvironment && owner.wslHostDistro === null ? (
@@ -292,11 +310,11 @@ function CodexSwitcherForOwner({
       onOpenChange={handleOpenChange}
     >
       {/* Why: restarting sessions onto a login that needs signing in again would break them. */}
-      {open && !signInRequired && displayedCodex.status !== 'fetching' ? (
-        <CodexRestartStatusPrompt />
-      ) : null}
+      <CodexRestartStatusPrompt
+        open={open && !signInRequired && displayedCodex.status !== 'fetching'}
+      />
       {/* Why: until the host lists its accounts, the empty roster's only row would claim "System default". */}
-      {rosterKnown ? (
+      <Collapse open={rosterKnown}>
         <AccountSwitchSection
           heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
           targets={selectedGroup?.targets ?? []}
@@ -312,16 +330,14 @@ function CodexSwitcherForOwner({
           }}
         >
           {rows.filter((row) => !isUnavailableUsageRow(row)).map(renderRow)}
-          {unavailableUsageRows.length > 0 ? (
-            <>
-              <DropdownMenuLabel className="mt-1">
-                {t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')}
-              </DropdownMenuLabel>
-              {unavailableUsageRows.map(renderRow)}
-            </>
-          ) : null}
+          <Collapse open={unavailableUsageRows.length > 0}>
+            <DropdownMenuLabel className="mt-1">
+              {t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')}
+            </DropdownMenuLabel>
+            {unavailableUsageRows.map(renderRow)}
+          </Collapse>
         </AccountSwitchSection>
-      ) : null}
+      </Collapse>
     </ProviderDetailsMenu>
   )
 }

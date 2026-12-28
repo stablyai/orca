@@ -1,8 +1,8 @@
 import type { HandlerContext } from '../../dispatch/dispatch'
 import { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError } from '../../runtime/connection/types'
+import { relayedWslRouteFor } from '../../runtime/connection/relayed-wsl-route-id'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import type { OrchestrationCallerShowResult } from '../../../shared/orchestration/orchestration-caller-status'
 import { renderOrchestrationArgv } from '../agent-view'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
@@ -31,7 +31,7 @@ async function isOrcaVerifiedAgent(): Promise<boolean> {
   }
   try {
     const local = new RuntimeClient(undefined, 10_000, null, null)
-    const { result } = await local.call<OrchestrationCallerShowResult>('orchestration.callerShow')
+    const { result } = await local.call('orchestration.callerShow')
     return result.caller !== null || result.terminal === true
   } catch {
     return false
@@ -78,6 +78,13 @@ export async function refuseAgentServerRoute(
     )
   }
   const verb = command === 'send' ? 'message an agent' : 'start a worker'
+  if (relayedWslRouteFor(name)) {
+    // --on names a paired server; a WSL host relayed by one is not one, so it would reach nobody.
+    throw new RuntimeClientError(
+      'agent_server_route_refused',
+      `${command} with ${route} runs on that WSL host and nothing comes back to you, and --on can’t name a WSL host relayed by another computer yet. To ${verb} there, run the command from a terminal on that computer.`
+    )
+  }
   throw new RuntimeClientError(
     'agent_server_route_refused',
     `${command} with ${route} runs on ${name} and nothing comes back to you. To ${verb} on ${name}, use: ${withOn(ctx.rawArgs, name)}`

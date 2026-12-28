@@ -3,6 +3,35 @@
 !include "${__FILEDIR__}\orca-process-check.nsh"
 !include "${__FILEDIR__}\orca-user-path-cleanup.nsh"
 !include "${__FILEDIR__}\orca-other-install-check.nsh"
+!include "${__FILEDIR__}\orca-install-directory.nsh"
+!include "${__FILEDIR__}\orca-daemon-host-stop.nsh"
+
+!ifndef BUILD_UNINSTALLER
+  Var /GLOBAL orcaPreviousDisplayVersion
+
+  ; Capture the installed DisplayVersion before uninstallOldVersion removes the key so a bridge
+  ; build can detect first launch right after updating from a pre-bridge release (< 1.4.307).
+  !macro customInit
+    !insertmacro ORCA_INIT_INSTALL_DIRECTORY
+    StrCpy $orcaPreviousDisplayVersion ""
+    ReadRegStr $orcaPreviousDisplayVersion SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion"
+    !ifdef UNINSTALL_REGISTRY_KEY_2
+      ${if} $orcaPreviousDisplayVersion == ""
+        ReadRegStr $orcaPreviousDisplayVersion SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY_2}" "DisplayVersion"
+      ${endIf}
+    !endif
+    ${if} $orcaPreviousDisplayVersion == ""
+    ${andIf} $installMode == "all"
+      ReadRegStr $orcaPreviousDisplayVersion HKCU "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion"
+      !ifdef UNINSTALL_REGISTRY_KEY_2
+        ${if} $orcaPreviousDisplayVersion == ""
+          ReadRegStr $orcaPreviousDisplayVersion HKCU "${UNINSTALL_REGISTRY_KEY_2}" "DisplayVersion"
+        ${endIf}
+      !endif
+    ${endIf}
+    ClearErrors
+  !macroend
+!endif
 
 ; #10138/#23225: electron-builder’s APP_ASSOCIATE overwrites the extension’s default without backup,
 ; and APP_UNASSOCIATE never restores it. Register only additive ProgID/OpenWithProgids/SupportedTypes
@@ -81,6 +110,9 @@
     StrCpy $R0 $R4 "" $R2
     ${if} $R0 == $R1
       !insertmacro ORCA_REWRITE_SHORTCUT $R5
+    ${elseIf} $orcaPreviousInstallDir != $INSTDIR
+    ${andIf} $R4 == "$orcaPreviousInstallDir\${APP_EXECUTABLE_FILENAME}"
+      !insertmacro ORCA_REWRITE_SHORTCUT $R5
     ${endIf}
   ${endIf}
   Pop $R5
@@ -104,12 +136,31 @@
   !insertmacro ORCA_REPAIR_MOVED_SHORTCUT "$QUICKLAUNCH\User Pinned\TaskBar\${SHORTCUT_NAME}.lnk"
   ; Why: Explorer caches the association list until told otherwise.
   System::Call "shell32::SHChangeNotify(i,i,i,i) (0x08000000, 0x1000, 0, 0)"
+  !ifndef BUILD_UNINSTALLER
+    !insertmacro ORCA_FOLLOW_MOVED_INSTALL
+    ; COMPAT(win-onehop-bridge): remove once SignPath->Azure switch completes and bridge release B is retired.
+    ; Sync filename with WINDOWS_UPDATE_ORIGIN_FILENAME in src/main/updater/windows-bridge-onehop/config.ts.
+    Delete "$INSTDIR\resources\windows-update-origin.txt"
+    ${if} ${isUpdated}
+    ${andIf} $orcaPreviousDisplayVersion != ""
+      Push $R0
+      ClearErrors
+      FileOpen $R0 "$INSTDIR\resources\windows-update-origin.txt" w
+      ${ifNot} ${Errors}
+        FileWrite $R0 "$orcaPreviousDisplayVersion"
+        FileClose $R0
+      ${endIf}
+      ClearErrors
+      Pop $R0
+    ${endIf}
+  !endif
+  !insertmacro ORCA_REMOVE_INSTALL_LOCK
 !macroend
 
 ; Relocated hosts escape $INSTDIR’s process/file sweep, surviving updates but requiring real-uninstall cleanup.
 ; Keep ${isUpdated}: uninstallOldVersion runs this hook on every update and must preserve terminals.
-; Sync LOCALAPPDATA root with LOCAL_HOST_ROOT_NAME in src/main/daemon/daemon-host-relocation.ts;
-; see docs/reference/windows-daemon-host-relocation.md.
+; Sync LOCALAPPDATA root with LOCAL_HOST_ROOT_NAME in
+; src/main/daemon/executable-host/windows/daemon-host-relocation.ts.
 !macro customUnInstall
   ${ifNot} ${isUpdated}
     Push $0
@@ -140,6 +191,15 @@
     ${if} $installMode == "all"
       SetShellVarContext current
     ${endIf}
+    !insertmacro ORCA_STOP_DAEMON_HOSTS
+    ; The daemons ended above did not crash; sync with src/main/daemon/launch/bun-daemon-run-record.ts.
+    Delete "$APPDATA\${APP_FILENAME}\daemon\bun-daemon-run-*.json"
+    !ifdef APP_PRODUCT_FILENAME
+      Delete "$APPDATA\${APP_PRODUCT_FILENAME}\daemon\bun-daemon-run-*.json"
+    !endif
+    !ifdef APP_PACKAGE_NAME
+      Delete "$APPDATA\${APP_PACKAGE_NAME}\daemon\bun-daemon-run-*.json"
+    !endif
     StrCpy $1 ""
     StrCpy $2 ""
     ${if} ${FileExists} "$APPDATA\${APP_FILENAME}\wsl-distro-holders\*.json"

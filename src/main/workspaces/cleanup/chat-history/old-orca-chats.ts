@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type {
   OldOrcaChatsDeletion,
   OldOrcaChatsPreview
-} from '../../../../shared/workspace-cleanup/old-orca-chats'
+} from '#shared/workspace-cleanup/old-orca-chats'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { agentSessionRecordLastUsedAt } from '../../../runtime/agent-session/records/agent-session-record-forget'
 import type { ChatHistorySweepSchedule } from './chat-history-sweep-schedule'
@@ -216,7 +216,8 @@ export async function deleteOldOrcaChats(
     return { status: uncertain || signal.aborted ? 'reply-unknown' : 'still-deleting' }
   }
   const left = selected.size - deleted
-  return swept?.notScanned
+  // A sweep that threw before deleting any chat checked none of them.
+  return swept?.notScanned || (!swept && deleted === 0)
     ? { status: 'not-checked', left }
     : { status: 'done', deleted, bytes, left }
 }

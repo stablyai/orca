@@ -28,10 +28,9 @@ import {
   PI_RPC_SUBAGENTS_CHANNEL
 } from '../rpc-child-work-roster'
 import { PI_RELAY_WORK_MARKERS } from './pi-relay-markers'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 const PROBE_RE = /^[0-9]+-[A-Za-z0-9-]+$/
-const isObj = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v)
 const KEEP_LINES = [
   PI_RPC_SUBAGENTS_CHANNEL.statusKey,
   PI_RPC_BACKGROUND_COMMANDS_CHANNEL.statusKey,
@@ -88,7 +87,13 @@ export async function preparePiRelayOrAdmit(
 export const piLaunchKey = (l: PiRpcResolvedLaunch, managedExt = false): string => {
   const { command, prefixArgs, extraArgs, tools, skillDirs, instructionsFile, cwd, botTools } = l
   const data = [command, prefixArgs, extraArgs, tools, skillDirs, instructionsFile, cwd]
-  const raw = JSON.stringify([...data, botTools?.servers, managedExt])
+  const raw = JSON.stringify([
+    ...data,
+    botTools?.servers,
+    managedExt,
+    Boolean(l.backgroundCompactionExtension),
+    ...(l.rosterExtension ? ['roster'] : [])
+  ])
   return createHash('sha256').update(raw).digest('hex').slice(0, 24)
 }
 const launchNote = (key: string, folder: string | null): string =>
@@ -107,7 +112,7 @@ export function isOwnPiReply(line: string, prefix: string | null): boolean {
   }
   try {
     const p: unknown = JSON.parse(line)
-    const id = isObj(p) && p.type === 'response' && typeof p.id === 'string' ? p.id : ''
+    const id = isPlainRecord(p) && p.type === 'response' && typeof p.id === 'string' ? p.id : ''
     return id.startsWith(`orca-${prefix}-`) || id.startsWith(`orca-optional-${prefix}-`)
   } catch {
     return false
@@ -125,7 +130,7 @@ export function feedKeptPiLines(
     for (const line of child.kept.at(seq)) {
       try {
         const p: unknown = JSON.parse(line)
-        if (isObj(p) && p.type === 'extension_ui_request' && p.method === 'setStatus') {
+        if (isPlainRecord(p) && p.type === 'extension_ui_request' && p.method === 'setStatus') {
           receive({ ...p, type: 'extension_ui_request' })
         }
       } catch {

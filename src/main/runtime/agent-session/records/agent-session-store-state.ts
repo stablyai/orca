@@ -31,6 +31,7 @@ export type AgentSessionStoreState = {
 
 export type LoadedAgentSessionStoreState = AgentSessionStoreState & {
   clearPredecessors: Map<string, Set<string>>
+  localFolderWorkspaceIds?: Set<string>
 }
 
 // Store commits replace rows, so their views can be shared for the lifetime of each row.

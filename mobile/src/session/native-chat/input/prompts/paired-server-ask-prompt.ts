@@ -52,7 +52,8 @@ export function pairedServerAskPrompt(
     return {
       title: pairedServerAccessTitle(card, t),
       options: [
-        { label: t('chat.pairedServerAsk.allow', 'Allow'), send: 'allow' },
+        { label: t('chat.pairedServerAsk.once', 'Allow once'), send: 'once' },
+        { label: t('chat.pairedServerAsk.alwaysAllow', 'Always allow'), send: 'allow' },
         // A quiet deferral, not a refusal: a neutral button, as on the desktop.
         { label: t('chat.pairedServerAsk.notNow', 'Not now'), send: 'not_now' }
       ]

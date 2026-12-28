@@ -17,6 +17,7 @@ import {
 import type { OrcadManagedServing } from './orcad-managed-serving'
 import {
   activeTunnelMatches,
+  managedTunnelRelease,
   dropActiveOrcadTunnel,
   managedTunnelStillPaired,
   recordActiveOrcadTunnel,
@@ -26,6 +27,11 @@ import {
 } from './orcad-managed-tunnel-active'
 import { checkManagedTunnelServing, type OrcadTunnelServing } from './orcad-managed-tunnel-serving'
 import type { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
+import {
+  OrcadManagedIdentityError,
+  OrcadManagedPairingRejectedError
+} from './orcad-managed-tunnel-identity'
+import { UNBINDABLE_LOCAL_PORT_CODES } from './orcad-managed-tunnel-local-port'
 import {
   environmentForwardChecks,
   forwardToVerifiedOrcad,
@@ -44,10 +50,26 @@ type OrcadManagedTunnelDependencies = {
   ensureServing?: OrcadManagedServingCheck
 }
 
+type RefusedLiveRebuild = Pick<
+  ActiveOrcadTunnel,
+  'connection' | 'transportGeneration' | 'pairingRevision'
+>
+
+/** Refusals a redial must not keep probing the host for; SSH reconnecting or a request tries again. */
+function isStandingRebuildRefusal(error: unknown): boolean {
+  return (
+    error instanceof OrcadManagedIdentityError ||
+    error instanceof OrcadManagedPairingRejectedError ||
+    (error instanceof Error && UNBINDABLE_LOCAL_PORT_CODES.has(error.cause))
+  )
+}
+
 export class OrcadManagedTunnelManager {
   private readonly active = new Map<string, ActiveOrcadTunnel>()
   private readonly inFlight = new Map<string, Promise<void>>()
   private readonly ownershipGenerations = new Map<string, number>()
+  // Only unattended redials consult this; a request always builds.
+  private readonly refusedLiveRebuilds = new Map<string, RefusedLiveRebuild>()
   // Track in-flight build targets so Disconnect can supersede unrecorded forwards.
   private readonly buildTargets = new Map<string, string>()
   private readonly forwards: SshPortForwardManager
@@ -103,13 +125,58 @@ export class OrcadManagedTunnelManager {
           : Promise.reject(error)
       )
     }
-    const operation = this.ensureManagedTunnel(environment, resolveCurrent).finally(() => {
-      if (this.inFlight.get(environment.id) === operation) {
-        this.inFlight.delete(environment.id)
+    return this.trackBuild(environment.id, this.ensureManagedTunnel(environment, resolveCurrent))
+  }
+
+  private trackBuild(environmentId: string, build: Promise<void>): Promise<void> {
+    const operation = build.finally(() => {
+      if (this.inFlight.get(environmentId) === operation) {
+        this.inFlight.delete(environmentId)
       }
     })
-    this.inFlight.set(environment.id, operation)
+    this.inFlight.set(environmentId, operation)
     return operation
+  }
+
+  /** For a redial nobody asked for: never connects SSH, signs in or starts a stopped server. */
+  async rebuildOverLiveSsh(
+    environment: KnownRuntimeEnvironment,
+    resolveCurrent: () => Promise<KnownRuntimeEnvironment | null>
+  ): Promise<void> {
+    const access = getRuntimeSshAccess(environment)
+    const connection =
+      access && this.dependencies.getConnectionManager()?.getConnection(access.sshTargetId)
+    // System SSH has no client here: its forward makes a login of its own.
+    if (!connection?.getClient() || connection.getState().status !== 'connected') {
+      return
+    }
+    const transportGeneration = connection.getConnectGeneration()
+    const pairingRevision = environment.pairingRevision ?? environment.createdAt
+    const refused = this.refusedLiveRebuilds.get(environment.id)
+    if (
+      // A build under way may itself wait on the control socket that is asking.
+      this.inFlight.has(environment.id) ||
+      (refused?.connection === connection &&
+        refused.transportGeneration === transportGeneration &&
+        refused.pairingRevision === pairingRevision)
+    ) {
+      return
+    }
+    try {
+      await this.trackBuild(
+        environment.id,
+        this.ensureManagedTunnel(environment, resolveCurrent, { liveConnection: connection })
+      )
+    } catch (error) {
+      if (isStandingRebuildRefusal(error)) {
+        this.refusedLiveRebuilds.set(environment.id, {
+          connection,
+          transportGeneration,
+          pairingRevision
+        })
+      }
+      throw error
+    }
   }
 
   async rebuild(
@@ -145,7 +212,7 @@ export class OrcadManagedTunnelManager {
       this.managerGeneration === managerGeneration &&
       this.ownershipGenerations.get(environmentId) === ownershipGeneration &&
       connection.getConnectGeneration() === transportGeneration
-    await this.close(environmentId)
+    await this.release.replace(environmentId)
     if (!stillCurrent()) {
       throw supersededTunnelError()
     }
@@ -165,6 +232,7 @@ export class OrcadManagedTunnelManager {
       await (forward && this.forwards.removeForwardAndWait(forward.id))
       throw supersededTunnelError()
     }
+    this.refusedLiveRebuilds.delete(environmentId)
     recordActiveOrcadTunnel(this.active, environmentId, forward, {
       connection,
       preferredPort: checks.preferredPort ?? remotePort,
@@ -175,18 +243,14 @@ export class OrcadManagedTunnelManager {
     return forward.localPort
   }
 
-  async close(environmentId: string): Promise<void> {
-    this.ownershipGenerations.set(
-      environmentId,
-      (this.ownershipGenerations.get(environmentId) ?? 0) + 1
-    )
-    const active = this.active.get(environmentId)
-    if (!active) {
-      return
-    }
-    this.active.delete(environmentId)
-    await this.forwards.removeForwardAndWait(active.forwardId)
-  }
+  private readonly release = managedTunnelRelease(
+    this.active,
+    this.ownershipGenerations,
+    () => this.managerGeneration,
+    (id) => this.forwards.removeForwardAndWait(id)
+  )
+  readonly close = this.release.close
+  readonly captureClose = this.release.captureClose
 
   async closeTarget(targetId: string): Promise<void> {
     const environmentIds = new Set([...this.buildTargets.keys(), ...this.active.keys()])
@@ -211,6 +275,8 @@ export class OrcadManagedTunnelManager {
     this.active.clear()
     this.inFlight.clear()
     this.ownershipGenerations.clear()
+    this.refusedLiveRebuilds.clear()
+    this.release.dispose()
     this.buildTargets.clear()
     this.resumeRecovery.dispose()
     this.forwards.dispose()
@@ -247,7 +313,7 @@ export class OrcadManagedTunnelManager {
   private async ensureManagedTunnel(
     environment: KnownRuntimeEnvironment,
     resolveCurrent: () => KnownRuntimeEnvironment | null | Promise<KnownRuntimeEnvironment | null>,
-    rebound = false
+    { rebound, liveConnection }: { rebound?: true; liveConnection?: SshConnection } = {}
   ): Promise<void> {
     const { deployment, targetStore, connectionManager, target } = resolveManagedTunnelBinding(
       environment,
@@ -264,7 +330,7 @@ export class OrcadManagedTunnelManager {
         (this.ownershipGenerations.get(environment.id) ?? 0) === ownershipGeneration &&
         managedTunnelStillPaired(environment, current, targetStore.getTarget(target.id), expected)
     }
-    const connection = await connectionManager.connect(target)
+    const connection = liveConnection ?? (await connectionManager.connect(target))
     if (!(await stillOwned())()) {
       throw supersededTunnelError()
     }
@@ -273,15 +339,14 @@ export class OrcadManagedTunnelManager {
     if (activeTunnelMatches(active, { connection, transportGeneration, target, deployment })) {
       return
     }
-    const checks = await environmentForwardChecks(this.targeting, {
-      environment,
-      target,
-      connection
-    })
+    const checks = await environmentForwardChecks(
+      liveConnection ? { ...this.targeting, wakeStoppedServer: undefined } : this.targeting,
+      { environment, target, connection }
+    )
     if (active && (await stillOwned())()) {
       await dropActiveOrcadTunnel(this.active, this.forwards, environment.id, active)
     }
-    if (!(await stillOwned())()) {
+    if (!(await stillOwned())() || connection.getConnectGeneration() !== transportGeneration) {
       throw supersededTunnelError()
     }
     const forward = await forwardToVerifiedOrcad({
@@ -299,13 +364,18 @@ export class OrcadManagedTunnelManager {
     if (!forward) {
       throw supersededTunnelError()
     }
+    this.refusedLiveRebuilds.delete(environment.id)
     recordActiveOrcadTunnel(this.active, environment.id, forward, {
+      pairingRevision: environment.pairingRevision ?? environment.createdAt,
       connection,
       preferredPort: deployment.remotePort,
       sshTargetGeneration: deployment.sshTargetGeneration,
       targetId: target.id,
       transportGeneration
     })
+    if (liveConnection) {
+      return
+    }
     const recorded = this.active.get(environment.id)
     const serving = await this.checkServing(environment)
     if (!(await stillOwned())() || connection.getConnectGeneration() !== transportGeneration) {
@@ -315,7 +385,7 @@ export class OrcadManagedTunnelManager {
       throw supersededTunnelError()
     }
     if (serving.rebind && !rebound) {
-      await this.ensureManagedTunnel(environment, resolveCurrent, true)
+      await this.ensureManagedTunnel(environment, resolveCurrent, { rebound: true })
     }
   }
 }

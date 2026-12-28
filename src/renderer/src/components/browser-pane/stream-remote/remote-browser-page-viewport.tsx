@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
 import { BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { Globe, Loader2 } from 'lucide-react'
@@ -13,7 +14,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import type {
   BrowserCertificateFailure,
-  BrowserCertificateProceedResult,
   BrowserPage as BrowserPageState
 } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { RemoteBrowserPageHandle } from '@/store/slices/browser/browser-slice-contract'
@@ -30,11 +30,11 @@ import type { RemoteBrowserPageFind } from './use-remote-browser-page-find'
 import { BrowserLoadFailureOverlay } from '../navigate/browser-load-failure-overlay'
 import { ReopenBrowserPageOnServerButton } from '../navigate/reopen-on-server/ReopenBrowserPageOnServerButton'
 import { resolveActiveBrowserLoadFailure } from '../navigate/browser-load-failure-for-url'
-import { BrowserNewTabPage } from '../new-tab/BrowserNewTabPage'
+import { RemoteBrowserNewTabPage } from '../new-tab/remote-browser-new-tab-page'
 import {
   shouldShowRemoteBrowserNewTabPage,
   useRemoteBrowserPendingInitialOpen
-} from './remote-browser-initial-open'
+} from '@/lib/browser/navigation/remote-browser-initial-open'
 import {
   canReconnectRemoteBrowserStream,
   type RemoteBrowserStreamStatus
@@ -138,7 +138,7 @@ export function RemoteBrowserPageViewport({
     BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY
   )
   const getAgentCursorHost = useCallback(() => remoteViewportRef.current, [remoteViewportRef])
-  useBrowserAgentCursor(browserTab.id, imageRef, getAgentCursorHost)
+  useBrowserAgentCursor(browserTab.id, imageRef, getAgentCursorHost, isActive)
   const fileDrop = useWorkspaceDocPageFileDrop(browserTab.id, worktreeId, remoteViewportRef)
 
   // Transfer viewport focus to the first frame's keyboard proxy, which owns remote key input.
@@ -190,6 +190,7 @@ export function RemoteBrowserPageViewport({
     <div
       ref={attachFileDrop}
       tabIndex={-1}
+      data-browser-page-mouse-history=""
       // Why a size container: the frame letterboxes itself in cq units of this pane.
       className={cn(
         '@container-size relative min-h-0 flex-1 overflow-hidden bg-background',
@@ -223,7 +224,6 @@ export function RemoteBrowserPageViewport({
             onPointerDown={handleRemotePointerDown}
             onPointerMove={handleRemotePointerMove}
             onPointerLeave={handleRemotePointerMove}
-            onPointerCancel={handleRemotePointerMove}
             onPointerUp={handleRemotePointerUp}
             onContextMenu={handleRemoteContextMenu}
             // Keyboard focus belongs to the proxy, so a Tab or a focus call on the frame lands there.
@@ -280,9 +280,12 @@ export function RemoteBrowserPageViewport({
         )}
         style={remoteFrameStyle}
       />
-      {showNewTabPage ? (
-        <BrowserNewTabPage worktreeId={worktreeId} onOpenUrl={onNavigateToUrl} />
-      ) : null}
+      <RemoteBrowserNewTabPage
+        browserPageId={browserTab.id}
+        blank={showNewTabPage}
+        worktreeId={worktreeId}
+        onOpenUrl={onNavigateToUrl}
+      />
       {annotateOverlays}
       <RemoteBrowserLinkStatusBubble
         browserPageId={browserTab.id}
@@ -316,7 +319,7 @@ export function RemoteBrowserPageViewport({
               return { ok: false, reason: 'missing' }
             }
             onBeforeProceedCertificate()
-            return callRuntimeRpc<BrowserCertificateProceedResult>(
+            return callRuntimeRpc(
               target,
               'browser.certificate.proceed',
               {
@@ -339,8 +342,10 @@ export function RemoteBrowserPageViewport({
           className="absolute bottom-4 left-1/2 z-30 flex max-w-md -translate-x-1/2 items-center gap-2 rounded-md border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md"
         >
           <span>{remoteError}</span>
-          {/* Client-placed pages refuse server screencasts; only a new server-placed page can render here. */}
-          {remotePageHandle?.placement?.kind === 'client' ? (
+          {/* Client-placed pages refuse server screencasts; only a new server-placed page can render here.
+              A relayed WSL host's page streams from its paired machine, and the host can't place one itself. */}
+          {remotePageHandle?.placement?.kind === 'client' &&
+          !parseRelayedWslHostEnvironmentId(remotePageHandle.environmentId) ? (
             <ReopenBrowserPageOnServerButton
               browserPageId={browserTab.id}
               environmentId={remotePageHandle.environmentId}

@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { getWslHome } from '../../../wsl/discovery/distro-catalog'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
 import {
   getConnectionExecutionHostId,
   getRepoExecutionHostId,
@@ -92,6 +92,25 @@ export async function resolveSkillProviderRoots(
       : { runtime: 'host' }
   )
   return withClaudeSkillProviderRoot(roots, config)
+}
+
+export async function resolveSkillDiscoveryProviderRoots(
+  host: RuntimeSkillCommandHost,
+  target: {
+    kind: 'native-host' | 'wsl'
+    distro?: string
+  }
+) {
+  const roots = await resolveSkillProviderRoots(host, {
+    scope: 'global',
+    homeDirectory: homedir(),
+    ...(target.kind === 'wsl' && target.distro ? { wslDistro: target.distro } : {})
+  })
+  return target.kind === 'wsl'
+    ? Object.fromEntries(
+        Object.entries(roots).map(([provider, root]) => [provider, toLinuxPath(root)])
+      )
+    : roots
 }
 
 export function folderExecutionHostId(folder: {

@@ -2,10 +2,12 @@
 import type { Translate } from '../../i18n/mobile-i18n'
 import { HOST_OFFLINE } from './bot-slack-operations'
 import {
+  BOT_SLACK_DESKTOP_ERRORS,
   slackErrorParts,
   slackTeamState,
   type SlackErrorSource
 } from '../../../../src/shared/connector-bot-slack-contract'
+import { slackOrcaLimit, slackOrcaWorkspace } from '../../../../src/shared/bots/slack-orca-setup'
 import type { PhoneSlackView } from './use-phone-bot-slack'
 
 export type SlackRowFace = {
@@ -57,6 +59,12 @@ export function slackErrorMessage(
     case 'slack_unavailable':
       return t('bots.slack.errors.slackUnavailable', 'Slack did not answer. Try again.')
     case 'slack_refused':
+      if (slackOrcaLimit(reason)) {
+        return t(
+          'bots.slack.errors.orcaLimit',
+          'Orca can’t add more bots to this Slack workspace right now. You can still connect only this one.'
+        )
+      }
       return reason
         ? t('bots.slack.errors.slackRefusedReason', 'Slack refused to set up the app: {{reason}}', {
             reason
@@ -79,8 +87,13 @@ export function slackErrorMessage(
         'bots.slack.errors.unreachable',
         'Orca Cloud could not be reached. Check your connection and try again.'
       )
-    default:
-      return t('bots.errors.generic', 'Something went wrong. Try again.')
+    default: {
+      if (reason) {
+        return reason
+      }
+      const generic = t('bots.errors.generic', 'Something went wrong. Try again.')
+      return code && code !== BOT_SLACK_DESKTOP_ERRORS.failed ? `${generic} (${code})` : generic
+    }
   }
 }
 
@@ -113,12 +126,15 @@ export function slackRowFace(
   if (view.status === 'failed') {
     return {
       workspace: null,
-      description: slackErrorMessage(view.error, hostName, t),
+      description: slackErrorMessage(view, hostName, t),
       status: { label: t('settings.bots.slackStatus.unknown', 'Can’t check'), attention: false },
       next: 'retry'
     }
   }
-  const slack = slackTeamState(view.slack, teamId)
+  const slack =
+    teamId !== undefined && slackOrcaWorkspace(view.slack, teamId)
+      ? { state: 'created' as const }
+      : slackTeamState(view.slack, teamId)
   switch (slack.state) {
     case 'installed':
       return {

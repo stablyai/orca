@@ -1,11 +1,14 @@
-import { resolveTerminalTitlePolicyAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
-import { isAntigravityIdleComposerBody } from '../../../../shared/terminal/input/antigravity-composer'
-import { hasAntigravityPermissionDialog } from './antigravity-permission-prompt'
+import { resolveTerminalTitlePolicyAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
+import {
+  isAntigravityComposerRule,
+  isAntigravityIdleComposerBody
+} from '#shared/terminal/input/antigravity-composer'
+import { hasAntigravityInteractiveDialog } from './antigravity-permission-prompt'
 import type { RuledScreen } from './screen-input-veto'
+import { askingText, type AskWaitText } from './wait-text-questions'
 
-// Why String.raw: the orcad bundle must stay ASCII, and oxfmt unescapes \uXXXX in regex literals.
-const COMPOSER_RULE_RE = new RegExp(String.raw`^\u2500{8,}$`)
 const COMPOSER_CARET_RE = /^>(?:$|\s)/
+// Why String.raw: the orcad bundle must stay ASCII, and oxfmt unescapes \uXXXX in regex literals.
 const BRAILLE_SPINNER_RE = new RegExp(String.raw`^[\u2800-\u28ff]`)
 const SIGNING_IN_LINE_RE = new RegExp(String.raw`^(?:[\u2800-\u28ff]\s*)?signing in\.\.\.$`, 'i')
 // agy 1.4.x-1.5.x renders announcement cards with a left bar (`┃ esc to dismiss`); also match light/double/ASCII variants.
@@ -27,9 +30,14 @@ const NON_IDLE_FOOTER_RE = new RegExp(
 const ESC_TO_CANCEL_FOOTER_RE = /^esc to cancel(?:$|\s)/i
 const IDLE_SHORTCUTS_FOOTER_RE = /^\? for shortcuts/i
 const SIGN_IN_SUPERSEDED_RE = new RegExp(
-  String.raw`\u2500{8,}|\? for shortcuts|select login method|no authentication methods available|do you trust`,
+  String.raw`\u2500{8,}|\? for shortcuts|antigravity cli \d|select login method|no authentication methods available|do you trust`,
   'i'
 )
+const NOT_SIGNED_IN_SPLASH_BANNER = 'you are currently not signed in.'
+const SIGNING_IN_TEXT = 'signing in...'
+/** Without one of these in the tail, `isAntigravitySigningInTail` is false. */
+export const SIGNING_IN_TAIL_LITERALS = [NOT_SIGNED_IN_SPLASH_BANNER, SIGNING_IN_TEXT] as const
+const COMPOSER_TAIL_RE = new RegExp(String.raw`\u2500{8,}|\? for shortcuts|antigravity cli \d`, 'i')
 const MAX_FOOTER_ROWS = 8
 const MAX_WRAPPED_MODE_HINT_ROWS = 5
 const MAX_COMPOSER_DRAFT_ROWS = 20
@@ -69,14 +77,22 @@ export function isAntigravitySigningInScreen(lines: readonly string[]): boolean 
   return false
 }
 
-/** Tail fallback for `Signing in...` when no trusted screen model is available. */
+/** Tail fallback for `Signing in...` when no caught-up screen model is available. */
 export function isAntigravitySigningInTail(tail: string): boolean {
   const normalized = tail.toLowerCase()
-  const signingInAt = normalized.lastIndexOf('signing in...')
+  // agy spinner ticks (`\r ⣯ `) overwrite the partial `Signing in...` line in the tail buffer, leaving the banner above it.
+  const bannerAt = normalized.lastIndexOf(NOT_SIGNED_IN_SPLASH_BANNER)
+  if (
+    bannerAt !== -1 &&
+    !SIGN_IN_SUPERSEDED_RE.test(normalized.slice(bannerAt + NOT_SIGNED_IN_SPLASH_BANNER.length))
+  ) {
+    return true
+  }
+  const signingInAt = normalized.lastIndexOf(SIGNING_IN_TEXT)
   if (signingInAt === -1) {
     return false
   }
-  const after = normalized.slice(signingInAt + 'signing in...'.length)
+  const after = normalized.slice(signingInAt + SIGNING_IN_TEXT.length)
   if (SIGN_IN_SUPERSEDED_RE.test(after)) {
     return false
   }
@@ -87,12 +103,17 @@ export function isAntigravitySigningInTail(tail: string): boolean {
   return isAntigravitySigningInScreen(normalized.split('\n'))
 }
 
+/** True once Antigravity's composer rule or shortcuts footer has appeared in tail output. */
+export function hasAntigravityComposerInTail(tail: string): boolean {
+  return COMPOSER_TAIL_RE.test(tail)
+}
+
 /** Row index of the announcement dismiss line immediately above an idle agy composer, or -1 if none. */
 function findAnnouncementLineInRows(rows: readonly string[]): number {
   const start = Math.max(0, rows.length - (MAX_FOOTER_ROWS + MAX_WRAPPED_MODE_HINT_ROWS + 5))
   const rules: number[] = []
   for (let i = start; i < rows.length; i += 1) {
-    if (COMPOSER_RULE_RE.test(rows[i])) {
+    if (isAntigravityComposerRule(rows[i])) {
       rules.push(i)
     }
   }
@@ -166,10 +187,20 @@ export function detectAntigravityAnnouncementBlockedReason(
   screenLines: readonly string[] | null,
   tail: string
 ): 'agent-startup-menu-prompt' | null {
+  return announcementBlockedReason(
+    screenLines,
+    askingText(() => tail)
+  )
+}
+
+function announcementBlockedReason(
+  screenLines: readonly string[] | null,
+  askTail: AskWaitText
+): 'agent-startup-menu-prompt' | null {
   const shown =
     screenLines !== null
       ? hasAntigravityAnnouncementBanner(screenLines)
-      : findAntigravityAnnouncementBannerIndex(tail.toLowerCase()) !== null
+      : askTail(findAntigravityAnnouncementBannerIndex) !== null
   return shown ? 'agent-startup-menu-prompt' : null
 }
 
@@ -179,14 +210,14 @@ export function detectPaneAntigravityAnnouncement(
   agent: 'antigravity' | null,
   title: string | null | undefined,
   readScreen: () => readonly string[] | null,
-  tail: string
+  askTail: AskWaitText
 ): 'agent-startup-menu-prompt' | null {
   const identified =
     agent !== null || (!!title && resolveTerminalTitlePolicyAgentType(title) === 'antigravity')
-  if (!identified && findAntigravityAnnouncementBannerIndex(tail.toLowerCase()) === null) {
+  if (!identified && askTail(findAntigravityAnnouncementBannerIndex) === null) {
     return null
   }
-  return detectAntigravityAnnouncementBlockedReason(readScreen(), tail)
+  return announcementBlockedReason(readScreen(), askTail)
 }
 
 function findAntigravityComposerBoxBounds(
@@ -198,7 +229,7 @@ function findAntigravityComposerBoxBounds(
   const start = Math.max(0, rows.length - (MAX_FOOTER_ROWS + MAX_COMPOSER_DRAFT_ROWS + 10))
   const rules: number[] = []
   for (let i = start; i < rows.length; i += 1) {
-    if (COMPOSER_RULE_RE.test(rows[i])) {
+    if (isAntigravityComposerRule(rows[i])) {
       rules.push(i)
     }
   }
@@ -252,7 +283,7 @@ export function hasAntigravityFeedbackSurvey(lines: readonly string[]): boolean 
   const rows: string[] = []
   for (let i = lines.length - 1; i >= 0 && rows.length < FEEDBACK_SURVEY_SCAN_ROWS; i -= 1) {
     const row = lines[i].trim()
-    if (COMPOSER_RULE_RE.test(row)) {
+    if (isAntigravityComposerRule(row)) {
       break
     }
     if (row.length > 0) {
@@ -266,12 +297,55 @@ export function hasAntigravityFeedbackSurvey(lines: readonly string[]): boolean 
   return rows.toReversed().join('').replace(/\s+/g, '').toLowerCase().includes(FEEDBACK_SURVEY_TEXT)
 }
 
-/** Screen-level input veto for Antigravity: blocks settling during sign-in, banners, surveys, or permission prompts. */
+/** Screen-level input veto for Antigravity: blocks settling on alt-screen splashes, banners, surveys, or interactive prompts. */
 export function isAntigravityScreenInputVeto(screen: RuledScreen): boolean {
   return (
+    screen.alternateScreen ||
     isAntigravitySigningInScreen(screen.lines) ||
     hasAntigravityAnnouncementBanner(screen.lines) ||
     hasAntigravityFeedbackSurvey(screen.lines) ||
-    hasAntigravityPermissionDialog(screen.lines)
+    hasAntigravityInteractiveDialog(screen.lines)
+  )
+}
+
+/** True while Antigravity is still on its sign-in splash or emitted startup OSC 7501 idle before its composer mounted (#63212). */
+export function isAntigravityProgramSigningIn(args: {
+  isAntigravity: boolean
+  sessionBoundary: boolean
+  currentCommandHasWorked: boolean
+  readCaughtUp: () => RuledScreen | null
+  readRuled: () => RuledScreen | null
+  askText: AskWaitText
+}): boolean {
+  if (!args.isAntigravity) {
+    if (!args.askText(isAntigravitySigningInTail)) {
+      return false
+    }
+    const caughtUp = args.readCaughtUp()
+    return caughtUp !== null ? isAntigravitySigningInScreen(caughtUp.lines) : true
+  }
+  const caughtUp = args.readCaughtUp()
+  if (caughtUp !== null) {
+    if (isAntigravitySigningInScreen(caughtUp.lines)) {
+      return true
+    }
+    return (
+      args.sessionBoundary &&
+      !args.currentCommandHasWorked &&
+      !hasAntigravityComposerBox(caughtUp.lines)
+    )
+  }
+  const ruled = args.readRuled()
+  if (ruled !== null && (ruled.alternateScreen || isAntigravitySigningInScreen(ruled.lines))) {
+    return true
+  }
+  if (args.askText(isAntigravitySigningInTail)) {
+    return true
+  }
+  return (
+    args.sessionBoundary &&
+    !args.currentCommandHasWorked &&
+    !(ruled !== null && hasAntigravityComposerBox(ruled.lines)) &&
+    !args.askText(hasAntigravityComposerInTail)
   )
 }

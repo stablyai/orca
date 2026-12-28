@@ -5,6 +5,8 @@ import type {
   NativeChatToolResultBlock
 } from '../native-chat-types'
 import { buildEditSummaries, normalizedToolEditFiles } from './native-chat-edit-cards'
+import { companionDiffCallId } from './native-chat-companion-diff'
+import type { NativeChatEditFileSummary } from './native-chat-edit-patch-files'
 
 export type NativeChatDiffTarget = {
   messageId: string
@@ -54,9 +56,13 @@ export function nativeChatTurnDiffs(
   turnKeys: readonly (string | undefined)[],
   subagentSectionsOf?: ReadonlyMap<string, readonly string[]>,
   /** A turn only partly loaded, whose totals would read as the whole turn's. */
-  partialTurnKey?: string
+  partialTurnKey?: string,
+  /** One key per file however an edit spells its path (relative or absolute); the raw path without it. */
+  fileKey: (path: string) => string = (path) => path
 ): Map<string, NativeChatTurnDiff> {
   const turns = new Map<string, Map<string, NativeChatTurnDiffFile>>()
+  /** The files each call's own row counted, so a Diff row repeating one does not count it again. */
+  const calledFiles = new Map<string, { turnKey: string; files: NativeChatEditFileSummary[] }>()
   let editOrder = 0
   for (const [index, message] of messages.entries()) {
     const turnKey = turnKeys[index]
@@ -70,12 +76,27 @@ export function nativeChatTurnDiffs(
         files = new Map()
         turns.set(turnKey, files)
       }
+      const owner = companionDiffCallId(call)
+      const called = owner === null ? undefined : calledFiles.get(owner)
+      if (owner === null && call.callId !== undefined) {
+        calledFiles.set(call.callId, { turnKey, files: edit.files })
+      }
       for (const [fileIndex, file] of edit.files.entries()) {
-        const previous = files.get(file.path)
-        const renamed =
-          file.oldPath && file.oldPath !== file.path ? files.get(file.oldPath) : undefined
+        const key = fileKey(file.path)
+        // A call's row without lines (a deleted file's bare section) leaves the Diff to show them.
+        if (
+          called?.turnKey === turnKey &&
+          called.files.some(
+            (counted) => counted.added + counted.removed > 0 && fileKey(counted.path) === key
+          )
+        ) {
+          continue
+        }
+        const oldKey = file.oldPath ? fileKey(file.oldPath) : key
+        const previous = files.get(key)
+        const renamed = oldKey !== key ? files.get(oldKey) : undefined
         if (renamed) {
-          files.delete(renamed.path)
+          files.delete(oldKey)
         }
         const target: NativeChatDiffTarget = {
           messageId: message.id,
@@ -107,7 +128,7 @@ export function nativeChatTurnDiffs(
         entry.deleted = file.changeKind === 'deleted'
         entry.target = target
         entry.edits.push({ call, result: edit.result, fileIndex, target, order: editOrder++ })
-        files.set(file.path, entry)
+        files.set(key, entry)
       }
     }
   }
@@ -127,7 +148,18 @@ export function nativeChatTurnDiffs(
   )
 }
 
-export const NATIVE_CHAT_TURN_DIFF_FILE_LIMIT = 20
+/** The turn whose changed files wait for it to settle, on desktop and the phone alike. Work that is
+ *  only the queue starting its next send (`queueSendsNext`) has already settled the turn before it. */
+export function nativeChatUnsettledTurnKey(
+  liveTurnKey: string | undefined,
+  working: boolean,
+  queueSendsNext = false
+): string | undefined {
+  return working && !queueSendsNext ? liveTurnKey : undefined
+}
+
+/** Files the phone card shows before "Show N more"; matches desktop's `NATIVE_CHAT_TURN_DIFF_SHOWN_FILES`. */
+export const NATIVE_CHAT_TURN_DIFF_FILE_LIMIT = 5
 
 /** Compare recorded inputs so unrelated streaming turns do not repaint existing outcome cards. */
 export function sameNativeChatTurnDiff(

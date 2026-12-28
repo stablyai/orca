@@ -95,42 +95,76 @@ export function applyDomBlockFills(root: ParentNode, range?: RenderedRows): void
   }
   const start = range?.start ?? 0
   const end = Math.min(range?.end ?? rows.children.length - 1, rows.children.length - 1)
+  const targetRows: Element[] = []
   for (let row = start; row <= end; row++) {
-    fillBlockRow(rows.children[row]!)
+    targetRows.push(rows.children[row]!)
   }
+  fillBlockRows(targetRows)
 }
 
-function fillBlockRow(row: Element): void {
-  for (const span of row.querySelectorAll<HTMLElement>('span')) {
-    fillBlockSpan(span)
-  }
+type BlockFillWrite = {
+  span: HTMLElement
+  text: string
+  fill: string
+  fg: string
+  inlineFg: string
+  ownsColor: boolean
+  isBlockCursor: boolean
 }
 
-function fillBlockSpan(span: HTMLElement): void {
-  const text = span.textContent ?? ''
-  const fill = backgroundImageForUniformBlockRun(text)
-  if (!fill) {
+/** Batch all getComputedStyle reads before any inline style mutations to avoid style recalc thrashing. */
+function fillBlockRows(rows: Iterable<Element>): void {
+  const clears: HTMLElement[] = []
+  const writes: BlockFillWrite[] = []
+  for (const row of rows) {
+    for (const span of row.querySelectorAll<HTMLElement>('span')) {
+      const text = span.textContent ?? ''
+      const fill = backgroundImageForUniformBlockRun(text)
+      if (!fill) {
+        if (span.hasAttribute(FILL_ATTR)) {
+          clears.push(span)
+        }
+        continue
+      }
+      const inlineFg = span.style.color
+      const ownsColor = span.hasAttribute(FILL_ATTR) && inlineFg === 'transparent'
+      // xterm's cursor CSS sets a block cursor's `color` (blinking or not), so its fill follows currentColor.
+      const isBlockCursor = span.classList.contains('xterm-cursor-block')
+      if (span.getAttribute(FILL_ATTR) === text && (ownsColor || isBlockCursor)) {
+        continue
+      }
+      let fg: string
+      if (isBlockCursor) {
+        fg = 'currentColor'
+      } else if (ownsColor) {
+        fg = span.style.getPropertyValue(BLOCK_FG_VAR)
+      } else {
+        fg =
+          inlineFg || (typeof getComputedStyle === 'function' ? getComputedStyle(span).color : '')
+      }
+      if (!fg) {
+        continue
+      }
+      writes.push({ span, text, fill, fg, inlineFg, ownsColor, isBlockCursor })
+    }
+  }
+  for (const span of clears) {
     clearBlockFill(span)
-    return
   }
-  const inlineFg = span.style.color
-  const ownsColor = span.hasAttribute(FILL_ATTR) && inlineFg === 'transparent'
-  // xterm's cursor CSS sets a block cursor's `color` (blinking or not), so its fill follows currentColor.
-  const isBlockCursor = span.classList.contains('xterm-cursor-block')
-  if (span.getAttribute(FILL_ATTR) === text && (ownsColor || isBlockCursor)) {
-    return
+  for (const write of writes) {
+    applyBlockFillWrite(write)
   }
-  let fg: string
-  if (isBlockCursor) {
-    fg = 'currentColor'
-  } else if (ownsColor) {
-    fg = span.style.getPropertyValue(BLOCK_FG_VAR)
-  } else {
-    fg = inlineFg || (typeof getComputedStyle === 'function' ? getComputedStyle(span).color : '')
-  }
-  if (!fg) {
-    return
-  }
+}
+
+function applyBlockFillWrite({
+  span,
+  text,
+  fill,
+  fg,
+  inlineFg,
+  ownsColor,
+  isBlockCursor
+}: BlockFillWrite): void {
   if (!ownsColor) {
     span.setAttribute(INLINE_FG_ATTR, inlineFg)
   }
@@ -193,10 +227,14 @@ export function attachDomBlockFill(terminal: { element?: HTMLElement | undefined
         collectAddedBlockRows(node, rows)
       }
     }
+    const connectedRows: HTMLElement[] = []
     for (const row of rows) {
       if (root.contains(row)) {
-        fillBlockRow(row)
+        connectedRows.push(row)
       }
+    }
+    if (connectedRows.length > 0) {
+      fillBlockRows(connectedRows)
     }
   })
   observer.observe(root, { childList: true, subtree: true })

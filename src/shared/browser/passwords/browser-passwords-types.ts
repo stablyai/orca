@@ -24,6 +24,8 @@ export const BROWSER_PASSWORDS_GUEST_CHANNELS = {
   submitted: 'browserPasswords:guest:submitted',
   /** The form the user typed into was removed or can no longer take focus. */
   formGone: 'browserPasswords:guest:formGone',
+  /** A submitted form that left the screen reappeared (e.g. after a loading spinner rejected). */
+  formReturned: 'browserPasswords:guest:formReturned',
   fieldFocused: 'browserPasswords:guest:fieldFocused',
   fieldBlurred: 'browserPasswords:guest:fieldBlurred',
   fillResult: 'browserPasswords:guest:fillResult'
@@ -77,6 +79,8 @@ export type BrowserPasswordGuestSubmitted = BrowserPasswordGuestCapture & {
 }
 
 export type BrowserPasswordGuestFormGone = { formSignature: string }
+
+export type BrowserPasswordGuestFormReturned = { formSignature: string }
 
 export type BrowserPasswordFieldRole = 'username' | 'password' | 'new-password'
 

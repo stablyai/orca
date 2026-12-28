@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
-import { ELECTRON_NO_SANDBOX_REQUEST_ENV } from '../../shared/app-lifecycle/launch/electron-no-sandbox-request'
-import { isBunCompiledExecutable } from '../../shared/runtime/bun-compiled-executable'
+import { ELECTRON_NO_SANDBOX_REQUEST_ENV } from '#shared/app-lifecycle/launch/electron-no-sandbox-request'
+import { isBunCompiledExecutable } from '#shared/runtime/bun-compiled-executable'
 import { needsElectronNoSandbox } from './app-launch/electron-sandbox-switch'
 import { serverOnlyServeMessage } from './app-launch/serve-app-launcher'
 import {
@@ -14,6 +14,17 @@ export function getExecutableAppArgs(executable: string): string[] {
   const args = process.env.ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT === '1' ? [resolveAppRoot()] : []
   if (needsElectronNoSandbox(executable)) {
     args.push('--no-sandbox')
+  }
+  if (process.env.ORCA_DISABLE_GPU === '1') {
+    args.push('--disable-gpu')
+  }
+  const extraArgs = process.env.ORCA_ELECTRON_ARGS?.trim()
+  if (extraArgs) {
+    for (const token of extraArgs.split(/\s+/)) {
+      if (token.startsWith('--') && token.length > 2 && !args.includes(token)) {
+        args.push(token)
+      }
+    }
   }
   return args
 }

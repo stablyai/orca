@@ -12,6 +12,7 @@ import type { FloatingTerminalTriggerLocation } from '../../../../../shared/ui-c
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { resetFloatingTerminalPanelLayout } from '../geometry/floating-terminal-panel-layout-reset'
+import { appStoreActions } from '@/store/actions'
 
 type FloatingTerminalIconContextMenuProps = {
   children: React.ReactNode
@@ -28,17 +29,15 @@ export function FloatingTerminalIconContextMenu({
 }: FloatingTerminalIconContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const [open, setOpen] = useState(false)
   const [menuPoint, setMenuPoint] = useState({ x: 0, y: 0 })
   const reopenFrameRef = useRef<number | null>(null)
 
   const setTriggerRef = useCallback((node: HTMLSpanElement | null): void => {
-    if (node === null) {
-      if (reopenFrameRef.current !== null) {
-        window.cancelAnimationFrame(reopenFrameRef.current)
-        reopenFrameRef.current = null
-      }
+    if (node === null && reopenFrameRef.current !== null) {
+      window.cancelAnimationFrame(reopenFrameRef.current)
+      reopenFrameRef.current = null
     }
   }, [])
 

@@ -9,7 +9,7 @@ export function watchPairedServerRows(
   owner: {
     attachment: () => object | null
     current: (entry: ServerEntry) => boolean
-    refresh: (environmentId: string) => Promise<void>
+    refresh: (environmentId: string) => Promise<unknown>
   }
 ): void {
   const attachment = owner.attachment()

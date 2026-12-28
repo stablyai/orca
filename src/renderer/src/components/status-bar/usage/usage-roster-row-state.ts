@@ -6,10 +6,12 @@ import {
   getOwnerNotSetUpNote
 } from '../../../../../shared/agent-usage/status-copy/owner-not-set-up-copy'
 import { getProviderUsageStatusLabel } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
+import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { formatApiSpend } from '../../../../../shared/agent-usage/display/api-spend-format'
 import { formatContextTokenCount } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
 import { formatApiSpendText } from './usage-chip-title'
+import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
 
 export type UsageRosterRowState = {
   kind: 'usage' | 'loading' | 'sign-in' | 'unavailable' | 'error' | 'empty'
@@ -71,7 +73,11 @@ export function getUsageRosterRowState(
   mode?: StatusBarUsageMode
 ): UsageRosterRowState {
   if (hasUsage) {
-    return { kind: 'usage', statusLabel: null }
+    return {
+      kind: 'usage',
+      statusLabel: null,
+      detail: getEarlierReadingLabel(provider, t, getIntlLocale())
+    }
   }
   const placeholder = provider.usageMetadata?.ownerNotSetUp
   if (placeholder) {
@@ -84,6 +90,12 @@ export function getUsageRosterRowState(
   }
   if (provider.apiSpend) {
     return getApiSpendRowState(provider.apiSpend, mode, t)
+  }
+  const chatBilling = antigravityChatBillingSource(provider.usageMetadata?.chatBilledMethod, t)
+  if (chatBilling) {
+    return mode === 'verbose'
+      ? { kind: 'unavailable', statusLabel: chatBilling.name, detail: chatBilling.detail }
+      : { kind: 'unavailable', statusLabel: chatBilling.label }
   }
   if (provider.status === 'idle' || provider.status === 'fetching') {
     return {

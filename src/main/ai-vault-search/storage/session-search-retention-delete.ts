@@ -65,6 +65,11 @@ export async function deleteExpiredSearchFiles(
   reclaim = true
 ): Promise<void> {
   if (cutoffMs !== null) {
+    const selectExpiredFile = db.prepare(
+      'SELECT session_row_id FROM files WHERE path = ? AND mtime_ms < ?'
+    )
+    const deleteSession = db.prepare('DELETE FROM sessions WHERE id = ?')
+    const deleteFile = db.prepare('DELETE FROM files WHERE path = ?')
     let after: ExpiredFile | undefined
     while (!closed()) {
       const expired = expiredFilePage(db, cutoffMs, after)
@@ -72,26 +77,25 @@ export async function deleteExpiredSearchFiles(
         break
       }
       after = expired.at(-1)
-      for (const { path } of expired) {
-        if (closed()) {
-          return
-        }
-        db.exec('BEGIN IMMEDIATE')
-        try {
+      await yieldStep()
+      if (closed()) {
+        return
+      }
+      // Batch each page into one write transaction; FTS orphan draining runs incrementally afterward.
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        for (const { path } of expired) {
           // Recheck expiry under the write lock in case a read refreshed this file after the initial scan.
-          const file = db
-            .prepare('SELECT session_row_id FROM files WHERE path = ? AND mtime_ms < ?')
-            .get(path, cutoffMs) as { session_row_id: number | null } | undefined
+          const file = selectExpiredFile.get(path, cutoffMs)
           if (file) {
-            db.prepare('DELETE FROM sessions WHERE id = ?').run(file.session_row_id)
-            db.prepare('DELETE FROM files WHERE path = ?').run(path)
+            deleteSession.run(file.session_row_id ?? null)
+            deleteFile.run(path)
           }
-          db.exec('COMMIT')
-        } catch (error) {
-          db.exec('ROLLBACK')
-          throw error
         }
-        await yieldStep()
+        db.exec('COMMIT')
+      } catch (error) {
+        db.exec('ROLLBACK')
+        throw error
       }
     }
   }

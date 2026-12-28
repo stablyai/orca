@@ -153,7 +153,7 @@ export function ManageOnDesktopHint() {
 }
 
 /** Claude's saved folder holds no login, or Codex reported its sign-in out of date. */
-function accountSignedOut(
+export function accountSignedOut(
   provider: ProviderKey,
   account: {
     id: string

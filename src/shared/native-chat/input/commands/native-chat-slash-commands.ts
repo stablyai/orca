@@ -37,7 +37,10 @@ const CLAUDE_COMMANDS: readonly SlashCommandSuggestion[] = [
   { name: 'compact', description: 'Summarize and compact the conversation' },
   { name: 'init', description: 'Initialize a CLAUDE.md' },
   { name: 'review', description: 'Review the current changes' },
-  { name: 'help', description: 'Show available commands' }
+  { name: 'usage', description: 'View account usage', opensInTerminal: true },
+  { name: 'status', description: 'View status in Terminal', opensInTerminal: true },
+  { name: 'config', description: 'Open settings in Terminal', opensInTerminal: true },
+  { name: 'help', description: 'Show help in Terminal', opensInTerminal: true }
 ]
 
 // Why: OpenClaude writes its `/context` report to the transcript; Claude's TUI does not.
@@ -76,8 +79,8 @@ const CODEX_COMMANDS: readonly SlashCommandSuggestion[] = [
   { name: 'raw', description: 'Toggle raw scrollback mode' },
   { name: 'diff', description: 'Show the working diff' },
   { name: 'mention', description: 'Mention a file' },
-  { name: 'status', description: 'Show session configuration and usage' },
-  { name: 'usage', description: 'View account usage' },
+  { name: 'status', description: 'Show session configuration and usage', opensInTerminal: true },
+  { name: 'usage', description: 'View account usage', opensInTerminal: true },
   { name: 'title', description: 'Configure the terminal title', opensInTerminal: true },
   { name: 'statusline', description: 'Configure the status line', opensInTerminal: true },
   { name: 'theme', description: 'Choose a syntax highlighting theme', opensInTerminal: true },
@@ -205,7 +208,7 @@ export function sessionSlashCommandSuggestions(
 
 export type NativeChatSessionSkill = Pick<
   AgentSessionSlashCommand,
-  'name' | 'description' | 'path' | 'argumentHint' | 'unavailableReason' | 'mcp'
+  'name' | 'description' | 'displayName' | 'path' | 'argumentHint' | 'unavailableReason' | 'mcp'
 >
 
 function isSessionSkill(entry: AgentSessionSlashCommand, agent?: AgentType): boolean {
@@ -225,6 +228,7 @@ export function sessionReportedSkills(
           {
             name: entry.name,
             ...(entry.description ? { description: entry.description } : {}),
+            ...(entry.displayName ? { displayName: entry.displayName } : {}),
             ...(entry.path ? { path: entry.path } : {}),
             ...(entry.argumentHint ? { argumentHint: entry.argumentHint } : {}),
             ...(entry.unavailableReason ? { unavailableReason: entry.unavailableReason } : {}),
@@ -238,28 +242,6 @@ export function sessionReportedSkills(
 /** Slash drafts are TUI controls; suppress optimistic user bubbles for them. */
 export function isSlashCommandDraft(draft: string): boolean {
   return draft.trimStart().startsWith('/')
-}
-
-/** Case-insensitive prefix matching; empty query opens the full command list. */
-export function filterSlashCommands(
-  commands: readonly SlashCommandSuggestion[],
-  query: string
-): SlashCommandSuggestion[] {
-  const normalized = query.toLowerCase()
-  if (normalized === '') {
-    return [...commands]
-  }
-  return commands.filter((command) => command.name.toLowerCase().startsWith(normalized))
-}
-
-/** Tab completion keeps a trailing argument space. */
-export function applySlashSuggestion(command: SlashCommandSuggestion): string {
-  return `/${command.name} `
-}
-
-/** Enter dispatch omits the trailing completion space. */
-export function slashCommandDispatchText(command: SlashCommandSuggestion): string {
-  return `/${command.name}`
 }
 
 export type NativeChatSendClassification = 'chat' | 'command' | 'unknown-token'

@@ -6,6 +6,10 @@ import {
   getBitbucketConnectionStatus
 } from '../../../../../bitbucket/credential-connection'
 import { _resetPreflightCache } from '../../../../../preflight/agent-detection'
+import { assertIntegrationCredentialCaller } from '../../../callers/integration-credential-caller'
+
+const CREDENTIAL_WRITE_REFUSAL =
+  'Change Bitbucket credentials in Settings > Integrations or with the CLI on this host.'
 
 // Why on the host: its preflight and Bitbucket client read ~/.orca/bitbucket-credential.* there.
 export const BITBUCKET_METHODS = [
@@ -13,8 +17,10 @@ export const BITBUCKET_METHODS = [
     name: 'bitbucket.connect',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: BitbucketConnectParams,
-    handler: async (params) => {
+    handler: async (params, ctx) => {
+      assertIntegrationCredentialCaller(ctx, CREDENTIAL_WRITE_REFUSAL)
       const result = await connectBitbucket(params)
       if (result.ok) {
         // Refresh cached source-control preflight so the card shows connected without a restart.
@@ -27,8 +33,10 @@ export const BITBUCKET_METHODS = [
     name: 'bitbucket.disconnect',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async () => {
+    handler: async (_, ctx) => {
+      assertIntegrationCredentialCaller(ctx, CREDENTIAL_WRITE_REFUSAL)
       await disconnectBitbucket()
       _resetPreflightCache()
       return { ok: true as const }
@@ -38,6 +46,7 @@ export const BITBUCKET_METHODS = [
     name: 'bitbucket.status',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     // Metadata only: status never decrypts the secret or returns it.
     handler: async () => getBitbucketConnectionStatus()

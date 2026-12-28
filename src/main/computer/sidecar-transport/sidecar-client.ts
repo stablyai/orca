@@ -13,15 +13,10 @@ import {
 import { validateComputerSidecarPasteText } from '../action-contracts/computer-sidecar-paste-validation'
 import { assertTeamAllowsComputerUse } from '../computer-team-policy'
 import { getForkedChildEntryPath } from '../../worker-threads/forked-child-entry-path'
-import {
-  ComputerSidecarProcess,
-  computerSidecarMissingMessage,
-  type ComputerSidecarMethod
-} from './computer-sidecar-process'
+import { ComputerSidecarProcess, type ComputerSidecarMethod } from './computer-sidecar-process'
 
 // Bundled beside orcad.js on servers and under out/main on desktop.
-export const COMPUTER_SIDECAR_ENTRY_FILENAME = 'computer-sidecar.js'
-export { computerSidecarMissingMessage }
+const COMPUTER_SIDECAR_ENTRY_FILENAME = 'computer-sidecar.js'
 
 let sidecar: ComputerSidecarProcess | null = null
 

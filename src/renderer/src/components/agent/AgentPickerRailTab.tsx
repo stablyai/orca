@@ -89,7 +89,7 @@ export function AgentPickerRailTab({
               : cn(
                   'cursor-pointer',
                   selected
-                    ? 'bg-foreground/8 text-foreground'
+                    ? 'bg-foreground/14 text-foreground'
                     : isSwitcher
                       ? 'text-foreground hover:bg-foreground/4'
                       : 'text-muted-foreground hover:bg-foreground/4 hover:text-foreground',

@@ -10,13 +10,21 @@ export async function detectSparseCheckout(
 ): Promise<boolean> {
   // Filesystem probes avoid a Git subprocess per worktree on each poll.
   try {
-    const gitDir = await resolveGitDir(worktreePath, options)
+    return await isSparseCheckoutGitDir(await resolveGitDir(worktreePath, options))
+  } catch {
+    return false
+  }
+}
+
+/** The same answer from the worktree's Git directory alone, without touching its checkout. */
+export async function isSparseCheckoutGitDir(gitDir: string): Promise<boolean> {
+  try {
     const stats = await stat(join(gitDir, 'info', 'sparse-checkout'))
     if (!stats.isFile() || stats.size === 0) {
       return false
     }
     // Disable retains the pattern file; confirm core.sparseCheckout through direct config reads.
-    return await isSparseCheckoutEnabled(gitDir)
+    return (await readGitDirConfigFlag(gitDir, 'core', 'sparsecheckout')) ?? false
   } catch {
     return false
   }
@@ -37,7 +45,7 @@ export async function resolveGitCommonDir(gitDir: string): Promise<string> {
 
 /**
  * O(1) repo-level precheck: when the shared `<commonDir>/config` exists and enables neither
- * `core.sparseCheckout` nor `extensions.worktreeConfig`, `isSparseCheckoutEnabled` returns `false`
+ * `core.sparseCheckout` nor `extensions.worktreeConfig`, sparse checkout is off
  * for every worktree sharing that common directory. Returns `false` (do not skip) on any missing
  * or unreadable config so callers fall back to per-worktree probing.
  */
@@ -62,16 +70,20 @@ export async function isRepoSparseCheckoutDisabled(
 }
 
 // Worktree config overrides shared config only while extensions.worktreeConfig is enabled.
-async function isSparseCheckoutEnabled(gitDir: string): Promise<boolean> {
+export async function readGitDirConfigFlag(
+  gitDir: string,
+  section: string,
+  key: string
+): Promise<boolean | undefined> {
   const commonDir = await resolveGitCommonDir(gitDir)
   const sharedConfig = await readGitConfigText(join(commonDir, 'config'))
-  const sharedFlag = parseCoreSparseCheckoutFlag(sharedConfig)
+  const sharedFlag = parseGitConfigFlag(sharedConfig, section, key)
   // Stale worktree config must not override a disabled extensions.worktreeConfig setting.
   if (parseGitConfigFlag(sharedConfig, 'extensions', 'worktreeconfig') !== true) {
-    return sharedFlag ?? false
+    return sharedFlag
   }
   const worktreeConfig = await readGitConfigText(join(gitDir, 'config.worktree'))
-  return parseCoreSparseCheckoutFlag(worktreeConfig) ?? sharedFlag ?? false
+  return parseGitConfigFlag(worktreeConfig, section, key) ?? sharedFlag
 }
 
 async function readGitConfigText(configPath: string): Promise<string> {
@@ -91,15 +103,21 @@ const GIT_CONFIG_SECTION_HEADER = /^\[\s*([A-Za-z0-9.-]+)(\s+"(?:[^"\\]|\\.)*")?
 const GIT_CONFIG_ASSIGNMENT = /^([A-Za-z][A-Za-z0-9-]*)\s*(?:=\s*(.*))?$/
 
 // `section` and `key` must be lowercase: git config names are case-insensitive.
-function parseGitConfigFlag(
+export function parseGitConfigFlag(
   configContent: string,
   section: string,
   key: string
 ): boolean | undefined {
   let inSection = false
   let value: boolean | undefined
-  for (const rawLine of configContent.split(/\r?\n/)) {
-    let rest = stripGitConfigComment(rawLine).trim()
+  for (const rawLine of configContent.split('\n')) {
+    let rest = rawLine.trim()
+    if (!inSection && !rest.startsWith('[')) {
+      continue
+    }
+    if (rest.includes('#') || rest.includes(';')) {
+      rest = stripGitConfigComment(rest).trimEnd()
+    }
     for (
       let header = rest.match(GIT_CONFIG_SECTION_HEADER);
       header;

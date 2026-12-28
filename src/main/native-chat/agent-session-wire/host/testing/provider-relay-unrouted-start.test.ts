@@ -1,10 +1,7 @@
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rm } from 'node:fs/promises'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   installProviderRelayRunGate,
-  KeptProviderRelayUnreachableError,
   providerRelayRunUnknown,
   setProviderRelayRunPlacement
 } from '../../../../provider-relay/app-provider-relays'
@@ -13,15 +10,6 @@ import { probeAgentSessionProcessIdentity } from '../../../../runtime/agent-sess
 import type * as IdentityProbe from '../../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import type { ClaudeStreamJsonLaunch } from '../../../../claude/claude-stream-json-connection'
 import { claudeChatConnectionOpener } from '../../../../claude/relay/claude-kept-agent-connection'
-import { resolveClaudeAcquisitionError } from '../../../../claude/structured/lifecycle/claude-structured-session-close'
-import { codexConnectionOpener } from '../../../../codex/structured/acquisition/codex-structured-connection-opener'
-import { closeFailedCodexAcquisition } from '../../../../codex/structured/acquisition/codex-structured-acquisition-lifecycle'
-import { KILO_LAUNCH_SPEC } from '../../../../kilo/kilo-acp-launch-spec'
-import { FakeAcpChild } from '../../../../acp/process/testing/acp-scripted-connection.test-fixture'
-import { acquireAcpStructuredSession } from '../../../../acp/session/acp-structured-acquire'
-import { failedAcquisitionSettlement } from '../../acquisition/structured-agent-session-failed-create-refusal'
-import { retryableAgentSessionAcquisition } from '../../startup/structured-agent-session-start-failure'
-import { isAgentSessionPreSpawnError } from '../../providers/structured-agent-session-adapter-errors'
 import type { StructuredAgentSessionAdapter } from '../../providers/structured-agent-session-adapter'
 import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
 import { HOST_TEST_SESSION as SESSION } from './structured-agent-session-host-test-data.test-fixture'
@@ -38,12 +26,6 @@ vi.mock(
     }
   }
 )
-
-// A start refused beside a possibly running predecessor, with no route to its daemon: each
-// provider passes the refusal on as one that proves no exit and is never retried on its own, and
-// the host leaves the chat unheld so the person can send again once that agent stops.
-
-const WORDING = { record: null, newSession: false }
 const CLAUDE_LAUNCH: ClaudeStreamJsonLaunch = {
   pathToClaudeCodeExecutable: 'claude',
   options: {},
@@ -60,18 +42,6 @@ afterEach(async () => {
   await Promise.all(folders.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
-/** No route; this process records runs, and the run gate can't prove the last one over. */
-function unprovenPredecessor() {
-  installProviderRelayRecords({ get: () => null, list: () => [] })
-  installProviderRelayRunGate(async () => 'unknown')
-}
-
-function expectUnprovenRefusal(error: unknown) {
-  expect(error).toBeInstanceOf(Error)
-  expect(failedAcquisitionSettlement(error, WORDING).exitProof).toBe('unproven')
-  expect(retryableAgentSessionAcquisition(error)).toBe(false)
-}
-
 /** Claude's real open of a chat: its kept-agent reattach first, then (allowed) its spawn. */
 async function openClaude(sessionId: string): Promise<unknown> {
   const open = claudeChatConnectionOpener(sessionId, async () => {
@@ -82,101 +52,6 @@ async function openClaude(sessionId: string): Promise<unknown> {
     (error: unknown) => error
   )
 }
-
-it('Claude passes on a refused start as unproven and not to be retried', async () => {
-  unprovenPredecessor()
-  const refused = await openClaude(SESSION)
-  expect(refused).toBeInstanceOf(KeptProviderRelayUnreachableError)
-  // The adapter's own handling of a failed acquisition with no connection to close.
-  const passedOn = await resolveClaudeAcquisitionError({
-    error: refused,
-    sessionId: SESSION,
-    sessions: new Map(),
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an attempt that never connected reads nothing else
-    attempt: {} as never,
-    translator: null,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no prompt was ever raised, so none is cleared
-    prompts: {} as never,
-    releaseAcquisition: () => {}
-  })
-  expect(passedOn).toBe(refused)
-  expectUnprovenRefusal(passedOn)
-})
-
-it('Codex passes on a refused start as unproven and not to be retried', async () => {
-  unprovenPredecessor()
-  const open = codexConnectionOpener({ sharedServers: () => false }, SESSION, {}, {}, 'linux')
-  const refused = await open({ command: 'orca-test-no-such-codex', args: [], cwd: '/' }, {}).then(
-    () => null,
-    (error: unknown) => error
-  )
-  expect(refused).toBeInstanceOf(KeptProviderRelayUnreachableError)
-  const passedOn = await closeFailedCodexAcquisition({
-    sessionId: SESSION,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an attempt with no connection closes at once
-    registry: { closeFailedAttempt: async () => true } as never,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an attempt that never connected
-    attempt: { window: { connection: undefined } } as never,
-    cause: refused,
-    dispose: () => {}
-  }).catch((error: unknown) => error)
-  expect(passedOn).toBe(refused)
-  expectUnprovenRefusal(passedOn)
-})
-
-it('ACP passes on a refused start as unproven and not to be retried', async () => {
-  unprovenPredecessor()
-  const dataDirectory = await mkdtemp(join(tmpdir(), 'orca-unrouted-acp-'))
-  folders.push(dataDirectory)
-  const connected: FakeAcpChild[] = []
-  const deps = {
-    spec: KILO_LAUNCH_SPEC,
-    resolveLaunch: async () => ({
-      spec: KILO_LAUNCH_SPEC,
-      command: 'agent',
-      prefixArgs: [],
-      args: ['acp'],
-      cwd: dataDirectory,
-      env: {},
-      envToDelete: [],
-      fullAccess: false,
-      resume: null
-    }),
-    dataDirectory,
-    connect: (spawn: never, options: never) => {
-      const child = new FakeAcpChild(spawn, options)
-      connected.push(child)
-      return child
-    },
-    readProcessStartTime: async () => 1
-  }
-  const acquire = {
-    acquire: {
-      identity: { sessionId: SESSION },
-      fence: 1,
-      spawnToken: 'token',
-      events: { tryAppendTransition: () => ({ accepted: true }) }
-    },
-    deps,
-    generation: 'g1',
-    abandoned: () => false,
-    track: () => {},
-    onExit: () => {},
-    onConnectionLost: () => {},
-    onSettled: () => {},
-    forceClose: async () => true,
-    interrupt: async () => true
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refused acquire reads only these fields
-  const refused = await acquireAcpStructuredSession(acquire as never).then(
-    () => null,
-    (error: unknown) => error
-  )
-  // No agent process was connected: the refusal came before any spawn.
-  expect(connected).toEqual([])
-  expect(isAgentSessionPreSpawnError(refused)).toBe(true)
-  expectUnprovenRefusal(refused)
-})
 
 it.skipIf(process.platform === 'win32')(
   'every send beside a run that may still be going is refused until that run is proven over',

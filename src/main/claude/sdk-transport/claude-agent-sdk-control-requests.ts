@@ -8,6 +8,8 @@ import {
   providerDiagnostic,
   withProviderDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
+import { errorMessage } from '../../../shared/errors/error-message'
+import * as appControls from './claude-agent-sdk-mcp-app-controls'
 
 export class ClaudeControlRequestError extends Error {
   constructor(
@@ -109,7 +111,7 @@ export function runClaudeControl<T>(
   const request = Promise.resolve()
     .then(run)
     .catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       if (
         error instanceof ClaudeControlRequestError ||
         error instanceof ClaudeControlRequestTimeoutError ||
@@ -140,7 +142,7 @@ export type ClaudeMcpAuthentication = {
   callbackExpected?: boolean
 }
 
-export type ClaudeMcpControls = {
+export type ClaudeMcpControls = appControls.ClaudeMcpAppControls & {
   status: () => Promise<McpServerStatus[]>
   /** Waits for the server to connect. */
   reconnect: (name: string) => Promise<void>
@@ -195,6 +197,7 @@ type RunControl = <T>(
 
 function createClaudeMcpControls(run: RunControl): ClaudeMcpControls {
   return {
+    ...appControls.createClaudeMcpAppControls(run, missingClaudeControl),
     status: () => run('mcp_status', (query) => query.mcpServerStatus(), 15_000),
     reconnect: (name) => run('mcp_reconnect', (query) => query.reconnectMcpServer(name), 30_000),
     toggle: (name, enabled) =>
@@ -255,11 +258,7 @@ export type ClaudeControlSurface = {
   setPromptSuggestionsPaused?: (paused: boolean, options?: ClaudeControlOptions) => Promise<void>
 }
 
-type InterruptingQuery = {
-  interrupt: (options?: {
-    cancelQueued?: boolean
-  }) => Promise<SDKControlInterruptResponse | undefined>
-}
+type InterruptingQuery = Pick<ClaudeControlSurface, 'interrupt'>
 
 export function createClaudeControlSurface(query: ClaudeControlQuery): ClaudeControlSurface {
   const run: RunControl = (subtype, invoke, timeoutMs = CLAUDE_DEFAULT_REQUEST_TIMEOUT_MS) => {

@@ -127,18 +127,23 @@ export async function consumeCompleteJsonlLines(args: {
           remainderLength = 0
           discarding = false
         } else {
-          let line = chunk.subarray(lineStart, newlineIndex)
-          // Only the first line carries a prefix; reset here to avoid allocations for complete lines.
+          let bytes = chunk
+          let start = lineStart
+          let end = newlineIndex
           if (remainderLength > 0) {
-            line = Buffer.concat([...remainderParts, line], recordLength)
+            bytes = Buffer.concat([...remainderParts, chunk.subarray(start, end)], recordLength)
+            start = 0
+            end = bytes.length
             remainderParts = []
             remainderLength = 0
           }
-          const lineEnd = line.at(-1) === CARRIAGE_RETURN_BYTE ? line.length - 1 : line.length
+          if (end > start && bytes[end - 1] === CARRIAGE_RETURN_BYTE) {
+            end--
+          }
           if (args.onLineBytes) {
-            args.onLineBytes(line.subarray(0, lineEnd))
+            args.onLineBytes(bytes.subarray(start, end))
           } else {
-            args.onLine(line.toString('utf-8', 0, lineEnd))
+            args.onLine(bytes.toString('utf-8', start, end))
           }
         }
         consumedThrough = newlineOffset + 1

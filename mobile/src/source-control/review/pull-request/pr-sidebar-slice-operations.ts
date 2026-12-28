@@ -4,6 +4,7 @@ import type { GitHubPRFileViewedState } from '../../../../../src/shared/github/p
 import type { GitHubWorkItemDetails } from '../../../../../src/shared/github/work-items/work-item-types'
 import type { GitLabProjectRef } from '../../../../../src/shared/gitlab/gitlab-types'
 import type { Translate } from '../../../i18n/mobile-i18n'
+import { localizeGitHubTargetError } from '../github-operations/github-target-invocation'
 import { readHostQueryLive } from '../../../query/host-query'
 import { hostQueryKey, type HostQueryTarget } from '../../../query/host-query-key'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -52,7 +53,14 @@ export function assemblePrSidebarState(args: {
     return { kind: 'hidden' }
   }
   if (!args.review) {
-    return args.reviewFailed ? prSidebarFailureState(args.reviewError, args.t) : { kind: 'loading' }
+    if (!args.reviewFailed) {
+      return { kind: 'loading' }
+    }
+    const failure = prSidebarFailureState(args.reviewError, args.t)
+    return {
+      ...failure,
+      message: localizeGitHubTargetError(failure.message, args.t) ?? failure.message
+    }
   }
   const marked = args.reviewFailed ? { refreshFailed: true as const } : {}
   if (args.review.kind === 'none') {
@@ -73,7 +81,11 @@ export function assemblePrSidebarState(args: {
         args.details ??
         (args.detailsDemanded && args.detailsFailed ? emptyPrSidebarDetails(args.review.pr) : null),
       checks: args.checks ?? [],
-      checksError: args.checksFailed ? (args.checksError?.message ?? null) : null,
+      checksError:
+        args.checksFailed && args.checksError?.message
+          ? (localizeGitHubTargetError(args.checksError.message, args.t) ??
+            args.checksError.message)
+          : null,
       pushTarget: args.review.pushTarget,
       linkedReviewNumber: args.review.linkedPRNumber ?? null,
       ...(args.isGitLabRepo

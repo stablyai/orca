@@ -3,7 +3,8 @@ import {
   AI_TEXT_ACTION_IDS,
   SOURCE_CONTROL_TEXT_ACTION_IDS,
   type AiActionId,
-  type AiTextActionId
+  type AiTextActionId,
+  type SourceControlActionId
 } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import {
   type CustomAgentId,
@@ -17,6 +18,30 @@ import type { Translate } from '@/i18n/use-translate'
 
 export const AI_TEXT_ACTION_ID_SET = new Set<string>(AI_TEXT_ACTION_IDS)
 export const SOURCE_CONTROL_TEXT_ACTION_ID_SET = new Set<string>(SOURCE_CONTROL_TEXT_ACTION_IDS)
+
+export function getSourceControlActionLabel(
+  actionId: SourceControlActionId,
+  t: Translate = translate
+): string {
+  switch (actionId) {
+    case 'commitMessage':
+      return t('settings.sourceControl.actionLabel.commitMessage', 'Commit message')
+    case 'pullRequest':
+      return t('settings.sourceControl.actionLabel.pullRequest', 'Pull request details')
+    case 'branchName':
+      return t('settings.sourceControl.actionLabel.branchName', 'Branch name')
+    case 'fixCommitFailure':
+      return t('settings.sourceControl.actionLabel.fixCommitFailure', 'Commit failure fixes')
+    case 'fixPushFailure':
+      return t('settings.sourceControl.actionLabel.fixPushFailure', 'Push failure fixes')
+    case 'fixChecks':
+      return t('settings.sourceControl.actionLabel.fixChecks', 'Broken checks fixes')
+    case 'resolveConflicts':
+      return t('settings.sourceControl.actionLabel.resolveConflicts', 'Conflict resolution')
+    case 'resolveComments':
+      return t('settings.sourceControl.actionLabel.resolveComments', 'Review comment resolution')
+  }
+}
 
 function isAiTextActionId(actionId: AiActionId): actionId is AiTextActionId {
   return AI_TEXT_ACTION_ID_SET.has(actionId)

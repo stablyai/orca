@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { PLUGIN_STORAGE_VALUE_MAX_BYTES } from '../workers/plugin-host-api-storage-schemas'
-import { PLUGIN_DECLARATIVE_CALLBACK_ID } from './plugin-declarative-catalog'
 import { PLUGIN_DECLARATIVE_LIMITS as LIMITS } from './plugin-declarative-limits'
 import {
   parsePluginDeclarativeTree,
@@ -36,30 +35,10 @@ export const pluginDeclarativeEventArgSchema = lazyZodSchema(() =>
 )
 export type PluginDeclarativeEventArg = z.infer<typeof pluginDeclarativeEventArgSchema>
 
-export const pluginDeclarativeEventPayloadSchema = lazyZodSchema(() =>
-  z
-    .object({
-      document: documentSchema,
-      revision: revisionSchema,
-      callback: z
-        .string()
-        .min(1)
-        .max(LIMITS.maxCallbackIdLength)
-        .regex(PLUGIN_DECLARATIVE_CALLBACK_ID),
-      args: z.array(pluginDeclarativeEventArgSchema).max(LIMITS.maxEventArgs),
-      /** Value controls: this edit's id, so the next render can say it has seen it. */
-      edit: revisionSchema.optional()
-    })
-    .strict()
-)
-export type PluginDeclarativeEventPayload = z.infer<typeof pluginDeclarativeEventPayloadSchema>
-
 /** The `ui.render` envelope; the tree has its own iterative, capped validator. */
 export const pluginDeclarativeRenderPayloadSchema = lazyZodSchema(() =>
   z.object({ document: documentSchema, revision: revisionSchema, tree: z.unknown() }).strict()
 )
-export type PluginDeclarativeRenderPayload = z.infer<typeof pluginDeclarativeRenderPayloadSchema>
-
 export const pluginDeclarativeErrorPayloadSchema = lazyZodSchema(() =>
   z
     .object({
@@ -71,8 +50,6 @@ export const pluginDeclarativeErrorPayloadSchema = lazyZodSchema(() =>
     })
     .strict()
 )
-export type PluginDeclarativeErrorPayload = z.infer<typeof pluginDeclarativeErrorPayloadSchema>
-
 export type PluginDeclarativeRenderResult =
   | (Extract<PluginDeclarativeTreeResult, { ok: true }> & { document: string; revision: number })
   | { ok: false; document: string | null; revision: number | null; error: string }
@@ -116,7 +93,6 @@ export const pluginDeclarativeReadyPayloadSchema = lazyZodSchema(() =>
 
 export const PLUGIN_DECLARATIVE_STATE_KEY = /^[A-Za-z0-9_.:-]{1,128}$/
 export const PLUGIN_DECLARATIVE_PERSIST_SCOPES = ['plugin', 'workspace'] as const
-export type PluginDeclarativePersistScope = (typeof PLUGIN_DECLARATIVE_PERSIST_SCOPES)[number]
 const storedVersionSchema = lazyZodSchema(() => z.number().int().min(0).max(1_000_000))
 
 /** One persisted atom value, as the guest writes it and the host stores it. */
@@ -153,8 +129,6 @@ export const pluginDeclarativePersistPayloadSchema = lazyZodSchema(() =>
     })
     .strict()
 )
-export type PluginDeclarativePersistPayload = z.infer<typeof pluginDeclarativePersistPayloadSchema>
-
 /**
  * guest → host `ui.retain` (dev hot reload only): keyed memory atoms that changed. An entry without
  * `value` held something that is not plain JSON, so the next guest starts that atom over.
@@ -183,8 +157,6 @@ export const pluginDeclarativeRetainPayloadSchema = lazyZodSchema(() =>
     })
     .strict()
 )
-export type PluginDeclarativeRetainPayload = z.infer<typeof pluginDeclarativeRetainPayloadSchema>
-
 /** host → guest `ui.hydrate`; scopes are absent when the host has nothing new for them. */
 export type PluginDeclarativeHydratePayload = {
   panel?: { id: string }

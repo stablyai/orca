@@ -1,3 +1,9 @@
+import {
+  LocalPtyProviderChangedError,
+  settledDaemonRestart
+} from '../../../daemon/providers/lifecycle/daemon-restart-state'
+import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
+import { LocalPtyHostShuttingDownError } from '../provider/local-startup-promises'
 import { PaneOwnerContentionError } from './pane-spawn-operation'
 import {
   isDaemonEndpointGoneError,
@@ -8,17 +14,18 @@ import {
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { keepAbsentPaneBindingForSwap, releaseAbsentPaneOwner } from './absent-pane-owner'
 import { excludeReplacedPaneOwner } from './replaced-pane-owner'
+import { mayUnaskedDaemonOwnMissedPane } from './unasked-daemon-pane-owner'
 import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { PANE_OWNER_UNASKED_DAEMON_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
 import type { StablePaneOwner, StablePaneSpawnContext } from './stable-owner'
 import { TerminalKilledError } from '../../../daemon/providers/adapter/daemon-pty-lifecycle-errors'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 
 /**
- * Layout-owner build: main's restart stops the pane's terminal, then starts the pane before that
- * exit lands; the killed terminal is gone, not a live owner to attach.
+ * Main's restart stops the pane's terminal, then starts the pane before that exit lands; the killed
+ * terminal is gone, not a live owner to attach.
  */
 function stoppedBeforeItsExit(error: unknown): boolean {
-  return ORCA_LAYOUT_OWNER_IS_MAIN && error instanceof TerminalKilledError
+  return error instanceof TerminalKilledError
 }
 
 type StablePaneAttachAttempt =
@@ -69,6 +76,11 @@ export async function attemptStablePaneAttach(
     if (!(error instanceof SessionNotFoundError || stoppedBeforeItsExit(error))) {
       throw error
     }
+    // Adapters answer only for their own generations; one no adapter asked may still run this pane.
+    const unaskedMayOwn =
+      error instanceof SessionNotFoundError &&
+      !args.attachOnlyView &&
+      (await mayUnaskedDaemonOwnMissedPane(provider))
     const ownerBeforeRetire = args.resolveOwner?.()
     if (ownerBeforeRetire && !isSameStablePaneOwner(ownerBeforeRetire, owner)) {
       return { lostTo: ownerBeforeRetire }
@@ -76,6 +88,10 @@ export async function attemptStablePaneAttach(
     if (args.attachOnlyView) {
       // Main-started views reuse the bound ID and its terminal history.
       throw new Error(PANE_NOT_LIVE_ERROR)
+    }
+    // Hold rather than start a second copy; a vanished owner keeps its existing outcome.
+    if (unaskedMayOwn && ownerBeforeRetire !== null) {
+      throw new Error(PANE_OWNER_UNASKED_DAEMON_ERROR)
     }
     // The adoption holds the pane's reservation, so its fresh bind can swap the dead binding.
     const kept = args.keepAbsentBinding ? keepAbsentPaneBindingForSwap(args, owner) : null
@@ -104,10 +120,12 @@ export async function reconcilePaneOwner<T>(args: {
   resolveOwner: () => StablePaneOwner | null
   attach: (owner: StablePaneOwner) => Promise<T | null>
   fresh: () => Promise<T>
+  signal?: AbortSignal
   losses?: number
 }): Promise<T> {
   let owner = args.owner
   let losses = args.losses ?? 0
+  let retriedAttach = false
   for (;;) {
     try {
       if (owner) {
@@ -115,9 +133,27 @@ export async function reconcilePaneOwner<T>(args: {
         if (attached !== null) {
           return attached
         }
+        owner = null
       }
       return await args.fresh()
     } catch (error) {
+      // Pre-RPC refusals can retry under the same reservation. Fresh starts retry in runPtySpawn.
+      if (owner && !retriedAttach && error instanceof LocalPtyProviderChangedError) {
+        retriedAttach = true
+        await settledDaemonRestart()
+        if (args.signal?.aborted) {
+          throw new Error('client_disconnected')
+        }
+        if (isHostStoppingOrShuttingDown()) {
+          throw new LocalPtyHostShuttingDownError()
+        }
+        const current = args.resolveOwner()
+        if (!current || !isSameStablePaneOwner(current, owner)) {
+          throw new PaneOwnerContentionError()
+        }
+        owner = current
+        continue
+      }
       if (!(error instanceof PaneOwnerContentionError) || losses++ >= 1) {
         throw error
       }

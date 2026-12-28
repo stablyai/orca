@@ -1,7 +1,7 @@
 // `orca google default`: the account Google commands and automation rules use when they name none.
-import type { GoogleStatusView } from '../../shared/google/google-connect-types'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getPresentStringFlag } from '../arguments/flags'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { caller, prepare } from './google'
@@ -11,7 +11,7 @@ export const GOOGLE_DEFAULT_HANDLERS: Record<string, CommandHandler> = {
     prepare(ctx, 'orca google default')
     const account = getPresentStringFlag(ctx.flags, 'account')
     if (account) {
-      const result = await ctx.client.call<{ defaultAccount: string }>('google.default.set', {
+      const result = await ctx.client.call('google.default.set', {
         ...caller(),
         account
       })
@@ -24,7 +24,7 @@ export const GOOGLE_DEFAULT_HANDLERS: Record<string, CommandHandler> = {
       return
     }
     // As the caller: a bot limited to some accounts hears the default its own calls use.
-    const status = await ctx.client.call<GoogleStatusView>('google.status', caller())
+    const status = await ctx.client.call('google.status', caller())
     const defaultAccount = status.result.defaultAccount
     if (defaultAccount === undefined) {
       throw new RuntimeClientError(
@@ -50,5 +50,5 @@ export function googleDefaultAccountLine(
   if (accounts.length === 0) {
     return 'No Google account is connected on this computer.'
   }
-  return `Couldn't read this computer's default Google account, so commands and automation rules without --account don't run. Pick one with \`orca google default --account <email>\`: ${accounts.join(', ')}.`
+  return `Couldn't read this computer's default Google account, so commands and automation rules without --account don't run. Pick one with \`${resolveInvokedCliCommand()} google default --account <email>\`: ${accounts.join(', ')}.`
 }

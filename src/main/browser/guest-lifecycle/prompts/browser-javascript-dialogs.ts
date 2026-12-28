@@ -1,13 +1,14 @@
 import type {
   BrowserJavaScriptDialogAnswer,
   BrowserJavaScriptDialogPrompt
-} from '../../../../shared/browser/prompts/browser-javascript-dialog'
+} from '#shared/browser/prompts/browser-javascript-dialog'
 import {
   browserPagePromptOrigin,
   closeBrowserPagePrompts,
   openBrowserPagePrompt,
   type BrowserPagePromptTarget
 } from './browser-page-prompts'
+import { flushStreamedBrowserClipboardCaptureOnDialog } from '../input/browser-streamed-clipboard-capture'
 
 type RunDialogInfo = {
   frame?: { origin?: string } | null
@@ -128,6 +129,7 @@ export function installBrowserJavaScriptDialogs(
         }
       }
     })
+    flushStreamedBrowserClipboardCaptureOnDialog(guestId)
     for (const listener of openedListeners.get(guestId) ?? []) {
       listener(dialog)
     }

@@ -1,4 +1,8 @@
 import {
+  deriveRepoSlug,
+  type PasteRepoCandidate
+} from '../../source-selection/smart-source-paste-intent'
+import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
@@ -19,13 +23,33 @@ export function resolveFormHost(args: {
   selectedRepo: MobileWorkspaceRepo | null
   serverClients: ReadonlyMap<ExecutionHostId, RpcClient> | undefined
   desktopClient: RpcClient | null
-}): { repoServer: ExecutionHostId | undefined; client: RpcClient | null } {
+}): {
+  repoServer: ExecutionHostId | undefined
+  executionHostId: ExecutionHostId
+  client: RpcClient | null
+} {
   if (args.group) {
-    return { repoServer: args.group.host.executionHost, client: args.group.host.client }
+    const repoServer = args.group.host.executionHost
+    return { repoServer, executionHostId: repoServer ?? 'local', client: args.group.host.client }
   }
   const repoServer = args.selectedRepo ? serverOf(args.selectedRepo) : undefined
   return {
     repoServer,
+    executionHostId: args.selectedRepo ? getRepoExecutionHostId(args.selectedRepo) : 'local',
     client: repoServer ? (args.serverClients?.get(repoServer) ?? null) : args.desktopClient
   }
+}
+
+// A pasted source can only switch to another repo served by this client.
+export function formHostRepos(
+  repos: readonly MobileWorkspaceRepo[],
+  server: ExecutionHostId | undefined
+) {
+  const hostRepos = repos.filter((repo) => serverOf(repo) === server)
+  const pasteRepos: PasteRepoCandidate[] = hostRepos.map((repo) => ({
+    id: repo.id,
+    displayName: repo.displayName,
+    slug: deriveRepoSlug(repo)
+  }))
+  return { hostRepos, pasteRepos }
 }

@@ -1,26 +1,26 @@
 // A crashed host cannot settle its working rows. Reopen marks them unverifiable, preserving keys
-// for later runs; never invent exits (docs/reference/ssh-execution-boundary.md).
+// for later runs; never invent exits (docs/agents-md-refs/ssh-execution-boundary.md).
 
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   isSubagentGroupFallbackText,
   normalizeSubagentState,
   subagentGroupFallbackText
-} from '../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+} from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import {
   backgroundTaskFallbackText,
   isSettledBackgroundTaskState,
   normalizeBackgroundTaskState
-} from '../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
-import { subagentFallbackText } from '../../../../shared/native-chat/transcript/subagents/native-chat-subagent-items'
+} from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
+import { subagentFallbackText } from '#shared/native-chat/transcript/subagents/native-chat-subagent-items'
 import {
   isBackgroundTaskBlock,
   isSubagentBlock,
@@ -29,7 +29,7 @@ import {
   type NativeChatBackgroundTaskBlock,
   type NativeChatSubagentBlock,
   type NativeChatSubagentGroupBlock
-} from '../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 
 export type JournalSubagentLivenessRevision = {
   identity: AgentJournalItemIdentity

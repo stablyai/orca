@@ -1,15 +1,15 @@
 // When this computer starts listening for asks from agents on the servers it is paired to: once the
 // host serves, and when an agent here becomes able to take one. Nothing opens while no server is paired
 // or no agent here is active.
-import type { Bot } from '../../../../../shared/bot-types'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { Bot } from '#shared/bot-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 type BotsRead = {
   bots: { enabled(): boolean; list(): readonly Pick<Bot, 'id' | 'name' | 'paused'>[] }
 }
 
 /** Whether this computer listens for asks from capable paired servers: some agent here can take one.
- *  With a server's switch off its first ask asks a person; with Not now its askers hear why. */
+ *  With a server's switch off its asks prompt a person. */
 export function listensForPairedServerAsks(runtime: BotsRead): boolean {
   return runtime.bots.enabled() && runtime.bots.list().some((bot) => !bot.paused)
 }

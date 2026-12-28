@@ -8,6 +8,7 @@ import {
   detectImageFileSignature,
   type ImageFileSignature
 } from '../../../shared/file-content/image-file-signature'
+import { formatFileSize } from '../../../shared/text/format-bytes'
 
 export const NOT_A_REGULAR_FILE_MESSAGE = 'Not a regular file'
 
@@ -20,7 +21,7 @@ export class FileTooLargeError extends Error {}
 
 export function fileTooLargeError(size: number, limit: number): Error {
   return new FileTooLargeError(
-    `File too large: ${(size / 1024 / 1024).toFixed(1)}MB exceeds ${limit / 1024 / 1024}MB limit`
+    `File too large: ${formatFileSize(size)} exceeds ${formatFileSize(limit)} limit`
   )
 }
 

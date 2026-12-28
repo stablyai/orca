@@ -6,7 +6,6 @@ import type {
   WorkspaceSessionState
 } from '../../workspace-session/workspace-session-state-types'
 import { restoresSavedContentTab } from '../editor-tabs/saved-editor-tab-restore'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import type { Tab, TabGroup } from '../tab-groups/tab-types'
 import {
   readCanonicalPtyOwners,
@@ -96,6 +95,7 @@ export type ResolvedStoredWorkspaceTabs = {
   orphanBrowsers: { id: string; record: BrowserWorkspace }[]
   unmergedTerminals: TerminalTab[]
   subsumed: { rowId: string; canonicalTabId: string }[]
+  prunedTransientTabs: boolean
 }
 
 /**
@@ -117,7 +117,7 @@ export function resolveStoredWorkspaceTabs(
   const unified: ResolvedStoredTab[] = []
 
   // Prune transient tabs only when loading with main’s views; loads without views retain all stored tabs.
-  const viewsOf = ORCA_LAYOUT_OWNER_IS_MAIN ? options.editorViewsOf : undefined
+  const viewsOf = options.editorViewsOf
   const savedEditFilePaths = viewsOf
     ? new Set((ownEntry(session.openFilesByWorktree, key) ?? []).map((file) => file.filePath))
     : null
@@ -127,6 +127,7 @@ export function resolveStoredWorkspaceTabs(
       )
     : null
 
+  let prunedTransientTabs = false
   for (const entry of unifiedEntries) {
     if (tabIds.has(entry.id) || aliases.has(entry.id)) {
       continue
@@ -138,6 +139,7 @@ export function resolveStoredWorkspaceTabs(
         viewedEntities!.has(entry.entityId)
       )
     ) {
+      prunedTransientTabs = true
       continue
     }
     if (entry.contentType === 'terminal') {
@@ -158,16 +160,15 @@ export function resolveStoredWorkspaceTabs(
   }
 
   const orphanBrowsers: { id: string; record: BrowserWorkspace }[] = []
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    for (const record of ownEntry(session.browserTabsByWorktree, key) ?? []) {
-      if (browserEntities.has(record.id)) {
-        continue
-      }
-      const id = options.mintId(`browser-tab:${record.id}`)
-      browserEntities.add(record.id)
-      tabIds.add(id)
-      orphanBrowsers.push({ id, record })
+
+  for (const record of ownEntry(session.browserTabsByWorktree, key) ?? []) {
+    if (browserEntities.has(record.id)) {
+      continue
     }
+    const id = options.mintId(`browser-tab:${record.id}`)
+    browserEntities.add(record.id)
+    tabIds.add(id)
+    orphanBrowsers.push({ id, record })
   }
 
   const unmergedTerminals: TerminalTab[] = []
@@ -188,5 +189,5 @@ export function resolveStoredWorkspaceTabs(
     }
   }
 
-  return { aliases, unified, orphanBrowsers, unmergedTerminals, subsumed }
+  return { aliases, unified, orphanBrowsers, unmergedTerminals, subsumed, prunedTransientTabs }
 }

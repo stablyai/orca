@@ -2,6 +2,7 @@ import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catal
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { WorkspaceLookupsPart } from '../../../../../../workspaces/catalog/workspace-lookups-part'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import {
   THIS_COMPUTER,
@@ -32,6 +33,7 @@ export async function preflightWorkerLaunchMode(
     resolvedWorktree?: { id: string; repoId: string }
     creationTarget?: { repoSelector: string }
     chat: OrcaSessionId | null
+    reopensTerminal?: true
     resolvedLaunch: {
       launch: {
         preferences: AgentLaunchPreferences | undefined
@@ -55,7 +57,7 @@ export async function preflightWorkerLaunchMode(
   )
   const settled = settleWorkerLaunchPreferencesForMode(
     args.agent,
-    mode.mode,
+    args.reopensTerminal ? 'terminal' : mode.mode,
     args.params.inheritedLaunchPreferences,
     args.resolvedLaunch.launch,
     args.resolvedLaunch.warning
@@ -82,11 +84,12 @@ export function nameRefusingComputer(error: unknown, computer: string): unknown 
     : error
 }
 
-type PreflightRuntime = Pick<
-  OrcaRuntimeService,
-  'getStructuredAgentSessionCreateSupport' | 'detectProjectLaunchContext'
-> &
-  Partial<Pick<OrcaRuntimeService, 'requireStore'>>
+type InstalledAgentRuntime = Partial<Pick<OrcaRuntimeService, 'requireStore'>> & {
+  parts: { catalog: Pick<WorkspaceLookupsPart, 'detectProjectLaunchContext'> }
+}
+
+type PreflightRuntime = InstalledAgentRuntime &
+  Pick<OrcaRuntimeService, 'getStructuredAgentSessionCreateSupport'>
 
 /**
  * Settle the worker's mode, and that its agent can run, on the computer that runs it, before any
@@ -120,8 +123,7 @@ export async function preflightWorkerAgentOnHost(args: {
 /** Every worker start's installed-agent check, before any workspace, terminal or Dispatch exists. An
  *  unreadable host (an unserved SSH target, a folder without one repo) is left to the launch. */
 export async function refuseUninstalledWorkerAgent(
-  runtime: Pick<OrcaRuntimeService, 'detectProjectLaunchContext'> &
-    Partial<Pick<OrcaRuntimeService, 'requireStore'>>,
+  runtime: InstalledAgentRuntime,
   target: {
     agent: TuiAgent | undefined
     repoSelector: string | undefined
@@ -133,7 +135,9 @@ export async function refuseUninstalledWorkerAgent(
   if (!agent || target.terminal || !repoSelector) {
     return
   }
-  const context = await runtime.detectProjectLaunchContext(repoSelector, agent).catch(() => null)
+  const context = await runtime.parts.catalog
+    .detectProjectLaunchContext(repoSelector, agent)
+    .catch(() => null)
   if (!context || context.agents.includes(agent)) {
     return
   }

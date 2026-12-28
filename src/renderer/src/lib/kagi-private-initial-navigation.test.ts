@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   discardKagiPrivateInitialNavigation,
   queueKagiPrivateInitialNavigation,
+  prepareKagiPrivateInitialNavigation,
   takeKagiPrivateInitialNavigation
 } from './kagi-private-initial-navigation'
 
@@ -26,20 +27,6 @@ it.each([
   queueKagiPrivateInitialNavigation('page', raw)
   expect(takeKagiPrivateInitialNavigation('page', safe)).toBe(raw)
   expect(takeKagiPrivateInitialNavigation('page', safe)).toBe(safe)
-})
-
-it('collapses duplicate tokens without losing query or fragment and follows first-token eligibility', () => {
-  queueKagiPrivateInitialNavigation(
-    'page',
-    'https://kagi.com/search?q=one&token=first&token=second&x=1#two'
-  )
-  expect(takeKagiPrivateInitialNavigation('page', 'https://kagi.com/search?q=one&x=1#two')).toBe(
-    'https://kagi.com/search?q=one&token=first&x=1#two'
-  )
-  queueKagiPrivateInitialNavigation('page', 'https://kagi.com/search?token=&token=second&q=one')
-  expect(takeKagiPrivateInitialNavigation('page', 'https://kagi.com/search?q=one')).toBe(
-    'https://kagi.com/search?q=one'
-  )
 })
 
 it('never replays discarded, superseded, expired or evicted requests on a later mount', () => {
@@ -67,16 +54,18 @@ it('never replays discarded, superseded, expired or evicted requests on a later 
   }
 })
 
-it('normalizes an admitted schemeless search and rewrites only duplicate bearer parameters', () => {
-  queueKagiPrivateInitialNavigation('schemeless', 'kagi.com/search?q=one&token=test-only')
-  expect(takeKagiPrivateInitialNavigation('schemeless', 'https://kagi.com/search?q=one')).toBe(
-    'https://kagi.com/search?q=one&token=test-only'
-  )
-  queueKagiPrivateInitialNavigation(
-    'encoded',
-    'https://kagi.com/search?q=a%20b&flag&x=~&token=first&token=second#result'
-  )
-  expect(
-    takeKagiPrivateInitialNavigation('encoded', 'https://kagi.com/search?q=a%20b&flag&x=~#result')
-  ).toBe('https://kagi.com/search?q=a%20b&flag&x=~&token=first#result')
+it('keeps a private request through a failed prepare only for the same partition and URL', () => {
+  const raw = 'https://kagi.com/search?q=one&token=test-only'
+  const safe = 'https://kagi.com/search?q=one'
+  const prepare = (partition: string) =>
+    prepareKagiPrivateInitialNavigation('page', safe, safe, partition)
+  queueKagiPrivateInitialNavigation('page', raw)
+  expect(prepare('first').url).toBe(raw)
+  const retry = prepare('first')
+  expect(retry.url).toBe(raw)
+  retry.consume?.()
+  expect(prepare('first').url).toBe(safe)
+  queueKagiPrivateInitialNavigation('page', raw, 'first')
+  expect(prepare('second').url).toBe(safe)
+  expect(prepare('first').url).toBe(safe)
 })

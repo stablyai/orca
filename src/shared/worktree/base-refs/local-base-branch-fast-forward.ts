@@ -1,6 +1,7 @@
 import { retryOnGitLockContention } from '../../git/commands/git-lock-contention'
 import { parseGitRevListAheadBehindCounts } from '../../git/refs/git-rev-list-output'
 import { isShowRefNoMatchError } from '../../git/refs/git-show-ref-no-match'
+import { buildExactCommitRefForEachArgs, parseExactCommitRefLine } from './base-ref'
 import type {
   LocalBaseBranchLocalOnlyCommits,
   LocalBaseRefRefreshResult
@@ -28,6 +29,8 @@ export type LocalBaseBranchRefs = {
   fullRef: string
   /** `refs/remotes/<remote>/<branch>` */
   remoteTrackingRef: string
+  /** Pre-resolved exact tracking commit OID so checkout and local refresh share one target. */
+  remoteOid?: string
 }
 
 type LocalBaseRefRefreshStatus = LocalBaseRefRefreshResult['status']
@@ -97,7 +100,7 @@ export async function inspectLocalBaseBranch(
   let remoteOid: string
   try {
     localOid = await revParseCommit(git, repoPath, fullRef)
-    remoteOid = await revParseCommit(git, repoPath, remoteTrackingRef)
+    remoteOid = refs.remoteOid ?? (await revParseCommit(git, repoPath, remoteTrackingRef))
     if (localOid === remoteOid) {
       return { status: 'nothing_to_do' }
     }
@@ -252,6 +255,14 @@ export async function revParseCommit(
   repoPath: string,
   ref: string
 ): Promise<string> {
+  if (ref.startsWith('refs/')) {
+    const { stdout } = await git.exec(buildExactCommitRefForEachArgs(ref), repoPath)
+    const oid = parseExactCommitRefLine(stdout, ref)
+    if (!oid) {
+      throw new Error(`${ref} did not resolve to a commit`)
+    }
+    return oid
+  }
   const { stdout } = await git.exec(['rev-parse', '--verify', `${ref}^{commit}`], repoPath)
   const oid = stdout.trim()
   if (!oid) {

@@ -58,18 +58,6 @@ function frameFacts(result: unknown): RelayStreamFrameFacts | null {
   }
 }
 
-/** The message of the error frame a failed or closed stream ends with, or null for any other frame. */
-export function relayStreamError(result: unknown): string | null {
-  return typeof result === 'object' &&
-    result !== null &&
-    'type' in result &&
-    result.type === 'error' &&
-    'message' in result &&
-    typeof result.message === 'string'
-    ? result.message
-    : null
-}
-
 const isStreamingOpener = (response: RpcResponse): boolean =>
   response.ok && response.streaming === true
 

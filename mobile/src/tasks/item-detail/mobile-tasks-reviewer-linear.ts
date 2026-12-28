@@ -1,3 +1,4 @@
+import { orderLinearStatusSections } from '../../../../src/shared/linear/status-section-order'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../src/shared/github/repositories/repository-identity'
 import {
   getLinearPriorityLabel,
@@ -15,7 +16,6 @@ import type {
 import type {
   GitHubAssignableUser,
   GitHubPRReviewSummary,
-  GitHubRepoSources,
   LinearTeam
 } from '../mobile-tasks-provider-detail-types'
 import type { LinearMobileIssue as LinearIssue } from '../providers/linear/linear-mobile-issue-read'
@@ -64,25 +64,11 @@ export function getGitHubReviewerSeedUsers(item: {
   return [...byLogin.values()]
 }
 
-export function sameGitHubOwnerRepo(
-  a: GitHubOwnerRepo | null | undefined,
-  b: GitHubOwnerRepo | null | undefined
-): boolean {
-  return (
-    !!a &&
-    !!b &&
-    a.owner.toLowerCase() === b.owner.toLowerCase() &&
-    a.repo.toLowerCase() === b.repo.toLowerCase()
-  )
-}
-
-export function hasGitHubIssueSourceChoice(sources: GitHubRepoSources | undefined): boolean {
-  return Boolean(
-    sources?.prs &&
-    sources.upstreamCandidate &&
-    !sameGitHubOwnerRepo(sources.prs, sources.upstreamCandidate)
-  )
-}
+export {
+  gitHubOriginSource,
+  hasGitHubIssueSourceChoice,
+  sameGitHubOwnerRepo
+} from '../repositories/hosted-repo-selection'
 
 export function issueSourceSlug(t: Translate, source: GitHubOwnerRepo | null | undefined): string {
   return source ? `${source.owner}/${source.repo}` : t('common.unknown', 'Unknown')
@@ -108,7 +94,7 @@ export function sortLinearIssues(
   return keyed.map(({ issue }) => issue)
 }
 
-export function getLinearIssueGroup(
+function getLinearIssueGroup(
   issue: LinearIssue,
   groupBy: LinearGroupBy,
   t: Translate,
@@ -131,7 +117,7 @@ export function getLinearIssueGroup(
   if (groupBy === 'priority') {
     return {
       key: `priority:${issue.priority}`,
-      label: getLinearPriorityLabel(issue.priority),
+      label: getLinearPriorityLabel(t, issue.priority),
       color: issue.priority === 1 ? colors.statusRed : colors.accentBlue
     }
   }
@@ -143,16 +129,6 @@ export function getLinearIssueGroup(
     label: t('tasks.reviewerLinear.issues', 'Issues'),
     color: colors.accentBlue
   }
-}
-
-export function groupLinearIssues(
-  issues: LinearIssue[],
-  groupBy: LinearGroupBy,
-  orderBy: LinearOrderBy,
-  t: Translate,
-  colors: MobilePalette
-): LinearIssueSection[] {
-  return groupOrderedLinearIssues(sortLinearIssues(issues, orderBy), groupBy, t, colors)
 }
 
 export function groupSortedLinearIssues(
@@ -196,16 +172,24 @@ function groupOrderedLinearIssues(
       })
     }
   }
-  return [...sections.values()]
+  const groups = [...sections.values()]
+  if (groupBy === 'priority') {
+    return groups.sort(
+      (a, b) =>
+        getLinearPriorityRank(a.issues[0].priority) - getLinearPriorityRank(b.issues[0].priority)
+    )
+  }
+  return groupBy === 'status' ? orderLinearStatusSections(groups) : groups
 }
 
 export function linearIssueSecondaryParts(
+  t: Translate,
   issue: LinearIssue,
   displayProperties: ReadonlySet<LinearDisplayProperty>
 ): string[] {
   const parts = [issue.identifier]
   if (displayProperties.has('priority')) {
-    parts.push(getLinearPriorityLabel(issue.priority))
+    parts.push(getLinearPriorityLabel(t, issue.priority))
   }
   if (displayProperties.has('assignee') && issue.assignee?.displayName) {
     parts.push(issue.assignee.displayName)
@@ -217,7 +201,7 @@ export function linearIssueSecondaryParts(
     parts.push(issue.labels.slice(0, 2).join(', '))
   }
   if (displayProperties.has('updated')) {
-    parts.push(formatUpdatedAt(issue.updatedAt))
+    parts.push(formatUpdatedAt(issue.updatedAt, t))
   }
   return parts
 }

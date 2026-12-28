@@ -2,7 +2,7 @@ import {
   withGitHubRepoExecution,
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
-import type { GitHubRerunPRChecksResult } from '../../../../shared/github/checks/check-types'
+import type { GitHubRerunPRChecksResult } from '#shared/github/checks/check-types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { acquire, release } from '../../execution/github-operation-slots'
 
@@ -10,13 +10,10 @@ import { acquire, release } from '../../execution/github-operation-slots'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { classifyRerunChecksError } from '../../api/gh-error-classification'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { getPRChecks } from './get-pr-checks'
 import { parseActionsRunId } from './check-detail-field-mapping'
-import {
-  codeHostFailure,
-  classifiedFailure
-} from '../../../../shared/source-control/code-host-failure-copy'
+import { codeHostFailure, classifiedFailure } from '#shared/source-control/code-host-failure-copy'
 export async function rerunPRChecks(
   repoPath: string,
   prNumber: number,
@@ -78,10 +75,7 @@ export async function rerunPRChecks(
         const endpoint = options.failedOnly
           ? `repos/${ownerRepo.owner}/${ownerRepo.repo}/actions/runs/${runId}/rerun-failed-jobs`
           : `repos/${ownerRepo.owner}/${ownerRepo.repo}/actions/runs/${runId}/rerun`
-        await ghExecFileAsync(['api', '-X', 'POST', endpoint], {
-          ...ghOptions,
-          env: { ...process.env, GH_PROMPT_DISABLED: '1' }
-        })
+        await ghExecFileAsync(['api', '-X', 'POST', endpoint], ghOptions)
         count += 1
       }
       for (const checkRunId of checkRunIds) {
@@ -92,7 +86,7 @@ export async function rerunPRChecks(
             'POST',
             `repos/${ownerRepo.owner}/${ownerRepo.repo}/check-runs/${checkRunId}/rerequest`
           ],
-          { ...ghOptions, env: { ...process.env, GH_PROMPT_DISABLED: '1' } }
+          ghOptions
         )
         count += 1
       }

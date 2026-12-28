@@ -8,6 +8,7 @@ import {
   resolveExplicitFileLinkTargetPath
 } from '../../../../../../shared/file-links/explicit-file-link-target'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
+import { isWslMovedChatPathKnown, wslMovedChatPathText } from './wsl-moved-chat-folder'
 
 export type NativeChatResolvedFileLink = {
   absolutePath: string
@@ -48,26 +49,40 @@ function resolvePathText(
 function routeNativeChatFileHref(
   href: string | undefined,
   base: string,
-  worktreePath: string
+  { worktreePath, wslMove }: NativeChatFileLinkContext
 ): NativeChatHrefRoute {
   const route = routeNativeChatHref(href)
-  return route.kind === 'file'
-    ? { ...route, pathText: toWindowsHostDrivePath(route.pathText, base, worktreePath) }
-    : route
+  if (route.kind !== 'file') {
+    return route
+  }
+  return {
+    ...route,
+    pathText: wslMove
+      ? wslMovedChatPathText(route.pathText, wslMove)
+      : toWindowsHostDrivePath(route.pathText, base, worktreePath)
+  }
 }
 
 export function resolveNativeChatFileLink(
   href: string | undefined,
   context: NativeChatFileLinkContext | null
 ): NativeChatResolvedFileLink | null {
-  if (!context) {
+  const link = resolveInChatFolder(href, context)
+  return link && isWslMovedChatPathKnown(link.absolutePath, context?.wslMove) ? link : null
+}
+
+function resolveInChatFolder(
+  href: string | undefined,
+  context: NativeChatFileLinkContext | null
+): NativeChatResolvedFileLink | null {
+  if (!context || context.wslMove?.isProjectListed === false) {
     return null
   }
   const base = normalizeWindowsHostMsysCwd(
     context.pathBase ?? context.worktreePath,
     context.worktreePath
   )
-  const route = routeNativeChatFileHref(href, base, context.worktreePath)
+  const route = routeNativeChatFileHref(href, base, context)
   if (route.kind !== 'file') {
     return null
   }

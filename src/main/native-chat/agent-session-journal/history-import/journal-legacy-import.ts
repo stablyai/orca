@@ -6,6 +6,7 @@ import {
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type * as ids from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { resolveNativeChatTranscriptAgent } from '../../../../shared/native-chat/native-chat-agent-support'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { resolveSessionFilePath, type ResolveSessionFileOptions } from '../../session-file-resolver'
 import { readOpenCodeNativeChatTranscriptFull } from '../../transcript-history/opencode/transcript-opencode'
 import { prepareHermesImport } from './journal-hermes-import'
@@ -13,7 +14,8 @@ import { prepareAntigravityImport } from './journal-antigravity-import'
 import { prepareDroidImport } from './journal-droid-import'
 import { prepareKimiImport } from './journal-kimi-import'
 import { prepareDshImport } from './journal-dsh-import'
-import { replacementItems } from './journal-replacement-items'
+import { createNewestItemWindow } from './journal-newest-item-window'
+import { replacementItem } from './journal-replacement-items'
 import { decodeJsonlReplacementItems } from './journal-jsonl-import'
 import {
   LEGACY_IMPORT_BLOCK_LIMITS,
@@ -22,7 +24,7 @@ import {
 import { createPiTranscriptCollector } from './journal-pi-active-branch'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
-import type { AgentSessionJournal } from '../journal-store'
+import type { AgentSessionJournal } from '../store/journal-store'
 // Hydrating a journal from a bridge-era transcript.
 //
 // Ordinary messages reuse the existing per-agent transcript decoders; Pi also
@@ -54,7 +56,14 @@ export type LegacyImportResult =
   | { ok: false; error: string }
 
 type PreparedLegacyImport =
-  | { ok: true; items: JournalReplacementItem[]; sourceEmpty: boolean; forkTipItemIds?: string[] }
+  | {
+      ok: true
+      items: JournalReplacementItem[]
+      sourceEmpty: boolean
+      forkTipItemIds?: string[]
+      /** The name saved in the transcript itself, never one derived from a prompt. */
+      conversationName?: string
+    }
   // cause keeps a typed adoption refusal for the caller.
   | { ok: false; error: string; cause?: unknown }
 
@@ -125,7 +134,7 @@ export async function prepareLegacyTranscriptImport(input: {
   }
 
   try {
-    const { items, sourceEmpty, forkTipItemIds } = await decodeJsonlReplacementItems({
+    const decoded = await decodeJsonlReplacementItems({
       filePath,
       transcriptAgent,
       agent: input.agent,
@@ -139,9 +148,9 @@ export async function prepareLegacyTranscriptImport(input: {
       limits,
       createCollector: input.agent === 'pi' ? createPiTranscriptCollector : undefined
     })
-    return { ok: true, items, sourceEmpty, forkTipItemIds }
+    return { ok: true, ...decoded }
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err), cause: err }
+    return { ok: false, error: errorMessage(err), cause: err }
   }
 }
 
@@ -153,41 +162,50 @@ async function prepareOpenCodeImport(input: {
   limits: JournalPayloadLimits
 }): Promise<PreparedLegacyImport> {
   const dbPath = input.options?.filePath
+  const zcodeAgent = input.agent === 'zcode' ? ('zcode' as const) : undefined
   if (input.options?.source) {
     if (!dbPath) {
       return { ok: false, error: 'The conversation database is unavailable.' }
     }
     try {
-      await validateAdoptedOpenCodeSource(dbPath, input.options.source, input.options.signal)
+      await validateAdoptedOpenCodeSource(
+        dbPath,
+        input.options.source,
+        input.options.signal,
+        zcodeAgent
+      )
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err), cause: err }
+      return { ok: false, error: errorMessage(err), cause: err }
     }
   }
   const read = await readOpenCodeNativeChatTranscriptFull(
     input.sessionId,
-    dbPath ? { resolveDbPath: async () => dbPath } : {}
+    dbPath ? { resolveDbPath: async () => dbPath } : {},
+    input.options?.signal,
+    zcodeAgent
   )
   if ('error' in read) {
     return { ok: false, error: read.error }
   }
-  const identities = read.messages.map((message): ids.AgentJournalItemIdentity => ({
-    provider: 'legacy',
-    agent: input.agent,
-    sessionId: input.sessionId,
-    recordId: message.id
-  }))
-  const items = replacementItems(read.messages, identities, input.limits)
+  const retained = createNewestItemWindow(MAX_LEGACY_IMPORT_RETAINED_BYTES)
+  const itemIdentity = (recordId: string): ids.AgentJournalItemIdentity =>
+    zcodeAgent
+      ? { provider: 'zcode', sessionId: input.sessionId, uuid: recordId }
+      : {
+          provider: 'legacy',
+          agent: input.agent,
+          sessionId: input.sessionId,
+          recordId
+        }
+  for (const message of read.messages) {
+    retained.push(replacementItem(message, itemIdentity(message.id), input.limits))
+  }
   return {
     ok: true,
-    items,
+    items: retained.items(),
     sourceEmpty: read.sourceEmpty === true,
     forkTipItemIds: read.forkTipItemIds?.map((recordId) =>
-      agentJournalItemKey({
-        provider: 'legacy',
-        agent: input.agent,
-        sessionId: input.sessionId,
-        recordId
-      })
+      agentJournalItemKey(itemIdentity(recordId))
     )
   }
 }

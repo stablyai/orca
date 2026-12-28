@@ -78,6 +78,15 @@ export function isSleepingSweepExempt(
   return alwaysShowDefaultBranchWorkspace !== false && isMainWorktree
 }
 
+export function sweepsSleepingMainWorktrees(
+  filters: Pick<WorkspaceRowFilters, 'hideSleepingWorkspaces' | 'alwaysShowDefaultBranchWorkspace'>
+): boolean {
+  return (
+    filters.hideSleepingWorkspaces &&
+    !isSleepingSweepExempt(true, filters.alwaysShowDefaultBranchWorkspace)
+  )
+}
+
 const KIND_READERS: Record<
   WorkspaceKind,
   <Row>(read: WorkspaceRowFactReader<Row>, row: Row) => boolean
@@ -185,11 +194,6 @@ export function activeWorkspaceRowFilterKeys(
 ): (keyof WorkspaceRowFilters)[] {
   const changed = changedWorkspaceRowFilters(filters, NO_WORKSPACE_ROW_FILTERS)
   return WORKSPACE_ROW_FILTER_KEYS.filter((key) => key in changed)
-}
-
-/** Pluralized "N filter(s)" for an options trigger's tooltip and accessibility label. */
-export function formatActiveFilterLabel(count: number): string {
-  return `${count} ${count === 1 ? 'filter' : 'filters'}`
 }
 
 /** An effective restriction without a listed project still needs a way to clear it. */

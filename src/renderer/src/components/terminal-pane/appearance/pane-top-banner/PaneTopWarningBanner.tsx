@@ -3,7 +3,8 @@ import { TriangleAlert, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { useTranslate } from '@/i18n/use-translate'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
 /** Stacks the pane's banners top to bottom and reserves their total height for the terminal. */
 function layoutPaneTopBanners(pane: HTMLElement, leaving?: HTMLElement): void {
@@ -16,6 +17,10 @@ function layoutPaneTopBanners(pane: HTMLElement, leaving?: HTMLElement): void {
     banner.style.setProperty('--orca-pane-top-banner-offset', `${offset}px`)
     offset += banner.offsetHeight
     count += 1
+  }
+  const search = pane.querySelector<HTMLElement>(':scope > [data-terminal-search-root]')
+  if (search && search !== leaving) {
+    search.style.setProperty('--orca-pane-top-banner-offset', `${offset}px`)
   }
   if (count === 0) {
     pane.style.removeProperty('--orca-pane-top-banner-height')
@@ -53,12 +58,12 @@ function measureControlsInset(banner: HTMLElement, controls: HTMLElement | null)
 }
 
 /** Reserves the banner's height at the top of its pane so the terminal refits below it. */
-function useReservePaneTopSpace(): React.RefObject<HTMLDivElement | null> {
+export function useReservePaneTopSpace(active = true): React.RefObject<HTMLDivElement | null> {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const banner = ref.current
     const pane = banner?.parentElement
-    if (!banner || !pane) {
+    if (!active || !banner || !pane) {
       return
     }
     const layer = paneTitleLayer(pane)
@@ -87,7 +92,7 @@ function useReservePaneTopSpace(): React.RefObject<HTMLDivElement | null> {
       // Why exclude this banner: React runs this before it takes the node out of the pane.
       layoutPaneTopBanners(pane, banner)
     }
-  }, [])
+  }, [active])
   return ref
 }
 
@@ -129,6 +134,8 @@ const TONE_CLASSES: Record<
 
 export type PaneTopBannerProps = {
   title: React.ReactNode
+  /** Quiet tone only: progressively shorter titles tried in order when `title` overflows its slot. */
+  narrowTitles?: React.ReactNode[]
   /** Moves the live region to one hidden node that announces this; pass it (empty until there is news) in every phase so the node persists. */
   announcement?: string
   body?: React.ReactNode
@@ -137,6 +144,8 @@ export type PaneTopBannerProps = {
   icon?: LucideIcon
   /** A short label set before the title, e.g. what kind of pane this is. */
   badge?: string
+  /** Optional tooltip shown on hover/focus of the badge. */
+  badgeTooltip?: string
   primaryAction: React.ReactNode
   /** Quiet tone only: `start` sets the action right after the title, clear of controls over the pane's top-right corner. */
   actionPlacement?: 'start' | 'end'
@@ -175,14 +184,122 @@ function BannerLiveRegion({ announcement }: { announcement: string }): React.JSX
   )
 }
 
+// Right edge of the laid-out content; children that clip themselves (a truncating worker name) count by their box.
+function contentRight(el: Element): number {
+  let right = -Infinity
+  for (const child of el.childNodes) {
+    if (child instanceof Text) {
+      const range = document.createRange()
+      range.selectNodeContents(child)
+      right = Math.max(right, range.getBoundingClientRect().right)
+    } else if (child instanceof Element) {
+      const box = child.getBoundingClientRect().right
+      right = Math.max(
+        right,
+        getComputedStyle(child).overflowX === 'visible' ? Math.max(box, contentRight(child)) : box
+      )
+    }
+  }
+  return right
+}
+
+function titleOverflows(el: HTMLElement | null): boolean {
+  if (!el) {
+    return false
+  }
+  if (el.scrollWidth > el.clientWidth) {
+    return true
+  }
+  // Why fractional: scrollWidth and clientWidth round, so a sub-pixel overflow still ellipsizes the countdown unseen.
+  const style = getComputedStyle(el)
+  const inner =
+    el.getBoundingClientRect().right -
+    Number.parseFloat(style.borderRightWidth) -
+    Number.parseFloat(style.paddingRight)
+  return contentRight(el) > inner + 0.01
+}
+
+function useFitTitleTier(
+  titleRef: React.RefObject<HTMLParagraphElement | null>,
+  tierCount: number,
+  resetKey: string,
+  enabled: boolean
+): { tier: number; overflowed: boolean } {
+  const [tier, setTier] = useState(0)
+  const [overflowed, setOverflowed] = useState(false)
+  const stateRef = useRef({ tier: 0, width: -1, key: resetKey })
+
+  useLayoutEffect(() => {
+    if (!enabled) {
+      return
+    }
+    if (stateRef.current.key !== resetKey) {
+      stateRef.current.key = resetKey
+      if (tier !== 0) {
+        stateRef.current.tier = 0
+        setTier(0)
+        return
+      }
+    }
+    stateRef.current.tier = tier
+    const overflows = titleOverflows(titleRef.current)
+    if (tier < tierCount - 1 && overflows) {
+      setTier(tier + 1)
+    } else {
+      setOverflowed(overflows)
+    }
+  }, [tier, tierCount, resetKey, titleRef, enabled])
+
+  useEffect(() => {
+    const titleEl = enabled ? titleRef.current : null
+    const banner = titleEl?.parentElement
+    if (!titleEl || !banner) {
+      return
+    }
+    const step = (): void => {
+      const overflows = titleOverflows(titleEl)
+      if (stateRef.current.tier < tierCount - 1 && overflows) {
+        setTier((c) => Math.min(c + 1, tierCount - 1))
+      } else {
+        setOverflowed(overflows)
+      }
+    }
+    const resizes = new ResizeObserver(([entry]) => {
+      const width = Math.round(entry?.contentRect.width ?? 0)
+      if (width <= 0 || width === stateRef.current.width) {
+        return
+      }
+      const grew = stateRef.current.width >= 0 && width > stateRef.current.width
+      stateRef.current.width = width
+      if (grew && stateRef.current.tier > 0) {
+        setTier(0)
+      } else {
+        step()
+      }
+    })
+    const mutations = new MutationObserver(step)
+    resizes.observe(banner)
+    resizes.observe(titleEl)
+    mutations.observe(titleEl, { characterData: true, childList: true, subtree: true })
+    return () => {
+      mutations.disconnect()
+      resizes.disconnect()
+    }
+  }, [titleRef, tierCount, enabled])
+
+  return { tier: Math.min(tier, Math.max(0, tierCount - 1)), overflowed }
+}
+
 /** The pane-top banner's look without the terminal's height reservation, for panes that lay it out in flow. */
 export function PaneTopBanner({
   title,
+  narrowTitles,
   announcement,
   body,
   tone = 'warning',
   icon,
   badge,
+  badgeTooltip,
   primaryAction,
   actionPlacement = 'end',
   progress,
@@ -196,10 +313,41 @@ export function PaneTopBanner({
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  const titleRef = useRef<HTMLParagraphElement>(null)
+  const titleTiers = tone === 'quiet' && narrowTitles?.length ? [title, ...narrowTitles] : [title]
+  // Keep quiet banners strictly single-line (h-8): try shorter narrowTitles, then ellipsize with a tooltip.
+  const { tier: activeTier, overflowed } = useFitTitleTier(
+    titleRef,
+    tone === 'quiet' ? titleTiers.length : 1,
+    `${intlLocale}:${badge ?? ''}:${titleTiers.length}`,
+    tone === 'quiet'
+  )
   useEffect(() => {
     onShown?.()
   }, [onShown])
   if (tone === 'quiet') {
+    const quietBadge = badge ? (
+      <Badge
+        variant="paneQuietLabel"
+        className="mr-1 shrink-0 @max-[22rem]:mr-0"
+        tabIndex={badgeTooltip ? 0 : undefined}
+      >
+        {badge}
+      </Badge>
+    ) : null
+    const titleParagraph = (
+      <p
+        ref={titleRef}
+        className={cn(
+          'min-w-0 truncate text-muted-foreground',
+          actionPlacement === 'end' ? 'flex-1' : '@max-[22rem]:-mr-1'
+        )}
+      >
+        {titleTiers[activeTier]}
+      </p>
+    )
+    const showTitleTooltip = typeof title === 'string' && (activeTier > 0 || overflowed)
     return (
       <div
         ref={ref}
@@ -207,26 +355,33 @@ export function PaneTopBanner({
         data-tone="quiet"
         className={cn(
           // Why these insets: the text starts at the terminal's first column, and the content ends where the terminal's last
-          // column does or, under floating pane controls, a gap before them.
-          'relative flex h-8 items-center border-b border-border pr-[max(var(--pane-padding-x,4px),calc(var(--orca-pane-top-banner-controls-inset,0px)+0.5rem))] pl-(--pane-padding-x,4px) text-xs',
+          // column does or, under floating pane controls, clear of them.
+          'group/banner @container relative flex h-8 items-center overflow-hidden bg-quiet-banner-surface pl-(--pane-padding-x,4px) pr-[max(var(--pane-padding-x,4px),var(--orca-pane-top-banner-controls-inset,0px))] text-xs',
           actionPlacement === 'start' ? 'gap-1' : 'gap-2',
           className
         )}
       >
         {announcement === undefined ? null : <BannerLiveRegion announcement={announcement} />}
-        <p
-          className={cn(
-            'min-w-0 truncate text-muted-foreground',
-            actionPlacement === 'end' && 'flex-1'
-          )}
-        >
-          {badge ? (
-            <Badge variant="paneLabel" className="mr-1.5">
-              {badge}
-            </Badge>
-          ) : null}
-          {title}
-        </p>
+        {quietBadge && badgeTooltip ? (
+          <Tooltip>
+            <TooltipTrigger asChild>{quietBadge}</TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={4}>
+              {badgeTooltip}
+            </TooltipContent>
+          </Tooltip>
+        ) : (
+          quietBadge
+        )}
+        {showTitleTooltip ? (
+          <Tooltip>
+            <TooltipTrigger asChild>{titleParagraph}</TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={4}>
+              {title}
+            </TooltipContent>
+          </Tooltip>
+        ) : (
+          titleParagraph
+        )}
         {primaryAction}
         {progress === undefined ? null : (
           <span

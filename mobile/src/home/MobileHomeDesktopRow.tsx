@@ -1,10 +1,10 @@
-import { ChevronRight, Laptop, Monitor, Server, type LucideIcon } from 'lucide-react-native'
+import { Laptop, Monitor, Server, type LucideIcon } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { statusDotColor } from '../components/feedback/StatusDot'
 import type { ConnectionVerdict } from '../transport/connection/connection-health'
-import { verdictDisplayLabel } from '../transport/connection/connection-health'
+import { isComputerOff, verdictLabelBesideName } from '../transport/connection/connection-health'
 import { mobileConnectionPathAccessibilityLabel } from '../transport/connection/mobile-connection-path-label'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import type { MobileConnectionPath } from '../transport/connection/stable-logical-rpc-client'
@@ -16,7 +16,8 @@ import {
   type HostWorktreeInfo
 } from '../worktree/catalog/home-worktree-info'
 import { homeListStylesSheet as stylesSheet } from './home-list-styles'
-import { useThemedStyles } from '../theme/themed-styles'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { spacing, type } from '../theme/mobile-theme'
 
 const MACHINE_GLYPHS: Record<'laptop' | 'desktop' | 'server', LucideIcon> = {
   laptop: Laptop,
@@ -45,14 +46,14 @@ const PROBLEM_VERDICTS: ReadonlySet<ConnectionVerdict['kind']> = new Set([
 ])
 
 function worktreeSummaries(info: HostWorktreeInfo | undefined, t: Translate) {
-  const visual = homeHostWorktreeSummary(info)
+  const visual = homeHostWorktreeSummary(info, t)
   const accessibility =
     info && info.activeCount > 0 && (!info.catalogUnavailable || info.staleCounts)
       ? t(
           'components.hostCard.worktreeAccessibilitySummary',
           '{{summary}}, {{activeCount}} active',
           {
-            summary: homeHostWorktreeSummary({ ...info, activeCount: 0 }),
+            summary: homeHostWorktreeSummary({ ...info, activeCount: 0 }, t),
             activeCount: info.activeCount
           }
         )
@@ -65,15 +66,21 @@ export function MobileHomeDesktopRow(props: {
   credentialStatus?: HostCatalogEntry['credentialStatus']
   state: ConnectionState
   verdict: ConnectionVerdict
-  path: MobileConnectionPath
+  /** None where the phone holds no connection. */
+  path: MobileConnectionPath | undefined
   // The row owns fresh/stale/unavailable wording so callers cannot hide retained counts again (STA-3123).
   worktreeInfo?: HostWorktreeInfo
   /** Agents on this computer waiting on the user. */
   needsYou: number
+  /** Folded away under Not connected: how long ago it was last connected ("3d"), which tells
+   *  same-named computers apart. */
+  seenAgo?: string
   onPress: () => void
-  onLongPress: () => void
+  /** None when the row has no actions. */
+  onLongPress: (() => void) | undefined
 }) {
   const styles = useThemedStyles(stylesSheet)
+  const ownStyles = useThemedStyles(ownStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const credentialUnavailable = props.credentialStatus === 'temporarily-unavailable'
@@ -94,7 +101,7 @@ export function MobileHomeDesktopRow(props: {
       ? t('components.hostCard.pairingTemporarilyUnavailable', 'Pairing temporarily unavailable')
       : sameNetworkOnly
         ? t('components.hostCard.offlineSameWifiOnly', 'Offline · same Wi-Fi only')
-        : verdictDisplayLabel(props.verdict, t)
+        : verdictLabelBesideName(props.verdict, t)
   const statusVerdict: ConnectionVerdict = credentialMissing
     ? { kind: 'auth-failed', label: statusLabel }
     : credentialUnavailable
@@ -102,7 +109,12 @@ export function MobileHomeDesktopRow(props: {
       : props.verdict
   const dotColor = statusDotColor(colors, props.state, statusVerdict)
   // The words take the dot's severity, so an amber warning never reads red.
-  const statusColor = PROBLEM_VERDICTS.has(statusVerdict.kind) ? dotColor : colors.textMuted
+  const statusColor =
+    PROBLEM_VERDICTS.has(statusVerdict.kind) &&
+    !isComputerOff(statusVerdict) &&
+    (props.seenAgo === undefined || credentialMissing)
+      ? dotColor
+      : colors.textMuted
   const worktreeSummary = worktreeSummaries(props.worktreeInfo, t)
   const display = useHostDisplay(props.host)
   const credentialHint = credentialMissing
@@ -110,9 +122,15 @@ export function MobileHomeDesktopRow(props: {
     : credentialUnavailable
       ? t('components.hostCard.unlockHint', 'Unlock your phone, then tap to retry')
       : null
-  // The verdict's own second line (what to check on the desktop); credential copy wins.
+  // The verdict's own second line (what to check on the desktop); credential copy wins, and a computer
+  // that is only off explains itself once opened.
   const verdictDetail =
-    credentialHint === null && 'detail' in props.verdict ? (props.verdict.detail ?? null) : null
+    props.seenAgo === undefined &&
+    credentialHint === null &&
+    !isComputerOff(props.verdict) &&
+    'detail' in props.verdict
+      ? (props.verdict.detail ?? null)
+      : null
   // A relayed server whose rows can't be sent in one reply: its agents aren't listed, so say why.
   const tooLarge = (connected ? (props.worktreeInfo?.tooLargeHosts ?? []) : []).map((server) => ({
     key: server.hostId,
@@ -125,7 +143,21 @@ export function MobileHomeDesktopRow(props: {
     ...[credentialHint, verdictDetail].flatMap((text) => (text ? [{ key: text, text }] : [])),
     ...tooLarge
   ]
-  const statusLine = connected && worktreeSummary.visual ? worktreeSummary.visual : statusLabel
+  const active = props.worktreeInfo?.activeCount ?? 0
+  // Connected, it says how many of its workspaces are active; otherwise what is wrong.
+  const unread = props.worktreeInfo?.catalogUnavailable && !props.worktreeInfo.staleCounts
+  const seen = props.seenAgo
+    ? t('agents.sections.seenAgo', 'Seen {{ago}} ago', { ago: props.seenAgo })
+    : null
+  const state = connected
+    ? unread
+      ? t('home.hostCard.workspaceListUnavailable', 'Workspace list unavailable')
+      : active > 0
+        ? t('home.hostCard.activeCount', '{{count}} active', { count: active })
+        : null
+    : seen && !credentialHint
+      ? seen
+      : statusLabel
   const needsYou = connected ? props.needsYou : 0
   const needsYouLabel =
     needsYou > 0
@@ -137,7 +169,8 @@ export function MobileHomeDesktopRow(props: {
     t('components.hostCard.openHost', 'Open {{title}}', { title: display.title }),
     display.machineLine ?? display.descriptorLine,
     statusLabel,
-    connected ? mobileConnectionPathAccessibilityLabel(props.path, t) : null,
+    seen,
+    connected && props.path ? mobileConnectionPathAccessibilityLabel(props.path, t) : null,
     connected ? worktreeSummary.accessibility : null,
     needsYouLabel,
     ...details.map((line) => line.text)
@@ -152,10 +185,12 @@ export function MobileHomeDesktopRow(props: {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityActions={[{ name: 'longpress', label: optionsLabel }]}
+      accessibilityActions={
+        props.onLongPress ? [{ name: 'longpress', label: optionsLabel }] : undefined
+      }
       onAccessibilityAction={(event) => {
         if (event.nativeEvent.actionName === 'longpress') {
-          props.onLongPress()
+          props.onLongPress?.()
         }
       }}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
@@ -166,29 +201,31 @@ export function MobileHomeDesktopRow(props: {
       <View style={styles.status}>
         <View style={[styles.statusDot, { backgroundColor: dotColor }]} />
       </View>
-      <View style={styles.text}>
-        <Text style={styles.title} numberOfLines={1}>
-          {display.title}
-        </Text>
-        {/* State then machine on one line keeps a desktop to two lines; a cut-off loses the machine. */}
-        <Text style={styles.subtitle} numberOfLines={connected ? 1 : 2}>
-          <Text style={{ color: statusColor }}>{statusLine}</Text>
-          {display.machineLine ? ` · ${display.machineLine}` : ''}
-        </Text>
+      <View style={[styles.text, ownStyles.text]}>
+        {/* One line: the name, then how it is on the right; a problem's hint follows under it. */}
+        <View style={ownStyles.line}>
+          <Text style={[styles.title, ownStyles.name]} numberOfLines={1}>
+            {display.title}
+          </Text>
+          {state ? (
+            <Text style={[ownStyles.state, { color: statusColor }]} numberOfLines={1}>
+              {state}
+            </Text>
+          ) : null}
+        </View>
         {details.map((line) => (
           <Text key={line.key} style={styles.detail} numberOfLines={3}>
             {line.text}
           </Text>
         ))}
       </View>
-      <View style={styles.trailing}>
-        {needsYou > 0 ? (
-          <View style={styles.countBadge}>
-            <Text style={styles.countBadgeText}>{needsYou}</Text>
-          </View>
-        ) : null}
-        <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} />
-      </View>
     </Pressable>
   )
 }
+
+const ownStylesSheet = themedStyleSheet(() => ({
+  line: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 24 },
+  text: { paddingBottom: 11, paddingRight: spacing.lg },
+  name: { flexShrink: 1, fontWeight: '400' },
+  state: { ...type.rowSubtitle, marginLeft: 'auto', flexShrink: 0, maxWidth: '55%' }
+}))

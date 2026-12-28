@@ -1,3 +1,5 @@
+import { browserAnnotatePages as pages } from '@/lib/browser/guest/browser-annotate-pages'
+
 /**
  * Which page an annotate key belongs to. Every page in annotate mode registers here; each of its key owners (picker,
  * Draw, pending Draw, tool letters) acts only for keys that resolve to its own page, so exactly one page answers.
@@ -17,12 +19,14 @@
 /** Marks a page's viewport surface (where Draw, the comment card and notes render) with its page id. */
 export const BROWSER_ANNOTATE_SURFACE_ATTRIBUTE = 'data-browser-annotate-surface'
 
+/** Focus inside one of these owns Escape (Radix popovers/menus/dialogs, annotation editors and the notes tray). */
+export const ANNOTATE_ESCAPE_OVERLAY_SELECTOR =
+  '[data-slot="select-trigger"], [data-slot="select-content"], [data-slot="annotation-edit"], [data-slot="dialog-content"], [data-slot="command-dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-content"], [data-slot="context-menu-sub-content"], [data-slot="popover-content"], [data-slot="hover-card-content"], [data-slot="browser-annotation-tray"]'
+
 const PAGE_MARKERS = `[data-browser-annotate-page], [${BROWSER_ANNOTATE_SURFACE_ATTRIBUTE}], [data-browser-page-pane-id]`
 const MENU_LIKE =
   '[role="menu"], [role="menubar"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-slot="dropdown-menu-content"], [data-slot="context-menu-content"], [data-slot="popover-content"], [data-slot="select-content"]'
 
-type Registration = { surface: () => HTMLElement | null; lastInteraction: number }
-const pages = new Map<string, Registration>()
 let clock = 0
 
 function pageOfMarkedTarget(element: Element): string | null {
@@ -84,7 +88,7 @@ export function registerAnnotateKeyPage(
     window.addEventListener('pointerdown', noteInteraction, true)
     window.addEventListener('focusin', noteInteraction, true)
   }
-  const registration: Registration = { surface, lastInteraction: ++clock }
+  const registration = { surface, lastInteraction: ++clock }
   pages.set(pageId, registration)
   return () => {
     if (pages.get(pageId) !== registration) {
@@ -136,4 +140,9 @@ export function keyEventBelongsToOtherAnnotatePage(
   pageId: string
 ): boolean {
   return annotateEscOwner(target) !== pageId
+}
+
+/** True when Esc targets an open popover, menu, dialog, select, annotation editor or notes tray that owns it. */
+export function eventTargetInAnnotateEscapeOverlay(target: EventTarget | null): boolean {
+  return target instanceof Element && Boolean(target.closest(ANNOTATE_ESCAPE_OVERLAY_SELECTOR))
 }

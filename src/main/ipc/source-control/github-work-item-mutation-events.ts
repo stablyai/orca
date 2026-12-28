@@ -1,4 +1,4 @@
-import { sendToTrustedUIRenderer } from '../ui'
+import { sendToOtherFullWindows } from '../../window/app-window-routing'
 
 export type GitHubWorkItemMutation = {
   repoPath: string
@@ -11,7 +11,7 @@ export function broadcastGitHubWorkItemMutation(
   payload: GitHubWorkItemMutation,
   senderId?: number
 ): void {
-  sendToTrustedUIRenderer('gh:workItemMutated', payload, senderId)
+  sendToOtherFullWindows(senderId, 'gh:workItemMutated', payload)
 }
 
 export function parseGitHubWorkItemMutation(value: unknown): GitHubWorkItemMutation | null {

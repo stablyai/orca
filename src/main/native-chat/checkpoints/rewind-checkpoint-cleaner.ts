@@ -1,5 +1,12 @@
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isNotGitRepositoryError } from '../../git/worktrees/worktree-operation-options'
+import { wslBridgeOfflineDistroOfPath } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
-import { isOutsideLocalGitRepository } from './git-checkpoint-cleanup'
+import {
+  isAbsentLocalCleanupWorkspace,
+  isOutsideLocalGitRepository
+} from './git-checkpoint-cleanup'
 import { deleteGitCheckpointRefs } from './git-checkpoint-restore'
 import {
   checkpointScopeRefPrefix,
@@ -16,6 +23,7 @@ import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-chec
 const EMPTY_CHECKPOINT_ROWS: RewindCheckpointRow[] = []
 const RETRY_BACKOFF_MS = 60_000
 const MAX_RETRY_BACKOFF_ENTRIES = 1_024
+const DRAIN_ROW_LIMIT = 64
 
 /** Coalesced, durable ref/metadata cleanup that keeps cleanup debt in SQLite whenever Git deletion fails. */
 export class RewindCheckpointCleaner {
@@ -105,9 +113,7 @@ export class RewindCheckpointCleaner {
         excess.length > 0 ? this.deleteGroupedRefsAndRows(sessionId, excess) : undefined
       )
       .then(() => (this.isBackedOff(sessionId) ? undefined : this.drainDeletingCheckpoints()))
-      .finally(() => {
-        this.pendingPrunes.delete(sessionId)
-      })
+      .finally(() => this.pendingPrunes.delete(sessionId))
   }
 
   async drainDeletingCheckpoints(): Promise<void> {
@@ -117,13 +123,19 @@ export class RewindCheckpointCleaner {
     this.drainingDeleting = true
     try {
       const pending = await this.storage
-        .read({ kind: 'list-deleting', limit: 64 })
+        .read({ kind: 'list-deleting', limit: DRAIN_ROW_LIMIT })
         .catch(() => EMPTY_CHECKPOINT_ROWS)
       if (pending.length === 0) {
         return
       }
       const bySession = new Map<string, RewindCheckpointRow[]>()
+      const offline: RewindCheckpointRow[] = []
       for (const row of pending) {
+        // Offline for the chat this runs for, but maybe not for the row's own: no backoff, or its delete waits.
+        if (wslBridgeOfflineDistroOfPath(row.cwd)) {
+          offline.push(row)
+          continue
+        }
         const wsKey = workspaceLockKey(row.cwd, row.wslDistro)
         if (this.isBackedOff(row.sessionId) || this.isBackedOff(wsKey)) {
           continue
@@ -136,8 +148,26 @@ export class RewindCheckpointCleaner {
       for (const [sessionId, rows] of bySession) {
         await this.deleteGroupedRefsAndRows(sessionId, rows, { onlyDeleting: true })
       }
+      if (pending.length === DRAIN_ROW_LIMIT) {
+        await this.requeueDeleting(offline)
+      }
     } finally {
       this.drainingDeleting = false
+    }
+  }
+
+  /** Behind newer debt, so skipped rows never fill every drain. */
+  private async requeueDeleting(rows: readonly RewindCheckpointRow[]): Promise<void> {
+    for (const [sessionId, own] of Map.groupBy(rows, (row) => row.sessionId)) {
+      await this.storage
+        .write({
+          kind: 'mark-deleting',
+          sessionId,
+          itemIds: own.map((row) => row.itemId),
+          capturedAt: this.now(),
+          onlyDeleting: true
+        })
+        .catch(() => {})
     }
   }
 
@@ -151,7 +181,7 @@ export class RewindCheckpointCleaner {
     await this.deleteGroupedRefsAndRows(sessionId, rows)
   }
 
-  async deleteSessionCheckpoints(sessionId: string): Promise<void> {
+  async deleteSessionCheckpoints(sessionId: string, onLocked?: () => Promise<void>): Promise<void> {
     if (this.storage.readOnly || this.storage.isClosed) {
       return
     }
@@ -161,7 +191,8 @@ export class RewindCheckpointCleaner {
     const scopePrefix = checkpointScopeRefPrefix(sessionId)
     await this.deleteGroupedRefsAndRows(sessionId, rows, {
       removeScopeIndexes: [scopePrefix],
-      sweepScopePrefix: scopePrefix
+      sweepScopePrefix: scopePrefix,
+      onLocked
     })
   }
 
@@ -172,6 +203,7 @@ export class RewindCheckpointCleaner {
       removeScopeIndexes?: readonly string[]
       sweepScopePrefix?: string
       onlyDeleting?: boolean
+      onLocked?: () => Promise<void>
     } = {}
   ): Promise<void> {
     const rowsByItemId = new Map(rows.map((row) => [row.itemId, row]))
@@ -203,6 +235,7 @@ export class RewindCheckpointCleaner {
               skippedBackoff = true
               return
             }
+            await waitForPromiseWithSignal(Promise.resolve(options.onLocked?.()), budget.signal)
             let refsToDelete = group.refs
             if (options.onlyDeleting) {
               // Revalidate under the workspace lock; if revalidation fails, abort delete rather than trusting stale IDs.
@@ -219,18 +252,24 @@ export class RewindCheckpointCleaner {
                 )
                 .map((row) => row.checkpointRef)
             }
-            // Ref ownership is unknown without a repo, so keep the rows instead of failing Git on every pass.
-            if (refsToDelete.length > 0 && (await isOutsideLocalGitRepository(group))) {
-              noRepository = true
-              return
-            }
             if (refsToDelete.length > 0 || options.sweepScopePrefix) {
+              if (await isOutsideLocalGitRepository(group)) {
+                if (refsToDelete.length > 0) {
+                  // Ref ownership is unknown without a repo, so keep the rows instead of failing Git on every pass.
+                  noRepository = true
+                  return
+                }
+                // Only ref-less `missing` rows exist and there is no repo to sweep; skip Git and drop them.
+                cleaned = true
+                return
+              }
               await deleteGitCheckpointRefs(
                 {
                   cwd: group.cwd,
                   wslDistro: group.wslDistro,
                   signal: budget.signal,
-                  timeoutMs: CLEANUP_TIMEOUT_MS
+                  timeoutMs: CLEANUP_TIMEOUT_MS,
+                  admissionTier: 'background'
                 },
                 refsToDelete,
                 {
@@ -245,12 +284,18 @@ export class RewindCheckpointCleaner {
           budget.signal
         )
       } catch (error) {
-        this.logger.warn('deleting rewind checkpoint refs failed; retaining cleanup debt', {
-          scope: 'rewind-checkpoint-cleanup',
-          sessionId,
-          cwd: group.cwd,
-          error
-        })
+        if (isNotGitRepositoryError(error) && (await isOutsideLocalGitRepository(group))) {
+          noRepository = true
+        } else if (isDefinitiveAbsence(error) && (await isAbsentLocalCleanupWorkspace(group))) {
+          cleaned = true
+        } else {
+          this.logger.warn('deleting rewind checkpoint refs failed; retaining cleanup debt', {
+            scope: 'rewind-checkpoint-cleanup',
+            sessionId,
+            cwd: group.cwd,
+            error
+          })
+        }
       } finally {
         budget.cleanup()
       }
@@ -260,7 +305,7 @@ export class RewindCheckpointCleaner {
         this.noteRetryBackoff(wsKey)
         await this.retainWithoutRepository(
           sessionId,
-          group.itemIds,
+          activeItemIds,
           rowsByItemId,
           options.onlyDeleting === true
         )

@@ -1,4 +1,6 @@
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   linkPreviewSize,
   type LinkPreview,
@@ -49,17 +51,26 @@ function cacheKey(url: string, runtimeEnvironmentId: string | null): string {
 
 async function fetchWebLinkPreview(
   url: string,
-  runtimeEnvironmentId: string | null
+  runtimeEnvironmentId: string | null,
+  expire: () => void
 ): Promise<LinkPreview | null> {
   // A chat on a runtime environment previews from that host, like its GitHub lookups.
-  const result = runtimeEnvironmentId
-    ? await callRuntimeRpc<LinkPreviewResult>(
-        { kind: 'environment', environmentId: runtimeEnvironmentId },
-        'linkPreview.get',
-        { url },
-        { timeoutMs: 15_000 }
-      )
-    : await window.api.linkPreview.get({ url })
+  const target = runtimeTargetForOwnerEnvironment(runtimeEnvironmentId)
+  const result = await callRuntimeRpc<LinkPreviewResult>(
+    target,
+    'linkPreview.get',
+    { url },
+    { timeoutMs: 15_000 }
+  ).catch((error: unknown): LinkPreviewResult => {
+    // Unavailable keeps a half-loaded page's title on screen while the web client's server is out of reach.
+    if (target.kind === 'local' && isWebClientLocation()) {
+      return { kind: 'unavailable' }
+    }
+    throw error
+  })
+  if (result.retryable) {
+    expire()
+  }
   return result.kind === 'page' ? result.preview : null
 }
 
@@ -74,7 +85,7 @@ export function loadWebLinkPreview(
   url: string,
   runtimeEnvironmentId: string | null
 ): Promise<LinkPreview | null> {
-  return previews.load(cacheKey(url, runtimeEnvironmentId), () =>
-    fetchWebLinkPreview(url, runtimeEnvironmentId)
+  return previews.load(cacheKey(url, runtimeEnvironmentId), (expire) =>
+    fetchWebLinkPreview(url, runtimeEnvironmentId, expire)
   )
 }

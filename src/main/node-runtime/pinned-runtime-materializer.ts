@@ -28,7 +28,12 @@ export type PinnedRuntimeMaterializeOptions = {
   retryDelaysMs?: readonly number[]
   /** Give up, without retrying, when no response arrives in time (a firewall that drops packets). */
   connectTimeoutMs?: number
+  /** Called when an archive isn't cached and its download starts, then again once its size is known. */
+  onDownload?: (download: RuntimeDownload) => void
 }
+
+/** A runtime archive being fetched; `totalBytes` is null while unknown. */
+export type RuntimeDownload = { totalBytes: number | null }
 
 export type PinnedRuntimeArchive = {
   label: string
@@ -70,6 +75,7 @@ export async function materializeVerifiedRuntimeArchive(
   await mkdir(temporaryDir, { recursive: true })
   try {
     const downloaded = join(temporaryDir, name)
+    options.onDownload?.({ totalBytes: null })
     await downloadVerifiedArchive(
       archive,
       downloaded,
@@ -77,7 +83,8 @@ export async function materializeVerifiedRuntimeArchive(
       options.signal,
       options.retryDelaysMs,
       undefined,
-      options.connectTimeoutMs
+      options.connectTimeoutMs,
+      (totalBytes) => options.onDownload?.({ totalBytes })
     ).catch((error: unknown) => {
       throw unreachableArchiveError(archive, cached.path, error, options.signal)
     })

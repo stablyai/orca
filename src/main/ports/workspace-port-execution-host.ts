@@ -9,7 +9,12 @@ import type {
   WorkspacePortKillResult,
   WorkspacePortProbe
 } from '../../shared/workspace/ports/workspace-ports'
-import { killWorkspacePort, scanWorkspacePortProbes } from './workspace-port-ownership'
+import type { PortProbeStore } from './workspace-port-probe-cache'
+import {
+  killWorkspacePort,
+  refuseWorkspacePortStop,
+  scanWorkspacePortProbes
+} from './workspace-port-ownership'
 
 export type WorkspacePortExecutionHostDeps = {
   /** Workspaces this host runs itself; the only processes Stop may signal here. */
@@ -35,7 +40,7 @@ export async function scanWorkspacePortsOnExecutionHost(
 ): Promise<WorkspacePortHostScanResult> {
   const host = parseExecutionHostId(executionHostId)
   if (host?.kind === 'local') {
-    return { ...(await scanWorkspacePortProbes(await deps.getLocalProbes())), executionHostId }
+    return { ...(await scanWorkspacePortProbes(deps.getLocalProbes)), executionHostId }
   }
   // Direct SSH relays cannot scan ports; report unavailable, never empty/disconnected. A managed server scans the host as local.
   if (host?.kind === 'ssh') {
@@ -48,21 +53,22 @@ export async function scanWorkspacePortsOnExecutionHost(
 export async function killWorkspacePortOnExecutionHost(
   resolvedHostId: ExecutionHostId,
   request: Omit<WorkspacePortHostKillRequest, 'worktree'>,
-  deps: WorkspacePortExecutionHostDeps
+  deps: WorkspacePortExecutionHostDeps & { store: PortProbeStore }
 ): Promise<WorkspacePortKillResult> {
   if (normalizeExecutionHostId(request.executionHostId) !== resolvedHostId) {
-    return {
-      ok: false,
-      reason: 'This port was found on a different host than the workspace runs on. Rescan first.'
-    }
+    return refuseWorkspacePortStop('workspacePortHostMismatch')
   }
   const host = parseExecutionHostId(resolvedHostId)
   if (host?.kind === 'local') {
-    return killWorkspacePort(await deps.getLocalProbes(), { pid: request.pid, port: request.port })
+    return killWorkspacePort(
+      deps.store,
+      { pid: request.pid, port: request.port },
+      deps.getLocalProbes
+    )
   }
   // Unserved SSH ownership cannot authorize Stop; refuse rather than signal this machine.
   if (host?.kind === 'ssh') {
-    return { ok: false, reason: 'Stopping processes on an SSH host is not supported yet.' }
+    return refuseWorkspacePortStop('workspacePortSshStopUnsupported')
   }
-  return { ok: false, reason: 'This workspace does not run on this server.' }
+  return refuseWorkspacePortStop('workspacePortNotOnServer')
 }

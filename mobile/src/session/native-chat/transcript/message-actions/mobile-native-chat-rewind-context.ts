@@ -8,7 +8,7 @@ export type MobileNativeChatRewindUnavailable =
   | { kind: 'host-update' }
   | { kind: 'notice'; notice: AgentSessionRewindNotice }
 
-/** The chat's rewind, apart from row props so its changes redraw only the rewind buttons. */
+/** The chat's rewind, apart from row props so its changes redraw only what reads it. */
 export const MobileNativeChatRewindContext = createContext<AgentSessionRewindSurface | undefined>(
   undefined
 )

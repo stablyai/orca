@@ -1,4 +1,4 @@
-// Derive method/schema bindings from host registry; a hand-maintained catalog of 600 methods would drift from dispatcher.
+// Derives each method's params schema and declared callers from the host registry; hand-maintained lists drift from it.
 import { execFileSync } from 'node:child_process'
 import {
   existsSync,
@@ -12,15 +12,21 @@ import {
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import process from 'node:process'
-import * as esbuild from 'esbuild'
+import { resolvePinnedBunExecutable } from '../../tool-invocation/pinned-bun-executable.mjs'
 import { resolveOxcCliInvocation } from '../../tool-invocation/oxc-cli-invocation.mjs'
+import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
 
+// The catalog includes every method, even those behind a dark switch.
+const SIDEBAR_INPUTS = 'main'
+const BUN_FLAGS = ['--no-env-file', '--no-install']
 const REPO_ROOT = path.resolve(import.meta.dirname, '../../..', '..')
 const SHARED_DIR = path.join(REPO_ROOT, 'src', 'shared')
 const CONTRACT_DIR = path.join(SHARED_DIR, 'rpc-contract')
 const RPC_DIR = path.join(REPO_ROOT, 'src', 'main', 'runtime', 'rpc')
 const REGISTRY_ENTRY = path.join(RPC_DIR, 'methods', 'rpc-method-registry.ts')
 const OUTPUT_PATH = path.join(CONTRACT_DIR, 'rpc-params-catalog.generated.ts')
+const CALLERS_DIR = path.join(RPC_DIR, 'callers')
+const CALLERS_OUTPUT_PATH = path.join(CALLERS_DIR, 'declared-rpc-callers.generated.ts')
 
 // Create ignored out/ before mkdtemp; keep scratch under repo for external node_modules resolution and formatter config discovery.
 function scratchDir(prefix) {
@@ -42,7 +48,7 @@ function isProductionModule(file) {
 }
 
 function indexableModules() {
-  // Exclude tests or catalog’s CJS bundle requires Vitest and throws.
+  // Loading tests also loads Vitest outside its runner.
   const modules = new Set(
     globSync('**/*.ts', { cwd: CONTRACT_DIR })
       .filter(isProductionModule)
@@ -54,8 +60,9 @@ function indexableModules() {
       continue
     }
     const source = readFileSync(path.join(RPC_DIR, file), 'utf8')
-    for (const [, specifier] of source.matchAll(/from\s+'(\.[^']+)'/g)) {
-      const resolved = `${path.resolve(path.dirname(path.join(RPC_DIR, file)), specifier)}.ts`
+    for (const [, specifier] of source.matchAll(/from\s+'([.#][^']+)'/g)) {
+      const imported = sourceImportPath(repoPath(path.join(RPC_DIR, file)), specifier)
+      const resolved = path.join(REPO_ROOT, `${imported}.ts`)
       // Exclude generator output even when params import its types; stale catalog bundling would break regeneration precisely when needed.
       if (
         resolved !== OUTPUT_PATH &&
@@ -70,8 +77,32 @@ function indexableModules() {
   return [...modules].sort()
 }
 
-// Bundle once so registry and schema exports share object identities.
-function loadRegistryAndSchemas(modules) {
+// The registry imports this output, so a missing or conflicted copy must not stop its regeneration.
+const EMPTY_CALLERS_OUTPUT = {
+  name: 'empty-callers-output',
+  setup(build) {
+    build.onResolve({ filter: /declared-rpc-callers\.generated$/ }, ({ path: specifier }) => ({
+      path: specifier,
+      namespace: 'empty-callers-output'
+    }))
+    build.onLoad({ filter: /.*/, namespace: 'empty-callers-output' }, () => ({
+      contents: 'export const DECLARED_RPC_CALLERS = {}'
+    }))
+  }
+}
+
+// A single loader preserves schema object identity. Bun loads only modules registration executes.
+async function loadRegistryAndSchemas(modules) {
+  if (typeof Bun !== 'undefined') {
+    Bun.plugin(EMPTY_CALLERS_OUTPUT)
+    globalThis.ORCA_SIDEBAR_INPUTS = SIDEBAR_INPUTS
+    const load = createRequire(import.meta.url)
+    const { loadAllRpcMethods } = load(REGISTRY_ENTRY)
+    const schemas = Object.fromEntries(modules.map((file) => [repoPath(file), load(file)]))
+    return readRegistry(loadAllRpcMethods, schemas)
+  }
+
+  const esbuild = await import('esbuild')
   const buildDir = scratchDir('rpc-params-catalog-')
   try {
     const entry = path.join(buildDir, 'entry.ts')
@@ -79,7 +110,7 @@ function loadRegistryAndSchemas(modules) {
     writeFileSync(
       entry,
       [
-        `export { ALL_RPC_METHODS } from ${importOf(REGISTRY_ENTRY)}`,
+        `export { loadAllRpcMethods } from ${importOf(REGISTRY_ENTRY)}`,
         'export const SCHEMA_MODULES = {',
         ...modules.map(
           (file) => `  ${JSON.stringify(repoPath(file))}: require(${importOf(file)}),`
@@ -88,7 +119,7 @@ function loadRegistryAndSchemas(modules) {
       ].join('\n')
     )
     const outfile = path.join(buildDir, 'bundle.cjs')
-    esbuild.buildSync({
+    await esbuild.build({
       entryPoints: [entry],
       bundle: true,
       platform: 'node',
@@ -96,15 +127,21 @@ function loadRegistryAndSchemas(modules) {
       outfile,
       logLevel: 'error',
       packages: 'external',
-      // Why: the catalog types every method a build can register, every dark switch's included.
-      define: { ORCA_SIDEBAR_INPUTS: '"main"', ORCA_LAYOUT_OWNER: '"main"' }
+      define: { ORCA_SIDEBAR_INPUTS: JSON.stringify(SIDEBAR_INPUTS) },
+      plugins: [EMPTY_CALLERS_OUTPUT]
     })
-    // A layout-owner build's startup setting: the switch module reads it when the bundle loads.
-    process.env.ORCA_LAYOUT_OWNER_RESOLVED = 'main'
     const loaded = createRequire(import.meta.url)(outfile)
-    return { methods: loaded.ALL_RPC_METHODS, schemaModules: loaded.SCHEMA_MODULES }
+    return await readRegistry(loaded.loadAllRpcMethods, loaded.SCHEMA_MODULES)
   } finally {
     rmSync(buildDir, { recursive: true, force: true })
+  }
+}
+
+async function readRegistry(loadAllRpcMethods, schemaModules) {
+  const methods = await loadAllRpcMethods()
+  return {
+    methods: methods.toSorted((left, right) => (left.name < right.name ? -1 : 1)),
+    schemaModules
   }
 }
 
@@ -142,14 +179,14 @@ function localNameFor(origin, taken) {
   return candidate
 }
 
-function render({ methods, schemaModules }) {
+function renderParamsCatalog({ methods, schemaModules }) {
   const index = buildSchemaIndex(schemaModules)
   const entries = []
   const uncataloged = []
   const imports = new Map()
   const taken = new Set()
 
-  for (const method of [...methods].sort((left, right) => (left.name < right.name ? -1 : 1))) {
+  for (const method of methods) {
     if (method.params === null) {
       entries.push(`  '${method.name}': null`)
       continue
@@ -190,7 +227,7 @@ function render({ methods, schemaModules }) {
       return `import { ${names.sort().join(', ')} } from '${specifier}'`
     })
 
-  return `// GENERATED by config/scripts/generate-rpc-params-catalog.mjs. Do not edit;
+  return `// GENERATED by config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs. Do not edit;
 // run \`pnpm run generate:rpc-params-catalog\`.
 import type { z } from 'zod'
 ${importLines.join('\n')}
@@ -221,14 +258,33 @@ export type RpcParams<Method extends RpcMethodName> =
 `
 }
 
+function renderDeclaredCallers({ methods }) {
+  // The type check asks for `callers` too; a cast could still leave a method out, and refused, in silence.
+  const undeclared = methods.filter((method) => !method.callers)
+  if (undeclared.length > 0) {
+    throw new Error(`Declare \`callers\` on: ${undeclared.map(({ name }) => name).join(', ')}`)
+  }
+  const entries = methods.map(({ name, callers }) => `  '${name}': ${JSON.stringify(callers)}`)
+  return `// GENERATED by config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs. Do not edit;
+// run \`pnpm run generate:rpc-params-catalog\`.
+import type { RpcMethodCallers } from './rpc-method-callers'
+
+// Why: a call is admitted by name before its lazy method loads, so the declarations are read from here.
+export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = {
+${entries.join(',\n')}
+}
+`
+}
+
 // Emit formatter-exact bytes or drift check fails every run.
 function formatted(source) {
   const buildDir = scratchDir('rpc-params-catalog-fmt-')
   try {
-    const file = path.join(buildDir, 'rpc-params-catalog.generated.ts')
+    const file = path.join(buildDir, 'generated.ts')
     writeFileSync(file, source)
     const { command, prefixArgs } = resolveOxcCliInvocation('oxfmt', 'oxfmt', REPO_ROOT)
-    execFileSync(command, [...prefixArgs, '--write', file], {
+    const flags = typeof Bun === 'undefined' ? [] : BUN_FLAGS
+    execFileSync(command, [...flags, ...prefixArgs, '--write', file], {
       stdio: 'ignore',
       windowsHide: true
     })
@@ -238,25 +294,52 @@ function formatted(source) {
   }
 }
 
-function main() {
-  const check = process.argv.includes('--check')
-  const generated = formatted(render(loadRegistryAndSchemas(indexableModules())))
-  const current = existsSync(OUTPUT_PATH) ? readFileSync(OUTPUT_PATH, 'utf8') : null
+function writeOrCheck(outputPath, source, check) {
+  const generated = formatted(source)
+  const current = existsSync(outputPath) ? readFileSync(outputPath, 'utf8') : null
   if (generated === current) {
     if (!check) {
-      console.log(`rpc params catalog already up to date: ${repoPath(OUTPUT_PATH)}`)
+      console.log(`already up to date: ${repoPath(outputPath)}`)
     }
     return
   }
   if (check) {
     console.error(
-      `${repoPath(OUTPUT_PATH)} is out of date. Run \`pnpm run generate:rpc-params-catalog\`.`
+      `${repoPath(outputPath)} is out of date. Run \`pnpm run generate:rpc-params-catalog\`.`
     )
     process.exitCode = 1
     return
   }
-  writeFileSync(OUTPUT_PATH, generated)
-  console.log(`wrote ${repoPath(OUTPUT_PATH)}`)
+  writeFileSync(outputPath, generated)
+  console.log(`wrote ${repoPath(outputPath)}`)
 }
 
-main()
+async function renderCatalogs() {
+  const registry = await loadRegistryAndSchemas(indexableModules())
+  return { params: renderParamsCatalog(registry), callers: renderDeclaredCallers(registry) }
+}
+
+function renderWithBun(bun) {
+  // Only the parent may write tracked files, even if it exits while the registry loads.
+  const text = execFileSync(
+    bun,
+    [...BUN_FLAGS, '--conditions=orca-source', import.meta.filename, '--render'],
+    {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'inherit'],
+      windowsHide: true,
+      maxBuffer: 16 * 1024 * 1024
+    }
+  )
+  return JSON.parse(text)
+}
+
+if (process.argv[2] === '--render') {
+  process.stdout.write(JSON.stringify(await renderCatalogs()))
+} else {
+  const check = process.argv.includes('--check')
+  const bun = typeof Bun === 'undefined' && resolvePinnedBunExecutable(REPO_ROOT)
+  const { params, callers } = bun ? renderWithBun(bun) : await renderCatalogs()
+  writeOrCheck(OUTPUT_PATH, params, check)
+  writeOrCheck(CALLERS_OUTPUT_PATH, callers, check)
+}

@@ -18,6 +18,27 @@ export function keepsRicherAgentModelListing(agent: string): boolean {
   return agent === 'antigravity'
 }
 
+export const EXPIRING_AGENT_MODEL_LISTING_TTL_MS = 15 * 60_000
+
+/** OpenCode providers, Claude's and Codex's account model lists, and Pi (shimmed installs or
+ *  extensions) can change their advertised models without touching watched local files, so their
+ *  listings expire on a clock. opencode2 is the same CLI under its 2.x alias. */
+export function expiresAgentModelListing(agent: string): boolean {
+  return (
+    agent === 'opencode' ||
+    agent === 'opencode2' ||
+    agent === 'claude' ||
+    agent === 'codex' ||
+    agent === 'pi' ||
+    agent === 'zcode'
+  )
+}
+
+/** Its CLI listing says which models the asking workspace's own config leaves out (OMP's enabledModels). */
+export function scopesListedModelsByWorkspace(agent: string): boolean {
+  return agent === 'omp'
+}
+
 export function usesModelSpecificAcpEfforts(agent: string): boolean {
   return (
     agent === 'opencode' ||
@@ -25,7 +46,10 @@ export function usesModelSpecificAcpEfforts(agent: string): boolean {
     agent === 'omp' ||
     agent === 'kilo' ||
     agent === 'dsh' ||
-    agent === 'devin'
+    agent === 'devin' ||
+    agent === 'kimi' ||
+    agent === 'copilot' ||
+    agent === 'goose'
   )
 }
 
@@ -33,6 +57,11 @@ export function usesModelSpecificAcpEfforts(agent: string): boolean {
  *  model lacks rather than running at the agent's default. */
 export function confirmsListedEffortAtSend(agent: string): boolean {
   return agent === 'kiro' || agent === 'dsh'
+}
+
+/** Custom providers name their own levels. Only the selected model's live menu can validate one. */
+export function requiresLiveEffortOption(agent: string): boolean {
+  return agent === 'minimax-code'
 }
 
 export function usesInstalledAgentModelCatalog(agent: string, coherentCatalog?: boolean): boolean {

@@ -10,12 +10,16 @@ import {
   extractContentText,
   extractPreviewContentText
 } from '../../parsing/session-scanner-text-normalization'
-import { codexUserRequestContent } from './session-scanner-codex-request-text'
+import {
+  codexUserRequestContent,
+  codexUserShellCommand
+} from './session-scanner-codex-request-text'
 
 export function consumeCodexResponseMessage(
   accumulator: SessionAccumulator,
   payload: Record<string, unknown>,
-  timestamp: unknown
+  timestamp: unknown,
+  initialCwd: string | null
 ): boolean {
   publishCodexResponseTool(accumulator, payload, timestamp)
   if (payload.type !== 'message') {
@@ -24,12 +28,26 @@ export function consumeCodexResponseMessage(
   accumulator.messageCount++
   const role =
     payload.role === 'assistant' ? 'assistant' : payload.role === 'user' ? 'user' : 'unknown'
+  const shellCommand = role === 'user' ? codexUserShellCommand(payload.content) : null
+  if (shellCommand) {
+    // Names the session only until a real prompt does.
+    accumulator.fallbackTitle ??= extractContentText(shellCommand)
+    addSessionContent(accumulator, role, payload.content, timestamp, {
+      displayContent: shellCommand,
+      seedFirstUserPrompt: false
+    })
+    return false
+  }
   const setTitle = role === 'user' && !accumulator.title
-  const request = role === 'user' ? codexUserRequestContent(payload.content) : payload.content
+  const request =
+    role === 'user' ? codexUserRequestContent(payload.content, initialCwd) : payload.content
   if (setTitle) {
     accumulator.title = extractContentText(request)
   }
-  addSessionContent(accumulator, role, payload.content, timestamp, { displayContent: request })
+  addSessionContent(accumulator, role, payload.content, timestamp, {
+    displayContent: request,
+    titleFromPrompt: setTitle
+  })
   return setTitle && Boolean(accumulator.title)
 }
 
@@ -61,7 +79,8 @@ export function consumeCodexCompletedMessage(
     }
   }
   addSessionContent(accumulator, isUser ? 'user' : 'assistant', item.content, timestamp, {
-    displayContent: request
+    displayContent: request,
+    titleFromPrompt: setTitle
   })
   return setTitle && Boolean(accumulator.title)
 }
@@ -85,7 +104,8 @@ export function consumeCodexLegacyEventMessage(
     }
   }
   addSessionContent(accumulator, isUser ? 'user' : 'assistant', payload.message, timestamp, {
-    displayContent: request
+    displayContent: request,
+    titleFromPrompt: setTitle
   })
   return setTitle && Boolean(accumulator.title)
 }

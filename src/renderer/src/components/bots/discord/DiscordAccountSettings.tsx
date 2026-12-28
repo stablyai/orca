@@ -1,8 +1,12 @@
 import React, { useState } from 'react'
 import { toast } from 'sonner'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { SettingsSubsectionHeader } from '@/components/settings/form-controls/SettingsFormControls'
+import {
+  SETTINGS_GROUP_BLOCK_CLASS,
+  SettingsGroupInsetList
+} from '@/components/settings/section-layout/SettingsGroup'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
@@ -15,7 +19,7 @@ import {
   discordGuildDefaultBot
 } from '../../../../../shared/connector-bot-discord-contract'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { ConnectorDefaultBotPicker } from '../ConnectorDefaultBotPicker'
+import { ConnectorDefaultBotPicker } from '../connectors/ConnectorDefaultBotPicker'
 import { notifyDiscordKeptOnOtherComputer } from './BotDiscordCard'
 import { botDiscordErrorMessage } from './bot-discord-copy'
 
@@ -81,8 +85,8 @@ export function DiscordAccountSettings(p: {
     await refreshBotDiscord(hostId)
   }
   const row = (key: string, title: string, subtitle: string, right: React.ReactNode) => (
-    <div key={key} className="flex items-center gap-3 px-3 py-2">
-      <div className="min-w-0 flex-1">
+    <div key={key} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
+      <div className="min-w-0 grow basis-40">
         <p className="truncate text-sm font-medium">{title}</p>
         <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
       </div>
@@ -90,7 +94,7 @@ export function DiscordAccountSettings(p: {
     </div>
   )
   return (
-    <section className="space-y-3">
+    <section className={SETTINGS_GROUP_BLOCK_CLASS}>
       <SettingsSubsectionHeader
         title={t('bots.discord.account.title', 'Discord')}
         description={
@@ -108,7 +112,7 @@ export function DiscordAccountSettings(p: {
       />
       {view.status === 'failed' ? (
         <div className="flex items-center gap-3">
-          <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+          <p className="min-w-0 flex-1 text-xs text-muted-foreground">
             {botDiscordErrorMessage(view.error, hostName)}
           </p>
           <Button size="sm" variant="outline" onClick={() => void refreshBotDiscord(hostId)}>
@@ -116,7 +120,10 @@ export function DiscordAccountSettings(p: {
           </Button>
         </div>
       ) : view.status === 'ready' && primary ? (
-        <div className="divide-y divide-border rounded-md border border-border">
+        <SettingsGroupInsetList
+          rowCount={guilds.length + 1}
+          label={t('bots.discord.account.title', 'Discord')}
+        >
           {row(
             'global',
             t('bots.discord.account.dmAndFallback', 'Direct messages and fallback'),
@@ -171,9 +178,9 @@ export function DiscordAccountSettings(p: {
               </>
             )
           })}
-        </div>
+        </SettingsGroupInsetList>
       ) : (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {isPairedWebClientWindow()
             ? t(
                 'bots.discord.account.linkFromApp',

@@ -3,6 +3,7 @@ import {
   appendFileSync,
   existsSync,
   globSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -13,15 +14,19 @@ import { join, resolve } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { pathToFileURL } from 'node:url'
 import { runProcessSync } from '@orca/process-host'
-import { collectNodeServerInputs } from '../../node-server/qualification/node-server-change-scope.mjs'
+import { build } from 'esbuild'
 import { workspacePackageManifests } from '../../workspace/source-exports/workspace-source-exports.mjs'
 import { writeAssignment } from '../sharding/ci-shard-assignment.mjs'
-import { sealModuleCache, validateModuleCache } from './ci-unit-module-cache-contents.mjs'
+import {
+  MODULE_CACHE_MANIFEST,
+  sealModuleCache,
+  validateModuleCache
+} from './ci-unit-module-cache-contents.mjs'
 
 const ROOT = resolve(import.meta.dirname, '../../../..')
 const IDENTITY_REPORT = 'ci-shards/unit-module-cache-identity.json'
 const CACHE_REPORT = 'ci-shards/unit-module-cache.json'
-const CACHE_FORMAT = '1.0.0-beta.8'
+const CACHE_FORMAT = '1.0.0-beta.10'
 
 function digestInputs(root, files) {
   const hash = createHash('sha256')
@@ -36,27 +41,52 @@ function digestInputs(root, files) {
   return hash.digest('hex')
 }
 
+const NON_SOURCE_DIRECTORIES = new Set(['node_modules', 'dist', 'out'])
+
+// globSync still lists and matches every path under an excluded tree; pruning costs a tenth of the CPU.
+export function listTransformManifests(root, directory = '') {
+  return readdirSync(join(root, directory), { withFileTypes: true }).flatMap((entry) => {
+    const path = `${directory}${entry.name}`
+    if (entry.isDirectory()) {
+      return entry.name.startsWith('.') ||
+        NON_SOURCE_DIRECTORIES.has(entry.name) ||
+        path === 'mobile/vendor'
+        ? []
+        : listTransformManifests(root, `${path}/`)
+    }
+    return entry.name === 'package.json' || /^tsconfig.*\.json$/.test(entry.name) ? [path] : []
+  })
+}
+
 export async function moduleCachePolicyHash(root = ROOT) {
   const runnerScripts = globSync('config/scripts/vitest*.{mjs,ts}', { cwd: root }).filter(
     (file) => !file.includes('.test.')
   )
-  const configInputs = await collectNodeServerInputs({
-    root,
+  // Follow Vitest's local config and launcher imports, leaving packages external just as Vite does.
+  const { metafile } = await build({
+    absWorkingDir: root,
     entryPoints: [
       'config/vitest.config.ts',
       'config/scripts/test-runtime/execution-policy/run-vitest.mjs',
       'config/scripts/ci/sharding/ci-unit-timing-reporter.mjs',
       ...runnerScripts
-    ]
+    ],
+    bundle: true,
+    platform: 'node',
+    packages: 'external',
+    format: 'esm',
+    outdir: '.vitest-config-inputs',
+    write: false,
+    metafile: true,
+    logLevel: 'silent'
   })
   return digestInputs(root, [
-    ...configInputs,
+    ...Object.keys(metafile.inputs),
     ...workspacePackageManifests(root),
     // tsconfig and package.json (type/imports) steer transforms but are not in Vitest's per-module key.
-    ...globSync(['config/patches/**', '**/tsconfig*.json', '**/package.json'], {
-      cwd: root,
-      exclude: ['**/node_modules/**', '**/.git/**', '**/dist/**', '**/out/**', 'mobile/vendor/**']
-    }).filter((file) => statSync(join(root, file)).isFile()),
+    ...[...globSync('config/patches/**', { cwd: root }), ...listTransformManifests(root)].filter(
+      (file) => statSync(join(root, file)).isFile()
+    ),
     'package.json',
     'pnpm-lock.yaml',
     'pnpm-workspace.yaml',
@@ -89,10 +119,11 @@ export function moduleCacheIdentity({
     ![versions?.node, versions?.bun, versions?.vitest].every((version) =>
       /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(version ?? '')
     ) ||
-    !Number.isInteger(shard?.index) ||
-    !Number.isInteger(shard?.count) ||
-    shard.index < 1 ||
-    shard.index > shard.count
+    (shard !== 'shared' &&
+      (!Number.isInteger(shard?.index) ||
+        !Number.isInteger(shard?.count) ||
+        shard.index < 1 ||
+        shard.index > shard.count))
   ) {
     throw new Error('Unit module cache identity is incomplete')
   }
@@ -111,7 +142,10 @@ export function moduleCacheIdentity({
   const digest = createHash('sha256').update(JSON.stringify(identity)).digest('hex')
   return {
     ...identity,
-    key: `unit-module-v2-${platform}-${arch}-n${versions.node}-b${versions.bun}-v${versions.vitest}-s${shard.index}of${shard.count}-${digest}`,
+    key:
+      shard === 'shared'
+        ? `unit-transforms-${digest}`
+        : `unit-module-v2-${platform}-${arch}-n${versions.node}-b${versions.bun}-v${versions.vitest}-s${shard.index}of${shard.count}-${digest}`,
     path: join(resolve(cacheRoot), 'orca-vitest-module-cache')
   }
 }
@@ -197,18 +231,24 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       }
     }
   }
-  if (phase === 'identity') {
+  if (phase === 'identity' || phase === 'shared-identity') {
     try {
       const identity = await resolveModuleCacheIdentity({
-        shard: {
-          index: Number(process.env.ORCA_UNIT_SHARD_INDEX),
-          count: Number(process.env.ORCA_UNIT_SHARD_COUNT)
-        },
-        namespace: process.env.ORCA_UNIT_CACHE_NAMESPACE ?? ''
+        shard:
+          phase === 'shared-identity'
+            ? 'shared'
+            : {
+                index: Number(process.env.ORCA_UNIT_SHARD_INDEX),
+                count: Number(process.env.ORCA_UNIT_SHARD_COUNT)
+              },
+        namespace:
+          phase === 'shared-identity'
+            ? digestInputs(ROOT, ['.github/actions/prepare-unit-transforms/action.yml'])
+            : (process.env.ORCA_UNIT_CACHE_NAMESPACE ?? '')
       })
       writeAssignment(IDENTITY_REPORT, identity)
       output({ key: identity.key, path: identity.path })
-      if (process.env.GITHUB_ENV) {
+      if (phase === 'identity' && process.env.GITHUB_ENV) {
         appendFileSync(process.env.GITHUB_ENV, `ORCA_UNIT_MODULE_CACHE_PATH=${identity.path}\n`)
       }
     } catch (error) {
@@ -227,6 +267,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       ) {
         appendFileSync(process.env.GITHUB_ENV, 'ORCA_UNIT_MODULE_CACHE_PATH=\n')
       }
+      if (result.available) {
+        output({ path: identity.path })
+      }
       writeAssignment(CACHE_REPORT, { key: identity.key, mode: 'restore', ...result })
       console.log(JSON.stringify(result))
     } else if (phase === 'seal') {
@@ -236,10 +279,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         })
         const previous = JSON.parse(readFileSync(CACHE_REPORT, 'utf8'))
         writeAssignment(CACHE_REPORT, { ...previous, produced: result })
-        // The repository shares one 10 GB cache; a runaway shard must not evict dependency caches.
+        // Include the manifest in the repository's cache budget.
         const maxBytes = Number(process.env.ORCA_UNIT_CACHE_MAX_BYTES ?? 250e6)
-        if (result.bytes > maxBytes) {
-          throw new Error(`${result.bytes} bytes exceeds the ${maxBytes}-byte shard cap`)
+        const bytes = result.bytes + statSync(join(identity.path, MODULE_CACHE_MANIFEST)).size
+        if (!Number.isFinite(maxBytes) || bytes > maxBytes) {
+          throw new Error(`${bytes} bytes exceeds the ${maxBytes}-byte cache cap`)
         }
         output({ ready: true })
         console.log(JSON.stringify(result))

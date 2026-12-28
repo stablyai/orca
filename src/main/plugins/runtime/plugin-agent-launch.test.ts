@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
+
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { AGENT_LAUNCH_METHODS } from '../../runtime/rpc/methods/agent-launch/agent-launch'
 import { pluginHostCallRevoked } from '../workers/host-api/plugin-host-call-scope'
@@ -6,6 +7,7 @@ import { clearPluginOpenedTerminals } from '../workers/host-api/plugin-opened-te
 import { bindPluginHostServices } from '../workers/host-api/plugin-host-service-bindings'
 import { pluginRuntimeRpc } from './plugin-runtime-rpc'
 import { createPluginServiceHostCall } from './plugin-service-host-call'
+import { noClientBrowserPages } from '../../runtime/rpc/testing/no-client-browser-pages.test-fixtures'
 
 const plugin = 'test.launcher'
 const workspaceId = 'fixture-worktree'
@@ -27,37 +29,47 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
     getRuntimeId: () => 'fixture-runtime',
     requireStore: () => ({ getSettings: () => ({ nativeChatProviders: { codex: true } }) }),
     getStructuredAgentSessionCreateSupport: async () => ({ supported: true }),
-    showTerminalWorkspaceLaunchScope: async () => {
-      if (pauseBeforeSpawn) {
-        paused.resolve()
-        await resume.promise
-      }
-      return { id: workspaceId, path: '/fixture-worktree', connectionId: null }
-    },
-    createTerminal: async (selector: string) => {
-      terminals.push(selector)
-      return { handle: terminalId }
-    },
-    tabListHolderOf: async () => undefined,
-    teammateChatList: () => undefined,
     bots: { list: () => [] },
-    waitForFreshWorkerComposer: async () => {
-      if (pauseBeforePrompt) {
-        paused.resolve()
-        await resume.promise
+    parts: {
+      catalog: {
+        showTerminalWorkspaceLaunchScope: async () => {
+          if (pauseBeforeSpawn) {
+            paused.resolve()
+            await resume.promise
+          }
+          return { id: workspaceId, path: '/fixture-worktree', connectionId: null }
+        }
+      },
+      tabs: { callerTabLists: { holderOf: async () => undefined } },
+      browser: noClientBrowserPages,
+      chats: { teammateChatList: () => undefined },
+      layout: {
+        answerLayoutWrite: async <T>(run: () => Promise<T>): Promise<T & { frameSeq: number }> => ({
+          ...(await run()),
+          frameSeq: 1
+        })
+      },
+      launches: {
+        createTerminal: async (selector: string) => {
+          terminals.push(selector)
+          return { handle: terminalId }
+        }
+      },
+      startupPrompts: {
+        deliverStartupFollowup: async (
+          _handle: string,
+          followup: { prompt: string },
+          options: { assertBeforePromptWrite?: () => void }
+        ) => {
+          if (pauseBeforePrompt) {
+            paused.resolve()
+            await resume.promise
+          }
+          options.assertBeforePromptWrite?.()
+          writtenPrompts.push(followup.prompt)
+          return true
+        }
       }
-      return { satisfied: true }
-    },
-    subscribeToTerminalData: () => () => {},
-    readLaunchedAgentForeground: async () => 'agent',
-    sendTerminalAgentPrompt: async (
-      _handle: string,
-      text: string,
-      options: Parameters<OrcaRuntimeService['sendTerminalAgentPrompt']>[2]
-    ) => {
-      await options?.beforeWrite?.('fixture-pty')
-      writtenPrompts.push(text)
-      return { accepted: true }
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies the runtime methods reached by terminal launch.
@@ -107,17 +119,6 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
     writtenPrompts
   }
 }
-
-it.each([undefined, prompt])(
-  'returns a legacy terminal handle under Chat preference (prompt %s)',
-  async (firstPrompt) => {
-    const fixture = launchFixture()
-    await expect(fixture.launch(firstPrompt)).resolves.toEqual({ ok: true, value: { terminalId } })
-    await fixture.settled
-    expect(fixture.terminals).toEqual([`id:${workspaceId}`])
-    expect(fixture.writtenPrompts).toEqual(firstPrompt ? [firstPrompt] : [])
-  }
-)
 
 it.each(['abort', 'revoke'] as const)(
   'does not spawn after %s during workspace resolution',

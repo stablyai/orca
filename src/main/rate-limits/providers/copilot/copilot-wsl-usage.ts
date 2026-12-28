@@ -3,14 +3,11 @@ import type {
   RateLimitRuntimeTarget
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { decodeWslBase64Payload } from '../../../codex-accounts/runtime-home/wsl/wsl-codex-auth-batch-reader'
-import {
-  readWslDistroRunningState,
-  type WslDistroRunningState
-} from '../../../wsl/discovery/wsl-background-distro-gate'
+import { isWslDistroRunning } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { runWslProcess, type WslResult, type WslSpec } from '../../../wsl/execution/wsl-runner'
 import { readCopilotCliUserCache } from './copilot-cli-config'
 import { fetchCopilotRateLimits, resolveCopilotUsage } from './copilot-fetcher'
-import { COPILOT_LOGIN_FIELDS_FILTER, parseCopilotLoginFields } from './copilot-wsl-login-fields'
+import { COPILOT_LOGIN_FIELDS_FUNCTIONS, parseCopilotLoginFields } from './copilot-wsl-login-fields'
 
 const CACHE = 'cache'
 const FIELD = 'field:'
@@ -20,6 +17,7 @@ const MAX_FILE_BYTES = 256 * 1024
 // wsl.exe call; nothing else in config.json leaves the distro. loginPath 'none' sources no
 // profile, so only the CLI's default $HOME locations are read.
 export const COPILOT_WSL_READ_SCRIPT = `
+${COPILOT_LOGIN_FIELDS_FUNCTIONS}
 file_size() {
   stat -L -c %s -- "$1" 2>/dev/null || stat -L -f %z -- "$1" 2>/dev/null || echo ${MAX_FILE_BYTES + 1}
 }
@@ -28,7 +26,7 @@ if [ ! -f "$config" ] && [ -n "\${XDG_CONFIG_HOME:-}" ] && [ -f "$XDG_CONFIG_HOM
   config="$XDG_CONFIG_HOME/copilot/config.json"
 fi
 if [ -f "$config" ] && [ "$(file_size "$config")" -le ${MAX_FILE_BYTES} ]; then
-  ${COPILOT_LOGIN_FIELDS_FILTER} < "$config" || exit 1
+  copilot_login_fields "$config" || exit 1
   cache="\${XDG_CACHE_HOME:-$HOME/.cache}/copilot/copilot-user-cache.json"
   if [ -f "$cache" ] && [ "$(file_size "$cache")" -le ${MAX_FILE_BYTES} ]; then
     printf '${CACHE}:'; base64 < "$cache" | tr -d '\\r\\n'; printf '\\n'
@@ -38,7 +36,7 @@ exit 0
 `
 
 export type CopilotWslDeps = {
-  runningState: (distro: string) => Promise<WslDistroRunningState>
+  isRunning: typeof isWslDistroRunning
   run: (
     spec: WslSpec
   ) => Promise<Pick<WslResult, 'code' | 'stdout' | 'timedOut' | 'outputTruncated'>>
@@ -46,7 +44,7 @@ export type CopilotWslDeps = {
 }
 
 const defaultDeps: CopilotWslDeps = {
-  runningState: (distro) => readWslDistroRunningState(distro),
+  isRunning: isWslDistroRunning,
   run: runWslProcess,
   resolve: resolveCopilotUsage
 }
@@ -80,6 +78,12 @@ function describeForDistro(
     }
   }
   const { login, mismatchLogin } = resolved.accountStatus
+  if (reading.usageMetadata?.refreshNeedsGhSetup) {
+    return {
+      ...reading,
+      error: `Showing Copilot CLI's cached usage from ${where}. Sign in the Windows GitHub CLI as @${login} to refresh.`
+    }
+  }
   const failureKind = reading.usageMetadata?.failureKind
   if (
     reading.status === 'ok' ||
@@ -110,17 +114,23 @@ export async function readWslCopilotUsage(
   signal: AbortSignal,
   deps: CopilotWslDeps = defaultDeps
 ): Promise<ProviderRateLimits | null> {
-  if ((await deps.runningState(distro)) !== 'running' || signal.aborted) {
-    return null
-  }
+  let stopped = false
   const result = await deps.run({
     script: COPILOT_WSL_READ_SCRIPT,
     distro,
     loginPath: 'none',
     timeoutMs: 10_000,
     maxOutputBytes: 4 * MAX_FILE_BYTES,
-    signal
+    signal,
+    canStart: async () => {
+      const running = await deps.isRunning(distro, { startedAfter: performance.now() })
+      stopped = !running
+      return running
+    }
   })
+  if (stopped || signal.aborted) {
+    return null
+  }
   if (result.code !== 0 || result.timedOut || result.outputTruncated) {
     throw new Error(`Could not read the GitHub Copilot CLI sign-in in WSL (${distro}).`)
   }

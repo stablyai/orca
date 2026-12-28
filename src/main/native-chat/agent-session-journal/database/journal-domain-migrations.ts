@@ -8,6 +8,8 @@ import { ensureJournalLookupIndexes } from './journal-submission-window-indexes'
 import { ensureJournalPromptEligibility } from './journal-prompt-eligibility'
 import { ensureRewindCheckpointsTable } from '../../checkpoints/rewind-checkpoint-sqlite'
 import { ensureJournalQueueHoldColumns } from './journal-queue-hold-columns'
+import { ensureAgentSessionBackgroundTable } from '../../../runtime/agent-session/records/agent-session-background-meta'
+import { ensureAgentSessionPastConversationsTable } from '../../../runtime/agent-session/records/agent-session-past-conversation-rows'
 
 export const JOURNAL_DOMAIN_SCHEMA_VERSION = 2
 
@@ -34,10 +36,13 @@ export function migrateJournalDomainSchema(db: Database.Database): void {
   ensureJournalPromptEligibility(db)
   ensureJournalConnectorRepliesSchema(db)
   ensureRewindCheckpointsTable(db)
+  ensureAgentSessionBackgroundTable(db)
+  ensureAgentSessionPastConversationsTable(db)
   ensureJournalRetirePending(db, (run) => runJournalTransaction(db, run))
 }
 
 const ADDITIVE_COLUMNS = [
+  ['journal_items', 'launch_account_json', 'TEXT'],
   ['journal_items', 'output_blob', 'BLOB'],
   ['journal_items', 'wire_blob', 'BLOB'],
   ['journal_items', 'item_owner_json', 'TEXT'],

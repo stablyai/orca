@@ -1,7 +1,7 @@
 import { spawnProcess } from '@orca/process-host'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
@@ -13,12 +13,12 @@ import {
   buildWslLoginShellCommand
 } from '../../shared/shell/wsl/wsl-login-shell-command'
 import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
-import { isWindowsFnmDefaultAliasDir } from '../../shared/shell/command-resolution/fnm-default-alias-dirs'
 import {
   getVersionManagerBinPaths,
   resolveCliCommand,
   withCliRuntimeOnPath
 } from '../../shared/shell/command-resolution/node-cli-command-resolution'
+import { isWindowsAppendOnlySeedDir } from '../../shared/shell/command-resolution/windows-append-only-seed-dirs'
 import { stdioForWindowsInteractiveChild } from './windows-console-input'
 import {
   ACCOUNT_IMPORT_RUNTIME_CAPABILITY,
@@ -50,10 +50,12 @@ import { resolveOpenCodeLoginCommand } from './opencode-account-login-command'
 import { listAgentAccounts, removeAgentAccount, selectAgentAccount } from './account-selection'
 import { readAntigravityAccountsForList } from './antigravity-account-commands'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { errorMessage } from '../../shared/errors/error-message'
 
 type AccountsListSnapshot = {
   opencode?: ManagedDataAccountsState
   devin?: ManagedDataAccountsState
+  muse?: ManagedDataAccountsState
   claude: ClaudeRateLimitAccountsState
   codex: CodexRateLimitAccountsState
   antigravity?: AntigravityAccountState
@@ -66,9 +68,10 @@ function addAgentNodePaths(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
       : 'PATH'
   const currentEntries = (env[pathKey] ?? '').split(delimiter).filter(Boolean)
   const existing = new Set(currentEntries)
-  const missing = getVersionManagerBinPaths().filter((entry) => !existing.has(entry))
+  const homePath = homedir()
+  const missing = getVersionManagerBinPaths({ homePath }).filter((entry) => !existing.has(entry))
   if (missing.length > 0) {
-    const append = missing.filter(isWindowsFnmDefaultAliasDir)
+    const append = missing.filter((entry) => isWindowsAppendOnlySeedDir(entry, homePath))
     const prepend = missing.filter((entry) => !append.includes(entry))
     env[pathKey] = [...prepend, ...currentEntries, ...append].join(delimiter)
   }
@@ -81,7 +84,8 @@ async function runAgentLoginInTerminal(
   args: string[],
   extraEnv: Record<string, string>,
   json: boolean,
-  session: InteractiveLoginSession
+  session: InteractiveLoginSession,
+  pathPrefix: string | null = null
 ): Promise<void> {
   if (command === 'opencode') {
     command = await resolveOpenCodeLoginCommand(
@@ -96,6 +100,10 @@ async function runAgentLoginInTerminal(
       resolvedCommand,
       addAgentNodePaths({ ...stripElectronRunAsNode(process.env), ...extraEnv })
     )
+    if (pathPrefix) {
+      // After the pairing above, which can move /usr/bin to the front.
+      env.PATH = [pathPrefix, env.PATH].filter(Boolean).join(delimiter)
+    }
     const consoleStdio = stdioForWindowsInteractiveChild(json)
     let child: ReturnType<typeof spawnProcess>
     try {
@@ -114,9 +122,7 @@ async function runAgentLoginInTerminal(
       rejectPromise(
         new RuntimeClientError(
           'internal',
-          `Could not launch \`${command}\`. Is it installed and on PATH? (${
-            error instanceof Error ? error.message : String(error)
-          })`
+          `Could not launch \`${command}\`. Is it installed and on PATH? (${errorMessage(error)})`
         )
       )
     )
@@ -246,19 +252,25 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
     if (agentFlag !== undefined && typeof agentFlag !== 'string') {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Missing a value for --agent. Use `--agent claude`, `--agent codex`, `--agent opencode`, or `--agent devin`.'
+        'Missing a value for --agent. Use `--agent claude`, `--agent codex`, `--agent opencode`, `--agent devin`, or `--agent muse`.'
       )
     }
     const agent = agentFlag ?? 'claude'
-    if (agent !== 'claude' && agent !== 'codex' && agent !== 'opencode' && agent !== 'devin') {
+    if (
+      agent !== 'claude' &&
+      agent !== 'codex' &&
+      agent !== 'opencode' &&
+      agent !== 'devin' &&
+      agent !== 'muse'
+    ) {
       throw new RuntimeClientError(
         'invalid_argument',
-        `Unsupported --agent "${agent}". Use "claude", "codex", "opencode", or "devin".`
+        `Unsupported --agent "${agent}". Use "claude", "codex", "opencode", "devin", or "muse".`
       )
     }
     rejectAccountRemoteSelectionFlags(ctx, 'orca account add')
     rejectOpenCodeLoginFlagsForAgent(ctx, agent)
-    if (agent === 'opencode' || agent === 'devin') {
+    if (agent === 'opencode' || agent === 'devin' || agent === 'muse') {
       await addDataAccount(ctx, agent, runAgentLoginInTerminal)
       return
     }
@@ -290,6 +302,7 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
         formatAccountsBlock('Codex', snapshot.codex),
         ...(snapshot.opencode ? [formatDataAccounts('OpenCode', snapshot.opencode)] : []),
         ...(snapshot.devin ? [formatDataAccounts('Devin', snapshot.devin)] : []),
+        ...(snapshot.muse ? [formatDataAccounts('Muse', snapshot.muse)] : []),
         ...(snapshot.antigravity ? [formatAntigravityAccounts(snapshot.antigravity)] : [])
       ].join('\n\n')
     )

@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import SyncDatabase from '../../sqlite/sync-database'
 import {
   cursorProfileReadFailure,
@@ -35,7 +35,7 @@ export function readCursorProfile(dbPath: string): CursorDesktopProfileReadResul
   let db: SyncDatabase | null = null
   try {
     db = new SyncDatabase(dbPath, {
-      readonly: true,
+      foreignReadOnly: true,
       fileMustExist: true,
       timeout: OPEN_TIMEOUT_MS
     })

@@ -1,6 +1,11 @@
+import { translate } from '../../i18n/mobile-i18n'
 import type { ProjectDetailLoadingModel } from './use-mobile-tasks-project-detail-loading'
 import { useEffect } from 'react'
 import type { GitHubIssueType } from '../mobile-tasks-view-state-types'
+import {
+  SHOW_MOBILE_PROJECT_METADATA_EDITORS,
+  SHOW_MOBILE_PROJECT_REVIEW_PANELS
+} from '../task-list/mobile-tasks-options'
 import { splitRepositorySlug } from '../item-detail/mobile-tasks-item-mapping'
 import {
   githubProjectAssignableUserListRead,
@@ -27,6 +32,9 @@ export function useMobileTasksProjectMetadataLoading(model: ProjectDetailLoading
     tasksSupported
   } = model
   useEffect(() => {
+    if (!SHOW_MOBILE_PROJECT_METADATA_EDITORS) {
+      return
+    }
     const slug = splitRepositorySlug(projectMetadataRepository)
     if (!tasksSupported || !client || !slug) {
       setProjectAvailableLabels([])
@@ -51,13 +59,20 @@ export function useMobileTasksProjectMetadataLoading(model: ProjectDetailLoading
         }
         const result = githubProjectLabelListRead.interpret(response)
         if (!result.ok) {
-          throw new Error(result.error?.message ?? 'Failed to load labels')
+          throw new Error(
+            result.error?.message ??
+              translate('tasks.itemActions.loadLabelsFailed', 'Failed to load labels')
+          )
         }
         setProjectAvailableLabels(result.labels ?? [])
       })
       .catch((err) => {
         if (!stale) {
-          setProjectLabelsError(err instanceof Error ? err.message : 'Failed to load labels')
+          setProjectLabelsError(
+            err instanceof Error
+              ? err.message
+              : translate('tasks.itemActions.loadLabelsFailed', 'Failed to load labels')
+          )
         }
       })
       .finally(() => {
@@ -72,6 +87,9 @@ export function useMobileTasksProjectMetadataLoading(model: ProjectDetailLoading
   }, [activeGitHubProjectHost, client, projectMetadataRepository, tasksSupported])
 
   useEffect(() => {
+    if (!SHOW_MOBILE_PROJECT_METADATA_EDITORS && !SHOW_MOBILE_PROJECT_REVIEW_PANELS) {
+      return
+    }
     const slug = splitRepositorySlug(projectMetadataRepository)
     if (!tasksSupported || !client || !slug) {
       setProjectAssignableUsers([])
@@ -101,14 +119,19 @@ export function useMobileTasksProjectMetadataLoading(model: ProjectDetailLoading
         }
         const result = githubProjectAssignableUserListRead.interpret(response)
         if (!result.ok) {
-          throw new Error(result.error?.message ?? 'Failed to load assignees')
+          throw new Error(
+            result.error?.message ??
+              translate('tasks.itemActions.loadAssigneesFailed', 'Failed to load assignees')
+          )
         }
         setProjectAssignableUsers(result.users ?? [])
       })
       .catch((err) => {
         if (!stale) {
           setProjectAssignableUsersError(
-            err instanceof Error ? err.message : 'Failed to load assignees'
+            err instanceof Error
+              ? err.message
+              : translate('tasks.itemActions.loadAssigneesFailed', 'Failed to load assignees')
           )
         }
       })
@@ -130,6 +153,9 @@ export function useMobileTasksProjectMetadataLoading(model: ProjectDetailLoading
   ])
 
   useEffect(() => {
+    if (!SHOW_MOBILE_PROJECT_METADATA_EDITORS) {
+      return
+    }
     const slug = splitRepositorySlug(projectIssueTypeRepository)
     if (!tasksSupported || !client || !slug) {
       setProjectIssueTypes([])
@@ -154,7 +180,10 @@ export function useMobileTasksProjectMetadataLoading(model: ProjectDetailLoading
         }
         const result = githubProjectIssueTypeListRead.interpret(response)
         if (!result.ok) {
-          throw new Error(result.error?.message ?? 'Failed to load issue types')
+          throw new Error(
+            result.error?.message ??
+              translate('tasks.projectBoard.loadIssueTypesFailed', 'Failed to load issue types')
+          )
         }
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires the `id` the issue-type write sends and types `name`; `color` and `description` are declared non-nullable by GitHubIssueType but absent from the recorded reply, so requiring them would drop a row main renders.
         setProjectIssueTypes((result.types ?? []) as GitHubIssueType[])
@@ -162,7 +191,9 @@ export function useMobileTasksProjectMetadataLoading(model: ProjectDetailLoading
       .catch((err) => {
         if (!stale) {
           setProjectIssueTypesError(
-            err instanceof Error ? err.message : 'Failed to load issue types'
+            err instanceof Error
+              ? err.message
+              : translate('tasks.projectBoard.loadIssueTypesFailed', 'Failed to load issue types')
           )
         }
       })
