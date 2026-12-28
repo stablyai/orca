@@ -210,8 +210,10 @@ function uncheckedGroup(error: unknown): Failure {
 function matchDestinations(entries: readonly Dest[], rawQuery?: string, seenOnly = false) {
   const q = (rawQuery ?? '').trim()
   const personOnly = q.startsWith('@')
-  // Names are compared as they are listed: cleaned the same way.
-  const needle = (personOnly ? normalizeTelegramUsername(q) : inlineUntrusted(q, 64)).toLowerCase()
+  // Cleaned like the listed names, but never cut: the rest of a long name may tell two apart.
+  const needle = (
+    personOnly ? normalizeTelegramUsername(q) : inlineUntrusted(q, q.length)
+  ).toLowerCase()
   const isExact = (e: Dest) =>
     Boolean(needle) &&
     (e.username?.toLowerCase() === needle ||
