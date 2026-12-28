@@ -1,4 +1,5 @@
 import { app, type BrowserWindow, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   parseBotOpenRequest,
@@ -25,6 +26,7 @@ type ItemClick = {
   readonly order: number
   readonly at: number
   readonly home: WorkspaceIdentity
+  awaitingConfirmation?: boolean
 }
 let nextItemOrder = 0
 // Outlives windows: Home can move back before an old read finishes, after the newer window closes.
@@ -56,16 +58,24 @@ function setPendingBotOpen(contents: WebContents, request: BotOpenRequest): void
   })
 }
 
+function expirePendingBotOpen(id: number): void {
+  const pending = pendingByWebContentsId.get(id)
+  if (pending && Date.now() > pending.until) {
+    pendingByWebContentsId.delete(id)
+    if (lastItemClick.get(id)?.order === pending.request.itemOpenOrder) {
+      lastItemClick.delete(id)
+    }
+  }
+}
+
 /** Consume any buffered bot-open request for this window and mark it ready for live pushes. */
 export function consumePendingBotOpen(sender: WebContents): BotOpenRequest | null {
   trackWebContentsDisposal(sender)
   readyWebContentsIds.add(sender.id)
+  expirePendingBotOpen(sender.id)
   const entry = pendingByWebContentsId.get(sender.id)
   pendingByWebContentsId.delete(sender.id)
-  if (!entry || Date.now() > entry.until) {
-    return null
-  }
-  return entry.request
+  return entry?.request ?? null
 }
 
 /** Reset pending/ready tracking when the IPC handler is disposed (tests/shutdown). */
@@ -108,7 +118,7 @@ async function deliverBotOpenToOwner(
     readonly click?: ItemClick
     readonly beforeOpen?: (window: BrowserWindow) => void
   }
-): Promise<boolean> {
+): Promise<boolean | 'occupied'> {
   const resolved = await resolveOwnerWindow(ownerKey)
   if (!resolved) {
     return false
@@ -118,13 +128,20 @@ async function deliverBotOpenToOwner(
   if (click) {
     // Check before buffering or sending. Both paths could displace a newer click.
     const id = window.webContents.id
-    if (
-      latestItemOrderByHome.get(click.home) !== click.order ||
-      (lastItemClick.get(id)?.order ?? 0) > click.order
-    ) {
+    expirePendingBotOpen(id)
+    const selected = lastItemClick.get(id)
+    if (latestItemOrderByHome.get(click.home) !== click.order || selected?.order === click.order) {
       return true
     }
-    lastItemClick.set(id, click)
+    // A different Home only needs this window until it finishes moving or gives up.
+    if (
+      selected &&
+      selected.order > click.order &&
+      latestItemOrderByHome.get(selected.home) === selected.order &&
+      (selected.awaitingConfirmation || ownerOf(selected.home) === ownerKey)
+    ) {
+      return 'occupied'
+    }
     request = { ...request, itemOpenOrder: click.order }
   }
   if (options.focus) {
@@ -148,11 +165,18 @@ async function deliverBotOpenToOwner(
     !readyWebContentsIds.has(webContentsId)
   ) {
     setPendingBotOpen(window.webContents, request)
-    return true
+  } else {
+    pendingByWebContentsId.delete(webContentsId)
+    options.beforeOpen?.(window)
+    window.webContents.send(OWNERSHIP_BOT_OPEN_CHANNEL, request)
   }
-  pendingByWebContentsId.delete(webContentsId)
-  options.beforeOpen?.(window)
-  window.webContents.send(OWNERSHIP_BOT_OPEN_CHANNEL, request)
+  // A failed send must not displace the selection already in this window.
+  if (click) {
+    lastItemClick.set(webContentsId, {
+      ...click,
+      awaitingConfirmation: request.hostId !== LOCAL_EXECUTION_HOST_ID
+    })
+  }
   return true
 }
 
@@ -171,7 +195,7 @@ async function routePoppedOutChatTab(
     return false
   }
   if (request.reviewId) {
-    return deliverBotOpenToOwner(tabOwnerKey, request, { focus: true })
+    return (await deliverBotOpenToOwner(tabOwnerKey, request, { focus: true })) === true
   }
   const selected = await selectWorkspace(homeIdentity, { focus: true, tabId })
   if (!selected) {
@@ -206,11 +230,12 @@ export async function routeBotOpenInMain(
   if (click) {
     latestItemOrderByHome.set(homeIdentity, click.order)
   }
-  return await deliverBotOpenToOwner(homeOwnerKey, request, {
+  const delivery = await deliverBotOpenToOwner(homeOwnerKey, request, {
     click,
     focus: request.target.kind !== 'web' || !request.target.background,
     beforeOpen
   })
+  return delivery !== false
 }
 
 export function registerBotOpenRoutingIpc(
@@ -224,20 +249,36 @@ export function registerBotOpenRoutingIpc(
     assertFullTrust(OWNERSHIP_BOT_OPEN_CHANNEL, event.sender)
     const parsed = parseBotOpenRequest(rawRequest)
     if (parsed?.target.kind === 'item' && parsed.itemOpenOrder !== undefined) {
-      const click = lastItemClick.get(event.sender.id)
+      const senderId = event.sender.id
+      const click = lastItemClick.get(senderId)
       if (
         click?.order !== parsed.itemOpenOrder ||
         latestItemOrderByHome.get(click.home) !== click.order
       ) {
         return { ok: true }
       }
-      // A stale renderer snapshot must never send this request back to the same window.
-      const owner = ownerOf(workspaceIdentityOf(parsed.hostId, parsed.homeWorkspaceKey))
-      if (appWindowByKey(owner)?.window.webContents === event.sender) {
-        return { ok: true, stillOwner: true }
+      if (parsed.itemOpenCancelled) {
+        lastItemClick.delete(senderId)
+        // A window can finish reopening after the sender has already moved on.
+        latestItemOrderByHome.delete(click.home)
+        return { ok: true }
       }
-      const request = { ...parsed, target: { ...parsed.target, forwardedClickAt: click.at } }
-      return { ok: await deliverBotOpenToOwner(owner, request, { focus: false, click }) }
+      // A stale renderer snapshot must never send this request back to the same window.
+      const owner = ownerOf(click.home)
+      try {
+        if (appWindowByKey(owner)?.window.webContents === event.sender) {
+          return { ok: true, stillOwner: true }
+        }
+        const request = { ...parsed, target: { ...parsed.target, forwardedClickAt: click.at } }
+        const ok = await deliverBotOpenToOwner(owner, request, { focus: false, click })
+        if (ok && lastItemClick.get(senderId) === click) {
+          lastItemClick.delete(senderId)
+        }
+        return ok === 'occupied' ? { ok: false, occupied: true } : { ok }
+      } finally {
+        // The old window is no longer waiting, even if forwarding failed.
+        click.awaitingConfirmation = false
+      }
     }
     return { ok: parsed ? await routeBotOpenInMain(parsed) : false }
   })

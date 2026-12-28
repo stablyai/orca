@@ -66,6 +66,10 @@ it('preserves the original click order only on ordinary item handoffs', () => {
     itemOpenOrder: 5
   }
   expect(parseBotOpenRequest(request)).toEqual(request)
+  const cancelled = { ...request, itemOpenCancelled: true }
+  expect(parseBotOpenRequest(cancelled)).toEqual(cancelled)
+  expect(parseBotOpenRequest({ ...cancelled, itemOpenOrder: undefined })).toBeNull()
+  expect(parseBotOpenRequest({ ...request, itemOpenCancelled: 'true' })).toBeNull()
   for (const itemOpenOrder of [0, -1, 1.5, 2 ** 53]) {
     expect(parseBotOpenRequest({ ...request, itemOpenOrder })).toBeNull()
   }

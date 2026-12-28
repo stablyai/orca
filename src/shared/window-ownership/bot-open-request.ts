@@ -68,6 +68,8 @@ export type BotOpenRequest = {
   readonly reviewId?: string
   /** Assigned by main. A paired home echoes it to confirm it still owns this click. */
   readonly itemOpenOrder?: number
+  /** The receiving window stopped opening this item before it could show it. */
+  readonly itemOpenCancelled?: true
 }
 
 const MAX_FILE_PATH_LENGTH = 4096
@@ -205,7 +207,13 @@ export function parseBotOpenRequest(raw: unknown): BotOpenRequest | null {
     return null
   }
   const target = parseBotOpenTarget(raw.target)
-  const { reviewId, itemOpenOrder } = raw
+  const { reviewId, itemOpenOrder, itemOpenCancelled } = raw
+  if (
+    itemOpenCancelled !== undefined &&
+    (itemOpenCancelled !== true || itemOpenOrder === undefined)
+  ) {
+    return null
+  }
   if (
     itemOpenOrder !== undefined &&
     (target?.kind !== 'item' || reviewId !== undefined || !isPositiveSafeInteger(itemOpenOrder))
@@ -222,7 +230,8 @@ export function parseBotOpenRequest(raw: unknown): BotOpenRequest | null {
         botId: raw.botId,
         target,
         ...(reviewId ? { reviewId } : {}),
-        ...(itemOpenOrder !== undefined ? { itemOpenOrder } : {})
+        ...(itemOpenOrder !== undefined ? { itemOpenOrder } : {}),
+        ...(itemOpenCancelled ? { itemOpenCancelled } : {})
       }
     : null
 }

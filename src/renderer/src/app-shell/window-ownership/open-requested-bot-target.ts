@@ -1,6 +1,7 @@
 import { openReviewedBotChat } from '@/components/bots/chats/bot-session-open'
 import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
 import { openBotHome, readHostBots, refreshBotHost } from '@/lib/bot-catalog'
+import { showOpenRequestFailedToast } from '@/lib/open-request-failure-toast'
 import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
 import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
@@ -59,8 +60,13 @@ export async function openRequestedBotTarget(
   ) {
     // The owner can change before this window learns about it. Only main can confirm the click.
     const result = await window.api.ownership?.openBot?.(request).catch(() => null)
-    if (!result?.ok && !cancelled()) {
-      routeWorkspaceSelectionToOwner(home, host)
+    // Selecting Home must not displace another question. A stale snapshot may not route at all.
+    if (
+      !result?.ok &&
+      !cancelled() &&
+      (result?.occupied || !routeWorkspaceSelectionToOwner(home, host))
+    ) {
+      showOpenRequestFailedToast()
     }
     if (!result?.stillOwner) {
       return result?.ok ?? false

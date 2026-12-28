@@ -13,14 +13,20 @@ type GroupTabId = (
   groupId: string | undefined
 ) => string | null | undefined
 
-function changedSelection(state: AppState, previous: AppState, groupTabId: GroupTabId): boolean {
+function changedSelection(
+  state: AppState,
+  previous: AppState,
+  groupTabId: GroupTabId,
+  restoring: boolean
+): boolean {
   const { activeWorktreeId: workspace } = state
   if (
     workspace !== previous.activeWorktreeId ||
     state.activeWorkspaceExecutionHostId !== previous.activeWorkspaceExecutionHostId ||
     state.activeView !== previous.activeView
   ) {
-    return true
+    // Restoring can drop a deleted workspace, but selecting another view or host is navigation.
+    return !(restoring && workspace === null && state.activeView === previous.activeView)
   }
   if (
     !workspace ||
@@ -49,20 +55,12 @@ function changedSelection(state: AppState, previous: AppState, groupTabId: Group
     return false
   }
   const active = state.unifiedTabsByWorktree[workspace]?.find((tab) => tab.id === currentId)
-  // A mirror can supply the first visible tab. Only a new local focus visit competes with the link.
+  const prior = previous.unifiedTabsByWorktree[workspace]?.find((tab) => tab.id === currentId)
+  // Restore can create tabs. A new focus visit to an existing tab is still a selection.
   return (
     active?.lastFocusedAt !== undefined &&
-    active.lastFocusedAt !==
-      previous.unifiedTabsByWorktree[workspace]?.find((tab) => tab.id === active.id)?.lastFocusedAt
-  )
-}
-
-/** Restore opens tabs and can drop a deleted workspace. Only going to another place is the user's. */
-function isRestoreSelection(state: AppState, previous: AppState): boolean {
-  return (
-    !(state.workspaceSessionReady && state.terminalStartupRestorationReady) &&
-    state.activeView === previous.activeView &&
-    (state.activeWorktreeId === null || state.activeWorktreeId === previous.activeWorktreeId)
+    (!restoring || prior !== undefined) &&
+    active.lastFocusedAt !== prior?.lastFocusedAt
   )
 }
 
@@ -89,13 +87,13 @@ export async function withBotThreadOpenNavigation(
     const previous = seen
     seen = state
     // Orca chose this workspace while the window loads; the user went nowhere.
-    if (
-      options?.ignoreAutomaticSelection &&
-      (isAutomaticWorkspaceOpen() || isRestoreSelection(state, previous))
-    ) {
+    if (options?.ignoreAutomaticSelection && isAutomaticWorkspaceOpen()) {
       return
     }
-    if (!navigating && changedSelection(state, previous, groupTabId)) {
+    const restoring =
+      options?.ignoreAutomaticSelection === true &&
+      !(state.workspaceSessionReady && state.terminalStartupRestorationReady)
+    if (!navigating && changedSelection(state, previous, groupTabId, restoring)) {
       cancelPendingBotThreadOpen()
     }
   })
