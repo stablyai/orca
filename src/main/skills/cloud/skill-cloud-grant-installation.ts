@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { app } from 'electron'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   SKILL_BUNDLE_INSTALL_CAPABILITY,
   SKILL_INSTALL_CAPABILITY,
@@ -107,7 +107,7 @@ export async function installSkillBundleCloudGrant(
         value: await runtime.installSharedSkillBundleRequest(request, undefined, onProgress)
       }
     }
-    const userDataPath = app.getPath('userData')
+    const userDataPath = getAppEnvironment().getPath('userData')
     const capabilities = await getSkillRuntimeCapabilities(userDataPath, environmentId)
     if (!capabilities.includes(SKILL_BUNDLE_INSTALL_CAPABILITY)) {
       recordSkillCapabilityAbsence({
@@ -135,7 +135,7 @@ export async function installSkillBundleCloudGrant(
             environmentId,
             request: handedOver,
             capabilities,
-            requireHttps: app.isPackaged,
+            requireHttps: getAppEnvironment().isPackaged(),
             signal,
             onProgress
           })
@@ -182,7 +182,7 @@ export async function installSkillCloudGrant(
     if (!environmentId) {
       return { status: 'ok' as const, value: await runtime.installSharedSkillRequest(request) }
     }
-    const userDataPath = app.getPath('userData')
+    const userDataPath = getAppEnvironment().getPath('userData')
     const capabilities = await getSkillRuntimeCapabilities(userDataPath, environmentId)
     if (!capabilities.includes(SKILL_INSTALL_CAPABILITY)) {
       recordSkillCapabilityAbsence({
@@ -208,7 +208,7 @@ export async function installSkillCloudGrant(
             environmentId,
             request: handedOver,
             capabilities,
-            requireHttps: app.isPackaged,
+            requireHttps: getAppEnvironment().isPackaged(),
             signal
           })
       )
