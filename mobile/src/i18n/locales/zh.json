@@ -2894,7 +2894,7 @@
       "unknownNextStep": "请在下一次连接尝试后重新运行诊断并复制报告。"
     },
     "hostReachability": {
-      "routesUnavailable": "无法读取网络选择。请前往「设置 → Tailscale」轻点「重试」。",
+      "routesUnavailable": "无法读取 Tailscale 设置。请前往「设置 → Tailscale」重试。",
       "nodeUnavailable": "内置 Tailscale 不可用。请检查「设置 → Tailscale」。",
       "routeChanged": "检查期间网络已切换，请重新检查。",
       "cannotReach": "无法连接到 {{host}}",
@@ -10711,6 +10711,8 @@
     "pauseHint": "断开后会暂停自动连接，直到你手动重新连接。",
     "retryDisconnect": "重试断开连接",
     "systemNetwork": "使用系统网络",
+    "computersUnavailable": "无法加载已配对的电脑。",
+    "modeUnavailable": "无法读取 Tailscale 设置，已暂停直连 Tailscale 地址。",
     "systemHint": "如果某台电脑需要通过其他 VPN 访问，请打开对应的开关。切换时，Orca 会重新建立与这台电脑的直连。",
     "systemFor": "使用系统网络连接 {{name}}",
     "routesUnavailable": "无法读取已保存的网络选择，已暂停直连 Tailscale 地址。",

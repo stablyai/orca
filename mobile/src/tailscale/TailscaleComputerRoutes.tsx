@@ -1,11 +1,12 @@
-import { useCallback, useState, useSyncExternalStore } from 'react'
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react'
 import { useFocusEffect } from 'expo-router'
 import { isTailscaleEndpoint } from '../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { ListRow } from '../components/list/ListGroup'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { formatEndpoint } from '../diagnostics/host-reachability'
-import { loadHostCatalog } from '../host-catalog/host-store'
+import { hostListMutationsSettled } from '../host-catalog/host-list-mutation-queue'
+import { loadStoredHostProfiles, withoutOtherSignIns } from '../host-catalog/host-metadata-store'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import { pairedPeerFingerprint } from '../transport/encryption/paired-peer-fingerprint'
@@ -19,38 +20,49 @@ import {
 
 type Computer = { id: string; name: string; endpoint: string; peer: string }
 
+async function loadComputers(): Promise<Computer[] | null> {
+  await hostListMutationsSettled()
+  const stored = await loadStoredHostProfiles()
+  if (!stored) {
+    return null
+  }
+  const hosts = await withoutOtherSignIns(stored)
+  return hosts.flatMap(({ id, name, endpoint, publicKeyB64 }) => {
+    if (!isTailscaleEndpoint(endpoint)) {
+      return []
+    }
+    const peer = pairedPeerFingerprint(publicKeyB64)
+    return peer ? [{ id, name, endpoint, peer }] : []
+  })
+}
+
 export function TailscaleComputerRoutes() {
   const t = useMobileTranslation()
   const routes = useSyncExternalStore(subscribeTailscale, readSystemRoutes, readSystemRoutes)
-  const [computers, setComputers] = useState<Computer[]>([])
+  const [computers, setComputers] = useState<Computer[] | null>([])
+  const [loading, setLoading] = useState(false)
+  const revision = useRef(0)
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
   const [reset, setReset] = useState(false)
 
+  const refresh = useCallback(async () => {
+    const current = ++revision.current
+    setLoading(true)
+    const next = await loadComputers().catch(() => null)
+    if (current === revision.current) {
+      setComputers(next)
+      setLoading(false)
+    }
+  }, [])
+
   useFocusEffect(
     useCallback(() => {
-      let disposed = false
-      void loadHostCatalog().then(
-        (hosts) => {
-          if (disposed) {
-            return
-          }
-          setComputers(
-            hosts.flatMap(({ id, name, endpoint, publicKeyB64 }) => {
-              if (!isTailscaleEndpoint(endpoint)) {
-                return []
-              }
-              const peer = pairedPeerFingerprint(publicKeyB64)
-              return peer ? [{ id, name, endpoint, peer }] : []
-            })
-          )
-        },
-        () => {}
-      )
+      void refresh()
       return () => {
-        disposed = true
+        revision.current++
       }
-    }, [])
+    }, [refresh])
   )
 
   async function save(write: () => Promise<void>) {
@@ -107,6 +119,25 @@ export function TailscaleComputerRoutes() {
       </>
     )
   }
+  if (!computers) {
+    return (
+      <SettingsSection
+        title={title}
+        footer={
+          <SettingsNote error>
+            {t('tailscale.computersUnavailable', 'Couldn’t load your paired computers.')}
+          </SettingsNote>
+        }
+      >
+        <ListRow
+          accent
+          title={t('common.retry', 'Retry')}
+          busy={loading}
+          onPress={() => void refresh()}
+        />
+      </SettingsSection>
+    )
+  }
   if (!computers.length) {
     return null
   }
@@ -136,7 +167,7 @@ export function TailscaleComputerRoutes() {
                 name
               })}
               value={routes.has(peer)}
-              disabled={saving}
+              disabled={saving || loading}
               onValueChange={(enabled) => void save(() => setSystemRoute(peer, enabled))}
             />
           }

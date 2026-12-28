@@ -878,7 +878,7 @@
       "relayDialBeforeCell": "The Relay dial failed before the cell answered."
     },
     "hostReachability": {
-      "routesUnavailable": "Couldn’t read network choices. Tap Retry in Settings → Tailscale.",
+      "routesUnavailable": "Couldn’t read Tailscale settings. Retry in Settings → Tailscale.",
       "nodeUnavailable": "Built-in Tailscale is unavailable. Check Settings → Tailscale.",
       "routeChanged": "Network changed during the check. Run it again.",
       "invalidEndpoint": "invalid endpoint",
@@ -10711,6 +10711,8 @@
     "pauseHint": "Stop automatic connections until you reconnect.",
     "retryDisconnect": "Retry disconnect",
     "systemNetwork": "Use system network",
+    "computersUnavailable": "Couldn’t load your paired computers.",
+    "modeUnavailable": "Couldn’t read Tailscale settings. Direct connections to Tailscale addresses are paused.",
     "systemHint": "Turn this on for computers reached through another VPN. Changing the network restarts that computer’s direct connection.",
     "systemFor": "Use system network for {{name}}",
     "routesUnavailable": "Couldn’t read your network choices. Direct connections to Tailscale addresses are paused.",

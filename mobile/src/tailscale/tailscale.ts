@@ -2,11 +2,12 @@ import { createListenerSet } from '../../../src/shared/collections/listener-set'
 import { isTailscaleEndpoint } from '../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
 import { pairedPeerFingerprint } from '../transport/encryption/paired-peer-fingerprint'
 
-type Mode = 'ask' | 'off' | 'on' | 'paused' | 'pending' | 'forgetting'
+const savedModes = ['ask', 'off', 'on', 'paused', 'pending', 'forgetting'] as const
+type Mode = (typeof savedModes)[number]
 type Action = 'resume' | 'status' | 'login' | 'stop' | 'forget'
 type Status = 'off' | 'connecting' | 'connected' | 'disconnecting' | 'login' | 'approval' | 'error'
 type Snapshot = {
-  mode: Mode
+  mode: Mode | 'unavailable'
   state: Status
   ip?: string
   busy?: boolean
@@ -58,12 +59,24 @@ export function retrySystemRoutes(): void {
   }
 }
 
+function loadSettings(): Snapshot {
+  try {
+    const mode = native ? native.mode() : 'off'
+    if (savedModes.includes(mode)) {
+      systemRoutes = loadSystemRoutes()
+      return { mode, state: mode === 'on' || mode === 'pending' ? 'connecting' : 'off' }
+    }
+  } catch {
+    // An unreadable mode is not permission to dial over the system network.
+  }
+  systemRoutes = null
+  return { mode: 'unavailable', state: 'error' }
+}
+
 // Only index.js loads Expo. The transport is also imported by Node and desktop.
 export function provideTailscale(module: NativeTailscale | null): void {
   native = module
-  const mode = native?.mode() ?? 'off'
-  systemRoutes = loadSystemRoutes()
-  snapshot = { mode, state: mode === 'on' || mode === 'pending' ? 'connecting' : 'off' }
+  snapshot = loadSettings()
 }
 
 export function setSystemRoute(peer: string, enabled: boolean): Promise<void> {
@@ -104,6 +117,9 @@ function writeSystemRoutes(change: ((next: Set<string>) => void) | null): Promis
 export class TailscaleRouteError extends Error {}
 
 function directRoute(peer: string | undefined) {
+  if (snapshot.mode === 'unavailable') {
+    return 'unavailable'
+  }
   if (snapshot.mode !== 'on' || (peer && systemRoutes?.has(peer))) {
     return 'system'
   }
@@ -151,7 +167,7 @@ function setSnapshot(next: Snapshot): void {
   changes.notify()
 }
 
-function publish(next: Snapshot): void {
+function publish(next: Snapshot & { mode: Mode }): void {
   if (next.mode !== snapshot.mode) {
     native?.setMode(next.mode)
   }
@@ -221,16 +237,28 @@ async function refresh(action: 'resume' | 'status'): Promise<void> {
   }
 }
 
+function resumeTailscale(): void {
+  if (snapshot.mode === 'unavailable') {
+    const next = loadSettings()
+    if (next.mode === 'unavailable') {
+      return
+    }
+    setSnapshot(next)
+  } else {
+    retrySystemRoutes()
+  }
+  if (snapshot.mode === 'forgetting') {
+    void disconnectTailscale(true)
+    return
+  }
+  fastPollUntil = Math.max(fastPollUntil, Date.now() + 15_000)
+  void refresh('resume')
+}
+
 export function setTailscaleForeground(active: boolean): void {
   foreground = active
   if (active) {
-    retrySystemRoutes()
-    if (snapshot.mode === 'forgetting') {
-      void disconnectTailscale(true)
-      return
-    }
-    fastPollUntil = Math.max(fastPollUntil, Date.now() + 15_000)
-    void refresh('resume')
+    resumeTailscale()
   } else {
     clearTimeout(timer)
   }
@@ -240,6 +268,10 @@ export async function connectTailscale(
   openLogin: (url: string) => Promise<unknown>
 ): Promise<void> {
   if (!native || snapshot.busy || snapshot.mode === 'forgetting') {
+    return
+  }
+  if (snapshot.mode === 'unavailable') {
+    resumeTailscale()
     return
   }
   const current = cancelPending()

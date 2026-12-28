@@ -91,7 +91,9 @@ Orca reconnects when opened. **Disconnect** pauses automatic connection and keep
 
 For a paired computer that uses another VPN, go to **Settings → Tailscale → Use system network** and turn on its switch. Both direct connections and diagnostics for that computer will follow the phone’s routes. The choice follows the paired computer’s key across address changes. A failed connection never switches networks on its own.
 
-If Orca can’t read your saved choices, it pauses direct connections to Tailscale addresses. Tap **Retry** to reload them. **Reset network choices** clears the overrides after confirmation and uses built-in Tailscale for all of those addresses.
+If Orca can’t read its Tailscale settings, it pauses direct connections to Tailscale addresses. Open **Settings → Tailscale** and try again. If only the list of paired computers fails to load, tap **Retry** under **Use system network**. Your network choices stay in effect.
+
+If the saved network choices are unreadable, **Reset network choices** clears the overrides after confirmation and uses built-in Tailscale for all of those addresses.
 
 **Forget this device** removes that identity from the phone and keeps Orca pairings. If removal is interrupted, Orca retries when you reopen the app and blocks sign-in until cleanup finishes. If removal fails, tap **Forget this device** again. Remove the device in the Tailscale admin console too if it is still listed.
 

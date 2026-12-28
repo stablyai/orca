@@ -11,12 +11,19 @@ private func saveMode(_ mode: String) throws {
   try Data(mode.utf8).write(to: storageURL("OrcaTailnet.mode"), options: .atomic)
 }
 
-private func storedMode() -> String {
-  guard let marker = try? storageURL("OrcaTailnet.forget"),
-        let file = try? storageURL("OrcaTailnet.mode") else { return "paused" }
-  if FileManager.default.fileExists(atPath: marker.path) { return "forgetting" }
-  if FileManager.default.fileExists(atPath: file.path) {
-    return (try? String(contentsOf: file, encoding: .utf8)) ?? "paused"
+private func storedData(_ name: String) throws -> Data? {
+  let file = try storageURL(name)
+  do {
+    return try Data(contentsOf: file)
+  } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+    return nil
+  }
+}
+
+private func storedMode() throws -> String {
+  if try storedData("OrcaTailnet.forget") != nil { return "forgetting" }
+  if let data = try storedData("OrcaTailnet.mode") {
+    return String(decoding: data, as: UTF8.self)
   }
   return UserDefaults.standard.string(forKey: "orca.tailnet.mode") ?? "ask"
 }
@@ -44,8 +51,8 @@ public class OrcaTailscaleModule: Module {
   public func definition() -> ModuleDefinition {
     Name("OrcaTailscale")
 
-    Function("mode") {
-      storedMode()
+    Function("mode") { () throws -> String in
+      try storedMode()
     }
     Function("setMode") { (mode: String) throws in
       if mode == "forgetting" {
@@ -58,12 +65,8 @@ public class OrcaTailscaleModule: Module {
       }
     }
     Function("systemRoutes") { () throws -> [String] in
-      let file = try storageURL("OrcaTailnet.routes")
-      do {
-        return try JSONDecoder().decode([String].self, from: Data(contentsOf: file))
-      } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-        return []
-      }
+      guard let data = try storedData("OrcaTailnet.routes") else { return [] }
+      return try JSONDecoder().decode([String].self, from: data)
     }
     AsyncFunction("setSystemRoutes") { (peers: [String]) throws in
       try JSONEncoder().encode(peers).write(to: storageURL("OrcaTailnet.routes"), options: .atomic)

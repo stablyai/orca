@@ -82,7 +82,7 @@ export function unreachableHostDetail(
   if (reason === 'routes-unavailable') {
     return translate(
       'diagnostics.hostReachability.routesUnavailable',
-      'Couldn’t read network choices. Tap Retry in Settings → Tailscale.'
+      'Couldn’t read Tailscale settings. Retry in Settings → Tailscale.'
     )
   }
   if (reason === 'node-unavailable') {

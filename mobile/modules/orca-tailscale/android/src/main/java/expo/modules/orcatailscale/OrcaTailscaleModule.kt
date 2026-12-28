@@ -15,17 +15,16 @@ private object Tailnet {
 class OrcaTailscaleModule : Module() {
   private val context get() = requireNotNull(appContext.reactContext)
   private val settings by lazy { TailnetSettings(context.applicationContext) }
-  private val forgetMarker get() = File(context.noBackupFilesDir, "OrcaTailnet.forget")
 
   override fun definition() = ModuleDefinition {
     Name("OrcaTailscale")
 
     Function("mode") {
-      if (forgetMarker.exists()) "forgetting" else settings.mode()
+      settings.mode()
     }
     Function("setMode") { mode: String ->
       if (mode == "forgetting") {
-        forgetMarker.createNewFile()
+        settings.markForRemoval()
       } else if (mode != "paused") {
         settings.saveMode(mode)
       }

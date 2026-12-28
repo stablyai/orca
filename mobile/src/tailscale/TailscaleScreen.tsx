@@ -94,7 +94,14 @@ export default function TailscaleScreen() {
           />
         ) : null}
       </SettingsSection>
-      {state === 'error' || failedAction ? (
+      {mode === 'unavailable' && !failedAction ? (
+        <SettingsNote error>
+          {t(
+            'tailscale.modeUnavailable',
+            'Couldn’t read Tailscale settings. Direct connections to Tailscale addresses are paused.'
+          )}
+        </SettingsNote>
+      ) : state === 'error' || failedAction ? (
         <SettingsNote error>
           {pauseFailed
             ? t(
@@ -138,16 +145,16 @@ export default function TailscaleScreen() {
             onPress={() => router.push('/pair-scan')}
           />
         </SettingsSection>
-      ) : (
+      ) : mode !== 'unavailable' && !forgetting ? (
         <SettingsNote>
           {t(
             'tailscale.sameNetwork',
             'Sign in to the same tailnet as your computer. You’ll still pair with the QR code in Orca on your computer.'
           )}
         </SettingsNote>
-      )}
+      ) : null}
       {mode === 'on' && canChooseSystemRoutes() ? <TailscaleComputerRoutes /> : null}
-      {enabled || mode === 'paused' ? (
+      {enabled || mode === 'paused' || mode === 'unavailable' ? (
         <SettingsSection>
           <ListRow title={remove} destructive disabled={busy} onPress={() => setForget(true)} />
         </SettingsSection>

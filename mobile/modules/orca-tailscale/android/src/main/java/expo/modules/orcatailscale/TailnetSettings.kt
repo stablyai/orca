@@ -10,22 +10,29 @@ import java.io.File
 internal class TailnetSettings(private val context: Context) {
   private val modeFile get() = File(context.noBackupFilesDir, "OrcaTailnet.mode")
   private val routesFile get() = File(context.noBackupFilesDir, "OrcaTailnet.routes")
-  private val legacy get() = context.getSharedPreferences("orca.tailnet", Context.MODE_PRIVATE)
+  private val forgetMarker get() = File(context.noBackupFilesDir, "OrcaTailnet.forget")
 
-  fun mode(): String = try {
-    if (modeFile.present()) modeFile.readText() else legacy.getString("mode", null) ?: "ask"
-  } catch (_: Exception) {
-    "paused"
+  private fun legacySettings() = context.getSharedPreferences("orca.tailnet", Context.MODE_PRIVATE).also {
+    // SharedPreferences returns an empty map for corrupt XML. Keep the old file read-only.
+    val xml = File(context.dataDir, "shared_prefs/orca.tailnet.xml")
+    check(it.all.isNotEmpty() || (!xml.present() && !File(xml.path + ".bak").present()))
+  }
+
+  fun mode(): String = when {
+    forgetMarker.present() -> "forgetting"
+    modeFile.present() -> modeFile.readText()
+    else -> legacySettings().getString("mode", null) ?: "ask"
+  }
+
+  fun markForRemoval() {
+    forgetMarker.createNewFile()
   }
 
   fun saveMode(mode: String) = modeFile.replaceWith(mode)
 
   fun systemRoutes(): List<String> {
     if (!routesFile.present()) {
-      // SharedPreferences returns an empty map for corrupt XML. Keep the old file read-only.
-      val xml = File(context.dataDir, "shared_prefs/orca.tailnet.xml")
-      check(legacy.all.isNotEmpty() || (!xml.present() && !File(xml.path + ".bak").present()))
-      return legacy.getStringSet("systemRoutes", null).orEmpty().toList()
+      return legacySettings().getStringSet("systemRoutes", null).orEmpty().toList()
     }
     val text = routesFile.readText()
     val routes = JSONArray(text)

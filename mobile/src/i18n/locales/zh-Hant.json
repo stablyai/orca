@@ -2894,7 +2894,7 @@
       "relayDialBeforeCell": "Relay 節點回應前撥號即告失敗。"
     },
     "hostReachability": {
-      "routesUnavailable": "無法讀取網路選擇。請前往「設定 → Tailscale」點一下「重試」。",
+      "routesUnavailable": "無法讀取 Tailscale 設定。請前往「設定 → Tailscale」重試。",
       "nodeUnavailable": "內建 Tailscale 無法使用。請檢查「設定 → Tailscale」。",
       "routeChanged": "檢查期間網路已切換，請重新檢查。",
       "invalidEndpoint": "無效的端點",
@@ -10711,6 +10711,8 @@
     "pauseHint": "中斷後會暫停自動連線，直到你手動重新連線。",
     "retryDisconnect": "重試中斷連線",
     "systemNetwork": "使用系統網路",
+    "computersUnavailable": "無法載入已配對的電腦。",
+    "modeUnavailable": "無法讀取 Tailscale 設定，已暫停直連 Tailscale 位址。",
     "systemHint": "如果某部電腦需要透過其他 VPN 存取，請開啟對應的開關。切換時，Orca 會重新建立與這部電腦的直接連線。",
     "systemFor": "使用系統網路連線至 {{name}}",
     "routesUnavailable": "無法讀取已儲存的網路選擇，已暫停直連 Tailscale 位址。",
