@@ -11,7 +11,7 @@ async function anyLacksBots(hostIds: readonly string[]): Promise<boolean> {
   const store = processGenerationStore()
   let lacks = false
   for (const hostId of hostIds) {
-    const saved = await store.readActiveGeneration(deriveHostCacheKey(hostId))
+    const saved = await store.readActiveGeneration(deriveHostCacheKey(hostId)).catch(() => null)
     if (saved === null) {
       continue
     }
@@ -38,8 +38,6 @@ export async function savedFormsLackBots(hostIds: readonly string[]): Promise<bo
   })
   try {
     return await Promise.race([anyLacksBots(hostIds.toReversed()), late])
-  } catch {
-    return false
   } finally {
     clearTimeout(timer)
   }
