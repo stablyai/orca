@@ -68,14 +68,24 @@ export async function openRecordedAppPage(
   return active !== null && active.buildId === record.buildId ? appPageOf(active, pathname) : null
 }
 
-async function offerOf({ client }: AppPageSource): Promise<Offer | null> {
-  const opened = await runRpcOperation(client, mobileWebBundleManifestRead, null).catch(() => null)
-  return opened === null ? null : { client, opened, manifest: opened.manifest }
+type Answer = { readonly source: AppPageSource; readonly offer: Offer | null }
+
+/** Null when the computer could not be asked; one that answers without a page has no offer. */
+async function ask(source: AppPageSource): Promise<Answer | null> {
+  try {
+    const opened = await runRpcOperation(source.client, mobileWebBundleManifestRead, null)
+    return {
+      source,
+      offer: opened && { client: source.client, opened, manifest: opened.manifest }
+    }
+  } catch {
+    return null
+  }
 }
 
 /**
  * Fetches the newest page any of `sources` serves into the slot not on screen, to be opened later. Files
- * the phone already holds are copied. Null when the record already names the best one.
+ * the phone already holds are copied. Nothing is installed when the record already names the best one.
  * The record can move meanwhile, so the caller puts the answer into the one it has by then.
  */
 export async function installNewestAppPage(
@@ -86,12 +96,19 @@ export async function installNewestAppPage(
   sources: readonly AppPageSource[],
   pathname: string,
   signal?: AbortSignal
-): Promise<{ readonly slot: AppPageSlot; readonly buildId: string } | null> {
-  const offers = (await Promise.all(sources.map(offerOf))).filter(
-    (offer): offer is Offer =>
-      offer !== null &&
-      !record.refused.includes(offer.manifest.buildId) &&
-      draws(offer.manifest, pathname)
+): Promise<{
+  readonly installed: { readonly slot: AppPageSlot; readonly buildId: string } | null
+  /** The computers that need not be asked again. */
+  readonly answered: readonly AppPageSource[]
+}> {
+  const answers = (await Promise.all(sources.map(ask))).filter((answer) => answer !== null)
+  const answered = answers.map(({ source }) => source)
+  const offers = answers.flatMap(({ offer }) =>
+    offer !== null &&
+    !record.refused.includes(offer.manifest.buildId) &&
+    draws(offer.manifest, pathname)
+      ? [offer]
+      : []
   )
   const inSlot =
     record.slot === null
@@ -117,7 +134,7 @@ export async function installNewestAppPage(
     // Never back to an older page: a computer that has not updated must not undo one that has.
     (held !== null && compareVersion(newest.manifest, held.manifest) < 0)
   ) {
-    return null
+    return { installed: null, answered }
   }
   const { client, manifest, opened } = newest
   const slot = slotToWrite(record, shown)
@@ -131,7 +148,7 @@ export async function installNewestAppPage(
     manifest: { ...files.manifest, signatures: validSignatures(files.manifest) }
   }
   await store.commitGeneration(await store.stageGeneration(key, checked, signal, reusable))
-  return { slot, buildId: manifest.buildId }
+  return { installed: { slot, buildId: manifest.buildId }, answered }
 }
 
 function compareVersion(left: Manifest, right: Manifest): number {

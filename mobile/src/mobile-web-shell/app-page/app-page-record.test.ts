@@ -58,6 +58,13 @@ describe('app page record', () => {
     expect(withoutBuild(failed, build('2'))).toMatchObject({ slot: null, buildId: null })
   })
 
+  it('goes back to a page that first drew once a newer one was already in place', () => {
+    const asked = recordAsked(recordInstalled(NO_APP_PAGE, { slot: 'a', buildId: build('1') }))
+    const newer = recordInstalled(asked, { slot: 'b', buildId: build('2') })
+    const drawn = recordDrawn(newer, { slot: 'a', buildId: build('1') })
+    expect(withoutBuild(drawn, build('2'))).toMatchObject({ slot: 'a', buildId: build('1') })
+  })
+
   it('falls back to the app itself when no page before it ever drew', () => {
     const only = recordInstalled(NO_APP_PAGE, { slot: 'a', buildId: build('1') })
     expect(withoutBuild(only, build('1'))).toMatchObject({ slot: null, buildId: null })

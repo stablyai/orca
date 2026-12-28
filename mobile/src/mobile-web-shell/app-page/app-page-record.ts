@@ -87,8 +87,20 @@ export function recordNotAsked(record: AppPageRecord): AppPageRecord {
   return { ...record, undrawn: Math.max(0, record.undrawn - 1) }
 }
 
-export function recordDrawn(record: AppPageRecord): AppPageRecord {
-  return { ...record, undrawn: 0 }
+export function recordDrawn(
+  record: AppPageRecord,
+  drawn: { slot: 'a' | 'b'; buildId: string } | null = null
+): AppPageRecord {
+  if (drawn === null || drawn.buildId === record.buildId) {
+    return { ...record, undrawn: 0 }
+  }
+  // A newer one was put in place before this drew: it can still be gone back to.
+  return record.previous === null &&
+    record.slot !== null &&
+    record.slot !== drawn.slot &&
+    !record.refused.includes(drawn.buildId)
+    ? { ...record, previous: { slot: drawn.slot, buildId: drawn.buildId } }
+    : record
 }
 
 /** Where a new page may be written: never over the one on screen. */
