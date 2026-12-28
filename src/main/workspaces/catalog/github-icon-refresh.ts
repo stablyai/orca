@@ -1,5 +1,9 @@
 import type { Repo } from '#shared/repository/repo-types'
-import { githubAvatarIcon, type RepoIcon } from '#shared/repository/appearance/repo-icon'
+import {
+  githubAvatarIcon,
+  refreshedGitHubAvatar,
+  type RepoIcon
+} from '#shared/repository/appearance/repo-icon'
 import { isUnresolvedSshHostAlias } from '#shared/git/remotes/git-remote-host-alias'
 import { getProjectProviderIdentity } from '#shared/project/host-setup/project-host-setup-projection'
 
@@ -22,7 +26,7 @@ export function getAutomaticGitHubIconRefresh(
   if (!identity || (identity.host && isUnresolvedSshHostAlias(identity.host))) {
     return undefined
   }
-  const icon = githubAvatarIcon(identity)
+  const icon = refreshedGitHubAvatar(githubAvatarIcon(identity), current.repoIcon)
   return icon.type === 'image' &&
     current.repoIcon.src === icon.src &&
     current.repoIcon.label === icon.label

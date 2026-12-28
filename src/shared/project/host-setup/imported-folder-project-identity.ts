@@ -10,7 +10,11 @@ import type {
   ProjectHostSetupExistingFolderArgs,
   ProjectProviderIdentity
 } from '../project-types'
-import { githubAvatarIcon, sanitizeRepoIcon } from '../../repository/appearance/repo-icon'
+import {
+  githubAvatarIcon,
+  refreshedGitHubAvatar,
+  sanitizeRepoIcon
+} from '../../repository/appearance/repo-icon'
 import type { Repo } from '../../repository/repo-types'
 
 function sameOwnerAndRepo(left: ProjectProviderIdentity, right: ProjectProviderIdentity): boolean {
@@ -94,7 +98,7 @@ export function resolveImportedFolderProjectLink(
         // A GitHub avatar outranks the remote in the projection, so a stale one must follow it.
         repoIcon:
           folder.repoIcon?.type === 'image' && folder.repoIcon.source === 'github'
-            ? avatar
+            ? avatar && refreshedGitHubAvatar(avatar, folder.repoIcon)
             : folder.repoIcon
       }
       // The backfill adds a missing avatar later, and a shortened label would name another project.

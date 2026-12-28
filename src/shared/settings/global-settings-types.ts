@@ -11,6 +11,7 @@ import type { AiVaultSearchSettings } from '../ai-vault/search/ai-vault-search-s
 import type { GitLabProjectSettings } from '../gitlab/gitlab-types'
 import type { TaskProvider } from '../work-items/task-providers'
 import type { AppIconId } from '../app-lifecycle/identity/app-icon'
+import type { DefaultProjectIcon } from '../repository/appearance/repo-icon'
 import type { SourceControlAiSettings } from '../source-control/ai/settings/source-control-ai-settings-types'
 import type { ClaudeAgentTeamsMode } from '../agent-launch/startup/claude-agent-teams-tmux-compat'
 import type { TerminalCustomTheme } from '../terminal-themes/terminal-custom-themes'
@@ -261,6 +262,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   showMobileButton?: boolean
   /** Pinned workspaces show in one sidebar location by default; opt in to also show them in their natural groups. */
   showPinnedWorktreesInGroups?: boolean
+  /** Drawn for projects with no picked icon and no logo; the saved icons stay as they are. */
+  defaultProjectIcon?: DefaultProjectIcon
   /** How Ctrl+Tab picks the next visible tab; optional (older profiles), readers default to MRU. */
   ctrlTabOrderMode?: CtrlTabOrderMode
   /** Floating Workspace: global surface for terminal/browser/markdown tabs outside repo/worktree context. */

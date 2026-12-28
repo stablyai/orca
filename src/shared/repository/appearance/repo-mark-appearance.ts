@@ -1,6 +1,6 @@
 import { getRepoExecutionHostId, getRepoSshConnectionId } from '../../execution-host/execution-host'
 import type { Repo } from '../repo-types'
-import type { RepoIcon } from './repo-icon'
+import { visibleRepoIcon, type DefaultProjectIcon, type RepoIcon } from './repo-icon'
 import { suggestRepoMonogram } from './repo-monogram'
 import {
   AUTO_REPO_COLORS,
@@ -52,7 +52,10 @@ type MarkEntry = { repo: RepoMarkInput; icon: RepoIcon }
  * Projects without a chosen icon show letters from their name, kept distinct from the letters
  * other projects show. Oldest first, so adding a project never relabels ones the user knows.
  */
-function withDefaultIcons(ordered: readonly RepoMarkInput[]): MarkEntry[] {
+function withDefaultIcons(
+  ordered: readonly RepoMarkInput[],
+  defaultIcon: DefaultProjectIcon | undefined
+): MarkEntry[] {
   const taken = new Set<string>()
   for (const repo of ordered) {
     if (repo.repoIcon?.type === 'letters') {
@@ -60,8 +63,9 @@ function withDefaultIcons(ordered: readonly RepoMarkInput[]): MarkEntry[] {
     }
   }
   return ordered.map((repo) => {
-    if (repo.repoIcon) {
-      return { repo, icon: repo.repoIcon }
+    const icon = visibleRepoIcon(repo.repoIcon, defaultIcon)
+    if (icon) {
+      return { repo, icon }
     }
     if (isHomeProjectName(repo.displayName)) {
       return { repo, icon: HOME_PROJECT_ICON }
@@ -83,7 +87,8 @@ export function explicitRepoMarkColor(badgeColor: unknown): string | null {
  * auto-colored members of a glyph group take palette colors the group isn't using yet.
  */
 export function resolveRepoMarkAppearances(
-  repos: readonly RepoMarkInput[]
+  repos: readonly RepoMarkInput[],
+  defaultIcon?: DefaultProjectIcon
 ): Map<string, RepoMarkAppearance> {
   const groups = new Map<string, MarkEntry[]>()
   const result = new Map<string, RepoMarkAppearance>()
@@ -94,7 +99,7 @@ export function resolveRepoMarkAppearances(
       a.id.localeCompare(b.id) ||
       repoMarkKey(a).localeCompare(repoMarkKey(b))
   )
-  for (const entry of withDefaultIcons(ordered)) {
+  for (const entry of withDefaultIcons(ordered, defaultIcon)) {
     const key = glyphKey(entry.icon)
     if (key === null) {
       result.set(repoMarkKey(entry.repo), {

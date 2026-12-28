@@ -6,6 +6,7 @@ import { Input } from '../../../ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { getRepoLucideIconOptions } from '../../../repo/repo-icon'
+import { useDefaultProjectIcon } from '../../../repo/RepoMark'
 import { useFieldError } from '@/components/ui/field-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -40,6 +41,7 @@ export function RepositoryIconTabs({
   onUseGitHubAvatar
 }: RepositoryIconTabsProps): React.JSX.Element {
   const t = useTranslate()
+  const defaultProjectIcon = useDefaultProjectIcon()
   const [website, setWebsite] = useState('')
   const [invalidWebsite, setInvalidWebsite] = useState(false)
   const websiteField = useFieldError(
@@ -83,12 +85,14 @@ export function RepositoryIconTabs({
           <Github className="size-3.5" />
           {t('auto.components.settings.RepositoryIconPicker.cc76342291', 'Use GitHub avatar')}
         </Button>
-        <p className="text-xs text-muted-foreground">
-          {t(
-            'auto.components.settings.RepositoryIconPicker.7da623abcc',
-            "Used by default — GitHub always provides one, even when the owner hasn't set a custom image."
-          )}
-        </p>
+        {defaultProjectIcon === 'letters' ? null : (
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'auto.components.settings.RepositoryIconPicker.7da623abcc',
+              "Used by default — GitHub always provides one, even when the owner hasn't set a custom image."
+            )}
+          </p>
+        )}
         <Button
           type="button"
           variant="outline"

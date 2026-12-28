@@ -23,6 +23,7 @@ import type { SettingsStoreModel } from '../page/use-settings-store-model'
 import type { SettingsInteractionController } from '../page/use-settings-interaction-controller'
 import { hasReadyVoiceModel } from './settings-navigation-foundations'
 import { buildSettingsSearchResults } from './settings-search-results'
+import { visibleRepoIcon } from '#shared/repository/appearance/repo-icon'
 import { getRepoForkParent } from '../../../../../shared/project/host-setup/repo-fork-parent'
 import { getGeneralWorkspaceSearchDescriptors } from '../general/general-search'
 import { getGeneralEditorSearchDescriptors } from '../editor/general-editor-search'
@@ -260,6 +261,7 @@ export function useSettingsNavigationModel(
     ]
   )
 
+  const defaultProjectIcon = model.settings?.defaultProjectIcon
   const projectNavSections = useMemo<SettingsProjectNavSection[]>(() => {
     const projectBySection = new Map(
       model.settingsProjectList.map((project) => [`repo-${project.representativeRepoId}`, project])
@@ -276,13 +278,13 @@ export function useSettingsNavigationModel(
         {
           ...section,
           badgeColor: repo?.badgeColor,
-          repoIcon: repo?.repoIcon,
+          repoIcon: visibleRepoIcon(repo?.repoIcon, defaultProjectIcon),
           upstream: getRepoForkParent(repo),
           project
         }
       ]
     })
-  }, [model.repos, model.settingsProjectList, navSections])
+  }, [defaultProjectIcon, model.repos, model.settingsProjectList, navSections])
   const projectTree = useSettingsProjectTree({
     repoSections: projectNavSections,
     repos: model.repos,

@@ -9,10 +9,13 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
   githubAvatarIcon,
+  isPickedGitHubAvatar,
+  visibleRepoIcon,
   type RepoIcon
 } from '../../../../../shared/repository/appearance/repo-icon'
 import { useRepositoryIconImagePicks } from '../../settings/repository/identity/use-repository-icon-image-picks'
 import { RepoIconGlyph } from '../repo-icon'
+import { useDefaultProjectIcon } from '../RepoMark'
 import type { ProjectRemoteDisplay } from './project-remote-display'
 
 type FetchStatus = 'idle' | 'fetching' | 'invalid' | 'notFound'
@@ -128,7 +131,7 @@ export function ProjectImageSourceList({
   const { uploadImage, fetchWebsiteFavicon } = useRepositoryIconImagePicks(onSetIcon, {
     onTooLarge: () => setSizeError(true)
   })
-  const repoIcon = repo.repoIcon
+  const repoIcon = visibleRepoIcon(repo.repoIcon, useDefaultProjectIcon())
   const source = repoIcon?.type === 'image' ? repoIcon.source : null
   const activeDomain = faviconDomain(repoIcon)
   const [websiteOpen, setWebsiteOpen] = React.useState(source === 'favicon')
@@ -186,7 +189,8 @@ export function ProjectImageSourceList({
           onClick={() => {
             setSizeError(false)
             cancelFetch()
-            if (source !== 'github') {
+            // An automatic avatar can already be active; clicking it still saves the pick.
+            if (!isPickedGitHubAvatar(repo.repoIcon)) {
               onUseGitHubAvatar()
             }
           }}

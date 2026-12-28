@@ -3,6 +3,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   githubAvatarIcon,
   githubAvatarSlug,
+  pickedGitHubAvatar,
   type RepoIcon
 } from '../../../../shared/repository/appearance/repo-icon'
 import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
@@ -70,7 +71,7 @@ export async function resolveRepositoryGitHubAvatar(
   const upstream = liveUpstream ?? repo.upstream ?? null
   // Propagate ambiguous origin failures so renamed forks retain stored icons rather than reverting to parents.
   const slug = githubAvatarSlug(await resolveRepositorySlugLive(runtimeTarget, repo), upstream)
-  return { repoIcon: slug ? githubAvatarIcon(slug) : null, upstream }
+  return { repoIcon: slug ? pickedGitHubAvatar(githubAvatarIcon(slug)) : null, upstream }
 }
 
 function sameRepositoryIdentity(
@@ -91,7 +92,7 @@ function sameRepoIcon(a: RepoIcon | null | undefined, b: RepoIcon | null | undef
     return false
   }
   if (a.type === 'image' && b.type === 'image') {
-    return a.src === b.src && a.source === b.source && a.label === b.label
+    return a.src === b.src && a.source === b.source && a.label === b.label && a.picked === b.picked
   }
   if (a.type === 'emoji' && b.type === 'emoji') {
     return a.emoji === b.emoji

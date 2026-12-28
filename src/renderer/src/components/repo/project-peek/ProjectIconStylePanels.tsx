@@ -1,6 +1,5 @@
 import React, { Suspense } from 'react'
 import { Smile } from 'lucide-react'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -12,12 +11,9 @@ import {
   type RepoIcon
 } from '../../../../../shared/repository/appearance/repo-icon'
 import { suggestRepoMonogram } from '../../../../../shared/repository/appearance/repo-monogram'
-import {
-  repoMarkKey,
-  resolveRepoMarkAppearances
-} from '../../../../../shared/repository/appearance/repo-mark-appearance'
+import { repoMarkKey } from '../../../../../shared/repository/appearance/repo-mark-appearance'
 import { getRepoLucideIconOptions, RepoIconGlyph } from '../repo-icon'
-import { useRepoMarkAppearance } from '../RepoMark'
+import { useRepoMarkAppearance, useRepoMarkAppearances } from '../RepoMark'
 
 const RepositoryIconEmojiPicker = lazyWithRetry(
   () =>
@@ -69,17 +65,17 @@ export function IconTile({
 
 /** Letters other projects already show, chosen or default, so suggestions stay distinct. */
 function useTakenMonograms(repo: Repo): string[] {
-  const repos = useAppStoreKey('repos')
+  const appearances = useRepoMarkAppearances()
   const key = repoMarkKey(repo)
   return React.useMemo(() => {
     const taken: string[] = []
-    for (const [otherKey, appearance] of resolveRepoMarkAppearances(repos)) {
+    for (const [otherKey, appearance] of appearances) {
       if (otherKey !== key && appearance.icon.type === 'letters') {
         taken.push(appearance.icon.text)
       }
     }
     return taken
-  }, [repos, key])
+  }, [appearances, key])
 }
 
 export function useSuggestedMonogram(repo: Repo): string | null {
