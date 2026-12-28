@@ -36,6 +36,7 @@ type MovedBotRequests = {
 }
 
 const LISTED = 10
+const CARD_RETRY_WINDOW_MS = 1_000
 
 // Read requests in a Run mailbox come too when no other live chat coordinates that Run: a finished Run
 // is unbound here, and nothing would answer them. Unread Run mail follows its Run.
@@ -66,7 +67,8 @@ const CARRIED_REQUESTS_SQL = `SELECT m.id, m.type, m.read, m.subject, r.purpose,
 const STILL_HELD_SQL = `SELECT s.message_id AS id FROM structured_mail_sends s
   CROSS JOIN messages m ON m.id = s.message_id
   WHERE s.message_id IN (SELECT value FROM json_each(?1)) AND m.read = 0
-    AND s.mailbox_handle IN (SELECT value FROM json_each(?2))`
+    AND s.mailbox_handle IN (SELECT value FROM json_each(?2)) AND m.to_handle = ?3
+    AND m.id IN (SELECT message_id FROM open_bot_requests)`
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
 
@@ -167,18 +169,25 @@ function settleMovedRequests(
   db: OrchestrationDb,
   chats: Pick<CarriedBotRequests, 'replaced' | 'next'>,
   from: readonly OrcaSessionId[],
-  { ids: moved, heldIn }: MovedBotRequests
-): void {
+  { ids: moved, heldIn }: MovedBotRequests,
+  canRetry: boolean
+): 'retry' | 'settled' {
   const ids = JSON.stringify(moved)
-  inOneWrite(db, () => {
+  return inOneWrite(db, () => {
+    const stuck = db.db
+      .prepare(STILL_HELD_SQL)
+      .all(ids, JSON.stringify(heldIn), formatOrcaSessionAddress(chats.next))
+    if (canRetry && stuck.length) {
+      return 'retry'
+    }
     moveQuestionTakes(db, ids, from, chats.next)
-    const stuck = db.db.prepare(STILL_HELD_SQL).all(ids, JSON.stringify(heldIn))
     giveBackRequests(
       db,
       chats,
       stuck.flatMap((row) => text(row.id) ?? [])
     )
     markUnheldUndelivered(db, ids)
+    return 'settled'
   })
 }
 
@@ -246,8 +255,19 @@ export async function carryOpenBotRequests(
   }
   if (moved.heldIn.length > 0) {
     try {
-      await runtime.structuredSessionMail.settleMoved(moved.heldIn)
-      settleMovedRequests(db, chats, from, moved)
+      // Retry a transient journal miss once before dropping work, never a slow settlement.
+      const retryUntil = performance.now() + CARD_RETRY_WINDOW_MS
+      for (let pass = 0; pass < 2; pass++) {
+        try {
+          await runtime.structuredSessionMail.settleMoved(moved.heldIn)
+        } catch (error) {
+          console.warn("[bots] could not check the replaced Home Chat's request cards", error)
+        }
+        const canRetry = pass === 0 && performance.now() < retryUntil
+        if (settleMovedRequests(db, chats, from, moved, canRetry) === 'settled') {
+          break
+        }
+      }
     } catch (error) {
       console.warn("[bots] could not settle the replaced Home Chat's request cards", error)
     }
