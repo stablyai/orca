@@ -34,6 +34,7 @@ export async function openRequestedBotTarget(
   if (target.kind === 'groupRoom') {
     return openRoutedGroupRoom(request, target.roomId, signal)
   }
+  const startedAt = Date.now()
   const bot = await resolveTargetBot(request)
   const home = request.homeWorkspaceKey
   if (!bot || signal?.aborted || folderWorkspaceKey(bot.folderWorkspaceId) !== home) {
@@ -59,7 +60,7 @@ export async function openRequestedBotTarget(
       !signal?.aborted &&
       hasWindowOwnershipSnapshotHydrated() &&
       owner !== ownerWindowKeyOfWorkspace(home, host) &&
-      routeBotOpen(bot, target)
+      routeBotOpen(bot, { ...target, forwardedClickAt: target.forwardedClickAt ?? startedAt })
     ) {
       return true
     }
