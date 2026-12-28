@@ -58,6 +58,8 @@ export type OrchestrationMailMessage = Readonly<{
   senderIndex?: number
   /** Exact field ranges in the canonical text; avoids duplicating large messages in bounded frames. */
   content?: OrchestrationMailContent
+  /** Host-authored end of a single worker completion banner, before routing and reply notes. */
+  workerReportLength?: number
   /** Orca-authored item mail whose changes were all made by the owner; clears the outside-source
    *  bot memory tag only when every message on the notice carries it. Host-written. */
   ownerSourced?: true
@@ -153,6 +155,7 @@ const mailNoticeSchema = lazyZodSchema(() =>
         from: z.string(),
         senderIndex: salvagedOptional('senderIndex', z.number().int().nonnegative()),
         content: salvagedOptional('content', mailContentSchema),
+        workerReportLength: salvagedOptional('workerReportLength', z.number().int().positive()),
         urgent: salvagedOptional('urgent', z.literal(true)),
         ownerSourced: salvagedOptional('ownerSourced', z.literal(true))
       })

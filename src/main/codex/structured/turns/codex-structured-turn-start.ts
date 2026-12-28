@@ -7,6 +7,7 @@ import {
   compileCodexMessageOptions
 } from '../../../../shared/agent-session/options/codex-message-compiler'
 import { steerCodexTurn } from './codex-structured-turn-steer'
+import { codexWorkerReportInput } from './codex-worker-report-input'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { prepareCodexKickoffTurn, turnInputFor } from './codex-structured-message-options'
@@ -170,6 +171,10 @@ export async function startCodexTurn(
       ...open,
       ...opening
     ])
+    const report =
+      !open.size && !opening.length && !input.mcpAppContext
+        ? codexWorkerReportInput(host.launchedCli, body)
+        : undefined
     const previousMode = host.permissions?.appliedMode
     if (host.permissions && mode) {
       host.permissions.appliedMode = mode
@@ -182,7 +187,7 @@ export async function startCodexTurn(
           {
             threadId: host.threadId,
             clientUserMessageId: input.clientMessageId,
-            input: turnInputFor(host, body, input.mcpAppContext),
+            ...(report ?? { input: turnInputFor(host, body, input.mcpAppContext) }),
             ...permission,
             ...nativeOptions,
             collaborationMode

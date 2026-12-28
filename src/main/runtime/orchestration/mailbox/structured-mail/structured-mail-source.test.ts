@@ -3,7 +3,8 @@ import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
-import { structuredMailBatchSource } from './structured-mail-source'
+import { codexWorkerReportInput } from '../../../../codex/structured/turns/codex-worker-report-input'
+import { structuredMailBatchSource, structuredMailMessage } from './structured-mail-source'
 import { structuredMailBatchMessage } from './structured-mail-batch'
 import { storedMessageBody } from '../../../../native-chat/agent-session-journal/durable-rows/journal-storage-schema'
 import { readAgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
@@ -156,6 +157,64 @@ it('keeps each message with the worker that sent it when a reused terminal share
     const text = agentMessageDisplayText(written.blocks, from)
     expect(text).toContain('**Docs worker**')
     expect(text).toContain('**Tests worker**')
+  } finally {
+    db.close()
+  }
+})
+
+it('keeps worker evidence out of retained Codex text without losing it on journal replay', () => {
+  const db = new OrchestrationDb(':memory:')
+  try {
+    const run = db.runs.createRun({
+      objective: 'check results',
+      coordinatorHandle: 'term_coordinator',
+      coordinatorPaneKey: null
+    })
+    const task = db.tasks.createTask({ runId: run.id, spec: 'verify' })
+    const dispatch = db.dispatches.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: 'term_worker',
+      creator: { kind: 'terminal', handle: 'term_coordinator' },
+      maxDepth: Number.MAX_SAFE_INTEGER
+    })
+    const message = db.messages.insertMessage({
+      runId: run.id,
+      from: 'term_worker',
+      to: `run:${run.id}`,
+      type: 'worker_done',
+      subject: 'Checked 🐋',
+      body: 'Evidence in results.csv',
+      payload: JSON.stringify({ taskId: task.id, dispatchId: dispatch.id, outcome: 'succeeded' }),
+      senderDispatchId: dispatch.id
+    })
+    db.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?").run(dispatch.id)
+    const { body } = structuredMailMessage({
+      db,
+      mailboxHandle: `run:${run.id}`,
+      dispatchId: null,
+      cliCommand: 'orca',
+      message,
+      followUp: { kind: 'send', dispatchId: dispatch.id, active: false },
+      senderSnapshot: (sender) => ({ name: sender.address, agent: null })
+    })
+    const stored = storedMessageBody.parse(JSON.parse(JSON.stringify(body)))
+    const replay = { ...body, from: readAgentMessageSource(stored.from) }
+    const cli = { managed: true, runningVersion: '0.180.0' }
+    const report = codexWorkerReportInput(cli, replay)
+    expect(report).toBeDefined()
+    expect(report?.input[0]?.text).toContain(message.id)
+    expect(report?.input[0]?.text).not.toContain('results.csv')
+    const context = report?.additionalContext.orca_worker_report
+    expect(context?.kind).toBe('untrusted')
+    expect(context?.value).toContain('Evidence in results.csv')
+    expect(context?.value).toContain(`dispatch:${dispatch.id}`)
+    expect(codexWorkerReportInput({ ...cli, runningVersion: null }, replay)).toBeUndefined()
+    const original = replay.blocks[0]
+    if (original?.type !== 'text') {
+      throw new Error('Missing report')
+    }
+    const routed = { type: 'text' as const, text: `${original.text}\nAnswer in the thread` }
+    expect(codexWorkerReportInput(cli, { ...replay, blocks: [routed] })).toBeUndefined()
   } finally {
     db.close()
   }

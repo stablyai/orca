@@ -1,6 +1,6 @@
 import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/items/bot-item-mail-sender'
-import { AGENT_STATUS_RULE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
+import { AGENT_MAIL_FOOTER } from '#shared/orchestration/mailbox/agent-status-rule'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { MessageRow } from '../../db/orchestration-records'
@@ -79,6 +79,14 @@ export function structuredMailMessage(input: {
       const noted = withConversationNotes(guided, from, input, input.message.from_handle).find(
         (blocks) => !structuredAgentSessionBlocksTooLarge(blocks)
       )
+      const report =
+        input.message.type === 'worker_done' &&
+        input.message.priority === 'normal' &&
+        from.senders.length === 1 &&
+        from.senders[0]?.relation === 'worker' &&
+        !from.senders[0].toConversation &&
+        !input.reportItem &&
+        !input.itemOwner
       return {
         body: {
           kind: 'message',
@@ -90,7 +98,8 @@ export function structuredMailMessage(input: {
               ...from.orchestration,
               messages: from.orchestration.messages.map((message) => ({
                 ...message,
-                content: formatted.content
+                content: formatted.content,
+                ...(report ? { workerReportLength: formatted.text.length } : {})
               }))
             }
           }
@@ -151,6 +160,6 @@ export function withConversationNotes(
   if (itemMail || bound?.answersThere) {
     return [placed]
   }
-  const rule = `[Agent mail. ${AGENT_STATUS_RULE}]`
+  const rule = AGENT_MAIL_FOOTER
   return [[{ type: 'text', text: `${text}\n\n${place ? `${rule}\n${place}` : rule}` }], placed]
 }
