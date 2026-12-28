@@ -1,7 +1,11 @@
 import { quotePosixShellUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
-import { quoteWindowsCmdArgument } from '@orca/process-host/windows-command-line'
+import {
+  parseWindowsCommandLine,
+  quoteWindowsCmdArgument,
+  validateWindowsCmdArguments
+} from '@orca/process-host/windows-command-line'
 import { existsSync } from 'node:fs'
 import { posix, win32 } from 'node:path'
 import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
@@ -205,12 +209,41 @@ function exposeLeadingHomeToShell(command: string, platform: NodeJS.Platform): s
     : command.replace(/^(["'])~\//, '~/$1')
 }
 
+function canAppendWslRemote(command: string): boolean {
+  // cmd counts double quotes for shell operators, but the editor receives parsed arguments.
+  if (
+    /[\r\n]/.test(command) ||
+    command.split('"').some((part, index) => index % 2 === 0 && /[&|;<>]/.test(part))
+  ) {
+    return false
+  }
+  return !parseWindowsCommandLine(command).some(
+    (arg) => arg === '--' || arg === '--remote' || arg.startsWith('--remote=')
+  )
+}
+
 function buildShellLaunchSpec(
   command: string,
   pathValue: string,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  wslSharePath?: string
 ): ExternalEditorLaunchSpec {
-  const shellCommand = `${exposeLeadingHomeToShell(command, platform)} ${escapePathForShell(pathValue, platform)}`
+  let targetArgs = [pathValue]
+  if (platform === 'win32' && canAppendWslRemote(command)) {
+    const launcher = getLauncherBaseName(command, { shellCommand: true })
+    targetArgs = buildWslRemoteTargetArgs(
+      launcher,
+      pathValue,
+      platform,
+      isCursorLauncherExecutable(launcher),
+      wslSharePath
+    )
+  }
+  if (platform === 'win32') {
+    validateWindowsCmdArguments(targetArgs)
+  }
+  const target = targetArgs.map((arg) => escapePathForShell(arg, platform)).join(' ')
+  const shellCommand = `${exposeLeadingHomeToShell(command, platform)} ${target}`
   if (platform === 'win32') {
     // Do not wrap shell commands in start: it consumes quoted titles and can leave cmd /K running.
     return {
@@ -262,7 +295,7 @@ export function resolveExternalEditorLaunchSpec(
   }
 
   if (isCompoundShellCommand(trimmed)) {
-    return buildShellLaunchSpec(trimmed, pathValue, platform)
+    return buildShellLaunchSpec(trimmed, pathValue, platform, options.wslSharePath)
   }
 
   return buildExecutableLaunchSpec(

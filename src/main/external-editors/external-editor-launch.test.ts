@@ -9,6 +9,42 @@ const POSIX_HOME = '/Users/dev'
 const SPACED_POSIX_HOME = '/Users/John Smith'
 const WINDOWS_HOME = 'C:\\Users\\dev'
 
+describe('Windows custom editor targets', () => {
+  it.each([
+    ['code --new-window', '"code --new-window --remote "wsl+Ubuntu" "/mnt/c/my repo""'],
+    ['code -n', '"code -n --remote "wsl+Ubuntu" "/mnt/c/my repo""'],
+    ['code --profile "R&D"', '"code --profile "R&D" --remote "wsl+Ubuntu" "/mnt/c/my repo""'],
+    ['cursor --wait', '"cursor --wait --remote "wsl+Ubuntu" "/mnt/c/my repo""'],
+    ['code --remote ssh-remote+dev', '"code --remote ssh-remote+dev "C:\\my repo""'],
+    ['code "--remote" ssh-remote+dev', '"code "--remote" ssh-remote+dev "C:\\my repo""'],
+    ['code "--remote=ssh-remote+dev"', '"code "--remote=ssh-remote+dev" "C:\\my repo""'],
+    ['code -n --', '"code -n -- "C:\\my repo""'],
+    ['my-editor --wait', '"my-editor --wait "C:\\my repo""'],
+    ['code --version; my-editor', '"code --version; my-editor "C:\\my repo""'],
+    ['code --version && my-editor', '"code --version && my-editor "C:\\my repo""']
+  ])('selects the WSL target only for an editor that supports it: %s', (command, expected) => {
+    const spec = resolveExternalEditorLaunchSpec(command, 'C:\\my repo', {
+      platform: 'win32',
+      wslSharePath: '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\my repo'
+    })
+    expect(spec.spawnArgs.at(-1)).toBe(expected)
+  })
+
+  it('keeps the Windows path for a local VS Code workspace', () => {
+    const spec = resolveExternalEditorLaunchSpec('code -n', 'C:\\my repo', { platform: 'win32' })
+    expect(spec.spawnArgs.at(-1)).toBe('"code -n "C:\\my repo""')
+  })
+
+  it('rejects a line break in the injected WSL remote argument', () => {
+    expect(() =>
+      resolveExternalEditorLaunchSpec('code -n', 'C:\\repo', {
+        platform: 'win32',
+        wslSharePath: '\\\\wsl.localhost\\Ubuntu\nDev\\mnt\\c\\repo'
+      })
+    ).toThrow('cmd.exe cannot receive an argument containing a line break')
+  })
+})
+
 describe('external editor tilde launcher paths', () => {
   it('expands quoted and spaced ~/ paths directly instead of sending them through a shell', () => {
     const vscodeCli = `${POSIX_HOME}/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code`
