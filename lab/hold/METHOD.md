@@ -25,3 +25,11 @@ RULES    G1 REAL     r325@gpu released at 390 s in at most 3 of 8 and r324@gpu i
          G3 SIZE     median of the per-runner differences r325@gpu - r324@gpu of the renderer at 390 s and 1200 s, and the same without the GPU for r325 against r324's 8 values of run 52313789042 (other runners, so only a rough figure).
          G4 CAUSE    #86051 as in rule 4, with this measure.
          G5 CONTROL  r325@gpu and r325b@gpu on the same side of G1 and within 5 MB (median of the pairs) on LIVE.
+CHANGED before any counted GPU run (trial 52334984106 was cancelled: the script waited for page rows, which GPU drawing doesn't have; no reading was taken from it):
+         The GPU process is read on its own. All rules here judge the window's renderer; its JS heap (reserved, used) is reported beside it. The software GL's memory in the GPU process is only reported, never added.
+         With GPU drawing a command counts as finished when the shell has written its file and 2 s have passed.
+NORMAL   A second shape, "~": moderate output now and then. 5 terminals; for 20 minutes one command every 20 s, in turn in the first four: 3000 coloured lines of 80 characters, every sixth time 30000. A reading every 2 minutes, just before the next command. Then nothing: readings after 60 s and 390 s, then LIVE.
+         Arms r324@gpu, r325@gpu, r325b@gpu (control), on the same 8 runners as the flood.
+RULES    N1 IN USE   level = median of the readings from minute 12 to 20, per runner. AFFECTED if r325 is more than 20 MB above r324 on at least 7 of 8; NOT AFFECTED if it is more than 20 MB above on at most 1 of 8 and the median difference is 10 MB or less; otherwise open.
+         N2 AFTER    the same limits for the reading 390 s after the last output.
+         N3 CONTROL  r325b gives the same answer, and the median of the pairs differs by at most 10 MB, else that part is open.

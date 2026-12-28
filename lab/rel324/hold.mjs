@@ -10,18 +10,23 @@ const collect = () => cdp(async (c) => { for (let i = 0; i < 3; i++) { await c.s
 const read = async (label, n) => {
   const r = spawnSync('python3', ['-I', `${d.HERE}/../mem/smaps.py`, 'orca'], { encoding: 'utf8', maxBuffer: 1 << 28 }); fs.writeFileSync(`${d.OUT}/smaps-${label}.json`, r.stdout)
   const own = (re) => Math.round(JSON.parse(r.stdout).procs.filter((p) => re.test(p.cmd)).reduce((s, p) => s + ['own', 'program', 'files'].reduce((a, g) => a + p[g].Anonymous, 0), 0) / 1024)
-  n[label] = { renderer: own(/--type=renderer/), main: own(/--remote-debugging-port/), ...(await heap()) }; d.log(label, n[label])
+  n[label] = { renderer: own(/--type=renderer/), main: own(/^(?!.*--type=).*--remote-debugging-port/), gpu: own(/--type=gpu-process/), ...(await heap()) }; d.log(label, n[label])
 }
 d.profile(); d.policy('node')
 await step('five terminals', async (n) => { await d.start(); await d.openProject(); await d.term().waitFor({ timeout: 30000 }); await sleep(2500); await d.clear(); while ((await d.tabs().count()) < 5) await d.newTerminal(); await run('true')
   n.drawn = await d.app.page.evaluate(() => ({ canvases: document.querySelectorAll('.xterm canvas').length, rows: document.querySelectorAll('.xterm-rows > div').length })); if ((process.env.GPU === '1') !== (n.drawn.canvases > 0 && n.drawn.rows === 0)) throw new Error(`wrong renderer ${JSON.stringify(n.drawn)}`) }, F)
-await step('memory', async (n) => {
+if (process.env.NORMAL === '1') await step('memory in normal use', async (n) => {
+  await q(60000); await read('idle', n); const T = Date.now(), at = (ms) => sleep(Math.max(0, T + (process.env.TRIAL ? ms / 4 : ms) - Date.now()))
+  for (let i = 0; i < 60; i++) { await at(i * 20000); if (i && i % 6 === 0) await read(`use${i / 3}`, n); await d.pick(i % 4); const lines = i % 6 === 5 ? 30000 : 3000; await run(`for i in $(seq ${lines}); do printf '\\033[3%dm%06d %073d\\033[0m\\n' $((i%7+1)) $i $i; done`, 60000) }
+  await at(1200000); await read('use20', n); await q(60000); await read('work60', n); await q(330000); await read('work390', n); await collect(); await read('live', n)
+}, F)
+else await step('memory', async (n) => {
   await q(60000); await read('idle', n)
   n.out = []; for (let i = 0; i < 3; i++) { const t = Date.now(); await run('seq 1 1000000', 60000); n.out.push(Date.now() - t) }
   await q(10000); await read('work10', n); await q(50000); await read('work60', n); await q(330000); await read('work390', n); if (LONG) { await q(810000); await read('work1200', n) }
   await collect(); await read('live', n)
 }, F)
-await step('size of a full terminal', async (n) => {
+if (process.env.NORMAL !== '1') await step('size of a full terminal', async (n) => {
   for (let i = 0; i < 4; i++) { await d.pick(i); await run(`for i in $(seq 6000); do printf '\\033[3%dm%06d %093d\\033[0m\\n' $((i%7+1)) $i $i; done`, 60000) }
   await sleep(3000); await collect(); await read('full', n)
   n.lines = await d.app.page.evaluate(() => document.querySelectorAll('.xterm').length)

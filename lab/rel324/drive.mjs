@@ -475,7 +475,10 @@ let seq = 0
 export async function run(cmd, ms = 30000) {
   const n = `m${Date.now().toString(36)}${seq++}`
   await type(`${cmd}; echo "$$:$KEEP:$(tty)" > /tmp/${n}; echo done-${n}-$((40+2))`)
-  await see(new RegExp(`done-${n}-42`), ms)
+  if (process.env.GPU === '1') {
+    await until('the end of the command', () => fs.existsSync(`/tmp/${n}`), ms, 50)
+    await sleep(2000)
+  } else await see(new RegExp(`done-${n}-42`), ms)
   return read(`/tmp/${n}`).trim()
 }
 export async function pick(i) {

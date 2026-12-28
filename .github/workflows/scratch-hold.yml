@@ -61,9 +61,9 @@ jobs:
           export XDG_RUNTIME_DIR=/run/user/$(id -u) LAB_XDG=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus ARM=node APPBIN=/opt/Orca/orca-ide DISPLAY=:99 PW_TEST_SCREENSHOT_NO_FONTS_READY=1
           export TRIAL=$(jq -r '.trial // ""' <<<"$PLAN"); mapfile -t all < <(jq -r '.arms[]' <<<"$PLAN"); N=${#all[@]}; red=0; free -m
           for i in $(seq 0 $((N-1))); do
-            a=${all[$(( (i + ROUND) % N ))]}; b=${a%+}; export LONG=0; [ "$a" != "$b" ] && LONG=1
+            a=${all[$(( (i + ROUND) % N ))]}; b=${a%[+~]}; export LONG=0 NORMAL=0; case $a in *+) LONG=1;; *~) NORMAL=1;; esac
             v=${b%@gpu}; export GPU=0; [ "$v" != "$b" ] && GPU=1; sudo rsync -a --delete /pkg/$v/ /opt/Orca/; sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null
-            export LABHOME=$HOME/p-${b/@/-} OUT=$HOME/out/$((i+1))-${b/@/-}; mkdir -p $LABHOME $OUT; echo "=== $b long=$LONG"; sha256sum /opt/Orca/resources/app.asar | cut -c1-16 > $OUT/build.txt
+            export LABHOME=$HOME/p-${b/@/-}-$NORMAL OUT=$HOME/out/$((i+1))-${b/@/-}$([ $NORMAL = 1 ] && echo -normal || true); mkdir -p $LABHOME $OUT; echo "=== $b long=$LONG normal=$NORMAL"; sha256sum /opt/Orca/resources/app.asar | cut -c1-16 > $OUT/build.txt
             timeout 2700 node lab/rel324/hold.mjs < /dev/null || red=1
             pkill -9 -f daemon-entry || true; pkill -9 -f orca-terminal-host || true; pkill -9 -x orca-ide || true; sleep 3
           done; exit $red
