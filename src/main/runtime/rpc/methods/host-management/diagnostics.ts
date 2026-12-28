@@ -10,7 +10,7 @@ export const DIAGNOSTICS_METHODS = [
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: DiagnosticsMemoryParams,
     handler: async (params, { runtime, caller }) => {
-      const snapshot = await runtime.getMemorySnapshot()
+      const snapshot = await runtime.parts.host.getMemorySnapshot()
       if (caller?.kind === 'local-cli' || caller?.kind === 'desktop') {
         return snapshot
       }
