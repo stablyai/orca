@@ -4,7 +4,6 @@ import { nativeChatProseToMarkdown } from '../../../../../../shared/native-chat/
 
 import { agentMessageIsCompact } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import { nativeChatMessageDrawsOneLineRow } from '../../../../../../shared/native-chat/transcript/events/native-chat-activity-rows'
-import { nativeChatSavedAutomationDrawsWebhookCard } from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { withoutSentImagePromptMarkers } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { isNativeChatNarration } from '#shared/native-chat/transcript/row-content/native-chat-narration'
@@ -18,8 +17,6 @@ import { shownRowCount } from '../../../../../../shared/list-overflow'
 export type NativeChatRowContentMetrics = {
   role: NativeChatMessage['role']
   compactAgentMessage?: boolean
-  /** A saved webhook automation, drawn as its setup card with no prose of its own. */
-  webhookSetupCard?: boolean
   /** Wrapped display lines of prose, not source lines. */
   textLines: number
   /** A user prompt long enough to mount folded behind "Show full message". */
@@ -42,6 +39,7 @@ export type NativeChatRowChromeMetrics = {
   folded?: boolean
   /** Clamped single-line Needs you cards drawn in place of the message body. */
   needsYouCount?: number
+  webhookSetupCard?: boolean
 }
 
 export type NativeChatRowTypography = {
@@ -68,12 +66,11 @@ const TOOL_RUN_CHROME_PX = 16
 const COLLAPSED_REASONING_PX = 24
 /** A collapsed one-line event, agent mail, handoff, or bot update fold row (`h-7` / `min-h-7`). */
 export const NATIVE_CHAT_ONE_LINE_ROW_PX = 28
-/** A closed webhook setup card: frame and heading, name and hint lines, the Copy URL row. Measured
- *  113.3px with a one-line name; the row gap is the virtualizer's, not the card's. */
-const WEBHOOK_SETUP_CARD_PX = 113
 /** One clamped `Needs you` row (`min-h-7`, matching other timeline rows) and the `gap-1.5` between items. */
 const NEEDS_YOU_ROW_PX = NATIVE_CHAT_ONE_LINE_ROW_PX
 const NEEDS_YOU_GAP_PX = 6
+/** Closed setup card with a one-line name, hint and Copy URL. */
+const WEBHOOK_SETUP_CARD_PX = 114
 const SUBAGENT_ROW_PX = 32
 export const NATIVE_CHAT_SUBAGENT_HEAD_PX = SUBAGENT_ROW_PX
 const STATUS_ROW_PX = 28
@@ -154,7 +151,6 @@ export function nativeChatRowContentMetrics(
     role: isNativeChatNarration(message) ? 'assistant' : message.role,
     compactAgentMessage:
       agentMessageIsCompact(message) || nativeChatMessageDrawsOneLineRow(message),
-    webhookSetupCard: nativeChatSavedAutomationDrawsWebhookCard(message.automationSaved),
     textLines,
     userFolds: message.role === 'user' && nativeChatUserMessageFolds(markdown),
     viewedImages:
@@ -242,7 +238,7 @@ export function estimateNativeChatRowHeight(
     const count = chrome.needsYouCount!
     height = (count * NEEDS_YOU_ROW_PX + (count - 1) * NEEDS_YOU_GAP_PX) * scale
     partCount = 1
-  } else if (content.webhookSetupCard) {
+  } else if (chrome.webhookSetupCard) {
     height = WEBHOOK_SETUP_CARD_PX * scale
     partCount = 1
   } else if (content.compactAgentMessage) {

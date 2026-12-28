@@ -1,6 +1,6 @@
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatTurnBarRows } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-grouping'
-import { isMobileBotArrival } from '../projection/mobile-bot-update-groups'
+import { isMobileBotUpdate } from '../projection/mobile-bot-update-groups'
 import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 
 type Bars = ReadonlyMap<string, { index: number; above: boolean }>
@@ -44,8 +44,8 @@ export function mobileNativeChatArrivesAfterTurn(
     turnKeys[index] === undefined &&
     turnKeys[index - 1] !== undefined &&
     !carriesContext(row) &&
-    isMobileBotArrival(row) &&
+    isMobileBotUpdate(row) &&
     // Mail opens a turn of its own, but updates in a row stay together.
-    !isMobileBotArrival(rows[index - 1]!)
+    !isMobileBotUpdate(rows[index - 1]!)
   )
 }

@@ -14,7 +14,7 @@ import {
   MobileNativeChatStampContext,
   MobileNativeChatTimeStamp
 } from '../messages/MobileNativeChatTimeStamp'
-import { mobileBotStampRole, mobileBotUpdateGroups } from './mobile-bot-update-groups'
+import { mobileBotRowRole, mobileBotUpdateGroups } from './mobile-bot-update-groups'
 
 export function useMobileBotUpdateList(
   { listMessages, resolveRow, presentation }: MobileNativeChatTurnDisclosureResult,
@@ -47,7 +47,7 @@ export function useMobileBotUpdateList(
       enabled
         ? mobileBotUpdateStamps(
             listMessages,
-            (row) => mobileBotStampRole(row, workerReceipts, foldedMail),
+            (row) => mobileBotRowRole(row, workerReceipts, foldedMail),
             (index, row) => resolveRow(index, row).rowGap === MOBILE_NATIVE_CHAT_GAP.newTurn
           )
         : null,
