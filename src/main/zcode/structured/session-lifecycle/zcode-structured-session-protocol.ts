@@ -257,19 +257,7 @@ export function finishZcodeSessionExit(
 ): void {
   ctx.getPrompts()?.withdrawAll('agentEnded')
   const now = Date.now()
-  const lane = ctx.getLane()
-  if (lane) {
-    lane.apply({
-      type: 'session.ended',
-      verdict: facts.requestedClose
-        ? { state: 'interrupted', completedAt: now }
-        : { state: 'unverifiable' },
-      endedAt: now
-    })
-    lane.flush()
-    lane.subagents.noteSessionEnded(now)
-    lane.dispose()
-  }
+  ctx.getLane()?.finish(facts.requestedClose, now)
   const ended: StructuredAgentSessionEndedEvent = {
     type: 'ended',
     sessionId: ctx.sessionId,

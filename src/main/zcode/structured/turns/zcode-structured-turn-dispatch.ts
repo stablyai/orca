@@ -28,6 +28,7 @@ import {
 import type { ZcodeModeWriteQueue } from '../options/zcode-mode-write-queue'
 import type { ZcodeStructuredOptions } from '../options/zcode-structured-options'
 import type { ZcodeStructuredLane } from '../timeline/zcode-structured-lane'
+import type { ZcodeInputIdentity } from '../timeline/zcode-timeline-translator'
 import { formatZcodeUserMessage } from './zcode-message-format'
 import { resolveZcodeV4SendAttachments } from './zcode-v4-attachments'
 
@@ -88,7 +89,7 @@ async function applyDispatchExecutionOptions(input: ZcodeTurn): Promise<void> {
 }
 
 type ZcodeTurn = {
-  instructions?: string
+  getInstructions?: () => string | undefined
   connection: ZcodeAppServerConnection
   providerSessionId: string
   workspacePath: string
@@ -117,7 +118,7 @@ async function prepareZcodeTurn(
           signal: dispatch.signal
         })
       : []
-  return { content: (input.instructions ?? '') + content, attachments, workspace, useV4, staged }
+  return { content, attachments, workspace, useV4, staged }
 }
 
 function sendZcodeTurn(input: ZcodeTurn, prepared: Awaited<ReturnType<typeof prepareZcodeTurn>>) {
@@ -170,6 +171,11 @@ function sendZcodeTurn(input: ZcodeTurn, prepared: Awaited<ReturnType<typeof pre
 
 async function admitZcodeTurn(input: ZcodeTurn) {
   const { connection, lane, dispatch, options, modeWrites } = input
+  // Events and RPC replies can arrive in either order, including during an overlapping steer.
+  const identity: ZcodeInputIdentity = {
+    clientMessageId: dispatch.clientMessageId,
+    providerMessageId: null
+  }
   let body = dispatch.body
   for (let attempt = 0; attempt < 8; attempt += 1) {
     throwIfSignalAborted(dispatch.signal)
@@ -197,13 +203,10 @@ async function admitZcodeTurn(input: ZcodeTurn) {
       if (modeWrites && !modeWrites.canSend(mode)) {
         return { kind: 'acquire', reason: 'permission' }
       }
-      lane.translator.beginSend(
-        dispatch.clientMessageId,
-        prepared.content,
-        dispatch.requestedAt ?? Date.now()
-      )
+      const content = (input.getInstructions?.() ?? '') + prepared.content
+      lane.translator.beginSend(identity, content, dispatch.requestedAt ?? Date.now())
       sentPlan = prepared.useV4 ? options.modes.isPlan : undefined
-      const response = sendZcodeTurn(input, prepared)
+      const response = sendZcodeTurn(input, { ...prepared, content })
       void response.catch(() => {})
       return { kind: 'sent', response }
     }
@@ -215,7 +218,7 @@ async function admitZcodeTurn(input: ZcodeTurn) {
         )
       : enqueue('own', false)
     if (admission.kind === 'sent') {
-      return { response: admission.response, sentPlan }
+      return { response: admission.response, sentPlan, identity }
     }
     if (admission.kind === 'acquire') {
       throw new StructuredAgentSessionInputNotAdmitted(undefined, admission.reason ?? 'permission')
@@ -256,7 +259,7 @@ export async function dispatchZcodeTurn(input: ZcodeTurn): Promise<AgentSessionD
       readString(response?.messageId) ??
       readString(response?.inputId) ??
       readString(asRecord(response?.input)?.messageId) ??
-      lane.translator.inputMessageIdOf(dispatch.clientMessageId)
+      sent.identity.providerMessageId
 
     if (providerMsgId) {
       return {

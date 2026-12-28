@@ -8,6 +8,8 @@ import {
 } from '#shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
+import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import {
   localZcodeCredentialHost,
   readZcodeV2PlanCredential
@@ -18,7 +20,7 @@ import {
   asJsonRecord as asRecord,
   readNonEmptyString as readString
 } from '../../app-server/zcode-json-record'
-import type { ResolvedZcodeRuntime } from '../launch/zcode-runtime-resolution'
+import { resolveZcodeCli, type ResolvedZcodeRuntime } from '../launch/zcode-runtime-resolution'
 
 type ZcodePlanCredentials = {
   apiKey: string
@@ -60,6 +62,18 @@ async function readZcodeChatCredentials(
 }
 
 // ZCode binds the account snapshot to the catalog revision and its absolute path.
+async function readCatalog(path: string) {
+  const { buffer } = await readNodeFileWithinLimit(path, 4 * 1024 * 1024, {
+    regularFileOnly: true
+  })
+  const revision = asRecord(JSON.parse(buffer.toString('utf8')))?.revision
+  if (typeof revision !== 'number' || !Number.isSafeInteger(revision)) {
+    throw new Error('Invalid ZCode built-in model catalog revision.')
+  }
+  const sourceKey = createHash('sha256').update(path).digest('hex')
+  return { path, revision: `zcode-builtin:${revision}:${sourceKey}` }
+}
+
 async function builtinCatalog(runtime: ResolvedZcodeRuntime) {
   const entry =
     runtime.bundlePath ??
@@ -78,14 +92,7 @@ async function builtinCatalog(runtime: ResolvedZcodeRuntime) {
   candidates.push(join(dir, 'provider', 'zcode-builtin.json'))
   for (const path of candidates) {
     try {
-      const { buffer } = await readNodeFileWithinLimit(path, 4 * 1024 * 1024, {
-        regularFileOnly: true
-      })
-      const revision = asRecord(JSON.parse(buffer.toString('utf8')))?.revision
-      if (typeof revision === 'number' && Number.isSafeInteger(revision)) {
-        const sourceKey = createHash('sha256').update(path).digest('hex')
-        return { path, revision: `zcode-builtin:${revision}:${sourceKey}` }
-      }
+      return await readCatalog(path)
     } catch (error) {
       if (!isDefinitiveAbsence(error)) {
         throw error
@@ -93,6 +100,35 @@ async function builtinCatalog(runtime: ResolvedZcodeRuntime) {
     }
   }
   return null
+}
+
+async function resolveCatalog(
+  env: Record<string, string>,
+  runtime: ResolvedZcodeRuntime,
+  settings: StructuredAgentCommandSettings,
+  hasCredentials: boolean
+) {
+  // Only the user's ZCode settings may override the catalog, never an inherited desktop setting.
+  const explicit = readEnvironmentVariable(
+    settings.agentDefaultEnv?.zcode ?? {},
+    'ZCODE_BUILTIN_PROVIDER_CONFIG_FILE'
+  )?.trim()
+  if (explicit) {
+    if (!isAbsolute(explicit)) {
+      throw new Error('ZCODE_BUILTIN_PROVIDER_CONFIG_FILE must be an absolute path.')
+    }
+    return readCatalog(explicit)
+  }
+  if (!hasCredentials && runtime.kind === 'standalone-cli') {
+    return null
+  }
+  const catalog = await builtinCatalog(runtime)
+  if (catalog || !settings.agentCmdOverrides?.zcode?.trim()) {
+    return catalog
+  }
+  // A wrapper can delegate to the CLI on PATH. Keep launching the wrapper.
+  const cli = await resolveZcodeCli(env)
+  return cli.command === runtime.command ? null : builtinCatalog(cli)
 }
 
 export type ZcodeAccount = {
@@ -106,17 +142,14 @@ export type ZcodeAccount = {
 export async function prepareZcodeAccount(
   env: Record<string, string>,
   runtime: ResolvedZcodeRuntime,
-  preferredSite?: ZcodePlanSite
+  settings: StructuredAgentCommandSettings
 ): Promise<{ account?: ZcodeAccount; env: Record<string, string> }> {
-  const credentials = await readZcodeChatCredentials(env, runtime, preferredSite)
-  if (!credentials && runtime.kind === 'standalone-cli') {
-    return { env: {} }
-  }
-  const catalog = await builtinCatalog(runtime)
+  const credentials = await readZcodeChatCredentials(env, runtime, settings.zcodePlanSite)
+  const catalog = await resolveCatalog(env, runtime, settings, credentials !== null)
   if (!catalog) {
     if (credentials) {
       throw new Error(
-        "Orca couldn't locate ZCode's built-in model catalog to apply your Coding Plan account."
+        "Orca couldn't locate ZCode's built-in model catalog. Set ZCODE_BUILTIN_PROVIDER_CONFIG_FILE in ZCode's environment settings to the absolute path of zcode-builtin.json."
       )
     }
     return { env: {} }

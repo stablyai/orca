@@ -239,27 +239,30 @@ async function findNode22Executable(env: Readonly<Record<string, string>>): Prom
   return null
 }
 
+export async function resolveZcodeCli(
+  env: Readonly<Record<string, string>>,
+  commandSettings: StructuredAgentCommandSettings = {}
+): Promise<ResolvedZcodeRuntime> {
+  const homePath = env.HOME ?? env.USERPROFILE
+  const pathEnv = readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path ?? null
+  const { command, prefixArgs } = await resolveStructuredAgentCommandAsync(
+    'zcode',
+    commandSettings,
+    {
+      pathEnv,
+      ...(homePath ? { homePath } : {})
+    }
+  )
+  return { kind: 'standalone-cli', command, prefixArgs }
+}
+
 /** Explicit user command overrides bundle discovery; otherwise prefer Desktop bundle, then CLI on PATH. */
 export async function resolveZcodeRuntime(
   env: Readonly<Record<string, string>>,
   commandSettings: StructuredAgentCommandSettings = {}
 ): Promise<ResolvedZcodeRuntime> {
-  const explicitOverride = commandSettings.agentCmdOverrides?.zcode?.trim()
-  const homePath = env.HOME ?? env.USERPROFILE
-  const pathEnv = readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path ?? null
-  const resolveCli = () =>
-    resolveStructuredAgentCommandAsync('zcode', commandSettings, {
-      pathEnv,
-      ...(homePath ? { homePath } : {})
-    })
-
-  if (explicitOverride) {
-    const resolved = await resolveCli()
-    return {
-      kind: 'standalone-cli',
-      command: resolved.command,
-      prefixArgs: resolved.prefixArgs
-    }
+  if (commandSettings.agentCmdOverrides?.zcode?.trim()) {
+    return resolveZcodeCli(env, commandSettings)
   }
 
   const bundlePath = await findBundledZcodeRuntime()
@@ -299,10 +302,5 @@ export async function resolveZcodeRuntime(
     }
   }
 
-  const resolved = await resolveCli()
-  return {
-    kind: 'standalone-cli',
-    command: resolved.command,
-    prefixArgs: resolved.prefixArgs
-  }
+  return resolveZcodeCli(env, commandSettings)
 }

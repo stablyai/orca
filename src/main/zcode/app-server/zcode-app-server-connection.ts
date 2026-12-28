@@ -370,8 +370,11 @@ export function createZcodeAppServerConnection(
       return result.root === 'exited' || result.killDelivered === true
     } finally {
       closesInFlight -= 1
-      if (managed.rootVerdict === 'exited') {
-        handleEnd()
+      if (managed.rootVerdict === 'exited' || lastKillDelivered) {
+        // A delivered kill can settle close before the OS reports exit. Drain output in both cases.
+        handleEnd(
+          managed.rootVerdict === 'exited' ? undefined : new Error('ZCode app-server was stopped')
+        )
         await drain.promise
       }
     }

@@ -17,9 +17,13 @@ function readNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
+export type ZcodeInputIdentity = { clientMessageId: string; providerMessageId: string | null }
+
+type PendingSend = { identity: ZcodeInputIdentity; text: string; requestedAt: number }
+
 export type ZcodeTranslatedEventResult = {
   events: ProviderTimelineEvent[]
-  settledSend?: { clientMessageId: string; providerMessageId: string | null }
+  settledSend?: ZcodeInputIdentity
   turnEnded?: boolean
   shouldRefreshSubagents?: boolean
   shouldWithdrawPromptRequestId?: string
@@ -28,8 +32,7 @@ export type ZcodeTranslatedEventResult = {
 export class ZcodeTimelineTranslator {
   private readonly tools = new ZcodeToolStreamTranslator()
   private openTurnKey: string | null = null
-  private readonly inFlight: { clientMessageId: string; text: string; requestedAt: number }[] = []
-  private lastInput?: { clientMessageId: string; providerMessageId: string | null }
+  private readonly inFlight: PendingSend[] = []
   private modelSwitchNotedInTurn = false
   private lastRoutedModel: string | null = null
 
@@ -38,21 +41,17 @@ export class ZcodeTimelineTranslator {
     private readonly subagents: ZcodeSubagentTracker
   ) {}
 
-  beginSend(clientMessageId: string, text: string, requestedAt: number): void {
-    this.inFlight.push({ clientMessageId, text, requestedAt })
+  beginSend(identity: ZcodeInputIdentity, text: string, requestedAt: number): void {
+    this.inFlight.push({ identity, text, requestedAt })
   }
 
   forgetSend(clientMessageId: string): void {
-    const idx = this.inFlight.findIndex((entry) => entry.clientMessageId === clientMessageId)
+    const idx = this.inFlight.findIndex(
+      (entry) => entry.identity.clientMessageId === clientMessageId
+    )
     if (idx !== -1) {
       this.inFlight.splice(idx, 1)
     }
-  }
-
-  inputMessageIdOf(clientMessageId: string): string | null {
-    return this.lastInput?.clientMessageId === clientMessageId
-      ? this.lastInput.providerMessageId
-      : null
   }
 
   noteRoutedModel(modelId: string, at: number): ProviderTimelineEvent[] {
@@ -180,17 +179,17 @@ export class ZcodeTimelineTranslator {
     const events: ProviderTimelineEvent[] = [{ type: 'turn.open', turn: turnKey, at }]
     const matched = this.claimInFlightSend(readString(rec?.input))
     if (matched) {
-      this.lastInput = { clientMessageId: matched.clientMessageId, providerMessageId: inputMsgId }
+      matched.identity.providerMessageId = inputMsgId
       events.unshift({
         type: 'input.accepted',
-        clientMessageId: matched.clientMessageId,
+        clientMessageId: matched.identity.clientMessageId,
         requestedAt: matched.requestedAt,
         join: { thread: this.providerSessionId, turn: turnKey }
       })
     }
     return {
       events,
-      ...(matched ? { settledSend: this.lastInput } : {})
+      ...(matched ? { settledSend: matched.identity } : {})
     }
   }
 
@@ -201,12 +200,12 @@ export class ZcodeTimelineTranslator {
       return { events: [] }
     }
     const inputMsgId = readString(rec?.messageId) ?? readString(rec?.inputId) ?? null
-    this.lastInput = { clientMessageId: matched.clientMessageId, providerMessageId: inputMsgId }
+    matched.identity.providerMessageId = inputMsgId
     return {
       events: [
         {
           type: 'input.accepted',
-          clientMessageId: matched.clientMessageId,
+          clientMessageId: matched.identity.clientMessageId,
           requestedAt: matched.requestedAt || at,
           join: {
             thread: this.providerSessionId,
@@ -214,7 +213,7 @@ export class ZcodeTimelineTranslator {
           }
         }
       ],
-      settledSend: this.lastInput
+      settledSend: matched.identity
     }
   }
 
@@ -342,9 +341,7 @@ export class ZcodeTimelineTranslator {
     return { events: [] }
   }
 
-  private claimInFlightSend(
-    echoedText: string | undefined
-  ): { clientMessageId: string; text: string; requestedAt: number } | undefined {
+  private claimInFlightSend(echoedText: string | undefined): PendingSend | undefined {
     if (this.inFlight.length === 0) {
       return undefined
     }
