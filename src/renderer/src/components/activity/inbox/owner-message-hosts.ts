@@ -83,7 +83,7 @@ export function computeOwnerMessageHosts(
     const answered = lastVerifiedRuntimeStatus(entry)
     const unverified =
       Boolean(entry?.snapshot?.checkedAt && entry.snapshot.verification !== 'verified') &&
-      answered?.capabilities?.includes(OWNER_MESSAGES_RUNTIME_CAPABILITY) !== false
+      (!answered || (answered.capabilities?.includes(OWNER_MESSAGES_RUNTIME_CAPABILITY) ?? false))
     if (!shared) {
       if (sharedAnswered && (serves || unverified)) {
         listing.unreadable.push(host)
