@@ -23,3 +23,7 @@ limits go on to 24 16 12 8 MB, because Bun passed the lowest one. A limit that t
 CONTROL, added before any counted round: every job runs Node twice (node, node2), so four setups in rotated order. Setups run one at a time, each in its own
 container whose server files are uploaded anew, so no two setups map the same files. The two Node sessions must agree within 8 % on own memory, program file
 pages and the container total, and within one limit step on need; else that job's memory is reported as unproven.
+
+SAMPLE, raised before any counted round: 6 clean runners on x64 and 6 on arm64 (each: node, bun, node2, bun-daemon), and 4 for the desktop. Counted rounds are 1-6 and 1-4.
+"All but one" keeps its meaning. Each process also reports device:inode of its program file, to show which processes share one.
+ARM64: the app never turns the Bun daemon on for arm64 hosts, so `bun-daemon` there is set by hand in the host's switch file: a what-if, not something users can get today.
