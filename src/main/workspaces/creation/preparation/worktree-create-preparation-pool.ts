@@ -49,7 +49,7 @@ import {
 } from './worktree-preparation-discard-retry'
 
 import { WorktreePreparationOperation } from '../../../git/worktrees/creation/worktree-preparation-operation'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 export type { StartPreparationArgs } from './worktree-preparation-admission-intents'
 export type { PreparationEntry } from './worktree-create-preparation-claim'
 export const WORKTREE_CREATE_PREPARATION_LIMIT = 3

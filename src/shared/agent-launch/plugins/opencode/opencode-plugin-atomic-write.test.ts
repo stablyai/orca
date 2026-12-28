@@ -88,6 +88,49 @@ describe('opencode-plugin-atomic-write', () => {
     rmSync(testDir, { recursive: true, force: true })
   })
 
+  it.skipIf(process.platform === 'win32')(
+    'writes a dangling relative link inside a linked folder where the OS follows it',
+    () => {
+      const testDir = mkdtempSync(join(tmpdir(), 'opencode-linked-folder-'))
+      mkdirSync(join(testDir, 'dot', 'orca'), { recursive: true })
+      symlinkSync(join('dot', 'orca'), join(testDir, 'linked'))
+      const linkFile = join(testDir, 'linked', 'config.json')
+      symlinkSync(join('..', 'private', 'config.json'), linkFile)
+
+      writeCanonicalOpenCodePluginAtomically(linkFile, 'saved')
+
+      expect(lstatSync(linkFile).isSymbolicLink()).toBe(true)
+      expect(readFileSync(linkFile, 'utf8')).toBe('saved')
+      expect(readFileSync(join(testDir, 'dot', 'private', 'config.json'), 'utf8')).toBe('saved')
+      expect(readdirSync(testDir).sort()).toEqual(['dot', 'linked'])
+
+      rmSync(testDir, { recursive: true, force: true })
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'never overwrites another file when a dangling link climbs out of a linked or missing folder',
+    () => {
+      const testDir = mkdtempSync(join(tmpdir(), 'opencode-linked-parent-'))
+      mkdirSync(join(testDir, 'dotfiles', 'shared'), { recursive: true })
+      symlinkSync('dotfiles/shared', join(testDir, 'shared'))
+      const linkFile = join(testDir, 'linked.json')
+      const brokenLink = join(testDir, 'broken.json')
+      symlinkSync('shared/../custom.json', linkFile)
+      symlinkSync('missing/../custom.json', brokenLink)
+      fsMock.getRealWrite()?.(join(testDir, 'custom.json'), 'user file')
+
+      writeCanonicalOpenCodePluginAtomically(linkFile, 'saved')
+
+      expect(readFileSync(linkFile, 'utf8')).toBe('saved')
+      expect(readFileSync(join(testDir, 'dotfiles', 'custom.json'), 'utf8')).toBe('saved')
+      expect(() => writeCanonicalOpenCodePluginAtomically(brokenLink, 'saved')).toThrow('ENOENT')
+      expect(readFileSync(join(testDir, 'custom.json'), 'utf8')).toBe('user file')
+
+      rmSync(testDir, { recursive: true, force: true })
+    }
+  )
+
   it('preserves existing file permissions when updating plugin', () => {
     if (process.platform === 'win32') {
       return

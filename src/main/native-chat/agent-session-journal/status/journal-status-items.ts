@@ -1,4 +1,4 @@
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 export type JournalStatusPosition = { sequence: number; sequenceIndex: number; ordinal: number }
 export type JournalStatusItem = { item: AgentJournalRenderItem; position: JournalStatusPosition }
@@ -16,7 +16,7 @@ export type JournalStatusItemSelection =
       first?: true
       direction?: 'asc' | 'desc'
     }
-  /** Newest first, or oldest first from `after`; fromPerson leaves out another agent's messages. */
+  /** Newest first, or oldest first from `after` unless `direction` says otherwise; fromPerson leaves out another agent's messages. */
   | {
       kind: 'users'
       floor?: number
@@ -25,6 +25,7 @@ export type JournalStatusItemSelection =
       after?: JournalStatusPosition
       before?: JournalStatusPosition
       maxRows?: number
+      direction?: 'asc' | 'desc'
     }
   | { kind: 'assistant-prose'; floor?: number; turnItemId?: string }
   | { kind: 'async-question-candidates'; floor?: number }

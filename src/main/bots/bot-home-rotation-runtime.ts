@@ -20,9 +20,9 @@ import {
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { systemBackgroundRunPower } from './automations/bot-background-run-power'
 import { requireStructuredHostUnlessShuttingDown } from './hosts/bot-structured-host'
-import { runtimeBotChats } from './bot-chat-session'
+import { runtimeBotChats } from './chats/bot-chat-session'
 import { botHomeFolder, localBotHomeFilesystem } from './workspaces/bot-home'
-import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../host/host-shutdown-state'
 
 const ticking = new WeakSet<OrcaRuntimeService>()
 const rotationReads = new WeakMap<Bot, HomeRotationReads>()
@@ -143,6 +143,7 @@ export async function tickBotHomeRotation(runtime: OrcaRuntimeService): Promise<
           }
           const work = await host.currentWork(liveSessionId)
           if (
+            !work ||
             work.working() ||
             work.hasActionablePrompt() ||
             !allowed() ||

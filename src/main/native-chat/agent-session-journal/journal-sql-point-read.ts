@@ -128,6 +128,7 @@ function read(
     case 'operation-sent':
     case 'accepted-send-of-row':
     case 'first-submitted-prompt':
+    case 'usage-limited-workflows':
       return readJournalDomainConsumer(scope, operation)
     case 'bot-asks':
       return { kind: operation.kind, asks: readJournalDomainBotAsks(scope, operation.limit) }
@@ -230,7 +231,10 @@ function read(
         return { kind: 'usage-limit-sweep-cut', cut: readJournalSqlSweepCut(state) }
       }
       return operation.kind === 'usage-limit-cut'
-        ? { kind: 'usage-limit-cut', cut: readJournalSqlUsageLimitCut(state) }
+        ? {
+            kind: 'usage-limit-cut',
+            cut: readJournalSqlUsageLimitCut(state, 0, operation.switchingFrom)
+          }
         : { kind: 'orca-stop-cut', cut: readJournalSqlOrcaStopCut(state) }
     }
     case 'input-read':
@@ -249,6 +253,7 @@ function read(
     case 'continuation-spill':
     case 'restart-cut':
     case 'history-items':
+    case 'has-claude-history-items':
     case 'claude-history-prompts':
     case 'canonical-item-ids':
       return readJournalDomainItems(

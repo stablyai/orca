@@ -18,10 +18,10 @@ import {
   type RunStart
 } from './automations/bot-background-run'
 import { withBackgroundRun } from './automations/bot-background-run-history'
-import { watchBotTurnEnds } from './bot-run-turn-watch'
+import { watchBotTurnEnds } from './runs/bot-run-turn-watch'
 import { requireStructuredHostUnlessShuttingDown } from './hosts/bot-structured-host'
 import { homeSummaryPrompt, homeSummaryText, type HomeSummarySource } from './bot-home-summary'
-import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../host/host-shutdown-state'
 import { watchHomeSummarySource } from './bot-home-summary-source-watch'
 
 const RETRY_MS = 15 * 60_000
@@ -155,7 +155,7 @@ async function runHomeSummary(
     const beforeFirstMessage = async () => {
       await gate.beforeFirstMessage()
       const work = await host.currentWork(source.sessionId)
-      if (work.working() || work.hasActionablePrompt() || !sourceCurrent()) {
+      if (!work || work.working() || work.hasActionablePrompt() || !sourceCurrent()) {
         throw new Error('Home changed before summary delivery.')
       }
     }

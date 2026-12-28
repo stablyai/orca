@@ -26,7 +26,11 @@ export function returnsRows(sql: string): boolean {
 
 // Literals for a simple-query message, which carries no bind parameters. Only safe
 // integers and strings: anything else is a caller bug, not something to stringify.
-export function inlinePostgresParameters(sql: string, params: unknown[], client: pg.PoolClient): string {
+export function inlinePostgresParameters(
+  sql: string,
+  params: unknown[],
+  client: pg.PoolClient
+): string {
   let index = 0
   const inlined = sql.replace(/\?/g, () => {
     const value = params[index++]

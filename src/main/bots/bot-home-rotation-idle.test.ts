@@ -17,7 +17,7 @@ it('refuses automatic retirement in the host lane while a real turn is running',
       })
     ).rejects.toThrow()
     expect(observed).toBe('busy')
-    expect((await rig.host.currentWork(HOST_TEST_SESSION)).working()).toBe(true)
+    expect((await rig.host.currentWork(HOST_TEST_SESSION))?.working()).toBe(true)
     expect(rig.store.getConversation(HOST_TEST_SESSION)).not.toBeNull()
   } finally {
     await rig.dispose()

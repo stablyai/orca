@@ -5,10 +5,12 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { structuredAgentSessionMessageSendMutation } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
+  AgentReadResult,
   AgentSendReceipt,
   AgentSendResult,
   AgentWaitResult
 } from '../../../shared/agent-conversations/agent-conversation-contracts'
+import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   createQueuedMessageTestRig,
@@ -49,18 +51,25 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-async function start(agent: 'codex' | 'claude' = 'codex', reportsEffort?: string) {
+async function start(
+  agent: 'codex' | 'claude' = 'codex',
+  reportsEffort?: string,
+  restartable?: true
+) {
   directory = mkdtempSync(join(tmpdir(), 'orca-agent-send-'))
   const current = await createQueuedMessageTestRig({
     sessionId: CHAT,
     ...(agent === 'claude' ? { agent } : {}),
-    ...(reportsEffort ? { reportsEffort } : {})
+    ...(reportsEffort ? { reportsEffort } : {}),
+    ...(restartable ? { restartable } : {})
   })
   rig = current
   setStructuredAgentSessionHost(current.host)
   const state = h.setup(false, null, join(directory, 'orchestration.sqlite'))
   vi.spyOn(state.runtime.bots, 'list').mockReturnValue([])
-  vi.spyOn(state.runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(state.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
+    undefined
+  )
   let dispatcher = new RpcDispatcher({
     runtime: state.runtime,
     methods: AGENT_CONVERSATION_METHODS
@@ -118,11 +127,20 @@ function receiptOf(response: RpcResponse): AgentSendReceipt {
   return result.receipt
 }
 
-/** The submission the chat handed the card over as, once it has. */
+/** The journal records a handoff before the provider actually receives it. */
 async function handoffOf(current: QueuedMessageTestRig, draftId: string): Promise<string> {
   let id = ''
   await eventually(async () => {
-    id = await current.handoffId(draftId)
+    const handoff = await current.handoff(draftId)
+    if (
+      handoff?.handedOverAt === undefined ||
+      !current.dispatch.mock.calls.some(
+        ([send]) => send.clientMessageId === handoff.clientMessageId
+      )
+    ) {
+      throw new Error(`Waiting for the provider to receive draft ${draftId}`)
+    }
+    id = handoff.clientMessageId
   })
   return id
 }
@@ -227,7 +245,7 @@ it('an edited card never completes as the message that was sent', async () => {
     expectedBodyFingerprint: sent.chat.fingerprint
   }
   expect(
-    await current.host.queuedMessageUpdate(QUEUED_RIG_CALLER, {
+    await current.host.queued.queuedMessageUpdate(QUEUED_RIG_CALLER, {
       ...fields,
       envelope: current.envelope(fields, 'agentSession.queuedMessageUpdate', hostTestOperationId())
     })
@@ -241,9 +259,13 @@ it('a steer with only a planned turn proves nothing; the exact shared turn does'
   const person = await liveTurn(current, 'person-turn')
   const planned = receiptOf(await send(REQUEST_A, 'steer one', { now: true }))
   const plannedHandoff = await handoffOf(current, planned.chat.operationId)
+  expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'timed_out', stage: 'submitted' })
   // Accepted with no record of the turn it joined: its planned scope alone is no proof.
   await current.settleAccepted(plannedHandoff, 'steer-one-echo')
-  expect((await agentWait(REQUEST_A)).status).toBe('timed_out')
+  expect(await agentWait(REQUEST_A)).toMatchObject({
+    status: 'unproven',
+    reason: 'shared_unattributed'
+  })
 
   const joined = receiptOf(await send(REQUEST_B, 'steer two', { now: true }))
   const joinedHandoff = await handoffOf(current, joined.chat.operationId)
@@ -253,7 +275,7 @@ it('a steer with only a planned turn proves nothing; the exact shared turn does'
     turnId: 'person-turn',
     ordinal: 0
   }
-  await current.host.settleLateDispatch({
+  await current.host.mutations.settleLateDispatch({
     sessionId: CHAT,
     clientMessageId: joinedHandoff,
     providerIdentity: { ...turn, turnId: 'turn-steer-two-echo' },
@@ -269,7 +291,10 @@ it('a steer with only a planned turn proves nothing; the exact shared turn does'
     turn: 'shared',
     outcome: 'success'
   })
-  expect((await agentWait(REQUEST_A)).status).toBe('timed_out')
+  expect(await agentWait(REQUEST_A)).toMatchObject({
+    status: 'unproven',
+    reason: 'shared_unattributed'
+  })
 })
 
 /** Picks settings for the chat's next turn while one runs. */
@@ -599,4 +624,92 @@ it('epoch fencing refuses an unadmitted retry after rewind, but replays an admit
   expect(
     journal.submissions.filter((entry) => entry.clientMessageId === checkpointB.chat.operationId)
   ).toHaveLength(1)
+})
+
+it('agent.read skips a refused send returned to a waiting card after a restart while keeping intentional repeats', async () => {
+  const { send, dispatch, restart, rig: current } = await start('codex', undefined, true)
+  const read = async (limit?: number) =>
+    resultOf<AgentReadResult>(
+      await dispatch('agent.read', { id: ADDRESS, ...(limit !== undefined ? { limit } : {}) })
+    )
+  const answer = async (clientMessageId: string, turnId: string, text: string) => {
+    await current.settleAccepted(clientMessageId, turnId)
+    await writeTurn(current, clientMessageId, turnId, 'running')
+    current.providerEvents().appendItem(
+      { provider: 'codex', threadId: HOST_TEST_THREAD, turnId, ordinal: 1 },
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] },
+      {
+        turnScope: {
+          kind: 'turn',
+          turnItemId: agentJournalItemKey({
+            provider: 'codex',
+            threadId: HOST_TEST_THREAD,
+            turnId,
+            ordinal: 0
+          })
+        }
+      }
+    )
+    await current.host.flushStreamedEvents(CHAT)
+    await writeTurn(current, clientMessageId, turnId, 'completed', 'success')
+  }
+
+  const first = receiptOf(await send(REQUEST_A, 'first'))
+  await eventually(async () =>
+    expect((await current.submission(first.chat.operationId))?.handedOverAt).toBeDefined()
+  )
+  await answer(first.chat.operationId, 'turn-1', 'one')
+
+  await current.host.close(CHAT, 'evict')
+  const releaseStart = current.holdNextStart()
+  const recovered = receiptOf(await send(REQUEST_B, 'recover me'))
+  await eventually(() => expect(current.starts).toHaveBeenCalledTimes(2))
+  const restarting = restart()
+  releaseStart()
+  await restarting
+
+  expect(await current.submission(recovered.chat.operationId)).toMatchObject({
+    dispatchState: 'rejected',
+    keptAsQueuedMessageId: recovered.chat.operationId
+  })
+  expect(await read(10)).toMatchObject({
+    entries: [
+      { kind: 'message', role: 'user', text: 'first' },
+      { kind: 'message', role: 'assistant', text: 'one' }
+    ],
+    limited: false,
+    state: 'done'
+  })
+
+  expect(await current.resume()).toMatchObject({ ok: true })
+  const handoff = await handoffOf(current, recovered.chat.operationId)
+  await answer(handoff, 'turn-2', 'two')
+  expect(await read(4)).toMatchObject({
+    entries: [
+      { kind: 'message', role: 'user', text: 'first' },
+      { kind: 'message', role: 'assistant', text: 'one' },
+      { kind: 'message', role: 'user', text: 'recover me' },
+      { kind: 'message', role: 'assistant', text: 'two' }
+    ],
+    limited: false,
+    state: 'done'
+  })
+
+  const repeat = receiptOf(await send(REQUEST_C, 'recover me'))
+  await eventually(async () =>
+    expect((await current.submission(repeat.chat.operationId))?.handedOverAt).toBeDefined()
+  )
+  await answer(repeat.chat.operationId, 'turn-3', 'three')
+  expect(await read(10)).toMatchObject({
+    entries: [
+      { kind: 'message', role: 'user', text: 'first' },
+      { kind: 'message', role: 'assistant', text: 'one' },
+      { kind: 'message', role: 'user', text: 'recover me' },
+      { kind: 'message', role: 'assistant', text: 'two' },
+      { kind: 'message', role: 'user', text: 'recover me' },
+      { kind: 'message', role: 'assistant', text: 'three' }
+    ],
+    limited: false,
+    state: 'done'
+  })
 })

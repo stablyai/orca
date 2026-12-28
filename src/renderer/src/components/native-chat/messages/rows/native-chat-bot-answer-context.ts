@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
-import { useBotForWorkspace } from '../../../bots/workspaces/bot-workspace'
-import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
+import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 
 /** Agent rows here are a bot's answers where no bot owns the workspace: a group room's member
  *  turns, whose workspace is the room's home. */

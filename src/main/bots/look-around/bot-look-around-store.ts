@@ -7,12 +7,8 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import { SUGGESTION_SOURCES } from '../../../shared/bots/look-around/bot-look-around'
-import {
-  backgroundRunSessionIds,
-  EMPTY_BOT_LOOK,
-  type BotLookState,
-  type BackgroundRuns
-} from './bot-look-around-state'
+import { backgroundRunSessionIds, EMPTY_BOT_LOOK, type BotLookState } from './bot-look-around-state'
+import type { BackgroundRuns } from '../automations/bot-background-run-history'
 import { lookFailureIsQuiet, usageLimitNotedBefore } from './bot-look-around-failures'
 import { backgroundRunSlept } from '../automations/bot-background-run'
 import {

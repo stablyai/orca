@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { TabStripScrollIndicator } from './TabStripScrollIndicator'
-import { TabStripTooltipProvider } from './TabStripTooltipProvider'
 import type { useTabStripOverflowNavigation } from './tab-strip-overflow-navigation'
 import type { useTabStripDragScrollHandlers } from './tab-strip-drag-scroll'
 import type { TabBarProps } from '../tab-bar-props'
@@ -19,9 +18,9 @@ import { renderTabBarItems } from '../model/tab-bar-item-surface'
 import { WindowedTabStrip } from './WindowedTabStrip'
 import type { TabStripSegment } from './tab-strip-window'
 import ClientHostedBrowserTabRows from '../browser-tabs/ClientHostedBrowserTabRows'
-import type { ChatTabBotLookup } from '../../bots/home-chat/bot-home-tab-order'
+import type { ChatTabBotLookup } from '@/lib/workspace/tabs/order/bot-home-tab-order'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import type { TabBarNewTabMenuContentProps } from '../create-menu/TabBarNewTabMenuContent'
 import {
   LazyTabBarNewTabMenuContent,
@@ -177,17 +176,15 @@ export function renderTabBarSurface(
                 strip.stripHasTabs ? 'px-tab-strip-inset' : ''
               }`}
             >
-              <TabStripTooltipProvider>
-                {renderItems(segments)}
-                {clientHostedBrowserRows.length > 0 ? (
-                  <ClientHostedBrowserTabRows
-                    rows={clientHostedBrowserRows}
-                    worktreeId={worktreeId}
-                    groupId={resolvedGroupId}
-                    groupActiveTabId={props.groupActiveTabId ?? null}
-                  />
-                ) : null}
-              </TabStripTooltipProvider>
+              {renderItems(segments)}
+              {clientHostedBrowserRows.length > 0 ? (
+                <ClientHostedBrowserTabRows
+                  rows={clientHostedBrowserRows}
+                  worktreeId={worktreeId}
+                  groupId={resolvedGroupId}
+                  groupActiveTabId={props.groupActiveTabId ?? null}
+                />
+              ) : null}
             </div>
             <TabStripScrollIndicator
               hasOverflow={tabStripOverflowState.hasOverflow}

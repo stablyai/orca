@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { BotSchema } from '../bot-types'
 import { BotUpdate, applyBotUpdates } from '../rpc-contract/bots-params'
-import { makeTestBot } from './bot.test-fixture'
+import { makeTestBot } from './core/bot.test-fixture'
 import {
   BotHomeRotationSchema,
   BotHomeRotationPatch,

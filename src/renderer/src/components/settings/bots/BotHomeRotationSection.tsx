@@ -6,7 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { setBotHomeRotation } from '@/lib/bot-home-rotation'
 import type { Bot } from '../../../../../shared/bot-types'
 import { createBotHomeRotationFormHook } from '../../../../../shared/bots/use-bot-home-rotation-form'
-import { botErrorMessage } from '../../bots/bot-presentation'
+import { botErrorMessage } from '../../bots/core/bot-presentation'
 import { SettingsControlsOffContext } from '../../bots/settings-view/BotSettingsRows'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 

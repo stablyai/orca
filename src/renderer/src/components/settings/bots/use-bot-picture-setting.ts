@@ -17,7 +17,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import type { BotAvatarOutfit } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
 import { useBotPictureLook } from './use-bot-picture-look'
-import { useSaveOnClose } from './use-save-on-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { sendBotPicture } from './bot-picture-setting-send'
 import {
   BOT_PICTURE_SAVE_DELAY_MS,
@@ -28,8 +28,6 @@ import {
   type KeptPicture,
   type SaveLoop
 } from './bot-picture-setting-choices'
-
-export { BOT_PICTURE_SAVE_DELAY_MS }
 
 export function useBotPictureSetting(
   bot: Bot,

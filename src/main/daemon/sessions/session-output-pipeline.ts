@@ -33,7 +33,8 @@ export function createSessionOutputPipeline(
   const recoveryBarrier = new TerminalShellRecoveryBarrier({
     confirmShellForeground: async () => (await subprocess.confirmShellForeground?.()) ?? false,
     release: (emission) => output.emit(emission),
-    isAlive
+    isAlive,
+    shellMarkHistoryUnknown: opts.shellMarkHistoryUnknown
   })
   barrier = recoveryBarrier
   const startupIngress = new PtyStartupIngress({

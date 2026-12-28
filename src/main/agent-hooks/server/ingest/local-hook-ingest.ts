@@ -48,24 +48,19 @@ export class LocalHookIngest {
         statusDisposition === 'restart' && source === 'omp'
           ? this.parts.paneGate.restartRetired(normalized.event.paneKey)
           : undefined
-      const event =
-        statusDisposition === 'restart'
-          ? {
-              ...normalized.event,
-              launchToken: undefined,
-              ...(restartedAuthority
-                ? {
-                    ...restartedAuthority,
-                    tabId: parsePaneKey(restartedAuthority.paneKey)?.tabId
-                  }
-                : {})
-            }
-          : normalized.event
+      const event = restartedAuthority
+        ? {
+            ...normalized.event,
+            ...restartedAuthority,
+            tabId: parsePaneKey(restartedAuthority.paneKey)?.tabId
+          }
+        : normalized.event
       if (statusDisposition === 'restart') {
         // A new session must not inherit the retired one's observation order.
         this.parts.observations.rebind(event.paneKey)
+      } else {
+        this.parts.launchAuthority.observe(event)
       }
-      this.parts.launchAuthority.observe(event)
       const enriched = this.parts.followUp.applyLive(
         source,
         aliasedBody,

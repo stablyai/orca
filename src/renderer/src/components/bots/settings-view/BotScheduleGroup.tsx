@@ -9,7 +9,7 @@ import {
 } from '../../../../../shared/bots/look-around/bot-look-around'
 import { botTidyUp } from '../../../../../shared/bots/soul-memory/bot-tidy-up'
 import { lookAroundValue, tidyUpValue } from './bot-settings-row-states'
-import type { BotSettingsPage } from './bot-settings-place'
+import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 function BotSettingsSwitch(props: React.ComponentProps<typeof Switch>): React.JSX.Element {

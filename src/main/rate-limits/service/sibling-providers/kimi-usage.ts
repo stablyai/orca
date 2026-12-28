@@ -1,4 +1,4 @@
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { getHostKimiHome } from '../../../kimi/kimi-runtime-home'
 import { providerDisabledUsageSnapshot } from '../disabled-usage-snapshot'
 import type { KimiHomeResolver } from '../service-types'

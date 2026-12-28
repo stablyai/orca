@@ -1,11 +1,11 @@
 // Track provider-reported work even when display admission rejects its records.
 
-import type { AgentChildWorkKind } from '../../../../shared/agent-status/child-work/agent-status-child-work'
-import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkKind } from '#shared/agent-status/child-work/agent-status-child-work'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import {
   isAgentChildWorkKind,
   isLiveChildWork
-} from '../../../../shared/agent-status/child-work/agent-status-child-work-liveness'
+} from '#shared/agent-status/child-work/agent-status-child-work-liveness'
 
 const MAX_CLOSED_HISTORY_PER_SESSION = 1_024
 const MAX_PREVIOUS_RUNS_PER_CHILD = 256
@@ -59,6 +59,22 @@ export class StructuredAgentSessionOpenChildWork {
     captured: ChildWorkLifetimeToken | undefined
   ): boolean {
     return this.capture(sessionId, handleId) === captured
+  }
+
+  coversCommands(
+    sessionId: string,
+    captured: ReadonlyMap<string, ChildWorkLifetimeToken | undefined>
+  ): boolean {
+    const open = this.sessions.get(sessionId)?.open
+    if (!open || !open.size || open.size !== captured.size) {
+      return false
+    }
+    for (const [id, child] of open) {
+      if (child.kind !== 'command' || captured.get(id) !== child.token) {
+        return false
+      }
+    }
+    return true
   }
 
   stopped(sessionId: string, handleId: string, token: ChildWorkLifetimeToken): void {

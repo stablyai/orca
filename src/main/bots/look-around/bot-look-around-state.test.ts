@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { beginRun, lookHistory, SUGGEST_REFUSALS, suggest } from './bot-look-around-state'
+import {
+  EMPTY_BOT_LOOK,
+  OPEN_FOR_MS,
+  beginRun,
+  endRun,
+  lookHistory,
+  SUGGEST_REFUSALS,
+  suggest
+} from './bot-look-around-state'
+import { markUpNextSeen, unseenSuggestions } from './bot-look-around-seen'
+import { upNextItems } from './bot-look-around-up-next'
 import { BotLookAroundStore } from './bot-look-around-store'
 
 const BASE_TIME = Date.UTC(2026, 11, 1, 9, 0)
@@ -119,5 +129,32 @@ describe('look-around suggestion deduplication', () => {
         checkAt
       ).outcome
     ).toEqual({ ok: false, refusal: SUGGEST_REFUSALS.dismissed })
+  })
+
+  it('lists an expired open suggestion as new when it is suggested again', () => {
+    const input = {
+      title: 'Check stalled release PR',
+      why: 'CI has been red since Tuesday.',
+      ask: 'Investigate the failing CI job on PR 88.',
+      link: 'https://github.com/acme-test/widget/pull/88'
+    }
+    const first = suggest(beginRun(EMPTY_BOT_LOOK, 'run-1', BASE_TIME), 'run-1', input, BASE_TIME)
+    const seen = markUpNextSeen(endRun(first.state, 'run-1', BASE_TIME + 1_000), BASE_TIME + 2_000)
+
+    const again = BASE_TIME + OPEN_FOR_MS + 1_000
+    const second = suggest(beginRun(seen, 'run-2', again), 'run-2', input, again)
+    expect(
+      second.state.suggestions.map(({ status, createdAt }) => ({ status, createdAt }))
+    ).toEqual([
+      { status: 'replaced', createdAt: BASE_TIME },
+      { status: 'open', createdAt: again }
+    ])
+    expect(second.state.suggestions[1]?.id).not.toBe(second.state.suggestions[0]?.id)
+    expect(unseenSuggestions(second.state, again)).toBe(1)
+
+    for (const error of [undefined, 'timed out']) {
+      const ended = endRun(second.state, 'run-2', again + 100, error)
+      expect(upNextItems(ended, again + 100).map((item) => item.createdAt)).toEqual([again])
+    }
   })
 })

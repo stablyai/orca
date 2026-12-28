@@ -23,7 +23,7 @@ it('invalidates an in-flight summary on real Home input without subscribing to o
     await rig.workingSend()
     expect(await watching.changed).toBe('stale')
     expect(admissible).toBe(false)
-    expect((await rig.host.currentWork(HOST_TEST_SESSION)).working()).toBe(true)
+    expect((await rig.host.currentWork(HOST_TEST_SESSION))?.working()).toBe(true)
     expect(rig.host.reads.subscriberCount(HOST_TEST_SESSION)).toBe(0)
   } finally {
     watching?.dispose()

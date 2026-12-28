@@ -92,7 +92,7 @@ export function TabLeadingIcon({
             className="size-3 opacity-30"
             fallbackClassName="text-blue-500"
           />
-          <AgentCursorGlyph className="pointer-events-none absolute inset-0 size-3" />
+          <AgentCursorGlyph className="pointer-events-none absolute -inset-0.5 size-4" />
         </span>
       )
     }

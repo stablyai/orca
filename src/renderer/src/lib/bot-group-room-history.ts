@@ -3,7 +3,7 @@ import {
   findBotGroupRoomOfSession,
   isBotGroupMemberSession,
   type BotGroup
-} from '../../../shared/bots/bot-group'
+} from '../../../shared/bots/groups/bot-group'
 import { botGroupRoomLabel } from './bot-group-room-label'
 
 /** The group room a history row's native session belongs to, if it is a current member's. */

@@ -2,6 +2,7 @@ import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-tr
 import { sleepingAgentRecordIndex } from '../../../terminals/sleep/sleeping-agent-record-index'
 
 import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
 import type { AgentStatusSlice } from '../contracts/agent-status-slice-contract'
 import type { AgentStatusRuntime } from '../status-ownership/agent-status-runtime'
 import { collectSleepingAgentSessionRecordsForWorktree } from './agent-status-recovery-collection'
@@ -63,6 +64,16 @@ export function createAgentStatusRecoveryActions(
         const updates = new Map<string, SleepingAgentSessionRecord>()
         let changed = false
         for (const entry of Array.from(s.agentStatusByPaneKey.values())) {
+          // Why: do not re-create a record the activation sweep cleared as stale; no pane can resume it (#23391).
+          if (
+            mode === 'periodic' &&
+            !s.sleepingAgentSessionsByPaneKey[entry.paneKey] &&
+            entry.state !== 'done' &&
+            capturedAt - entry.updatedAt > AGENT_STATUS_STALE_AFTER_MS &&
+            !findAgentPaneWorktreeId(s, entry.paneKey)
+          ) {
+            continue
+          }
           const record = capturedResumeRecord({
             entry,
             existing: updates.get(entry.paneKey) ?? s.sleepingAgentSessionsByPaneKey[entry.paneKey],

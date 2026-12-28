@@ -1,5 +1,6 @@
 import { existsSync, promises as fsPromises, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { MovedFolders } from '#shared/wsl-move/moved-folder-path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
 import { getHistorySessionDirName } from './history-paths'
@@ -25,6 +26,8 @@ export type SessionMeta = {
   resizeModel?: string
   /** Latest probed process cwd since the last checkpoint, for shells without OSC 7. */
   lastProbedCwd?: string
+  /** The workspace moved since the last checkpoint, so every folder recorded before is an old one. */
+  movedFolders?: MovedFolders
 }
 
 export type SessionMetaRead =
@@ -130,10 +133,10 @@ export function updateTerminalHistoryProbedCwd(dir: string, cwd: string | null):
   return runSerializedMetaOp(dir, () =>
     applySerializedMetaMutation(dir, (meta) => {
       if (cwd === null) {
-        if (meta.lastProbedCwd === undefined) {
+        if (meta.lastProbedCwd === undefined && meta.movedFolders === undefined) {
           return null
         }
-        const { lastProbedCwd: _previous, ...rest } = meta
+        const { lastProbedCwd: _previous, movedFolders: _moved, ...rest } = meta
         return rest
       }
       if (meta.endedAt !== null || meta.lastProbedCwd === cwd) {

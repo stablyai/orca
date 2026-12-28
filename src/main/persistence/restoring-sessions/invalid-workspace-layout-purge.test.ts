@@ -28,7 +28,7 @@ import { registerHostCatalogHandlers } from '../../ipc/worktrees/listing/registe
 import {
   removeDeletedCheckoutMetadataAndTransientState,
   removeWorktreeMetadataAndTransientState
-} from '../../ipc/worktrees/removal/worktree-removal-ownership'
+} from '../../workspaces/removal/execution/worktree-removal-ownership'
 import { WindowOwnershipService } from '../../runtime/window-ownership/window-ownership'
 import {
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
@@ -98,16 +98,20 @@ describe('dropWorkspacesTheListingInvalidates', () => {
         makeSession([]),
       getWorkspaceSessionHostIds: () => [...sessions.keys()],
       getAllWorkspaceSessionPartitionIds: () => [...sessions.keys()],
-      removeWorkspaceSessionStateForWorktrees: (
-        targets: readonly { id: string; hostId: ExecutionHostId }[]
-      ) => {
-        for (const target of targets) {
-          removed.push(target)
-          const current = sessions.get(target.hostId)
-          if (current) {
-            const nextTabs = { ...current.tabsByWorktree }
-            delete nextTabs[target.id]
-            sessions.set(target.hostId, { ...current, tabsByWorktree: nextTabs })
+      parts: {
+        sessions: {
+          removeWorkspaceSessionStateForWorktrees: (
+            targets: readonly { id: string; hostId: ExecutionHostId }[]
+          ) => {
+            for (const target of targets) {
+              removed.push(target)
+              const current = sessions.get(target.hostId)
+              if (current) {
+                const nextTabs = { ...current.tabsByWorktree }
+                delete nextTabs[target.id]
+                sessions.set(target.hostId, { ...current, tabsByWorktree: nextTabs })
+              }
+            }
           }
         }
       }
@@ -134,6 +138,11 @@ describe('dropWorkspacesTheListingInvalidates', () => {
       catalogVersion: { epoch: '1', sequence: 2 },
       worktrees: [makeDetectedWorktree('repo-a', '/wt/a1')]
     }
+    dropWorkspacesTheListingInvalidates(store, {
+      ...authoritative,
+      keptWorktreeIds: ['repo-a::/wt/a2']
+    })
+    expect(removed).toEqual([])
     dropWorkspacesTheListingInvalidates(store, authoritative)
     expect(removed).toEqual([{ id: 'repo-a::/wt/a2', hostId: LOCAL_EXECUTION_HOST_ID }])
 
@@ -258,7 +267,7 @@ describe('batched session owner & worktree metadata removal invariants', () => {
     }
 
     const store = createInMemoryStore(state)
-    store.removeWorktreeMetaBatch([
+    store.parts.metadata.removeWorktreeMetaBatch([
       hostWorktreeTarget({ id: removedWithoutTabs, hostId: sshHost }),
       hostWorktreeTarget({ id: removedEmptyAll1, hostId: sshHost }),
       hostWorktreeTarget({ id: removedEmptyAll2, hostId: sshHost })
@@ -464,7 +473,7 @@ describe('batched session owner & worktree metadata removal invariants', () => {
         })
       }
     })
-    const runtimeStub = { releaseRemovedWorktreeHostSessions: () => {} }
+    const runtimeStub = { parts: { browser: { releaseRemovedWorktreeHostSessions: () => {} } } }
     try {
       // 1. Scan-based remote cleanup must NOT release window ownership or close the window.
       const forgetRemoved = ipcHandlers.get('worktrees:forgetRemovedForExecutionHost')
