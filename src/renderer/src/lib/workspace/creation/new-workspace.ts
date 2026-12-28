@@ -11,7 +11,6 @@ import {
   resolveAgentStartupTabId
 } from '@/lib/agent-session/launch/startup/agent-startup-delayed-delivery'
 import type { WorkspaceLinkedItem as FolderWorkspaceLinkedTask } from '../../../../../shared/worktree/types'
-import { slugifyForWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
 export const CLIENT_PLATFORM: NodeJS.Platform = navigator.userAgent.includes('Windows')
@@ -52,33 +51,28 @@ export function renderIssueCommandTemplate(
 
 export function getWorkspaceSeedName(args: {
   explicitName: string
-  prompt: string
   linkedIssueNumber: number | null
   linkedPR: number | null
+  linkedGitLabMR?: number | null
   /** Use repo-unique marine names when other sources yield none; literal workspace seeds collide. */
   fallbackName?: string
 }): string {
-  const { explicitName, prompt, linkedIssueNumber, linkedPR, fallbackName } = args
+  const { explicitName, linkedIssueNumber, linkedPR, linkedGitLabMR, fallbackName } = args
   if (explicitName.trim()) {
     return explicitName.trim()
   }
   if (linkedPR !== null) {
     return `pr-${linkedPR}`
   }
+  if (linkedGitLabMR != null) {
+    return `mr-${linkedGitLabMR}`
+  }
   if (linkedIssueNumber !== null) {
     return `issue-${linkedIssueNumber}`
-  }
-  // Bound free-form prompts to usable branch seeds; emoji/CJK/punctuation may sanitize away entirely, requiring stable fallback.
-  if (prompt.trim()) {
-    const slug = slugifyForWorkspaceName(prompt)
-    if (slug) {
-      return slug
-    }
   }
   if (fallbackName && fallbackName.trim()) {
     return fallbackName.trim()
   }
-  // Optional empty prompts still need a stable workspace/branch seed.
   return 'workspace'
 }
 

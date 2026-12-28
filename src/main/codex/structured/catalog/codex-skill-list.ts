@@ -1,12 +1,12 @@
-import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
-import { structuredSlashCommands } from '../../../../shared/agent-session/view/structured-agent-session-slash-menu'
+import type { AgentSessionSlashCommand } from '#shared/agent-session/agent-session-wire'
+import { structuredSlashCommands } from '#shared/agent-session/view/structured-agent-session-slash-menu'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import {
   type CodexAppServerRpc,
   CodexAppServerUnsupportedError,
   isCodexMethodNotFoundError
 } from '../../app-server/codex-app-server-session'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const CODEX_SKILLS_LIST_METHOD = 'skills/list'
 export const CODEX_SKILLS_CHANGED_METHOD = 'skills/changed'

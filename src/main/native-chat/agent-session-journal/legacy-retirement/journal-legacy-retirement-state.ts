@@ -5,7 +5,7 @@ import {
   type LegacySourceArtifact,
   type LegacySourceRefusalReason
 } from './journal-legacy-retention-error'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { JournalLegacyAbsorbedSource } from '../database/journal-legacy-source-receipt'
 
 /**

@@ -79,15 +79,18 @@ export const ConnectorAct = lazyZodSchema(() =>
       source: z.enum(CONNECTOR_SOURCES).optional(),
       verb: z.enum([...CONNECTOR_ACTION_VERBS, 'capabilities', 'places', 'reply']),
       ref: z.string().min(1).max(2048).optional(),
+      // reply, with upload: the file behind the slot, for this host alone.
+      localPath: z.string().min(1).max(4096).optional(),
       args: ConnectorActionArgs.default({})
     })
     .refine(({ args, source, verb }) => !args.plain || (source === 'lark' && verb === 'post'), {
       message: '--plain is only for Feishu / Lark posts'
     })
     .refine(
-      ({ args }) =>
+      ({ args, localPath }) =>
         !args.plain ||
-        Object.keys(args).every((key) => key === 'plain' || key === 'text' || key === 'postId'),
+        (localPath === undefined &&
+          Object.keys(args).every((key) => key === 'plain' || key === 'text' || key === 'postId')),
       { message: 'Plain posts take text alone' }
     )
     .refine(({ args }) => !args.plain || fitsLarkPlainMessage(args.text ?? ''), {

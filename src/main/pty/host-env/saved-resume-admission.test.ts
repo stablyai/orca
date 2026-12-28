@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { claudeProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { encodeAgentSessionRecord } from '../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import { claudeProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { encodeAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { loadAgentSessionStoreRecordRow } from '../../runtime/agent-session/records/agent-session-record-rows'
 import {
@@ -50,7 +50,8 @@ function restore(
     openAgentSessionRecordStore: async () => ({
       listConversations: () => listAgentSessionConversations(state),
       getVisibleSessionTabIndex: () => agentSessionVisibleTabIndex(state)
-    })
+    }),
+    parts: { chats: { mayRunInAnotherTerminal: async () => false } }
   }
   return {
     runtime,

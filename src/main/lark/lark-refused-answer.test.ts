@@ -174,6 +174,16 @@ describe('an answer whose words Lark refuses', () => {
     expect(rows).toEqual([])
   })
 
+  it('redacts a queued plain answer before sending without trimming its literal text', async () => {
+    const marker = ['eyJFAKEheader1', 'eyJFAKEpayload2', 'FAKE_signature-3'].join('.')
+    owe(`  Copy **004** ${marker}  `, 'om_copy', true)
+    await run().drain()
+    expect(replies().map((op) => [op.msgType, JSON.parse(op.content!).text])).toEqual([
+      ['text', '  Copy **004** [login token removed]  ']
+    ])
+    expect(rows).toEqual([])
+  })
+
   it('keeps a blocked plain message owed without retrying its words outside the thread', async () => {
     owe('Copy **004**', 'om_copy', true)
     const blocked = run({ refuses: ({ path }) => path.includes('/im/') })

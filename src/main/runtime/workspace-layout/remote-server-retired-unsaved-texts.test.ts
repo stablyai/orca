@@ -6,13 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { RuntimeHostStatusOwner } from '../../../shared/remote-runtime/host-status/runtime-host-status-owner'
-import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
-import { pureClientDraftTabKey } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import { unsavedDraftFiles } from '../../../shared/workspace-session/repeated-editor-files'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/execution-host/execution-host'
+import { RuntimeHostStatusOwner } from '#shared/remote-runtime/host-status/runtime-host-status-owner'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
+import { unsavedDraftFiles } from '#shared/workspace-session/repeated-editor-files'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import { registerSessionHandlers } from '../../ipc/session'
 import { REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME } from './remote-server-desktop-overlay-store'
 import { RemoteServerLayoutManager } from './remote-server-layout-client'
@@ -117,7 +117,7 @@ function sessionHandlers(): Map<string, (...args: never[]) => unknown> {
       parts: { sessionSnapshots: { setWorkspaceSession: write, patchWorkspaceSession: write } }
     } as never,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime parts a window's save reaches.
-    { remoteServerLayouts: layouts } as never,
+    { parts: { layout: { remoteServerLayouts: layouts } } } as never,
     { handle: (name, handler) => void handlers.set(name, handler) }
   )
   return handlers
@@ -371,11 +371,19 @@ describe('on a server that went back to an older Orca, whose tabs could not be h
       expect(storedTexts().toSorted()).toEqual(['in w2', 'typed since'])
     })
 
-    it('keeps its text when the main window then saves without it', async () => {
-      await saveFromWindow('w2', other('in w2'))
+    it('keeps its newest text when the main window then saves without it and that save misses the disk', async () => {
+      await saveFromWindow('w2', other('since in w2'))
+      layouts.partitions.overlay.flushOrThrow()
+      flushSessions = () => Promise.reject(new Error('disk full'))
       await saveFromWindow('main', draft('typed since'))
       await restart()
-      expect(storedTexts().toSorted()).toEqual(['in w2', 'typed since'])
+      expect(storedTexts()).toContain('since in w2')
+    })
+
+    it('keeps what it typed since when the main window, with no file open there, never saves', async () => {
+      await saveFromWindow('w2', other('since in w2'), draft('new in w2', '/ws/c.txt'))
+      await restart()
+      expect(storedTexts().toSorted()).toEqual(['new in w2', 'since in w2', 'typed before'])
     })
 
     it('keeps only its newer text once the session holds that', async () => {
@@ -529,6 +537,27 @@ describe('on a server that went back to an older Orca while the file with its te
     await expectOffered(typed, 'typed before')
   })
 
+  it.each(['session:set', 'session:patch'])(
+    'keeps the texts read after the window started when it saves through %s',
+    async (channel) => {
+      settle()
+      unlock()
+      await readAgain()
+      layouts.partitions.onPureClientDowngraded(ENV)
+      const next = {
+        ...saved,
+        unifiedTabs: { [WS]: [] },
+        openFilesByWorktree: { [WS]: Object.values(draft(typed)) }
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler arguments as the preload sends them.
+      await sessionHandlers().get(channel)!(
+        ...([{}, next, toRuntimeExecutionHostId(ENV)] as never[])
+      )
+      await restart()
+      await expectOffered(typed, 'typed before')
+    }
+  )
+
   it('keeps the newest text over several starts that could not read the file', async () => {
     /** What this run held goes beside the file, which stays unreadable. */
     const restartLocked = async (copy: string): Promise<void> => {
@@ -591,6 +620,35 @@ it('keeps a text typed while disconnected beside a kept one of the same file', a
   layouts.partitions.onPureClientActivated(ENV)
   settle()
   expect(storedTexts()).toEqual(['typed while disconnected', 'kept'])
+})
+
+it.each([
+  [
+    'kept over a Disconnect',
+    async () => {
+      layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('kept') })
+      await restart()
+      connection(1).dispose()
+      layouts.partitions.onPureClientActivated(ENV)
+      settle()
+    }
+  ],
+  [
+    'a move handed over',
+    () =>
+      layouts.partitions.overlay.addCommittedMoveDrafts(ENV, {
+        migrationId: 'move',
+        drafts: { [WS]: Object.values(draft('kept')) },
+        hiddenFromWindows: true
+      })
+  ]
+])('keeps a text %s when the server goes back and the window saves without it', async (_, keep) => {
+  await keep()
+  layouts.partitions.onPureClientDowngraded(ENV)
+  saved = { ...saved, unifiedTabs: { [WS]: [] }, openFilesByWorktree: { [WS]: [] } }
+  await layouts.partitions.overlay.noteSavedSession(ENV, 'main', true)
+  await restart()
+  expect(storedTexts()).toEqual(['kept'])
 })
 
 it('gives the text back once when Orca was closed while disconnected', async () => {

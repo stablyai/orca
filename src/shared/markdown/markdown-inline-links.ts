@@ -1,9 +1,13 @@
 // Inline Markdown link parsing; destinations follow CommonMark angle-bracket and balanced/escaped paren rules.
 
-// Why: a label stops at an unescaped `[`, and a `[` after an odd backslash run is escaped and
-// never opens one, so each bracket run is scanned once, not once per opener.
-const LINK_OPEN_RE = /\[(?<=(?:^|[^\\])(?:\\\\)*\[)((?:\\[^]|[^[\]\\])+)\]\(/g
-const ANY_LINK_OPEN_RE = /\[(?<=(?:^|[^\\])(?:\\\\)*\[)((?:\\[^]|[^[\]\\])*)\]\(/g
+// Why: brackets in a label pair up at most two deep (`app/[[...slug]]/page.tsx`) and never hold a link,
+// so each character is scanned a fixed number of times, not once per opener. A `[` after an odd
+// backslash run is escaped and never opens one.
+const LABEL_CHAR = String.raw`\\[^]|[^[\]\\]`
+const LABEL_BRACKETS = String.raw`\[(?:${LABEL_CHAR}|\[(?:${LABEL_CHAR})*\](?!\())*\](?!\()`
+const LINK_OPEN = String.raw`\[(?<=(?:^|[^\\])(?:\\\\)*\[)((?:${LABEL_CHAR}|${LABEL_BRACKETS})`
+const LINK_OPEN_RE = new RegExp(String.raw`${LINK_OPEN}+)\]\(`, 'g')
+const ANY_LINK_OPEN_RE = new RegExp(String.raw`${LINK_OPEN}*)\]\(`, 'g')
 // Code spans (\uE000 placeholders) or whitespace end a bare destination.
 const DESTINATION_STOP_RE = /[\s\uE000]/g
 // Angle-bracket destinations allow spaces and unbalanced parens, stopping on `<`, `>`, line breaks, or code spans.

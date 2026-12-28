@@ -3,6 +3,12 @@
 // as its live stop, so a rest already reported is not reported again, and a chat as the restart left it.
 // Other chats are not opened.
 
+import type { StructuredAgentSessionLaunchContinuation } from '../../../agent-session/lifecycle/structured-agent-session-launch-continuation'
+import { sameJournalCursor } from '../../../../native-chat/agent-session-journal/replay/journal-cursor'
+import type { AgentSessionJournal } from '../../../../native-chat/agent-session-journal/store/journal-store'
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { crashCutResumeMarker } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-crash-cut-marker'
+import { restartCutOfMarker } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-witnesses'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { StructuredAgentSessionRestartCut } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
 import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
@@ -11,6 +17,8 @@ import {
   type RestartWorkerChats,
   pairedChatWorker
 } from './interrupted-chat-worker'
+import { reportChatWorkerClosedByUser } from './chat-worker-provider-death'
+import { sessionIdFromStructuredWorkerIncarnation } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { observeWorker, reconsiderWorkerRest } from './worker-presence-report'
@@ -23,9 +31,10 @@ import {
   armPendingGoneReportRetry,
   isWorkerStartOrStopUndecided
 } from '../lifecycle/worker-exit-observation'
-import type { DispatchContextRow } from '../../db/orchestration-records'
+import type { DispatchContextRow, WorkerDispatchRow } from '../../db/orchestration-records'
 
 export type RestartWorkerStopReportDeps = {
+  runtimeId?: string
   db: OrchestrationDb
   reportDeps: WorkerTurnStopReportDeps
   /** A terminal worker's pane at rest, reported as its live stop would have been. */
@@ -97,7 +106,98 @@ async function reportCutChat(
   if (!worker) {
     return
   }
-  const lastOutput = chats.lastOutput(sessionId)
+  reportWorkerCut(deps, worker, sessionId, cut, chats.lastOutput(sessionId))
+}
+
+/** A daemon can confirm an exit after the startup scan, even on a later retry with no offer. */
+export async function reportKeptWorkerExit(
+  reportDeps: WorkerTurnStopReportDeps,
+  launch: Promise<StructuredAgentSessionLaunchContinuation>,
+  sessionId: string,
+  fence: number,
+  journal: AgentSessionJournal
+): Promise<void> {
+  const host = getStructuredAgentSessionHost()
+  const db = reportDeps.getDb()
+  if (!host || !db || host.reads.agentRunning(sessionId)) {
+    return
+  }
+  const { store } = host.deps
+  const record = store.getRecord(sessionId)
+  const crashedRuntime = store.replacedRuntime(sessionId)?.runtime
+  if (!record || !crashedRuntime || record.lease.runtimeFence !== fence) {
+    return
+  }
+  const seen = new Set(chatWorkerDispatches(sessionId, db).map(({ dispatch }) => dispatch.id))
+  if (!seen.size || !(await launch).automatic || journal.isClosed) {
+    return
+  }
+  const cut = await journal.reads.restartCut()
+  const marker = crashCutResumeMarker({
+    sessionId,
+    record,
+    crashedRuntime,
+    settledSince: Math.trunc(performance.timeOrigin),
+    cut
+  })
+  if (!marker || marker.exitUnproven || marker.activity?.state === 'done') {
+    return
+  }
+  const restartCut = restartCutOfMarker(marker)
+  let offered = false
+  if (restartCut.waitingOnPerson) {
+    const { goneCut } = await launch
+    await goneCut
+    offered = await host.restartResume.offeredCuts().then(
+      (cuts) => cuts.has(sessionId),
+      () => false
+    )
+  }
+  // A coordinator that knows of the prompt hears nothing while an offer is open; dismissing it reports.
+  const cancelledPrompts = new Set(
+    offered ? [] : cut.recovered.map(({ itemId }) => `prompt:${itemId}`)
+  )
+  if (
+    journal.isClosed ||
+    !sameJournalCursor(journal.cursor(), cut.cursor) ||
+    getStructuredAgentSessionHost() !== host ||
+    reportDeps.getDb() !== db ||
+    store.isSessionExplicitlyClosed(sessionId) ||
+    host.reads.agentRunning(sessionId) ||
+    store.getRecord(sessionId)?.lease.runtimeFence !== fence
+  ) {
+    return
+  }
+  for (const worker of chatWorkerDispatches(sessionId, db)) {
+    const id = worker.dispatch.id
+    if (
+      !seen.has(id) ||
+      isWorkerStartOrStopUndecided(db.workerDispatches.getWorkerDispatch(id)?.state)
+    ) {
+      continue
+    }
+    reportWorkerCut(
+      { db, reportDeps, onlyIfWorkingOr: cancelledPrompts },
+      worker,
+      sessionId,
+      // Without the agent or an offer, nothing is left to answer.
+      offered ? restartCut : { ...restartCut, waitingOnPerson: undefined },
+      host.readStatusSummary(sessionId)?.lastAssistantMessage
+    )
+  }
+}
+
+type CutReportDeps = Pick<RestartWorkerStopReportDeps, 'db' | 'reportDeps'> & {
+  onlyIfWorkingOr?: ReadonlySet<string>
+}
+
+function reportWorkerCut(
+  deps: CutReportDeps,
+  worker: ReturnType<typeof chatWorkerDispatches>[number],
+  sessionId: string,
+  cut: StructuredAgentSessionRestartCut,
+  lastOutput: string | undefined
+): void {
   const target = { kind: 'local' as const, dispatch: worker.dispatch }
   if (cut.waitingOnPerson) {
     // A rest of its own: the restart cancelled the prompt its live report said to wait on.
@@ -111,7 +211,8 @@ async function reportCutChat(
         legacyStopKey: fence,
         rest: { from: worker.from, reason: 'needs-input', lastOutput }
       },
-      deps.reportDeps
+      deps.reportDeps,
+      deps.onlyIfWorkingOr
     )
     return
   }
@@ -125,7 +226,7 @@ async function reportCutChat(
 /** The cut ended the worker's provider; mail starts its chat again. A startup report and a dismissal
  *  of the same cut are one fact. */
 function observeCutWorkerGone(
-  deps: Pick<RestartWorkerStopReportDeps, 'db' | 'reportDeps'>,
+  deps: CutReportDeps,
   target: { kind: 'local'; dispatch: DispatchContextRow },
   sessionId: string,
   cut: StructuredAgentSessionRestartCut,
@@ -148,7 +249,8 @@ function observeCutWorkerGone(
             ? { ...gone, reason: 'lost', cause: `${gone.cause}; its agent may still be running` }
             : { ...gone, reason: 'exited', restartsOnMail: true }
       },
-      deps.reportDeps
+      deps.reportDeps,
+      deps.onlyIfWorkingOr
     )
   } finally {
     if (!sent) {
@@ -178,6 +280,22 @@ export function reportDismissedCutWorkers(
   }
 }
 
+/** Reads a running worker's missed close; none while its restart offer is unread or undecided. */
+function missedCloseFence(
+  chats: RestartWorkerChats | null,
+  dispatch: DispatchContextRow,
+  state: WorkerDispatchRow['state'] | undefined,
+  awaitingDecision: ReadonlySet<string> | null
+): RestartWorkerChats['closedFence'] {
+  const sessionId = dispatch.assignee_orca_session_id
+  return sessionId &&
+    state === 'ready' &&
+    awaitingDecision?.has(sessionId) === false &&
+    sessionIdFromStructuredWorkerIncarnation(dispatch.process_incarnation) === sessionId
+    ? chats?.closedFence
+    : undefined
+}
+
 export async function reportWorkerStopsAcrossRestart(
   deps: RestartWorkerStopReportDeps
 ): Promise<void> {
@@ -200,14 +318,16 @@ export async function reportWorkerStopsAcrossRestart(
   }
   const extraChatChecks = new PrioritySemaphore(4)
   // Armed first, each on its own, so no later read failing here strands a held worker's reminder.
+  let initialDispatchIds: string[]
   try {
-    openDispatchIds(db).forEach((dispatchId) => deps.armUsageLimitStall?.(dispatchId))
+    initialDispatchIds = openDispatchIds(db)
+    initialDispatchIds.forEach((dispatchId) => deps.armUsageLimitStall?.(dispatchId))
   } catch (error) {
     deps.armUsageLimitStallsLater?.()
     throw error
   }
   // Fenced before the offers are read: a continuation that starts during the read supersedes its cut.
-  const seen = new Map(openDispatchIds(db).map((id) => [id, readWorkerPresence(db, id)] as const))
+  const seen = new Map(initialDispatchIds.map((id) => [id, readWorkerPresence(db, id)] as const))
   // A failed read here must not cost this server's own workers their reports: it is thrown after them.
   let paired: ReturnType<typeof readyRemoteWorkers> = []
   let pairedFailure: { error: unknown } | undefined
@@ -286,6 +406,35 @@ export async function reportWorkerStopsAcrossRestart(
         visit(dispatchId, () => deps.reportRestingPane(paneKey))
       }
       continue
+    }
+    // A close can commit just before the runtime exits without delivering the tab-hidden event.
+    const closedFence = missedCloseFence(chats, dispatch, state, awaitingDecision)
+    if (closedFence && seen.has(dispatchId)) {
+      visit(dispatchId, async () => {
+        const { runtimeId } = deps
+        const fence = await closedFence(sessionId)
+        if (!runtimeId || fence === undefined) {
+          return
+        }
+        const current = db.dispatches.getDispatchContextById(dispatchId)
+        const presence = readWorkerPresence(db, dispatchId)
+        if (
+          !current ||
+          current.assignee_handle !== dispatch.assignee_handle ||
+          current.assignee_pane_key !== paneKey ||
+          current.process_incarnation !== dispatch.process_incarnation ||
+          current.assignee_orca_session_id !== sessionId ||
+          presence?.generation !== seen.get(dispatchId)?.generation ||
+          presence?.presence === 'prompt' ||
+          deps.resuming?.(dispatchId) ||
+          deps.reportDeps.chatWaitsOnBackground?.(sessionId) ||
+          deps.reportDeps.chatRunsInTurnBackgroundCommand?.(sessionId) ||
+          db.workerDispatches.getWorkerDispatch(dispatchId)?.state !== 'ready'
+        ) {
+          return
+        }
+        reportChatWorkerClosedByUser({ sessionId, fence, dispatchId }, runtimeId, deps.reportDeps)
+      })
     }
     visitChats(dispatchId, sessionId, false)
   }

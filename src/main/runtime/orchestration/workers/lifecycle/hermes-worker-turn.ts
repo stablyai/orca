@@ -1,18 +1,21 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalInputPart } from '../../../terminal/input/terminal-input-part'
 import { selectLatestAgentStatusRow } from '../../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
+import type { AgentWorkersPart } from '../agent-workers-part'
 import { isEquivalentPaneKey } from '../../db/pane-key-match'
 
 const TURN_END_WAIT_MS = 10_000
 
 type HermesTurnRuntime = Pick<
   OrcaRuntimeService,
-  | 'getTerminalPaneKey'
-  | 'readAgentStatusOfPanes'
-  | 'sendTerminal'
-  | 'subscribeAgentStatusRowChanges'
-  | 'workerStopInput'
->
+  'getTerminalPaneKey' | 'readAgentStatusOfPanes' | 'subscribeAgentStatusRowChanges'
+> & {
+  parts: {
+    input: Pick<TerminalInputPart, 'sendTerminal'>
+    workers: Pick<AgentWorkersPart, 'workerStopInput'>
+  }
+}
 
 export type HermesWorkerTurn = {
   /** Presses Ctrl+C in a running turn; true once it is reported over with no input queued behind it. */
@@ -30,7 +33,7 @@ export async function withHermesWorkerTurn<T>(
     return stopWorker(null)
   }
   const { handle } = terminal
-  const resumeMail = runtime.workerStopInput.holdMail(handle)
+  const resumeMail = runtime.parts.workers.workerStopInput.holdMail(handle)
   try {
     return await stopWorker({ stop: () => stopHermesTurn(runtime, handle) })
   } finally {
@@ -53,7 +56,10 @@ async function stopHermesTurn(runtime: HermesTurnRuntime, handle: string): Promi
     })
   const row = readRow()
   // Read before Ctrl+C, which counts as input.
-  const nothingQueued = runtime.workerStopInput.isEmptySince(handle, row?.turnStartedAt)
+  const nothingQueued = runtime.parts.workers.workerStopInput.isEmptySince(
+    handle,
+    row?.turnStartedAt
+  )
   // An `interrupted` row counts: after a user's Ctrl+C it holds back Hermes' own turn end.
   const ended = () => readRow()?.state === 'done'
   // At a prompt Ctrl+C only answers it.
@@ -76,7 +82,7 @@ async function interruptTurn(
     }
   })
   const timer = setTimeout(settle, TURN_END_WAIT_MS)
-  runtime
+  runtime.parts.input
     .sendTerminal(
       handle,
       { interrupt: true },

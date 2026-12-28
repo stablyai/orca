@@ -1,4 +1,4 @@
-import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionCreateTerminalResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 export function isReadyMobileTerminalSurface(
   surface: RuntimeMobileSessionCreateTerminalResult | null
