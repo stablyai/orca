@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createConnection } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import * as ProcessHost from '@orca/process-host'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SshCredentialKind } from '../connection/ssh-connection-callbacks'
 import {
@@ -11,6 +12,11 @@ import {
   supportsSystemSshAskpass
 } from './system-ssh-askpass'
 import { findSystemSshForKeyType, findSystemSshForSecurityKey } from './system-ssh-binary'
+
+vi.mock('@orca/process-host', async (importOriginal) => {
+  const actual = await importOriginal<typeof ProcessHost>()
+  return { ...actual, runProcess: vi.fn(actual.runProcess) }
+})
 
 const tempDirs: string[] = []
 
@@ -278,27 +284,37 @@ echo securitykeyprovider internal
     'stops probing once the attempt is cancelled',
     async () => {
       const [hanging, next] = [makeTempDir('orca-ssh-hang-'), makeTempDir('orca-ssh-next-')]
-      const script = (dir: string, rest: string): void =>
-        writeFileSync(join(dir, 'ssh'), `#!/bin/sh\n: > '${join(dir, 'ran')}'\n${rest}\n`, {
-          mode: 0o700
-        })
-      script(hanging, 'exec /bin/sleep 30')
-      script(next, 'echo ssh-orca-test-key')
+      for (const dir of [hanging, next]) {
+        writeFileSync(join(dir, 'ssh'), '#!/bin/sh\nexit 1\n', { mode: 0o700 })
+      }
       vi.stubEnv('ORCA_SYSTEM_SSH_PATH', undefined)
       vi.stubEnv('PATH', `${hanging}:${next}`)
       const controller = new AbortController()
 
-      const scan = findSystemSshForKeyType('ssh-orca-test-key', controller.signal)
-      const outcome = expect(scan).rejects.toThrow('SSH connection attempt was cancelled')
+      // Installation paths precede PATH. Cancel the first probe deterministically,
+      // regardless of which clients are installed or how slowly a process starts.
+      const started = Promise.withResolvers<AbortSignal | undefined>()
+      const finish = Promise.withResolvers<void>()
+      const probes: string[] = []
+      vi.mocked(ProcessHost.runProcess).mockImplementation(async ({ program, signal }) => {
+        probes.push(program)
+        started.resolve(signal)
+        await finish.promise
+        return { code: 1, signal: null, stdout: '', stderr: '', timedOut: false }
+      })
       try {
-        await vi.waitFor(() => expect(existsSync(join(hanging, 'ran'))).toBe(true), {
-          timeout: 10_000
-        })
+        const scan = findSystemSshForKeyType('ssh-orca-test-key', controller.signal)
+        const running = await started.promise
+        controller.abort()
+        finish.resolve()
+        await expect(scan).rejects.toThrow('SSH connection attempt was cancelled')
+        expect(running?.aborted).toBe(true)
+        expect(probes).toHaveLength(1)
       } finally {
         controller.abort()
-        await outcome
+        finish.resolve()
+        vi.mocked(ProcessHost.runProcess).mockReset()
       }
-      expect(existsSync(join(next, 'ran'))).toBe(false)
     }
   )
 })

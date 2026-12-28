@@ -15,6 +15,7 @@ import {
 
 export type SshResolvedConfig = {
   hostname: string
+  canonicalizeHostname?: 'yes' | 'always'
   user?: string
   port: number
   identityFile: string[]
@@ -381,6 +382,7 @@ function buildSshResolvedConfig(
       : undefined
 
   const rawForwardAgent = map.get('forwardagent')?.trim()
+  const canonical = map.get('canonicalizehostname')
   const lowerForwardAgent = rawForwardAgent?.toLowerCase()
   const forwardAgent = lowerForwardAgent === 'yes'
   const forwardAgentSocket =
@@ -390,6 +392,12 @@ function buildSshResolvedConfig(
 
   return {
     hostname: map.get('hostname') ?? '',
+    canonicalizeHostname:
+      canonical === 'always'
+        ? 'always'
+        : canonical === 'yes' || canonical === 'true'
+          ? 'yes'
+          : undefined,
     user: map.get('user') || undefined,
     port: Number.parseInt(map.get('port') ?? '22', 10),
     identityFile: identityFiles,

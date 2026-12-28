@@ -272,12 +272,19 @@ function appendAdmittedLogin(
   ) {
     throw new Error('Cannot confirm the SSH login account and endpoint. Reconnect to the host.')
   }
-  args.push(
-    '-o',
-    'CanonicalizeHostname=no',
-    '-o',
-    `Hostname=${admitted.hostname.replaceAll('%', '%%')}`
-  )
+  args.push('-o', `CanonicalizeHostname=${admitted.canonicalizeHostname ?? 'no'}`)
+  if (admitted.canonicalizeHostname) {
+    // Retain the Match canonical pass, without rewriting the admitted name again.
+    args.push(
+      '-o',
+      'CanonicalDomains=none',
+      '-o',
+      'CanonicalizePermittedCNAMEs=none',
+      '-o',
+      'CanonicalizeFallbackLocal=yes'
+    )
+  }
+  args.push('-o', `Hostname=${admitted.hostname.replaceAll('%', '%%')}`)
   args.push('-p', String(admitted.port), '-l', user)
   return true
 }

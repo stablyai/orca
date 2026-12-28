@@ -54,7 +54,9 @@ export function translateSshArgsToSftpArgs(sshArgs: readonly string[]): string[]
       if (value === undefined) {
         throw new SftpArgTranslationError(flag)
       }
-      sftpArgs.push('-o', `User=${value}`)
+      // -l takes one literal argv value, whereas -o parses ssh_config syntax.
+      const user = /[\s#"'\\]/.test(value) ? `"${value.replace(/["\\]/g, '\\$&')}"` : value
+      sftpArgs.push('-o', `User=${user}`)
       index += 2
       continue
     }

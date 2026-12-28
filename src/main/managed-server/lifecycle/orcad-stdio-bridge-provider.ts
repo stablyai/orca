@@ -23,7 +23,11 @@ import type {
 
 export type OrcadStdioBridgeDependencies = {
   resolveBridge: (conn: OrcadHostTransport, port: number) => Promise<OrcadStdioBridge>
-  checkBridge: (conn: OrcadHostTransport, bridge: OrcadStdioBridge) => Promise<unknown>
+  checkBridge: (
+    conn: OrcadHostTransport,
+    bridge: OrcadStdioBridge,
+    requirement?: 'bridge' | 'destination'
+  ) => Promise<unknown>
   openChannel: (conn: OrcadHostTransport, bridge: OrcadStdioBridge) => Promise<RemoteCommandChannel>
   /** The host answered that nothing listens on orcad's port. */
   onRefused?: (channel: RemoteCommandChannel) => void
@@ -32,7 +36,8 @@ export type OrcadStdioBridgeDependencies = {
 
 export const ORCAD_STDIO_BRIDGE_DEPENDENCIES: OrcadStdioBridgeDependencies = {
   resolveBridge: resolveOrcadStdioBridge,
-  checkBridge: checkOrcadStdioBridge,
+  checkBridge: (host, bridge, requirement) =>
+    checkOrcadStdioBridge(host, bridge, undefined, requirement),
   openChannel: openOrcadStdioBridgeChannel,
   controlSocketExists: (path) =>
     access(path).then(
@@ -52,6 +57,12 @@ export class OrcadStdioBridgePortForwardProvider implements SshPortForwardProvid
 
   start(conn: SshConnection, options: PortForwardStartOptions): Promise<StartedPortForward> {
     return startOrcadStdioBridge(conn, options, restoringSharedLogin(conn, this.dependencies))
+  }
+
+  /** Keep the original port bound until the alternative actually reaches orcad. */
+  async prepareReachable(conn: SshConnection, options: PortForwardStartOptions) {
+    const candidate = prepareBridge(conn, options, restoringSharedLogin(conn, this.dependencies))
+    return (await candidate.check('destination')) === 'running' ? candidate.listen : undefined
   }
 }
 
@@ -75,8 +86,8 @@ function restoringSharedLogin(
   }
   return {
     ...deps,
-    checkBridge: async (host, bridge) => {
-      const verdict = await deps.checkBridge(host, bridge)
+    checkBridge: async (host, bridge, requirement) => {
+      const verdict = await deps.checkBridge(host, bridge, requirement)
       // Notes a login that may end before the first socket needs it.
       await hasEnded()
       return verdict
@@ -104,6 +115,25 @@ export async function startOrcadStdioBridge(
   deps: OrcadStdioBridgeDependencies,
   maxChannels?: number
 ): Promise<StartedPortForward> {
+  const candidate = prepareBridge(host, options, deps, maxChannels)
+  try {
+    await candidate.check('bridge')
+  } catch (error) {
+    if (error instanceof OrcadStdioBridgeUnavailableError) {
+      throw error
+    }
+    // Lost contact does not prove bridge absence; let new sockets resolve it again.
+    console.warn('[ssh] Orca stdio bridge check was unverifiable:', error)
+  }
+  return candidate.listen()
+}
+
+function prepareBridge(
+  host: OrcadHostTransport,
+  options: PortForwardStartOptions,
+  deps: OrcadStdioBridgeDependencies,
+  maxChannels?: number
+) {
   let bridge: Promise<OrcadStdioBridge> | null = null
   // Retry failed bridge resolution on the next socket.
   const resolveBridge = (): Promise<OrcadStdioBridge> => {
@@ -113,22 +143,18 @@ export async function startOrcadStdioBridge(
     })
     return bridge
   }
-  try {
-    await deps.checkBridge(host, await resolveBridge())
-  } catch (error) {
-    if (error instanceof OrcadStdioBridgeUnavailableError) {
-      throw error
-    }
-    // Lost contact does not prove bridge absence; let new sockets resolve it again.
-    console.warn('[ssh] Orca stdio bridge check was unverifiable:', error)
+  return {
+    check: async (requirement: 'bridge' | 'destination') =>
+      deps.checkBridge(host, await resolveBridge(), requirement),
+    listen: () =>
+      listenOrcadStdioBridge(
+        options,
+        async () => {
+          const resolved = await resolveBridge()
+          return { channel: await deps.openChannel(host, resolved), mode: resolved.mode }
+        },
+        maxChannels,
+        deps.onRefused
+      )
   }
-  return listenOrcadStdioBridge(
-    options,
-    async () => {
-      const resolved = await resolveBridge()
-      return { channel: await deps.openChannel(host, resolved), mode: resolved.mode }
-    },
-    maxChannels,
-    deps.onRefused
-  )
 }

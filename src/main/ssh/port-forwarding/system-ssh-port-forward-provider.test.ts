@@ -6,6 +6,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrcadManagedTunnelTransportProvider } from '../../managed-server/lifecycle/orcad-managed-tunnel-transport'
+import {
+  ORCAD_STDIO_BRIDGE_DEPENDENCIES,
+  OrcadStdioBridgePortForwardProvider
+} from '../../managed-server/lifecycle/orcad-stdio-bridge-provider'
+import {
+  ORCAD_STDIO_BRIDGE_READY,
+  ORCAD_STDIO_BRIDGE_REFUSED
+} from '../../managed-server/lifecycle/orcad-stdio-bridge-script'
+import { spawnLocalBridgeChannel } from '../../managed-server/lifecycle/orcad-stdio-bridge-test-channel'
 import type { SshConnection } from '../connection/ssh-connection'
 import { checkForwardChannel } from './ssh-tcp-forwarding-probe'
 import type { StartedPortForward } from './ssh-port-forward-provider'
@@ -37,6 +46,10 @@ case " $* " in
     if [ -f "$0.failure" ]; then cat "$0.failure" >&2; exit 255; fi
     echo 'requested destination' ;;
   *" -O check "*)
+    if [ -p "$0.probe" ]; then
+      echo "$$" > "$0.running"
+      exec cat "$0.probe"
+    fi
     if [ -f "$0.gone" ]; then exit 1; fi
     if [ -f "$0.replaced" ]; then echo 'Master running (pid=1)' >&2
     else echo "Master running (pid=${process.pid})" >&2; fi ;;
@@ -161,6 +174,7 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
     vi.spyOn(conn, 'sharedLoginSocketPath').mockReturnValue(sshPath)
     vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
       ...config,
+      loginSocket: join(folder, 'private'),
       hostKeyPolicy: {
         strict: true,
         knownHostsKey: 'earlier',
@@ -171,6 +185,27 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
       'System SSH port forward failed'
     )
     expect(masterRequests()).toEqual([])
+  })
+
+  it('binds a user forward on the admitted master with no session slots left', async () => {
+    const conn = connection()
+    const loginSocket = join(folder, 'private')
+    vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
+      sshPath,
+      loginSocket,
+      hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust: async () => undefined }
+    })
+    writeFileSync(`${sshPath}.denied`, '')
+    const forward = await new SharedLoginPortForwardProvider().start(conn, request)
+    try {
+      expect(masterRequests()).toEqual([
+        `-F /dev/null -S ${loginSocket} -O check -- orca-control-master-check`
+      ])
+      expect(readFileSync(`${sshPath}.log`, 'utf8')).not.toContain('echo ORCA-SYSTEM-SSH-OK')
+      await expect(checkForwardChannel(forward)).resolves.toBe('allowed')
+    } finally {
+      await forward.close()
+    }
   })
 
   it('checks a fresh login before reporting a fixed forward ready even under unchanged trust', async () => {
@@ -185,30 +220,35 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
     )
   })
 
-  it('stops a pending forwarding probe on disconnect', async () => {
-    const conn = connection()
-    const session = new AbortController()
-    vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
-      sshPath,
-      sessionSignal: session.signal,
-      hostKeyPolicy: {
-        strict: true,
-        knownHostsKey: 'key',
-        refreshTrust: async () => ({ files: [], changed: true })
+  it.each(['login', 'master'])(
+    'stops a pending %s forwarding probe on disconnect',
+    async (kind) => {
+      const conn = connection()
+      const session = new AbortController()
+      vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
+        sshPath,
+        loginSocket: join(folder, 'private'),
+        sessionSignal: session.signal,
+        hostKeyPolicy: {
+          strict: true,
+          knownHostsKey: 'key',
+          refreshTrust: async () => ({ files: [], changed: kind === 'login' })
+        }
+      })
+      execFileSync('mkfifo', [`${sshPath}.probe`])
+      const started = new SharedLoginPortForwardProvider().start(conn, request)
+      const failed = expect(started).rejects.toThrow()
+      try {
+        await vi.waitFor(() => expect(existsSync(`${sshPath}.running`)).toBe(true))
+      } finally {
+        session.abort()
       }
-    })
-    execFileSync('mkfifo', [`${sshPath}.probe`])
-    const started = new SharedLoginPortForwardProvider().start(conn, request)
-    const failed = expect(started).rejects.toThrow()
-    try {
-      await vi.waitFor(() => expect(existsSync(`${sshPath}.running`)).toBe(true))
-    } finally {
-      session.abort()
+      await failed
+      expect(masterRequests()).toHaveLength(kind === 'master' ? 1 : 0)
+      const pid = Number(readFileSync(`${sshPath}.running`, 'utf8'))
+      expect(() => process.kill(pid, 0)).toThrow()
     }
-    await failed
-    const pid = Number(readFileSync(`${sshPath}.running`, 'utf8'))
-    expect(() => process.kill(pid, 0)).toThrow()
-  })
+  )
 
   it.each([
     ['dev@jump: Permission denied (publickey).', 'login-failed'],
@@ -273,8 +313,9 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
     }
   )
 
+  const muxRefusal = 'Stdio forwarding request failed: Session open refused by peer'
   it.each(['fixed', 'managed'])(
-    'keeps the %s listener on an isolated channel exit only while its own login answers',
+    'retires the %s listener only when the master that answered this request is gone',
     async (kind) => {
       const conn = connection()
       const loginSocket = join(folder, 'private')
@@ -289,18 +330,19 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
       const onUnexpectedClose = vi.fn()
       const forward = await provider.start(conn, { ...request, onUnexpectedClose })
       try {
-        writeFileSync(`${sshPath}.early`, '')
+        const checks = kind === 'fixed' ? masterRequests().length : 0
+        writeFileSync(`${sshPath}.failure`, muxRefusal)
         await expect(checkForwardChannel(forward)).resolves.toBe('unverifiable')
-        expect(masterRequests()).toEqual([
+        expect(masterRequests().slice(checks)).toEqual([
           `-F /dev/null -S ${loginSocket} -O check -- orca-control-master-check`
         ])
         expect(onUnexpectedClose).not.toHaveBeenCalled()
         expect(forward.isLive?.(conn)).toBe(true)
-        rmSync(`${sshPath}.early`)
+        rmSync(`${sshPath}.failure`)
         await expect(checkForwardChannel(forward)).resolves.toBe('allowed')
         expect(refreshTrust).toHaveBeenCalledTimes(3)
         writeFileSync(`${sshPath}.gone`, '')
-        writeFileSync(`${sshPath}.early`, '')
+        writeFileSync(`${sshPath}.failure`, muxRefusal)
         await expect(checkForwardChannel(forward)).resolves.toBe('login-failed')
         expect(onUnexpectedClose).toHaveBeenCalledOnce()
         expect(forward.isLive?.(conn)).toBe(false)
@@ -310,15 +352,47 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
     }
   )
 
-  function managedWithoutBridge(
+  it.each(['fixed', 'managed'])(
+    'keeps the %s listener after a standalone login fails at an expired master path',
+    async (kind) => {
+      const conn = connection()
+      vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
+        sshPath,
+        loginSocket: join(folder, 'private'),
+        hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust: async () => undefined }
+      })
+      const provider = kind === 'fixed' ? new SharedLoginPortForwardProvider() : managedProvider()
+      const onUnexpectedClose = vi.fn()
+      const forward = await provider.start(conn, { ...request, onUnexpectedClose })
+      try {
+        const checks = masterRequests().length
+        writeFileSync(`${sshPath}.gone`, '')
+        writeFileSync(`${sshPath}.early`, '')
+        await expect(checkForwardChannel(forward)).resolves.toBe('unverifiable')
+        rmSync(`${sshPath}.early`)
+        writeFileSync(`${sshPath}.failure`, 'Permission denied (publickey).')
+        await expect(checkForwardChannel(forward)).resolves.toBe('login-failed')
+        expect(onUnexpectedClose).not.toHaveBeenCalled()
+        expect(forward.isLive?.(conn)).toBe(true)
+        expect(masterRequests()).toHaveLength(checks)
+        rmSync(`${sshPath}.failure`)
+        await expect(checkForwardChannel(forward)).resolves.toBe('allowed')
+      } finally {
+        await forward.close()
+      }
+    }
+  )
+
+  function managedProvider(
     listenTimeoutMs?: number,
-    duringProbe?: (forward: StartedPortForward) => Promise<void>
+    duringProbe?: (forward: StartedPortForward) => Promise<void>,
+    bridge?: OrcadStdioBridgePortForwardProvider
   ) {
     const provider = new SystemSshPortForwardProvider()
     return new OrcadManagedTunnelTransportProvider({
       forwards: [provider],
       askingForward: provider,
-      stdio: { canHandle: () => false, start: vi.fn() },
+      stdio: bridge ?? { canHandle: () => false, start: vi.fn() },
       probe: async () => 'unverifiable',
       checkForward: async (forward, options) => {
         const result = checkForwardChannel(forward, { ...options, listenTimeoutMs })
@@ -351,7 +425,7 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
         loginSocket: join(folder, 'private'),
         hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust }
       })
-      const managed = managedWithoutBridge(3000, async (forward) => {
+      const managed = managedProvider(3000, async (forward) => {
         await probe.promise
         try {
           await expect(checkForwardChannel(forward)).resolves.toBe('allowed')
@@ -389,7 +463,7 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
           ''
         ].join('\n')
       )
-      const started = managedWithoutBridge(750).start(conn, request)
+      const started = managedProvider(750).start(conn, request)
       if (!matching) {
         await expect(started).rejects.toThrow('no route')
         return
@@ -419,8 +493,7 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
         loginSocket: kind === 'managed' ? join(folder, 'private') : undefined,
         hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust }
       })
-      const provider =
-        kind === 'fixed' ? new SharedLoginPortForwardProvider() : managedWithoutBridge()
+      const provider = kind === 'fixed' ? new SharedLoginPortForwardProvider() : managedProvider()
       const onUnexpectedClose = vi.fn()
       const forward = await provider.start(conn, { ...request, onUnexpectedClose })
       try {
@@ -453,8 +526,7 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
         sshPath,
         hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust }
       })
-      const provider =
-        kind === 'fixed' ? new SharedLoginPortForwardProvider() : managedWithoutBridge()
+      const provider = kind === 'fixed' ? new SharedLoginPortForwardProvider() : managedProvider()
       const onUnexpectedClose = vi.fn()
       const forward = await provider.start(conn, { ...request, onUnexpectedClose })
       try {
@@ -472,6 +544,60 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
     }
   )
 
+  it.each(['ready', 'refused', 'reconnected'])(
+    'switches after a generic mux refusal only if the bridge reaches orcad (%s)',
+    async (outcome) => {
+      const ready = outcome !== 'refused'
+      let generation = 1
+      const conn = Object.assign(connection(), {
+        getConnectGeneration: () => generation,
+        exec: async () => {
+          if (outcome === 'reconnected') {
+            generation++
+          }
+          return spawnLocalBridgeChannel('/bin/sh', [
+            '-c',
+            `echo '${ready ? ORCAD_STDIO_BRIDGE_READY : ORCAD_STDIO_BRIDGE_REFUSED}'; exec cat`
+          ])
+        }
+      })
+      vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
+        sshPath,
+        loginSocket: join(folder, 'private'),
+        hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust: async () => undefined }
+      })
+      const bridge = new OrcadStdioBridgePortForwardProvider({
+        ...ORCAD_STDIO_BRIDGE_DEPENDENCIES,
+        resolveBridge: async () => ({ command: 'test', mode: 'raw', wrapCommand: false })
+      })
+      writeFileSync(`${sshPath}.failure`, muxRefusal)
+      const start = managedProvider(undefined, undefined, bridge).start(conn, request)
+      if (outcome === 'reconnected') {
+        await expect(start.then((forward) => forward.close())).rejects.toThrow('no longer current')
+        return
+      }
+      const forward = await start
+      try {
+        if (!ready) {
+          rmSync(`${sshPath}.failure`)
+        }
+        const reply = await new Promise<string>((resolve, reject) => {
+          const socket = connect(forward.entry.localPort, '127.0.0.1')
+          socket.on('error', reject)
+          socket.once('data', (data: Buffer) => {
+            resolve(data.toString().trim())
+            socket.destroy()
+          })
+          socket.once('close', () => resolve(''))
+          socket.write('bridge echo')
+        })
+        expect(reply).toBe(ready ? 'bridge echo' : 'requested destination')
+      } finally {
+        await forward.close()
+      }
+    }
+  )
+
   it('hands off an authenticated managed listener after an ambiguous mux response without a bridge', async () => {
     const conn = connection()
     vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
@@ -479,11 +605,8 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
       loginSocket: join(folder, 'private'),
       hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust: async () => undefined }
     })
-    writeFileSync(
-      `${sshPath}.failure`,
-      'Stdio forwarding request failed: Session open refused by peer'
-    )
-    const forward = await managedWithoutBridge().start(conn, request)
+    writeFileSync(`${sshPath}.failure`, muxRefusal)
+    const forward = await managedProvider().start(conn, request)
     try {
       expect(forward.isLive?.(conn)).toBe(true)
       rmSync(`${sshPath}.failure`)
@@ -505,7 +628,7 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
       hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust: async () => undefined }
     })
     writeFileSync(`${sshPath}.failure`, reason)
-    await expect(managedWithoutBridge().start(conn, request)).rejects.toThrow('no route')
+    await expect(managedProvider().start(conn, request)).rejects.toThrow('no route')
     expect(masterRequests()).toEqual([])
   })
 
@@ -521,7 +644,7 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
       }
     })
     writeFileSync(`${sshPath}.early`, '')
-    await expect(managedWithoutBridge().start(conn, request)).rejects.toThrow('no route')
+    await expect(managedProvider().start(conn, request)).rejects.toThrow('no route')
     expect(masterRequests()).toEqual([])
   })
 
@@ -536,7 +659,7 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
       loginSocket: join(folder, 'private'),
       hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust }
     })
-    await expect(managedWithoutBridge().start(conn, request)).rejects.toThrow('no route')
+    await expect(managedProvider().start(conn, request)).rejects.toThrow('no route')
     expect(refreshTrust).toHaveBeenCalledTimes(2)
     expect(existsSync(`${sshPath}.log`)).toBe(false)
   })

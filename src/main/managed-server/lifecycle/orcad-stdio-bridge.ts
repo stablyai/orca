@@ -65,11 +65,12 @@ function closeQuietly(channel: RemoteCommandChannel): void {
   } catch {}
 }
 
-/** Any sentinel proves the bridge executable, even if orcad refuses connection. Only reported command-not-found proves permanent unsupported status; other failures stay unverifiable. */
+/** A refused connection proves the bridge executable, but cannot justify replacing a live forward. */
 export async function checkOrcadStdioBridge(
   conn: OrcadHostTransport,
   bridge: OrcadStdioBridge,
-  timeoutMs = ORCAD_STDIO_BRIDGE_CHECK_TIMEOUT_MS
+  timeoutMs = ORCAD_STDIO_BRIDGE_CHECK_TIMEOUT_MS,
+  requirement: 'bridge' | 'destination' = 'bridge'
 ): Promise<'running' | 'unverifiable'> {
   let channel: RemoteCommandChannel
   try {
@@ -103,6 +104,10 @@ export async function checkOrcadStdioBridge(
         `The SSH host could not run the stdio bridge for this host’s Orca server: ${detail}`
       )
     decoder.on('signal', (signal: OrcadStdioBridgeSignal) => {
+      if (requirement === 'destination' && signal === 'refused') {
+        settle('unverifiable')
+        return
+      }
       settle(signal === 'no-node' ? unavailable('no pinned Node runtime') : 'running')
     })
     decoder.on('error', () => settle('unverifiable'))

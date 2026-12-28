@@ -1,13 +1,17 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { execFile } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { expect, it, onTestFinished } from 'vitest'
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import { parseSshGOutput } from '../config/ssh-g-config-resolution'
+import { splitOpenSshArguments } from '../config/ssh-config-arguments'
 import { resolveEffectiveSshEndpoint } from '../connection/ssh-connect-config'
 import { SshConnectionStore } from '../targets/ssh-connection-store'
 import { buildSshArgs, buildSshArgsForSocket } from './system-ssh-args'
+import { findSystemSsh } from './system-ssh-binary'
 import { translateSshArgsToSftpArgs } from './file-transfer/system-ssh-sftp-args'
 
 it('binds the admitted account, host and port while retaining the alias for identity settings', () => {
@@ -46,6 +50,79 @@ it('binds the admitted account, host and port while retaining the alias for iden
     )
   }
 })
+
+const client = findSystemSsh()
+
+it.runIf(client)(
+  'retains Match canonical identity and proxy settings for the original route',
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-canonical-'))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+    const file = join(dir, 'config')
+    const config = [
+      'Host fixture',
+      '  HostName 127.0.0.1',
+      '  User "John Doe"',
+      '  Port 2222',
+      '  CanonicalizeHostname yes',
+      '  IdentityAgent none',
+      'Match canonical',
+      '  IdentityFile canonical-key',
+      '  ProxyCommand fixture-proxy %h %p'
+    ].join('\n')
+    writeFileSync(file, config)
+    // Only print the effective settings. Never start a login or a proxy.
+    const inspect = async (args: string[]) => {
+      const result = await promisify(execFile)(client!, ['-F', file, '-G', ...args], {
+        timeout: 5000,
+        windowsHide: true
+      })
+      return parseSshGOutput(result.stdout)
+    }
+    const resolvedConfig = await inspect(['--', 'fixture'])
+    expect(resolvedConfig.identityFile).toContain('canonical-key')
+    expect(resolvedConfig.proxyCommand).toContain('fixture-proxy')
+    writeFileSync(
+      file,
+      config
+        .replace('127.0.0.1', '127.0.0.2')
+        .replace('John Doe', 'changed')
+        .replace('2222', '2223')
+    )
+    const target = {
+      id: 'box',
+      label: 'box',
+      configHost: 'fixture',
+      host: 'fixture',
+      port: 22,
+      username: 'saved'
+    }
+    const hostKeyPolicy = {
+      strict: true,
+      knownHostsKey: 'fixture',
+      refreshTrust: async () => undefined
+    }
+    const args = buildSshArgsForSocket(target, { hostKeyPolicy, resolvedConfig }, null)
+    for (const login of [args, translateSshArgsToSftpArgs(args)]) {
+      expect(await inspect(login)).toMatchObject({
+        hostname: '127.0.0.1',
+        port: 2222,
+        user: 'John Doe',
+        identityFile: resolvedConfig.identityFile,
+        proxyCommand: resolvedConfig.proxyCommand
+      })
+    }
+  }
+)
+
+it.each(['John Doe', 'Domain\\A "Name"', "#team's account"])(
+  'preserves the single login name %s as one SFTP configuration value',
+  (user) => {
+    const args = translateSshArgsToSftpArgs(['-l', user, '--', 'fixture'])
+    expect(splitOpenSshArguments(args[1]!.slice('User='.length))).toEqual([user])
+    expect(args.slice(-2)).toEqual(['--', 'fixture'])
+  }
+)
 
 it('requires a resolved account and endpoint before reusing a policy-bound alias', () => {
   const target = {

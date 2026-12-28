@@ -19,6 +19,7 @@ export type PortForwardStartOptions = {
 export type ForwardChannelOpenFailure =
   | 'administratively-prohibited'
   | 'connect-failed'
+  | 'mux-refused'
   | 'login-failed'
 
 /** What a forward rides: an SSH session, or a paired server's tunnel. */

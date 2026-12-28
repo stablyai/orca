@@ -1,9 +1,11 @@
 import { StringDecoder } from 'node:string_decoder'
 import { errorMessage } from '#shared/errors/error-message'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { isAuthError } from '../connection/reconnect/ssh-reconnect-error-classification'
 import type { SshConnection } from '../connection/ssh-connection'
 import { controlSocketExists } from '../system-transport/ssh-control-socket'
 import {
+  disablesSshConnectionReuse,
   refreshSystemSshTrust,
   silentSystemSshLoginOptions,
   type SystemSshBuildArgsOptions
@@ -100,6 +102,36 @@ function forwardAttemptFailure(stderr: string): ForwardChannelOpenFailure | null
   return lastChannelOpenFailure(stderr)
 }
 
+async function needsForwardLoginProbe(
+  target: SshTarget,
+  login: SystemSshBuildArgsOptions,
+  owner: 'user' | 'managed'
+): Promise<boolean> {
+  if (owner === 'managed') {
+    // Managed startup checks the actual channel before handoff.
+    return (
+      (await refreshSystemSshTrust(login, login.sessionSignal))?.currentKnownHosts?.changed === true
+    )
+  }
+  const { sshPath, loginSocket, sessionSignal } = login
+  if (!sshPath || !loginSocket || disablesSshConnectionReuse(target, login)) {
+    return true
+  }
+  const current = await refreshSystemSshTrust(login, sessionSignal)
+  if (current?.currentKnownHosts?.changed) {
+    return true
+  }
+  // A direct forward needs no exec slot on the already admitted master.
+  const result = await askControlMaster(
+    { sshPath, controlPath: loginSocket },
+    'check',
+    [],
+    sessionSignal
+  )
+  sessionSignal?.throwIfAborted()
+  return result === null
+}
+
 /** A preflight -G cannot constrain a later -L. Keep the requested listener
  * under Orca's ownership and recheck each new channel, even on a live master. */
 async function startReroutedForward(
@@ -109,12 +141,7 @@ async function startReroutedForward(
   owner: 'user' | 'managed'
 ): Promise<StartedPortForward> {
   const target = conn.getTarget()
-  // Managed tunnels probe the actual channel before handoff. A user's fixed
-  // forward needs proof of login before bind, without contacting its destination.
-  if (
-    owner === 'user' ||
-    (await refreshSystemSshTrust(login, login.sessionSignal))?.currentKnownHosts?.changed
-  ) {
+  if (await needsForwardLoginProbe(target, login, owner)) {
     const probe = await openSystemSshForwardChannel(target, 'probe', login)
     await waitForChannelClose(probe, 'System SSH port forward', SSH_CREDENTIAL_TIMEOUT_MS)
   }
@@ -159,30 +186,33 @@ async function startReroutedForward(
         channel.close()
         throw new Error('SSH connection is no longer current')
       }
-      attempt.master = channel._forwardMaster
       let stderr = ''
       channel.stderr.on('data', (chunk: Buffer) => {
         stderr = (stderr + chunk.toString()).slice(-4096)
         attempt.failure = forwardAttemptFailure(stderr)
+        // ControlMaster=auto also permits a standalone login at an expired
+        // path. Only an actual mux reply ties this failure to the master.
+        if (
+          channel._forwardMaster &&
+          /^(?:Stdio forwarding request failed|Master refused stdio forwarding request): /m.test(
+            stderr
+          )
+        ) {
+          attempt.master = channel._forwardMaster
+          attempt.failure ??= 'mux-refused'
+        }
       })
       channel.once('close', (code: number | null) => {
         if (channel._closeRequested || signal.aborted || !isCurrent(conn)) {
           return
         }
-        // The manager reads an explicit refusal from the probe itself.
-        // Do not consult another socket to reinterpret that result.
-        if (readiness && attempt.failure === 'login-failed') {
+        if (attempt.failure === 'login-failed') {
           return
         }
-        if (
-          attempt.failure !== 'login-failed' &&
-          (code === 0 || channel.readableDidRead || /channel \d+: open failed:/i.test(stderr))
-        ) {
+        if (code === 0 || channel.readableDidRead || /channel \d+: open failed:/i.test(stderr)) {
           onConfirmed()
           return
         }
-        // A standalone child has no shared login to retire. Startup still
-        // needs independent evidence, and each new socket rechecks trust.
         if (!attempt.master) {
           return
         }

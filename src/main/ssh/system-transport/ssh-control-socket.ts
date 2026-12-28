@@ -12,6 +12,7 @@ import { findSystemSshAsync } from './system-ssh-binary'
 export type SystemSshResolvedConfig = Pick<
   SshResolvedConfig,
   | 'hostname'
+  | 'canonicalizeHostname'
   | 'port'
   | 'user'
   | 'identityFile'
@@ -157,6 +158,7 @@ function normalizeResolvedConfig(
   }
   return {
     hostname: resolvedConfig.hostname || '',
+    canonicalizeHostname: resolvedConfig.canonicalizeHostname,
     port: resolvedConfig.port || 22,
     user: resolvedConfig.user || '',
     identityFile: resolvedConfig.identityFile ?? [],
