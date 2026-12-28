@@ -124,7 +124,7 @@ async function readForImport(path: string): Promise<string> {
 
 export const BOT_IMPORT_HANDLERS: Record<string, CommandHandler> = {
   'bot import sources': async ({ client, json }) => {
-    const result = await callBots<{ sources: BotImportSource[] }>(client, 'bots.import.sources', {})
+    const result = await callBots(client, 'bots.import.sources', {})
     printResult(result, json, (value) => formatBotImportSources(value.sources))
   },
   'bot import read': async ({ flags, cwd }) => {
@@ -140,7 +140,7 @@ export const BOT_IMPORT_HANDLERS: Record<string, CommandHandler> = {
       cwd,
       BotImportPlanInputSchema
     )
-    const result = await callBots<{ message: string }>(client, 'bots.import.plan', {
+    const result = await callBots(client, 'bots.import.plan', {
       callerSessionId,
       plan
     })
@@ -153,7 +153,7 @@ export const BOT_IMPORT_HANDLERS: Record<string, CommandHandler> = {
       cwd,
       BotImportDoneInputSchema
     )
-    const result = await callBots<{ message: string }>(client, 'bots.import.done', {
+    const result = await callBots(client, 'bots.import.done', {
       callerSessionId,
       done
     })
