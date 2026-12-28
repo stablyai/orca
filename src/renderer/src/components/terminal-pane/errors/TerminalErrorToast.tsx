@@ -1,6 +1,7 @@
 import {
   isSshReconnectOwnedTerminalError,
   shouldOfferDaemonRestart,
+  isUnansweringDaemonError,
   isExplainedTerminalError,
   isRemoteTerminalClosedError,
   isPaneOwnerRecoveryError,
@@ -77,7 +78,10 @@ export function TerminalErrorToast({
   const showStartOnActiveAccount = Boolean(
     onStartOnActiveAccount && describeClaudePinnedLaunchError(error)?.offerActiveAccount
   )
-  const showDaemonRestart = !hostState && onRestartDaemon && shouldOfferDaemonRestart(error)
+  const showDaemonRestart =
+    !hostState &&
+    onRestartDaemon &&
+    (shouldOfferDaemonRestart(error) || (paneOnClient && isUnansweringDaemonError(error)))
   // Restart cannot recover a session after its owning daemon exits.
   const showIssueLink =
     !hostState &&

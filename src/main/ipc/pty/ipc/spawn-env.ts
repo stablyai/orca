@@ -81,7 +81,7 @@ export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<voi
     shouldPreAllocateTerminalHandle || sleptPaneHandle
       ? (ctx.preAdoptedStablePane?.owner.handle ??
         sleptPaneHandle ??
-        runtime?.createPreAllocatedTerminalHandle() ??
+        runtime?.parts.records.createPreAllocatedTerminalHandle() ??
         null)
       : null
   if (shouldRefreshAgentTeamsEnv && ctx.preAllocatedHandle && runtime) {

@@ -22,7 +22,9 @@ function eligibleFolderParents(
   return folderWorkspaces?.length
     ? getEligibleFolderParents({
         child,
-        folderRows: folderWorkspaces.map((folder) => getFolderWorkspaceWorktree(folder)),
+        folderRows: folderWorkspaces
+          .filter(({ projectGroupId }) => !isThreadHomeRequestOrGroup(projectGroupId))
+          .map((folder) => getFolderWorkspaceWorktree(folder)),
         currentParentWorkspaceKey,
         storeAcceptsFolderParent: storeAcceptsFolderParentIn(runtimeStatusByEnvironmentId)
       })
@@ -37,10 +39,7 @@ export function getDropFolderParentsInState(
   statuses: RuntimeStatuses,
   child: Worktree
 ): Worktree[] {
-  // "No project" cards nest nothing, so a drop there would save a parent the list never shows.
-  const folders = selectFolderWorkspaces(state)?.filter(
-    ({ projectGroupId }) => !isThreadHomeRequestOrGroup(projectGroupId)
-  )
+  const folders = selectFolderWorkspaces(state)
   return eligibleFolderParents(child, folders, undefined, statuses)
 }
 
