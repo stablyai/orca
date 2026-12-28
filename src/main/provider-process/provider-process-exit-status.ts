@@ -1,6 +1,6 @@
 import type { ProviderProcessExit } from './managed-provider-process'
 import { findInErrorChain } from './provider-error-chain'
-import { isWindowsNoMemoryExitCode } from '../../shared/shell/launch/windows-path-budget'
+import { isWindowsNoMemoryExitCode } from '#shared/shell/launch/windows-path-budget'
 
 /** Retain missing wait status through adapter errors without inventing a CLI outcome. */
 export function withLostProviderOutcome<T extends Error>(

@@ -1,18 +1,19 @@
+import type { TaskPageGroups } from '../task-page-groups'
 import { RailPageScroll } from '@/components/rail-page/RailPage'
 import { cn } from '@/lib/class-names'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
-import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { ExternalLink } from 'lucide-react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 export function TaskPageGitLabTodoList({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'repoScope' | 'gitlabTodoList'>
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const { primaryRepo, gitlabTodos, gitlabTodosLoading, gitlabTodosError } = model
+  const { primaryRepo } = groups.repoScope
+  const { gitlabTodos, gitlabTodosLoading, gitlabTodosError } = groups.gitlabTodoList
   return (
     <div className="flex min-h-0 max-h-full flex-col overflow-hidden bg-background">
       <RailPageScroll className="min-h-0 flex-initial overflow-y-auto scroll-pt-8 scrollbar-sleek">

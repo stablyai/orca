@@ -1,4 +1,5 @@
 import { originalPluginPosition } from './declarative-source-maps'
+import { errorMessage } from '../../../errors/error-message'
 
 /** Mirrors PLUGIN_FRAME_RESERVED_SEGMENT: Orca's own files (this runtime) are never the culprit. */
 export const ORCA_RESERVED_PATH_PREFIX = '/__orca/'
@@ -51,7 +52,7 @@ export function pluginErrorLocation(stack: string, base: string): string | null 
  * (as `orca plugin check` reports it); a message that already names its file is kept.
  */
 export function describePluginError(error: unknown, base = pageBase()): string {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   const stack = error instanceof Error && typeof error.stack === 'string' ? error.stack : ''
   const at = base && !LOCATED_MESSAGE.test(message) ? pluginErrorLocation(stack, base) : null
   if (!at) {
@@ -67,7 +68,7 @@ export function describePluginError(error: unknown, base = pageBase()): string {
  */
 export function describePluginErrorForLog(error: unknown, base = pageBase()): string {
   const headline = describePluginError(error, base)
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   const stack = error instanceof Error && typeof error.stack === 'string' ? error.stack : ''
   if (!base || LOCATED_MESSAGE.test(message)) {
     return base ? headline : stack || headline

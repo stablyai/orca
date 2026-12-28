@@ -31,7 +31,7 @@ import { PROVIDER_LABELS } from '../task-list/mobile-task-view-options'
 import { jiraSiteLabel } from '../providers/jira/jira-mobile-connection'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { getTaskRepoProjectKey } from '../../../../src/shared/work-items/task-repo-selection'
+import { findMatchingTwinGitHubSources } from '../workspace-creation/create-repo-github-sources'
 import { useThemedStyles } from '../../theme/themed-styles'
 
 function sourceCountLabel(count: number, t: Translate): string {
@@ -59,6 +59,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     githubProjectSummaryFields,
     githubProjectTable,
     githubProjectViews,
+    githubRepoSlugCache,
     githubRepoSources,
     hostedRepos,
     items,
@@ -78,8 +79,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     streamRows,
     taskSort,
     taskState,
-    tasksView,
-    workspaceRepos
+    tasksView
   } = model
   const createTargetOptions = useMemo<PickerOption<string>[]>(
     () =>
@@ -101,7 +101,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
   )
   const selectedCreateRepo =
     createSource !== 'linear'
-      ? (hostedRepos.find((repo) => repo.id === createRepoId) ?? hostedRepos[0] ?? null)
+      ? (hostedRepos.find((repo) => repo.id === createRepoId) ?? null)
       : null
   const selectedCreateTeam =
     createSource !== 'linear'
@@ -126,16 +126,15 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     ],
     [jiraConnection.sites, t]
   )
-  // The list read one twin per project; another host's twin of it has the same remotes.
-  const createRepoReadTwin =
-    selectedCreateRepo &&
-    selectedHostedRepos.find(
-      (repo) => getTaskRepoProjectKey(repo) === getTaskRepoProjectKey(selectedCreateRepo)
-    )
   const selectedCreateGitHubSources =
     createSource === 'github' && selectedCreateRepo
       ? (githubRepoSources[selectedCreateRepo.id] ??
-        (createRepoReadTwin ? githubRepoSources[createRepoReadTwin.id] : undefined))
+        findMatchingTwinGitHubSources(
+          selectedCreateRepo,
+          selectedHostedRepos,
+          githubRepoSources,
+          githubRepoSlugCache
+        ))
       : undefined
   const selectedCreateIssuePreference =
     selectedCreateRepo?.issueSourcePreference === 'origin' ||
@@ -167,18 +166,6 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
       : effectiveRepoIds.size === 1 && selectedHostedRepos[0]
         ? selectedHostedRepos[0].displayName
         : repoCountLabel(effectiveRepoIds.size, t)
-  const workspaceRepoOptions = useMemo<PickerOption<string>[]>(
-    () =>
-      workspaceRepos.map((repo) => ({
-        value: repo.id,
-        label: repo.displayName,
-        subtitle: getTaskRepoDetail(repo, repoHostLabels),
-        renderIcon: () => (
-          <View style={[styles.pickerRepoDot, { backgroundColor: getRepoBadgeColor(repo) }]} />
-        )
-      })),
-    [repoHostLabels, workspaceRepos, styles]
-  )
   const displayedEntries = useMemo<TaskListEntry[]>(() => {
     if (tasksView === 'board') {
       return []
@@ -301,7 +288,6 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     githubIssueSourceRows,
     githubIssueSourceLabel,
     repoPickerLabel,
-    workspaceRepoOptions,
     displayedEntries,
     sortLabel,
     githubProjectFields,

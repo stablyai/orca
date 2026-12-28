@@ -17,7 +17,7 @@ export async function pinSystemSshHostKey(
   const { port } = endpoint
   const { host, isHostKeyAlias } = resolveKnownHostsLookupHost(resolved, endpoint.host)
   const { knownHostsEvidence, trustedHostKeys } = await readHostKeyTrustSources(resolved, false)
-  const pinned = trustedHostKeysForEndpoint(trustedHostKeys, host, port)
+  const pinned = trustedHostKeysForEndpoint(trustedHostKeys.records, host, port)
   const storeFile = boundSshHostKeyStoreFile()
   if (pinned.length === 0 || !storeFile) {
     return null

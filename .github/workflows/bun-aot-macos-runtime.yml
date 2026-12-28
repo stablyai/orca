@@ -5,21 +5,35 @@ on:
     paths:
       - 'config/bundled-bun-aot-runtime.cjs'
       - 'config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs'
+      - 'config/scripts/desktop-build/build-daemon-jit-runtime.mjs'
+      - 'config/scripts/desktop-build/build-mac-daemon-jit-asset.mjs'
+      - 'config/scripts/desktop-build/daemon-jit-release-asset.mjs'
+      - 'config/scripts/desktop-build/mac-bun-compiler.mjs'
+      - 'config/scripts/desktop-build/orca-daemon-runtime-bun-entry.ts'
       - 'config/scripts/desktop-build/orca-runtime-*.ts'
       - 'config/scripts/native-build/macos/*sqlite-macos*'
       - 'src/shared/runtime/bun-aot-sqlite-library.ts'
+      - 'config/scripts/macos/terminal-host-bundle/**'
+      - 'config/scripts/runtime-verification/macos-launchd-daemon/**'
+      - 'src/main/daemon/executable-host/macos/**'
+      - 'src/main/bun-runtime/daemon-jit-*.ts'
       - '.github/actions/build-bun-aot-runtime-asset/action.yml'
       - '.github/workflows/bun-aot-macos-runtime.yml'
   workflow_dispatch:
+    inputs:
+      phase:
+        description: 'What to prove; behavior includes privacy'
+        type: choice
+        options: [behavior, short, cold, privacy, privacy-repeat, performance, memory]
 permissions:
   contents: read
 concurrency:
-  group: bun-aot-macos-runtime-${{ github.event.pull_request.number || github.ref }}
+  group: bun-aot-macos-runtime-${{ inputs.phase }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   smoke:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
-    timeout-minutes: 20
+    timeout-minutes: ${{ contains(fromJSON('["performance","privacy-repeat"]'), inputs.phase) && 180 || 100 }}
     strategy:
       fail-fast: false
       matrix:
@@ -48,3 +62,20 @@ jobs:
           (cd "$(dirname "$RUNTIME")" && shasum -a 256 -c ./*.sha256)
           echo "system SQLite: $(/usr/bin/sqlite3 --version)"
           "$RUNTIME" --orca-internal-child sqlite-probe
+      - name: Build the terminal daemon and its helpers
+        env:
+          ORCA_ELECTRON_VITE_TARGET: main
+        run: |
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          node config/scripts/desktop-build/execution/run-electron-vite-build.mjs
+      # The action above leaves its pinned, verified Bun here.
+      - name: Build the JIT terminal daemon
+        env:
+          ORCAD_BUN_EXECUTABLE: ${{ runner.temp }}/orca-bun-aot-1.5.0/package/bin/bun
+        run: node config/scripts/desktop-build/build-daemon-jit-runtime.mjs --app-version 1.0.1 --out-dir "$RUNNER_TEMP/daemon-jit"
+      - name: Run the daemon under launchd on both runtimes
+        env:
+          ORCA_PROOF_JIT_RUNTIME: ${{ runner.temp }}/daemon-jit/orca-daemon-runtime
+          # The full proof takes about 40 minutes on Intel; run it by hand there.
+          PHASE: ${{ inputs.phase || (matrix.arch == 'x64' && 'short' || 'behavior') }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/runtime-verification/macos-launchd-daemon/run-launchd-daemon-proof.mjs "$PHASE"

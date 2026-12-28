@@ -14,6 +14,7 @@ import {
   subscribeAppBackgroundState
 } from '../transport/connection/socket-deadline-clock'
 import type { HomeHostConnections } from './home-host-connection-projection'
+import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
 export type CalmHomeHostStateSnapshot = {
   reveals: Readonly<Record<string, CalmStatusReveal>>
@@ -42,6 +43,7 @@ function isImmediateDrop(hostId: string, hostConnections: HomeHostConnections): 
   const reachability = connection.relayHostReachability
   return (
     reachability === 'host-offline' ||
+    reachability === 'host-unresponsive' ||
     reachability === 'signed-out' ||
     reachability === 'credential-refused'
   )
@@ -252,7 +254,7 @@ function createCalmHomeHostStore(
     presented: snapshot.presented
   }
   let timer: ReturnType<typeof setTimeout> | null = null
-  const listeners = new Set<() => void>()
+  const listeners = createListenerSet()
 
   const clearTimer = () => {
     if (timer !== null) {
@@ -275,7 +277,7 @@ function createCalmHomeHostStore(
     snapshot = next
     if (!sameStates(latest.presented, next.presented)) {
       latest = { ...latest, presented: next.presented }
-      listeners.forEach((listener) => listener())
+      listeners.notify()
     }
     if (next.recheckAt !== null) {
       timer = setTimeout(step, Math.max(0, next.recheckAt - now))
@@ -284,12 +286,7 @@ function createCalmHomeHostStore(
 
   return {
     getSnapshot: () => snapshot,
-    subscribe: (listener) => {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
+    subscribe: listeners.subscribe,
     step,
     sync: (inputs) => {
       latest = inputs

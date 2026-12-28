@@ -11,11 +11,15 @@ import {
 } from '../../e2ee/paired-e2ee-client-handshake'
 import type { InflatedFrame } from '../../e2ee/paired-e2ee-compressed-frame'
 import type { RelayClientSocket } from './relay-client-platform'
+import { toError } from '../../../errors/to-error'
 
 const UTF8_ENCODER = new TextEncoder()
 
 type ChannelState = 'awaiting-ready' | 'awaiting-authenticated' | 'ready'
-type OutboundItem = { kind: 'text'; plaintext: string } | { kind: 'binary'; plaintext: Uint8Array }
+type OutboundItem = (
+  | { kind: 'text'; plaintext: string }
+  | { kind: 'binary'; plaintext: Uint8Array }
+) & { attempted?: true }
 
 // Match desktop E2EEChannel: tolerate isolated noise, fail fast on counter desync instead of waiting for liveness timeout.
 const MAX_CONSECUTIVE_DECRYPT_FAILURES = 5
@@ -71,17 +75,18 @@ export class PairedE2EEV2PhysicalChannel {
     const { channel } = args.handshake
     this.inbound = new WsInboundMessageQueue(
       (raw) => this.processMessage(raw, this.generation),
-      (error) => args.onError(asError(error))
+      (error) => args.onError(toError(error))
     )
     this.outboundQueue = createWsOutboundBackpressureQueue<OutboundItem>({
       // Why: encryption happens only when an admitted item reaches the wire,
       // so a bounded-queue rejection cannot burn an ordered v2 counter.
       send: (item) => {
-        args.socket.send(
+        const frame =
           item.kind === 'text'
             ? channel.sealText(item.plaintext)
             : channel.sealBinary(item.plaintext)
-        )
+        item.attempted = true
+        args.socket.send(frame)
       },
       // Encode natively: Hermes interprets a per-unit loop, which held the phone's thread for each attachment chunk.
       byteLengthOf: (item) =>
@@ -115,6 +120,10 @@ export class PairedE2EEV2PhysicalChannel {
 
   sendBinary(plaintext: Uint8Array): boolean {
     return this.enqueueReady({ kind: 'binary', plaintext })
+  }
+
+  queuedBytes(): number {
+    return this.outboundQueue.queuedBytes()
   }
 
   getTranscriptHashB64(): string | null {
@@ -224,7 +233,7 @@ export class PairedE2EEV2PhysicalChannel {
       }
     } catch (error) {
       if (generation === this.generation) {
-        this.args.onError(asError(error))
+        this.args.onError(toError(error))
       }
       return
     }
@@ -232,7 +241,7 @@ export class PairedE2EEV2PhysicalChannel {
       (frame) => this.finishSendAuth(frame, generation),
       (error) => {
         if (generation === this.generation) {
-          this.args.onError(asError(error))
+          this.args.onError(toError(error))
         }
       }
     )
@@ -245,7 +254,7 @@ export class PairedE2EEV2PhysicalChannel {
     try {
       this.args.socket.send(frame)
     } catch (error) {
-      this.args.onError(asError(error))
+      this.args.onError(toError(error))
       return
     }
     this.authSent = true
@@ -256,10 +265,7 @@ export class PairedE2EEV2PhysicalChannel {
     if (this.state !== 'ready') {
       return false
     }
-    this.outboundQueue.enqueue(item)
-    return true
+    // Once the socket send starts, even a throw is ambiguous. Only refused frames may retry.
+    return this.outboundQueue.enqueue(item) || !!item.attempted
   }
-}
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

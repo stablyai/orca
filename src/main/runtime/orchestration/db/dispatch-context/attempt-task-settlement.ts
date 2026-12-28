@@ -43,7 +43,7 @@ export function settleTaskForAttemptResult(
     return false
   }
   if (params.outcome === 'succeeded') {
-    db.promoteReadyTasks(params.taskId)
+    db.tasks.promoteReadyTasks(params.taskId)
   }
   return true
 }
@@ -81,7 +81,7 @@ export function findConflictingActiveAttempt(
  * attempt there settles it. The unobserved-prompt correction is the server's decision, carried in.
  */
 export function settleRemoteAttemptResult(
-  this: OrchestrationDb,
+  db: OrchestrationDb,
   params: {
     taskId: string
     dispatchId: string
@@ -90,26 +90,26 @@ export function settleRemoteAttemptResult(
     correctedUnobservedPrompt: boolean
   }
 ): WorkerReportSettlement {
-  const transaction = beginLifecycleWriteTransaction(this.db, 'settle_remote_attempt_result')
+  const transaction = beginLifecycleWriteTransaction(db.db, 'settle_remote_attempt_result')
   try {
-    const settlement = settleRemoteAttemptResultInTransaction(this, params)
+    const settlement = settleRemoteAttemptResultInTransaction(db, params)
     if (settlement.action === 'rejected') {
-      rollbackLifecycleWriteTransaction(this.db, transaction)
+      rollbackLifecycleWriteTransaction(db.db, transaction)
     } else {
-      commitLifecycleWriteTransaction(this.db, transaction)
+      commitLifecycleWriteTransaction(db.db, transaction)
     }
     return settlement
   } catch (error) {
-    rollbackLifecycleWriteTransaction(this.db, transaction)
+    rollbackLifecycleWriteTransaction(db.db, transaction)
     throw error
   }
 }
 
 function settleRemoteAttemptResultInTransaction(
   db: OrchestrationDb,
-  params: Parameters<typeof settleRemoteAttemptResult>[0]
+  params: Parameters<typeof settleRemoteAttemptResult>[1]
 ): WorkerReportSettlement {
-  const task = db.getTask(params.taskId)
+  const task = db.tasks.getTask(params.taskId)
   if (!task) {
     return { action: 'rejected', code: 'unknown_task', reason: `Unknown task ${params.taskId}.` }
   }

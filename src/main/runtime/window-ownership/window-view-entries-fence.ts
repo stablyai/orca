@@ -1,13 +1,10 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import {
-  MAIN_WINDOW_KEY,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceSessionEntriesPatch } from '../../../shared/workspace-session/workspace-session-entries-patch'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { WorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { createBrowserWorkspaceOwnershipPredicate } from './browser-workspace-ownership-predicate'
 import {
   CLOSE_INTENT_FIELD_SET,
@@ -33,10 +30,7 @@ import {
 } from './window-view-save-fence'
 import { withSharedSplitSelection } from './window-view-shared-split'
 import type { WorkspaceShareLookup } from './window-view-split-fence'
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Fence a session:patch-entries payload before applying it to the stored partition. */
 export function fenceWindowSessionEntriesPatch(

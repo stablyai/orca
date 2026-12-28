@@ -17,11 +17,16 @@ import { UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS } from './acp-tool-background-hand
 import type { AcpToolTimeline } from './acp-tool-timeline'
 import type { AcpLocalPidProbe } from './acp-local-pid-probe'
 
-export {
-  probeLocalPid,
-  type AcpLocalPidProbe,
-  type AcpLocalPidProbeResult
-} from './acp-local-pid-probe'
+export type { AcpLocalPidProbe, AcpLocalPidProbeResult } from './acp-local-pid-probe'
+
+type RetainedBackgroundTask = { block: NativeChatBackgroundTaskBlock; thread: string | undefined }
+
+const RETAINED_TASK_BOUNDS = {
+  maxEntries: 128,
+  maxBytes: 1024 * 1024,
+  sizeOf: ({ block, thread = '' }: RetainedBackgroundTask, key: string): number =>
+    Buffer.byteLength(key) + Buffer.byteLength(JSON.stringify(block)) + Buffer.byteLength(thread)
+}
 
 /** Retain running snapshots and bounded settled labels; the assembler owns durable placement. */
 export class AcpBackgroundTaskTimeline {
@@ -31,11 +36,16 @@ export class AcpBackgroundTaskTimeline {
     string,
     { turn: string | undefined; holdUntil: number; pid?: number }
   >()
-  private readonly settled = new BoundedMap<string, NativeChatBackgroundTaskBlock>({
-    maxEntries: 128,
-    maxBytes: 1024 * 1024,
-    sizeOf: (block, key) => Buffer.byteLength(key) + Buffer.byteLength(JSON.stringify(block))
+  private readonly settled = new BoundedMap<string, RetainedBackgroundTask>({
+    ...RETAINED_TASK_BOUNDS,
+    onEvict: (task, taskId) => {
+      if (task.block.state === 'unverifiable') {
+        this.expired.set(taskId, task)
+      }
+    }
   })
+  /** Unverifiable rows carried from a restart or evicted from `settled`: receipt identity, never live state. */
+  private readonly expired = new BoundedMap<string, RetainedBackgroundTask>(RETAINED_TASK_BOUNDS)
   private readonly pendingRemovals: AgentChildWorkEvidence[] = []
 
   constructor(
@@ -44,7 +54,7 @@ export class AcpBackgroundTaskTimeline {
   ) {}
 
   hasTask(taskId: string): boolean {
-    return this.running.has(taskId) || this.settled.peek(taskId) !== undefined
+    return this.running.has(taskId) || this.settled.has(taskId) || this.expired.has(taskId)
   }
 
   /** Tasks still running, by the id their agent names them. */
@@ -103,14 +113,15 @@ export class AcpBackgroundTaskTimeline {
     this.tools.backgrounded.touchRunningHolds(at)
   }
 
-  /** Settle wake-pinned tasks whose bounded hold elapsed without poll or reactive wake. */
+  /** Settle wake-pinned tasks whose local process exited or whose bounded hold elapsed without poll or reactive wake. */
   expireWakePinned(at: number, thread: string): ProviderTimelineEvent[] {
     if (this.wakePinned.size === 0) {
       return []
     }
+    const exited = this.wakePinnedExited()
     const expired: AcpBackgroundTaskUpdate[] = []
     for (const [taskId, entry] of this.wakePinned) {
-      if (this.running.has(taskId) && at >= entry.holdUntil) {
+      if (this.running.has(taskId) && (at >= entry.holdUntil || exited.includes(taskId))) {
         expired.push({ taskId, state: 'unverifiable', settledAt: at })
       }
     }
@@ -127,6 +138,7 @@ export class AcpBackgroundTaskTimeline {
     this.running.clear()
     this.wakePinned.clear()
     this.settled.clear()
+    this.expired.clear()
     this.pendingRemovals.length = 0
   }
 
@@ -150,11 +162,24 @@ export class AcpBackgroundTaskTimeline {
     block: NativeChatBackgroundTaskBlock,
     thread: string,
     wakePinned = false,
-    at = Date.now()
+    at = Date.now(),
+    liveInTurn = wakePinned
   ): ProviderTimelineEvent | null {
-    if (this.running.has(block.taskId) || isSettledBackgroundTaskState(block.state)) {
+    if (this.running.has(block.taskId)) {
       return null
     }
+    if (isSettledBackgroundTaskState(block.state)) {
+      // An expired shell keeps its row identity so a late knownOnly receipt can settle it.
+      if (
+        block.state === 'unverifiable' &&
+        !this.settled.has(block.taskId) &&
+        !this.expired.has(block.taskId)
+      ) {
+        this.expired.set(block.taskId, { block, thread })
+      }
+      return null
+    }
+    this.expired.delete(block.taskId)
     this.running.set(block.taskId, block)
     if (wakePinned) {
       this.wakePinned.set(block.taskId, {
@@ -162,7 +187,7 @@ export class AcpBackgroundTaskTimeline {
         holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
       })
     }
-    this.tools.backgrounded.restate(block, wakePinned, at)
+    this.tools.backgrounded.restate(block, liveInTurn, at)
     return this.event(block, { thread })
   }
 
@@ -204,7 +229,14 @@ export class AcpBackgroundTaskTimeline {
       const { fallbackLabel, fallbackKind, knownOnly, wakePinned, pid, ...fields } = update
       const aliased = this.tools.backgrounded.alias(update.taskId)
       const taskId = aliased ?? update.taskId
-      const previous = this.running.get(taskId) ?? this.settled.get(taskId)
+      const expired =
+        knownOnly && !this.running.has(taskId) && !this.settled.has(taskId)
+          ? this.expired.get(taskId)
+          : undefined
+      if (expired && expired.thread !== join.thread) {
+        return []
+      }
+      const previous = this.running.get(taskId) ?? this.settled.get(taskId)?.block ?? expired?.block
       if (knownOnly && !this.running.has(taskId) && previous?.state !== 'unverifiable') {
         return []
       }
@@ -229,18 +261,25 @@ export class AcpBackgroundTaskTimeline {
           ? { startedAt: previous.startedAt }
           : {}),
         kind: update.kind ?? previous?.kind ?? fallbackKind ?? 'unknown',
-        label: update.label ?? previous?.label ?? fallbackLabel ?? taskId,
+        label:
+          update.label ??
+          previous?.label ??
+          this.expired.peek(taskId)?.block.label ??
+          fallbackLabel ??
+          taskId,
         state: update.state
       }
       if (settled) {
         this.running.delete(block.taskId)
         this.wakePinned.delete(block.taskId)
-        this.settled.set(block.taskId, block)
+        this.expired.delete(block.taskId)
+        this.settled.set(block.taskId, { block, thread: join.thread })
         if (aliased !== undefined) {
-          this.tools.backgrounded.settleExternal({ ...fields, taskId })
+          this.tools.backgrounded.settleExternal({ ...fields, taskId }, true)
         }
       } else {
         this.settled.delete(block.taskId)
+        this.expired.delete(block.taskId)
         if (wakePinned) {
           const existingPid = this.wakePinned.get(block.taskId)?.pid
           const trackedPid = this.resolveTrackedLocalPid(pid, existingPid)

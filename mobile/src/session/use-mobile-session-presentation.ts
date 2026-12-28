@@ -1,9 +1,9 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
 import { useRelayRecoveryStatus } from '../transport/connection/client-context-connection-metrics'
 import { useHostRequestStalled } from '../query/host-request-stall'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useInitialSessionTerminalAutoCreate } from '../terminal/session/creation/use-initial-session-terminal-autocreate'
 import { mobileSessionStatusLabel } from '../transport/connection/mobile-session-connection-copy'
-import type { MobileSessionBulkCloseModel } from './tabs/use-mobile-session-bulk-close'
 import { sessionCommandDockShown } from './mobile-session-command-dock-shown'
 import { useDirectionPadAvailable, useShellSideRail } from '../layout/use-shell-side-rail'
 import { useCalmConnectionState } from '../transport/connection/calm-connection-state'
@@ -22,32 +22,37 @@ function sessionPlaceLabel(name: string, branch: string | null, repo: string | n
   return repo && repo !== name ? repo : branch
 }
 
-export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel) {
+export function useMobileSessionPresentation(
+  scope: Pick<
+    MobileSessionGroups,
+    | 'route'
+    | 'connection'
+    | 'workspace'
+    | 'screenLayout'
+    | 'tabState'
+    | 'terminalState'
+    | 'creation'
+    | 'hostDetails'
+    | 'selection'
+    | 'nativeChat'
+    | 'terminalCreate'
+    | 'bulkClose'
+  >
+) {
   const t = useMobileTranslation()
-  const {
-    created,
-    hostId,
-    hostName,
-    worktreeId,
-    router,
-    insets,
-    connState,
-    client,
-    reconnectAttempts,
-    lastConnectedAt,
-    terminalsLoaded,
-    activeHandle,
-    creating,
-    creatingBrowser,
-    creatingMarkdown,
-    hostEndpoint,
-    initialSessionAutoCreateRef,
-    handleCreateTerminal,
-    visibleTabs,
-    forceReconnectHost
-  } = scope
+  const { created, hostId, worktreeId, router } = scope.route
+  const { hostName, hostEndpoint } = scope.hostDetails
+  const { insets } = scope.screenLayout
+  const { connState, client, reconnectAttempts, lastConnectedAt, forceReconnectHost } =
+    scope.connection
+  const { terminalsLoaded } = scope.terminalState
+  const { activeHandle } = scope.tabState
+  const { creating, creatingBrowser, creatingMarkdown } = scope.creation
+  const { initialSessionAutoCreateRef } = scope.selection
+  const { handleCreateTerminal } = scope.terminalCreate
+  const { visibleTabs } = scope.bulkClose
   // A strip drawn from cache has no active tab until the host's snapshot lands, so the body shows a state, not an empty frame.
-  const nothingActive = scope.activeSessionTab === null && !activeHandle
+  const nothingActive = scope.selection.activeSessionTab === null && !activeHandle
   const showLoadingState = connState === 'connected' && !terminalsLoaded && nothingActive
   const showEmptyState =
     connState === 'connected' && terminalsLoaded && visibleTabs.length === 0 && !activeHandle
@@ -101,8 +106,11 @@ export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel)
       ? showLoadingState && visibleTabs.length === 0
         ? t('session.presentation.loadingTabs', 'Loading tabs')
         : // The tab count lives in the tab bar, so the header names the branch, or the project when the branch repeats the title.
-          (sessionPlaceLabel(scope.worktreeName, scope.worktreeBranch, scope.worktreeRepo) ??
-          mobileSessionStatusLabel('connected', t))
+          (sessionPlaceLabel(
+            scope.workspace.worktreeName,
+            scope.workspace.worktreeBranch,
+            scope.workspace.worktreeRepo
+          ) ?? mobileSessionStatusLabel('connected', t))
       : statusLine.withRetrySuffix
         ? t('session.presentation.tapToRetry', '{{status}} — tap to retry', {
             status: statusLine.label
@@ -127,6 +135,3 @@ export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel)
     dockBottomInset
   }
 }
-
-export type MobileSessionPresentationModel = MobileSessionBulkCloseModel &
-  ReturnType<typeof useMobileSessionPresentation>

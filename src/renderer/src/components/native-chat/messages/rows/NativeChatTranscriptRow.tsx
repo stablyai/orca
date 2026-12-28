@@ -1,4 +1,4 @@
-import type { BotChatIdentity } from '../../../bots/use-bot-chat-identity'
+import type { BotChatIdentity } from '../../../bots/chats/use-bot-chat-identity'
 import { memo, useCallback, useContext } from 'react'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { cn } from '@/lib/class-names'
@@ -7,11 +7,15 @@ import { MessageRow, type NativeChatDeliveryNotice } from './NativeChatMessageRo
 import { NativeChatResolutionReceipt } from '../../prompts/NativeChatResolutionReceipt'
 import { NativeChatWorkingStatus } from '../../conversation/turns/NativeChatWorkingStatus'
 import { NativeChatQuietTurnLeave } from '../../conversation/turns/NativeChatQuietTurnLeave'
+import { NativeChatTurnActivityLine } from '../reasoning/NativeChatTurnActivityLine'
 import { NativeChatTurnDiffRollup } from '../../tools/diffs/NativeChatTurnDiffRollup'
 import { NativeChatOpenedPullRequestCard } from '../../tools/pull-requests/NativeChatOpenedPullRequestCard'
 import { NativeChatSubagentHead } from '../../subagents/NativeChatSubagentHead'
 import type { NativeChatTaskListPredecessors } from '../../../../../../shared/native-chat/input/task-lists/native-chat-task-list-history'
-import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
+import type {
+  NativeChatMessageSlot,
+  NativeChatTranscriptSlot
+} from '../../conversation/slots/native-chat-transcript-slots'
 import { nativeChatSlotLeavesWhole } from '../../conversation/slots/native-chat-quiet-turn-rows'
 import { nativeChatBarDrawsJoin } from '../../conversation/slots/native-chat-turn-bar-joins'
 import type { NativeChatTimedRow } from '../../conversation/slots/native-chat-timed-rows'
@@ -71,6 +75,15 @@ function newRowsMarkerSpacing(
 ): string {
   // A turn with no prompt opens on its bar, which needs the deeper trim too.
   return place === 'above-row' && !(slot.statusAbove && slot.status) ? '-mb-0.5' : '-mb-1'
+}
+
+function timedRowsAfter(
+  members: readonly NativeChatMessage[],
+  timedRows: NativeChatTranscriptRowContext['timedRows']
+): React.JSX.Element[] {
+  return members.flatMap(
+    (member) => timedRows?.get(member.id)?.map(({ key, node }) => <div key={key}>{node}</div>) ?? []
+  )
 }
 
 /** Wrap message, status and rollup for one virtualized measurement; internal spacing is the row’s, inter-row gaps the window’s. */
@@ -158,6 +171,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       }
     />
   ) : null
+  const timedRows = timedRowsAfter(members, context.timedRows)
   const statusRow =
     bar && slot.leaving === 'bar' && !leavesWhole ? (
       <NativeChatQuietTurnLeave gap={slot.statusAbove ? 'below' : 'above'}>
@@ -172,6 +186,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
     // keeps the gap whole, and so does a row whose last part ends a block (`endsBlock`). So
     // does a row the "New" line follows, so the line sits the same full gap below any row.
     <div
+      data-native-chat-turn-key={turnKey}
       className={cn(
         'flex flex-col gap-4',
         slot.continuesTurn &&
@@ -181,7 +196,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           '-mb-2',
         // Into the row gap (gap-4) all but the one-line rows' own gap (gap-1.5,
         // NATIVE_CHAT_ACTIVITY_ROW_GAP_PX).
-        joinsActivityAbove && '-mt-2.5'
+        joinsActivityAbove ? '-mt-2.5' : slot.joinsStaying && '-mt-2'
       )}
     >
       {newRowsMarker?.place === 'above-row' ? marker : null}
@@ -191,6 +206,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
         <NativeChatBotUpdateFold
           updates={updates}
           foldKey={slot.botUpdateKey}
+          arriving={slot.replacesRow}
           revealedMember={revealedMember}
           renderUpdate={renderUpdate}
         />
@@ -265,6 +281,9 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           workRun={workRun}
         />
       )}
+      {slot.replacesRow ? (
+        <NativeChatQuietTurnLeave gap="over">{renderUpdate(message)}</NativeChatQuietTurnLeave>
+      ) : null}
       {newRowsMarker?.place === 'above-turn-bar' ? marker : null}
       {slot.statusAbove ? null : statusRow}
       {turnDiff ? <NativeChatTurnDiffRollup diff={turnDiff} /> : null}
@@ -274,12 +293,45 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           timestamp={message.timestamp}
         />
       ) : null}
-      {members.flatMap(
-        (member) =>
-          context.timedRows?.get(member.id)?.map(({ key, node }) => <div key={key}>{node}</div>) ??
-          []
-      )}
+      {leavesWhole ? null : timedRows}
     </div>
   )
-  return leavesWhole ? <NativeChatQuietTurnLeave gap="row">{row}</NativeChatQuietTurnLeave> : row
+  return (
+    <NativeChatRowWithLeaving
+      row={row}
+      whole={leavesWhole}
+      staying={leavesWhole ? timedRows : []}
+      line={slot.leavingLine}
+      context={context}
+    />
+  )
 })
+
+/** A row and what goes with it as its quiet turn fades: the row whole, and the live line it ended under. */
+function NativeChatRowWithLeaving({
+  row,
+  whole,
+  staying,
+  line,
+  context
+}: {
+  row: React.JSX.Element
+  whole: boolean
+  /** Cards that stay when their row goes, so they stand outside what fades. */
+  staying: readonly React.JSX.Element[]
+  line: NativeChatMessageSlot['leavingLine']
+  context: NativeChatTranscriptRowContext
+}): React.JSX.Element {
+  return (
+    <>
+      {whole ? <NativeChatQuietTurnLeave gap="row">{row}</NativeChatQuietTurnLeave> : row}
+      {staying.length > 0 ? <div className="mt-4 flex flex-col gap-4">{staying}</div> : null}
+      {/* Beside the row, not in it: a closing row would cut its last line off first. */}
+      {line ? (
+        <NativeChatQuietTurnLeave gap="line">
+          <NativeChatTurnActivityLine line={line} context={context} />
+        </NativeChatQuietTurnLeave>
+      ) : null}
+    </>
+  )
+}

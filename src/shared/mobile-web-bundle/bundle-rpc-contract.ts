@@ -59,7 +59,7 @@ export const MobileWebBundleManifestResultSchema = lazyZodSchema(() =>
       manifest: MobileWebBundleManifestSchema,
       /** Read the advertised grid; hosts may shrink it without client releases. The constant caps reply dataBase64. */
       chunkBytes: z.number().int().positive().max(MOBILE_WEB_BUNDLE_CHUNK_BYTES),
-      /** Absent on hosts without range support; loose phone readers must fall back to chunks (Rule 1). */
+      /** Absent on hosts without range support; loose phone readers must fall back to chunks. */
       rangeBytes: z.number().int().positive().max(MOBILE_WEB_BUNDLE_RANGE_BYTES).optional()
     })
     .strict()
@@ -88,7 +88,7 @@ const createWindowHeaderFields = () => ({
   eof: z.boolean()
 })
 
-/** Strict, so a later `contentEncoding` is only a Rule 1 optional-field addition for clients whose
+/** Strict, so a later `contentEncoding` is only an optional-field addition for clients whose
  *  own reply readers are not strict. */
 export const MobileWebBundleChunkResultSchema = lazyZodSchema(() =>
   z
@@ -122,7 +122,6 @@ export const MobileWebBundleBrotliRangeResultSchema = lazyZodSchema(() =>
 export type MobileWebBundleManifestResult = z.infer<typeof MobileWebBundleManifestResultSchema>
 export type MobileWebBundleChunkParams = z.infer<typeof MobileWebBundleChunkParamsSchema>
 export type MobileWebBundleChunkResult = z.infer<typeof MobileWebBundleChunkResultSchema>
-export type MobileWebBundleRangeParams = z.infer<typeof MobileWebBundleRangeParamsSchema>
 export type MobileWebBundleRangeResult = z.infer<typeof MobileWebBundleRangeResultSchema>
 export type MobileWebBundleBrotliRangeResult = z.infer<
   typeof MobileWebBundleBrotliRangeResultSchema

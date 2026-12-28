@@ -132,13 +132,20 @@ function createFileLinkNode(link: ParsedTerminalFileLink, child: MarkdownNode): 
   }
 }
 
+// Prose only links paths with a separator. Inline code can still name a bare file.
+const PROSE_OPTIONS = { skipBareFilenames: true }
+
 function appendTextSegment(
   value: string,
   find: FindFileLink,
   windowsHost: boolean,
   out: MarkdownNode[]
 ): void {
-  const { links: textLinks, guesses } = extractTerminalFileLinkReadings(value, windowsHost)
+  const { links: textLinks, guesses } = extractTerminalFileLinkReadings(
+    value,
+    windowsHost,
+    PROSE_OPTIONS
+  )
   const links = selectExistingLinks(
     [...textLinks, ...guesses]
       .filter((link) => !hasPartialPathBoundary(value, link))
@@ -281,7 +288,7 @@ function inlineCodeFileLink(
 function transformFileLinks(node: MarkdownNode, find: FindFileLink, windowsHost: boolean): void {
   if (node.type === 'link') {
     const route = routeNativeChatHref(node.url)
-    if (route.kind === 'file') {
+    if (route.kind === 'file' && route.pathKind !== 'literal') {
       // The location encoding is lossy (`a.png%3A3` reads back as line 3), so keep what was written.
       node.data = {
         ...linkData(node),

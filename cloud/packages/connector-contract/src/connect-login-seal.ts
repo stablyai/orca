@@ -46,9 +46,7 @@ const rawOf = (key: KeyObject): string => {
 }
 
 const keyFor = (privateKey: KeyObject, publicKey: KeyObject, salt: Buffer): Buffer =>
-  Buffer.from(
-    hkdfSync('sha256', diffieHellman({ privateKey, publicKey }), salt, INFO, KEY_BYTES)
-  )
+  Buffer.from(hkdfSync('sha256', diffieHellman({ privateKey, publicKey }), salt, INFO, KEY_BYTES))
 
 /** The Mac's one-trip key pair: the public half for the start, the private half kept in memory. */
 export function createConnectLoginKey(): { publicKey: string; privateKey: string } {

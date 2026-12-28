@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 import SyncDatabase from '../../../../sqlite/sync-database'
-import { lastStatusDatabasePath } from '../../last-status-store'
-import { assemble } from '../../last-status-saved-rows'
+import { lastStatusDatabasePath } from '../../persistence/last-status-store'
+import { assemble } from '../../persistence/last-status-saved-rows'
 
 /** What a restart restores, in the last-status file shape, read straight from the saved rows. */
 export function readSavedStatus(lastStatusPath: string): string {
@@ -21,13 +21,6 @@ export function readSavedStatus(lastStatusPath: string): string {
   } finally {
     db.close()
   }
-}
-
-export function hasSavedStatus(lastStatusPath: string): boolean {
-  if (!existsSync(lastStatusDatabasePath(lastStatusPath))) {
-    return false
-  }
-  return Object.keys(JSON.parse(readSavedStatus(lastStatusPath)).entries).length > 0
 }
 
 /** Another connection holding the write lock, as a second process would. */
