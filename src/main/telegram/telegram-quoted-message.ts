@@ -87,6 +87,10 @@ export function quotedTelegramContext(
           id: from && String(from.id),
           fromBot: from?.is_bot ?? false
         })
-  const name = from ? { name: displayNameOf(from) } : {}
+  const chat = parent?.sender_chat
+  const author = chat
+    ? (visibleName(chat.title) ?? visibleName(chat.username))
+    : from && displayNameOf(from)
+  const name = author ? { name: author } : {}
   return [{ kind: 'quoted', ...name, ...access, text: forwardedLabel(parent) + text }]
 }
