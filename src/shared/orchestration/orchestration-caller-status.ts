@@ -44,4 +44,6 @@ export type OrchestrationPartyLocationResult = {
   pairedServer?: string
   /** Host-independent peer key fingerprint for `pairedServer`, so another client can resolve it. */
   pairedServerFingerprint?: string
+  /** Execution-host checkout identity verdict for the dispatch/worktree; avoids renderer clock guessing. */
+  checkoutIdentity?: 'exact' | 'replaced' | 'gone' | 'ambiguous'
 }

@@ -198,6 +198,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       db,
       dispatchId: started.dispatch.id,
       worktreeId: worktree.id,
+      worktreeInstanceId: worktree.instanceId ?? null,
       terminalHandle,
       setup: setupReceipt,
       effects

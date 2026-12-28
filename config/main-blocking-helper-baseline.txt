@@ -1226,7 +1226,7 @@
 4 src/main/runtime/orchestration/legacy-remote/federated-dispatch-observation-fence.ts
 4 src/main/runtime/orchestration/legacy-remote/federated-worker-release-host.ts
 3 src/main/runtime/orchestration/legacy-remote/federated-worker-stop-host.ts
-8 src/main/runtime/orchestration/legacy-remote/federation-control.ts # added orchestration.federationReadArchive via defineOrchestrationMethod (static RPC declaration)
+7 src/main/runtime/orchestration/legacy-remote/federation-control.ts
 1 src/main/runtime/orchestration/legacy-remote/federation-relay-enqueue.ts # its own transaction became savepoint-aware so a worker report and its record commit together; no new statements
 3 src/main/runtime/orchestration/legacy-remote/federation-relay.ts
 2 src/main/runtime/orchestration/legacy-remote/federation.ts

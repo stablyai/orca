@@ -402,4 +402,139 @@ describe('openOrchestrationWorker read-only archive guard (#88729)', () => {
       })
     ])
   })
+
+  it('refuses pairedServer redirect and opens archive preview when pairedServerFingerprint is missing', async () => {
+    const previews: BotWorkerArchiveModalRequest[] = []
+    useAppStore.setState({
+      runtimeEnvironments: [
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test seeds only environment id, name, and peerFingerprint fields read by pinned redirect.
+        { id: 'env-unpinned', name: 'Unpinned Box', peerFingerprint: 'fp-some-box' } as never
+      ]
+    })
+    callRuntimeRpcMock.mockResolvedValueOnce({
+      location: null,
+      pairedServer: 'env-unpinned'
+    })
+
+    const opened = await openOrchestrationWorker(
+      {
+        dispatchId: 'disp-paired-unpinned',
+        title: 'Unpinned paired worker',
+        worktreeId: 'repo::/remote/unpinned',
+        chatSessionId: null,
+        host: 'remote',
+        hostEnvironmentId: 'env-unpinned'
+      },
+      { kind: 'local' },
+      undefined,
+      {
+        botId: 'bot-a',
+        expectedHostId: 'runtime:env-unpinned',
+        openPreview: (request) => previews.push(request)
+      }
+    )
+
+    expect(opened).toBe(true)
+    expect(callRuntimeRpcMock).toHaveBeenCalledTimes(1)
+    expect(focusTerminalMock).not.toHaveBeenCalled()
+    expect(previews).toEqual([
+      expect.objectContaining({
+        botId: 'bot-a',
+        dispatchId: 'disp-paired-unpinned',
+        expectedHostId: 'runtime:env-unpinned'
+      })
+    ])
+  })
+
+  it('follows a pinned live native chat redirect from a paired Bot home even under clock skew', async () => {
+    const previews: BotWorkerArchiveModalRequest[] = []
+    seedWorktree('repo::/remote/skewed-chat', { createdAt: 9_999 })
+    useAppStore.setState({
+      runtimeEnvironments: [
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test seeds only environment id, name, and peerFingerprint fields read by pinned redirect.
+        { id: 'env-bot-home', name: 'Bot Home', peerFingerprint: 'fp-bot-home' } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test seeds only environment id, name, and peerFingerprint fields read by pinned redirect.
+        { id: 'env-exec-host', name: 'Exec Box', peerFingerprint: 'fp-exec-host' } as never
+      ]
+    })
+    callRuntimeRpcMock
+      .mockResolvedValueOnce({
+        location: null,
+        pairedServer: 'env-exec-remote-alias',
+        pairedServerFingerprint: 'fp-exec-host'
+      })
+      .mockResolvedValueOnce({ peerFingerprint: 'fp-local' })
+      .mockResolvedValueOnce({
+        location: {
+          kind: 'chat',
+          sessionId: 'sess-live-paired-chat',
+          worktreeId: 'repo::/remote/skewed-chat'
+        }
+      })
+    activateStructuredMock.mockResolvedValue(true)
+
+    const opened = await openOrchestrationWorker(
+      {
+        dispatchId: 'disp-paired-home-chat',
+        title: 'Live paired chat',
+        worktreeId: 'repo::/remote/skewed-chat',
+        chatSessionId: null,
+        host: 'remote',
+        hostEnvironmentId: 'env-exec-host'
+      },
+      { kind: 'environment', environmentId: 'env-bot-home' },
+      undefined,
+      {
+        botId: 'bot-a',
+        startedAt: 1_000,
+        isLive: true,
+        expectedHostId: 'runtime:env-exec-host',
+        openPreview: (request) => previews.push(request)
+      }
+    )
+
+    expect(opened).toBe(true)
+    expect(callRuntimeRpcMock).toHaveBeenNthCalledWith(
+      3,
+      { kind: 'environment', environmentId: 'env-exec-host' },
+      'orchestration.partyLocation',
+      { address: 'dispatch:disp-paired-home-chat' },
+      expect.anything()
+    )
+    expect(activateStructuredMock).toHaveBeenCalledTimes(1)
+    expect(previews).toHaveLength(0)
+  })
+
+  it('trusts authoritative host checkoutIdentity=exact even when worktree createdAt is 250ms past startedAt', async () => {
+    const previews: BotWorkerArchiveModalRequest[] = []
+    seedWorktree('repo::/tmp/orig-250ms', { createdAt: 2_250 })
+    callRuntimeRpcMock.mockResolvedValue({
+      location: null,
+      lost: 'terminal',
+      checkoutIdentity: 'exact'
+    })
+    openOrchestrationDispatchMock.mockResolvedValue(true)
+
+    const opened = await openOrchestrationWorker(
+      {
+        dispatchId: 'disp-orig-250ms',
+        title: 'Original checkout 250ms offset',
+        worktreeId: 'repo::/tmp/orig-250ms',
+        chatSessionId: null,
+        host: 'local'
+      },
+      { kind: 'local' },
+      undefined,
+      {
+        botId: 'bot-a',
+        startedAt: 2_000,
+        expectedHostId: 'local',
+        openPreview: (request) => previews.push(request)
+      }
+    )
+
+    expect(opened).toBe(true)
+    expect(openOrchestrationDispatchMock).toHaveBeenCalledTimes(1)
+    expect(previews).toHaveLength(0)
+  })
 })

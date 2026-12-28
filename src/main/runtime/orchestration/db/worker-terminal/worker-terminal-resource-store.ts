@@ -64,6 +64,7 @@ export class WorkerTerminalStore extends OrchestrationStore {
   createWorkerTerminalResourceStatement(params: {
     dispatchId: string
     worktreeId: string | null
+    worktreeInstanceId?: string | null
     terminalHandle: string
     paneKey: string | null
     processIncarnation: string | null
@@ -77,16 +78,17 @@ export class WorkerTerminalStore extends OrchestrationStore {
       this.db
         .prepare(
           `INSERT INTO worker_terminal_resources (
-         id, origin_dispatch_id, owner_dispatch_id, worktree_id, terminal_handle,
+         id, origin_dispatch_id, owner_dispatch_id, worktree_id, worktree_instance_id, terminal_handle,
          pane_key, process_incarnation, process_boot_id, endpoint_id, endpoint_incarnation, host_scope,
          ownership_state, release_state, retained_reason
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_requested', ?)`
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_requested', ?)`
         )
         .run(
           id,
           params.dispatchId,
           params.dispatchId,
           params.worktreeId,
+          params.worktreeInstanceId ?? null,
           params.terminalHandle,
           params.paneKey,
           params.processIncarnation,

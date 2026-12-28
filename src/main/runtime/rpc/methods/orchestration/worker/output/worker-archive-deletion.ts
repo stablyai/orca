@@ -11,6 +11,42 @@ import { sessionIdFromStructuredWorkerIncarnation } from '../../../../../orchest
 import { chatAssigneeSessionId } from '../../../../../orchestration/workers/lifecycle/chat-assignee'
 import { resolveStructuredWorkerForDispatch } from '../../structured-workers/orchestration-structured-worker-lifecycle'
 
+function unverifiableDeletionError(dispatchId: string): OrchestrationError {
+  return new OrchestrationError(
+    'archive_unavailable',
+    `Dispatch ${dispatchId} archive availability cannot be verified right now.`
+  )
+}
+
+/** Fail-closed DeletedChats tombstone check for pre-collected candidate session IDs (zero SQLite on main). */
+export async function assertArchiveSessionsNotDeleted(
+  runtime: OrcaRuntimeService,
+  dispatchId: string,
+  candidateSessionIds: readonly string[]
+): Promise<void> {
+  if (!getStructuredAgentSessionHost()) {
+    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  }
+  const deletedChats = getStructuredAgentSessionHost()?.deps.store.deletedChats
+  if (!deletedChats) {
+    throw unverifiableDeletionError(dispatchId)
+  }
+  for (const sessionId of candidateSessionIds) {
+    let deleted = false
+    try {
+      deleted = deletedChats.hasSession(sessionId)
+    } catch {
+      throw unverifiableDeletionError(dispatchId)
+    }
+    if (deleted) {
+      throw new OrchestrationError(
+        'archive_unavailable',
+        `Dispatch ${dispatchId} cannot be shown because its chat is no longer recorded.`
+      )
+    }
+  }
+}
+
 /** Enforces execution-host DeletedChats tombstones before any frozen worker archive is served. */
 export async function assertWorkerArchiveNotDeleted(
   runtime: OrcaRuntimeService,
@@ -22,13 +58,6 @@ export async function assertWorkerArchiveNotDeleted(
     resource?: Pick<WorkerTerminalResourceRow, 'terminal_handle'> | null
   } = {}
 ): Promise<void> {
-  if (!getStructuredAgentSessionHost()) {
-    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-  }
-  const deletedChats = getStructuredAgentSessionHost()?.deps.store.deletedChats
-  if (!deletedChats) {
-    return
-  }
   const candidates = new Set<string>()
   const add = (sessionId: string | null | undefined): void => {
     if (typeof sessionId === 'string' && sessionId.length > 0) {
@@ -49,12 +78,5 @@ export async function assertWorkerArchiveNotDeleted(
   if (context.resource) {
     add(chatAssigneeSessionId(context.resource.terminal_handle))
   }
-  for (const sessionId of candidates) {
-    if (deletedChats.hasSession(sessionId)) {
-      throw new OrchestrationError(
-        'archive_unavailable',
-        `Dispatch ${dispatchId} cannot be shown because its chat is no longer recorded.`
-      )
-    }
-  }
+  await assertArchiveSessionsNotDeleted(runtime, dispatchId, [...candidates])
 }

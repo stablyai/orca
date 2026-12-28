@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BotChatTreeHost } from '../../../../../bots/chat-tree/bot-chat-tree-host'
 import type { Bot } from '#shared/bot-types'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   createWorkerReleaseFixture,
   type WorkerReleaseFixture
@@ -17,6 +18,10 @@ const tempFiles: string[] = []
 function setup() {
   const fixture = createWorkerReleaseFixture()
   fixtures.push(fixture)
+  setStructuredAgentSessionHost(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: archive deletion guard reads only deps.store.deletedChats.hasSession.
+    { deps: { store: { deletedChats: { hasSession: () => false } } } } as never
+  )
   return fixture
 }
 
@@ -200,6 +205,7 @@ function seedDispatch(
 }
 
 afterEach(() => {
+  setStructuredAgentSessionHost(null)
   for (const file of tempFiles.splice(0)) {
     rmSync(file, { force: true })
   }

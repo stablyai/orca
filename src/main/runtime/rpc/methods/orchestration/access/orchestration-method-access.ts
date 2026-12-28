@@ -2,6 +2,7 @@
  * the registry refuses an orchestration method without one. */
 import { types } from 'node:util'
 import type { ZodType } from 'zod'
+import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { RpcContext, RpcTypedMethod, RpcTypedStreamingMethod } from '../../../core'
 import {
   checkPeerAccess,
@@ -212,6 +213,44 @@ export function defineOrchestrationMethod<
       }
       const checked = checkOrchestrationAccess(access, params, ctx)
       return handler(checked.params, ctx, checked.grant)
+    })
+  }
+}
+
+/**
+ * Defines a `localOnly` orchestration method whose handler takes no `caller`/`server`/`rule` grant.
+ * Refuses peer callers directly without reaching `checkPeerAccess`'s unreachable SQLite path.
+ */
+export function defineLocalOnlyOrchestrationMethod<
+  TName extends `orchestration.${string}`,
+  TSchema extends ZodType | null,
+  TResult
+>(
+  spec: Omit<RpcTypedMethod<TName, TSchema, TResult>, 'handler'> & {
+    readonly access: {
+      readonly kind: 'localOnly'
+      readonly targets: Readonly<
+        Partial<Record<FieldOf<ParsedParams<TSchema>>, OrchestrationSubjectKind>>
+      >
+    }
+    readonly handler: (params: ParsedParams<TSchema>, ctx: RpcContext) => TResult
+  }
+): OrchestrationMethod<TName, TSchema, TResult> {
+  const { access, handler, ...method } = spec
+  const declaration: OrchestrationMethodAccessDeclaration = access
+  return {
+    ...method,
+    orchestrationAccess: declaration,
+    handler: checked(handler, declaration, (params: ParsedParams<TSchema>, ctx: RpcContext) => {
+      const caller = ctx.orchestrationCaller
+      if (caller?.kind === 'peer') {
+        throw new OrchestrationError(
+          'forbidden',
+          `This command acts on this server as a whole, so only this server can run it, not ${caller.peerRun.home_label}. No effects were applied.`,
+          { effectsApplied: false }
+        )
+      }
+      return handler(params, ctx)
     })
   }
 }

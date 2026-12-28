@@ -512,4 +512,190 @@ describe('bots.workerArchiveRead remote and federation (#88729)', () => {
     expect(result).toBeNull()
     expect(reopen).not.toHaveBeenCalled()
   })
+
+  it('fails closed with zero content when DeletedChats tombstone store fails to load or throws', async () => {
+    const f = setup()
+    const readArchive = ORCHESTRATION_FEDERATION_CONTROL_METHODS.find(
+      (method) => method.name === 'orchestration.federationReadArchive'
+    )
+    expect(readArchive).toBeDefined()
+    seedDispatch(f, {
+      dispatchId: 'disp-tombstone-err',
+      creatorSessionId: 'sess-home',
+      taskId: 'task-tombstone-err',
+      title: 'Possibly deleted worker',
+      worktreeId: 'repo::/peer/maybe-deleted',
+      workerState: 'succeeded',
+      archive: {
+        kind: 'transcript_pin',
+        content: JSON.stringify({
+          version: 2,
+          agent: 'claude',
+          processIncarnation: 'inc-secret',
+          messages: [
+            {
+              id: 'm-secret',
+              role: 'assistant',
+              source: 'transcript',
+              timestamp: null,
+              blocks: [{ type: 'text', text: 'MUST NOT LEAK ON LOAD FAILURE' }]
+            }
+          ],
+          limited: false,
+          warnings: []
+        })
+      }
+    })
+    f.db.db
+      .prepare(
+        `INSERT INTO peer_mail_conversations (conversation_id, role, peer_fingerprint)
+         VALUES ('conv-err', 'peer', 'fp-owner-ok')`
+      )
+      .run()
+    f.db.db
+      .prepare(
+        `INSERT INTO peer_runs (run_id, conversation_id, peer_fingerprint, home_run_id, home_label)
+         VALUES ('run_disp-tombstone-err', 'conv-err', 'fp-owner-ok', 'home-run-err', 'Home Orca')`
+      )
+      .run()
+    // Ensure host cannot load (deletedChats stays unavailable).
+    setStructuredAgentSessionHost(null)
+    vi.spyOn(f.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockRejectedValue(
+      new Error('journal corrupt')
+    )
+    const ctx =
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only runtime and authenticatedCallerFingerprint.
+      { runtime: f.runtime, authenticatedCallerFingerprint: 'fp-owner-ok' } as never
+
+    await expect(
+      readArchive!.handler({ dispatchId: 'disp-tombstone-err' }, ctx)
+    ).rejects.toMatchObject({ code: 'archive_unavailable' })
+
+    // Also fail closed if hasSession throws.
+    setStructuredAgentSessionHost(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deletion guard reads only deps.store.deletedChats.hasSession.
+      {
+        deps: {
+          store: {
+            deletedChats: {
+              hasSession: () => {
+                throw new Error('sqlite busy')
+              }
+            }
+          }
+        }
+      } as never
+    )
+    f.db.db
+      .prepare(`UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?`)
+      .run('sess-maybe-deleted', 'disp-tombstone-err')
+    await expect(
+      readArchive!.handler({ dispatchId: 'disp-tombstone-err' }, ctx)
+    ).rejects.toMatchObject({ code: 'archive_unavailable' })
+  })
+
+  it('refuses a replacement created 250ms into the same SQLite second when no durable instanceId is recorded', async () => {
+    const f = setup()
+    seedDispatch(f, {
+      dispatchId: 'disp-same-sec',
+      creatorSessionId: 'sess-home',
+      taskId: 'task-same-sec',
+      title: 'Legacy same-second PTY',
+      worktreeId: 'repo::/worktrees/same-sec',
+      workerState: 'succeeded',
+      releaseState: 'released'
+    })
+    f.db.db
+      .prepare(
+        `UPDATE worker_terminal_resources SET created_at = ?, resume_session = ? WHERE owner_dispatch_id = ?`
+      )
+      .run(
+        '2026-12-28 12:00:00',
+        JSON.stringify({
+          agent: 'claude',
+          providerSession: { key: 'session_id', id: 'sess-same-sec' },
+          connectionId: null
+        }),
+        'disp-same-sec'
+      )
+    vi.spyOn(f.runtime.parts.records, 'getLiveTerminalPaneKey').mockReturnValue(null)
+    vi.spyOn(f.runtime.parts.catalog, 'showManagedTerminalWorkspace').mockResolvedValue(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume guard reads only createdAt/instanceId on ResolvedWorktree.
+      {
+        id: 'repo::/worktrees/same-sec',
+        createdAt: Date.parse('2026-12-28T12:00:00.250Z')
+      } as never
+    )
+    const reopen = vi.spyOn(f.runtime.parts.mobileTerminals, 'resumeAgentSessionInWorkspace')
+
+    const result = await openClosedWorkerTerminal(f.runtime, f.db, 'term_disp-same-sec')
+    expect(result).toBeNull()
+    expect(reopen).not.toHaveBeenCalled()
+  })
+
+  it('uses durable worktree_instance_id to allow original 250ms into same second and refuse replacement', async () => {
+    const f = setup()
+    seedDispatch(f, {
+      dispatchId: 'disp-inst-id',
+      creatorSessionId: 'sess-home',
+      taskId: 'task-inst-id',
+      title: 'Durable instanceId PTY',
+      worktreeId: 'repo::/worktrees/inst-id',
+      workerState: 'succeeded',
+      releaseState: 'released'
+    })
+    f.db.db
+      .prepare(
+        `UPDATE worker_terminal_resources
+            SET worktree_instance_id = ?, created_at = ?, resume_session = ?
+          WHERE owner_dispatch_id = ?`
+      )
+      .run(
+        'inst-original',
+        '2026-12-28 12:00:00',
+        JSON.stringify({
+          agent: 'claude',
+          providerSession: { key: 'session_id', id: 'sess-inst-id' },
+          connectionId: null
+        }),
+        'disp-inst-id'
+      )
+    vi.spyOn(f.runtime.parts.records, 'getLiveTerminalPaneKey').mockReturnValue(null)
+    const showWorkspace = vi
+      .spyOn(f.runtime.parts.catalog, 'showManagedTerminalWorkspace')
+      .mockResolvedValueOnce(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume guard reads only createdAt/instanceId on ResolvedWorktree.
+        {
+          id: 'repo::/worktrees/inst-id',
+          instanceId: 'inst-replaced',
+          createdAt: Date.parse('2026-12-28T12:00:00.050Z')
+        } as never
+      )
+      .mockResolvedValue(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume guard reads only createdAt/instanceId on ResolvedWorktree.
+        {
+          id: 'repo::/worktrees/inst-id',
+          instanceId: 'inst-original',
+          createdAt: Date.parse('2026-12-28T12:00:00.250Z')
+        } as never
+      )
+    const reopen = vi
+      .spyOn(f.runtime.parts.mobileTerminals, 'resumeAgentSessionInWorkspace')
+      .mockResolvedValue({
+        ok: true,
+        handle: 'term-reopened-orig',
+        paneKey: 'pane-reopened-orig',
+        ptyId: 'pty-reopened-orig'
+      })
+
+    expect(await openClosedWorkerTerminal(f.runtime, f.db, 'term_disp-inst-id')).toBeNull()
+    expect(reopen).not.toHaveBeenCalled()
+
+    expect(await openClosedWorkerTerminal(f.runtime, f.db, 'term_disp-inst-id')).toEqual({
+      kind: 'terminal',
+      handle: 'term-reopened-orig'
+    })
+    expect(reopen).toHaveBeenCalledTimes(1)
+    expect(showWorkspace).toHaveBeenCalledTimes(3)
+  })
 })

@@ -28,6 +28,7 @@ import type { RpcContext } from '../../core'
 import { defineOrchestrationMethod } from './access/orchestration-method-access'
 import { workspaceTeammateOf } from '../../../../bots/team-share/agent-workspace-tracker'
 import { openClosedWorkerTerminal } from './worker/follow-up/closed-worker-terminal'
+import { verifyCheckoutIdentity } from '../../../orchestration/workers/checkout-identity'
 import { ensureStructuredHostInstalled } from '../structured-sessions/creation/structured-agent-session-gate'
 
 async function locateParty(
@@ -42,24 +43,61 @@ async function locateParty(
     // Terminal routing remains usable when chat records cannot be installed.
   }
   const { runtime } = ctx
+  const db = runtime.getOrchestrationDb()
   const located = locateOrchestrationParty(
     params.address,
     {
-      db: runtime.getOrchestrationDb(),
+      db,
       records,
       terminalPaneKey: (handle) => runtime.getTerminalPaneKey(handle),
       terminalHandleForPaneKey: (paneKey) => runtime.getTerminalHandleForPaneKey(paneKey)
     },
     params.messageIds
   )
+  const dispatchId = params.address.startsWith('dispatch:')
+    ? params.address.slice('dispatch:'.length)
+    : null
+  const withCheckoutIdentity = await attachCheckoutIdentity(runtime, db, dispatchId, located)
   // Omit owner-pairing peer fingerprints for teammate callers.
   if (!workspaceTeammateOf(ctx)) {
-    return located
+    return withCheckoutIdentity
   }
-  const { pairedServerFingerprint: _omit, ...rest } = located
+  const { pairedServerFingerprint: _omit, ...rest } = withCheckoutIdentity
   return rest.location?.kind === 'terminal'
     ? { ...rest, location: { ...rest.location, peerFingerprint: undefined } }
     : rest
+}
+
+async function attachCheckoutIdentity(
+  runtime: RpcContext['runtime'],
+  db: OrchestrationDb | null,
+  dispatchId: string | null,
+  located: OrchestrationPartyLocationResult
+): Promise<OrchestrationPartyLocationResult> {
+  if (!db || !dispatchId || located.pairedServer) {
+    return located
+  }
+  const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
+  const worktreeId =
+    located.location?.kind === 'chat'
+      ? located.location.worktreeId
+      : located.lost === 'terminal'
+        ? resource?.worktree_id
+        : null
+  if (!worktreeId || !resource) {
+    return located
+  }
+  const workspace = await runtime.parts.catalog
+    .showManagedTerminalWorkspace(`id:${worktreeId}`)
+    .catch(() => null)
+  return {
+    ...located,
+    checkoutIdentity: verifyCheckoutIdentity({
+      recordedInstanceId: resource.worktree_instance_id,
+      recordedCreatedAt: resource.created_at,
+      workspace
+    })
+  }
 }
 
 /** The terminal worker a lookup answered with, or proved lost. */

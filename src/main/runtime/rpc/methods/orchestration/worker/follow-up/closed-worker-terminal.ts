@@ -6,13 +6,32 @@ import type { OrchestrationPartyLocation } from '../../../../../../../shared/orc
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { readWorkerResumeSession } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
-import { orchestrationTimestampToMs } from '../output/worker-output'
+import { verifyCheckoutIdentity } from '../../../../../orchestration/workers/checkout-identity'
 import { userTabHoldingSession } from './worker-follow-up-choice'
 import { reopenWorkerTerminal } from './worker-follow-up-placement'
 
 // A resume that failed may still have spawned; its retry keeps the request id so it reconciles that pane.
 // Taken before any await, so opens that overlap (desktop and phone) share one request and get one terminal.
 const uncertain = new Map<string, string>()
+
+async function isOriginalCheckout(
+  runtime: OrcaRuntimeService,
+  resource: { worktree_id: string | null; worktree_instance_id?: string | null; created_at: string }
+): Promise<boolean> {
+  if (!resource.worktree_id) {
+    return false
+  }
+  const workspace = await runtime.parts.catalog
+    .showManagedTerminalWorkspace(`id:${resource.worktree_id}`)
+    .catch(() => null)
+  return (
+    verifyCheckoutIdentity({
+      recordedInstanceId: resource.worktree_instance_id,
+      recordedCreatedAt: resource.created_at,
+      workspace
+    }) === 'exact'
+  )
+}
 
 /** Null keeps the lookup's answer: the worker's terminal is still there, or its conversation cannot resume here. */
 export async function openClosedWorkerTerminal(
@@ -32,19 +51,7 @@ export async function openClosedWorkerTerminal(
   ) {
     return null
   }
-  const workspace = await runtime.parts.catalog
-    .showManagedTerminalWorkspace(`id:${resource.worktree_id}`)
-    .catch(() => null)
-  const resourceCreatedAtMs = orchestrationTimestampToMs(resource.created_at)
-  const effectiveCreatedAtMs = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(resource.created_at)
-    ? resourceCreatedAtMs + 999
-    : resourceCreatedAtMs
-  if (
-    !workspace ||
-    workspace.createdAt === undefined ||
-    resourceCreatedAtMs <= 0 ||
-    workspace.createdAt > effectiveCreatedAtMs
-  ) {
+  if (!(await isOriginalCheckout(runtime, resource))) {
     return null
   }
   const mutationId = uncertain.get(resource.id) ?? randomUUID()
@@ -54,6 +61,11 @@ export async function openClosedWorkerTerminal(
     // An earlier uncertain resume is settled once its conversation reports.
     uncertain.delete(resource.id)
     return { kind: 'terminal', handle: held }
+  }
+  // Revalidate immediately before spawning so a checkout swap during lookup cannot resume in a replacement.
+  if (!(await isOriginalCheckout(runtime, resource))) {
+    uncertain.delete(resource.id)
+    return null
   }
   const reopened = await reopenWorkerTerminal(
     runtime.parts.mobileTerminals,

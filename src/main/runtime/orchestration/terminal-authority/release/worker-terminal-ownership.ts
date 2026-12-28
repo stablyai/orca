@@ -40,6 +40,7 @@ export type WorkerTerminalResourceRow = {
   owner_dispatch_id: string
   prior_owner_dispatch_ids: string
   worktree_id: string | null
+  worktree_instance_id: string | null
   terminal_handle: string
   pane_key: string | null
   process_incarnation: string | null

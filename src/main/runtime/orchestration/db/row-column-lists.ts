@@ -112,6 +112,7 @@ export const WORKER_TERMINAL_RESOURCE_COLUMNS = [
   'owner_dispatch_id',
   'prior_owner_dispatch_ids',
   'worktree_id',
+  'worktree_instance_id',
   'terminal_handle',
   'pane_key',
   'process_incarnation',

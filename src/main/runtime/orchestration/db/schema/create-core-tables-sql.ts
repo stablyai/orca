@@ -181,6 +181,7 @@ CREATE TABLE IF NOT EXISTS worker_terminal_resources (
   owner_dispatch_id        TEXT NOT NULL,
   prior_owner_dispatch_ids TEXT NOT NULL DEFAULT '[]',
   worktree_id              TEXT,
+  worktree_instance_id     TEXT,
   terminal_handle          TEXT NOT NULL,
   pane_key                 TEXT,
   process_incarnation      TEXT,
