@@ -9,9 +9,9 @@ import {
   type PasteRuleMatch
 } from '@tiptap/core'
 import Link from '@tiptap/extension-link'
-import { Mark, type Fragment, type MarkType } from '@tiptap/pm/model'
+import { Fragment, Mark, Slice, type MarkType, type ResolvedPos } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
-import { AddMarkStep, ReplaceStep } from '@tiptap/pm/transform'
+import { AddMarkStep, ReplaceStep, type Step } from '@tiptap/pm/transform'
 import { find as findLinks } from 'linkifyjs'
 import {
   findProseUrlEnd,
@@ -82,6 +82,24 @@ function skipAutolinkAfterBulkPaste(plugin: Plugin): Plugin {
         ? null
         : append.call(plugin, transactions, oldState, state)
   })
+}
+
+// A marker typed at the start of a link label has the link mark too; deleting it keeps the link.
+export function isPartOfLinkAt(
+  $pos: ResolvedPos,
+  { from, to }: { from: number; to: number },
+  type: MarkType
+): boolean {
+  const link = getMarkRange($pos, type)
+  return !!link && from >= link.from && to <= link.to && to - from < link.to - link.from
+}
+
+function withTextMarks(content: Fragment, marks: readonly Mark[]): Fragment {
+  return Fragment.fromArray(
+    content.content.map((node) =>
+      node.isText ? node.mark(marks) : node.copy(withTextMarks(node.content, marks))
+    )
+  )
 }
 
 // A label such as $x$ can reopen as math without its link. Check only the converted span.
@@ -158,6 +176,10 @@ function typedLinkRule(editor: Editor, type: MarkType, rule: InputRule): InputRu
       }
       // A pasted URL may already be linked, including the closing parenthesis.
       const marks = type.removeFromSet($end.nodeBefore?.marks ?? [])
+      // An emphasis pair that starts before '[' has already taken a character from the label.
+      if (!Mark.sameSet(type.removeFromSet(nodeAfter?.marks ?? []), marks)) {
+        return null
+      }
       for (const node of doc.slice(labelEnd, to).content.content) {
         const link = type.isInSet(node.marks)
         if (
@@ -225,23 +247,22 @@ export const RichMarkdownLink = Link.extend({
           if (!tr.getMeta('inputRule') || tr.getMeta('typedMarkdownLink')) {
             return true
           }
+          const { $from } = state.selection
           if (tr.steps.some((step) => step instanceof AddMarkStep)) {
-            const { $from } = state.selection
             const end = $from.parentOffset
             const before = $from.parent.textBetween(Math.max(0, end - MAX_TYPED_LINK), end)
             if (OPEN_DESTINATION.test(before)) {
               return false
             }
-            // A shortcut entirely inside one link can still format its label.
-            const link = getMarkRange($from, type)
-            const deletions = tr.steps.filter((step) => step instanceof ReplaceStep)
-            if (link && deletions.every(({ from, to }) => from >= link.from && to <= link.to)) {
-              return true
-            }
           }
-          return !tr.steps.some(
-            (step, index) =>
-              step instanceof ReplaceStep && tr.docs[index].rangeHasMark(step.from, step.to, type)
+          const isDeletion = (step: Step): step is ReplaceStep =>
+            step instanceof ReplaceStep && step.from < step.to
+          return (
+            tr.steps.filter(isDeletion).every((step) => isPartOfLinkAt($from, step, type)) ||
+            !tr.steps.some(
+              (step, index) =>
+                isDeletion(step) && tr.docs[index].rangeHasMark(step.from, step.to, type)
+            )
           )
         },
         // Closing **[label](url)** must not extend the link to the next key.
@@ -259,6 +280,16 @@ export const RichMarkdownLink = Link.extend({
       new Plugin({
         key: new PluginKey('richMarkdownLinkSelectionOnPaste'),
         props: {
+          // ProseMirror ignores stored marks here, so text pasted after a typed link would join it.
+          transformPasted: (slice, { state }, plain) => {
+            const { storedMarks, selection } = state
+            return plain &&
+              storedMarks &&
+              !type.isInSet(storedMarks) &&
+              type.isInSet(selection.$from.marks())
+              ? new Slice(withTextMarks(slice.content, storedMarks), slice.openStart, slice.openEnd)
+              : slice
+          },
           // Pasting a url over selected text links it, so example.com still turns the selection into a link.
           handlePaste: (view, _event, slice) => {
             if (view.state.selection.empty) {

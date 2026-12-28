@@ -1,6 +1,7 @@
 import { InputRule, type JSONContent } from '@tiptap/core'
 import { OrderedList } from '@tiptap/extension-list'
 import { Plugin } from '@tiptap/pm/state'
+import { isPartOfLinkAt } from '../links/rich-markdown-link-mark'
 import { ORDERED_LIST_MARKER_PATTERN } from './rich-markdown-ordered-list-lines'
 import { tokenizeRichMarkdownOrderedList } from './rich-markdown-ordered-list-tokenizer'
 
@@ -15,7 +16,9 @@ export const RichMarkdownOrderedList = OrderedList.extend({
           find: rule.find,
           handler: (props) => {
             const { state, range } = props
-            return state.doc.rangeHasMark(range.from, range.to, state.schema.marks.link)
+            const { link } = state.schema.marks
+            return state.doc.rangeHasMark(range.from, range.to, link) &&
+              !isPartOfLinkAt(state.doc.resolve(range.to), range, link)
               ? null
               : rule.handler(props)
           }

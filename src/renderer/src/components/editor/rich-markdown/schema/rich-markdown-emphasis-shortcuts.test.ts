@@ -88,6 +88,8 @@ it('keeps typed links and the surrounding text when other input rules run', () =
   ]) {
     expect(savedAfterTyping(line)).toBe(line)
   }
+  // The emphasis pair opens before '[', so the text stays literal and the label keeps its `*`.
+  expect(savedAfterTyping('*[*.md](docs/)* z')).toBe('*\\[*.md\\](docs/)* z')
   expect(savedAfterTyping('See [the _id](docs/user_id.md) here.')).toBe(
     'See [the \\_id](docs/user_id.md) here.'
   )
@@ -103,6 +105,15 @@ it('keeps typed links and the surrounding text when other input rules run', () =
   expect(
     savedAfterTyping('- [_app.tsx](src/_app.tsx) and [_document.tsx](src/_document.tsx) here')
   ).toBe('- [\\_app.tsx](src/_app.tsx) and [\\_document.tsx](src/_document.tsx) here')
+})
+
+it('keeps text pasted right after a typed link out of the link', () => {
+  const markdown = savedAfter((view) => {
+    typeText(view, '[`_app`](src/_app.tsx)')
+    view.pasteText(' and [_b')
+    typeText(view, '_ c')
+  })
+  expect(markdown).toBe('[`_app`](src/_app.tsx) and [\\_b\\_ c')
 })
 
 it('does not fold a link into the alt text of a later image', () => {
@@ -122,4 +133,15 @@ it('keeps syntax typed inside a link literal when its label is parsed again', ()
     typeText(view, '[a](u)')
   })
   expect(markdown).toBe('[la\\[a&#93;(u)bel](original)')
+})
+
+it('still turns a line that starts with a link into a heading, list or quote', () => {
+  for (const marker of ['# ', '- ', '1. ', '> ']) {
+    const markdown = savedAfter((view) => {
+      typeText(view, '[docs](u) tail')
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1)))
+      typeText(view, marker)
+    })
+    expect(markdown).toBe(`${marker}[docs](u) tail`)
+  }
 })
