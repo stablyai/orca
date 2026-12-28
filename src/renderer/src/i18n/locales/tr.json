@@ -3917,8 +3917,8 @@
             "hostCollisionUpdateServer": "Bu çalışma alanı birden fazla ana makinede aynı yolda bulunuyor. Çalışma alanını güvenle kaldırmak için eşleştirilmiş sunucudaki Orca’yı güncelleyin.",
             "hostCollision": "Hata: bu çalışma alanı aynı yolda birden fazla sunucuda mevcut",
             "hostUnresolved": "Orca, bu çalışma alanının hangi sunucuya ait olduğunu belirleyemiyor. Projeleri yenileyip tekrar inceleyin.",
-            "gitStatusUnavailable": "Orca bu çalışma alanının git durumunu kontrol edemedi. Tekrar deneyin veya onu sunucuya özel kenar çubuğundan ya da proje listesinden silin.",
-            "gitStatusUnavailableOlderPeer": "Orca bu git durumu hatasını bir sunucuyla eşleştiremedi. Bağlı eski eşi güncelleyin veya çalışma alanını sunucuya özel kenar çubuğundan ya da proje listesinden silin.",
+            "gitStatusUnavailable": "Orca bu çalışma alanının git durumunu kontrol edemedi. Tekrar deneyin veya çalışma alanını ait olduğu ana makinenin kenar çubuğundan ya da proje listesinden silin.",
+            "gitStatusUnavailableOlderPeer": "Orca bu git durumu hatasını bir ana makineyle eşleştiremedi. Daha eski sürümdeki bağlı Orca'yı güncelleyin veya çalışma alanını ait olduğu ana makinenin kenar çubuğundan ya da proje listesinden silin.",
             "forceNeedsApproval": "Zorla silmeden önce bu çalışma alanını inceleyip onaylayın.",
             "agentStartedSinceConfirmation": "Bu çalışma alanında bir ajan çalışıyor. Ajanın durdurulmasını gözden geçirmek için silme işlemini tekrar başlatın."
           }
@@ -5165,7 +5165,7 @@
         "5fea151559": "GitHub bağlantısı kopyalanamadı",
         "2e77dc2053": "GitHub bağlantısı kopyalandı",
         "2ef631437e": "Bu soruna bağlı çalışma alanı açılamıyor.",
-        "bf43425540": "Yorum",
+        "bf43425540": "Yorum yap",
         "0a73f59e85": "Yorumu gönder",
         "c5c117270e": "Yorum ekleyin…",
         "082515176a": "Yorum eklenemedi",
@@ -5353,7 +5353,7 @@
         "16b3412570": "Merge",
         "131865e231": "Çalışma alanı oluştur",
         "f2e64d1c20": "GitLab'da aç",
-        "84012fa8fb": "Yorum",
+        "84012fa8fb": "Yorum yap",
         "c08e1d5a57": "{{value0}}{{value1}} üzerine yorum yapın…",
         "f11e3e7675": "Bu MR için pipeline çalıştırması yok.",
         "808b1ca1ba": "Değiştirilen dosya yok.",
@@ -5412,7 +5412,7 @@
         "approvalsRemaining_one": "{{count}} onay kaldı"
       },
       "JiraIssueWorkspace": {
-        "b0b92666c9": "Yorum",
+        "b0b92666c9": "Yorum yap",
         "a585fd204e": "Jira yorumu ekleyin...",
         "2441be6f9f": "Çalışma alanı başlat",
         "9178090e26": "Henüz yorum yok.",
@@ -6166,7 +6166,7 @@
         "jiraLinkSourceUnavailable": "Bu Jira sorunu bağlanamadı. Jira'yı yeniden bağlayın veya eşleşen siteyi seçin, ardından tekrar deneyin.",
         "loadPageUnreachable": "Sayfa {{value0}}, GitHub aramasının döndürebileceği sınırın ötesinde.",
         "loadPageFailed": "Sayfa {{value0}} GitHub'dan yüklenemedi.",
-        "loadPageNoMoreResults": "Sayfa {{value0}}'da başka sonuç yok.",
+        "loadPageNoMoreResults": "{{value0}}. sayfada başka sonuç yok.",
         "linearHasWorktreeLoadFailed": "Bir Orca çalışma alanına bağlı Linear sorunları yüklenemedi.",
         "linearHasWorktreePartialLoadFailed": "Bir Orca çalışma alanına bağlı bazı Linear sorunları yüklenemedi. Tekrar denemek için yenileyin.",
         "linearHasWorktreeSearchPlaceholder": "Bir Orca çalışma alanına bağlı sorunları filtrele…",
@@ -6506,7 +6506,7 @@
                 "94a4e6e4fa": "yok"
               },
               "Comments": {
-                "fd5cccd138": "Yorum",
+                "fd5cccd138": "Yorum yap",
                 "editCommentLabel": "Yorumu düzenle",
                 "1c95937c8b": "Bir yorum yazın…",
                 "c0e576e96b": "İptal",
@@ -11453,17 +11453,17 @@
           "aa204f185f": "Güncel GitHub CLI REST, Search ve GraphQL oran sınırları.",
           "1ec5c91e1d": "Git kullanıcı adınızı, özel bir ön eki kullanın veya ön ek kullanmayın.",
           "1ffaadf0a0": "Worktree oluşturulurken branch adlarına eklenen önek.",
-          "b559bf9899": "e.g. feature",
+          "b559bf9899": "ör. feature",
           "aefa1ecb59": "Yapılandırılmış git kullanıcı adı yok",
           "3d172725cc": "Yok",
           "1f32ba27a6": "Özel",
-          "sourceControlGroupOrderDescription": "Kaynak kontrolü bölümünde Hazırlanan değişiklikler veya Değişiklikler gruplarından hangisinin önce görüneceğini seçin.",
+          "sourceControlGroupOrderDescription": "Kaynak kontrolü bölümünde önce Stage edilmiş grubunun mu yoksa Değişiklikler grubunun mu görüneceğini seçin.",
           "changesFirst": "Önce değişiklikler",
-          "stagedFirst": "Önce hazırlananlar",
+          "stagedFirst": "Önce stage edilenler",
           "compareAgainstUpstreamDescription": "Commit'leri repository'nin varsayılan branch'iyle veya branch'in upstream'iyle karşılaştırın. Upstream yoksa repository varsayılanını kullanın. Git'te her worktree için değiştirebilirsiniz. PR ve rebase hedefleri değişmez.",
           "compareBaseRepositoryDefault": "Repo varsayılanı",
           "compareBaseBranchUpstream": "Dalın izlediği uzak dal",
-          "refreshLocalBaseDescription": "Çalışma alanı oluştururken, <diffCommand>git diff main...HEAD</diffCommand> gibi doğru karşılaştırmalar için uzak temeli yenileyip yerel dalını (ör. <mainBranch>main</mainBranch> veya <masterBranch>master</masterBranch>) ileri sarın. Commit edilmemiş değişiklikleri veya yalnızca yerel commit'leri olan dalları atlayın.",
+          "refreshLocalBaseDescription": "Çalışma alanı oluştururken, <diffCommand>git diff main...HEAD</diffCommand> gibi doğru karşılaştırmalar için uzaktaki temel branch'i yenileyip ona karşılık gelen yerel branch'i (ör. <mainBranch>main</mainBranch> veya <masterBranch>master</masterBranch>) ileri alır. Commit edilmemiş değişiklikleri veya yalnızca yerelde bulunan commit'leri olan branch'leri atlar.",
           "jiraIssueKeyCasingDescription": "Önerilen çalışma alanı ve dal adlarında PROJ-123 veya proj-123 seçin. Mevcut ve elle girilen adlar değişmez.",
           "jiraIssueKeyCasingLowercase": "Küçük harf",
           "jiraIssueKeyCasingPreserve": "Büyük harfli anahtar",
@@ -11993,7 +11993,7 @@
           "e56668c291": "Genel ayarı kullan",
           "fbb77e122a": "Özel komut seçilen metin eylemleri için repoya özel yedek komut.",
           "ebffc5a28c": "Özel komut",
-          "f9941f0caf": "e.g. ollama run llama3.1 {prompt}"
+          "f9941f0caf": "ör. ollama run llama3.1 {prompt}"
         },
         "RepositorySourceControlAiEnablement": {
           "62511a575d": "Genel ayarı kullan",
@@ -13691,7 +13691,7 @@
             "035134fcd9": "worktree",
             "0c75583ca9": "güvenli bir şekilde",
             "bae91effdd": "güncel temel",
-            "de06e9d105": "temel referans",
+            "de06e9d105": "temel referans, yerel dalı, dalları, ileri sarma",
             "ab0e22c9f6": "yerel main'i yenile",
             "d9f70d51a0": "güncelliğini yitirmiş main",
             "0849b571fe": "güncel",
@@ -13700,12 +13700,12 @@
             "564942ffc5": "origin/main",
             "28192e3a63": "master",
             "e3e9adde59": "main",
-            "0e993bf00f": "Çalışma alanı oluştururken uzak temeli yenileyip eşleşen yerel dalı ileri sarın. Commit edilmemiş değişiklikleri veya yalnızca yerel commit'leri olan dalları atlayın.",
+            "0e993bf00f": "Çalışma alanı oluştururken uzaktaki temel branch'i yenileyip eşleşen yerel branch'i ileri alır. Commit edilmemiş değişiklikleri veya yalnızca yerelde bulunan commit'leri olan branch'leri atlar.",
             "769ddd7f81": "özel",
             "1d2fae1fa2": "git kullanıcı adı",
             "f83c8937c4": "branch adlandırma",
             "5ecd91c5ef": "Worktree oluşturulurken branch adlarına eklenen ön ek.",
-            "sourceControlGroupOrderDescription": "Kaynak kontrolü bölümünde önce Stage edilmiş değişiklikler grubunun mu yoksa Değişiklikler grubunun mu görüneceğini seçin.",
+            "sourceControlGroupOrderDescription": "Kaynak kontrolü bölümünde önce Stage edilmiş grubunun mu yoksa Değişiklikler grubunun mu görüneceğini seçin.",
             "groupOrder": "grup sırası",
             "changesFirst": "önce değişiklikler",
             "stagedFirst": "önce stage edilenler",
@@ -14652,7 +14652,7 @@
                 "options": {
                   "commitMessage": "Commit mesajını stage edilmiş değişikliklerden oluşturun.",
                   "pullRequest": "Barındırılan inceleme başlığını ve açıklamasını oluşturun.",
-                  "branchName": "İlk ajan görevinden Orca tarafından oluşturulan branch'leri yeniden adlandırın.",
+                  "branchName": "Orca tarafından oluşturulan branch'leri ilk ajan görevine göre yeniden adlandırır.",
                   "fixCommitFailure": "Bir commit hook'u veya git commit başarısız olduğunda bir ajan başlatın.",
                   "fixChecks": "Barındırılan inceleme kontrolleri başarısız olduğunda bir ajan başlatın.",
                   "resolveConflicts": "Yerel veya barındırılan inceleme merge conflict'leri için bir ajan başlatın.",
@@ -14661,7 +14661,7 @@
                   "unsupportedSavedAgent": "{{value0}} bu metin oluşturma tarifini çalıştıramaz. Aşağıdaki desteklenen ajanlardan birini seçin.",
                   "resolveComments": "Seçilen çözülmemiş PR veya MR yorumlarından bir ajan başlatın.",
                   "fixPushFailure": "Bir pre-push hook'u veya git push başarısız olduğunda bir ajan başlatın.",
-                  "commitMessageSharedModel": "Pull request ayrıntıları, Dal adı ve Sohbet adı, “Varsayılanla aynı” seçildiğinde bu modeli devralır."
+                  "commitMessageSharedModel": "Pull request ayrıntıları, Branch adı ve Sohbet adı, “Varsayılanla aynı” seçildiğinde bu modeli devralır."
                 }
               }
             }
@@ -14698,7 +14698,7 @@
                   "707180d09c": "glab auth login",
                   "54a640af7a": "GitLab CLI'yi Yükle",
                   "faddeb763d": "GitLab CLI durumu bu çalışma zamanında henüz kullanılamıyor.",
-                  "a47f71e357": "CLI.",
+                  "a47f71e357": "CLI üzerinden.",
                   "2a6b359e75": "glab",
                   "1f2b347bd3": "Merge request'ler, sorunlar, yapılacaklar ve pipeline'lar",
                   "8d90249d22": "gh auth login",
@@ -17624,7 +17624,7 @@
             "scopeNoMatchingCommits": "Eşleşen commit yok",
             "scopeNoBranchCommitsYet": "Bu dalda henüz commit yok",
             "scopeNoCommitsYet": "Henüz commit yok",
-            "scopeOlderHistory": "Git Graph içinde daha eski geçmiş",
+            "scopeOlderHistory": "Git Grafiği içinde daha eski geçmiş",
             "scopeNoUncommitted": "Commit edilmemiş değişiklik yok.",
             "scopeCommitFiles": "Dosyalar",
             "gitGraphButton": "Grafik",
@@ -17671,7 +17671,7 @@
             "b0da3a4d3e": "Başlatma tarifi zaten kaydedildi",
             "bff4795a6d": "Kaydedilen tarifi güncellemek için ajanı, argümanları veya istem şablonunu değiştirin.",
             "5c75b24735": "Orca başlatmadan önce ajanın alacağı içeriği özelleştirin.",
-            "repoAgentOverrideNote": "Bu repository, genel varsayılanınızı ({{global}}) geçersiz kılar ve şu anda {{effective}} çalıştırır. Burada neyin çalıştığını değiştirmek için bu repository'e kaydedin."
+            "repoAgentOverrideNote": "Bu repository, genel varsayılanınızı ({{global}}) geçersiz kılar ve şu anda {{effective}} çalıştırır. Burada neyin çalıştığını değiştirmek için bu repository'ye kaydedin."
           },
           "SourceControlTextGenerationDialog": {
             "c5b7fa7cb6": "Genel varsayılan olarak kaydet",
@@ -17706,7 +17706,7 @@
                 "3fff651d32": "PR yorumu ekle",
                 "ea9fd5ed6a": "Konuşma başlat...",
                 "8987d5a3dd": "Çözüldü",
-                "ba20d1a896": "{{value0}} kullanıcısına yanıtla",
+                "ba20d1a896": "Yanıt ver: {{value0}}",
                 "f6a40263ff": "Kaydet",
                 "b062f55f29": "İptal",
                 "c1f6fc006a": "Yanıtla",
@@ -17766,7 +17766,7 @@
                 "b4e8a1c902": "Kuyrukta",
                 "e8b4c1a903": "Çözüldü · {{value0}}",
                 "c3a8e5d710": "İnceleme gerekiyor · {{value0}}",
-                "a7f0c7e8d1": "Kuyruk",
+                "a7f0c7e8d1": "Kuyruğa al",
                 "8a621a2c4f": "Gruplandırılmış",
                 "b13f85d75c": "Zaman çizelgesi",
                 "f5cf324efa": "Yorum görüntüleme seçenekleri",
@@ -17848,7 +17848,7 @@
                   "body": "Orca bu branch için {{reviewLabel}} durumunu doğrulamadı. Yeniden kontrol etmek için tekrar deneyin."
                 },
                 "paused": {
-                  "title": "{{provider}} yenileme duraklatıldı",
+                  "title": "{{provider}} yenilemesi duraklatıldı",
                   "body": "{{provider}} geçici olarak istekleri sınırlıyor. Bu, görüntülenen API kotası tükenmemiş olsa bile gerçekleşebilir."
                 },
                 "network": {
@@ -18088,7 +18088,7 @@
                   "titlePrAlreadyMerged": "PR zaten merge edilmiş",
                   "titleCheckOutBranchToSync": "Commit'leri senkronize etmeden önce bir branch'i checkout edin",
                   "titlePublishBranchFirst": "Commit'leri senkronize etmek için önce branch'i yayımlayın",
-                  "titleUseForcePush": "Commit ve force push seçeneğini kullanın — remote'da yalnızca yerel commit'lerin eski kopyaları var",
+                  "titleUseForcePush": "“Commit'le ve force push et” seçeneğini kullanın — remote'da yalnızca yerel commit'lerin eski kopyaları var",
                   "titleCommitThenPullPush": "Commit'leyin, ardından pull ve push yapın",
                   "rebaseFromBase": "Temel branch'ten rebase et",
                   "rebaseChooseRemoteBase": "Rebase için remote'daki bir temel branch'i seçin",
@@ -18183,7 +18183,7 @@
                   "statusDefaultBranch": "Varsayılan branch",
                   "statusForkUnsupported": "Fork desteklenmiyor",
                   "statusPushFirst": "Önce push edin",
-                  "statusForcePushFirst": "Önce zorla gönderim yapın",
+                  "statusForcePushFirst": "Önce force push edin",
                   "statusSyncFirst": "Önce senkronize edin",
                   "statusUnsupported": "Desteklenmiyor",
                   "rebaseOntoNamedBase": "{{base}} üzerine rebase",
@@ -18575,14 +18575,14 @@
               "stack": {
                 "confirmation": {
                   "84f6f5b9eb": "Dahil edilenler: {{numbers}}. ",
-                  "541984b2eb": "#{{pr}} üzerinden kuyruğa alınsın mı?",
-                  "1feef35ca4": "#{{pr}} üzerinden merge edilsin mi?",
+                  "541984b2eb": "#{{pr}} ve yığında onun altındaki tüm PR'lar kuyruğa alınsın mı?",
+                  "1feef35ca4": "#{{pr}} ve yığında onun altındaki tüm PR'lar merge edilsin mi?",
                   "queueDescription_other": "{{included}}GitHub, {{count}} pull request'i birlikte merge kuyruğuna ekleyecek. Kuyruk, merge yöntemini seçer ve bunları ayrı gruplarda merge edebilir.",
                   "queueDescription_one": "{{included}}GitHub, {{count}} pull request'i birlikte merge kuyruğuna ekleyecek. Kuyruk, merge yöntemini seçer ve bunları ayrı gruplarda merge edebilir.",
                   "queueConfirm_other": "{{count}} PR'ı kuyruğa al",
                   "queueConfirm_one": "{{count}} PR'ı kuyruğa al",
                   "mergeDescription_other": "{{included}}GitHub, {{count}} pull request'i {{method}} kullanarak atomik olarak merge edecek. Herhangi biri merge edilemezse hiçbiri merge edilmeyecek.",
-                  "mergeDescription_one": "{{included}}GitHub, {{count}} pull request'i {{method}} kullanarak atomik olarak merge edecek. Herhangi biri merge edilemezse hiçbiri merge edilmeyecek.",
+                  "mergeDescription_one": "{{included}}GitHub, {{count}} pull request'i {{method}} kullanarak atomik olarak merge edecek. Merge edilemezse hiçbir şey merge edilmeyecek.",
                   "mergeConfirm_other": "{{count}} PR'ı merge et",
                   "mergeConfirm_one": "{{count}} PR'ı merge et"
                 },
@@ -22100,7 +22100,7 @@
             "7b3967c12f": "Atlassian API belirteci",
             "3d81bf3ab3": "API belirteci",
             "e91b9a4073": "you@example.com",
-            "2849ddb295": "Atlassian e-posta",
+            "2849ddb295": "Atlassian e-postası",
             "70fcd360c4": "https://example.atlassian.net",
             "e176f9d0c5": "Jira Cloud site URL'si",
             "d785c42b8b": "Sorunlara göz atmak için bir Jira Cloud site URL'si, Atlassian e-postası ve API belirteci kullanın.",
