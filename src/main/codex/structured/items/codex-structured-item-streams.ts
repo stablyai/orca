@@ -84,10 +84,15 @@ export function createCodexStructuredItemStreams(
     const body = codexRunningStreamBody(state.item, text)
     const committed = codexShowsLiveText(state.item) ? live.committed(key) : undefined
     const options = { ...attributionOf(key), ...codexRowStart(state.item, state.startedAt) }
-    return (
-      !body ||
-      appendCodexItemAndPublish(deps.sink, state.identity, body, options, committed).accepted
-    )
+    if (!body) {
+      return true
+    }
+    const admission = appendCodexItemAndPublish(deps.sink, state.identity, body, options, committed)
+    const producer = producers.get(key)
+    if (admission.accepted && producer) {
+      deps.onPersisted?.(producer.threadId, state.item.id)
+    }
+    return admission.accepted
   }
   const isText = (key: string): boolean => codexShowsLiveText(states.get(key)?.item)
   // Commands lack ephemeral live-text delivery; cap their unsaved age to 2 s so output stays responsive.
@@ -118,10 +123,6 @@ export function createCodexStructuredItemStreams(
       return false
     }
     tracker.markPersisted(key, text.length)
-    const producer = producers.get(key)
-    if (producer) {
-      deps.onPersisted?.(producer.threadId, state.item.id)
-    }
     pendingCheckpoints.delete(key)
     return true
   }

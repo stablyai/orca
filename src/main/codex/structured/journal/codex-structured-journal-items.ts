@@ -89,7 +89,13 @@ export class CodexJournalItems {
         return identity
       },
       attributionFor: deps.attributionFor,
-      onPersisted: (threadId, itemId) => this.openText.markPersisted(threadId, itemId)
+      onPersisted: (threadId, itemId) => {
+        this.openText.markPersisted(threadId, itemId)
+        const active = this.activeItems.get(codexStructuredItemKey(threadId, itemId))
+        if (active) {
+          active.shown = true
+        }
+      }
     })
     this.openText = new CodexOpenTextItems(this, deps.sink, activeTurn, deps.historyImport)
   }
@@ -139,9 +145,7 @@ export class CodexJournalItems {
         ? endedJournalReasoning()
         : event.method === 'item/completed'
           ? // Without words seen before the end, completion cannot establish a duration.
-            endedJournalReasoning(
-              this.streams.snapshot(event.threadId, item.id)?.text.trim() ? receivedAt : undefined
-            )
+            endedJournalReasoning(active?.shown ? receivedAt : undefined)
           : { state: 'running' }
     const translated = withCodexItemLifecycle(
       codexCompletedItem(
@@ -261,6 +265,7 @@ export class CodexJournalItems {
       turnId,
       identity,
       item: retainedItem,
+      shown: persisted,
       ...(startedAt === undefined ? {} : { startedAt }),
       ...(this.helperName ? { helperName: this.helperName } : {})
     })

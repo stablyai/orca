@@ -120,7 +120,7 @@ export function createClaudeStreamedThinking(deps: {
       checkpoints.append(identity, delta.text, delta.parentToolUseId)
       return true
     },
-    /** Close the streamed row if present; only streaming gives us an observed end time. */
+    /** Close the streamed row if present; only words seen before it give an observed duration. */
     finalize: (
       envelope: ClaudeMessageEnvelope,
       observedAt: number,
@@ -148,7 +148,7 @@ export function createClaudeStreamedThinking(deps: {
       }
       const body = journalReasoningBody(
         text,
-        endedJournalReasoning(streamed ? observedAt : undefined),
+        endedJournalReasoning(startedAt === undefined ? undefined : observedAt),
         isClaudeNarration(thinking) ? NATIVE_CHAT_NARRATION_PRESENTATION : undefined
       )
       const { messageId } = envelope
