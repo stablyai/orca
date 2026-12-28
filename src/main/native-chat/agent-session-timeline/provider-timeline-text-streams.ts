@@ -199,9 +199,10 @@ export class ProviderTimelineTextStreams {
   }
 
   planClose(plan: ProviderTimelinePlan, stream: ProviderTimelineStream, finalText?: string): void {
-    const text = finalText ?? this.coalescer.snapshot(stream.id)?.text
-    // A reply's end is news even when its words are all saved.
-    const saves = finalText !== undefined || stream.channel === 'assistant'
+    const kept = this.coalescer.snapshot(stream.id)
+    const text = finalText ?? kept?.text
+    // A reply's end is news even when its words are all saved, but never worth writing cut text over them.
+    const saves = finalText !== undefined || (stream.channel === 'assistant' && !kept?.truncated)
     if (text !== undefined && (saves || providerTimelineCloseSaves(stream, text.length))) {
       this.planText(plan, stream, text, finalText !== undefined, true, Date.now())
     }
@@ -279,7 +280,7 @@ export class ProviderTimelineTextStreams {
       plan.onAdmitted(() => this.coalescer.markFlushed(stream.id))
       return
     }
-    stream.startedAt ??= Date.now()
+    stream.startedAt ??= endedAt ?? Date.now()
     const resolution = providerTimelineTextResolution(stream, text, final)
     if (endedAt !== undefined && stream.channel === 'assistant') {
       Object.assign(resolution.body, endedJournalReasoning(endedAt))
