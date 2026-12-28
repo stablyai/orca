@@ -1,8 +1,10 @@
 import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import { normalizeGitLabRemoteHost } from '#shared/git/remotes/git-remote-host-alias'
-import { isLocalFilesystemRemote } from '#shared/git/remotes/git-remote-identity'
+import {
+  hasEmbeddedUrlScheme,
+  isLocalFilesystemRemote
+} from '#shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
-import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
 export type ProjectRef = GitLabProjectRef
 
@@ -31,18 +33,6 @@ function stripGitSuffix(path: string): string {
   return path.replace(/\/+$/, '').replace(/\.git$/i, '')
 }
 
-function isMirrorProxyProjectPath(path: string): boolean {
-  const parts = stripGitSuffix(path).replace(/^\/+/, '').split('/').filter(Boolean)
-  const basePath = parts.slice(0, -2).join('/')
-  return decodeURIComponentOrOriginal(basePath)
-    .toLowerCase()
-    .split('/')
-    .some(
-      (segment) =>
-        /^(?:https?|ssh|git):$/.test(segment) || getPublicForgeProviderForHost(segment) !== null
-    )
-}
-
 // HTTP ports identify API endpoints; SSH/git ports are transport-only.
 function hostIdentityFromUrl(url: URL): string {
   const protocol = url.protocol.toLowerCase()
@@ -55,7 +45,7 @@ function hostIdentityFromUrl(url: URL): string {
 function makeProjectRefForTrustedHost(host: string, path: string): ProjectRef | null {
   const normalizedHost = normalizeGitLabRemoteHost(host)
   const normalizedPath = stripGitSuffix(path.replace(/^\/+/, '')).trim()
-  if (!normalizedPath.includes('/') || isMirrorProxyProjectPath(normalizedPath)) {
+  if (!normalizedPath.includes('/')) {
     return null
   }
   return { host: normalizedHost, path: normalizedPath }
@@ -105,7 +95,8 @@ export function parseGitLabProjectRefCandidate(
   sshHostname?: string
 ): ProjectRef | null {
   const candidate = parseRemoteProjectRefCandidate(remoteUrl, sshHostname)
-  if (!candidate) {
+  // A GitLab path cannot contain a colon, but a group may be named like a host (`github.com`).
+  if (!candidate || hasEmbeddedUrlScheme(candidate.path)) {
     return null
   }
   const owner = getPublicForgeProviderForHost(candidate.host)
