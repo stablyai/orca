@@ -259,13 +259,22 @@ export function watchPluginWorkspaceContext(input: {
 }): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
   let last: string | null = null
+  let started = 0
+  let applied = 0
   const check = async (): Promise<void> => {
     timer = null
+    const read = ++started
     if (!input.events.wantsEvent('workspace.changed')) {
+      applied = read
       last = null
       return
     }
     const { change, worktreeId } = await readPluginWorkspaceChange(input.delegate)
+    // A slow host must not replace a newer snapshot, even when that snapshot was a duplicate.
+    if (read <= applied) {
+      return
+    }
+    applied = read
     const signature = JSON.stringify({ worktreeId, change })
     if (signature !== last) {
       last = signature
@@ -283,6 +292,7 @@ export function watchPluginWorkspaceContext(input: {
     }
   })
   return () => {
+    applied = started
     stopSession()
     stopCatalog()
     if (timer) {
