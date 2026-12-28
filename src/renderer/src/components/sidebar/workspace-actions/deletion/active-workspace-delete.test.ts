@@ -177,7 +177,7 @@ describe('workspace.deleteActive', () => {
       activeWorktreeId: MAIN_WT.id,
       activeWorkspaceKey: worktreeWorkspaceKey(MAIN_WT.id)
     })
-    expect(makeHandlers().get('workspace.deleteActive')?.()).toBe(false)
+    expect(makeHandlers().get('workspace.deleteActive')?.()).toBe(true)
     expect(useAppStore.getState().activeModal).toBe('none')
 
     // In-flight deletion is refused.

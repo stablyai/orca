@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { isContextWorktreeDeletable } from '@/components/sidebar/workspace-actions/context-menu/worktree-context-menu-policy'
 import {
   createWorktreeContextMenuDeleteIntent,
@@ -71,6 +73,25 @@ export function resolveActiveWorkspaceDeleteIntent(
   })
 }
 
+function isActiveMainWorktree(state: AppState): boolean {
+  const activeKey = state.activeWorkspaceKey ?? state.activeWorktreeId
+  const scope = activeKey ? parseWorkspaceKey(activeKey) : null
+  const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : scope ? null : activeKey
+  const hostId = state.activeWorkspaceExecutionHostId ?? undefined
+  return Boolean(
+    worktreeId && getWorktreeOnHostFromState(state, worktreeId, hostId)?.isMainWorktree
+  )
+}
+
+function explainMainWorktreeKept(): void {
+  toast.info(
+    translate(
+      'auto.components.status.bar.ResourceUsageStatusSegment.946724a70a',
+      'The main workspace cannot be deleted.'
+    )
+  )
+}
+
 export function createActiveWorkspaceDeleteHandler(args: {
   workspaceChromeActive: boolean
   floatingWorkspaceFocused: boolean
@@ -84,13 +105,14 @@ export function createActiveWorkspaceDeleteHandler(args: {
       args.floatingWorkspaceFocused ||
       (!args.activeWorktreeId && !store.activeWorkspaceKey) ||
       store.activeModal !== 'none' ||
-      hasVisibleOverlay()
+      // In-page notices (phone in use, Codex restart) sit beside the work; they don't cover it.
+      hasVisibleOverlay({ ignoreMatches: '[data-overlay-focus-scope="parent"]' })
     ) {
       return false
     }
     const intent = resolveActiveWorkspaceDeleteIntent(store, [...readBots(), ...readBotGroups()])
     if (!intent) {
-      return false
+      return isActiveMainWorktree(store) && args.claim(explainMainWorktreeKept)
     }
     return args.claim(() => runWorktreeContextMenuDeleteIntent(intent))
   }
