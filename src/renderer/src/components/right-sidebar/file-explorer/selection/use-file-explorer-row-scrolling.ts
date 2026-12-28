@@ -161,18 +161,16 @@ export function useFileExplorerRowScrolling({
   )
 
   // Opening a folder link sorts it with the folders, which can move the clicked row out of view.
-  const openedLinkRef = useRef<string | null>(null)
-  const followOpenedLink = useCallback((path: string) => {
-    openedLinkRef.current = path
-  }, [])
+  const [openedLink, setOpenedLink] = useState<{ path: string } | null>(null)
+  const followedLinkRef = useRef(openedLink)
+  const followOpenedLink = useCallback((path: string) => setOpenedLink({ path }), [])
   useEffect(() => {
-    const path = openedLinkRef.current
-    if (path === null || rowProjection.getRowByPath(path)?.isDirectory === false) {
+    if (openedLink === null || openedLink === followedLinkRef.current) {
       return
     }
-    openedLinkRef.current = null
-    const index = rowProjection.getIndexByPath(path)
-    // Its parent was collapsed while it loaded, so expanding that later must not scroll here.
+    // Set together with the row's move, so only that commit may scroll.
+    followedLinkRef.current = openedLink
+    const index = rowProjection.getIndexByPath(openedLink.path)
     if (index === null) {
       return
     }
@@ -181,7 +179,7 @@ export function useFileExplorerRowScrolling({
     if (document.activeElement === document.body) {
       scrollRef.current?.focus()
     }
-  }, [rowProjection, scrollRef, virtualizer])
+  }, [openedLink, rowProjection, scrollRef, virtualizer])
 
   return {
     virtualizer,
