@@ -3,7 +3,7 @@ const ANSWER_TTL_MS = 20 * 60_000
 const MAX_ANSWERS = 256
 
 type Caller = { runtime: object; pairedDeviceId?: string }
-type Answer = { result: Promise<unknown>; settledAt: number | null }
+type Answer = { result: Promise<unknown>; settledAt: number | null; pairedDeviceId?: string }
 
 /** Refusals told to a client that asked, so the dispatcher can mark them as the write's own. */
 export const toldClientWriteRefusals = new WeakSet<Error>()
@@ -37,6 +37,34 @@ function answersOf(
   return answers
 }
 
+// A burst from one pairing must leave room for another to launch and recover a reply.
+function reserveForkSlot(answers: Map<string, Answer>, caller: Caller): boolean {
+  const perCaller = MAX_ANSWERS / 2
+  if (answers.size < perCaller) {
+    return true
+  }
+  let count = 0
+  let oldest: string | undefined
+  let oldestOwn: string | undefined
+  for (const [key, answer] of answers) {
+    const own = answer.pairedDeviceId === caller.pairedDeviceId
+    if (own) {
+      count++
+    }
+    if (answer.settledAt !== null) {
+      oldest ??= key
+      if (own) {
+        oldestOwn ??= key
+      }
+    }
+  }
+  if (count < perCaller && answers.size < MAX_ANSWERS) {
+    return true
+  }
+  const evict = oldestOwn ?? (count < perCaller ? oldest : undefined)
+  return evict !== undefined && answers.delete(evict)
+}
+
 function answerKey(method: string, id: string, caller: Caller): string {
   return JSON.stringify([caller.pairedDeviceId ?? null, method, id])
 }
@@ -53,26 +81,32 @@ export function rememberClientWrite<T>(
   }
   const pool = dedicated.get(method)
   const key = answerKey(method, id, caller)
-  const answers = answersOf(caller, pool?.writes, pool ? MAX_ANSWERS - 1 : MAX_ANSWERS)
+  const fork = method === 'session.tabs.createTerminal'
+  const limit = pool && !fork ? MAX_ANSWERS - 1 : MAX_ANSWERS
+  const answers = answersOf(caller, pool?.writes, limit)
   pool?.refusals.get(caller.runtime)?.delete(key)
-  // Only unresolved writes remain. Refuse before executing instead of forgetting an in-flight result.
-  if (pool && answers.size >= MAX_ANSWERS) {
-    // A phone can lose this refusal too. Keep it separately so no pending answer is evicted.
+  // Refuse before executing instead of forgetting an in-flight result.
+  if (pool && (fork ? !reserveForkSlot(answers, caller) : answers.size >= MAX_ANSWERS)) {
+    // A client can lose this refusal too. Keep it separately so no pending answer is evicted.
     const error = new Error('Too many pending requests. Try again shortly.')
-    if (method === 'session.tabs.createTerminal') {
+    if (fork) {
       Object.assign(error, { code: 'mutation_ledger_full', data: { effectsApplied: false } })
     }
     const result = Promise.reject<T>(error)
     if (!answers.has(key)) {
-      answersOf(caller, pool.refusals, MAX_ANSWERS - 1).set(key, {
-        result,
-        settledAt: performance.now()
-      })
+      const refusals = answersOf(caller, pool.refusals, limit)
+      if (!fork || reserveForkSlot(refusals, caller)) {
+        refusals.set(key, {
+          result,
+          settledAt: performance.now(),
+          pairedDeviceId: caller.pairedDeviceId
+        })
+      }
     }
     return result
   }
   const result = write()
-  const answer: Answer = { result, settledAt: null }
+  const answer: Answer = { result, settledAt: null, pairedDeviceId: caller.pairedDeviceId }
   answers.set(key, answer)
   const settle = () => {
     answer.settledAt = performance.now()
