@@ -4,12 +4,17 @@ import {
   type ReviewPushRepoArgs
 } from '../source-control/review-push-repo-names'
 import { mapBitbucketPullRequestState, type RawBitbucketPullRequest } from './pull-request-mappers'
-import { parseBitbucketRepoRef } from './repository-ref'
+import { resolveBitbucketRepoRef } from './repository-ref'
 
 type ReadNewest = (
   sourceFilters: readonly string[],
   pageLength: number
 ) => Promise<readonly RawBitbucketPullRequest[]>
+
+type BranchPullRequest = RawBitbucketPullRequest & {
+  /** A fork's PR, while the branch's push repository could not be read. */
+  isUnverifiedFork?: boolean
+}
 
 // Bitbucket's largest pull request page; `~` matches substrings, so results are re-checked.
 const OWNED_SOURCE_PAGE_LENGTH = 50
@@ -33,7 +38,7 @@ function escapeBitbucketQueryString(value: string): string {
 export async function findOwnedBranchPullRequest(
   readNewest: ReadNewest,
   args: ReviewPushRepoArgs
-): Promise<RawBitbucketPullRequest | null> {
+): Promise<BranchPullRequest | null> {
   const branchFilter = `source.branch.name = "${escapeBitbucketQueryString(args.branchName)}"`
   const recent = await readNewest([branchFilter], RECENT_PAGE_LENGTH)
   if (recent.length === 0) {
@@ -62,7 +67,7 @@ export async function findOwnedBranchPullRequest(
     return recent[0]
   }
 
-  const pushesTo = await readReviewPushRepoNames(args, bitbucketFullName)
+  const pushesTo = await readReviewPushRepoNames(args, (url) => bitbucketFullName(url, args))
   if (pushesTo === null) {
     // An unreadable push source proves nothing; only promote proven base-repo open PRs.
     const baseOpenInRecent = recent.find((pull) => !isFromFork(pull, base) && isOpen(pull))
@@ -76,7 +81,7 @@ export async function findOwnedBranchPullRequest(
         return baseOpen
       }
     }
-    return recent[0]
+    return { ...recent[0], isUnverifiedFork: isFromFork(recent[0], base) }
   }
 
   // Remote URL casing is not authoritative, so push repos use the case-insensitive `~` operator.
@@ -118,7 +123,11 @@ export async function findOwnedBranchPullRequest(
   return candidates.find(isOwned) ?? null
 }
 
-function bitbucketFullName(url: string): string | null {
-  const repo = parseBitbucketRepoRef(url)
+async function bitbucketFullName(url: string, args: ReviewPushRepoArgs): Promise<string | null> {
+  const repo = await resolveBitbucketRepoRef(url, {
+    repoPath: args.repoPath,
+    connectionId: args.connectionId,
+    wslDistro: args.localGitOptions.wslDistro
+  })
   return repo ? `${repo.workspace}/${repo.repoSlug}` : null
 }
