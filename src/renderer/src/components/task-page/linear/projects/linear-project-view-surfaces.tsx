@@ -13,7 +13,10 @@ import type {
   LinearProjectSummary
 } from '../../../../../../shared/linear/project-types'
 import type { LinearWorkspaceError } from '../../../../../../shared/linear/workspace-types'
-import { isIntegrationCredentialDecryptionError } from '../../../../../../shared/secure-storage/integration-credential-errors'
+import {
+  integrationCredentialSealedElsewhereMessage,
+  isIntegrationCredentialDecryptionError
+} from '../../../../../../shared/secure-storage/integration-credential-errors'
 import {
   LinearCustomViewTableContent,
   type LinearCustomViewTableContentProps
@@ -129,10 +132,11 @@ export function LinearCollectionNotice({
               {isIntegrationCredentialDecryptionError(
                 taskProviderErrorText(error.message, undefined, t)
               )
-                ? t(
+                ? (integrationCredentialSealedElsewhereMessage(error.message) ??
+                  t(
                     'auto.components.linear.project.view.surfaces.linearLoginUnreadable',
                     'Unable to read saved Linear login. Reconnect it in Settings.'
-                  )
+                  ))
                 : taskProviderErrorText(linearIssueReadError(error.message, t), undefined, t)}
             </Badge>
           ))}

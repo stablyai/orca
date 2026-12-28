@@ -12,7 +12,7 @@ import {
   credentialSealedElsewhereMessage,
   isIntegrationCredentialDecryptionError,
   linearIssueReadFailureMessage
-} from '../../shared/secure-storage/integration-credential-errors'
+} from '#shared/secure-storage/integration-credential-errors'
 import { DesktopBackendSecretStore } from '../backend/desktop-backend-secret-store'
 import {
   DESKTOP_SECRETS_SEAL_METHOD,
@@ -20,6 +20,7 @@ import {
   DesktopSecretsSealParamsSchema,
   DesktopSecretsUnsealParamsSchema
 } from '../../shared/backend/desktop-secrets-contract'
+import { isOrcadSealedSecret } from '../orcad/credentials/orcad-secret-sealing'
 import { createOrcadSecretStore } from '../orcad/credentials/orcad-secret-store'
 import {
   CredentialDecryptionError,
@@ -171,20 +172,18 @@ describe('integration-credential-file async secret sealing', () => {
         )
       },
       describeProtectionGap: () => null,
-      describeSealing: () => ({ kind: 'os-keychain' })
+      isSealedByOtherApp: isOrcadSealedSecret
     }
     const readError = (raw: Buffer): Promise<unknown> =>
       readStoredCredentialToken('Linear', raw).catch((error: unknown) => error)
     const sealedByServer = syncStore.encryptString('lin_api_secret')
     const sealedByDesktop = desktopStore.encryptString('lin_api_secret')
+    const damagedServerSeal = Buffer.from(sealedByServer)
+    damagedServerSeal[damagedServerSeal.length - 1] ^= 1
 
     for (const [store, foreign, own] of [
       [desktopStore, sealedByServer, sealedByDesktop],
-      [
-        syncStore,
-        sealedByDesktop,
-        Buffer.concat([sealedByServer.subarray(0, -1), Buffer.from([0])])
-      ]
+      [syncStore, sealedByDesktop, damagedServerSeal]
     ] as const) {
       setSecretStore(store)
       const foreignError = await readError(foreign)
@@ -197,5 +196,25 @@ describe('integration-credential-file async secret sealing', () => {
       // Its own damaged seal keeps the original advice.
       expect(await readError(own)).toHaveProperty('message', credentialDecryptionMessage('Linear'))
     }
+
+    // Switched to plaintext, the server still knows its own earlier seal from the desktop's.
+    const plaintextStore = createOrcadSecretStore(() => {})
+    await plaintextStore.prepare({
+      keyDir: dir,
+      platform: 'linux',
+      env: { ORCA_HEADLESS_SECRET_STORE: 'plaintext' },
+      legacyKeyring: null,
+      machineIdentity: () => '0123456789abcdef0123456789abcdef'
+    })
+    expect(plaintextStore.isEncryptionAvailable()).toBe(false)
+    setSecretStore(plaintextStore)
+    expect(await readError(sealedByServer)).toHaveProperty(
+      'message',
+      credentialDecryptionMessage('Linear')
+    )
+    expect(await readError(sealedByDesktop)).toHaveProperty(
+      'message',
+      credentialSealedElsewhereMessage('Linear')
+    )
   })
 })

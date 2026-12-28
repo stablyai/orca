@@ -8,7 +8,10 @@ import {
   shouldOfferLinearIssueFetchMore
 } from './task-page-linear-issue-empty-state'
 import { Button } from '@/components/ui/button'
-import { isIntegrationCredentialDecryptionError } from '../../../../../../shared/secure-storage/integration-credential-errors'
+import {
+  integrationCredentialSealedElsewhereMessage,
+  isIntegrationCredentialDecryptionError
+} from '../../../../../../shared/secure-storage/integration-credential-errors'
 import {
   clampLinearIssueListLimit,
   LINEAR_ISSUE_LIST_MAX
@@ -103,10 +106,11 @@ export function TaskPageLinearIssueBoard({
             {t('auto.components.TaskPage.linearLoginUnreadableTitle', 'Reconnect Linear')}
           </p>
           <p className="mt-2 text-sm text-muted-foreground">
-            {t(
-              'auto.components.TaskPage.linearLoginUnreadableBody',
-              'Unable to read saved Linear login. Reconnect it in Settings.'
-            )}
+            {integrationCredentialSealedElsewhereMessage(activeLinearIssueError) ??
+              t(
+                'auto.components.TaskPage.linearLoginUnreadableBody',
+                'Unable to read saved Linear login. Reconnect it in Settings.'
+              )}
           </p>
         </div>
       ) : activeLinearIssueError ? (

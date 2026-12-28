@@ -17,7 +17,7 @@ export function credentialDecryptionMessage(service: IntegrationCredentialServic
 
 /** The desktop app and a headless server share ~/.orca but cannot open each other's sealed files. */
 export function credentialSealedElsewhereMessage(service: IntegrationCredentialService): string {
-  return `The saved ${service} credential belongs to another Orca app on this computer, which this one cannot read. Reconnect ${service} here to replace it; the other app will then need to reconnect.`
+  return `The ${service} credential was saved by another Orca app on this computer, which this one cannot read. Reconnect ${service} to use it here.`
 }
 
 /** The canonical unreadable-credential text inside `error`; IPC/RPC may preserve only messages. */
@@ -28,6 +28,16 @@ export function integrationCredentialErrorMessage(error: unknown): string | null
       credentialDecryptionMessage(service),
       credentialSealedElsewhereMessage(service)
     ]).find((known) => message.includes(known)) ?? null
+  )
+}
+
+/** Only the another-app text, for views that show their own wording for other unreadable logins. */
+export function integrationCredentialSealedElsewhereMessage(error: unknown): string | null {
+  const message = errorMessage(error)
+  return (
+    INTEGRATION_CREDENTIAL_SERVICES.map(credentialSealedElsewhereMessage).find((known) =>
+      message.includes(known)
+    ) ?? null
   )
 }
 

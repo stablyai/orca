@@ -30,6 +30,9 @@ export type SecretStore = {
   describeProtectionGap(): string | null
   /** Absent on stores that cannot tell; callers treat that as unsealed. */
   describeSealing?(): SecretSealing
+  /** Whether undecryptable bytes carry the seal of the other Orca app (desktop or headless server)
+   * that shares ~/.orca. Independent of whether this store can seal right now. */
+  isSealedByOtherApp?(cipher: Buffer): boolean
   /** True when the OS keychain is a test mock that seals with a fixed password. */
   mockKeychain?(): boolean
   /** Optional real-async protection/seal/unseal adapter without synchronous fallback. */

@@ -2,7 +2,6 @@ import { chmod, stat } from 'node:fs/promises'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { inCredentialFileOrder, stageCredentialFile } from './credential-file-io'
 import { isSecretUnavailableError } from './protected-secret-async-cache'
-import { isOrcadSealedSecret } from '../orcad/credentials/orcad-secret-sealing'
 import {
   credentialDecryptionMessage,
   credentialSealedElsewhereMessage,
@@ -10,8 +9,6 @@ import {
 } from '../../shared/secure-storage/integration-credential-errors'
 
 const MAX_CONCURRENT_ASYNC_SECRET_OPS = 8
-// Chromium's OSCrypt version tags, which start every Electron safeStorage ciphertext.
-const SAFE_STORAGE_PREFIXES = ['v10', 'v11']
 let activeAsyncSecretOps = 0
 const asyncSecretWaiters: (() => void)[] = []
 
@@ -129,16 +126,9 @@ function readPlaintextLegacyCredential(
   const plaintext = decodeUtf8(raw)
   // Legacy plaintext is printable UTF-8; reject ciphertext masquerading as an auth-header value.
   if (plaintext === null || hasControlCharacter(plaintext)) {
-    throw new CredentialDecryptionError(service, isSealedByOtherOrcaApp(raw))
+    throw new CredentialDecryptionError(service, getSecretStore().isSealedByOtherApp?.(raw))
   }
   return usableToken(plaintext)
-}
-
-/** Whether undecryptable bytes carry the other runtime's seal: orcad's host key or safeStorage. */
-function isSealedByOtherOrcaApp(raw: Buffer): boolean {
-  return getSecretStore().describeSealing?.().kind === 'host-key'
-    ? SAFE_STORAGE_PREFIXES.includes(raw.toString('latin1', 0, 3))
-    : isOrcadSealedSecret(raw)
 }
 
 function usableToken(token: string): string | null {

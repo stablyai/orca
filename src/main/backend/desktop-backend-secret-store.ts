@@ -1,3 +1,4 @@
+import { isOrcadSealedSecret } from '../orcad/credentials/orcad-secret-sealing'
 import {
   DESKTOP_SECRETS_SEAL_METHOD,
   DESKTOP_SECRETS_STATUS_METHOD,
@@ -45,6 +46,10 @@ export class DesktopBackendSecretStore implements SecretStore {
 
   describeProtectionGap(): string | null {
     return this.status.protectionGap
+  }
+
+  isSealedByOtherApp(cipher: Buffer): boolean {
+    return isOrcadSealedSecret(cipher)
   }
 
   describeSealing(): SecretSealing {

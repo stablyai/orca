@@ -1,3 +1,4 @@
+import { isOrcadSealedSecret } from '../orcad/credentials/orcad-secret-sealing'
 import { app, safeStorage } from 'electron'
 import { guardedSafeStorage, safeStorageWithheldReason } from './safe-storage-availability'
 import type {
@@ -71,6 +72,10 @@ export class ElectronSecretStore implements SecretStore {
   mockKeychain(): boolean {
     // Chromium's own switch table: every form it accepts (-, --, =value) is the one its keychain reads.
     return app.commandLine.hasSwitch('use-mock-keychain')
+  }
+
+  isSealedByOtherApp(cipher: Buffer): boolean {
+    return isOrcadSealedSecret(cipher)
   }
 
   describeSealing(): SecretSealing {

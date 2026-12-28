@@ -7,7 +7,7 @@ import {
   type OrcadSecretStorePrepareOptions,
   type StoreState
 } from './orcad-secret-key-resolution'
-import { openOrcadSecret, sealOrcadSecret } from './orcad-secret-sealing'
+import { isSafeStorageSealedSecret, openOrcadSecret, sealOrcadSecret } from './orcad-secret-sealing'
 import { describeOrcadHostKeyGap } from './orcad-secret-protection-gap'
 
 export type OrcadSecretStore = SecretStore & {
@@ -32,6 +32,7 @@ export function createOrcadSecretStore(
     isEncryptionAvailable: () => state.kind !== 'plaintext',
     encryptString: (plainText) => sealOrcadSecret(readyKey(), plainText),
     decryptString: (cipher) => openOrcadSecret(readyKey(), cipher),
+    isSealedByOtherApp: isSafeStorageSealedSecret,
     describeProtectionGap: () => {
       switch (state.kind) {
         case 'ready':

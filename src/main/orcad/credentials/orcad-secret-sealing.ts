@@ -12,6 +12,11 @@ export function isOrcadSealedSecret(raw: Buffer): boolean {
   return raw.subarray(0, MAGIC.length).equals(MAGIC)
 }
 
+/** Chromium's OSCrypt version tags start every ciphertext of the desktop app's safeStorage. */
+export function isSafeStorageSealedSecret(raw: Buffer): boolean {
+  return ['v10', 'v11'].includes(raw.toString('latin1', 0, 3))
+}
+
 /** Mix host binding into the key so a copied profile cannot unseal on another host. */
 export function deriveOrcadSealingKey(masterKey: Buffer, hostBinding: string): Buffer {
   return Buffer.from(hkdfSync('sha256', masterKey, hostBinding, KEY_INFO, ORCAD_MASTER_KEY_BYTES))
