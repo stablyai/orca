@@ -15,28 +15,50 @@ const CLI_ROOT = 'src/cli'
 /** The domains whose CLI calls take their reply from the map; add one once its calls do. */
 const CLI_DOMAINS = new Set([
   'accounts',
+  'agentSession',
+  'artifacts',
   'automation',
   'bots',
   'browser',
   'computer',
+  'connector',
+  'files',
   'folderWorkspace',
+  'git',
   'google',
   'jira',
   'linear',
   'orchestration',
+  'pairing',
   'plugins',
+  'project',
   'projectGroup',
+  'projectHostSetup',
   'repo',
+  'settings',
+  'ssh',
   'status',
   'terminal',
+  'workspaceCleanup',
   'worktree'
 ])
 const CLI_UNMAPPED_METHODS = new Set([
+  // Its `result` is a loose object, so a row could not name the fields the CLI reads.
+  'connector.act',
   // Its row type requires fields that hosts before v1.4.96 omit.
   'worktree.ps'
 ])
 const RESULT_MAPS = 'src/shared/rpc-contract/*-rpc-results.ts'
-const RENDERER_CALL = /^(?:callRuntimeRpc(?:Response)?|callRememberedRuntimeWrite|callAuthority)$/
+/** Renderer helpers that take the host, then the method; one name per line, sorted. */
+const RENDERER_CALLS = new Set([
+  'callAuthority',
+  'callEnvironmentEnvelope',
+  'callHostRoute',
+  'callRememberedRuntimeWrite',
+  'callRuntimeRpc',
+  'callRuntimeRpcResponse',
+  'callStructuredAgentSession'
+])
 const CLI_MUTATION_CALL = 'callOrchestrationMutation'
 
 /** Domains (`git`, `jira`…) with at least one reply in RpcResultByMethod. */
@@ -51,7 +73,7 @@ export function collectTypedReplyDomains(root) {
  */
 function calledMethod(node) {
   if (ts.isIdentifier(node.expression)) {
-    if (RENDERER_CALL.test(node.expression.text)) {
+    if (RENDERER_CALLS.has(node.expression.text)) {
       return node.arguments[1]
     }
     return node.expression.text === CLI_MUTATION_CALL ? node.arguments[2] : undefined
@@ -145,7 +167,7 @@ function collect(root) {
       ...readTrackedSourcesMatching(
         root,
         [RENDERER_ROOT],
-        ['callRuntimeRpc', 'callRememberedRuntimeWrite', 'callAuthority'],
+        [...RENDERER_CALLS],
         isProductTypeScriptPath
       ),
       ...readTrackedSourcesMatching(
