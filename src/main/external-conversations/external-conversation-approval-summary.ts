@@ -34,30 +34,28 @@ function descriptionContainsCommand(description: string, command: string): boole
   return false
 }
 
-function fenced(inner: string): string {
+/** In a block no sign of it can count as formatting. */
+export function fenced(inner: string): string {
   const runs = inner.match(/`+/g) ?? []
   const fence = '`'.repeat(runs.reduce((longest, run) => Math.max(longest, run.length + 1), 3))
   return `${fence}\n${inner}\n${fence}`
 }
 
-/** Builds a bounded approval summary: shell commands render fenced on markdown connectors and plain on Telegram and iMessage.
- *  `exact`: whatever is approved stands in a block, where no sign of it can count as formatting. */
+/** Builds a bounded approval summary: shell commands render fenced on markdown connectors and plain on Telegram and iMessage. */
 export function formatConnectorApprovalSummary(
   body: ApprovalBody,
   tool: string,
-  options: { markdown: boolean; exact?: boolean }
+  options: { markdown: boolean }
 ): string | undefined {
-  const { exact = false } = options
-  const written = body.description?.trim() ?? ''
-  const rawDetail = body.detail?.trim() || (exact ? written : '')
-  const description = exact && written === rawDetail ? '' : written
+  const description = body.description?.trim() ?? ''
+  const rawDetail = body.detail?.trim() ?? ''
   const shell = readShellApprovalDetail(rawDetail, body.toolName ?? tool, description || undefined)
   const isCommand = shell !== null || isCommandToolName(body.toolName ?? tool)
-  const inBlock = options.markdown && (isCommand || exact)
+  const inBlock = options.markdown && isCommand
   const command = shell?.command ?? rawDetail
   const others = shell?.otherArguments ?? ''
   const join = (parts: string[], by: string) => parts.filter(Boolean).join(by)
-  const has = !exact && descriptionContainsCommand(description, command)
+  const has = descriptionContainsCommand(description, command)
   const parts = [has ? '' : command, has && description.includes(others) ? '' : others]
   const under = join(parts, '\n')
   const whole = join([description, under && inBlock ? fenced(under) : under], '\n\n')

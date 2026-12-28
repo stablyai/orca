@@ -258,10 +258,6 @@ export async function toPosts(
   return cutPosts(await toPostMarkdown(text, shows), limits)
 }
 
-/** With everything that stands in it, also what Markdown would hide. */
-export const postsAsWritten = (text: string, limits: ChatConnected['limits']['text']): string[] =>
-  cutPosts(withoutPings(withoutSigns(text)), limits)
-
 /** For a post that got too long in the format of the app; null when there is nothing left to cut. */
 export function halvePost(text: string): string[] | null {
   const halves = cutPosts(text, {

@@ -34,11 +34,10 @@ import {
   type ChatAppOwnerNotice,
   type ChatAppSayOptions,
   newPost,
-  stopButton,
   questionOf,
   type Row
 } from './chat-app-answer-rows'
-import { halvePost, postsAsWritten, toPosts } from './chat-app-post-text'
+import { halvePost, toPosts } from './chat-app-post-text'
 import { keep, type ChatAppPlan, type ChatAppStateStore } from './chat-app-state-store'
 import { takeTags } from './chat-app-tags'
 
@@ -125,18 +124,19 @@ export class ChatAppOutbox {
     account: string,
     externalId: string,
     text: string,
-    { asksIn, asWritten, buttons, ...options }: ChatAppSayOptions = {}
+    { asksIn, buttons, ...options }: ChatAppSayOptions = {}
   ): Promise<ChatAppSaid> {
     const open = this.open.get(account)
     let result: ChatAppSaid = { kind: 'later' }
     let thread: string | undefined
     const limits = open?.connection.limits.text
-    const posts = limits ? await (asWritten ? postsAsWritten : toPosts)(text, limits) : []
+    const posts = limits ? await toPosts(text, limits) : []
     for (const [index, post] of posts.entries()) {
       const isLast = index === posts.length - 1
       const next = { ...newPost(post), ...(buttons && isLast ? { buttons } : {}) }
       const sent = await this.send(open!, externalId, next, { ...options, thread })
-      result = sent ? { ...sent, text: post } : result
+      // Null when the connection is over: the rest is still missing.
+      result = sent ? { ...sent, text: post } : { kind: 'later' }
       if (result.kind === 'unknown' && asksIn) {
         this.notify(open!, 'answerUnsure', next.id, asksIn, post)
       }
@@ -149,14 +149,20 @@ export class ChatAppOutbox {
   }
 
   /** The post that is changed while the assistant works; undefined when there is nothing to change. */
-  async working(account: string, externalId: string, text: string, replyTo: string, stop?: string) {
+  async working(
+    account: string,
+    externalId: string,
+    text: string,
+    replyTo: string,
+    buttons?: ChatOutgoing['buttons']
+  ) {
     const open = this.open.get(account)
-    const plain = { ...newPost(text), working: true as const }
+    const working = () => ({ ...newPost(text), working: true as const })
     const options = { replyTo, joins: true as const }
-    const post = { ...plain, ...(stop ? { buttons: [stopButton(stop)] } : {}) }
+    const post = { ...working(), ...(buttons ? { buttons } : {}) }
     let result = open && (await this.send(open, externalId, post, options))
-    if (open && stop && result?.kind === 'never' && result.why === 'refused') {
-      result = await this.send(open, externalId, plain, options)
+    if (open && buttons && result?.kind === 'never' && result.why === 'refused') {
+      result = await this.send(open, externalId, working(), options)
     }
     if (result?.kind !== 'done' || !result.id) {
       return undefined

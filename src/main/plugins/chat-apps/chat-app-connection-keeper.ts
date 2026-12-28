@@ -32,7 +32,7 @@ export type ChatAppConnectionKeeperDeps = Pick<ChatAppLineDeps, 'store' | 'botEx
     'connected' | 'received' | 'seen' | 'people' | 'leave' | 'forget' | 'close'
   >
   outbox: Pick<ChatAppOutbox, 'connected' | 'disconnected' | 'repliesFilled'>
-  presses: Pick<ChatAppPresses, 'pressed'>
+  presses: Pick<ChatAppPresses, 'pressed' | 'forget'>
   bot: (botId: string) => Bot | undefined
   clearPluginData: (pluginKey: string, account: string) => void | Promise<void>
   /** From before `forgetBot` until the bot is gone: no login may come after the mark. */
@@ -406,6 +406,7 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
           (other) => !other.leaving && listedId(other) === id
         )
         if (id && !again) {
+          this.deps.presses.forget(id)
           await this.deps.inbox.forget(id)
         }
       },

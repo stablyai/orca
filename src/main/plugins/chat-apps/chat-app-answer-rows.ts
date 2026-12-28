@@ -13,8 +13,6 @@ export const answerKey = (externalId: string, answerDeliveryId: string): string 
 
 export const newPost = (text: string): ChatAppPlan['posts'][number] => ({ id: randomUUID(), text })
 
-export const stopButton = (id: string): ChatButton => ({ id, label: 'Stop', style: 'bad' })
-
 /** The message that an answer is for; a report has none. */
 export function questionOf({ fill }: Row): string | undefined {
   const [, message] = fill.answerDeliveryId.split('/')
@@ -39,7 +37,5 @@ export type ChatAppSayOptions = {
   joins?: true
   /** The chat with the question; the owner hears if it may not have arrived. */
   asksIn?: string
-  /** With everything in it, for somebody who decides on it. */
-  asWritten?: boolean
   buttons?: ChatButton[]
 }

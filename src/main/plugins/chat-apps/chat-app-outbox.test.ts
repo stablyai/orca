@@ -160,6 +160,16 @@ it('asks a question once when nobody knows whether it arrived, and names it to t
   expect(told[0]!.detail).toContain('Which one?')
 })
 
+it('does not call a question sent whose last post, with the buttons, did not go', async () => {
+  const { outbox } = startOrca(12)
+  app = () => {
+    outbox.disconnected(ID)
+    return { kind: 'done', id: 'p1' }
+  }
+  const buttons = [{ id: 'a', label: 'Yes' }]
+  expect(await outbox.say(ID, `${ID}:dm:direct`, LONG, { buttons })).toEqual({ kind: 'later' })
+})
+
 it('sends no part twice when Orca quits in the middle of a long answer', async () => {
   const hangs = Promise.withResolvers<ChatSendResult>()
   app = ({ text }) => (text === PARTS[1] ? hangs.promise : { kind: 'done' })
@@ -258,12 +268,6 @@ it('rings nobody with a name in an answer, and leaves code and addresses as they
   const [first, block] = texts()[0]!.split(/\n+/)
   expect(first).toBe(`Thanks ${quiet}ben and ${quiet}all, ${kept}, https://example.com/@ben`)
   expect(block).toBe(`${quiet}all`)
-})
-
-it('leaves nothing out of what somebody is to allow, and rings nobody with it', async () => {
-  const { outbox } = startOrca()
-  await outbox.say(ID, `${ID}:dm:direct`, 'rm a <!-- b --> <b>c</b> @all', { asWritten: true })
-  expect(asked[0]!.text).toBe('rm a <!-- b --> <b>c</b> @\u200ball')
 })
 
 it('rings only a person who was seen in this chat, and only in the words of the assistant', async () => {
