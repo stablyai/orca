@@ -110,16 +110,13 @@ export function installBackendPluginHost(
         return true
       }
       if (action.kind !== 'prepare' && action.kind !== 'clear') {
-        const plugin = state.findApprovedPlugin(action.pluginKey)
+        const approval = state.approval(action.pluginKey)
         const { runPluginWindowAction } = await import('./backend-plugin-window-actions')
         return runPluginWindowAction(
           action,
           signal,
-          () =>
-            Boolean(
-              plugin && state.available() && state.findApprovedPlugin(action.pluginKey) === plugin
-            ),
-          plugin?.manifest.name
+          () => approval !== undefined && state.approval(action.pluginKey) === approval,
+          state.findApprovedPlugin(action.pluginKey)?.manifest.name
         )
       }
       const { sessions, theme } = await load()
