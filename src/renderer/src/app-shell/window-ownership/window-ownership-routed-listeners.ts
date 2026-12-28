@@ -3,7 +3,6 @@ import { withBotThreadOpenNavigation } from '@/lib/agent-session/open/bot-thread
 import { createLazyEventBridge } from '@/hooks/ipc-events/lazy-event-bridge'
 import { takeLinkOpenOrder } from '@/lib/links/link-open-request'
 import { showOpenRequestFailedToast } from '@/lib/open-request-failure-toast'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
 import type { WindowWorkspaceRef } from '../../../../shared/window-ownership/window-claims'
 import type { OwnershipAgentLaunchRequest } from '../../../../shared/window-ownership/window-ownership-contracts'
@@ -37,11 +36,7 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
   // Main keeps no copy of what it sends here, so a load failure must say so, not reload it away.
   const applyBotOpen = (request: BotOpenRequest, openOrder: number): void => {
     const { target } = request
-    if (
-      target.kind !== 'item' ||
-      request.itemOpenOrder === undefined ||
-      request.hostId === LOCAL_EXECUTION_HOST_ID
-    ) {
+    if (target.kind !== 'item' || request.itemOpenOrder === undefined) {
       handlers.runConsumed(
         (module) => module.applyBotOpenRequest(request, openOrder, () => lastInputAt),
         showOpenRequestFailedToast
@@ -58,7 +53,8 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
       return release()
     }
 
-    // Watch navigation as soon as the click arrives, including while its handler loads.
+    // Start both local and paired clicks on arrival. Deferring only one until the
+    // handler loads can let an earlier click cancel a later one.
     const ready = Promise.withResolvers<typeof BotOpenHandlers | null>()
     const opening = runBotThreadOpen(
       `owner-item:${request.itemOpenOrder}`,
@@ -71,7 +67,7 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
             try {
               const module = await ready.promise
               if (module && !signal.aborted && !superseded()) {
-                handled = await module.openPairedItem(request, signal, navigate, superseded)
+                handled = await module.openOrderedItem(request, signal, navigate, superseded)
               }
             } finally {
               signal.removeEventListener('abort', release)

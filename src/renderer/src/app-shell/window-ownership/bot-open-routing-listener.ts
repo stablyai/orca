@@ -54,7 +54,7 @@ import { useAppStore } from '@/store/index'
 import { openRequestedBotTarget, resolveTargetBot } from './open-requested-bot-target'
 import { showRoutedGroupRoom } from './routed-group-room-open'
 
-export async function openPairedItem(
+export async function openOrderedItem(
   request: BotOpenRequest,
   signal: AbortSignal,
   navigate: BotThreadNavigate,
