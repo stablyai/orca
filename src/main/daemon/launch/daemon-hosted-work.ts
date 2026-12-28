@@ -5,7 +5,8 @@ import { readDetachedTerminalHostPids } from '../../pty/rust-pty-host/rust-pty-h
 import { readWindowsProcessIdentityTableFresh } from '../../windows/windows-process-table'
 
 const PS_TIMEOUT_MS = 5_000
-const PS_MAX_OUTPUT_BYTES = 64 * 1024 * 1024
+// About 19,000 processes; bounds the parse on the main thread.
+const PS_MAX_OUTPUT_BYTES = 2 * 1024 * 1024
 // One -o per column: old procps reads a comma list as one column's title.
 const PS_COLUMNS = ['pid=', 'ppid=', 'tpgid=', 'stat=', 'comm='].flatMap((column) => ['-o', column])
 const WINDOWS_CONSOLE_HOSTS = new Set(['conhost.exe', 'openconsole.exe'])

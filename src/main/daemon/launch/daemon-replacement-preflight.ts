@@ -261,7 +261,7 @@ export async function prepareDaemonReplacement(
   }
   if (liveSessionCount !== null || graceRetry > 0 || health === 'rejected') {
     console.warn(
-      `[daemon] Replacing daemon that failed the health check (health=${health}, liveSessions=${liveSessionCount ?? 'unverifiable'}, graceRetries=${graceRetry})`
+      `[daemon] Daemon failed the health check (health=${health}, liveSessions=${liveSessionCount ?? 'unverifiable'}, graceRetries=${graceRetry})`
     )
   }
   if (liveSessionCount === 0) {
