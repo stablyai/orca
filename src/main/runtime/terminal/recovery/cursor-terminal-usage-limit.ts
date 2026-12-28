@@ -54,14 +54,13 @@ function recentScreenText(screen: CursorTerminalScreen, toolOutput?: string): st
   const recent = logical.slice(-CURSOR_SCREEN_NOTICE_LINES)
   // Only the final Cursor error region is a stop notice; earlier lines may be tool output.
   const lastError = recent.findLastIndex((line) => /^\s*Error:/i.test(line))
-  if (lastError === -1) {
-    // A bare notice in a tool-output tail has no Cursor error provenance.
-    return toolOutput === undefined ? recent.join('\n') : undefined
-  }
-  const error = recent[lastError]
-  const region = /^\s*Error:\s*$/i.test(error)
-    ? recent.slice(lastError, lastError + 2).join('\n')
-    : error
+  const region =
+    lastError === -1
+      ? recent.join('\n')
+      : /^\s*Error:\s*$/i.test(recent[lastError])
+        ? recent.slice(lastError, lastError + 2).join('\n')
+        : recent[lastError]
+  // The tool-output flag survives a subsequent message-less error; reject the quote, not unrelated output.
   if (toolOutput !== undefined) {
     const screenNotice = lastNoticeMatch(region)
     if (screenNotice) {

@@ -238,6 +238,22 @@ describe('Cursor terminal usage limits', () => {
     expect(terminalRequestError(row, { screen })).toBeNull()
   })
 
+  it('detects a bare quota notice after unrelated tool output', () => {
+    const row = cursorRow({
+      lastAssistantMessage: 'build completed',
+      lastAssistantMessageIsToolOutput: true
+    })
+    const screen = projectRows([
+      '  Cursor Agent',
+      '  build completed',
+      '  Weekly usage limit reached. It resets in 1 day.'
+    ])
+    expect(detectCursorTerminalUsageLimit(row, NOW, screen)).toMatchObject({
+      limit: { window: 'weekly', resetsAt: NOW + DAY_MS }
+    })
+    expect(terminalRequestError(row, { screen })).toMatchObject({ kind: 'usageLimitReached' })
+  })
+
   it('does not attach a later bare quota quotation to an unrelated error region', () => {
     const screen = projectRows([
       '  Cursor Agent',
