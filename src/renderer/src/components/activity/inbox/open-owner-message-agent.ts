@@ -12,6 +12,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import type { OwnerMessage } from '#shared/owner-messages/owner-message'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { mayResolveUnownedWorkspace } from './owner-message-place'
 
 export function openOwnerMessageAgent(
   { worktreeId, paneKey }: OwnerMessage,
@@ -30,6 +31,10 @@ export function openOwnerMessageAgent(
   const owned = remote
     ? selectKnownWorktreeById(useAppStore.getState(), worktreeId, messageHostId)
     : null
+  if (remote && !owned && !mayResolveUnownedWorkspace(messageHostId)) {
+    // Not on that server's list: this computer's workspace of the same id is not its place.
+    return
+  }
   const executionHostId = owned ? (owned.hostId ?? messageHostId) : null
   const pane = paneKey ? parsePaneKey(paneKey) : null
   if (!pane || !revealTerminalPane({ worktreeId, ...pane, executionHostId })) {

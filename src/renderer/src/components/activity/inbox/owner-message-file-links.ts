@@ -15,6 +15,7 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { mayResolveUnownedWorkspace } from './owner-message-place'
 
 type State = Parameters<typeof resolveNativeChatFileLinkContextForOwner>[0] &
   Parameters<typeof resolveNativeChatTabDirectoryResolution>[0] &
@@ -39,8 +40,10 @@ function resolveOnHost(
       runtimeEnvironmentId: server ? server.environmentId : null
     }
   }
-  // A host whose catalog names no owner (an SSH workspace here, a paired web window's server): as a chat resolves.
-  return resolveNativeChatFileLinkContextForOwner(state, '', worktreeId)
+  // An SSH workspace here, or a paired web window's server, resolves as a chat does; a server's never here.
+  return mayResolveUnownedWorkspace(hostId)
+    ? resolveNativeChatFileLinkContextForOwner(state, '', worktreeId)
+    : null
 }
 
 function createOwnerMessageFileLinkContextSelector(worktreeId: string, hostId: ExecutionHostId) {

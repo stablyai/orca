@@ -5,7 +5,12 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { OwnerMessage } from '#shared/owner-messages/owner-message'
 import { createOwnerMessageHostReads } from './owner-message-host-reads'
-import { readOwnerMessageHosts, type OwnerMessageHost } from './owner-message-hosts'
+import {
+  readOwnerMessageHosts,
+  readUnreadableOwnerMessageHosts,
+  retryOwnerMessageHostListing,
+  type OwnerMessageHost
+} from './owner-message-hosts'
 
 /** A message with the computer that holds it: ids are per host, so never a bare id. */
 export type HostedOwnerMessage = { host: OwnerMessageHost; message: OwnerMessage }
@@ -42,6 +47,7 @@ function publish(): void {
       }
     }
   }
+  failedHosts.push(...readUnreadableOwnerMessageHosts())
   messages.sort((a, b) => a.message.createdAt - b.message.createdAt)
   snapshot = messages.length === 0 && failedHosts.length === 0 ? EMPTY : { messages, failedHosts }
   for (const listener of listeners) {
@@ -89,7 +95,10 @@ export function useOwnerMessageReadFailures(): readonly OwnerMessageHost[] {
 }
 
 /** Reads every computer again, as after a failed read. */
-export const retryOwnerMessages = (): void => hostReads.readAll()
+export function retryOwnerMessages(): void {
+  retryOwnerMessageHostListing()
+  hostReads.readAll()
+}
 
 /** Hides them at once, each cleared on the computer that holds it; a refused clear brings its message back. */
 export function clearOwnerMessages(refs: readonly OwnerMessageRef[]): void {

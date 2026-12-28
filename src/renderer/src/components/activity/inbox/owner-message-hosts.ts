@@ -1,13 +1,17 @@
 // Which computers' agent messages Activity reads: this app's own runtime, and each of the owner's own paired
 // servers (SSH or network) that is connected and serves them. A teammate's or shared agent's host is never one.
+// A server whose messages can't be read now is named as such, so its messages never vanish without a word.
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import {
   listedSharedBotHostEnvironmentIds,
+  relistSharedBotHosts,
+  sharedBotHostsAnswered,
   subscribeSharedBotHosts
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { isRuntimeHostKnownUnreachable } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { catalogServerCapabilities } from '@/lib/catalog-server-capability'
 import {
@@ -34,6 +38,12 @@ export type OwnerMessageHostsInput = {
   labelOverrides?: ReadonlyMap<ExecutionHostId, string>
 }
 
+/** The hosts to read, and the owner's servers that can't be read now. */
+export type OwnerMessageHostListing = {
+  hosts: OwnerMessageHost[]
+  unreadable: OwnerMessageHost[]
+}
+
 export const LOCAL_OWNER_MESSAGE_HOST: OwnerMessageHost = {
   hostId: LOCAL_EXECUTION_HOST_ID,
   target: botHostTarget(LOCAL_EXECUTION_HOST_ID),
@@ -42,55 +52,75 @@ export const LOCAL_OWNER_MESSAGE_HOST: OwnerMessageHost = {
 
 /**
  * This app's runtime first, then each catalogued server that is connected and serves agent messages; one that
- * doesn't is skipped without a word. A paired web window lists its servers only, under the host id the bot
- * catalog keys them by; elsewhere this computer is alone until main has listed the shared agents' hosts.
+ * answers without them is skipped without a word. A paired web window lists its servers only, under the host
+ * id the bot catalog keys them by; elsewhere this computer is alone until main has listed the shared agents'
+ * hosts. Unreadable: a server known unreachable, and once main's first answer failed, every server that may
+ * serve them, since none can be told from a teammate's.
  */
 export function computeOwnerMessageHosts(
   input: OwnerMessageHostsInput,
-  { webClient }: { webClient: boolean }
-): OwnerMessageHost[] {
-  const hosts = webClient ? [] : [LOCAL_OWNER_MESSAGE_HOST]
-  // Until main has said which hosts are shared agents' (or if it could not), any server may be a teammate's.
-  const shared = listedSharedBotHostEnvironmentIds()
-  if (!shared) {
-    return hosts
+  { webClient, sharedAnswered }: { webClient: boolean; sharedAnswered: boolean }
+): OwnerMessageHostListing {
+  const listing: OwnerMessageHostListing = {
+    hosts: webClient ? [] : [LOCAL_OWNER_MESSAGE_HOST],
+    unreadable: []
   }
+  const shared = listedSharedBotHostEnvironmentIds()
   const servers = catalogServerCapabilities(
     input.runtimeEnvironments,
     input.runtimeStatusByEnvironmentId,
     OWNER_MESSAGES_RUNTIME_CAPABILITY
   )
   for (const { environment, hostId, serves } of servers) {
-    // A shared agent's host answers as a teammate's device: never the owner's own messages.
-    if (serves && !shared.includes(environment.id)) {
-      hosts.push({
-        hostId,
-        target: botHostTarget(hostId),
-        name: input.labelOverrides?.get(hostId) ?? environment.name
-      })
+    const host = {
+      hostId,
+      target: botHostTarget(hostId),
+      name: input.labelOverrides?.get(hostId) ?? environment.name
+    }
+    const unreachable = isRuntimeHostKnownUnreachable(
+      input.runtimeStatusByEnvironmentId.get(environment.id)?.snapshot
+    )
+    if (!shared) {
+      if (sharedAnswered && (serves || unreachable)) {
+        listing.unreadable.push(host)
+      }
+    } else if (shared.includes(environment.id)) {
+      // A shared agent's host answers as a teammate's device: never the owner's own messages.
+    } else if (serves) {
+      listing.hosts.push(host)
+    } else if (serves === null && unreachable) {
+      listing.unreadable.push(host)
     }
   }
-  return hosts
+  return listing
 }
 
+const NO_UNREADABLE: readonly OwnerMessageHost[] = []
 let hosts: readonly OwnerMessageHost[] = [LOCAL_OWNER_MESSAGE_HOST]
+let unreadable = NO_UNREADABLE
 const listeners = new Set<() => void>()
 
+const sameHosts = (a: readonly OwnerMessageHost[], b: readonly OwnerMessageHost[]): boolean =>
+  a.length === b.length &&
+  a.every((host, index) => host.hostId === b[index].hostId && host.name === b[index].name)
+
 // Readers act on a change of host or name only, so an unchanged list keeps its identity.
-function setOwnerMessageHosts(next: readonly OwnerMessageHost[]): void {
-  const same =
-    next.length === hosts.length &&
-    next.every(
-      (host, index) => host.hostId === hosts[index].hostId && host.name === hosts[index].name
-    )
-  if (!same) {
-    hosts = next
+function setOwnerMessageHosts(next: OwnerMessageHostListing): void {
+  const changed = !sameHosts(next.hosts, hosts) || !sameHosts(next.unreadable, unreadable)
+  if (changed) {
+    hosts = sameHosts(next.hosts, hosts) ? hosts : next.hosts
+    unreadable = next.unreadable.length === 0 ? NO_UNREADABLE : next.unreadable
     listeners.forEach((listener) => listener())
   }
 }
 
+const RELIST_SHARED_HOSTS_MS = 10_000
+
 /** Keeps the hosts in step with the server catalog, each server's status, its label and the shared hosts. */
 export function installOwnerMessageHostListing(webClient: boolean): () => void {
+  let sharedAnswered = false
+  let stopped = false
+  let relistTimer: ReturnType<typeof setTimeout> | undefined
   const sync = (): void => {
     const state = useAppStore.getState()
     setOwnerMessageHosts(
@@ -100,11 +130,25 @@ export function installOwnerMessageHostListing(webClient: boolean): () => void {
           runtimeStatusByEnvironmentId: state.runtimeStatusByEnvironmentId,
           labelOverrides: getHostDisplayLabelOverrides(state.settings)
         },
-        { webClient }
+        { webClient, sharedAnswered }
       )
     )
+    // Main's first answer failed: ask it again until it says which hosts are shared agents'.
+    if (sharedAnswered && !stopped && !relistTimer && !listedSharedBotHostEnvironmentIds()) {
+      relistTimer = setTimeout(() => {
+        relistTimer = undefined
+        relistSharedBotHosts()
+        sync()
+      }, RELIST_SHARED_HOSTS_MS)
+    }
   }
   sync()
+  void sharedBotHostsAnswered().then(() => {
+    sharedAnswered = true
+    if (!stopped) {
+      sync()
+    }
+  })
   // A share arriving or ending, or main's first answer (even "no sharing"), re-checks every server.
   const stopShared = subscribeSharedBotHosts(sync)
   const stopStore = subscribeAppStoreKeys(
@@ -112,15 +156,25 @@ export function installOwnerMessageHostListing(webClient: boolean): () => void {
     sync
   )
   return () => {
+    stopped = true
+    clearTimeout(relistTimer)
     stopShared()
     stopStore()
-    setOwnerMessageHosts([LOCAL_OWNER_MESSAGE_HOST])
+    setOwnerMessageHosts({ hosts: [LOCAL_OWNER_MESSAGE_HOST], unreadable: [] })
   }
 }
 
 export function readOwnerMessageHosts(): readonly OwnerMessageHost[] {
   return hosts
 }
+
+/** The owner's servers whose messages can't be read now. */
+export function readUnreadableOwnerMessageHosts(): readonly OwnerMessageHost[] {
+  return unreadable
+}
+
+/** Asks main again which hosts are shared agents', after its answer failed. */
+export const retryOwnerMessageHostListing = relistSharedBotHosts
 
 export function subscribeOwnerMessageHosts(listener: () => void): () => void {
   listeners.add(listener)
