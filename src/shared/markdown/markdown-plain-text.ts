@@ -298,7 +298,7 @@ function appendFoldedFences(blocks: BlockLine[], text: string): void {
   let start = 0
   let skipUntil = 0
   for (const { index, 0: marker } of text.matchAll(/<|\[|`+|~{3,}/g)) {
-    if (index < start || index < skipUntil) {
+    if (index < Math.max(start, skipUntil)) {
       continue
     }
     const escaped = isEscapedAt(text, index)
@@ -339,7 +339,7 @@ function appendFoldedFences(blocks: BlockLine[], text: string): void {
     if (attached && body === end) {
       continue
     }
-    const markdown = attached && /^(?:md|markdown)$/i.test(text.slice(info, body).trimEnd())
+    const markdown = /^(?:md|markdown)$/i.test(text.slice(info, body).trimEnd())
     const closing = findClose(body, marker.length, attached || index === 0, markdown)
     const knownLanguage = attached && fenceLanguageEnd(text, info) > info
     if (closing < 0 && !knownLanguage && (attached || index > 0)) {
