@@ -75,6 +75,9 @@ it.skipIf(process.platform === 'win32')(
     rmSync(projects, { recursive: true })
     expect(await reopen()).toEqual(kept)
 
+    const observed = join(home, 'observed.json')
+    const registry = () => new ClaudeObservedConfigDirs(observed, () => ({}))
+    installClaudeObservedConfigDirs(registry())
     mkdirSync(join(config, 'session-env', ID), { recursive: true })
     expect(await reopen()).toEqual({ command: "claude '--effort' 'high'", resumeArgvDropped: true })
 
@@ -82,9 +85,13 @@ it.skipIf(process.platform === 'win32')(
     writeFileSync(recorded(), '')
     expect(await reopen()).toEqual(kept)
     exported = undefined
-    const observed = join(home, 'observed.json')
+    writeFileSync(observed, '{')
+    const unreadable = registry()
+    expect(unreadable.list()).toEqual([])
+    installClaudeObservedConfigDirs(unreadable)
+    expect(await reopen()).toEqual(kept)
     writeFileSync(observed, JSON.stringify([config]))
-    installClaudeObservedConfigDirs(new ClaudeObservedConfigDirs(observed, () => ({})))
+    installClaudeObservedConfigDirs(registry())
     expect(await reopen()).toEqual(kept)
     installClaudeObservedConfigDirs(undefined)
     writeFileSync(join(config, 'history.jsonl'), '{}')

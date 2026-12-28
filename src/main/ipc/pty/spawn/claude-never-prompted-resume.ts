@@ -102,10 +102,11 @@ async function transcriptProvenAbsent(sessionId: string, transcriptPath: string)
   }
   try {
     const recordedDir = join(configDir, 'projects')
-    if (
-      !(await isMissing(transcriptPath)) ||
-      !(await canCheckProjects(configDir, sessionId, transcriptPath))
-    ) {
+    if (!(await isMissing(transcriptPath))) {
+      return false
+    }
+    const observed = (await getClaudeObservedConfigDirs()?.listForRestore()) ?? []
+    if (!(await canCheckProjects(configDir, sessionId, transcriptPath, observed))) {
       return false
     }
     // A background job's conversation can go on under another id (claude-saved-resume follows it).
@@ -113,7 +114,7 @@ async function transcriptProvenAbsent(sessionId: string, transcriptPath: string)
       return false
     }
     const scanned = new Set<string>()
-    for (const projectsDir of new Set([recordedDir, ...(await knownProjectsDirs())])) {
+    for (const projectsDir of new Set([recordedDir, ...(await knownProjectsDirs(observed))])) {
       if (!(await holdsNoTranscript(projectsDir, `${sessionId}.jsonl`, scanned))) {
         return false
       }
@@ -127,7 +128,8 @@ async function transcriptProvenAbsent(sessionId: string, transcriptPath: string)
 async function canCheckProjects(
   configDir: string,
   sessionId: string,
-  transcriptPath: string
+  transcriptPath: string,
+  observed: string[]
 ): Promise<boolean> {
   const projects = join(configDir, 'projects')
   try {
@@ -144,7 +146,7 @@ async function canCheckProjects(
   if (
     configDir !== join(homedir(), '.claude') ||
     transcriptPath !== join(projects, basename(dirname(transcriptPath)), `${sessionId}.jsonl`) ||
-    getClaudeObservedConfigDirs()?.list().length ||
+    observed.length > 0 ||
     !(await lstat(configDir)).isDirectory()
   ) {
     return false
@@ -158,10 +160,10 @@ async function canCheckProjects(
 }
 
 /** Unlike claudeProfileHistoryDirs, keeps the homes it would drop as linked or offline. */
-async function knownProjectsDirs(): Promise<string[]> {
+async function knownProjectsDirs(observed: string[]): Promise<string[]> {
   const homes = [
     readUserClaudeConfigDir(await resolveLoginShellEnvironment()),
-    ...(getClaudeObservedConfigDirs()?.list() ?? []),
+    ...observed,
     ...((await getClaudeProfileRouter()?.accountHomesAsync({ strictErrors: true })) ?? [])
   ]
   return [

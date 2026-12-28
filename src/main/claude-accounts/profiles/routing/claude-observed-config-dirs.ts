@@ -1,11 +1,18 @@
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, resolve } from 'node:path'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import { isPathMissing } from '../../../filesystem/known-sibling-mount-proof'
 import { isDirectory } from '../claude-profile-homes'
 
 const MAX_OBSERVED_CONFIG_DIRS = 32
+
+function isConfigDir(dir: unknown): dir is string {
+  return typeof dir === 'string' && isAbsolute(dir)
+}
 
 /** Claude config folders Orca saw in use but the login shell does not name, e.g. a wrapper's CLAUDE_CONFIG_DIR. */
 export class ClaudeObservedConfigDirs {
@@ -21,11 +28,33 @@ export class ClaudeObservedConfigDirs {
   /** Orca's Claude launch-environment setting first, then folders seen in hook transcript paths. */
   list(): string[] {
     this.observed ??= this.load()
+    return this.withSettings(this.observed)
+  }
+
+  private withSettings(dirs: string[]): string[] {
     const fromSettings = resolveAbsoluteDirOverride(
       this.getSettings().agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR,
       ''
     )
-    return fromSettings ? [fromSettings, ...this.observed] : this.observed
+    return fromSettings ? [fromSettings, ...dirs] : dirs
+  }
+
+  /** A cached best-effort list cannot prove a saved conversation is absent. */
+  async listForRestore(): Promise<string[]> {
+    let dirs: string[] = []
+    try {
+      const saved: unknown = JSON.parse(await readFile(this.filePath, 'utf8'))
+      if (!Array.isArray(saved) || !saved.every(isConfigDir)) {
+        throw new Error('Invalid observed Claude config folders')
+      }
+      dirs = saved
+    } catch (error) {
+      // A dangling link also gives readFile ENOENT.
+      if (!isFileMissing(error) || !(await isPathMissing(this.filePath))) {
+        throw error
+      }
+    }
+    return this.withSettings([...new Set([...(this.observed ?? []), ...dirs])])
   }
 
   /** Claude writes `<config>/projects/<encoded-cwd>/<id>.jsonl`; other shapes are ignored. */
@@ -61,9 +90,7 @@ export class ClaudeObservedConfigDirs {
   private load(): string[] {
     try {
       const parsed: unknown = JSON.parse(readFileSync(this.filePath, 'utf8'))
-      return Array.isArray(parsed)
-        ? parsed.filter((dir): dir is string => typeof dir === 'string' && isAbsolute(dir))
-        : []
+      return Array.isArray(parsed) ? parsed.filter(isConfigDir) : []
     } catch {
       return []
     }
