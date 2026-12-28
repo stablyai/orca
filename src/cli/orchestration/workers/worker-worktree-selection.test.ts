@@ -1,15 +1,47 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
+  resolveOrchestrationWorktreeId,
   assertWorkerShowTarget,
   nextWorkspaceWorkerCursor,
   assertWorktreeFilteredWorkerList,
   resolveWorkerShowDispatchFromList,
   workerListWorkspaceId
 } from './worker-worktree-selection'
+import { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { WorkerListResult } from '#shared/orchestration/workers/orchestration-worker-view-results'
 
+vi.mock('../../runtime/pairing/environments', () => ({
+  resolveEnvironment: async () => ({ id: 'server' })
+}))
+
+vi.mock('../../runtime/client', () => ({
+  RuntimeClient: class {
+    constructor(
+      readonly userDataPath: string,
+      _timeout?: number,
+      _pairingCode?: string,
+      readonly environment?: string
+    ) {}
+
+    async call(_method: string, { worktree }: { worktree: string }) {
+      const id = this.environment ? 'folder:remote' : 'folder:local'
+      if (worktree !== 'name:dev' && worktree !== id) {
+        throw new Error('Unknown workspace on this server')
+      }
+      return { result: { worktree: { id } } }
+    }
+  }
+}))
+
 describe('worker worktree selection', () => {
+  it('keeps same-named folder workspaces scoped to the selected server', async () => {
+    const client = new RuntimeClient('/profile')
+    const flags = new Map([['worktree', 'name:dev']])
+    expect(await resolveOrchestrationWorktreeId(flags, '/', client)).toBe('folder:local')
+    expect(await resolveOrchestrationWorktreeId(flags, '/', client, 'server')).toBe('folder:remote')
+  })
+
   it('requires exactly one worker-show target', () => {
     expect(() =>
       assertWorkerShowTarget(

@@ -23,8 +23,8 @@ export async function resolveOrchestrationWorktreeId(
   client: RuntimeClientType,
   on?: string
 ): Promise<string> {
-  const selector = await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
   const showClient = await worktreeShowClient(client, on)
+  const selector = await getRequiredWorktreeSelector(flags, 'worktree', cwd, showClient)
   const shown = await showClient.call('worktree.show', {
     worktree: selector,
     matchFolderWorkspaces: true
