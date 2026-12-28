@@ -18,7 +18,7 @@ export async function assertRemoteWorkerResourcesSupported(
     return
   }
   if (!params.skill && !params.account && params.retryOf) {
-    const prior = await runtime.callOrchestrationWorkerServer(
+    const prior = await runtime.parts.orchestration.callOrchestrationWorkerServer(
       server.environmentId,
       'orchestration.workerShow',
       { dispatch: params.retryOf },

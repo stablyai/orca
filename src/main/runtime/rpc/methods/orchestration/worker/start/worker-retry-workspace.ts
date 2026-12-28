@@ -1,4 +1,4 @@
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../../../../orchestration/runtime-orchestration-part'
 import { remoteServerName } from '../../../../../orchestration/federation/remote-owned/remote-owned-reads'
 import {
   retryRemoteHostMismatchError,
@@ -6,7 +6,9 @@ import {
 } from './worker-start-selector-refusal'
 
 export async function inheritRemoteRetryWorktree(
-  runtime: Partial<Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer'>>,
+  runtime: {
+    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'resolveOrchestrationWorkerServer'> }
+  },
   retryOf: string,
   on: string | undefined,
   prior: {
@@ -17,13 +19,11 @@ export async function inheritRemoteRetryWorktree(
   }
 ): Promise<{ worktree?: string; inheritedWorktree?: true }> {
   if (!on) {
-    const serverName = hasServerResolver(runtime)
-      ? await remoteServerName(runtime, prior.environmentId, prior.recordedName)
-      : (prior.recordedName ?? prior.environmentId)
+    const serverName = await remoteServerName(runtime, prior.environmentId, prior.recordedName)
     throw retryRemoteHostMismatchError(retryOf, serverName)
   }
-  const targetServer = await runtime.resolveOrchestrationWorkerServer?.(on)
-  if (targetServer?.environmentId !== prior.environmentId) {
+  const targetServer = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(on)
+  if (targetServer.environmentId !== prior.environmentId) {
     return {}
   }
   if (!prior.worktreeId) {
@@ -33,10 +33,4 @@ export async function inheritRemoteRetryWorktree(
     throw retryWorkspaceGoneError(retryOf)
   }
   return { worktree: `id:${prior.worktreeId}`, inheritedWorktree: true }
-}
-
-function hasServerResolver(
-  runtime: Partial<Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer'>>
-): runtime is Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer'> {
-  return typeof runtime.resolveOrchestrationWorkerServer === 'function'
 }

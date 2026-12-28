@@ -2,8 +2,15 @@ import { expect, it } from 'vitest'
 import { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { withRetryWorkerLaunchDefaults } from './worker-retry-launch-defaults'
 
+const unpaired = () => Promise.reject(new Error('no paired server'))
 const runtime = {
-  parts: { workers: { resolveOrchestrationAgentLauncher: () => undefined } }
+  parts: {
+    orchestration: {
+      resolveOrchestrationWorkerServer: unpaired,
+      callOrchestrationWorkerServer: unpaired
+    },
+    workers: { resolveOrchestrationAgentLauncher: () => undefined }
+  }
 }
 
 it('preserves the recorded skill and account when retrying a failed dispatch', async () => {

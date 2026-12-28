@@ -3,7 +3,7 @@ import { remoteRetryResources } from './worker-retry-resources'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { ANTIGRAVITY_EFFORT_LEVELS } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../../../../orchestration/runtime-orchestration-part'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { getRemoteRunLink } from '../../../../../orchestration/db/remote-owned/remote-run-links'
@@ -24,9 +24,14 @@ import {
   translateRemoteRetryWorkspaceError
 } from './worker-start-selector-refusal'
 
-type RetryServerRuntime = Partial<
-  Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'>
->
+type RetryServerRuntime = {
+  parts: {
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
+    >
+  }
+}
 type AgentLaunchers = Pick<AgentWorkersPart, 'resolveOrchestrationAgentLauncher'>
 
 const REMOTE_LAUNCH_PREFERENCE_MESSAGE =

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../../../../orchestration/runtime-orchestration-part'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
@@ -15,9 +15,14 @@ const PriorResources = lazyZodSchema(() =>
 )
 
 export async function remoteRetryResources(
-  runtime: Partial<
-    Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'>
-  >,
+  runtime: {
+    parts: {
+      orchestration: Pick<
+        RuntimeOrchestrationPart,
+        'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
+      >
+    }
+  },
   params: { retryOf?: string; on?: string; worktree?: string; skill?: string; account?: string },
   environmentId: string
 ): Promise<{ skill?: string; account?: string }> {
@@ -27,19 +32,16 @@ export async function remoteRetryResources(
   // Placement rejects cross-host retries without a workspace before reading the old host.
   if (
     params.on &&
-    ((await runtime.resolveOrchestrationWorkerServer?.(params.on))?.environmentId ===
-      environmentId ||
+    ((await runtime.parts.orchestration.resolveOrchestrationWorkerServer(params.on))
+      .environmentId === environmentId ||
       params.worktree === undefined)
   ) {
     return {}
   }
   try {
-    const server = await runtime.resolveOrchestrationWorkerServer?.(environmentId)
-    if (!server || !runtime.callOrchestrationWorkerServer) {
-      throw new Error('Worker server is unavailable')
-    }
+    const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId)
     const response = PriorResources.parse(
-      await runtime.callOrchestrationWorkerServer(
+      await runtime.parts.orchestration.callOrchestrationWorkerServer(
         environmentId,
         'orchestration.workerShow',
         { dispatch: params.retryOf },

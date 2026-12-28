@@ -154,7 +154,7 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
   } as never)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the runtime calls the observer makes
   const runtime = {
-    ensureStructuredAgentSessionHost: async () => {},
+    parts: { chatHost: { ensureStructuredAgentSessionHost: async () => {} } },
     openAgentSessionRecordStore: async () => ({
       getOperationRow: () => chat.operationRow,
       getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } })

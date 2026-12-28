@@ -18,6 +18,7 @@ import { claudeStructuredPermissionOptions } from './claude-structured-permissio
 
 import {
   claudeChildEnvAsync,
+  claudeChildHomePath,
   resolveClaudeChildEnvSources,
   type ClaudeChildEnvSources,
   type ClaudeEnvDeps
@@ -160,6 +161,7 @@ export function claudeStructuredLaunchPart(
     const linked = await basis.linkedSkills()
     const discovery = claudeDiscoveryOptions({
       configuredArgs: launchArgs,
+      homePath: claudeChildHomePath(sources),
       visuals: visuals && {
         pluginDir: visuals.pluginDir,
         scratchDirectory: visuals.visuals.folder

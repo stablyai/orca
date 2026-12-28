@@ -7,6 +7,7 @@ import type { StructuredAgentLaunchSources } from '../../runtime/agent-session/l
 import { resolveStructuredAgentCommand } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import {
   claudeChildEnv,
+  claudeChildHomePath,
   resolveClaudeChildEnvSources,
   type ClaudeEnvDeps
 } from '../structured/launch/claude-structured-child-env'
@@ -43,7 +44,7 @@ export function claudeNamingInvocation(
     const configured = sources.resolveCommandSettings?.()
     const settings = configured ? structuredClone(configured) : undefined
     const overlay = { ...sources.resolveAgentLaunchEnv?.('claude') }
-    const args = Promise.resolve(resolveArgs()).then((value) => claudeStructuredLaunchArgs(value))
+    const args = Promise.resolve(resolveArgs())
     const inherited = sources.resolveBaseEnvironment().then((value) => {
       const copy = { ...value }
       inheritWindowsDiscoveryPath(value, copy)
@@ -60,7 +61,7 @@ export function claudeNamingInvocation(
     const pinnedAccountId = resolvePinnedAccountId?.(record)
     const pinnedHome = pinnedAccountId && (router?.accountHome(pinnedAccountId) ?? savedHome)
     return (async () => {
-      const [cwd, baseEnv, configuredArgs] = await Promise.all([directory, inherited, args])
+      const [cwd, baseEnv, launchArgs] = await Promise.all([directory, inherited, args])
       const resolved = await resolveClaudeChildEnvSources({
         resolveEnv: () => overlay,
         resolveInheritedEnv: () => Promise.resolve(baseEnv),
@@ -74,6 +75,7 @@ export function claudeNamingInvocation(
             ? { resolveCommand }
             : {})
       })
+      const { extraArgs } = claudeStructuredLaunchArgs(launchArgs, claudeChildHomePath(resolved))
       const env = claudeChildEnv(resolved, undefined, { runtimeOnPath: false })
       const selectedHome = policy
         ? policy.provenance === 'system'
@@ -92,7 +94,7 @@ export function claudeNamingInvocation(
         cwd,
         home: resolve(cwd, home),
         env,
-        extraArgs: configuredArgs.extraArgs
+        extraArgs
       }
     })()
   }
