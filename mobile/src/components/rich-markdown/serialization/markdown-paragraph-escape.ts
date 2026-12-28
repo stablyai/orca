@@ -4,7 +4,8 @@ import {
   HTML_BLOCK_OPEN,
   SETEXT_UNDERLINE,
   isBlockStart,
-  isThematicBreak
+  isThematicBreak,
+  leadingIndentWidth
 } from './markdown-list-parse'
 import { createQuoteEscaper, takeWindow } from './markdown-quote-escape'
 import { isTableSeparator } from './markdown-table-rows'
@@ -40,7 +41,12 @@ function escapeParagraphSegment(
   escapeBlockStarts: boolean,
   initialOffsets: number[] = [],
   sweepAllBackticks = false,
-  item?: { skipFirstBacktick: boolean; escapeBareMarkers: boolean; escapeFirstLine: boolean },
+  item?: {
+    skipFirstBacktick: boolean
+    escapeBareMarkers: boolean
+    escapeFirstLine: boolean
+    wrapOffset?: () => number
+  },
   overrideSafeOpeners?: Set<number>,
   continuesItem?: (line: number) => boolean
 ): [string, number[]] {
@@ -111,8 +117,11 @@ function escapeParagraphSegment(
           (escapeBlockStarts || listCont) &&
           (isBlockStart(listCont ? trimmed : line, !item && Boolean(previousLine.trim())) ||
             (listCont && isBlockStart(listLine)) ||
-            (Boolean(item?.escapeBareMarkers) &&
-              (/^(?:[-*+]|\d+[.)])$/.test(listLine) || HTML_BLOCK_OPEN.test(listLine))))
+            (Boolean(item?.escapeBareMarkers) && /^(?:[-*+]|\d+[.)])$/.test(listLine)) ||
+            // Left of the item's text, an HTML line would end the item.
+            (item?.wrapOffset &&
+              HTML_BLOCK_OPEN.test(listLine) &&
+              leadingIndentWidth(line) + item.wrapOffset() < 0))
         ) {
           const ch = isThematicBreak(listCont ? listLine : line) ? trimmed[0]! : ''
           if (ch === '*' || ch === '_') {
@@ -177,7 +186,8 @@ export function escapeFenceLikeLines(
   markdown: string,
   skipFirstBacktick = false,
   escapeBareMarkers = false,
-  escapeFirstLine = false
+  escapeFirstLine = false,
+  wrapOffset?: () => number
 ): string {
   if (!escapeFirstLine && !/~~~|```|[\r\n]/.test(markdown)) {
     return markdown
@@ -185,7 +195,8 @@ export function escapeFenceLikeLines(
   return escapeParagraphSegment(markdown, false, [], false, {
     skipFirstBacktick,
     escapeBareMarkers,
-    escapeFirstLine
+    escapeFirstLine,
+    wrapOffset
   })[0]
 }
 

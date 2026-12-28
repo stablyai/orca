@@ -275,7 +275,7 @@ it('says where a text opened out of view, and shows it without starting a stoppe
   await vi.waitFor(() => expect(shown()).toHaveLength(1))
   expect(shown()[0]).toMatchObject({
     title: 'Recovered unsaved text from other',
-    description: 'Opened in other: a.ts'
+    description: 'Opened in other: recovered-1.ts'
   })
   const switches: [string | null, boolean][] = []
   const stop = useAppStore.subscribe(({ activeWorktreeId }, { activeWorktreeId: previous }) => {

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { UsageCacheSnapshotWriter } from '../cache/usage-cache-snapshot-writer'
 import type {
   UsageFolderWorkspaceRef,

@@ -1,9 +1,9 @@
-import type { BrowserPageAnnotation } from '../../../../shared/browser/element-grab/browser-grab-types'
+import type { BrowserPageAnnotation } from '#shared/browser/element-grab/browser-grab-types'
 import type {
   BrowserTabAnnotationsResult,
   BrowserTabInfo
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import { isHostReachableDocument } from '../../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+} from '#shared/browser/runtime/runtime-browser-contracts'
+import { isHostReachableDocument } from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { BrowserError } from '../../../browser/browser-error'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'

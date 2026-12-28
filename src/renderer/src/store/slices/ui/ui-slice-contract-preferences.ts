@@ -145,6 +145,7 @@ export type UISlicePreferences = {
   agentActivityDisplayMode: AgentActivityDisplayMode
   setAgentActivityDisplayMode: (mode: AgentActivityDisplayMode) => void
   workspaceStatuses: WorkspaceStatusDefinition[]
+  committedWorkspaceStatuses: WorkspaceStatusDefinition[]
   setWorkspaceStatuses: (statuses: WorkspaceStatusDefinition[]) => void
   /** Each paired runtime host's own columns, keyed by environment id; never persisted locally. */
   hostWorkspaceStatuses: Readonly<Record<string, readonly WorkspaceStatusDefinition[]>>

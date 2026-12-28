@@ -36,6 +36,7 @@ import {
 import type { RichMarkdownEditorProps } from './rich-markdown-editor-props'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import { diffCommentOwnerKey } from '@/store/slices/diff-comments/diff-comment-owner'
 
 export default function RichMarkdownEditor({
   fileId,
@@ -125,6 +126,10 @@ export default function RichMarkdownEditor({
     rootRef,
     scrollContainerRef,
     noteSource,
+    // A scroll key can be a bare path, which copies on two hosts share.
+    viewKey: commentOwner
+      ? `${diffCommentOwnerKey(commentOwner)}\0${scrollCacheKey}`
+      : scrollCacheKey,
     worktreeId,
     worktreeRoot
   })
@@ -261,6 +266,7 @@ export default function RichMarkdownEditor({
     editor,
     markdownComments: review.markdownComments,
     markdownSourceLineOffset,
+    reopenKeptAnnotation: review.reopenKeptAnnotation,
     scrollContainerRef,
     syncAnnotationTarget: review.syncAnnotationTarget
   })
@@ -397,6 +403,7 @@ export default function RichMarkdownEditor({
       onCloseEmojiMenu={() => menu.setEmojiMenu(null)}
       onCloseSlashMenu={() => menu.setSlashMenu(null)}
       onCloseDocLinkMenu={() => menu.setDocLinkMenu(null)}
+      onAnnotationBodyChange={review.onAnnotationBodyChange}
       onOpenAnnotationPopover={review.openAnnotationPopover}
       onCancelAnnotationPopover={() => {
         review.setAnnotationPopover(null)

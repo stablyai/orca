@@ -36,7 +36,6 @@ export function revealAgentPane(
       : (pane.executionHostId ?? findKnownWorktreeById(state, pane.worktreeId)?.hostId)
   if (
     !isTabOwnedByThisWindow(pane.worktreeId, tab.id, hostId) &&
-    // Why: the owner window matches exact tab ids, so send the chat's own id, not its address.
     selectInOwnerWindow(workspaceRefForRenderer(pane.worktreeId, hostId), tab.id)
   ) {
     return true

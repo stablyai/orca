@@ -15,7 +15,7 @@ import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { Repo } from '#shared/repository/repo-types'
 import type { ProjectGroupingModel } from '#shared/sidebar-list/sections/project-section-grouping'
-import type { WorkspaceStatusDefinition } from '#shared/worktree/types'
+import { selectWorkspaceStatusesForHost } from '@/store/workspaces/status/host-workspace-status-columns'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
@@ -76,7 +76,6 @@ export function useSidebarRevealRequests(args: {
   revealWorkspaceFilters: (worktree: Worktree) => void
   repos: readonly Repo[]
   projectGrouping: ProjectGroupingModel
-  workspaceStatuses: readonly WorkspaceStatusDefinition[]
 }): void {
   const {
     groupBy,
@@ -90,10 +89,7 @@ export function useSidebarRevealRequests(args: {
     folderWorkspaces,
     hasFilters,
     projectStatusFilter,
-    revealWorkspaceFilters,
-    repos,
-    projectGrouping,
-    workspaceStatuses
+    revealWorkspaceFilters
   } = args
   const { setGroupBy, revealSidebarRow, revealWorktreeInSidebar } = appStoreActions
   const pendingRevealSidebarRow = useAppStoreKey('pendingRevealSidebarRow')
@@ -235,19 +231,14 @@ export function useSidebarRevealRequests(args: {
           !workspacePassesFilters(target, latest.visibleWorktrees, latest.visibleFolderWorkspaces)
         ) {
           if (latest.projectStatusFilter?.(target) === false) {
-            // Clear the project status preference so the worktree stays revealed.
-            const repoMap = new Map(repos.map((r) => [r.id, r]))
-            const projectIndex = buildProjectGroupingIndex(projectGrouping)
+            const repoMap = new Map(latest.repos.map((r) => [r.id, r]))
+            const projectIndex = buildProjectGroupingIndex(latest.projectGrouping)
             const projectKey = getProjectGroupingForRepo(target.repoId, repoMap, projectIndex).key
-            const statusId = getWorkspaceStatus(target, workspaceStatuses)
-            if (statusId) {
-              setProjectStatusVisibility(projectKey, { id: statusId, visible: true })
+            const statuses = selectWorkspaceStatusesForHost(useAppStore.getState(), target)
+            const id = getWorkspaceStatus(target, statuses)
+            if (!setProjectStatusVisibility(projectKey, { id, visible: true })) {
+              latest.revealProjectStatus(target)
             }
-            latest.revealProjectStatus(target)
-          } else if (!latest.projectStatusFilter && latest.groupBy !== 'repo') {
-            // Status preference may hide the row in non-Project grouping; switch to reveal.
-            setGroupBy('repo')
-            return
           }
           if (latest.hasFilters || isHiddenByBotFilter(target)) {
             latest.revealWorkspaceFilters(target)
@@ -269,7 +260,6 @@ export function useSidebarRevealRequests(args: {
       currentSidebarExecutionHostId,
       folderWorkspaces,
       revealSidebarRow,
-      setGroupBy,
       visibleWorktrees,
       visibleFolderWorkspaces,
       revealWorktreeInSidebar,

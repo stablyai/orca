@@ -20,6 +20,7 @@ import { debounceRuntimeFileRequest } from '@/runtime/files/runtime-file-request
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   cappedNameFilter,
+  isRemoteFileListingNearByteLimit,
   nextCappedLocalListing,
   useCappedListingHostSearch,
   type CappedListingHostSearch,
@@ -59,6 +60,16 @@ type RuntimeFileListing = {
 }
 
 const NO_LISTING: RuntimeFileListing = { requestKey: '', files: [], truncated: false }
+
+function resolveCappedHostSearch(
+  active: boolean,
+  isRemoteHost: boolean,
+  query: string | undefined
+): { query: string; skipped: boolean } {
+  const trimmed = active ? (query?.trim() ?? '') : ''
+  const skipped = isRemoteHost && isQuickOpenRemoteQueryTooLarge(trimmed)
+  return { query: skipped ? '' : trimmed, skipped }
+}
 
 export function useRuntimeFileListForWorktree({
   enabled,
@@ -113,8 +124,9 @@ export function useRuntimeFileListForWorktree({
     activeTargetStatus === 'connecting' ||
     activeTargetStatus === 'deploying-relay' ||
     activeTargetStatus === 'reconnecting'
-  const usesRuntimePathSearch =
-    (runtimeEnvironmentId !== null || connectionId !== undefined) && query !== undefined
+  const isRemoteHost = runtimeEnvironmentId !== null || connectionId !== undefined
+  // Why: Quick Open (`search-host`) filters a complete remote list locally; Explorer keeps host queries.
+  const usesRuntimePathSearch = isRemoteHost && query !== undefined && whenCapped !== 'search-host'
   const remoteQuery = usesRuntimePathSearch ? query.trim() : ''
   const remoteQueryTooLarge = usesRuntimePathSearch && isQuickOpenRemoteQueryTooLarge(remoteQuery)
   const includeIgnored = useAppStoreKey(
@@ -132,10 +144,18 @@ export function useRuntimeFileListForWorktree({
   const capped = !usesRuntimePathSearch && cappedListing?.scope === scope ? whenCapped : undefined
   const hostNameFilter =
     capped === 'filter-on-host' ? cappedNameFilter(cappedListing, listingKey, query) : ''
+  const cappedHostSearch = resolveCappedHostSearch(
+    enabled && capped === 'search-host',
+    isRemoteHost,
+    query
+  )
   const hostSearch = useCappedListingHostSearch({
-    query: enabled && capped === 'search-host' ? (query?.trim() ?? '') : '',
+    query: cappedHostSearch.query,
     listingKey,
+    worktreeId,
     worktreePath,
+    runtimeEnvironmentId,
+    connectionId,
     includeIgnored,
     followSymlinks,
     excludePaths: excludeRequest.paths
@@ -171,6 +191,7 @@ export function useRuntimeFileListForWorktree({
 
     let cancelled = false
     setLoadError(null)
+    setCappedListing((prev) => (prev?.scope === scope ? prev : null))
 
     if (usesRuntimePathSearch && remoteQueryTooLarge) {
       setListing(NO_LISTING)
@@ -204,9 +225,11 @@ export function useRuntimeFileListForWorktree({
         ...(nameFilter ? { nameFilter } : {}),
         signal: requestAbortController.signal
       }).then((files) => ({
-        // A full caller-capped page may have more paths; surface possible truncation instead of silently calling it complete (#12547).
+        // A full caller-capped or byte-budget-near page may have more paths; surface possible truncation instead of silently calling it complete (#12547).
         files,
-        truncated: files.length >= QUICK_OPEN_LISTING_MAX_RESULTS
+        truncated:
+          files.length >= QUICK_OPEN_LISTING_MAX_RESULTS ||
+          (isRemoteHost && isRemoteFileListingNearByteLimit(files))
       }))
     const request =
       usesRuntimePathSearch && remoteQuery.length > 0
@@ -245,13 +268,15 @@ export function useRuntimeFileListForWorktree({
         }
         publish(result)
         setLoadingRequest({ requestKey, loading: false })
+        // Why: a remote host whose workspace is on SSH answers `files.listAll` with `[]`; keep host search without marking empty folders truncated.
+        const mayNeedHostSearch = result.truncated || (isRemoteHost && result.files.length === 0)
         if (!usesRuntimePathSearch && !hostNameFilter) {
-          setCappedListing((prev) => nextCappedLocalListing(prev, scope, result.truncated))
+          setCappedListing((prev) => nextCappedLocalListing(prev, scope, mayNeedHostSearch))
         }
         return mergeQuickOpenRecentCandidates({
           result,
           completeInventory:
-            !result.truncated &&
+            !mayNeedHostSearch &&
             !hostNameFilter &&
             (!usesRuntimePathSearch || remoteQuery.length === 0),
           candidatePaths: JSON.parse(recentKey),
@@ -281,6 +306,10 @@ export function useRuntimeFileListForWorktree({
           setCappedListing((current) => current && { ...current, failedListingKey: listingKey })
         } else if (!cancelled) {
           setListing(NO_LISTING)
+          if (isRemoteHost && whenCapped === 'search-host') {
+            // Why: a failed remote list still falls back to host search once the user types.
+            setCappedListing((prev) => nextCappedLocalListing(prev, scope, true))
+          }
           // Main's typed refusals (WslDistroStoppedError: …) arrive with their class name; drop it too.
           setLoadError(readIpcErrorDetail(error) ?? errorMessage(error))
         }
@@ -314,18 +343,27 @@ export function useRuntimeFileListForWorktree({
     worktreePath,
     remoteQuery,
     remoteQueryTooLarge,
+    isRemoteHost,
     usesRuntimePathSearch,
+    whenCapped,
     refreshNonce
   ])
+
+  const visibleLoadError =
+    isRemoteHost && cappedHostSearch.query
+      ? currentListing.files.length === 0
+        ? (hostSearch.error ?? null)
+        : null
+      : loadError
 
   return {
     files: currentListing.files,
     loading: loading || connectionPending,
-    loadError,
-    truncated: hostSearch.truncated ?? currentListing.truncated,
+    loadError: visibleLoadError,
+    truncated: visibleLoadError ? false : (hostSearch.truncated ?? currentListing.truncated),
     hostSearch,
     recentError: currentListing.recentError,
     operationOwner: listedOperationOwner,
-    querySkipped: enabled && usesRuntimePathSearch && remoteQueryTooLarge
+    querySkipped: (enabled && remoteQueryTooLarge) || cappedHostSearch.skipped
   }
 }

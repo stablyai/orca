@@ -246,8 +246,7 @@ const WorktreeList = React.memo(function WorktreeList({
     revealProjectStatus,
     revealWorkspaceFilters,
     repos,
-    projectGrouping,
-    workspaceStatuses: boardStatuses
+    projectGrouping
   })
 
   // Only a committed list has installed its reveal listener, including after Retry.

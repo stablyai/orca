@@ -22,7 +22,7 @@ function directPhoneHomePage(context: RpcContext): string | undefined {
   ) {
     return undefined
   }
-  return context.runtime.clientUi.readBrowserHomePage()
+  return context.runtime.parts.commands.clientUi.readBrowserHomePage()
 }
 
 export const BROWSER_TAB_LIFECYCLE_METHODS = [
@@ -67,7 +67,7 @@ export const BROWSER_TAB_LIFECYCLE_METHODS = [
       const closed = await runtime.browserTabClose(params)
       // A served page's close is applied through a tracked write; the reply waits for it.
 
-      await runtime.serveBrowserTabs.closesSettled()
+      await runtime.parts.browser.serveBrowserTabs.closesSettled()
 
       return closed
     }

@@ -63,7 +63,7 @@ export function useProjectStatusFilter(
     }
     // Observe cache clears even if React batches the replacement catalog into the same render.
     const observe = createStatusCatalogObserver(useAppStore.getState())
-    return subscribeAppStoreKeys(['workspaceStatuses', 'hostWorkspaceStatuses'], () => {
+    return subscribeAppStoreKeys(['committedWorkspaceStatuses', 'hostWorkspaceStatuses'], () => {
       observe(useAppStore.getState())
     })
   }, [hasPreferences])
@@ -71,11 +71,12 @@ export function useProjectStatusFilter(
     () => createProjectStatusFilter(repoMap, grouping, groupBy, statusesForWorktree, preferences),
     [repoMap, grouping, groupBy, statusesForWorktree, preferences]
   )
-  const [revealed, revealProjectStatus] = useState<Worktree | null>(null)
-  // oxlint-disable-next-line react-doctor/no-adjust-state-on-prop-change -- transient reveal expires on navigation
-  useEffect(() => {
-    revealProjectStatus(null)
-  }, [currentWorktreeId, currentHostId, groupBy, preferences])
+  const scope = useMemo(
+    () => ({ currentWorktreeId, currentHostId, groupBy, preferences }),
+    [currentWorktreeId, currentHostId, groupBy, preferences]
+  )
+  const [reveal, setReveal] = useState<{ scope: typeof scope; target: Worktree } | null>(null)
+  const revealed = reveal?.scope === scope ? reveal.target : null
   const projectStatusFilter = useMemo(() => {
     if (!filter || !revealed) {
       return filter
@@ -86,5 +87,8 @@ export function useProjectStatusFilter(
         getWorktreeHostIdentity(row) === identity) ||
       filter(row)
   }, [filter, revealed])
-  return { projectStatusFilter, revealProjectStatus }
+  return {
+    projectStatusFilter,
+    revealProjectStatus: (target: Worktree) => setReveal({ scope, target })
+  }
 }

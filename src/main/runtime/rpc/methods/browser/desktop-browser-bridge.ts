@@ -8,7 +8,7 @@ import {
   DesktopBrowserBridgeResultChunkParams,
   DesktopBrowserBridgeResultParams,
   DesktopBrowserBridgeSetUnroutedStatusParams
-} from '../../../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import {
   DESKTOP_BROWSER_BRIDGE_DOWNLOAD_ABORT_METHOD,
   DESKTOP_BROWSER_BRIDGE_DOWNLOAD_WRITE_METHOD,
@@ -16,7 +16,7 @@ import {
   DesktopBrowserBridgeDownloadAbortParams,
   DesktopBrowserBridgeDownloadWriteParams,
   DesktopBrowserBridgeFileReadParams
-} from '../../../../../shared/browser/client-hosting/desktop-browser-bridge-file-transfer-protocol'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-file-transfer-protocol'
 import { desktopBrowserBridgePeerKey } from '../../../desktop-browser-bridge/desktop-browser-bridge-host-state'
 import {
   getDesktopBrowserBridgeRegistry,

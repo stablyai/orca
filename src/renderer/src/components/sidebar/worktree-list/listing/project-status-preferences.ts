@@ -112,7 +112,7 @@ export function setProjectStatusVisibility(
   })
 }
 
-type StatusCatalogs = Pick<AppState, 'workspaceStatuses' | 'hostWorkspaceStatuses'> & {
+type StatusCatalogs = Pick<AppState, 'committedWorkspaceStatuses' | 'hostWorkspaceStatuses'> & {
   runtimeEnvironments: readonly CatalogEnvironment[]
 }
 
@@ -131,7 +131,7 @@ function samePeer(before?: CatalogEnvironment, after?: CatalogEnvironment): bool
 
 // Cache clears and peers without a catalog cannot confirm a deletion.
 export function createStatusCatalogObserver(initial: StatusCatalogs) {
-  let local = initial.workspaceStatuses
+  let local = initial.committedWorkspaceStatuses
   const hosts = new Map<
     string,
     {
@@ -141,7 +141,7 @@ export function createStatusCatalogObserver(initial: StatusCatalogs) {
   >()
   function observe(current: StatusCatalogs) {
     const removed = new Set(local.map((status) => status.id))
-    local = current.workspaceStatuses
+    local = current.committedWorkspaceStatuses
     for (const [host, statuses] of Object.entries(current.hostWorkspaceStatuses)) {
       const previous = hosts.get(host)
       if (previous?.statuses === statuses) {

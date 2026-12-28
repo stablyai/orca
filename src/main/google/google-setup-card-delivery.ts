@@ -1,5 +1,5 @@
-import { googleSetupCardKey, type GoogleSetupCardRef } from '../../shared/google/google-setup-card'
-import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
+import { googleSetupCardKey, type GoogleSetupCardRef } from '#shared/google/google-setup-card'
+import type { GoogleSetupRun } from '#shared/google/google-setup-run'
 
 // Persist the journal identity first. After a crash the same append can safely finish the delivery.
 export function reserveGoogleSetupCards(

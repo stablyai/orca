@@ -22,7 +22,6 @@ import {
   showWorkspaceListThen
 } from '@/components/app-rail/app-rail-navigation'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { openPluginsFromShortcut } from '@/components/app-rail/open-plugins-shortcut'
@@ -161,10 +160,7 @@ export function createAppCommandHandlers(
         ) {
           return false
         }
-        const groupKey = resolveChildWorkspacesToggleGroupKey(
-          store,
-          getRenderedLineageChipKeys(store, readRuntimeStatuses())
-        )
+        const groupKey = resolveChildWorkspacesToggleGroupKey(store, getRenderedLineageChipKeys())
         if (!groupKey) {
           return false
         }

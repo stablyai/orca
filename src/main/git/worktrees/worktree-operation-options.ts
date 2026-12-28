@@ -1,3 +1,4 @@
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import { GIT_READ_TIMEOUT_MS } from '../../../shared/git/commands/git-command-timeout'
 import type {
   LocalBaseRefRefreshResult,
@@ -19,6 +20,8 @@ export type SparseWorktreeCreateError = Error & {
 }
 
 export type GitWorktreeExecOptions = {
+  /** Original macOS folder for markerless cleanup of a resumed worktree removal. */
+  checkoutRootId?: string
   wslDistro?: string
   signal?: AbortSignal
   timeout?: number
@@ -26,7 +29,7 @@ export type GitWorktreeExecOptions = {
   includeCreatePreparations?: boolean
   admissionTier?: GitAdmissionTier
   spawnOnWorkerThread?: boolean
-  /** Background listings only: `git worktree list` looks into every linked folder, which boots a stopped WSL distro. */
+  /** Lists without waking anything: `git worktree list` looks into every linked folder, which boots a stopped WSL distro. */
   keepDistrosStopped?: boolean
   canStart?: () => boolean
   observeChildTermination?: (terminated: Promise<void>, writes: boolean) => void
@@ -77,6 +80,8 @@ export type RemoveWorktreeOptions = GitWorktreeExecOptions & {
   knownRemovedWorktree?: Pick<GitWorktreeInfo, 'branch' | 'head' | 'locked' | 'lockReason'> | null
   /** Stops only `git worktree remove`; a killed branch cleanup could strand a ref lock. */
   checkoutDeleteSignal?: AbortSignal
+  savedDetachedBranch?: RemoveWorktreeResult['preservedBranch']
+  onDetachedCleanupError?: (result: RemoveWorktreeResult) => Promise<void>
   /** Runs inside the acquired deletion slot, immediately before the checkout is deleted. */
   beforeCheckoutDelete?: () => Promise<void>
   expectedMarker?: string

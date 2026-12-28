@@ -97,6 +97,7 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
           source === 'startup' || source === 'startup-fallback'
             ? ('settled' as const)
             : s.agentsReadFilterStartupState
+        const workspaceStatuses = normalizeWorkspaceStatuses(ui.workspaceStatuses)
         const hydrated = {
           // Why: persisted widths may be stale/corrupt/hand-edited; clamp during hydration so invalid values can't break layout.
           sidebarWidth: sanitizePersistedSidebarWidth(
@@ -153,7 +154,8 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
           _worktreeCardModeDefaulted: ui._worktreeCardModeDefaulted === true,
           showAgentModels: ui.showAgentModels === true,
           agentActivityDisplayMode: normalizeAgentActivityDisplayMode(ui.agentActivityDisplayMode),
-          workspaceStatuses: normalizeWorkspaceStatuses(ui.workspaceStatuses),
+          workspaceStatuses,
+          committedWorkspaceStatuses: workspaceStatuses,
           workspaceBoardOpacity: clampWorkspaceBoardOpacity(ui.workspaceBoardOpacity),
           workspaceBoardColumnWidth: clampWorkspaceBoardColumnWidth(ui.workspaceBoardColumnWidth),
           syncTaskStatusFromWorkspaceBoard: ui.syncTaskStatusFromWorkspaceBoard === true,

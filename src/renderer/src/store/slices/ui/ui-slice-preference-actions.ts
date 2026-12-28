@@ -49,6 +49,7 @@ import type { AppStoreGet, AppStoreSet } from '../../types'
 
 /** Builds preference defaults and setters for the UI slice, leaving durable writes to the persistence layer. */
 export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
+  const initialStatuses = cloneDefaultWorkspaceStatuses()
   // Toggles made while the remote sync code loads keep click order, so the last one wins.
   const syncRemoteAntigravityToggle = createLazyActionGroup(
     () => import('./remote-antigravity-usage-toggle-sync'),
@@ -229,11 +230,26 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
       set({ agentActivityDisplayMode: normalized })
     },
 
-    workspaceStatuses: cloneDefaultWorkspaceStatuses(),
+    workspaceStatuses: initialStatuses,
+    committedWorkspaceStatuses: initialStatuses,
     setWorkspaceStatuses: (statuses) => {
       const normalized = normalizeWorkspaceStatuses(statuses)
-      window.api.ui.set({ workspaceStatuses: normalized }).catch(console.error)
       set({ workspaceStatuses: normalized })
+      const persist = window.api.ui.setWithAck ?? window.api.ui.set
+      void persist({ workspaceStatuses: normalized }).then(
+        () => {
+          if (get().workspaceStatuses === normalized) {
+            set({ committedWorkspaceStatuses: normalized })
+          }
+        },
+        (error) => {
+          const state = get()
+          if (state.workspaceStatuses === normalized) {
+            set({ workspaceStatuses: state.committedWorkspaceStatuses })
+          }
+          console.error(error)
+        }
+      )
     },
     ...createHostWorkspaceStatusActions(set, get),
 
