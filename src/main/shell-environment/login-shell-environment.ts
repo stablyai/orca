@@ -19,13 +19,24 @@ import { shellProbeDetached } from './shell-path-probe'
 import {
   keepOrcaPathEntries,
   bindShellProbeLifetime,
-  spawnShellProbe
+  spawnShellProbe,
+  type ShellProbeHandOver
 } from './shell-probe-lifetime'
 
 const START_MARKER = '__ORCA_LOGIN_SHELL_ENV_START__'
 const END_MARKER = '__ORCA_LOGIN_SHELL_ENV_END__'
 
 const SPAWN_TIMEOUT_MS = 5000
+
+type HandOverShellLeftovers = (
+  ...args: [...Parameters<ShellProbeHandOver>, remainingMs: number]
+) => boolean
+
+type ShellReadOptions = {
+  timeoutMs?: number
+  handOverLeftovers?: HandOverShellLeftovers
+  nonInteractiveArgs?: string[]
+}
 
 export type LoginShellEnvironmentCapture = {
   status: 'captured' | 'fallback'
@@ -145,8 +156,7 @@ function spawnShellAndReadEnvironment(
   shell: string,
   env: NodeJS.ProcessEnv,
   onTimeout: () => void,
-  timeoutMs = SPAWN_TIMEOUT_MS,
-  nonInteractiveArgs?: string[]
+  { timeoutMs = SPAWN_TIMEOUT_MS, handOverLeftovers, nonInteractiveArgs }: ShellReadOptions
 ): Promise<NodeJS.ProcessEnv | null> {
   const args = nonInteractiveArgs ?? shellProbe(shell)
   if (!args) {
@@ -155,6 +165,7 @@ function spawnShellAndReadEnvironment(
   return new Promise((resolve, reject) => {
     let output = Buffer.alloc(0)
     let settled = false
+    const limitAt = performance.now() + timeoutMs
     const hadProbeMarker = env[PROBE_MARKER_ENV_VAR] !== undefined
     // The marker asks interactive files to skip work; a profile that also obeys it could skip a value.
     const childEnv =
@@ -201,7 +212,10 @@ function spawnShellAndReadEnvironment(
         // Programs the rc started can hold the pipe; the time limit still ends those left by then.
         settle(parsed)
         timer.unref()
-        lifetime.unref()
+        lifetime.unref(
+          handOverLeftovers &&
+            ((shell, group) => handOverLeftovers(shell, group, limitAt - performance.now()))
+        )
       }
     })
     child.on('error', (error) => {
@@ -233,10 +247,10 @@ export async function readNonInteractiveShellVariables(
   // One command for /bin/sh: shells such as nu stop their own line when printenv finds nothing.
   const command = `/bin/sh -c 'printf "\\0${START_MARKER}\\0"; ${values}; printf "\\0${END_MARKER}\\0"'`
   try {
-    return await spawnShellAndReadEnvironment(shell, process.env, () => {}, options.timeoutMs, [
-      options.mode,
-      command
-    ])
+    return await spawnShellAndReadEnvironment(shell, process.env, () => {}, {
+      timeoutMs: options.timeoutMs,
+      nonInteractiveArgs: [options.mode, command]
+    })
   } catch {
     return null
   }
@@ -272,6 +286,8 @@ export type ResolveLoginShellEnvironmentOptions = {
   env?: NodeJS.ProcessEnv
   /** Per-shell probe budget; defaults to 5 s. */
   timeoutMs?: number
+  /** For a process that exits right after the answer: takes programs the profile left on the pipes. */
+  handOverLeftovers?: HandOverShellLeftovers
   spawner?: (shell: string, env: NodeJS.ProcessEnv) => Promise<NodeJS.ProcessEnv | null>
 }
 
@@ -317,7 +333,7 @@ export function captureLoginShellEnvironment(
     const spawner =
       options.spawner ??
       ((probeShell: string, probeEnv: NodeJS.ProcessEnv) =>
-        spawnShellAndReadEnvironment(probeShell, probeEnv, onTimeout, options.timeoutMs))
+        spawnShellAndReadEnvironment(probeShell, probeEnv, onTimeout, options))
     let fromFallbackShell = false
     let unavailable = false
     const probe = spawner(shell, probeEnv)
