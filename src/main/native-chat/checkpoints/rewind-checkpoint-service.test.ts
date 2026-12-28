@@ -320,6 +320,38 @@ describe('RewindCheckpointService', () => {
     expect(restored).toEqual({ ok: true, keptFilesOfUnknownAge: true })
   })
 
+  // Creating a symlink on Windows needs extra permissions.
+  it.skipIf(process.platform === 'win32')(
+    'reports no success when Git cannot look at a file that it should restore',
+    async () => {
+      const repo = await createRepo()
+      await mkdir(path.join(repo, 'docs'))
+      await writeFile(path.join(repo, 'docs', 'guide.txt'), 'guide\n', 'utf8')
+      await git(repo, ['add', '.'])
+      await git(repo, ['commit', '-m', 'docs'])
+      const { storage } = createSqliteStorage()
+      const service = new RewindCheckpointService(storage, silentLogger)
+      await service.captureTurnBaseline({
+        sessionId: 'sess-1',
+        itemId: 'orca:send:m1',
+        cwd: repo,
+        wslDistro: null
+      })
+      await rm(path.join(repo, 'docs'), { recursive: true })
+      await symlink('docs', path.join(repo, 'docs'))
+      await writeFile(path.join(repo, 'tracked.txt'), 'edited\n', 'utf8')
+
+      const restored = await service.restoreForRewind({
+        sessionId: 'sess-1',
+        itemId: 'orca:send:m1',
+        operationId: 'op-1',
+        isWorkspaceBusy: notBusy
+      })
+      expect(restored).toEqual({ ok: false, reason: 'file-restore-failed' })
+      expect(await readFile(path.join(repo, 'tracked.txt'), 'utf8')).toBe('edited\n')
+    }
+  )
+
   it('keeps a renamed ignored file that equals a checkpoint file only after a clean filter', async () => {
     isolateProcessGitConfig()
     const repo = await createRepo()
