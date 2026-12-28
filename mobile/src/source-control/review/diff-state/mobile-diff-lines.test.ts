@@ -34,6 +34,15 @@ describe('buildMobileDiffLines', () => {
     expect(lines[753]).toEqual({ kind: 'delete', text: 'line-487', oldLineNumber: 487 })
   })
 
+  it('isolates a changed line in a file with lone CR line endings', () => {
+    expect(buildMobileDiffLines('a\rb\rc\r', 'a\rb\rX\r').lines).toEqual([
+      { kind: 'context', text: 'a', oldLineNumber: 1, newLineNumber: 1 },
+      { kind: 'context', text: 'b', oldLineNumber: 2, newLineNumber: 2 },
+      { kind: 'delete', text: 'c', oldLineNumber: 3 },
+      { kind: 'add', text: 'X', newLineNumber: 3 }
+    ])
+  })
+
   it('reports final newline changes without giving the marker a file line number', () => {
     const withoutNewline = 'host=localhost\nport=8080'
     const withNewline = `${withoutNewline}\n`
