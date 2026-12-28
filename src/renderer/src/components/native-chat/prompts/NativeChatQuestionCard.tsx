@@ -67,7 +67,7 @@ export function NativeChatQuestionCard({
   const scrollRef = useRef<HTMLDivElement>(null)
   const headerRef = useRef<HTMLDivElement>(null)
   const overlayRef = useRef<{ escape: () => boolean; returnToDraft: () => void } | null>(null)
-  const clickedStepRef = useRef(0)
+  const clickedStepRef = useRef<number | null>(null)
   const [showBack, setShowBack] = useState(false)
   const blocked = isSubmitting || isCancelling
   // An upload still on its way holds the answer, as it holds a message.
