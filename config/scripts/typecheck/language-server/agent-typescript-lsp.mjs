@@ -37,7 +37,13 @@ export function resolveTypescriptLanguageServer({
     server === 'tsrs'
       ? resolveTsrsLauncher(root).launcher
       : resolveProjectCompilerInfo('tsconfig.json', root).program
-  return { server, program: process.execPath, args: [launcher, '--lsp', '--stdio'], cwd: root }
+  return {
+    server,
+    program: process.execPath,
+    args: [launcher, '--lsp', '--stdio'],
+    cwd: root,
+    ...(server === 'tsrs' ? { env: { ...env, TSRS_FAST: env.TSRS_FAST ?? '1' } } : {})
+  }
 }
 
 export function createLspMessageReader(onMessage) {
@@ -225,9 +231,14 @@ function runLanguageServer() {
     onEnd: (code) => process.exit(code),
     startServer: ({ onMessage, onExit }) => {
       if (!command) {
-        const { server, program, args, cwd } = resolveTypescriptLanguageServer({ root })
+        const { server, program, args, cwd, env } = resolveTypescriptLanguageServer({ root })
         const [launcher, ...rest] = args
-        command = { program, args: [throughRootLink(root, server, launcher), ...rest], cwd }
+        command = {
+          program,
+          args: [throughRootLink(root, server, launcher), ...rest],
+          cwd,
+          ...(env ? { env } : {})
+        }
       }
       const child = spawnProcess({ ...command, stdio: ['pipe', 'pipe', 'inherit'] })
       child.stdout.on('data', createLspMessageReader(onMessage))

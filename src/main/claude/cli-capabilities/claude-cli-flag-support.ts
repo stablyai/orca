@@ -45,7 +45,7 @@ export const CLAUDE_APPLY_FLAG_SETTINGS_CONTROL: ClaudeCliFlag = {
   firstVersion: '2.1.50'
 }
 
-/** Suggestions are enabled only where they can be paused; each one costs a model request. */
+/** Suggestions need the first CLI with a pause control, though through 2.1.346 a pause stops nothing. */
 export const CLAUDE_PROMPT_SUGGESTIONS_PAUSE_CONTROL: ClaudeCliFlag = {
   option: 'set_prompt_suggestions_paused',
   firstVersion: '2.1.280'
@@ -141,6 +141,8 @@ export type ClaudeCliFlagSupport = {
     launch: Pick<ClaudeCliLaunch, 'command' | 'prefixArgs' | 'cwd' | 'env'>,
     error: Error
   ) => void
+  /** Whether any cached managed-settings refusal is active for `configDir`. */
+  hasManagedSideloadRefusal: (configDir: string) => boolean
 }
 
 // Key by resolved file, mtime and cwd to handle self-updates and project-specific shims.
@@ -315,6 +317,18 @@ export function createClaudeCliFlagSupport(
           options.forEach((option) => facts.refused.add(option))
         }
       })
+    },
+    hasManagedSideloadRefusal: (configDir) => {
+      for (const facts of known.values()) {
+        if (
+          isAccountRefused(facts, configDir, CLAUDE_PLUGIN_DIR_FLAG.option) ||
+          isAccountRefused(facts, configDir, CLAUDE_PLUGIN_DIRS_ENV.option) ||
+          isAccountRefused(facts, configDir, CLAUDE_MCP_CONFIG_FLAG.option)
+        ) {
+          return true
+        }
+      }
+      return false
     }
   }
 }

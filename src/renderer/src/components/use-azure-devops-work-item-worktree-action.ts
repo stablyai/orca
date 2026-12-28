@@ -9,11 +9,9 @@ import type {
   AzureDevOpsTeamConfiguration
 } from '../../../shared/azure-devops/boards-types'
 import type { Repo } from '../../../shared/repository/repo-types'
-import type { TaskPageRuntimeHostsModel } from './task-page/use-task-page-runtime-hosts'
-import {
-  getAzureDevOpsWorkItemWorkspaceSeed,
-  getTaskPageRepoSourceContext
-} from './task-page/task-page-source-context'
+import type { appStoreActions } from '@/store/actions'
+import { getAzureDevOpsWorkItemWorkspaceSeed } from './task-page/task-page-source-context'
+import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
 
 /** "Use this work item": opens the new-workspace composer seeded from the item. */
 export function useAzureDevOpsWorkItemWorktreeAction(args: {
@@ -23,7 +21,7 @@ export function useAzureDevOpsWorkItemWorktreeAction(args: {
   configuration: AzureDevOpsTeamConfiguration | null
   team: AzureDevOpsTeam | null
   teamName: string | null
-  openModal: TaskPageRuntimeHostsModel['openModal']
+  openModal: (typeof appStoreActions)['openModal']
   setDetailId: (id: number | null) => void
 }): (id: number) => void {
   const { repo, itemById, detail, configuration, team, teamName, openModal, setDetailId } = args

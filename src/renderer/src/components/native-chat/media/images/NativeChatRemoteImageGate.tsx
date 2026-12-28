@@ -70,19 +70,19 @@ export function NativeChatRemoteImageGate({
 
   const handleCopy = (event: React.MouseEvent): void => {
     stopWrapperLink(event)
-    if (!navigator.clipboard?.writeText) {
-      return
-    }
-    void navigator.clipboard.writeText(remote.url).then(() => {
-      setCopied(true)
-      if (copyTimer.current !== null) {
-        clearTimeout(copyTimer.current)
-      }
-      copyTimer.current = setTimeout(() => {
-        setCopied(false)
-        copyTimer.current = null
-      }, 1500)
-    })
+    void window.api.ui
+      .writeClipboardText(remote.url)
+      .then(() => {
+        setCopied(true)
+        if (copyTimer.current !== null) {
+          clearTimeout(copyTimer.current)
+        }
+        copyTimer.current = setTimeout(() => {
+          setCopied(false)
+          copyTimer.current = null
+        }, 1500)
+      })
+      .catch(() => {})
   }
 
   const copyLabel = copied

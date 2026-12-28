@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -23,8 +24,25 @@ export function probeBunVersion(program, root, runProcessSync) {
   }
 }
 
+function runVersionProbe({ program, args, cwd, env, timeoutMs, maxOutputBytes }) {
+  const result = spawnSync(program, args, {
+    cwd,
+    env,
+    timeout: timeoutMs,
+    maxBuffer: maxOutputBytes,
+    encoding: 'utf8',
+    windowsHide: true
+  })
+  return {
+    code: result.status,
+    signal: result.signal,
+    timedOut: result.error?.code === 'ETIMEDOUT',
+    stdout: result.stdout ?? ''
+  }
+}
+
 // Accept only installed, runnable devDependency at config/.bun-version; its binary is absent before postinstall.
-export function resolvePinnedBunExecutable(root, runProcessSync) {
+export function resolvePinnedBunExecutable(root, runProcessSync = runVersionProbe) {
   try {
     const manifestPath = createRequire(path.join(root, 'package.json')).resolve('bun/package.json')
     const { bin } = JSON.parse(readFileSync(manifestPath, 'utf8'))
@@ -39,7 +57,7 @@ export function resolvePinnedBunExecutable(root, runProcessSync) {
 
 const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/
 
-// Why not src/shared/app-version.ts: importing .ts from here warns on every test run and CLI build.
+// Why not src/shared/app-lifecycle/identity/app-version.ts: importing .ts from here warns on every test run and CLI build.
 function compareVersionCores(left, right) {
   const [a, b] = [VERSION.exec(left), VERSION.exec(right)]
   return Number(a[1]) - Number(b[1]) || Number(a[2]) - Number(b[2]) || Number(a[3]) - Number(b[3])

@@ -1,4 +1,8 @@
 // Orcad exit does not prove terminal exit: the terminal daemon can outlive the server.
+import {
+  endOrcadLaunchBlockStreaksOn,
+  type OrcadLaunchBlockedError
+} from '../activation/orcad-launch-blocked'
 import { ORCAD_FENCE_OWNER_FILENAME } from '../activation/orcad-activation-fence-scope'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
@@ -31,7 +35,12 @@ type OrcadManagedWake =
   /** A recovery launch that failed is still a failed run. */
   | { outcome: 'fenced'; launchFailure?: Error }
   | { outcome: 'started'; readiness: ServeReadiness }
-  | { outcome: 'recovery-refused'; reason: string; launchFailure?: Error }
+  | {
+      outcome: 'recovery-refused'
+      reason: string
+      launchFailure?: Error
+      launchBlocked?: OrcadLaunchBlockedError
+    }
 
 /** Proven stopped, but the caller's gate refused a new launch; only gated wakes can see it. */
 type OrcadManagedGatedWake = OrcadManagedWake | { outcome: 'launch-refused' }
@@ -69,11 +78,9 @@ export function wakeExpectedOrcadUnderOneFence(
     if (interruptedWakes.has(host)) {
       return { outcome: 'fenced' }
     }
-    // Record ownership before acquisition, as the wake does: a dropped reply leaves a fence only it can reclaim.
-    const token = randomUUID()
-    interruptedWakes.set(host, token)
-    const result = await withOrcadActivationLock(
+    return underReclaimableFence(
       options,
+      host,
       async (): Promise<OrcadManagedWake | { outcome: 'replan' }> => {
         if ((await readOrcadActivationRecord(options)).active !== expectActive) {
           return { outcome: 'replan' }
@@ -85,14 +92,63 @@ export function wakeExpectedOrcadUnderOneFence(
         const identity = await resolveOrcadSlotIdentity(options, expectActive)
         return { outcome: 'started', readiness: await ensureOrcadSlotServing(options, identity) }
       },
-      (): OrcadManagedWake => ({ outcome: 'fenced' }),
-      token
+      (): OrcadManagedWake => ({ outcome: 'fenced' })
     )
-    if (interruptedWakes.get(host) === token) {
-      interruptedWakes.delete(host)
-    }
-    return result
   })
+}
+
+/** Host-state work between wakes. A dropped link leaves its fence behind, so the next run or wake can reclaim it. */
+export function withReclaimableOrcadFence<T>(
+  options: OrcadSlotOptions,
+  run: () => Promise<T>,
+  held: () => T
+): Promise<T> {
+  return serializedWake(options, async (host) => {
+    if (interruptedWakes.has(host) && (await interruptedRunSettled(options))) {
+      await releaseOwnInterruptedWakeFence(options, host)
+    }
+    // Still ours but unresolved: a new token here would lose the only claim to that fence.
+    if (interruptedWakes.has(host)) {
+      return held()
+    }
+    return underReclaimableFence(options, host, run, held)
+  })
+}
+
+async function underReclaimableFence<T>(
+  options: OrcadSlotOptions,
+  host: string,
+  run: () => Promise<T>,
+  held: () => T
+): Promise<T> {
+  // Record ownership before acquisition: dropped replies can leave fences only this token can reclaim.
+  const token = randomUUID()
+  interruptedWakes.set(host, token)
+  const result = await withOrcadActivationLock(options, run, held, token)
+  if (interruptedWakes.get(host) === token) {
+    interruptedWakes.delete(host)
+  }
+  return result
+}
+
+/** An unverifiable slot may still be mid-launch under the dropped fence. */
+async function interruptedRunSettled(options: OrcadSlotOptions): Promise<boolean> {
+  const { active } = await readOrcadActivationRecord(options)
+  const liveness = active ? await slotLiveness(options, orcadSlotDir(options, active)) : null
+  return liveness === null || liveness === 'LIVE' || orcadLivenessProvenExited(liveness)
+}
+
+/**
+ * A slot this wake started and saw ready. 'serving' is only a LIVE PID, which doesn't prove the
+ * server answers; callers that then probe it end the streak themselves.
+ */
+function isStartedWake(result: unknown): boolean {
+  return (
+    typeof result === 'object' &&
+    result !== null &&
+    'outcome' in result &&
+    result.outcome === 'started'
+  )
 }
 
 function serializedWake<T>(
@@ -104,7 +160,11 @@ function serializedWake<T>(
   const prior = runningWakes.get(host)
   const wake = (async (): Promise<T> => {
     await prior?.catch(() => {})
-    return run(host)
+    const result = await run(host)
+    if (isStartedWake(result)) {
+      endOrcadLaunchBlockStreaksOn(options.conn)
+    }
+    return result
   })()
   runningWakes.set(host, wake)
   void wake
@@ -144,11 +204,9 @@ async function wakeAfterPrior(
       return recovered
     }
   }
-  // Record ownership before acquisition: dropped replies can leave fences only this token can reclaim.
-  const token = randomUUID()
-  interruptedWakes.set(host, token)
-  const result = await withOrcadActivationLock(
+  return underReclaimableFence(
     options,
+    host,
     async (): Promise<OrcadManagedGatedWake> => {
       // Other clients may change the active slot; reread under the fence.
       const active = (await readOrcadActivationRecord(options)).active
@@ -162,13 +220,8 @@ async function wakeAfterPrior(
       onStarting()
       return { outcome: 'started', readiness: await ensureOrcadSlotServing(options, identity) }
     },
-    (): OrcadManagedWake => ({ outcome: 'fenced' }),
-    token
+    (): OrcadManagedWake => ({ outcome: 'fenced' })
   )
-  if (interruptedWakes.get(host) === token) {
-    interruptedWakes.delete(host)
-  }
-  return result
 }
 
 /** Recover abandoned journals under stale, previous-boot or proven-exited fences; busy runs retain ownership. */
@@ -188,7 +241,12 @@ async function recoverAbandonedFence(
       // Retry unverifiable recovery at the next fence check, as with a busy owner.
       return recovery.code === ORCAD_RECOVERY_UNVERIFIABLE_CODE
         ? { outcome: 'fenced', ...failure }
-        : { outcome: 'recovery-refused', reason: recovery.reason, ...failure }
+        : {
+            outcome: 'recovery-refused',
+            reason: recovery.reason,
+            ...failure,
+            ...(recovery.launchBlocked ? { launchBlocked: recovery.launchBlocked } : {})
+          }
     }
     case 'recovered':
       if (!recovery.readiness) {

@@ -8,6 +8,11 @@ import {
   type SourceControlTreeNode
 } from '../../../../../src/shared/source-control/listing/source-control-tree'
 import { STATUS_LABELS } from '../../../../../src/shared/git/status/git-status-labels'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../src/shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '../../../../../src/shared/locale-lowercase-index'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import {
   mobileDiffReviewItemSubtitle,
@@ -57,9 +62,13 @@ export function MobileDiffReviewFilesSheet({
   const [query, setQuery] = useState('')
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   const rows = useMemo(() => {
-    const needle = query.trim().toLowerCase()
+    const composedQuery = toComposedSearchQuery(foldSearchText(query.trim()))
     const entries: TreeEntry[] = queue
-      .filter((item) => !needle || item.filePath.toLowerCase().includes(needle))
+      .filter(
+        (item) =>
+          !composedQuery.lower ||
+          includesComposedSearchText(foldSearchText(item.filePath), composedQuery)
+      )
       .map((item) => ({ path: item.filePath, item }))
     // Folders come first, as on desktop; files inside a folder keep the queue's next/previous order.
     const order = new Map(queue.map((item, index) => [item.key, index]))
@@ -68,7 +77,10 @@ export function MobileDiffReviewFilesSheet({
       entries,
       (a, b) => (order.get(a.item.key) ?? 0) - (order.get(b.item.key) ?? 0)
     )
-    return flattenSourceControlTree(compactSourceControlTree(tree), needle ? new Set() : collapsed)
+    return flattenSourceControlTree(
+      compactSourceControlTree(tree),
+      composedQuery.lower ? new Set() : collapsed
+    )
   }, [collapsed, query, queue])
 
   const toggleFolder = (key: string) =>

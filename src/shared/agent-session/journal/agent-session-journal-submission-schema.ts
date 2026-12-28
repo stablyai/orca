@@ -20,6 +20,7 @@ export const AgentJournalSubmissionSchema = lazyZodSchema(() =>
     resolvedAt: z.number().nullable(),
     submittedSequence: z.number().int().optional(),
     answeredInTurn: AgentJournalAnsweredTurnSchema.optional(),
+    notAnswered: z.string().min(1).optional(),
     recovered: z.literal(true).optional(),
     handoverRecorded: z.literal(true).optional(),
     handedOverAt: z.number().optional(),
@@ -38,12 +39,6 @@ export const AgentJournalSubmissionSchema = lazyZodSchema(() =>
     options: AgentSessionExecutionOptionsSchema.optional()
   })
 )
-
-export function isAdmissibleAgentJournalSubmission(
-  value: unknown
-): value is AgentJournalSubmission {
-  return AgentJournalSubmissionSchema.validate(value)
-}
 
 /** Compile-time proof that every submission this build writes is admissible. */
 type Admits<T extends true> = T

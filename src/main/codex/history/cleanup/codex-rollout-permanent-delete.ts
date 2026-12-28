@@ -10,16 +10,15 @@ import { holdCodexRolloutForDeletion } from '../rollouts/codex-rollout-deletion-
 import { legacyCopyAsideNames } from './codex-rollout-legacy-copy-names'
 import { forgetCodexHistoryDiskUsage } from '../disk-usage/codex-history-disk-usage'
 import {
+  checkCodexWriterLockStatus,
   createCodexWriterLockSession,
   extractCodexLockIds,
   type CodexWriterLockSession
 } from './codex-rollout-writer-lock'
 import { codexPhysicalRolloutId } from '../../../native-chat/transcript-history/codex/codex-rollout-history-source'
 import type { RolloutHistoryMode } from './codex-rollout-history-base-header'
-import {
-  createCodexRolloutHistoryReferences,
-  type CodexRolloutHistoryReferences
-} from './codex-rollout-history-references'
+import { createCodexRolloutHistoryReferences } from './codex-rollout-history-references'
+import type { CodexRolloutHistoryReferences } from './codex-rollout-history-references-contract'
 import { codexRolloutHistoryCachePath } from './codex-rollout-history-references-client'
 import { resolveProtectedRoots, type RolloutHomes } from './codex-rollout-protected-roots'
 import {
@@ -45,7 +44,7 @@ import {
 } from './codex-rollout-reconcile-checks'
 import { reconcileAndUnlinkRollout } from './codex-rollout-reconcile-unlink'
 
-export { createCodexRolloutDeleteKeptCounts, type CodexRolloutDeleteKeptCounts, type RolloutTarget }
+export { createCodexRolloutDeleteKeptCounts, type CodexRolloutDeleteKeptCounts }
 
 export type DeleteResult = RolloutDeleteTotals
 
@@ -92,8 +91,9 @@ async function deleteRollout(
       ctx.result.failed += 1
       return 'done'
     }
-    if (await ctx.writerLocks.isOpen(homes, stem, ctx.signal)) {
-      ctx.kept.openInCodex += 1
+    const lockStatus = await checkCodexWriterLockStatus(ctx.writerLocks, homes, stem, ctx.signal)
+    if (lockStatus !== 'free') {
+      ctx.kept[lockStatus] += 1
       return 'done'
     }
     const names = [

@@ -1,9 +1,10 @@
-import * as ExpoCrypto from 'expo-crypto'
+import { randomSecureBytes } from '../platform/random-secure-bytes'
 import * as z from 'zod'
 import {
   EXCHANGE_PAIRING_TICKET_METHOD,
   PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITY
 } from '../../../src/shared/remote-runtime/pairing/ticket-exchange-capability'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 import type { HostStatusReply } from '../transport/hosts/host-status-reply-schema'
 import type { PairingCandidateClient } from './mobile-relay-physical-client'
 import type { MobileRelayPairingJournal } from './mobile-relay-pairing-journal'
@@ -40,7 +41,7 @@ export async function exchangePairingTicket(args: {
   if (!args.status?.capabilities?.includes(PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITY)) {
     return args.ticket
   }
-  const deviceToken = toHex((args.randomBytes ?? ExpoCrypto.getRandomBytes)(24))
+  const deviceToken = toHex((args.randomBytes ?? randomSecureBytes)(24))
   try {
     pairingTicketExchange.interpret(
       await pairingTicketExchange.request(args.client, { deviceToken })
@@ -48,11 +49,7 @@ export async function exchangePairingTicket(args: {
     args.log('info', 'Pairing code exchanged for a token held only by this phone')
     return deviceToken
   } catch (error) {
-    args.log(
-      'info',
-      'Keeping the scanned pairing code',
-      error instanceof Error ? error.message : String(error)
-    )
+    args.log('info', 'Keeping the scanned pairing code', errorMessage(error))
     return args.ticket
   }
 }

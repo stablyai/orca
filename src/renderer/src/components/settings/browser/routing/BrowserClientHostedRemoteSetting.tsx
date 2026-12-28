@@ -7,6 +7,7 @@ import {
   getBrowserClientHostedRemoteDescription,
   getBrowserClientHostedRemoteTitle
 } from './browser-client-hosted-remote-copy'
+import { getBrowserPaneSettingKeywords } from '../browser-pane-search'
 
 type BrowserClientHostedRemoteSettingProps = {
   settings: Pick<GlobalSettings, 'browserClientHostedRemoteEnabled'>
@@ -26,18 +27,7 @@ export function BrowserClientHostedRemoteSetting({
       id={BROWSER_CLIENT_HOSTED_REMOTE_SETTINGS_TARGET_ID}
       title={title}
       description={description}
-      keywords={[
-        'browser',
-        'remote',
-        'client',
-        'host',
-        'hosted',
-        'desktop',
-        'webview',
-        'placement',
-        'render',
-        'stream'
-      ]}
+      keywords={getBrowserPaneSettingKeywords('clientHostedRemote')}
     >
       <SettingsRow
         label={title}

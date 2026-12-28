@@ -1,27 +1,28 @@
 // Which worktrees one folder workspace lists, so cleanup removes them together or not at all (#44715).
-import { loadedBotGroupHomeFolderIds } from '../../bots/bot-group-runtime'
+import { loadedBotGroupHomeFolderIds } from '../../bots/groups/bot-group-runtime-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { WorkspaceCleanupRepoOverride } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
-import { isWorktreeRetiredByRemoval } from '../../../shared/worktree/removal/removal-visibility'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceCleanupRepoOverride } from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+} from '#shared/execution-host/execution-host'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import {
   isOrchestrationLineage,
   isUngroupedCrossStoreLineage,
   type PairedFolderChildren
 } from './workspace-cleanup-paired-folder-children'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
 
 export function summaryHostId(summary: RuntimeWorktreePsSummary): ExecutionHostId | null {
   return summary.hostId ? normalizeExecutionHostId(summary.hostId) : LOCAL_EXECUTION_HOST_ID
@@ -58,12 +59,12 @@ export function buildFolderMembership(
   runtime?: OrcaRuntimeService
 ): FolderMembershipIndex {
   const botHomes = new Set([
-    ...(store.getBots?.() ?? []).map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)),
+    ...store.getBots().map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)),
     ...(runtime ? loadedBotGroupHomeFolderIds(runtime).map((id) => folderWorkspaceKey(id)) : [])
   ])
-  const folderEdges = store.getAllWorkspaceLineage?.() ?? {}
-  const parentEdges = store.getAllWorktreeLineage?.() ?? {}
-  const crossStoreEdges = store.getAllCrossStoreWorkspaceLineage?.() ?? {}
+  const folderEdges = store.getAllWorkspaceLineage()
+  const parentEdges = store.getAllWorktreeLineage()
+  const crossStoreEdges = store.getAllCrossStoreWorkspaceLineage()
   const rows = summaries.filter((summary) => summary.workspaceKind !== 'folder-workspace')
   const byIdentity = new Map(rows.map((row) => [summaryIdentity(row), row]))
   // A listed row speaks for itself; one the listing lacks (its repo's scan failed) is read from its stored lineage.
@@ -72,16 +73,20 @@ export function buildFolderMembership(
     let worker = false
     for (let id: string | null = worktreeId; id !== null && !seen.has(id);) {
       seen.add(id)
-      const edge = parentEdges[id]
+      const edge: WorktreeLineage | undefined = parentEdges[id]
       worker ||= edge !== undefined && isOrchestrationLineage(edge)
       const row = byIdentity.get(composeWorktreeHostIdentity(hostId, id))
       // An archived ancestor hides its subtree from the folder.
       if (row?.isArchived) {
         return null
       }
+      // Stored lineage also holds plain worktree parents, which are climbed through parentEdges below.
+      const storedKey = folderEdges[worktreeWorkspaceKey(id)]?.parentWorkspaceKey
       const folderKey = row
         ? row.workspaceLineage?.parentWorkspaceKey
-        : folderEdges[worktreeWorkspaceKey(id)]?.parentWorkspaceKey
+        : storedKey?.startsWith('folder:')
+          ? storedKey
+          : undefined
       if (folderKey) {
         return botHomes.has(folderKey) ? null : folderKey
       }
@@ -221,6 +226,63 @@ export function folderGroupByKey(
 }
 
 /** Owned workspaces for `repoId` plus any cross-repo folder siblings sharing a folder with them. */
+/** Every owned worktree matching `onlyWorktreeIds`, expanded with its local folder siblings. */
+export function selectedWithFolderSiblings(
+  owned: readonly RuntimeWorktreePsSummary[],
+  onlyWorktreeIds: ReadonlySet<string>,
+  siblingsOf: FolderMembershipIndex['siblingsOf']
+): RuntimeWorktreePsSummary[] {
+  const wanted = new Set<string>()
+  const seenLists = new Set<readonly string[]>()
+  for (const summary of owned) {
+    if (onlyWorktreeIds.has(summary.worktreeId)) {
+      wanted.add(summaryIdentity(summary))
+      const siblings = siblingsOf(summary)
+      if (!seenLists.has(siblings)) {
+        seenLists.add(siblings)
+        for (const sibling of siblings) {
+          wanted.add(sibling)
+        }
+      }
+    }
+  }
+  return owned.filter((summary) => wanted.has(summaryIdentity(summary)))
+}
+
+/** Selects the owned worktree summaries for a full pass, folder recheck, repo preview, or scoped apply. */
+export function selectOwnedCleanupSummaries(args: {
+  owned: readonly RuntimeWorktreePsSummary[]
+  membership: FolderMembershipIndex
+  folderKey?: string
+  worktreeId?: string
+  withFolderSiblings?: boolean
+  repoOverrideId?: string
+  onlyWorktreeIds?: ReadonlySet<string>
+}): RuntimeWorktreePsSummary[] {
+  const {
+    owned,
+    membership,
+    folderKey,
+    worktreeId,
+    withFolderSiblings,
+    repoOverrideId,
+    onlyWorktreeIds
+  } = args
+  if (folderKey !== undefined) {
+    return folderGroupByKey(owned, folderKey, membership.localFolderKeyOf)
+  }
+  if (withFolderSiblings && worktreeId !== undefined) {
+    return folderGroupOf(owned, worktreeId, membership.siblingsOf)
+  }
+  if (repoOverrideId !== undefined) {
+    return repoWithFolderSiblings(owned, repoOverrideId, membership.siblingsOf)
+  }
+  if (onlyWorktreeIds !== undefined) {
+    return selectedWithFolderSiblings(owned, onlyWorktreeIds, membership.siblingsOf)
+  }
+  return [...owned]
+}
+
 export function repoWithFolderSiblings(
   owned: readonly RuntimeWorktreePsSummary[],
   repoId: string,

@@ -8,37 +8,30 @@ import { installWindowVisibilityTimeoutPoller } from '@/lib/window-activity/wind
 import { getPRRefreshOwnerRuntimeEnvironmentId } from '@/store/github/repositories/repository-routing'
 import { hostPRAutoRefreshCadence } from '@/store/github/refresh/remote-host-pr-auto-refresh-cadence'
 import type { ChecksDetailPollingPolicy } from '../../../../../../shared/github/checks/checks-detail-polling-policy'
-import type { ChecksPanelPollingInput, ChecksPanelPollingState } from './use-checks-panel-polling'
+import type { ChecksPanelPollingGroups, ChecksPanelPollingState } from './use-checks-panel-polling'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { isBridgeReviewRepo } from '@/store/slices/hosted-review/refresh/bridge-review-blur-pause'
 
 export function useChecksDetailTimer({
-  model,
-  modelRef,
+  groups,
+  groupsRef,
   policyRef,
   requestIdentity,
   fetchChecks,
   fetchGitLabDetails
 }: {
-  model: ChecksPanelPollingInput
-  modelRef: RefObject<ChecksPanelPollingInput>
+  groups: ChecksPanelPollingGroups
+  groupsRef: RefObject<ChecksPanelPollingGroups>
   policyRef: RefObject<ChecksDetailPollingPolicy>
   requestIdentity: string
   fetchChecks: ChecksPanelPollingState['fetchChecks']
   fetchGitLabDetails: ChecksPanelPollingState['fetchGitLabDetails']
 }): void {
-  const {
-    activeGitLabReview,
-    pr,
-    prNumber,
-    isPanelVisible,
-    setChecks,
-    setChecksLoading,
-    setComments,
-    setCommentsLoading,
-    pollIntervalRef,
-    prevChecksRef
-  } = model
+  const { isPanelVisible } = groups.panel
+  const { setChecks, setChecksLoading } = groups.checksRead
+  const { setComments, setCommentsLoading } = groups.commentsRead
+  const { pollIntervalRef, prevChecksRef } = groups.readTracking
+  const { activeGitLabReview, pr, prNumber } = groups.review
   const isGitLabReview = activeGitLabReview !== null
   // A new identity always schedules this timer's wake read, which settles what it resets. GitHub
   // comments have their own read (review data), so only a GitLab read owns comments here.
@@ -58,39 +51,39 @@ export function useChecksDetailTimer({
   const lastAttemptAtRef = useRef(-Infinity)
   const nextAttemptAtRef = useRef(-Infinity)
   const inFlightRef = useRef<{ identity: string; token: symbol; background: boolean } | null>(null)
-  // The first read after the panel opens (or its review changes) is the user looking; later polls are background (E9).
-  const wakeNextReadRef = useRef(true)
+  // The first read after the panel opens (or its review changes) reads fresh; later polls may be paced.
+  const firstReadRef = useRef(true)
   useEffect(() => {
     if (lastIdentityRef.current !== requestIdentity) {
       lastIdentityRef.current = requestIdentity
       lastAttemptAtRef.current = -Infinity
       nextAttemptAtRef.current = -Infinity
       forceNextFetchRef.current = false
-      wakeNextReadRef.current = true
+      firstReadRef.current = true
       policyRef.current.reset()
       pollIntervalRef.current = 60_000
       prevChecksRef.current = ''
     }
     if (!isPanelVisible || (!isGitLabReview && !prNumber)) {
-      wakeNextReadRef.current = true
+      firstReadRef.current = true
       return
     }
     const ownerCadence = (): PRAutoRefreshCadence => {
-      const current = modelRef.current
+      const current = groupsRef.current
       // The host that reads these checks owns the cadence: a paired host's setting, else this app's.
       return hostPRAutoRefreshCadence(
         getPRRefreshOwnerRuntimeEnvironmentId({
-          cacheKey: current.prCacheKey ?? '',
-          executionHostId: current.repo?.executionHostId ?? null
+          cacheKey: current.review.prCacheKey ?? '',
+          executionHostId: current.workspace.repo?.executionHostId ?? null
         })
       )
     }
     const policyDelay = (cadence: PRAutoRefreshCadence = ownerCadence()): number | null => {
-      const current = modelRef.current
+      const current = groupsRef.current
       return policyRef.current.delayMs(
-        current.activeGitLabReview?.state ?? current.pr?.state,
-        current.activeGitLabReview?.status ?? current.pr?.checksStatus,
-        current.pollIntervalRef.current,
+        current.review.activeGitLabReview?.state ?? current.review.pr?.state,
+        current.review.activeGitLabReview?.status ?? current.review.pr?.checksStatus,
+        current.readTracking.pollIntervalRef.current,
         cadence
       )
     }
@@ -108,7 +101,7 @@ export function useChecksDetailTimer({
     const stoppedByCadence = (): boolean =>
       ownerCadence() === 'off' && policyDelay('default') !== null
     const cleanup = installWindowVisibilityTimeoutPoller({
-      pauseWhileBlurred: () => isBridgeReviewRepo(modelRef.current.repo),
+      pauseWhileBlurred: () => isBridgeReviewRepo(groupsRef.current.workspace.repo),
       run: async ({ trigger }) => {
         if (inFlightRef.current?.identity === requestIdentity) {
           return
@@ -118,7 +111,7 @@ export function useChecksDetailTimer({
         if (
           now - lastAttemptAtRef.current < REVIEW_REFRESH_COOLDOWN_MS ||
           (!(
-            wakeNextReadRef.current ||
+            firstReadRef.current ||
             forceNextFetchRef.current ||
             (trigger === 'visibility' && returnReadDue(now))
           ) &&
@@ -131,12 +124,12 @@ export function useChecksDetailTimer({
           return
         }
         const token = Symbol()
-        const shown = wakeNextReadRef.current
+        const shown = firstReadRef.current
         const force =
           forceNextFetchRef.current ||
           trigger === 'visibility' ||
           (shown && Number.isFinite(lastAttemptAtRef.current))
-        wakeNextReadRef.current = false
+        firstReadRef.current = false
         lastAttemptAtRef.current = now
         nextAttemptAtRef.current = Infinity
         forceNextFetchRef.current = false
@@ -146,19 +139,16 @@ export function useChecksDetailTimer({
         inFlightRef.current = { identity: requestIdentity, token, background }
         await runWithFinally(
           () =>
+            // No read of this timer is a user act, so none may start a stopped WSL distro.
             isGitLabReview
-              ? fetchGitLabDetails(shown ? {} : { background: true })
-              : fetchChecks({
-                  force,
-                  ...(shown ? { wakeWslDistro: true } : {}),
-                  ...(background ? { background: true } : {})
-                }),
+              ? fetchGitLabDetails({ background: true })
+              : fetchChecks({ force, ...(background ? { background: true } : {}) }),
           () => {
             if (inFlightRef.current?.token === token) {
               inFlightRef.current = null
               if (lastIdentityRef.current === requestIdentity) {
-                if (!background && modelRef.current.isPanelVisible) {
-                  wakeNextReadRef.current = false
+                if (!background && groupsRef.current.panel.isPanelVisible) {
+                  firstReadRef.current = false
                 }
                 const delay = policyDelay()
                 nextAttemptAtRef.current = delay === null ? Infinity : Date.now() + delay
@@ -173,7 +163,7 @@ export function useChecksDetailTimer({
         if (inFlightRef.current?.identity === requestIdentity) {
           return delay
         }
-        if (wakeNextReadRef.current || forceNextFetchRef.current) {
+        if (firstReadRef.current || forceNextFetchRef.current) {
           return Math.max(0, lastAttemptAtRef.current + REVIEW_REFRESH_COOLDOWN_MS - Date.now())
         }
         if (delay === null) {
@@ -216,7 +206,7 @@ export function useChecksDetailTimer({
     }
   }, [
     requestIdentity,
-    modelRef,
+    groupsRef,
     policyRef,
     fetchChecks,
     fetchGitLabDetails,

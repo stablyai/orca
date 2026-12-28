@@ -1,5 +1,4 @@
 import { trimStructuredAgentSessionHistory } from './structured-agent-session-history-retention'
-import type { AgentSessionCurrentRequestsMarker } from '../../requests/agent-session-current-requests-wire'
 import {
   hostClockField,
   replacePage,
@@ -9,9 +8,11 @@ import {
   hasOlderAfterMerge
 } from '../structured-agent-session-history-state'
 import {
+  currentRequestsAfterAction,
   currentRequestsAfterEvent,
   currentRequestsState,
-  applyCurrentRequestsMarker,
+  withCurrentRequestsRetention,
+  type AgentSessionCurrentRequestsAction,
   type AgentSessionCurrentRequestsState
 } from '../../requests/agent-session-current-requests'
 import type { AgentJournalCursor } from '../../journal/agent-session-journal-identity'
@@ -55,7 +56,8 @@ import { queuePublicationRetainingMail } from './retain-queued-mail-blocks'
 import {
   actionablePromptIdsAfterStructuredAgentSessionBatch,
   hostWorkingAfterStructuredAgentSessionBatch,
-  latestTurnAfterStructuredAgentSessionBatch
+  latestTurnAfterStructuredAgentSessionBatch,
+  withUnloadedPreviousTurn
 } from '../structured-agent-session-live-turn'
 import {
   foldStructuredAgentSubagentRoster,
@@ -116,12 +118,7 @@ export type StructuredAgentSessionState = AgentSessionCurrentRequestsState & {
 export type StructuredAgentSessionAction =
   | { type: 'loading' }
   | { type: 'trim-history'; ownLimit?: number }
-  | { type: 'requests-marker'; marker: AgentSessionCurrentRequestsMarker }
-  | {
-      type: 'requests-complete'
-      marker: AgentSessionCurrentRequestsMarker
-      items: AgentJournalRenderItem[]
-    }
+  | AgentSessionCurrentRequestsAction
   | { type: 'error'; message: string; refusal?: AgentSessionRefusalReference }
   /** First subscription frame restates the roster even on cursor resume; an old host omitting it has no running children. */
   | {
@@ -155,15 +152,15 @@ export function reduceStructuredAgentSession(
   receivedAt: number = Date.now()
 ): StructuredAgentSessionState {
   if (action.type === 'trim-history') {
-    return trimStructuredAgentSessionHistory(state, action.ownLimit)
+    return withCurrentRequestsRetention(trimStructuredAgentSessionHistory(state, action.ownLimit))
   }
-  if (action.type === 'requests-marker') {
-    return { ...state, ...applyCurrentRequestsMarker(state, action.marker) }
-  }
-  if (action.type === 'requests-complete') {
-    return action.marker.version === state.requestMarker?.version
-      ? { ...state, currentRequests: action.items, requestAuthority: action.marker }
-      : state
+  if (
+    action.type === 'requests-marker' ||
+    action.type === 'requests-complete' ||
+    action.type === 'requests-failed'
+  ) {
+    const requests = currentRequestsAfterAction(state, action)
+    return requests ? { ...state, ...requests } : state
   }
   if (action.type === 'loading') {
     // Keep the last transcript visible while a reconnect rehydrates the stream.
@@ -173,7 +170,7 @@ export function reduceStructuredAgentSession(
     return { ...state, status: 'error', error: action.message, readRefusal: action.refusal }
   }
   if (action.type === 'history-page') {
-    return {
+    return withCurrentRequestsRetention({
       ...replacePage(action.page, action.page.fence ?? null, state.backgroundTasks, state.activity),
       ...currentRequestsState(state),
       promptSuggestion: state.promptSuggestion,
@@ -182,11 +179,11 @@ export function reduceStructuredAgentSession(
       // Live subscription state stays authoritative over a possibly stale history answer.
       ...queuePublicationRetainingMail(state.queuedMessages, state, action.page),
       ...hostClockField(action.page.hostNow, receivedAt, state.hostClock)
-    }
+    })
   }
   if (action.type === 'older-page') {
-    const requested = action.requestedCursor
-    if (state.epoch !== requested.epoch || action.page.epoch !== requested.epoch) {
+    const { page, requestedCursor: requested } = action
+    if (state.epoch !== requested.epoch || page.epoch !== requested.epoch) {
       return state
     }
     const head = state.items[0]
@@ -194,17 +191,19 @@ export function reduceStructuredAgentSession(
     if (head && head.sequence > requested.sequence) {
       return state
     }
-    const items = mergeItems(state.items, action.page.items, action.page.removedItemIds)
-    return {
+    const order =
+      page.liveCursor && !admitsAgentSessionBatch(state, page.liveCursor) ? 'stale' : 'current'
+    const items = mergeItems(state.items, page.items, page.removedItemIds, order)
+    return withCurrentRequestsRetention({
       ...state,
       items,
       retainedOwnItemLimit: Math.max(state.retainedOwnItemLimit, ownItemCount(items)),
       retainedItemCap: Math.max(state.retainedItemCap, items.length),
-      subagentRoster: foldStructuredAgentSubagentRosterPage(state.subagentRoster, action.page),
-      submissions: mergeSubmissions(state.submissions, action.page.submissions, items),
-      hasOlder: agentSessionHasOlderTranscript(items, action.page.hasOlder),
-      ...hostClockField(action.page.hostNow, receivedAt, state.hostClock)
-    }
+      subagentRoster: foldStructuredAgentSubagentRosterPage(state.subagentRoster, page),
+      submissions: mergeSubmissions(state.submissions, page.submissions, items, order),
+      hasOlder: agentSessionHasOlderTranscript(items, page.hasOlder),
+      ...hostClockField(page.hostNow, receivedAt, state.hostClock)
+    })
   }
   const event = action.event
   if (event.type === 'end') {
@@ -213,7 +212,7 @@ export function reduceStructuredAgentSession(
   if (event.type === 'snapshot' || event.type === 'reset') {
     const requests = currentRequestsAfterEvent(state, event, true)
     const liveContextUsage = liveContextUsageAfterSnapshot(state, event, action.opensSubscription)
-    return {
+    return withCurrentRequestsRetention({
       ...replacePage(
         event.page,
         event.fence,
@@ -227,7 +226,7 @@ export function reduceStructuredAgentSession(
       ...(liveContextUsage !== undefined ? { liveContextUsage } : {}),
       ...queuePublicationRetainingMail(state.queuedMessages, event, event.page, state),
       ...hostClockField(event.hostNow, receivedAt, state.hostClock)
-    }
+    })
   }
   if (!admitsAgentSessionBatch(state, event.batch.cursor)) {
     return state
@@ -288,7 +287,7 @@ export function reduceStructuredAgentSession(
     ...merged.slice(0, merged.length - items.length)
   ]
   const lostTurnRow = outsideWindow.some((item) => readAgentJournalTurn(item.body) !== null)
-  return {
+  return withCurrentRequestsRetention({
     ...state,
     ...requests,
     cursor: event.batch.cursor,
@@ -304,7 +303,12 @@ export function reduceStructuredAgentSession(
     error: undefined,
     readRefusal: undefined,
     commands: event.commands !== undefined ? event.commands : state.commands,
-    latestTurn: latestTurnAfterStructuredAgentSessionBatch(state.latestTurn, event),
+    latestTurn: withUnloadedPreviousTurn(
+      state.latestTurn,
+      latestTurnAfterStructuredAgentSessionBatch(state.latestTurn, event),
+      event.batch.items,
+      items
+    ),
     actionablePromptIds: actionablePromptIdsAfterStructuredAgentSessionBatch(
       state.actionablePromptIds,
       event
@@ -317,7 +321,7 @@ export function reduceStructuredAgentSession(
     ...(liveContextUsage !== undefined ? { liveContextUsage } : {}),
     ...(lostTurnRow ? { unloadedTurnRevisions: (state.unloadedTurnRevisions ?? 0) + 1 } : {}),
     ...hostClockField(event.hostNow, receivedAt, state.hostClock)
-  }
+  })
 }
 
 export function oldestStructuredAgentSessionCursor(

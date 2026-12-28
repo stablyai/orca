@@ -1,4 +1,6 @@
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
+import { readRuntimePtySubmitInput } from '@/runtime/hosted-terminals/input/runtime-terminal-submit-input'
+import { isRuntimeRequestUnsent } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { enqueueNativeChatPtySend } from './native-chat-pty-send-queue'
 import {
   clearConfirmDurationMs,
@@ -8,7 +10,8 @@ import {
 } from './native-chat-input-clear'
 import { afterNativeChatPasteLands, readNativeChatInputLine } from './native-chat-paste-landed'
 
-/** `afterPasteOf`: hold this write (Enter) until the input line shows that pasted message. */
+/** `afterPasteOf`: this write submits that pasted message. It waits until the input line shows the
+ *  message, then sends the agent's own submit key in place of Enter. */
 export type NativeChatObservedWrite = {
   data: string
   delayBeforeMs: number
@@ -21,18 +24,22 @@ export function sendNativeChatObservedWrites(
   options: NativeChatSendOptions & { stopOnUnconfirmed?: boolean; settleDelayMs?: number }
 ) {
   // Dismiss answer cards only after provider acknowledgment.
-  const writeOptions = options.onDeliverySettled
-    ? ({ requireWriteSettlement: true } as const)
-    : undefined
+  const writeOptions = {
+    owner: options.owner,
+    requireWriteSettlement: options.onDeliverySettled ? (true as const) : undefined
+  }
   return enqueueNativeChatPtySend(
     ptyId,
     writes.reduce((total, write) => total + write.delayBeforeMs, 0) +
       clearConfirmDurationMs(options) +
       (options.settleDelayMs ?? 0),
-    ({ isCancelled, delay, markSubmitted, markWriteStarted }) => {
+    ({ isCancelled, delay, markSubmitted, markWriteStarted, markEnterSent }) => {
       let reportedUnconfirmed = false
       let acknowledged = true
       let lineWasEmpty = false
+      const submitInput = writes.some((write) => write.afterPasteOf !== undefined)
+        ? readRuntimePtySubmitInput(ptyId, options.owner)
+        : null
       const whenReady = (write: NativeChatObservedWrite, send: () => void): void =>
         write.afterPasteOf !== undefined
           ? afterNativeChatPasteLands({
@@ -60,27 +67,45 @@ export function sendNativeChatObservedWrites(
           }
           return
         }
-        const send = (): void => {
-          if (isCancelled()) {
+        const send = async (): Promise<void> => {
+          const data = write.afterPasteOf === undefined ? write.data : await submitInput
+          if (data === null || isCancelled()) {
             return
           }
+          const stopRefused = (): void => {
+            options.onWriteRejected?.()
+            options.onDeliverySettled?.(false)
+            markSubmitted(index === 0 ? 'not-submitted' : 'uncertain')
+          }
           markWriteStarted()
-          void sendRuntimePtyInputVerified(ptyId, write.data, 'driving', writeOptions)
+          void sendRuntimePtyInputVerified(ptyId, data, 'driving', {
+            ...writeOptions,
+            isCancelled,
+            onAdmitted:
+              write.afterPasteOf !== undefined
+                ? () => {
+                    markEnterSent()
+                    options.onSubmit?.()
+                  }
+                : undefined
+          })
             .then((accepted) => {
               if (isCancelled()) {
                 return
               }
               if (!accepted) {
-                options.onWriteRejected?.()
-                options.onDeliverySettled?.(false)
-                markSubmitted(index === 0 ? 'not-submitted' : 'uncertain')
+                stopRefused()
                 return
               }
               writeAt(index + 1)
             })
             // Lost acknowledgments must not replay bytes; submit the possibly delivered body as on the unobserved path.
-            .catch(() => {
+            .catch((error: unknown) => {
               if (isCancelled()) {
+                return
+              }
+              if (isRuntimeRequestUnsent(error)) {
+                stopRefused()
                 return
               }
               acknowledged = false
@@ -110,7 +135,8 @@ export function sendNativeChatObservedWrites(
           lineWasEmpty = readNativeChatInputLine(options.readInputLine) === ''
           writeAt(0)
         },
-        () => markSubmitted('not-submitted')
+        () => markSubmitted('not-submitted'),
+        isCancelled
       )
     },
     { onCancelUnsubmitted: () => clearUnsubmittedAgentInput(ptyId, options) }

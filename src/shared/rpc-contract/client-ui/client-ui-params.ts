@@ -17,6 +17,7 @@ import { isFeatureInteractionId } from '../../feature-education/interactions/fea
 import type { FeatureInteractionId } from '../../feature-education/interactions/feature-interaction-catalog'
 import {
   ACTIVITY_GROUP_BY_VALUES,
+  ACTIVITY_INBOX_STATUS_FILTER_VALUES,
   THREAD_READ_FILTER_VALUES
 } from '../../agent-status/presentation/agents-view-thread-filters'
 import { isReleaseChannel } from '../../updater/release-channel'
@@ -158,6 +159,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       botSidebarView: BotSidebarViewParam.optional(),
       botsVisibleHostIds: z.array(z.string()).nullable().optional(),
       botChatFolds: z.record(z.string(), z.enum(['open', 'folded'])).optional(),
+      botGroupItemsEverywhere: StringArray.optional(),
       botItemActivityMarks: BotItemActivityMarksParam.optional(),
       activityMarkSeeds: StringArray.optional(),
       agentsShowChildAgents: z.boolean().optional(),
@@ -165,6 +167,8 @@ export const UiUpdateFields = lazyZodSchema(() =>
       agentsShowSearch: z.boolean().optional(),
       agentsReadFilter: z.enum(THREAD_READ_FILTER_VALUES).optional(),
       agentsGroupBy: z.enum(ACTIVITY_GROUP_BY_VALUES).optional(),
+      agentsCollapsedGroups: StringArray.optional(),
+      activityInboxStatusFilter: z.enum(ACTIVITY_INBOX_STATUS_FILTER_VALUES).optional(),
       workspaceHostOrder: z.array(z.string()).optional(),
       automationHostFilter: z
         .union([
@@ -189,6 +193,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       collapsedGroups: StringArray.optional(),
       uiZoomLevel: z.number().finite().optional(),
       editorFontZoomLevel: z.number().finite().optional(),
+      nativeChatFontSize: z.number().finite().optional(),
       worktreeCardProperties: WorktreeCardProperties.optional(),
       _worktreeCardModeDefaulted: z.boolean().optional(),
       showAgentModels: z.boolean().optional(),
@@ -197,7 +202,10 @@ export const UiUpdateFields = lazyZodSchema(() =>
       workspaceBoardOpacity: z.number().finite().optional(),
       workspaceBoardColumnWidth: z.number().finite().optional(),
       sidebarBotsHeight: z.number().finite().nullable().optional(),
+      sidebarThreadsHeight: z.number().finite().nullable().optional(),
+      sidebarThreadsSizedWithoutProjects: z.boolean().optional(),
       sidebarProjectsFirst: z.boolean().optional(),
+      sidebarThreadsPosition: z.number().finite().optional(),
       syncTaskStatusFromWorkspaceBoard: z.boolean().optional(),
       _workspaceStatusesDefaultOrderMigrated: z.boolean().optional(),
       _workspaceStatusesReorderedDefaultRepaired: z.boolean().optional(),
@@ -244,6 +252,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
         .optional(),
       windowMaximized: z.boolean().optional(),
       _sortBySmartMigrated: z.boolean().optional(),
+      _agentsReadFilterDefaultedToUnread: z.boolean().optional(),
       _inlineAgentsDefaultedForExperiment: z.boolean().optional(),
       _inlineAgentsDefaultedForAllUsers: z.boolean().optional(),
       trustedOrcaHooks: z.record(z.string(), z.unknown()).optional(),
@@ -261,11 +270,14 @@ export const UiUpdateFields = lazyZodSchema(() =>
       usageEmptyStateDismissed: z.boolean().optional(),
       pluginsAlphaNoticeDismissed: z.boolean().optional(),
       codexTerminalServerIsolationNoticeSeen: z.boolean().optional(),
+      botFollowUpsChangeNoticeSeen: z.boolean().optional(),
       codexSharedSettingsNoticeSeen: z.boolean().optional(),
+      localBaseRefSuggestionFirstSkipped: z.boolean().optional(),
       worktreeCardsUpdateNoticeSeen: z.boolean().optional(),
       worktreeCardsIntroNoticeSeen: z.boolean().optional(),
       worktreeCardsV2IntroNoticeSeen: z.boolean().optional(),
       worktreeCardsMinimalDisplayIntroSeen: z.boolean().optional(),
+      appRailIntroSeen: z.boolean().optional(),
       speechModelUpdateNoticeSeen: z.boolean().optional(),
       claudeDiffPanelNoticeSeen: z.boolean().optional(),
       claudeAccountSignInNoticeSeen: z.boolean().optional(),
@@ -273,6 +285,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       petId: z.string().optional(),
       customPets: UnknownRecordArray.optional(),
       petSize: z.number().finite().optional(),
+      petOutsideWindow: z.boolean().optional(),
       sidekickVisible: z.boolean().optional(),
       sidekickId: z.string().optional(),
       customSidekicks: UnknownRecordArray.optional(),

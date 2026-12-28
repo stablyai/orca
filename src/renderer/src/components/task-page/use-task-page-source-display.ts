@@ -1,34 +1,38 @@
-import type { TaskPageLinearCreationStateModel } from './linear/creation/use-task-page-linear-creation-state'
+import type { TaskPageGroups } from './task-page-groups'
 import { useMemo } from 'react'
-import type { GitHubTaskKind } from '../../../../shared/work-items/task-github-search'
 import { buildGitHubRepoUrl } from '../../../../shared/github/repositories/links'
 import { getTaskSourceContextSummary } from './source-selection/task-source-context-summary'
 import { getGitHubProjectSourceSummary } from './task-page-source-context'
 
-type TaskPageSourceDisplayInput = TaskPageLinearCreationStateModel & {
-  activeGithubTaskKind: GitHubTaskKind
-}
-
 /** The Tasks source claims (summary, repo link) come from the list's resolved sources once mode and kind are known. */
-export function useTaskPageSourceDisplay<Model extends TaskPageSourceDisplayInput>(model: Model) {
+export function useTaskPageSourceDisplay(
+  groups: Pick<
+    TaskPageGroups,
+    | 'repoScope'
+    | 'accountScope'
+    | 'listOptions'
+    | 'sourceState'
+    | 'taskHosts'
+    | 'sourceHosts'
+    | 'githubModeState'
+    | 'githubSources'
+    | 'githubMutations'
+    | 'azureDevOpsViews'
+  >
+) {
+  const { selectedRepos } = groups.repoScope
+  const { selectedLinearWorkspace, selectedJiraSite } = groups.accountScope
+  const { sourceOptions } = groups.listOptions
+  const { taskSource } = groups.sourceState
+  const { taskSourceRepoContexts, hostRegistryById, hostLabelById } = groups.taskHosts
   const {
-    taskSource,
-    githubMode,
-    sourceOptions,
-    selectedRepos,
-    perRepoSourceState,
-    githubSourceDisplayState,
-    taskSourceRepoContexts,
     taskSourceHostAvailability,
     accountBackedTaskSourceHostId,
-    accountBackedTaskSourceHostAvailability,
-    hostRegistryById,
-    hostLabelById,
-    selectedLinearWorkspace,
-    selectedJiraSite,
-    activeGithubTaskKind,
-    azureDevOpsViews
-  } = model
+    accountBackedTaskSourceHostAvailability
+  } = groups.sourceHosts
+  const { githubMode } = groups.githubModeState
+  const { perRepoSourceState, githubSourceDisplayState } = groups.githubSources
+  const { activeGithubTaskKind } = groups.githubMutations
   // Why strict kind: Issues and PRs resolve independently; the other kind's repo is not this list's source.
   const githubActiveSources = useMemo(
     () =>
@@ -40,7 +44,7 @@ export function useTaskPageSourceDisplay<Model extends TaskPageSourceDisplayInpu
   const linearWorkspaceName =
     selectedLinearWorkspace?.organizationName ?? selectedLinearWorkspace?.id ?? null
   const jiraSiteName = selectedJiraSite?.displayName ?? selectedJiraSite?.siteUrl ?? null
-  const azureDevOpsProjectName = azureDevOpsViews.projectLabel
+  const azureDevOpsProjectName = groups.azureDevOpsViews.projectLabel
   // Why the catalog dep: it changes with the language, and the summary's own copy is translated too.
   const taskSourceContextSummary = useMemo(() => {
     const providerLabel =
@@ -116,8 +120,5 @@ export function useTaskPageSourceDisplay<Model extends TaskPageSourceDisplayInpu
     const url = buildGitHubRepoUrl(slug)
     return url && slug ? { url, label: `${slug.owner}/${slug.repo}` } : null
   }, [activeGithubTaskKind, githubActiveSources, githubMode, perRepoSourceState, selectedRepos])
-  return Object.assign(model, {
-    taskSourceContextSummary,
-    selectedGitHubRepoExternalLink
-  })
+  return { taskSourceContextSummary, selectedGitHubRepoExternalLink }
 }

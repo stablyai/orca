@@ -53,8 +53,8 @@ export const SELF_CONTAINED_TRANSCRIPT_AGENTS = {
 export class SessionSearchIndexConsumer implements TranscriptConsumer {
   constructor(private readonly store: SessionSearchIndexStore) {}
 
-  resumableOffset(candidate: SessionFileCandidate): number | null {
-    return this.store.resumableCursor(candidate)?.byteOffset ?? null
+  resumableCursor(candidate: SessionFileCandidate): SessionSearchResumableCursor | null {
+    return this.store.resumableCursor(candidate)
   }
 
   beginRead(start: TranscriptReadStart): TranscriptReadConsumer | null {

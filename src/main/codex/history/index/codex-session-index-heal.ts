@@ -5,7 +5,7 @@ import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/code
 import { buildWslCodexAppServerArgs } from '../../../codex-cli/wsl-codex-command'
 import { resolveWslExecutablePath } from '../../../wsl/execution/wsl-executable-path'
 import { getCodexSessionBackfillStateDirPath } from '../../configuration/homes/codex-home-paths'
-import { resolveCodexSessionBackfillPaths } from '../backfill/codex-session-backfill'
+import { resolveBackgroundBackfillPaths } from '../backfill/codex-session-backfill-paths'
 import {
   filterPendingCodexHealThreads,
   type FilterPendingCodexHealOptions
@@ -73,7 +73,7 @@ let backgroundHealTask: Promise<CodexSessionIndexHealSummary | null> | null = nu
 export function resolveCodexSessionIndexHealPaths(
   systemCodexHomePathOverride?: string
 ): CodexSessionIndexHealPaths {
-  const { auditLogPath, systemSessionsRoot } = resolveCodexSessionBackfillPaths(
+  const { auditLogPath, systemSessionsRoot } = resolveBackgroundBackfillPaths(
     systemCodexHomePathOverride
   )
   const stateDir = getCodexSessionBackfillStateDirPath()
@@ -160,7 +160,7 @@ export async function runCodexSessionIndexHeal(
   }
   summary.pendingThreads = filtered.toHeal.length
   if (filtered.toHeal.length === 0) {
-    writeHealMarker(paths, auditBytes, summary)
+    await writeHealMarker(paths, auditBytes, summary)
     return summary
   }
 
@@ -193,13 +193,13 @@ export async function runCodexSessionIndexHeal(
     return { ...summary, outcome: 'aborted' }
   }
   if (outcome === 'unsupported') {
-    writeHealMarker(paths, auditBytes, summary, { unsupportedAt: Date.now() })
+    await writeHealMarker(paths, auditBytes, summary, { unsupportedAt: Date.now() })
   }
   if (outcome !== 'completed' || shouldStop()) {
     return { ...summary, outcome: outcome === 'completed' ? 'stopped' : outcome }
   }
   const retry = summary.failedThreads > 0 ? { retryableFailureAt: Date.now() } : undefined
-  writeHealMarker(paths, auditBytes, summary, retry)
+  await writeHealMarker(paths, auditBytes, summary, retry)
   return summary
 }
 

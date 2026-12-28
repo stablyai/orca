@@ -1,4 +1,4 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { DaemonEndpointIdentity } from '../daemon/protocol/daemon-hello-protocol'
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import { connectedRelayClient } from './provider-relay-connected-client'
@@ -89,7 +89,11 @@ export async function settleUnattachedProviderRelaySpawn(chatKey: string): Promi
 
 async function settle(chatKey: string, spawn: UnattachedSpawn): Promise<void> {
   if (!(await provenEnded(spawn))) {
-    throw new KeptProviderRelayUnreachableError(chatKey)
+    throw new KeptProviderRelayUnreachableError(chatKey, 'unreachable', {
+      relayId: spawn.relayId,
+      ...(spawn.instance ? { daemonInstance: spawn.instance } : {}),
+      ...(spawn.daemon ? { daemonPid: spawn.daemon.pid } : {})
+    })
   }
   if (unattached.get(chatKey) === spawn) {
     unattached.delete(chatKey)

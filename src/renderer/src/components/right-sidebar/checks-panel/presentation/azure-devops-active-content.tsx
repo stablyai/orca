@@ -4,7 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { PRCommentsList } from '../comments/comments-list'
 import { resolveChecksPanelHostedReviewModifierDestination } from '../review-actions/checks-panel-hosted-review-click-routing'
 import { useAzureDevOpsReviewData } from '../review-data/use-azure-devops-review-data'
-import type { ChecksPanelActiveContentModel } from './active-content-props'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 import { AzureDevOpsReviewers } from './azure-devops-reviewers'
 import { ChecksList } from './checks-list'
 import { ChecksPanelUpdatedAtMetadata } from './checks-panel-updated-at-metadata'
@@ -12,26 +12,23 @@ import { ChecksPanelReviewHeader } from './review-header'
 
 /** Read-only: Orca shows an Azure DevOps PR's reviewers, policies and threads; votes and replies stay in Azure DevOps. */
 export function AzureDevOpsActiveContent({
-  model
-}: {
-  model: ChecksPanelActiveContentModel
-}): React.JSX.Element | null {
+  workspace,
+  review,
+  reviewActions,
+  manualRefresh,
+  refreshState,
+  activeRead
+}: Pick<
+  ChecksPanelGroups,
+  'workspace' | 'review' | 'reviewActions' | 'manualRefresh' | 'refreshState' | 'activeRead'
+>): React.JSX.Element | null {
   const t = useTranslate()
-  const {
-    activeReview,
-    activeWorktree,
-    activeWorktreeId,
-    handleLinkAnotherReview,
-    handleOpenPR,
-    handleRefresh,
-    handleUnlinkReview,
-    isRefreshing,
-    manualRefreshError,
-    repo,
-    setChecksPanelContentRef,
-    settings,
-    stateRequestKey
-  } = model
+  const { activeWorktree, activeWorktreeId, repo, settings } = workspace
+  const { activeReview, setChecksPanelContentRef } = review
+  const { handleLinkAnotherReview, handleOpenPR, handleUnlinkReview } = reviewActions
+  const { handleRefresh, manualRefreshError } = manualRefresh
+  const { isRefreshing } = refreshState
+  const { stateRequestKey } = activeRead
   const data = useAzureDevOpsReviewData({
     repo: repo ?? null,
     worktree: activeWorktree ?? null,

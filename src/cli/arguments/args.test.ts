@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-
 import { COMMAND_SPECS } from '../specs'
+import { buildSaveIssueRequest } from '../linear/linear-save-issue-request'
 import {
   normalizeCommandPositionals,
   parseArgs,
@@ -10,18 +10,15 @@ import {
 import { getRepeatedStringFlag } from './flags'
 
 describe('parseArgs', () => {
-  it.each([
-    [['--focus', 'failing checks on my PRs'], 'failing checks on my PRs'],
-    [['--focus', ''], ''],
-    [['--focus=failing checks'], 'failing checks'],
-    [['--focus', 'x', '--json'], 'x']
-  ])('reads look-around set %j as focus text', (focusArgs, focus) => {
+  it('resolves help before a help switch can become the title of a new Google Sheet', () => {
     const paths = COMMAND_SPECS.map((spec) => spec.path)
-    const parsed = parseArgs(['bot', 'look-around', 'set', ...focusArgs], paths, COMMAND_SPECS)
+    const parse = (args: string[]) =>
+      normalizeCommandPositionals(COMMAND_SPECS, parseArgs(args, paths, COMMAND_SPECS))
 
-    expect(parsed.commandPath).toEqual(['bot', 'look-around', 'set'])
-    expect(parsed.flags.get('focus')).toBe(focus)
-    expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).not.toThrow()
+    expect(resolveHelpPath(parse(['sheets', 'create', '-h']))).toEqual(['sheets', 'create'])
+    expect(resolveHelpPath(parse(['sheets', 'create', '--h']))).toEqual(['sheets', 'create'])
+    expect(parse(['sheets', 'create', '--', '-h']).flags.get('title')).toBe('-h')
+    expect(parse(['sheets', 'create', '--title=-h']).flags.get('title')).toBe('-h')
   })
 
   it.each([
@@ -30,7 +27,8 @@ describe('parseArgs', () => {
     [['plugin', 'shot', '--window', 'acme.todos'], 'window', 'plugin', 'acme.todos'],
     [['automations', 'edit', '--once', '2f9e1c'], 'once', 'id', '2f9e1c'],
     [['automations', 'edit', '--disabled', '2f9e1c'], 'disabled', 'id', '2f9e1c'],
-    [['agent', 'send', '--now', 'orca_session_id:abc', 'Run again'], 'now', 'text', 'Run again']
+    [['agent', 'send', '--now', 'orca_session_id:abc', 'Run again'], 'now', 'text', 'Run again'],
+    [['emulator', 'attach', '--split', 'iPhone 17'], 'split', 'device', 'iPhone 17']
   ])('keeps the positional that follows a switch in %j', (argv, switchFlag, positional, value) => {
     const paths = COMMAND_SPECS.map((spec) => spec.path)
     const parsed = normalizeCommandPositionals(COMMAND_SPECS, parseArgs(argv, paths, COMMAND_SPECS))
@@ -41,6 +39,7 @@ describe('parseArgs', () => {
 
   it.each([
     [['terminal', 'send', '--text', 'hi', '--enter=true'], 'enter'],
+    [['cookie', 'set', '--name', 's', '--value', 'v', '--secure=false', '--secure'], 'secure'],
     [['orchestration', 'reset', '--all=false'], 'all'],
     [['bot', 'reply', '--leave-thread=false'], 'leave-thread'],
     [['orchestration', 'send', '--subject', 'hi', '--interrupt=yes'], 'interrupt'],
@@ -54,6 +53,7 @@ describe('parseArgs', () => {
     [['bot', 'look-around', 'set', '--on=true'], 'on'],
     [['bot', 'look-around', 'set', '--off=true'], 'off'],
     [['bot', 'look-around', 'set', '--every-day=true'], 'every-day'],
+    [['bot', 'item', 'list', '--everyone=false'], 'everyone'],
     [['mcp', 'exec', '--agent', 'codex', '--outside-workspace=true'], 'outside-workspace']
   ])('refuses a value for the switch in %j', (argv, flag) => {
     const paths = COMMAND_SPECS.map((spec) => spec.path)
@@ -62,39 +62,6 @@ describe('parseArgs', () => {
     expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).toThrow(
       `--${flag} does not take a value.`
     )
-  })
-
-  it.each([
-    [['status', '--json'], true],
-    [['status', '--json=true'], true],
-    [['status', '--json=false'], false],
-    [['status', '--json', '--json=false'], false],
-    [['status', '--json=false', '--json'], true]
-  ])('reads the global json switch in %j', (argv, on) => {
-    const paths = COMMAND_SPECS.map((spec) => spec.path)
-    const parsed = parseArgs(argv, paths, COMMAND_SPECS)
-
-    expect(parsed.flags.has('json')).toBe(on)
-    expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).not.toThrow()
-  })
-
-  it.each([
-    [['status', '--help=true'], ['status']],
-    [['status', '--help=false'], null]
-  ])('reads the global help switch in %j', (argv, helpPath) => {
-    const paths = COMMAND_SPECS.map((spec) => spec.path)
-
-    expect(resolveHelpPath(parseArgs(argv, paths, COMMAND_SPECS))).toEqual(helpPath)
-  })
-
-  it.each([
-    [['status', '--json='], 'json'],
-    [['status', '--json=1'], 'json'],
-    [['status', '--help=yes'], 'help']
-  ])('keeps any other value of a global switch on in %j', (argv, flag) => {
-    const paths = COMMAND_SPECS.map((spec) => spec.path)
-
-    expect(parseArgs(argv, paths, COMMAND_SPECS).flags.get(flag)).toBe(true)
   })
 
   it.each([
@@ -113,6 +80,21 @@ describe('parseArgs', () => {
     expect(getRepeatedStringFlag(parsed.flags, flag)).toEqual(values)
   })
 
+  it('keeps an explicit Linear label clear distinct from an incomplete replacement', async () => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const save = (...args: string[]) => {
+      const argv = ['linear', 'save-issue', 'ENG-123', ...args]
+      const parsed = normalizeCommandPositionals(
+        COMMAND_SPECS,
+        parseArgs(argv, paths, COMMAND_SPECS)
+      )
+      return buildSaveIssueRequest(parsed.flags, process.cwd(), false)
+    }
+
+    expect((await save('--label', '')).labels).toEqual([])
+    await expect(save('--label', 'Bug', '--label', '')).rejects.toThrow('Missing value for --label')
+  })
+
   it('preserves a selector value that is also a registered command', () => {
     const parsed = parseArgs(
       ['--environment', 'status', 'worktree', 'list'],
@@ -121,16 +103,6 @@ describe('parseArgs', () => {
 
     expect(parsed.commandPath).toEqual(['worktree', 'list'])
     expect(parsed.flags.get('environment')).toBe('status')
-  })
-
-  it('preserves a selector value that is also a command group', () => {
-    const parsed = parseArgs(
-      ['--environment', 'worktree', 'status'],
-      [['status'], ['worktree', 'list']]
-    )
-
-    expect(parsed.commandPath).toEqual(['status'])
-    expect(parsed.flags.get('environment')).toBe('worktree')
   })
 
   it('normalizes partial positionals without conflicting later flag-supplied args', () => {

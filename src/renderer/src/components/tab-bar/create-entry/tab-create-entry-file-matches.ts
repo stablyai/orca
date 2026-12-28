@@ -1,5 +1,5 @@
 import {
-  composeQuickOpenText,
+  lowerQuickOpenText,
   QuickOpenPathRanker,
   rankQuickOpenFiles,
   type QuickOpenIndexedFile
@@ -81,7 +81,7 @@ export function findExistingFileMatches(
   if (!normalizedQuery || limit <= 0) {
     return []
   }
-  const lowerQuery = composeQuickOpenText(normalizedQuery.toLowerCase())
+  const lowerQuery = lowerQuickOpenText(normalizedQuery)
   const exactPathMatches = indexedFiles
     .filter((file) => file.lowerPath === lowerQuery)
     .map((file) => ({

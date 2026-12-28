@@ -2,15 +2,13 @@ import {
   tokenizeCustomCommandTemplate,
   type CommandTokenSpan
 } from '../../source-control/ai/generation/commit-message-prompt'
-import {
-  POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES,
-  quotePowerShellLiteral
-} from '../../shell/launch/powershell-native-argument'
+import { quotePowerShellLiteral } from '../../shell/launch/powershell-native-argument'
+import { tokenizeWindowsStartupCommand } from './windows-startup-command-tokenizer'
 
 /** posix output must parse identically across Unix shells including fish; remote/WSL shell detection is not reliable enough to choose a separate dialect. */
 export type AgentStartupShell = 'posix' | 'powershell' | 'cmd'
 
-type WindowsStartupShell = Extract<AgentStartupShell, 'powershell' | 'cmd'>
+export type WindowsStartupShell = Extract<AgentStartupShell, 'powershell' | 'cmd'>
 
 /** The emitted Unix forms use env prefixes, sh -c and semicolon chaining accepted by fish too. */
 export function isPosixStartupShell(shell: AgentStartupShell): boolean {
@@ -24,156 +22,6 @@ function isWindowsStartupShell(shell: AgentStartupShell): shell is WindowsStartu
 export type StartupCommandTokens =
   | { ok: true; tokens: string[]; spans: CommandTokenSpan[] }
   | { ok: false; error: string }
-
-/** Odd backslashes make the quote literal to CommandLineToArgvW, so cmd/tokenizer word boundaries diverge. */
-function countPrecedingBackslashes(value: string, quoteIndex: number): number {
-  let backslashes = 0
-  while (value[quoteIndex - 1 - backslashes] === '\\') {
-    backslashes += 1
-  }
-  return backslashes
-}
-
-function tokenizeWindowsStartupCommand(
-  value: string,
-  shell: WindowsStartupShell
-): StartupCommandTokens {
-  const tokens: string[] = []
-  const spans: CommandTokenSpan[] = []
-  let token = ''
-  let tokenStart = 0
-  let divergesFromShell = false
-  let quote: "'" | '"' | null = null
-  let tokenStarted = false
-  for (let index = 0; index < value.length; index += 1) {
-    const char = value[index]
-    const escape = shell === 'cmd' ? '^' : '`'
-    // cmd keeps carets literal inside double quotes; PowerShell keeps backticks literal inside single quotes.
-    const isEscape =
-      char === escape &&
-      index + 1 < value.length &&
-      !(shell === 'cmd' && quote === '"') &&
-      !(shell === 'powershell' && quote === "'")
-    if (isEscape) {
-      const next = value[index + 1]
-      const wasTokenStarted = tokenStarted
-      if (!tokenStarted) {
-        tokenStart = index
-      }
-      tokenStarted = true
-      if (
-        shell === 'powershell' &&
-        quote === '"' &&
-        (next === 'n' || next === 'r' || next === 't')
-      ) {
-        token += next === 'n' ? '\n' : next === 'r' ? '\r' : '\t'
-        index += 1
-        continue
-      }
-      // cmd strips carets outside quotes, allowing the child parser to split/reopen tokens.
-      // PowerShell treats continuations, recognized escapes and leading escaped whitespace differently; mark these unmodelable.
-      // Treat bare CR conservatively too: pwsh 7 retains it and Windows PowerShell 5.1 is unverified.
-      divergesFromShell ||=
-        (shell === 'cmd' ? /[\s"]/.test(next) : /[\n\r]/.test(next)) ||
-        // Leading backtick-whitespace disappears without producing a token.
-        (shell === 'powershell' && !wasTokenStarted && /\s/.test(next)) ||
-        // Recognized PowerShell escapes change values in both bare and quoted arguments.
-        (shell === 'powershell' && '0abefnrtuv'.includes(next))
-      token += next
-      index += 1
-      continue
-    }
-    if (quote) {
-      // Nested quoting inside PowerShell $(…) is outside this tokenizer’s model.
-      divergesFromShell ||=
-        shell === 'powershell' &&
-        quote === '"' &&
-        char === '$' &&
-        (value[index + 1] === '(' || value[index + 1] === '{')
-      // quotePowerShellLiteral doubles ‘ ’ ‚ ‛; a lone one stays text so typed smart apostrophes still launch.
-      if (
-        shell === 'powershell' &&
-        quote === "'" &&
-        POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES.includes(char) &&
-        POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES.includes(value[index + 1])
-      ) {
-        token += value[index + 1]
-        index += 1
-        continue
-      }
-      if (char === quote) {
-        if (shell === 'cmd' && char === '"') {
-          const backslashes = countPrecedingBackslashes(value, index)
-          if (backslashes % 2 === 1) {
-            divergesFromShell = true
-            quote = null
-          } else {
-            if (backslashes > 0) {
-              token = token.slice(0, -(backslashes / 2))
-            }
-            if (value[index + 1] === '"') {
-              token += '"'
-              index += 1
-            } else {
-              quote = null
-            }
-          }
-        } else if (shell === 'powershell' && quote === "'" && value[index + 1] === "'") {
-          token += "'"
-          index += 1
-        } else {
-          quote = null
-        }
-      } else {
-        token += char
-      }
-      tokenStarted = true
-      continue
-    }
-    if (char === "'" || char === '"') {
-      divergesFromShell ||=
-        shell === 'cmd' && char === '"' && countPrecedingBackslashes(value, index) % 2 === 1
-      quote = char
-      // cmd treats single quotes literally; grouped tokens cannot be trusted as argv.
-      divergesFromShell ||= shell === 'cmd' && char === "'"
-      if (!tokenStarted) {
-        tokenStart = index
-      }
-      tokenStarted = true
-    } else if (/\s/.test(char)) {
-      if (tokenStarted) {
-        tokens.push(token)
-        spans.push({ start: tokenStart, end: index, divergesFromShell })
-        token = ''
-        tokenStarted = false
-        divergesFromShell = false
-      }
-    } else {
-      if (!tokenStarted) {
-        tokenStart = index
-      }
-      // A trailing escape would swallow a separator appended after this command.
-      divergesFromShell ||= char === escape && index + 1 >= value.length
-      divergesFromShell ||=
-        ';&|<>'.includes(char) ||
-        (shell === 'powershell' &&
-          // Bare parentheses evaluate and braces create script blocks; span splicing cannot model them.
-          ('(){}'.includes(char) ||
-            (char === '#' && !tokenStarted) ||
-            (char === '$' && (value[index + 1] === '(' || value[index + 1] === '{'))))
-      token += char
-      tokenStarted = true
-    }
-  }
-  if (quote) {
-    return { ok: false, error: 'Unclosed quote in command template.' }
-  }
-  if (tokenStarted) {
-    tokens.push(token)
-    spans.push({ start: tokenStart, end: value.length, divergesFromShell })
-  }
-  return { ok: true, tokens, spans }
-}
 
 export function tokenizeStartupCommand(
   value: string,

@@ -48,6 +48,6 @@ export function buildGitLabProviderIdentity(projectRef: GitLabProjectRef) {
     projectId: projectRef.path,
     namespace,
     project: projectName,
-    webUrl: `https://${projectRef.host}/${projectRef.path}`
+    webUrl: `https://${[projectRef.host, projectRef.subfolder, projectRef.path].filter(Boolean).join('/')}`
   }
 }

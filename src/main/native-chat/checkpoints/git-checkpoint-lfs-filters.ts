@@ -275,13 +275,7 @@ export async function readLiveIndexGitAttributes(
       '*/.gitattributes'
     ],
     {
-      env: buildCheckpointEnv({
-        GIT_OPTIONAL_LOCKS: '0',
-        GIT_LITERAL_PATHSPECS: '0',
-        GIT_GLOB_PATHSPECS: '0',
-        GIT_NOGLOB_PATHSPECS: '0',
-        GIT_ICASE_PATHSPECS: '0'
-      }),
+      env: buildCheckpointEnv({ GIT_OPTIONAL_LOCKS: '0' }),
       allowNonZeroExit: true,
       maxBuffer: LIVE_INDEX_ATTRS_MAX_BUFFER
     }

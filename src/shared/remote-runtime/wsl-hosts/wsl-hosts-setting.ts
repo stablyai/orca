@@ -17,6 +17,11 @@ export type WslBridgeRemovalNoticeSetting = {
   wslBridgeRemovalNoticesDismissed?: readonly string[]
 }
 
+/** Repos main added on Windows under a WSL default; the desktop tells the user once, then drops the id. */
+export type WslRuntimeRetiredNoticeSetting = {
+  wslRuntimeRetiredNoticeRepoIds?: readonly string[]
+}
+
 export function isWslDriveLegacyGitRepo(
   settings: WslDriveLegacyGitSetting | null | undefined,
   repoId: string

@@ -12,7 +12,10 @@ import {
 } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { getBrowserPageRemoteOwnerEnvironmentId } from '@/runtime/browser/ownership/remote-browser-tab-ownership'
-import { isRemovedRuntimeHostId } from '../../../host-catalog/removed-runtime-host-rows'
+import {
+  isRemovedRuntimeEnvironmentId,
+  isRemovedRuntimeHostId
+} from '../../../host-catalog/removed-runtime-host-rows'
 import { collectPtyIdsForTab } from '../../../terminals/retirement/terminal-tab-retirement'
 import { mergeEditorBufferKeepRequests } from '../../editor/buffers/editor-buffer-kept'
 import type { AppState } from '../../../types'
@@ -65,7 +68,7 @@ function collectRemovedHostSurfaceWorkspaces(
     for (const workspace of workspaces) {
       for (const page of state.browserPagesByWorkspace?.[workspace.id] ?? []) {
         const envId = getBrowserPageRemoteOwnerEnvironmentId(state, page)
-        if (envId && removed.has(envId)) {
+        if (envId && isRemovedRuntimeEnvironmentId(envId, removed)) {
           addWorkspaceForHost(byHost, toRuntimeExecutionHostId(envId), workspaceId)
         }
       }

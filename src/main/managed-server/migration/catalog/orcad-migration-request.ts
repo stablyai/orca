@@ -84,3 +84,24 @@ export async function sendSupportedMigrationRequest(
   }
   return response
 }
+
+export type ServerMigrationRequest = (
+  method: string,
+  params: unknown
+) => ReturnType<typeof sendSupportedMigrationRequest>
+
+/** Sends each request only to the server that answered the first: a saved id may name the one before a restart. */
+export function migrationRequestsToAnsweringServer(
+  pairing: NonNullable<ReturnType<typeof parsePairingCode>>,
+  options: CatalogRequestOptions
+): ServerMigrationRequest {
+  let { expectedRuntimeId } = options
+  return async (method, params) => {
+    const response = await sendSupportedMigrationRequest(pairing, method, params, {
+      ...options,
+      ...(expectedRuntimeId === undefined ? {} : { expectedRuntimeId })
+    })
+    expectedRuntimeId ??= response._meta?.runtimeId ?? undefined
+    return response
+  }
+}

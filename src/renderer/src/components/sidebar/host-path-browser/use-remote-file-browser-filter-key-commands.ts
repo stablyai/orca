@@ -138,11 +138,9 @@ export function useRemoteFileBrowserFilterKeyCommands({
           onCancel()
         }
       }
-      if (e.key === 'Backspace' && filter === '' && !preview) {
-        if (resolvedPath !== '/') {
-          e.preventDefault()
-          navigateUp()
-        }
+      if (e.key === 'Backspace' && filter === '' && !preview && resolvedPath !== '/') {
+        e.preventDefault()
+        navigateUp()
       }
     },
     [

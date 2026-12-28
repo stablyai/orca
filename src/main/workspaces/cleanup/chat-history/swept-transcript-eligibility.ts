@@ -16,18 +16,20 @@ export type SweptSession = Pick<
 
 const SWEPT_AGENTS: ReadonlySet<AiVaultAgent> = new Set(['claude', 'codex'])
 
-/** Whether the chat-history sweep may take a transcript, keeps it for its idle grace, or skips it. */
 export function classifySession(
   session: SweptSession,
   now: number
-): 'sweepable' | 'idleGrace' | 'ignored' {
+): 'sweepable' | 'idleGrace' | 'outOfScope' | 'unsupportedAgent' {
   if (
     normalizeExecutionHostId(session.executionHostId) !== LOCAL_EXECUTION_HOST_ID ||
-    !SWEPT_AGENTS.has(session.agent) ||
-    // A transcript on a WSL path (UNC or a drive mapped there) is read only by a user's act.
-    isWslBackedPath(session.filePath)
+    // Probing a WSL-backed transcript or workspace can boot its distro.
+    isWslBackedPath(session.filePath) ||
+    (session.cwd && isWslBackedPath(session.cwd))
   ) {
-    return 'ignored'
+    return 'outOfScope'
+  }
+  if (!SWEPT_AGENTS.has(session.agent)) {
+    return 'unsupportedAgent'
   }
   const modifiedAt = Date.parse(session.modifiedAt)
   return !Number.isFinite(modifiedAt) || now - modifiedAt < WORKSPACE_CLEANUP_RULE_GRACE_MS

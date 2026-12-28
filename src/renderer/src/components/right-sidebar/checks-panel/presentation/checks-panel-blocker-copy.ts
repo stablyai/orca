@@ -205,6 +205,53 @@ export function branchBlockerState(
     }
   }
 
+  if (reason === 'needs_sync' && input.divergedTwins) {
+    const { action, upstream } = input.divergedTwins
+    return {
+      renderReview: false,
+      title: t('checksPanel.diverged.title', 'Branch has diverged'),
+      description:
+        action === 'force_push'
+          ? t(
+              'checksPanel.diverged.afterRebase',
+              'Force Push to update {{upstream}} after rebasing.',
+              { upstream }
+            )
+          : t(
+              'checksPanel.diverged.body',
+              '{{upstream}} has another version of your commit. Pull to merge both, or Force Push to keep yours.',
+              { upstream }
+            ),
+      detail,
+      composerMode: 'hidden',
+      workflowAction: action === 'force_push' ? 'force_push_branch' : 'pull_branch',
+      recovery: lookupRecovery,
+      openReviewUrl,
+      ...schedule
+    }
+  }
+
+  if (reason === 'needs_sync' && input.requiresForcePushWithLease === true) {
+    return {
+      renderReview: false,
+      title: t(
+        'auto.components.right.sidebar.checks.panel.review.needs_force_push.title',
+        'Branch needs force push'
+      ),
+      description: t(
+        'auto.components.right.sidebar.checks.panel.review.needs_force_push.body',
+        'Review the diverged branches, then force push before creating a {{reviewLabel}}.',
+        { reviewLabel }
+      ),
+      detail,
+      composerMode: 'hidden',
+      workflowAction: 'force_push_branch',
+      recovery: lookupRecovery,
+      openReviewUrl,
+      ...schedule
+    }
+  }
+
   const copy = BRANCH_BLOCKER_COPY[reason as keyof typeof BRANCH_BLOCKER_COPY]
   return {
     renderReview: false,

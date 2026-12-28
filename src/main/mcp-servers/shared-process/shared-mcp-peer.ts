@@ -110,6 +110,7 @@ export function agentSessionPeer(
 } {
   const peer = new McpPeer()
   let threshold: LoggingLevel | null = null
+  let levelVersion = 0
   peer.setRequestHandler(InitializeRequestSchema, ({ params }) => ({
     protocolVersion: SUPPORTED_PROTOCOL_VERSIONS.includes(params.protocolVersion)
       ? params.protocolVersion
@@ -120,8 +121,17 @@ export function agentSessionPeer(
   }))
   if (child.capabilities.logging) {
     peer.setRequestHandler(SetLevelRequestSchema, async ({ params }) => {
+      const previous = threshold
+      const version = ++levelVersion
       threshold = params.level
-      await onSetLevel?.(params.level)
+      try {
+        await onSetLevel?.(params.level)
+      } catch (error) {
+        if (levelVersion === version) {
+          threshold = previous
+        }
+        throw error
+      }
       return {}
     })
   }

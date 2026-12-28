@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   agentCliUpdateHostKey,
   agentCliUpdateHostTarget,
@@ -7,6 +8,7 @@ import {
 } from '@/store/slices/runtime-host-updates/agent-cli-updates'
 import {
   isAgentCliUpdateAgent,
+  type AgentCliChannelLag,
   type AgentCliUpdate
 } from '../../../../shared/agent-launch/installation/agent-cli-update'
 import { openAgentCliUpdateFailure } from './agent-cli-update-failure-modal'
@@ -15,6 +17,8 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 export type AgentCliUpdateView = {
   /** Set while the user's own CLI on this host is behind its latest release. */
   update: AgentCliUpdate | null
+  /** Set while Orca's model list requires a newer CLI than this install channel publishes. */
+  channelLag?: AgentCliChannelLag | null
   run: AgentCliUpdateRun | null
   /** True after an update for this CLI succeeded on this host during this app session. */
   updated?: boolean
@@ -31,7 +35,9 @@ export function useAgentCliUpdate(
 ): AgentCliUpdateView {
   const key = target ? agentCliUpdateHostKey(target) : null
   const supported = agent !== undefined && isAgentCliUpdateAgent(agent) ? agent : null
-  const host = useAppStore((s) => (key === null ? undefined : s.agentCliUpdates.get(key)))
+  const host = useAppStoreKey('agentCliUpdates', (agentCliUpdates) =>
+    key === null ? undefined : agentCliUpdates.get(key)
+  )
   const start = useCallback(
     () =>
       key === null || supported === null
@@ -49,6 +55,8 @@ export function useAgentCliUpdate(
   )
   return {
     update: (supported && host?.updates.find((entry) => entry.agent === supported)) || null,
+    channelLag:
+      (supported && host?.channelLags?.find((entry) => entry.agent === supported)) || null,
     run: (supported && host?.runs[supported]) || null,
     updated: Boolean(supported && host?.updated?.[supported]),
     start,

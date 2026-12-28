@@ -1,5 +1,6 @@
 import {
   EVENT_ONLY_SCHEDULE,
+  hostAnswersThreads,
   isConnectorTrigger,
   THREAD_REPLIES_UNSUPPORTED,
   type AutomationEventTrigger
@@ -11,27 +12,31 @@ import type {
   AutomationBotTarget
 } from '../../shared/automations/automation-definition'
 import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent, type Bot } from '../../shared/bot-types'
-import { botAutomationSetup, chatRunAgentSetupRefusal } from '../../shared/bots/bot-agent-setup'
+import {
+  botAutomationSetup,
+  chatRunAgentSetupRefusal
+} from '../../shared/bots/settings/bot-agent-setup'
 import { botEventTriggerRefusal } from '../../shared/bot-event-sources'
 import type { HandlerContext } from '../dispatch/dispatch'
 import {
-  getOptionalPositiveIntegerFlag,
+  getOptionalNonNegativeIntegerFlag,
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
+  getPresentStringFlag,
+  getPromptFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { findBot } from '../bots/bot'
 import { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
-import { getEnabledFlag, getPromptFlag } from './automation-handler-flags'
+import { getEnabledFlag } from './automation-handler-flags'
 import { getPrecheckFlag } from './automation-precheck-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
 import { legacyPlaceOf } from '../../shared/connector-place-names'
 import { callerChat } from './automation-caller-chat'
 import { automationItemFlag, linkAutomationToItem } from './automation-item-link'
-import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
+import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/chats/bot-chat-row'
 import type { AutomationOnce } from '../../shared/automation-once'
-
-export { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
 
 // A bot brings its own folder and session, so these flags have nothing to set.
 const NOT_WITH_BOT_FLAGS = [
@@ -44,7 +49,8 @@ const NOT_WITH_BOT_FLAGS = [
   'workspace-mode',
   'base-branch',
   'reuse-session',
-  'fresh-session'
+  'fresh-session',
+  'setup'
 ]
 
 const NOT_WITH_BOT_REFUSALS: Record<string, string> = {
@@ -58,7 +64,8 @@ const NOT_WITH_BOT_REFUSALS: Record<string, string> = {
 export function getBotAgentSetupEdit(
   flags: Map<string, string | boolean>
 ): BotAgentSetupEdit | undefined {
-  const agent = getOptionalStringFlag(flags, 'agent')
+  // An empty --agent must fail: a dropped override silently runs the automation on the bot's own agent.
+  const agent = getPresentStringFlag(flags, 'agent')
   const model = getOptionalStringFlag(flags, 'model')
   const effort = getOptionalStringFlag(flags, 'effort')
   if (agent === undefined && model === undefined && effort === undefined) {
@@ -123,7 +130,13 @@ function parseRunsIn(raw: string | undefined, fallback: AutomationBotRunsIn): Ru
 }
 
 function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undefined {
-  if (raw === undefined || raw === 'chat' || raw === 'none' || raw === 'thread') {
+  if (
+    raw === undefined ||
+    raw === 'chat' ||
+    raw === 'none' ||
+    raw === 'thread' ||
+    raw === 'owner'
+  ) {
     return raw
   }
   const [kind, ...rest] = raw.split(':')
@@ -137,20 +150,21 @@ function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undef
   }
   throw new RuntimeClientError(
     'invalid_argument',
-    '--results-to must be chat, thread, none, channel:<channel> or linear:<issue>'
+    '--results-to must be chat, thread, owner, none, channel:<channel> or linear:<issue>'
   )
 }
 
-// A run started only by Slack, GitHub or Linear events answers in that event's thread unless told
-// otherwise, where the host's Orca Cloud can bind the thread.
+// A run started only by a connected app's events answers in that event's thread unless told
+// otherwise, where the host can bind the thread.
 function defaultResultsTo(
   runsIn: AutomationBotRunsIn,
   on: readonly AutomationEventTrigger[] | undefined,
   schedule: { dtstart: number },
-  threadReplies: boolean
+  threadReplies: boolean | undefined
 ): AutomationBotResultsTo {
   const eventsOnly = schedule.dtstart === EVENT_ONLY_SCHEDULE.dtstart && Boolean(on?.length)
-  return threadReplies && eventsOnly && runsIn === 'new' && (on ?? []).every(isConnectorTrigger)
+  const answersThreads = threadReplies || hostAnswersThreads(on)
+  return answersThreads && eventsOnly && runsIn === 'new' && (on ?? []).every(isConnectorTrigger)
     ? 'thread'
     : 'chat'
 }
@@ -165,7 +179,7 @@ export async function getBotTargetFlags(
   schedule: { dtstart: number },
   once?: AutomationOnce
 ): Promise<{ bot: Bot; target: AutomationBotTarget } | null> {
-  const selector = getOptionalStringFlag(flags, 'bot')
+  const selector = getPresentStringFlag(flags, 'bot')
   const agentEdit = getBotAgentSetupEdit(flags)
   if (!selector) {
     // Only a bot's automations start on events.
@@ -198,12 +212,15 @@ export async function getBotTargetFlags(
   if (conflict) {
     throw new RuntimeClientError('invalid_argument', `--${conflict} cannot be used with --bot`)
   }
-  const runsInChoice = parseRunsIn(getOptionalStringFlag(flags, 'runs-in'), once ? 'chat' : 'new')
+  const runsInChoice = parseRunsIn(
+    getOptionalStringFlagAllowingEmpty(flags, 'runs-in'),
+    once ? 'chat' : 'new'
+  )
   const { runsIn } = runsInChoice
-  const asked = parseResultsTo(getOptionalStringFlag(flags, 'results-to'))
+  const asked = parseResultsTo(getOptionalStringFlagAllowingEmpty(flags, 'results-to'))
   // Listing first also refuses a host without bots, which would drop the bot and target cwd.
   const bot = await findBot(client, selector)
-  if (asked === 'thread' && !bot.threadReplies) {
+  if (asked === 'thread' && !bot.threadReplies && !hostAnswersThreads(on)) {
     throw new RuntimeClientError('invalid_argument', THREAD_REPLIES_UNSUPPORTED)
   }
   const resultsTo =
@@ -272,7 +289,7 @@ export async function createBotAutomation(
   }
   const item = await automationItemFlag(client, flags, bot.id)
   const runsInDefault = !flags.has('runs-in') || (once && target.runsIn === 'chat' && !target.chat)
-  const saved = await client.call<{ automation: Automation }>('automation.create', {
+  const saved = await client.call('automation.create', {
     name: getRequiredStringFlag(flags, 'name'),
     prompt: getPromptFlag(flags),
     precheck: getPrecheckFlag(flags),
@@ -281,7 +298,7 @@ export async function createBotAutomation(
     workspaceMode: 'existing',
     ...getTimezoneFlags(flags),
     enabled: getEnabledFlag(flags),
-    missedRunGraceMinutes: getOptionalPositiveIntegerFlag(flags, 'missed-run-grace-minutes'),
+    missedRunGraceMinutes: getOptionalNonNegativeIntegerFlag(flags, 'missed-run-grace-minutes'),
     ...schedule,
     ...(on?.length ? { on } : {}),
     ...(once ? { once } : {}),

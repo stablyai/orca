@@ -125,15 +125,25 @@ export function resolveSynchronizedOutputSafeSplit(
   if (data.length <= limit) {
     return data.length
   }
+  return resolveSynchronizedOutputWindowSplit(data, limit, markerTail, wasActive)
+}
+
+/** When more output is queued, scan a full window without borrowing a character from the next chunk. */
+export function resolveSynchronizedOutputWindowSplit(
+  data: string,
+  limit = data.length,
+  markerTail = '',
+  wasActive = false
+): number {
   // Cut before an ESC whose marker cannot finish by the limit.
   let candidate = limit
   const guardStart = Math.max(0, limit - SYNCHRONIZED_OUTPUT_MARKER_TAIL_CHARS)
-  const escapeIndex = data.lastIndexOf('\x1b', limit - 1)
-  if (
-    escapeIndex >= guardStart &&
-    limit - escapeIndex < SYNCHRONIZED_OUTPUT_START_SEQUENCE.length
-  ) {
-    candidate = escapeIndex
+  const guardEnd = Math.max(0, Math.min(Math.trunc(limit), data.length) - 1)
+  for (let index = guardEnd; index >= guardStart; index--) {
+    if (data.charCodeAt(index) === 0x1b) {
+      candidate = index
+      break
+    }
   }
   if (!scanSynchronizedOutput(data.slice(0, candidate), markerTail, wasActive).active) {
     return candidate > 0 ? candidate : limit

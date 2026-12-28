@@ -1,25 +1,25 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import {
+  readCrashNulFilledHookConfigBackup,
+  toHookConfigSource
+} from '../agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup'
 import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
+import { editJsoncPath } from '../../shared/json/jsonc-edit'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 /** Devin documents config.json as JSONC; stock JSON.parse rejects comments. */
-export function readDevinHooksConfig(configPath: string): HooksConfig | null {
-  if (!existsSync(configPath)) {
-    return {}
-  }
-
-  try {
-    const text = readFileSync(configPath, 'utf-8')
-    return parseDevinHooksConfigText(text, 'Devin config.json')
-  } catch {
-    return null
-  }
+export function readDevinHooksConfig(
+  configPath: string,
+  errors?: ParseError[]
+): HooksConfig | null {
+  return readDevinHooksSource(configPath, errors)?.config ?? null
 }
 
 export function readDevinHooksSource(
-  configPath: string
+  configPath: string,
+  errors?: ParseError[]
 ): { text: string | null; config: HooksConfig } | null {
   if (!existsSync(configPath)) {
     return { text: null, config: {} }
@@ -31,8 +31,11 @@ export function readDevinHooksSource(
   } catch {
     return null
   }
-  const config = parseDevinHooksConfigText(text, 'Devin config.json')
-  return config === null ? null : { text, config }
+  return (
+    readCrashNulFilledHookConfigBackup(configPath, text, (backupText) =>
+      parseDevinHooksConfigText(backupText, 'Devin config.json.bak')
+    ) ?? toHookConfigSource(text, parseDevinHooksConfigText(text, 'Devin config.json', errors))
+  )
 }
 
 /** Edit JSONC in place to preserve user comments, key order, and formatting. */
@@ -44,8 +47,9 @@ export function serializeDevinHooksConfig(
     return `${JSON.stringify(nextConfig, null, 2)}\n`
   }
 
-  const previous = parseJsonc(originalText) as HooksConfig | undefined
-  const previousHooks = isPlainObject(previous?.hooks) ? (previous.hooks ?? {}) : {}
+  const previous: unknown = parseJsonc(withoutByteOrderMark(originalText))
+  const previousHooks =
+    isPlainRecord(previous) && isPlainRecord(previous.hooks) ? previous.hooks : {}
   const nextHooks = nextConfig.hooks ?? {}
 
   let text = originalText
@@ -55,22 +59,16 @@ export function serializeDevinHooksConfig(
     if (JSON.stringify(previousHooks[eventName]) === JSON.stringify(nextValue)) {
       continue
     }
-    text = applyEdits(
-      text,
-      // jsonc-parser removes a key when its replacement is undefined.
-      modify(text, ['hooks', eventName], nextValue, {
-        formattingOptions: { insertSpaces: true, tabSize: 2 }
-      })
-    )
+    text = editJsoncPath(text, ['hooks', eventName], nextValue)
   }
   return text
 }
 
 export function parseDevinHooksConfigText(
   text: string,
-  diagnosticName: string
+  diagnosticName: string,
+  errors: ParseError[] = []
 ): HooksConfig | null {
-  const errors: ParseError[] = []
   // Devin loads a config.json saved with a BOM; jsonc-parser reports it as a syntax error.
   const parsed = parseJsonc(withoutByteOrderMark(text), errors)
   if (errors.length > 0) {
@@ -82,7 +80,7 @@ export function parseDevinHooksConfigText(
   if (parsed === undefined) {
     return null
   }
-  return isPlainObject(parsed) ? parsed : null
+  return isPlainRecord(parsed) ? parsed : null
 }
 
 /** Devin imports Claude hooks by default, so surface that overlap explicitly. */
@@ -106,7 +104,7 @@ function isClaudeConfigImportEnabled(raw: unknown): boolean {
   if (Array.isArray(raw)) {
     return raw.includes('claude')
   }
-  if (!isPlainObject(raw)) {
+  if (!isPlainRecord(raw)) {
     return false
   }
   return raw.claude !== false

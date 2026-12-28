@@ -5,6 +5,7 @@ import {
   getAzCliAzureDevOpsAccessToken,
   isEntraEligibleAzureDevOpsBaseUrl
 } from './az-cli-access-token'
+import { mainSessionFetch } from '../network/main-session-fetch'
 
 const REQUEST_TIMEOUT_MS = 5000
 // Newest first: older on-prem Servers reject newer versions with VssVersionOutOfRangeException.
@@ -72,7 +73,7 @@ type AzureDevOpsAuthConfig = {
   username: string | null
 }
 
-export type AzureDevOpsRequestOptions = {
+type AzureDevOpsRequestOptions = {
   searchParams?: Record<string, string | number>
   timeoutMs?: number
   onResponse?: (response: Response) => void
@@ -109,7 +110,53 @@ export function azureDevOpsTokenConfigured(config: AzureDevOpsAuthConfig): boole
   return Boolean(config.pat || config.accessToken)
 }
 
-function envAuthHeaders(config: AzureDevOpsAuthConfig): Record<string, string> {
+export const AZURE_DEVOPS_TRUSTED_HOSTS_ENV = 'ORCA_AZURE_DEVOPS_TRUSTED_HOSTS'
+
+function isTrustedAzureDevOpsOrigin(
+  targetUrl: string | URL,
+  config: Pick<AzureDevOpsAuthConfig, 'apiBaseUrl'>,
+  trustedHosts: string | undefined = process.env[AZURE_DEVOPS_TRUSTED_HOSTS_ENV]
+): boolean {
+  try {
+    const target = typeof targetUrl === 'string' ? new URL(targetUrl) : targetUrl
+    if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+      return false
+    }
+    const host = target.hostname.toLowerCase()
+    // Azure DevOps Server hosts the user listed explicitly, over https only.
+    if (target.protocol === 'https:' && isListedAzureDevOpsHost(host, trustedHosts)) {
+      return true
+    }
+    if (config.apiBaseUrl) {
+      const configured = new URL(normalizeAzureDevOpsApiBaseUrl(config.apiBaseUrl))
+      return target.origin === configured.origin
+    }
+    return (
+      target.protocol === 'https:' &&
+      (host === 'dev.azure.com' ||
+        (host.endsWith('.visualstudio.com') && host.length > '.visualstudio.com'.length))
+    )
+  } catch {
+    return false
+  }
+}
+
+function isListedAzureDevOpsHost(host: string, trustedHosts: string | undefined): boolean {
+  return (trustedHosts ?? '')
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .some((entry) => entry.length > 0 && entry === host)
+}
+
+// Scope Azure DevOps tokens to dev.azure.com / *.visualstudio.com or the configured apiBaseUrl origin,
+// plus https hosts the user listed in ORCA_AZURE_DEVOPS_TRUSTED_HOSTS.
+export function azureDevOpsAuthHeadersForUrl(
+  targetUrl: string | URL,
+  config: AzureDevOpsAuthConfig = getAzureDevOpsAuthConfig()
+): Record<string, string> {
+  if (!isTrustedAzureDevOpsOrigin(targetUrl, config)) {
+    return {}
+  }
   if (config.accessToken) {
     return { Authorization: `Bearer ${config.accessToken}` }
   }
@@ -120,46 +167,16 @@ function envAuthHeaders(config: AzureDevOpsAuthConfig): Record<string, string> {
   return {}
 }
 
-export const AZURE_DEVOPS_TRUSTED_HOSTS_ENV = 'ORCA_AZURE_DEVOPS_TRUSTED_HOSTS'
-
 /**
- * Hosted Azure DevOps, the configured API base URL's host, or a host listed in
- * ORCA_AZURE_DEVOPS_TRUSTED_HOSTS (comma-separated, for Azure DevOps Server).
+ * Where env credentials may go: the configured API base URL's exact origin, otherwise hosted
+ * Azure DevOps over https; plus https hosts listed in ORCA_AZURE_DEVOPS_TRUSTED_HOSTS.
  */
 export function isTrustedAzureDevOpsCredentialHost(
   baseUrl: string,
   configuredApiBaseUrl: string | null,
   trustedHosts: string | undefined = process.env[AZURE_DEVOPS_TRUSTED_HOSTS_ENV]
 ): boolean {
-  const target = parsedUrl(baseUrl)
-  if (!target) {
-    return false
-  }
-  const host = target.hostname.toLowerCase()
-  const https = target.protocol === 'https:'
-  if (host === 'dev.azure.com' || host.endsWith('.visualstudio.com')) {
-    return https
-  }
-  // The user's own base URL may be plain http for an on-prem server; protocol and host must both match it.
-  const configured = configuredApiBaseUrl ? parsedUrl(configuredApiBaseUrl) : null
-  if (configured && configured.origin === target.origin) {
-    return true
-  }
-  return (
-    https &&
-    (trustedHosts ?? '')
-      .split(',')
-      .map((entry) => entry.trim().toLowerCase())
-      .some((entry) => entry.length > 0 && entry === host)
-  )
-}
-
-function parsedUrl(url: string): URL | null {
-  try {
-    return new URL(url)
-  } catch {
-    return null
-  }
+  return isTrustedAzureDevOpsOrigin(baseUrl, { apiBaseUrl: configuredApiBaseUrl }, trustedHosts)
 }
 
 /**
@@ -171,10 +188,9 @@ export async function resolveAzureDevOpsAuthHeaders(
   baseUrl: string
 ): Promise<Record<string, string>> {
   const config = getAzureDevOpsAuthConfig()
-  const fromEnv = envAuthHeaders(config)
-  if (Object.keys(fromEnv).length > 0) {
+  if (azureDevOpsTokenConfigured(config)) {
     // A repo remote can name any host; the user's token only goes where they pointed it.
-    return isTrustedAzureDevOpsCredentialHost(baseUrl, config.apiBaseUrl) ? fromEnv : {}
+    return azureDevOpsAuthHeadersForUrl(baseUrl, config)
   }
   if (!isEntraEligibleAzureDevOpsBaseUrl(baseUrl)) {
     return {}
@@ -245,14 +261,14 @@ export async function requestAzureDevOpsJsonAtBase<T>(
   throwOnFailure = false
 ): Promise<T | null> {
   const doFetch = async (url: URL): Promise<Response> =>
-    fetch(url, {
+    mainSessionFetch(url, {
       method: options.method ?? 'GET',
       headers: {
         Accept: 'application/json',
         ...(options.body !== undefined
           ? { 'Content-Type': options.contentType ?? 'application/json' }
           : {}),
-        ...(await resolveAzureDevOpsAuthHeaders(baseUrl))
+        ...(await resolveAzureDevOpsAuthHeaders(url.toString()))
       },
       ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
       signal: AbortSignal.timeout(options.timeoutMs ?? REQUEST_TIMEOUT_MS)

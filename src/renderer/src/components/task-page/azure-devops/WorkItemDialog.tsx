@@ -1,4 +1,4 @@
-import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../task-page-groups'
 import React from 'react'
 import DOMPurify, { type DOMPurify as DOMPurifyInstance } from 'dompurify'
 import { ExternalLink, LoaderCircle, Play } from 'lucide-react'
@@ -271,9 +271,9 @@ export function AzureDevOpsWorkItemDialog(
 }
 
 export function TaskPageAzureDevOpsWorkItemDialog({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'azureDevOpsViews'>
 }): React.JSX.Element {
-  return <AzureDevOpsWorkItemDialog {...model.azureDevOpsViews.dialog} />
+  return <AzureDevOpsWorkItemDialog {...groups.azureDevOpsViews.dialog} />
 }

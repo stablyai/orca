@@ -8,30 +8,6 @@ import { useEditorTypography } from '@/lib/editor/appearance/use-editor-typograp
 import { cn } from '@/lib/class-names'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 
-let pythonLanguageRegistrationPromise: Promise<void> | null = null
-
-async function ensureColorizationLanguage(language: string): Promise<void> {
-  if (language !== 'python') {
-    return
-  }
-  pythonLanguageRegistrationPromise ??=
-    import('monaco-editor/esm/vs/basic-languages/python/python.js').then(
-      ({ conf, language: pythonTokens }) => {
-        // Load Python tokens only for notebook excerpts so other users pay no startup cost.
-        if (!monaco.languages.getLanguages().some((item) => item.id === 'python')) {
-          monaco.languages.register({
-            id: 'python',
-            extensions: ['.py', '.pyw'],
-            aliases: ['Python', 'py']
-          })
-        }
-        monaco.languages.setLanguageConfiguration('python', conf)
-        monaco.languages.setMonarchTokensProvider('python', pythonTokens)
-      }
-    )
-  await pythonLanguageRegistrationPromise
-}
-
 /** Monaco token HTML per line; loads lazy tokenizers (e.g. Python) before colorizing. */
 export function useMonacoColorizedLines(lines: string[], language: string): string[] {
   const monacoTheme = useMonacoTheme()
@@ -51,20 +27,11 @@ export function useMonacoColorizedLines(lines: string[], language: string): stri
     }
 
     let cancelled = false
-    // Wait for lazy tokenizers before colorizing; colorizeModelLine would emit default tokens while contributions load.
-    void ensureColorizationLanguage(language)
-      .catch(() => undefined)
-      .then(async () => {
-        if (cancelled) {
-          return
-        }
-        const html = await monaco.editor.colorize(code, language, { tabSize: 2 })
-        if (cancelled) {
-          return
-        }
-        const nextLines = html.split('<br/>').slice(0, lineCount)
-        setHtmlLines(nextLines)
-      })
+    void monaco.editor.colorize(code, language, { tabSize: 2 }).then((html) => {
+      if (!cancelled) {
+        setHtmlLines(html.split('<br/>').slice(0, lineCount))
+      }
+    })
 
     return () => {
       cancelled = true

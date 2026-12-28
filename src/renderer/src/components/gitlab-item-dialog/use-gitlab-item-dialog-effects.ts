@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { useEffect } from 'react'
 import type { GitLabWorkItem, GitLabWorkItemDetails } from '../../../../shared/gitlab/gitlab-types'
@@ -23,7 +24,12 @@ export function useGitLabItemDetailsEffect(
     setLoading(true)
     setError(null)
     void gitLabApiFor(repoSelector)
-      .workItemDetails({ ...repoSelector, iid: item.number, type: item.type })
+      .workItemDetails({
+        ...repoSelector,
+        iid: item.number,
+        type: item.type,
+        projectRef: item.projectRef
+      })
       .then((data) => {
         if (stale) {
           return
@@ -42,7 +48,7 @@ export function useGitLabItemDetailsEffect(
       })
       .catch((err) => {
         if (!stale) {
-          setError(err instanceof Error ? err.message : String(err))
+          setError(readIpcErrorDetail(err) ?? String(err))
         }
       })
       .finally(() => {
@@ -63,14 +69,11 @@ export function useGitLabItemScopeResetEffect(
   const {
     setActionInFlight,
     setBodyDraft,
-    setCommentSubmitting,
     setDetailsSaving,
     setEditingDetails,
     setExpandedJobId,
-    setInlineCommentBody,
     setInlineCommentFilePath,
     setInlineCommentLine,
-    setInlineCommentSubmitting,
     setJobTraceById,
     setLabelDraft,
     setLabelOptions,
@@ -82,13 +85,12 @@ export function useGitLabItemScopeResetEffect(
     setReviewerUpdating,
     setTitleDraft
   } = state
-  // Reset item-scoped provider state here; render already resets the top-level draft before paint.
+  // Reset item-scoped provider state here; unsent comments are stored per item instead.
   // Busy flags too: a write for the previous target no longer releases them once the target changes.
   useEffect(() => {
     setEditingDetails(false)
     setDetailsSaving(false)
     setActionInFlight(null)
-    setCommentSubmitting(false)
     setTitleDraft('')
     setBodyDraft('')
     setLabelDraft('')
@@ -100,8 +102,6 @@ export function useGitLabItemScopeResetEffect(
     setReviewerDraftId('')
     setInlineCommentFilePath('')
     setInlineCommentLine('')
-    setInlineCommentBody('')
-    setInlineCommentSubmitting(false)
     setExpandedJobId(null)
     setJobTraceById({})
     setRetryingJobId(null)
@@ -109,14 +109,11 @@ export function useGitLabItemScopeResetEffect(
     detailsOwner,
     setActionInFlight,
     setBodyDraft,
-    setCommentSubmitting,
     setDetailsSaving,
     setEditingDetails,
     setExpandedJobId,
-    setInlineCommentBody,
     setInlineCommentFilePath,
     setInlineCommentLine,
-    setInlineCommentSubmitting,
     setJobTraceById,
     setLabelDraft,
     setLabelOptions,

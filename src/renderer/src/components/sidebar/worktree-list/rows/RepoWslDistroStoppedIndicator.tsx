@@ -3,7 +3,6 @@ import { PowerOff } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -12,6 +11,7 @@ import {
   handleRepoHeaderActionPointerDown,
   stopRepoHeaderKeyboardToggle
 } from './header-event-guards'
+import { appStoreActions } from '@/store/actions'
 
 type WslDistroNotRunning = NonNullable<DetectedWorktreeListResult['wslDistroStopped']>
 
@@ -27,7 +27,7 @@ export function RepoWslDistroStoppedIndicator({
   hostEnvironmentId?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const fetchWorktrees = useAppStore((s) => s.fetchWorktrees)
+  const fetchWorktrees = appStoreActions.fetchWorktrees
   const [pending, setPending] = React.useState(false)
   const title =
     notRunning.state === 'stopped'

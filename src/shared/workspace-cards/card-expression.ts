@@ -1,8 +1,10 @@
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import {
   CardExpressionError,
   tokenizeCardExpression,
   type CardExpressionToken
 } from './card-expression-tokens'
+import { isRecord } from '../validation/record'
 
 export { CardExpressionError } from './card-expression-tokens'
 
@@ -44,10 +46,6 @@ const BINARY_PRECEDENCE: Readonly<Record<string, number>> = {
 }
 
 const LITERALS: Readonly<Record<string, unknown>> = { true: true, false: false, null: null }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 /** Why own properties only: a template must never reach prototypes, constructors or methods. */
 export function readCardFactPath(scope: CardExpressionScope, segments: readonly string[]): unknown {
@@ -245,7 +243,7 @@ class Parser {
 /** Compiles once; evaluation is pure, allocation-light and never throws on missing facts. */
 export function compileCardExpression(source: string): CompiledCardExpression {
   if (source.length > CARD_EXPRESSION_LIMITS.maxLength) {
-    throw new CardExpressionError('Expression too long', source.slice(0, 40))
+    throw new CardExpressionError('Expression too long', sliceAtCodeUnitLimit(source, 40))
   }
   const parser = new Parser(tokenizeCardExpression(source), source)
   const evaluate = parser.parse()

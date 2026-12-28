@@ -10,6 +10,7 @@ import {
   KeptProviderRelayUnreachableError
 } from './provider-relay-kept-rebind'
 import { relayedManagedProcess } from './relayed-managed-process'
+import { readProviderRelayErrorCode } from '../daemon/protocol/provider-relay-error'
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import type { ProviderRelayLaunch, RelayedProviderProcess } from './provider-relay-launch'
 import type { RelayedProviderChild } from './relayed-provider-child'
@@ -44,7 +45,7 @@ export async function attachSharedProviderRelay(
     (attach) => ({ attach, notFound: false }),
     (error: unknown) => ({
       attach: null,
-      notFound: error instanceof Error && error.message === 'Relay not found'
+      notFound: readProviderRelayErrorCode(error) === 'relay_not_found'
     })
   )
   if (
@@ -57,7 +58,7 @@ export async function attachSharedProviderRelay(
     }
     throw settled.attach || settled.notFound
       ? new KeptProviderRelayEndedError(launch.chatKey)
-      : new KeptProviderRelayUnreachableError(launch.chatKey)
+      : new KeptProviderRelayUnreachableError(launch.chatKey, 'attach-failed')
   }
   relayOf.set(child, relay)
   reattachedChildren.add(child)

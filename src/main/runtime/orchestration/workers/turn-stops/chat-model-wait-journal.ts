@@ -1,7 +1,7 @@
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
 import { isRunningAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { SqlAgentSessionJournal } from '../../../../native-chat/agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../../../native-chat/agent-session-journal/store/journal-sql-store'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 type JournalSeed = {
@@ -82,6 +82,7 @@ export const hostJournal: ChatModelWaitJournal = {
       } catch (error) {
         if (!signal.aborted) {
           warn(error)
+          onSeed('ready')
         }
       } finally {
         if (seed === current) {

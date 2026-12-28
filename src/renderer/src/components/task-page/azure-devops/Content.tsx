@@ -1,4 +1,4 @@
-import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../task-page-groups'
 import React from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
@@ -129,12 +129,12 @@ export function AzureDevOpsBoardArea(
 }
 
 export function TaskPageAzureDevOpsContent({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'azureDevOpsViews'>
 }): React.JSX.Element {
   const t = useTranslate()
-  const { azureDevOpsViews: props } = model
+  const { azureDevOpsViews: props } = groups
   const hostNotice = hostStatusNotice(props.status)
   return (
     <div className="mt-3 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-md border border-border/50 bg-muted/50 shadow-sm">

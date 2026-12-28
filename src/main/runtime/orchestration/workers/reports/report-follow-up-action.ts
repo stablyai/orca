@@ -40,7 +40,7 @@ export function completionReportDispatchId(
   ) {
     return undefined
   }
-  const dispatch = db.getDispatchContextById(payload.dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(payload.dispatchId)
   return dispatch && dispatch.task_id === payload.taskId && hasLifecycleAuthority(dispatch, message)
     ? dispatch.id
     : undefined
@@ -52,12 +52,12 @@ export function reportFollowUpAction(
   dispatchId: string,
   lineageCache?: Map<string, WorkerLineage>
 ): ReportFollowUpAction | undefined {
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!dispatch || isActive(dispatch)) {
     return undefined
   }
   const finishedElsewhere = (id: string): ReportFollowUpAction => {
-    const federated = db.getFederatedDispatch(id)
+    const federated = db.federatedDispatches.getFederatedDispatch(id)
     return federated
       ? { kind: 'worker_start_on', server: federated.environment_name }
       : { kind: 'worker_start' }
@@ -66,14 +66,14 @@ export function reportFollowUpAction(
     dispatch,
     () => resolveWorkerLineage(db, dispatchId, undefined, lineageCache),
     'status',
-    (id) => Boolean(db.getFederatedDispatch(id)),
-    (id) => Boolean(db.getWorkerDispatch(id))
+    (id) => Boolean(db.federatedDispatches.getFederatedDispatch(id)),
+    (id) => Boolean(db.workerDispatches.getWorkerDispatch(id))
   )
   if (plan?.kind === 'start') {
     return { kind: 'send', dispatchId, active: false }
   }
   if (plan?.kind === 'steer') {
-    const latest = db.getDispatchContextById(plan.dispatchId)
+    const latest = db.dispatches.getDispatchContextById(plan.dispatchId)
     return latest && isActive(latest)
       ? { kind: 'send', dispatchId: latest.id, active: true }
       : finishedElsewhere(plan.dispatchId)

@@ -2,12 +2,7 @@ import {
   GITHUB_OWNER_NUMBER_SHORTHAND_RE,
   GITHUB_OWNER_SLUG_RE
 } from '../../../../src/shared/github/repositories/owner-slug'
-import type {
-  GitHubProjectIdentity,
-  GitHubProjectIdentity as GitHubProjectRef
-} from '../../../../src/shared/github/projects/project-identity'
-
-export type GitHubProjectOwnerType = GitHubProjectIdentity['ownerType']
+import type { GitHubProjectIdentity as GitHubProjectRef } from '../../../../src/shared/github/projects/project-identity'
 
 export type GitHubProjectSettings = {
   pinned: GitHubProjectRef[]
@@ -29,7 +24,7 @@ export type GitHubProjectViewSummary = {
   layout: 'TABLE_LAYOUT' | 'BOARD_LAYOUT' | 'ROADMAP_LAYOUT'
 }
 
-export type ParsedGitHubProjectInput = {
+type ParsedGitHubProjectInput = {
   owner: string
   number: number
   host?: string

@@ -1,4 +1,4 @@
-// The window resolves a restored editor tab’s sibling workspace owner; main moves it within the same partition (F42).
+// The window resolves a restored editor tab’s sibling workspace owner; main moves it within the same partition.
 
 import {
   applied,
@@ -13,7 +13,6 @@ import { sameEditorFile } from './workspace-layout-editor-tab-file'
 import type { LayoutTab, WorkspaceLayout, WorkspaceLayoutModel } from '../workspace-layout-model'
 import { removeTabFromWorkspace, withWorkspace } from '../commands/workspace-layout-removal'
 import { withoutKey } from '../persistence/stored-record-fields'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 
 export const EDITOR_KINDS: ReadonlySet<LayoutTab['kind']> = new Set<LayoutTab['kind']>([
   'editor',
@@ -29,7 +28,7 @@ export function groupShowsTabFile(
   groupId: string,
   tab: Pick<LayoutTab, 'id' | 'kind' | 'entityId'>
 ): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !EDITOR_KINDS.has(tab.kind)) {
+  if (!EDITOR_KINDS.has(tab.kind)) {
     return false
   }
   return (
@@ -46,9 +45,6 @@ type Move = CommandOf<'moveTabToWorkspace'>['tabs'][number] & { tab: LayoutTab }
 
 function shownFiles(workspace: WorkspaceLayout, groupId: string): Map<string, string> {
   const shown = new Map<string, string>()
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return shown
-  }
   for (const id of workspace.groups.find((group) => group.id === groupId)?.tabOrder ?? []) {
     const tab = findTab(workspace, id)
     if (tab && EDITOR_KINDS.has(tab.kind)) {
@@ -58,7 +54,7 @@ function shownFiles(workspace: WorkspaceLayout, groupId: string): Map<string, st
   return shown
 }
 
-/** Move editor tabs and file records under new IDs, using the sender’s view when supplied. In layout-owner builds, fold files already shown by the destination, including earlier moves in this command. */
+/** Move editor tabs and file records under new IDs, using the sender’s view when supplied. Fold files already shown by the destination, including earlier moves in this command. */
 export function moveTabToWorkspace(
   model: WorkspaceLayoutModel,
   command: CommandOf<'moveTabToWorkspace'>,
@@ -106,9 +102,9 @@ export function moveTabToWorkspace(
     if (held) {
       return refuse('tab_exists')
     }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      shown.set(key, move.newTabId)
-    }
+
+    shown.set(key, move.newTabId)
+
     moves.push({ tab, ...move })
     landed = move.newTabId
   }

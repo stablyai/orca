@@ -13,6 +13,7 @@ import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git
 import { diffSectionPreviewTarget } from '../../diff/sections/diff-section-preview'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import type { DiffSectionItemProps } from '../../diff/sections/diff-section-item-props'
+import { appStoreActions } from '@/store/actions'
 
 export type CombinedDiffSectionActions = {
   handleSectionSaveRef: DiffSectionItemProps['handleSectionSaveRef']
@@ -33,6 +34,7 @@ export function useCombinedDiffSectionActions({
   isAllMode,
   isBranchMode,
   isCommitMode,
+  isVisible,
   sectionsRef,
   setSections
 }: {
@@ -46,17 +48,19 @@ export function useCombinedDiffSectionActions({
   isAllMode: boolean
   isBranchMode: boolean
   isCommitMode: boolean
+  isVisible: boolean
   sections: DiffSection[]
   sectionsRef: React.RefObject<DiffSection[]>
   setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
 }): CombinedDiffSectionActions {
-  const openAllDiffs = useAppStore((s) => s.openAllDiffs)
-  const openBranchAllDiffs = useAppStore((s) => s.openBranchAllDiffs)
-  const openFile = useAppStore((s) => s.openFile)
-  const openBranchDiff = useAppStore((s) => s.openBranchDiff)
-  const openCommitDiff = useAppStore((s) => s.openCommitDiff)
+  const openAllDiffs = appStoreActions.openAllDiffs
+  const openBranchAllDiffs = appStoreActions.openBranchAllDiffs
+  const openFile = appStoreActions.openFile
+  const openBranchDiff = appStoreActions.openBranchDiff
+  const openCommitDiff = appStoreActions.openCommitDiff
   const { handleSectionSaveRef, modifiedEditorsRef } = useCombinedDiffSectionSave({
     file,
+    isVisible,
     sectionsRef,
     setSections
   })

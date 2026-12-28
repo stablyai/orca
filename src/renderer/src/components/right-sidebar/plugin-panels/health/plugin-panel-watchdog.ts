@@ -6,11 +6,13 @@ import {
   getWindowParkVisible,
   subscribeWindowParkVisibility
 } from '@/lib/window-activity/window-park-visibility'
+import { yieldToEventLoop } from '../../../../../../shared/concurrency/event-loop-yield'
 
 /** Ping/pong deadlines mark unresponsive panels; busy-loop containment requires a separate Chromium renderer, gated by Electron tests. */
 
 export type PanelWatchdogOptions = {
-  sendPing: (pingId: number) => void
+  /** A guest's promise settles once main has relayed the ping, so a stalled main leaves it pending. */
+  sendPing: (pingId: number) => Promise<void> | void
   onUnresponsive: () => void
   pingIntervalMs?: number
   pongTimeoutMs?: number
@@ -30,7 +32,6 @@ export function createPanelWatchdog(options: PanelWatchdogOptions): PanelWatchdo
   let nextPingId = 0
   let awaitedPingId: number | null = null
   let active = false
-  let generation = 0
   let unsubscribeVisibility: (() => void) | null = null
 
   const clearDeadline = (): void => {
@@ -40,7 +41,15 @@ export function createPanelWatchdog(options: PanelWatchdogOptions): PanelWatchdo
     }
   }
 
-  const ping = (): void => {
+  const relayPing = async (pingId: number): Promise<void> => {
+    try {
+      await options.sendPing(pingId)
+    } catch {
+      // Main answered that the guest is gone, so no pong will come.
+    }
+  }
+
+  const ping = async (): Promise<void> => {
     if (!active || awaitedPingId !== null) {
       // A ping is already outstanding; its deadline will fire first.
       return
@@ -49,21 +58,29 @@ export function createPanelWatchdog(options: PanelWatchdogOptions): PanelWatchdo
     if (!getWindowParkVisible()) {
       return
     }
-    awaitedPingId = nextPingId++
-    options.sendPing(awaitedPingId)
-    const deadlineGeneration = generation
-    deadlineTimer = setTimeout(() => {
-      if (active && generation === deadlineGeneration && awaitedPingId !== null) {
-        active = false
-        if (pingTimer) {
-          clearInterval(pingTimer)
-          pingTimer = null
-        }
-        deadlineTimer = null
-        awaitedPingId = null
-        options.onUnresponsive()
-      }
-    }, pongTimeoutMs)
+    const pingId = nextPingId++
+    awaitedPingId = pingId
+    await relayPing(pingId)
+    if (awaitedPingId === pingId) {
+      deadlineTimer = setTimeout(() => void suspendUnlessAnswered(pingId), pongTimeoutMs)
+    }
+  }
+
+  const suspendUnlessAnswered = async (pingId: number): Promise<void> => {
+    deadlineTimer = null
+    // Why resend: main relays in order, so a pong held up by a stall there or here lands before this settles.
+    await relayPing(pingId)
+    await yieldToEventLoop()
+    if (awaitedPingId !== pingId) {
+      return
+    }
+    active = false
+    awaitedPingId = null
+    if (pingTimer) {
+      clearInterval(pingTimer)
+      pingTimer = null
+    }
+    options.onUnresponsive()
   }
 
   return {
@@ -72,27 +89,25 @@ export function createPanelWatchdog(options: PanelWatchdogOptions): PanelWatchdo
         return
       }
       // StrictMode restarts effects after cleanup; stopped watchdogs must support reuse.
-      generation += 1
       active = true
       awaitedPingId = null
       clearDeadline()
-      pingTimer = setInterval(ping, pingIntervalMs)
+      pingTimer = setInterval(() => void ping(), pingIntervalMs)
       unsubscribeVisibility?.()
       // Ping immediately on resume instead of waiting out the interval that kept ticking while hidden.
       unsubscribeVisibility = subscribeWindowParkVisibility(() => {
         if (getWindowParkVisible()) {
-          ping()
+          void ping()
           return
         }
         // A probe straddling a hide is judged by the resume ping instead.
         clearDeadline()
         awaitedPingId = null
       })
-      ping()
+      void ping()
     },
     stop() {
       active = false
-      generation += 1
       unsubscribeVisibility?.()
       unsubscribeVisibility = null
       if (pingTimer) {

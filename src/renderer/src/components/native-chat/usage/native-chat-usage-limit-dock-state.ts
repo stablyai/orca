@@ -9,7 +9,7 @@ import {
 import { agentSessionFailureDetailText } from '../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 import { agentSessionFailureSentence } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { NativeChatUsageLimitCut } from '../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import { sayAgentSessionFailureTranslated } from '../messages/notices/agent-session-failure-words-text'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import type { NativeChatOrcaStopView } from '../messages/notices/native-chat-orca-stop-context'
 
 export type UsageLimitDockStop = {
@@ -151,7 +151,14 @@ export function resolveActiveUsageLimitStop(
   }
   const failure: AgentSessionFailureFact = {
     kind: 'usageLimitReached',
-    ...(cut.resetsAt !== undefined ? { usageLimit: { resetsAt: cut.resetsAt } } : {})
+    ...(cut.resetsAt !== undefined || cut.window
+      ? {
+          usageLimit: {
+            ...(cut.resetsAt !== undefined ? { resetsAt: cut.resetsAt } : {}),
+            ...(cut.window ? { window: cut.window } : {})
+          }
+        }
+      : {})
   }
   const block: NativeChatTextBlock = {
     type: 'text',

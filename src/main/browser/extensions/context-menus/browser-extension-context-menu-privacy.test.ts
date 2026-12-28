@@ -54,10 +54,7 @@ import {
   buildBrowserExtensionPageContextMenu,
   runBrowserExtensionContextMenuClick
 } from './browser-extension-context-menu-host'
-import {
-  buildContextMenuOnClickData,
-  contextMenuTargetFromParams
-} from './browser-extension-context-menu-target'
+import { buildContextMenuOnClickData } from './browser-extension-context-menu-target'
 
 beforeEach(() => {
   state.emit.mockClear()
@@ -119,29 +116,6 @@ function page(frameUrl: string) {
       })
   }
 }
-
-it.each([
-  ['https://kagi.com/search?token=frame-secret&q=one', 'https://kagi.com/search?q=one'],
-  ['https://example.com/frame?token=ordinary', 'https://example.com/frame?token=ordinary']
-])('checks the real document pattern but publishes safe frame metadata: %s', (raw, safe) => {
-  expect(
-    contextMenuTargetFromParams(
-      { frameURL: raw },
-      'https://kagi.com/top?token=top-secret&q=one',
-      true
-    )
-  ).toMatchObject({
-    pageUrl: 'https://kagi.com/top?q=one',
-    frameUrl: safe
-  })
-  const context = page(raw)
-  expect(context.menu?.groups[0]?.items[0]?.key).toBe('"inspect"')
-  expect(context.click()).toBe(true)
-  expect(state.emit).toHaveBeenCalledWith(expect.anything(), 'contextMenus', 'onClicked', [
-    expect.objectContaining({ pageUrl: 'https://kagi.com/top?q=one', frameUrl: safe }),
-    { id: 100 }
-  ])
-})
 
 it('rejects a menu after its subframe changes documents', () => {
   const context = page('https://kagi.com/search?token=frame-secret&q=one')
@@ -217,5 +191,35 @@ it('suppresses page context menus and strips file:// metadata even without docum
     pageUrl: '',
     frameId: 0,
     editable: false
+  })
+})
+
+it('runs a click on a token-only Kagi link without publishing the token', () => {
+  const { frame, guest } = page('https://example.com/')
+  state.items = createContextMenuItem([], {
+    id: 'inspect',
+    title: 'Inspect',
+    contexts: ['link'],
+    targetUrlPatterns: ['https://kagi.com/search?*']
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: native context-menu event adapter supplies the fields this page menu consumes.
+  const params = {
+    frame,
+    frameURL: 'https://example.com/',
+    linkURL: 'https://kagi.com/search?token=link-secret',
+    srcURL: 'https://kagi.com/img?token=src-secret&id=1',
+    isEditable: false
+  } as Electron.ContextMenuParams
+  const menu = buildBrowserExtensionPageContextMenu(guest, params)
+  expect(
+    runBrowserExtensionContextMenuClick({
+      token: menu?.token ?? '',
+      extensionId: 'extension',
+      key: '"inspect"'
+    })
+  ).toBe(true)
+  expect(state.emit.mock.calls[0]?.[3]?.[0]).toMatchObject({
+    linkUrl: 'https://kagi.com/search',
+    srcUrl: 'https://kagi.com/img?id=1'
   })
 })

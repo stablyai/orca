@@ -206,6 +206,7 @@ function Toolbar({
               onFetchDetectedBrowsers,
               browserSessionImportState: null,
               pageRoute,
+              readPageSite: () => 'github.com',
               pickerOpen,
               onPickerOpenChange: setPickerOpen,
               onImportFromBrowser: (family, profile) =>

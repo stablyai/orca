@@ -40,4 +40,28 @@ describe('streamRelayUpstreamResponse SSE normalization', () => {
       `${first}\n${toolsList('{"type":"array","items":{"type":"string"}}')}`
     )
   })
+
+  it("drops a pattern Go's RE2 rejects from a response without array types", async () => {
+    const relay = await upstream((seen, res) => {
+      const upstreamResponse = new Response(toolsList('{"type":"string","pattern":"^(?!x)"}'), {
+        headers: { 'content-type': 'text/event-stream' }
+      })
+      const signal = new AbortController().signal
+      void streamRelayUpstreamResponse(
+        res.req,
+        res,
+        upstreamResponse,
+        Buffer.from(seen.body),
+        true,
+        signal
+      )
+    })
+
+    const response = await call(relay.url, {
+      headers: json,
+      body: '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+    })
+
+    expect(response.body).toBe(toolsList('{"type":"string"}'))
+  })
 })

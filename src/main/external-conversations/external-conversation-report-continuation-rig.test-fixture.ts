@@ -1,13 +1,13 @@
 import type { AgentPaneChange } from '../agent-hooks/observations/agent-transition-detector'
-import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionExecutionLocation } from '../../shared/agent-session/lifecycle/agent-session-record'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { setConnectorClaimSource } from '../native-chat/agent-session-wire/recovery/structured-agent-session-connector-claims'
 import type { ConversationChat } from './external-conversation-chat'
 import { DeliveryReceipts } from './external-conversation-delivery-receipts'
@@ -286,6 +286,8 @@ export function createReportContinuationRig() {
     journalDb: backing.journalDb,
     admitMessage,
     buildRealWorkerDoneBody: backing.buildRealWorkerDoneBody,
+    seam: () => seam,
+    chatHost: host.chat,
     startTurn,
     endTurn,
     simulateRestartAfterCut,

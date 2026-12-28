@@ -45,9 +45,18 @@ export const getCodeBlockLanguages = createLocalizedCatalog<CodeBlockLanguage[]>
 )
 
 export function getCodeBlockLanguageLabel(value: string): string {
-  return getCodeBlockLanguages().find((language) => language.value === value)?.label ?? value
+  const lower = value.toLowerCase()
+  if (lower === 'ets' || lower === 'arkts') {
+    return 'ArkTS'
+  }
+  return getCodeBlockLanguages().find((language) => language.value === lower)?.label ?? value
+}
+
+export function getCodeBlockLanguageValue(value: string): string {
+  const lower = value.toLowerCase()
+  return getCodeBlockLanguages().some((language) => language.value === lower) ? lower : value
 }
 
 export function isKnownCodeBlockLanguage(value: string): boolean {
-  return getCodeBlockLanguages().some((language) => language.value === value)
+  return getCodeBlockLanguages().some((language) => language.value === value.toLowerCase())
 }

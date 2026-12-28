@@ -8,6 +8,8 @@ import {
   RTL_LETTER_PATTERN,
   type TextDirection
 } from '../../../../shared/text/first-strong-text-direction'
+import { WORD_GROUP_TAG } from './comment-markdown-word-fade'
+import { orderedListWideNumberIndent } from './markdown-ordered-list-indent'
 
 const URL_OR_PATH_PATTERN = /^(?:https?:\/\/|file:\/\/|\/|\.\.?\/|[A-Za-z]:\\)/i
 
@@ -114,7 +116,10 @@ function collectProseText(
       }
       continue
     }
-    budget -= 1
+    // A fading word group is only its text, so the direction sampled matches the settled reply's.
+    if (child.type !== 'element' || child.tagName !== WORD_GROUP_TAG) {
+      budget -= 1
+    }
     if (child.type !== 'element') {
       continue
     }
@@ -148,6 +153,10 @@ export function markdownNodeDirection(
 ): TextDirection | undefined {
   if (!node) {
     return undefined
+  }
+  const only = node.children.length === 1 ? node.children[0] : undefined
+  if (only?.type === 'text') {
+    return detectMarkdownTextDirection(only.value.slice(0, DIRECTION_SAMPLE_CHARS))
   }
   const parts: string[] = []
   collectProseText(node, parts, options?.skipNestedLists === true, DIRECTION_SAMPLE_CHARS)
@@ -200,7 +209,11 @@ function isBlank(child: ElementContent): boolean {
   if (child.type === 'text') {
     return child.value.trim() === ''
   }
-  return child.type === 'element' && child.tagName === 'span' && child.children.every(isBlank)
+  return (
+    child.type === 'element' &&
+    (child.tagName === 'span' || child.tagName === WORD_GROUP_TAG) &&
+    child.children.every(isBlank)
+  )
 }
 
 function isCheckbox(node: ElementContent | undefined): boolean {
@@ -316,8 +329,14 @@ export function MarkdownList({
       {children}
     </MarkdownListDirectionContext.Provider>
   )
+  const wideNumberIndent = tag === 'ol' ? orderedListWideNumberIndent(node) : undefined
   return tag === 'ol' ? (
-    <ol start={start} dir={dir} className={className}>
+    <ol
+      start={start}
+      dir={dir}
+      className={className}
+      style={wideNumberIndent ? { paddingInlineStart: wideNumberIndent } : undefined}
+    >
       {content}
     </ol>
   ) : (

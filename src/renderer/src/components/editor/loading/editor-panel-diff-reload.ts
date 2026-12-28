@@ -14,37 +14,34 @@ export function isReloadableSingleFileDiffTab(file: OpenFile): boolean {
 
 function hasReloadableStatusEntry(
   file: OpenFile,
-  gitStatusEntries: readonly GitStatusEntry[] | undefined
+  fileStatusEntries: readonly GitStatusEntry[] | undefined
 ): boolean {
-  if (gitStatusEntries === undefined) {
+  if (fileStatusEntries === undefined) {
     return true
   }
 
   // Diff tabs capture one status area; staging/commit moves must not silently replace their review context.
   if (file.diffSource === 'unstaged') {
-    return gitStatusEntries.some(
-      (entry) =>
-        entry.path === file.relativePath &&
-        (entry.area === 'unstaged' || entry.area === 'untracked')
+    return fileStatusEntries.some(
+      (entry) => entry.area === 'unstaged' || entry.area === 'untracked'
     )
   }
 
   if (file.diffSource === 'staged') {
-    return gitStatusEntries.some(
-      (entry) => entry.path === file.relativePath && entry.area === 'staged'
-    )
+    return fileStatusEntries.some((entry) => entry.area === 'staged')
   }
 
   return true
 }
 
+/** `fileStatusEntries` are the status rows of this file alone. */
 export function shouldReloadDiffOnGitStatusChange(
   file: OpenFile,
-  gitStatusEntries?: readonly GitStatusEntry[]
+  fileStatusEntries?: readonly GitStatusEntry[]
 ): boolean {
   return (
     file.mode === 'diff' &&
     (file.diffSource === 'unstaged' || file.diffSource === 'staged') &&
-    hasReloadableStatusEntry(file, gitStatusEntries)
+    hasReloadableStatusEntry(file, fileStatusEntries)
   )
 }

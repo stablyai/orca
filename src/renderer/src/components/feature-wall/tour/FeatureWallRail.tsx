@@ -67,12 +67,18 @@ export function FeatureWallRail(props: {
     reviewStepDone,
     onSelectReviewStep
   } = props
+  const railLabel = t('auto.components.feature.wall.FeatureWallRail.7593d15f94', 'Workflows')
   return (
     <nav
       className="scrollbar-sleek h-full max-h-72 overflow-y-auto border-b border-border bg-card p-2 md:max-h-none md:border-b-0"
-      aria-label={t('auto.components.feature.wall.FeatureWallRail.7593d15f94', 'Workflows')}
+      aria-label={railLabel}
     >
-      <div role="tablist" aria-orientation="vertical" className="flex flex-col gap-1.5 pt-1.5">
+      <div
+        role="tablist"
+        aria-label={railLabel}
+        aria-orientation="vertical"
+        className="flex flex-col gap-1.5 pt-1.5"
+      >
         {FEATURE_WALL_WORKFLOWS.map((workflow, index) => {
           const isSelected = workflow.id === selectedId
           const isDone = workflowDone[workflow.id] === true

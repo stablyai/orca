@@ -11,6 +11,7 @@ import {
   type SeveredDaemonRestartResult
 } from './daemon-host-image-state'
 import { getCurrentDaemonAdapter } from './daemon-provider-routing'
+import { DaemonRestartConflictError, type RestartDaemonResult } from './daemon-restart-state'
 import { restartDaemon } from './daemon-provider-restart'
 import { getDaemonProvider } from './daemon-provider-state'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
@@ -18,7 +19,7 @@ import { getDaemonPidPath } from '../../launch/daemon-spawner'
 
 type Dependencies = {
   inspect: () => ReturnType<typeof inspectDaemonHostImage>
-  restart: (expectedDaemonPid: number) => Promise<{ killedCount: number }>
+  restart: (expectedDaemonPid: number) => Promise<RestartDaemonResult>
   /** Chat relays the daemon owns end with it too, so they count beside its sessions. */
   listSessions: () => Promise<{ sessions: { isAlive: boolean }[]; liveRelays: number }>
   /** Include local quarantine fallbacks in the restart impact count. */
@@ -80,9 +81,20 @@ async function restartVerifiedSeveredDaemon(
     clearSeveredDaemon()
     return { status: 'refused', reason: 'replaced' }
   }
-  const { killedCount } = await dependencies.restart(expected.pid)
-  clearSeveredDaemon()
-  return { status: 'restarted', killedCount }
+  const result = await dependencies.restart(expected.pid).catch((error: unknown) => {
+    if (error instanceof DaemonRestartConflictError) {
+      return null
+    }
+    throw error
+  })
+  if (result?.status !== 'restarted') {
+    return { status: 'refused', reason: 'unverifiable' }
+  }
+  const severed = getSeveredDaemon()
+  if (severed && isSameIncarnation(severed, expected)) {
+    clearSeveredDaemon()
+  }
+  return { status: 'restarted', killedCount: result.killedCount }
 }
 
 export function hasSeveredDaemonBeenReplaced(

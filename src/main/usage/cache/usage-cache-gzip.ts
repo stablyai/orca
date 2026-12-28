@@ -1,3 +1,4 @@
+import type { Stats } from 'node:fs'
 import { open, mkdir, rm, stat } from 'node:fs/promises'
 import { threadId } from 'node:worker_threads'
 import { dirname } from 'node:path'
@@ -38,15 +39,21 @@ async function readExact(
 }
 
 /** Plain or gzip cache text; keep magic, declared length and body on the same opened generation. */
-export async function* decodedUsageCacheText(path: string): AsyncGenerator<string> {
+export async function* decodedUsageCacheText(
+  path: string,
+  onGzip?: (info: Stats) => void,
+  onGzipLength?: (bytes: number) => void
+): AsyncGenerator<string> {
   const handle = await open(path, 'r')
   try {
     const magic = Buffer.alloc(2)
     const magicRead = await readExact(handle, magic, 0)
     const gzip = magicRead === 2 && magic[0] === 0x1f && magic[1] === 0x8b
+    let info: Stats | undefined
     let expected = 0
     if (gzip) {
-      const { size } = await handle.stat()
+      info = await handle.stat()
+      const { size } = info
       if (size < 18) {
         throw new Error('Saved usage cache gzip stream is truncated.')
       }
@@ -58,6 +65,7 @@ export async function* decodedUsageCacheText(path: string): AsyncGenerator<strin
       if (expected < MIN_GZIP_PLAIN_BYTES || expected > MAX_GZIP_PLAIN_BYTES) {
         throw new Error('Saved usage cache gzip length is invalid.')
       }
+      onGzipLength?.(expected)
     }
     const input = handle.createReadStream({
       start: 0,
@@ -82,6 +90,9 @@ export async function* decodedUsageCacheText(path: string): AsyncGenerator<strin
       const remaining = decoder.end()
       if (remaining) {
         yield remaining
+      }
+      if (info) {
+        onGzip?.(info)
       }
     } finally {
       input.destroy()
@@ -109,8 +120,11 @@ export async function publishGzipUsageCache(
     if (next.done) {
       return false
     }
-    head.push(next.value)
     plainBytes += Buffer.byteLength(next.value)
+    if (plainBytes > maxPlainBytes) {
+      return false
+    }
+    head.push(next.value)
   }
   function* counted(): Generator<string> {
     yield* head

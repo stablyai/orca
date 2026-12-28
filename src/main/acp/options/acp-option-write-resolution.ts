@@ -5,7 +5,7 @@ import {
   acpSelectByCategory,
   acpSelectChoices
 } from './acp-select-choices'
-import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import type { AcpDialect, AcpModelVariantFamilies } from '../acp-dialects/acp-dialect'
 import type {
   ModelInfo,
   SessionConfigOption,
@@ -19,15 +19,23 @@ type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 export function acpChatModel(
   dialect: Pick<AcpDialect, 'chatModelIds' | 'chatModelSplitsVariant'>,
   value: string,
-  modelOption: SelectOption | null
+  modelOption: SelectOption | null,
+  listed?: readonly { id: string }[]
 ): string {
   const model = dialect.chatModelIds?.get(value) ?? value
   const hash = dialect.chatModelSplitsVariant ? model.indexOf('#') : -1
-  // A listed id that contains `#` is that model, not a selector.
-  if (hash <= 0 || (modelOption && acpSelectChoices(modelOption).some((c) => c.value === model))) {
+  if (hash <= 0) {
     return model
   }
-  return `${model.slice(0, hash)}/${model.slice(hash + 1)}`
+  // A config update only needs to recognize a literal id, without rebuilding the model catalog.
+  const literal =
+    listed?.some(({ id }) => id === model) ??
+    modelOption?.options.some((row) =>
+      typeof row.group === 'string' && Array.isArray(row.options)
+        ? row.options.some((option: SessionConfigSelectOption | null) => option?.value === model)
+        : row.value === model
+    )
+  return literal ? model : `${model.slice(0, hash)}/${model.slice(hash + 1)}`
 }
 
 export type AcpOptionWrite =
@@ -50,9 +58,13 @@ export function resolveAcpOptionWrite(
     const option = acpSelectByCategory(configOptions, 'model')
     const rawModels = acpListedModels(option, models)
     const rawCurrent = (option?.currentValue ?? models?.currentModelId) || undefined
+    const families = dialect.modelVariantFamilies
     const resolved =
-      dialect.modelVariantFamilies?.resolveModelId(value, undefined, rawModels, rawCurrent) ?? null
-    const model = resolved ?? acpChatModel(dialect, value, option)
+      families?.resolveModelId(value, undefined, rawModels, rawCurrent) ??
+      (families && option && models && !rawModels.some(({ id }) => id === value)
+        ? groupedFamilySelector(families, value, option, models)
+        : null)
+    const model = resolved ?? acpChatModel(dialect, value, option, rawModels)
     return option
       ? { method: 'config', configId: option.id, value: model }
       : models
@@ -208,6 +220,62 @@ export function groupedSelectorVariants(
     }
   }
   return result
+}
+
+/** The one selector grouping a bare family's `:<level>` variants: all of them, or just `levels`. */
+export function groupedFamilySelector(
+  families: AcpModelVariantFamilies,
+  family: string,
+  option: SelectOption,
+  models: SessionModelState,
+  levels = families
+    .efforts(family, acpListedModels(null, models))
+    ?.efforts.map(({ value }) => value)
+): string | null {
+  if (!levels?.length) {
+    return null
+  }
+  const choices = acpSelectChoices(option)
+  const values = new Set(choices.map(({ value }) => value))
+  let match: string | null = null
+  for (const [selector, variants] of groupedSelectorVariants(
+    values,
+    choices,
+    models.availableModels
+  )) {
+    // The next option write applies effort, so the selector has to cover the whole family.
+    if (levels.every((level) => variants.get(level)?.modelId === `${family}:${level}`)) {
+      if (match !== null) {
+        return null
+      }
+      match = selector
+    }
+  }
+  return match
+}
+
+/** A saved bare or `:<level>` id as the grouped selector that now lists it, at the pinned effort or its level. */
+export function acpGroupedSelection(
+  { modelVariantFamilies: families }: Pick<AcpDialect, 'modelVariantFamilies'>,
+  configOptions: readonly SessionConfigOption[],
+  models: SessionModelState | null,
+  value: string,
+  pinnedEffort?: string
+): { model: string; effort?: string } | null {
+  const option = acpSelectByCategory(configOptions, 'model')
+  if (
+    !families ||
+    !option ||
+    !models ||
+    acpListedModels(option, null).some(({ id }) => id === value)
+  ) {
+    return null
+  }
+  const split = families.splitCurrent(value, acpListedModels(null, models))
+  const levels = split ? [split.effort] : undefined
+  const model = groupedFamilySelector(families, split?.model ?? value, option, models, levels)
+  const effort = pinnedEffort ?? split?.effort
+  return model ? { model, ...(effort ? { effort } : {}) } : null
 }
 
 /** Concrete model id this session runs, resolving a family+effort pair against offered models. */

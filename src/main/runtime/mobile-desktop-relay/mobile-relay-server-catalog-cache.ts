@@ -1,11 +1,11 @@
 import { isDeepStrictEqual } from 'node:util'
-import { fetchPairedServerCatalog as fetchSharedPairedServerCatalog } from '../../../shared/sidebar-list/catalog/paired-server-catalog'
-import type { PairedServerCatalog } from '../../../shared/sidebar-list/catalog/sidebar-project-catalog'
+import { fetchPairedServerCatalog as fetchSharedPairedServerCatalog } from '#shared/sidebar-list/catalog/paired-server-catalog'
+import type { PairedServerCatalog } from '#shared/sidebar-list/catalog/sidebar-project-catalog'
 import type { MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import { relayHostFence, type DescribedRelayHost } from './mobile-relay-host-descriptions'
 import { SERVER_FETCH_TIMEOUT_MS, withinFetchBound } from './server-worktree-fetch'
 
-export type { PairedServerCatalog } from '../../../shared/sidebar-list/catalog/sidebar-project-catalog'
+export type { PairedServerCatalog } from '#shared/sidebar-list/catalog/sidebar-project-catalog'
 
 export type ProjectCatalogRelayHosts = Pick<
   MobileDesktopRelayHosts,
@@ -32,7 +32,9 @@ export async function fetchPairedServerCatalog(
   const opts = {
     timeoutMs: SERVER_FETCH_TIMEOUT_MS,
     expected: host.identity,
-    signal: abortController.signal
+    signal: abortController.signal,
+    // A cache refresh, on a watch or a list: never a wake of an idle-stopped WSL host.
+    background: true
   }
   let partialFailure = false
   const call = async (method: string) => {

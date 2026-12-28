@@ -1,14 +1,14 @@
 import * as z from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   COPILOT_AIC_BUCKET_NAME,
   COPILOT_CHAT_BUCKET_NAME,
   COPILOT_COMPLETIONS_BUCKET_NAME
-} from '../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
+} from '#shared/agent-usage/rate-limits/copilot-usage-buckets'
 import type {
   ProviderRateLimits,
   RateLimitBucket
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 
 const MONTHLY_WINDOW_MINUTES = 43_200
 
@@ -125,12 +125,19 @@ function usedPercentFromSnapshot(snapshot: CopilotQuotaSnapshot | undefined): nu
   return null
 }
 
+// Why: premium_interactions carries the org-budget signal for "unlimited" seats, and
+// has_quota false is the only sign that budget ran out (percent_remaining stays 100).
+function aicUsedPercentFromSnapshot(snapshot: CopilotQuotaSnapshot | undefined): number | null {
+  return snapshot?.unlimited === true && snapshot.has_quota === false
+    ? 100
+    : usedPercentFromSnapshot(snapshot)
+}
+
 function toBucket(
   name: string,
-  snapshot: CopilotQuotaSnapshot | undefined,
+  usedPercent: number | null,
   resetsAt: number | null
 ): RateLimitBucket | null {
-  const usedPercent = usedPercentFromSnapshot(snapshot)
   if (usedPercent === null) {
     return null
   }
@@ -155,15 +162,27 @@ export function mapCopilotUserToRateLimits(args: {
   const snapshots = response.quota_snapshots
   const buckets: RateLimitBucket[] = []
 
-  const aic = toBucket(COPILOT_AIC_BUCKET_NAME, snapshots?.premium_interactions, resetsAt)
+  const aic = toBucket(
+    COPILOT_AIC_BUCKET_NAME,
+    aicUsedPercentFromSnapshot(snapshots?.premium_interactions),
+    resetsAt
+  )
   if (aic) {
     buckets.push(aic)
   }
-  const chat = toBucket(COPILOT_CHAT_BUCKET_NAME, snapshots?.chat, resetsAt)
+  const chat = toBucket(
+    COPILOT_CHAT_BUCKET_NAME,
+    usedPercentFromSnapshot(snapshots?.chat),
+    resetsAt
+  )
   if (chat) {
     buckets.push(chat)
   }
-  const completions = toBucket(COPILOT_COMPLETIONS_BUCKET_NAME, snapshots?.completions, resetsAt)
+  const completions = toBucket(
+    COPILOT_COMPLETIONS_BUCKET_NAME,
+    usedPercentFromSnapshot(snapshots?.completions),
+    resetsAt
+  )
   if (completions) {
     buckets.push(completions)
   }

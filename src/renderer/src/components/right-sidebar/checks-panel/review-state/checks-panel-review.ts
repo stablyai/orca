@@ -1,7 +1,8 @@
 import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type {
   HostedReviewInfo,
-  HostedReviewInfo as ChecksPanelReview
+  HostedReviewInfo as ChecksPanelReview,
+  HostedReviewProvider
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { hostedReviewInfoFromGitHubPRInfo as gitHubPRToChecksPanelReview } from '../../../../../../shared/source-control/hosted-review/hosted-review-github'
 import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
@@ -17,6 +18,10 @@ export type ChecksPanelReviewSelectionInput = {
   linkedGiteaPR: number | null
 }
 
+export function isDetailedChecksPanelReviewProvider(provider: HostedReviewProvider): boolean {
+  return provider === 'github' || provider === 'gitlab'
+}
+
 export function selectChecksPanelReview({
   hostedReview,
   pr,
@@ -27,8 +32,11 @@ export function selectChecksPanelReview({
   linkedAzureDevOpsPR,
   linkedGiteaPR
 }: ChecksPanelReviewSelectionInput): ChecksPanelReview | null {
-  // GitLab and Azure DevOps reviews come from the hosted-review cache, not a GitHub PR.
-  if (hostedReview?.provider === 'gitlab' || hostedReview?.provider === 'azure-devops') {
+  if (
+    hostedReview &&
+    hostedReview.provider !== 'github' &&
+    hostedReview.provider !== 'unsupported'
+  ) {
     return hostedReview
   }
   const hasNonGitHubLinkedReview =

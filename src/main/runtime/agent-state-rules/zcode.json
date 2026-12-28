@@ -1,0 +1,26 @@
+{
+  "id": "zcode",
+  "engineVersion": 1,
+  "profile": { "screenSource": "live" },
+  "anchors": [],
+  "rules": [
+    {
+      "id": "composer_ready",
+      "why": "ZCode runs its first SessionStart hook inside its first turn, so nothing reports rest at launch, and zcode-app-cli retitles the pane `ZC | <session>` over Orca's `ZCode ready`. Rest is its empty composer (two bare borders, or the Plan border over its hint) over the `◈ <model> ─ ◉ <mode>` status row, which dialogs hide; its `find`/`msg` counter means transcript search or navigation, which eats keys, is open. Quiet because the turn timer repaints every second; background-result turns run without it but give way to typed input.",
+      "priority": 500,
+      "when": {
+        "region": "screen",
+        "rows": [
+          { "regex": "^─+(?: Plan ──)?$" },
+          { "optional": { "regex": "^(?:Research and plan before|先调研与规划)" } },
+          { "regex": "^─+$" },
+          {
+            "all": [{ "regex": "^◈ .*─ ◉ \\S" }],
+            "none": [{ "regex": "─ (?:find|message|msg) \\d" }]
+          }
+        ]
+      },
+      "answer": { "state": "idle", "strength": "weak", "requiresQuiet": true }
+    }
+  ]
+}

@@ -72,6 +72,8 @@ export type BrowserDataImportRequest = {
   browserProfile?: string
   categories: BrowserDataImportSelection
   sshTargetId?: string
+  /** Registrable domains to import cookies for; omitted imports every site. */
+  sites?: string[]
 }
 
 export type BrowserDataImportResult =

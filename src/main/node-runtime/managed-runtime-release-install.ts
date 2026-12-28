@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { chmod, lstat, mkdir, rename, rm, statfs } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
 import {
   excerptAgentFailureOutput,
   sanitizeAgentFailureDetail,
@@ -12,7 +11,8 @@ import {
 } from '../../shared/source-control/ai/generation/commit-message-agent-output'
 import type { ManagedRuntimeOperation } from '../../shared/agent-launch/installation/managed-runtime-install'
 import { getMainHttpClient, type MainHttpClient } from '../network/http-client'
-import { redactString } from '../../shared/observability/redactor'
+import { formatFileSize } from '../../shared/text/format-bytes'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   resolveInstalledRuntimeRelease,
   ManagedRuntimeStartError,
@@ -25,6 +25,7 @@ import {
 } from './managed-runtime-release'
 import { verifyFileSha256 } from './pinned-runtime-materializer'
 import { extractPinnedZipMembers } from './pinned-zip-members'
+import { publishRuntimeRelease } from './managed-runtime-release-publication'
 import {
   downloadFailureMessage,
   downloadVerifiedArchive,
@@ -37,10 +38,6 @@ const PROGRESS_INTERVAL_MS = 250
 // Unpacked files aren't listed up front; packages unpack to about three times their download.
 const UNPACKED_RATIO = 3
 const EXTRACT_TIMEOUT_MS = 10 * 60_000
-// Endpoint security can hold a release it just watched run for seconds; back off ~15s on Windows.
-async function publishRename(from: string, to: string, signal: AbortSignal): Promise<void> {
-  await renameFileWithWindowsRetryAsync(from, to, undefined, { attempts: 25, signal })
-}
 
 export type RuntimeReleaseInstall = {
   agent: string
@@ -104,6 +101,8 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
   assertFreeSpace(label, space ? space.bavail * space.bsize : null, needed, input)
   const staging = join(root, `.download-${process.pid}-${randomUUID()}`)
   const release = join(staging, 'release')
+  const previous = join(staging, 'damaged')
+  let published = false
   try {
     await mkdir(release, { recursive: true })
     const archive = join(staging, basename(new URL(pin.url).pathname))
@@ -155,13 +154,14 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
     await verifyMembers(release, pin, label, signal)
     await validate(input, release)
     await writeRuntimeReleaseReceipt(release, pin)
-    if (existsSync(folder)) {
-      await publishRename(folder, join(staging, 'damaged'), signal)
-    }
-    await publishRename(release, folder, signal)
+    await publishRuntimeRelease(release, folder, previous, signal)
+    published = true
     input.commit()
   } finally {
-    await rm(staging, { recursive: true, force: true })
+    // Preserve the displaced copy if a filesystem failure also prevents restoration.
+    if (published || !existsSync(previous)) {
+      await rm(staging, { recursive: true, force: true })
+    }
   }
 }
 
@@ -202,8 +202,6 @@ async function extractWholeArchive(
   await rm(archive, { force: true })
 }
 
-const megabytes = (bytes: number): number => Math.ceil(bytes / 1024 ** 2)
-
 function assertFreeSpace(
   label: string,
   available: number | null,
@@ -213,7 +211,9 @@ function assertFreeSpace(
   const manual = needed + FREE_SPACE_MARGIN_BYTES
   if (automaticMargin === undefined) {
     if (available !== null && available < manual) {
-      throw new Error(`${label} needs ${megabytes(manual)} MB of free disk space to install.`)
+      throw new Error(
+        `${label} needs ${formatFileSize(manual, 'up')} of free disk space to install.`
+      )
     }
     return
   }
@@ -225,7 +225,7 @@ function assertFreeSpace(
   const automatic = needed + automaticMargin
   if (available < automatic) {
     throw new Error(
-      `Orca updates ${label} by itself only with ${megabytes(automatic)} MB free, and this host has ${megabytes(available)} MB. Update needs ${megabytes(manual)} MB.`
+      `Orca updates ${label} by itself only with ${formatFileSize(automatic, 'up')} free, and this host has ${formatFileSize(available, 'down')}. Update needs ${formatFileSize(manual, 'up')}.`
     )
   }
 }
@@ -254,7 +254,7 @@ export function isFinalInstallFailure(error: unknown): boolean {
 }
 
 export function installFailureText(label: string, error: unknown, deadline: AbortSignal): string {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   if (deadline.aborted) {
     return `Installing ${label} took longer than 45 minutes. Try again.`
   }
@@ -288,16 +288,13 @@ function startFailureText(failure: ManagedRuntimeStartFailure): string {
     case 'timeout':
       return `It timed out after ${Math.round(failure.timeoutMs / 1000)} seconds.`
     case 'version': {
-      const answered = sanitizeAgentFailureDetail(
-        redactString(stripAnsiControlSequences(failure.answered))
-      )
+      const answered = sanitizeAgentFailureDetail(stripAnsiControlSequences(failure.answered))
       return `It answered as version ${answered ?? 'unknown'}, expected ${failure.expected}.`
     }
     case 'exit': {
       const { code, signal } = failure.exit
       const status = code !== null ? `code ${code}` : `signal ${signal ?? 'unknown'}`
-      const stderr = redactString(stripAnsiControlSequences(failure.stderr))
-      const detail = sanitizeAgentFailureDetail(excerptAgentFailureOutput('', stderr))
+      const detail = sanitizeAgentFailureDetail(excerptAgentFailureOutput('', failure.stderr))
       return detail ? `It exited with ${status}: ${detail}` : `It exited with ${status}.`
     }
   }

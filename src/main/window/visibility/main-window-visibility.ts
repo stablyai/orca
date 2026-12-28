@@ -35,6 +35,7 @@ const hidden = createMainWindowSignal()
 
 // Windows can report a never-shown window as visible; only a real show or restore proves one was.
 let mainWindowShown = false
+const trackedWindowShownState = new WeakMap<object, boolean>()
 export function notifyMainWindowBecameVisible(): void {
   mainWindowShown = true
   becameVisible.notify()
@@ -45,8 +46,10 @@ export function notifyMainWindowBecameVisible(): void {
  * for a background-launched window that was never shown.
  */
 export function trackMainWindowShown(window: Pick<BrowserWindow, 'on'>): void {
+  trackedWindowShownState.set(window, false)
   const markShown = (): void => {
     mainWindowShown = true
+    trackedWindowShownState.set(window, true)
   }
   window.on('show', markShown)
   window.on('restore', markShown)
@@ -55,6 +58,16 @@ export function trackMainWindowShown(window: Pick<BrowserWindow, 'on'>): void {
 /** Whether a main window was ever actually shown (shown, restored or focused), not only created. */
 export function hasMainWindowBeenShown(): boolean {
   return mainWindowShown
+}
+/** True only when `window` is alive, not minimized, visible, and (if tracked) has been shown at least once. */
+export function isWindowShownAndVisible(window: BrowserWindow | null): window is BrowserWindow {
+  if (window === null || window.isDestroyed()) {
+    return false
+  }
+  if (trackedWindowShownState.get(window) === false) {
+    return false
+  }
+  return window.isVisible() && !window.isMinimized()
 }
 export const onMainWindowBecameVisible = becameVisible.subscribe
 export const notifyMainWindowFocused = focused.notify

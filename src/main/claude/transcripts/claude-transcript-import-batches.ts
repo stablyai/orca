@@ -39,6 +39,9 @@ export async function claudeTranscriptImportBatches(input: {
       }
     }
   })
+  const hasPriorSavedHistory = [...dependencies.values()].some(
+    (item) => item.body.kind !== 'turn' && !isAgentSessionCompactionRow(item.body)
+  )
   const firstCreated = rows.find(
     (row) =>
       row.kind === 'item' &&
@@ -46,7 +49,7 @@ export async function claudeTranscriptImportBatches(input: {
       !isAgentSessionCompactionRow(row.body) &&
       !dependencies.has(agentJournalItemKey(row.identity))
   )
-  if (input.rewound !== null && firstCreated) {
+  if (input.rewound !== null && firstCreated && !hasPriorSavedHistory) {
     batch.push(
       journalLifecycleItemMutation(
         { turnScope: AGENT_JOURNAL_THREAD_SCOPE },

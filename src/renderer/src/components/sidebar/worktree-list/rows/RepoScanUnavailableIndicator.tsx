@@ -1,6 +1,7 @@
 import React from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   isLocalToolchainFailure,
@@ -17,6 +18,8 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { useWslBridgeOfflineSubject } from '@/components/wsl-move/use-wsl-bridge-offline-distro'
+import { selectWslBridgeOfflineHeaderRepo } from '@/components/wsl-move/wsl-bridge-offline'
 
 const LazyRepoWslDistroStoppedIndicator = lazyWithRetry(
   () =>
@@ -34,6 +37,14 @@ const LazyRepoWslHostsTurnedOffIndicator = lazyWithRetry(
   { reloadKey: 'repo-wsl-hosts-turned-off-indicator' }
 )
 
+const LazyRepoWslBridgeOfflineIndicator = lazyWithRetry(
+  () =>
+    import('./RepoWslBridgeOfflineIndicator').then((module) => ({
+      default: module.RepoWslBridgeOfflineIndicator
+    })),
+  { reloadKey: 'repo-wsl-bridge-offline-indicator' }
+)
+
 const LazyRepoScanUnavailableBadge = lazyWithRetry(
   () =>
     import('./RepoScanUnavailableBadge').then((module) => ({
@@ -43,12 +54,35 @@ const LazyRepoScanUnavailableBadge = lazyWithRetry(
 )
 
 /** Retain failed-scan rows with a warning and explicit retry instead of waiting for an incidental refresh. */
-export function RepoScanUnavailableIndicator({ repo }: { repo: Repo }): React.JSX.Element | null {
+export function RepoScanUnavailableIndicator({
+  repo,
+  headerHostId
+}: {
+  repo: Repo
+  /** The header's host when host sections place it; a same-id twin elsewhere never hides this one. */
+  headerHostId?: string
+}): React.JSX.Element | null {
   const detected = useAppStore((s) => selectDetectedWorktreesByRepo(s)[repo.id])
   const wslHostsTurnedOff = useAppStore((s) => selectRepoOnTurnedOffWslHost(s, repo))
   const hostId = useAppStore((s) => selectRepoWslHostEnvironmentId(s, repo))
   const stoppedHostDistro = useAppStore((s) => selectRepoStoppedWslHostDistro(s, repo))
+  const offlineRepo = useAppStoreKey('repos', (repos) =>
+    selectWslBridgeOfflineHeaderRepo(repos, repo, headerHostId)
+  )
+  const offline = useWslBridgeOfflineSubject(offlineRepo)
   const host = parseExecutionHostId(getRepoExecutionHostId(repo))
+  // Offline outranks a stopped distro: starting it would bring nothing back.
+  if (offline) {
+    return (
+      <React.Suspense fallback={null}>
+        <LazyRepoWslBridgeOfflineIndicator
+          repo={offlineRepo}
+          distro={offline.distro}
+          drive={offline.drive}
+        />
+      </React.Suspense>
+    )
+  }
   if (detected && !detected.authoritative && detected.wslDistroStopped) {
     return (
       <React.Suspense fallback={null}>

@@ -1,8 +1,11 @@
+import { structuredAgentSessionChildOwesWakeUp } from '../recovery/structured-agent-session-outgrown-child'
+import { unchangedStructuredAgentSessionChild } from '../termination/structured-agent-session-unchanged-child'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { StructuredAgentSessionStartFlights } from '../startup/structured-agent-session-start-flight'
+import type { StructuredAgentSessionEvictedBy } from '../termination/structured-agent-session-stop-cause'
 import type { StructuredAgentSessionDeliveryOrder } from './structured-agent-session-delivery-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
@@ -11,7 +14,7 @@ import type { StructuredAgentSessionAdapter } from '../providers/structured-agen
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
-import type { JournalWorkReader } from '../../agent-session-journal/journal-work-read'
+import type { JournalWorkReader } from '../../agent-session-journal/current-work/journal-work-read'
 import type { StructuredAgentSessionRanRecorder } from '../options/structured-agent-session-ran-options'
 import type { StructuredAgentSessionTurnContext } from '../structured-agent-session-turn-context'
 import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-agent-session-acquire-aborts'
@@ -24,8 +27,10 @@ import type {
 } from '../host/structured-agent-session-host-types'
 
 export type StructuredAgentSessionDeliveryLoopDeps = {
-  startFlights?: Pick<StructuredAgentSessionStartFlights, 'get'>
+  startFlights?: Pick<StructuredAgentSessionStartFlights, 'get' | 'has'>
   activityChanged?: (sessionId: string) => void
+  onWake?: (sessionId: string) => void
+  onParked?: (sessionId: string) => void
   deliveryOrder: StructuredAgentSessionDeliveryOrder
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   adapter: StructuredAgentSessionAdapter
@@ -35,16 +40,16 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   trackStart: <T>(start: Promise<T>) => Promise<T>
   startProviderChild: (
     sessionId: string,
-    startedFor: string
+    submission: Pick<AgentJournalSubmission, 'clientMessageId' | 'origin' | 'queuedMessageId'>
   ) => Promise<StructuredAgentSessionStartClaim>
   /** Retire mismatched login/permission children under serialization. */
   retireOutgrownChild: (
     sessionId: string,
     continuingId?: string,
     next?: AgentJournalSubmission
-  ) => Promise<void>
+  ) => Promise<unknown>
   /** Re-check account selection at handover so a switch after prepare moves the send. */
-  childOnOtherAccount?: (sessionId: string) => Promise<boolean>
+  childOnOtherAccount?: (sessionId: string, next: AgentJournalSubmission) => Promise<boolean>
   /** Switches the chat to a submission's picked agent before handing it over. */
   switchForSubmission?: (
     sessionId: string,
@@ -54,7 +59,17 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   clearProviderHandoff?: (sessionId: string) => Promise<void>
   onMessageAdmitted?: (message: AdmittedMessage) => void
   immediatePermission?: (sessionId: string) => AgentChatPermissionChoice | null
-  stopPermissionTransitionChild?: (sessionId: string) => Promise<void>
+  stopPermissionTransitionChild?: (
+    sessionId: string,
+    evictedBy: StructuredAgentSessionEvictedBy,
+    next: AgentJournalSubmission,
+    onlyIf?: () => boolean
+  ) => Promise<void>
+  /** Versioned wake barrier for continuations waiting on background work before replacement. */
+  permissionReplacementWait?: {
+    version: (sessionId: string) => number
+    wait: (sessionId: string, sinceVersion: number, signal?: AbortSignal) => Promise<void>
+  }
   retainedWork?: (sessionId: string, continuingId: string) => Promise<boolean>
   /** `due`: this chat's tools changed since its child launched and it owes no work (see
    *  `launchToolsRefreshDue`), so the input needs a child that has them; `pending`: it does, but
@@ -138,6 +153,93 @@ export function launchToolsRefreshDue(
       (outgrown || (await launchTools?.changed(sessionId)) === true)
     return due ? 'due' : 'not-due'
   }
+}
+
+/** Combined pre-write launch refresh check for changed tools or an upgraded CLI. */
+export async function launchRefreshDue(
+  deps: Pick<
+    StructuredAgentSessionDeliveryLoopDeps,
+    'sessions' | 'adapter' | 'retainedWork' | 'launchToolsRefreshDue'
+  >,
+  sessionId: string,
+  continuingId: string
+): Promise<LaunchToolsRefresh> {
+  const tools = (await deps.launchToolsRefreshDue?.(sessionId, continuingId)) ?? 'not-due'
+  if (tools !== 'not-due') {
+    return tools
+  }
+  const child = deps.sessions.get(sessionId)?.child
+  if (!child || child.phase !== 'ready' || child.close || !deps.adapter.requiresCliUpgradeRestart) {
+    return 'not-due'
+  }
+  const outdated = await deps.adapter.requiresCliUpgradeRestart(
+    sessionId,
+    child.fence,
+    async () => (await deps.retainedWork?.(sessionId, continuingId)) === true
+  )
+  return outdated === 'pending' ? 'pending' : outdated === true ? 'due' : 'not-due'
+}
+
+export function structuredAgentSessionPermissionRequiresAcquisition(
+  adapter: Pick<
+    StructuredAgentSessionAdapter,
+    'permissionModeRequiresAcquisition' | 'runningPermissionMode'
+  >,
+  sessionId: string,
+  childPermissionMode: AgentChatPermissionChoice | undefined,
+  mode: AgentChatPermissionChoice
+): boolean {
+  const adapterDecision = adapter.permissionModeRequiresAcquisition?.(sessionId, mode)
+  if (adapterDecision !== undefined) {
+    return adapterDecision
+  }
+  if (childPermissionMode === undefined || mode === childPermissionMode) {
+    return false
+  }
+  const running = adapter.runningPermissionMode?.(sessionId)
+  return running === undefined || mode !== running
+}
+
+/** True when a settled background task still owes the agent a follow-up turn before replacement. */
+export async function structuredAgentSessionChildOwesPermissionFollowUp(
+  deps: Pick<StructuredAgentSessionDeliveryLoopDeps, 'agents' | 'readChildWork' | 'readWork'>,
+  sessionId: string,
+  provider: StructuredAgentSessionHostSession['params']['provider']
+): Promise<boolean> {
+  if ((deps.agents.definition(provider)?.wakesOnBackgroundExit ?? 'none') === 'none') {
+    return false
+  }
+  const childWork = deps.readChildWork(sessionId)
+  if (!childWork?.some((work) => work.settledAt !== undefined)) {
+    return false
+  }
+  const { newestTurnCompletedAt } = await deps.readWork(sessionId)({ kind: 'child-work' })
+  return structuredAgentSessionChildOwesWakeUp(newestTurnCompletedAt, deps.readChildWork(sessionId))
+}
+
+/** Synchronous last-instant replacement guard re-checking work, unverifiability, and owed wake-ups. */
+export async function capturePermissionReplacementGuard(
+  deps: Pick<
+    StructuredAgentSessionDeliveryLoopDeps,
+    'adapter' | 'agents' | 'childWorkOpen' | 'readChildWork' | 'readWork'
+  >,
+  sessionId: string,
+  session: StructuredAgentSessionHostSession,
+  binding: NonNullable<StructuredAgentSessionHostSession['child']>,
+  liveWorkBlocks: () => boolean
+): Promise<() => boolean> {
+  const checkFollowUp =
+    (deps.agents.definition(session.params.provider)?.wakesOnBackgroundExit ?? 'none') !== 'none'
+  const newestTurnCompletedAt = checkFollowUp
+    ? (await deps.readWork(sessionId)({ kind: 'child-work' })).newestTurnCompletedAt
+    : undefined
+  const unchanged = unchangedStructuredAgentSessionChild(session, binding)
+  return () =>
+    unchanged() &&
+    !liveWorkBlocks() &&
+    deps.adapter.permissionReplacementUnverifiable?.(sessionId) !== true &&
+    (!checkFollowUp ||
+      !structuredAgentSessionChildOwesWakeUp(newestTurnCompletedAt, deps.readChildWork(sessionId)))
 }
 
 /** How long a send waits for an outgrown kept child's replay to be durable before it fails. */

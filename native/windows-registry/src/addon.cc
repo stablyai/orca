@@ -62,8 +62,10 @@ Napi::Value GetKey(const Napi::CallbackInfo& info) {
 
   auto values = Napi::Array::New(env);
   DWORD index = 0;
+  std::string errorMessage;
 
   while (true) {
+    Napi::HandleScope valueScope(env);
     DWORD nameLength = kNameMax - 1;
     DWORD dataLength = kDataMax - 1;
     DWORD valueType = 0;
@@ -74,14 +76,12 @@ Napi::Value GetKey(const Napi::CallbackInfo& info) {
       if (error == ERROR_NO_MORE_ITEMS) {
         break;
       }
-      RegCloseKey(key);
-      Napi::Error::New(env, "RegEnumValueW failed with status " + std::to_string(error))
-          .ThrowAsJavaScriptException();
-      return env.Null();
+      errorMessage = "RegEnumValueW failed with status " + std::to_string(error);
+      break;
     }
 
     auto entry = Napi::Object::New(env);
-    entry.Set("name", Napi::String::New(env, reinterpret_cast<char16_t*>(name.data())));
+    entry.Set("name", Napi::String::New(env, reinterpret_cast<char16_t*>(name.data()), nameLength));
     entry.Set("type", Napi::Number::New(env, static_cast<uint32_t>(valueType)));
 
     // RegEnumValueW reports a byte count, and the registry does not enforce that a string
@@ -90,10 +90,8 @@ Napi::Value GetKey(const Napi::CallbackInfo& info) {
     const bool isUtf16 =
         valueType == REG_SZ || valueType == REG_EXPAND_SZ || valueType == REG_MULTI_SZ;
     if (isUtf16 && dataLength % sizeof(WCHAR) != 0) {
-      RegCloseKey(key);
-      Napi::Error::New(env, "Registry string value has a malformed odd byte length")
-          .ThrowAsJavaScriptException();
-      return env.Null();
+      errorMessage = "Registry string value has a malformed odd byte length";
+      break;
     }
 
     if (valueType == REG_SZ || valueType == REG_EXPAND_SZ) {
@@ -109,8 +107,12 @@ Napi::Value GetKey(const Napi::CallbackInfo& info) {
       entry.Set("value", Napi::Number::New(env, static_cast<uint32_t>(dword)));
     } else if (valueType == REG_BINARY) {
       auto bytes = Napi::Array::New(env, dataLength);
-      for (DWORD i = 0; i < dataLength; i++) {
-        bytes.Set(i, Napi::Number::New(env, static_cast<uint32_t>(data[i])));
+      for (DWORD i = 0; i < dataLength; i += 1024) {
+        Napi::HandleScope chunkScope(env);
+        const DWORD chunkEnd = (dataLength - i < 1024) ? dataLength : i + 1024;
+        for (DWORD j = i; j < chunkEnd; j++) {
+          bytes.Set(j, Napi::Number::New(env, static_cast<uint32_t>(data[j])));
+        }
       }
       entry.Set("value", bytes);
     } else if (valueType == REG_MULTI_SZ) {
@@ -121,9 +123,10 @@ Napi::Value GetKey(const Napi::CallbackInfo& info) {
       uint32_t partIndex = 0;
       // dataLength includes the trailing empty string's terminator; stop before it.
       while (dataLength >= 2 && pos < dataLength - 2) {
-        auto part = Napi::String::New(env, reinterpret_cast<char16_t*>(data.get() + pos));
-        parts.Set(partIndex++, part);
-        pos += static_cast<DWORD>((part.Utf16Value().length() + 1) * 2);
+        const auto* ptr = reinterpret_cast<const char16_t*>(data.get() + pos);
+        const size_t len = std::char_traits<char16_t>::length(ptr);
+        parts.Set(partIndex++, Napi::String::New(env, ptr, len));
+        pos += static_cast<DWORD>((len + 1) * sizeof(char16_t));
       }
       entry.Set("value", parts);
     }
@@ -132,6 +135,10 @@ Napi::Value GetKey(const Napi::CallbackInfo& info) {
   }
 
   RegCloseKey(key);
+  if (!errorMessage.empty()) {
+    Napi::Error::New(env, errorMessage).ThrowAsJavaScriptException();
+    return env.Null();
+  }
   return values;
 }
 

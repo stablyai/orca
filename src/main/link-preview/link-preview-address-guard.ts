@@ -6,12 +6,14 @@ const BLOCKED_NAME_SUFFIXES = ['.localhost', '.internal', '.local']
 
 export const isBlockedAddress = (address: string): boolean => !isPublicIpAddress(address)
 
-/** URL hostnames keep IPv6 brackets and a trailing root dot; both are stripped before checking. */
+/** URL hostnames keep IPv6 brackets and trailing root dots; both are stripped before checking. */
 export function isBlockedHost(hostname: string): boolean {
-  const host = hostname
-    .toLowerCase()
-    .replace(/^\[|\]$/g, '')
-    .replace(/\.$/, '')
+  const unbracketed = hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  let end = unbracketed.length
+  while (end > 0 && unbracketed.charCodeAt(end - 1) === 46) {
+    end -= 1
+  }
+  const host = end === unbracketed.length ? unbracketed : unbracketed.slice(0, end)
   if (!host || host === 'localhost' || BLOCKED_NAME_SUFFIXES.some((s) => host.endsWith(s))) {
     return true
   }

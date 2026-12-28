@@ -3,6 +3,7 @@ import { useAppStore } from '@/store'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { lineageChildRef } from '../../../../../../shared/sidebar-list/sections/row-builders'
 import * as rows from '../../worktree-list/rows/indentation'
 import {
   FIXTURE_REPO,
@@ -14,7 +15,7 @@ import {
 import WorktreeCard from './WorktreeCard'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { getHostedReviewCacheKey } from '@/store/slices/hosted-review/hosted-review-cache-identity'
-import { getWorkspaceReferenceRequest } from '../review/workspace-reference-details'
+import { getWorkspaceReferenceRequest } from '@/lib/workspace/references/workspace-reference-details'
 import { getWorktreeReviewCacheKeys } from '../review/worktree-card-pr-derivation'
 
 // Title-line icons (link, automation, PR count) must share one right-aligned column at every
@@ -322,7 +323,9 @@ function Card({
       lineageDescendantIdentities={descendantIds?.map((d) =>
         composeWorktreeHostIdentity(worktrees.get(d)?.hostId, d)
       )}
-      lineageChildWorktreeIds={descendantIds}
+      lineageChildRefs={descendantIds?.map((childId) =>
+        lineageChildRef(worktrees.get(childId)!, REPO)
+      )}
       lineageChildren={children}
       lineageChildrenStyle={rows.getLineageChildrenInlineStyle(rows.LINEAGE_CHILDREN_INLINE_OFFSET)}
       onLineageToggle={childCount > 0 ? () => {} : undefined}

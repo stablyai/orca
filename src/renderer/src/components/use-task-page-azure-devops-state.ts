@@ -1,4 +1,5 @@
-import type { TaskPageRuntimeHostsModel } from './task-page/use-task-page-runtime-hosts'
+import type { TaskPageGroups } from './task-page/task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { useMemo, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AzureDevOpsBacklogLevel } from '../../../shared/azure-devops/boards-types'
@@ -87,9 +88,14 @@ export type AzureDevOpsViewSettings = AzureDevOpsTeamSelectionSettings &
 
 const EMPTY_PAGE_PARTS = { items: [], childrenByParent: {}, children: [], parents: [] }
 
-export function useTaskPageAzureDevOpsState(model: TaskPageRuntimeHostsModel) {
+/** The Azure DevOps Tasks views: work items, backlog and board for the primary repo's project. */
+export function useTaskPageAzureDevOpsState({
+  taskPage: { settings },
+  repoScope: { primaryRepo },
+  sourceState: { taskSource }
+}: Pick<TaskPageGroups, 'taskPage' | 'repoScope' | 'sourceState'>): AzureDevOpsContentProps {
   const t = useTranslate()
-  const { taskSource, primaryRepo, settings, updateSettings, openModal } = model
+  const { updateSettings, openModal } = appStoreActions
   const active = taskSource === 'azure-devops' && primaryRepo !== null
   const repo = primaryRepo
 
@@ -283,6 +289,5 @@ export function useTaskPageAzureDevOpsState(model: TaskPageRuntimeHostsModel) {
     childItems,
     useItem
   })
-  return { ...model, azureDevOpsViews }
+  return azureDevOpsViews
 }
-export type TaskPageAzureDevOpsStateModel = ReturnType<typeof useTaskPageAzureDevOpsState>

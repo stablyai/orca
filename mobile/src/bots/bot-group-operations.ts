@@ -5,8 +5,8 @@ import {
   BotGroupSchema,
   BotGroupMessageSchema,
   BotGroupPostedReplySchema
-} from '../../../src/shared/bots/bot-group-schema'
-import { BotGroupReplyPosition } from '../../../src/shared/bots/bot-group-command-schemas'
+} from '../../../src/shared/bots/groups/bot-group-schema'
+import { BotGroupReplyPosition } from '../../../src/shared/bots/groups/bot-group-command-schemas'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 
@@ -142,3 +142,21 @@ export const botRoster = bindDeferredRpcOperation(
     )
   })
 )
+
+export async function sendGroupPost(
+  client: Parameters<typeof groupSend.request>[0],
+  post: Omit<Parameters<typeof groupSend.request>[1], 'followUps'> & {
+    queueFollowUps: boolean | null
+  }
+) {
+  const { images, queueFollowUps, ...fields } = post
+  return groupSend.interpret(
+    await groupSend.request(client, {
+      ...fields,
+      ...(queueFollowUps === null
+        ? {}
+        : { followUps: queueFollowUps ? ('queue' as const) : ('steer' as const) }),
+      ...(images?.length ? { images } : {})
+    })
+  )
+}

@@ -1,11 +1,21 @@
+import { translate } from '@/i18n/i18n'
+
 // Why: old runtime servers only have `worktree.list`; preserve the large-list UI hydration parity used before `worktree.detectedList` existed.
 export const REMOTE_WORKTREE_LIST_PARITY_LIMIT = 10_000
-export const WORKTREE_REMOVAL_AMBIGUOUS_ERROR =
-  'Workspace identity is ambiguous across hosts. Refresh projects and try again.'
+export function getWorktreeRemovalAmbiguousError(): string {
+  return translate(
+    'auto.store.worktrees.removalErrors.ambiguous',
+    'Workspace identity is ambiguous across hosts. Refresh projects and try again.'
+  )
+}
 // Why (STA-4343): the confirmed row names the host to delete on. If the route
 // no longer lands there, deleting anyway destroys another host's workspace.
-export const WORKTREE_REMOVAL_HOST_CHANGED_ERROR =
-  'This workspace is no longer on the host you confirmed. Refresh and review it again.'
+export function getWorktreeRemovalHostChangedError(): string {
+  return translate(
+    'auto.store.worktrees.removalErrors.hostChanged',
+    'This workspace is no longer on the host you confirmed. Refresh and review it again.'
+  )
+}
 export const ACTIVE_WORKTREE_TERMINAL_PREP_DELAY_MS = 300
 export const ACTIVE_WORKTREE_TERMINAL_PREP_INPUT_QUIET_MS = 450
 export const ACTIVE_WORKTREE_TERMINAL_PREP_IDLE_TIMEOUT_MS = 180

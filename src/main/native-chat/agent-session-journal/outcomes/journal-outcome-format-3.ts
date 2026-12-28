@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   outcomeFormat1Stored,
   outcomeFormat1StoredScalars,
@@ -58,7 +58,11 @@ export function decodeOutcomeFormat3Onto(
   return decodeOutcomeFormat1Onto(scalars, baseline ?? createJournalReducerState('', ''))
 }
 
-type StoredMarks = Omit<JournalReducerState['queuePauseMarks'], 'latestStop'> & {
+// The cause split lives only in the domain database; importing these layouts writes their marks as held.
+type StoredMarks = Omit<
+  JournalReducerState['queuePauseMarks'],
+  'latestStop' | 'heldSequence' | 'restartReleasedSequence'
+> & {
   latestStop: z.output<typeof storedPauseMarks>['latestStop']
 }
 export type OutcomeFormat3DeclaresPauseKeys = StorageDeclaresAll<

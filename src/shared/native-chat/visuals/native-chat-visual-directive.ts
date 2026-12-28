@@ -141,7 +141,11 @@ export function parseNativeChatWebhookDirectiveLine(
   return hookId !== undefined && WEBHOOK_HOOK_ID_PATTERN.test(hookId) ? { hookId } : null
 }
 
-function isDirectiveLine(line: string): boolean {
+/** Whether a whole line is a visual or webhook directive. */
+export function isNativeChatDirectiveLine(line: string): boolean {
+  if (!line.startsWith('::', leadingSpaceCount(line))) {
+    return false
+  }
   return (
     parseNativeChatVisualDirectiveLine(line) !== null ||
     parseNativeChatWebhookDirectiveLine(line) !== null
@@ -234,7 +238,7 @@ export function withoutNativeChatVisualDirectiveLines(text: string): string {
       kept.push(line)
       continue
     }
-    if (isDirectiveLine(line)) {
+    if (isNativeChatDirectiveLine(line)) {
       // Drop one blank neighbour too, so the gap closes; every other line keeps its spacing.
       const previous = kept.at(-1)
       skipBlank = previous === undefined || previous.replace(/\r$/, '').trim().length === 0

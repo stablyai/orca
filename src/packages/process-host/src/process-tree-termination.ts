@@ -9,6 +9,20 @@ import {
 const PROBE_INTERVAL_MS = 25
 const SUBPROCESS_TIMEOUT_MS = 2_000
 const MAX_PS_OUTPUT_BYTES = 8 * 1024 * 1024
+const GROUP_PS_ARGS = ['-axo', 'pgid=,state=']
+
+type ProcessTableReader = (
+  args: readonly string[],
+  timeoutMs: number,
+  maxOutputBytes: number
+) => Promise<string | null>
+
+let processTableReader: ProcessTableReader | null = null
+
+/** The host can supply an in-process ps equivalent. A failed read never proves the group quiet. */
+export function setPosixProcessTableReader(reader: ProcessTableReader | null): void {
+  processTableReader = reader
+}
 
 /** POSIX children must be detached: signaling -pid targets the process group. */
 export function signalProcessTree(child: ChildProcess, signal?: NodeJS.Signals): Promise<boolean> {
@@ -119,18 +133,24 @@ function indexGroupStates(output: string | null): GroupStates | null {
   }
   const groups: GroupStates = new Map()
   for (const line of output.split('\n')) {
-    const match = line.trim().match(/^(\d+)\s+(\S+)/)
-    if (match) {
-      const id = Number(match[1])
-      const states = groups.get(id)
-      if (states) {
-        states.push(match[2])
-      } else {
-        groups.set(id, [match[2]])
-      }
+    const row = line.trim()
+    if (!row) {
+      continue
+    }
+    const match = row.match(/^(\d+)\s+(\S+)$/)
+    if (!match) {
+      return null
+    }
+    const id = Number(match[1])
+    const states = groups.get(id)
+    if (states) {
+      states.push(match[2])
+    } else {
+      groups.set(id, [match[2]])
     }
   }
-  return groups
+  // A full listing must include at least the reader, even when the target group has exited.
+  return groups.size ? groups : null
 }
 
 function startTableRead(): Promise<GroupStates | null> {
@@ -158,11 +178,18 @@ function readPosixProcessGroupStates(processGroupId: number): Promise<string[] |
   return readTableAfterNow().then((groups) => (groups ? (groups.get(processGroupId) ?? []) : null))
 }
 
-function readPosixProcessTable(): Promise<string | null> {
+async function readPosixProcessTable(): Promise<string | null> {
+  if (processTableReader) {
+    try {
+      return await processTableReader(GROUP_PS_ARGS, SUBPROCESS_TIMEOUT_MS, MAX_PS_OUTPUT_BYTES)
+    } catch {
+      return null
+    }
+  }
   return new Promise((resolve) => {
     let probe: ChildProcess
     try {
-      probe = nodeSpawn('ps', ['-axo', 'pgid=,state='], {
+      probe = nodeSpawn('ps', GROUP_PS_ARGS, {
         stdio: ['ignore', 'pipe', 'ignore'],
         windowsHide: true,
         shell: false

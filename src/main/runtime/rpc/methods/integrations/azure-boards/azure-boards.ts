@@ -9,10 +9,14 @@ import {
 } from '../../../../../../shared/rpc-contract/azure-boards/azure-boards-params'
 import { defineMethod } from '../../../core'
 
+// Calls read and write with this host owner's own Azure DevOps sign-in, so only the owner may make them.
+const OWNER_ONLY_CALLERS = { phone: 'refused', teammate: 'refused' } as const
+
 // Reads are GETs or a WIQL POST; the three writes require `confirm: true` and spend a daily budget.
 export const AZURE_BOARDS_METHODS = [
   defineMethod({
     name: 'azureBoards.connection',
+    callers: OWNER_ONLY_CALLERS,
     permission: 'workspace',
     share: 'not-shared',
     params: AzureBoardsRepo,
@@ -20,6 +24,7 @@ export const AZURE_BOARDS_METHODS = [
   }),
   defineMethod({
     name: 'azureBoards.workItem',
+    callers: OWNER_ONLY_CALLERS,
     permission: 'workspace',
     share: 'not-shared',
     params: AzureBoardsWorkItem,
@@ -27,6 +32,7 @@ export const AZURE_BOARDS_METHODS = [
   }),
   defineMethod({
     name: 'azureBoards.workItemComments',
+    callers: OWNER_ONLY_CALLERS,
     permission: 'workspace',
     share: 'not-shared',
     params: AzureBoardsWorkItemComments,
@@ -35,6 +41,7 @@ export const AZURE_BOARDS_METHODS = [
   }),
   defineMethod({
     name: 'azureBoards.search',
+    callers: OWNER_ONLY_CALLERS,
     permission: 'workspace',
     share: 'not-shared',
     params: AzureBoardsSearch,
@@ -43,6 +50,7 @@ export const AZURE_BOARDS_METHODS = [
   }),
   defineMethod({
     name: 'azureBoards.assigned',
+    callers: OWNER_ONLY_CALLERS,
     permission: 'workspace',
     share: 'not-shared',
     params: AzureBoardsRepo,
@@ -50,6 +58,7 @@ export const AZURE_BOARDS_METHODS = [
   }),
   defineMethod({
     name: 'azureBoards.teams',
+    callers: OWNER_ONLY_CALLERS,
     permission: 'workspace',
     share: 'not-shared',
     params: AzureBoardsRepo,
@@ -57,6 +66,7 @@ export const AZURE_BOARDS_METHODS = [
   }),
   defineMethod({
     name: 'azureBoards.addComment',
+    callers: OWNER_ONLY_CALLERS,
     permission: 'workspace',
     share: 'not-shared',
     params: AzureBoardsWorkItemCommentAdd,
@@ -65,6 +75,7 @@ export const AZURE_BOARDS_METHODS = [
   }),
   defineMethod({
     name: 'azureBoards.setState',
+    callers: OWNER_ONLY_CALLERS,
     permission: 'workspace',
     share: 'not-shared',
     params: AzureBoardsWorkItemStateSet,
@@ -73,6 +84,7 @@ export const AZURE_BOARDS_METHODS = [
   }),
   defineMethod({
     name: 'azureBoards.setAssignee',
+    callers: OWNER_ONLY_CALLERS,
     permission: 'workspace',
     share: 'not-shared',
     params: AzureBoardsWorkItemAssigneeSet,

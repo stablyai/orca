@@ -1,5 +1,6 @@
 import type { LinearLinkedIssueUpdated } from './linear-api'
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { LinearProjectDetail } from '../../../shared/linear/project-types'
 import type { PreloadApi } from '../../api-types'
 
@@ -7,8 +8,7 @@ export const linearApi = {
   onLinkedIssueUpdated: (callback: (event: LinearLinkedIssueUpdated) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, update: LinearLinkedIssueUpdated): void =>
       callback(update)
-    ipcRenderer.on('linear:linkedIssueUpdated', listener)
-    return () => ipcRenderer.removeListener('linear:linkedIssueUpdated', listener)
+    return subscribeToIpc('linear:linkedIssueUpdated', listener)
   },
   connect: (args: { apiKey: string }) => ipcRenderer.invoke('linear:connect', args),
 
@@ -31,6 +31,7 @@ export const linearApi = {
     limit?: number
     workspaceId?: string
     attributeFilter?: unknown
+    teamIds?: string[]
   }) => ipcRenderer.invoke('linear:listIssues', args),
 
   createIssue: (args: {

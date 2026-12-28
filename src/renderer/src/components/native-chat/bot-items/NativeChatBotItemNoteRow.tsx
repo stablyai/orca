@@ -8,17 +8,19 @@ import { ListTodo, MessageSquare } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 import { useAppStore } from '@/store'
-import { BotItemStatusIcon } from '@/components/bots/items/BotItemStatusIcon'
-import { botItemStatusName } from '@/components/bots/items/bot-item-status-name'
-import { openBotItemInHome } from '@/components/bots/items/bot-item-open'
-import { BotItemCommentImages } from '@/components/bots/items/BotItemCommentImages'
-import { findBotForChat, useBotForChat } from '@/components/bots/bot-workspace'
-import { openBotSession } from '@/components/bots/bot-session-open'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { BotItemStatusIcon } from '@/components/bots/items/status/BotItemStatusIcon'
+import { botItemStatusName } from '@/components/bots/items/status/bot-item-status-name'
+import { openBotItemInHome } from '@/components/bots/items/opening/bot-item-open'
+import { BotItemCommentImages } from '@/components/bots/items/comments/BotItemCommentImages'
+import { findBotForChat, useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
+import { openBotSession } from '@/components/bots/chats/bot-session-open'
 import { readBots } from '@/lib/bot-catalog'
 import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
-import type { BotItemNoteItem, BotItemNoteView } from '../../../../../shared/bots/bot-item-note'
-import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import type { BotItemNoteItem, BotItemNoteView } from '#shared/bots/items/bot-item-note'
+import { stripSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { NativeChatEventRow } from '../messages/events/NativeChatEventRow'
 import {
   NATIVE_CHAT_INLINE_CHIP,
@@ -26,25 +28,22 @@ import {
 } from '../messages/events/native-chat-inline-chip'
 import { NativeChatUserBubble } from '../messages/rows/NativeChatUserBubble'
 import { NativeChatUserMessageBody } from '../messages/rows/NativeChatUserMessageBody'
-import { useBotItemChipPreview } from './bot-item-chip-preview'
+import { useBotItemChipPreview } from './bot-item-live-read'
 import {
   botItemNoteLines,
   botItemNoteRunLine,
   type BotItemNoteLine,
   type BotItemNoteLineChat,
   type BotItemNoteLineLink
-} from '../../../../../shared/bots/bot-item-note-lines'
-import type { AgentMessageSender } from '../../../../../shared/agent-session/journal/agent-session-message-source'
+} from '#shared/bots/items/bot-item-note-lines'
+import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
 import { SenderChip } from '../messages/agent-senders/NativeChatAgentMessageSenders'
-import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useNativeChatWorkers } from '../native-chat-workers-context'
 
 function ChipPreview({ item }: { item: BotItemNoteItem }): React.JSX.Element {
   const t = useTranslate()
-  const bot = useBotForChat(
-    useNativeChatVisualOwner(),
-    useAppStore((state) => state.activeWorktreeId)
-  )
+  const bot = useBotForChat(useNativeChatVisualOwner(), useAppStoreKey('activeWorktreeId'))
   const live = useBotItemChipPreview(bot, item.uid)
   return (
     <span className="flex flex-col gap-0.5">
@@ -120,7 +119,7 @@ const CHIPS_SHOWN = 3
  *  Any other link's name cuts short as a chip does, whole on hover. */
 function LinkName({ link }: { link: BotItemNoteLineLink }): React.JSX.Element {
   const owner = useNativeChatVisualOwner()
-  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const worker = useNativeChatWorkers().find((each) => each.dispatchId === link.dispatchId)
   if (worker?.address) {
     const sender: AgentMessageSender = {
@@ -252,16 +251,14 @@ function QuietLine({
     if (!node || !line.detail) {
       return
     }
-    // A fresh observer reports the initial size after the transcript's synchronous commits.
-    const observer = new ResizeObserver(() => {
+    // A fresh observation reports the initial size after the transcript's synchronous commits.
+    return observeElementResize(node, () => {
       const next = node.scrollWidth > node.clientWidth + 1
       if (next !== measuredCut.current) {
         measuredCut.current = next
         setCut(next)
       }
     })
-    observer.observe(node)
-    return () => observer.disconnect()
   }, [line, allChips])
   // A one-item line opens its item anywhere on it; the chip stays the keyboard target.
   const opens = line.items.length === 1 ? line.items[0]!.uid : undefined

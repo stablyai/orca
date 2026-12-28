@@ -26,13 +26,15 @@ import {
 const noEffortReason = (): string => say('noEffortLevels')
 const effortDefault = (): string => translate('agentPicker.effortDefault', 'Default')
 
-// Every level name the slider can show, so its label column has one width for every agent.
+// The same names for every model, so switching models never moves the track; a longer reported name truncates.
 const effortLabelSizers = (): string[] => [
-  effortDefault(),
-  ...KNOWN_EFFORT_LEVELS.map((value) =>
-    nativeChatSessionChoiceShortLabel({ value, label: value }, say, 'effort')
-  ),
-  '—'
+  ...new Set([
+    effortDefault(),
+    ...[...KNOWN_EFFORT_LEVELS, 'persistent'].map((value) =>
+      nativeChatSessionChoiceShortLabel({ value, label: value }, say, 'effort')
+    ),
+    '—'
+  ])
 ]
 
 /** The disabled full-length track for a model without levels, so every agent's row keeps one shape. */
@@ -74,6 +76,7 @@ export function NativeChatEffortControl({
   gone,
   busy,
   reason,
+  longestLevelCount = 0,
   part,
   onSet
 }: {
@@ -81,6 +84,8 @@ export function NativeChatEffortControl({
   gone: boolean
   busy: boolean
   reason: string | null
+  /** Levels on the agent's longest list; every model's stops are spaced as if it had them all. */
+  longestLevelCount?: number
   /** Each part renders in its own slot, so focus order follows the footer left to right. */
   part: 'slider' | 'ultracode'
   onSet: (value: string) => void
@@ -114,18 +119,20 @@ export function NativeChatEffortControl({
     !gone &&
     stops.length > 0 &&
     descriptor.disabledReason !== 'models-loading'
+  const sliderStops = gone
+    ? []
+    : stops.map((choice) => ({
+        value: choice.value,
+        label: nativeChatSessionChoiceShortLabel(choice, say, descriptor.id),
+        name: nativeChatSessionChoiceLabel(choice, say, descriptor.id)
+      }))
+  // Default is a stop the launch pickers add, so no listed model counts it.
+  const defaultStops = stops.some((stop) => stop.value === TEXT_ACTION_DEFAULT_MODEL) ? 1 : 0
   const slider = (
     <NativeChatSessionOptionWriteGroup busy={busy} className="flex min-w-0 flex-1">
       <NativeChatEffortSlider
-        stops={
-          gone
-            ? []
-            : stops.map((choice) => ({
-                value: choice.value,
-                label: nativeChatSessionChoiceShortLabel(choice, say, descriptor.id),
-                name: nativeChatSessionChoiceLabel(choice, say, descriptor.id)
-              }))
-        }
+        stops={sliderStops}
+        spots={longestLevelCount + defaultStops}
         value={level}
         onValueChange={onSet}
         ariaLabel={nativeChatSessionOptionLabel(descriptor, say)}
@@ -148,7 +155,7 @@ export function NativeChatEffortControl({
     </NativeChatSessionOptionWriteGroup>
   )
   const ultracodeSlot = ultracode ? (
-    <NativeChatSessionOptionWriteGroup busy={busy}>
+    <NativeChatSessionOptionWriteGroup busy={busy} className="flex items-center">
       <Toggle
         variant="chip"
         size="xs"

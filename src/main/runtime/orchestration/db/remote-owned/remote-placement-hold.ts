@@ -1,5 +1,6 @@
 import { OrchestrationError } from '../../orchestration-error'
 import type { TaskStatus } from '../orchestration-records'
+import { everyColumnOf } from '../row-column-lists'
 import type { OrchestrationDb } from '../orchestration-db'
 import {
   inheritConnectorTurnSource,
@@ -32,14 +33,33 @@ export type RemoteCreatorColumns = {
   creator_turn_source: 'connector' | null
 }
 
+const REMOTE_PLACEMENT_COLUMNS = everyColumnOf<RemotePlacementRow>()([
+  'task_id',
+  'run_id',
+  'environment_id',
+  'conversation_id',
+  'state',
+  'request_key',
+  'prior_task_status',
+  'dispatch_id',
+  'created_at',
+  'never_sent_at',
+  'send_attempt',
+  'creator_orca_session_id',
+  'creator_pane_key',
+  'creator_handle',
+  'creator_turn_source',
+  'asker_unproven'
+])
+
 export function getRemotePlacement(
   db: OrchestrationDb,
   taskId: string
 ): RemotePlacementRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
-  return db.db.prepare('SELECT * FROM remote_placements WHERE task_id = ?').get(taskId) as
-    | RemotePlacementRow
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: REMOTE_PLACEMENT_COLUMNS names every column of RemotePlacementRow.
+  return db.db
+    .prepare(`SELECT ${REMOTE_PLACEMENT_COLUMNS} FROM remote_placements WHERE task_id = ?`)
+    .get(taskId) as RemotePlacementRow | undefined
 }
 
 export function noteRemoteRunLinkPeerRun(
@@ -160,19 +180,21 @@ export function retireRemotePlacement(db: OrchestrationDb, taskId: string): void
 /**
  * Every send under the reservation's key failed before leaving this Orca. It stays reserved, so a
  * same-key retry resends, but a cancel of the Task may now retire it.
+ * False when a newer send or a reset owns the reservation.
  */
 export function markRemotePlacementNeverSent(
   db: OrchestrationDb,
   taskId: string,
   requestKey: string,
   sendAttempt: number
-): void {
-  db.db
+): boolean {
+  const marked = db.db
     .prepare(
       `UPDATE remote_placements SET never_sent_at = datetime('now')
        WHERE task_id = ? AND request_key = ? AND state = 'reserved' AND send_attempt = ?`
     )
     .run(taskId, requestKey, sendAttempt)
+  return marked.changes === 1
 }
 
 /**

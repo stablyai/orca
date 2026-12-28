@@ -9,9 +9,12 @@ import {
   sanitizeAgentFailureDetail
 } from '../../../../shared/source-control/ai/generation/commit-message-agent-output'
 import { withMacTailscaleDnsHint } from '../../../network/macos-tailscale-dns-diagnostic'
-import { redactString } from '../../../../shared/observability/redactor'
 import { mapCodexRpcRateLimits, type RpcRateLimitsResponse } from './codex-rpc-rate-limit-mapper'
-import { classifyCodexRpcErrorFailureKind } from './codex-rpc-failure-kind'
+import {
+  classifyCodexProbeContact,
+  classifyCodexRpcErrorFailureKind,
+  type CodexProbeContact
+} from './codex-rpc-failure-kind'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
 import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
 import { mapRpcConsumeOutcome } from './codex-reset-credit-client'
@@ -53,6 +56,7 @@ type CodexAppServerBaseOptions = {
   rpcTimeoutMs: number
   signal?: AbortSignal
   onSpawnError?: (error: Error) => void
+  onContact?: (contact: CodexProbeContact) => void
   terminate: () => Promise<void>
 }
 
@@ -73,6 +77,7 @@ function runCodexAppServerRequest(
     let stderr = ''
     let resolved = false
     let rpcId = 0
+    let requestId: number | null = null
     let timeout: ReturnType<typeof setTimeout> | null = null
 
     function cleanupListeners(): void {
@@ -92,6 +97,7 @@ function runCodexAppServerRequest(
         return
       }
       resolved = true
+      options.onContact?.(classifyCodexProbeContact(result, requestId !== null))
       cleanupListeners()
       if (kill) {
         void options.terminate().then(
@@ -148,7 +154,6 @@ function runCodexAppServerRequest(
       settle({ kind: 'exit', code, signal: closeSignal, stderr })
     }
 
-    let requestId: number | null = null
     let initId: number
     const settleRpcError = (err: { code: number; message: string }): void =>
       settle({ kind: 'rpc-error', code: err.code, message: err.message, stderr }, true)
@@ -311,9 +316,7 @@ function describeCodexRpcExit(
   }
   const reason =
     code !== null ? `exit code ${code}` : signal ? `signal ${signal}` : 'no exit status'
-  const detail = sanitizeAgentFailureDetail(
-    redactString(excerptAgentFailureOutput('', stderr) ?? '')
-  )
+  const detail = sanitizeAgentFailureDetail(excerptAgentFailureOutput('', stderr))
   return detail
     ? `Codex RPC process exited (${reason}): ${detail}`
     : `Codex RPC process exited (${reason})`

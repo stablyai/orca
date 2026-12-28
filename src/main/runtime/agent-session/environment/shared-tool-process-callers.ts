@@ -80,13 +80,14 @@ export class SharedToolProcessSession {
   static forLaunch(
     spec: { sharedToolProcess?: { publishSessionEnv: PublishSharedToolProcessSessionEnv } },
     sealed: Readonly<Record<string, string>>,
-    agentVersion?: string
+    agentVersion?: string,
+    visualsPrompt?: string
   ): SharedToolProcessSession | null {
     if (!spec.sharedToolProcess) {
       return null
     }
     const token = randomBytes(32).toString('base64url')
-    const { caller, tools } = sharedToolProcessSessionEnv(sealed, token)
+    const { caller, tools } = sharedToolProcessSessionEnv(sealed, token, visualsPrompt)
     const key = hashToken(token)
     callers.set(key, caller)
     return new SharedToolProcessSession(
@@ -107,13 +108,14 @@ export class SharedToolProcessSession {
     spec: { sharedToolProcess?: { publishSessionEnv: PublishSharedToolProcessSessionEnv } },
     sealed: Readonly<Record<string, string>>,
     chatKey: string,
-    agentVersion?: string
+    agentVersion?: string,
+    visualsPrompt?: string
   ): SharedToolProcessSession | null {
     const kept = keptCallers.get(chatKey)
     if (!spec.sharedToolProcess || !kept) {
       return null
     }
-    const { tools } = sharedToolProcessSessionEnv(sealed, kept.token)
+    const { tools } = sharedToolProcessSessionEnv(sealed, kept.token, visualsPrompt)
     const key = hashToken(kept.token)
     callers.set(key, kept.caller)
     const session = new SharedToolProcessSession(

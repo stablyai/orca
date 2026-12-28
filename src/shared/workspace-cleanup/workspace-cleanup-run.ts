@@ -101,6 +101,12 @@ export type WorkspaceCleanupReport = {
   nextRunAt: number | null
 }
 
+export const WORKSPACE_CLEANUP_APPLY_TIMEOUT_MS = 10 * 60 * 1000
+
+export type WorkspaceCleanupApplyResult =
+  | { status: 'done'; deleted: number; freedBytes: number; kept: number; error?: string }
+  | { status: 'not-saved' }
+
 export type WorkspaceCleanupPreviewRow = WorkspaceCleanupWorkspaceRef &
   WorkspaceCleanupRowDetails & {
     evaluation: WorkspaceCleanupEvaluation

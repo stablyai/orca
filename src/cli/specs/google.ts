@@ -1,5 +1,5 @@
 import type { CommandSpec } from '../discovery/command-spec'
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { LOCAL_COMMAND_FLAGS } from '../arguments/args'
 
 const ON_THIS_COMPUTER =
   'Google sign-ins are kept by the Orca running on this computer (your Mac or an `orca serve` server) and never leave it.'
@@ -11,7 +11,7 @@ export const GOOGLE_COMMAND_SPECS: CommandSpec[] = [
     summary:
       'Show the Google client and accounts on this computer, which services work, and which bots may use them',
     usage: 'orca google status [--check] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'check'],
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'check'],
     notes: [
       ON_THIS_COMPUTER,
       'Each service reads Ready, Needs permission (reconnect and allow it), API off (with the Google Cloud page that turns it on), or Blocked by your company admin.',
@@ -23,10 +23,10 @@ export const GOOGLE_COMMAND_SPECS: CommandSpec[] = [
     path: ['google', 'client', 'import'],
     summary: "Add your team's Google client (a Desktop app client file) to this computer",
     usage: 'orca google client import <file> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'file'],
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'file'],
     positionalArgs: ['file'],
     notes: [
-      'Create it once in Google Cloud Console: Credentials › Create credentials › OAuth client ID › Desktop app, then download the file.',
+      'Create it once in Google Cloud Console: Credentials › Create credentials › OAuth client ID › Desktop app, then click Download JSON in the "OAuth client created" dialog.',
       'Web app clients, service-account keys and saved sign-ins are refused, with what to download instead.',
       OWNER_ONLY
     ],
@@ -36,7 +36,7 @@ export const GOOGLE_COMMAND_SPECS: CommandSpec[] = [
     path: ['google', 'client', 'export'],
     summary: "Save this computer's Google client as a file to hand to teammates",
     usage: 'orca google client export --out <file> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'out'],
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'out'],
     notes: [
       'Writes the Desktop app client file back out, for a teammate to `orca google client import`. Google treats this kind of client as public; each person still signs in to their own account.',
       'Never contains anyone’s sign-in.',
@@ -48,7 +48,7 @@ export const GOOGLE_COMMAND_SPECS: CommandSpec[] = [
     path: ['google', 'connect'],
     summary: 'Sign a Google account in on this computer',
     usage: 'orca google connect [--services gmail,calendar,files] [--account <email>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'account', 'services'],
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'account', 'services'],
     notes: [
       ON_THIS_COMPUTER,
       "Opens your browser when Orca here has one. Otherwise it prints a link: sign in on any device, then paste the address of the page that couldn't load back here. Only a sign-in this computer just started is accepted, for 5 minutes.",
@@ -66,7 +66,7 @@ export const GOOGLE_COMMAND_SPECS: CommandSpec[] = [
     path: ['google', 'disconnect'],
     summary: 'Remove a Google account from this computer, and optionally revoke it at Google',
     usage: 'orca google disconnect [--account <email>] [--revoke] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'account', 'revoke'],
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'account', 'revoke'],
     booleanFlags: ['revoke'],
     notes: [
       'Without --revoke the sign-in is deleted here only; Google still lists the app under your account’s third-party access. --revoke cancels it at Google too.',
@@ -79,7 +79,7 @@ export const GOOGLE_COMMAND_SPECS: CommandSpec[] = [
     path: ['google', 'default'],
     summary: 'Show or set the Google account used when a command or automation names none',
     usage: 'orca google default [<email>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'account'],
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'account'],
     positionalArgs: ['account'],
     notes: [
       'Without --account, Google commands and automation rules use this account. The first account connected here is the default until you pick another; removing it makes the oldest one left the default.',
@@ -92,7 +92,7 @@ export const GOOGLE_COMMAND_SPECS: CommandSpec[] = [
     path: ['google', 'bot'],
     summary: "Turn a bot's use of Google on or off, or choose its accounts",
     usage: 'orca google bot <bot> --on|--off|--accounts <emails> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'on', 'off', 'accounts'],
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'bot', 'on', 'off', 'accounts'],
     booleanFlags: ['on', 'off'],
     positionalArgs: ['bot'],
     notes: [

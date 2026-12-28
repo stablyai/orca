@@ -12,10 +12,12 @@ import {
   BotItemCommentMayHaveArrived,
   botItemPendingCommentText,
   createBotItemPendingCommentsHook
-} from '../../../../src/shared/bots/bot-item-pending-comments'
+} from '../../../../src/shared/bots/items/bot-item-pending-comments'
 import type { Bot } from '../../../../src/shared/bot-types'
-import { botSharePersonName } from '../../../../src/shared/bots/bot-home-of'
-import type { BotItemEvent } from '../../../../src/shared/bots/bot-items'
+import { botSharePersonName } from '../../../../src/shared/bots/chats/bot-home-of'
+import type { BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
+import { rereadBotItemViews } from '../../../../src/shared/bots/items/bot-item-view-rereads'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
@@ -33,7 +35,6 @@ export function usePhoneBotItemPendingComments({
   hostName,
   showToast,
   draftKey,
-  refresh,
   shareViewer
 }: {
   client: RpcClient | null
@@ -45,8 +46,6 @@ export function usePhoneBotItemPendingComments({
   showToast: (message: string) => void
   /** The item's comment box draft, which a refused reply's words go back to. */
   draftKey: string
-  /** Re-reads the item once the host refuses a reply to a replaced question. */
-  refresh: () => void
   shareViewer?: Bot['shareViewer']
 }) {
   const t = useMobileTranslation()
@@ -89,12 +88,12 @@ export function usePhoneBotItemPendingComments({
       showToast(
         replaced
           ? t('bots.items.ask.replaced', 'The agent asked a new question. Read it, then reply.')
-          : error instanceof Error
-            ? error.message
-            : String(error)
+          : errorMessage(error)
       ),
     returnText: phoneBotItemReturnText(key, draftKey),
-    refresh,
+    // The host has a question the page hasn't read: the page open now (maybe not the one this was
+    // sent from, after Back and the item again) reads it, so its box stops naming the old one.
+    refresh: () => rereadBotItemViews(key),
     requestIds,
     questionIds,
     plain,

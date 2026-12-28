@@ -1,9 +1,8 @@
-import React from 'react'
-
+// Simple Icons 11.15.0 (CC0), azuredevops.svg
 export function AzureDevOpsIcon({ className }: { className?: string }): React.JSX.Element {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
-      <path d="M22 5.5v12.7l-5.2 4.3-8.1-3v3l-4.6-6 13.4 1V6.4L22 5.5zM17.6 6.5 10.1 2v3.1L3.2 7.1 1 10v6.7l3 1.3V10.2l13.6-3.7z" />
+    <svg viewBox="0 0 24 24" aria-hidden className={className} fill="currentColor">
+      <path d="M0 8.877L2.247 5.91l8.405-3.416V.022l7.37 5.393L2.966 8.338v8.225L0 15.707zm24-4.45v14.651l-5.753 4.9-9.303-3.057v3.056l-5.978-7.416 15.057 1.798V5.415z" />
     </svg>
   )
 }

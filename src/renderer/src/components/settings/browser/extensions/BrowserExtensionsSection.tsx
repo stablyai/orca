@@ -8,14 +8,18 @@ import type {
   BrowserExtensionListResult
 } from '../../../../../../shared/browser/extensions/browser-extension-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { browserExtensionFailureMessage } from './browser-extension-failure-message'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
-import { useConfirmationDialog } from '../../../dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { describeUnsupportedBrowserExtensionFeatures } from '../../../browser-pane/assemble-chrome/extensions/browser-extension-permission-messages'
 import { browserExtensionRemovalDescription } from '../../../browser-pane/assemble-chrome/extensions/browser-extension-removal-description'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGroup'
+import { cn } from '@/lib/class-names'
 import { Switch } from '@/components/ui/switch'
 import { getBrowserExtensionsSearchEntry } from './browser-extensions-search'
 import { BrowserExtensionsWebStoreInstall } from './BrowserExtensionsWebStoreInstall'
@@ -146,7 +150,8 @@ export function BrowserExtensionsSection({
   updateSettings
 }: BrowserExtensionsSectionProps): React.JSX.Element {
   const t = useTranslate()
-  const enabled = settings.browserExtensionsEnabled !== false
+  const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserExtensions)
+  const enabled = !blocked && settings.browserExtensionsEnabled !== false
   const confirm = useConfirmationDialog()
   const entry = getBrowserExtensionsSearchEntry()
   const [listing, setListing] = useState<{
@@ -227,22 +232,28 @@ export function BrowserExtensionsSection({
       keywords={entry.keywords}
       className="space-y-3 py-3"
     >
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0 space-y-0.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="min-w-0 grow basis-44 space-y-0.5">
           <Label>{entry.title}</Label>
           <p className="text-xs text-muted-foreground">
-            {t(
-              'settings.browser.extensions.profileDescription',
-              'Extensions turned on here run in tabs that use the {{profile}} profile.',
-              { profile: profileLabel }
-            )}
+            {blocked
+              ? t(
+                  'settings.browser.extensions.teamDisabled',
+                  'Browser extensions are turned off by your team.'
+                )
+              : t(
+                  'settings.browser.extensions.profileDescription',
+                  'Extensions turned on here run in tabs that use the {{profile}} profile.',
+                  { profile: profileLabel }
+                )}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           {enabled ? (
             <Button
               variant="outline"
               size="xs"
+              className="h-auto min-h-6 max-w-full whitespace-normal"
               disabled={!active || busyId !== null}
               onClick={() => void loadUnpacked()}
             >
@@ -252,6 +263,7 @@ export function BrowserExtensionsSection({
           ) : null}
           <Switch
             checked={enabled}
+            disabled={blocked}
             aria-label={t(
               'settings.browser.extensions.enabledToggleLabel',
               'Turn browser extensions on or off'
@@ -276,7 +288,14 @@ export function BrowserExtensionsSection({
         </p>
       ) : null}
       {enabled && active && result.extensions.length > 0 ? (
-        <div className="space-y-2">
+        <div
+          className={cn(
+            'space-y-2',
+            // Past five extensions they scroll under the header, at about five and a half rows.
+            result.extensions.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+              'max-h-[22rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
+          )}
+        >
           {result.extensions.map((extension) => (
             <ExtensionRow
               key={extension.id}

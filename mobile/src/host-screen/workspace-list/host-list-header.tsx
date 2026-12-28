@@ -1,23 +1,27 @@
-import { useMemo, type ReactElement } from 'react'
+import { useMemo } from 'react'
+import { Text } from 'react-native'
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { DesktopLinkPairingBanner } from '../../components/host-connection/DesktopLinkPairingBanner'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { DesktopWslHostNoticeLine } from '../../worktree/execution-hosts/desktop-wsl-host-notice'
 import { desktopWslHostGaps } from '../../worktree/execution-hosts/server-host-health'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import { spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 
-/** The host list's title and the per-connection lines under it, with or without rows. */
+/** Per-connection banners at the top of the host list, with or without rows. */
 export function HostListHeader({
-  title,
   connState,
+  offlineHelp,
   linkBanner,
   onRepair,
   serverHosts,
   serverRows,
   hostName
 }: {
-  title: ReactElement | undefined
   connState: ConnectionState
+  /** What to check on a computer that is off, unless the list's own state says it. */
+  offlineHelp: string | undefined
   /** Chats are hidden until this phone pairs again from the desktop link. */
   linkBanner: boolean
   onRepair: () => void
@@ -31,9 +35,10 @@ export function HostListHeader({
     () => desktopWslHostGaps(serverHosts, serverRows, connState),
     [serverHosts, serverRows, connState]
   )
+  const styles = useThemedStyles(stylesSheet)
   return (
     <>
-      {title}
+      {offlineHelp ? <Text style={styles.offlineHelp}>{offlineHelp}</Text> : null}
       {linkBanner && connState === 'connected' ? (
         <DesktopLinkPairingBanner onRepair={onRepair} />
       ) : null}
@@ -43,3 +48,12 @@ export function HostListHeader({
     </>
   )
 }
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  offlineHelp: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    color: colors.textSecondary,
+    fontSize: typography.metaSize
+  }
+}))

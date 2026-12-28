@@ -2,16 +2,16 @@ import { githubBodyImageUrls, githubBodyMediaHeaders } from '../attachments/body
 import { assertPositiveInt, validateSlugArgs } from './project-argument-validation'
 import { projectGhExecOptions } from './project-host-execution'
 import { runRest } from './project-rest'
-import type { PRComment } from '../../../shared/github/comments/comment-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import type {
   GitHubProjectCommentMutationResult,
   GitHubProjectMutationResult
-} from '../../../shared/github/projects/project-result-types'
+} from '#shared/github/projects/project-result-types'
 import type {
   AddIssueCommentBySlugArgs,
   DeleteIssueCommentBySlugArgs,
   UpdateIssueCommentBySlugArgs
-} from '../../../shared/github/projects/project-request-types'
+} from '#shared/github/projects/project-request-types'
 
 type RawIssueCommentResponse = {
   id?: number
@@ -65,12 +65,17 @@ export async function addIssueCommentBySlug(
       'POST',
       ...githubBodyMediaHeaders(args.body),
       `repos/${args.owner}/${args.repo}/issues/${args.number}/comments`,
-      '--raw-field',
-      `body=${args.body}`
+      '-H',
+      'Content-Type: application/json; charset=utf-8',
+      '--input',
+      '-'
     ],
     undefined,
     'core',
-    projectGhExecOptions(args.host)
+    {
+      ...projectGhExecOptions(args.host),
+      stdin: JSON.stringify({ body: args.body })
+    }
   )
   return result.ok
     ? { ok: true, comment: await mapIssueComment(result.data, args.body) }
@@ -103,12 +108,17 @@ export async function updateIssueCommentBySlug(
       '-X',
       'PATCH',
       `repos/${args.owner}/${args.repo}/issues/comments/${args.commentId}`,
-      '--raw-field',
-      `body=${args.body}`
+      '-H',
+      'Content-Type: application/json; charset=utf-8',
+      '--input',
+      '-'
     ],
     undefined,
     'core',
-    projectGhExecOptions(args.host)
+    {
+      ...projectGhExecOptions(args.host),
+      stdin: JSON.stringify({ body: args.body })
+    }
   )
   return result.ok ? { ok: true } : { ok: false, error: result.error }
 }

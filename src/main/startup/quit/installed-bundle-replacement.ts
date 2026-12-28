@@ -1,5 +1,13 @@
 import { app } from 'electron'
 import { lstatBigInt } from '../../filesystem/asar-transparent-fs'
+import { readAsarPackageVersion } from './asar-package-version'
+
+export type InstalledBundleChange = {
+  changed: boolean
+  runningVersion: string
+  /** Version now installed on disk; null when it cannot be read from the archive. */
+  installedVersion: string | null
+}
 
 // Package managers (Homebrew casks, deb/rpm) can swap the bundle under a running Orca: renderer
 // files then come from the new build while this main process still runs the old one. The renderer
@@ -31,4 +39,14 @@ export async function isInstalledBundleReplaced(): Promise<boolean> {
   }
   const [atLaunch, current] = await Promise.all([launchIdentity, readBundleIdentity()])
   return atLaunch !== null && current !== null && current !== atLaunch
+}
+
+export async function readInstalledBundleChange(): Promise<InstalledBundleChange> {
+  const runningVersion = app.getVersion()
+  const changed = await isInstalledBundleReplaced()
+  return {
+    changed,
+    runningVersion,
+    installedVersion: changed ? await readAsarPackageVersion(app.getAppPath()) : runningVersion
+  }
 }

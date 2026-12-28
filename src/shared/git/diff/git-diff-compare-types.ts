@@ -13,6 +13,8 @@ export type GitBranchChangeEntry = {
 
 export type GitBranchCompareSummary = {
   baseRef: string
+  /** Qualified ref the host measured; older hosts omit it. */
+  resolvedBaseRef?: string
   baseOid: string | null
   compareRef: string
   headOid: string | null
@@ -52,7 +54,11 @@ export type GitDiffTextResult = {
   modifiedIsBinary: false
   /** The writer's UTF-8 baseline for a modified side displayed in another encoding. */
   modifiedUtf8DiskSignature?: string
+  /** The editor decodes the modified file too, so its baseline is `modifiedContent`, not the bytes. */
+  modifiedHasUtf16Bom?: true
   modifiedFromCommit?: true
+  /** True when the modified side is a working-tree symlink (content is its link target, not an editable file). */
+  modifiedIsSymlink?: true
   largeDiffRenderLimit?: LargeDiffRenderLimit
 }
 
@@ -70,6 +76,8 @@ export type GitDiffBinaryResult = {
   tooLarge?: boolean
   /** Set by a remote client, never the host: the host refused the diff as too large to send over the connection. */
   tooLargeForConnection?: boolean
+  /** The text diff of a symlink sent to a remote client, which unwraps it. Older clients show it as binary. */
+  symlinkDiff?: GitDiffTextResult
 } & (
   | { originalIsBinary: true; modifiedIsBinary: boolean }
   | { originalIsBinary: boolean; modifiedIsBinary: true }

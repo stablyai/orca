@@ -4,13 +4,9 @@
  */
 import type { WslMoveBrowserCookieCopyDependencies } from '../persistence/moving-wsl-projects/desktop-state/wsl-move-browser-cookie-copy'
 import type { ProfileStateWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
-import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
-import type { BackendBootstrap } from '../../shared/backend/backend-service-contract'
-import {
-  adoptWslHostsGate,
-  wslHostsGateOpen,
-  wslHostsServing
-} from '../wsl/host-lifecycle/wsl-host-gate'
+import type { BackendBootstrap } from '#shared/backend/backend-service-contract'
+import { finishJournaledProjectMoves } from '../startup/wsl-startup/journaled-project-moves'
+import { adoptWslHostsGate, wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
 
 const sessionsNotReady = (): never => {
   throw new Error('wsl_move_browser_sessions_not_ready')
@@ -41,7 +37,7 @@ export function backendWslMoveBrowserCookies(
  * that sent none (never, from this build) makes it read the disk as main's entry does.
  */
 export async function configureBackendWslHostsGate(
-  config: Pick<BackendBootstrap, 'wslHostsGate' | 'paths' | 'build'>
+  config: Pick<BackendBootstrap, 'wslHostsGate' | 'paths' | 'build' | 'isPackaged'>
 ): Promise<void> {
   if (config.wslHostsGate) {
     adoptWslHostsGate(config.wslHostsGate)
@@ -49,7 +45,9 @@ export async function configureBackendWslHostsGate(
   }
   const { configureWslHostsGateFromDisk } =
     await import('../wsl/host-lifecycle/wsl-host-gate-startup')
-  await configureWslHostsGateFromDisk(config.paths.userData, config.build)
+  await configureWslHostsGateFromDisk(config.paths.userData, config.build, {
+    isPackaged: config.isPackaged
+  })
 }
 
 /**
@@ -62,18 +60,7 @@ export function createBackendWslStartup(
 ): ProfileStateWslStartup {
   return {
     async beforeDriveAnswers(profileId) {
-      if (!wslHostsGateOpen()) {
-        return
-      }
-      progress('wsl-drive-unc-conversion')
-      const { runPendingWslDriveUncConversions } =
-        await import('../wsl/filesystem/wsl-drive-unc-conversion-startup')
-      await runPendingWslDriveUncConversions({
-        userDataPath,
-        profileUserDataPath: getProfileUserDataPath(),
-        profileId,
-        onProgress: () => progress('wsl-drive-unc-conversion')
-      })
+      await finishJournaledProjectMoves(userDataPath, profileId, progress)
     },
     async beforeStore() {
       // Also gives the store load that follows its own 30 s, as the profile stage's ping did.

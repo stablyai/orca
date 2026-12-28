@@ -1,9 +1,10 @@
 import {
   getOrcadSshDeployment,
+  isWslHostRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
 } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 
-type CatalogEnvironment = Pick<
+export type CatalogEnvironment = Pick<
   PublicKnownRuntimeEnvironment,
   'id' | 'createdAt' | 'pairingRevision' | 'orcadDeployment' | 'hostKeyFingerprint'
 >
@@ -25,7 +26,7 @@ export function replacedRuntimeEnvironmentIds(
 // Re-pairs of a managed server whose host key was not yet known: the host key and pairing it had before.
 const deferredHostKeyById = new Map<string, { hostKey: string | null; revision: number | null }>()
 
-function sameRegistration(
+export function sameRuntimeHostRegistration(
   before: CatalogEnvironment | undefined,
   after: CatalogEnvironment | undefined
 ): boolean {
@@ -33,7 +34,18 @@ function sameRegistration(
   if (before && after && !before.orcadDeployment && !after.orcadDeployment) {
     return Boolean(before.hostKeyFingerprint && after.hostKeyFingerprint)
   }
-  // Why SSH only: a WSL deployment takes the stricter re-pair path until its host identity lands.
+  // A WSL pairing repair keeps its distro: the same registration, so the host key decides.
+  const leftWsl = before && isWslHostRuntimeEnvironment(before) ? before.orcadDeployment : null
+  const rightWsl = after && isWslHostRuntimeEnvironment(after) ? after.orcadDeployment : null
+  if (leftWsl || rightWsl) {
+    return Boolean(
+      leftWsl &&
+      rightWsl &&
+      leftWsl.distro.toLowerCase() === rightWsl.distro.toLowerCase() &&
+      // A distro unregistered and recreated under its name gets a new registry id.
+      (!leftWsl.distroId || !rightWsl.distroId || leftWsl.distroId === rightWsl.distroId)
+    )
+  }
   const left = before && getOrcadSshDeployment(before)
   const right = after && getOrcadSshDeployment(after)
   return Boolean(
@@ -73,14 +85,14 @@ export function classifyPeerReplacements(
   for (const id of replacedIds) {
     const before = previous.find((environment) => environment.id === id)
     const after = nextById.get(id)
-    if (!sameRegistration(before, after)) {
+    if (!sameRuntimeHostRegistration(before, after)) {
       deferredHostKeyById.delete(id)
       retired.push(id)
       continue
     }
     const deferred = deferredHostKeyById.get(id)
     const beforeKey = before?.hostKeyFingerprint ?? deferred?.hostKey ?? null
-    const fromRevision = deferred ? deferred.revision : pairingRevisionOf(before)
+    const fromRevision = deferred?.hostKey ? deferred.revision : pairingRevisionOf(before)
     const afterKey = after?.hostKeyFingerprint
     if (beforeKey && afterKey) {
       deferredHostKeyById.delete(id)
@@ -104,7 +116,7 @@ export function classifyPeerReplacements(
     deferredHostKeyById.delete(id)
     const before = previous.find((environment) => environment.id === id)
     if (
-      !sameRegistration(before, after) ||
+      !sameRuntimeHostRegistration(before, after) ||
       (deferred.hostKey && deferred.hostKey !== after.hostKeyFingerprint)
     ) {
       retired.push(id)

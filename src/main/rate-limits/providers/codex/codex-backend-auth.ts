@@ -20,9 +20,11 @@ const SCHEDULED_REFRESH_INTERVAL_MS = 8 * 24 * 60 * 60 * 1000 - LAUNCH_MARGIN_MS
 export type CodexBackendRequest = (url: string, init: RequestInit) => Promise<Response>
 
 type CodexAuthFile = {
+  OPENAI_API_KEY?: string | null
   last_refresh?: string | number | null
   tokens?: {
     access_token?: string
+    refresh_token?: string
     account_id?: string
   }
 }
@@ -146,6 +148,28 @@ export async function isCodexAuthFreshForAppServer(
     return true
   } catch {
     return false
+  }
+}
+
+/** The login stored in a home's auth.json, ignoring rewrites of other fields; null for a keyring or unreadable login. */
+export async function readCodexStoredLogin(
+  codexHomePath: string | null | undefined,
+  outerSignal?: AbortSignal
+): Promise<string | null> {
+  const timeout = AbortSignal.timeout(5_000)
+  const signal = outerSignal ? AbortSignal.any([outerSignal, timeout]) : timeout
+  try {
+    const authPath = join(getCodexHomePath(codexHomePath), 'auth.json')
+    const auth: CodexAuthFile = JSON.parse(await readCodexBackendFile(authPath, signal))
+    const login = [
+      auth.tokens?.access_token,
+      auth.tokens?.refresh_token,
+      auth.tokens?.account_id,
+      auth.OPENAI_API_KEY
+    ]
+    return login.some(Boolean) ? JSON.stringify(login) : null
+  } catch {
+    return null
   }
 }
 

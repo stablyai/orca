@@ -44,7 +44,14 @@ export const automationAnswer = lazyZodSchema(() =>
     precheck: z.object({ command: z.string() }).nullable().optional(),
     agentArgs: z.string().nullable().optional(),
     extraAgentArgs: z.string().optional(),
-    launchPreferences: z.record(z.string(), z.unknown()).optional()
+    launchPreferences: z.record(z.string(), z.unknown()).optional(),
+    // Read only to tell whether it runs in a bot group room seat; never projected.
+    bot: z
+      .object({
+        runsIn: z.string(),
+        chat: z.object({ sessionId: z.string() }).optional()
+      })
+      .optional()
   })
 )
 export type PluginAutomationRecord = z.output<typeof automationAnswer>

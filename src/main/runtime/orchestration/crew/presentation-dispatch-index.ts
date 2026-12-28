@@ -1,7 +1,7 @@
 import { DispatchPresentationDeadlines } from './dispatch-presentation-deadlines'
 import { DispatchPresentationPriority } from './dispatch-presentation-priority'
 import { dispatchCompletionEpoch } from '../db/dispatch-context/dispatch-completion-epoch'
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { DispatchContextRow } from '../db/orchestration-records'
 import { DISPATCH_CONTEXT_COLUMN_LIST } from '../db/row-column-lists'
@@ -10,7 +10,7 @@ import {
   isRecentPresentationDispatch
 } from '../db/dispatch-context/dispatch-presentation'
 import { paneKeyMatchSuffix } from '../db/pane-key-match'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 type Candidate = DispatchContextRow & { presentation_order: number }
 const active = (row: DispatchContextRow) => row.status === 'pending' || row.status === 'dispatched'
@@ -162,7 +162,7 @@ export class PresentationDispatchIndex {
     const candidate = this.newest(`handle:${handle}`, false)
     return candidate
       ? this.read(candidate.id, `latest:${handle}`, [`handle:${handle}`], () =>
-          this.db.getLatestDispatchForTerminal(handle)
+          this.db.dispatchLookup.getLatestDispatchForTerminal(handle)
         )
       : undefined
   }

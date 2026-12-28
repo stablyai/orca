@@ -39,7 +39,6 @@ import { createRuntimeDetectedAgentsSlice } from '../slices/agent-inventory/runt
 import { createWorktreeNavHistorySlice } from '../slices/ui/workspace-navigation-history'
 import { createDictationSlice } from '../slices/dictation/dictation'
 import { createWorkspaceCleanupSlice } from '../slices/workspace-cleanup/create-workspace-cleanup-slice'
-import { createWorkspaceCleanupBrowseSlice } from '../slices/workspace-cleanup/workspace-cleanup-browse'
 import { createRuntimeStatusSlice } from '../slices/runtime-status/create-runtime-status-slice'
 import { createPullRequestGenerationSlice } from '../slices/hosted-review/generation/pull-request-generation'
 import { createCommitMessageGenerationSlice } from '../slices/hosted-review/generation/commit-message-generation'
@@ -69,9 +68,7 @@ import { markHydratedBrowserPageHandles } from '../slices/browser/hosts/browser-
 const withTestStorePolicies = (creator: StateCreator<AppState, [], []>, check: boolean) =>
   withStatusTransaction(withEditorBufferRecords(withAgentConversationRetention(creator), check))
 
-export function createTestStore(
-  isClaudeAgent: Parameters<typeof createTerminalSlice>[3] = undefined
-) {
+export function createTestStore() {
   // Why: the session generation is module state; a shared test worker would carry another file's bumps into this store.
   resetProviderRuntimeSessionGenerationForTests()
   // Why the record middleware: views of one file share a record only through it, as in the app.
@@ -81,7 +78,7 @@ export function createTestStore(
         ...createRepoSlice(...a),
         ...createSparsePresetsSlice(...a),
         ...createWorktreeSlice(...a),
-        ...createTerminalSlice(...a, isClaudeAgent),
+        ...createTerminalSlice(...a),
         ...createTabsSlice(...a),
         ...createUISlice(...a),
         ...createSettingsSlice(...a),
@@ -113,7 +110,6 @@ export function createTestStore(
         ...createWorktreeNavHistorySlice(...a),
         ...createDictationSlice(...a),
         ...createWorkspaceCleanupSlice(...a),
-        ...createWorkspaceCleanupBrowseSlice(...a),
         ...createRuntimeStatusSlice(...a),
         ...createPullRequestGenerationSlice(...a),
         ...createCommitMessageGenerationSlice(...a),

@@ -12,10 +12,26 @@ export type CookieImportTarget = {
   flushStore?: () => Promise<void>
 }
 
+export type CookieRefreshApproval = {
+  partition: string
+  generation: number
+  browserFamily: string
+  profileDirectory: string
+  sites: readonly string[]
+}
+
 export type CookieImportOptions = {
   canReportPartitionSkippedCookies?: boolean
   /** Optional shared key resolver so multi-category imports avoid prompting the OS keychain twice. */
   getEncryptionKey?: () => Promise<EncryptionKeyResult | null>
   /** Optional abort signal checked before persistent cookie-store writes begin. */
   signal?: AbortSignal
+  /** Set false when the caller saves session cookies itself after checking route continuity. */
+  saveSessionCookies?: boolean
+  /** Sites (registrable domains, from parseCookieImportSites) to import; undefined imports all. */
+  sites?: readonly string[]
+  /** Re-import the jar's recorded sites from their recorded source instead of a normal import. */
+  refresh?: { includeChanged: boolean; approval?: CookieRefreshApproval }
+  /** Optional fence checked inside the jar mutation lock right before writing cookies. */
+  shouldWrite?: () => boolean
 }

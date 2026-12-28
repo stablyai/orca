@@ -1,13 +1,15 @@
 import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
+import type { AgentStartupShell } from '../../../../src/shared/agent-launch/startup/tui-agent-startup-shell'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import {
-  flattenTerminalQuickCommand,
+  flattenTerminalQuickCommandForReportedShell,
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
 } from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
 import { TERMINAL_QUICK_COMMANDS_RUNTIME_CAPABILITY } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-capabilities'
 import { TUI_AGENT_DISPLAY_NAMES as MOBILE_TUI_AGENT_LABELS } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
+import { translate } from '../../i18n/mobile-i18n'
 
 // Reuse the pure desktop command logic; renderer-only labels and native truncation stay here.
 
@@ -30,7 +32,9 @@ export type MobileQuickCommandLaunch = {
 }
 
 export function buildMobileQuickCommandLaunch(
-  command: TerminalQuickCommand
+  command: TerminalQuickCommand,
+  hostPlatform?: NodeJS.Platform,
+  reportedShellFamily?: AgentStartupShell
 ): MobileQuickCommandLaunch | null {
   if (isTerminalAgentQuickCommand(command)) {
     if (!command.prompt.trim() || !supportsTerminalAgentQuickCommand(command.agent)) {
@@ -41,18 +45,28 @@ export function buildMobileQuickCommandLaunch(
   if (!command.command.trim()) {
     return null
   }
+  // One shell list, as on desktop: a typed line break would run the lines of an insert-only command.
+  const { command: shellCommand } = flattenTerminalQuickCommandForReportedShell(
+    command,
+    hostPlatform,
+    reportedShellFamily
+  )
   return command.appendEnter === false
     ? {
         options: {
-          initialPrompt: command.command,
+          initialPrompt: shellCommand,
           enter: false,
-          successToast: `${command.label.trim() || 'Quick command'} inserted`
+          successToast: translate('session.quickCommandLaunch.inserted', '{{label}} inserted', {
+            label:
+              command.label.trim() ||
+              translate('session.quickCommandLaunch.defaultLabel', 'Quick command')
+          })
         }
       }
     : {
-        // Raw agent-looking commands must not bypass slow native/WSL/SSH startup; flatten multiline commands identically to desktop.
+        // Raw agent-looking commands must not bypass slow native/WSL/SSH startup.
         options: {
-          startupCommand: flattenTerminalQuickCommand(command).command,
+          startupCommand: shellCommand,
           startupCommandDelivery: 'shell-ready'
         }
       }

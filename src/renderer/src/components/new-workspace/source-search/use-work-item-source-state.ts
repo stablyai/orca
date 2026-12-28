@@ -7,7 +7,7 @@ import type { JiraIssue } from '../../../../../shared/jira/jira-types'
 import type { BaseRefSearchResult } from '../../../../../shared/repository/repo-types'
 import type { SmartNameMode } from '../../../../../shared/new-workspace/smart-workspace-source-results'
 import type { MrStateFilter } from './smart-workspace-localized-options'
-import type { CrossRepoPrompt } from '../name-field/smart-workspace-name-field-model'
+import type { CrossRepoPrompt } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 
 export function useWorkItemSourceState(textOnly: boolean, value: string) {
   const [mode, setMode] = useState<SmartNameMode>(textOnly ? 'text' : 'smart')

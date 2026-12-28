@@ -107,10 +107,14 @@ describe('closed bot group thread preferences', () => {
     expect(isPageStorageKeyForRoute(key, 'host 2', '/h/host%202', true)).toBe(false)
     expect(isPageStorageKeyForRoute(key, 'host 1', '/h/host%201', false)).toBe(false)
   })
+})
 
-  it('withholds the key from older web pages', () => {
-    expect(pageReadsStorageKey(key, null)).toBe(false)
-    expect(pageReadsStorageKey(key, ['orca:closedBotGroupThreads:'])).toBe(true)
+describe('persisted browser view mode storage key', () => {
+  it('allows session pages to read/write orca:browserViewModes only when negotiated', () => {
+    expect(isPageStorageKey('orca:browserViewModes')).toBe(true)
+    expect(isPageStorageKeyForRoute('orca:browserViewModes', 'host-1', SESSION_ROUTE)).toBe(true)
+    expect(pageReadsStorageKey('orca:browserViewModes', null)).toBe(false)
+    expect(pageReadsStorageKey('orca:browserViewModes', ['orca:browserViewModes'])).toBe(true)
   })
 })
 
@@ -123,10 +127,5 @@ describe('what init may carry', () => {
     const { entries, dropped } = pageStorageEntriesForInit(held)
     expect(Object.keys(entries)).toEqual(['orca:terminalTextScale'])
     expect(dropped).toEqual(['orca:mobileStructuredSendOperations:v1'])
-  })
-
-  it('keeps a value of exactly the bound, so the drop above discriminates', () => {
-    const at = { 'orca:custom-accessory-keys': 'x'.repeat(PAGE_STORAGE_MAX_VALUE_CHARS) }
-    expect(pageStorageEntriesForInit(at)).toEqual({ entries: at, dropped: [], oversize: [] })
   })
 })

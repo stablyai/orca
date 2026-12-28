@@ -1,76 +1,86 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { MIN_COLUMN_WIDTH } from './column-widths'
+import type { ColumnPair, ResizeColumnPair } from './column-widths'
 import { useTranslate } from '@/i18n/use-translate'
 
-type PairProps = {
-  mode?: 'pair'
-  nextFieldId: string
-  nextWidth: number
-  onResize: (fieldId: string, width: number, nextFieldId: string, nextWidth: number) => void
-}
-
-/** Pixel widths, one column at a time: the table grows and scrolls, as ADO's backlog grid does. */
-type SingleProps = {
-  mode: 'single'
-  onResize: (fieldId: string, width: number) => void
-}
+export type GetPairWidths = (index: number) => Pick<ColumnPair, 'widthA' | 'widthB'>
 
 type Props = {
   fieldId: string
-  currentWidth: number
-  minWidth?: number
-  /** Fired once per drag on mouse-up; the place to persist what `onResize` streamed. */
-  onResizeEnd?: () => void
-} & (PairProps | SingleProps)
+  fieldName?: string
+  columnIndex: number
+  nextFieldId: string
+  getPairWidths: GetPairWidths
+  onResize: ResizeColumnPair
+}
 
-// Redistribute the pair’s stored width total using its measured pixel split; the first two columns use pixels, later columns use fr.
 export default function ColumnResizeHandle(props: Props): React.JSX.Element {
+  const { fieldName, getPairWidths, fieldId, nextFieldId, columnIndex, onResize } = props
   const t = useTranslate()
-  const { currentWidth } = props
-  const minWidth = props.minWidth ?? MIN_COLUMN_WIDTH
-  const [dragging, setDragging] = useState(false)
+  const [drag, setDrag] = useState<
+    (ColumnPair & { startX: number; onResize: ResizeColumnPair }) | null
+  >(null)
+  const dragging = drag !== null
+  const [split, setSplit] = useState<number>()
   const handleRef = useRef<HTMLDivElement | null>(null)
-  const dragRef = useRef<{
-    startX: number
-    startPxA: number
-    startPxB: number
-    totalFr: number
-  } | null>(null)
-  // Why: the drag listeners are bound once per drag; reading props through a ref keeps them current.
-  const propsRef = useRef(props)
-  // Why: declared above the drag effect so the ref is already current when a drag starts.
-  useEffect(() => {
-    propsRef.current = props
-  })
+  const header = fieldName !== undefined
+
+  if (
+    drag &&
+    (drag.fieldId !== fieldId ||
+      drag.nextFieldId !== nextFieldId ||
+      drag.columnIndex !== columnIndex ||
+      drag.onResize !== onResize)
+  ) {
+    setDrag(null)
+  }
+
+  function measurePair(): ColumnPair | null {
+    const cell = handleRef.current?.parentElement
+    const next = cell?.nextElementSibling
+    if (!cell || !next) {
+      return null
+    }
+    return {
+      fieldId,
+      nextFieldId,
+      columnIndex,
+      pxA: cell.getBoundingClientRect().width,
+      pxB: next.getBoundingClientRect().width,
+      ...getPairWidths(columnIndex)
+    }
+  }
 
   useEffect(() => {
-    if (!dragging) {
+    if (!header) {
+      return
+    }
+    const cell = handleRef.current?.parentElement
+    const next = cell?.nextElementSibling
+    if (!cell || !next) {
+      return
+    }
+    // A viewport resize changes the pixel split even when both stored widths stay the same.
+    const observer = new ResizeObserver(() => {
+      const width = cell.getBoundingClientRect().width
+      const total = width + next.getBoundingClientRect().width
+      if (total > 0) {
+        setSplit(Math.round((100 * width) / total))
+      }
+    })
+    observer.observe(cell)
+    observer.observe(next)
+    return () => observer.disconnect()
+  }, [header, nextFieldId])
+
+  useEffect(() => {
+    if (!drag) {
       return
     }
     const onMove = (e: MouseEvent): void => {
-      const drag = dragRef.current
-      const current = propsRef.current
-      if (!drag) {
-        return
-      }
-      const proposedPxA = drag.startPxA + (e.clientX - drag.startX)
-      if (current.mode === 'single') {
-        current.onResize(current.fieldId, Math.max(minWidth, proposedPxA))
-        return
-      }
-      const totalPx = drag.startPxA + drag.startPxB
-      if (totalPx <= 0) {
-        return
-      }
-      const newPxA = Math.max(minWidth, Math.min(totalPx - minWidth, proposedPxA))
-      const newFrA = (drag.totalFr * newPxA) / totalPx
-      const newFrB = drag.totalFr - newFrA
-      current.onResize(current.fieldId, newFrA, current.nextFieldId, newFrB)
+      drag.onResize(drag, e.clientX - drag.startX)
     }
     const onUp = (): void => {
-      dragRef.current = null
-      setDragging(false)
-      propsRef.current.onResizeEnd?.()
+      setDrag(null)
     }
     document.addEventListener('mousemove', onMove)
     document.addEventListener('mouseup', onUp)
@@ -84,37 +94,44 @@ export default function ColumnResizeHandle(props: Props): React.JSX.Element {
       document.body.style.cursor = prevCursor
       document.body.style.userSelect = prevSelect
     }
-  }, [dragging, minWidth])
+  }, [drag])
 
   return (
     <div
       ref={handleRef}
       role="separator"
       aria-orientation="vertical"
-      aria-label={t(
-        'auto.components.github.project.ColumnResizeHandle.1304289353',
-        'Resize column'
-      )}
+      aria-hidden={header ? undefined : true}
+      aria-valuenow={header ? split : undefined}
+      aria-label={
+        fieldName
+          ? t('csv.resizeColumn', 'Resize column {{column}}', { column: fieldName })
+          : t('auto.components.github.project.ColumnResizeHandle.1304289353', 'Resize column')
+      }
+      tabIndex={header ? 0 : undefined}
+      className="focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      onKeyDown={(e) => {
+        if (!header || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) {
+          return
+        }
+        const pair = measurePair()
+        if (pair) {
+          e.preventDefault()
+          e.stopPropagation()
+          const step = (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 40 : 8)
+          onResize(pair, step)
+        }
+      }}
       onMouseDown={(e) => {
         if (e.button !== 0) {
           return
         }
-        const cell = handleRef.current?.parentElement
-        const nextCell = cell?.nextElementSibling as HTMLElement | null
-        if (!cell || (props.mode !== 'single' && !nextCell)) {
-          return
+        const pair = measurePair()
+        if (pair) {
+          e.preventDefault()
+          e.stopPropagation()
+          setDrag({ ...pair, startX: e.clientX, onResize })
         }
-        e.preventDefault()
-        e.stopPropagation()
-        dragRef.current = {
-          startX: e.clientX,
-          // Why (single): the rendered width may exceed the stored one (a flex title column);
-          // starting from what the user sees keeps the handle under the cursor.
-          startPxA: props.mode === 'single' ? cell.offsetWidth || currentWidth : cell.offsetWidth,
-          startPxB: props.mode === 'single' ? 0 : (nextCell?.offsetWidth ?? 0),
-          totalFr: props.mode === 'single' ? 0 : currentWidth + props.nextWidth
-        }
-        setDragging(true)
       }}
       onClick={(e) => e.stopPropagation()}
       onDoubleClick={(e) => {

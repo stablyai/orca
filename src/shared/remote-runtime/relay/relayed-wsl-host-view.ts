@@ -15,6 +15,13 @@ export type RelayedWslHostView = {
   stopped?: true
   /** Its Orca predates relayed clients: update it on the machine it runs on to open it here. */
   needsUpdate?: true
+  /** Its machine's Orca stopped it idle: a person's call here wakes it, and nothing automatic
+   *  (a stream, a bot read) may, so it is followed only once a list says it is awake again. */
+  idle?: true
+  /** The server's store identity as its machine verified it; matches a direct pairing of it. */
+  installationId?: string
+  /** The process serving it as its machine last verified; keeps two copies of one store apart. */
+  runtimeId?: string
 }
 
 /** One paired machine that vouched for the relay, and its WSL hosts; null when its list failed,

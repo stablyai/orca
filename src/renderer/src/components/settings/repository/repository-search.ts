@@ -5,7 +5,7 @@ import { showsProjectRuntimeSetting } from './runtime/project-runtime-setting-vi
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { searchKeywordTranslator } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { getRepositoryGitAuthorSearchEntries } from './source-control/repository-git-author-search-entries'
 import { getRepositoryMcpConfigSearchEntries } from './mcp/mcp-config-search'
 import { getRepositoryGitHooksSearchEntries } from './hooks/repository-git-hooks-search-entries'
@@ -28,7 +28,6 @@ function getRepositorySearchParts(
   options: RepositoryPaneSearchOptions = {},
   t: Translate = translate
 ) {
-  const translateSearchKeyword = searchKeywordTranslator(t)
   const isFolder = isFolderRepo(repo)
   const isLocalWindowsProject =
     options.isLocalWindowsProject ??
@@ -38,20 +37,17 @@ function getRepositorySearchParts(
     title: t('components.RepositoryJiraProjectSection.title', 'Default Jira project'),
     description: t(
       'components.RepositoryJiraProjectSection.description',
-      'Default the Jira issue picker and Tasks list to this project. You can change it for each worktree.'
+      'Default Jira project for Tasks and issue selection. Override per worktree.'
     ),
-    keywords: [
-      repo.displayName,
-      ...translateSearchKeyword('components.RepositoryJiraProjectSection.keywordJira', 'jira'),
-      ...translateSearchKeyword(
-        'components.RepositoryJiraProjectSection.keywordDefaultProject',
-        'default project'
-      ),
-      ...translateSearchKeyword(
-        'components.RepositoryJiraProjectSection.keywordIssuePicker',
-        'issue picker'
-      )
-    ]
+    keywords: searchKeywords(
+      [
+        repo.displayName,
+        ['components.RepositoryJiraProjectSection.keywordJira', 'jira'],
+        ['components.RepositoryJiraProjectSection.keywordDefaultProject', 'default project'],
+        ['components.RepositoryJiraProjectSection.keywordIssuePicker', 'issue picker']
+      ],
+      t
+    )
   }
   const displayName = {
     title: t('auto.components.settings.repository.search.7f380f89ea', 'Display name'),
@@ -59,18 +55,15 @@ function getRepositorySearchParts(
       'auto.components.settings.repository.search.883aad2801',
       'Project-specific display details for the sidebar and tabs.'
     ),
-    keywords: [
-      repo.displayName,
-      repo.path,
-      ...translateSearchKeyword(
-        'auto.components.settings.repository.search.92af66c7ce',
-        'project name'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.repository.search.cd73b976d7',
-        'repository name'
-      )
-    ]
+    keywords: searchKeywords(
+      [
+        repo.displayName,
+        repo.path,
+        ['auto.components.settings.repository.search.92af66c7ce', 'project name'],
+        ['auto.components.settings.repository.search.cd73b976d7', 'repository name']
+      ],
+      t
+    )
   }
   const icon = {
     title: t('auto.components.settings.repository.search.0fe07b9e90', 'Project icon'),
@@ -78,24 +71,21 @@ function getRepositorySearchParts(
       'auto.components.settings.repository.search.a1f3a2bd47',
       'Project icon and color used in the sidebar and tabs.'
     ),
-    keywords: [
-      repo.displayName,
-      ...translateSearchKeyword(
-        'auto.components.settings.repository.search.6438a94c63',
-        'project icon'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.repository.search.b2546efab5',
-        'repository icon'
-      ),
-      ...translateSearchKeyword('auto.components.settings.repository.search.8d045419b1', 'color'),
-      ...translateSearchKeyword('auto.components.settings.repository.search.6d8de2f090', 'hex'),
-      ...translateSearchKeyword('auto.components.settings.repository.search.c1075178cf', 'badge'),
-      ...translateSearchKeyword('auto.components.settings.repository.search.cb4b4de666', 'avatar'),
-      ...translateSearchKeyword('auto.components.settings.repository.search.9dc60d7f6d', 'github'),
-      ...translateSearchKeyword('auto.components.settings.repository.search.1e73e840ff', 'emoji'),
-      ...translateSearchKeyword('auto.components.settings.repository.search.27733eb6c1', 'favicon')
-    ]
+    keywords: searchKeywords(
+      [
+        repo.displayName,
+        ['auto.components.settings.repository.search.6438a94c63', 'project icon'],
+        ['auto.components.settings.repository.search.b2546efab5', 'repository icon'],
+        ['auto.components.settings.repository.search.8d045419b1', 'color'],
+        ['auto.components.settings.repository.search.6d8de2f090', 'hex'],
+        ['auto.components.settings.repository.search.c1075178cf', 'badge'],
+        ['auto.components.settings.repository.search.cb4b4de666', 'avatar'],
+        ['auto.components.settings.repository.search.9dc60d7f6d', 'github'],
+        ['auto.components.settings.repository.search.1e73e840ff', 'emoji'],
+        ['auto.components.settings.repository.search.27733eb6c1', 'favicon']
+      ],
+      t
+    )
   }
   const github = !isFolder
     ? {
@@ -104,23 +94,17 @@ function getRepositorySearchParts(
           'auto.components.settings.repository.search.githubAccountDescription',
           'Bind a keyring gh login for this project’s GitHub API calls.'
         ),
-        keywords: [
-          repo.displayName,
-          ...translateSearchKeyword(
-            'auto.components.settings.repository.search.9dc60d7f6d',
-            'github'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.repository.search.githubAccountKeyword',
-            'github account'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.repository.search.ghAccount',
-            'gh account'
-          ),
-          ...translateSearchKeyword('auto.components.settings.repository.search.login', 'login'),
-          ...translateSearchKeyword('auto.components.settings.repository.search.token', 'token')
-        ]
+        keywords: searchKeywords(
+          [
+            repo.displayName,
+            ['auto.components.settings.repository.search.9dc60d7f6d', 'github'],
+            ['auto.components.settings.repository.search.githubAccountKeyword', 'github account'],
+            ['auto.components.settings.repository.search.ghAccount', 'gh account'],
+            ['auto.components.settings.repository.search.login', 'login'],
+            ['auto.components.settings.repository.search.token', 'token']
+          ],
+          t
+        )
       }
     : undefined
   const fork =
@@ -131,36 +115,21 @@ function getRepositorySearchParts(
             'auto.components.settings.repository.search.keepForkUpToDateDescription',
             'Safely fast-forward this fork from upstream.'
           ),
-          keywords: [
-            repo.displayName,
-            repo.upstream.owner,
-            repo.upstream.repo,
-            ...translateSearchKeyword('auto.components.settings.repository.search.fork', 'fork'),
-            ...translateSearchKeyword(
-              'auto.components.settings.repository.search.upstream',
-              'upstream'
-            ),
-            ...translateSearchKeyword(
-              'auto.components.settings.repository.search.syncFork',
-              'sync fork'
-            ),
-            ...translateSearchKeyword(
-              'auto.components.settings.repository.search.fastForward',
-              'fast-forward'
-            ),
-            ...translateSearchKeyword(
-              'auto.components.settings.repository.search.behindUpstream',
-              'behind upstream'
-            ),
-            ...translateSearchKeyword(
-              'auto.components.settings.repository.search.origin',
-              'origin'
-            ),
-            ...translateSearchKeyword(
-              'auto.components.settings.repository.search.defaultBranch',
-              'default branch'
-            )
-          ]
+          keywords: searchKeywords(
+            [
+              repo.displayName,
+              repo.upstream.owner,
+              repo.upstream.repo,
+              ['auto.components.settings.repository.search.fork', 'fork'],
+              ['auto.components.settings.repository.search.upstream', 'upstream'],
+              ['auto.components.settings.repository.search.syncFork', 'sync fork'],
+              ['auto.components.settings.repository.search.fastForward', 'fast-forward'],
+              ['auto.components.settings.repository.search.behindUpstream', 'behind upstream'],
+              ['auto.components.settings.repository.search.origin', 'origin'],
+              ['auto.components.settings.repository.search.defaultBranch', 'default branch']
+            ],
+            t
+          )
         }
       : undefined
   const projectRuntime = !isLocalWindowsProject
@@ -168,34 +137,22 @@ function getRepositorySearchParts(
     : {
         title: t('auto.components.settings.repository.search.7a89e2dc09', 'Project runtime'),
         description: t(
-          'auto.components.settings.repository.search.projectRuntimeDescription',
-          'Choose whether this project runs on Windows or WSL.'
+          'settings.repository.projectRuntimeWhere',
+          'Choose where this project’s terminals and agents run.'
         ),
-        keywords: [
-          repo.displayName,
-          ...translateSearchKeyword(
-            'auto.components.settings.repository.search.runtime',
-            'runtime'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.repository.search.execution',
-            'execution'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.repository.search.windowsHost',
-            'windows host'
-          ),
-          ...translateSearchKeyword('auto.components.settings.repository.search.wsl', 'wsl'),
-          ...translateSearchKeyword('auto.components.settings.repository.search.distro', 'distro'),
-          ...translateSearchKeyword(
-            'auto.components.settings.repository.search.agentRuntime',
-            'agent runtime'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.repository.search.skillRuntime',
-            'skill runtime'
-          )
-        ]
+        keywords: searchKeywords(
+          [
+            repo.displayName,
+            ['auto.components.settings.repository.search.runtime', 'runtime'],
+            ['auto.components.settings.repository.search.execution', 'execution'],
+            ['auto.components.settings.repository.search.windowsHost', 'windows host'],
+            ['auto.components.settings.repository.search.wsl', 'wsl'],
+            ['auto.components.settings.repository.search.distro', 'distro'],
+            ['auto.components.settings.repository.search.agentRuntime', 'agent runtime'],
+            ['auto.components.settings.repository.search.skillRuntime', 'skill runtime']
+          ],
+          t
+        )
       }
   const { removeProject, sidebarVisibility } = getRepositoryPresenceSearchEntries(repo, t)
   return {
@@ -221,37 +178,31 @@ export function getRepositoryPaneSearchEntries(
   t: Translate = translate
 ): SettingsSearchEntry[] {
   const parts = getRepositorySearchParts(repo, options, t)
-  const entries = [
-    getRepositoryFormatterSearchEntry(t),
-    parts.agentTrust,
-    parts.browserProfile,
-    parts.jira,
-    parts.displayName,
-    parts.icon
-  ]
-  if (parts.github) {
-    entries.push(parts.github)
+  const entries: SettingsSearchEntry[] = []
+  const add = (
+    projectSubPage: NonNullable<SettingsSearchEntry['projectSubPage']>,
+    ...items: (SettingsSearchEntry | undefined)[]
+  ): void => {
+    for (const item of items) {
+      if (item) {
+        entries.push({ ...item, projectSubPage })
+      }
+    }
   }
-  if (parts.fork) {
-    entries.push(parts.fork)
-  }
-  if (parts.projectRuntime) {
-    entries.push(parts.projectRuntime)
-  }
+  add('worktrees', getRepositoryFormatterSearchEntry(t))
+  add('agents', parts.agentTrust, parts.browserProfile)
+  add('general', parts.jira, parts.displayName, parts.icon)
+  add('source-control', parts.github, parts.fork)
+  add('hosts', parts.projectRuntime)
   if (!isFolderRepo(repo)) {
-    entries.push(...getRepositoryGitWorktreeSearchEntries(repo, t))
-    entries.push(...getRepositoryWorkspaceCleanupSearchEntries(repo, t))
+    add('worktrees', ...getRepositoryGitWorktreeSearchEntries(repo, t))
+    add('hooks', ...getRepositoryWorkspaceCleanupSearchEntries(repo, t))
   }
-  entries.push(parts.sidebarVisibility, parts.removeProject)
-  if (parts.sourceControlAi) {
-    entries.push(...parts.sourceControlAi)
-  }
-  if (parts.mcp) {
-    entries.push(...parts.mcp)
-  }
-  if (parts.hooks) {
-    entries.push(...parts.hooks)
-  }
+  add('general', parts.sidebarVisibility)
+  entries.push(parts.removeProject)
+  add('source-control', ...(parts.sourceControlAi ?? []))
+  add('mcp', ...(parts.mcp ?? []))
+  add('hooks', ...(parts.hooks ?? []))
   return entries
 }
 

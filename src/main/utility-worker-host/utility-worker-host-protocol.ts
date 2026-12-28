@@ -66,6 +66,8 @@ export type UtilityWorkerPortEvent =
   | { type: 'loaded' }
   /** `seq` on every chunk of a reply held against the relay budget; main acks it once consumed. */
   | { type: 'message'; bytes: Uint8Array; more: boolean; seq?: number }
+  /** UTF-8 JSON reply chunks used when the host runs in Bun AOT (`orca-runtime`) over IPC. */
+  | { type: 'json-message'; json: string; more: boolean; seq?: number }
   | { type: 'error'; error: UtilityWorkerFailure }
   | { type: 'exit'; code: number }
 

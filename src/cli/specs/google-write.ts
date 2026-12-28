@@ -15,7 +15,7 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
     path: ['gmail', 'draft'],
     summary: 'Save a mail draft: new, a reply, a forward, or a revision of one',
     usage:
-      'orca gmail draft --to <email> --subject <text> (--body <text> | --body-file <path|->) [--reply-to <gmail:msg:…> [--reply-all]] [--forward <gmail:msg:…>] [--draft <gmail:draft:…>] [--cc <email>] [--bcc <email>] [--attach <path>] [--account <email>] [--json]',
+      'orca gmail draft [--to <email>] --subject <text> (--body <text> | --body-file <path|->) [--reply-to <gmail:msg:…> [--reply-all]] [--forward <gmail:msg:…>] [--draft <gmail:draft:…>] [--cc <email>] [--bcc <email>] [--attach <path>] [--account <email>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'to',
@@ -37,7 +37,7 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
       AS_OWNER,
       'Only saves: nothing is sent until `orca gmail send <draft>`. When the person asked you to send it, send it; otherwise the draft waits for your owner in Gmail.',
       'A reply goes to the sender (everyone on it with --reply-all), stays in its thread and keeps the "Re:" subject; --to and --cc add people. --forward includes the message and its attachments.',
-      `--draft revises a saved draft after feedback, keeping what you don’t pass; a new --body replaces all its text, a reply’s quote included. --to, --cc and --bcc repeat or take commas. --attach repeats, up to ${Math.floor(GMAIL_DRAFT_ATTACH_MAX_BYTES / 1024)} KB in all: share a Drive link for bigger files.`,
+      `--draft revises a saved draft after feedback, keeping what you don’t pass; a new --body replaces all its text, a reply’s quote included. --to, --cc and --bcc repeat or take commas; a new draft or a forward needs at least one of them. --attach repeats, up to ${Math.floor(GMAIL_DRAFT_ATTACH_MAX_BYTES / 1024)} KB in all: share a Drive link for bigger files.`,
       ASKED_BY
     ],
     examples: [
@@ -57,6 +57,19 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
       'Sends from your owner’s address, as written. Send when the person asked you to send ("send it"); an automation drafts for your owner instead, unless its instructions say to send.'
     ],
     examples: ['orca gmail send gmail:draft:r-123']
+  },
+  {
+    path: ['gmail', 'trash-draft'],
+    summary: 'Move a draft to Trash',
+    usage: 'orca gmail trash-draft <gmail:draft:…> [--account <email>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'ref', 'account'],
+    positionalArgs: ['ref'],
+    destructive: true,
+    notes: [
+      AS_OWNER,
+      'Only for a draft the person wants gone, or one you made that a new one replaces. Gmail keeps it in Trash for 30 days; Move to Inbox there brings it back.'
+    ],
+    examples: ['orca gmail trash-draft gmail:draft:r-123']
   },
   {
     path: ['gmail', 'archive'],
@@ -82,7 +95,8 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
     valueFlags: ['remove'],
     notes: [
       AS_OWNER,
-      'Labels by name; --add makes a label that doesn’t exist yet. Starred, Important, Unread and Inbox work too.'
+      'Labels by name; --add makes a label that doesn’t exist yet. Starred, Important, Unread and Inbox work too.',
+      'Not spam: --add Inbox takes mail out of Spam. Mail in Trash stays there; the person can move it back in Gmail.'
     ],
     examples: ['orca gmail label gmail:thread:18c2f0a1b2c3d4e5 --add Receipts --remove "To do"']
   },
@@ -208,6 +222,7 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['calendar', 'suggest-time'],
     summary: 'Find free times for you and other people',
+    rootHelp: { section: 'Bots', order: 1, summary: 'Free times for you and other people' },
     usage:
       'orca calendar suggest-time --with <email> --duration <30m> [--hours 09:00-17:00] [--from <day|time>] [--to <day|time>] [--account <email>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'with', 'duration', 'hours', 'from', 'to', 'account'],

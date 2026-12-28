@@ -3,6 +3,17 @@ import { appendFileSync } from 'node:fs'
 // Main installs diagnostics here; daemon, relay, and CLI cannot depend on main code.
 export type SpawnObserver = (command: string, args: readonly string[], blockMs: number) => void
 
+type SyncSpawnBoundary = {
+  enter: (source: string, file: string) => number
+  exit: (start: number, source: string, file: string) => void
+}
+
+export let syncSpawnBoundary: SyncSpawnBoundary | undefined
+
+export function setSyncSpawnBoundary(boundary?: SyncSpawnBoundary): void {
+  syncSpawnBoundary = boundary
+}
+
 let observer: SpawnObserver | null = null
 
 /**

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { hasInteractiveActiveGitStatusConsumer } from '@/app-shell/platform/passive-macos-app-data-access'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -28,12 +29,14 @@ type UseGitStatusFileWatchRefreshParams = {
   enabled: boolean
   fetchStatus: () => void
   gitStatusHugeByWorktree: Record<string, unknown> | undefined
+  /** Precomputed boolean from parent so callers avoid subscribing to raw openFiles/sidebar state twice. */
+  interactiveConsumerVisible?: boolean
   isConnectionReady: (connectionId: string | null | undefined) => boolean
-  openFiles: OpenFile[]
+  openFiles?: OpenFile[]
   /** A section scoped to its own owner mounts only while shown, so it needs no sidebar consumer. */
   ownerScoped: boolean
   rightSidebarExplorerView?: RightSidebarExplorerView
-  rightSidebarOpen: boolean
+  rightSidebarOpen?: boolean
   worktreePath: string | null
 }
 
@@ -100,15 +103,20 @@ export function useGitStatusFileWatchRefresh({
   enabled,
   fetchStatus,
   gitStatusHugeByWorktree,
+  interactiveConsumerVisible,
   isConnectionReady,
-  openFiles,
+  openFiles = [],
   ownerScoped,
   rightSidebarExplorerView,
   rightSidebarOpen,
   worktreePath
 }: UseGitStatusFileWatchRefreshParams): void {
-  // The stored tab can be hidden for this workspace while another tab renders in its place.
-  const shownTab = useAppStore((state) => state.rightSidebarEffectiveTab ?? state.rightSidebarTab)
+  // Only subscribe to rightSidebarTab when caller did not precompute interactiveConsumerVisible.
+  const shownTab = useAppStoreFields(['rightSidebarEffectiveTab', 'rightSidebarTab'], (state) =>
+    interactiveConsumerVisible !== undefined
+      ? null
+      : (state.rightSidebarEffectiveTab ?? state.rightSidebarTab)
+  )
   const activeRuntimeEnvironmentId = useAppStore((state) =>
     runtimeEnvironmentId !== undefined
       ? runtimeEnvironmentId
@@ -116,19 +124,28 @@ export function useGitStatusFileWatchRefresh({
   )
   const fetchStatusRef = useRef(fetchStatus)
   fetchStatusRef.current = fetchStatus
-  const shouldSubscribe = shouldSubscribeGitStatusFileWatchRefresh({
-    enabled,
-    ownerScoped,
-    activeWorktreeId,
-    worktreePath,
-    activeRepoSupportsGit,
-    connectionReady: isConnectionReady(activeConnectionId),
-    huge: !!activeWorktreeId && !!gitStatusHugeByWorktree?.[activeWorktreeId],
-    rightSidebarOpen,
-    shownTab,
-    rightSidebarExplorerView,
-    openFiles
-  })
+  const shouldSubscribe =
+    interactiveConsumerVisible !== undefined || shownTab === null
+      ? enabled &&
+        !!activeWorktreeId &&
+        !!worktreePath &&
+        activeRepoSupportsGit &&
+        isConnectionReady(activeConnectionId) &&
+        !(!!activeWorktreeId && !!gitStatusHugeByWorktree?.[activeWorktreeId]) &&
+        (ownerScoped || interactiveConsumerVisible === true)
+      : shouldSubscribeGitStatusFileWatchRefresh({
+          enabled,
+          ownerScoped,
+          activeWorktreeId,
+          worktreePath,
+          activeRepoSupportsGit,
+          connectionReady: isConnectionReady(activeConnectionId),
+          huge: !!activeWorktreeId && !!gitStatusHugeByWorktree?.[activeWorktreeId],
+          rightSidebarOpen: rightSidebarOpen ?? false,
+          shownTab,
+          rightSidebarExplorerView,
+          openFiles
+        })
 
   useEffect(() => {
     if (!shouldSubscribe || !worktreePath) {

@@ -5,7 +5,7 @@ import {
   isBrowserClientPageFreed
 } from '../../host-guest/client-pages/browser-client-page-freed-pages'
 import { whenBrowserClientPageContainerShown } from '../../host-guest/client-pages/browser-client-page-paint-retention'
-import { consumeBrowserPageDeferredNavigation } from '../../navigate/browser-page-deferred-navigation'
+import { consumeBrowserPageDeferredNavigation } from '@/lib/browser/navigation/browser-page-deferred-navigation'
 import type { BrowserGuestMetadata } from '../../../../../../shared/browser/guest-lifecycle/browser-guest-metadata'
 import type { ClientHostedBrowserPagePaneProps } from '../../describe-page/browser-page-types'
 

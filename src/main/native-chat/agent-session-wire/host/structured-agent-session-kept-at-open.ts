@@ -1,6 +1,6 @@
 import { providerRelayRunLiveness } from '../../../provider-relay/app-provider-relays'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import {
   restoreJournalSqlFailure,
   type JournalWriterSettled
@@ -40,5 +40,5 @@ export async function recoverStructuredAgentSessionKeptOpen(
   if (result !== null && typeof result === 'object' && 'failure' in result) {
     throw restoreJournalSqlFailure(result.failure)
   }
-  await journal.markQueueReopen(fence, openedSince)
+  await journal.markQueueReopen(fence, 'restart', openedSince)
 }

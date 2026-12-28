@@ -1,5 +1,5 @@
 import React from 'react'
-import { Check, Filter, PanelLeftClose, Search } from 'lucide-react'
+import { Check, ListFilter, PanelLeftClose, Search } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { HorizontalCollapse } from '@/components/ui/collapse'
@@ -21,6 +21,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   buildCombinedDiffBranchTreeRoots,
   buildCombinedDiffUncommittedTreeGroups,
+  uncommittedAreaLabel,
   type CombinedDiffTreeGroup,
   type CombinedDiffTreeNode
 } from './combined-diff-file-tree-model'
@@ -81,6 +82,10 @@ function CombinedDiffFileTreePanel({
   setTreeState: React.Dispatch<React.SetStateAction<CombinedDiffFileTreeState>>
 }): React.JSX.Element {
   const t = useTranslate()
+  const filterFilesLabel = t(
+    'auto.components.editor.CombinedDiffFileTree.4cc7b83ffe',
+    'Filter files...'
+  )
   const { collapsedDirectoryKeys, query, excludedExtensions, includeViewed } = treeState
   // Use state so virtualized lists receive the scroller on their first mount.
   const [listScrollElement, setListScrollElement] = React.useState<HTMLDivElement | null>(null)
@@ -207,10 +212,8 @@ function CombinedDiffFileTreePanel({
             <Input
               value={query}
               onChange={(event) => setTreeState((prev) => ({ ...prev, query: event.target.value }))}
-              placeholder={t(
-                'auto.components.editor.CombinedDiffFileTree.4cc7b83ffe',
-                'Filter files...'
-              )}
+              aria-label={filterFilesLabel}
+              placeholder={filterFilesLabel}
               className="h-8 pl-7 text-xs"
             />
           </div>
@@ -226,7 +229,7 @@ function CombinedDiffFileTreePanel({
                 )}
                 className={cn(activeFilterCount > 0 && 'border-foreground/30 text-foreground')}
               >
-                <Filter className="size-3.5" />
+                <ListFilter className="size-3.5" />
               </Button>
             </PopoverTrigger>
             <PopoverContent align="end" side="bottom" sideOffset={6} className="w-56 p-0">
@@ -312,7 +315,7 @@ function CombinedDiffFileTreePanel({
                     data-list-fold-key={`group:${group.area}`}
                     className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground"
                   >
-                    {group.label}
+                    {uncommittedAreaLabel(group.area, t)}
                   </div>
                   <CombinedDiffFileTreeRows
                     rows={view.rows}

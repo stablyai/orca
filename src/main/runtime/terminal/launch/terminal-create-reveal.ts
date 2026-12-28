@@ -62,9 +62,9 @@ export function revealCreatedTerminal(args: {
       )
     }
   }
-  // Why: background skips focus, not the tab; only a pane minted here, not caller-named or adopted, needs one (#40721).
+  // Why: main's layout already holds the tab, so a background create needs no window reveal (#40721).
   const background = presentation === 'background'
-  if ((!background || (opts.leafId === undefined && !adoptedStablePane)) && reveal) {
+  if (!background && reveal) {
     return (async () => {
       try {
         await reveal(workspace.id, {

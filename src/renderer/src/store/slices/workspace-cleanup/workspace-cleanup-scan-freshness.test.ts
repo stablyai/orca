@@ -2,11 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { makeFacetCandidate as makeCandidate } from '@/components/workspace-cleanup/query/workspace-cleanup-facet.test.fixture'
-import { selectWorkspaceCleanupGitEvidenceTargets } from '@/components/workspace-cleanup/candidate-evidence/workspace-cleanup-git-evidence'
+import { selectWorkspaceCleanupGitEvidenceTargets } from '@/store/slices/workspace-cleanup/workspace-cleanup-git-evidence'
 import {
   canReuseWorkspaceCleanupScan,
   getWorkspaceCleanupFleetSignature,
-  WORKSPACE_CLEANUP_SCAN_FRESHNESS_MS,
   type WorkspaceCleanupFreshnessState
 } from './workspace-cleanup-scan-freshness'
 
@@ -66,30 +65,22 @@ function makeFreshState(
 }
 
 describe('workspace cleanup scan freshness & invalidation', () => {
-  it('measures freshness from settle time, expires at the boundary, and rejects partial scans with errors', () => {
-    const settledAt = T0 + 30_000
-    const state = makeFreshState({ workspaceCleanupScanSettledAt: settledAt })
-    expect(
-      canReuseWorkspaceCleanupScan(state, T0 + WORKSPACE_CLEANUP_SCAN_FRESHNESS_MS + 10_000)
-    ).toBe(true)
-    expect(
-      canReuseWorkspaceCleanupScan(state, settledAt + WORKSPACE_CLEANUP_SCAN_FRESHNESS_MS - 1)
-    ).toBe(true)
-    expect(
-      canReuseWorkspaceCleanupScan(state, settledAt + WORKSPACE_CLEANUP_SCAN_FRESHNESS_MS)
-    ).toBe(false)
-    expect(canReuseWorkspaceCleanupScan(state, settledAt - 1)).toBe(false)
+  it.each(['visible', 'detected'])(
+    'invalidates when the %s catalog gains or loses a Git lock',
+    (source) => {
+      const catalog = (row: typeof WT & { locked?: boolean }) =>
+        source === 'visible'
+          ? { worktreesByRepo: { [REPO.id]: [row] } }
+          : { worktreesByRepo: {}, detectedWorktreesByRepo: { [REPO.id]: { worktrees: [row] } } }
+      const unlocked = catalog(WT)
+      const locked = catalog({ ...WT, locked: true })
+      const reuse = (before: typeof unlocked, after: typeof unlocked) =>
+        canReuseWorkspaceCleanupScan({ ...makeFreshState(before), ...after }, T0 + 70_000)
 
-    const partial = makeFreshState({
-      workspaceCleanupScan: {
-        scannedAt: T0,
-        candidates: [makeCandidate()],
-        errors: [{ repoId: 'repo-1', repoName: 'repo', message: 'git failed' }]
-      },
-      workspaceCleanupScanSettledAt: settledAt
-    })
-    expect(canReuseWorkspaceCleanupScan(partial, settledAt + 1_000)).toBe(false)
-  })
+      expect(reuse(unlocked, catalog({ ...WT, locked: false }))).toBe(true)
+      expect([reuse(unlocked, locked), reuse(locked, unlocked)]).toEqual([false, false])
+    }
+  )
 
   it('invalidates on workspace/pin/folder/repo/host changes while surviving periodic health polls', () => {
     const base = makeFreshState()

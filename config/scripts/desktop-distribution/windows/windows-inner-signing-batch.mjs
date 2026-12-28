@@ -14,9 +14,32 @@ import {
 import { dirname, extname, join, resolve } from 'node:path'
 
 const UNINSTALLER_REL_PATH = 'uninstaller/orca-uninstaller.exe'
-const ALWAYS_STAGE_PER_ARCH = new Set(['Orca.exe', UNINSTALLER_REL_PATH])
 const PE32_MAGIC = 0x10b
 const PE32PLUS_MAGIC = 0x20b
+const SUPPORTED_ARCHES = new Set(['x64', 'arm64'])
+
+export function parseArchesArg(value, fallback = ['x64', 'arm64']) {
+  if (value === undefined || value === null) {
+    return [...fallback]
+  }
+  const arches = [
+    ...new Set(
+      String(value)
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean)
+    )
+  ]
+  if (arches.length === 0) {
+    throw new Error('At least one Windows architecture must be specified')
+  }
+  for (const arch of arches) {
+    if (!SUPPORTED_ARCHES.has(arch)) {
+      throw new Error(`Unsupported Windows architecture: ${arch}`)
+    }
+  }
+  return arches
+}
 
 function toPosixPath(path) {
   return path.replaceAll('\\', '/')
@@ -130,6 +153,38 @@ export function peMatchesUnsignedSource(unsignedBuf, signedBuf) {
 }
 
 /**
+ * Computes the unique `<sha256><ext>` signed-PE cache keys required by the staged unsigned PEs.
+ */
+export function collectInnerSigningCacheKeys({ inputDir, arches = ['x64', 'arm64'] }) {
+  const keys = new Set()
+  for (const arch of arches) {
+    const listPath = join(inputDir, arch, 'inner-signing-list.txt')
+    const stageDir = join(inputDir, arch, 'signing-stage')
+    if (!existsSync(listPath)) {
+      throw new Error(`Missing staged inner signing list for ${arch} at ${listPath}`)
+    }
+    if (!existsSync(stageDir)) {
+      throw new Error(`Missing staged inner binaries directory for ${arch} at ${stageDir}`)
+    }
+    const listedRelPaths = readSigningList(listPath).map(toPosixPath)
+    if (!listedRelPaths.includes('Orca.exe')) {
+      throw new Error(`Missing Orca.exe in ${arch} inner signing list`)
+    }
+    for (const relPath of [...listedRelPaths, UNINSTALLER_REL_PATH]) {
+      assertSafeRelativePosixPath(relPath)
+      const sourcePath = fromPosixPath(stageDir, relPath)
+      if (!existsSync(sourcePath)) {
+        throw new Error(`Missing staged PE file for ${arch}: ${sourcePath}`)
+      }
+      const digest = sha256Buffer(readFileSync(sourcePath))
+      const ext = extname(relPath).toLowerCase()
+      keys.add(`${digest}${ext}`)
+    }
+  }
+  return [...keys].sort()
+}
+
+/**
  * Combines per-architecture unsigned Windows inner PE stages into one SignPath batch,
  * reusing verified SignPath-signed cached binaries for unchanged PEs and staging remaining
  * byte-identical binaries once by SHA-256.
@@ -151,7 +206,9 @@ export function combineInnerSigningBatch({
   let cachedFiles = 0
   let cachedBytes = 0
   let stagedNodeFiles = 0
+  let stagedExeFiles = 0
   let smallestCachedNode = null
+  let smallestCachedExe = null
 
   for (const arch of arches) {
     const listPath = join(inputDir, arch, 'inner-signing-list.txt')
@@ -181,14 +238,6 @@ export function combineInnerSigningBatch({
         throw new Error(`Missing staged PE file for ${arch}: ${sourcePath}`)
       }
       const stagedPath = `${arch}/${relPath}`
-      if (ALWAYS_STAGE_PER_ARCH.has(relPath)) {
-        const destPath = fromPosixPath(outputDir, stagedPath)
-        mkdirSync(dirname(destPath), { recursive: true })
-        copyFileSync(sourcePath, destPath)
-        archEntries[relPath] = { source: 'signed', stagedPath, cacheFile: null }
-        uniqueFiles += 1
-        continue
-      }
       const sourceBuf = readFileSync(sourcePath)
       const digest = sha256Buffer(sourceBuf)
       const ext = extname(relPath).toLowerCase()
@@ -207,6 +256,12 @@ export function combineInnerSigningBatch({
               (smallestCachedNode === null || sourceBuf.length < smallestCachedNode.size)
             ) {
               smallestCachedNode = { arch, relPath, sourcePath, cacheFile, size: sourceBuf.length }
+            }
+            if (
+              ext === '.exe' &&
+              (smallestCachedExe === null || sourceBuf.length < smallestCachedExe.size)
+            ) {
+              smallestCachedExe = { arch, relPath, sourcePath, cacheFile, size: sourceBuf.length }
             }
             continue
           }
@@ -230,36 +285,74 @@ export function combineInnerSigningBatch({
       uniqueFiles += 1
       if (ext === '.node') {
         stagedNodeFiles += 1
+      } else if (ext === '.exe') {
+        stagedExeFiles += 1
       }
     }
 
     entries[arch] = archEntries
   }
 
-  // SignPath's windows-inner-binaries-zip requires at least one **/*.node match (min-matches="1").
-  // When every .node addon hits the signed PE cache, stage the smallest one so the batch stays valid.
-  if (stagedNodeFiles === 0 && smallestCachedNode !== null) {
-    const { arch, relPath, sourcePath, cacheFile, size } = smallestCachedNode
-    const stagedPath = `${arch}/${relPath}`
-    const destPath = fromPosixPath(outputDir, stagedPath)
-    mkdirSync(dirname(destPath), { recursive: true })
-    copyFileSync(sourcePath, destPath)
-    entries[arch][relPath] = { source: 'signed', stagedPath, cacheFile }
-    uniqueFiles += 1
-    cachedFiles -= 1
-    cachedBytes -= size
+  // SignPath windows-inner-binaries-zip artifact config; satisfied only when an inner request will actually run:
+  //   <include path="**/*.exe" min-matches="1" max-matches="unbounded" />
+  //   <include path="**/*.node" min-matches="1" max-matches="unbounded" />
+  //   <include path="**/*.dll" min-matches="0" max-matches="unbounded" />
+  // When uniqueFiles === 0, every PE hit the verified cache and the workflow skips Request 1 entirely.
+  if (uniqueFiles > 0) {
+    // **/*.node min-matches="1": promote the smallest cached .node when none is staged.
+    if (stagedNodeFiles === 0 && smallestCachedNode !== null) {
+      const { arch, relPath, sourcePath, cacheFile, size } = smallestCachedNode
+      const stagedPath = `${arch}/${relPath}`
+      const destPath = fromPosixPath(outputDir, stagedPath)
+      mkdirSync(dirname(destPath), { recursive: true })
+      copyFileSync(sourcePath, destPath)
+      entries[arch][relPath] = { source: 'signed', stagedPath, cacheFile }
+      uniqueFiles += 1
+      cachedFiles -= 1
+      cachedBytes -= size
+    }
+    // **/*.exe min-matches="1": promote the smallest cached .exe (never 250 MB Orca.exe if a smaller helper exists).
+    if (stagedExeFiles === 0 && smallestCachedExe !== null) {
+      const { arch, relPath, sourcePath, cacheFile, size } = smallestCachedExe
+      const stagedPath = `${arch}/${relPath}`
+      const destPath = fromPosixPath(outputDir, stagedPath)
+      mkdirSync(dirname(destPath), { recursive: true })
+      copyFileSync(sourcePath, destPath)
+      entries[arch][relPath] = { source: 'signed', stagedPath, cacheFile }
+      uniqueFiles += 1
+      cachedFiles -= 1
+      cachedBytes -= size
+    }
   }
 
-  writeFileSync(manifestPath, `${JSON.stringify({ version: 2, entries }, null, 2)}\n`)
-  return { uniqueFiles, dedupedFiles, dedupedBytes, cachedFiles, cachedBytes }
+  const needsSigning = uniqueFiles > 0
+  const stats = { uniqueFiles, dedupedFiles, dedupedBytes, cachedFiles, cachedBytes }
+  writeFileSync(
+    manifestPath,
+    `${JSON.stringify({ version: 2, arches, needsSigning, stats, entries }, null, 2)}\n`
+  )
+  return { needsSigning, ...stats }
 }
 
-/** Deletes cache entries not referenced by the current release manifest so the cache stays bounded. */
+/**
+ * Deletes cache entries not referenced by the current release manifest when all supported
+ * architectures are active. Partial-arch manifests (e.g. x64-only when Windows ARM64 is off)
+ * skip pruning so cached signed PEs for the inactive architecture remain available in the GHA fallback cache.
+ */
 export function pruneSignedPeCache({ manifestPath, cacheDir }) {
   if (!existsSync(cacheDir)) {
     return { removedFiles: 0, keptFiles: 0 }
   }
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  if (
+    Array.isArray(manifest.arches) &&
+    ![...SUPPORTED_ARCHES].every((arch) => manifest.arches.includes(arch))
+  ) {
+    const keptFiles = readdirSync(cacheDir, { withFileTypes: true }).filter((e) =>
+      e.isFile()
+    ).length
+    return { removedFiles: 0, keptFiles, skipped: true }
+  }
   const activeCacheFiles = new Set()
   for (const archEntries of Object.values(manifest.entries ?? {})) {
     for (const entry of Object.values(archEntries ?? {})) {
@@ -287,42 +380,58 @@ const isCliInvocation =
   realpathSync(import.meta.filename) === realpathSync(resolve(process.argv[1]))
 
 if (isCliInvocation) {
-  const [command, ...args] = process.argv.slice(2)
+  const [command, ...rawArgs] = process.argv.slice(2)
   if (command === 'combine') {
-    const [inputDir, outputDir, manifestPath, listOutputDir, cacheDir] = args
+    const positional = []
+    let hasArchesFlag = false
+    let archesArg
+    for (let i = 0; i < rawArgs.length; i += 1) {
+      if (rawArgs[i] === '--arches') {
+        hasArchesFlag = true
+        archesArg = rawArgs[i + 1] ?? ''
+        i += 1
+        continue
+      }
+      positional.push(rawArgs[i])
+    }
+    const [inputDir, outputDir, manifestPath, listOutputDir, cacheDir] = positional
     if (!inputDir || !outputDir || !manifestPath) {
       process.stderr.write(
-        'Usage: windows-inner-signing-batch.mjs combine <inputDir> <outputDir> <manifestPath> [listOutputDir] [cacheDir]\n'
+        'Usage: windows-inner-signing-batch.mjs combine <inputDir> <outputDir> <manifestPath> [listOutputDir] [cacheDir] [--arches x64,arm64]\n'
       )
       process.exit(2)
     }
-    const { uniqueFiles, dedupedFiles, dedupedBytes, cachedFiles, cachedBytes } =
+    const arches = parseArchesArg(hasArchesFlag ? archesArg : undefined)
+    const { needsSigning, uniqueFiles, dedupedFiles, dedupedBytes, cachedFiles, cachedBytes } =
       combineInnerSigningBatch({
         inputDir: resolve(inputDir),
         outputDir: resolve(outputDir),
         manifestPath: resolve(manifestPath),
         listOutputDir: listOutputDir ? resolve(listOutputDir) : undefined,
-        cacheDir: cacheDir ? resolve(cacheDir) : undefined
+        cacheDir: cacheDir ? resolve(cacheDir) : undefined,
+        arches
       })
     console.log(
-      `[windows-inner-signing-batch] staged ${uniqueFiles} unique PE file(s) across x64+arm64 ` +
+      `[windows-inner-signing-batch] ${needsSigning ? `staged ${uniqueFiles} unique PE file(s)` : 'all inner PE files hit cache (skipping SignPath inner request)'} across ${arches.join('+')} ` +
         `(reused ${cachedFiles} cached signed file(s), -${(cachedBytes / (1024 * 1024)).toFixed(2)} MiB; ` +
         `deduplicated ${dedupedFiles} identical file(s), -${(dedupedBytes / (1024 * 1024)).toFixed(2)} MiB)`
     )
   } else if (command === 'prune-cache') {
-    const [manifestPath, cacheDir] = args
+    const [manifestPath, cacheDir] = rawArgs
     if (!manifestPath || !cacheDir) {
       process.stderr.write(
         'Usage: windows-inner-signing-batch.mjs prune-cache <manifestPath> <cacheDir>\n'
       )
       process.exit(2)
     }
-    const { removedFiles, keptFiles } = pruneSignedPeCache({
+    const { removedFiles, keptFiles, skipped } = pruneSignedPeCache({
       manifestPath: resolve(manifestPath),
       cacheDir: resolve(cacheDir)
     })
     console.log(
-      `[windows-inner-signing-batch] pruned ${removedFiles} stale cached PE file(s); kept ${keptFiles} active file(s)`
+      skipped
+        ? `[windows-inner-signing-batch] skipped pruning partial-arch cache (${keptFiles} cached file(s) preserved)`
+        : `[windows-inner-signing-batch] pruned ${removedFiles} stale cached PE file(s); kept ${keptFiles} active file(s)`
     )
   } else {
     process.stderr.write('Usage: windows-inner-signing-batch.mjs <combine|prune-cache> ...\n')

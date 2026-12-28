@@ -4,6 +4,7 @@ import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { codexHomeRolloutRelativePath } from '../../codex/history/resume/codex-rollout-layout'
 import type { NativeCodexResumePreparation } from '../../codex/history/resume/codex-ai-vault-session-resume'
 import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
 import type { StructuredAgentSessionAdoption } from './structured-agent-session-history-adoption'
@@ -49,16 +50,13 @@ export async function prepareCodexAdoption(
   ) {
     throw new Error('The prepared conversation account is not recognized on this host.')
   }
-  const original = await admitTranscriptPath(
-    join(source.accountHome.path, 'sessions'),
-    source.transcriptPath
-  )
-  if (!original?.relativePath) {
+  const relativePath = codexHomeRolloutRelativePath(source.accountHome.path, source.transcriptPath)
+  if (!relativePath) {
     throw new Error('The conversation path could not be verified.')
   }
   const prepared = await admitTranscriptPath(
-    join(home, 'sessions'),
-    join(home, 'sessions', original.relativePath)
+    join(home, relativePath.split('/')[0]),
+    join(home, relativePath)
   )
   if (!prepared || !(await stat(prepared.path)).isFile()) {
     throw new Error('The prepared conversation history is unavailable.')

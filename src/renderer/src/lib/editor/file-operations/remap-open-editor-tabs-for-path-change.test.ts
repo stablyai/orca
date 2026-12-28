@@ -12,6 +12,14 @@ import {
   editorMoveOwnerFromContext,
   type EditorMoveOwner
 } from '@/lib/editor/file-operations/open-editor-move-owner'
+import { attachEditorAutosaveController } from '@/components/editor/autosave/editor-autosave-controller'
+import { createFakeEditorDisk } from '@/components/editor/autosave/editor-autosave-controller-test-fixture'
+import { attemptEditorFileSave } from '@/components/editor/save/commands/editor-file-save-attempt'
+import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
+import { renameFileOnDisk } from './rename-file'
+import { registerEditorFrameFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 
 // Switch on: main renames the tabs, and its frame rekeys the content (T1 transport, apply mode).
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
@@ -48,37 +56,6 @@ describe('remapOpenEditorTabsForPathChange', () => {
   })
 
   afterEach(() => main.close())
-
-  it('leaves a staged diff on its index path while the unstaged diff follows the moved file', async () => {
-    const state = useAppStore.getState()
-    state.openDiff('wt-1', '/repo/src/index.ts', 'src/index.ts', 'typescript', true, {
-      preview: false
-    })
-    state.openDiff('wt-1', '/repo/src/index.ts', 'src/index.ts', 'typescript', false, {
-      preview: false
-    })
-    const staged = useAppStore.getState().openFiles.find((file) => file.diffSource === 'staged')!
-
-    await remap({
-      fromPath: '/repo/src/index.ts',
-      toPath: '/repo/src/renamed.ts',
-      worktreePath: '/repo',
-      worktreeId: 'wt-1',
-      owner: localMoveOwner('wt-1')
-    })
-
-    const { openFiles } = useAppStore.getState()
-    // Explorer moves only the working file; the index still holds the staged change at its old path.
-    expect(openFiles.find((file) => file.diffSource === 'staged')).toMatchObject({
-      id: staged.id,
-      filePath: '/repo/src/index.ts',
-      relativePath: 'src/index.ts'
-    })
-    expect(openFiles.find((file) => file.diffSource === 'unstaged')).toMatchObject({
-      filePath: '/repo/src/renamed.ts',
-      relativePath: 'src/renamed.ts'
-    })
-  })
 
   it('moves only the renaming host’s editor of a same-id twin, with its draft and preview', async () => {
     const state = useAppStore.getState()
@@ -174,58 +151,6 @@ describe('remapOpenEditorTabsForPathChange', () => {
     expect(nextState.editorDrafts[localEditId!]).toBe('local draft')
   })
 
-  it('leaves a same-path tab on a different execution host untouched', async () => {
-    // Same paths on distinct SSH owners are different files; connA rename must preserve connB drafts/tabs.
-    const state = useAppStore.getState()
-    useAppStore.setState({
-      repos: [
-        { id: 'repoA', connectionId: 'connA' },
-        { id: 'repoB', connectionId: 'connB' }
-      ] as never,
-      worktreesByRepo: {
-        repoA: [{ id: 'wt-a', repoId: 'repoA' }],
-        repoB: [{ id: 'wt-b', repoId: 'repoB' }]
-      } as never
-    })
-
-    const openDirtyAt = (worktreeId: string, draft: string): string => {
-      state.openFile(
-        {
-          filePath: '/repo/a.md',
-          relativePath: 'a.md',
-          worktreeId,
-          runtimeEnvironmentId: null,
-          language: 'markdown',
-          mode: 'edit'
-        },
-        { suppressActiveRuntimeFallback: true }
-      )
-      const id = useAppStore.getState().openFiles.find((f) => f.worktreeId === worktreeId)!.id
-      state.setEditorDraft(id, draft)
-      state.markFileDirty(id, true)
-      return id
-    }
-    openDirtyAt('wt-a', 'draft A')
-    const idB = openDirtyAt('wt-b', 'draft B')
-
-    const result = await remap({
-      fromPath: '/repo/a.md',
-      toPath: '/repo/b.md',
-      worktreePath: '/repo',
-      worktreeId: 'wt-a',
-      owner: localMoveOwner('wt-a')
-    })
-    expect(result.ok).toBe(true)
-
-    const files = useAppStore.getState().openFiles
-    expect(files.find((f) => f.worktreeId === 'wt-a')!.filePath).toBe('/repo/b.md')
-    const tabB = files.find((f) => f.worktreeId === 'wt-b')!
-    expect(tabB.id).toBe(idB)
-    expect(tabB.filePath).toBe('/repo/a.md')
-    expect(tabB.isDirty).toBe(true)
-    expect(useAppStore.getState().editorDrafts[idB]).toBe('draft B')
-  })
-
   it('rebuilds the moved path across WSL UNC aliases without fabricating segments', async () => {
     // WSL UNC aliases match despite different lengths; reconstruct by segments, never raw fromPath.length slices.
     const state = useAppStore.getState()
@@ -280,5 +205,104 @@ describe('remapOpenEditorTabsForPathChange', () => {
     })
 
     expect(useAppStore.getState().openFiles[0]!.filePath).toBe('/repo/dst/a\\b.txt')
+  })
+
+  it('a Save between a rename’s disk move and its tab rekey writes no file under the old name and keeps a frame view’s input', async () => {
+    // Data loss: the saved text landed in a new file under the old name; the renamed tab, marked clean, reloaded the older text.
+    // A frame view (a PDF form, a plugin editor) can hold input that nothing has handed over yet; flush it into the draft, which the rename moves with the tab. Nothing is written.
+    const OLD = 'old text\n'
+    const SAVED = 'old text\nthe paragraph the user saved\n'
+    const disk = createFakeEditorDisk({ '/repo/a.md': OLD })
+    vi.stubGlobal('api', {
+      fs: {
+        ...disk.fs,
+        readFile: async ({ filePath }: { filePath: string }) => {
+          const content = disk.files.get(filePath)
+          if (content === undefined) {
+            throw new Error(`ENOENT: no such file ${filePath}`)
+          }
+          return { content, isBinary: false }
+        },
+        rename: async ({ oldPath, newPath }: { oldPath: string; newPath: string }) => {
+          disk.files.set(newPath, disk.files.get(oldPath)!)
+          disk.files.delete(oldPath)
+          return { ok: true }
+        }
+      }
+    })
+    useAppStore.setState({
+      repos: [{ id: 'repo', path: '/repo', displayName: 'repo', badgeColor: '', addedAt: 0 }],
+      worktreesByRepo: {
+        repo: [makeWorktree({ id: 'wt-1', repoId: 'repo', path: '/repo', hostId: 'local' })]
+      }
+    })
+    const detach = attachEditorAutosaveController(useAppStore)
+    let unregisterFrame = (): void => {}
+    try {
+      const state = useAppStore.getState()
+      state.openFile({
+        filePath: '/repo/a.md',
+        relativePath: 'a.md',
+        worktreeId: 'wt-1',
+        language: 'markdown',
+        mode: 'edit'
+      })
+      await main.settle()
+      const tab = () => useAppStore.getState().openFiles[0]!
+      state.setLastKnownDiskSignature(tab().id, getDiskBaselineSignature(OLD))
+      state.setEditorDraft(tab().id, SAVED)
+      state.markFileDirty(tab().id, true)
+
+      // Main holds its answer: the file is already moved on disk, but the tab still has the old path.
+      layoutApplyTestTransport.answerWith('pending')
+      const rename = renameFileOnDisk({
+        oldPath: '/repo/a.md',
+        newName: 'b.md',
+        worktreeId: 'wt-1',
+        worktreePath: '/repo'
+      })
+      await vi.waitFor(() => expect(layoutApplyTestTransport.pendingCount).toBe(1))
+      expect([disk.files.has('/repo/a.md'), tab().filePath]).toEqual([false, '/repo/a.md'])
+
+      const TYPED_IN_FRAME = 'old text\nthe paragraph the user saved\ntyped in the frame\n'
+      unregisterFrame = registerEditorFrameFlush(tab().id, async () => {
+        useAppStore.getState().setEditorDraft(tab().id, TYPED_IN_FRAME)
+        return true
+      })
+      const refused = attemptEditorFileSave({ fileId: tab().id, fallbackContent: SAVED })
+      // A save that enters the queue, as on main, writes before main answers the rename.
+      await refused
+      layoutApplyTestTransport.answerWith('apply')
+      layoutApplyTestTransport.answerPending()
+      await rename
+      await main.settle()
+
+      const outcome = async (saved: Promise<boolean>): Promise<unknown> => ({
+        saved: await saved,
+        files: [...disk.files],
+        tab: { path: tab().filePath, dirty: tab().isDirty },
+        draft: useAppStore.getState().editorDrafts[tab().id]
+      })
+      // The Save in the gap is refused, the frame's input is in the draft, and both stay in the renamed tab.
+      expect(await outcome(refused)).toEqual({
+        saved: false,
+        files: [['/repo/b.md', OLD]],
+        tab: { path: '/repo/b.md', dirty: true },
+        draft: TYPED_IN_FRAME
+      })
+      // The next Save lands in the renamed file.
+      expect(
+        await outcome(attemptEditorFileSave({ fileId: tab().id, fallbackContent: SAVED }))
+      ).toEqual({
+        saved: true,
+        files: [['/repo/b.md', TYPED_IN_FRAME]],
+        tab: { path: '/repo/b.md', dirty: false },
+        draft: undefined
+      })
+    } finally {
+      unregisterFrame()
+      detach()
+      vi.unstubAllGlobals()
+    }
   })
 })

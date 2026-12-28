@@ -9,10 +9,14 @@ import {
 } from '../../../../../../shared/rpc-contract/azure-boards/azure-devops-pr-review-params'
 import { defineMethod } from '../../../core'
 
+// Calls read and write with this host owner's own Azure DevOps sign-in, so only the owner may make them.
+const OWNER_ONLY_CALLERS = { phone: 'refused', teammate: 'refused' } as const
+
 // Reads are GETs; the two writes require `confirm: true` and spend a daily budget.
 export const AZURE_DEVOPS_PR_REVIEW_METHODS = [
   defineMethod({
     name: 'azureDevOps.prAwaitingReview',
+    callers: OWNER_ONLY_CALLERS,
     permission: 'workspace',
     share: 'not-shared',
     params: AzureBoardsRepo,
@@ -20,6 +24,7 @@ export const AZURE_DEVOPS_PR_REVIEW_METHODS = [
   }),
   defineMethod({
     name: 'azureDevOps.prForBranch',
+    callers: OWNER_ONLY_CALLERS,
     permission: 'workspace',
     share: 'not-shared',
     params: AzureDevOpsPrBranch,
@@ -28,6 +33,7 @@ export const AZURE_DEVOPS_PR_REVIEW_METHODS = [
   }),
   defineMethod({
     name: 'azureDevOps.pr',
+    callers: OWNER_ONLY_CALLERS,
     permission: 'workspace',
     share: 'not-shared',
     params: AzureDevOpsPr,
@@ -35,6 +41,7 @@ export const AZURE_DEVOPS_PR_REVIEW_METHODS = [
   }),
   defineMethod({
     name: 'azureDevOps.prThreads',
+    callers: OWNER_ONLY_CALLERS,
     permission: 'workspace',
     share: 'not-shared',
     params: AzureDevOpsPr,
@@ -42,6 +49,7 @@ export const AZURE_DEVOPS_PR_REVIEW_METHODS = [
   }),
   defineMethod({
     name: 'azureDevOps.prChecks',
+    callers: OWNER_ONLY_CALLERS,
     permission: 'workspace',
     share: 'not-shared',
     params: AzureDevOpsPr,
@@ -49,6 +57,7 @@ export const AZURE_DEVOPS_PR_REVIEW_METHODS = [
   }),
   defineMethod({
     name: 'azureDevOps.prFiles',
+    callers: OWNER_ONLY_CALLERS,
     permission: 'workspace',
     share: 'not-shared',
     params: AzureDevOpsPrFiles,
@@ -57,6 +66,7 @@ export const AZURE_DEVOPS_PR_REVIEW_METHODS = [
   }),
   defineMethod({
     name: 'azureDevOps.prBuild',
+    callers: OWNER_ONLY_CALLERS,
     permission: 'workspace',
     share: 'not-shared',
     params: AzureDevOpsPrBuild,
@@ -68,6 +78,7 @@ export const AZURE_DEVOPS_PR_REVIEW_METHODS = [
   }),
   defineMethod({
     name: 'azureDevOps.prComment',
+    callers: OWNER_ONLY_CALLERS,
     permission: 'workspace',
     share: 'not-shared',
     params: AzureDevOpsPrComment,
@@ -81,6 +92,7 @@ export const AZURE_DEVOPS_PR_REVIEW_METHODS = [
   }),
   defineMethod({
     name: 'azureDevOps.prVote',
+    callers: OWNER_ONLY_CALLERS,
     permission: 'workspace',
     share: 'not-shared',
     params: AzureDevOpsPrVote,

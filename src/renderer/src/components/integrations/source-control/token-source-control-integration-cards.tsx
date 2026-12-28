@@ -1,15 +1,21 @@
-import { ExternalLink, GitPullRequestArrow } from 'lucide-react'
+import { ExternalLink } from 'lucide-react'
+import { AzureDevOpsIcon } from '../../icons/AzureDevOpsIcon'
+import { GiteaIcon } from '../../icons/GiteaIcon'
 import { Trans } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import {
   IntegrationCardDetails,
   IntegrationCardShell
 } from '../presentation/integration-card-shell'
-import { usePreflightCardStatuses } from './source-control-preflight-card-status'
+import {
+  usePreflightCardStatuses,
+  type ReviewProviderCardProps
+} from './source-control-preflight-card-status'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { tokenProviderStatusLabel } from './token-source-control-status'
 import { GiteaServerUrlForm } from './GiteaServerUrlForm'
+import { RecheckButton } from './cli-source-control-integration-cards'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 // Why: placeholders keep env var names verbatim in every language; tags let translators move them.
@@ -19,18 +25,27 @@ const GITEA_ENV_COMPONENTS = {
   baseUrlEnv: <span className="font-mono text-[11px]" />
 }
 
-export function AzureDevOpsIntegrationCard(): React.JSX.Element {
+export function AzureDevOpsIntegrationCard({
+  pickedPreflight
+}: ReviewProviderCardProps): React.JSX.Element {
   const t = useTranslate()
-  const { statuses, unavailable, refresh } = usePreflightCardStatuses('azureDevOps')
+  const { statuses, unavailable, unreachableNote, canRecheck, refresh } = usePreflightCardStatuses(
+    'azureDevOps',
+    pickedPreflight
+  )
   const status = unavailable ? 'unavailable' : statuses.azureDevOpsStatus
   const configured = status === 'configured'
 
   return (
     <IntegrationCardShell
-      icon={<GitPullRequestArrow className="size-5" />}
+      icon={<AzureDevOpsIcon className="size-5" />}
       name="Azure DevOps"
+      actions={
+        unreachableNote ? <RecheckButton onClick={canRecheck === false ? null : refresh} /> : null
+      }
       description={
-        configured
+        unreachableNote ??
+        (configured
           ? statuses.azureDevOpsAccount
             ? t(
                 'auto.components.settings.token.source.control.integration.cards.ea204f5e03',
@@ -50,7 +65,7 @@ export function AzureDevOpsIntegrationCard(): React.JSX.Element {
           : t(
               'auto.components.settings.token.source.control.integration.cards.az.description',
               'Pull requests and build statuses via the az CLI or Azure DevOps REST API tokens.'
-            )
+            ))
       }
       checking={status === 'checking'}
       statusTone={configured ? 'connected' : 'attention'}
@@ -63,7 +78,7 @@ export function AzureDevOpsIntegrationCard(): React.JSX.Element {
         t
       )}
     >
-      {status !== 'checking' && !configured ? (
+      {status !== 'checking' && !configured && !unreachableNote ? (
         <IntegrationCardDetails>
           <p className="text-xs text-muted-foreground">
             {status === 'unavailable' ? (
@@ -112,7 +127,7 @@ export function AzureDevOpsIntegrationCard(): React.JSX.Element {
                 </span>{' '}
                 {t(
                   'auto.components.settings.token.source.control.integration.cards.7bd345e3f6',
-                  'only when Orca cannot derive the API base URL from the git remote.'
+                  'for self-hosted Azure DevOps Server or when Orca cannot derive the API base URL from the git remote.'
                 )}
               </>
             ) : (
@@ -149,14 +164,26 @@ export function AzureDevOpsIntegrationCard(): React.JSX.Element {
             </Button>
           </div>
         </IntegrationCardDetails>
+      ) : configured && !statuses.azureDevOpsBaseUrl && !unreachableNote ? (
+        <IntegrationCardDetails>
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'settings.integrations.azureDevOps.selfHostedBaseUrlHint',
+              'For self-hosted Azure DevOps Server, also set ORCA_AZURE_DEVOPS_API_BASE_URL.'
+            )}
+          </p>
+        </IntegrationCardDetails>
       ) : null}
     </IntegrationCardShell>
   )
 }
 
-export function GiteaIntegrationCard(): React.JSX.Element {
+export function GiteaIntegrationCard({
+  pickedPreflight
+}: ReviewProviderCardProps): React.JSX.Element {
   const t = useTranslate()
-  const { statuses, unavailable, host, refresh } = usePreflightCardStatuses('gitea')
+  const { statuses, unavailable, unreachableNote, canRecheck, host, refresh } =
+    usePreflightCardStatuses('gitea', pickedPreflight)
   const status = unavailable ? 'unavailable' : statuses.giteaStatus
   const configured = status === 'configured'
   const target = host?.target ?? null
@@ -168,10 +195,14 @@ export function GiteaIntegrationCard(): React.JSX.Element {
 
   return (
     <IntegrationCardShell
-      icon={<GitPullRequestArrow className="size-5" />}
+      icon={<GiteaIcon className="size-5" />}
       name="Gitea"
+      actions={
+        unreachableNote ? <RecheckButton onClick={canRecheck === false ? null : refresh} /> : null
+      }
       description={
-        configured
+        unreachableNote ??
+        (configured
           ? statuses.giteaAccount
             ? t(
                 'auto.components.settings.token.source.control.integration.cards.0b5242f8a2',
@@ -191,7 +222,7 @@ export function GiteaIntegrationCard(): React.JSX.Element {
           : t(
               'auto.components.settings.token.source.control.integration.cards.05863d2599',
               'Pull requests and commit statuses via the Gitea REST API.'
-            )
+            ))
       }
       checking={status === 'checking'}
       statusTone={configured ? 'connected' : 'attention'}
@@ -215,7 +246,7 @@ export function GiteaIntegrationCard(): React.JSX.Element {
           />
         </IntegrationCardDetails>
       ) : null}
-      {status !== 'checking' && !configured ? (
+      {status !== 'checking' && !configured && !unreachableNote ? (
         <IntegrationCardDetails>
           <p className="text-xs text-muted-foreground">
             {status === 'unavailable' ? (

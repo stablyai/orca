@@ -1,4 +1,5 @@
 import { workspaceEditorFiles } from '@/store/slices/editor/tabs/workspace-editor-files'
+import { linkRecordWrite } from '../../record-transitions/keyed-record-transitions'
 import type { AppState } from '../../types'
 import { toVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -127,6 +128,21 @@ export function deriveActiveSurfaceForWorktree(
   }
 }
 
+function withActiveWorktreeValue<T>(
+  record: Record<string, T>,
+  worktreeId: string,
+  value: T
+): Record<string, T> {
+  // Unchanged entries keep the map identity so session persistence does not rebuild 1,800-key maps.
+  if (
+    (value === null && record[worktreeId] == null) ||
+    (Object.hasOwn(record, worktreeId) && record[worktreeId] === value)
+  ) {
+    return record
+  }
+  return linkRecordWrite({ ...record, [worktreeId]: value }, record, [worktreeId])
+}
+
 export function buildActiveSurfacePatch(
   state: ActiveSurfaceSourceState,
   worktreeId: string,
@@ -145,25 +161,55 @@ export function buildActiveSurfacePatch(
   const derived = deriveActiveSurfaceForWorktree(state, worktreeId, preferredGroupId)
   return {
     activeBrowserTabId: derived.activeBrowserTabId,
-    activeBrowserTabIdByWorktree: {
-      ...state.activeBrowserTabIdByWorktree,
-      [worktreeId]: derived.activeBrowserTabId
-    },
+    activeBrowserTabIdByWorktree: withActiveWorktreeValue(
+      state.activeBrowserTabIdByWorktree,
+      worktreeId,
+      derived.activeBrowserTabId
+    ),
     activeFileId: derived.activeFileId,
-    activeFileIdByWorktree: {
-      ...state.activeFileIdByWorktree,
-      [worktreeId]: derived.activeFileId
-    },
+    activeFileIdByWorktree: withActiveWorktreeValue(
+      state.activeFileIdByWorktree,
+      worktreeId,
+      derived.activeFileId
+    ),
     activeTabId: derived.activeTabId,
-    activeTabIdByWorktree: {
-      ...state.activeTabIdByWorktree,
-      [worktreeId]: derived.activeTabId
-    },
+    activeTabIdByWorktree: withActiveWorktreeValue(
+      state.activeTabIdByWorktree,
+      worktreeId,
+      derived.activeTabId
+    ),
     activeTabType: derived.activeTabType,
-    activeTabTypeByWorktree: {
-      ...state.activeTabTypeByWorktree,
-      [worktreeId]: derived.activeTabType
-    }
+    activeTabTypeByWorktree: withActiveWorktreeValue(
+      state.activeTabTypeByWorktree,
+      worktreeId,
+      derived.activeTabType
+    )
+  }
+}
+
+/** Per-worktree active surface fields alone, leaving global active* untouched for background/floating worktrees. */
+export function buildWorktreeActiveSurfacePatch(
+  state: ActiveSurfaceSourceState,
+  worktreeId: string,
+  preferredGroupId?: string | null
+): Pick<
+  AppState,
+  | 'activeBrowserTabIdByWorktree'
+  | 'activeFileIdByWorktree'
+  | 'activeTabIdByWorktree'
+  | 'activeTabTypeByWorktree'
+> {
+  const {
+    activeBrowserTabIdByWorktree,
+    activeFileIdByWorktree,
+    activeTabIdByWorktree,
+    activeTabTypeByWorktree
+  } = buildActiveSurfacePatch(state, worktreeId, preferredGroupId)
+  return {
+    activeBrowserTabIdByWorktree,
+    activeFileIdByWorktree,
+    activeTabIdByWorktree,
+    activeTabTypeByWorktree
   }
 }
 

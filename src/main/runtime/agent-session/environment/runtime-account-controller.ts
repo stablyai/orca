@@ -1,6 +1,5 @@
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type {
   ClaudeAccountSelectedHandler,
@@ -32,6 +31,7 @@ import {
   type ClaudeAccountSelectionTarget
 } from '../../../claude-accounts/selection/runtime-selection'
 import {
+  ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE,
   hostAccountsManagedByDesktopMessage,
   type HostAccountLaunchEnv
 } from '../../../../shared/agent-launch/startup/host-account-launch-env'
@@ -46,6 +46,8 @@ import {
 } from './runtime-account-snapshot'
 import type { ManagedAccountNameProvider } from '../../../../shared/agent-accounts/managed-account-display-names'
 import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-services'
+import { withCodexUsageRetry } from '../../../rate-limits/providers/codex/codex-usage-refresh-retry'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 export type CodexRateLimitResetRpcResult = {
   scope: CodexResetCreditExpectedScope
@@ -61,6 +63,7 @@ export type CodexRateLimitResetRpcResult = {
 
 export class RuntimeAccountController {
   private services: RuntimeAccountServices | null = null
+  readonly onRateLimits = new Set<(service: RateLimitService) => void>()
   private commitMessageAgentEnvironment: CommitMessageAgentEnvironmentResolvers | null = null
   private readonly hostAccounts = new HostAccountLaunchEnvState(() => this.services !== null)
 
@@ -70,6 +73,7 @@ export class RuntimeAccountController {
 
   setServices(services: RuntimeAccountServices): void {
     this.services = services
+    this.onRateLimits.forEach((listener) => listener(services.rateLimits))
   }
 
   setCommitMessageAgentEnvironment(resolvers: CommitMessageAgentEnvironmentResolvers): void {
@@ -118,8 +122,8 @@ export class RuntimeAccountController {
     return this.services?.claudeAccounts.getRuntimeConfigDir(target) ?? null
   }
 
-  getClaudeAccountsSnapshot(): ClaudeRateLimitAccountsState {
-    return this.requireServices().claudeAccounts.listAccounts()
+  getClaudeAccountsSnapshot(mode?: 'folders'): ClaudeRateLimitAccountsState {
+    return this.requireServices().claudeAccounts.listAccounts(mode)
   }
 
   /** Undefined on a host whose desktop manages its Claude accounts. */
@@ -138,51 +142,74 @@ export class RuntimeAccountController {
     return readRuntimeAccountsSnapshot(this.requireServices(), readStreamDataAccountsSnapshot)
   }
 
-  dataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin'> {
+  dataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin' | 'muse'> {
     if (!hasAppEnvironment()) {
       return {}
     }
     const service = getManagedDataAccountService()
-    return { opencode: service.list('opencode'), devin: service.list('devin') }
+    return {
+      opencode: service.list('opencode'),
+      devin: service.list('devin'),
+      muse: service.list('muse')
+    }
   }
 
-  addDataFromHome(
+  async addDataFromHome(
     provider: ManagedDataAccountProvider,
     sourceDataHome: string,
-    label: string
+    label: string,
+    sourceConfigHome?: string
   ): Promise<ManagedDataAccountsState> {
-    return getManagedDataAccountService().add(provider, sourceDataHome, label)
+    const state = await getManagedDataAccountService().add(
+      provider,
+      sourceDataHome,
+      label,
+      sourceConfigHome
+    )
+    if (provider === 'muse') {
+      this.services?.rateLimits.syncMuseAccountSelection(state.activeAccountId)
+    }
+    return state
   }
 
-  selectData(
+  async selectData(
     provider: ManagedDataAccountProvider,
     accountId: string | null
   ): Promise<ManagedDataAccountsState> {
-    return getManagedDataAccountService().select(provider, accountId)
+    const state = await getManagedDataAccountService().select(provider, accountId)
+    if (provider === 'muse') {
+      this.services?.rateLimits.syncMuseAccountSelection(state.activeAccountId)
+    }
+    return state
   }
 
-  removeData(
+  async removeData(
     provider: ManagedDataAccountProvider,
     accountId: string
   ): Promise<ManagedDataAccountsState> {
-    return getManagedDataAccountService().remove(provider, accountId)
+    const state = await getManagedDataAccountService().remove(provider, accountId)
+    if (provider === 'muse') {
+      this.services?.rateLimits.syncMuseAccountSelection(state.activeAccountId)
+    }
+    return state
   }
 
   async refreshForMobile(displayedAccounts?: readonly RuntimeTargetUsageProvider[]): Promise<void> {
     const { rateLimits } = this.requireServices()
-    await Promise.allSettled([
-      rateLimits.refresh(displayedAccounts),
-      // Keep the RPC within the mobile 30s timeout while the forced pass finishes and streams results.
-      withTimeout(rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true), 10_000, undefined),
-      rateLimits.fetchInactiveCodexAccountsOnOpen()
-    ])
+    const refresh = () =>
+      Promise.allSettled([
+        rateLimits.refresh(displayedAccounts),
+        rateLimits.fetchInactiveCodexAccountsOnOpen()
+      ])
+    // Only the phone's Refresh names its displayed accounts; the stream's fallback refresh does not.
+    await (displayedAccounts ? withCodexUsageRetry(refresh) : refresh())
+    void rateLimits.fetchInactiveAntigravityAccountsOnOpen().catch(() => {})
   }
 
   async refreshForMobileSubscriber(): Promise<void> {
     const { rateLimits } = this.requireServices()
     await Promise.allSettled([
       rateLimits.refreshIfStale(),
-      rateLimits.fetchInactiveClaudeAccountsOnOpen(),
       rateLimits.fetchInactiveCodexAccountsOnOpen()
     ])
   }
@@ -203,7 +230,9 @@ export class RuntimeAccountController {
     }
     const before = claudeAccounts.listAccounts()
     // An answer to Ask selects nothing, so it can never undo a later switch.
-    const after = options.answersAsk ? before : await claudeAccounts.selectAccount(accountId)
+    const after = options.answersAsk
+      ? await claudeAccounts.withSystemDefaultSignInStatus(before)
+      : await claudeAccounts.selectAccount(accountId)
     const account = before.accounts.find((candidate) => candidate.id === accountId)
     const target: ClaudeAccountSelectionTarget = account
       ? getClaudeSelectionTargetForAccount(account)
@@ -216,7 +245,12 @@ export class RuntimeAccountController {
       ...(options.answersAsk ? { answersAskFor: accountId } : {}),
       ...(options.answersAsk && options.answersAskId ? { answersAskId: options.answersAskId } : {})
     })
-    return runningSessions ? { ...after, runningSessions } : after
+    return runningSessions
+      ? ({ ...after, runningSessions } satisfies AddedReplyField<
+          ClaudeAccountSelectResult,
+          'runningSessions'
+        >)
+      : after
   }
 
   selectCodex(accountId: string | null): Promise<CodexRateLimitAccountsState> {
@@ -243,7 +277,7 @@ export class RuntimeAccountController {
     // A phone replaces its whole snapshot with this one, so it keeps the OpenCode and Devin profiles.
     const snapshot = {
       ...readStreamDataAccountsSnapshot(),
-      claude: claudeAccounts.listAccounts(),
+      claude: await claudeAccounts.listAccountsAsync(),
       codex: result.codex,
       rateLimits: result.rateLimits
     }
@@ -293,9 +327,21 @@ export class RuntimeAccountController {
     return this.requireServices().codexAccounts.removeAccount(accountId)
   }
 
+  renameAccount(
+    provider: 'claude',
+    id: string,
+    name: string | null
+  ): Promise<ClaudeRateLimitAccountsState>
+  renameAccount(
+    provider: 'codex',
+    id: string,
+    name: string | null
+  ): Promise<CodexRateLimitAccountsState>
   renameAccount(provider: ManagedAccountNameProvider, id: string, name: string | null) {
     const { claudeAccounts, codexAccounts } = this.requireServices()
-    return (provider === 'claude' ? claudeAccounts : codexAccounts).renameAccount(id, name)
+    return provider === 'claude'
+      ? claudeAccounts.withSystemDefaultSignInStatus(claudeAccounts.renameAccount(id, name))
+      : codexAccounts.renameAccount(id, name)
   }
 
   addCodexFromHome(
@@ -326,11 +372,12 @@ export class RuntimeAccountController {
 
   private requireServices(): RuntimeAccountServices {
     if (!this.services) {
-      throw new Error(
-        this.hostAccounts.current
-          ? hostAccountsManagedByDesktopMessage(this.hostAccounts.current.wslDistro)
-          : 'Account services are not configured on this runtime'
-      )
+      throw this.hostAccounts.current
+        ? Object.assign(
+            new Error(hostAccountsManagedByDesktopMessage(this.hostAccounts.current.wslDistro)),
+            { code: ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE }
+          )
+        : new Error('Account services are not configured on this runtime')
     }
     return this.services
   }

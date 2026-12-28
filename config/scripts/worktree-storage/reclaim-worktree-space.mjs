@@ -13,6 +13,7 @@ export async function reclaimWorktreeSpace({
   commonDirectory,
   testsStopped = false,
   generatedMinAgeDays = 30,
+  buildOutputMinAgeDays,
   excludeWorktree,
   releaseCacheMinAgeDays = 30
 } = {}) {
@@ -21,6 +22,12 @@ export async function reclaimWorktreeSpace({
   }
   if (!Number.isFinite(generatedMinAgeDays) || generatedMinAgeDays < 0) {
     throw new Error('--generated-min-age-days requires a non-negative number')
+  }
+  if (
+    buildOutputMinAgeDays !== undefined &&
+    (!Number.isFinite(buildOutputMinAgeDays) || buildOutputMinAgeDays < 0)
+  ) {
+    throw new Error('--build-min-age-days requires a non-negative number')
   }
   if (!commonDirectory) {
     const result = await runProcess({
@@ -51,6 +58,7 @@ export async function reclaimWorktreeSpace({
       'reclaim-electron-dists.mjs',
       'reclaim-dev-electron-bundles.mjs',
       'reclaim-vite-caches.mjs',
+      'reclaim-typecheck-caches.mjs',
       'reclaim-vitest-module-caches.mjs',
       'reclaim-worktree-generated-files.mjs',
       'reclaim-dev-worktree-profiles.mjs',
@@ -79,6 +87,9 @@ export async function reclaimWorktreeSpace({
       }
       if (script === 'reclaim-worktree-generated-files.mjs') {
         args.push('--generated-min-age-days', String(generatedMinAgeDays))
+        if (buildOutputMinAgeDays !== undefined) {
+          args.push('--build-min-age-days', String(buildOutputMinAgeDays))
+        }
       }
       const result = await execute({
         program: process.execPath,

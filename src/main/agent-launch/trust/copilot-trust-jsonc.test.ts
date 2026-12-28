@@ -1,10 +1,12 @@
 import {
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -28,6 +30,27 @@ afterEach(() => {
 })
 
 describe('markCopilotFolderTrusted', () => {
+  it.skipIf(process.platform === 'win32')(
+    'writes through a linked config.json, keeps the link and makes its target owner-only',
+    () => {
+      const home = makeTempDir('orca-copilot-trust-home-')
+      const workspace = makeTempDir('orca-copilot-trust-ws-')
+      const configPath = join(home, '.copilot', 'config.json')
+      const linkedFile = join(home, 'copilot-config.json')
+      mkdirSync(join(home, '.copilot'))
+      writeFileSync(linkedFile, '{}', { mode: 0o644 })
+      symlinkSync(linkedFile, configPath)
+
+      markCopilotFolderTrusted(workspace, home)
+
+      expect(lstatSync(configPath).isSymbolicLink()).toBe(true)
+      expect(JSON.parse(readFileSync(linkedFile, 'utf-8'))).toEqual({
+        trustedFolders: [realpathSync(workspace)]
+      })
+      expect(statSync(linkedFile).mode & 0o777).toBe(0o600)
+    }
+  )
+
   it('appends to JSONC config.json while preserving Copilot header comments and 0600 mode', () => {
     const home = makeTempDir('orca-copilot-trust-home-')
     const workspace = makeTempDir('orca-copilot-trust-ws-')

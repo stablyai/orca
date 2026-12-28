@@ -1,5 +1,5 @@
 import React from 'react'
-import ColumnResizeHandle from '@/components/github-project/table/ColumnResizeHandle'
+import { BacklogColumnResizeHandle } from './BacklogColumnResizeHandle'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AzureDevOpsBacklogColumnField } from '../../../../../shared/azure-devops/boards-types'
 import { MIN_BACKLOG_COLUMN_WIDTH } from '@/components/task-page-azure-devops-backlog-columns'
@@ -27,8 +27,7 @@ export function AzureDevOpsBacklogHeader(props: AzureDevOpsBacklogHeaderProps): 
             {column.name}
           </span>
           {props.onResizeColumn ? (
-            <ColumnResizeHandle
-              mode="single"
+            <BacklogColumnResizeHandle
               fieldId={column.referenceName}
               currentWidth={column.width}
               minWidth={MIN_BACKLOG_COLUMN_WIDTH}

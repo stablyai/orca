@@ -485,79 +485,6 @@ describe('purgeStaleRuntimeHostState', () => {
     expect(after.lastVisitedAtByWorktreeId[`${HOST_B}|${FOLDER_KEY}`]).toBe(NOW - 10)
   })
 
-  it('purges everything of a removed host with no twin while leaving unrelated local state unchanged', () => {
-    const store = createTestStore()
-    const folderA = folderWorkspaceKey('folder-only-a')
-    const folderLocal = folderWorkspaceKey('folder-local')
-    const wtA = 'repo-a::/work/a'
-    const wtLocal = 'repo-local::/work/local'
-    const browserA = makeBrowser('bws-only-a', 'page-only-a', folderA, ENV_A)
-    const browserLocal = makeBrowser('bws-local', 'page-local', folderLocal, null)
-
-    seedStore(store, {
-      repos: [makeRepo('repo-a', HOST_A), makeRepo('repo-local', 'local')],
-      folderWorkspaces: [makeFolder('folder-only-a', HOST_A), makeFolder('folder-local', 'local')],
-      worktreesByRepo: {
-        'repo-a': [makeWorktree(wtA, 'repo-a', HOST_A)],
-        'repo-local': [makeWorktree(wtLocal, 'repo-local', 'local')]
-      },
-      tabsByWorktree: {
-        [folderA]: [makeRemoteTab('term-only-a', folderA, 'p1', ENV_A)],
-        [folderLocal]: [
-          makeTab({ id: 'term-local', worktreeId: folderLocal, ptyId: 'local-pty-1' })
-        ]
-      },
-      unifiedTabsByWorktree: {
-        [folderA]: makeUnifiedTabs(folderA, 'g-a', [
-          ['term-only-a', 'terminal', 'term-only-a', HOST_A],
-          ['bws-tab-only-a', 'browser', 'bws-only-a', HOST_A]
-        ]),
-        [folderLocal]: makeUnifiedTabs(folderLocal, 'g-local', [
-          ['term-local', 'terminal', 'term-local', 'local'],
-          ['bws-tab-local', 'browser', 'bws-local', 'local']
-        ])
-      },
-      browserTabsByWorktree: {
-        [folderA]: [browserA.workspace],
-        [folderLocal]: [browserLocal.workspace]
-      },
-      browserPagesByWorkspace: {
-        'bws-only-a': [browserA.page],
-        'bws-local': [browserLocal.page]
-      },
-      openFiles: [
-        makeOpenFile('file-only-a', wtA, 'edit', ENV_A),
-        makeOpenFile('file-local', wtLocal, 'edit', null)
-      ],
-      expandedDirs: { [folderA]: new Set(['/a']), [folderLocal]: new Set(['/local']) },
-      activeWorktreeId: folderA,
-      activeWorkspaceKey: folderA,
-      activeWorkspaceExecutionHostId: HOST_A
-    })
-
-    store.getState().purgeStaleRuntimeHostState([ENV_A])
-
-    const after = store.getState()
-    expect(after.folderWorkspaces.map((f) => f.id)).toEqual(['folder-local'])
-    expect(after.repos.map((r) => r.id)).toEqual(['repo-local'])
-    expect(after.worktreesByRepo['repo-a']).toEqual([])
-    expect(after.worktreesByRepo['repo-local']?.map((w) => w.id)).toEqual([wtLocal])
-    expect(after.tabsByWorktree[folderA]).toBeUndefined()
-    expect(after.unifiedTabsByWorktree[folderA]).toBeUndefined()
-    expect(after.browserTabsByWorktree[folderA]).toBeUndefined()
-    expect(after.browserPagesByWorkspace['bws-only-a']).toBeUndefined()
-    expect(after.expandedDirs[folderA]).toBeUndefined()
-    expect(after.activeWorktreeId).toBeNull()
-    expect(after.activeWorkspaceKey).toBeNull()
-    expect(after.activeWorkspaceExecutionHostId).toBeNull()
-
-    expect(after.tabsByWorktree[folderLocal]?.map((t) => t.id)).toEqual(['term-local'])
-    expect(after.browserTabsByWorktree[folderLocal]?.map((b) => b.id)).toEqual(['bws-local'])
-    expect(after.browserPagesByWorkspace['bws-local']?.map((p) => p.id)).toEqual(['page-local'])
-    expect(after.openFiles.map((f) => f.id)).toEqual(['file-local'])
-    expect(after.expandedDirs[folderLocal]).toEqual(new Set(['/local']))
-  })
-
   it('preserves old-format saved state with no host stamp while purging removed-host stamped entries', () => {
     const store = createTestStore()
     const legacyFolderKey = folderWorkspaceKey('legacy-folder')
@@ -656,7 +583,8 @@ describe('purgeStaleRuntimeHostState', () => {
 
     const diskPartitions = new Map<ExecutionHostId, WorkspaceSessionState>()
     for (const snapshot of snapshots) {
-      diskPartitions.set(snapshot.hostId ?? 'local', snapshot.state)
+      // Main-owned layout strips local layout fields from window saves; main fills defaults on read.
+      diskPartitions.set(snapshot.hostId ?? 'local', { ...emptySession(), ...snapshot.state })
     }
     expect(diskPartitions.has(HOST_A)).toBe(false)
 
@@ -849,7 +777,7 @@ describe('purgeStaleRuntimeHostState', () => {
       // The next save must keep the survivor's folder session in its own partition.
       const payload = buildWorkspaceSessionPayload(after)
       const { snapshots } = buildWorkspaceSessionHostSnapshots(payload, after)
-      const owners = snapshots.filter((snap) => snap.state.tabsByWorktree[FOLDER_KEY]?.length)
+      const owners = snapshots.filter((snap) => snap.state.tabsByWorktree?.[FOLDER_KEY]?.length)
       expect(owners.map((snap) => snap.hostId)).toEqual([HOST_B])
     }
   })

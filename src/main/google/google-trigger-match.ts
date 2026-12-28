@@ -1,20 +1,17 @@
 // Which Gmail and Calendar rules listen where, and the run event each new mail or coming meeting
 // starts. Everything the sender or organizer wrote goes into the event's quoted fields.
-import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
-import {
-  isGoogleTrigger,
-  type AutomationGoogleTrigger
-} from '../../shared/automation-google-triggers'
-import type { Automation } from '../../shared/automations/automation-definition'
-import type { Bot } from '../../shared/bot-types'
-import { mailboxAddresses } from '../../shared/google/email-address-list'
+import type { AutomationRunEvent } from '#shared/automation-event-triggers'
+import { isGoogleTrigger, type AutomationGoogleTrigger } from '#shared/automation-google-triggers'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { Bot } from '#shared/bot-types'
+import { mailboxAddresses } from '#shared/google/email-address-list'
 import {
   botGoogleAccess,
   botGoogleDefault,
   botMayUseGoogleAccount,
   googleEmailKey,
   type GoogleDefaultRead
-} from '../../shared/google/google-bot-accounts'
+} from '#shared/google/google-bot-accounts'
 import type { UpcomingEvent } from './google-calendar-changes'
 import type { GoogleDefaultAccount } from './google-credential-store'
 import { senderAddress, type NewMail } from './google-gmail-changes'
@@ -28,8 +25,6 @@ export type GoogleRuleTarget<Rule extends AutomationGoogleTrigger = AutomationGo
   account: string
   rule: Rule
 }
-
-export type GoogleRunEvent = { automationId: string; event: AutomationRunEvent }
 
 export type GoogleRuleSources = {
   automations(): readonly Pick<Automation, 'id' | 'enabled' | 'bot' | 'on'>[]
@@ -127,8 +122,12 @@ export function isCalendarTarget(
   return target.rule.source === 'calendar'
 }
 
-// An entry with @ is one address; without, a domain and its subdomains.
+// An entry with @ is one address, or everyone at exactly that domain when it starts with it; without,
+// a domain and its subdomains.
 function addressMatches(address: string, wanted: string): boolean {
+  if (wanted.startsWith('@')) {
+    return address.endsWith(wanted)
+  }
   if (wanted.includes('@')) {
     return address === wanted
   }
@@ -216,4 +215,21 @@ export function calendarRunEvent(
     ].join('\n'),
     google: { account: target.account, ref: summary.ref }
   }
+}
+
+export function groupGoogleTargets<T extends GoogleRuleTarget>(
+  targets: T[],
+  keyOf: (target: T) => string
+): Map<string, T[]> {
+  const groups = new Map<string, T[]>()
+  for (const target of targets) {
+    const key = keyOf(target)
+    const group = groups.get(key)
+    if (group) {
+      group.push(target)
+    } else {
+      groups.set(key, [target])
+    }
+  }
+  return groups
 }

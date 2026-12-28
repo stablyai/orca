@@ -37,12 +37,17 @@ import {
 
 const required = (name: string) => {
   const value = process.env[name]?.replace(/\/$/, '')
-  if (!value) { throw new Error(`${name} is required`) }
+  if (!value) {
+    throw new Error(`${name} is required`)
+  }
   return value
 }
 const FRONT = required('G1_FRONT_DOOR')
 const EDGE = required('G1_EDGE')
-const ADMIN = { key: readFileSync(required('G1_ADMIN_KEY_FILE'), 'utf8').trim(), issuer: required('G1_ADMIN_ISSUER') }
+const ADMIN = {
+  key: readFileSync(required('G1_ADMIN_KEY_FILE'), 'utf8').trim(),
+  issuer: required('G1_ADMIN_ISSUER')
+}
 const KEYS = process.env.G1_JWT_KEYS ?? new URL('../spike/.keys.json', import.meta.url).pathname
 const INGRESS_NAME = process.env.G1_INGRESS_NAME ?? 'cn'
 const HOLD_MS = Number(process.env.G1_HOLD_MS ?? 10 * 60_000)
@@ -71,29 +76,50 @@ const G4 = {
 }
 
 async function main(): Promise<void> {
-  const key = (await importJWK((JSON.parse(readFileSync(KEYS, 'utf8')) as { privateJwk: JWK }).privateJwk, 'ES256')) as KeyLike
-  if (PHASES.has('g1')) { await g1(key) }
-  if (PHASES.has('g4')) { await g4(key) }
+  const key = (await importJWK(
+    (JSON.parse(readFileSync(KEYS, 'utf8')) as { privateJwk: JWK }).privateJwk,
+    'ES256'
+  )) as KeyLike
+  if (PHASES.has('g1')) {
+    await g1(key)
+  }
+  if (PHASES.has('g4')) {
+    await g4(key)
+  }
 }
 
 async function g1(key: KeyLike): Promise<void> {
   const host = newHost()
   const id = host.relayHostId
   const jwt = await mint(ACCOUNT, key, id)
-  console.log(`front door ${new URL(FRONT).host} → edge ${new URL(EDGE).host}; hold ${HOLD_MS / 1000} s`)
+  console.log(
+    `front door ${new URL(FRONT).host} → edge ${new URL(EDGE).host}; hold ${HOLD_MS / 1000} s`
+  )
 
   // G1.1 The front door answers and is the load balancer (not a direct path to Cloudflare).
   const health = await fetch(`${FRONT}/health`)
   const body = (await health.json().catch(() => null)) as { ok?: boolean } | null
   const via = health.headers.get('via') ?? ''
-  record('G1.1 /health through the front door', health.status === 200 && body?.ok === true && /google/i.test(via), `status=${health.status} via=${via || 'none'}`)
+  record(
+    'G1.1 /health through the front door',
+    health.status === 200 && body?.ok === true && /google/i.test(via),
+    `status=${health.status} via=${via || 'none'}`
+  )
 
   // G1.2 Admin and test routes are refused by the URL map, never forwarded.
   const adminViaFront = await fetch(`${FRONT}/__admin/assign`, { method: 'POST', body: '{}' })
-  record('G1.2 /__admin/* through the front door is 404 at the load balancer', adminViaFront.status === 404, `status=${adminViaFront.status}`)
+  record(
+    'G1.2 /__admin/* through the front door is 404 at the load balancer',
+    adminViaFront.status === 404,
+    `status=${adminViaFront.status}`
+  )
 
   const pushed = await adminAssign(EDGE, ADMIN, ACCOUNT, id)
-  record('G1.3 director push straight to the edge', pushed.outcome === 'applied', `status=${pushed.status} outcome=${pushed.outcome}`)
+  record(
+    'G1.3 director push straight to the edge',
+    pushed.outcome === 'applied',
+    `status=${pushed.status} outcome=${pushed.outcome}`
+  )
 
   // G1.4 Negative control: the same headers straight to the edge, with a made-up token, are not
   // trusted; the edge binds its own origin and the desktop refuses the proof.
@@ -118,23 +144,40 @@ async function g1(key: KeyLike): Promise<void> {
   const started = Date.now()
   const main = desktop(ACCOUNT, FRONT, host, jwt, { appVersion: 'g1-front-door' })
   const ack = await main.connect().catch((e: Error) => e)
-  record('G1.5 control upgrade and host proof over the front door origin', !(ack instanceof Error), ack instanceof Error ? errorText(ack) : `generation=${ack.generation} in ${Date.now() - started} ms`)
-  if (ack instanceof Error) { return }
+  record(
+    'G1.5 control upgrade and host proof over the front door origin',
+    !(ack instanceof Error),
+    ack instanceof Error
+      ? errorText(ack)
+      : `generation=${ack.generation} in ${Date.now() - started} ms`
+  )
+  if (ack instanceof Error) {
+    return
+  }
 
   // G1.6 Pairing and data through two hops.
   const invite = await main.client.createInvite('g1-phone')
   const invitePhone = await phoneHello(FRONT, id, invite.inviteToken)
   const resumeToken = randomBytes(32).toString('base64url')
   const installed = await main.client
-    .installCredential({ reqId: 'g1', relayDeviceId: 'g1-phone', newResumeTokenHash: sha(resumeToken), authorization: { mode: 'relay-basis', basisConnId: main.events.lastConnId } })
+    .installCredential({
+      reqId: 'g1',
+      relayDeviceId: 'g1-phone',
+      newResumeTokenHash: sha(resumeToken),
+      authorization: { mode: 'relay-basis', basisConnId: main.events.lastConnId }
+    })
     .catch((e: Error) => e)
   const sizes = [32, 64 * 1024, 1024 * 1024]
   const echoStart = Date.now()
-  for (const size of sizes) { invitePhone.ws.send(randomBytes(size)) }
+  for (const size of sizes) {
+    invitePhone.ws.send(randomBytes(size))
+  }
   await waitFor(() => invitePhone.state.frames.length === sizes.length, 20_000)
   record(
     'G1.6 phone invite, credential install, frames 32 B / 64 KiB / 1 MiB echo unchanged',
-    invitePhone.state.hello?.ok === true && !(installed instanceof Error) && invitePhone.state.frames.map((f) => f.length).join() === sizes.join(),
+    invitePhone.state.hello?.ok === true &&
+      !(installed instanceof Error) &&
+      invitePhone.state.frames.map((f) => f.length).join() === sizes.join(),
     `hello=${invitePhone.state.hello?.ok} install=${installed instanceof Error ? errorText(installed) : 'ok'} echoed=${invitePhone.state.frames.map((f) => f.length).join('/')} in ${Date.now() - echoStart} ms`
   )
   invitePhone.ws.close(4000, 'g1 invite done')
@@ -142,7 +185,11 @@ async function g1(key: KeyLike): Promise<void> {
   // G1.7 Close codes and pre-upgrade refusals pass through unchanged.
   const unknown = await phoneHello(FRONT, id, randomBytes(32).toString('base64url'))
   await waitFor(() => unknown.state.closed !== null, 5000)
-  const stray = await phoneHello(FRONT, newHost().relayHostId, randomBytes(32).toString('base64url'))
+  const stray = await phoneHello(
+    FRONT,
+    newHost().relayHostId,
+    randomBytes(32).toString('base64url')
+  )
   await waitFor(() => stray.state.closed !== null, 5000)
   const big = await oversizeControl(FRONT, jwt)
   const noJwt = await unauthenticatedControl(FRONT)
@@ -162,9 +209,15 @@ async function g1(key: KeyLike): Promise<void> {
   const attached = idlePhone.state.frames.length
   const holdStart = Date.now()
   const pingsBefore = main.events.serverPings
-  while (Date.now() - holdStart < HOLD_MS && main.events.closes.length === 0 && idlePhone.state.closed === null) {
+  while (
+    Date.now() - holdStart < HOLD_MS &&
+    main.events.closes.length === 0 &&
+    idlePhone.state.closed === null
+  ) {
     await sleep(Math.min(60_000, HOLD_MS - (Date.now() - holdStart)))
-    console.log(`  hold +${Math.round((Date.now() - holdStart) / 1000)} s: control pings=${main.events.serverPings - pingsBefore} socket pongs=${main.events.socketPongs} control closes=${main.events.closes.join(',') || 'none'} phone=${idlePhone.state.closed ?? 'open'}`)
+    console.log(
+      `  hold +${Math.round((Date.now() - holdStart) / 1000)} s: control pings=${main.events.serverPings - pingsBefore} socket pongs=${main.events.socketPongs} control closes=${main.events.closes.join(',') || 'none'} phone=${idlePhone.state.closed ?? 'open'}`
+    )
   }
   const held = Date.now() - holdStart
   const pings = main.events.serverPings - pingsBefore
@@ -172,7 +225,12 @@ async function g1(key: KeyLike): Promise<void> {
   await waitFor(() => idlePhone.state.frames.length > attached, 10_000)
   record(
     `G1.8 hold ${Math.round(HOLD_MS / 1000)} s: control and idle phone splice stay open; keepalives flow; data after idle`,
-    idlePhone.state.hello?.ok === true && held >= HOLD_MS && main.events.closes.length === 0 && idlePhone.state.closed === null && pings >= Math.floor(HOLD_MS / 60_000) && idlePhone.state.frames.length > attached,
+    idlePhone.state.hello?.ok === true &&
+      held >= HOLD_MS &&
+      main.events.closes.length === 0 &&
+      idlePhone.state.closed === null &&
+      pings >= Math.floor(HOLD_MS / 60_000) &&
+      idlePhone.state.frames.length > attached,
     `held=${held} ms control pings=${pings} socket pongs=${main.events.socketPongs} closes=${main.events.closes.join(',') || 'none'} phone=${idlePhone.state.closed ?? 'open'} echo-after-idle=${idlePhone.state.frames.length > attached}`
   )
 
@@ -180,21 +238,34 @@ async function g1(key: KeyLike): Promise<void> {
   // relay code (not a bare 1006); then a client-initiated close completes cleanly.
   main.client.closeNow()
   await waitFor(() => idlePhone.state.closed !== null, 45_000)
-  record('G1.9 after the hold, the edge close code reaches the phone (4408 peer dropped, not 1006)', idlePhone.state.closed === 4408, `phone close=${idlePhone.state.closed} reason=${idlePhone.state.reason}`)
-
+  record(
+    'G1.9 after the hold, the edge close code reaches the phone (4408 peer dropped, not 1006)',
+    idlePhone.state.closed === 4408,
+    `phone close=${idlePhone.state.closed} reason=${idlePhone.state.reason}`
+  )
 }
 
 // ---- G4: the zone's view of traffic concentrated on the front door's few egress IPs ----
 
 // One fresh TLS connection per handshake (no agent), so the load balancer sees many clients'
 // worth of connections; it still reaches Cloudflare from its few egress IPs.
-function handshake(url: string, upgrade: boolean, headers: Record<string, string> = {}): Promise<Answer> {
+function handshake(
+  url: string,
+  upgrade: boolean,
+  headers: Record<string, string> = {}
+): Promise<Answer> {
   const started = Date.now()
   return new Promise((resolve) => {
     const req = httpsRequest(url, {
       agent: false,
       headers: upgrade
-        ? { connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-key': randomBytes(16).toString('base64'), ...headers }
+        ? {
+            connection: 'Upgrade',
+            upgrade: 'websocket',
+            'sec-websocket-version': '13',
+            'sec-websocket-key': randomBytes(16).toString('base64'),
+            ...headers
+          }
         : headers
     })
     req.setTimeout(15_000, () => req.destroy(new Error('timeout')))
@@ -206,23 +277,43 @@ function handshake(url: string, upgrade: boolean, headers: Record<string, string
       let body = ''
       res.setEncoding('utf8')
       res.on('data', (d: string) => (body = (body + d).slice(0, 4096)))
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body, ms: Date.now() - started }))
-      res.on('error', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body, ms: Date.now() - started }))
+      res.on('end', () =>
+        resolve({
+          status: res.statusCode ?? 0,
+          headers: res.headers,
+          body,
+          ms: Date.now() - started
+        })
+      )
+      res.on('error', () =>
+        resolve({
+          status: res.statusCode ?? 0,
+          headers: res.headers,
+          body,
+          ms: Date.now() - started
+        })
+      )
     })
     req.on('error', () => resolve({ status: -1, headers: {}, body: '', ms: Date.now() - started }))
     req.end()
   })
 }
 
-async function pool<T>(count: number, concurrency: number, task: (i: number) => Promise<T>): Promise<T[]> {
-  const out: T[] = new Array(count)
+async function pool<T>(
+  count: number,
+  concurrency: number,
+  task: (i: number) => Promise<T>
+): Promise<T[]> {
+  const out = Array.from<T>({ length: count })
   let next = 0
-  await Promise.all(Array.from({ length: Math.min(concurrency, count) }, async () => {
-    while (next < count) {
-      const i = next++
-      out[i] = await task(i)
-    }
-  }))
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, count) }, async () => {
+      while (next < count) {
+        const i = next++
+        out[i] = await task(i)
+      }
+    })
+  )
   return out
 }
 
@@ -249,42 +340,71 @@ async function g4(key: KeyLike): Promise<void> {
   const answers = await pool(G4.handshakes, G4.concurrency, (i) => kinds[i % kinds.length]!())
   const counts = tally(answers)
   const zone = answers.filter((a) => classify(a, EDGE_SERVER) === 'cf-zone')
-  const bad = answers.filter((a) => ['cf-zone', 'load-balancer', 'network', 'other'].includes(classify(a, EDGE_SERVER)))
+  const bad = answers.filter((a) =>
+    ['cf-zone', 'load-balancer', 'network', 'other'].includes(classify(a, EDGE_SERVER))
+  )
   const ms = answers.map((a) => a.ms).sort((x, y) => x - y)
-  const rayShare = answers.filter((a) => a.headers['cf-ray'] !== undefined).length / Math.max(1, answers.length)
+  const rayShare =
+    answers.filter((a) => a.headers['cf-ray'] !== undefined).length / Math.max(1, answers.length)
   record(
     `G4.1 ${G4.handshakes} handshakes (${G4.concurrency} at a time) through the front door: no zone challenge/block, no LB error`,
-    bad.length === 0,
+    answers.length > 0 && bad.length === 0,
     `in ${Date.now() - burstStart} ms; ${JSON.stringify(counts)}; p50=${ms[Math.floor(ms.length / 2)]} ms p95=${ms[Math.floor(ms.length * 0.95)]} ms; cf-ray on ${Math.round(rayShare * 100)}%${
-      zone.length ? `; zone sample: status=${zone[0]!.status} cf-mitigated=${zone[0]!.headers['cf-mitigated'] ?? '-'} body=${JSON.stringify(zone[0]!.body.slice(0, 120))}` : ''
+      zone.length
+        ? `; zone sample: status=${zone[0]!.status} cf-mitigated=${zone[0]!.headers['cf-mitigated'] ?? '-'} body=${JSON.stringify(zone[0]!.body.slice(0, 120))}`
+        : ''
     }`
   )
 
   // G4.2 Parallel long-lived sockets: G4_SOCKETS desktops (distinct hosts) hold their control
   // sockets through the front door at once.
   const hosts = Array.from({ length: G4.sockets }, () => newHost())
-  const pushes = await pool(hosts.length, 10, (i) => adminAssign(EDGE, ADMIN, ACCOUNT, hosts[i]!.relayHostId))
-  const desktops = await Promise.all(hosts.map(async (h) => desktop(ACCOUNT, FRONT, h, await mint(ACCOUNT, key, h.relayHostId), { appVersion: 'g4-front-door' })))
+  const pushes = await pool(hosts.length, 10, (i) =>
+    adminAssign(EDGE, ADMIN, ACCOUNT, hosts[i]!.relayHostId)
+  )
+  const desktops = await Promise.all(
+    hosts.map(async (h) =>
+      desktop(ACCOUNT, FRONT, h, await mint(ACCOUNT, key, h.relayHostId), {
+        appVersion: 'g4-front-door'
+      })
+    )
+  )
   const openStart = Date.now()
-  const acks = await Promise.all(desktops.map((d) => d.connect().then(() => null, (e: Error) => e)))
+  const acks = await Promise.all(
+    desktops.map((d) =>
+      d.connect().then(
+        () => null,
+        (e: Error) => e
+      )
+    )
+  )
   const opened = acks.filter((a) => a === null).length
   const openMs = Date.now() - openStart
   let failure = ''
   const firstFail = acks.findIndex((a) => a !== null)
   if (firstFail !== -1) {
     // Classify one failure with a raw handshake carrying the same JWT.
-    const answer = await handshake(`${FRONT}/v1/host/control`, true, { authorization: `Bearer ${await mint(ACCOUNT, key, hosts[firstFail]!.relayHostId)}` })
+    const answer = await handshake(`${FRONT}/v1/host/control`, true, {
+      authorization: `Bearer ${await mint(ACCOUNT, key, hosts[firstFail]!.relayHostId)}`
+    })
     failure = `; first failure: ${errorText(acks[firstFail])} (raw retry: ${classify(answer, EDGE_SERVER)}:${answer.status})`
   }
   const holdStart = Date.now()
-  while (Date.now() - holdStart < G4.holdMs && desktops.every((d) => d.events.closes.length === 0)) { await sleep(1000) }
+  while (
+    Date.now() - holdStart < G4.holdMs &&
+    desktops.every((d) => d.events.closes.length === 0)
+  ) {
+    await sleep(1000)
+  }
   const closed = desktops.filter((d) => d.events.closes.length > 0)
   record(
     `G4.2 ${G4.sockets} parallel control sockets through the front door, held ${Math.round(G4.holdMs / 1000)} s`,
     pushes.every((p) => p.outcome === 'applied') && opened === G4.sockets && closed.length === 0,
     `pushed=${pushes.filter((p) => p.outcome === 'applied').length} opened=${opened} in ${openMs} ms; closed during hold=${closed.length}${closed.length ? ` codes=${closed.map((d) => d.events.closes[0]).join(',')}` : ''}${failure}`
   )
-  for (const d of desktops) { d.client.closeNow() }
+  for (const d of desktops) {
+    d.client.closeNow()
+  }
 }
 
 main()
@@ -292,6 +412,11 @@ main()
   .finally(() => {
     const failed = results.filter((r) => !r.ok)
     console.log(`\n${results.length - failed.length}/${results.length} passed`)
-    if (process.env.G1_OUT) { writeFileSync(process.env.G1_OUT, JSON.stringify({ at: new Date().toISOString(), holdMs: HOLD_MS, results }, null, 2)) }
+    if (process.env.G1_OUT) {
+      writeFileSync(
+        process.env.G1_OUT,
+        JSON.stringify({ at: new Date().toISOString(), holdMs: HOLD_MS, results }, null, 2)
+      )
+    }
     process.exit(failed.length ? 1 : 0)
   })

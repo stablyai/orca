@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { useAppStore } from '@/store'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { SidebarTaskNavButton } from './SidebarTaskNavButton'
 
 const initialState = useAppStore.getInitialState()
@@ -32,7 +33,11 @@ describe('SidebarTaskNavButton (Azure DevOps quick-open)', () => {
   })
 
   it('offers an Azure DevOps shortcut when the provider is visible', () => {
-    render(<SidebarTaskNavButton />)
+    render(
+      <TooltipProvider>
+        <SidebarTaskNavButton />
+      </TooltipProvider>
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Open Azure DevOps tasks' }))
     expect(useAppStore.getState().openTaskPage).toHaveBeenCalledWith({
       taskSource: 'azure-devops'
@@ -44,7 +49,11 @@ describe('SidebarTaskNavButton (Azure DevOps quick-open)', () => {
     useAppStore.setState({
       settings: { ...useAppStore.getState().settings, visibleTaskProviders: ['github'] }
     } as never)
-    render(<SidebarTaskNavButton />)
+    render(
+      <TooltipProvider>
+        <SidebarTaskNavButton />
+      </TooltipProvider>
+    )
     expect(screen.queryByRole('button', { name: 'Open Azure DevOps tasks' })).toBeNull()
   })
 })

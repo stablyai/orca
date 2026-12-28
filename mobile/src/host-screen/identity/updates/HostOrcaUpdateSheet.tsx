@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
-import { CircleAlert, CircleCheck, SquareTerminal, WifiOff } from 'lucide-react-native'
+import { CircleAlert, CircleCheck, Info, SquareTerminal, WifiOff } from 'lucide-react-native'
 import type { RemoteServerUpdateRestartImpact } from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
+import { isRemoteServerCurrentButOlderThanClient } from '../../../../../src/shared/remote-runtime/host-updates/remote-server-version-skew'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { MobileStateView } from '../../../components/feedback/MobileStateView'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
@@ -37,8 +38,11 @@ export function HostOrcaUpdateSheet(props: {
   hostName: string
   update: HostOrcaUpdate
   online: boolean
+  clientVersion?: string | null
+  clientName?: string
   onClose: () => void
   onDownload: () => void
+  onRecheck: () => void
   onRestart: () => void
 }) {
   const t = useMobileTranslation()
@@ -46,6 +50,15 @@ export function HostOrcaUpdateSheet(props: {
   const { entry, snapshot, impact } = props.update
   const phase = entry?.phase ?? 'available'
   const installed = entry?.currentVersion ?? snapshot?.appVersion ?? ''
+  const currentVersion = entry?.currentVersion?.trim() || snapshot?.appVersion?.trim() || null
+  const olderThanClient =
+    entry !== null &&
+    isRemoteServerCurrentButOlderThanClient({
+      phase: entry.phase,
+      currentVersion,
+      clientVersion: entry.clientVersion ?? props.clientVersion
+    })
+  const clientName = props.clientName?.trim() || null
   const target = entry?.targetVersion ?? offeredOrcaVersion(snapshot)
   const [feed] = useState(createDownloadProgressFeed)
   const percent = phase === 'downloading' ? Math.round(entry?.progress ?? 0) : 0
@@ -97,6 +110,11 @@ export function HostOrcaUpdateSheet(props: {
               host: props.hostName
             })}
           />
+        ) : phase === 'checking' ? (
+          <MobileStateView
+            loading
+            title={t('settings.appUpdateSettingsRows.checking', 'Checking…')}
+          />
         ) : phase === 'updated' ? (
           <MobileStateView
             icon={CircleCheck}
@@ -105,11 +123,17 @@ export function HostOrcaUpdateSheet(props: {
             })}
           />
         ) : phase === 'current' ? (
-          // Another client (or the computer itself) installed it first: nothing to restart here.
+          // Another client (or the computer itself) installed it first; never call an older host "up to date".
           <MobileStateView
-            icon={CircleCheck}
-            title={t('host.updates.alreadyCurrent', 'Orca is up to date')}
-            message={entry?.currentVersion ?? null}
+            icon={olderThanClient ? Info : CircleCheck}
+            title={
+              olderThanClient
+                ? clientName
+                  ? t('host.updates.olderThanHost', 'Older than {{host}}', { host: clientName })
+                  : t('host.updates.olderThanClient', 'Older than this app')
+                : t('host.updates.alreadyCurrent', 'Orca is up to date')
+            }
+            message={currentVersion}
           />
         ) : timedOut ? (
           <MobileStateView
@@ -135,7 +159,9 @@ export function HostOrcaUpdateSheet(props: {
             details={entry?.error ?? null}
             action={
               props.online
-                ? { label: t('host.updates.tryAgain', 'Try again'), onPress: props.onDownload }
+                ? entry?.error === 'remote_update_runtime_changed' || entry?.needsRecheck
+                  ? { label: t('host.updates.checkAgain', 'Check again'), onPress: props.onRecheck }
+                  : { label: t('host.updates.tryAgain', 'Try again'), onPress: props.onDownload }
                 : null
             }
           />
@@ -203,6 +229,11 @@ function orcaUpdateFailureLine(error: string | null, t: Translate): string {
       return t(
         'host.updates.failedVersionMismatch',
         'The downloaded update changed before installation. Check again before retrying.'
+      )
+    case 'remote_update_runtime_changed':
+      return t(
+        'host.updates.failedRuntimeChanged',
+        'Orca restarted since it was checked. Check again before retrying.'
       )
     case 'remote_update_not_available':
     case 'remote_update_status_unavailable':

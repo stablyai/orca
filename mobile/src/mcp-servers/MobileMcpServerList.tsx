@@ -13,6 +13,7 @@ import { mcpMoveRemovesFrom } from '../../../src/shared/mcp-servers/mcp-servers'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
+import { formatList } from '../i18n/list-format'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { SettingsSection } from '../settings/settings-screen-frame'
 import { pressedStyle } from '../theme/mobile-theme'
@@ -111,11 +112,14 @@ function McpServerRow(props: {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { server, problem } = props
-  const orcaNeedsSignIn = server.signIn !== undefined && server.signIn.state !== 'signed-in'
-  const problemNeedsSignIn = !server.signIn && problem?.kind === 'sign-in'
+  // Only the host says a key is missing: an older host's unreadable entry may still be a sign-in.
+  const keyMissing = server.keyMissing === true
+  const orcaNeedsSignIn =
+    !keyMissing && server.signIn !== undefined && server.signIn.state !== 'signed-in'
+  const problemNeedsSignIn = !keyMissing && !server.signIn && problem?.kind === 'sign-in'
   const needsSignIn = orcaNeedsSignIn || problemNeedsSignIn
   const canOrcaSignIn = orcaNeedsSignIn && server.transport === 'http'
-  const failed = !needsSignIn && problem?.kind === 'failed'
+  const failed = !keyMissing && !needsSignIn && problem?.kind === 'failed'
   const where = isAllMcpWorkspaces(server.workspaces, props.workspaceNames)
     ? null
     : mcpWorkspacesValue(server.workspaces, props.workspaceNames, t, intlLocale)
@@ -136,16 +140,18 @@ function McpServerRow(props: {
       emphasis="content"
       title={mcpServerTitle(server)}
       subtitle={
-        needsSignIn
-          ? botToolSignInUnreadable(server.signIn)
-            ? t('mcpServers.signInAgain', 'Sign in again')
-            : t('mcpServers.needsSignIn', 'Needs sign-in')
-          : failed
-            ? failureText
-            : line
+        keyMissing
+          ? t('bots.tools.keyMissing', 'Saved key is missing')
+          : needsSignIn
+            ? botToolSignInUnreadable(server.signIn) || server.signIn?.state === 'lost'
+              ? t('mcpServers.signInAgain', 'Sign in again')
+              : t('mcpServers.needsSignIn', 'Needs sign-in')
+            : failed
+              ? failureText
+              : line
       }
       subtitleIcon={
-        needsSignIn ? (
+        keyMissing || needsSignIn ? (
           <McpStatusDot tone="amber" />
         ) : failed ? (
           <McpStatusDot tone="red" />
@@ -187,9 +193,7 @@ function DiscoveredRow(props: {
   const only =
     entry.projectNames.length > 0
       ? t('mcpServers.projectsOnly', '{{projects}} only', {
-          projects: new Intl.ListFormat(intlLocale, { type: 'unit', style: 'short' }).format(
-            entry.projectNames
-          )
+          projects: formatList(t, entry.projectNames, intlLocale, { type: 'unit', style: 'short' })
         })
       : null
   return (

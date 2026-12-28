@@ -56,7 +56,9 @@ export function AutomationExtraAgentArgsField({
           className="min-h-14 resize-none"
         />
         <div id={messageId} className="space-y-1.5">
-          {error ? <p className="text-xs text-destructive">{error}</p> : null}
+          {error ? (
+            <p className="text-xs text-destructive [overflow-wrap:anywhere]">{error}</p>
+          ) : null}
           {!supported && hasExtraAgentArgs(draft.extraAgentArgs) ? (
             <Button
               type="button"

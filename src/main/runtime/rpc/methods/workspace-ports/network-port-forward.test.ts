@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import '../../../../../shared/remote-runtime/protocol/protocol-version'
-import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
+import '#shared/remote-runtime/protocol/protocol-version'
+import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
 import { BrowserTunnelDestinationBlockedError } from '../../../../browser/network/tunnels/browser-network-tunnel-destination-policy'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { RpcDispatcher } from '../../dispatcher'
@@ -12,7 +12,11 @@ import {
 function runtime(): OrcaRuntimeService {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only these accessors; OrcaRuntimeService is a class, so a structural double cannot satisfy it without the cast.
   return {
-    getRuntimeId: () => 'runtime-a',
+    parts: {
+      host: {
+        getRuntimeId: () => 'runtime-a'
+      }
+    },
     registerSubscriptionCleanup: () => {}
   } as unknown as OrcaRuntimeService
 }

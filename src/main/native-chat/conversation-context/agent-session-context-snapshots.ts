@@ -2,8 +2,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readdir, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import {
   ensureOwnedTempStagingRoot,
   getOwnedTempStagingRoot
@@ -20,7 +20,7 @@ const publishedAt = new Map<string, number>()
 
 // Temp isn't emptied everywhere (Windows never), and a hand-off can carry every byte of huge outputs.
 const SNAPSHOT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
-const SNAPSHOT_FOLDER_MAX_BYTES = 1024 * 1024 * 1024
+export const SNAPSHOT_FOLDER_MAX_BYTES = 1024 * 1024 * 1024
 // The size cap never takes a hand-off this fresh, which its agent may be reading now.
 const SNAPSHOT_MIN_AGE_MS = 60 * 60 * 1000
 // Hand-offs sweep at most this often, so repeated ones don't rescan an unchanged folder each time.
@@ -31,6 +31,24 @@ export function agentSessionContextSnapshotRoot(stateDirectory: string): string 
   return getOwnedTempStagingRoot(tmpdir(), `orca-handoff-${profile}`)
 }
 
+export function agentSessionContextSnapshotPath(stateDirectory: string, sessionId: string): string {
+  const name = createHash('sha256').update(sessionId).digest('hex')
+  return join(agentSessionContextSnapshotRoot(stateDirectory), `${name}.txt`)
+}
+
+/** Removes a forgotten chat's hand-off snapshot and invalidates any in-flight publication. */
+export async function removeAgentSessionContextSnapshot(
+  stateDirectory: string,
+  sessionId: string
+): Promise<void> {
+  const path = agentSessionContextSnapshotPath(stateDirectory, sessionId)
+  claims.delete(path)
+  await runKeyedSerializedOperation(publications, path, async () => {
+    publishedAt.delete(path)
+    await rm(path, { force: true, maxRetries: 3 })
+  })
+}
+
 /** One snapshot per chat, replaced on each hand-off and swept by age and folder size. Parts stream to disk in order. */
 export async function writeAgentSessionContextSnapshot(
   stateDirectory: string,
@@ -38,8 +56,7 @@ export async function writeAgentSessionContextSnapshot(
   text: string | AsyncIterable<string>
 ): Promise<string> {
   const root = agentSessionContextSnapshotRoot(stateDirectory)
-  const name = createHash('sha256').update(sessionId).digest('hex')
-  const path = join(root, `${name}.txt`)
+  const path = agentSessionContextSnapshotPath(stateDirectory, sessionId)
   const temporary = `${path}.${randomUUID()}.part`
   const claim = {}
   staging.add(temporary)

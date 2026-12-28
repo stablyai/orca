@@ -19,17 +19,17 @@ import { STATUS_COLORS } from '../../../../lib/source-control/paths/git-path-dec
 import { STATUS_LABELS } from '../../../../../../shared/git/status/git-status-labels'
 import { useTranslate } from '@/i18n/use-translate'
 
-export function BranchEntryRow({
+export const BranchEntryRow = React.memo(function BranchEntryRow({
   entry,
   currentWorktreeId,
   worktreePath,
   depth = 0,
   isOpenFile = false,
   onRevealInExplorer,
-  connectionId,
   onOpen,
   commentCount,
-  showPathHint = true
+  showPathHint = true,
+  workingFileAbsent = false
 }: {
   entry: GitBranchChangeEntry
   currentWorktreeId: string
@@ -37,10 +37,11 @@ export function BranchEntryRow({
   depth?: number
   isOpenFile?: boolean
   onRevealInExplorer: (worktreeId: string, absolutePath: string) => void
-  connectionId?: string | null
-  onOpen: (event?: SourceControlRowOpenEvent) => void
+  onOpen: (entry: GitBranchChangeEntry, event?: SourceControlRowOpenEvent) => void
   commentCount: number
   showPathHint?: boolean
+  /** The uncommitted status shows this path gone from the working tree. */
+  workingFileAbsent?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const fileName = basename(entry.path)
@@ -52,9 +53,8 @@ export function BranchEntryRow({
       currentWorktreeId={currentWorktreeId}
       absolutePath={joinGitFilePath(worktreePath, entry.path)}
       relativePath={entry.path}
-      hasWorkingTreeFile={entry.status !== 'deleted'}
-      connectionId={connectionId}
-      onView={() => onOpen()}
+      hasWorkingTreeFile={entry.status !== 'deleted' && !workingFileAbsent}
+      onView={() => onOpen(entry)}
       onRevealInExplorer={onRevealInExplorer}
     >
       <div
@@ -75,8 +75,8 @@ export function BranchEntryRow({
           writeWorkspaceFileDragSourceForWorkspace(e.dataTransfer, currentWorktreeId)
           e.dataTransfer.effectAllowed = 'copy'
         }}
-        onClick={(e) => onOpen(e)}
-        onDoubleClick={(e) => onOpen(toPermanentSourceControlRowOpenEvent(e))}
+        onClick={(e) => onOpen(entry, e)}
+        onDoubleClick={(e) => onOpen(entry, toPermanentSourceControlRowOpenEvent(e))}
       >
         {React.createElement(FileTypeIcon, {
           filePath: entry.path,
@@ -108,4 +108,4 @@ export function BranchEntryRow({
       </div>
     </SourceControlEntryContextMenu>
   )
-}
+})

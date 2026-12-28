@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   listTeams,
@@ -7,9 +6,9 @@ import {
   getTeamMembers
 } from '../../linear/teams/linear-team-queries'
 import { normalizeWorkspaceId, normalizeWorkspaceSelection } from './ipc-args'
-import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-types'
+import type { LinearWorkspaceSelection } from '#shared/linear/workspace-types'
 
-export function registerLinearTeamHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerLinearTeamHandlers(ipc: IpcHandleRegistrar): void {
   ipc.handle(
     'linear:listTeams',
     async (_event, args?: { workspaceId?: LinearWorkspaceSelection }) => {

@@ -1,8 +1,8 @@
 import {
   resolveStartupShell,
   tokenizeStartupCommand
-} from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
 
 export async function resolveOpenCodeDirectModelExecutable(options: {
   command: string | undefined

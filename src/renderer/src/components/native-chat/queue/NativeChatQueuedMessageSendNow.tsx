@@ -1,7 +1,6 @@
 import { CircleStop, CornerDownRight, Send } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { QueuedMessageCard } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import {
   queuedMessageCardSendNowAction,
   type QueuedMessageSendNowAction
@@ -9,7 +8,7 @@ import {
 
 /** Steer's, Interrupt's or Send's label and tooltip (`queuedMessageCardSendNowAction`). */
 export function queuedMessageCardSendNow(
-  card: Pick<QueuedMessageCard, 'hold' | 'command' | 'targetsOtherAgent'>,
+  card: Parameters<typeof queuedMessageCardSendNowAction>[0],
   agentWorking: boolean,
   steerInterrupts: boolean,
   t: Translate = translate
@@ -18,11 +17,8 @@ export function queuedMessageCardSendNow(
   action: QueuedMessageSendNowAction
   label: string
   hint: string
-} | null {
+} {
   const action = queuedMessageCardSendNowAction(card, agentWorking, steerInterrupts)
-  if (action === null) {
-    return null
-  }
   if (action === 'send') {
     return {
       action,
