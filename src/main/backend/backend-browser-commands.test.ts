@@ -30,11 +30,11 @@ function wrap(port: MessagePort): BackendPort {
 
 function connect(commands: RuntimeBrowserCommands, onClose?: () => void) {
   const { port1, port2 } = new MessageChannel()
-  const main = new BackendPortRpc(
+  const main: BackendPortRpc = new BackendPortRpc(
     wrap(port1),
     'main',
     (_method, params, signal, connection) =>
-      handleBrowserCommand(params, signal, connection, async () => commands),
+      handleBrowserCommand(params, signal, connection, async () => commands, main),
     onClose
   )
   const backend = new BackendPortRpc(wrap(port2), 'backend', async () => null)
@@ -177,5 +177,55 @@ it('opens in the new owner when the workspace moves while its window is loading'
     ).toEqual({ browserPageId: 'window-3' })
   } finally {
     setRuntimeDesktopSurface(previous)
+  }
+})
+
+it('stops a capture that finishes starting after its viewer cancelled', async () => {
+  const started = Promise.withResolvers<void>()
+  const finish = Promise.withResolvers<void>()
+  const stopped = Promise.withResolvers<void>()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only capture startup crosses the real control port here.
+  const commands = {
+    browserStop: async () => undefined,
+    browserScreencast: async () => {
+      started.resolve()
+      await finish.promise
+      return {
+        session: { done: stopped.promise, stop: stopped.resolve },
+        ready: { type: 'ready', subscriptionId: 'sub', browserPageId: 'page', format: 'jpeg' }
+      }
+    }
+  } as unknown as RuntimeBrowserCommands
+  const { main, backend, proxy } = connect(commands)
+  try {
+    const cancel = new AbortController()
+    const result = runWithActiveRpcCaller({ kind: 'paired-device', deviceId: 'phone' }, () =>
+      proxy
+        .browserScreencast(
+          { page: 'page', format: 'jpeg' },
+          {
+            pairedDeviceId: 'phone',
+            signal: cancel.signal,
+            sendBinary: () => true
+          }
+        )
+        .catch((error: unknown) => error)
+    )
+    await Promise.race([
+      started.promise,
+      result.then(() => {
+        throw new Error('Capture never started')
+      })
+    ])
+    cancel.abort()
+    await expect(result).resolves.toMatchObject({ name: 'AbortError' })
+    // Wait for the cancel to cross the port before the provider returns its handle.
+    await proxy.browserStop({ page: 'page' })
+    finish.resolve()
+    await stopped.promise
+  } finally {
+    finish.resolve()
+    backend.close()
+    main.close()
   }
 })
