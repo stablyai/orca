@@ -1,11 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import { compareRuns, compareRunsPairs, deriveFloors, formatTable } from './fleet-gate-report.mjs'
 
+const SEED = { workspaces: 1900, chatTabs: 1800, terminalTabs: 200 }
+const MACHINE = 'x64 32c 64GB test-cpu'
+const VALID_PROVENANCE = {
+  version: 1,
+  modes: { old: 'main', new: 'main' },
+  platform: 'linux',
+  machineClass: MACHINE,
+  pairs: 4,
+  seedSize: SEED,
+  complete: true,
+  undisturbed: true
+}
+
 function makePairedRuns(scenario, metricByPair) {
   return metricByPair.flatMap(({ old: oldMetrics, new: newMetrics }, pair) =>
     (pair % 2 === 0 ? ['old', 'new'] : ['new', 'old']).map((arm) => ({
       arm,
       pair,
+      census: SEED,
       windows: { [scenario]: { undriven: null, metrics: arm === 'old' ? oldMetrics : newMetrics } }
     }))
   )
@@ -23,11 +37,14 @@ describe('fleet-gate pair verdict', () => {
       { key: 'typingEchoP95Ms', label: 'typing echo p95 ms', scenarios: ['combined-load'] }
     ]
     const floors = {
-      version: 1,
-      pairs: 4,
+      ...VALID_PROVENANCE,
       floors: { 'combined-load.typingEchoP95Ms': { floor: 200, baseline: 3800, judged: true } }
     }
-    const rows = compareRunsPairs(runs, ['combined-load'], floors, { metrics })
+    const rows = compareRunsPairs(runs, ['combined-load'], floors, {
+      metrics,
+      platform: 'linux',
+      machineClass: MACHINE
+    })
     expect(rows[0]).toMatchObject({ diff: 497, verdict: 'FAIL' })
     const report = formatTable({ rows, header: 'TEST', notes: [] })
     expect(report.result).toBe('FAIL')
@@ -53,8 +70,7 @@ describe('fleet-gate pair verdict', () => {
       }
     ]
     const floors = {
-      version: 1,
-      pairs: 4,
+      ...VALID_PROVENANCE,
       floors: {
         'combined-load.typingEchoP95Ms': { floor: 100, baseline: 2000, judged: true },
         'combined-load.appPssMb': { floor: 50, baseline: 1500, judged: true }
@@ -73,10 +89,7 @@ describe('fleet-gate pair verdict', () => {
       makePairedRuns('combined-load', passPairs),
       ['combined-load'],
       floors,
-      {
-        metrics,
-        platform: 'linux'
-      }
+      { metrics, platform: 'linux', machineClass: MACHINE }
     )
     expect(passRows.map((row) => [row.metric.key, row.verdict])).toEqual([
       ['typingEchoP50Ms', 'info'],
@@ -93,40 +106,47 @@ describe('fleet-gate pair verdict', () => {
       { old: { typingEchoP95Ms: 2000 }, new: { typingEchoP95Ms: 2526 } }
     ])
     const noisyRows = compareRunsPairs(noisyRuns, ['combined-load'], floors, {
-      metrics: [metrics[1]]
+      metrics: [metrics[1]],
+      platform: 'linux',
+      machineClass: MACHINE
     })
     expect(noisyRows[0].verdict).toBe('INCOMPLETE (too noisy)')
     expect(formatTable({ rows: noisyRows, header: 'TEST', notes: [] }).result).toBe('INCOMPLETE')
   })
 
-  it('derives floors, marks >10% floors not judged without plain PASS, and guards pair-count mismatch', () => {
+  it('derives unrounded floors, marks >10% floors open without plain PASS, and keeps legacy compareRuns', () => {
     const metrics = [
       { key: 'typingEchoP95Ms', label: 'typing echo p95 ms', scenarios: ['combined-load'] },
       { key: 'appPssMb', label: 'app PSS MB', scenarios: ['combined-load'], linuxOnly: true }
     ]
+    // Unrounded floor 100.4 against baseline 1000 must stay >10% (rounding to 100 would falsely allow judging).
     const aaRuns = makePairedRuns('combined-load', [
       {
         old: { typingEchoP95Ms: 1000, appPssMb: 1000 },
-        new: { typingEchoP95Ms: 1180, appPssMb: 1020 }
+        new: { typingEchoP95Ms: 1100.4, appPssMb: 1020 }
       },
       {
         old: { typingEchoP95Ms: 1000, appPssMb: 1000 },
-        new: { typingEchoP95Ms: 850, appPssMb: 985 }
+        new: { typingEchoP95Ms: 899.6, appPssMb: 985 }
       },
       {
         old: { typingEchoP95Ms: 1000, appPssMb: 1000 },
-        new: { typingEchoP95Ms: 1120, appPssMb: 1010 }
+        new: { typingEchoP95Ms: 1100.4, appPssMb: 1010 }
       },
       {
         old: { typingEchoP95Ms: 1000, appPssMb: 1000 },
-        new: { typingEchoP95Ms: 840, appPssMb: 990 }
+        new: { typingEchoP95Ms: 899.6, appPssMb: 990 }
       }
     ])
-    const derived = deriveFloors(aaRuns, ['combined-load'], { metrics, platform: 'linux' })
-    expect(derived.floors['combined-load.typingEchoP95Ms']).toMatchObject({
-      floor: 155,
-      judged: false
+    const derived = deriveFloors(aaRuns, ['combined-load'], {
+      metrics,
+      platform: 'linux',
+      machineClass: MACHINE,
+      complete: true,
+      undisturbed: true
     })
+    expect(derived.floors['combined-load.typingEchoP95Ms'].floor).toBeCloseTo(100.4, 5)
+    expect(derived.floors['combined-load.typingEchoP95Ms'].judged).toBe(false)
     expect(derived.floors['combined-load.appPssMb']).toMatchObject({ floor: 12.5, judged: true })
 
     const candidateRuns = makePairedRuns(
@@ -138,20 +158,14 @@ describe('fleet-gate pair verdict', () => {
     )
     const rows = compareRunsPairs(candidateRuns, ['combined-load'], derived, {
       metrics,
-      platform: 'linux'
+      platform: 'linux',
+      machineClass: MACHINE
     })
     expect(rows.map((row) => row.verdict)).toEqual(['not judged here (floor > 10%)', 'ok'])
     const report = formatTable({ rows, header: 'TEST', notes: [] })
     expect(report.result).toBe('PASS')
     expect(report.open).toEqual(['combined-load.typingEchoP95Ms'])
     expect(report.text).toContain('RESULT: PASS (open: combined-load typing echo p95 ms)')
-
-    const mismatch = compareRunsPairs(candidateRuns.slice(0, 4), ['combined-load'], derived, {
-      metrics,
-      platform: 'linux'
-    })
-    expect(mismatch[1].verdict).toBe('not judged here (floors for 4 pairs)')
-    expect(formatTable({ rows: mismatch, header: 'TEST', notes: [] }).result).toBe('INCOMPLETE')
 
     const legacy = compareRuns(
       [
@@ -161,5 +175,73 @@ describe('fleet-gate pair verdict', () => {
       ['idle']
     )
     expect(legacy.find((row) => row.metric.key === 'stallMaxMs')?.verdict).toBe('ok')
+  })
+
+  it('rejects a foreign floors file and marks missing floors or missing display numbers INCOMPLETE', () => {
+    const metrics = [
+      { key: 'typingEchoP95Ms', label: 'typing echo p95 ms', scenarios: ['combined-load'] },
+      { key: 'appPssMb', label: 'app PSS MB', scenarios: ['combined-load'], linuxOnly: true },
+      {
+        key: 'appRssMb',
+        label: 'app RSS MB',
+        scenarios: ['combined-load'],
+        linuxOnly: true,
+        infoOnly: true
+      }
+    ]
+    const runs = makePairedRuns(
+      'combined-load',
+      Array.from({ length: 4 }, () => ({
+        old: { typingEchoP95Ms: 1000, appPssMb: 1000, appRssMb: 1500 },
+        new: { typingEchoP95Ms: 1005, appPssMb: 1005, appRssMb: 1510 }
+      }))
+    )
+    const validFloors = {
+      ...VALID_PROVENANCE,
+      floors: {
+        'combined-load.typingEchoP95Ms': { floor: 50, baseline: 1000, judged: true },
+        'combined-load.appPssMb': { floor: 50, baseline: 1000, judged: true }
+      }
+    }
+    const opts = { metrics, platform: 'linux', machineClass: MACHINE }
+
+    for (const [override, expectedMatch] of [
+      [{ modes: { old: 'backend', new: 'backend' } }, /modes/],
+      [{ platform: 'darwin' }, /platform/],
+      [{ machineClass: 'arm64 10c 16GB Apple M4' }, /machineClass/],
+      [{ pairs: 2 }, /pairs/],
+      [{ seedSize: { workspaces: 57, chatTabs: 30, terminalTabs: 30 } }, /seedSize/],
+      [{ complete: false }, /complete/],
+      [{ undisturbed: false }, /undisturbed/]
+    ]) {
+      expect(() =>
+        compareRunsPairs(runs, ['combined-load'], { ...validFloors, ...override }, opts)
+      ).toThrow(expectedMatch)
+    }
+
+    // Missing floor for one scored metric cannot silently PASS when another row passes.
+    const partialFloors = {
+      ...VALID_PROVENANCE,
+      floors: { 'combined-load.typingEchoP95Ms': { floor: 50, baseline: 1000, judged: true } }
+    }
+    const partialRows = compareRunsPairs(runs, ['combined-load'], partialFloors, opts)
+    expect(partialRows.find((r) => r.metric.key === 'appPssMb')?.verdict).toBe(
+      'not judged here (no floor)'
+    )
+    expect(formatTable({ rows: partialRows, header: 'TEST', notes: [] }).result).toBe('INCOMPLETE')
+
+    // Missing display-only metric (e.g. Linux RSS) makes the result INCOMPLETE, never PASS.
+    const missingRssRuns = makePairedRuns(
+      'combined-load',
+      Array.from({ length: 4 }, () => ({
+        old: { typingEchoP95Ms: 1000, appPssMb: 1000, appRssMb: 1500 },
+        new: { typingEchoP95Ms: 1005, appPssMb: 1005, appRssMb: Number.NaN }
+      }))
+    )
+    const missingRssRows = compareRunsPairs(missingRssRuns, ['combined-load'], validFloors, opts)
+    expect(missingRssRows.find((r) => r.metric.key === 'appRssMb')?.verdict).toBe('n/a')
+    expect(formatTable({ rows: missingRssRows, header: 'TEST', notes: [] }).result).toBe(
+      'INCOMPLETE'
+    )
   })
 })

@@ -104,8 +104,12 @@ export function mergeRendererSnapshots(snapshots) {
     longMax: Math.max(...snapshots.map((item) => item.longMax ?? 0)),
     framesOver50: sum((item) => item.framesOver50),
     frameCount: sum((item) => item.frameCount),
-    ptySideEffects: sum((item) => item.ptySideEffects),
-    chatStatusFrames: sum((item) => item.chatStatusFrames),
+    ...(snapshots.some((item) => typeof item.ptySideEffects === 'number')
+      ? { ptySideEffects: sum((item) => item.ptySideEffects) }
+      : {}),
+    ...(snapshots.some((item) => typeof item.chatStatusFrames === 'number')
+      ? { chatStatusFrames: sum((item) => item.chatStatusFrames) }
+      : {}),
     taskDurationSec: hasAllTaskDurations
       ? taskDurations.reduce((total, value) => total + value, 0)
       : null,

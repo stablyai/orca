@@ -26,12 +26,10 @@ import { hotPathChanges, isHotPath } from './fleet-gate-hot-paths.mjs'
 import { installMainProbeIn, resetMainProbe, snapshotMainProbe } from './fleet-gate-main-probe.mjs'
 import { installRendererProbe } from './fleet-gate-renderer-probe.mjs'
 import {
-  buildGateReport,
-  burstRows,
-  compareRuns,
-  compareRunsPairs,
-  deriveFloors,
-  loadFloorsFile
+  describeMachineClass,
+  loadFloorsFile,
+  precheckFloorsFile,
+  writeGateArtifacts
 } from './fleet-gate-report.mjs'
 import { startMachineWatcher } from './fleet-gate-orca-process-census.mjs'
 import { appMemorySoakIfAsked, appMemorySoakRows } from './fleet-gate-app-memory-soak.mjs'
@@ -272,7 +270,7 @@ async function measureOnce({
   arm,
   pairIndex,
   mode = null,
-  backendRuntime = null,
+  hasModes = false,
   sha,
   buildDir,
   seedDir,
@@ -290,10 +288,7 @@ async function measureOnce({
     ...(stub
       ? { PATH: [path.dirname(stub.command), process.env.PATH ?? ''].join(path.delimiter) }
       : {}),
-    ...(mode ? { ORCA_DESKTOP_CORE_OWNER: mode } : {}),
-    ...(mode === 'backend' && backendRuntime
-      ? { ORCA_DESKTOP_BUN_AOT_CORE_RUNTIME: backendRuntime }
-      : {})
+    ...(mode ? { ORCA_DESKTOP_CORE_OWNER: mode } : {})
   }
   const result = {
     arm,
@@ -307,7 +302,7 @@ async function measureOnce({
     incomplete: []
   }
   const label = mode ? `${arm}-${mode}-${sha.slice(0, 11)}` : `${arm}-${sha.slice(0, 11)}`
-  const stopMachine = startMachineWatcher(path.join(runDir, 'home'), os)
+  const stopMachine = hasModes ? startMachineWatcher(path.join(runDir, 'home'), os) : null
   const { app, page, close } = await launchCopy({
     buildDir,
     runDir,
@@ -330,7 +325,7 @@ async function measureOnce({
     if (probeState === 'installed-without-invoke') {
       result.incomplete.push('main probe could not count invoke(): R→M would miss requests')
     }
-    const renderer = await installRendererProbe(page)
+    const renderer = await installRendererProbe(page, { rawMetrics: hasModes })
     result.storeBreakpoints = renderer.breakpoints
     result.storeMeasured = renderer.storeMeasured
     if (!result.storeMeasured) {
@@ -380,6 +375,7 @@ async function measureOnce({
         stub,
         renderer,
         storeMeasured: result.storeMeasured,
+        useWindowLoadChecks: hasModes,
         resetMainProbe,
         snapshotMainProbe
       })
@@ -392,7 +388,9 @@ async function measureOnce({
       )
     }
   } finally {
-    result.machine = stopMachine()
+    if (stopMachine) {
+      result.machine = stopMachine()
+    }
     await close()
     removeRunDir(runDir)
   }
@@ -402,10 +400,7 @@ async function measureOnce({
 async function main() {
   const options = parseArgs(process.argv.slice(2))
   const hasModes = options.oldMode !== null || options.newMode !== null
-  if (options.backendRuntime && !fs.existsSync(options.backendRuntime)) {
-    throw new Error(`--backend-runtime not found: ${options.backendRuntime}`)
-  }
-  const floorsFile = options.floors ? loadFloorsFile(options.floors) : null
+  const machineClass = describeMachineClass(os)
   const repoRoot = git(process.cwd(), ['rev-parse', '--show-toplevel'])
   const newSha = resolveCommit(repoRoot, options.new)
   const oldSha = options.old
@@ -413,6 +408,26 @@ async function main() {
     : hasModes
       ? newSha
       : git(repoRoot, ['merge-base', 'origin/main', newSha])
+  if (hasModes && oldSha !== newSha) {
+    throw new Error(
+      `--old (${oldSha.slice(0, 11)}) must match --new (${newSha.slice(0, 11)}) when --old-mode or --new-mode is set`
+    )
+  }
+  const floorsFile = options.floors ? loadFloorsFile(options.floors) : null
+  if (floorsFile) {
+    precheckFloorsFile(floorsFile, {
+      seedPath: options.seed,
+      seedReceipt: options.seed ? readSeedReceipt(options.seed) : null,
+      defaultSeedSize: {
+        workspaces: SEED_SHAPE.worktrees + SEED_SHAPE.folders,
+        chatTabs: SEED_SHAPE.chats,
+        terminalTabs: SEED_SHAPE.terminals
+      },
+      platform: process.platform,
+      machineClass,
+      pairs: options.runs
+    })
+  }
   // The two builds' trees, not merge-base semantics: release tags often sit on sibling branches.
   const hot = hotPathChanges(oldSha, newSha, repoRoot, isHotPath, true)
   if (hot.length === 0 && !options.force && !hasModes) {
@@ -474,7 +489,7 @@ async function main() {
           arm,
           pairIndex,
           mode: modes[arm],
-          backendRuntime: options.backendRuntime,
+          hasModes,
           sha: shas[arm],
           buildDir: builds[arm],
           seedDir: seed.seedDir,
@@ -545,51 +560,26 @@ async function main() {
     options,
     runsRoot
   })
-  const derivedFloors =
-    hasModes && options.oldMode === options.newMode
-      ? deriveFloors(runs, windowScenarios, { platform: process.platform, hostname: os.hostname() })
-      : null
-  if (options.writeFloors && derivedFloors) {
-    fs.mkdirSync(path.dirname(options.writeFloors), { recursive: true })
-    fs.writeFileSync(options.writeFloors, `${JSON.stringify(derivedFloors, null, 2)}\n`)
-  }
-  const rows = [
-    ...(hasModes
-      ? compareRunsPairs(runs, windowScenarios, floorsFile)
-      : compareRuns(runs, windowScenarios)),
-    ...burstRows(bursts),
-    ...chatMemoryRows(chatMemory),
-    ...appMemorySoakRows(soak)
-  ]
-  const { census, incomplete, text, result, open } = buildGateReport({
+  const { text, result, stem } = writeGateArtifacts({
     oldSha,
     newSha,
     modes,
     hasModes,
-    backendRuntime: options.backendRuntime,
     options,
     windowScenarios,
+    floorsFile,
     runs,
     bursts,
     chatMemory,
     soak,
-    rows,
-    derivedFloors,
+    extraRows: [...chatMemoryRows(chatMemory), ...appMemorySoakRows(soak)],
     seed,
     hot,
-    hostname: os.hostname(),
+    machineClass,
     platform: process.platform,
-    virtualDisplay
+    virtualDisplay,
+    outDir
   })
-  const stem = path.join(
-    outDir,
-    `fleet-gate-${oldSha.slice(0, 11)}-${newSha.slice(0, 11)}-${Date.now()}`
-  )
-  fs.writeFileSync(
-    `${stem}.json`,
-    `${JSON.stringify({ oldSha, newSha, ...(hasModes ? { modes, floors: floorsFile, derivedFloors, open } : {}), result, hot, census, incomplete, runs, bursts, chatMemory, soak, rows }, null, 2)}\n`
-  )
-  fs.writeFileSync(`${stem}.txt`, `${text}\n`)
   console.log('=== FLEET GATE TABLE ===')
   console.log(text)
   console.log(`=== END FLEET GATE TABLE === (raw ${stem}.json)`)

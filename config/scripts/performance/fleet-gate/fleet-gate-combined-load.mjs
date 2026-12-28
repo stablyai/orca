@@ -16,139 +16,39 @@ import {
 } from './fleet-gate-combined-load-typing.mjs'
 import { sampleAppMemoryUnderLoad } from './fleet-gate-orca-process-census.mjs'
 import {
+  COMBINED_CHATS,
+  COMBINED_TERMINALS,
+  resolveTerminalPtyIds,
+  startStaggeredChatBurst,
+  validateCombinedLoadRun
+} from './fleet-gate-combined-load-proof.mjs'
+import {
   countLaunches,
   createChatBurst,
   pointClaudeAtStub,
   waitForLaunches
 } from './fleet-gate-launch-burst.mjs'
 
-export { mergeMainSnapshots, mergeRendererSnapshots, percentile, summarizeEchoLatencies }
-
-export const COMBINED_TERMINALS = 25
-export const COMBINED_CHATS = 25
+export {
+  COMBINED_CHATS,
+  COMBINED_TERMINALS,
+  mergeMainSnapshots,
+  mergeRendererSnapshots,
+  percentile,
+  summarizeEchoLatencies,
+  validateCombinedLoadRun
+}
 
 const TERMINAL_TITLE_INTERVAL_MS = 200
-const MIN_TYPING_SAMPLES = 2
 const STREAM_LOAD_PROMPT = 'fleet gate stream-load'
 const STREAMER_MAX_MS = 600_000
 const STREAM_START_BATCH = 5
 const STREAM_MOUNT_SETTLE_MS = 120
 const STREAM_SETTLE_MS = 1_500
-const MIN_ACTIVE_TITLE_STREAMS = 20
-const MIN_SIDE_EFFECT_PER_SEC = 40
-// 25 streaming chats emit ~20 status transitions/s on agentSession.subscribeStatus once redundant tab frames are suppressed.
-const MIN_CHAT_SUBSCRIPTION_PER_SEC = 10
+const MEMORY_LOAD_PROOF_MS = 2_000
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const shellQuote = (value) => `'${String(value).replaceAll("'", `'\\''`)}'`
-
-/** Counts streaming chat status frames (falling back to subscription frames only for legacy snapshots). */
-function countSubscriptionMessages(main) {
-  if (typeof main?.chatStatusFrames === 'number') {
-    return main.chatStatusFrames
-  }
-  let total = 0
-  for (const [channel, bucket] of Object.entries(main?.outByChannel ?? {})) {
-    if (channel.startsWith('runtime:subscription:')) {
-      total += bucket?.n ?? 0
-    }
-  }
-  return total
-}
-
-/** Validates combined-load workload, echo delivery, streaming progress, probes, and teardown. */
-export function validateCombinedLoadRun({
-  startedTerminals,
-  activeTitleStreams,
-  chatBurst,
-  launchedChats,
-  terminalResult,
-  composerResult,
-  segments,
-  renderer,
-  cleanupSummary
-}) {
-  const problems = []
-  if (startedTerminals < COMBINED_TERMINALS) {
-    problems.push(
-      `only ${String(startedTerminals)} of ${String(COMBINED_TERMINALS)} streaming terminals started`
-    )
-  }
-  const createdChats = chatBurst?.sessionIds?.length ?? 0
-  const refusedChats = chatBurst?.refused?.length ?? 0
-  if (
-    (chatBurst?.requested ?? 0) < COMBINED_CHATS ||
-    createdChats < COMBINED_CHATS ||
-    refusedChats > 0 ||
-    launchedChats < COMBINED_CHATS
-  ) {
-    problems.push(
-      `streaming chat launch incomplete (created ${String(createdChats)}/${String(COMBINED_CHATS)}, launched ${String(launchedChats)}/${String(COMBINED_CHATS)}, refused ${String(refusedChats)})`
-    )
-  }
-  if (activeTitleStreams < MIN_ACTIVE_TITLE_STREAMS) {
-    problems.push(
-      `only ${String(activeTitleStreams)} of ${String(COMBINED_TERMINALS)} streaming terminals reached renderer title consumers`
-    )
-  }
-  for (const [label, res] of [
-    ['terminal', terminalResult],
-    ['composer', composerResult]
-  ]) {
-    if (res.error) {
-      problems.push(`${String(label)}: ${String(res.error)}`)
-    } else if ((res.stalled ?? 0) > 0) {
-      problems.push(
-        `${String(label)}: ${String(res.stalled)} of ${String(res.sent ?? res.stalled)} keystroke(s) timed out without echoing (${String(res.echoed ?? 0)} echoed)`
-      )
-    } else if ((res.echoed ?? 0) < MIN_TYPING_SAMPLES) {
-      problems.push(
-        `${String(label)}: only ${String(res.echoed ?? 0)} of ${String(MIN_TYPING_SAMPLES)} echoed keys`
-      )
-    } else if ((res.samples?.length ?? 0) < MIN_TYPING_SAMPLES) {
-      problems.push(
-        `${String(label)}: only ${String(res.samples?.length ?? 0)} of ${String(MIN_TYPING_SAMPLES)} typing samples`
-      )
-    }
-  }
-  for (const seg of segments) {
-    const secs = seg.elapsedMs > 0 ? seg.elapsedMs / 1_000 : 0
-    const sideEffects =
-      typeof seg.renderer?.ptySideEffects === 'number' &&
-      seg.renderer?.ptySideEffectCounted !== false
-        ? seg.renderer.ptySideEffects
-        : (seg.main?.outByChannel?.['pty:sideEffect']?.n ?? 0)
-    const sideEffectRate = secs > 0 ? sideEffects / secs : 0
-    if (sideEffectRate < MIN_SIDE_EFFECT_PER_SEC) {
-      problems.push(
-        `${String(seg.name)}: streaming terminal side-effects dropped (${String(Math.round(sideEffectRate))}/s < ${String(MIN_SIDE_EFFECT_PER_SEC)}/s)`
-      )
-    }
-    const chatFrames =
-      typeof seg.renderer?.chatStatusFrames === 'number' &&
-      seg.renderer?.chatStatusCounted !== false
-        ? seg.renderer.chatStatusFrames
-        : countSubscriptionMessages(seg.main)
-    const chatRate = secs > 0 ? chatFrames / secs : 0
-    if (chatRate < MIN_CHAT_SUBSCRIPTION_PER_SEC) {
-      problems.push(
-        `${String(seg.name)}: streaming chat updates dropped (${String(Math.round(chatRate))}/s < ${String(MIN_CHAT_SUBSCRIPTION_PER_SEC)}/s)`
-      )
-    }
-  }
-  if (!renderer || renderer.taskDurationSec === null) {
-    problems.push('renderer TaskDuration unavailable')
-  }
-  if (!renderer || renderer.frameCount === 0) {
-    problems.push('no animation frames observed (display not painting)')
-  }
-  if ((cleanupSummary?.failedSleeps ?? 0) > 0) {
-    problems.push(
-      `failed to stop ${String(cleanupSummary.failedSleeps)} streaming chat workspace(s) during cleanup`
-    )
-  }
-  return problems
-}
 
 /** Writes the self-stopping terminal workload script: 5 OSC working titles/s + ANSI output lines. */
 function writeTerminalStreamerScript(dir) {
@@ -221,8 +121,9 @@ async function startStreamingTerminals(page, worktrees, scriptPath, startFile, s
               .catch((error) => ({ ok: false, error: String(error?.message ?? error) }))
             const handle = reply.result?.terminal?.handle ?? null
             const tabId = reply.result?.terminal?.tabId ?? null
+            const ptyId = reply.result?.terminal?.ptyId ?? null
             return reply.ok && handle
-              ? { worktreeId: worktree.id, handle, tabId }
+              ? { worktreeId: worktree.id, handle, tabId, ptyId }
               : { error: JSON.stringify(reply.error ?? reply.result ?? reply).slice(0, 160) }
           })
         ),
@@ -255,8 +156,17 @@ async function startStreamingTerminals(page, worktrees, scriptPath, startFile, s
  * Visits each streaming terminal workspace briefly so the renderer mounts and attaches a live
  * or parked-watched side-effect consumer for every PTY (background-only tabs stay unconsumed).
  */
-async function attachStreamingTerminalWatchers(page, terminals) {
+async function attachStreamingTerminalWatchers(page, terminals, collectPtyIds = false) {
+  const ptyIds = []
+  const remember = (id) => {
+    if (typeof id === 'string' && id.length > 0 && !ptyIds.includes(id)) {
+      ptyIds.push(id)
+    }
+  }
   for (const terminal of terminals) {
+    if (collectPtyIds) {
+      remember(terminal.ptyId)
+    }
     await page.evaluate(
       ({ worktreeId, tabId }) => {
         const state = window.__store.getState()
@@ -274,7 +184,28 @@ async function attachStreamingTerminalWatchers(page, terminals) {
       { worktreeId: terminal.worktreeId, tabId: terminal.tabId }
     )
     await sleep(STREAM_MOUNT_SETTLE_MS)
+    if (collectPtyIds && !terminal.ptyId && terminal.tabId) {
+      const seen = await page.evaluate(
+        ({ worktreeId, tabId }) => {
+          const state = window.__store.getState()
+          const layout = state.terminalLayoutsByTabId?.[tabId]
+          const leafId = layout?.activeLeafId
+          const tabPtys = state.ptyIdsByTabId?.[tabId]
+          const tab = (state.tabsByWorktree?.[worktreeId] ?? []).find((entry) => entry.id === tabId)
+          return (
+            (leafId ? layout?.ptyIdsByLeafId?.[leafId] : null) ??
+            Object.values(layout?.ptyIdsByLeafId ?? {})[0] ??
+            (Array.isArray(tabPtys) ? tabPtys[0] : null) ??
+            tab?.ptyId ??
+            null
+          )
+        },
+        { worktreeId: terminal.worktreeId, tabId: terminal.tabId }
+      )
+      remember(seen)
+    }
   }
+  return ptyIds
 }
 
 async function countActiveTitleStreams(page, terminals) {
@@ -303,6 +234,7 @@ export async function measureCombinedLoadWindow({
   runDir,
   stub,
   renderer,
+  useWindowLoadChecks = false,
   resetMainProbe,
   snapshotMainProbe
 }) {
@@ -339,9 +271,16 @@ export async function measureCombinedLoadWindow({
       runDir,
       stub,
       measureSegment,
-      startChatStatus: () => renderer.startChatStatus?.(),
-      stopChatStatus: () => renderer.stopChatStatus?.(),
-      sampleMemory: () => sampleAppMemoryUnderLoad(app)
+      useWindowLoadChecks,
+      ...(useWindowLoadChecks
+        ? {
+            startLoadProof: (targets) => renderer.startLoadProof(targets),
+            resetLoadProof: () => renderer.resetLoadProof(),
+            snapshotLoadProof: (parts) => renderer.snapshotLoadProof(parts),
+            stopLoadProof: () => renderer.stopLoadProof(),
+            sampleMemory: process.platform === 'linux' ? () => sampleAppMemoryUnderLoad(app) : null
+          }
+        : {})
     })
   } finally {
     if (typeof previousThrottling === 'boolean') {
@@ -367,8 +306,11 @@ export async function runCombinedLoad({
   runDir,
   stub,
   measureSegment,
-  startChatStatus = null,
-  stopChatStatus = null,
+  useWindowLoadChecks = false,
+  startLoadProof = null,
+  resetLoadProof = null,
+  snapshotLoadProof = null,
+  stopLoadProof = null,
   sampleMemory = null
 }) {
   if (!stub) {
@@ -411,7 +353,7 @@ export async function runCombinedLoad({
       return null
     }
     cleanedUp = true
-    await stopChatStatus?.()
+    await stopLoadProof?.()
     fs.writeFileSync(streamer.stopFile, 'stop\n')
     const workspaceIds = chatWorktrees.map((worktree) => worktree.id)
     const summary = await page
@@ -465,14 +407,25 @@ export async function runCombinedLoad({
     terminalHandles = startedTerminals.handles
     // Mount and attach all 25 terminal watchers before releasing the title storm, so slow builds
     // don't stall setup before the measured typing windows even begin.
-    await attachStreamingTerminalWatchers(page, startedTerminals.terminals)
+    const attachedPtyIds = await attachStreamingTerminalWatchers(
+      page,
+      startedTerminals.terminals,
+      useWindowLoadChecks
+    )
+    const terminalPtyIds = useWindowLoadChecks
+      ? await resolveTerminalPtyIds(page, startedTerminals.terminals, attachedPtyIds)
+      : []
 
     const launchesBefore = countLaunches(stub.launchLog)
-    const chatBurst = await createChatBurst(page, COMBINED_CHATS, chatOffset, STREAM_LOAD_PROMPT)
+    const chatBurst = useWindowLoadChecks
+      ? await startStaggeredChatBurst(page, COMBINED_CHATS, chatOffset, STREAM_LOAD_PROMPT)
+      : await createChatBurst(page, COMBINED_CHATS, chatOffset, STREAM_LOAD_PROMPT)
     const launchedChats =
       (await waitForLaunches(stub.launchLog, launchesBefore + chatBurst.sessionIds.length)) -
       launchesBefore
-    await startChatStatus?.()
+    if (useWindowLoadChecks) {
+      await startLoadProof?.({ terminalPtyIds, chatSessionIds: chatBurst.sessionIds })
+    }
     const halfMs = Math.max(5_000, Math.floor(windowMs / 2))
     const segments = []
     const mainSnapshots = []
@@ -558,11 +511,20 @@ export async function runCombinedLoad({
     }
 
     let appMemory = null
+    let memoryLoadProof = null
     if (sampleMemory) {
-      // Sample all-process PSS and RSS on Linux while both terminal and chat load are still running.
+      // Confirm resumed terminal and started-chat traffic before the first sample and after the last.
       startStorm()
       try {
+        await sleep(STREAM_SETTLE_MS)
+        await resetLoadProof?.()
+        await sleep(MEMORY_LOAD_PROOF_MS)
+        const before = await snapshotLoadProof?.(1)
         appMemory = await sampleMemory()
+        await resetLoadProof?.()
+        await sleep(MEMORY_LOAD_PROOF_MS)
+        const after = await snapshotLoadProof?.(1)
+        memoryLoadProof = { before, after }
       } finally {
         pauseStorm()
       }
@@ -574,29 +536,42 @@ export async function runCombinedLoad({
     const renderer = mergeRendererSnapshots(rendererSnapshots)
     const problems = validateCombinedLoadRun({
       startedTerminals: startedTerminals.created,
+      resolvedTerminalPtyIds: terminalPtyIds.length,
       activeTitleStreams,
       chatBurst,
       launchedChats,
       terminalResult,
       composerResult,
       segments,
+      memoryLoadProof,
+      expectMemory: Boolean(sampleMemory),
+      appMemory,
+      useWindowLoadChecks,
       renderer,
       cleanupSummary
     })
 
-    const maxStat = (key) =>
-      Number.isFinite(terminalStats[key]) && Number.isFinite(composerStats[key])
+    const maxStat = (key, p) => {
+      if (useWindowLoadChecks) {
+        const t = percentile(terminalResult.samples, p)
+        const c = percentile(composerResult.samples, p)
+        return Number.isFinite(t) && Number.isFinite(c) ? Math.max(t, c) : Number.NaN
+      }
+      return Number.isFinite(terminalStats[key]) && Number.isFinite(composerStats[key])
         ? Math.round(Math.max(terminalStats[key], composerStats[key]) * 10) / 10
         : Number.NaN
-    const [typingEchoP50Ms, typingEchoP95Ms, typingEchoP99Ms] = ['p50', 'p95', 'p99'].map(maxStat)
+    }
+    const typingEchoP50Ms = maxStat('p50', 50)
+    const typingEchoP95Ms = maxStat('p95', 95)
+    const typingEchoP99Ms = maxStat('p99', 99)
     const rate = (count) =>
       totalElapsedMs > 0 && typeof count === 'number'
         ? Math.round(count / (totalElapsedMs / 1_000))
         : null
-    const sideEffectPerSec = rate(renderer?.ptySideEffects)
-    const chatStatusPerSec = rate(renderer?.chatStatusFrames)
+    const sideEffectPerSec = useWindowLoadChecks ? rate(renderer?.ptySideEffects) : null
+    const chatStatusPerSec = useWindowLoadChecks ? rate(renderer?.chatStatusFrames) : null
     const memNote = appMemory
-      ? `; PSS ${String(appMemory.pssMb)} MB (RSS ${String(appMemory.rssMb ?? '—')} MB, ${String(appMemory.processes)} procs)`
+      ? `; PSS ${String(Math.round(appMemory.pssMb))} MB (RSS ${typeof appMemory.rssMb === 'number' ? String(Math.round(appMemory.rssMb)) : '—'} MB, ${String(appMemory.processes)} procs)`
       : ''
     const withCounts = (stats, res) => ({
       ...stats,
@@ -604,20 +579,23 @@ export async function runCombinedLoad({
       echoed: res.echoed,
       stalled: res.stalled
     })
+    const ratesNote = useWindowLoadChecks
+      ? `, ${String(sideEffectPerSec ?? '—')} side-effect/s`
+      : ''
+    const chatsNote = useWindowLoadChecks ? ` (${String(chatStatusPerSec ?? '—')} status/s)` : ''
 
     return {
       driven: {
-        note: `${String(startedTerminals.created)} terminals (${String(activeTitleStreams)} watched, ${String(sideEffectPerSec ?? '—')} side-effect/s) + ${String(launchedChats)} chats (${String(chatStatusPerSec ?? '—')} status/s); terminal p50/p95/p99 ${String(terminalStats.p50)}/${String(terminalStats.p95)}/${String(terminalStats.p99)} ms (${String(terminalResult.echoed)}/${String(terminalResult.sent)} echoed), composer p50/p95/p99 ${String(composerStats.p50)}/${String(composerStats.p95)}/${String(composerStats.p99)} ms (${String(composerResult.echoed)}/${String(composerResult.sent)} echoed)${memNote}`,
+        note: `${String(startedTerminals.created)} terminals (${String(activeTitleStreams)} watched${ratesNote}) + ${String(launchedChats)} chats${chatsNote}; terminal p50/p95/p99 ${String(terminalStats.p50)}/${String(terminalStats.p95)}/${String(terminalStats.p99)} ms (${String(terminalResult.echoed)}/${String(terminalResult.sent)} echoed), composer p50/p95/p99 ${String(composerStats.p50)}/${String(composerStats.p95)}/${String(composerStats.p99)} ms (${String(composerResult.echoed)}/${String(composerResult.sent)} echoed)${memNote}`,
         streamingTerminals: startedTerminals.created,
         activeTitleStreams,
         streamingChats: launchedChats,
-        sideEffectPerSec,
-        chatStatusPerSec,
-        appMemory,
+        ...(useWindowLoadChecks
+          ? { sideEffectPerSec, chatStatusPerSec, memoryLoadProof, appMemory }
+          : {}),
         terminal: withCounts(terminalStats, terminalResult),
         composer: withCounts(composerStats, composerResult),
-        typingEchoP50Ms,
-        typingEchoP95Ms,
+        ...(useWindowLoadChecks ? { typingEchoP50Ms, typingEchoP95Ms } : {}),
         typingEchoP99Ms
       },
       undriven: problems.length > 0 ? problems.join('; ') : null,
@@ -625,11 +603,15 @@ export async function runCombinedLoad({
       main,
       renderer: renderer && {
         ...renderer,
-        typingEchoP50Ms,
-        typingEchoP95Ms,
-        typingEchoP99Ms,
-        appPssMb: appMemory?.pssMb ?? Number.NaN,
-        appRssMb: appMemory?.rssMb ?? Number.NaN
+        ...(useWindowLoadChecks
+          ? {
+              typingEchoP50Ms,
+              typingEchoP95Ms,
+              appPssMb: appMemory?.pssMb ?? Number.NaN,
+              appRssMb: appMemory?.rssMb ?? Number.NaN
+            }
+          : {}),
+        typingEchoP99Ms
       }
     }
   } finally {

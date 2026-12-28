@@ -245,7 +245,8 @@ export function measureSample({ proc = linuxProc, census, mainPid, providerExe, 
   return {
     sample: {
       totalMb: Math.round(total),
-      ...(rssComplete ? { rssMb: Math.round(totalRss) } : {}),
+      exactTotalMb: total,
+      ...(rssComplete ? { rssMb: Math.round(totalRss), exactRssMb: totalRss } : {}),
       processes: processes.length,
       processSet: processes
         .map(({ pid, start }) => `${String(pid)}@${String(start)}`)
@@ -309,11 +310,13 @@ export async function sampleAppMemoryUnderLoad(
     return null
   }
   const steady = stableLowest(samples)
+  const sampleMb = (entry) => entry.exactTotalMb ?? entry.totalMb
   const chosen =
-    steady ?? [...samples].sort((a, b) => a.totalMb - b.totalMb)[Math.floor(samples.length / 2)]
+    steady ?? [...samples].sort((a, b) => sampleMb(a) - sampleMb(b))[Math.floor(samples.length / 2)]
+  const exactRss = chosen.exactRssMb ?? chosen.rssMb
   return {
-    pssMb: chosen.totalMb,
-    rssMb: typeof chosen.rssMb === 'number' ? chosen.rssMb : null,
+    pssMb: sampleMb(chosen),
+    rssMb: typeof exactRss === 'number' ? exactRss : null,
     processes: chosen.processes,
     byType: chosen.byType,
     ...(chosen.rssByType ? { rssByType: chosen.rssByType } : {}),

@@ -223,7 +223,7 @@ async function showTerminalWorkspace(page) {
   await sleep(3_000)
 }
 
-async function typeIntoComposer({ page, windowMs }) {
+async function typeIntoComposer({ page, windowMs, useWindowLoadChecks = false }) {
   const target = await page.evaluate(() => {
     const visible =
       [...document.querySelectorAll('.xterm-helper-textarea')].find(
@@ -280,21 +280,19 @@ async function typeIntoComposer({ page, windowMs }) {
     return { note: `focus held by ${focusHolder}`, undriven: `focus held by ${focusHolder}` }
   }
   const lengthBefore = await textLength()
-  // Count terminal delivery in the window via pty:data echo so both main and direct backend modes prove it.
-  const ptyEchoInstalled = target.terminal
-    ? await page.evaluate(() => Boolean(globalThis.__fleetGateRenderer?.startTypingEcho?.()))
-    : false
+  // In mode runs, count terminal delivery via window pty:data echo with zero per-key CDP calls.
+  // Legacy runs without mode flags keep main-process pty:write counting untouched.
+  const ptyEchoInstalled =
+    useWindowLoadChecks && target.terminal
+      ? await page.evaluate(() => Boolean(globalThis.__fleetGateRenderer?.startTypingEcho?.()))
+      : false
   const typingStarted = Date.now()
   const deadline = typingStarted + windowMs
   let typed = 0
   let ptyEchoed = 0
   try {
     while (Date.now() < deadline) {
-      const ch = typed % 20 === 19 ? ' ' : 'a'
-      if (ptyEchoInstalled) {
-        await page.evaluate((char) => globalThis.__fleetGateRenderer?.expectTypingChar?.(char), ch)
-      }
-      await page.keyboard.type(ch)
+      await page.keyboard.type(typed % 20 === 19 ? ' ' : 'a')
       typed += 1
       await sleep(
         Math.max(0, typingStarted + (typed * 1_000) / TYPING_CHARS_PER_SECOND - Date.now())
@@ -306,8 +304,8 @@ async function typeIntoComposer({ page, windowMs }) {
         const snap = await page.evaluate(() =>
           globalThis.__fleetGateRenderer?.snapshotTypingEcho?.()
         )
-        ptyEchoed = snap?.echoed ?? ptyEchoed
-        if (!snap || snap.pending === 0) {
+        ptyEchoed = Math.min(typed, snap?.echoed ?? ptyEchoed)
+        if (ptyEchoed >= typed) {
           break
         }
         await sleep(50)
@@ -327,16 +325,18 @@ async function typeIntoComposer({ page, windowMs }) {
     note: ptyEchoInstalled
       ? `${String(typed)} keys into ${target.label} (${String(ptyEchoed)} echoed)`
       : `${String(typed)} keys into ${target.label}`,
-    ptyEchoed: ptyEchoInstalled ? ptyEchoed : null,
+    ...(ptyEchoInstalled ? { ptyEchoed } : {}),
     ptyWritesNeeded: target.terminal && !ptyEchoInstalled ? needed : 0,
     undriven:
       typed < enough
         ? `${String(typed)} of ${String(planned)} planned keys typed`
-        : ptyEchoInstalled && ptyEchoed < enough
-          ? `${String(ptyEchoed)} of ${String(needed)} needed keys reached the terminal`
-          : !target.terminal && grew < enough
-            ? `${String(grew)} of ${String(planned)} planned keys reached the input`
-            : null,
+        : useWindowLoadChecks && target.terminal && !ptyEchoInstalled
+          ? 'window terminal echo probe unavailable'
+          : ptyEchoInstalled && ptyEchoed < enough
+            ? `${String(ptyEchoed)} of ${String(needed)} needed keys reached the terminal`
+            : !target.terminal && grew < enough
+              ? `${String(grew)} of ${String(planned)} planned keys reached the input`
+              : null,
     // Run by the runner after its snapshot: leave the draft empty so the next window starts the same way.
     cleanup: async () => {
       for (let index = 0; index < typed; index += 1) {
@@ -572,6 +572,7 @@ export async function measureScenarioWindow({
   stub,
   renderer,
   storeMeasured,
+  useWindowLoadChecks = false,
   resetMainProbe,
   snapshotMainProbe
 }) {
@@ -587,6 +588,7 @@ export async function measureScenarioWindow({
       runDir,
       stub,
       renderer,
+      useWindowLoadChecks,
       resetMainProbe,
       snapshotMainProbe
     })
@@ -599,7 +601,7 @@ export async function measureScenarioWindow({
     await resetMainProbe(app)
     await renderer.reset()
     const started = Date.now()
-    driven = await SCENARIOS[name]({ page, userDataDir, windowMs })
+    driven = await SCENARIOS[name]({ page, userDataDir, windowMs, useWindowLoadChecks })
     elapsed = Date.now() - started
     main = await snapshotMainProbe(app)
     rendererSnapshot = await renderer.snapshot()

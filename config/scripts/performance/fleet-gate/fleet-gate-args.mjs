@@ -26,7 +26,6 @@ export function parseArgs(argv) {
     new: 'HEAD',
     oldMode: null,
     newMode: null,
-    backendRuntime: null,
     floors: null,
     writeFloors: null,
     seed: process.env.ORCA_FLEET_SEED_DIR ?? null,
@@ -56,7 +55,6 @@ export function parseArgs(argv) {
       '--new': () => (options.new = value()),
       '--old-mode': () => (options.oldMode = parseMode(arg, value())),
       '--new-mode': () => (options.newMode = parseMode(arg, value())),
-      '--backend-runtime': () => (options.backendRuntime = path.resolve(value())),
       '--floors': () => (options.floors = path.resolve(value())),
       '--write-floors': () => (options.writeFloors = path.resolve(value())),
       '--seed': () => (options.seed = path.resolve(value())),
@@ -84,11 +82,11 @@ export function parseArgs(argv) {
     options.oldMode ??= 'main'
     options.newMode ??= 'main'
   }
-  if (options.backendRuntime && options.oldMode !== 'backend' && options.newMode !== 'backend') {
-    throw new Error('--backend-runtime requires --old-mode backend or --new-mode backend')
-  }
   if ((options.floors || options.writeFloors) && !hasModes) {
     throw new Error('--floors and --write-floors require --old-mode or --new-mode')
+  }
+  if (options.writeFloors && (options.oldMode !== 'main' || options.newMode !== 'main')) {
+    throw new Error('--write-floors requires --old-mode main --new-mode main')
   }
   options.runs ??= hasModes ? 4 : 2
   for (const [flag, ms] of [
@@ -122,6 +120,16 @@ export function parseArgs(argv) {
     if (!Object.hasOwn(SCENARIOS, name) && !NEW_ONLY_SCENARIOS.includes(name)) {
       throw new Error(
         `unknown scenario ${String(name)}; known: ${[...Object.keys(SCENARIOS), ...NEW_ONLY_SCENARIOS].join(', ')}`
+      )
+    }
+  }
+  if (hasModes) {
+    const unsupported = (options.scenarios ?? []).filter((name) =>
+      NEW_ONLY_SCENARIOS.includes(name)
+    )
+    if (unsupported.length > 0) {
+      throw new Error(
+        `--old-mode/--new-mode only run paired scenarios; unsupported: ${unsupported.join(', ')}`
       )
     }
   }
