@@ -1,5 +1,4 @@
-import { useState, type MutableRefObject, type RefObject } from 'react'
-import { Collapse } from '@/components/ui/collapse'
+import type { MutableRefObject, RefObject } from 'react'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { ShareableBrowserArtifactFile } from '../describe-page/browser-artifact-upload'
 import type { GrabModeHook } from '../annotate/grab/useGrabMode'
@@ -73,12 +72,6 @@ export function BrowserPageChromeHeader({
   resourceNotice: BrowserResourceNotice | null
   setResourceNotice: (notice: string | BrowserResourceNotice | null) => void
 }): React.JSX.Element {
-  const [lastDownloads, setLastDownloads] = useState(nav.visibleDownloads)
-  if (nav.visibleDownloads.length > 0 && nav.visibleDownloads !== lastDownloads) {
-    setLastDownloads(nav.visibleDownloads)
-  }
-  const hasDownloads = nav.visibleDownloads.length > 0
-
   return (
     <div ref={chromeHeaderRef} className="pointer-events-auto shrink-0">
       <BrowserPageToolbar
@@ -120,14 +113,12 @@ export function BrowserPageChromeHeader({
         currentBrowserUrl={currentBrowserUrl}
         onOpenExternal={resolveOpenExternal(liveBrowserUrl)}
       />
-      <Collapse open={hasDownloads}>
-        <BrowserPageDownloadList
-          visibleDownloads={hasDownloads ? nav.visibleDownloads : lastDownloads}
-          onOpenDownloadedFile={nav.handleOpenDownloadedFile}
-          onShowDownloadedFile={nav.handleShowDownloadedFile}
-          onDismissDownload={nav.dismissBrowserDownload}
-        />
-      </Collapse>
+      <BrowserPageDownloadList
+        visibleDownloads={nav.visibleDownloads}
+        onOpenDownloadedFile={nav.handleOpenDownloadedFile}
+        onShowDownloadedFile={nav.handleShowDownloadedFile}
+        onDismissDownload={nav.dismissBrowserDownload}
+      />
       <BrowserPageChromeBanners
         browserPageId={browserTab.id}
         pageUrl={liveBrowserUrl}
