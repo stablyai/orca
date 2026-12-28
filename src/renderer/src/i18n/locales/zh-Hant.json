@@ -15567,7 +15567,7 @@
           "saveFailedHelp": "主機已驗證，但 Orca 無法儲存。檢查名稱和本機設定的儲存狀況，然後重試。",
           "differentServer": "此連結適用於另一臺伺服器",
           "differentServerHelp": "此配對連結屬於另一臺伺服器。請在要重新配對的伺服器上建立連結。",
-          "loopbackRecoveryTunnel": "在另一臺電腦上開啟「共用這臺電腦」，使用其 Tailscale 或區域網路位址，為「另一部裝置」建立連結。若透過 SSH 通道存取，請開啟下方選項。",
+          "loopbackRecoveryTunnel": "在另一台電腦上開啟「共用此電腦」，使用其 Tailscale 或區域網路位址，為「其他裝置」建立連結。若透過 SSH 通道存取，請開啟下方選項。",
           "sshTunnelReach": "透過 SSH 通道存取此位址",
           "addServerWithTunnel": "透過通道新增",
           "addServer": "新增伺服器",
@@ -17802,7 +17802,7 @@
                 "operation": {
                   "rebase": "重定基底",
                   "merge": "合併",
-                  "cherryPick": "挑選"
+                  "cherryPick": "揀選"
                 },
                 "passingCount_one": "{{count}} 個通過",
                 "failingCount_one": "{{count}} 個失敗",
@@ -21019,7 +21019,7 @@
                   },
                   "tasks": {
                     "source": {
-                      "title": "選擇工作來源",
+                      "title": "選擇任務來源",
                       "body": "不必切換頁面，即可切換已連線的服務供應商與專案篩選條件。"
                     },
                     "filter": {
@@ -21143,7 +21143,7 @@
           },
           "BrowserMobileDriverOverlay": {
             "a6914ee43f": "收回",
-            "f4ecd61552": "此分頁目前由你的手機控制。按一下「收回控制權」，即可在桌面上使用。",
+            "f4ecd61552": "此分頁目前由你的手機控制。按一下「收回」，即可在桌面上使用。",
             "d9768ec642": "瀏覽器輸入已暫停",
             "20539eca03": "行動版正在控制此瀏覽器",
             "7c31b0da94": "無法收回此分頁。檢查手機工作階段，然後再試一次。"
@@ -21491,7 +21491,7 @@
           "aa593eb5e2": "小時"
         },
         "AutomationSessionField": {
-          "f3c76dce51": "重複利用",
+          "f3c76dce51": "重複使用",
           "c90888ee94": "全新",
           "b675112193": "重複使用會將後續執行傳送到先前仍在運作的自動化工作階段。如果該工作階段已不存在，Orca 會啟動新的工作階段。",
           "4bdce31f37": "工作階段重複使用說明",
@@ -22295,7 +22295,7 @@
         "selectedProjectCount_other": "已選取 {{count}} 個專案",
         "currentAccount": "目前帳戶",
         "statusCheckingCapabilities": "正在檢查伺服器功能",
-        "statusServerUpdateForTaskSources": "工作來源需要更新伺服器",
+        "statusServerUpdateForTaskSources": "任務來源（需更新伺服器）",
         "statusProviderAuthNeeded": "需要供應商驗證",
         "statusSourceToolUnavailable": "來源工具無法使用",
         "statusProviderUnsupported": "此主機不支援該供應商",
@@ -22740,7 +22740,7 @@
         "cancel": "取消"
       },
       "plainSshTerminal": {
-        "open": "純 SSH 終端機",
+        "open": "一般 SSH 終端機",
         "unmanaged": "一般 SSH，未受管理。這不是 Orca 工作區：不會追蹤此處的代理程式和分頁，也不會還原此終端機。關閉後即會結束 SSH 工作階段。",
         "ended": "ssh 已結束，結束碼為 {{code}}。閱讀完畢後請關閉此視窗。",
         "title": "一般 SSH · {{host}}",
@@ -29065,7 +29065,7 @@
     "delete": {
       "detachingChildren": "正在分離子工作區…",
       "nestedChildrenCannotBeKept": "此工作區內的子工作區資料夾必須先移到此工作區之外，才能保留。",
-      "childrenChangedClearPreserve": "子工作區已變更。請取消勾選「分離並保留子工作區」，再檢查將刪除哪些工作區。",
+      "childrenChangedClearPreserve": "子工作區已變更。請取消勾選此選項，再檢查將刪除哪些工作區。",
       "loss": {
         "changes_one": "{{count}} 項未提交的變更",
         "changes_other": "{{count}} 項未提交的變更",
@@ -30710,7 +30710,7 @@
       "windowsGitWorktrees": "Git for Windows 留有此專案部分工作樹的記錄，WSL 主機上的 Git 無法使用這些記錄。選擇「修復」可讓工作樹改為指向 Linux 路徑。畫面會列出無法修復的工作樹名稱。",
       "windowsGitDir": "Git 資料夾是以 Windows 路徑連結，WSL 主機上的 Git 無法沿著這個路徑找到資料夾。這是 Git for Windows 為工作樹或獨立 Git 資料夾設定的連結。如果是工作樹，請在 WSL 中從其主專案執行 git worktree repair，並將工作樹的資料夾指定為引數。如果是獨立 Git 資料夾，請將 .git 檔案內的路徑改為 Linux 路徑。接著重新檢查。",
       "gitUnreadable": "Orca 無法及時讀取其 Git 詳細資訊以進行檢查，因此它會留在這台電腦上。請稍後再檢查一次。",
-      "mappedDriveUnverifiable": "Orca 剛才無法確認此專案的磁碟機代號指向何處。請在 File Explorer 中開啟該磁碟機，讓 Windows 重新連線，再選擇「重新檢查」。",
+      "mappedDriveUnverifiable": "Orca 剛才無法確認此專案的磁碟機代號指向何處。請在檔案總管中開啟該磁碟機，讓 Windows 重新連線，再選擇「重新檢查」。",
       "hostPathConflict": "其資料夾在 WSL 主機上已是另一個專案，因此會留在這台電腦上。請移除其中一個，再選擇「重新檢查」。",
       "movePathDuplicate": "此移動中的另一個專案使用了同一個資料夾，因此會留在這台電腦上。請移除其中一個，再選擇「重新檢查」。",
       "savedStateBlocked": "Orca 目前還無法移動其部分已儲存的資料，因此它會留在這台電腦上。",
@@ -34760,7 +34760,7 @@
       "groupBotGone": "所選的一個 bot 已無法使用。",
       "groupLocalOnly": "群組目前只支援這台本機主機上的 bots。",
       "groupChanged": "群組已變更。請重新開啟此對話框後重試。",
-      "groupReplierGone": "請在「聊天室回覆」中選擇一位目前成員。",
+      "groupReplierGone": "請在「回覆：」中選擇一位目前成員。",
       "groupEmptyBeforeThread": "所有 bots 都已離開這個群組。開始討論串前請新增一個 bot。",
       "groupNeedsLocalBot": "這個群組至少需要一個在這台電腦上的 bot。",
       "groupNameTaken": "{{name}} 已在這個群組中。成員需要不同的名稱，提及才不會混淆。",
