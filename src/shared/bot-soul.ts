@@ -15,7 +15,7 @@ export function isStarterSoul(soul: string): boolean {
   )
 }
 
-const HEADING_LINE = /^#{1,6}[ \t].*$/gm
+const HEADING_LINE = /^ {0,3}#{1,6}[ \t].*$/gm
 
 // Its paragraphs, each on one line; a heading ends at its own line, as in Markdown.
 const paragraphsOf = (soul: string): string[] =>
