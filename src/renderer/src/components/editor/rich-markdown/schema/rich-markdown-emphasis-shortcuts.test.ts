@@ -127,6 +127,18 @@ it('does not fold a link into the alt text of a later image', () => {
   expect(markdown).toBe(line)
 })
 
+it('keeps a declined link in unfinished image syntax as text', () => {
+  const line = '![unfinished [docs](https://a<b)'
+  const markdown = savedAfter((view) => {
+    typeText(view, line)
+    expect(view.state.doc.firstChild?.toJSON().content).toEqual([{ type: 'text', text: line }])
+  })
+  savedAfter((view) => {
+    expect(view.state.doc.firstChild?.textContent).toBe(line)
+  }, markdown)
+  expect(savedAfterTyping('![a `[` b](x.png) z')).toBe('![a [ b](x.png) z')
+})
+
 it('makes an image from a typed `![alt](` and a pasted address', () => {
   const markdown = savedAfter((view) => {
     typeText(view, '![alt](')
@@ -143,6 +155,11 @@ it('keeps syntax typed inside a link literal when its label is parsed again', ()
     typeText(view, '[a](u)')
   })
   expect(markdown).toBe('[la\\[a&#93;(u)bel](original)')
+  savedAfter((view) => {
+    expect(view.state.doc.firstChild?.toJSON().content).toMatchObject([
+      { text: 'la[a](u)bel', marks: [{ type: 'link', attrs: { href: 'original' } }] }
+    ])
+  }, markdown)
 })
 
 it('still turns a line that starts with a link into a heading, list or quote', () => {

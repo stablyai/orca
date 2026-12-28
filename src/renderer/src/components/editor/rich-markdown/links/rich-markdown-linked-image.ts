@@ -5,6 +5,18 @@ import { isGfmAutolinkText, renderRichMarkdownLink } from './rich-markdown-link-
 const isLinkedImage = (node: JSONContent): boolean =>
   node.type === 'image' && !!node.marks?.some((mark) => mark.type === 'link')
 
+function hasUnmatchedOpeningBracket(text: string): boolean {
+  let depth = 0
+  for (const [token] of text.matchAll(/\\.|[[\]]/g)) {
+    if (token === '[') {
+      depth++
+    } else if (token === ']' && depth > 0) {
+      depth--
+    }
+  }
+  return depth > 0
+}
+
 export const RichMarkdownImage = Image.extend({
   addInputRules() {
     // An earlier incomplete image must not consume a link or another image as its alt text.
@@ -16,6 +28,13 @@ export const RichMarkdownImage = Image.extend({
           const { state, range, match } = props
           const start = range.from + match[0].indexOf('![')
           const label = state.doc.slice(start, start + 2 + match[2].length).content.content
+          const alt = label.map(({ marks, text = '' }) =>
+            marks.some((mark) => mark.type.spec.code) ? '' : text
+          )
+          // A declined link can leave an unmatched '[' in the proposed alt text.
+          if (hasUnmatchedOpeningBracket(alt.join('').slice(2))) {
+            return null
+          }
           // Pasted URLs are linked automatically; only a link with its own label must survive.
           if (
             label.every(
