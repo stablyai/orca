@@ -61,7 +61,7 @@ export function codexWorkerReportInput(
     input: [
       {
         type: 'text',
-        text: `[Orca worker_done ${id}, dispatch:${payload.dispatchId}. Succeeded. Read the matching report. No acknowledgements. Lookup: orchestration inbox --run ${mail.runId} --full.]`
+        text: `[Orca worker_done dispatch:${payload.dispatchId} succeeded. Read the matching report. No acknowledgements. Lookup: orchestration inbox --id ${id} --run ${mail.runId} --full.]`
       }
     ],
     additionalContext: {

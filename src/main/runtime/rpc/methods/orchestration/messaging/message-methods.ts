@@ -28,7 +28,11 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: InboxParams,
-    access: { kind: 'reads', targets: { terminal: 'party', run: 'run' }, collection: true },
+    access: {
+      kind: 'reads',
+      targets: { terminal: 'party', run: 'run', id: 'message' },
+      collection: true
+    },
     handler: async (params, { runtime, signal }) => {
       const db = runtime.getOrchestrationDb()
       // Why: an empty list for a mistyped Run (or a `run:` mailbox address) reads as "no mail".
@@ -50,6 +54,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
           'inboxReply',
           {
             mailbox,
+            messageId: params.id,
             runId: params.run,
             pendingQuestions: params.pendingQuestions,
             limit,
@@ -62,7 +67,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       } while (page.more)
       // Why: mail to a Run or Dispatch mailbox reads as an empty personal inbox; name where it is.
       let otherMailboxes: string[] = []
-      if (party && messages.length === 0 && !params.pendingQuestions) {
+      if (party && messages.length === 0 && !params.id && !params.pendingQuestions) {
         const paneKey =
           (party.terminalHandle ? runtime.getTerminalPaneKey(party.terminalHandle) : null) ??
           party.paneKey

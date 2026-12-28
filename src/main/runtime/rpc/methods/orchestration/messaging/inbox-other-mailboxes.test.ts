@@ -36,6 +36,36 @@ describe('orchestration.inbox --terminal names the Run and Dispatch mailboxes ho
     rmSync(dir, { recursive: true, force: true })
   })
 
+  it('finds a retained receipt beyond the inbox page without crossing Run or mailbox boundaries', async () => {
+    const { db, ctx, activeRunId } = harness.setup(true, null, filename)
+    const to = `run:${activeRunId}`
+    const mail = { runId: activeRunId, from: 'term_worker', to }
+    const report = db.messages.insertMessage({ ...mail, subject: 'original', body: 'evidence' })
+    for (let i = 0; i < 21; i++) {
+      db.messages.insertMessage({ ...mail, subject: 'later' })
+    }
+    const lookup = { id: report.id, run: activeRunId }
+    await expect(harness.call('orchestration.inbox', lookup, ctx)).resolves.toMatchObject({
+      count: 1,
+      messages: [{ id: report.id, body: 'evidence' }]
+    })
+    const other = db.runs.createRun({
+      objective: 'Other',
+      coordinatorHandle: 'term_other',
+      coordinatorPaneKey: null
+    })
+    for (const filter of [
+      { run: other.id },
+      { terminal: 'term_coord' },
+      { id: 'msg_missing' },
+      { pendingQuestions: true }
+    ]) {
+      await expect(
+        harness.call('orchestration.inbox', { ...lookup, ...filter }, ctx)
+      ).resolves.toEqual({ count: 0, messages: [] })
+    }
+  })
+
   it('points an empty worker read at its dispatch mailbox and a coordinator read at its run mailbox, and leaves an unknown handle bare', async () => {
     const { db, ctx, activeRunId } = harness.setup(true, null, filename)
     const task = db.tasks.createTask({ spec: 'Do the work' })

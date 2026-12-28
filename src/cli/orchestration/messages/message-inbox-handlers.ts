@@ -61,6 +61,7 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
 
   'orchestration inbox': async ({ flags, client, json }) => {
     const full = flags.has('full')
+    const id = getPresentStringFlag(flags, 'id')
     const run = getPresentStringFlag(flags, 'run')
     const pendingQuestions = flags.has('pending-questions')
     const terminalFlag = getPresentStringFlag(flags, 'terminal')
@@ -72,11 +73,18 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
       count: number
       otherMailboxes?: string[]
     }>('orchestration.inbox', {
+      ...(id ? { id } : {}),
       limit: getOptionalPositiveIntegerValueFlag(flags, 'limit'),
       terminal,
       run,
       ...(pendingQuestions ? { pendingQuestions } : {})
     })
+    if (id && result.result.messages.some((message) => message.id !== id)) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'This server ignores --id. Update Orca on it to look up a single message.'
+      )
+    }
     // Why: a server older than v1.4.257 (reachable via --environment) drops `run` and returns every Run's mail.
     if (run && result.result.messages.some((message) => message.run_id !== run)) {
       throw new RuntimeClientError(
