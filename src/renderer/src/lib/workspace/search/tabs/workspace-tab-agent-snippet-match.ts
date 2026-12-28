@@ -36,11 +36,16 @@ function coverTokens(
   folded: NormalizedText | null
 ): MatchRange[] | number | null {
   const ranges: MatchRange[] = []
+  let alternative: string | undefined
   for (const token of tokens) {
     if (token.isPunctuationOnly) {
       return null
     }
-    const index = haystack.indexOf(token.text)
+    let index = haystack.indexOf(token.text)
+    if (index === -1 && folded && token.text.includes('i') && haystack.includes('\u0131')) {
+      alternative ??= haystack.replace(/\u0131/g, 'i')
+      index = alternative.indexOf(token.text)
+    }
     if (index === -1) {
       return ranges.length
     }
@@ -54,7 +59,8 @@ function coverFoldedTokens(
   text: string,
   tokens: readonly PaletteQueryToken[]
 ): MatchRange[] | null {
-  const folded = normalizePaletteText(text)
+  // Prefer each token's plain occurrence even when lowercasing changed the source offsets.
+  const folded = normalizePaletteText(text, 'preserve')
   const result = coverTokens(folded.normalized, tokens, folded)
   return typeof result === 'number' ? null : result
 }
