@@ -97,20 +97,44 @@ function syncEditedLists(scope: RichMarkdownEditorScope) {
   })
 }
 
-function handleInput(scope: RichMarkdownEditorScope, event: Event, replacingSelection: boolean) {
+// An IME can select the previous word. Typing across rows uses the same input type but merges them.
+function inlineEditType(event: InputEvent, editor: HTMLElement): string | undefined {
+  const { inputType } = event
+  const ranges = event.getTargetRanges?.()
+  const range = ranges?.[0]
+  if (!range) {
+    return inputType === 'insertText' && editor.ownerDocument.getSelection()?.isCollapsed
+      ? inputType
+      : undefined
+  }
+  if (ranges.length !== 1) {
+    return
+  }
+  const inText =
+    range.startContainer === range.endContainer && range.startContainer.nodeType === Node.TEXT_NODE
+  if (inputType === 'deleteContentBackward' || inputType === 'deleteContentForward') {
+    return inText && !range.collapsed ? inputType : undefined
+  }
+  if (
+    (range.collapsed || inText) &&
+    (inputType === 'insertText' ||
+      inputType === 'insertCompositionText' ||
+      inputType === 'insertReplacementText')
+  ) {
+    return inputType
+  }
+}
+
+function handleInput(scope: RichMarkdownEditorScope, event: Event, inlineType: string | undefined) {
   // Clear blur flag for checkbox too; change alone owns report because one tap raises click/input/change.
   scope.selectionDroppedOnBlur = false
   if (checkboxAt(event.target) || !scope.editable) {
     return
   }
-  // Chromium reports a line break within an insertText commit with null data.
-  if (
-    replacingSelection ||
-    !(event instanceof InputEvent) ||
-    event.inputType !== 'insertText' ||
-    !event.data ||
-    /[\r\n]/.test(event.data)
-  ) {
+  // A multiline commit can send several inputs for one beforeinput, with null data at a break.
+  const matched = event instanceof InputEvent && event.inputType === inlineType
+  const text = matched && (event.data ?? event.dataTransfer?.getData('text/plain'))
+  if (!matched || (!inlineType.startsWith('delete') && (!text || /[\r\n]/.test(text)))) {
     syncEditedLists(scope)
   }
   emitChange(scope)
@@ -176,12 +200,15 @@ function handleKeydown(scope: RichMarkdownEditorScope, event: KeyboardEvent) {
 /** Installed per document and taken off by `stop`. */
 export function startEditorListeners(scope: RichMarkdownEditorScope) {
   const editor = editorElement(scope)
-  // Typing over several rows merges them with the same insertText event as a single keystroke.
-  let replacingSelection = false
-  const onBeforeInput = () => {
-    replacingSelection = editor.ownerDocument.getSelection()?.isCollapsed === false
+  let inlineType: string | undefined = 'insertText'
+  const onBeforeInput = (event: InputEvent) => {
+    inlineType = inlineEditType(event, editor)
   }
-  const onInput = (event: Event) => handleInput(scope, event, replacingSelection)
+  const onInput = (event: Event) => {
+    const type = inlineType
+    inlineType = 'insertText'
+    handleInput(scope, event, type)
+  }
   const onChange = (event: Event) => handleChange(scope, event)
   const onClick = (event: MouseEvent) => handleClick(scope, event)
   const onKeydown = (event: KeyboardEvent) => handleKeydown(scope, event)
