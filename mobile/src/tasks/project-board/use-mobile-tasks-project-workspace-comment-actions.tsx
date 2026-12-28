@@ -2,7 +2,7 @@ import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { ProjectMetadataLoadingModel } from './use-mobile-tasks-project-metadata-loading'
 import type { WorkspaceCreation } from '../workspace-creation/use-workspace-creation'
-import { useCallback, useRef } from 'react'
+import { useCallback } from 'react'
 import type { DetailComment, GitHubWorkItem } from '../mobile-tasks-provider-detail-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
 import {
@@ -13,11 +13,10 @@ import {
 } from '../item-detail/mobile-tasks-item-mapping'
 import {
   githubProjectCommentUpdate,
-  githubProjectCommentWrite,
   githubProjectIssueUpdate,
   githubProjectPullRequestUpdate
 } from './mobile-task-project-board-operations'
-import { isWriteUnconfirmed, sendRememberedWrite } from '../../transport/rpc/remembered-write'
+import { useProjectRowCommentPost } from './use-project-row-comment-post'
 import { projectRowTaskItem, useProjectBoardTaskSync } from './use-project-board-task-sync'
 
 export function useMobileTasksProjectWorkspaceCommentActions(
@@ -30,13 +29,11 @@ export function useMobileTasksProjectWorkspaceCommentActions(
     findProjectRowRepo,
     isProjectRowOpen,
     patchOpenProjectRowDetail,
-    projectCommentDraft,
     projectEditingCommentDraft,
     projectMutating,
     reportProjectRowError,
     setError,
     setGithubProjectTable,
-    setProjectCommentDraft,
     setProjectEditingCommentDraft,
     setProjectEditingCommentId,
     setProjectMutating,
@@ -237,81 +234,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(
     ]
   )
 
-  const postingComment = useRef(false)
-  const addProjectRowComment = useCallback(
-    async (row: GitHubProjectRow): Promise<void> => {
-      if (!client || projectMutating || postingComment.current) {
-        return
-      }
-      const { number, repository } = row.content
-      const slug = splitRepositorySlug(repository)
-      const body = projectCommentDraft.trim()
-      if (!slug || !number || !body) {
-        return
-      }
-      postingComment.current = true
-      setProjectMutating(true)
-      setProjectRowDetailError('')
-      try {
-        const options = { timeoutMs: 30_000 }
-        const { reply } = await sendRememberedWrite(
-          client,
-          {
-            method: githubProjectCommentWrite.operation.method,
-            options,
-            reconnectWaitMs: options.timeoutMs
-          },
-          (host, clientWriteId) =>
-            githubProjectCommentWrite.request(
-              host,
-              {
-                owner: slug.owner,
-                repo: slug.repo,
-                host: activeGitHubProjectHost,
-                number,
-                body,
-                clientWriteId
-              },
-              options
-            )
-        )
-        const result = githubProjectCommentWrite.interpret(reply)
-        if (!result.ok) {
-          throw new Error(
-            result.error?.message ??
-              translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
-          )
-        }
-        setProjectCommentDraft((current) => (current === projectCommentDraft ? '' : current))
-        if (result.comment) {
-          const posted = { ...result.comment, body: result.comment.body ?? body }
-          // The thread reloads after a reconnect, so it may already show the comment.
-          patchOpenProjectRowDetail(row, (detail) =>
-            detail.comments.some((comment) => String(comment.id) === String(posted.id))
-              ? detail
-              : { ...detail, comments: [...detail.comments, posted] }
-          )
-        }
-      } catch (err) {
-        triggerError()
-        reportProjectRowError(
-          row,
-          isWriteUnconfirmed(err)
-            ? translate(
-                'tasks.commentSend.unconfirmed',
-                'Not confirmed. Check the thread before sending again.'
-              )
-            : err instanceof Error
-              ? err.message
-              : translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
-        )
-      } finally {
-        postingComment.current = false
-        setProjectMutating(false)
-      }
-    },
-    [activeGitHubProjectHost, client, projectCommentDraft, projectMutating, setProjectCommentDraft]
-  )
+  const post = useProjectRowCommentPost(model)
 
   const updateProjectRowComment = useCallback(
     async (row: GitHubProjectRow, comment: DetailComment): Promise<void> => {
@@ -381,7 +304,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(
     ...model,
     createWorkspaceFromProjectRow,
     mutateProjectRowIssueOrPr,
-    addProjectRowComment,
+    ...post,
     updateProjectRowComment
   }
 }
