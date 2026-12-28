@@ -11,7 +11,7 @@ import { Terminal as TerminalCore } from '../Terminal';
 import { setFastPath } from '../../common/fast/FastPath';
 import { AddonManager } from '../../common/public/AddonManager';
 import { ITerminalOptions } from '../../common/Types';
-import { applyTerminalOptions } from '../../common/services/OptionsService';
+import { applyTerminalOptions, enumerableOptions } from '../../common/services/OptionsService';
 import { Disposable } from '../../common/Lifecycle';
 import type { IEvent } from '../../common/Event';
 
@@ -132,7 +132,7 @@ export class Terminal extends Disposable implements ITerminalApi {
 
     this._core = this._register(new TerminalCore(options));
     this._addonManager = this._register(new AddonManager());
-    this._publicOptions = new PublicOptionsView(this._core) as unknown as Required<ITerminalOptions>;
+    this._publicOptions = enumerableOptions(new PublicOptionsView(this._core));
   }
 
   private _checkProposedApi(): void {

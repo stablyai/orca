@@ -69,7 +69,7 @@ function unwrapModuleDeclaration(typings, packageName) {
 
 // Setting this at creation helps V8. Bun AOT keeps typed fields in fixed slots without needing the init.
 const V8_ONLY_INITIALIZERS =
-  /^(  public _extendedAttrs: Map<number, IExtendedAttrs> \| undefined) = undefined;[^\r\n]*/gm
+  /^(  public _extendedAttrs: SparseCells<IExtendedAttrs> \| undefined) = undefined;[^\r\n]*/gm
 
 function dropV8OnlyInitializers(text, file) {
   if (file === 'src/common/fast/FastPath.ts') {

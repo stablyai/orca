@@ -72,6 +72,7 @@ export class OscParser implements IOscParser {
 
   public dispose(): void {
     this._handlers = undefined;
+    this._builtinHandler = undefined;
     this._builtinCleared = undefined;
     this._builtinData = undefined;
     this._builtinChunk = '';

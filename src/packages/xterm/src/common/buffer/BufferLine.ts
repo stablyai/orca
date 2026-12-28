@@ -50,14 +50,49 @@ export const DEFAULT_ATTR_DATA = Object.freeze(new AttributeData());
 // Shared empty backing and canonical empty cell content (width = 1, codepoint = 0, fg = 0, bg = 0).
 const EMPTY_LINE_DATA = new Uint32Array(0);
 const DEFAULT_EMPTY_CONTENT = NULL_CELL_WIDTH << Content.WIDTH_SHIFT;
-// Orca: sparse per-column map without array holes or `delete` shape transitions.
-function trimSparseMap<T>(map: Map<number, T>, cols: number): Map<number, T> | undefined {
-  for (const col of map.keys()) {
-    if (col >= cols) {
-      map.delete(col);
+// Orca: a linked or accented row fills every column, where a Map costs V8 several times an array's memory. No holes, no `delete`.
+export class SparseCells<T> {
+  private readonly _values: (T | undefined)[] = [];
+
+  constructor(private _start: number) {}
+
+  public get(col: number): T | undefined {
+    return this._values[col - this._start];
+  }
+
+  public set(col: number, value: T): void {
+    const values = this._values;
+    if (col < this._start) {
+      // Rebase once to column 0, so right-to-left writes stay linear.
+      const shift = this._start;
+      const old = values.length;
+      for (let i = 0; i < shift; i++) {
+        values.push(undefined);
+      }
+      values.copyWithin(shift, 0, old);
+      values.fill(undefined, 0, shift);
+      this._start = 0;
+    }
+    const offset = col - this._start;
+    while (values.length < offset) {
+      values.push(undefined);
+    }
+    if (offset === values.length) {
+      values.push(value);
+    } else {
+      values[offset] = value;
     }
   }
-  return map.size > 0 ? map : undefined;
+
+  public trim(cols: number): this | undefined {
+    const values = this._values;
+    let end = Math.min(values.length, Math.max(0, cols - this._start));
+    while (end > 0 && values[end - 1] === undefined) {
+      end--;
+    }
+    values.length = end;
+    return end > 0 ? this : undefined;
+  }
 }
 
 export class CompactStyle {
@@ -68,7 +103,7 @@ export class CompactStyle {
 }
 
 // Rare per-line data stored out-of-line behind bit flags so scrollback lines stay 64 bytes.
-const $combinedMap = new WeakMap<BufferLine, Map<number, string>>();
+const $combinedMap = new WeakMap<BufferLine, SparseCells<string>>();
 const $cacheMap = new WeakMap<BufferLine, string>();
 
 const enum LineFlag {
@@ -188,7 +223,7 @@ export class BufferLine implements IBufferLine {
   /** Shared style table when a compacted line has >1 distinct (fg, bg) pair; null when uniform. */
   public _compactStyle: CompactStyle | null = null;
   /** Sparse map; lazily allocated and only read when `HAS_EXTENDED` is set in `_data`. */
-  public _extendedAttrs: Map<number, IExtendedAttrs> | undefined = undefined; // Orca: V8 init; stripped for Bun AOT in typed-source.mjs.
+  public _extendedAttrs: SparseCells<IExtendedAttrs> | undefined = undefined; // Orca: V8 init; stripped for Bun AOT in typed-source.mjs.
   public length: Int32;
   public _flags: Int32 = 0;
   public _compactFg: Int32 = 0;
@@ -255,7 +290,7 @@ export class BufferLine implements IBufferLine {
   private _setCombined(index: number, value: string): void {
     let combined = (this._flags & LineFlag.HAS_COMBINED) ? $combinedMap.get(this) : undefined;
     if (combined === undefined) {
-      combined = new Map<number, string>();
+      combined = new SparseCells<string>(index);
       $combinedMap.set(this, combined);
       this._flags = (this._flags | LineFlag.HAS_COMBINED) | 0;
     }
@@ -775,7 +810,7 @@ export class BufferLine implements IBufferLine {
       this._setCombined(index, cell.combinedData);
     }
     if (cell.bg & BgFlags.HAS_EXTENDED) {
-      (this._extendedAttrs ??= new Map<number, IExtendedAttrs>()).set(index, cell.extended);
+      (this._extendedAttrs ??= new SparseCells<IExtendedAttrs>(index)).set(index, cell.extended);
     }
     this._data[index * Constants.CELL_INDICIES + Cell.CONTENT] = cell.content;
     this._data[index * Constants.CELL_INDICIES + Cell.FG] = cell.fg;
@@ -791,7 +826,7 @@ export class BufferLine implements IBufferLine {
     this._ensureUnpacked();
     this._flags = (this._flags & ~LineFlag.CACHE_VALID) | 0;
     if (attrs.bg & BgFlags.HAS_EXTENDED) {
-      (this._extendedAttrs ??= new Map<number, IExtendedAttrs>()).set(index, attrs.extended);
+      (this._extendedAttrs ??= new SparseCells<IExtendedAttrs>(index)).set(index, attrs.extended);
     }
     const $idx = index * Constants.CELL_INDICIES;
     this._data[$idx + Cell.CONTENT] = codePoint | (width << Content.WIDTH_SHIFT);
@@ -990,13 +1025,13 @@ export class BufferLine implements IBufferLine {
       // Remove any cut off combined data
       if (this._flags & LineFlag.HAS_COMBINED) {
         const combined = $combinedMap.get(this);
-        if (combined !== undefined && trimSparseMap(combined, cols) === undefined) {
+        if (combined !== undefined && combined.trim(cols) === undefined) {
           $combinedMap.delete(this);
           this._flags = (this._flags & ~LineFlag.HAS_COMBINED) | 0;
         }
       }
       if (this._extendedAttrs !== undefined) {
-        this._extendedAttrs = trimSparseMap(this._extendedAttrs, cols);
+        this._extendedAttrs = this._extendedAttrs.trim(cols);
       }
       // handle fullwidth at line end: reset last cell if it is first cell of a wide char
       if (cols && this.getWidth(cols - 1) === 2) {
@@ -1424,7 +1459,7 @@ export class BufferLine implements IBufferLine {
       this._setCombined(destCol, $combinedMap.get(src)!.get(srcCol)!);
     }
     if (src._data[srcStart + Cell.BG] & BgFlags.HAS_EXTENDED) {
-      (this._extendedAttrs ??= new Map<number, IExtendedAttrs>()).set(destCol, src._extendedAttrs!.get(srcCol)!);
+      (this._extendedAttrs ??= new SparseCells<IExtendedAttrs>(destCol)).set(destCol, src._extendedAttrs!.get(srcCol)!);
     }
   }
 

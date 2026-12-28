@@ -229,9 +229,28 @@ function getKnownOption(target: Required<ITerminalOptions>, key: string): any {
 export function applyTerminalOptions(target: Partial<ITerminalOptions>, options: Partial<ITerminalOptions>): void {
   for (const key in options) {
     if (!setKnownOption(target, key, options[key])) {
-      throw new Error(`No option with key "${key}"`);
+      target[key] = options[key];
     }
   }
+}
+
+const OPTION_KEYS = Object.keys(DEFAULT_OPTIONS);
+
+const optionsViewHandler: ProxyHandler<any> = {
+  ownKeys: view => [...OPTION_KEYS, ...Object.keys(view).filter(key => key !== '_core' && key !== '_service')],
+  getOwnPropertyDescriptor: (view, key) => key in DEFAULT_OPTIONS
+    ? { value: view[key], writable: true, enumerable: true, configurable: true }
+    : Reflect.getOwnPropertyDescriptor(view, key),
+  get: (view, key) => view[key],
+  set: (view, key, value) => {
+    view[key] = value;
+    return true;
+  }
+};
+
+/** Lets `Object.keys`, spread and `for..in` list the options, which prototype accessors alone do not. */
+export function enumerableOptions(view: object): Required<ITerminalOptions> {
+  return new Proxy(view, optionsViewHandler) as Required<ITerminalOptions>;
 }
 
 class StaticOptionsView {
@@ -361,7 +380,7 @@ export class OptionsService extends Disposable implements IOptionsService {
     // set up getters and setters for each option
     this.rawOptions = defaultOptions;
     if (USE_STATIC_OPTIONS) {
-      this.options = new StaticOptionsView(this) as unknown as Required<ITerminalOptions>;
+      this.options = enumerableOptions(new StaticOptionsView(this));
     } else {
       this.options = createDefaultOptions();
       const getter = (propName: string): any => {

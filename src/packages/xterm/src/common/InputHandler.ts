@@ -438,7 +438,7 @@ export class InputHandler extends Disposable implements IInputHandler {
       case 0x2338: return this.screenAlignmentPattern();
       default: {
         const prefix = ident >> 8;
-        if (prefix >= 0x28 && prefix <= 0x2f) {
+        if (prefix >= 0x28 && prefix <= 0x2f && prefix !== 0x2c) {
           switch (ident & 0xff) {
             case 0x30: case 0x34: case 0x35: case 0x36: case 0x37: case 0x3d:
             case 0x41: case 0x42: case 0x43: case 0x45: case 0x48: case 0x4b:
