@@ -244,8 +244,6 @@ export function useNativeChatInterruptedContinuation(input: {
       usageLimitContinueAt,
       queueUsageLimitContinueAt,
       usageLimitLimitedAccount,
-      onUsageLimitHandOffStarted:
-        usageLimitAutoContinue?.kind === 'scheduled' ? usageLimitAutoContinue.cancel : undefined,
       usageLimitContinueDisabled: usageCapability === 'unknown',
       continueUsageLimit
     }),

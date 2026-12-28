@@ -118,8 +118,8 @@ export function shortUsageLabel(
 /**
  * Which windows a headline may come from. 'primary' (roster, account rows) skips scoped pools
  * (Fable, ZCode MCP, Antigravity 3P) so they never stand in for a primary reading; 'all' (status
- * bar) includes Fable/MCP while providers with a primary pool (Cursor, Copilot, Antigravity) still
- * prefer it in getUsageHeadlineSection.
+ * bar) includes Fable/MCP while providers with a primary pool (Cursor, Copilot, Antigravity,
+ * Claude, ZCode) still prefer it in getUsageHeadlineSection.
  */
 export type UsageHeadlineScope = 'primary' | 'all'
 
@@ -205,7 +205,10 @@ export function getUsageHeadlineSection(
       return { ...primary, label: shortUsageLabel(p, primary, true, t) }
     }
   }
-  if ((p.provider === 'antigravity' || p.provider === 'claude') && scope === 'all') {
+  if (
+    (p.provider === 'antigravity' || p.provider === 'claude' || p.provider === 'zcode') &&
+    scope === 'all'
+  ) {
     const primary = getTightestUsageSection(p, t, 'primary')
     if (primary) {
       return primary

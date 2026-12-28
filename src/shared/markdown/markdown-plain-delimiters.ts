@@ -1,3 +1,4 @@
+import { decodeMarkdownEntity } from '../text/html-entities'
 import { isHighSurrogate, isLowSurrogate } from '../text/surrogate-safe-text-slice'
 
 const PUNCTUATION = /[\p{P}\p{S}]/u
@@ -13,12 +14,13 @@ export type DelimToken = {
   origCount: number
   canOpen: boolean
   canClose: boolean
+  literal?: { start: number; entities: { index: number; value: string }[] }
 }
 
 export type InlineToken = string | DelimToken
 type OpenerEntry = { tokenIndex: number; token: DelimToken }
 
-function isEscapedAt(text: string, index: number): boolean {
+export function isEscapedAt(text: string, index: number): boolean {
   let start = index
   while (start > 0 && text[start - 1] === '\\') {
     start -= 1
@@ -26,8 +28,8 @@ function isEscapedAt(text: string, index: number): boolean {
   return (index - start) % 2 === 1
 }
 
-/** O(n) precomputed code-span end offsets: escaped backticks cannot open, but can close a span. */
-export function indexCodeSpans(text: string): Map<number, number> {
+/** Index span ends in O(n). Folded fences need overlapping candidates, even inside apparent comments. */
+export function indexCodeSpans(text: string, allOpeners = false): Map<number, number> {
   const spans = new Map<number, number>()
   if (!text.includes('`')) {
     return spans
@@ -52,17 +54,10 @@ export function indexCodeSpans(text: string): Map<number, number> {
     list.push(start)
   }
   const cursorByLength = new Map<number, number>()
-  const lastCommentClose = text.includes('<!--') ? text.lastIndexOf('-->') : -1
-  let commentAt = lastCommentClose === -1 ? -1 : text.indexOf('<!--')
+  const comments = !allOpeners && text.includes('<!--')
   let minStart = 0
   for (const { start, length, escaped } of runs) {
     const openStart = escaped ? start + 1 : start
-    while (commentAt !== -1 && commentAt < openStart) {
-      if (commentAt >= minStart && !isEscapedAt(text, commentAt)) {
-        minStart = Math.max(minStart, findHtmlCommentEnd(text, commentAt, lastCommentClose))
-      }
-      commentAt = text.indexOf('<!--', Math.max(commentAt + 4, minStart))
-    }
     const openLength = start + length - openStart
     const list = openStart >= minStart && openLength > 0 ? runsByLength.get(openLength) : undefined
     if (!list) {
@@ -76,10 +71,68 @@ export function indexCodeSpans(text: string): Map<number, number> {
     if (cursor < list.length) {
       const closeEnd = list[cursor] + openLength
       spans.set(openStart, closeEnd)
+      if (!allOpeners && !comments) {
+        minStart = closeEnd
+      }
+    }
+  }
+  return comments ? outsideComments(text, spans) : spans
+}
+
+// Only real code, after excluding pairs that cross a fence, can hide a comment opener.
+function outsideComments(text: string, spans: Map<number, number>): Map<number, number> {
+  const lastCommentClose = text.lastIndexOf('-->')
+  let commentAt = lastCommentClose === -1 ? -1 : text.indexOf('<!--')
+  let minStart = 0
+  const visible = new Map<number, number>()
+  for (const [openStart, closeEnd] of spans) {
+    while (commentAt !== -1 && commentAt < openStart) {
+      if (commentAt >= minStart && !isEscapedAt(text, commentAt)) {
+        minStart = Math.max(minStart, findHtmlCommentEnd(text, commentAt, lastCommentClose))
+      }
+      commentAt = text.indexOf('<!--', Math.max(commentAt + 4, minStart))
+    }
+    if (openStart >= minStart) {
+      visible.set(openStart, closeEnd)
       minStart = closeEnd
     }
   }
-  return spans
+  return visible
+}
+
+// A tick pair spanning a fence can hide the next link/table or the end of a preceding link.
+export function foldedProseSpans(
+  text: string,
+  spans: Map<number, number>,
+  marker: '[' | '|'
+): Map<number, number> {
+  if (!spans.size || !text.includes(marker)) {
+    return spans
+  }
+  const rowBreak = /\|\s*\|/y
+  let nextStart = text.length
+  let nextFence = text.length
+  let limit = text.length
+  let filtered: Map<number, number> | undefined
+  for (let i = text.length - 1; i >= 0; i--) {
+    if (text.startsWith('~~~', i) && (!i || /\s/.test(text[i - 1]))) {
+      nextFence = i
+      limit = Math.min(limit, nextStart)
+    } else if (
+      text[i] === marker &&
+      !isEscapedAt(text, i) &&
+      (marker === '[' || execAt(rowBreak, text, i))
+    ) {
+      nextStart = i
+    } else if (marker === '[' && text[i] === ')' && !isEscapedAt(text, i)) {
+      limit = Math.min(limit, nextFence)
+    } else if (text[i] === '`' && (spans.get(i) ?? 0) > limit) {
+      filtered ??= new Map(spans)
+      filtered.delete(i)
+    }
+  }
+  const candidates = filtered ?? spans
+  return text.includes('<!--') ? outsideComments(text, candidates) : candidates
 }
 
 function adjacentChar(text: string, index: number, dir: -1 | 1): string {
@@ -179,6 +232,13 @@ export function matchDelimiters(tokens: InlineToken[], boundary?: number): numbe
       if (boundary !== undefined && opener.start < boundary && closer.start >= boundary) {
         spanEnd = closer.start + closer.origCount
       }
+      // A matched closing mark ends a wrapped URL. Keep URL-internal marks and references literal.
+      if (closer.literal && opener.start < closer.literal.start) {
+        for (const entity of closer.literal.entities) {
+          tokens[entity.index] = entity.value
+        }
+        closer.literal.entities.length = 0
+      }
       const used = opener.count >= 2 && closer.count >= 2 ? 2 : 1
       opener.count -= used
       closer.count -= used
@@ -233,8 +293,10 @@ function findOpener(
 }
 
 const BR_TAG = /<br\s*\/?>/iy
-const AUTOLINK = /<((?:https?:\/\/|mailto:)[^\s<>]+)>/iy
+const AUTOLINK = /<((?:[a-z][a-z0-9+.-]{1,31}:\/\/|mailto:)[^\s<>]+)>/iy
 const SLACK_LABELED_LINK = /<(?:https?:\/\/|mailto:)[^\s<>|]+\|([^<>]+)>/iy
+// Use the same bounded CommonMark grammar in prose and Slack labels.
+const HTML_ENTITY = /&(?:#x[0-9a-f]{1,6}|#\d{1,7}|[a-z][a-z0-9]{0,31});/iy
 
 export function execAt(regex: RegExp, text: string, index: number): RegExpExecArray | null {
   regex.lastIndex = index
@@ -256,23 +318,32 @@ export function findHtmlCommentEnd(text: string, start: number, lastClose: numbe
   return close === -1 ? -1 : close + 3
 }
 
-/** Matches an inline HTML comment, `<br>`, Slack link, or autolink at `index`, or null. */
+/** Matches an inline HTML comment, entity, `<br>`, Slack link, or autolink at `index`, or null. */
 export function matchAngleToken(
   text: string,
   index: number,
   lastCommentClose: number
-): { replacement: string; end: number } | null {
+): { replacement: string; end: number; slackLabel?: boolean } | null {
+  if (text[index] === '&') {
+    const entity = execAt(HTML_ENTITY, text, index)
+    return entity
+      ? { replacement: decodeMarkdownEntity(entity[0]), end: index + entity[0].length }
+      : null
+  }
   if (text.startsWith('<!--', index)) {
     const end = findHtmlCommentEnd(text, index, lastCommentClose)
     if (end !== -1) {
       return { replacement: '', end }
     }
   }
-  const match =
-    execAt(BR_TAG, text, index) ??
-    execAt(SLACK_LABELED_LINK, text, index) ??
-    execAt(AUTOLINK, text, index)
-  return match
-    ? { replacement: match[1] !== undefined ? match[1].trim() : ' ', end: index + match[0].length }
-    : null
+  const slack = execAt(SLACK_LABELED_LINK, text, index)
+  const match = slack ?? execAt(BR_TAG, text, index) ?? execAt(AUTOLINK, text, index)
+  if (!match) {
+    return null
+  }
+  return {
+    replacement: match[1]?.trim() ?? ' ',
+    slackLabel: Boolean(slack),
+    end: index + match[0].length
+  }
 }

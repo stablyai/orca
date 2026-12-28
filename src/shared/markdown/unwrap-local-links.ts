@@ -2,7 +2,7 @@
 import { getMarkdownFenceRanges } from './markdown-fence-scanner'
 import { replaceInlineCodeSpans } from './markdown-inline-code-spans'
 import { replaceInlineLinks } from './markdown-inline-links'
-import { fileLinkFragmentIndex } from '../file-links/file-link-location'
+import { fileLinkFragmentIndex, parseFileLinkLocation } from '../file-links/file-link-location'
 import { decodeURIComponentOrOriginal } from '../text/lenient-uri-decoding'
 
 const MAX_NESTING_PASSES = 4
@@ -69,7 +69,11 @@ function isPathLikeLabel(label: string, target: string): boolean {
   }
   const normalizedLabel = canonicalizeWindowsDrive(normalizePath(trimmed))
   const normalizedTarget = canonicalizeWindowsDrive(normalizePath(target))
-  return normalizedLabel.includes('/') && normalizedLabel === normalizedTarget
+  return (
+    normalizedLabel.includes('/') &&
+    (normalizedLabel === normalizedTarget ||
+      normalizedLabel === parseFileLinkLocation(normalizedTarget)?.pathText)
+  )
 }
 
 /** Bare Markdown destinations break on whitespace or unbalanced parens; keep `<...>` when needed. */
@@ -117,7 +121,7 @@ function unwrapOutsideFences(segment: string): string {
         const restoredLabel = restore(label)
         return isPathLikeLabel(restoredLabel, url) ? fileNameFromTarget(url) : label
       },
-      { includeImages: true, allowEmptyLabel: true }
+      { includeImages: true, allowEmptyLabel: true, allowSpacedFileDestinations: true }
     )
     if (next === text) {
       break

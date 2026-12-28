@@ -67,7 +67,7 @@ it('never delivers a verified peer’s session-open request to its replacement',
       )
       return dispatch(...args)
     }
-    runtime.setAgentSenderPeerKey(() => server.getE2EEPublicKey())
+    runtime.parts.tabs.setAgentSenderPeerKey(() => server.getE2EEPublicKey())
     await server.start()
     cleanups.push(() => server.stop())
     return { server, frames }

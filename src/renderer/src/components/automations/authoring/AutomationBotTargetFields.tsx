@@ -2,6 +2,7 @@ import { botTargetError } from './automation-validation'
 import { useFieldError } from '@/components/ui/field-error'
 import { useId } from 'react'
 import { MessageSquare } from 'lucide-react'
+import { Collapse } from '@/components/ui/collapse'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -94,108 +95,119 @@ export function AutomationBotTargetFields({
       </Field>
       {agentField}
       <Field labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS} label={resultsToLabel}>
-        <Select
-          value={choice}
-          onValueChange={(next: BotResultsToChoice) =>
-            onChange({ ...target, resultsTo: botResultsToOf(next) })
-          }
-        >
-          <SelectTrigger aria-label={resultsToLabel} className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent position="popper" side="bottom" align="start" sideOffset={4}>
-            <SelectItem value="chat">
-              <MessageSquare className="size-3.5" />
-              {chatLabel}
-            </SelectItem>
-            {/* A thread answer needs its own conversation each run, and an event that has a thread. */}
-            <SelectItem value="thread" disabled={!threadReady && choice !== 'thread'}>
-              {threadReady
-                ? t('automations.botTarget.resultsToThread', "The event's thread")
-                : threadReplies
-                  ? t(
-                      'automations.botTarget.resultsToThreadNeedsEvents',
-                      "The event's thread (only events, new conversation)"
-                    )
+        <div className="flex flex-col">
+          <Select
+            value={choice}
+            onValueChange={(next: BotResultsToChoice) =>
+              onChange({ ...target, resultsTo: botResultsToOf(next) })
+            }
+          >
+            <SelectTrigger aria-label={resultsToLabel} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper" side="bottom" align="start" sideOffset={4}>
+              <SelectItem value="chat">
+                <MessageSquare className="size-3.5" />
+                {chatLabel}
+              </SelectItem>
+              {/* A thread answer needs its own conversation each run, and an event that has a thread. */}
+              <SelectItem value="thread" disabled={!threadReady && choice !== 'thread'}>
+                {threadReady
+                  ? t('automations.botTarget.resultsToThread', "The event's thread")
+                  : threadReplies
+                    ? t(
+                        'automations.botTarget.resultsToThreadNeedsEvents',
+                        "The event's thread (only events, new conversation)"
+                      )
+                    : t(
+                        'automations.botTarget.resultsToThreadUnsupported',
+                        "The event's thread (Orca Cloud doesn't support this yet)"
+                      )}
+              </SelectItem>
+              {/* A channel post goes through the bot's Slack app, so it needs one. */}
+              <SelectItem value="channel" disabled={!bot?.slack && choice !== 'channel'}>
+                {bot?.slack
+                  ? t('automations.botTarget.resultsToChannel', 'A channel')
                   : t(
-                      'automations.botTarget.resultsToThreadUnsupported',
-                      "The event's thread (Orca Cloud doesn't support this yet)"
+                      'automations.botTarget.resultsToChannelNeedsSlack',
+                      'A channel (connect Slack first)'
                     )}
-            </SelectItem>
-            {/* A channel post goes through the bot's Slack app, so it needs one. */}
-            <SelectItem value="channel" disabled={!bot?.slack && choice !== 'channel'}>
-              {bot?.slack
-                ? t('automations.botTarget.resultsToChannel', 'A channel')
-                : t(
-                    'automations.botTarget.resultsToChannelNeedsSlack',
-                    'A channel (connect Slack first)'
-                  )}
-            </SelectItem>
-            {/* A comment goes through Orca's Linear app, so the bot must be on Linear. */}
-            <SelectItem value="linear" disabled={!bot?.linear && choice !== 'linear'}>
-              {bot?.linear
-                ? t('automations.botTarget.resultsToLinear', 'A Linear issue')
-                : t(
-                    'automations.botTarget.resultsToLinearNeedsLinear',
-                    'A Linear issue (connect Linear first)'
-                  )}
-            </SelectItem>
-            {/* CLI-saved --results-to owner; offered only once saved, with no new desktop picker. */}
-            {target.resultsTo === 'owner' ? (
-              <SelectItem value="owner">{botResultsPlace('owner')}</SelectItem>
-            ) : null}
-            <SelectItem value="none">
-              {t('automations.botTarget.resultsToNone', 'Nowhere')}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-        {posted ? (
-          <Input
-            {...placeField.props}
-            value={botResultsPlace(posted)}
-            placeholder={
-              choice === 'channel'
-                ? t('automations.botTarget.channelPlaceholder', '#channel or a Slack link')
-                : t(
-                    'automations.botTarget.linearIssuePlaceholder',
-                    'Issue key (e.g. ENG-123) or a Linear link'
-                  )
-            }
-            aria-label={
-              choice === 'channel'
-                ? t('automations.botTarget.channelLabel', 'Channel')
-                : t('automations.botTarget.linearIssueLabel', 'Linear issue')
-            }
-            onChange={(event) =>
-              onChange({ ...target, resultsTo: withBotResultsPlace(posted, event.target.value) })
-            }
-          />
-        ) : null}
-        {placeField.hint}
-        {/* A run in the Chat itself already left its result there for the bot. */}
-        {choice === 'chat' && target.runsIn === 'new' ? (
-          <div className="mt-1 flex items-start justify-between gap-3">
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <label htmlFor={reactId} className="text-sm">
-                {t('automations.botTarget.letBotReact', 'Let {{name}} react', {
-                  name: botName
-                })}
-              </label>
-              <p className="text-xs text-muted-foreground">
-                {t(
-                  'automations.botTarget.letBotReactHelp',
-                  'Each result starts a turn so {{name}} can act on it.',
-                  { name: botName }
-                )}
-              </p>
+              </SelectItem>
+              {/* A comment goes through Orca's Linear app, so the bot must be on Linear. */}
+              <SelectItem value="linear" disabled={!bot?.linear && choice !== 'linear'}>
+                {bot?.linear
+                  ? t('automations.botTarget.resultsToLinear', 'A Linear issue')
+                  : t(
+                      'automations.botTarget.resultsToLinearNeedsLinear',
+                      'A Linear issue (connect Linear first)'
+                    )}
+              </SelectItem>
+              {/* CLI-saved --results-to owner; offered only once saved, with no new desktop picker. */}
+              {target.resultsTo === 'owner' ? (
+                <SelectItem value="owner">{botResultsPlace('owner')}</SelectItem>
+              ) : null}
+              <SelectItem value="none">
+                {t('automations.botTarget.resultsToNone', 'Nowhere')}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          <Collapse open={Boolean(posted)}>
+            <div className="space-y-1.5 pt-1.5">
+              {posted ? (
+                <Input
+                  {...placeField.props}
+                  value={botResultsPlace(posted)}
+                  placeholder={
+                    choice === 'channel'
+                      ? t('automations.botTarget.channelPlaceholder', '#channel or a Slack link')
+                      : t(
+                          'automations.botTarget.linearIssuePlaceholder',
+                          'Issue key (e.g. ENG-123) or a Linear link'
+                        )
+                  }
+                  aria-label={
+                    choice === 'channel'
+                      ? t('automations.botTarget.channelLabel', 'Channel')
+                      : t('automations.botTarget.linearIssueLabel', 'Linear issue')
+                  }
+                  onChange={(event) =>
+                    onChange({
+                      ...target,
+                      resultsTo: withBotResultsPlace(posted, event.target.value)
+                    })
+                  }
+                />
+              ) : null}
+              {placeField.hint}
             </div>
-            <Switch
-              id={reactId}
-              checked={target.letBotReact === true}
-              onCheckedChange={(letBotReact) => onChange({ ...target, letBotReact })}
-            />
-          </div>
-        ) : null}
+          </Collapse>
+          {/* A run in the Chat itself already left its result there for the bot. */}
+          <Collapse open={choice === 'chat' && target.runsIn === 'new'}>
+            <div className="pt-2.5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <label htmlFor={reactId} className="text-sm">
+                    {t('automations.botTarget.letBotReact', 'Let {{name}} react', {
+                      name: botName
+                    })}
+                  </label>
+                  <p className="text-xs text-muted-foreground">
+                    {t(
+                      'automations.botTarget.letBotReactHelp',
+                      'Each result starts a turn so {{name}} can act on it.',
+                      { name: botName }
+                    )}
+                  </p>
+                </div>
+                <Switch
+                  id={reactId}
+                  checked={target.letBotReact === true}
+                  onCheckedChange={(letBotReact) => onChange({ ...target, letBotReact })}
+                />
+              </div>
+            </div>
+          </Collapse>
+        </div>
       </Field>
     </div>
   )

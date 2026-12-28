@@ -20,20 +20,16 @@ import { closeAllWatchers } from '../ipc/filesystem/watchers/filesystem-watcher-
 import { createSenderScopedRequestCancellations } from '../ipc/renderer-requests/sender-scoped-request-cancellation'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { ChatHostRuntime } from '../runtime/session-tabs/chat/structured-chat-host-contract'
+import type { RuntimeWorkspacesPart } from '../runtime/workspaces/runtime-workspaces-part'
 import { setWorktreeWatcherRemoval } from '../workspaces/removal/worktree-watcher-removal'
 import { registerLazyBackendIpcGroup, resolveBackendSenderWindow } from './backend-core-ipc-host'
 
 export type RegisterBackendFilesystemIpcOptions = {
   registrar: FilesystemIpcRegistrar
   store: Store
-  runtime?: Partial<
-    Pick<
-      OrcaRuntimeService,
-      | 'getCommitMessageAgentEnvironmentResolvers'
-      | 'beforeEditorSave'
-      | 'ensureStructuredAgentSessionHost'
-    >
-  >
+  runtime?: Partial<Pick<OrcaRuntimeService, 'getCommitMessageAgentEnvironmentResolvers'>> &
+    ChatHostRuntime & { parts: { workspaces: Pick<RuntimeWorkspacesPart, 'beforeEditorSave'> } }
   callHost?: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
 }
 
@@ -66,8 +62,10 @@ export function registerBackendFilesystemIpcHandlers(
       createSenderScopedRequestCancellations(),
       createSenderScopedRequestCancellations()
     ),
-    ...(runtime?.beforeEditorSave
-      ? { beforeEditorSave: (path: string) => runtime.beforeEditorSave!(path) }
+    ...(runtime
+      ? {
+          beforeEditorSave: (path: string) => runtime.parts.workspaces.beforeEditorSave(path)
+        }
       : {}),
     ...(callHost
       ? {
@@ -108,7 +106,7 @@ export function registerBackendFilesystemIpcHandlers(
       getActive: () => ({
         store,
         load: async () => {
-          if (!runtime?.ensureStructuredAgentSessionHost) {
+          if (!runtime) {
             return null
           }
           const [
@@ -119,7 +117,7 @@ export function registerBackendFilesystemIpcHandlers(
             import('../native-chat/agent-session-attachments/agent-session-attachment-store-registry')
           ])
           await ensureStructuredAgentSessionHostUnlessRefused(() =>
-            runtime.ensureStructuredAgentSessionHost!()
+            runtime.parts.chatHost.ensureStructuredAgentSessionHost()
           )
           return getAgentSessionAttachmentStore()
         }

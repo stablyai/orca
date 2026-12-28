@@ -176,24 +176,22 @@ function verifyMuseApprovalModeResult(result: unknown, requested: MspApprovalMod
   ) {
     throw new Error(`Muse rejected approval mode ${requested} (status: ${String(result.status)})`)
   }
-  if (result.applyOutcome !== undefined && result.applyOutcome !== 'completed') {
+  if (
+    (result.status === 'accepted' && result.applyOutcome !== 'completed') ||
+    (result.applyOutcome !== undefined && result.applyOutcome !== 'completed')
+  ) {
     throw new Error(
-      `Muse did not apply approval mode ${requested} (outcome: ${String(result.applyOutcome)})`
+      `Muse did not apply approval mode ${requested} (outcome: ${String(result.applyOutcome ?? 'missing')})`
     )
   }
-  if ('effectiveMode' in result || 'approvalMode' in result || 'mode' in result) {
-    const reportedRaw =
-      result.effectiveMode !== undefined && result.effectiveMode !== null
-        ? result.effectiveMode
-        : result.approvalMode !== undefined && result.approvalMode !== null
-          ? result.approvalMode
-          : result.mode
-    const effective = parseMspApprovalMode(reportedRaw)
-    if (effective !== requested) {
-      throw new Error(
-        `Muse approval mode ${effective ?? 'unknown'} does not match requested ${requested}`
-      )
-    }
+  if (!('effectiveMode' in result)) {
+    throw new Error(`Muse approval mode reply omitted effectiveMode for ${requested}`)
+  }
+  const effective = parseMspApprovalMode(result.effectiveMode)
+  if (effective !== requested) {
+    throw new Error(
+      `Muse approval mode ${effective ?? 'unconfirmed'} does not match requested ${requested}`
+    )
   }
 }
 

@@ -66,6 +66,10 @@ async function run({
           return noop
         }
       },
+      ptyHost: {
+        subscribeToPtyExit: () => noop,
+        getTerminalSize: () => ({ cols: 120, rows: 40 })
+      },
       queries: { readTerminal: async () => ({ tail: [], truncated: false }) },
       views: {
         registerRemoteTerminalViewSubscriber: () => noop,
@@ -107,9 +111,7 @@ async function run({
         })
       }
     },
-    subscribeToPtyExit: () => noop,
     resolveLiveLeafForHandle: () => ({ ptyId: 'pty-1' }),
-    getTerminalSize: () => ({ cols: 120, rows: 40 }),
     ...registry
   }
   const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
