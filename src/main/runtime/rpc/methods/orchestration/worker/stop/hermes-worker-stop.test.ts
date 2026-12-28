@@ -90,7 +90,7 @@ const workerState = () => fixture.db.workerDispatches.getWorkerDispatch(dispatch
 const agentExits = (processExited: boolean) =>
   observeTerminalWorkerExit(
     fixture.db,
-    fixture.runtime.getRuntimeId(),
+    fixture.runtime.parts.host.getRuntimeId(),
     {
       handle: 'term_worker',
       paneKey: workerPaneKey,
@@ -266,7 +266,7 @@ it.each([true, false])(
     const stopping = stop()
     await vi.advanceTimersByTimeAsync(0)
     leaveUnreadMail()
-    runtime.deliverPendingMessagesForHandle(`dispatch:${dispatchId}`)
+    runtime.parts.mail.deliverPendingMessagesForHandle(`dispatch:${dispatchId}`)
     if (keptOpen) {
       db.terminalListing.keepWorkerTerminalOpen(workerPaneKey)
     }
@@ -298,7 +298,7 @@ it.each([
       taskId: 'task_remote',
       homePeerFingerprint: 'home_peer',
       protocolVersion: 3,
-      runtimeEpoch: runtime.getRuntimeId(),
+      runtimeEpoch: runtime.parts.host.getRuntimeId(),
       mutationReceipt: {
         callerFingerprint: 'home_peer',
         requestId: 'attach_1',
