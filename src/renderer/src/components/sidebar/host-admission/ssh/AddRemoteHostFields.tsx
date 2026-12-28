@@ -12,10 +12,8 @@ import {
   translateRemotePairingEndpointKind
 } from '@/lib/remote-pairing/remote-pairing-copy'
 import type { ParseHostAccessLinkResult } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
-import {
-  applyParsedSshHostInput,
-  type EditingTarget
-} from '../../../ssh-host-form/ssh-target-draft'
+import { applySshHostInput } from '../../../ssh-host-form/pasted-ssh-command'
+import type { EditingTarget } from '../../../ssh-host-form/ssh-target-draft'
 import { SshHostAdvancedFields } from '../../../ssh-host-form/SshHostAdvancedFields'
 
 export function SshHostFields({
@@ -87,7 +85,7 @@ export function SshHostFields({
           value={form.host}
           disabled={disabled}
           autoFocus
-          onBlur={() => onFormChange(applyParsedSshHostInput)}
+          onBlur={() => onFormChange(applySshHostInput)}
           onChange={(event) => onFormChange((draft) => ({ ...draft, host: event.target.value }))}
           placeholder={t(
             'auto.components.sidebar.AddRemoteHostDialog.sshHostPlaceholder',
