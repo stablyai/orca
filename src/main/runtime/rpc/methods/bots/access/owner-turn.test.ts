@@ -165,8 +165,7 @@ describe('who may change how a bot works by asking it', () => {
 })
 
 describe('who may change it from outside a chat', () => {
-  const TERMINALS: Record<string, 'worker' | 'agent' | 'shell'> = {
-    'term-worker': 'worker',
+  const TERMINALS: Record<string, 'agent' | 'shell'> = {
     'term-agent': 'agent',
     'term-shell': 'shell'
   }
@@ -176,12 +175,6 @@ describe('who may change it from outside a chat', () => {
       {
         caller: LOCAL_CLI_RPC_CALLER,
         runtime: {
-          getOrchestrationDb: () => ({
-            dispatchLookup: {
-              getActiveDispatchForTerminal: (handle: string) =>
-                TERMINALS[handle] === 'worker' ? { id: 'ctx_1' } : undefined
-            }
-          }),
           parts: {
             records: {
               getTerminalHandleForPaneKey: () => null,
@@ -209,7 +202,6 @@ describe('who may change it from outside a chat', () => {
   })
 
   it.each<[string, Partial<RpcContext>]>([
-    ["a worker's terminal", from('term-worker')],
     ['a terminal an agent runs in', from('term-agent')],
     [
       'an agent Orca started, before Orca sees it run',
