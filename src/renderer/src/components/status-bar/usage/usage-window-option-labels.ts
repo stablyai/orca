@@ -1,14 +1,14 @@
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   listStatusBarUsageWindowOptions,
   type StatusBarUsageWindowOption
-} from '../../../../../shared/status-bar/status-bar-usage-window-preference'
+} from '#shared/status-bar/status-bar-usage-window-preference'
 import type { Translate } from '@/i18n/use-translate'
-import { isGroupedUsagePool } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
-import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
+import { isGroupedUsagePool } from '#shared/agent-usage/display/grouped-usage-pool'
+import { formatWindowLabel } from '#shared/agent-usage/rate-limits/rate-limit-window-label'
 import { getWindowSections } from './provider-usage-labels'
 import { formatPoolCardLabel } from './usage-pool-label'
 

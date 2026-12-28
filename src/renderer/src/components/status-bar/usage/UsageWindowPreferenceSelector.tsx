@@ -9,17 +9,17 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { getProviderDisplayName } from '#shared/agent-usage/display/usage-provider-windows'
 import type {
   StatusBarUsageWindowOverrides,
   StatusBarUsageWindowProvider
-} from '../../../../../shared/status-bar/status-bar-usage-window-preference'
+} from '#shared/status-bar/status-bar-usage-window-preference'
 import {
   getStatusBarUsageWindowPreference,
   isStatusBarUsageWindowProvider,
   setStatusBarUsageWindowPreference
-} from '../../../../../shared/status-bar/status-bar-usage-window-preference'
+} from '#shared/status-bar/status-bar-usage-window-preference'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { buildUsageWindowOptions } from './usage-window-option-labels'

@@ -7,7 +7,7 @@ import {
   normalizeStatusBarUsageWindowOverrides,
   setStatusBarUsageWindowPreference,
   type StatusBarUsageWindowOverrides
-} from '../../../../../shared/status-bar/status-bar-usage-window-preference'
+} from '#shared/status-bar/status-bar-usage-window-preference'
 
 const { callRuntimeResult } = vi.hoisted(() => ({ callRuntimeResult: vi.fn() }))
 vi.mock('../../runtime/client/web-runtime-calls', async (importOriginal) => ({

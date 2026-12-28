@@ -1,14 +1,14 @@
 import type {
   StatusBarUsageWindowOverrides,
   StatusBarUsageWindowOverridesPatch
-} from '../../../../../shared/status-bar/status-bar-usage-window-preference'
+} from '#shared/status-bar/status-bar-usage-window-preference'
 import {
   applyStatusBarUsageWindowOverridesPatch,
   diffStatusBarUsageWindowOverrides,
   normalizeStatusBarUsageWindowOverrides
-} from '../../../../../shared/status-bar/status-bar-usage-window-preference'
-import type { PairedUiState } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
-import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
+} from '#shared/status-bar/status-bar-usage-window-preference'
+import type { PairedUiState } from '#shared/remote-runtime/pairing/pairing-local-ui-fields'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 

@@ -19,7 +19,7 @@ import {
 import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { getStatusBarUsageWindowPreference } from '../../../../../shared/status-bar/status-bar-usage-window-preference'
+import { getStatusBarUsageWindowPreference } from '#shared/status-bar/status-bar-usage-window-preference'
 import { getPinnedUsageSection } from '../composition/status-bar-usage-sections'
 import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-percentage-label'
 import { getUsageHealthTone } from './usage-health-tone'

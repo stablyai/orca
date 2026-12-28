@@ -2,7 +2,7 @@ import {
   DEFAULT_STATUS_BAR_USAGE_FORMAT,
   normalizeStatusBarUsageFormat
 } from '../../../../../shared/status-bar/status-bar-usage-format'
-import { normalizeStatusBarUsageWindowOverrides } from '../../../../../shared/status-bar/status-bar-usage-window-preference'
+import { normalizeStatusBarUsageWindowOverrides } from '#shared/status-bar/status-bar-usage-window-preference'
 import type { UISlice } from './ui-slice-contract'
 import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import { workspaceHostScopeForVisibleHosts } from '../../../../../shared/workspace-view/workspace-host-visibility'

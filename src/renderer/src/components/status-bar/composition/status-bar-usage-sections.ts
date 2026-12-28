@@ -18,7 +18,7 @@ import {
   isScopedUsageWindow,
   shortUsageLabel
 } from '../usage/usage-headline-sections'
-import { resolveStatusBarUsageWindow } from '../../../../../shared/status-bar/status-bar-usage-window-preference'
+import { resolveStatusBarUsageWindow } from '#shared/status-bar/status-bar-usage-window-preference'
 import { isGroupedUsagePool } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { USAGE_WARNING_PERCENT } from '../usage/usage-health-tone'

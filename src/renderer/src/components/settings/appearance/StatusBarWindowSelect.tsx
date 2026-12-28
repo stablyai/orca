@@ -3,14 +3,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
-import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
-import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { StatusBarItem } from '#shared/ui-chrome/ui-chrome-types'
+import type { RateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   getStatusBarUsageWindowPreference,
   isStatusBarUsageWindowProvider,
   setStatusBarUsageWindowPreference
-} from '../../../../../shared/status-bar/status-bar-usage-window-preference'
-import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+} from '#shared/status-bar/status-bar-usage-window-preference'
+import { getProviderDisplayName } from '#shared/agent-usage/display/usage-provider-windows'
 import { buildUsageWindowOptions } from '../../status-bar/usage/usage-window-option-labels'
 
 const RATE_LIMIT_FIELD: Partial<Record<StatusBarItem, keyof RateLimitState>> = {

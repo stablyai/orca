@@ -45,7 +45,7 @@ import {
   getStatusBarTightestUsageSection,
   getStatusBarUsageSections
 } from '../composition/status-bar-usage-sections'
-import { getStatusBarUsageWindowPreference } from '../../../../../shared/status-bar/status-bar-usage-window-preference'
+import { getStatusBarUsageWindowPreference } from '#shared/status-bar/status-bar-usage-window-preference'
 import { GroupedPoolUsage } from './usage-grouped-pools'
 import { formatStatusBarSectionLabel } from './usage-pool-label'
 import {
