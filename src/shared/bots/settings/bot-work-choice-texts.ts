@@ -1,5 +1,7 @@
 // Every text a bot reads that depends on how its owner wants it to work. One entry per answer, so a
 // text can't be added for one answer alone. A bot's SOUL.md still wins, and each rule says so.
+// Adding a text about workers, items or where a bot asks? Put it in these tables, not beside its caller;
+// a skill guide that says to use one gets a line in `guideNotes`.
 import { AGENT_STATUS_RULE, agentStatusRule } from '../../orchestration/mailbox/agent-status-rule'
 import { BOT_QUIET_MARKER } from '../../bot-quiet-result'
 import type { BotWorkChoices } from './bot-work-choices'

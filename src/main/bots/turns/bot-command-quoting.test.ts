@@ -1,7 +1,10 @@
 // #56953: in double quotes the shell runs any `...` or $(...) in a fact, comment or reply before
 // orca sees it. The commands checked here put the text an agent fills in inside single quotes.
 import { BOT_CODE_WORK, BOT_QUESTIONS } from '#shared/bots/settings/bot-work-choices'
-import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
+import { botGuideNote, botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
+import { botItemEventId } from '#shared/bots/items/bot-items'
+import { globSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
 import { formatMessageBanner } from '../../runtime/orchestration/mailbox/formatting/message-formatting'
@@ -12,6 +15,10 @@ import { makeTestBot } from '../core/bot.test-fixture'
 import { generatedBotHomeFiles } from '../workspaces/bot-home'
 import { WAKING_PLACE_REFUSAL } from '../access/bot-owner-writes'
 import { botRulesBlock } from './bot-preamble'
+import { automationDeadlinePrompt } from '../../automations/automation-event-prompt'
+import { botIdleItemsNote } from '../items/bot-idle-items-note'
+import { botItemChangeMail } from '../items/bot-items-mail-text'
+import type { BotItemRecord } from '../items/bot-items-schema'
 import { botRequestView, type BotRequestRecord } from '../requests/bot-request-view'
 
 // A flag value in double quotes holding a placeholder (`<words>` or `...`) the agent fills in.
@@ -97,3 +104,45 @@ describe('commands shown to a bot', () => {
     expect(told).not.toMatch(FREE_TEXT_IN_DOUBLE_QUOTES)
   })
 })
+
+const ITEM_OR_WORKER_COMMAND = /\bitem add\b|--status needs-you|\bworker-start\b/g
+
+it.each(['claude', 'codex', 'antigravity'] as const)(
+  'names no item or worker command to a %s bot that codes itself and asks in chat',
+  (agent) => {
+    const choices = { codeWork: 'self', questions: 'chat' } as const
+    const { codeWork, questions } = botWorkChoiceTexts(choices)
+    const idle = { chatId: 'chat', number: 1, uid: 'item', key: 'event', since: 1 }
+    const item = { uid: 'item', number: 1, title: 'Ship it', ownerBotId: 'scout' } as BotItemRecord
+    const data = { text: 'Now? → Yes', answers: botItemEventId(1), skipped: ['Where?'] }
+    const actor = { kind: 'owner' } as const
+    const event = { id: 2, itemUid: 'item', kind: 'commented', actor, data, createdAt: 1 }
+    const told: Record<string, string | null> = {
+      home: JSON.stringify(generatedBotHomeFiles(makeTestBot({ agent }))),
+      rules: botRulesBlock(agent, { name: 'Scout', slack: null, choices }),
+      roster: botRosterCommands({ questions }),
+      unanswered: questions.unanswered('orca'),
+      idleItem: botIdleItemsNote(new Map(), 'chat', [idle], (id) => id, null, questions.askOwner)!
+        .text,
+      itemAnswered: botItemChangeMail([{ event, item }], { questions })!.body,
+      itemReceipt: questions.needsYouTip('Short.'),
+      workerRunning: codeWork.knownWorker('send', true),
+      workerFinished: codeWork.knownWorker('send', false),
+      firstWorker: codeWork.firstWorkerTip,
+      linkedSkills: codeWork.linkedSkills,
+      expiredWait: automationDeadlinePrompt('Look.', 1, true, true, questions.expiredWait)
+    }
+    const guides = join(__dirname, '../../../cli/skills/guides')
+    for (const file of globSync('**/*.md', { cwd: guides })) {
+      const topic = file.replaceAll('\\', '/').replace('/references/', '/').replace(/\.md$/, '')
+      // One whose first line, or its parent guide's, says how this bot works may name them.
+      const noted = botGuideNote(choices, [topic, topic.split('/')[0]!])
+      told[topic] = noted ? null : readFileSync(join(guides, file), 'utf8')
+    }
+    const named = Object.entries(told).map(([k, v]) => [k, v?.match(ITEM_OR_WORKER_COMMAND)])
+    expect(named.filter(([, commands]) => commands)).toEqual([
+      ['rules', ['worker-start']], // when the owner asks, or for a project on another computer
+      ['idleItem', ['worker-start']] // links an agent that already runs
+    ])
+  }
+)
