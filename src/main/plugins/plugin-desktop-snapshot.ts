@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { PluginLanguagePackRegistration } from '#shared/plugins/artifacts/plugin-language-pack-artifact'
 import type { PluginFrameTheme } from '#shared/plugins/frames/plugin-frame-bridge'
 import type { PluginCommandRegistration } from './commands/plugin-command-registry'
@@ -45,7 +46,7 @@ export class PluginDesktopState {
           key,
           prior &&
           prior.revision === entry.revision &&
-          prior.plugin.rootDir === entry.plugin.rootDir
+          isDeepStrictEqual(prior.plugin, entry.plugin)
             ? prior
             : entry
         ]

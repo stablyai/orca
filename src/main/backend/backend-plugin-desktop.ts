@@ -92,7 +92,8 @@ export function createPluginDesktop(call: PluginDesktopCall) {
       const { verifyPluginFrameTree } =
         await import('../plugins/panels/frame-serving/plugin-frame-integrity')
       const digests = await verifyPluginFrameTree(plugin)
-      if (service?.findApprovedPlugin(req.pluginKey, true) !== plugin) {
+      const current = service?.findApprovedPlugin(req.pluginKey, true)
+      if (!current || current.contentHash !== req.contentHash || current.rootDir !== req.rootDir) {
         throw new Error('Plugin changed')
       }
       return digests ? [...digests] : null
