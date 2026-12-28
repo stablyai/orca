@@ -43,7 +43,7 @@ export function AgentPickerModelRow({
     >
       <span className="flex min-w-0 flex-1 flex-col">
         <span
-          className="flex min-w-0 items-baseline gap-2"
+          className={`flex min-w-0 items-baseline gap-2${description ? ' leading-4' : ''}`}
           title={detail ? `${label} ${detail}` : label}
         >
           <span className="min-w-0 truncate">{label}</span>
@@ -55,7 +55,10 @@ export function AgentPickerModelRow({
           ) : null}
         </span>
         {description ? (
-          <span className="min-w-0 truncate text-xs text-muted-foreground" title={description}>
+          <span
+            className="min-w-0 truncate text-xs leading-4 text-muted-foreground"
+            title={description}
+          >
             {description}
           </span>
         ) : null}

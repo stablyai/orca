@@ -89,10 +89,14 @@ export const CODEBUDDY_LAUNCH_SPEC: AcpLaunchSpec = {
     listsOnDemand: true,
     argsInSessionFolder: (_folder, args) => [...args, '--no-session-persistence']
   },
-  // Account and model preferences decide which models and credit multipliers the listing reports.
+  // Account, custom/proxy model and preference files decide which models and multipliers the listing reports.
   modelConfigFiles: ({ env, homePath }) => {
     const configDir = env.CODEBUDDY_CONFIG_DIR?.trim() || join(homePath, '.codebuddy')
-    return [join(configDir, 'settings.json'), join(configDir, 'chat-model-preferences-v2.json')]
+    return [
+      join(configDir, 'settings.json'),
+      join(configDir, 'models.json'),
+      join(configDir, 'chat-model-preferences-v2.json')
+    ]
   },
   instructions: deliverCodeBuddyInstructions,
   instructionsInWorkspace: true,
