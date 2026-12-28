@@ -169,6 +169,7 @@ function selectDirectTests(root, related, mobileOnly) {
     'git',
     [
       'grep',
+      '--no-color',
       '-l',
       '-z',
       '-E',
@@ -409,7 +410,7 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
               ...oxlintTargets(check, files, existing)
             ])
           : {
-              ...step(useBun ? bun() : node, check.args),
+              ...step(useBun ? bun(check.fallback) : node, check.args),
               extraEnv: MAIN_BLOCKING_RATCHETS.has(scriptName(check))
                 ? { ...treeEnv, ...MAIN_BLOCKING_RATCHET_ENV }
                 : treeEnv
@@ -467,18 +468,28 @@ async function acquireGateTurn() {
     return null
   }
   const slots = Math.max(1, Math.floor(availableParallelism() / CORES_PER_GATE))
-  const notice = setInterval(() => {
-    console.log(`Waiting for another check:changed to finish (${slots} run at once on this host)…`)
-  }, 15_000)
-  try {
-    return await acquireHostTypecheckLease({
-      heapGib: 1,
-      budgetGib: slots,
-      leaseDir: hostLeaseDirectory('check-changed')
-    })
-  } finally {
-    clearInterval(notice)
+  const startedAt = performance.now()
+  let lastPosition
+  let nextNotice = startedAt + 15_000
+  const turn = await acquireHostTypecheckLease({
+    heapGib: 1,
+    budgetGib: slots,
+    leaseDir: hostLeaseDirectory('check-changed'),
+    onWait(position, total) {
+      if ((position && position !== lastPosition) || performance.now() >= nextNotice) {
+        const place = position ? ` position ${position} of ${total}` : ''
+        console.log(
+          `check:changed queue${place}, waiting ${seconds(startedAt)} (host limit ${slots})`
+        )
+        lastPosition = position
+        nextNotice = performance.now() + 15_000
+      }
+    }
+  })
+  if (lastPosition !== undefined) {
+    console.log(`check:changed waited ${seconds(startedAt)} in the queue.`)
   }
+  return turn
 }
 
 async function runPool(tasks, concurrency, run) {
@@ -503,11 +514,8 @@ export async function main(root, argv) {
     console.log(`check:changed: no changes against ${ref}.`)
     return 0
   }
-  if (
-    !options.force &&
-    !options.related &&
-    readPassHash(root) === computePassHash(root, mergeBase, changed)
-  ) {
+  const previous = !options.force && !options.related && readPassHash(root)
+  if (previous && previous === computePassHash(root, mergeBase, changed)) {
     console.log('Nothing changed since last passing run.')
     return 0
   }
@@ -524,6 +532,11 @@ async function runChecks(root, { options, ref, mergeBase, startedAt }) {
   // Read after the wait: the tree may have changed in the queue.
   const files = collectChangedFiles(root, mergeBase)
   const hash = computePassHash(root, mergeBase, files)
+  // Another run in this worktree may have passed while we waited.
+  if (!options.force && !options.related && readPassHash(root) === hash) {
+    console.log('Nothing changed since last passing run.')
+    return 0
+  }
   const plan = planChangedChecks(files, {
     scriptsDir: path.join(root, 'config', 'scripts'),
     listDirectory: (directory) => {
@@ -564,7 +577,12 @@ async function runChecks(root, { options, ref, mergeBase, startedAt }) {
   const { resolvePinnedBunExecutable } =
     await import('../../tool-invocation/pinned-bun-executable.mjs')
   let resolvedBun
-  const bun = () => (resolvedBun ??= resolvePinnedBunExecutable(root, runProcessSync) ?? 'bun')
+  const bun = (fallback) => {
+    if (resolvedBun === undefined) {
+      resolvedBun = resolvePinnedBunExecutable(root, runProcessSync)
+    }
+    return resolvedBun ?? (fallback === 'node' ? process.execPath : 'bun')
+  }
   const ratchetCount = plan.checks.filter((check) => isRatchetScript(scriptName(check))).length
   const tasks = buildTasks(root, plan, {
     treeEnv: await ratchetTreeEnv(root, ratchetCount),

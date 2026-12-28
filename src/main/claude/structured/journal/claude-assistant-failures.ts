@@ -21,6 +21,7 @@ import {
   isClaudeApiErrorResult,
   isFirstPartySignInApiError
 } from './claude-auth-error-classification'
+import { savedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
 import { claudeGatewayModelUnavailableFrame } from './claude-gateway-model-unavailable'
 
 /** Claude refreshes a rejected login before its second attempt, and on a dead login it gives up
@@ -212,9 +213,10 @@ export class ClaudeAssistantFailures {
     if ((message.parent_tool_use_id ?? null) === null) {
       const providerFrame = claudeGatewayModelUnavailableFrame(message)
       if (message.error === 'model_not_found' || providerFrame) {
+        const model = this.model?.()
         const row = this.failureRow(
           'modelUnavailable',
-          providerDiagnostic(this.model?.() ?? 'this model', 'log')
+          providerDiagnostic(model ? savedModelLabel('claude', model) : 'this model', 'log')
         )
         return providerFrame ? { ...row, providerFrame } : row
       }

@@ -10,7 +10,7 @@ import type { LocalActionContext } from '../local-connectors/chat-actions'
 import { handleLarkAttach } from './lark-action-attach'
 import { LarkApiError } from './lark-http-transport'
 import { LarkRestClient, type LarkListedMessage } from './lark-rest-client'
-import { invalidateLarkDirectory } from './lark-people-directory'
+import { invalidateLarkDirectory, listLarkCandidatePeople } from './lark-people-directory'
 import { LarkStateStore } from './lark-state-store'
 import { larkChatActions } from './lark-actions'
 import { normalizeLarkEmoji } from './lark-emoji'
@@ -453,5 +453,23 @@ describe('Feishu / Lark local actions', () => {
     if (!commentTimeout.ok) {
       expect(commentTimeout.message).not.toContain('Nothing sent')
     }
+  })
+
+  it('marks the Lark directory incomplete when the app has no REST client', async () => {
+    const { host, context } = makeFakeRig()
+    host.getRestClient = () => null
+
+    const candidates = await listLarkCandidatePeople(host, APP_ID, [], '')
+    expect(candidates.complete).toBe(false)
+    expect(candidates.groups).toEqual([])
+    expect(candidates.people).toEqual([{ openId: 'ou_nora', name: 'Nora' }])
+
+    const found = await larkChatActions.act({ verb: 'find', ref: '', args: {} }, context)
+    expect(found).toMatchObject({
+      ok: true,
+      result: {
+        note: expect.stringContaining('some groups or members could not be loaded')
+      }
+    })
   })
 })

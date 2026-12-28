@@ -1,6 +1,6 @@
 /** Runtime calls: a poll or fetch reaches a WSL host only without booting its distro. */
 import { assertWslHostRunAllowed, wslHostRuntimeCallGuard } from './wsl-host-gate'
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import { deferUntilWslDistroRunning } from '../discovery/wsl-background-distro-gate'
 import { noteWslHostFailure } from './wsl-host-failure-note'
 import {
@@ -18,7 +18,7 @@ import { wslHostSwitchedOffRefusal } from './wsl-host-add-admission'
 import {
   wslHostConnectByHandMessage,
   wslHostStoppedMessage
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
 import { admitConnectToPendingHost } from './wsl-host-removal'
 import {
   takeWslHostSwitchOffStateRead,
@@ -31,7 +31,7 @@ import {
   wakeWslHostAfterIdleStop
 } from './wsl-host-idle-stop'
 import { recheckStoppedWslDistros, wasRunningReadCached } from './wsl-stopped-distro-recheck'
-import { RUNTIME_IDLE_STOPPED_MESSAGE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { RUNTIME_IDLE_STOPPED_MESSAGE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 
 export type WslHostRuntimeCallPort = {
   record: WslHostDeploymentRecord | null

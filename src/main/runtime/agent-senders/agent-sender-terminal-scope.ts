@@ -1,4 +1,4 @@
-import type { AgentSenderAssociation } from '../../../shared/orchestration/mailbox/agent-sender-associations'
+import type { AgentSenderAssociation } from '#shared/orchestration/mailbox/agent-sender-associations'
 import type { AgentSenderPane } from './agent-sender-live-panes'
 import type { AgentSenderPublisher, AgentSenderScope } from './runtime-agent-sender-publication'
 import type { AgentSenderWorkers } from './runtime-agent-sender-worker-history'

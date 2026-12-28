@@ -7,7 +7,7 @@ const partial = 'prompt\r\n> \x1b[?'
 
 function createRuntime() {
   const runtime = new OrcaRuntimeService()
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,
@@ -139,7 +139,7 @@ it.each([false, true])(
   'preserves seeded parser state through replay and live output (reset=%s)',
   async (reset) => {
     const runtime = createRuntime()
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => true,
       kill: () => true,
       getForegroundProcess: async () => null,
@@ -195,7 +195,7 @@ it('resolves exact continued provider snapshotSeq even while live output advance
 
     // Live output advances during reattach (20 chars before snapshot, 10 more after snapshot).
     runtime.parts.ingestion.onPtyData(ptyId, 'a'.repeat(30), 2)
-    expect(runtime.getPtyOutputSequence(ptyId)).toBe(40)
+    expect(runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(40)
     expect(
       runtime.parts.screens.resolveProviderSnapshotSequence(ptyId, {
         value: 20,

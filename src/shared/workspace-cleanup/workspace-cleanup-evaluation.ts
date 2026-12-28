@@ -176,7 +176,7 @@ function protectionCause(
   if (input.git.checkedAt === null || input.git.clean === null) {
     return 'git-unknown'
   }
-  return input.git.clean ? null : 'uncommitted-changes'
+  return input.git.clean && !input.git.atRiskLocalFiles?.trackedEdits ? null : 'uncommitted-changes'
 }
 
 /** The one decision every cleanup entry point shares: what the runner does with a workspace now. */
