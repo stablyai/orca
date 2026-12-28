@@ -22,6 +22,8 @@ import {
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import type { PluginCapabilityKind } from '#shared/plugins/capabilities/plugin-capabilities'
 import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
 /** One terminal of a workspace, as main's runtime lists it. */
@@ -69,6 +71,20 @@ export type PluginAgentStatusRow = {
 }
 
 export type PluginWorkspaceContext = z.output<typeof pluginWorkspaceContextSchema>
+
+/** The tab in front of a workspace: a terminal's focused pane (`tabId:leafId`), or a native chat. */
+export type PluginActiveTab =
+  | { type: 'terminal'; paneKey: string }
+  | { type: 'agent-session'; sessionId: string }
+
+/** What the context reports about the tab in front, beyond the workspace's own fields. */
+export type PluginActiveTabInput = {
+  tab: PluginActiveTab | null
+  agentStatuses: readonly PluginAgentStatusRow[]
+}
+
+/** The capability `activeSessionId` needs: `agents.list` gives session ids only with it. */
+const ACTIVE_SESSION_CAPABILITY: PluginCapabilityKind = 'agent:read'
 
 type Context = { worktreeId: string; identityKey?: string; branch: string; displayName: string }
 
@@ -121,10 +137,35 @@ export function pluginFrameEventPayload(event: PluginEventName, payload: unknown
     : payload
 }
 
+/** What a plugin with these grants may see of a context: the session id only with `agent:read`. */
+export function pluginGrantedWorkspaceContext(
+  context: PluginWorkspaceContext,
+  granted: readonly PluginCapabilityKind[] | null | undefined
+): PluginWorkspaceContext {
+  if (!context?.activeSessionId || granted?.includes(ACTIVE_SESSION_CAPABILITY)) {
+    return context
+  }
+  const { activeSessionId: _gated, ...visible } = context
+  return visible
+}
+
+/** An event payload as a plugin with these grants gets it. */
+export function pluginGrantedEventPayload(
+  event: PluginEventName,
+  payload: unknown,
+  granted: readonly PluginCapabilityKind[] | null | undefined
+): unknown {
+  const changed = event === 'workspace.changed' && workspaceChangedPayloadSchema.safeParse(payload)
+  return changed && changed.success
+    ? { context: pluginGrantedWorkspaceContext(changed.data.context, granted) }
+    : payload
+}
+
 /** Only these public fields reach plugins; the id is the one `workspace.list` gives. */
 export function projectPluginWorkspaceContext(
   context: Context | null,
-  terminals: readonly PluginWorkspaceTerminal[]
+  terminals: readonly PluginWorkspaceTerminal[],
+  active?: PluginActiveTabInput
 ): PluginWorkspaceContext {
   if (!context) {
     return null
@@ -133,6 +174,25 @@ export function projectPluginWorkspaceContext(
     id: context.worktreeId,
     identityKey: context.identityKey
   })
+  const listed = terminals
+    .filter(({ id }) => id.length > 0 && id.length <= PLUGIN_TERMINAL_ID_MAX_LENGTH)
+    .slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT)
+  const tab = active?.tab
+  // Why: from the listed terminals only, so the id is always one a plugin can address.
+  const activeTerminalId =
+    tab?.type === 'terminal'
+      ? listed.find((terminal) => terminal.paneKey === tab.paneKey)?.id
+      : undefined
+  const activeSessionId =
+    tab && active
+      ? activeAgentSessionId(
+          context.worktreeId,
+          tab,
+          activeTerminalId,
+          terminals,
+          active.agentStatuses
+        )
+      : undefined
   return {
     ...(workspaceId ? { workspaceId } : {}),
     branch: sliceAtCodeUnitLimit(
@@ -140,11 +200,39 @@ export function projectPluginWorkspaceContext(
       PLUGIN_WORKSPACE_LABEL_MAX_LENGTH
     ),
     displayName: sliceAtCodeUnitLimit(context.displayName, PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
-    terminals: terminals
-      .filter(({ id }) => id.length > 0 && id.length <= PLUGIN_TERMINAL_ID_MAX_LENGTH)
-      .slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT)
-      .map(({ id, title }) => (title ? { id, title } : { id }))
+    terminals: listed.map(({ id, title }) => (title ? { id, title } : { id })),
+    ...(activeTerminalId ? { activeTerminalId } : {}),
+    ...(activeSessionId ? { activeSessionId } : {})
   }
+}
+
+/**
+ * The session id `agents.list` gives the agent in the tab in front. Its rows are matched the way
+ * `agents.list` ties them to a terminal, or by pane key for a pane it does not list or a chat.
+ * The newest row with a session id wins, as `agents.list` lists newest first.
+ */
+function activeAgentSessionId(
+  worktreeId: string,
+  tab: PluginActiveTab,
+  activeTerminalId: string | undefined,
+  terminals: readonly PluginWorkspaceTerminal[],
+  rows: readonly PluginAgentStatusRow[]
+): string | undefined {
+  const paneKey = tab.type === 'terminal' ? tab.paneKey : chatPaneKey(tab.sessionId)
+  let newest: { at: number; sessionId: string } | undefined
+  for (const row of rows) {
+    if (row.worktreeId !== worktreeId || row.providerSessionOnly === true) {
+      continue
+    }
+    const shown =
+      row.paneKey === paneKey ||
+      (activeTerminalId !== undefined && terminalForPane(terminals, row)?.id === activeTerminalId)
+    const sessionId = shown ? pluginAgentSessionId(row.providerSession) : undefined
+    if (sessionId && (!newest || row.stateStartedAt > newest.at)) {
+      newest = { at: row.stateStartedAt, sessionId }
+    }
+  }
+  return newest?.sessionId
 }
 
 /** The terminal an agent's pane is: by the handle its status names, else by the pane it shows,

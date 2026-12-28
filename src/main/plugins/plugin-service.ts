@@ -52,7 +52,10 @@ import {
 import { PluginReconciledRevisions } from './activation/plugin-reconciled-revisions'
 import { invokePluginWorkerCommand } from './commands/plugin-command-invocation'
 import { deliverPluginEvent, pluginWorkersWantEvent } from './events/plugin-event-delivery'
-import type { PluginEventDeliveryContext } from './events/plugin-event-delivery'
+import type {
+  PluginEventAudience,
+  PluginEventDeliveryContext
+} from './events/plugin-event-delivery'
 import { PluginInstallationState } from './installation/plugin-installation-state'
 
 export class PluginService {
@@ -307,10 +310,10 @@ export class PluginService {
     )
   }
 
-  emitEvent(event: PluginEventName, payload: unknown): void {
+  emitEvent(event: PluginEventName, payload: unknown, audience?: PluginEventAudience): void {
     if (this.options.isPluginSystemEnabled() && !this.disposed) {
-      deliverPluginEvent({ event, payload, ...this.eventDelivery })
-      this.panelBridge.publishEvent(event, payload)
+      deliverPluginEvent({ event, payload, audience, ...this.eventDelivery })
+      this.panelBridge.publishEvent(event, payload, undefined, audience)
     }
   }
 

@@ -15,6 +15,7 @@ import { PluginKvStore } from '../../storage/plugin-storage-store'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 import {
   pluginWorkspaceTerminal,
+  type PluginActiveTab,
   type PluginAgentStatusRow,
   type PluginListedTerminal
 } from './plugin-workspace-projection'
@@ -44,6 +45,9 @@ export type PluginRuntimeDelegate = {
     title: string
     body?: string
   }): Promise<{ delivered: boolean }>
+  /** The tab in front of a workspace, from the tab list Orca's window publishes; absent where
+   *  no window publishes tabs. */
+  readActiveTab?(worktreeId: string): PluginActiveTab | null
   /** The hook server's agent rows; absent where no hook server runs. */
   listAgentStatuses?(): readonly PluginAgentStatusRow[]
   /** Dispatched orchestration task titles by pane key; absent where no runtime dispatches tasks. */
@@ -104,6 +108,7 @@ export function bindPluginHostServices(input: {
       )
       return result.terminals.slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT).map(pluginWorkspaceTerminal)
     },
+    readActiveTab: (worktreeId) => delegate.readActiveTab?.(worktreeId) ?? null,
     listAgentStatuses: () => delegate.listAgentStatuses?.() ?? [],
     listAgentTaskTitles: () => {
       try {

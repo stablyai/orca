@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 import type { PluginHostMethodSpec } from '../../../../shared/plugins/workers/plugin-host-api'
+import type { PluginCapabilityKind } from '#shared/plugins/capabilities/plugin-capabilities'
 import type { PluginHostCallScope } from './plugin-host-call-scope'
 import type { PluginSurface } from '../../../../shared/plugins/frames/plugin-protocol'
 import type { PluginHostServices } from './plugin-host-method-bindings'
@@ -10,6 +11,9 @@ export type PluginHostMethodContext = {
   surface: PluginSurface
   services: PluginHostServices
   scope: PluginHostCallScope
+  /** The caller's consented capabilities, for results that show some fields only to some grants;
+   *  absent counts as none beyond the method's own. */
+  grantedCapabilities?: readonly PluginCapabilityKind[]
 }
 
 type PreparedPluginHostCall =

@@ -9,6 +9,19 @@ import {
   type ValidDiscoveredPlugin
 } from '../discovery/plugin-discovery'
 import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-process-types'
+import { pluginGrantedEventPayload } from '../workers/host-api/plugin-workspace-projection'
+
+/** Narrows an event to plugins also granted a capability: news only to them, such as a change
+ *  in a field only they see. */
+export type PluginEventAudience = { alsoRequires: PluginCapabilityKind }
+
+/** Whether a plugin with these grants is in the audience. */
+export function pluginInEventAudience(
+  audience: PluginEventAudience | undefined,
+  granted: readonly PluginCapabilityKind[] | null
+): boolean {
+  return !audience || granted?.includes(audience.alsoRequires) === true
+}
 
 /** Whether an approved worker subscribes to `event` (open panels are asked separately). */
 export function pluginWorkersWantEvent(
@@ -64,20 +77,26 @@ export function pluginEventSkipReason(
   return null
 }
 
-/** Starts the worker if needed (activation on event), then hands it an already projected payload. */
+/** Starts the worker if needed (activation on event), then hands it an already projected payload,
+ *  less the fields the plugin's grants do not cover. */
 export async function deliverPluginEventToWorker(
   plugin: ValidDiscoveredPlugin,
   event: PluginEventName,
   projectedPayload: unknown,
-  context: Pick<PluginEventDeliveryContext, 'ensureWorker'>
+  context: Pick<PluginEventDeliveryContext, 'ensureWorker' | 'grantedCapabilities'>
 ): Promise<void> {
   const handle = await context.ensureWorker(plugin)
-  handle.deliverEvent(event, projectedPayload)
+  const granted = context.grantedCapabilities(plugin.pluginKey)
+  handle.deliverEvent(event, pluginGrantedEventPayload(event, projectedPayload, granted))
 }
 
 /** Delivers only to plugins whose manifest subscribes and whose grant covers the event's domain. */
 export function deliverPluginEvent(
-  options: { event: PluginEventName; payload: unknown } & PluginEventDeliveryContext
+  options: {
+    event: PluginEventName
+    payload: unknown
+    audience?: PluginEventAudience
+  } & PluginEventDeliveryContext
 ): void {
   // Why: payloads are bounded projections, so a malformed one never reaches a plugin.
   const projected = PLUGIN_EVENT_PAYLOAD_SCHEMAS[options.event].safeParse(options.payload)
@@ -87,7 +106,8 @@ export function deliverPluginEvent(
   for (const plugin of options.plugins()) {
     if (
       isInvalidDiscoveredPlugin(plugin) ||
-      pluginEventSkipReason(plugin, options.event, options)
+      pluginEventSkipReason(plugin, options.event, options) ||
+      !pluginInEventAudience(options.audience, options.grantedCapabilities(plugin.pluginKey))
     ) {
       continue
     }

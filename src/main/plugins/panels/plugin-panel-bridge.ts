@@ -37,8 +37,11 @@ import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-serv
 import { readPluginWorkspaceChange } from '../runtime/plugin-runtime-binding'
 import {
   pluginFrameEventPayload,
-  pluginFrameWorkspaceContext
+  pluginFrameWorkspaceContext,
+  pluginGrantedEventPayload,
+  pluginGrantedWorkspaceContext
 } from '../workers/host-api/plugin-workspace-projection'
+import { pluginInEventAudience, type PluginEventAudience } from '../events/plugin-event-delivery'
 
 type PushChannel = {
   pluginKey: string
@@ -135,11 +138,14 @@ export class PluginPanelBridge {
     this.replays.delete(panelId)
     for (const event of owed) {
       const { context } = (await readPluginWorkspaceChange(delegate)).change
-      const payload = { context: pluginFrameWorkspaceContext(context) }
+      const granted = this.deps.grantedCapabilities(channel.pluginKey)
+      const payload = {
+        context: pluginFrameWorkspaceContext(pluginGrantedWorkspaceContext(context, granted))
+      }
       if (
         this.channels.get(panelId) === channel &&
         this.subscriptions.get(panelId)?.has(event) &&
-        pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(channel.pluginKey))
+        pluginEventCapabilityGranted(event, granted)
       ) {
         channel.deliver({ kind: 'event', event, payload })
       }
@@ -221,7 +227,12 @@ export class PluginPanelBridge {
 
   /** A projected workspace or agent event, to panels that subscribed and may read its domain. */
   /** Returns how many open panels heard it; `pluginKey` limits it to one plugin's panels. */
-  publishEvent(event: PluginEventName, raw: unknown, only?: { pluginKey: string }): number {
+  publishEvent(
+    event: PluginEventName,
+    raw: unknown,
+    only?: { pluginKey: string },
+    audience?: PluginEventAudience
+  ): number {
     // Why: payloads are bounded projections, so a malformed one never reaches a panel.
     const projected = PLUGIN_EVENT_PAYLOAD_SCHEMAS[event].safeParse(raw)
     if (!projected.success) {
@@ -230,13 +241,19 @@ export class PluginPanelBridge {
     const payload = pluginFrameEventPayload(event, projected.data)
     let delivered = 0
     for (const [panelId, channel] of this.channels) {
+      const granted = this.deps.grantedCapabilities(channel.pluginKey)
       if (
         (!only || channel.pluginKey === only.pluginKey) &&
         this.subscriptions.get(panelId)?.has(event) === true &&
         this.deps.findApprovedPlugin(channel.pluginKey) &&
-        pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(channel.pluginKey))
+        pluginEventCapabilityGranted(event, granted) &&
+        pluginInEventAudience(audience, granted)
       ) {
-        channel.deliver({ kind: 'event', event, payload })
+        channel.deliver({
+          kind: 'event',
+          event,
+          payload: pluginGrantedEventPayload(event, payload, granted)
+        })
         delivered += 1
       }
     }

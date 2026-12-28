@@ -9,7 +9,9 @@ import {
 import {
   projectPluginWorkspaceAgents,
   pluginFrameWorkspaceContext,
+  pluginGrantedWorkspaceContext,
   projectPluginWorkspaceContext,
+  type PluginActiveTab,
   type PluginAgentStatusRow,
   type PluginWorkspaceTerminal
 } from './plugin-workspace-projection'
@@ -82,6 +84,8 @@ export type PluginHostServices = {
   editorTypography?: PluginEditorTypographySource | null
   resolveActiveWorktreeContext(): Promise<PluginWorktreeContext | null>
   listWorktreeTerminals(worktreeId: string): Promise<PluginWorkspaceTerminal[]>
+  /** The tab in front of the workspace; absent where no window publishes tabs. */
+  readActiveTab?(worktreeId: string): PluginActiveTab | null
   listAgentStatuses(): readonly PluginAgentStatusRow[]
   /** The title of the orchestration task each pane runs, by pane key (`tabId:leafId`); absent
    *  where no runtime dispatches tasks. */
@@ -173,13 +177,20 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
   }),
   'workspace.readContext': bind(
     api['workspace.readContext'],
-    async (_params, { services, surface }) => {
+    async (_params, { services, surface, grantedCapabilities }) => {
       const context = await services.resolveActiveWorktreeContext()
       // A remote host may be unreachable; its workspace context still exists, so omit only its terminals.
       const terminals = context
         ? await services.listWorktreeTerminals(context.worktreeId).catch(() => [])
         : []
-      const projected = projectPluginWorkspaceContext(context, terminals)
+      const tab = context ? (services.readActiveTab?.(context.worktreeId) ?? null) : null
+      const projected = pluginGrantedWorkspaceContext(
+        projectPluginWorkspaceContext(context, terminals, {
+          tab,
+          agentStatuses: tab ? services.listAgentStatuses() : []
+        }),
+        grantedCapabilities
+      )
       return surface === 'worker' ? projected : pluginFrameWorkspaceContext(projected)
     }
   ),

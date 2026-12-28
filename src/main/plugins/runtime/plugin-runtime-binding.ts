@@ -25,6 +25,7 @@ import type { TerminalInputPart } from '../../runtime/terminal/input/terminal-in
 import type { TerminalQueriesPart } from '../../runtime/terminal/query/terminal-queries-part'
 import type { PluginRuntimeRpc } from '../workers/host-api/plugin-host-runtime-call'
 import {
+  pluginGrantedWorkspaceContext,
   pluginWorkspaceTerminal,
   projectPluginWorkspaceContext,
   terminalForPane,
@@ -32,9 +33,12 @@ import {
   type PluginWorkspaceContext,
   type PluginWorkspaceTerminal
 } from '../workers/host-api/plugin-workspace-projection'
+import type { MobileSessionSnapshotsByWorktree } from '../../runtime/session-tabs/publication/mobile-session-snapshots-by-worktree'
+import type { PluginEventAudience } from '../events/plugin-event-delivery'
+import { pluginActiveTab } from './plugin-active-tab'
 
 type PluginEvents = {
-  emitEvent(event: PluginEventName, payload: unknown): void
+  emitEvent(event: PluginEventName, payload: unknown, audience?: PluginEventAudience): void
   /** Whether any approved worker or open panel listens, so unheard events cost nothing. */
   wantsEvent(event: PluginEventName): boolean
 }
@@ -46,6 +50,7 @@ type RuntimeDelegateSource = {
     crew: Pick<CrewActivityPart, 'listAgentTasksByPaneKey'>
     input: Pick<TerminalInputPart, 'sendTerminal'>
     queries: Pick<TerminalQueriesPart, 'listTerminals'>
+    tabs: { mobileSessionTabsByWorktree: Pick<MobileSessionSnapshotsByWorktree, 'get'> }
     workers: Pick<AgentWorkersPart, 'resolveActiveWorktreeContext'>
   }
 }
@@ -96,6 +101,8 @@ export function pluginRuntimeDelegate(
     ...(callRuntime ? { callRuntime } : {}),
     resolveActiveWorktreeContext: () => runtime.parts.workers.resolveActiveWorktreeContext(),
     listTerminals: (...args) => runtime.parts.queries.listTerminals(...args),
+    readActiveTab: (worktreeId) =>
+      pluginActiveTab(runtime.parts.tabs.mobileSessionTabsByWorktree.get(worktreeId)),
     sendTerminal: (...args) => runtime.parts.input.sendTerminal(...args),
     // Under the notifications switch, as an owner notice is: off reaches neither the desktop nor phones.
     dispatchPluginNotification: async (input) => {
@@ -249,15 +256,30 @@ export async function readPluginWorkspaceChange(delegate: PluginRuntimeDelegate)
   const terminals = context
     ? await listWorkspaceTerminals(delegate, context.worktreeId).catch(() => [])
     : []
+  const tab = context ? (delegate.readActiveTab?.(context.worktreeId) ?? null) : null
+  const active = { tab, agentStatuses: tab ? (delegate.listAgentStatuses?.() ?? []) : [] }
   return {
-    change: { context: projectPluginWorkspaceContext(context, terminals) },
+    change: { context: projectPluginWorkspaceContext(context, terminals, active) },
     worktreeId: context?.worktreeId ?? null
   }
 }
 
+/** Which plugins a context change is news to: everyone, only `agent:read` holders, or nobody. */
+function pluginWorkspaceChangeAudience(
+  previous: { full: string; shared: string } | null,
+  next: { full: string; shared: string }
+): 'all' | PluginEventAudience | null {
+  if (next.shared !== previous?.shared) {
+    return 'all'
+  }
+  // Only `activeSessionId` moved, which plugins without `agent:read` never see.
+  return next.full !== previous.full ? { alsoRequires: 'agent:read' } : null
+}
+
 /**
  * `workspace.changed`: after workspace session writes settle (focus moves, terminals open, close
- * or are renamed), re-read the context and emit when it differs from the last one sent.
+ * or are renamed) or the focused workspace's tab in front or focused pane changes, re-read the
+ * context and emit when it differs from the last one sent.
  * Why: compare by worktree id too, so focus moving between identical-looking workspaces still emits.
  */
 export function watchPluginWorkspaceContext(input: {
@@ -265,10 +287,12 @@ export function watchPluginWorkspaceContext(input: {
   events: PluginEvents
   onSessionWritten: (listener: () => void) => () => void
   onStateWritten: (listener: (domains: readonly string[] | undefined) => void) => () => void
+  /** Each write that may move a workspace's tab in front or focused pane. */
+  onTabSelectionChanged?: (listener: (worktreeId: string) => void) => () => void
   delayMs?: number
 }): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
-  let last: string | null = null
+  let last: { full: string; shared: string; worktreeId: string | null } | null = null
   const check = async (): Promise<void> => {
     timer = null
     if (!input.events.wantsEvent('workspace.changed')) {
@@ -276,10 +300,20 @@ export function watchPluginWorkspaceContext(input: {
       return
     }
     const { change, worktreeId } = await readPluginWorkspaceChange(input.delegate)
-    const signature = JSON.stringify({ worktreeId, change })
-    if (signature !== last) {
-      last = signature
+    const next = {
+      full: JSON.stringify({ worktreeId, change }),
+      shared: JSON.stringify({
+        worktreeId,
+        change: { context: pluginGrantedWorkspaceContext(change.context, []) }
+      }),
+      worktreeId
+    }
+    const audience = pluginWorkspaceChangeAudience(last, next)
+    last = next
+    if (audience === 'all') {
       input.events.emitEvent('workspace.changed', change)
+    } else if (audience) {
+      input.events.emitEvent('workspace.changed', change, audience)
     }
   }
   const schedule = (): void => {
@@ -292,9 +326,17 @@ export function watchPluginWorkspaceContext(input: {
       schedule()
     }
   })
+  // Why: background workspaces republish their tab lists too; only the focused one can change
+  // the context, and a focus move itself arrives as a session write.
+  const stopTabs = input.onTabSelectionChanged?.((worktreeId) => {
+    if (!last || last.worktreeId === worktreeId) {
+      schedule()
+    }
+  })
   return () => {
     stopSession()
     stopCatalog()
+    stopTabs?.()
     if (timer) {
       clearTimeout(timer)
     }

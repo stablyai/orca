@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { pluginWorkspaceIdSchema } from './plugin-host-api-workspace-methods'
+import { pluginAgentSessionIdSchema } from './plugin-host-api-panel-methods'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const PLUGIN_WORKSPACE_TERMINAL_LIMIT = 50
@@ -30,7 +31,14 @@ export const pluginWorkspaceContextSchema = lazyZodSchema(() =>
             })
             .strict()
         )
-        .max(PLUGIN_WORKSPACE_TERMINAL_LIMIT)
+        .max(PLUGIN_WORKSPACE_TERMINAL_LIMIT),
+      /** The terminal of the focused pane in the tab in front, one of `terminals`. Absent when that
+       *  tab is not a terminal, Orca does not know it, or the terminal is not listed. */
+      activeTerminalId: z.string().min(1).max(PLUGIN_TERMINAL_ID_MAX_LENGTH).optional(),
+      /** The agent session the tab in front shows, a terminal or a native chat, as `agents.list`
+       *  names it in `sessionId`. Only plugins granted `agent:read` get it. Absent when that tab
+       *  shows no agent or Orca has no session id for it. */
+      activeSessionId: pluginAgentSessionIdSchema.optional()
     })
     .strict()
     .nullable()
