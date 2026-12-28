@@ -841,6 +841,7 @@
     "auto.components.workspace.cleanup.backgroundRemoval.error",
     "auto.lib.agent.catalog.e7a4ca5103",
     "auto.lib.agent.catalog.fc80296033",
+    "auto.lib.agent.catalog.muse_label",
     "auto.main.ipc.diagnostics.uploadConfirm.cancel",
     "auto.main.ipc.diagnostics.uploadConfirm.detail",
     "auto.main.ipc.diagnostics.uploadConfirm.message",

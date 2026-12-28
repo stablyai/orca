@@ -1,6 +1,7 @@
 // Keep this Electron-free so both worker and main-process clients can import it.
 
 import type { BrowserHistorySqliteFormat } from './browser-history-result'
+import type { HermesSubagentsQuery } from './hermes-subagents-result'
 import type { OpenCodeSessionCursor } from './opencode-binder-sessions-result'
 import type { OpenCodePromptFailureQuery } from './opencode-prompt-failure-result'
 
@@ -182,6 +183,11 @@ type BrowserSiteCookieSourceRequest = {
   nowMs: number
 }
 
+type HermesSubagentsRequest = HermesSubagentsQuery & {
+  id: number
+  kind: 'hermesSubagents'
+}
+
 export type ForeignSqliteReaderRequest =
   | CursorProfileRequest
   | OpenCodeBinderSessionsRequest
@@ -195,6 +201,7 @@ export type ForeignSqliteReaderRequest =
   | CodexThreadProviderAdoptRequest
   | BrowserHistoryRequest
   | BrowserSiteCookieSourceRequest
+  | HermesSubagentsRequest
 
 export type ForeignSqliteReaderKind = ForeignSqliteReaderRequest['kind']
 

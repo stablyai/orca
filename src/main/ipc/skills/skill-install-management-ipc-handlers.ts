@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
 import { app } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
@@ -19,8 +20,11 @@ import {
   supportsSkillRuntimeBundleInstall,
   supportsSkillRuntimeManagement
 } from '../../skills/runtime-transfer/skill-runtime-capability'
+import { withKnownSkillDigests } from '../../skills/host-takeover/known-skill-digests'
+import { SkillKeptForWslHostError } from '../../skills/host-takeover/wsl-host-skill-takeover'
 import { listWslDistrosAsync } from '../../wsl/discovery/distro-catalog'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
+import { wakeHostForSkillInstall } from './skill-install-host-wake'
 import { handleMainWindowSkillIpc } from './skill-ipc-main-window'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 
@@ -59,6 +63,15 @@ async function previewBundleInstall(runtime: OrcaRuntimeService, input: BundlePr
   }
   const environmentId = input.environmentId
   const previews: z.infer<typeof SkillInstallPreviewSchema>[] = []
+  const known = await withKnownSkillDigests(
+    {
+      stateDirectory: join(app.getPath('userData'), 'skill-installs'),
+      environmentId,
+      scope: input.destination.scope,
+      names: input.selectedSkills.map((skill) => skill.name)
+    },
+    {}
+  )
   for (
     let offset = 0;
     offset < input.selectedSkills.length;
@@ -77,7 +90,8 @@ async function previewBundleInstall(runtime: OrcaRuntimeService, input: BundlePr
               compressedBytes: input.package.compressedBytes
             },
             name: skill.name,
-            destination: input.destination
+            destination: input.destination,
+            ...known
           }
           const response = await callRuntimeEnvironment(
             getRuntimeEnvironmentRegistryRoot(),
@@ -132,6 +146,7 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
         value: await runtime.previewSharedSkillInstallRequest(request)
       }
     }
+    await wakeHostForSkillInstall(input.environmentId)
     const userDataPath = app.getPath('userData')
     if (!(await supportsSkillRuntimeManagement(userDataPath, input.environmentId))) {
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
@@ -140,7 +155,15 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
       userDataPath,
       input.environmentId,
       'skills.previewInstall',
-      request,
+      await withKnownSkillDigests(
+        {
+          stateDirectory: join(userDataPath, 'skill-installs'),
+          environmentId: input.environmentId,
+          scope: request.destination.scope,
+          names: [request.name]
+        },
+        request
+      ),
       30_000
     )
     if (response.ok !== true) {
@@ -158,6 +181,7 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
       })
       .strict()
       .parse(value)
+    await wakeHostForSkillInstall(parsed.environmentId)
     if (
       parsed.environmentId &&
       (!(await supportsSkillRuntimeManagement(
@@ -182,9 +206,17 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
       conflictResolution: input.conflictResolution
     }
     if (!input.environmentId) {
-      return {
-        status: 'ok' as const,
-        value: await runtime.removeSharedSkillInstallRequest(request)
+      try {
+        return {
+          status: 'ok' as const,
+          value: await runtime.removeSharedSkillInstallRequest(request)
+        }
+      } catch (error) {
+        if (error instanceof SkillKeptForWslHostError) {
+          const { distro, reason, unreadableRecord } = error
+          return { status: 'kept-for-host' as const, distro, reason, unreadableRecord }
+        }
+        throw error
       }
     }
     const userDataPath = app.getPath('userData')
