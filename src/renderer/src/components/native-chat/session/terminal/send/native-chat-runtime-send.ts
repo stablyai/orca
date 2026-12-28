@@ -8,6 +8,7 @@ import { sendNativeChatObservedWrites } from './native-chat-observed-send'
 import { afterNativeChatPasteLands, readNativeChatInputLine } from './native-chat-paste-landed'
 import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
+import { isRuntimeRequestUnsent } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { readRuntimePtySubmitInput } from '@/runtime/hosted-terminals/input/runtime-terminal-submit-input'
 import type { RemotePtyOwner } from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
 import type { AskAnswerKeyGroup } from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
@@ -185,7 +186,9 @@ export function sendNativeChatTypedCommand(
           }
         })
           // A lost acknowledgment of Enter may hide a command the agent ran.
-          .then(finish, () => finish(enterAdmitted ? 'unknown' : 'rejected'))
+          .then(finish, (error: unknown) =>
+            finish(enterAdmitted && !isRuntimeRequestUnsent(error) ? 'unknown' : 'rejected')
+          )
       }
       if (options?.clearInput !== undefined && options.clearInput !== '') {
         clearThenWrite(
