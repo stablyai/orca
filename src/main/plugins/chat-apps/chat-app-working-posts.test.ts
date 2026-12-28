@@ -293,10 +293,11 @@ it('says that it is over in an app that cannot take a post away, and posts none 
   await expect.poll(texts).toEqual([WORKING])
   const slow = Promise.withResolvers<void>()
   app = (call) => {
-    if (call === 'edit') {
-      app = () => undefined
-      return slow.promise
+    if (call !== 'edit') {
+      return undefined
     }
+    app = () => undefined
+    return slow.promise
   }
   vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3_000)
   const conversation = { source: 'plugin', externalId: ROOM }
