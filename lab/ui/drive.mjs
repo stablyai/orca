@@ -514,6 +514,37 @@ function pokeDuringSwitch(n, when) {
     n.poke.done = Date.now()
   })
 }
+/** The check that waits for the update's lock hangs in one host command until the update has finished: a slow host, the same for both builds. */
+function holdOldCheck(after) {
+  const root = (...a) => spawnSync('docker', ['exec', '-u', 'root', 'h1', ...a])
+  spawnSync('docker', ['cp', 'mkdir-held.sh', 'h1:/tmp/mkdir-held.sh'])
+  const r = root(
+    'sh',
+    '-c',
+    `rm -f /tmp/closed /tmp/held.txt; echo ${after} > /tmp/hold-after; [ -e /usr/bin/mkdir.real ] || cp /usr/bin/mkdir /usr/bin/mkdir.real; install -m 755 /tmp/mkdir-held.sh /usr/bin/mkdir`
+  )
+  must(r.status === 0, `the slow command was not set up: ${r.stderr}`)
+}
+/** Many requests to the host, as windows and phones send them when a host comes back: every 50 ms from the new server's port opening, for 3 s. */
+function burstDuringSwitch(n) {
+  n.burst = { asked: 0, answered: 0, failed: 0 }
+  const tail = spawn('docker', ['exec', 'h1', 'tail', '-n', '+1', '-F', '/tmp/record.txt'])
+  let text = ''
+  tail.stdout.on('data', async (d) => {
+    text += d
+    if (n.burst.first || !/PORT closed[^]*PORT open/.test(text)) return
+    n.burst.first = Date.now()
+    tail.kill()
+    while (Date.now() - n.burst.first < 3000) {
+      n.burst.asked++
+      rpc(ui.id('h1'), 'status.get', {}, 10000).then(
+        () => n.burst.answered++,
+        () => n.burst.failed++
+      )
+      await sleep(50)
+    }
+  })
+}
 /** The new server stops dead the moment it is the active one. The app must say so, not trust an earlier check, and recover later. */
 async function stuckSwitch(n) {
   spawnSync('docker', ['cp', 'freeze.py', 'h1:/tmp/freeze.py'])
@@ -530,6 +561,7 @@ async function stuckSwitch(n) {
     if (now !== last) n.seen.push([Date.now() - t, (last = now)])
   }
   await shot('while-stuck')
+  n.held = hx('h1', 'cat /tmp/held.txt', { ok: false })
   n.frozen = hx('h1', 'cat /tmp/frozen.txt')
   const pid = n.frozen.split(' ')[1]
   n.state = hx('h1', `grep State /proc/${pid}/status`)
@@ -581,12 +613,15 @@ await step(
       )
       await until('the recorder', () => hx('h1', 'test -s /tmp/record.txt && echo yes'))
       await sleep(1000)
+      if (process.env.HOLD) holdOldCheck(process.env.HOLD)
+      if (process.env.BURST) burstDuringSwitch(n)
       if (process.env.POKE) pokeDuringSwitch(n, process.env.POKE)
       if (process.env.STUCK) {
         await stuckSwitch(n)
         return
       }
       n.edit = await switchWithEdit('UNSAVED', 1, true)
+      n.held = hx('h1', 'cat /tmp/held.txt', { ok: false })
       await sleep(1500)
       fs.writeFileSync(`${OUT}/marks-host.txt`, hx('h1', 'cat /tmp/record.txt'))
       fs.writeFileSync(

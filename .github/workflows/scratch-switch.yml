@@ -83,11 +83,11 @@ jobs:
           cd lab/ui
           # Pairs in alternating order; even jobs the other way round.
           order="old new new old"; [ $((PART % 2)) = 0 ] && order="new old old new"
-          # What happens in each pair of switches: "" plain, "poke:300" another request, "stuck:" a frozen new server, "stuck:300" both.
+          # What happens in each pair of switches: "" plain, "poke:300" another request, "stuck:" a frozen new server, "stuck:300" both; "hold:0.1" the old check held until 0.1 s after the update, "holdburst:" with many requests, "stuckhold:" frozen as well.
           mapfile -t kinds < <(jq -r '(.kinds // [""])[]' ../switch.json)
           n=$(jq -r .rounds ../switch.json); order=$(for _ in $(seq "$n"); do printf '%s ' "$order"; done); i=0; again=0
           for arm in $order; do
-            kind=${kinds[$(( i / 2 % ${#kinds[@]} ))]}; export STUCK= POKE=; case "$kind" in poke:*) POKE=${kind#poke:};; stuck:*) STUCK=1; POKE=${kind#stuck:};; esac
+            kind=${kinds[$(( i / 2 % ${#kinds[@]} ))]}; export STUCK= POKE= HOLD= BURST=; case "$kind" in poke:*) POKE=${kind#poke:};; stuck:*) STUCK=1; POKE=${kind#stuck:};; hold:*) HOLD=${kind#hold:};; holdburst:*) HOLD=${kind#holdburst:}; BURST=1;; stuckhold:*) STUCK=1; HOLD=${kind#stuckhold:}; BURST=1;; esac
             i=$((i+1)); [ $arm = old ] && app=$old || app=$new
             for try in 1 2; do
               O="$HOME/out/$(printf %02d $i)-$arm"; L="$HOME/lab-$i-$try"; mkdir -p "$L/run" "$O"; echo "$kind" > "$O/kind.txt"; chmod 700 "$L/run"; cp "$HOME"/lab/key* "$L/"

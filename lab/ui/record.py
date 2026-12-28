@@ -42,7 +42,9 @@ while True:
     for d in seen.keys() - now.keys(): say('END', d, seen[d][:120])
     seen, first = now, False
     p = listening()
-    if p != port: port = p; say('PORT', 'open' if p else 'closed')
+    if p != port:
+        if port and not p: open('/tmp/closed', 'w').close()
+        port = p; say('PORT', 'open' if p else 'closed')
     f = sorted(x for g in ('.orcad-activation*', '.orcad-activation*/*', '.orcad-activation*/.*', 'orcad-active.json', 'orcad-runtime-fallback.json') for x in glob.glob(ROOT + '/' + g))
     f = [x[len(ROOT) + 1:] + '@' + str(int(os.path.getmtime(x) * 1000) % 1000000) if os.path.exists(x) else x for x in f]
     if f != files: files = f; say('FILES', *f)

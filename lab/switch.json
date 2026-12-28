@@ -1,9 +1,1 @@
-{
-  "modes": ["bun-ab", "bun-daemon-ab"],
-  "parts": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-  "rounds": 13,
-  "dry": false,
-  "new": "patched",
-  "app": 52211829485,
-  "server": 52211829481
-}
+{ "modes": ["bun-ab", "bun-daemon-ab"], "parts": [1, 2], "rounds": 6, "dry": true, "new": "fresh", "app": 52211829485, "server": 52211829481, "kinds": ["", "hold:0.1", "hold:0.3", "holdburst:0.1", "holdburst:0.3", "stuckhold:0.1"] }

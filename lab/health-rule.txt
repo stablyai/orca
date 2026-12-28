@@ -30,3 +30,10 @@ FALSE MISS. 2: no switch of 205 without a waited-out check was delayed; at the h
 chance of 1.3%. 3: spread inside a job 0.21 s, so 0.05%. 1, 4 and 5 have no figure: 4 and 5 have no margin on purpose.
 CAUGHT. 2: if the fix still left 10% delayed, 97% of the time. 4: a stuck server missed once in 20 times is caught 96% of the time.
 A void switch (no mark or key) is reported with its cause and its whole job is run again.
+
+TRIAL 1 (52217907108, without the fix on both sides): a request at any of the four moments delayed only 2 of 64 switches, so X can't be
+used. The frozen-server step worked 32 of 32. Cause: the check that matters begins at Connect and looks for the update's lock once a
+second for 5 s. It delays the switch only if one of these looks succeeds just after the update has finished.
+TRIAL 2 (without the fix on both sides): the look at the lock after the old server is gone hangs until the update is done and 0.1 or
+0.3 s more, as on a slow host; with and without many requests (one every 50 ms for 3 s from the new server's port opening). It is done
+in the test host's mkdir, the same for both builds. The limits above stay. The judged proof starts only after the coordinator agrees.
