@@ -1414,8 +1414,6 @@
   "workspaceSpace": {
     "reclaim": {
       "reason": {
-        "chatScratch_one": "Chat scratch folders untouched for {{count}} day",
-        "chatScratch_other": "Chat scratch folders untouched for {{count}} days",
         "idle_one": "Clean, pushed, idle {{count}} day",
         "idle_other": "Clean, pushed, idle {{count}} days"
       }

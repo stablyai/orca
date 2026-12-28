@@ -10878,16 +10878,13 @@
         "notWorktree": "Kein Git-Checkout · nicht verwaltet",
         "broken": "Die Git-Verknüpfung fehlt, daher lassen sich Änderungen nicht prüfen · nicht verwaltet",
         "updateCache": "Heruntergeladene Orca-Update-Installer",
-        "chatScratch_one": "Chat-Scratch-Ordner, seit {{count}} Tag unberührt",
-        "chatScratch_other": "Chat-Scratch-Ordner, seit {{count}} Tagen unberührt",
         "bigCache": "Großer Cache-Ordner; leere ihn selbst, wenn er ungenutzt ist",
         "uncommitted": "Hat nicht committete Arbeit",
         "unpushed": "Hat nicht gepushte Commits",
         "gitUnknown": "Git konnte nicht bestätigen, dass er sauber und gepusht ist"
       },
       "name": {
-        "updates": "Orca-Update-Downloads",
-        "chatScratch": "Chat-Scratch-Ordner"
+        "updates": "Orca-Update-Downloads"
       }
     }
   },

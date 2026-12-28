@@ -67,7 +67,7 @@ export async function scanSpaceReclaim(
   const strays = await mapWithConcurrency(strayPaths, 3, (stray) =>
     planStrayFolder(stray, idleDays, now, signal)
   )
-  const caches = await collectSpaceReclaimCachePlans(idleDays, now, signal)
+  const caches = await collectSpaceReclaimCachePlans(signal)
   const plans = [
     ...worktrees.plans,
     ...strays.filter((plan): plan is SpaceReclaimPlan => plan !== null),

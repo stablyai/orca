@@ -1,12 +1,6 @@
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
-import {
-  isNativeChatScratchFolderName,
-  nativeChatScratchRootFor
-} from '../../native-chat/conversation-files/native-chat-scratch-folder'
-import { spaceReclaimIdleDays } from '#shared/workspace-disk-space/space-reclaim-classify'
 import { measureLocalFolderTree } from './space-reclaim-folder-size'
 import type { SpaceReclaimPlan } from './space-reclaim-plan'
 
@@ -63,40 +57,6 @@ async function updaterCachePlan(signal?: AbortSignal): Promise<SpaceReclaimPlan 
   }
 }
 
-async function chatScratchPlan(
-  idleDays: number,
-  now: number,
-  signal?: AbortSignal
-): Promise<SpaceReclaimPlan | null> {
-  const root = nativeChatScratchRootFor(getProfileUserDataPath())
-  const names: string[] = await readdir(root).catch(() => [])
-  const stale: string[] = []
-  for (const name of names.filter(isNativeChatScratchFolderName)) {
-    const info = await stat(join(root, name)).catch(() => null)
-    if (info?.isDirectory() && spaceReclaimIdleDays(info.mtimeMs, now) >= idleDays) {
-      stale.push(join(root, name))
-    }
-  }
-  if (stale.length === 0) {
-    return null
-  }
-  const sizes = await measureLocalFolderTree(root, signal)
-  const sizeBytes = sizes ? stale.reduce((sum, path) => sum + (sizes.get(path) ?? 0), 0) : null
-  return {
-    candidate: {
-      id: 'cache:chat-scratch',
-      group: 'orca-cache',
-      reason: 'chat-scratch',
-      action: 'clear-cache',
-      path: root,
-      displayName: `Chat scratch folders (${stale.length})`,
-      sizeBytes,
-      idleDays
-    },
-    removal: { kind: 'paths', paths: stale, root, idleDays }
-  }
-}
-
 /** Large folders in the user's cache, shown so people know where space went; never removed. */
 async function bigCachePlans(
   skip: string | null,
@@ -129,13 +89,11 @@ async function bigCachePlans(
   return plans
 }
 
+// Chat scratch folders are left to the chat file sweep, which keeps every saved chat's folder.
 export async function collectSpaceReclaimCachePlans(
-  idleDays: number,
-  now: number,
   signal?: AbortSignal
 ): Promise<SpaceReclaimPlan[]> {
   const updater = await updaterCachePlan(signal)
-  const scratch = await chatScratchPlan(idleDays, now, signal)
   const big = await bigCachePlans(updater?.candidate.path ?? null, signal)
-  return [updater, scratch, ...big].filter((plan): plan is SpaceReclaimPlan => plan !== null)
+  return [updater, ...big].filter((plan): plan is SpaceReclaimPlan => plan !== null)
 }

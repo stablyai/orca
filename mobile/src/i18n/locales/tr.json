@@ -10807,16 +10807,13 @@
         "notWorktree": "Git checkout'u değil · yönetilmiyor",
         "broken": "Git bağlantısı kaybolmuş, değişiklikleri kontrol edilemiyor · yönetilmiyor",
         "updateCache": "İndirilmiş Orca güncelleme yükleyicileri",
-        "chatScratch_one": "{{count}} gündür dokunulmamış sohbet taslak klasörleri",
-        "chatScratch_other": "{{count}} gündür dokunulmamış sohbet taslak klasörleri",
         "bigCache": "Büyük önbellek klasörü; kullanılmıyorsa kendin temizle",
         "uncommitted": "Commit edilmemiş iş var",
         "unpushed": "Push edilmemiş commit'ler var",
         "gitUnknown": "Git temiz ve push edilmiş olduğunu doğrulayamadı"
       },
       "name": {
-        "updates": "Orca güncelleme indirmeleri",
-        "chatScratch": "Sohbet taslak klasörleri"
+        "updates": "Orca güncelleme indirmeleri"
       }
     }
   },

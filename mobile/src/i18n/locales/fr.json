@@ -11091,18 +11091,14 @@
         "notWorktree": "Pas un checkout Git · non géré",
         "broken": "Son lien Git a disparu, ses modifications ne peuvent donc pas être vérifiées · non géré",
         "updateCache": "Installateurs de mises à jour d’Orca téléchargés",
-        "chatScratch_one": "Dossiers brouillon de chat inchangés depuis {{count}} jour",
-        "chatScratch_other": "Dossiers brouillon de chat inchangés depuis {{count}} jours",
         "bigCache": "Gros dossier de cache ; videz-le vous-même s’il ne sert plus",
         "uncommitted": "Contient du travail non commité",
         "unpushed": "Contient des commits non poussés",
         "gitUnknown": "Git n’a pas pu confirmer qu’il est propre et poussé",
-        "idle_many": "Propre, poussé, inactif depuis {{count}} jours",
-        "chatScratch_many": "Dossiers brouillon de chat inchangés depuis {{count}} jours"
+        "idle_many": "Propre, poussé, inactif depuis {{count}} jours"
       },
       "name": {
-        "updates": "Téléchargements de mises à jour d’Orca",
-        "chatScratch": "Dossiers brouillon de chat"
+        "updates": "Téléchargements de mises à jour d’Orca"
       }
     }
   },

@@ -10865,16 +10865,13 @@
         "notWorktree": "Git チェックアウトではありません · 管理外",
         "broken": "Git のリンクが失われたため変更を確認できません · 管理外",
         "updateCache": "ダウンロード済みの Orca 更新インストーラー",
-        "chatScratch_one": "{{count}} 日間触れられていないチャットのスクラッチフォルダー",
-        "chatScratch_other": "{{count}} 日間触れられていないチャットのスクラッチフォルダー",
         "bigCache": "大きなキャッシュフォルダー。不要なら自分でクリアしてください",
         "uncommitted": "未コミットの作業あり",
         "unpushed": "未プッシュのコミットあり",
         "gitUnknown": "Git がクリーンかつプッシュ済みであることを確認できませんでした"
       },
       "name": {
-        "updates": "Orca 更新のダウンロード",
-        "chatScratch": "チャットのスクラッチフォルダー"
+        "updates": "Orca 更新のダウンロード"
       }
     }
   },

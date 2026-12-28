@@ -11152,16 +11152,13 @@
         "notWorktree": "Not a git checkout · not managed",
         "broken": "Its git link is gone, so its changes cannot be checked · not managed",
         "updateCache": "Downloaded Orca update installers",
-        "chatScratch_one": "Chat scratch folders untouched for {{count}} day",
-        "chatScratch_other": "Chat scratch folders untouched for {{count}} days",
         "bigCache": "Big cache folder; clear it yourself if unused",
         "uncommitted": "Has uncommitted work",
         "unpushed": "Has unpushed commits",
         "gitUnknown": "Git could not confirm it is clean and pushed"
       },
       "name": {
-        "updates": "Orca update downloads",
-        "chatScratch": "Chat scratch folders"
+        "updates": "Orca update downloads"
       }
     }
   },

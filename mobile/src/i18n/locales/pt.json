@@ -11091,18 +11091,14 @@
         "notWorktree": "Não é um checkout do Git · não gerenciado",
         "broken": "O vínculo com o Git sumiu, então as alterações não podem ser verificadas · não gerenciado",
         "updateCache": "Instaladores de atualização do Orca baixados",
-        "chatScratch_one": "Pastas de rascunho do chat sem uso há {{count}} dia",
-        "chatScratch_other": "Pastas de rascunho do chat sem uso há {{count}} dias",
         "bigCache": "Pasta de cache grande; limpe você mesmo se não for usada",
         "uncommitted": "Tem trabalho sem commit",
         "unpushed": "Tem commits sem push",
         "gitUnknown": "O Git não confirmou que está limpo e com push",
-        "idle_many": "Limpo, com push, ocioso há {{count}} dias",
-        "chatScratch_many": "Pastas de rascunho do chat sem uso há {{count}} dias"
+        "idle_many": "Limpo, com push, ocioso há {{count}} dias"
       },
       "name": {
-        "updates": "Downloads de atualização do Orca",
-        "chatScratch": "Pastas de rascunho do chat"
+        "updates": "Downloads de atualização do Orca"
       }
     }
   },

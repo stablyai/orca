@@ -49,12 +49,6 @@ export function spaceReclaimReasonText(candidate: SpaceReclaimCandidate, t: Tran
       )
     case 'update-cache':
       return t('workspaceSpace.reclaim.reason.updateCache', 'Downloaded Orca update installers')
-    case 'chat-scratch':
-      return t(
-        'workspaceSpace.reclaim.reason.chatScratch',
-        'Chat scratch folders untouched for {{count}} days',
-        { count: days, defaultValue_one: 'Chat scratch folders untouched for {{count}} day' }
-      )
     case 'big-cache':
       return t(
         'workspaceSpace.reclaim.reason.bigCache',
@@ -75,9 +69,6 @@ export function spaceReclaimReasonText(candidate: SpaceReclaimCandidate, t: Tran
 export function spaceReclaimCandidateName(candidate: SpaceReclaimCandidate, t: Translate): string {
   if (candidate.reason === 'update-cache') {
     return t('workspaceSpace.reclaim.name.updates', 'Orca update downloads')
-  }
-  if (candidate.reason === 'chat-scratch') {
-    return t('workspaceSpace.reclaim.name.chatScratch', 'Chat scratch folders')
   }
   return candidate.displayName
 }

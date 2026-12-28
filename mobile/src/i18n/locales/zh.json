@@ -10800,16 +10800,13 @@
         "notWorktree": "不是 Git 检出 · 未管理",
         "broken": "其 Git 链接已丢失，无法检查更改 · 未管理",
         "updateCache": "已下载的 Orca 更新安装包",
-        "chatScratch_one": "{{count}} 天未动过的聊天临时文件夹",
-        "chatScratch_other": "{{count}} 天未动过的聊天临时文件夹",
         "bigCache": "大型缓存文件夹；如不再使用请自行清除",
         "uncommitted": "有未提交的工作",
         "unpushed": "有未推送的提交",
         "gitUnknown": "Git 无法确认其干净且已推送"
       },
       "name": {
-        "updates": "Orca 更新下载",
-        "chatScratch": "聊天临时文件夹"
+        "updates": "Orca 更新下载"
       }
     }
   },

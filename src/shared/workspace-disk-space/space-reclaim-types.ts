@@ -13,7 +13,6 @@ export type SpaceReclaimReason =
   | 'not-a-worktree'
   | 'broken-worktree'
   | 'update-cache'
-  | 'chat-scratch'
   | 'big-cache'
   | 'uncommitted'
   | 'unpushed'

@@ -10865,16 +10865,13 @@
         "notWorktree": "Git 체크아웃이 아님 · 관리되지 않음",
         "broken": "Git 연결이 사라져 변경 사항을 확인할 수 없음 · 관리되지 않음",
         "updateCache": "다운로드된 Orca 업데이트 설치 파일",
-        "chatScratch_one": "{{count}}일 동안 건드리지 않은 채팅 임시 폴더",
-        "chatScratch_other": "{{count}}일 동안 건드리지 않은 채팅 임시 폴더",
         "bigCache": "큰 캐시 폴더입니다. 사용하지 않으면 직접 비우세요",
         "uncommitted": "커밋하지 않은 작업 있음",
         "unpushed": "푸시하지 않은 커밋 있음",
         "gitUnknown": "Git이 깨끗하고 푸시되었음을 확인하지 못했습니다"
       },
       "name": {
-        "updates": "Orca 업데이트 다운로드",
-        "chatScratch": "채팅 임시 폴더"
+        "updates": "Orca 업데이트 다운로드"
       }
     }
   },
