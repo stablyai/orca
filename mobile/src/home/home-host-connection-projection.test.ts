@@ -7,6 +7,7 @@ import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../src/shared/bots/sidebar/bot-s
 import { hostBotsKey } from '../bots/core/host-bots-read'
 import type { KeptComputerBots } from '../bots/hosts/kept-computer-bots'
 import { homeBotRows, homeNewBotComputers } from './bots/home-bot-rows'
+import { homeSideChatBots } from './bots/home-bot-kept-rows'
 import {
   classifyHomeHostConnection,
   homeNotConnectedHostIds,
@@ -125,6 +126,7 @@ describe('non-auto-connected paired hosts', () => {
     expect(botRow?.offline).toBeUndefined()
     expect(botRow?.notConnected).toBe(true)
     expect(botRow?.preview).toBe('Not connected')
+    expect(homeSideChatBots(result.rows)).toEqual([])
     expect(result.unavailable.filter((entry) => entry.key.startsWith('h2'))).toEqual([])
 
     const newBotComputers = homeNewBotComputers(result, t)

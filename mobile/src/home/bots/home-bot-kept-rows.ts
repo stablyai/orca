@@ -94,3 +94,12 @@ export function keptRows(
     }))
   ]
 }
+
+export type HomeSideChatBotRow = Extract<HomeBotRow, { kind: 'bot' }>
+
+/** Bots a side chat can start with from Home: on a reachable computer, in Home's order (needs you, then latest activity). */
+export function homeSideChatBots(rows: readonly HomeBotRow[]): HomeSideChatBotRow[] {
+  return rows.filter(
+    (row): row is HomeSideChatBotRow => row.kind === 'bot' && !row.offline && !row.notConnected
+  )
+}
