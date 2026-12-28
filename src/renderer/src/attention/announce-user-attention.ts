@@ -1,7 +1,8 @@
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { UserAttention } from '#shared/program-status/user-attention'
-import { readQuietTurnEnd } from '@/attention/write-attention-unread'
+import { dispatchTerminalNotification } from '@/components/terminal-pane/notifications/dispatch-terminal-notification'
 import { useAppStore } from '@/store/index'
-import { dispatchTerminalNotification } from './dispatch-terminal-notification'
+import { readQuietTurnEnd } from './write-attention-unread'
 
 /** A pane's user-level mark changed: a new one alerts like an agent's own prompt, a cleared one takes its unread back. */
 export function announceUserAttentionChange({
@@ -34,5 +35,25 @@ export function announceUserAttentionChange({
     ) {
       readQuietTurnEnd(state, paneKey)
     }
+  }
+}
+
+/** The same for an event from this window's host; a window that only observes leaves it to the owner. */
+export function announceHostUserAttention(
+  data: Pick<AgentStatusIpcPayload, 'worktreeId' | 'observeOnly' | 'ownerWindowClosed'>,
+  paneKey: string,
+  owningWorktreeId: string | undefined,
+  previous: { userAttention?: UserAttention } | undefined,
+  current: { userAttention: UserAttention | null }
+): void {
+  const worktreeId = data.worktreeId ?? owningWorktreeId
+  if (worktreeId && data.observeOnly !== true) {
+    announceUserAttentionChange({
+      worktreeId,
+      paneKey,
+      previous: previous?.userAttention,
+      current: current.userAttention ?? undefined,
+      ownerWindowClosed: data.ownerWindowClosed
+    })
   }
 }

@@ -17,7 +17,7 @@ import { normalizeTurnCompletedAtField } from '../../../../../shared/agent-statu
 import { isSeenHostReplay } from '@/hooks/ipc-events/agent-status/agent-status-routing'
 import { isClientAuthoritativeAgentStatusPane } from '@/lib/agent-status/ownership/renderer-owned-agent-status-registry'
 import { observeAgentHookCompletionForNotification } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
-import { announceUserAttentionChange } from '@/components/terminal-pane/notifications/announce-user-attention'
+import { announceUserAttentionChange } from '@/attention/announce-user-attention'
 import { userAttentionsEqual } from '#shared/program-status/user-attention'
 import { remapHostAgentStatus } from '../agent-status/agent-status-primitives'
 import { agentStatusEntryEqual } from './state-equality-core'

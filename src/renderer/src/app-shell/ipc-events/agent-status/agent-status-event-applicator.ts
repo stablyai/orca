@@ -7,7 +7,7 @@ import { isDecorativeAgentTitleFrameChange } from '../../../../../shared/agent-s
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { normalizeProgramStatusFacet } from '../../../../../shared/program-status/facet'
 import { normalizeUserAttention } from '#shared/program-status/user-attention'
-import { announceUserAttentionChange } from '@/components/terminal-pane/notifications/announce-user-attention'
+import { announceHostUserAttention } from '@/attention/announce-user-attention'
 import { resolveAgentStatusTerminalTitle } from '@/lib/agent-status/evidence/agent-status-terminal-title'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { resolveAgentPaneAuthorityKey } from '@/store/slices/agent-status/pane-authority/agent-pane-authority'
@@ -72,8 +72,11 @@ export function createAgentStatusEventApplicator(
     if (!payload) {
       return 'dropped'
     }
-    const programStatus = normalizeProgramStatusFacet(data.programStatus) ?? null
-    const userAttention = normalizeUserAttention(data.userAttention) ?? null
+    // Why null: main stitches the pane's current facet and mark onto every publish, so absence means cleared.
+    const facets = {
+      programStatus: normalizeProgramStatusFacet(data.programStatus) ?? null,
+      userAttention: normalizeUserAttention(data.userAttention) ?? null
+    }
     const routingIndex = options?.batch?.routingIndex ?? createAgentStatusPaneRoutingIndex(store)
     let {
       exists,
@@ -107,12 +110,7 @@ export function createAgentStatusEventApplicator(
     if (!exists) {
       if (data.programStatusOnly === true) {
         // Why not pend: progress ticks would crowd real rows out of the bounded queue.
-        foldProgramStatusIntoPendingRows(
-          pendingAgentStatusEvents,
-          data.paneKey,
-          programStatus,
-          userAttention
-        )
+        foldProgramStatusIntoPendingRows(pendingAgentStatusEvents, data.paneKey, facets)
         return 'dropped'
       }
       if (options?.replay === true) {
@@ -183,34 +181,19 @@ export function createAgentStatusEventApplicator(
       })
     }
     const announceUserAttention = (): void => {
-      const worktreeId = data.worktreeId ?? owningWorktreeId
-      if (worktreeId && data.observeOnly !== true && options?.replay !== true) {
-        announceUserAttentionChange({
-          worktreeId,
-          paneKey,
-          previous: existingStatus?.userAttention,
-          current: userAttention ?? undefined,
-          ownerWindowClosed: data.ownerWindowClosed
-        })
+      if (options?.replay !== true) {
+        announceHostUserAttention(data, paneKey, owningWorktreeId, existingStatus, facets)
       }
     }
     if (data.programStatusOnly === true) {
       // Why after ownership but before staleness: the republished row keeps its old receivedAt.
-      const result = applyProgramStatusOnlyUpdate(
+      return applyProgramStatusOnlyUpdate(
         store,
         options?.batch,
         paneKey,
-        programStatus,
-        userAttention
+        facets,
+        announceUserAttention
       )
-      if (result === 'applied') {
-        if (options?.batch) {
-          options.batch.notificationEffects.push(announceUserAttention)
-        } else {
-          announceUserAttention()
-        }
-      }
-      return result
     }
     if (existingStatus && data.receivedAt < existingStatus.updatedAt) {
       return 'dropped'
@@ -237,9 +220,7 @@ export function createAgentStatusEventApplicator(
       ...(data.promptInteractionKey ? { promptInteractionKey: data.promptInteractionKey } : {}),
       ...(data.restoredUnconfirmed === true ? { restoredUnconfirmed: true } : {}),
       ...(data.observation ? { observation: data.observation } : {}),
-      // Why null: main stitches the pane's current facet and mark onto every publish, so absence means cleared.
-      programStatus,
-      userAttention,
+      ...facets,
       ...(data.paneSleep ? { paneSleep: data.paneSleep } : {})
     }
     if (
@@ -289,7 +270,7 @@ export function createAgentStatusEventApplicator(
           worktreeId: statusWorktreeId,
           payload: {
             ...resolvedPayload,
-            ...(programStatus ? { programStatus } : {}),
+            ...(facets.programStatus ? { programStatus: facets.programStatus } : {}),
             stateStartedAt: data.stateStartedAt,
             ...pickHostTurnEnd(data)
           },

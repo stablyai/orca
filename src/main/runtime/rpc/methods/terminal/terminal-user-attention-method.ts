@@ -2,6 +2,7 @@ import { normalizeUserAttention } from '#shared/program-status/user-attention'
 import { TerminalSetUserAttention } from '#shared/rpc-contract/terminal/terminal-user-attention-params'
 import { agentPaneWorkspace } from '../../../../agent-hooks/observations/agent-transition-detector'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
+import { stripTerminalControl } from '#shared/terminal/protocol/escape/terminal-control-stripping'
 import { defineMethod } from '../../core'
 
 /** A hook or script asks for the person, or takes that back. Windows hear it on the pane's row; what no window does
@@ -18,9 +19,9 @@ export const TERMINAL_USER_ATTENTION_METHODS = [
       if (!paneKey) {
         throw new Error('terminal_handle_stale')
       }
-      const attention = normalizeUserAttention(
-        params.attention && { ...params.attention, at: Date.now() }
-      )
+      // `worktree ps` prints the label, so it may carry no escape.
+      const label = stripTerminalControl(params.attention?.label ?? '')
+      const attention = params.attention && normalizeUserAttention({ label, at: Date.now() })
       const applied = agentHookServer.setUserAttention(paneKey, attention ?? null)
       const [row] = agentHookServer.getStatusSnapshotForPane(paneKey)
       const { agents, events, phoneAlerts, sidebar } = runtime.parts
