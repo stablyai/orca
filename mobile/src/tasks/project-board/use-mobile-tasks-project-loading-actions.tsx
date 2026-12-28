@@ -54,6 +54,7 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
   } = model
   // Each pick bumps this, so a late views reply for an earlier pick cannot overwrite a newer one.
   const projectSelectionRef = useRef(0)
+  const projectAddRef = useRef(0)
   // The same for table loads: only the latest load writes the table, search, views, error and spinner.
   const projectTableLoadRef = useRef(0)
   const loadGitHubProjects = useCallback(async (): Promise<void> => {
@@ -287,6 +288,7 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
       return
     }
     const selection = projectSelectionRef.current
+    const add = ++projectAddRef.current
     setGithubProjectPasteBusy(true)
     setGithubProjectPasteError('')
     setGithubProjectError('')
@@ -300,8 +302,8 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
         setGithubProjectPasteError(result.error.message)
         return
       }
-      // A project picked while this one was looked up is the newer choice.
-      if (selection !== projectSelectionRef.current) {
+      // A project picked or submitted while this one was looked up is the newer choice.
+      if (selection !== projectSelectionRef.current || add !== projectAddRef.current) {
         return
       }
       setGithubProjectPasteInput('')
