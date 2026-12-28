@@ -18,6 +18,7 @@ import { stopWorkerAndHelpers } from '../worker-stop'
 import { WORKER_AGENT_UNAVAILABLE } from './launch/worker-agent-host-preflight'
 import type { WorkerStartInput } from './worker-start-input'
 import { workerFallbackFields } from '#shared/orchestration/workers/worker-agent-fallback'
+import type { WorkerStopReceipt } from '#shared/orchestration/workers/orchestration-worker-stop-receipt'
 import { errorMessage } from '#shared/errors/error-message'
 import { formatFallbackEntry } from '#shared/bots/fallback/fallback-agent-entry-spec'
 
@@ -50,6 +51,12 @@ export async function moveWorkerToFallbackAgent(
   if (stopped?.state !== 'stopped' || stopped.alreadySettled) {
     // Still running, kept open, or stopped by someone else: its creator hears of the stop as before.
     move.report()
+    return
+  }
+  const running = helpersNotStopped(stopped)
+  if (running.length > 0) {
+    // A helper may still write in the workspace, so no backup starts beside it.
+    tellHelpersRunning(runtime, move, running)
     return
   }
   const orchestrationCaller = await creatorSession(runtime, dispatch)
@@ -122,6 +129,54 @@ export async function moveWorkerToFallbackAgent(
             trigger: move.trigger,
             refusals,
             ...(attempt ? { attemptedDispatchId: attempt.id } : {})
+          }
+        }
+      },
+      (handle, type) => runtime.notifyMessageArrived(handle, type)
+    )
+    return db.inbox.getMessageById(id) !== undefined
+  })
+}
+
+/** Each helper whose stop is not confirmed, and why; any of them may still be working. */
+function helpersNotStopped(receipt: WorkerStopReceipt): string[] {
+  const running = (receipt.helpers ?? [])
+    .filter((helper) => helper.outcome !== 'stopped' && helper.outcome !== 'already_finished')
+    .map(
+      (helper) =>
+        `${helper.dispatchId}: ${helper.outcome.replaceAll('_', ' ')}${helper.lastError ? ` (${helper.lastError})` : ''}`
+    )
+  return receipt.helperStopError ? [...running, receipt.helperStopError] : running
+}
+
+function tellHelpersRunning(
+  runtime: OrcaRuntimeService,
+  move: WorkerAgentFallbackMove,
+  running: string[]
+): void {
+  const { dispatch, stop } = move
+  const db = runtime.getOrchestrationDb()
+  const id = stopReportId(dispatch.id, 'agent-fallback-helpers')
+  move.deliver(() => {
+    escalateWorkerFailure(
+      db,
+      dispatch,
+      {
+        id,
+        from: stop.from,
+        mailbox: () => dispatchReportMailbox(db, dispatch),
+        describe: (task) => ({
+          subject: 'Worker could not move to a fallback agent',
+          body: `Worker ${stop.from} on ${move.fromAgent ?? 'its agent'} ${TRIGGER_WORDS[move.trigger]} on task ${task}. Orca stopped it, but could not confirm its helpers stopped (${running.join('; ')}), so it started no fallback agent while they may still work in its workspace. Stop them with worker-stop --dispatch <helper>, then start it again with worker-start --task ${dispatch.task_id} --retry-of ${dispatch.id} --agent <agent>, or tell the user.`
+        }),
+        payload: {
+          taskId: dispatch.task_id,
+          dispatchId: dispatch.id,
+          handle: stop.from,
+          agentFallback: {
+            fromAgent: move.fromAgent,
+            trigger: move.trigger,
+            helpersRunning: running
           }
         }
       },
