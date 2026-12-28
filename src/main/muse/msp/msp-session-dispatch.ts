@@ -11,6 +11,7 @@ import type {
   AgentSessionDispatchOutcome,
   StructuredAgentSessionCommandRun
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { StructuredAgentSessionInputNotAdmitted } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import type { StructuredAgentSessionDispatchInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
 import type { MspConnection } from './msp-connection'
@@ -38,6 +39,7 @@ export async function dispatchMuseMspTurn(ctx: {
   heldSends: Set<string>
   pendingTurnItems: Map<string, string>
   getCurrentOptions: () => Readonly<Record<string, string>>
+  approvalModeSettled: () => Promise<void>
   applyOption: (key: string, value: string, signal?: AbortSignal) => Promise<unknown>
 }): Promise<AgentSessionDispatchOutcome> {
   const { input, orcaSessionId, mspSessionId, connection, lane, timeline } = ctx
@@ -112,6 +114,10 @@ export async function dispatchMuseMspTurn(ctx: {
       }
     }
 
+    await ctx.approvalModeSettled().catch(() => {
+      // Muse may still run a wider mode, so a fresh process takes this message.
+      throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+    })
     const { commandId, result } = await connection.command(
       'turn/start',
       {
@@ -143,6 +149,9 @@ export async function dispatchMuseMspTurn(ctx: {
     }
   } catch (error) {
     ctx.heldSends.delete(input.clientMessageId)
+    if (error instanceof StructuredAgentSessionInputNotAdmitted) {
+      throw error
+    }
     const detail = errorMessage(error)
     const fact = isMspAuthError(error)
       ? agentSessionFailureFact('notSignedIn', { detail: providerDiagnostic(detail, 'person') })

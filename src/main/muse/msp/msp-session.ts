@@ -19,7 +19,10 @@ import type {
   StructuredAgentSessionLifecycleEvent
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionDispatchInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
-import type { StructuredAgentSessionProviderOpenResult } from '../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
+import type {
+  StructuredAgentSessionProviderOpenInput,
+  StructuredAgentSessionProviderOpenResult
+} from '../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import type { ProviderProcessExit } from '../../provider-process/managed-provider-process'
 import type { ProviderProcessCloseOptions } from '../../provider-process/provider-process-close'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
@@ -28,17 +31,10 @@ import {
   type MspConnection,
   type MspConnectionHandlers
 } from './msp-connection'
-import {
-  musePermissionForApprovalMode,
-  museProcessLaunchFromResolved,
-  type MuseMspResolvedLaunch
-} from './msp-launch'
+import { museProcessLaunchFromResolved, type MuseMspResolvedLaunch } from './msp-launch'
 import { mapMuseSkillsToCommands } from './msp-model-catalog'
-import {
-  applyMuseMspApprovalMode,
-  applyMuseMspOption,
-  buildMuseReportedOptions
-} from './msp-options'
+import { applyMuseMspOption, buildMuseReportedOptions } from './msp-options'
+import { MuseMspSessionApprovalMode } from './msp-session-approval-mode'
 import { MuseMspPrompts } from './msp-prompts'
 import {
   mspSessionEffectiveApprovalMode,
@@ -98,7 +94,7 @@ export class MuseMspSession {
   private catalogEntries: MspModelCatalogEntry[] = []
   private currentModel: string | undefined
   private currentEffort: string | undefined
-  private currentPermissionMode: AgentChatPermissionChoice
+  private readonly approval: MuseMspSessionApprovalMode
   private _mspSessionId: string | null = null
   private _viewCursor: string | null = null
   private _commands: AgentSessionSlashCommand[] | undefined
@@ -115,7 +111,6 @@ export class MuseMspSession {
     readonly launch: MuseMspResolvedLaunch,
     private readonly deps: MuseMspSessionDeps
   ) {
-    this.currentPermissionMode = launch.permissionMode
     const sink = input.events && providerTimelineSink(input.events)
     if (!sink) {
       throw new Error('Muse MSP structured chat requires the shared timeline sink')
@@ -150,6 +145,7 @@ export class MuseMspSession {
     this.connection = deps.openConnection
       ? deps.openConnection(procLaunch, handlers)
       : new StdioMspConnection(procLaunch, handlers)
+    this.approval = new MuseMspSessionApprovalMode(this.connection, launch)
   }
 
   get mspSessionId(): string | null {
@@ -169,7 +165,7 @@ export class MuseMspSession {
   }
 
   get permissionMode(): AgentChatPermissionChoice {
-    return this.currentPermissionMode
+    return this.approval.current
   }
 
   get hasOpenWork(): boolean {
@@ -181,10 +177,12 @@ export class MuseMspSession {
     )
   }
 
-  async open(options: {
-    signal: AbortSignal
-    onStartingMcpServers?: (names: readonly string[]) => void
-  }): Promise<StructuredAgentSessionProviderOpenResult> {
+  async open(
+    options: Pick<
+      StructuredAgentSessionProviderOpenInput,
+      'signal' | 'permissionMode' | 'onStartingMcpServers'
+    >
+  ): Promise<StructuredAgentSessionProviderOpenResult> {
     const {
       session: sessionSnapshot,
       viewCursor,
@@ -208,13 +206,7 @@ export class MuseMspSession {
       catalog?.defaultModelId
     this.currentEffort = sessionSnapshot.reasoningEffort ?? undefined
     const effectiveApproval = mspSessionEffectiveApprovalMode(sessionSnapshot)
-    const mappedPerm = musePermissionForApprovalMode(
-      effectiveApproval,
-      this.launch.disableApprovalJudge
-    )
-    if (mappedPerm) {
-      this.currentPermissionMode = mappedPerm
-    }
+    this.approval.observe(effectiveApproval)
 
     this.initTranslators(sessionSnapshot.sessionId, catalog?.contextLimits)
     for (const queued of this.preOpenNotifications.splice(0)) {
@@ -223,12 +215,14 @@ export class MuseMspSession {
         this.lane.apply(events)
       }
     }
+    // session/resume restores Muse's saved mode, which can allow more than this launch.
+    await this.approval.applyAtStart(
+      sessionSnapshot.sessionId,
+      newConversation ? this.launch.approvalMode : effectiveApproval,
+      options
+    )
     void this.refreshCommands().catch(() => undefined)
     if (!newConversation) {
-      // session/resume restores Muse's saved mode, which can allow more than this launch.
-      if (this.launch.approvalMode && this.currentPermissionMode !== this.launch.permissionMode) {
-        await this.applyPermissionMode(this.launch.permissionMode, options.signal)
-      }
       void hydrateMuseSubagents({
         connection: this.connection,
         mspSessionId: sessionSnapshot.sessionId,
@@ -275,12 +269,7 @@ export class MuseMspSession {
           this.currentEffort = effort
           this.publishOptions()
         },
-        onApprovalModeChanged: (mode) => {
-          const mapped = musePermissionForApprovalMode(mode, this.launch.disableApprovalJudge)
-          if (mapped) {
-            this.currentPermissionMode = mapped
-          }
-        },
+        onApprovalModeChanged: (mode) => this.approval.observe(mode),
         onNameChanged: (name) => this.deps.onNameChanged?.(orcaSessionId, name),
         onSkillsChanged: () => void this.refreshCommands().catch(() => undefined),
         onViewCursor: (cursor) => {
@@ -317,6 +306,7 @@ export class MuseMspSession {
       heldSends: this.heldSends,
       pendingTurnItems: this.pendingTurnItems,
       getCurrentOptions: () => this.currentRanOptions(),
+      approvalModeSettled: () => this.approval.settled,
       applyOption: (key, value, signal) => this.setOption(key, value, signal)
     })
   }
@@ -402,17 +392,10 @@ export class MuseMspSession {
     return applied
   }
 
-  async applyPermissionMode(mode: AgentChatPermissionChoice, signal?: AbortSignal): Promise<void> {
-    if (!this._mspSessionId) {
-      return
+  async applyPermissionMode(mode: AgentChatPermissionChoice): Promise<void> {
+    if (this._mspSessionId) {
+      await this.approval.apply(this._mspSessionId, mode)
     }
-    await applyMuseMspApprovalMode({
-      connection: this.connection,
-      sessionId: this._mspSessionId,
-      mode,
-      signal
-    })
-    this.currentPermissionMode = mode
   }
 
   readOptions() {

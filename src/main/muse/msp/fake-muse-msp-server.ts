@@ -4,6 +4,7 @@ export const FAKE_MUSE_SERVER_SCRIPT = String.raw`
 const readline = require('node:readline');
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 const scenario = process.env.FAKE_MUSE_SCENARIO || 'core';
+const resumedMode = scenario.startsWith('resumed-') ? scenario.slice('resumed-'.length) : 'onRequest';
 const received = [];
 let staleRetryCount = 0;
 
@@ -110,14 +111,18 @@ rl.on('line', (line) => {
           sessionId: msg.params?.sessionId || 'muse-s1',
           model: { modelId: 'muse-opus' },
           reasoningEffort: 'medium',
-          approvalMode: { effectiveMode: scenario === 'resumed-allow-all' ? 'allowAll' : 'onRequest' }
+          approvalMode: resumedMode === 'none' ? null : { effectiveMode: resumedMode }
         },
         viewCursor: 'cur-resumed-1'
       });
       return;
     }
     case 'session/setApprovalMode':
-      send({ method: 'item/completed', params: { sessionId: 'muse-s1', item: { itemId: 'approval-mode', kind: 'systemNotice', text: 'approval-mode:' + msg.params.mode } } });
+      if (scenario === 'refuses-mode-changes') {
+        replyError(msg.id, -32030, 'Mode change refused');
+        return;
+      }
+      send({ method: 'item/completed', params: { sessionId: 'muse-s1', item: { itemId: 'approval-mode-' + msg.id, kind: 'systemNotice', text: 'approval-mode:' + msg.params.mode } } });
       reply(msg.id, { ok: true });
       return;
     case 'subagent/list':
