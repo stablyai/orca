@@ -19,10 +19,13 @@ const PID = 9999
 const PREFERRED_PORT = 6768
 const PUBLISHED_PORT = 6801
 
-const remote = vi.hoisted((): { host: FakeOrcadHost | null; answering: number[] } => ({
-  host: null,
-  answering: []
-}))
+const remote = vi.hoisted(
+  (): { host: FakeOrcadHost | null; answering: number[]; readiness: string | undefined } => ({
+    host: null,
+    answering: [],
+    readiness: ''
+  })
+)
 
 /** Runs the host's own check for real, against files, ports and a clock that only exist here. */
 function runHostCheck(script: string): Promise<string> {
@@ -30,13 +33,9 @@ function runHostCheck(script: string): Promise<string> {
   let now = 0
   let said = ''
   let exited = false
-  const files: Record<string, string> = {
+  const files: Record<string, string | undefined> = {
     'pid-file': `${PID}\n`,
-    'readiness-file': `starting\n${JSON.stringify({
-      type: 'orca_server_ready',
-      boundEndpoint: `ws://127.0.0.1:${PUBLISHED_PORT}`,
-      health: { pid: PID }
-    })}\n`,
+    'readiness-file': remote.readiness,
     [`/proc/${PID}/stat`]: `${PID} (orcad) S ${Array(18).fill('0').join(' ')} 0`,
     '/proc/uptime': '1000 0'
   }
@@ -50,7 +49,16 @@ function runHostCheck(script: string): Promise<string> {
   runInNewContext(script, {
     URL,
     require: (name: string) =>
-      name === 'node:http' ? { get } : { readFileSync: (path: string) => files[path] },
+      name === 'node:http'
+        ? { get }
+        : {
+            readFileSync: (path: string) => {
+              if (files[path] === undefined) {
+                throw new Error(`ENOENT: ${path}`)
+              }
+              return files[path]
+            }
+          },
     process: {
       argv: ['node', 'pid-file', 'readiness-file'],
       exit: () => {
@@ -111,6 +119,11 @@ beforeEach(() => {
     failed: null
   })
   remote.host = host
+  remote.readiness = `starting\n${JSON.stringify({
+    type: 'orca_server_ready',
+    boundEndpoint: `ws://127.0.0.1:${PUBLISHED_PORT}`,
+    health: { pid: PID }
+  })}\n`
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -143,4 +156,11 @@ it('moves to the Node server when the Bun server is silent, whoever answers the 
   expect(await leaveServerAskedForAtPreferredPort()).toBe(true)
   expect(remote.host?.alive.has(BUN)).toBe(false)
   expect(remote.host?.activeVersion()).toBe(NODE)
+})
+
+it.each([undefined, ''])('keeps a Bun server whose port file is missing or empty', async (file) => {
+  remote.readiness = file
+  expect(await leaveServerAskedForAtPreferredPort()).toBe(false)
+  expect(remote.host?.alive.has(BUN)).toBe(true)
+  expect(console.warn).not.toHaveBeenCalled()
 })
