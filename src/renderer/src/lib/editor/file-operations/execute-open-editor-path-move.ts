@@ -27,15 +27,23 @@ import type {
   RekeyOpenFilesResult
 } from '@/store/slices/editor/types/open-file-path-rekey'
 
-function formatRekeyFailureReason(
-  reason: Extract<RekeyOpenFilesResult, { ok: false }>['reason']
-): string {
+type RekeyFailureReason = Extract<RekeyOpenFilesResult, { ok: false }>['reason']
+
+function formatRekeyFailureReason(reason: RekeyFailureReason): string {
   switch (reason) {
     case 'collision':
       return translate('auto.lib.editor.fileOperations.retargetReasonCollision', 'collision')
     case 'stale':
       return translate('auto.lib.editor.fileOperations.retargetReasonStale', 'stale')
   }
+}
+
+function retargetFailedMessage(reason: RekeyFailureReason): string {
+  return translate(
+    'auto.lib.editor.fileOperations.retargetOpenEditorsFailed',
+    'Could not retarget open editors for the move ({{reason}}).',
+    { reason: formatRekeyFailureReason(reason) }
+  )
 }
 
 /** Quiesce saves, suppress source events, rename disk, rekey sessions atomically and verify destination echoes. Failed rename leaves store state untouched and releases suppression. */
@@ -71,10 +79,15 @@ export async function executeOpenEditorPathMove(args: {
 
   try {
     // Wait for autosaves so a trailing write cannot recreate the old path after rename.
-    ;[renamedInOtherWindows] = await Promise.all([
+    const [held] = await Promise.all([
       heldInOtherWindows,
       ...affected.map((f) => requestEditorSaveQuiesce({ fileId: f.id }))
     ])
+    // Going on would rename that window's tab without the text only it holds.
+    if (!held) {
+      throw new Error(retargetFailedMessage('stale'))
+    }
+    renamedInOtherWindows = held
     await renameRuntimePath(
       context,
       fromPath,
@@ -120,11 +133,7 @@ export async function executeOpenEditorPathMove(args: {
       } catch (err) {
         rollbackError = err
       }
-      const base = translate(
-        'auto.lib.editor.fileOperations.retargetOpenEditorsFailed',
-        'Could not retarget open editors for the move ({{reason}}).',
-        { reason: formatRekeyFailureReason(rekeyResult.reason) }
-      )
+      const base = retargetFailedMessage(rekeyResult.reason)
       throw new Error(
         rollbackError
           ? translate(

@@ -9,6 +9,7 @@ import { placementsRenamedHere } from '@/store/slices/editor/tabs/editor-file-re
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { EditorFilePlacement } from '@/store/slices/editor/types/open-file-path-rekey'
 import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
+import { errorMessage } from '#shared/errors/error-message'
 import { beginEditorPathMove, settleEditorPathMove } from './editor-path-move-inflight'
 import { isOpenFileOnMoveOwner, type EditorMoveOwner } from './open-editor-move-owner'
 import { remapOpenEditorTabsForPathChange } from './remap-open-editor-tabs-for-path-change'
@@ -32,11 +33,12 @@ type VerifyDestinations = (
 type PathMoveMessage =
   | { phase: 'started' | 'moved' | 'failed'; move: EditorPathMove }
   | { phase: 'held'; operationId: string; windowKey: string; renames: EditorFilePlacement[] }
+  | { phase: 'refused'; operationId: string; error: string }
 
 const CHANNEL_NAME = 'orca:editor-path-moves'
 /** A window that closes in the middle of its move never says how it ended. */
 const UNFINISHED_MOVE_MS = 60_000
-/** Only a window that hangs or closes never answers; the move then goes on without it. */
+/** Only a window that hangs or closes never answers; the move is then refused. */
 const HELD_ANSWER_MS = 10_000
 
 let channel: BroadcastChannel | null = null
@@ -113,31 +115,43 @@ async function otherWindowsShowing({ fromPath }: EditorPathMove): Promise<string
 }
 
 /** Tells the other windows a move starts; resolves once those that show its files write no more to the old path.
- *  Returns what those windows rename themselves. */
-export async function holdMoveInOtherWindows(move: EditorPathMove): Promise<EditorFilePlacement[]> {
+ *  Returns what those windows rename themselves, or null when one did not answer or could not be looked up.
+ *  Rejects when one could not finish its write. */
+export async function holdMoveInOtherWindows(
+  move: EditorPathMove
+): Promise<EditorFilePlacement[] | null> {
   const source = pathMoveChannel()
   const held = new Map<string, EditorFilePlacement[]>()
   const answered = Promise.withResolvers<void>()
   let waitingFor: readonly string[] | undefined
+  let refusal: Error | undefined
+  const allHeld = (): boolean => waitingFor?.every((windowKey) => held.has(windowKey)) ?? false
   const check = (): void => {
-    if (waitingFor?.every((windowKey) => held.has(windowKey))) {
+    if (refusal || allHeld()) {
       answered.resolve()
     }
   }
   const onMessage = ({ data }: MessageEvent<PathMoveMessage>): void => {
     if (data.phase === 'held' && data.operationId === move.operationId) {
       held.set(data.windowKey, data.renames)
-      check()
+    } else if (data.phase === 'refused' && data.operationId === move.operationId) {
+      refusal = new Error(data.error)
     }
+    check()
   }
   source.addEventListener('message', onMessage)
   const timer = setTimeout(answered.resolve, HELD_ANSWER_MS)
   try {
     post({ phase: 'started', move })
-    waitingFor = await otherWindowsShowing(move).catch(() => [])
-    check()
+    void otherWindowsShowing(move).then((windowKeys) => {
+      waitingFor = windowKeys
+      check()
+    }, answered.resolve)
     await answered.promise
-    return [...held.values()].flat()
+    if (refusal) {
+      throw refusal
+    }
+    return allHeld() ? [...held.values()].flat() : null
   } finally {
     clearTimeout(timer)
     source.removeEventListener('message', onMessage)
@@ -173,7 +187,7 @@ export function followEditorPathMovesOfOtherWindows(verify: VerifyDestinations):
   // One at a time: a second rename starts from where the first one left the tab.
   let last = Promise.resolve()
   const onMessage = ({ data }: MessageEvent<PathMoveMessage>): void => {
-    if (data.phase === 'held') {
+    if (data.phase === 'held' || data.phase === 'refused') {
       return
     }
     const { phase, move } = data
@@ -194,17 +208,19 @@ export function followEditorPathMovesOfOtherWindows(verify: VerifyDestinations):
           holds.forEach((hold) => hold.status === 'fulfilled' && hold.value())
         )
       })
-      void quiesced.then(() =>
-        post({
-          phase: 'held',
-          operationId: move.operationId,
-          windowKey: currentWindowKey(),
-          renames: placementsRenamedHere(
-            useAppStore.getState(),
-            openFilesOnMove(move, move.fromPath)
-          )
-        })
-      )
+      void quiesced.then((holds) => {
+        const { operationId } = move
+        const refused = holds.find((hold) => hold.status === 'rejected')
+        if (refused) {
+          post({ phase: 'refused', operationId, error: errorMessage(refused.reason) })
+          return
+        }
+        const renames = placementsRenamedHere(
+          useAppStore.getState(),
+          openFilesOnMove(move, move.fromPath)
+        )
+        post({ phase: 'held', operationId, windowKey: currentWindowKey(), renames })
+      })
     } else if (phase === 'moved') {
       last = last
         .then(() => moveOwnTabs(move, verify))

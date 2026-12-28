@@ -15,7 +15,12 @@ import {
   parseOwnershipReleaseResponse,
   settleAllHeldInput
 } from './ownership-release-response-parser'
-import { appWindowByKey, isFullTrustWindowSender, windowOfSender } from '../app-window-registry'
+import {
+  appWindowByKey,
+  isAppWindowRendererCrashed,
+  isFullTrustWindowSender,
+  windowOfSender
+} from '../app-window-registry'
 import { resolveWindowDropTarget } from './window-drop-target'
 import { registerBotOpenRoutingIpc, resetBotOpenRoutingState } from './bot-open-routing'
 import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
@@ -196,7 +201,10 @@ export function installDesktopWindowOwnershipIpc(deps: {
     assertFullTrust('ownership:listOtherWindowTabs', event.sender)
     const askingWindowKey = windowOfSender(event.sender)?.windowKey ?? claims.MAIN_WINDOW_KEY
     const tabs = await core.listOtherWindowTabs(askingWindowKey)
-    return tabs.map((tab) => ({ ...tab, isWindowOpen: appWindowByKey(tab.windowKey) !== null }))
+    return tabs.map((tab) => {
+      const entry = appWindowByKey(tab.windowKey)
+      return { ...tab, isWindowOpen: entry !== null && !isAppWindowRendererCrashed(entry) }
+    })
   })
 
   bindHandler(

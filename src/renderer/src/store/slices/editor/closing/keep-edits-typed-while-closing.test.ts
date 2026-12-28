@@ -200,7 +200,10 @@ it('text stays unsaved in its tab when another window of this computer renames t
 })
 
 // Race: an autosave under way in the file's own window wrote the old file again after the rename.
-it('a window answers a rename only after its own write of the file has landed', async () => {
+it.each([
+  ['only after its own write of the file has landed', 'landed', 'held'],
+  ['with a refusal when its own write of the file failed', 'failed', 'refused']
+])('a window answers a rename %s', async (_name, outcome, answer) => {
   const events: string[] = []
   const window = new EventTarget()
   vi.stubGlobal('window', window)
@@ -208,8 +211,12 @@ it('a window answers a rename only after its own write of the file has landed', 
     if (event instanceof CustomEvent) {
       event.detail.claim()
       setImmediate(() => {
-        events.push('write landed')
-        event.detail.resolve()
+        events.push(`write ${outcome}`)
+        if (outcome === 'failed') {
+          event.detail.reject('disk full')
+        } else {
+          event.detail.resolve()
+        }
       })
     }
   })
@@ -227,7 +234,7 @@ it('a window answers a rename only after its own write of the file has landed', 
   otherWindow.close()
   stopFollowing()
 
-  expect(events).toEqual(['write landed', 'held'])
+  expect(events).toEqual([`write ${outcome}`, answer])
 })
 
 // Data loss: text stayed off the disk for good after another window's rename failed, or was written to the old path during it.
@@ -302,6 +309,26 @@ it('a rename waits for the open window that shows the file, not for a closed one
   expect(events).toEqual(['tab-1 answers', 'rename'])
 })
 
+// Data loss: the file was renamed although the window with its unsaved text could not follow.
+it('a rename does not go on when another window refuses or cannot be looked up', async () => {
+  const listOtherWindowTabs = vi.fn(async () => [
+    { windowKey: 'tab-1', isWindowOpen: true, filePath: NOTE }
+  ])
+  vi.stubGlobal('window', { api: { ownership: { listOtherWindowTabs } } })
+  const otherWindow = new BroadcastChannel('orca:editor-path-moves')
+  otherWindow.onmessage = ({ data }) =>
+    otherWindow.postMessage({
+      phase: 'refused',
+      operationId: data.move.operationId,
+      error: 'disk full'
+    })
+  await expect(holdMoveInOtherWindows(MOVE)).rejects.toThrow('disk full')
+  otherWindow.close()
+
+  listOtherWindowTabs.mockRejectedValue(new Error('backend gone'))
+  expect(await holdMoveInOtherWindows(MOVE)).toBeNull()
+})
+
 // Data loss: main's saved tab kept the old path, or a second rename dropped the text the open window held.
 it.each([
   ['main renames the tab of a closed window', false, 1],
@@ -334,7 +361,7 @@ it.each([
       })
     }
   }
-  const renamedInOtherWindows = await holdMoveInOtherWindows(MOVE)
+  const renamedInOtherWindows = (await holdMoveInOtherWindows(MOVE)) ?? undefined
   otherWindow.close()
 
   expect(remapOpenEditorTabsForPathChange({ ...MOVE, renamedInOtherWindows })).toEqual({ ok: true })
