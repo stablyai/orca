@@ -9,7 +9,10 @@ import {
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_PREAMBLE_RUNTIME_CAPABILITY
+} from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
@@ -43,9 +46,25 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const terminalFlag = getPresentStringFlag(flags, 'terminal')
     const model = getOptionalStringFlag(flags, 'model')
     const effort = getOptionalStringFlag(flags, 'effort')
-    if (model || effort) {
+    const preamble = getPresentStringFlag(flags, 'preamble')
+    if (preamble && preamble !== 'full' && preamble !== 'minimal' && preamble !== 'none') {
+      throw new RuntimeClientError('invalid_argument', 'Expected --preamble full, minimal or none')
+    }
+    // Omit the default on the wire so older hosts still accept an explicit full start.
+    const compact = preamble && preamble !== 'full'
+    if (model || effort || compact) {
       const status = await client.call<RuntimeStatus>('status.get')
       if (
+        compact &&
+        !status.result.capabilities?.includes(ORCHESTRATION_WORKER_PREAMBLE_RUNTIME_CAPABILITY)
+      ) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'The connected Orca runtime does not support shorter worker preambles. Update or restart Orca and try again.'
+        )
+      }
+      if (
+        (model || effort) &&
         !status.result.capabilities?.includes(
           ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
         )
@@ -93,6 +112,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       agent: getOptionalStringFlag(flags, 'agent'),
       model,
       effort,
+      ...(compact ? { preamble } : {}),
       terminal,
       retryOf: getPresentNonBlankStringFlag(flags, 'retry-of'),
       timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),

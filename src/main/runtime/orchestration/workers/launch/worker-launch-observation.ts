@@ -41,6 +41,12 @@ export function workerStartOptions(json: string): Record<string, unknown> {
   }
 }
 
+/** Unknown or older launch records always get the full guide. */
+export function workerPreambleMode(options: Record<string, unknown> | undefined) {
+  const mode = options?.preamble
+  return mode === 'minimal' || mode === 'none' ? mode : 'full'
+}
+
 export function workerStartOptionsAgentValue(value: unknown): string | null {
   const parsed = object.safeParse(value)
   if (!parsed.success) {

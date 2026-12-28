@@ -39,6 +39,7 @@ export const WorkerStartParams = lazyZodSchema(() =>
       agent: OptionalString,
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,
+      preamble: z.enum(['full', 'minimal', 'none']).optional(),
       retryOf: OptionalString,
       timeoutMs: OptionalFiniteNumber,
       devMode: z.boolean().optional(),
@@ -59,6 +60,13 @@ export const WorkerStartParams = lazyZodSchema(() =>
       chatLineage: z.literal(true).optional()
     })
     .superRefine((params, ctx) => {
+      if (params.on && params.preamble && params.preamble !== 'full') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['preamble'],
+          message: '--on requires the full worker preamble'
+        })
+      }
       if (!params.task && !params.spec) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,

@@ -10,6 +10,7 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session
 import { windowsSandboxCliEscalationRule } from '../../../../../shared/cli/windows-sandbox-cli-escalation'
 
 export type PreambleParams = {
+  preamble?: 'full' | 'minimal' | 'none'
   configured?: WorkerSelection
   taskId: string
   // Dispatch ids fence completion authority across retries of one Task.
@@ -124,11 +125,47 @@ function checkLines({
 `
 }
 
+const WORKER_INTRO = 'You are working inside Orca, a multi-agent IDE. You are a dispatched worker.'
+
+// The task marker and identity prefix also drive status and completion routing.
+function compactWorkerGuide(params: PreambleParams, cli: string, chat: boolean): string {
+  const lines = [
+    WORKER_INTRO,
+    dispatchIdentityLines(params),
+    `Dispatch flags: --from ${params.workerHandle} --task-id ${params.taskId} --dispatch-id ${params.dispatchId}`,
+    windowsSandboxLine(cli, params.runsOnNativeWindows, params.runsInAntigravity).trimEnd(),
+    antigravitySandboxLine(cli, params.runsInAntigravity).trimEnd()
+  ]
+  if (params.preamble === 'minimal') {
+    lines.push(
+      `Follow the worker contract in your task or worktree. For missing syntax only, see ${cli} orchestration <command> --help.`,
+      `Finish once with ${cli} orchestration send --type worker_done, the dispatch flags above, --subject, --body and --outcome succeeded (failed only if unable to finish).`,
+      params.workerKind === 'bare-shell' && !chat
+        ? 'Exit the shell after confirmation.'
+        : 'After confirmation, idle without polling. Use fresh dispatch flags for new tasks.'
+    )
+    if (params.canDispatchSubWorkers) {
+      lines.push('Only start helpers if requested. Wait for them to settle before reporting.')
+    }
+  }
+  if (params.unreadMail) {
+    lines.push(chat ? 'Task messages arrive next.' : 'Task messages are waiting in your inbox.')
+  }
+  return lines.filter(Boolean).join('\n')
+}
+
 // Place behavior rules beside CLI examples, where agent readers use them.
 export function buildDispatchPreamble(params: PreambleParams): string {
   // Dev agents must reach the dev socket through orca-dev.
   const cli = params.devMode ? 'orca-dev' : (params.cliCommand ?? 'orca')
   const chat = isSessionHandle(params.workerHandle)
+  // Show real drift even below refusal threshold so workers notice stale artifacts early.
+  const drift =
+    params.baseDrift && params.baseDrift.behind > 0 ? buildDriftSection(params.baseDrift) : ''
+
+  if (params.preamble === 'minimal' || params.preamble === 'none') {
+    return `${compactWorkerGuide(params, cli, chat)}${drift}\n\n=== TASK ===\n${params.taskSpec}`
+  }
   const surface = chat ? 'chat' : 'terminal'
   const postDoneInstructions = buildPostWorkerDoneInstructions({
     cli,
@@ -137,7 +174,7 @@ export function buildDispatchPreamble(params: PreambleParams): string {
   })
 
   // Use one-line recipes across POSIX/PowerShell/cmd; fence comments and use plain reasons to avoid misleading Chat rendering (STA-8200).
-  const header = `You are working inside Orca, a multi-agent IDE. You are a dispatched worker.
+  const header = `${WORKER_INTRO}
 ${dispatchIdentityLines(params)}
 
 The coordinator cannot see this ${surface}. Reach it with the \`${cli} orchestration\` commands
@@ -174,10 +211,6 @@ ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.wo
 \`\`\`
 
 ${postDoneInstructions}`
-
-  // Show real drift even below refusal threshold so workers notice stale artifacts early.
-  const drift =
-    params.baseDrift && params.baseDrift.behind > 0 ? buildDriftSection(params.baseDrift) : ''
 
   const subDispatch = params.canDispatchSubWorkers
     ? params.subWorkersInOwnRun

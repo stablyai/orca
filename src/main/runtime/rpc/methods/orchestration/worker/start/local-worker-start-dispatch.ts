@@ -83,6 +83,7 @@ export function createLocalWorkerStartDispatch(
       ]
     : []
   const startOptions = {
+    ...(params.preamble && params.preamble !== 'full' ? { preamble: params.preamble } : {}),
     itemWaitEvent,
     worktree: requestedWorktree,
     mode,

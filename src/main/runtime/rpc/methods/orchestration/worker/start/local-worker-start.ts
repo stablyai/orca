@@ -259,6 +259,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
         structuredSession,
         terminalHandle: handle,
         coordinatorHandle: params.from,
+        preamble: params.preamble,
         devMode: params.devMode,
         requestId,
         agent: agent ?? null,

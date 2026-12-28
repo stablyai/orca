@@ -1,3 +1,4 @@
+import type { WorkerStartInput } from '../worker-start-input'
 import { workerSelection } from '../../../../../../../../shared/orchestration/workers/worker-settings'
 import {
   AGENT_PROMPT_EFFECT_TIMEOUT_MS,
@@ -55,6 +56,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   structuredSession: StructuredSession
   terminalHandle: string
   coordinatorHandle: string
+  preamble?: WorkerStartInput['preamble']
   devMode: boolean | undefined
   requestId: string
   agent: string | null
@@ -108,6 +110,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
         taskId: task.id,
         taskSpec: task.spec,
         coordinatorHandle: args.coordinatorHandle,
+        preamble: args.preamble,
         devMode: args.devMode,
         requestId: args.requestId,
         launchedAgent: args.launchedAgent,
