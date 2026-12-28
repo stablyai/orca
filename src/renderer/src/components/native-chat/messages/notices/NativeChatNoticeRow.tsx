@@ -51,7 +51,10 @@ import {
   isNativeChatSetupFailureKind,
   useNativeChatHostSetupView
 } from '../../host-access/native-chat-host-setup'
-import { agentSessionFailureDetailText } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
+import {
+  agentSessionFailureDetailText,
+  withFailedModel
+} from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 import { readWholeAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { nativeChatFailureNoticeText } from './native-chat-failure-notice-text'
 import { nativeChatHostDetailText } from './native-chat-host-detail-text'
@@ -365,7 +368,9 @@ export function NativeChatNoticeRow({
     >
       <div className="flex items-start gap-2">
         {Icon ? <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" /> : null}
-        <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{text}</p>
+        <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">
+          {withFailedModel(failure, text)}
+        </p>
         {continueOffered ? (
           <NativeChatInterruptedContinueButton onContinue={orcaStopView.continueNow} />
         ) : null}
@@ -396,7 +401,7 @@ export function NativeChatNoticeRow({
           block.providerFrame || signInDetail ? (
             <Details.ProviderFrameRow
               block={block}
-              detail={signInDetail}
+              detail={signInDetail && withFailedModel(failure, signInDetail)}
               summary={t('components.native-chat.notices.details', 'Details')}
               revealChevronOnHover
             />

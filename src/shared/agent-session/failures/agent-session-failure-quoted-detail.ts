@@ -28,6 +28,11 @@ export function quotingPersonDetail(
   return quoted ? say(quotedLead, { ...values, detail: quoted }) : say(lead, values)
 }
 
+// Add the private model label only when rendering the chat. Host sentences also feed notifications.
+export function withFailedModel(fact: AgentSessionFailureFact | undefined, text: string): string {
+  return fact?.failedModel ? `${fact.failedModel} · ${text}` : text
+}
+
 /** The detail behind a failure's Details: provider words, or a log tail such as a CLI's startup stderr.
  *  A retry's log is the raw frame its row already shows. */
 export function agentSessionFailureDetailText(
