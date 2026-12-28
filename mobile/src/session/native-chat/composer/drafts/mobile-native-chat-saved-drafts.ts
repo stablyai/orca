@@ -327,8 +327,11 @@ function rekeyMovedDrafts(
 export type PersistedDraftTracker = {
   current: () => ReadonlyMap<string, MobileNativeChatSavedDraft>
   movedTabs: () => ReadonlyMap<string, string>
+  rekey: (
+    drafts: ReadonlyMap<string, MobileNativeChatSavedDraft>
+  ) => Map<string, MobileNativeChatSavedDraft>
   writeSeq: () => number
-  hasAmbiguousWrite: () => boolean
+  hasUnconfirmedWrite: () => boolean
   isCurrentCommit: (seq: number) => boolean
   beginWrite: () => number
   commit: (seq: number, kept: ReadonlyMap<string, MobileNativeChatSavedDraft>) => boolean
@@ -347,12 +350,13 @@ export function createPersistedDraftTracker(): PersistedDraftTracker {
   return {
     current: () => persisted,
     movedTabs: () => movedTabs,
+    rekey: (drafts) => rekeyMovedDrafts(movedTabs, drafts),
     writeSeq: () => writeSeq,
-    hasAmbiguousWrite: () => ambiguousWriteSeq > persistedWriteSeq,
+    hasUnconfirmedWrite: () => writeSeq > persistedWriteSeq,
     isCurrentCommit: (seq) => seq === persistedWriteSeq && ambiguousWriteSeq <= persistedWriteSeq,
     beginWrite: () => ++writeSeq,
     commit: (seq, kept) => {
-      if (seq >= persistedWriteSeq && seq >= ambiguousWriteSeq) {
+      if (seq > persistedWriteSeq && seq >= ambiguousWriteSeq) {
         persistedWriteSeq = seq
         persisted = rekeyMovedDrafts(movedTabs, kept)
         return true
@@ -366,7 +370,8 @@ export function createPersistedDraftTracker(): PersistedDraftTracker {
     },
     resetFromRead: (drafts) => {
       persisted = rekeyMovedDrafts(movedTabs, drafts)
-      ambiguousWriteSeq = persistedWriteSeq
+      persistedWriteSeq = writeSeq
+      ambiguousWriteSeq = writeSeq
     },
     reconcile: (readAtSeq, live) => {
       if (persistedWriteSeq <= readAtSeq && ambiguousWriteSeq <= readAtSeq) {
@@ -393,14 +398,15 @@ export function remainingUnmigratedLegacyDrafts(
   value: unknown,
   kept: ReadonlyMap<string, MobileNativeChatSavedDraft>
 ): Map<string, MobileNativeChatSavedDraft> {
-  const liveDrafts = parseSavedDrafts(value)
+  const liveDrafts = rekeyMovedDrafts(movedTabs, parseSavedDrafts(value))
+  const keptDrafts = rekeyMovedDrafts(movedTabs, kept)
   const remaining = new Map<string, MobileNativeChatSavedDraft>()
   for (const [tabId, legacyDraft] of unmigratedLegacy) {
     const { target } = resolveMovedTab(movedTabs, tabId)
     const current = liveDrafts.get(target)
     if (
       current !== undefined &&
-      !kept.has(target) &&
+      !keptDrafts.has(target) &&
       legacyDraft.text === current.text &&
       draftContentKey(legacyDraft) === draftContentKey(current)
     ) {
@@ -410,24 +416,33 @@ export function remainingUnmigratedLegacyDrafts(
   return remaining
 }
 
-// Fit untouched saved drafts first, then modified (smallest first), then added, so an expanded edit does not evict other saved drafts.
+// Fit untouched saved drafts first, then unmigrated legacy drafts, then modified (smallest first), then added.
 function orderDraftsForFit(
   drafts: ReadonlyMap<string, MobileNativeChatSavedDraft>,
-  persisted?: ReadonlyMap<string, MobileNativeChatSavedDraft>
+  persisted?: ReadonlyMap<string, MobileNativeChatSavedDraft>,
+  unmigratedLegacy?: ReadonlyMap<string, MobileNativeChatSavedDraft>
 ): [string, MobileNativeChatSavedDraft][] {
   const untouched: [string, MobileNativeChatSavedDraft][] = []
+  const untouchedLegacy: [string, MobileNativeChatSavedDraft][] = []
   const modified: { tabId: string; draft: MobileNativeChatSavedDraft; size: number }[] = []
   const added: { tabId: string; draft: MobileNativeChatSavedDraft; size: number }[] = []
   for (const [tabId, draft] of drafts) {
     const serialized = draftContentKey(draft)
     const previous = persisted?.get(tabId)
+    const legacy = previous === undefined ? unmigratedLegacy?.get(tabId) : undefined
     if (
       previous !== undefined &&
       previous.text === draft.text &&
       draftContentKey(previous) === serialized
     ) {
       untouched.push([tabId, draft])
-    } else if (previous !== undefined) {
+    } else if (
+      legacy !== undefined &&
+      legacy.text === draft.text &&
+      draftContentKey(legacy) === serialized
+    ) {
+      untouchedLegacy.push([tabId, draft])
+    } else if (previous !== undefined || legacy !== undefined) {
       modified.push({ tabId, draft, size: serialized.length })
     } else {
       added.push({ tabId, draft, size: serialized.length })
@@ -437,6 +452,7 @@ function orderDraftsForFit(
   added.sort((a, b) => a.size - b.size)
   return [
     ...untouched,
+    ...untouchedLegacy,
     ...modified.map(({ tabId, draft }): [string, MobileNativeChatSavedDraft] => [tabId, draft]),
     ...added.map(({ tabId, draft }): [string, MobileNativeChatSavedDraft] => [tabId, draft])
   ]
@@ -448,7 +464,8 @@ export function fitSavedDrafts<Encoded>(
   encode: (value: unknown) => Encoded,
   fits: (encoded: Encoded) => boolean,
   omittedText: Set<string>,
-  persisted?: ReadonlyMap<string, MobileNativeChatSavedDraft>
+  persisted?: ReadonlyMap<string, MobileNativeChatSavedDraft>,
+  unmigratedLegacy?: ReadonlyMap<string, MobileNativeChatSavedDraft>
 ): { encoded: Encoded; kept: Map<string, MobileNativeChatSavedDraft> } {
   omittedText.clear()
   const drafts = parseSavedDrafts(value)
@@ -458,7 +475,7 @@ export function fitSavedDrafts<Encoded>(
   }
   const kept = new Map<string, MobileNativeChatSavedDraft>()
   let fitted = encode(null)
-  for (const [tabId, draft] of orderDraftsForFit(drafts, persisted)) {
+  for (const [tabId, draft] of orderDraftsForFit(drafts, persisted, unmigratedLegacy)) {
     kept.set(tabId, draft)
     const candidate = encode(savedDraftsValue(kept))
     if (fits(candidate)) {

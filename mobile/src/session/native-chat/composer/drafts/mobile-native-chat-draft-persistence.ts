@@ -221,7 +221,7 @@ function legacyBackend(key: string, workspace: Workspace): DurableDraftRowBacken
       }
     },
     write: async (value) => {
-      if (workspace.tracker.hasAmbiguousWrite()) {
+      if (workspace.tracker.hasUnconfirmedWrite()) {
         const readAtSeq = workspace.tracker.writeSeq()
         try {
           workspace.tracker.reconcile(readAtSeq, await readLegacySlot(key))
@@ -279,6 +279,7 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
       }
       const merged = new Map([...legacy, ...storedDrafts])
       const value = savedDraftsValue(merged)
+      workspace.tracker.resetFromRead(storedDrafts)
       const seq = workspace.tracker.beginWrite()
       const migrated = await row.write(value)
       if (migrated) {
@@ -286,30 +287,22 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
         workspace.unmigratedLegacy = null
         workspace.tracker.commit(seq, merged)
       } else {
-        const legacyOnly = [...legacy].filter(([tabId]) => !storedDrafts.has(tabId))
-        workspace.unmigratedLegacy = new Map(legacyOnly)
-        // Rank already-durable device-store drafts ahead of unmigrated legacy entries.
-        workspace.tracker.resetFromRead(new Map([...storedDrafts, ...legacyOnly]))
+        workspace.unmigratedLegacy = new Map(
+          [...legacy].filter(([tabId]) => !storedDrafts.has(tabId))
+        )
         workspace.tracker.markAmbiguous(seq)
       }
       return { ok: true, value }
     },
     write: async (value, signal) => {
-      // Reconcile the durable row before an over-cap replacement if an earlier write reply was lost.
-      if (workspace.tracker.hasAmbiguousWrite() && !fitsDeviceStore(value)) {
+      // Reconcile the durable row before an over-cap replacement if any earlier write is unconfirmed.
+      if (workspace.tracker.hasUnconfirmedWrite() && !fitsDeviceStore(value)) {
         const readAtSeq = workspace.tracker.writeSeq()
         const live = await row.read()
         if (!live.ok) {
           return false
         }
-        const liveDrafts = parseSavedDrafts(live.value)
-        const reconciled = workspace.unmigratedLegacy
-          ? new Map([
-              ...liveDrafts,
-              ...[...workspace.unmigratedLegacy].filter(([tabId]) => !liveDrafts.has(tabId))
-            ])
-          : liveDrafts
-        workspace.tracker.reconcile(readAtSeq, reconciled)
+        workspace.tracker.reconcile(readAtSeq, parseSavedDrafts(live.value))
       }
       const seq = workspace.tracker.beginWrite()
       const { encoded, kept } = fitSavedDrafts(
@@ -317,7 +310,8 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
         (fitted) => fitted,
         fitsDeviceStore,
         workspace.omittedText,
-        workspace.tracker.current()
+        workspace.tracker.current(),
+        workspace.unmigratedLegacy ? workspace.tracker.rekey(workspace.unmigratedLegacy) : undefined
       )
       const ok = await row.write(encoded, signal)
       if (ok) {
