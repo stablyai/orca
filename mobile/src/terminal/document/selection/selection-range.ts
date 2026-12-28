@@ -185,14 +185,22 @@ export function isStartFirst(
   return a.col <= b.col
 }
 
+// A wide letter spans two cells, and a handle can land on either. Past `cols`, rows can hold stale cells.
+function isWideLetterTail(scope: TerminalDocumentScope, col: number, row: number) {
+  const line = scope.term && col < scope.term.cols && scope.term.buffer.active.getLine(row)
+  return !!line && col > 0 && line.getCell?.(col - 1)?.getWidth?.() === 2
+}
+
 export function selRange(scope: TerminalDocumentScope): TerminalSelectionRange | null {
   if (!scope.sel) {
     return null
   }
-  if (isStartFirst(scope.sel.anchor, scope.sel.focus)) {
-    return { start: scope.sel.anchor, end: scope.sel.focus }
+  const { anchor, focus } = scope.sel
+  const [start, end] = isStartFirst(anchor, focus) ? [anchor, focus] : [focus, anchor]
+  return {
+    start: isWideLetterTail(scope, start.col, start.row) ? { ...start, col: start.col - 1 } : start,
+    end: isWideLetterTail(scope, end.col + 1, end.row) ? { ...end, col: end.col + 1 } : end
   }
-  return { start: scope.sel.focus, end: scope.sel.anchor }
 }
 
 export function applyXtermSelection(scope: TerminalDocumentScope) {
