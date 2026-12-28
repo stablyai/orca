@@ -259,20 +259,20 @@ export const pluginContributesFields = {
   )
 } satisfies Record<Exclude<PluginContributionPoint, 'chatApps'>, z.ZodType>
 
-const chatAppsField = {
+const chatAppsField = () => ({
   chatApps: contributionList(
     pluginChatAppContributionSchema,
     PLUGIN_CHAT_APP_LIMIT,
     'Chat apps the worker connects, listed under Connectors.',
     PLUGIN_CHAT_APPS_SINCE
   ).optional()
-}
+})
 
 /** Points behind a switch, in the shape only while it is on. */
 export const pluginSwitchedContributesFields = PLUGIN_CHAT_APPS_ENABLED
-  ? chatAppsField
+  ? chatAppsField()
   : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: its one field is optional, so parsed values fit the type with or without it.
-    ({} as typeof chatAppsField)
+    ({} as ReturnType<typeof chatAppsField>)
 
 export const pluginReservedContributesFields = {
   agentHarnesses: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.agentHarnesses),
