@@ -92,7 +92,7 @@ describe('slackMarkupShownText', () => {
       'run ```\na\n```\nthen *b*',
       '```\na\n```no end\n*b*\n```',
       '`a\n    - *b*\nc`',
-      '[a](./*/b/*/) and https://x.dev/*b*/',
+      '[a](./*/b/*/) and https://x.dev/*b*/ or 见https://x.dev/*b*/',
       '-    \t*b*'
     ]) {
       expect(drawn(kept)).toBe(kept)

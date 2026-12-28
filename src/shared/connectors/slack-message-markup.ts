@@ -258,7 +258,7 @@ const BOLD_OR_KEPT = new RegExp(
     /(?<=^|\n)(?<markers>[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)+)(?=\S)/,
     /\]\((?!<)(?:(?:[^\s()]|\([^\s()]*\))*(?=[) \t])|\S*)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?/,
     /(?<=^|\n) {0,3}\[[^\]\n]+\]:[ \t]*\S+/,
-    /(?<![\p{L}\p{N}])(?:https?:\/\/|www\.)[^\s<]+/u,
+    /(?:https?:\/\/|www\.)[^\s<]+/,
     /\$\$[^$]+\$\$|\\\((?:(?!\\[()]).)*\\\)|\\\[(?:(?!\\[[\]])[^])*\\\]/,
     // `$5 *each* or $6` is no formula.
     /(?<![\\$])\$(?![\s$])[^$`]*(?<![\s$])\$(?!\d)/,
@@ -268,6 +268,7 @@ const BOLD_OR_KEPT = new RegExp(
     .join('|'),
   'gu'
 )
+
 /** Whether the text after these list markers is code: five or more columns after one, tabs at every fourth. */
 function listTextIsCode(markers: string): boolean {
   let column = 0
