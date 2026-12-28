@@ -14,8 +14,9 @@ import { KEYRING_FALLBACK_FUTURE_SKEW_MS } from '../credentials/native-credentia
 import { copyAgyLoginIntoAppDataDir } from '../login/agy-login-copy'
 import { antigravitySessionSlotsRoot } from '../login/agy-stranded-login'
 import { isSafeAntigravityConversationId } from '../transcripts/antigravity-brain-paths'
+import { linkAntigravityFolder } from '../chat/antigravity-chat-user-skills'
 import { shareAntigravityInstallationId } from '../orca-home/antigravity-installation-id'
-import { linkAntigravitySharedFolders } from './antigravity-shared-folders'
+import { ANTIGRAVITY_BIN_DIRS, linkAntigravitySlotPluginBin } from './antigravity-plugin-bin'
 import {
   removeStagedMigrationFiles,
   stageAntigravitySessionMigration
@@ -231,13 +232,24 @@ export async function prepareAntigravitySessionStore(input: {
     if (input.isOrcaOwnedHome) {
       await fs.mkdir(join(canon, 'plugin_data'), { recursive: true, mode: 0o700 })
     }
-    await linkAntigravitySharedFolders({
-      slotDir,
-      dataDirectory: input.dataDirectory,
-      canonicalAppDataDir: canon,
-      useCanonical: canonExists || input.isOrcaOwnedHome,
-      platform: plat
-    })
+    for (const d of ['plugin_data', 'skills'] as const) {
+      await linkAntigravityFolder(join(slotDir, d), join(canon, d), plat).catch((e: unknown) => {
+        console.warn(`[antigravity] ${d} not linked into the session slot:`, slotDir, e)
+      })
+    }
+    for (const name of ANTIGRAVITY_BIN_DIRS) {
+      await linkAntigravitySlotPluginBin({
+        name,
+        slotDir,
+        userHome: input.userHome,
+        dataDirectory: input.dataDirectory,
+        canonicalAppDataDir: canon,
+        useCanonical: canonExists || input.isOrcaOwnedHome,
+        platform: plat
+      }).catch((e: unknown) => {
+        console.warn(`[antigravity] ${name} not linked into the session slot:`, slotDir, e)
+      })
+    }
     // agy rewrites its per-session MCP tool cache here; through an untraversable link it falls back
     // to strict schema validation, so unlink links older builds made.
     const mcpCache = join(slotDir, 'mcp')

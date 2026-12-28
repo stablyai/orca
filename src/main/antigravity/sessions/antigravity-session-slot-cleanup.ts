@@ -5,10 +5,10 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { removeAgyLoginFromAppDataDir } from '../login/agy-login-copy'
 import {
-  ANTIGRAVITY_SHARED_FOLDERS,
-  isAntigravitySharedFolderBackup,
-  isSharedFolderAliasedInSlot
-} from './antigravity-shared-folders'
+  ANTIGRAVITY_BIN_DIRS,
+  isAntigravityPluginBinBackup,
+  isCanonicalPluginBinAliasedInSlot
+} from './antigravity-plugin-bin'
 import {
   antigravitySessionSlotDir,
   resolveAntigravitySessionSlot,
@@ -57,7 +57,7 @@ export function stripAntigravitySessionSlotDir(
     if (!names) {
       return false
     }
-    // Secrets go first so a locked or unreadable folder still leaves no credentials behind.
+    // Secrets go first so a locked or unreadable bin/ still leaves no credentials behind.
     const hasLoginToken = names.some(isAgyLoginArtifactFileName)
     if (hasLoginToken) {
       await removeAgyLoginFromAppDataDir(slotDir, userHome)
@@ -72,22 +72,24 @@ export function stripAntigravitySessionSlotDir(
     // Strip slot-local copies from older builds or link fallbacks, keeping shared links and any
     // real directory that the shared folder aliases into.
     const rebuildable: string[] = []
-    for (const folder of ANTIGRAVITY_SHARED_FOLDERS.rebuildable) {
-      const path = join(slotDir, folder.name)
-      const st = names.includes(folder.name) ? await lstatSafe(path) : null
+    for (const name of ANTIGRAVITY_BIN_DIRS) {
+      const st = names.includes(name) ? await lstatSafe(join(slotDir, name)) : null
       if (
         st &&
         !st.isSymbolicLink() &&
-        !(await isSharedFolderAliasedInSlot(slotDir, folder, userHome, dataDir))
+        !(await isCanonicalPluginBinAliasedInSlot(slotDir, name, userHome, dataDir))
       ) {
-        rebuildable.push(path)
+        rebuildable.push(join(slotDir, name))
       }
     }
-    for (const name of names.filter(isAntigravitySharedFolderBackup)) {
-      const path = join(slotDir, name)
-      const st = await lstatSafe(path)
+    for (const name of names) {
+      if (!isAntigravityPluginBinBackup(name)) {
+        continue
+      }
+      const backupPath = join(slotDir, name)
+      const st = await lstatSafe(backupPath)
       if (st && !st.isSymbolicLink()) {
-        rebuildable.push(path)
+        rebuildable.push(backupPath)
       }
     }
     for (const path of rebuildable) {

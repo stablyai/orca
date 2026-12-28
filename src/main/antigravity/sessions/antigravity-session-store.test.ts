@@ -511,9 +511,13 @@ describe('antigravity per-chat session store', () => {
     expect(await stripAntigravitySessionSlotDir(idleLegacy, userHome)).toBe(false)
   })
 
-  it('shares one bin across chats, keeps launchers a chat registered itself, and never empties it', async () => {
-    const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-bin-')
+  it('gives every chat the one shared bin and never changes what is in it or in a foreign link', async () => {
+    const { root, dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-bin-')
     const sharedBin = join(canonical, 'bin')
+    await mkdir(sharedBin, { recursive: true })
+    await writeFile(join(sharedBin, 'gh.cmd'), 'shared gh')
+    const slotBin = (sessionId: string) =>
+      join(antigravitySessionSlotDir(dataDir, sessionId), 'bin')
     const prepare = (sessionId: string) =>
       prepareAntigravitySessionStore({
         dataDirectory: dataDir,
@@ -526,36 +530,32 @@ describe('antigravity per-chat session store', () => {
         clearOverrideAuthState: false
       })
 
-    // A launcher registered before agy has its own app data folder survives that folder appearing.
-    const { slotDir: earlySlot } = await prepare('chat-early')
-    await writeFile(join(earlySlot, 'bin', 'early.cmd'), 'early launcher')
-    await mkdir(sharedBin, { recursive: true })
-    await writeFile(join(sharedBin, 'gh.cmd'), 'shared gh')
-    await prepare('chat-early')
-    expect(await readFile(join(sharedBin, 'early.cmd'), 'utf8')).toBe('early launcher')
-
-    // A slot from before bin was shared holds a real folder, partly the same as the shared one.
-    const slotBin = join(antigravitySessionSlotDir(dataDir, 'chat-old'), 'bin')
-    await mkdir(slotBin, { recursive: true })
-    await writeFile(join(slotBin, 'gh.cmd'), 'stale gh')
-    await writeFile(join(slotBin, 'sheets.cmd'), 'own launcher')
+    await mkdir(slotBin('chat-old'), { recursive: true })
+    await writeFile(join(slotBin('chat-old'), 'gh.cmd'), 'stale gh')
     const { slotDir } = await prepare('chat-old')
-    expect((await lstat(slotBin)).isSymbolicLink()).toBe(true)
-    expect((await readdir(slotDir)).filter((name) => name.endsWith('.old'))).toEqual([])
     await prepare('chat-new')
-
-    const expectSharedBinIntact = async () => {
-      expect((await readdir(sharedBin)).sort()).toEqual(['early.cmd', 'gh.cmd', 'sheets.cmd'])
-      expect(await readFile(join(sharedBin, 'gh.cmd'), 'utf8')).toBe('shared gh')
-      expect(await readFile(join(sharedBin, 'sheets.cmd'), 'utf8')).toBe('own launcher')
+    expect((await readdir(slotDir)).filter((name) => name.endsWith('.old'))).toEqual([])
+    for (const sessionId of ['chat-old', 'chat-new']) {
+      expect(await readFile(join(slotBin(sessionId), 'gh.cmd'), 'utf8')).toBe('shared gh')
     }
-    await expectSharedBinIntact()
-    await stripAntigravitySessionSlotDir(slotDir, userHome, dataDir)
-    expect((await lstat(slotBin)).isSymbolicLink()).toBe(true)
-    await deleteAntigravitySessionSlot(dataDir, 'chat-old', { userHome })
-    await expect(lstat(slotDir)).rejects.toMatchObject({ code: 'ENOENT' })
-    await expectSharedBinIntact()
-    const otherSlotBin = join(antigravitySessionSlotDir(dataDir, 'chat-new'), 'bin')
-    expect(await readFile(join(otherSlotBin, 'gh.cmd'), 'utf8')).toBe('shared gh')
+
+    const foreign = join(root, 'own-tools')
+    await mkdir(foreign)
+    await writeFile(join(foreign, 'tool.cmd'), 'own tool')
+    await mkdir(antigravitySessionSlotDir(dataDir, 'chat-foreign'), { recursive: true })
+    await symlink(foreign, slotBin('chat-foreign'), 'junction')
+    await prepare('chat-foreign')
+    expect(await readdir(slotBin('chat-foreign'))).toEqual(['tool.cmd'])
+
+    for (const sessionId of ['chat-old', 'chat-foreign']) {
+      const dir = antigravitySessionSlotDir(dataDir, sessionId)
+      await stripAntigravitySessionSlotDir(dir, userHome, dataDir)
+      expect((await lstat(slotBin(sessionId))).isSymbolicLink()).toBe(true)
+      await deleteAntigravitySessionSlot(dataDir, sessionId, { userHome })
+      await expect(lstat(dir)).rejects.toMatchObject({ code: 'ENOENT' })
+    }
+    expect(await readdir(sharedBin)).toEqual(['gh.cmd'])
+    expect(await readFile(join(sharedBin, 'gh.cmd'), 'utf8')).toBe('shared gh')
+    expect(await readdir(foreign)).toEqual(['tool.cmd'])
   })
 })
