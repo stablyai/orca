@@ -11,6 +11,25 @@ export function isWindowsCustomShellPath(path: string): boolean {
   )
 }
 
+export type WindowsCustomShellOptions = {
+  shellOverride?: string
+  terminalShellArgs?: string[]
+  command?: string
+  launchAgent?: string
+}
+
+export function isWindowsCustomShellLaunch(
+  options: WindowsCustomShellOptions
+): options is WindowsCustomShellOptions & { shellOverride: string; terminalShellArgs: string[] } {
+  return (
+    options.terminalShellArgs !== undefined &&
+    options.shellOverride !== undefined &&
+    isWindowsCustomShellPath(options.shellOverride) &&
+    !options.command &&
+    !options.launchAgent
+  )
+}
+
 export type TerminalShellSettings = {
   /** Windows-only: COMSPEC always points to cmd.exe, so this explicit shell (default 'powershell.exe') overrides it. */
   terminalWindowsShell: string
