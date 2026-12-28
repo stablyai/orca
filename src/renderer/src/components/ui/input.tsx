@@ -8,6 +8,7 @@ const inputVariants = cva('', {
   variants: {
     variant: {
       default: '',
+      search: 'bg-background text-sm',
       name: 'h-9.5 font-medium not-focus:text-ellipsis',
       identity:
         'h-8 border-0 bg-transparent px-0 text-xl font-semibold shadow-none md:text-xl dark:bg-transparent',

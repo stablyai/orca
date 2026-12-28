@@ -90,7 +90,11 @@ export const createRefreshSweepActions = (
       get().enqueueGitHubPRRefresh(worktreeId, 'post-push', 100, ownerHostId)
     }
     if ((state.worktreeCardProperties ?? []).includes('issue') && worktree.linkedIssue) {
-      void get().fetchIssue(repo.path, worktree.linkedIssue, { repoId: repo.id, ownerRepo })
+      void get().fetchIssue(repo.path, worktree.linkedIssue, {
+        repoId: repo.id,
+        repoOwnerExecutionHostId: ownerHostId,
+        ownerRepo
+      })
     }
   }
 })

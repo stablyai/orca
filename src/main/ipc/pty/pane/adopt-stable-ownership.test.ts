@@ -60,11 +60,22 @@ it('returns a proven absent PTY to its saved tab owner while the durable swap is
       })
     },
     runtime: {
-      parts: { exits: { onPtyExit: () => {} } },
-      windowOwnership: {
-        hasPtyBinding: ownership.hasPtyBinding,
-        unbindPty: ownership.unbindPty,
-        groups: { ownerOfTab: (_ws: string, id: string) => (id === pane.tabId ? 'second' : 'main') }
+      parts: {
+        exits: { onPtyExit: () => {} },
+        queries: {
+          resolveTerminalPane: () => {
+            throw new Error('terminal_not_found')
+          }
+        },
+        window: {
+          windowOwnership: {
+            hasPtyBinding: ownership.hasPtyBinding,
+            unbindPty: ownership.unbindPty,
+            groups: {
+              ownerOfTab: (_ws: string, id: string) => (id === pane.tabId ? 'second' : 'main')
+            }
+          }
+        }
       }
     }
   } as unknown as PtySpawnIpcDeps

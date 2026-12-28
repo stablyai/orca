@@ -148,14 +148,14 @@ export function beginDesktopCoreShutdown(
   native: DesktopCoreShutdownNative
 ): NamedQuitTeardown[] {
   const runtime = core.runtime
-  runtime?.flushBrowserMetadataChanges()
+  runtime?.parts.browser.flushBrowserMetadataChanges()
   // Include pane grids still inside their write burst in final save.
-  const paneGridFlush = runtime?.flushPaneGrids() ?? null
+  const paneGridFlush = runtime?.parts.views.flushPaneGrids() ?? null
   // Before the daemon detaches: the next run reads quiet agents' retained frames from it.
   const paintLedgerSave = runtime?.parts.output.saveReattachedPaintLedger() ?? null
   // A renderer can veto before-quit; push must survive until quit is committed.
   markHostShuttingDown()
-  runtime?.stopRestoredMailRedrive()
+  runtime?.parts.mail.stopRestoredMailRedrive()
   const profileCheckpoint = core.checkpointProfile(profile.store, () => paneGridFlush)
   const removalShutdown = worktreeRemovalLifetime.close()
   const removalQuiescence = removalShutdown.then(
@@ -199,7 +199,8 @@ export function beginDesktopCoreShutdown(
   const botSlackIconRecordsFlush =
     runtime?.bots.slackIcons.shownRecords.finalSave() ?? Promise.resolve()
   const browserJoins = native.retireBrowsers()
-  const emulatorShutdown = runtime?.getEmulatorBridge()?.destroyAllSessions() ?? Promise.resolve()
+  const emulatorShutdown =
+    runtime?.parts.browser.getEmulatorBridge()?.destroyAllSessions() ?? Promise.resolve()
   const finalStore = profile.store
   const beginSshShutdownAndFinalSave = (removalStopped: boolean) => {
     // Mark SSH leases detached synchronously immediately before final flush; no await may separate mutation from save.

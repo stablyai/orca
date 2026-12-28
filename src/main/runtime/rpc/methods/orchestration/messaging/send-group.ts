@@ -1,3 +1,4 @@
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type {
   MessagePriority,
   MessageType
@@ -122,7 +123,7 @@ export async function sendGroupMessage(args: {
   revalidateLegacyCoordinator: (() => string) | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   withSendWarnings: SendReceipt
-}): Promise<unknown> {
+}): Promise<OrchestrationSendResult> {
   const {
     params,
     runtime,
@@ -166,7 +167,7 @@ export async function sendGroupMessage(args: {
   let audienceRunId = worktreeGroup ? undefined : resolveAudienceRunId()
   let agents: GroupAgentSnapshot[] = []
   if (worktreeGroup || !['@all', '@idle'].includes(groupAddress.toLowerCase())) {
-    const { terminals } = await runtime.listTerminals(undefined, undefined, {
+    const { terminals } = await runtime.parts.queries.listTerminals(undefined, undefined, {
       includeVisualLayouts: false
     })
     agents = [...terminals, ...listAddressableStructuredWorkers(db)]
@@ -209,7 +210,10 @@ export async function sendGroupMessage(args: {
       await Promise.all(
         candidates.map(
           async (candidate) =>
-            [candidate.handle, await runtime.getAgentStatusForHandle(candidate.handle)] as const
+            [
+              candidate.handle,
+              await runtime.parts.agents.getAgentStatusForHandle(candidate.handle)
+            ] as const
         )
       )
     )
@@ -260,7 +264,13 @@ export async function sendGroupMessage(args: {
     ? `${senderRecipient.runId ?? ''}\u0000${senderRecipient.to}`
     : undefined
   const uniqueRecipients = filterReadableGroupRecipients(
-    { runtime, db, senderMailboxKey, warnings: groupWarnings, messageType: params.type },
+    {
+      mail: runtime.parts.mail,
+      db,
+      senderMailboxKey,
+      warnings: groupWarnings,
+      messageType: params.type
+    },
     deliverableRecipients
   )
   if (uniqueRecipients.length === 0) {
@@ -316,7 +326,7 @@ export async function sendGroupMessage(args: {
   }
   return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () => {
     for (const message of messages) {
-      runtime.notifyMessageArrived(message.to_handle, message.type)
+      runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
     }
     armStrandedGroupMessages(runtime, db, messages)
   })

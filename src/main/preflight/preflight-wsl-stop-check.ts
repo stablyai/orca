@@ -71,12 +71,11 @@ export async function assertWslFailureWasNotStop(
   // A killed wsl.exe says nothing, and WSL still lists a stopping distro for a while.
   const silent = exited && !spoke
   const key = silentFailureKey(distro ?? '', run.command)
-  if (
-    distro &&
+  const notes =
     silent &&
     !silentFailures.has(key) &&
-    performance.now() - (falseAlarmAt.get(distro) ?? -Infinity) > FALSE_ALARM_PAUSE_MS
-  ) {
+    performance.now() - (falseAlarmAt.get(distro ?? '') ?? -Infinity) > FALSE_ALARM_PAUSE_MS
+  if (distro && notes) {
     noteWslDistroMayHaveStopped(distro)
   }
   await assertWslDistroRunningForExec(distro, { fresh: true })
@@ -86,6 +85,9 @@ export async function assertWslFailureWasNotStop(
   }
   if (silent) {
     silentFailures.add(key)
+  }
+  // Not for a known silent tool: each check would renew the pause.
+  if (notes) {
     falseAlarmAt.set(distro, performance.now())
   }
   if (stopSignDuringRun && !(exited && spoke)) {

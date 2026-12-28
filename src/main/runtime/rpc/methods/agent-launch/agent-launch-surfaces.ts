@@ -100,7 +100,7 @@ export function agentLaunchSurfaceFactory(
       const created = await createStructuredAgentSessionForWorktree({
         runtime: context.runtime,
         ensureHost: async () => {
-          await context.runtime.ensureStructuredAgentSessionHost()
+          await context.runtime.parts.chatHost.ensureStructuredAgentSessionHost()
           const host = requireInstalledHost()
           // An older client's create starts the agent itself, with no step between admission and launch.
           if (!atRest && isPersonRpcCaller(context)) {
@@ -187,7 +187,7 @@ export function agentLaunchSurfaceFactory(
         // The user closed its tab while it waited: nothing is spawned, and that is the answer.
         terminalSpawn.rethrow(new AgentLaunchTabClosedError())
       }
-      const holder = await context.runtime.callerTabLists.holderOf(
+      const holder = await context.runtime.parts.tabs.callerTabLists.holderOf(
         `id:${worktreeId}`,
         context.callerScope
       )

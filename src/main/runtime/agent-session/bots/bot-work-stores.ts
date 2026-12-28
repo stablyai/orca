@@ -76,10 +76,15 @@ function botWorkRuntime({ host, orchestration, catalog, agents, chatHost }: Runt
       orchestration.callOrchestrationWorkerServer(...args),
     getOrchestrationFleetAgentStatusSnapshot: (...args) =>
       orchestration.getOrchestrationFleetAgentStatusSnapshot(...args),
-    ensureStructuredAgentSessionHost: () => chatHost().ensureStructuredAgentSessionHost(),
     getAgentStatusSnapshotFn: () => host.inputs.getAgentStatusSnapshot?.() ?? [],
-    checkTerminalAgentPresence: (...args) => agents.checkTerminalAgentPresence(...args),
     showManagedTerminalWorkspace: (...args) => catalog.showManagedTerminalWorkspace(...args),
-    linkStore: () => host.store
+    linkStore: () => host.store,
+    parts: {
+      agents,
+      // Late: the chat host is built after the bots.
+      chatHost: {
+        ensureStructuredAgentSessionHost: () => chatHost().ensureStructuredAgentSessionHost()
+      }
+    }
   } satisfies BotWorkRuntime
 }

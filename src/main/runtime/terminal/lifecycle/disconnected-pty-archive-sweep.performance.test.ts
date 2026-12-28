@@ -67,14 +67,14 @@ it('keeps the 128 ordinary archive cap when a graph drops a sleeper without a PT
     }
     function knownExited(id: string): boolean {
       let exited = false
-      runtime.subscribeToPtyExit(id, () => {
+      runtime.parts.ptyHost.subscribeToPtyExit(id, () => {
         exited = true
       })()
       return exited
     }
     expect([PTY_ID, ...ended].filter(knownExited)).toHaveLength(129)
 
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => true,
       kill: () => true,
       getForegroundProcess: async () => null,
@@ -83,14 +83,14 @@ it('keeps the 128 ordinary archive cap when a graph drops a sleeper without a PT
     const floating = `id:${FLOATING_TERMINAL_WORKTREE_ID}`
     const lookups = vi.spyOn(stablePaneIds, 'parsePaneKey')
     for (let sweep = 0; sweep < 5; sweep++) {
-      await runtime.listTerminals(floating)
+      await runtime.parts.queries.listTerminals(floating)
     }
     const unchangedLookups = lookups.mock.calls.filter(([key]) => key === PANE_KEY).length
     lookups.mockRestore()
 
     closeTabFirst(runtime, { worktreeId: WORKTREE_ID, tabId: TAB_ID })
     await runtime.parts.graph.syncWindowGraph(1, { tabs: [], leaves: [] })
-    await runtime.listTerminals(floating)
+    await runtime.parts.queries.listTerminals(floating)
     expect(knownExited(PTY_ID)).toBe(false)
     expect(ended.filter(knownExited)).toHaveLength(128)
     expect(unchangedLookups).toBe(0)

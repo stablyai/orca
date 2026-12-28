@@ -1,3 +1,4 @@
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import {
   workerFederationProtocol,
   type FederatedWorkerStartRequest
@@ -37,13 +38,16 @@ import { withWorkerStartNext } from '../../rpc/methods/orchestration/receipt-nex
 import { recordReadyFederatedDispatch } from './federated-worker-ready-record'
 import { federatedAttachParent, resolveFederatedChildParent } from './federated-worker-child-parent'
 import { reportFailedWorkerStart } from '../workers/turn-stops/failed-worker-start-report'
+import { agentOrcaCli } from '../workers/launch/orchestration-cli-command'
 import { dispatchWorkerStarted, prepareWorkerStartCard } from '../workers/launch/worker-start-card'
 import {
   recordWorkerLaunchObservation,
   workerLaunchAgent
 } from '../workers/launch/worker-launch-observation'
 
-export async function startFederatedWorker(args: FederatedWorkerStartRequest): Promise<unknown> {
+export async function startFederatedWorker(
+  args: FederatedWorkerStartRequest
+): Promise<WorkerStartReceipt> {
   const { params, runtime, db, task, orchestrationMutation } = args
   const { workerDispatches } = db
   const recordStart = await prepareWorkerStartCard(runtime, args.callerSession)
@@ -97,6 +101,8 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   const launchPlan = resolveFederatedWorkerLaunchPreferences({
     params,
     createsWorktree,
+    // Legacy federated worker-start runs terminals only, so reject Chat-only overrides before creating a Dispatch.
+    surface: 'terminal',
     capabilities: status.capabilities,
     serverName: server.name
   })
@@ -166,10 +172,10 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     dispatchId: started.dispatch.id,
     stage: 'remote_attach_requested'
   })
-  const notifyArrival = (h: string, t: string) => runtime.notifyMessageArrived(h, t)
+  const notifyArrival = (h: string, t: string) => runtime.parts.mail.notifyMessageArrived(h, t)
   const childWarning = childParent && 'warning' in childParent ? childParent.warning : undefined
   let warning = joinWorkerStartWarnings(launchPlan.warning, childWarning)
-  let readyResult: unknown
+  let readyResult: WorkerStartReceipt
   let launch = requestedLaunch
   try {
     const called = await callRemoteStartWithRetryLaunchFallback({
@@ -258,7 +264,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
               name: server.name,
               dispatchId: started.dispatch.id,
               cli: params.from
-                ? runtime.getTerminalOrchestrationCliTarget(params.from).cliCommand
+                ? agentOrcaCli(runtime.getTerminalOrchestrationCliTarget(params.from))
                 : 'orca'
             }
       )

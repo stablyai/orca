@@ -71,7 +71,7 @@ export const AI_VAULT_METHODS = [
             query: params.titles === false ? undefined : params.query,
             ensureHost: () =>
               ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-                context.runtime.ensureStructuredAgentSessionHost()
+                context.runtime.parts.chatHost.ensureStructuredAgentSessionHost()
               ),
             transport,
             opensChat: (agent) => clientOpensStructuredChatFromHistory(context, agent)
@@ -130,7 +130,7 @@ export const AI_VAULT_METHODS = [
     params: AiVaultListSessionsParams,
     handler: async (params, { runtime, clientKind, clientCapabilities, signal }) => {
       await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-        runtime.ensureStructuredAgentSessionHost()
+        runtime.parts.chatHost.ensureStructuredAgentSessionHost()
       )
       let result
       try {
@@ -177,7 +177,7 @@ export const AI_VAULT_METHODS = [
     params: AiVaultPrepareSessionResumeParams,
     handler: async (params, { runtime }) => {
       if ('sourceChat' in params) {
-        await runtime.ensureStructuredAgentSessionHost()
+        await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
         return prepareStructuredChatCliFork(params, (args) =>
           runtime.prepareAiVaultSessionResume(args)
         )
@@ -198,7 +198,7 @@ export const AI_VAULT_METHODS = [
       if (!isWslUncPath(args.filePath)) {
         const ensureHost = () =>
           ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-            runtime.ensureStructuredAgentSessionHost()
+            runtime.parts.chatHost.ensureStructuredAgentSessionHost()
           )
         await (args.codexHome === null && !args.fork
           ? tryEnsureStructuredAgentSessionHostForResume(ensureHost)
@@ -239,7 +239,7 @@ export const AI_VAULT_METHODS = [
       const hostFailed = hasAppEnvironment()
         ? await ensureAntigravitySlotDeleteOwnership(params, () =>
             ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-              runtime.ensureStructuredAgentSessionHost()
+              runtime.parts.chatHost.ensureStructuredAgentSessionHost()
             )
           )
         : null
