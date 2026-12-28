@@ -1,8 +1,5 @@
-import { teamSharingOn } from '../../bots/team-share/team-sharing-switch'
+import { installReadOnlySharedHosts } from '../../bots/shared-with-me/shared-bot-host-key'
 import { app } from 'electron'
-import { SharedBotHostStore } from '../../bots/shared-with-me/shared-bot-host-store'
-import { keptSharedHostRegistry } from '../../bots/shared-with-me/shared-bot-host-key'
-import { setSharedHosts } from '../../../shared/remote-runtime/pairing/shared-host-keys'
 import { join } from 'node:path'
 import type { ConnectorHost } from '../../connector-cloud/connector-host-install'
 import { registerSharedBotHostsHandlers } from '../../ipc/shared-bot-hosts'
@@ -67,16 +64,7 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
   })
   if (serve) {
     // Its profile's kept shares, read only, so their mail is never taken for a share that ended.
-    const kept = new SharedBotHostStore(userDataPath)
-    const loaded = kept.load()
-    setSharedHosts(
-      keptSharedHostRegistry(
-        kept,
-        () => kept.list(),
-        () => loaded,
-        teamSharingOn
-      )
-    )
+    installReadOnlySharedHosts(userDataPath)
     return
   }
   const store = state.store

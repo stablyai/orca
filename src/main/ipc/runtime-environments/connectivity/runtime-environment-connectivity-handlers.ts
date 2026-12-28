@@ -1,3 +1,4 @@
+import { registerLazyRuntimeEnvironmentHandlers } from '../lazy-runtime-environment-handlers'
 import { noteWslHostWorktreeListing } from '../../../host-repo-catalog-snapshot/wsl-host-worktree-listing-observer'
 import { recordHostRepoCatalogAnswer } from '../../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import { getRuntimeEnvironmentRegistryRoot } from '../../../runtime/environments/catalog/runtime-environment-registry-root'
@@ -310,17 +311,16 @@ function registerPassiveCallHandler(
 export function registerSavedServerCalls(
   store: ConnectivityHandlerOptions['store'],
   host: WindowHost,
-  readDesktopConnectorAccount: () => string | null
+  readDesktopConnectorAccount: () => string | null,
+  registerDesktopCalls?: (store: ConnectivityHandlerOptions['store']) => void
 ): void {
   const getUserDataPath = getRuntimeEnvironmentRegistryRoot
-  registerRuntimeEnvironmentConnectivityHandlers(
-    {
-      store,
-      getUserDataPath,
-      invalidateTransport: invalidateRuntimeEnvironmentTransport
-    },
-    host
-  )
+  const options = {
+    store,
+    getUserDataPath,
+    invalidateTransport: invalidateRuntimeEnvironmentTransport
+  }
+  registerRuntimeEnvironmentConnectivityHandlers(options, host)
   registerRuntimeEnvironmentPortForwardHandlers(
     {
       getUserDataPath,
@@ -344,4 +344,6 @@ export function registerSavedServerCalls(
     },
     store
   )
+  registerDesktopCalls?.(store)
+  registerLazyRuntimeEnvironmentHandlers(options, host.ipc)
 }

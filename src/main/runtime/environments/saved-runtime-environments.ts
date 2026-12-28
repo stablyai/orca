@@ -1,3 +1,4 @@
+import { installReadOnlySharedHosts } from '../../bots/shared-with-me/shared-bot-host-key'
 import { holdLaunchReconnectOptOuts } from '../../ssh/application/ssh-host-user-disconnect'
 import type {
   RetainedRemoteRuntimeSubscription,
@@ -163,6 +164,15 @@ export function savedRuntimeEnvironmentsStarted(): boolean {
 /** A share ended or was removed: its host's saved session goes now, not at a later restart. */
 export function retireStateOfEndedSharedHosts(): Promise<void> {
   return retireRemovedHosts?.() ?? Promise.resolve()
+}
+
+export function startBackendSavedRuntimeEnvironments(
+  store: Store,
+  publishCatalogChanged: () => void,
+  hostInitialization: Promise<void>
+): Promise<void> {
+  installReadOnlySharedHosts(getUserDataPath())
+  return startSavedRuntimeEnvironments(store, publishCatalogChanged, hostInitialization)
 }
 
 /** Saved servers' status and removal, owned by main whether or not a window opens (headless serve). */

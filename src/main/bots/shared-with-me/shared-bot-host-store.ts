@@ -202,7 +202,10 @@ export class SharedBotHostStore {
   private readonly removed = new Set<string>()
   private readonly removedListeners = new Set<() => void>()
 
-  constructor(userDataPath: string) {
+  constructor(
+    userDataPath: string,
+    private readonly mode: 'readOnly' | 'writable' = 'writable'
+  ) {
     this.path = join(userDataPath, SHARED_BOT_HOSTS_FILENAME)
   }
 
@@ -220,7 +223,7 @@ export class SharedBotHostStore {
         return
       }
       // Not JSON: set aside for recovery by hand, so a fresh file can take new shares.
-      if (error instanceof SyntaxError) {
+      if (this.mode === 'writable' && error instanceof SyntaxError) {
         try {
           await rename(this.path, `${this.path}.corrupt-${Date.now()}`)
           setAside = true
@@ -365,6 +368,9 @@ export class SharedBotHostStore {
       return
     }
     this.entries = entries
+    if (this.mode === 'readOnly') {
+      return
+    }
     const declined = [...this.declinedAt.values(), ...this.kept.declined]
     const payload = { ...this.kept.top, v: 1, shares: [...entries, ...this.kept.shares], declined }
     const contents = JSON.stringify(payload, null, 2)

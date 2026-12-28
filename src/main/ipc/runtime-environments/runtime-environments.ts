@@ -10,7 +10,6 @@ import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-lay
 import { registerSavedServerCalls } from './connectivity/runtime-environment-connectivity-handlers'
 import { resetSharedControlSupport } from '../../runtime/environments/connections/runtime-environment-shared-control-support'
 import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-handler-channels'
-import { registerLazyRuntimeEnvironmentHandlers } from './lazy-runtime-environment-handlers'
 import { publishRuntimeEnvironmentCatalogChanged } from './catalog/runtime-environment-catalog-broadcast'
 import {
   closePendingSubscriptions,
@@ -43,7 +42,29 @@ export async function registerRuntimeEnvironmentHandlers(
   }
   ipcMain.removeAllListeners('runtimeEnvironments:subscriptionBinary')
   const host = { ipc: ipcMain, isHostWindowDocument }
-  registerSavedServerCalls(store, host, readDesktopConnectorAccount)
+  registerSavedServerCalls(store, host, readDesktopConnectorAccount, registerDesktopServerCalls)
+  registerRuntimeEnvironmentSubscriptionHandlers({
+    createAssociationObserver: (environmentId, identity) =>
+      createAiVaultAssociationObserver(environmentId, identity, invalidateAiVaultHostLegCache),
+    getUserDataPath,
+    remoteRuntimeSubscriptions,
+    pendingSubscriptions,
+    recordLayoutFrame: (environmentId, method, response) => {
+      if (shouldSkipRemoteLayoutFrame?.(environmentId)) {
+        return
+      }
+      // COMPAT(paired-legacy-mirror): older servers without layout.remoteClient.v1 mirror remote frames into profile-state.db.
+      recordRemoteLayoutFrame(store.parts.remoteLayoutSnapshots, environmentId, method, response)
+    }
+  })
+  await startSavedRuntimeEnvironments(
+    store,
+    publishRuntimeEnvironmentCatalogChanged,
+    hostInitialization
+  )
+}
+
+function registerDesktopServerCalls(store: Store): void {
   const invalidateTransport = invalidateRuntimeEnvironmentTransport
   registerLazyIpcHandleGroup(
     [
@@ -75,32 +96,4 @@ export async function registerRuntimeEnvironmentHandlers(
       await import('./pairing/runtime-environment-repair-handler')
     registerRuntimeEnvironmentRepairHandler({ getUserDataPath, invalidateTransport }, ipc)
   })
-
-  registerLazyRuntimeEnvironmentHandlers(
-    {
-      store,
-      getUserDataPath,
-      invalidateTransport: invalidateRuntimeEnvironmentTransport
-    },
-    ipcMain
-  )
-  registerRuntimeEnvironmentSubscriptionHandlers({
-    createAssociationObserver: (environmentId, identity) =>
-      createAiVaultAssociationObserver(environmentId, identity, invalidateAiVaultHostLegCache),
-    getUserDataPath,
-    remoteRuntimeSubscriptions,
-    pendingSubscriptions,
-    recordLayoutFrame: (environmentId, method, response) => {
-      if (shouldSkipRemoteLayoutFrame?.(environmentId)) {
-        return
-      }
-      // COMPAT(paired-legacy-mirror): older servers without layout.remoteClient.v1 mirror remote frames into profile-state.db.
-      recordRemoteLayoutFrame(store.parts.remoteLayoutSnapshots, environmentId, method, response)
-    }
-  })
-  await startSavedRuntimeEnvironments(
-    store,
-    publishRuntimeEnvironmentCatalogChanged,
-    hostInitialization
-  )
 }
