@@ -89,8 +89,10 @@ async function openInExternalEditor(
   }
   try {
     // VS Code and Cursor derive --remote wsl+<distro> from UNC paths.
-    const { path, sharePath: wslSharePath } = target
-    await launchExternalEditor(resolveExternalEditorLaunchSpec(command, path, { wslSharePath }))
+    const { path, sharePath: wslSharePath, isDirectory: targetIsDirectory } = target
+    await launchExternalEditor(
+      resolveExternalEditorLaunchSpec(command, path, { wslSharePath, targetIsDirectory })
+    )
     return { ok: true }
   } catch {
     return { ok: false, reason: 'launch-failed' }

@@ -30,6 +30,7 @@ export function useQuickSubmitAction(
     | 'workspaceIdentityState'
     | 'asyncComposerState'
     | 'derivedComposerState'
+    | 'setupScript'
     | 'sparseCheckout'
     | 'githubSubmitResolution'
     | 'branchStartPointActions'
@@ -56,14 +57,10 @@ export function useQuickSubmitAction(
     parentWorktreeId,
     sourceIntentBlocksCreate
   } = groups.workspaceIdentityState
-  const { revealSetupChoice, setCreateError, setCreating, setupDecision } =
-    groups.asyncComposerState
-  const {
-    effectiveLinkedPR,
-    fallbackCreatureName,
-    parsedLinkedIssueNumber,
-    requiresExplicitSetupChoice
-  } = groups.derivedComposerState
+  const { revealSetupChoice, setCreateError, setCreating } = groups.asyncComposerState
+  const { effectiveLinkedPR, fallbackCreatureName, parsedLinkedIssueNumber } =
+    groups.derivedComposerState
+  const { decision: setupDecision, needsChoice } = groups.setupScript
   const { error: sparseError } = groups.sparseCheckout
   const { resolvePendingSmartGitHubSubmit } = groups.githubSubmitResolution
   const { showProjectRequiredError } = groups.branchStartPointActions
@@ -135,7 +132,7 @@ export function useQuickSubmitAction(
         return
       }
 
-      if (requiresExplicitSetupChoice && !setupDecision) {
+      if (needsChoice) {
         // The Run/Skip choice lives in Advanced; reveal it rather than refuse silently.
         revealSetupChoice()
         return
@@ -284,7 +281,7 @@ export function useQuickSubmitAction(
       parentWorktreeId,
       parsedLinkedIssueNumber,
       repoId,
-      requiresExplicitSetupChoice,
+      needsChoice,
       resolvePendingSmartGitHubSubmit,
       selectedRepo,
       selectedRepoRequiresConnection,
