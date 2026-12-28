@@ -44,6 +44,8 @@ type OpenWatch = {
   quietSince: number | null
 }
 
+export type RelayRowsWatch = Readonly<Pick<WatchedServer, 'host'>>
+
 type WatchedServer = {
   host: DescribedRelayHost
   connections: Set<string>
@@ -81,7 +83,7 @@ export class RelayHostRowsAnnouncer {
         if (!server) {
           return
         }
-        const held = this.sources.noticeGate?.(environmentId, this.heldByPlainReader(server.host))
+        const held = this.sources.noticeGate?.(server.host, this.heldByPlainReader(server.host))
         if (held) {
           this.announceAfterRead(server.host, held, true)
         } else {
@@ -196,6 +198,15 @@ export class RelayHostRowsAnnouncer {
       announce: () => this.announce(server),
       again: () => this.coalescer.schedule(host.environmentId)
     })
+  }
+
+  watchFor(id: string, state: 'held' | 'live'): RelayRowsWatch | undefined {
+    const server = this.servers.get(id)
+    return server && (state === 'held' || this.watching(server)) ? server : undefined
+  }
+
+  iconNotice(host: DescribedRelayHost, action: 'schedule' | 'cancel' | 'flush' = 'schedule'): void {
+    this.coalescer[action](host.environmentId)
   }
 
   private announce(server: WatchedServer): void {

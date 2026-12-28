@@ -27,6 +27,7 @@ import {
   readWorktreeCatalogSnapshot,
   type WorktreeCatalogSnapshot
 } from '../../worktree/catalog/worktree-catalog-snapshot-client'
+import { withoutEmptyChatRows } from '../../worktree/row-presentation/worktree-host-row-identity'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import {
   hostRepoCatalogRepos,
@@ -65,9 +66,10 @@ const storedWorktreeRowSchema = z.looseObject({
   isPinned: z.boolean(),
   linkedPR: z.looseObject({ number: z.number(), state: z.string() }).nullable()
 })
-const storedWorktreeRow = z.custom<Worktree>(
-  (row) => storedWorktreeRowSchema.safeParse(row).success
-)
+// Older clients can persist new host fields. Drop stale chat icons without losing the offline list.
+const storedWorktreeRow = z
+  .custom<Worktree>((row) => storedWorktreeRowSchema.safeParse(row).success)
+  .transform((row) => (row.emptyChatAgentTypes === undefined ? row : withoutAgentState(row)))
 const storedRelayHostSchema = z.looseObject({
   hostId: z.string().startsWith('runtime:'),
   label: z.string(),
@@ -83,6 +85,7 @@ function withoutAgentState(row: Worktree): Worktree {
     sidebarStatus: _sidebarStatus,
     hasHostSidebarActivity: _hasHostSidebarActivity,
     agents: _agents,
+    emptyChatAgentTypes: _emptyChatAgentTypes,
     // Terminal output: never stored, and nothing on the page draws it.
     preview: _preview,
     lastOutputAt: _lastOutputAt,
@@ -188,9 +191,11 @@ export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, Se
     const snapshots = input.deltas ? serverRowSnapshots.deltas : serverRowSnapshots.full
     const fetched = await fetchServerWorkspaces(client, snapshots)
     const held = withoutRemovedServerProjects(previous ?? NO_SERVER_WORKSPACES, readMark)
-    return fetched
-      ? applyServerWorkspaces(held, settleServerProjectRemovals(fetched, readMark))
-      : held
+    if (fetched) {
+      return applyServerWorkspaces(held, settleServerProjectRemovals(fetched, readMark))
+    }
+    const worktrees = withoutEmptyChatRows(held.worktrees)
+    return worktrees === held.worktrees ? held : { ...held, worktrees }
   },
   staleTime: HOST_LIST_POLL_MS,
   gcTime: 30 * 60_000,

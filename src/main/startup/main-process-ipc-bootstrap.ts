@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron'
-import { logStartupMilestone } from './diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { mainProcessState as state } from './main-process-state'
 import { parseOpenInMainWindowRequest } from '../../shared/window-ownership/main-window-view-request'
 import { registerDesktopCoreOwnerIpcHandlers } from '../ipc/desktop-core-owner-setting-ipc'
@@ -34,7 +34,7 @@ export function registerMainProcessIpcHandlers(): void {
       state.firstWindowStartupServicesReady,
       state.managedWslCliStartupBarrierReady
     ])
-    await state.core.runtime?.prepareStructuredAgentSessionStartupRestoration()
+    await state.core.runtime?.parts.chats.prepareStructuredAgentSessionStartupRestoration()
   })
   // Only hosts holding a saved/new structured chat have local rows for the renderer to mirror.
   ipcMain.handle('app:holdsStructuredAgentSessions', () => structuredAgentSessionsHeld())
@@ -57,8 +57,8 @@ export function registerMainProcessIpcHandlers(): void {
       localPtyProviderStartupReady: state.localPtyProviderStartupReady,
       reconcile: async () => {
         try {
-          await state.core.runtime?.refreshRestoredOrchestrationAuthority()
-          return await state.core.runtime?.reconcileLegacyWorkerTerminals({
+          await state.core.runtime?.parts.recovery.refreshRestoredOrchestrationAuthority()
+          return await state.core.runtime?.parts.recovery.reconcileLegacyWorkerTerminals({
             materializeRenderer: true
           })
         } finally {
@@ -66,7 +66,7 @@ export function registerMainProcessIpcHandlers(): void {
 
           const { placeUnshownLiveTerminalsBestEffort } =
             await import('../runtime/terminal/adoption/unshown-live-terminal-placement')
-          await placeUnshownLiveTerminalsBestEffort(state.core.runtime)
+          await placeUnshownLiveTerminalsBestEffort(state.core.runtime?.parts.queries)
         }
       },
       onDeferredRecoveryError: (error) => {
@@ -76,7 +76,7 @@ export function registerMainProcessIpcHandlers(): void {
       // Only the pass after terminal reconnect leaves every restored worker terminal resolvable.
       if (options?.afterReconnect === true) {
         state.core.runtime?.startupWorkerAuthority.finish()
-        void state.core.runtime?.reportWorkerStopsAcrossRestartOnce()
+        void state.core.runtime?.parts.recovery.reportWorkerStopsAcrossRestartOnce()
       }
     })
   })

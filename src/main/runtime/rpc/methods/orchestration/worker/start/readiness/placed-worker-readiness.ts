@@ -56,7 +56,7 @@ export async function handOverWhenReady(
   // A structured worker's one Setup wait: the background wait takes it over if the budget ends first.
   const setupWatch = args.structuredSession
     ? watchStructuredWorkerSetup({
-        runtime: args.runtime,
+        workspaceCreation: args.runtime.parts.workspaceCreation,
         setup: setupStage.setup,
         effects: setupStage.effects
       })
@@ -143,7 +143,7 @@ function watchLaunchSetupEnd(args: PlacedWorkerReadiness): SetupEndWatch | null 
     return null
   }
   const ptyId = workerPanePtyId(args.runtime, terminalHandle, args.readiness)
-  return ptyId ? watchSetupEnd(args.runtime, ptyId) : null
+  return ptyId ? watchSetupEnd(args.runtime.parts.output, ptyId) : null
 }
 
 /** Waits, within the caller's budget, for the placed worker to take its brief. Null: it can now. Else
@@ -245,14 +245,14 @@ export async function wakeReusedSleptAgent(
   if (placed.structuredSession || workerChat) {
     return null
   }
-  const processIncarnation = runtime.sleptAgents.paneForHandle(placed.terminalHandle)
+  const processIncarnation = runtime.parts.resume.sleptAgents.paneForHandle(placed.terminalHandle)
     ? runtime.getTerminalProcessIncarnation(placed.terminalHandle)
     : null
-  const wake = runtime.wakeSleptAgentHandle(placed.terminalHandle, { timeoutMs })
+  const wake = runtime.parts.resume.wakeSleptAgentHandle(placed.terminalHandle, { timeoutMs })
   if (!wake) {
     return null
   }
-  const agent = runtime.sleptAgentWakes.agentOf(placed.terminalHandle)
+  const agent = runtime.parts.resume.sleptAgentWakes.agentOf(placed.terminalHandle)
   await wake
   return { processIncarnation, agent }
 }
@@ -273,7 +273,11 @@ async function settleReadinessWait(
   }
   throw terminalExitError(
     wait.blockedReason
-      ? await agentStartupBlockedMessage(runtime, setupStage.terminalHandle, wait.blockedReason)
+      ? await agentStartupBlockedMessage(
+          runtime.parts.queries,
+          setupStage.terminalHandle,
+          wait.blockedReason
+        )
       : unobserved
         ? `Orca lost sight of Setup (${wait.reason}), so it never sent the brief; Setup may still be running.`
         : structuredSession

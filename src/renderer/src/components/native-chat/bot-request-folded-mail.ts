@@ -5,6 +5,7 @@ import type { AgentMessageSource } from '../../../../shared/agent-session/journa
 import { mailNoticeMessageIds } from '../../../../shared/bots/requests/bot-request-card-view'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { createListenerSet } from '../../../../shared/collections/listener-set'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const folded = new Set<string>()
 // The same IDs in fold order, so a transcript reads only the folds since its last read. Like
@@ -61,10 +62,8 @@ export function useBotRequestFoldedMail(
   rows: readonly NativeChatMessage[] | undefined
 ): ReadonlySet<string> {
   const snapshot = useMemo(() => foldedMailSnapshot(rows), [rows])
-  return useSyncExternalStore(rows ? listeners.subscribe : subscribeNothing, snapshot)
+  return useSyncExternalStore(rows ? listeners.subscribe : subscribeToNothing, snapshot)
 }
-
-const subscribeNothing = (): (() => void) => () => {}
 
 /** Whether every message a mail notice points at is shown on a request card. */
 export function useFoldedIntoBotRequest(from: AgentMessageSource | undefined): boolean {

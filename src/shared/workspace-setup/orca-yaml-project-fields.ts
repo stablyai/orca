@@ -4,18 +4,11 @@ import {
   isOrcaYamlFieldWithinLimit,
   MAX_ORCA_YAML_COLLECTION_ENTRIES
 } from './orca-yaml-file-limit'
+import { asPlainRecord } from '../validation/plain-record'
 
 const MAX_SECRET_DECLARATIONS = 100
 const SECRET_ENV_NAME_RE = /^[A-Z_][A-Z0-9_]{0,127}$/
 const DEFAULT_TAB_COLOR_RE = /^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$/
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    return null
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: value is verified as a non-null, non-array object
-  return value as Record<string, unknown>
-}
 
 function asTrimmedString(value: unknown): string | undefined {
   if (typeof value !== 'string' || !isOrcaYamlFieldWithinLimit(value)) {
@@ -31,7 +24,7 @@ export function normalizeDefaultTabs(value: unknown): OrcaDefaultTabTemplate[] {
   }
   return value
     .map((entry) => {
-      const record = asRecord(entry)
+      const record = asPlainRecord(entry)
       if (!record) {
         return null
       }
@@ -58,7 +51,7 @@ export function normalizeProjectCommands(value: unknown): OrcaProjectCommand[] {
   const seenNames = new Set<string>()
   const commands: OrcaProjectCommand[] = []
   for (const entry of value) {
-    const record = asRecord(entry)
+    const record = asPlainRecord(entry)
     if (!record) {
       continue
     }
@@ -104,7 +97,7 @@ export function normalizeSecretDeclarations(value: unknown): ProjectSecretDeclar
       }
       continue
     }
-    const record = asRecord(entry)
+    const record = asPlainRecord(entry)
     if (!record) {
       continue
     }

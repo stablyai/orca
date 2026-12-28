@@ -65,7 +65,6 @@ async function restore(
   const options = { command: `${args.command} --plugin-dir /p`, env: { ...args.env } }
   const moved = await followMovedClaudeResume(
     {
-      agentSessionResumeClaims: claims,
       getAgentRowsForProviderSession: () => [makeRow({ paneKey: holder })],
       openAgentSessionRecordStore: async () => {
         if (!chatsReadable) {
@@ -75,8 +74,10 @@ async function restore(
           listConversations: () => [],
           getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [] })
         }
-      }
+      },
+      parts: { chats: { mayRunInAnotherTerminal: async () => false } }
     },
+    claims,
     args,
     null,
     options,

@@ -6,18 +6,18 @@ import type { AgentPaneChange } from '../agent-hooks/observations/agent-transiti
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalRenderItem
-} from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionExecutionLocation } from '../../shared/agent-session/lifecycle/agent-session-record'
-import { codexProviderHandle } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import { codexProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   newestOpenStructuredAgentSessionAsyncQuestion,
   structuredAgentSessionAwaitsAnswer
-} from '../../shared/agent-session/view/structured-agent-session-async-questions'
-import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/native-chat/input/questions/codex-async-question-input'
+} from '#shared/agent-session/view/structured-agent-session-async-questions'
+import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/codex-async-question-input'
 import { SqlAgentSessionJournal } from '../native-chat/agent-session-journal/store/journal-sql-store'
 import {
   closeTestAgentSessionDatabase,
@@ -189,18 +189,23 @@ function createRig(options?: { conversation?: ConversationKey; localBridge?: boo
       journal: { queuedMessages: { returned: async () => [] } }
     }),
     currentWork: async () => ({ actionablePrompts: () => actionablePrompts }),
-    respondToPrompt: async () => {
-      respondCalls += 1
-      if (holdRespond) {
-        const gate = holdRespond
-        holdRespond = null
-        await gate
+    mutations: {
+      respondToPrompt: async () => {
+        respondCalls += 1
+        if (holdRespond) {
+          const gate = holdRespond
+          holdRespond = null
+          await gate
+        }
+        if (actionablePrompts.length === 0) {
+          return {
+            ok: false as const,
+            refusal: { code: 'agent_session_already_resolved' as const }
+          }
+        }
+        actionablePrompts = []
+        return { ok: true as const }
       }
-      if (actionablePrompts.length === 0) {
-        return { ok: false as const, refusal: { code: 'agent_session_already_resolved' as const } }
-      }
-      actionablePrompts = []
-      return { ok: true as const }
     },
     send: async (
       _caller: unknown,
@@ -475,16 +480,16 @@ describe('PR #71684 review-note regression tests', () => {
       { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Ask me a shape' }] },
       { fence: 2, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
     )
-    const askBody = (callId: string) => ({
+    const askBody = (callId: string, title = 'Second shape?') => ({
       kind: 'message' as const,
       role: 'assistant' as const,
       blocks: [
-        { type: 'text' as const, text: 'Second shape?\n- Triangle\n- Star' },
+        { type: 'text' as const, text: `${title}\n- Triangle\n- Star` },
         {
           type: 'tool-call' as const,
           name: CODEX_ASYNC_QUESTION_TOOL,
           callId,
-          input: { questions: [{ title: 'Second shape?', options: ['Triangle', 'Star'] }] }
+          input: { questions: [{ title, options: ['Triangle', 'Star'] }] }
         }
       ]
     })
@@ -613,14 +618,19 @@ describe('PR #71684 review-note regression tests', () => {
 
       // 4) Re-seed a fresh open question and confirm cold Slack/Discord button answer still works.
       const j2 = await openJournal()
+      const token = [`eyJ${'FAKEheader1'}`, 'FAKEpayload2', 'FAKEsignature3'].join('.')
       const ask2 = await j2.appendItem(
         { provider: 'orca', clientMessageId: 'ask-restart-2' },
-        askBody('call-restart-2'),
+        askBody('call-restart-2', `Is ${token} right?`),
         { fence: 2, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
       )
       await j2.close()
+      // The chat app is shown it without the token; the agent still gets its own words back.
+      expect(await seam.openAsyncQuestion(host, conv)).toMatchObject({
+        text: 'Is [login token removed] right?'
+      })
       expect(await seam.answer(host, conv, ask2.itemId, '1')).toEqual({ outcome: 'accepted' })
-      expect(sent.at(-1)).toBe('> Second shape?\n\nTriangle')
+      expect(sent.at(-1)).toBe(`> Is ${token} right?\n\nTriangle`)
     } finally {
       seam.dispose('connectors_disabled')
       await closeTestAgentSessionDatabase(root)

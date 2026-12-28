@@ -7,7 +7,7 @@ import {
   LARK_TENANT_EVENTS,
   larkEndpoints,
   type LarkRegion
-} from '../../shared/connector-bot-lark-contract'
+} from '#shared/connector-bot-lark-contract'
 import { mainSessionFetch } from '../network/main-session-fetch'
 import { asLarkNumber, asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
 
