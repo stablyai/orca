@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { BOT_MAX_MEMBERS, type BotMember } from '../../../../src/shared/bot-types'
 import {
   foundAsMember,
+  tellNamesakesApart,
   type BotPeopleFound,
   type BotPersonFound
 } from '../../../../src/shared/bots/access/bot-people-found'
@@ -28,8 +29,9 @@ function useMemberSearch(
   connector: WhoCanAskConnector,
   query: string,
   idle: boolean
-): { search: Search; retry: () => void } {
+): { search: Search; seen: ReadonlyMap<string, BotPersonFound>; retry: () => void } {
   const [search, setSearch] = useState<Search>({ status: 'loading' })
+  const [seen, setSeen] = useState<ReadonlyMap<string, BotPersonFound>>(new Map())
   const [attempt, setAttempt] = useState(0)
   const { search: find, errorMessage } = connector
   useEffect(() => {
@@ -41,6 +43,10 @@ function useMemberSearch(
     const timer = setTimeout(() => {
       void find(memberSearchText(query)).then((result) => {
         if (current) {
+          if (result.ok) {
+            const { members } = result.value
+            setSeen((known) => new Map([...known, ...members.map((one) => [one.id, one] as const)]))
+          }
           setSearch(
             result.ok
               ? { status: 'ready', found: result.value }
@@ -55,10 +61,10 @@ function useMemberSearch(
     }
     // Keyed by connector, not its search: a route read rebuilds that without changing what it finds.
   }, [connector.key, query, attempt, idle])
-  return { search, retry: () => setAttempt((count) => count + 1) }
+  return { search, seen, retry: () => setAttempt((count) => count + 1) }
 }
 
-const NoMatch = ({ title, detail }: { title: string; detail: string }) => (
+const NoMatch = ({ title, detail }: { title: string; detail?: string }) => (
   <MobileStateView title={title} message={detail} />
 )
 
@@ -74,22 +80,26 @@ export function MobileBotWhoCanAskPicker(props: {
   const t = useMobileTranslation()
   const { connector } = props
   const [query, setQuery] = useState('')
-  const [picked, setPicked] = useState<BotMember[]>(props.initialPicked)
+  const [ticked, setTicked] = useState<BotMember[]>(props.initialPicked)
   const needle = memberSearchText(query).toLowerCase()
   const idle = needle === '' ? connector.idleHint : undefined
-  const { search, retry } = useMemberSearch(connector, query, idle !== undefined)
+  const { search, seen, retry } = useMemberSearch(connector, query, idle !== undefined)
   const listed = connector.listed
   const added = new Set(listed.map((member) => member.id))
+  // Against everyone seen so far, so a name told apart once stays so until it is saved.
+  const everyone = [...seen.values(), ...listed, ...ticked]
+  const picked = tellNamesakesApart(ticked, everyone)
   const full =
     props.members.length + picked.length >= BOT_MAX_MEMBERS ||
     added.size + picked.length >= connector.max
   const isPicked = (id: string): boolean => picked.some((entry) => entry.id === id)
   const toggle = (member: BotMember): void =>
-    setPicked((current) =>
+    setTicked((current) =>
       isPicked(member.id) ? current.filter((entry) => entry.id !== member.id) : [...current, member]
     )
 
-  const found = search.status === 'ready' && !idle ? search.found.members : []
+  const found =
+    search.status === 'ready' && !idle ? tellNamesakesApart(search.found.members, everyone) : []
   const isOwner = (id: string): boolean => connector.ownerIds.includes(id)
   const addable = found.filter((person) => !added.has(person.id) && !isOwner(person.id))
   const roles = addable.filter((entry) => entry.role)
@@ -105,7 +115,7 @@ export function MobileBotWhoCanAskPicker(props: {
         key={member.id}
         leading={<MobileWhoCanAskMemberFace member={member} />}
         title={whoCanAskName(member)}
-        wrapTitle={member.kind === 'group'}
+        wrapTitle={member.source === 'lark'}
         subtitle={handleLine(member.name, handle)}
         selected={on}
         accessibilityRole="checkbox"
@@ -128,13 +138,18 @@ export function MobileBotWhoCanAskPicker(props: {
   // Ticked people the current search no longer shows stay on top, so what's added is on screen.
   const offScreen = picked.filter((member) => !addable.some((person) => person.id === member.id))
 
-  const people = idle ? (
-    <MobileStateView title={idle.title} message={idle.detail} />
-  ) : search.status === 'failed' ? (
+  const findsColleagues = search.status === 'ready' && search.found.findsColleagues === true
+  const partFailed = search.status === 'ready' && search.found.searchFailed === true
+  const searchError =
+    search.status === 'failed' ? search.error : partFailed ? connector.errorMessage('') : null
+  const failedView = searchError ? (
     <MobileStateView
-      title={search.error}
+      title={searchError}
       action={{ label: t('bots.whoCanAsk.retry', 'Try again'), onPress: retry }}
     />
+  ) : null
+  const people = idle ? (
+    <MobileStateView title={idle.title} message={idle.detail} />
   ) : search.status === 'loading' ? (
     <MobileStateView loading title={t('bots.whoCanAsk.searching', 'Searching…')} />
   ) : addable.length > 0 ? (
@@ -142,20 +157,27 @@ export function MobileBotWhoCanAskPicker(props: {
       {connector.rolesHeading ? pickGroup(connector.rolesHeading, roles) : null}
       {connector.groupsHeading ? pickGroup(connector.groupsHeading, groups) : null}
       {pickGroup(connector.peopleHeading, individuals)}
+      {failedView}
     </>
-  ) : needle === '' && connector.emptyHint ? (
+  ) : failedView ? (
+    failedView
+  ) : needle === '' && connector.emptyHint && !findsColleagues ? (
     <NoMatch {...connector.emptyHint} />
   ) : found.length > 0 ? (
     <MobileStateView title={t('bots.whoCanAsk.allAdded', 'They can already ask')} />
   ) : needle === '' ? null : (
-    <NoMatch {...connector.noMatch(query.trim())} />
+    <NoMatch
+      {...connector.noMatch(query.trim())}
+      // Its advice is for an app that knows only who it met.
+      {...(findsColleagues ? { detail: undefined } : {})}
+    />
   )
   // One line under the list: why rows stopped taking ticks, or that the list is cut short.
   const note = full
     ? t('bots.whoCanAsk.cap', '{{count}} people is the most here.', {
         count: Math.min(connector.max, BOT_MAX_MEMBERS - props.members.length + added.size)
       })
-    : search.status === 'ready' && !idle && !search.found.complete
+    : search.status === 'ready' && !idle && !partFailed && !search.found.complete
       ? t('bots.whoCanAsk.incomplete', 'Not everyone is listed. Search by name to find someone.')
       : null
 
