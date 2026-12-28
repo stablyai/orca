@@ -56,11 +56,23 @@ jobs:
     needs: [plan, packages]
     strategy:
       fail-fast: false
-      max-parallel: 5
-      matrix: { mode: '${{ fromJSON(needs.plan.outputs.modes) }}', part: '${{ fromJSON(needs.plan.outputs.parts) }}' }
+      max-parallel: 8
+      matrix:
+        {
+          mode: '${{ fromJSON(needs.plan.outputs.modes) }}',
+          part: '${{ fromJSON(needs.plan.outputs.parts) }}'
+        }
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    env: { GH_TOKEN: '${{ github.token }}', MODE: '${{ matrix.mode }}', PART: '${{ matrix.part }}', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+    env:
+      {
+        GH_TOKEN: '${{ github.token }}',
+        MODE: '${{ matrix.mode }}',
+        PART: '${{ matrix.part }}',
+        ORCA_BACKGROUND_LAUNCH: '1',
+        ORCA_TELEMETRY_DISABLED: '1',
+        DO_NOT_TRACK: '1'
+      }
     steps:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab, persist-credentials: false }
@@ -110,4 +122,5 @@ jobs:
           test "$(cat "$HOME"/out/*/results.json | grep -c 'paired flood')" = 4
       - if: always()
         uses: actions/upload-artifact@v7
-        with: { name: 'paired-${{ matrix.mode }}-${{ matrix.part }}', path: ~/out, retention-days: 14 }
+        with:
+          { name: 'paired-${{ matrix.mode }}-${{ matrix.part }}', path: ~/out, retention-days: 14 }

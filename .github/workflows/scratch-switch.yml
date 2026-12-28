@@ -10,7 +10,12 @@ permissions:
 jobs:
   plan:
     runs-on: ubuntu-slim
-    outputs: { modes: '${{ steps.m.outputs.modes }}', parts: '${{ steps.m.outputs.parts }}', dry: '${{ steps.m.outputs.dry }}' }
+    outputs:
+      {
+        modes: '${{ steps.m.outputs.modes }}',
+        parts: '${{ steps.m.outputs.parts }}',
+        dry: '${{ steps.m.outputs.dry }}'
+      }
     steps:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab, persist-credentials: false }
@@ -20,11 +25,25 @@ jobs:
     needs: plan
     strategy:
       fail-fast: false
-      max-parallel: 20
-      matrix: { mode: '${{ fromJSON(needs.plan.outputs.modes) }}', part: '${{ fromJSON(needs.plan.outputs.parts) }}' }
+      max-parallel: 6
+      matrix:
+        {
+          mode: '${{ fromJSON(needs.plan.outputs.modes) }}',
+          part: '${{ fromJSON(needs.plan.outputs.parts) }}'
+        }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    env: { GH_TOKEN: '${{ github.token }}', MODE: '${{ matrix.mode }}', PART: '${{ matrix.part }}', TIMING: '1', DRY: '${{ needs.plan.outputs.dry }}', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+    env:
+      {
+        GH_TOKEN: '${{ github.token }}',
+        MODE: '${{ matrix.mode }}',
+        PART: '${{ matrix.part }}',
+        TIMING: '1',
+        DRY: '${{ needs.plan.outputs.dry }}',
+        ORCA_BACKGROUND_LAUNCH: '1',
+        ORCA_TELEMETRY_DISABLED: '1',
+        DO_NOT_TRACK: '1'
+      }
     steps:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab, persist-credentials: false }
@@ -88,4 +107,9 @@ jobs:
           echo "complete blocks: $good"; test "$good" = "$(echo $order | wc -w)"
       - if: always()
         uses: actions/upload-artifact@v7
-        with: { name: "${{ needs.plan.outputs.dry == 'true' && 'dry' || 'switch' }}-${{ matrix.mode }}-${{ matrix.part }}", path: ~/out, retention-days: 14 }
+        with:
+          {
+            name: "${{ needs.plan.outputs.dry == 'true' && 'dry' || 'switch' }}-${{ matrix.mode }}-${{ matrix.part }}",
+            path: ~/out,
+            retention-days: 14
+          }

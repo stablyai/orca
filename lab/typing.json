@@ -1,1 +1,1 @@
-{ "modes": ["node-ab", "bun-ab", "bun-daemon-ab"], "parts": [1, 2, 3], "dry": false }
+{ "modes": ["node-ab", "bun-ab", "bun-daemon-ab"], "parts": [1, 2], "dry": false }
