@@ -250,6 +250,27 @@ export function readWindowSubmissions(
   return result
 }
 
+export function readJoinedSendPositions(
+  scope: JournalSqlScope,
+  submissions: readonly AgentJournalSubmission[]
+): ReadonlyMap<string, number> {
+  const joined = submissions.flatMap((send) => (send.answeredInTurn ? [send.clientMessageId] : []))
+  if (joined.length === 0) {
+    return new Map()
+  }
+  const rows = scope.db
+    .prepare(`SELECT receipt.message_id,receipt.cursor_sequence
+    FROM json_each(?) ids CROSS JOIN journal_send_receipts receipt
+    WHERE receipt.session_id=+? AND receipt.epoch=+? AND receipt.message_id=ids.value`)
+    .all(JSON.stringify(joined), ...scope.prefix)
+  return new Map(
+    rows.map((row) => {
+      const read = scope.examined(row)
+      return [String(read.message_id), Number(read.cursor_sequence)]
+    })
+  )
+}
+
 function readSend(scope: JournalSqlScope, messageId: string): AgentJournalSubmission {
   const row = scope.db
     .prepare(`SELECT payload_json FROM journal_submission_attempts

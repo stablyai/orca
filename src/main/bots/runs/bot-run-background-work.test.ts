@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
-import { journalSubmission } from '../chats/bot-journal-submission.test-fixture'
-import { readJoinedMessagePositions } from './bot-run-background-work'
 import { watchBotTurnEnds, type BotTurnEnd } from './bot-run-turn-watch'
 import {
   assistantText,
@@ -771,16 +769,6 @@ describe('automation runs with late Claude background work', () => {
     await vi.advanceTimersByTimeAsync(1_000)
     await report(h, 'p', 'Your salary is 1.')
     expect(await postedBy(run)).toEqual([])
-  })
-
-  it('does not compare a read saved after the chat was reset with the journal before it', async () => {
-    const answeredInTurn = { turnItemId: 'turn-1', via: 'steer' as const }
-    const joined = journalSubmission({ clientMessageId: 'joined-1', answeredInTurn })
-    const cursor = { epoch: 'after-reset', sequence: 20 }
-    const saved = { clientMessageId: 'joined-1', providerItemId: 'u', cursor, acceptedAt: NOW }
-    const before = { cursor: { epoch: 'e1', sequence: 40 }, submissions: [joined] }
-    const reads = { receiptFor: async () => saved }
-    expect(await readJoinedMessagePositions(reads, before)).toEqual(new Map())
   })
 
   it.each([{ exits: false }, { exits: true }])(

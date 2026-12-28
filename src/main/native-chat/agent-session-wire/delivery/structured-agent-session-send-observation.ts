@@ -2,7 +2,10 @@
 import type { AgentJournalSnapshot } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { pendingStructuredAgentSessionPrompt } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import type { JournalOperationWindowAnchors } from '../../agent-session-journal/operation-window/journal-domain-operation-window'
+import type {
+  JournalOperationWindow,
+  JournalOperationWindowAnchors
+} from '../../agent-session-journal/operation-window/journal-domain-operation-window'
 import {
   isUnsettledQueuedMessage,
   type QueuedMessageRow
@@ -20,6 +23,7 @@ export type StructuredSendObservation = {
   card: QueuedMessageRow | null
   /** The rows that place the send's turn, not the whole chat. */
   journal: AgentJournalSnapshot
+  joinedPositions: JournalOperationWindow['joinedPositions']
   /** What the live agent is asking the person in that turn now, if anything. */
   asking: (turnItemId: string) => Promise<'question' | 'permission' | null>
 }
@@ -76,13 +80,14 @@ export async function observeStructuredSend(
   )
   const row = queued.kind === 'get' ? queued.card : null
   const card = row && isUnsettledQueuedMessage(row) ? row : null
-  const { snapshot } = await reads.operationWindow(
+  const { snapshot, joinedPositions } = await reads.operationWindow(
     { ...window, operationIds: [clientMessageId] },
     options
   )
   return {
     card,
     journal: snapshot,
+    joinedPositions,
     // Only the live agent's actionable prompts count: read from currentWork without rescanning tool history.
     asking: async (turnItemId) => {
       signal?.throwIfAborted()

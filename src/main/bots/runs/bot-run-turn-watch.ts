@@ -22,7 +22,6 @@ import { observeStructuredSend } from '../../native-chat/agent-session-wire/deli
 import type { BackgroundRunPower } from '../automations/bot-background-run'
 import {
   createBackgroundWait,
-  readJoinedMessagePositions,
   resolveRunBackgroundWork,
   type BackgroundWaitScope
 } from './bot-run-background-work'
@@ -101,7 +100,12 @@ async function readRunTurn(
   // Work that ends during the journal read may open a follow-up turn that read missed.
   const liveBefore = waitForBackground ? liveWork() : undefined
   // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
-  const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
+  const observed = await observeStructuredSend(
+    host,
+    send,
+    { withoutToolOutput: true, withJoinedPositions: waitForBackground },
+    { signal }
+  )
   const queued = observed.card !== null
   const { items, cursor } = observed.journal
   if (undecidedIn !== undefined && undecidedIn !== cursor.epoch) {
@@ -160,14 +164,16 @@ async function readRunTurn(
       : unavailable('unread')
   }
   if (waitForBackground && !shared && !cut && outcome === 'success') {
-    const joined = await readJoinedMessagePositions(
-      await host.journalReads(send.sessionId),
-      observed.journal
-    )
-    signal.throwIfAborted()
     const live = [liveBefore, liveWork()]
     const closedItsChat = chatClosedOnItsOwnTurn(send)
-    return resolveRunBackgroundWork(observed.journal, sent, joined, live, capExpired, closedItsChat)
+    return resolveRunBackgroundWork(
+      observed.journal,
+      sent,
+      observed.joinedPositions,
+      live,
+      capExpired,
+      closedItsChat
+    )
   }
   const reply = shared ? undefined : structuredAgentSessionTurnReply(items, sent.itemId)
   return {

@@ -1,6 +1,5 @@
 import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionJournalReads } from '../../native-chat/agent-session-journal/journal-reads'
 import type {
   AgentJournalSnapshot,
   AgentJournalTurnLifecycle
@@ -71,32 +70,13 @@ export function createBackgroundWait(
   }
 }
 
-/** Where the journal saved that the agent took each message into a running turn. */
-export async function readJoinedMessagePositions(
-  reads: Pick<AgentSessionJournalReads, 'receiptFor'>,
-  { cursor, submissions }: Pick<AgentJournalSnapshot, 'cursor' | 'submissions'>
-): Promise<ReadonlyMap<string, number>> {
-  const receipts = await Promise.all(
-    submissions
-      .filter(({ answeredInTurn }) => answeredInTurn)
-      .map(({ clientMessageId }) => reads.receiptFor(clientMessageId))
-  )
-  return new Map(
-    receipts.flatMap((receipt) =>
-      receipt?.cursor.epoch === cursor.epoch
-        ? [[receipt.clientMessageId, receipt.cursor.sequence] as const]
-        : []
-    )
-  )
-}
-
 type RunTurn = { itemId: string; turn: AgentJournalTurnLifecycle }
 
 /** The run's own turns, and the calls that belong to messages which joined them. */
 function traceRunTurns(
   journal: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
   sent: RunTurn,
-  joinedPositions: ReadonlyMap<string, number>,
+  joinedPositions: ReadonlyMap<string, number> | undefined,
   closedItsChat: boolean
 ) {
   const lastOutputAt = new Map<string, number>()
@@ -114,7 +94,7 @@ function traceRunTurns(
     const turnItemId = s.answeredInTurn?.turnItemId
     if (s.dispatchState !== 'rejected' && turnItemId) {
       // Not where it was sent: the agent can still launch its own work before it reads the message.
-      const read = joinedPositions.get(s.clientMessageId) ?? Infinity
+      const read = joinedPositions?.get(s.clientMessageId) ?? Infinity
       // With no output after it, the receipt came with the turn's end and doesn't say when that was.
       const known = read < (lastOutputAt.get(turnItemId) ?? -Infinity)
       const at = known ? read : (s.submittedSequence ?? -Infinity)
@@ -179,7 +159,7 @@ function traceRunTurns(
 export function resolveRunBackgroundWork(
   journal: Pick<AgentJournalSnapshot, 'cursor' | 'items' | 'submissions'>,
   sent: RunTurn,
-  joinedPositions: ReadonlyMap<string, number>,
+  joinedPositions: ReadonlyMap<string, number> | undefined,
   liveWork: readonly (LiveBackgroundWorkSummary | undefined)[],
   capExpired: boolean,
   closedItsChat = false

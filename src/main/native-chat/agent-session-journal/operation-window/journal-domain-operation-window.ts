@@ -7,7 +7,11 @@ import { journalDomainQueueRow } from '../journal-domain-queue-rows'
 import { journalDomainContextHead } from '../continuation/journal-sql-continuation-context'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
-import { readOperationWindowItems, readWindowSubmissions } from './journal-operation-window-rows'
+import {
+  readJoinedSendPositions,
+  readOperationWindowItems,
+  readWindowSubmissions
+} from './journal-operation-window-rows'
 import { marginBefore } from './journal-operation-window-turn-ahead'
 import { windowEnd } from './journal-operation-window-end'
 import {
@@ -71,12 +75,17 @@ export type JournalOperationWindowAnchors = {
   withoutSends?: boolean
   /** For send verdicts: root turn records and the held sends' own submission rows. */
   sendTurnEvidence?: boolean
+  /** Also reads `joinedPositions`. */
+  withJoinedPositions?: boolean
 }
 
 export type JournalOperationWindow = {
   snapshot: AgentJournalSnapshot
   /** The window starts at the conversation's first row, so it holds everything. */
   complete: boolean
+  /** Where the journal saved that the agent took each send that names its answering turn, by client
+   *  message id. */
+  joinedPositions?: ReadonlyMap<string, number>
 }
 
 /**
@@ -204,6 +213,7 @@ export function readJournalDomainOperationWindow(
             ? kept.map((send) => agentJournalSubmissionKey(send.messageId))
             : undefined
         )
+  const submissions = readWindowSubmissions(scope, kept)
   const first = scope.db
     .prepare(`SELECT MIN(sequence) AS sequence FROM journal_items INDEXED BY journal_items_visible_position
     WHERE session_id=? AND epoch=? AND hidden=0`)
@@ -213,8 +223,11 @@ export function readJournalDomainOperationWindow(
       sessionId: scope.sessionId,
       cursor: journalDomainContextHead(scope.db, scope),
       items,
-      submissions: readWindowSubmissions(scope, kept)
+      submissions
     },
+    ...(anchors.withJoinedPositions
+      ? { joinedPositions: readJoinedSendPositions(scope, submissions) }
+      : {}),
     complete:
       end === null &&
       (first === null || first === undefined || (start !== null && start <= Number(first)))
