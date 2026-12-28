@@ -36,6 +36,8 @@ function moveNotes(comments: readonly DiffComment[], places: NotePlaces, from: s
   }
   const moveLine = (lineNumber: number, content: string): number | undefined =>
     mapDiffCommentDraftThroughEdit({ lineNumber }, linesOf(content), linesOf(to))?.lineNumber
+  // Past the last line with text there is no block to show a note at.
+  const lastLine = linesOf(to.trimEnd()).length
   const moved = new Map<string, NotePlace>()
   for (const { id, lineNumber } of comments) {
     const { line: shownLine, before } = places.get(id) ?? { line: lineNumber }
@@ -43,10 +45,11 @@ function moveNotes(comments: readonly DiffComment[], places: NotePlaces, from: s
     // A file too short to hold the old place is still being written, so nothing in it counts.
     const isCut = before && linesOf(from.trimEnd()).length < before.line
     const line = returned ?? (isCut ? before.line : moveLine(shownLine, from))
+    const newLine = Math.min(line ?? shownLine, lastLine)
     if (line === undefined) {
-      moved.set(id, { line: shownLine, before: before ?? { line: shownLine, content: from } })
-    } else if (line !== lineNumber || (before && !returned)) {
-      moved.set(id, { line, before: returned ? undefined : before })
+      moved.set(id, { line: newLine, before: before ?? { line: shownLine, content: from } })
+    } else if (newLine !== lineNumber || (before && !returned)) {
+      moved.set(id, { line: newLine, before: returned ? undefined : before })
     }
   }
   return moved

@@ -96,6 +96,13 @@ export function useMarkdownPreviewAnnotationRenderers({
         getMarkdownReviewHighlightedText(content, { startLine, lineNumber: range.endLine })
       const blockText =
         annotationQuote?.isCut && commentsForBlock.length > 0 ? getBlockText() : undefined
+      const codeBlock =
+        blockKey.startsWith('pre:') && commentsForBlock.length > 0
+          ? content
+              .split(/\r\n|\r|\n/)
+              .slice(range.startLine - 1, range.endLine)
+              .join('\n')
+          : undefined
       const isLost = activeAnnotationBlockKey === blockKey && lostAnnotationText !== undefined
       const noteQuote = isLost ? lostAnnotationQuote : annotationQuote
       const getNoteText = (): string => (isLost ? lostAnnotationText : getBlockText())
@@ -186,7 +193,7 @@ export function useMarkdownPreviewAnnotationRenderers({
                   label={null}
                   quote={
                     (comment.selectedText === blockText ? annotationQuote?.cardText : undefined) ??
-                    formatSavedMarkdownReviewCardQuote(comment.selectedText) ??
+                    formatSavedMarkdownReviewCardQuote(comment.selectedText, codeBlock) ??
                     annotationQuote?.cardText ??
                     getMarkdownReviewCardQuote(content, comment)
                   }

@@ -129,10 +129,16 @@ export function formatMarkdownReviewCardQuote(text: string | null | undefined): 
   return formatBoundedMarkdownReviewCardQuote(text)
 }
 
-/** The preview saves a long quote as Markdown; away from its block the card shows it as it was read. */
-export function formatSavedMarkdownReviewCardQuote(text: string | undefined): string | undefined {
+/**
+ * The preview saves a long quote as Markdown; away from its block the card shows it as it was read.
+ * Text selected in `codeBlock` is no Markdown.
+ */
+export function formatSavedMarkdownReviewCardQuote(
+  text: string | undefined,
+  codeBlock = ''
+): string | undefined {
   return formatMarkdownReviewCardQuote(
-    text && text.length > MAX_CARD_QUOTE_LENGTH
+    text && text.length > MAX_CARD_QUOTE_LENGTH && !codeBlock.includes(text)
       ? markdownPlainText(text.slice(0, MAX_PLAIN_QUOTE_SOURCE_LENGTH))
       : text
   )
