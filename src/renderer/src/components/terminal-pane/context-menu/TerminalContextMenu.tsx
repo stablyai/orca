@@ -133,6 +133,8 @@ export default function TerminalContextMenu(props: TerminalContextMenuProps): Re
           // xterm reclaiming focus after contextmenu is not an outside dismissal.
           e.preventDefault()
         }}
+        // xterm still has the focus, so the Escape that closes the menu would also reach the program.
+        onEscapeKeyDown={(e) => e.stopPropagation()}
         onPointerDownOutside={(e) => {
           if (
             shouldIgnoreTerminalMenuPointerDownOutside({
