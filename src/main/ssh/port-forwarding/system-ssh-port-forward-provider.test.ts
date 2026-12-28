@@ -7,7 +7,10 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SshConnection } from '../connection/ssh-connection'
 import { checkForwardChannel } from './ssh-tcp-forwarding-probe'
-import { SharedLoginPortForwardProvider } from './system-ssh-port-forward-provider'
+import {
+  SharedLoginPortForwardProvider,
+  SystemSshPortForwardProvider
+} from './system-ssh-port-forward-provider'
 
 // A jump host that refuses every new login, with a master that already logged in. A pipe, when made, holds that step.
 const FAKE_SSH = `#!/bin/sh
@@ -223,6 +226,34 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
           expect(onUnexpectedClose).not.toHaveBeenCalled()
           expect(forward.isLive?.(conn)).toBe(true)
         }
+      } finally {
+        await forward.close()
+      }
+    }
+  )
+
+  it.each(['fixed', 'managed'])(
+    'keeps the %s listener for a new trust check after one failed channel',
+    async (kind) => {
+      const conn = connection()
+      const refreshTrust = vi.fn(async () => undefined)
+      vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
+        sshPath,
+        hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust }
+      })
+      const provider =
+        kind === 'fixed' ? new SharedLoginPortForwardProvider() : new SystemSshPortForwardProvider()
+      const onUnexpectedClose = vi.fn()
+      const forward = await provider.start(conn, { ...request, onUnexpectedClose })
+      try {
+        refreshTrust.mockRejectedValueOnce(new Error('Host key verification failed'))
+        await expect(checkForwardChannel(forward)).resolves.toBe('unverifiable')
+        expect(onUnexpectedClose).not.toHaveBeenCalled()
+        expect(forward.isLive?.(conn)).toBe(true)
+        await expect(checkForwardChannel(forward)).resolves.toBe('allowed')
+        const commands = readFileSync(`${sshPath}.log`, 'utf8').split('\n')
+        expect(commands.filter((command) => command.includes(' -W '))).toHaveLength(1)
+        expect(refreshTrust).toHaveBeenCalledTimes(3)
       } finally {
         await forward.close()
       }

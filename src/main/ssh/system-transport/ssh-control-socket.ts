@@ -16,6 +16,7 @@ export type SystemSshResolvedConfig = Pick<
   | 'user'
   | 'identityFile'
   | 'identityAgent'
+  | 'supportsSecurityKeyProvider'
   | 'identitiesOnly'
   | 'forwardAgent'
   | 'forwardAgentSocket'

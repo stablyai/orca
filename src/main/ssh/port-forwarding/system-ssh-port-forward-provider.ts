@@ -79,18 +79,15 @@ async function startReroutedForward(
           retire('The SSH forward could not establish a login. Reconnect to the host.')
         }
       }
-      const channel = await openSystemSshForwardChannel(target, destination, login, signal).catch(
-        (error: unknown) => {
-          loginFailed()
-          throw error
-        }
-      )
+      // A rejected trust refresh happens before a login is attempted. Close
+      // just this socket and recheck the source on the next connection.
+      failure = null
+      const channel = await openSystemSshForwardChannel(target, destination, login, signal)
       if (!isCurrent(conn) || signal.aborted) {
         channel.close()
         throw new Error('SSH connection is no longer current')
       }
       let stderr = ''
-      failure = null
       channel.stderr.on('data', (chunk: Buffer) => {
         stderr = (stderr + chunk.toString()).slice(-4096)
         failure =

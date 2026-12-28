@@ -48,7 +48,14 @@ export async function spawnSystemSshCommand(
   const proc = spawn(sshPath, [...buildSshArgs(target, login), prepared.remoteCommand], {
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
-    env: createSystemSshEnv(login?.env)
+    env: createSystemSshEnv(
+      options?.credentialWait && !login?.nonInteractive
+        ? {
+            ...login?.env,
+            ORCA_SSH_ASKPASS_OPERATION: options.credentialWait.env.ORCA_SSH_ASKPASS_OPERATION
+          }
+        : login?.env
+    )
   })
   const channel = wrapCommandProcess(proc, prepared.stdinPayload !== undefined)
   if (options?.closeStdin) {

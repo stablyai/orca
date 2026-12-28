@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   launchBrowserNetworkRelay,
   type BrowserNetworkRelayChild
@@ -39,6 +39,36 @@ function fakeChild(): BrowserNetworkRelayChild & { stdout: PassThrough } {
     kill: () => {}
   })
 }
+
+it('preserves relay startup time while its owner answers a credential prompt', async () => {
+  vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] })
+  const child = fakeChild()
+  const killed = vi.spyOn(child, 'kill')
+  const started = Promise.withResolvers<void>()
+  const abort = new AbortController()
+  const launching = launchBrowserNetworkRelay(
+    {
+      homeDir: '.orca-remote/browser-network',
+      credentialWaitMs: () => performance.now(),
+      run: async () => {
+        started.resolve()
+        return child
+      }
+    },
+    abort.signal
+  )
+  try {
+    await started.promise
+    await vi.advanceTimersByTimeAsync(16_000)
+    expect(killed).not.toHaveBeenCalled()
+    child.stdout.write('ORCA-BROWSER-NETWORK-RELAY v2 READY\n')
+    expect(await launching).toBe(child)
+  } finally {
+    abort.abort()
+    await launching.catch(() => {})
+    vi.useRealTimers()
+  }
+})
 
 // A login profile on an SSH host can print to stdout before the relay runs.
 it('hands the tunnel exactly the bytes after the readiness sentinel', async () => {

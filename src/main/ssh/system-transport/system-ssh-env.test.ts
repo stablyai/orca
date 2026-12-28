@@ -3,7 +3,8 @@ import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
-import { runSshG } from '../config/ssh-g-config-resolution'
+import { parseSshGOutput, runSshG } from '../config/ssh-g-config-resolution'
+import { readSshHostProxyEnvironment } from '../remote-host/ssh-host-proxy-environment'
 import { invalidatePersistedWindowsPathCache } from '../../pty/environment/windows-environment-path'
 import { spawnSystemSshCommand } from './system-ssh-command'
 
@@ -119,6 +120,7 @@ it('keeps non-interactive SSH commands silent even when the session has askpass'
   await spawnSystemSshCommand(target, 'echo ok', {
     sshPath,
     disableControlMaster: true,
+    resolvedConfig: parseSshGOutput('hostname example.test\nsecuritykeyprovider internal'),
     nonInteractive: true,
     env: { SSH_ASKPASS: 'fixture', ELECTRON_RUN_AS_NODE: '1' }
   })
@@ -130,6 +132,70 @@ it('keeps non-interactive SSH commands silent even when the session has askpass'
     SSH_ASKPASS_REQUIRE: 'force',
     ELECTRON_RUN_AS_NODE: '1'
   })
+})
+
+it('does not spend the proxy probe deadline on a route credential prompt', async () => {
+  vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] })
+  const channel = Object.assign(new PassThrough(), {
+    stdin: new PassThrough(),
+    stderr: new PassThrough(),
+    close: vi.fn()
+  })
+  const credentialWait = { env: {}, elapsedMs: () => performance.now(), dispose: () => {} }
+  const exec = vi.fn(async () => channel)
+  const probe = readSshHostProxyEnvironment(
+    { usesSystemSshTransport: () => true, exec },
+    undefined,
+    { credentialWait }
+  )
+  try {
+    await vi.advanceTimersByTimeAsync(11_000)
+    expect(channel.close).not.toHaveBeenCalled()
+    channel.emit('close', 0)
+    expect(await probe).toEqual({})
+    expect(exec).toHaveBeenCalledOnce()
+  } finally {
+    channel.emit('close', 0)
+    await probe.catch(() => {})
+    vi.useRealTimers()
+  }
+})
+
+it('tags only the matching interactive command with its route operation', async () => {
+  const credentialWait = {
+    env: { ORCA_SSH_ASKPASS_OPERATION: 'fixture-operation' },
+    elapsedMs: () => 0,
+    dispose: () => {}
+  }
+  for (const nonInteractive of [false, true]) {
+    spawnMock.mockReturnValue(createFakeChildProcess())
+    await spawnSystemSshCommand(target, 'echo ok', {
+      sshPath,
+      disableControlMaster: true,
+      env: { SSH_ASKPASS: 'fixture' },
+      credentialWait,
+      nonInteractive
+    })
+    const { env } = spawnMock.mock.lastCall![2]
+    expect(env.ORCA_SSH_ASKPASS_OPERATION).toBe(nonInteractive ? undefined : 'fixture-operation')
+    expect(env.SSH_ASKPASS).toBe(nonInteractive ? '' : 'fixture')
+  }
+})
+
+it('keeps an unchecked fallback client usable without the SecurityKeyProvider option', async () => {
+  spawnMock.mockReturnValue(createFakeChildProcess())
+  await spawnSystemSshCommand(target, 'echo ok', {
+    sshPath,
+    disableControlMaster: true,
+    resolvedConfig: parseSshGOutput('hostname example.test'),
+    nonInteractive: true,
+    env: { SSH_ASKPASS: 'fixture' }
+  })
+  const [executable, args, options] = spawnMock.mock.calls[0]!
+  expect(executable).toBe(sshPath)
+  expect(args).not.toContain('SecurityKeyProvider=none')
+  expect(args).toContain('BatchMode=yes')
+  expect(options.env.SSH_ASKPASS).toBe('')
 })
 
 it('supplies the persisted PATH through reg.exe when the native registry reader is missing', async () => {

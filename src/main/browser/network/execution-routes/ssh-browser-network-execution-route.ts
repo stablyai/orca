@@ -1,5 +1,6 @@
 import type { DirectSshAuthority, SshProviderEpoch } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshConnection } from '../../../ssh/connection/ssh-connection'
+import type { SshExecLoginOptions } from '../../../ssh/connection/ssh-exec-options'
 import type { SshConnectionManager } from '../../../ssh/connection/ssh-connection-manager'
 import type { Client as SshClient, ClientChannel } from 'ssh2'
 import type { BrowserNetworkTunnelOpen } from '#shared/browser/network/tunnels/browser-network-tunnel-protocol'
@@ -16,7 +17,10 @@ import {
   silentSystemSshForwardBuildArgsOptions,
   systemSshForwardBuildArgsOptions
 } from '../../../ssh/port-forwarding/system-ssh-port-forward-provider'
-import { SSH_CREDENTIAL_TIMEOUT_MS } from '../../../ssh/connection/ssh-connection-timing'
+import {
+  SSH_CREDENTIAL_TIMEOUT_MS,
+  startSshOperationTimeout
+} from '../../../ssh/connection/ssh-connection-timing'
 import type { SystemSshCredentialWait } from '../../../ssh/system-transport/system-ssh-askpass'
 import {
   BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS,
@@ -60,7 +64,7 @@ export type SshBrowserNetworkExecutionRouteDependencies = {
   readHostProxyEnvironment?: (
     connection: SshConnection,
     signal: AbortSignal,
-    nonInteractive?: boolean
+    login?: SshExecLoginOptions
   ) => Promise<Record<string, string>>
   launchHostRelay?: LaunchHostRelay
 }
@@ -104,65 +108,83 @@ export async function resolveSshBrowserNetworkExecutionRoute(
   // A paired lease grants a tunnel, not permission to request credentials
   // from the runtime owner. Include the proxy read and any relay commands.
   const allowPrompts = context.allowSshCredentialPrompts === true
-  const silent =
-    !allowPrompts &&
-    !connection.getClient() &&
-    connection.usesSystemSshTransport() &&
-    !!connection.getSystemSshBuildArgsOptions().hostKeyPolicy
-  const hostProxyEnvironment = await loadHostProxyEnvironment(
-    (signal) =>
-      (dependencies.readHostProxyEnvironment ?? readSshHostProxyEnvironment)(
-        connection,
-        signal,
-        silent
-      ),
-    invalidation.signal
-  )
-  if (invalidation.signal.aborted) {
-    releaseInvalidation()
-    throw new Error('browser_tunnel_execution_host_stale')
-  }
-  if (!dependencies.isCurrentAuthority(authority)) {
-    releaseInvalidation()
-    throw new Error('browser_tunnel_execution_host_stale')
-  }
-  const base: SshBrowserNetworkRouteBase = {
-    key: browserNetworkExecutionHostKey(host),
-    authority,
-    connection,
-    invalidation,
-    releaseInvalidation,
-    connectionManager: dependencies.connectionManager,
-    isCurrentAuthority: dependencies.isCurrentAuthority,
-    // Destinations leave from the host, so the host's proxy applies, never this machine's Orca setting.
-    selectProxy: (target: BrowserNetworkTunnelOpen) =>
-      selectBrowserNetworkTunnelProxy(target, null, hostProxyEnvironment())
-  }
-  const launchHostRelay: LaunchHostRelay = (conn, signal) =>
-    (dependencies.launchHostRelay ?? launchSshBrowserNetworkHostRelay)(conn, signal, silent)
-  const client = connection.getClient()
-  if (client) {
-    // Once per route, never per connection: hosts that forward normally keep forwarding directly.
-    if ((await probeSsh2BrowserEgress(connection)) === 'refused') {
-      return (
-        (await createSshHostRelayRoute(base, launchHostRelay)) ??
-        createSsh2ExecutionRoute(base, client, true)
-      )
+  const options =
+    !connection.getClient() && connection.usesSystemSshTransport()
+      ? connection.getSystemSshBuildArgsOptions()
+      : undefined
+  const wait =
+    options?.hostKeyPolicy && allowPrompts && context.trackSshCredentialWait
+      ? options.createCredentialWait?.()
+      : undefined
+  let login: SshExecLoginOptions | undefined =
+    !allowPrompts && options?.hostKeyPolicy
+      ? { nonInteractive: true }
+      : wait && { credentialWait: wait }
+  try {
+    if (wait) {
+      context.trackSshCredentialWait?.(wait.elapsedMs)
     }
-    return createSsh2ExecutionRoute(base, client, false)
+    const hostProxyEnvironment = await loadHostProxyEnvironment(
+      (signal) =>
+        (dependencies.readHostProxyEnvironment ?? readSshHostProxyEnvironment)(
+          connection,
+          signal,
+          login
+        ),
+      invalidation.signal
+    )
+    if (invalidation.signal.aborted) {
+      releaseInvalidation()
+      throw new Error('browser_tunnel_execution_host_stale')
+    }
+    if (!dependencies.isCurrentAuthority(authority)) {
+      releaseInvalidation()
+      throw new Error('browser_tunnel_execution_host_stale')
+    }
+    const base: SshBrowserNetworkRouteBase = {
+      key: browserNetworkExecutionHostKey(host),
+      authority,
+      connection,
+      invalidation,
+      releaseInvalidation,
+      connectionManager: dependencies.connectionManager,
+      isCurrentAuthority: dependencies.isCurrentAuthority,
+      // Destinations leave from the host, so the host's proxy applies, never this machine's Orca setting.
+      selectProxy: (target: BrowserNetworkTunnelOpen) =>
+        selectBrowserNetworkTunnelProxy(target, null, hostProxyEnvironment())
+    }
+    const launchHostRelay: LaunchHostRelay = (conn, signal) =>
+      (dependencies.launchHostRelay ?? launchSshBrowserNetworkHostRelay)(conn, signal, login)
+    const client = connection.getClient()
+    if (client) {
+      // Once per route, never per connection: hosts that forward normally keep forwarding directly.
+      if ((await probeSsh2BrowserEgress(connection)) === 'refused') {
+        return (
+          (await createSshHostRelayRoute(base, launchHostRelay)) ??
+          createSsh2ExecutionRoute(base, client, true)
+        )
+      }
+      return createSsh2ExecutionRoute(base, client, false)
+    }
+    if (!connection.usesSystemSshTransport()) {
+      releaseInvalidation()
+      throw new Error('browser_tunnel_execution_host_unavailable')
+    }
+    if (connection.getSystemSshBuildArgsOptions().hostKeyPolicy) {
+      return await createPrivateSshExecutionRoute(base, launchHostRelay, allowPrompts)
+    }
+    return createSystemSshExecutionRoute(
+      base,
+      dependencies.startDynamicForward ?? defaultStartDynamicForward,
+      launchHostRelay
+    )
+  } finally {
+    if (wait) {
+      // A later background proxy retry is outside the original request.
+      login = { nonInteractive: true }
+      wait.dispose()
+    }
   }
-  if (!connection.usesSystemSshTransport()) {
-    releaseInvalidation()
-    throw new Error('browser_tunnel_execution_host_unavailable')
-  }
-  if (connection.getSystemSshBuildArgsOptions().hostKeyPolicy) {
-    return createPrivateSshExecutionRoute(base, launchHostRelay, allowPrompts)
-  }
-  return createSystemSshExecutionRoute(
-    base,
-    dependencies.startDynamicForward ?? defaultStartDynamicForward,
-    launchHostRelay
-  )
 }
 
 function createSsh2ExecutionRoute(
@@ -258,21 +280,20 @@ async function createPrivateSshExecutionRoute(
     if (relay) {
       return relay
     }
-  } else if (verdict === 'login-required' || (allowPrompts && verdict === 'unverifiable')) {
-    // The connection's credential UI can still authorize a private SSH channel.
-    const interactive = allowPrompts ? systemSshForwardBuildArgsOptions(base.connection) : undefined
-    if (
-      !interactive ||
-      interactive.hostKeyPolicy !== login.hostKeyPolicy ||
-      (!interactive.env?.SSH_ASKPASS && verdict === 'login-required')
-    ) {
-      base.releaseInvalidation()
-      base.invalidation.abort()
-      throw new Error('browser_tunnel_execution_host_unavailable')
-    }
-    if (interactive.env?.SSH_ASKPASS) {
-      login = interactive
-    }
+  }
+  // A silent probe can succeed on a master that expires before the next
+  // channel. Only the local owner may authorize a later login.
+  const interactive = allowPrompts ? systemSshForwardBuildArgsOptions(base.connection) : undefined
+  if (
+    (interactive && interactive.hostKeyPolicy !== login.hostKeyPolicy) ||
+    (verdict === 'login-required' && !interactive?.env?.SSH_ASKPASS)
+  ) {
+    base.releaseInvalidation()
+    base.invalidation.abort()
+    throw new Error('browser_tunnel_execution_host_unavailable')
+  }
+  if (interactive?.env?.SSH_ASKPASS) {
+    login = interactive
   }
   const createWait = login.nonInteractive ? undefined : login.createCredentialWait
   return createChannelRoute(
@@ -300,19 +321,14 @@ function limitInteractiveConnect(
   wait: SystemSshCredentialWait
 ): void {
   socket.connectTimeoutMs = interactiveTimeout
-  const expires = performance.now() + BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS
-  const check = (): void => {
-    const allowance = Math.min(SSH_CREDENTIAL_TIMEOUT_MS, wait.elapsedMs())
-    const remaining = expires + allowance - performance.now()
-    if (remaining > 1) {
-      timer = setTimeout(check, remaining)
-    } else {
-      socket.destroy()
-    }
-  }
-  let timer = setTimeout(check, BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS)
+  socket.credentialWaitMs = wait.elapsedMs
+  const cancelTimeout = startSshOperationTimeout(
+    () => socket.destroy(),
+    BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS,
+    wait.elapsedMs
+  )
   const stop = (): void => {
-    clearTimeout(timer)
+    cancelTimeout()
     wait.dispose()
   }
   socket.on('connect', stop)

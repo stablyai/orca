@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import type { ClientChannel } from 'ssh2'
 import type { SshConnection } from '../../../ssh/connection/ssh-connection'
+import type { SshExecLoginOptions } from '../../../ssh/connection/ssh-exec-options'
 import { RELAY_REMOTE_DIR } from '../../../managed-server/install/remote-install-root'
 import {
   launchBrowserNetworkRelay,
@@ -18,7 +19,7 @@ import {
 export type LaunchHostRelay = (
   connection: SshConnection,
   signal: AbortSignal,
-  nonInteractive?: boolean
+  login?: SshExecLoginOptions
 ) => Promise<BrowserNetworkRelayChild>
 
 const SSH_BROWSER_NETWORK_RELAY_DIR = `${RELAY_REMOTE_DIR}/browser-network`
@@ -31,15 +32,14 @@ const SSH_BROWSER_NETWORK_RELAY_DIR = `${RELAY_REMOTE_DIR}/browser-network`
 export function launchSshBrowserNetworkHostRelay(
   connection: Pick<SshConnection, 'exec'>,
   signal: AbortSignal,
-  nonInteractive = false
+  login?: SshExecLoginOptions
 ): Promise<BrowserNetworkRelayChild> {
   return launchBrowserNetworkRelay(
     {
       homeDir: SSH_BROWSER_NETWORK_RELAY_DIR,
+      credentialWaitMs: login?.credentialWait?.elapsedMs,
       run: async (command) =>
-        sshExecRelayChild(
-          await connection.exec(command, { signal, ...(nonInteractive && { nonInteractive }) })
-        )
+        sshExecRelayChild(await connection.exec(command, { signal, ...login }))
     },
     signal
   )

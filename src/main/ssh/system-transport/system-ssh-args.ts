@@ -52,8 +52,10 @@ export function silentSystemSshLoginOptions(
     ...options,
     nonInteractive: true,
     createCredentialWait: undefined,
-    // Explicitly selected key-capable clients understand SecurityKeyProvider.
-    skipSecurityKeys: options.sshPath !== undefined,
+    // The selected binary can be an older fallback. Only pass the option
+    // when this client's effective configuration reports support.
+    skipSecurityKeys:
+      options.sshPath !== undefined && options.resolvedConfig?.supportsSecurityKeyProvider === true,
     env: {
       ...(options.env?.ELECTRON_RUN_AS_NODE && {
         ELECTRON_RUN_AS_NODE: options.env.ELECTRON_RUN_AS_NODE

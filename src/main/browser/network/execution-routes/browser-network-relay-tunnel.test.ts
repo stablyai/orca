@@ -142,12 +142,14 @@ esac
     })
     const launchHostRelay = vi.fn(async () => relayOverPausablePipe().child)
     const readHostProxyEnvironment = vi.fn(async () => ({}))
+    const trackSshCredentialWait = vi.fn()
     const resolveRoute = (allowSshCredentialPrompts = true) =>
       resolveSshBrowserNetworkExecutionRoute(
         {
           runtimeId: 'runtime',
           runtimeRevision: 1,
           allowSshCredentialPrompts,
+          trackSshCredentialWait,
           executionHost: {
             kind: 'ssh',
             targetId: 'target',
@@ -252,6 +254,7 @@ esac
     writeFileSync(`${sshPath}.refused`, 'The silent login ended without a forwarding response')
     const login = connection.getSystemSshBuildArgsOptions()
     const waits: { elapsed: number }[] = []
+    const disposed = vi.fn()
     vi.spyOn(connection, 'getSystemSshBuildArgsOptions').mockReturnValue({
       ...login,
       createCredentialWait: () => {
@@ -260,7 +263,7 @@ esac
         return {
           env: { SSH_ASKPASS: join(dir, 'fixture-askpass') },
           elapsedMs: () => timer.elapsed,
-          dispose: () => {}
+          dispose: () => disposed(timer)
         }
       },
       env: { SSH_ASKPASS: join(dir, 'fixture-askpass') }
@@ -270,13 +273,14 @@ esac
       expect(readHostProxyEnvironment).toHaveBeenLastCalledWith(
         connection,
         expect.any(AbortSignal),
-        true
+        { nonInteractive: true }
       )
       expect(await receive(paired, address.port)).toBe('private channel')
       expect(readFileSync(`${sshPath}.log`, 'utf8').trim().split('\n').at(-1)).toContain(
         'BatchMode=yes'
       )
       expect(waits).toHaveLength(0)
+      expect(trackSshCredentialWait).not.toHaveBeenCalled()
     } finally {
       await paired.close()
     }
@@ -287,8 +291,10 @@ esac
       expect(readHostProxyEnvironment).toHaveBeenLastCalledWith(
         connection,
         expect.any(AbortSignal),
-        false
+        { credentialWait: expect.objectContaining({ elapsedMs: expect.any(Function) }) }
       )
+      expect(trackSshCredentialWait).toHaveBeenCalledOnce()
+      expect(disposed).toHaveBeenCalledWith(waits[0])
       expect(await receive(asking, address.port)).toBe('private channel')
       const args = readFileSync(`${sshPath}.log`, 'utf8').trim().split('\n')
       expect(args.at(-2)).toContain('BatchMode=yes')
@@ -308,6 +314,20 @@ esac
     } finally {
       vi.useRealTimers()
       await asking.close()
+    }
+    // A successful probe may have used a master which expires before the next
+    // request. Only the owner can authorize a fresh login on the cached route.
+    writeFileSync(`${sshPath}.refused`, 'channel 0: open failed: connect failed: refused')
+    for (const owner of [false, true]) {
+      const route = await resolveRoute(owner)
+      try {
+        expect(await receive(route, address.port)).toBe('private channel')
+        const args = readFileSync(`${sshPath}.log`, 'utf8').trim().split('\n')
+        expect(args.at(-2)).toContain('BatchMode=yes')
+        expect(args.at(-1)).toContain(owner ? 'BatchMode=no' : 'BatchMode=yes')
+      } finally {
+        await route.close()
+      }
     }
     // The mux message alone cannot identify a forwarding policy. An independent
     // non-interactive channel can supply the same verdict as ssh2.
@@ -332,7 +352,9 @@ esac
         await route.close()
       }
     }
-    expect(launchHostRelay).toHaveBeenLastCalledWith(connection, expect.any(AbortSignal), true)
+    expect(launchHostRelay).toHaveBeenLastCalledWith(connection, expect.any(AbortSignal), {
+      nonInteractive: true
+    })
     await connection.disconnect()
   }
 )

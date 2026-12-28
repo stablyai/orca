@@ -8,6 +8,7 @@ import {
 } from '../remote-exec/remote-exec-command'
 import { powerShellCommand } from '../remote-exec/ssh-remote-powershell'
 import { isSshSessionLimitError } from '../connection/ssh-session-limit-error'
+import type { SshExecLoginOptions } from '../connection/ssh-exec-options'
 
 type ProxyEnvironmentTransport = Parameters<typeof execCommand>[0]
 
@@ -31,12 +32,12 @@ const POWERSHELL_PROBE = [
 export async function readSshHostProxyEnvironment(
   conn: ProxyEnvironmentTransport,
   signal?: AbortSignal,
-  nonInteractive = false
+  login?: SshExecLoginOptions
 ): Promise<Record<string, string>> {
   const options = {
     timeoutMs: PROBE_TIMEOUT_MS,
     ...(signal ? { signal } : {}),
-    ...(nonInteractive && { nonInteractive })
+    ...login
   }
   try {
     return parseProxyEnvironment(await execCommand(conn, POSIX_PROBE, options))

@@ -19,6 +19,8 @@ export type SshResolvedConfig = {
   port: number
   identityFile: string[]
   identityAgent?: string
+  /** The client reports the option even when its provider is disabled. */
+  supportsSecurityKeyProvider?: boolean
   identitiesOnly: boolean
   forwardAgent: boolean
   /** Explicit OpenSSH ForwardAgent socket path or $ENV_VAR (non-yes/non-no); honored by system ssh, never mapped to ssh2's default agent. */
@@ -392,6 +394,7 @@ function buildSshResolvedConfig(
     port: Number.parseInt(map.get('port') ?? '22', 10),
     identityFile: identityFiles,
     identityAgent,
+    supportsSecurityKeyProvider: map.has('securitykeyprovider'),
     identitiesOnly: map.get('identitiesonly') === 'yes',
     forwardAgent,
     forwardAgentSocket,
