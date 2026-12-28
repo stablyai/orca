@@ -47,6 +47,7 @@ export type TrackedSubagent = {
   agentType?: string
   ended: boolean
   subscribed: boolean
+  lastRevision?: number
   lastTextByItem: Map<string, string>
   lastFinalReply?: string
 }

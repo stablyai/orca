@@ -187,7 +187,7 @@ export function agentLaunchSurfaceFactory(
         // The user closed its tab while it waited: nothing is spawned, and that is the answer.
         terminalSpawn.rethrow(new AgentLaunchTabClosedError())
       }
-      const holder = await context.runtime.callerTabLists.holderOf(
+      const holder = await context.runtime.parts.tabs.callerTabLists.holderOf(
         `id:${worktreeId}`,
         context.callerScope
       )
