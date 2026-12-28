@@ -95,6 +95,7 @@ describe('sendTerminalQuickCommandToPane', () => {
         command: 'python "${file}"',
         appendEnter: true
       },
+      hostPlatform: 'linux',
       pane,
       tabId: 'tab-1',
       worktreeId: 'wt-1',
@@ -115,6 +116,7 @@ describe('sendTerminalQuickCommandToPane', () => {
         command: 'python "${file}"',
         appendEnter: true
       },
+      hostPlatform: 'linux',
       pane,
       tabId: 'tab-1',
       worktreeId: 'wt-1',
