@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, type Page } from '@stablyai/playwright-test'
 import { z } from 'zod'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { test } from '../desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from '../desktop/renderer-probes/store'
 import { openNewTabMenu } from '../terminal/layout/terminal-tab-menu'
@@ -16,6 +17,10 @@ test('adds workspace chats to a grid without replacing drafts, then removes a vi
   orcaPage: page,
   registerPostElectronShutdownCleanup
 }, testInfo) => {
+  if (process.platform === 'win32' && testInfo.timeout === 120_000) {
+    // Cold startup and four chat launches can exhaust the default budget on Windows.
+    test.setTimeout(180_000)
+  }
   await page.setViewportSize({ width: 1440, height: 1000 })
   await waitForSessionReady(page)
   await dismissSetupScriptPrompts(page)
@@ -37,9 +42,7 @@ test('adds workspace chats to a grid without replacing drafts, then removes a vi
   )
   expect(worktreeIds).toHaveLength(2)
   const folderRoot = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'orca-chat-split-')))
-  registerPostElectronShutdownCleanup(async () => {
-    rmSync(folderRoot, { recursive: true, force: true })
-  })
+  registerPostElectronShutdownCleanup(() => removeTree(folderRoot))
   const group = await page.evaluate(() =>
     window.__store!.getState().createProjectGroup('Split chats', 'local')
   )
