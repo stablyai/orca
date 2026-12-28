@@ -108,6 +108,10 @@ const buttonVariants = cva(
         // A quiet row's Remove: text only until hover, so it does not compete with the row's actions.
         'ghost-destructive':
           'text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/15',
+        'ghost-success':
+          'text-status-success hover:bg-status-success/10 hover:text-status-success dark:hover:bg-status-success/15',
+        'ghost-warning':
+          'text-status-warning-text hover:bg-status-warning/10 hover:text-status-warning-text dark:hover:bg-status-warning/15',
         // A status that is also its fix, e.g. "Update in Slack": loud colour, link weight.
         'warning-link': 'text-status-warning-foreground underline-offset-4 hover:underline',
         // An inline action in a menu row, e.g. an account's Sign in: accent text, underlined while hovered or highlighted.
