@@ -16,7 +16,6 @@ import type { GitLabMrStartPoint } from '#shared/worktree/types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import NewWorkspaceComposerCard from '../new-workspace/composer/NewWorkspaceComposerCard'
 import { NewWorkspaceComposerBody } from './NewWorkspaceComposerBody'
-import { withoutProject } from './start-page-resume'
 
 type Card = ComponentProps<typeof NewWorkspaceComposerCard>
 
@@ -55,12 +54,19 @@ const mergeRequest: GitLabWorkItem = {
   author: null,
   repoId: 'shop'
 }
+const askEachTime: Partial<Repo> = {
+  hookSettings: {
+    mode: 'override',
+    setupRunPolicy: 'ask',
+    scripts: { setup: 'make', archive: '' }
+  }
+}
 const initial = useAppStore.getState()
 const store = () => useAppStore.getState()
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
 
 /** Review lookups and project saves the host has not answered yet. */
-let lookups: { answer: (base: GitLabMrStartPoint) => void; fail: () => void }[]
+let lookups: { asked?: unknown; answer: (base: GitLabMrStartPoint) => void; fail: () => void }[]
 
 function silentHost(): unknown {
   return new Proxy(() => new Promise(() => {}), {
@@ -69,9 +75,9 @@ function silentHost(): unknown {
   })
 }
 
-function openForm(): { card: () => Card; close: () => void } {
+function openForm(): { card: () => Card; update: () => void; close: () => void } {
   let card: Card | undefined
-  const { unmount } = render(
+  const body = () =>
     createElement(NewWorkspaceComposerBody, {
       modalData: store().modalData,
       onClose: () => store().closeModal(),
@@ -85,8 +91,17 @@ function openForm(): { card: () => Card; close: () => void } {
         return null
       }
     })
-  )
-  return { card: () => card!, close: unmount }
+  const { rerender, unmount } = render(body())
+  return { card: () => card!, update: () => rerender(body()), close: unmount }
+}
+
+function clickReopen(): void {
+  const reopen = vi
+    .mocked(toast.error)
+    .mock.calls.map(([, options]) => options?.action)
+    .find((action) => action && typeof action === 'object' && 'onClick' in action)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: found by its onClick above; the event is unused.
+  ;(reopen as unknown as { onClick: () => void }).onClick()
 }
 
 /** Presses Create, lets the form close, fails the create and opens the form its error offers. */
@@ -94,20 +109,14 @@ async function reopenAfterFailedCreate(form: ReturnType<typeof openForm>, before
   act(() => form.card().onCreate())
   await pass(2000)
   form.close()
-  const reported = vi.mocked(toast.error).mock.calls.length
+  vi.mocked(toast.error).mockClear()
   // A failed merge request lookup lets Create go on to the save.
   while (lookups.length > 0) {
     lookups.splice(0).forEach(({ fail }) => fail())
     await pass(10)
   }
-  const reopen = vi
-    .mocked(toast.error)
-    .mock.calls.slice(reported)
-    .map(([, options]) => options?.action)
-    .find((action) => action && typeof action === 'object' && 'onClick' in action)
   beforeReopen()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: found by its onClick above; the event is unused.
-  act(() => (reopen as unknown as { onClick: () => void }).onClick())
+  act(() => clickReopen())
   const reopened = openForm()
   await pass(10)
   return reopened
@@ -147,7 +156,10 @@ function addTwinCopies(over: Partial<Repo> = {}): void {
       }
     ],
     projectHostSetups: [setup(here), setup(box)],
-    sshTargetLabels: new Map([['box', 'box']])
+    sshTargetLabels: new Map([['box', 'box']]),
+    sshConnectionStates: new Map([
+      ['box', { targetId: 'box', status: 'connected', error: null, reconnectAttempt: 0 }]
+    ])
   })
 }
 
@@ -165,9 +177,9 @@ beforeEach(() => {
   vi.spyOn(toast, 'error').mockReturnValue('')
   vi.spyOn(console, 'error').mockImplementation(() => {})
   lookups = []
-  const pending = () =>
+  const pending = (asked: unknown) =>
     new Promise<GitLabMrStartPoint>((answer, reject) =>
-      lookups.push({ answer, fail: () => reject(new Error('timed out')) })
+      lookups.push({ asked, answer, fail: () => reject(new Error('timed out')) })
     )
   const answering = (...methods: string[]) =>
     new Proxy(
@@ -219,59 +231,104 @@ it('creates from the pull request, with its note, after Reopen', async () => {
   ])
 })
 
-it('takes no branch along when its project is gone by the time of Reopen', async () => {
+it('looks a pull request up by its number alone, on the host picked after Reopen', async () => {
+  addTwinCopies()
+  store().openModal('new-workspace-composer', onThisComputer)
   const form = openForm()
   await pass(10)
   act(() => form.card().onQuickAgentChange(null))
   act(() => form.card().onSmartGitHubItemSelect(pullRequest))
+  const reopened = await reopenAfterFailedCreate(form)
+  act(() => reopened.card().onProjectHostSetupChange?.('setup-ssh:box'))
   await pass(10)
+  act(() => reopened.card().onCreate())
+  await pass(10)
+  // With a branch name the host would take its own remote's branch of that name.
+  expect(lookups[0]?.asked).toEqual({ repoId: 'shop', prNumber: 7, wakeWslDistro: true })
+  lookups.shift()!.fail()
+  await pass(100)
+  expect(requests()).toEqual([])
+  expect(reopened.card().createError).toMatchObject({ message: 'timed out' })
+})
+
+it('leaves a form alone that is already open when Reopen is clicked', async () => {
+  const review = (card: Card) => {
+    card.onSmartGitHubItemSelect(pullRequest)
+    card.onSetupDecisionChange('run')
+  }
+  const branch = (card: Card) => {
+    card.onSmartNameModeChange?.('branches')
+    card.onNameValueChange('fix/totals')
+    card.onBaseBranchChange?.('release')
+    card.onSetupAgentStartupPolicyChange('wait-for-setup')
+  }
+  // With a setup script Create waits for the silent host before it saves.
+  for (const [fill, setup] of [
+    [review, askEachTime],
+    [branch, {}]
+  ] as const) {
+    useAppStore.setState({ repos: [project('shop', setup), project('other')] })
+    store().openModal('new-workspace-composer', {
+      initialRepoId: 'shop',
+      enableIssueAutomation: true
+    })
+    const failed = openForm()
+    await pass(10)
+    act(() => failed.card().onQuickAgentChange(null))
+    act(() => fill(failed.card()))
+    act(() => failed.card().onNoteChange('mind the totals'))
+    act(() => failed.card().onCreate())
+    await pass(2000)
+    failed.close()
+
+    store().openModal('new-workspace-composer', { initialRepoId: 'shop' })
+    const open = openForm()
+    await pass(10)
+    act(() => open.card().onQuickAgentChange('codex'))
+    act(() => open.card().onNameValueChange('another task'))
+    const shown = () => {
+      const card = open.card()
+      const picked = [card.setupDecision, card.smartNameMode, card.quickAgent, card.baseBranch]
+      return [card.name, card.note, card.linkedWorkItem, card.branchNameOverride, picked]
+    }
+    const before = shown()
+    lookups.splice(0).forEach(({ fail }) => fail())
+    await pass(10)
+    act(() => clickReopen())
+    open.update()
+    await pass(10)
+    expect(store().modalData).toMatchObject({ reopened: true })
+    expect(store().modalData).not.toHaveProperty('enableIssueAutomation')
+    expect(shown()).toEqual(before)
+    open.close()
+    vi.mocked(toast.error).mockClear()
+  }
+})
+
+it('takes no branch to the copy that is left when its own is gone by the time of Reopen', async () => {
+  addTwinCopies()
+  store().openModal('new-workspace-composer', onThisComputer)
+  const form = openForm()
+  await pass(10)
+  act(() => form.card().onQuickAgentChange(null))
+  act(() => form.card().onNameValueChange('totals'))
   act(() => form.card().onNoteChange('mind the totals'))
+  act(() => form.card().onBaseBranchChange?.('release'))
+  act(() => form.card().onSetupAgentStartupPolicyChange('wait-for-setup'))
   const reopened = await reopenAfterFailedCreate(form, () =>
-    useAppStore.setState({ repos: [project('other')] })
+    useAppStore.setState({
+      repos: store().repos.filter((repo) => repo.connectionId),
+      projectHostSetups: store().projectHostSetups.filter(({ hostId }) => hostId !== 'local')
+    })
   )
   expect(reopened.card()).toMatchObject({
-    repoId: 'other',
-    note: 'mind the totals',
-    linkedWorkItem: null
+    selectedRepoExecutionHostId: 'ssh:box',
+    note: 'mind the totals'
   })
   expect(reopened.card().baseBranch).toBeUndefined()
 })
 
-it('keeps the branch of a Linear link that outlives its project', async () => {
-  useAppStore.setState({ repos: [project('other')] })
-  store().openModal(
-    'new-workspace-composer',
-    withoutProject({
-      initialRepoId: 'shop',
-      linkedWorkItem: {
-        provider: 'linear',
-        type: 'issue',
-        number: 0,
-        title: 'Dark mode',
-        url: 'https://linear.app/acme/issue/ENG-12/dark-mode',
-        linearIdentifier: 'ENG-12',
-        linearBranchName: 'demo/eng-12'
-      },
-      resumed: { places: {}, command: '', projectless: false, choices: { note: 'mind the totals' } }
-    })
-  )
-  const form = openForm()
-  await pass(10)
-  expect(form.card()).toMatchObject({
-    repoId: 'other',
-    note: 'mind the totals',
-    branchNameOverride: 'demo/eng-12'
-  })
-})
-
 it('keeps a Run answer for the copy it was given on, not for the same project elsewhere', async () => {
-  const askEachTime: Partial<Repo> = {
-    hookSettings: {
-      mode: 'override',
-      setupRunPolicy: 'ask',
-      scripts: { setup: 'make', archive: '' }
-    }
-  }
   addTwinCopies(askEachTime)
   store().openModal('new-workspace-composer', onThisComputer)
   const form = openForm()

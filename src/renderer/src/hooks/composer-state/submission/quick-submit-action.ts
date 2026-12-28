@@ -4,7 +4,6 @@ import {
 } from '@/lib/workspace/creation/project-host-workspace-target'
 import { canPinProjectHostSetup } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
 import { useCallback } from 'react'
-import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import type { QuickSubmitOptions } from './quick-creation-request'
@@ -39,7 +38,8 @@ export function useQuickSubmitAction(
     | 'quickCreationExecution'
   >
 ) {
-  const { draftScopeKey, isInFront, isSubmissionCancelled, onCreated } = groups.composerTargetStore
+  const { draftScopeKey, isInFront, isSubmissionCancelled, onCreated, telemetrySource } =
+    groups.composerTargetStore
   const {
     isProjectGroupTarget,
     repoId,
@@ -48,8 +48,15 @@ export function useQuickSubmitAction(
     selectedTargetNeedsVisibleHost,
     selectedWorkspaceTarget
   } = groups.runtimeTargetSelection
-  const { name } = groups.sourceContextState
-  const { linkedGitLabMR, linkedPR, sourceIntentBlocksCreate } = groups.workspaceIdentityState
+  const { agentPrompt, linkedWorkItem, name, taskSourceContext } = groups.sourceContextState
+  const {
+    baseBranch,
+    linkedGitLabMR,
+    linkedPR,
+    parentBranchPrefill,
+    parentWorktreeId,
+    sourceIntentBlocksCreate
+  } = groups.workspaceIdentityState
   const { revealSetupChoice, setCreateError, setCreating } = groups.asyncComposerState
   const { effectiveLinkedPR, fallbackCreatureName, parsedLinkedIssueNumber } =
     groups.derivedComposerState
@@ -194,16 +201,23 @@ export function useQuickSubmitAction(
               reopenTarget = hint
             }
           }
-          const { openModal, repos } = useAppStore.getState()
-          const copies = repos.filter((repo) => repo.id === repoId)
-          const hostId = getRepoExecutionHostId(selectedRepo)
-          // Else the form opens on another project or computer, which must not get this one's branches.
-          const keepsProject =
-            copies.some((repo) => getRepoExecutionHostId(repo) === hostId) &&
-            (reopenTarget !== undefined || copies.length === 1)
-          openModal('new-workspace-composer', {
-            ...options?.reopenData?.(keepsProject),
-            ...(keepsProject ? { initialWorkspaceTarget: reopenTarget } : {})
+          useAppStore.getState().openModal('new-workspace-composer', {
+            reopened: true,
+            prefilledName: name,
+            initialRepoId: repoId,
+            ...(reopenTarget ? { initialWorkspaceTarget: reopenTarget } : {}),
+            ...(parentBranchPrefill
+              ? {
+                  initialBaseBranch: baseBranch,
+                  initialBaseBranchStartPoint: 'parent-branch',
+                  initialParentWorktreeId: parentWorktreeId ?? undefined
+                }
+              : {}),
+            linkedWorkItem,
+            taskSourceContext,
+            telemetrySource,
+            ...(agentPrompt ? { initialPrompt: agentPrompt } : {}),
+            ...options?.readRestored?.(repoId, Boolean(reopenTarget))
           })
         }
       })
@@ -250,6 +264,8 @@ export function useQuickSubmitAction(
       }
     },
     [
+      agentPrompt,
+      baseBranch,
       draftScopeKey,
       effectiveLinkedPR,
       executeQuickCreation,
@@ -259,8 +275,11 @@ export function useQuickSubmitAction(
       isSubmissionCancelled,
       linkedGitLabMR,
       linkedPR,
+      linkedWorkItem,
       name,
       onCreated,
+      parentBranchPrefill,
+      parentWorktreeId,
       parsedLinkedIssueNumber,
       repoId,
       needsChoice,
@@ -276,7 +295,9 @@ export function useQuickSubmitAction(
       showProjectRequiredError,
       sourceIntentBlocksCreate,
       sparseError,
-      submitFolderTarget
+      submitFolderTarget,
+      taskSourceContext,
+      telemetrySource
     ]
   )
 

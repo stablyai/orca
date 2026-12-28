@@ -24,6 +24,7 @@ export function useWorkspaceIdentityState(
 ) {
   const {
     initialBaseBranchStartPoint,
+    draftScopeKey,
     initialChoices,
     initialParentWorktreeId,
     initialLinkedWorkItem
@@ -89,7 +90,8 @@ export function useWorkspaceIdentityState(
     initialParentWorktreeId ?? null
   )
   const isParentListed = useAppStoreFieldsWhen(
-    initialChoices !== undefined &&
+    draftScopeKey !== null &&
+      initialChoices !== undefined &&
       chosenParentWorktreeId !== null &&
       chosenParentWorktreeId === initialParentWorktreeId,
     ['worktreesByRepo'],

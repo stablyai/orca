@@ -7,7 +7,8 @@ import {
   hasComposerModalUnsavedDraft,
   type ComposerModalData
 } from '../new-workspace/composer/composer-modal-data'
-import { reopenedCreate, withoutProject } from './start-page-resume'
+import { composerSnapshot } from '../new-workspace/composer/composer-snapshot'
+import { readRestoredForm, restoredFormFor } from './restored-form'
 import { useComposerSubmitShortcut } from '../new-workspace/composer/use-composer-submit-shortcut'
 import { useCreateAfterEmojiShortcodes } from '../new-workspace/composer/use-create-after-emoji-shortcodes'
 import { toast } from 'sonner'
@@ -15,7 +16,7 @@ import {
   formatWorkspaceCreateError,
   getWorkspaceCreateErrorToastMessage
 } from '@/lib/workspace/creation/workspace-create-error-format'
-import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   useManageHostsSettingsAction,
   useManageProjectsSettingsAction
@@ -69,6 +70,8 @@ function useComposerLaunch(
     isSubmissionCancelled,
     isInFront
   }: ComposerBodyProps,
+  /** Without what Reopen restored, which the user may have cleared since. */
+  openingData: ComposerModalData,
   composer: ReturnType<typeof useComposerState>
 ) {
   const {
@@ -76,6 +79,7 @@ function useComposerLaunch(
     composerRef,
     submitQuick,
     createDisabled: formDisabled,
+    parentBranchPrefill,
     snapshotSource,
     readFilled,
     prompt,
@@ -103,14 +107,25 @@ function useComposerLaunch(
     noProject.agentRows,
     noProject.blockedReason !== null
   )
-  const { quickAgent, reopenAgent, readAgentPick, pickerDraft, readPickerInputs, launchSelection } =
-    agent
+  const {
+    quickAgent,
+    quickAgentPick,
+    reopenAgent,
+    readAgentPick,
+    pickerDraft,
+    readPickerInputs,
+    launchSelection
+  } = agent
   const { resumed } = modalData
   const typed = hasComposerModalUnsavedDraft(
     cardProps,
     resumed ? { prefilledName: resumed.openedName } : modalData,
     pickerDraft
   )
+  const snapshot = composerSnapshot(openingData, cardProps, parentBranchPrefill, {
+    ...quickAgentPick,
+    agent: quickAgent
+  })
   const page = useStartPage({
     modalData,
     composer,
@@ -151,27 +166,24 @@ function useComposerLaunch(
       return
     }
     const createOptions = readCreateOptions()
-    const reopenData = {
-      ...reopenedCreate({
-        modalData,
-        cardProps,
-        form: snapshotSource,
-        filled: readFilled(),
-        agent: reopenAgent
-      }),
-      ...(prompt.value ? { initialPrompt: prompt.value } : {})
-    }
+    const restored = readRestoredForm({
+      cardProps,
+      form: snapshotSource,
+      filled: readFilled(),
+      agent: reopenAgent
+    })
     await submitQuick(quickAgent, {
       // Blank Terminal is the setup-only create: no agent, and no extra shell beside setup.
       setupOnly: quickAgent === null && !terminalCommand,
       ...(terminalCommand ? { terminalCommand } : {}),
       launchChoice: launchSelection.choice,
       ...createOptions,
-      reopenData: (keepsProject) => (keepsProject ? reopenData : withoutProject(reopenData)),
+      readRestored: (repoId, namesHost) => restoredFormFor(restored, repoId, namesHost),
       onLegacyPreparationFailure: (error) => {
         if (isSubmissionCancelled()) {
           return
         }
+        const reopened = { ...snapshot, ...(prompt.value ? { initialPrompt: prompt.value } : {}) }
         toast.error(getWorkspaceCreateErrorToastMessage(formatWorkspaceCreateError(error)), {
           action: {
             label: translate('auto.lib.composerCreateHandoff.reopen', 'Reopen'),
@@ -180,7 +192,11 @@ function useComposerLaunch(
                 return
               }
               if (!isSubmissionCancelled() && useAppStore.getState().activeModal === 'none') {
-                useAppStore.getState().openModal('new-workspace-composer', reopenData)
+                const { initialRepoId, initialWorkspaceTarget } = reopened
+                useAppStore.getState().openModal('new-workspace-composer', {
+                  ...reopened,
+                  ...restoredFormFor(restored, initialRepoId, Boolean(initialWorkspaceTarget))
+                })
               }
             }
           }
@@ -199,7 +215,7 @@ function useComposerLaunch(
     readPickerInputs,
     readCreateOptions,
     isSubmissionCancelled,
-    modalData,
+    snapshot,
     cardProps,
     snapshotSource,
     readFilled,
@@ -218,7 +234,12 @@ function useComposerLaunch(
 
 /** The create form, in its dialog or, with the Unified sidebar on, as the start page. */
 export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.Element {
-  const { modalData, onClose, isSubmissionCancelled, isInFront, renderPage, taskBox } = props
+  const { onClose, isSubmissionCancelled, isInFront, renderPage, taskBox } = props
+  const [restored] = useState(props.modalData.restored)
+  const modalData = useMemo(
+    () => ({ ...props.modalData, ...restored }),
+    [props.modalData, restored]
+  )
   const t = useTranslate()
   const [preparingWorkspace, setPreparingWorkspace] = useState(!taskBox)
   const composer = useComposerState({
@@ -236,8 +257,8 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
     initialParentWorktreeId: modalData.initialParentWorktreeId,
     ...(modalData.initialBaseBranch ? { initialBaseBranch: modalData.initialBaseBranch } : {}),
     initialBaseBranchStartPoint: modalData.initialBaseBranchStartPoint,
-    initialChoices: modalData.resumed?.choices,
-    keepsSetupChoice: taskBox !== undefined || modalData.resumed !== undefined,
+    initialChoices: modalData.resumed?.choices ?? restored?.choices,
+    keepsSetupChoice: taskBox !== undefined,
     onCreated: onClose,
     isSubmissionCancelled,
     isInFront,
@@ -251,7 +272,7 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
   const agentSettingsMounted = useLatchedOpen(agentSettingsOpen)
   const agentSettingsInvoker = useRef<HTMLButtonElement | null>(null)
   const { agent, typed, page, submission, addProject, addingProject, folder, setFolder } =
-    useComposerLaunch(props, composer)
+    useComposerLaunch({ ...props, modalData }, props.modalData, composer)
   // Placement depends on the form. Re-render before committing any workspace effects.
   if (preparingWorkspace !== !page.startsThread) {
     setPreparingWorkspace(!page.startsThread)

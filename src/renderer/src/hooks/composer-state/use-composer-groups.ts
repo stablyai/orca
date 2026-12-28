@@ -148,7 +148,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
             hostId: initialWorkspaceTarget?.hostId
           }
         : null,
-    keepsChoice: composerTargetStore.keepsSetupChoice
+    keepsChoice: composerTargetStore.keepsSetupChoice || initialChoices?.setupDecision !== undefined
   })
   const sshConnectActions = useSshConnectActions({
     repoId: runtimeTargetSelection.repoId,
