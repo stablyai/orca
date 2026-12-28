@@ -2,7 +2,7 @@ import { Extension, type Editor } from '@tiptap/core'
 import {
   markdownFormatEdit,
   type MarkdownFormat
-} from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-format-edits'
+} from '#shared/native-chat/input/composer/native-chat-markdown-format-edits'
 import {
   applyPromptTextChanges,
   promptText,

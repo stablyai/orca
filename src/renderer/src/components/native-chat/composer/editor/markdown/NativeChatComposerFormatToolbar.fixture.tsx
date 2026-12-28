@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { defineFixture } from '../../../../../component-fixtures/component-fixture'
-import { getDefaultSettings } from '../../../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { NativeChatComposerInput } from '../native-chat-composer-input'
 import { NativeChatPromptEditor } from '../NativeChatPromptEditor'
 import { NativeChatComposerFormatToolbar } from './NativeChatComposerFormatToolbar'

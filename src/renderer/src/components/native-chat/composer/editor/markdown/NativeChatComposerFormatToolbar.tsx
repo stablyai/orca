@@ -17,11 +17,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { formatKeybindingList } from '../../../../../../../shared/keybindings/formatting'
+import { formatKeybindingList } from '#shared/keybindings/formatting'
 import {
   markdownFormatEdit,
   type MarkdownFormat
-} from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-format-edits'
+} from '#shared/native-chat/input/composer/native-chat-markdown-format-edits'
 import type { NativeChatComposerInput } from '../native-chat-composer-input'
 
 type FormatButton = { format: MarkdownFormat; icon: LucideIcon; label: string; chord?: string }
