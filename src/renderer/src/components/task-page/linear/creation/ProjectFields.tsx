@@ -53,6 +53,8 @@ export function TaskPageLinearProjectFields({
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
             event.preventDefault()
+            // The dialog submits on Ctrl/Cmd+Enter, which this Enter can be.
+            event.stopPropagation()
             void handleCreateNewLinearProject()
           }
         }}

@@ -102,16 +102,22 @@ export async function migrateForkRemoteRefspecsWithExec(
     const branches = branchesByRemote.get(remoteName) ?? new Set<string>()
     const before = await getRemoteFetchRefspecs(execGit, repoPath, remoteName)
     const wasWide = before.includes(wildcardForkFetchRefspec(remoteName))
-    if (branches.size === 0) {
-      // Unpinned stock-wide remotes can stop fetching without removal; preserve custom refspecs on user-configured remotes.
-      if (!wasWide) {
-        continue
+    try {
+      if (branches.size === 0) {
+        // Unpinned stock-wide remotes can stop fetching without removal; preserve custom refspecs on user-configured remotes.
+        if (!wasWide) {
+          continue
+        }
+        await clearForkRemoteFetchRefspec(execGit, repoPath, remoteName)
+      } else {
+        for (const branch of branches) {
+          await ensureRemoteTracksBranchNarrowly(execGit, repoPath, remoteName, branch)
+        }
       }
-      await clearForkRemoteFetchRefspec(execGit, repoPath, remoteName)
-    } else {
-      for (const branch of branches) {
-        await ensureRemoteTracksBranchNarrowly(execGit, repoPath, remoteName, branch)
-      }
+    } catch (error) {
+      // A failed config write must not prune this remote or stop the rest of the sweep.
+      console.warn(`[worktrees] Could not narrow fetch refspec for ${remoteName}:`, error)
+      continue
     }
     // Concurrent removal may leave config-only ghosts; recheck URL and repair best-effort without claiming a lock.
     if (!(await remoteHasUrl(execGit, repoPath, remoteName))) {

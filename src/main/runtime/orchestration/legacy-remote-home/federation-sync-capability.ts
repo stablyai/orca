@@ -39,7 +39,8 @@ function resolveFederatedHostCapability(
     expectedRuntimeEpoch: federated.remote_runtime_epoch,
     capability,
     probe: () =>
-      runtime.callOrchestrationWorkerServer(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get answers RuntimeStatus.
+      runtime.parts.orchestration.callOrchestrationWorkerServer(
         federated.environment_id,
         'status.get',
         undefined,
@@ -57,7 +58,7 @@ export async function armHomeAutoReleaseForOlderHost(
   pairingRevision: number | undefined,
   isCurrent: () => boolean = () => true
 ): Promise<void> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const federated = db.federatedDispatches.getFederatedDispatch(dispatchId)
   const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   if (
