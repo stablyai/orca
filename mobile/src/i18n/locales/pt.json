@@ -7334,7 +7334,7 @@
       "agentDidNotComplete": "{{agent}} não concluiu esta execução. Abra o chat e tente novamente.",
       "agentDidNotStartSlept": "{{agent}} não iniciou (o computador pode ter entrado em suspensão ou o tempo de inicialização expirou) e nunca recebeu o prompt desta execução. Execute a automação novamente.",
       "agentResultNotRecorded": "O Orca foi reiniciado antes que o resultado desta execução fosse registrado. Abra o chat de {{agent}} para ver como ela terminou.",
-      "agentCommandMissing": "O agente de automação não iniciou; este host não conseguiu executar o comando do agente ({{missingCommandLine}}).",
+      "agentCommandMissing": "O agente de automação não iniciou; este host não conseguiu executar seu comando ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} não informou um resultado em 6 horas. Abra o chat antes de executar novamente.",
       "agentUnconfirmedAfterRestart": "{{agent}} não pôde confirmar esta execução após a reinicialização do Orca. Abra o espaço de trabalho antes de executar novamente.",
       "agentStoppedReporting": "{{agent}} parou de informar o resultado desta execução. Abra o chat antes de executar novamente.",
