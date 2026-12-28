@@ -41,7 +41,7 @@ export function runPaneResumeAttempt(
 
 /** Reattach also owns the record while deciding whether it needs a fresh spawn. */
 export function holdInPlaceResumeUntilSettled(
-  session: ConnectPanePtySession,
+  session: ResumeSession,
   startup: ColdRestoreAgentResumeStartup | null | undefined,
   attempt: Promise<unknown>
 ): void {

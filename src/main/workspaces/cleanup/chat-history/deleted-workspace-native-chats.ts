@@ -10,7 +10,7 @@ import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/flo
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { JournalIndeterminateWriteError } from '../../../native-chat/agent-session-journal/journal-sql-owner-worker'
+import { JournalIndeterminateWriteError } from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-owner-worker'
 import { forgetHostChatFiles } from '../../../native-chat/chat-files/chat-file-cleanup'
 import { agentSessionRecordLastUsedAt } from '../../../runtime/agent-session/records/agent-session-record-forget'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
@@ -137,7 +137,7 @@ export async function forgetHostNativeChats(
         if (host.hasSession(sessionId) || host.deps.hasOpenDispatch?.(chat)) {
           return false
         }
-        const tabShown = host.isSessionTabVisible(sessionId)
+        const tabShown = host.tabs.isSessionTabVisible(sessionId)
         let deleted: boolean | 'uncopied'
         try {
           deleted = await host.deps.store.forgetIdleChat(
@@ -180,7 +180,7 @@ async function closeForgottenChatTab(
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
   sessionId: string
 ): Promise<void> {
-  await host.setSessionTabVisibility(sessionId, false).catch((error: unknown) => {
+  await host.tabs.setSessionTabVisibility(sessionId, false).catch((error: unknown) => {
     console.warn('[workspace-cleanup] Closing a deleted chat tab failed', error)
   })
 }

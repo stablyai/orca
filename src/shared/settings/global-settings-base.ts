@@ -33,7 +33,7 @@ import type { TerminalBoldBrightSettings } from '../terminal/appearance/terminal
 import type { TerminalScrollSettings } from '../terminal/appearance/terminal-scroll-settings'
 import type { TerminalDividerSettings } from '../terminal/appearance/terminal-divider-settings'
 import type { TerminalPredictiveEchoGlobalSettings } from '../terminal/predictive-echo/settings'
-import type { TerminalCustomShellSettings } from '../shell/launch/terminal-default-shell'
+import type { TerminalShellSettings } from '../shell/launch/terminal-default-shell'
 import type { WorktreeDeletionPreferences } from '../worktree/removal/worktree-deletion-preferences'
 import type { AgentPermissionGlobalSettings } from '../agent-launch/permissions/tui-agent-permission-choice'
 import type { TerminalColorOverrideGlobalSettings } from '../terminal-themes/terminal-color-overrides'
@@ -64,6 +64,7 @@ import type {
   WslDriveLegacyGitSetting,
   WslRuntimeRetiredNoticeSetting
 } from '../remote-runtime/wsl-hosts/wsl-hosts-setting'
+import type { WslMoveKeptEditsSetting } from '../wsl-move/wsl-move-kept-edit'
 import type { WslDriveRuntimeAskSetting } from '../wsl-move/wsl-drive-runtime-ask'
 import type { DefaultWorktreeHostSettings } from '../execution-host/default-worktree-host'
 import type { PairingInterfaceSettings } from '../remote-runtime/pairing/pairing-interface-settings'
@@ -114,7 +115,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   PluginSystemSettings &
   TerminalScrollSettings &
   TerminalBoldBrightSettings &
-  TerminalCustomShellSettings &
+  TerminalShellSettings &
   TerminalColorOverrideGlobalSettings &
   WindowMaterialSettings &
   DesktopWindowSettings &
@@ -155,9 +156,12 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     experimentalMacTerminalHostIdentity?: boolean
     /** Experimental: bots post Slack question cards for qualifying Needs you items. Host-owned; default off. */
     experimentalSlackQuestionCards?: boolean
+    /** Experimental: combine pack files in shallow clones too. Host-owned; default off. */
+    experimentalShallowCloneRepack?: boolean
   } & WslDriveRuntimeAskSetting &
   WslBridgeRemovalNoticeSetting &
-  WslRuntimeRetiredNoticeSetting & {
+  WslRuntimeRetiredNoticeSetting &
+  WslMoveKeptEditsSetting & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
     /** Off by default: prepare context summaries while an agent works where supported. */
@@ -174,8 +178,6 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     sidebarSectionsIntro?: SidebarSectionsIntro
     providerAccountOrder?: ProviderAccountOrder
     pausedAccounts?: PausedAccounts
-    /** Why: a Claude rate-limit reset spends a saved reset grant on the live account; applies only when one kind fits. */
-    skipClaudeRateLimitResetConfirm: boolean
     /** When true, Orca requests local awake assertions while hook-reported agents are working. */
     keepComputerAwakeWhileAgentsRun: boolean
     /** Optional for mixed-version compatibility; the legacy boolean maps true to Auto. */

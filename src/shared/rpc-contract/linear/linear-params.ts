@@ -74,7 +74,8 @@ export const IssueComment = lazyZodSchema(() =>
   z.object({
     issueId: requiredString('Issue ID is required'),
     body: requiredString('Comment body is required'),
-    workspaceId: OptionalString
+    workspaceId: OptionalString,
+    clientWriteId: ClientWriteId.optional()
   })
 )
 
@@ -152,6 +153,8 @@ export const IssueUpdate = lazyZodSchema(() =>
       estimate: z.union([z.number().int().min(0), z.null()]).optional(),
       priority: z.number().int().min(0).max(4).optional(),
       labelIds: z.array(z.string()).optional(),
+      addedLabelIds: z.array(z.string()).optional(),
+      removedLabelIds: z.array(z.string()).optional(),
       projectId: z.union([z.string(), z.null()]).optional()
     })
   })

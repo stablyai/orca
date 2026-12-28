@@ -6,83 +6,63 @@ import { releasePaneTransportForRestart } from './pane-restart-transport-handoff
 import { holdPaneResumeInPlace } from '@/lib/agent-session/resume/pane-spawn-deferral-registry'
 import { clearPaneTerminalError } from '../errors/terminal-error-accumulation'
 import type { PtyConnectionDeps } from '../pty-connection/pty-connection-deps'
-import type { TerminalPaneCloseController } from '../layout/close/use-terminal-pane-close-actions'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 import { clearRetainedInlineScrollback } from '../snapshots/terminal-scrollback-ref-hydration'
 
 export function usePaneProcessRestart({
-  clearCodexRestartNotice,
-  clearExitedPanePtyLayoutBinding,
-  clearPaneProcessExit,
-  clearRuntimePaneTitle,
-  clearTabPtyId,
-  cwd,
-  dispatchNotification,
-  initialLayoutRef,
-  isActiveRef,
-  isVisibleRef,
-  markTerminalBell,
-  handlePaneProcessDied,
-  managerRef,
-  onAgentExitedRef,
-  onPtyErrorClearedRef,
-  onPtyErrorRef,
-  onPtyExitRef,
-  onPtyRecoveryStateRef,
-  paneKittyKeyboardModesRef,
-  paneLastThemeModeRef,
-  paneMode2031Ref,
-  panePtyBindingsRef,
-  paneTransportsRef,
-  replayingPanesRef,
-  setCacheTimerStartedAt,
-  setRuntimePaneTitle,
-  setTerminalError,
-  setTerminalErrorsByPaneId,
-  showRestoredSessionBanner,
-  suppressPtyExit,
-  syncPanePtyLayoutBinding,
-  tabId,
-  updateTabPtyId,
-  updateTabTitle,
-  worktreeId
+  tabSurface,
+  paneHost,
+  chatOwner,
+  errors,
+  paneProcess,
+  ptyCallbacks,
+  storeActions,
+  launch,
+  bannerActions,
+  startupActions,
+  ptyBindings
 }: Pick<
-  TerminalPaneCloseController,
-  | 'clearCodexRestartNotice'
-  | 'clearExitedPanePtyLayoutBinding'
-  | 'clearPaneProcessExit'
-  | 'clearRuntimePaneTitle'
-  | 'clearTabPtyId'
-  | 'cwd'
-  | 'dispatchNotification'
-  | 'initialLayoutRef'
-  | 'isActiveRef'
-  | 'isVisibleRef'
-  | 'markTerminalBell'
-  | 'handlePaneProcessDied'
-  | 'managerRef'
-  | 'onAgentExitedRef'
-  | 'onPtyErrorClearedRef'
-  | 'onPtyErrorRef'
-  | 'onPtyExitRef'
-  | 'onPtyRecoveryStateRef'
-  | 'paneKittyKeyboardModesRef'
-  | 'paneLastThemeModeRef'
-  | 'paneMode2031Ref'
-  | 'panePtyBindingsRef'
-  | 'paneTransportsRef'
-  | 'replayingPanesRef'
-  | 'setCacheTimerStartedAt'
-  | 'setRuntimePaneTitle'
-  | 'setTerminalError'
-  | 'setTerminalErrorsByPaneId'
-  | 'showRestoredSessionBanner'
-  | 'suppressPtyExit'
-  | 'syncPanePtyLayoutBinding'
-  | 'tabId'
-  | 'updateTabPtyId'
-  | 'updateTabTitle'
-  | 'worktreeId'
+  TerminalPaneGroups,
+  | 'tabSurface'
+  | 'paneHost'
+  | 'chatOwner'
+  | 'errors'
+  | 'paneProcess'
+  | 'ptyCallbacks'
+  | 'storeActions'
+  | 'launch'
+  | 'bannerActions'
+  | 'startupActions'
+  | 'ptyBindings'
 >) {
+  const { cwd, isActiveRef, isVisibleRef, tabId, worktreeId } = tabSurface
+  const {
+    managerRef,
+    paneKittyKeyboardModesRef,
+    paneLastThemeModeRef,
+    paneMode2031Ref,
+    panePtyBindingsRef,
+    paneTransportsRef,
+    replayingPanesRef
+  } = paneHost
+  const { onAgentExitedRef } = chatOwner
+  const { setTerminalError, setTerminalErrorsByPaneId } = errors
+  const { clearPaneProcessExit, handlePaneProcessDied } = paneProcess
+  const { onPtyErrorClearedRef, onPtyErrorRef, onPtyRecoveryStateRef } = ptyCallbacks
+  const {
+    clearCodexRestartNotice,
+    clearRuntimePaneTitle,
+    clearTabPtyId,
+    markTerminalBell,
+    setRuntimePaneTitle,
+    suppressPtyExit,
+    updateTabPtyId,
+    updateTabTitle
+  } = storeActions
+  const { initialLayoutRef } = launch
+  const { showRestoredSessionBanner } = bannerActions
+  const { dispatchNotification, onPtyExitRef, setCacheTimerStartedAt } = startupActions
+  const { clearExitedPanePtyLayoutBinding, syncPanePtyLayoutBinding } = ptyBindings
   const handleRestartPane = useCallback(
     (paneId: number, startup: PtyConnectionDeps['startup'], options: { focus: boolean }) => {
       const manager = managerRef.current

@@ -2,7 +2,7 @@ import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import type { GitHubPRAutoMergeAction } from '@/components/github/github-pr-merge-state'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type {
@@ -37,6 +37,7 @@ export type HostedReviewActionInfo = Pick<
       | 'mergeQueueRequired'
       | 'mergeStateStatus'
       | 'gitlabProject'
+      | 'headSha'
     >
   >
 
@@ -112,7 +113,8 @@ export function useHostedReviewActions({
               repoId: repo.id,
               iid: review.number,
               projectRef: review.gitlabProject,
-              method
+              method,
+              expectedHeadSha: review.headSha ?? null
             })
           : await mergeGitHubHostedReview({
               repo,
@@ -142,6 +144,7 @@ export function useHostedReviewActions({
       onRefreshReview,
       repo,
       review.gitlabProject,
+      review.headSha,
       review.mergeQueueRequired,
       review.number,
       setActionError,

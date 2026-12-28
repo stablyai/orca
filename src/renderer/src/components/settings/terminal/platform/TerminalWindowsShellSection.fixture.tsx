@@ -1,6 +1,6 @@
 import { defineFixture } from '@/component-fixtures/component-fixture'
 import { expectElementWraps } from '@/component-fixtures/expect-element-wraps'
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { TerminalWindowsShellSection } from './TerminalWindowsShellSection'
 
 // 752 is the Settings page's 720px content column plus the frame's padding.
@@ -13,6 +13,9 @@ export const pwshWithGitBash = defineFixture({
       windowsShell="powershell.exe"
       usesPwsh
       gitBashAvailable
+      wslAvailable
+      offersWsl={false}
+      hasLocalWslDistro={false}
       updateSettings={() => {}}
     />
   ),
@@ -25,3 +28,28 @@ export const pwshWithGitBash = defineFixture({
     }
   }
 })
+
+const wslNote = (offersWsl: boolean, width: number) =>
+  defineFixture({
+    width,
+    setup: () => {
+      Object.assign(window.api.runtimeEnvironments, { wslHosts: {} })
+    },
+    render: () => (
+      <TerminalWindowsShellSection
+        settings={getDefaultSettings('/home/fixture')}
+        allowCustomShell
+        windowsShell="powershell.exe"
+        usesPwsh
+        gitBashAvailable
+        wslAvailable
+        offersWsl={offersWsl}
+        hasLocalWslDistro
+        updateSettings={() => {}}
+      />
+    )
+  })
+
+export const switchedAwayFromWsl = wslNote(true, 752)
+export const wslNotOffered = wslNote(false, 752)
+export const wslNotOfferedNarrow = wslNote(false, 400)

@@ -152,7 +152,7 @@ export function resolveCommand(
     return { binary: command, command, args, cwd, wsl: null, wslMode: null }
   }
 
-  // Every Git/gh/glab run in an offline bridge project stops here, user act or not (slice 10):
+  // Every Git/gh/glab run in an offline bridge project stops here, user act or not:
   // a UNC cwd or a drive letter mapped into the distro, the same decision as the access gate.
   assertWslBridgePathOnline(cwd)
   // Distro hints route global CLI calls that have no cwd to identify a WSL guest.

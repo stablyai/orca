@@ -176,7 +176,7 @@ export async function readTaskListRows(
     const repo = repos[0]!
     const reply = await gitlabTodoListRead.request(client, {
       repo: `id:${repo.id}`,
-      // Only a Tasks Refresh or Retry may start the host's stopped WSL distro (E9).
+      // Only a Tasks Refresh or Retry may start the host's stopped WSL distro.
       ...(shouldWakeWslForRepo(input.wakeWslDistro, repo.path) ? { wakeWslDistro: true } : {})
     })
     const todos = gitlabTodoListRead.interpret(reply)
@@ -197,7 +197,7 @@ export async function readTaskListRows(
         page: 1,
         perPage: GITLAB_PER_PAGE,
         query: appliedQuery.trim() || undefined,
-        // Only a Tasks Refresh or Retry may start the host's stopped WSL distro (E9).
+        // Only a Tasks Refresh or Retry may start the host's stopped WSL distro.
         ...(shouldWakeWslForRepo(input.wakeWslDistro, repo.path) ? { wakeWslDistro: true } : {})
       })
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires `items` and types each row at `GitLabWorkItem`'s own member types, requiring the ones a consumer reads unguarded; the row builder's own reads are unchanged.

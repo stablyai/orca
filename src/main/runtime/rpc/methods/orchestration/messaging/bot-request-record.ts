@@ -11,7 +11,7 @@ import { selfNamedSenderName } from '../../../../../../shared/orchestration/mail
 
 /** The record this host wrote for a request; null for mail that isn't one. */
 export function botRequestRecord(db: OrchestrationDb, messageId: string): BotRequestRecord | null {
-  const request = db.getBotRequest(messageId)
+  const request = db.botRequests.getBotRequest(messageId)
   if (!request) {
     return null
   }
@@ -23,6 +23,11 @@ export function botRequestRecord(db: OrchestrationDb, messageId: string): BotReq
   }
 }
 
+const NO_REQUESTS: readonly string[] = []
+const REQUEST_MAIL_SQL = `SELECT 'request' AS kind FROM bot_requests WHERE message_id = ?
+  UNION ALL SELECT 'notice' FROM messages WHERE id = ? AND from_handle = ?
+  LIMIT 1`
+
 // No caller can send as the notice's sender, so its list is Orca's own.
 const NOTICE_REQUESTS_SQL = `SELECT listed.value AS id FROM messages n
   CROSS JOIN json_each(n.payload, '$.incomingRequestIds') listed
@@ -31,13 +36,20 @@ const NOTICE_REQUESTS_SQL = `SELECT listed.value AS id FROM messages n
 /** The bot requests a mail stands for: a request itself, or those a replaced Home Chat's handover
  *  notice lists. All it lists, wherever they are now: a turn on the notice acts for their askers even
  *  once another Chat has them. */
-export function requestIdsOfMail(db: OrchestrationDb, messageId: string): string[] {
-  return db.getBotRequest(messageId)
-    ? [messageId]
-    : db.db
-        .prepare(NOTICE_REQUESTS_SQL)
-        .all(messageId, BOT_SIDE_CHAT_NOTICE_SENDER)
-        .flatMap(({ id }) => (typeof id === 'string' ? [id] : []))
+export function requestIdsOfMail(db: OrchestrationDb, messageId: string): readonly string[] {
+  const mail = db.db
+    .prepare(REQUEST_MAIL_SQL)
+    .get(messageId, messageId, BOT_SIDE_CHAT_NOTICE_SENDER)
+  if (!mail) {
+    return NO_REQUESTS
+  }
+  if (mail.kind === 'request') {
+    return [messageId]
+  }
+  return db.db
+    .prepare(NOTICE_REQUESTS_SQL)
+    .all(messageId, BOT_SIDE_CHAT_NOTICE_SENDER)
+    .flatMap(({ id }) => (typeof id === 'string' ? [id] : []))
 }
 
 /** Whom a request acts for, and the event that started its chain, as this host recorded it; null

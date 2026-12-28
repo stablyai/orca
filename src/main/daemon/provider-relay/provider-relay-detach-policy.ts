@@ -2,7 +2,7 @@ import type {
   ProviderRelayDetachPolicy,
   ProviderRelayWorkMarker
 } from '../protocol/daemon-provider-relay-protocol'
-import { jsonObject, jsonProperty } from '../../../shared/json-stream/json-value-property'
+import { jsonObject, jsonProperty } from '#shared/json-stream/json-value-property'
 
 const MAX_MARKERS = 32
 const MAX_FORGETTABLE = 256

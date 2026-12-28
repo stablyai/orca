@@ -5,6 +5,7 @@ import type {
   AgentSessionContextUsed
 } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
+import type { ResetContinueNoResetReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type { AgentSessionProviderRetry } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { AgentJournalPlanApprovalSubject } from '../../../shared/agent-session/journal/agent-session-journal-approval-subject'
@@ -18,6 +19,8 @@ import type {
   NativeChatSubagentState
 } from '../../../shared/native-chat/native-chat-types'
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
+import type { AcpIdleWorkChange } from '../timeline/acp-idle-work'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpProtocolDialect } from '../protocol/acp-session-runtime-options'
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
@@ -104,12 +107,6 @@ export type AcpBackgroundTaskUpdate = Pick<NativeChatBackgroundTaskBlock, 'taskI
     pid?: number
   }
 
-export type AcpIdleWorkChange = {
-  open?: readonly string[]
-  settled?: readonly string[]
-  clearPrefixes?: readonly string[]
-}
-
 /** Omitted fields leave existing subagent state unchanged. */
 export type AcpSubagentUpdate = {
   id: string
@@ -186,6 +183,10 @@ export type AcpDialectNotification =
       subagents?: AcpSubagentUpdate[]
       child?: AcpChildSessionReport
       threadGoal?: AcpThreadGoalReport
+      /** A background /compact's late report: it joins that settled command. */
+      compactionReport?: true
+      /** Reports work that already ended, so it starts no agent turn. */
+      opensWakeTurn?: false
     }
 
 /** Hook denial completes the turn rather than recording a user Stop. */
@@ -203,6 +204,7 @@ export type AcpTurnEnding = {
   /** The agent had no model for the prompt; why (selection or sign-in) is unknown. */
   modelNotSelected?: boolean
   usageLimit?: AgentSessionUsageLimit
+  readUsageLimitReset?: true
   /** Structured error data shows the model provider failed; runtime only. */
   providerFailure?: boolean
   /** Exact 403 PERMISSION_DENIED on aiplatform.endpoints.predict, marked before frame truncation. */
@@ -276,6 +278,10 @@ export type AcpDialect = AcpDialectBase & {
   reactiveWakeups?: true
   /** Settle unconfirmed wake-pinned background tasks when a reactive wake turn ends. */
   wakeSettlesBackgroundTasks?: true
+  /** A call that outlives its turn never sends a final status, so its task is wake-pinned. */
+  detachedCallsReportNoEnd?: true
+  /** The agent sends `usage_update` only when a turn ends, so one ends the turn it began itself. */
+  usageEndsAgentTurn?: true
   /** Each model step ends with `usage_update` before any tool calls it requested; a later step in
    *  the same prompt after a visible reply with no tool call marks an in-turn wakeup boundary. */
   usageEndsModelStep?: true
@@ -329,6 +335,11 @@ export type AcpDialect = AcpDialectBase & {
     params: unknown
   ): { sessionId: string; promptId: string; stopReason: string } | undefined
   contextWindow?(models: unknown): number | undefined
+  /** Maps a reported model window to the one the agent works within under this launch. */
+  workingContextWindow?(
+    launch: Pick<ProviderProcessLaunch, 'env' | 'envToDelete'>,
+    currentModel: () => string | undefined
+  ): (reported: number) => number
   modelEfforts?(model: ModelInfo, hasModelOption: boolean): AcpAdvertisedEfforts | undefined
   /** Efforts of listed model families that `models` advertises only as per-effort variants, and of
    *  `modelOption` choices that group those variants. */
@@ -359,6 +370,11 @@ export type AcpDialect = AcpDialectBase & {
   providerRetry?(update: SessionUpdate): AgentSessionProviderRetry | null | undefined
   promptErrorDetail?(error: AcpAgentError): string | undefined
   promptFailure?(error: AcpAgentError, at: number): AcpReportedFailure | undefined
+  /** Asked once on the same connection when a usage limit names no reset. */
+  usageLimitReset?: {
+    method: string
+    read(reply: unknown, now: number): AgentSessionUsageLimit | ResetContinueNoResetReason
+  }
   authenticationRequired?(error: AcpAgentError): boolean
   /** The configured MCP server this start rejection names as why the session could not start. */
   startupMcpServerFailure?(error: AcpAgentError): string | undefined
@@ -375,6 +391,8 @@ export type AcpDialect = AcpDialectBase & {
   invalidOptionValue?(key: string, value: string): string | undefined
   /** Model rejection that may come from a degraded startup model list and warrants one fresh process. */
   staleModelOptionError?(error: AcpAgentError, value: string): boolean
+  /** The agent refused a model write as unknown; its list may be incomplete, so the model may still exist. */
+  unknownModelOption?(error: AcpAgentError): boolean
   /** The agent refused to reopen this session from `cwd` because it keeps it in another folder. */
   sessionInOtherFolder?(error: AcpAgentError, sessionId: string, cwd: string): boolean
   /** Reopen refusal (such as an already-active session) that must fail instead of starting a replacement chat. */
@@ -440,7 +458,7 @@ export type AcpDialect = AcpDialectBase & {
   /** This agent's on/off thinking parameter, written only for a CLI model id that names it. */
   thinkingConfigId?: string
   /** This agent's mode values, mapped to Orca's Build/Plan interaction mode. */
-  interactionModes?: Readonly<Record<AgentSessionInteractionMode, string>>
+  interactionModes?: Readonly<Record<AgentSessionInteractionMode, string> & { useSetMode?: true }>
   /** Translate ACP `plan`, `plan_update` and `plan_removed` into structured task lists. */
   structuredPlanTasks?: true
 }

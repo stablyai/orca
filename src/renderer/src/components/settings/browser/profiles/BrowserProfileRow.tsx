@@ -18,7 +18,7 @@ import { BrowserDataImportDialog } from '../../../browser-pane/import/BrowserDat
 import type {
   BrowserImportDestinationRoute,
   DetectedImportBrowser
-} from '../../../browser-pane/import/browser-data-import-model'
+} from '@/lib/browser/cookies/browser-data-import-model'
 
 export type BrowserProfileRowProps = {
   profile: BrowserSessionProfile

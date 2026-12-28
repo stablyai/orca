@@ -93,6 +93,14 @@ export function getLatestWebSessionTabsPublicationEpoch(
   )
 }
 
+/** The host's latest frame says the user closed this workspace's last terminal. */
+export function hostSaysUserEmptiedWorktree(environmentId: string, worktreeId: string): boolean {
+  return (
+    latestSessionTabsSnapshotByWorktree.get(sessionTabsFreshnessKey(environmentId, worktreeId))
+      ?.emptiedByUser === true
+  )
+}
+
 export function resetWebSessionTabsSnapshotFreshnessForTests(): void {
   clearDirectlyOpenedChats(() => true)
   latestSessionTabsSnapshotByWorktree.clear()

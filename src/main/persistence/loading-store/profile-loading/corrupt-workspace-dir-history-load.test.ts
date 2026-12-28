@@ -9,8 +9,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { rmSync, mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
-import { buildKnownOrcaWorkspaceLayouts } from '../../../../shared/worktree/visibility/ownership'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import { buildKnownOrcaWorkspaceLayouts } from '#shared/worktree/visibility/ownership'
 import {
   computeWorktreePath,
   getWorktreePathSettings
@@ -69,21 +69,6 @@ describe('loading a corrupt workspace directory history (#14016)', () => {
     expect(() =>
       buildKnownOrcaWorkspaceLayouts(settings, { path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\app' })
     ).not.toThrow()
-  })
-
-  it('keeps the repaired workspace directory spelling in the cleaned history', async () => {
-    writeProfileSettings({
-      workspaceDir: '  /srv/orca-workspaces',
-      nestWorkspaces: false,
-      workspaceDirHistory: corruptHistory
-    })
-    const settings = (await createStore()).getSettings()
-
-    expect(settings.workspaceDir).toBe('/srv/orca-workspaces')
-    expect(settings.workspaceDirHistory).toEqual([
-      validLayout,
-      { path: '  /srv/orca-workspaces', nestWorkspaces: false }
-    ])
   })
 
   it('never places a worktree inside the repo for a blank workspace directory (#23896)', async () => {

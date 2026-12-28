@@ -35,7 +35,7 @@ export function resolveOmpSessionsDir(
   // Orca's legacy override accepts a sessions root, agent root, or .omp root.
   const ompCodingAgentDir = readEnvironmentVariable(env, 'OMP_CODING_AGENT_DIR', platform)
   if (ompCodingAgentDir?.trim()) {
-    return safeRoot(normalizeAgentSessionsDir(ompCodingAgentDir, '.omp'))
+    return safeRoot(normalizeAgentSessionsDir(ompCodingAgentDir, '.omp', home))
   }
   const ompProfile = readEnvironmentVariable(env, 'OMP_PROFILE', platform)
   const piProfile = readEnvironmentVariable(env, 'PI_PROFILE', platform)

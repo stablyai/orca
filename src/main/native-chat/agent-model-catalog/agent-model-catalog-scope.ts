@@ -16,15 +16,57 @@ import { sessionWorkspacePath, type AgentModelCatalogRecord } from './agent-mode
 import type { AgentSessionUnavailable } from '../../../shared/agent-session/failures/agent-session-availability'
 import { agentModelCatalogCommandRefusal } from './agent-model-catalog-failures'
 
+type ScopeParams = Omit<Parameters<AgentModelCatalogService['read']>[0], 'relist'> & {
+  /** Read once the lookup settles, so a Refresh pressed during it still rechecks. */
+  relistRequested: () => boolean
+  /** The inputs it observed are checked; the shell lookup reruns next. */
+  onRecover: () => void
+}
+
+type ProbeLookup = (
+  lookup: AgentModelCatalogLookup
+) => Promise<AgentModelCatalogResolvedProbe | null> | undefined
+
+/** Looks the launch up from its snapshot, then reruns the shell when a refresh asks or one is due.
+ *  Null once the reader is gone. */
+async function probeListingInputs(
+  deps: AgentModelCatalogServiceDeps,
+  params: ScopeParams,
+  fingerprint: string,
+  current: () => boolean,
+  lookUp: ProbeLookup
+): Promise<{ resolved: AgentModelCatalogResolvedProbe | null | undefined } | null> {
+  const observe = (resolved: AgentModelCatalogResolvedProbe | null | undefined): void => {
+    if (!params.savedOnly || resolved?.inputStamp !== undefined) {
+      deps.store.observeInputs(fingerprint, resolved?.inputStamp)
+    }
+  }
+  let resolved = await lookUp(params.savedOnly ? 'saved' : 'snapshot')?.catch(() => null)
+  if (!current()) {
+    return null
+  }
+  observe(resolved)
+  if (!params.savedOnly && (params.relistRequested() || deps.store.probeDue(fingerprint))) {
+    params.onRecover()
+    resolved = await lookUp('recover')?.catch(() => null)
+  }
+  if (!current()) {
+    return null
+  }
+  observe(resolved)
+  return { resolved }
+}
+
+const listedAs = (
+  base: string,
+  fingerprint: string,
+  resolved: AgentModelCatalogResolvedProbe | null | undefined
+) => ({ base, fingerprint, exact: false, ...(resolved ? { resolved } : {}) })
+
 /** Discovery follows launch configuration, never session picks. */
 export async function resolveAgentModelCatalogScope(
   deps: AgentModelCatalogServiceDeps,
-  params: Omit<Parameters<AgentModelCatalogService['read']>[0], 'relist'> & {
-    /** Read once the lookup settles, so a Refresh pressed during it still rechecks. */
-    relistRequested: () => boolean
-    /** The inputs it observed are checked; the shell lookup reruns next. */
-    onRecover: () => void
-  },
+  params: ScopeParams,
   record: AgentModelCatalogRecord | undefined,
   base: string,
   home: AgentSessionAccountHome | null,
@@ -49,59 +91,20 @@ export async function resolveAgentModelCatalogScope(
     return { base, fingerprint: base, exact: false }
   }
   const probe = deps.probes?.[params.agent]
-  // Fixed when its readers asked: no chat closing later turns a shared refresh passive.
-  const savedOnly = () => !!params.savedOnly
-  if (params.legacy && independentAgentModelCatalog(params.agent)) {
-    const fingerprint = agentModelCatalogScopeFingerprint(base, 'legacy-account')
-    let resolved = await probe
-      ?.resolveLegacy?.(home, operation, savedOnly() ? 'saved' : 'snapshot')
-      .catch(() => null)
-    if (!current()) {
-      return null
-    }
-    if (!savedOnly() || resolved?.inputStamp !== undefined) {
-      deps.store.observeInputs(fingerprint, resolved?.inputStamp)
-    }
-    if (!savedOnly() && (params.relistRequested() || deps.store.probeDue(fingerprint))) {
-      params.onRecover()
-      resolved = await probe?.resolveLegacy?.(home, operation, 'recover').catch(() => null)
-    }
-    if (!current()) {
-      return null
-    }
-    if (!savedOnly() || resolved?.inputStamp !== undefined) {
-      deps.store.observeInputs(fingerprint, resolved?.inputStamp)
-    }
-    return {
-      base,
-      fingerprint,
-      exact: false,
-      ...(resolved ? { resolved } : {})
-    }
-  }
   if (!independentAgentModelCatalog(params.agent)) {
     const cwd =
       params.workspacePath ?? (record ? await sessionWorkspacePath(deps, record) : undefined)
-    let resolved = await probe
-      ?.resolve?.(home, cwd ?? '', savedOnly() ? 'saved' : 'snapshot', operation)
-      .catch(() => null)
-    if (!current()) {
-      return null
-    }
-    if (!savedOnly() || resolved?.inputStamp !== undefined) {
-      deps.store.observeInputs(base, resolved?.inputStamp)
-    }
-    if (!savedOnly() && (params.relistRequested() || deps.store.probeDue(base))) {
-      params.onRecover()
-      resolved = await probe?.resolve?.(home, cwd ?? '', 'recover', operation).catch(() => null)
-    }
-    if (!current()) {
-      return null
-    }
-    if (!savedOnly() || resolved?.inputStamp !== undefined) {
-      deps.store.observeInputs(base, resolved?.inputStamp)
-    }
-    return { base, fingerprint: base, exact: false, ...(resolved ? { resolved } : {}) }
+    const probed = await probeListingInputs(deps, params, base, current, (lookup) =>
+      probe?.resolve?.(home, cwd ?? '', lookup, operation)
+    )
+    return probed && listedAs(base, base, probed.resolved)
+  }
+  if (params.legacy) {
+    const fingerprint = agentModelCatalogScopeFingerprint(base, 'legacy-account')
+    const probed = await probeListingInputs(deps, params, fingerprint, current, (lookup) =>
+      probe?.resolveLegacy?.(home, operation, lookup)
+    )
+    return probed && listedAs(base, fingerprint, probed.resolved)
   }
   // The list belongs to the account and the CLI a chat here would launch, not to this folder:
   // resolve the executable where the chat runs, but list from an empty Orca-owned folder so the
@@ -136,6 +139,8 @@ export async function resolveAgentModelCatalogScope(
     })
   const scopeKey = (resolved: AgentModelCatalogResolvedProbe | null | undefined) =>
     agentModelCatalogScopeFingerprint(base, listIn, resolved?.identity)
+  // Fixed when its readers asked: no chat closing later turns a shared refresh passive.
+  const savedOnly = () => !!params.savedOnly
   let resolved = await resolve(savedOnly() ? 'saved' : 'snapshot')
   if (!current()) {
     return null

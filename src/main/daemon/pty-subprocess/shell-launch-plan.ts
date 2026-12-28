@@ -107,6 +107,7 @@ export function createPtyShellLaunchPlan(
         defaultCwd: resolveSafePtyDefaultCwd(),
         wslContext: resolvedWslContext,
         startupCommand: opts.command,
+        launchAgent: opts.launchAgent,
         resolveOptions: { env }
       })
     }

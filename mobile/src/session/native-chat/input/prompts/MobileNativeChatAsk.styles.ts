@@ -5,9 +5,8 @@ import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
 
 const MIN_TOUCH_TARGET = 44
 export const ASK_CARD_PADDING = spacing.md
-/** The radio, and the title's glyph above it, in one slot so their centres line up. */
+/** The radio, and the asker's face above it, in one slot so their centres line up. */
 export const PROMPT_CARD_MARK_SLOT = 20
-export const TITLE_GLYPH_SIZE = 18
 /** Where a row's text starts inside the group, and its hairline with it. */
 export const PROMPT_CARD_TEXT_INSET = LIST_ROW_PADDING + PROMPT_CARD_MARK_SLOT + spacing.md
 const FOOTER_HEIGHT = 36
@@ -61,7 +60,7 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: ASK_CARD_PADDING,
     paddingTop: ASK_CARD_PADDING
   },
-  // A glyph and the question, the glyph over the rows' radios and the text on their text edge.
+  // The question starts on the rows' radio edge.
   titleRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -75,12 +74,6 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.sm,
     paddingHorizontal: 0,
     paddingVertical: 0
-  },
-  titleMark: {
-    width: PROMPT_CARD_MARK_SLOT,
-    height: type.rowTitle.lineHeight,
-    alignItems: 'center',
-    justifyContent: 'center'
   },
   titleText: { flex: 1 },
   // 44×44 touch target aligned with the title's first line; mirrors the strip's expand chevron.
@@ -100,12 +93,6 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     ...type.rowTitle,
     fontWeight: '600',
     color: colors.textPrimary
-  },
-  // Under the title, on its text edge: what the card adds before its rows.
-  context: {
-    gap: spacing.xsm,
-    paddingLeft: PROMPT_CARD_TEXT_INSET,
-    paddingRight: LIST_ROW_PADDING
   },
   group: {
     marginTop: spacing.sm,
@@ -152,7 +139,7 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'space-between',
     minHeight: FOOTER_HEIGHT + ASK_CARD_PADDING,
     marginTop: spacing.md,
-    // Not now sits on the glyph and radio column.
+    // Not now sits on the title and radio edge.
     paddingLeft: ASK_CARD_PADDING + LIST_ROW_PADDING,
     paddingRight: ASK_CARD_PADDING,
     paddingBottom: ASK_CARD_PADDING,

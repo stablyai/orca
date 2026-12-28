@@ -2,7 +2,7 @@
 // follows what that computer offers now: the agents for a new chat, and the Windows shells it starts.
 import { useCallback, useEffect, useState } from 'react'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotNewChatAgent } from '../../../../../shared/bots/bot-agent-choices'
+import type { BotNewChatAgent } from '../../../../../shared/bots/settings/bot-agent-choices'
 import {
   BUILT_IN_WINDOWS_TERMINAL_SHELLS,
   type BuiltInWindowsTerminalShell

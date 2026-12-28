@@ -1,8 +1,14 @@
 import { sleepingMailUiApi } from './ui-sleeping-mail-api'
+import { wslMoveTypingLockUiApi } from './ui-wsl-move-typing-lock-api'
 import { historySwipeUiApi } from './ui-history-swipe-api'
 import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agent-session/agent-session-attachments'
 import { ipcRenderer, webFrame } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
+import {
+  clipboardWriteRevision,
+  notePreloadClipboardWrite,
+  trackClipboardWrite
+} from '../clipboard-write-revision'
 import {
   richMarkdownContextMenuCommandChannel,
   richMarkdownContextMenuTargetChannel,
@@ -25,13 +31,6 @@ import type {
 import type { TitleBarOverlayColors } from '../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
 import type { AppMenuSelectionAction } from '../../../shared/ui-chrome/app-menu-selection-action'
 import type { PreloadApi } from '../../api-types'
-
-let clipboardRevision = 0
-
-function trackClipboardWrite<T>(write: Promise<T>): Promise<T> {
-  clipboardRevision++
-  return write
-}
 
 export const uiClipboardAndWindowControlsApi = {
   onOpenDiffFromMobile: (
@@ -94,6 +93,7 @@ export const uiClipboardAndWindowControlsApi = {
     ipcRenderer.send('ui:projectMovePauseResponse', response)
   },
   ...sleepingMailUiApi,
+  ...wslMoveTypingLockUiApi,
   ...historySwipeUiApi,
   onApplyAgentPaneActivity: (callback: (data: AgentPaneActivityRequest) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: AgentPaneActivityRequest) =>
@@ -144,7 +144,7 @@ export const uiClipboardAndWindowControlsApi = {
   },
   readClipboardImageThumbnail: (): Promise<ClipboardImageThumbnail | null> =>
     ipcRenderer.invoke('clipboard:readImageThumbnail'),
-  clipboardWriteRevision: () => clipboardRevision,
+  clipboardWriteRevision,
   writeClipboardText: (text: string): Promise<void> =>
     trackClipboardWrite(ipcRenderer.invoke('clipboard:writeText', text)),
   /** For a secret: cleared from the clipboard after a minute if it's still there. */
@@ -163,7 +163,7 @@ export const uiClipboardAndWindowControlsApi = {
   },
   performNativeSelectionAction: async (action: AppMenuSelectionAction): Promise<boolean> => {
     if (action === 'copy') {
-      clipboardRevision++
+      notePreloadClipboardWrite()
     }
     try {
       return (await ipcRenderer.invoke('ui:performNativeSelectionAction', action)) === true

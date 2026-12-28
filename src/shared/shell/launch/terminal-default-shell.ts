@@ -10,7 +10,12 @@ export function isWindowsCustomShellPath(path: string): boolean {
     Array.from(path).every((character) => character >= ' ')
   )
 }
-export type TerminalCustomShellSettings = {
+
+export type TerminalShellSettings = {
+  /** Windows-only: COMSPEC always points to cmd.exe, so this explicit shell (default 'powershell.exe') overrides it. */
+  terminalWindowsShell: string
+  /** Pins the WSL distro for terminals/agent scans instead of WSL's current global default. */
+  terminalWindowsWslDistro?: string | null
   /** Use terminalDefaultShell for new interactive Windows terminals. */
   terminalWindowsUseCustomShell?: boolean
   /** Optional shell executable for new local terminals. */

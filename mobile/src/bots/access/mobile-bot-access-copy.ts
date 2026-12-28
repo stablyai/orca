@@ -5,7 +5,7 @@ import {
   botAccessPlace,
   type BotAccessCopyId,
   type BotAccessHost
-} from '../../../../src/shared/bots/bot-access-copy'
+} from '../../../../src/shared/bots/access/bot-access-copy'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { formatList } from '../../i18n/list-format'
 

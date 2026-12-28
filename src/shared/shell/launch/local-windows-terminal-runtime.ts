@@ -1,15 +1,8 @@
 import type { ProjectExecutionRuntimeResolution } from '../../execution-host/project-execution-runtime'
 import { terminalSpawnRepairRefusal } from '../../execution-host/project-runtime-terminal-refusal'
-import type { GlobalSettings } from '../../settings/global-settings-types'
+import type { TerminalShellSettings } from './terminal-default-shell'
 
-type LocalWindowsTerminalRuntimeSettings =
-  | Partial<
-      Pick<
-        GlobalSettings,
-        'terminalWindowsShell' | 'terminalWindowsWslDistro' | 'terminalWindowsUseCustomShell'
-      >
-    >
-  | undefined
+type LocalWindowsTerminalRuntimeSettings = Partial<TerminalShellSettings> | undefined
 
 export type LocalWindowsTerminalRuntimeOptions = {
   shellOverride: string | undefined

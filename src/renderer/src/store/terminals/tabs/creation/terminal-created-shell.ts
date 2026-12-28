@@ -3,7 +3,7 @@ import { getProjectRuntimeFolder } from '@/runtime/hosts/wsl/local-project-runti
 import { findLocalFolderWorkspaceRuntimeRepo } from '../../../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
-import { resolveConfiguredWindowsShell } from '../../../../../../shared/shell/launch/local-windows-terminal-runtime'
+import { resolveConfiguredWindowsShell } from '#shared/shell/launch/local-windows-terminal-runtime'
 import {
   getRemoteConnectionIdForWorktree,
   isWindowsRendererRuntime,
@@ -13,6 +13,20 @@ import {
 import type { AppState } from '../../../types'
 import type { TerminalActions } from '../../terminal-actions'
 import type { TerminalCreationExecutionFacts } from '../../terminal-contracts'
+
+function isFreshInteractiveTerminal(options: Parameters<TerminalActions['createTab']>[3]): boolean {
+  const startup = options?.pendingStartup
+  return (
+    !options?.initialPtyId &&
+    !options?.launchAgent &&
+    !options?.agentLaunchPane &&
+    !startup?.command &&
+    !startup?.launchAgent &&
+    !startup?.agentLaunch &&
+    !startup?.freshAgentLaunch &&
+    !startup?.resumeProviderSession
+  )
+}
 
 export function resolveTerminalCreatedShell(
   s: AppState,
@@ -57,21 +71,13 @@ export function resolveTerminalCreatedShell(
             ? { worktree: runtimeWorktree, repo: runtimeRepo }
             : undefined
         )
-  const startup = options?.pendingStartup
   const useHostDefault =
     s.settings?.terminalWindowsUseCustomShell &&
     isWindowsRendererRuntime() &&
     !isRemoteWorktree &&
     !isWslWorktree &&
     !shellOverride &&
-    !options?.initialPtyId &&
-    !options?.launchAgent &&
-    !options?.agentLaunchPane &&
-    !startup?.command &&
-    !startup?.launchAgent &&
-    !startup?.agentLaunch &&
-    !startup?.freshAgentLaunch &&
-    !startup?.resumeProviderSession &&
+    isFreshInteractiveTerminal(options) &&
     projectRuntime?.status !== 'repair-required' &&
     projectRuntime?.runtime.kind !== 'wsl'
   if (useHostDefault) {
