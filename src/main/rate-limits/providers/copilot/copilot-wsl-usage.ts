@@ -46,7 +46,10 @@ export class CopilotWslProbeError extends Error {
 }
 
 export type CopilotWslDeps = {
-  runningState: (distro: string) => Promise<WslDistroRunningState>
+  runningState: (
+    distro: string,
+    options?: { startedAfter?: number }
+  ) => Promise<WslDistroRunningState>
   run: (
     spec: WslSpec
   ) => Promise<Pick<WslResult, 'code' | 'stdout' | 'timedOut' | 'outputTruncated'>>
@@ -54,7 +57,7 @@ export type CopilotWslDeps = {
 }
 
 const defaultDeps: CopilotWslDeps = {
-  runningState: (distro) => readWslDistroRunningState(distro),
+  runningState: (distro, options) => readWslDistroRunningState(distro, options),
   run: runWslProcess,
   resolve: resolveCopilotUsage
 }
@@ -127,15 +130,35 @@ export async function readWslCopilotUsage(
   if ((await deps.runningState(distro)) !== 'running' || signal.aborted) {
     return null
   }
-  const result = await deps.run({
-    script: COPILOT_WSL_READ_SCRIPT,
-    distro,
-    loginPath: 'none',
-    timeoutMs: 10_000,
-    maxOutputBytes: 4 * MAX_FILE_BYTES,
-    signal
-  })
-  if (signal.aborted) {
+  let skippedNotRunning = false
+  let result: Pick<WslResult, 'code' | 'stdout' | 'timedOut' | 'outputTruncated'>
+  try {
+    result = await deps.run({
+      script: COPILOT_WSL_READ_SCRIPT,
+      distro,
+      loginPath: 'none',
+      timeoutMs: 10_000,
+      maxOutputBytes: 4 * MAX_FILE_BYTES,
+      signal,
+      canStart: async () => {
+        const running =
+          (await deps.runningState(distro, { startedAfter: performance.now() })) === 'running'
+        if (!running) {
+          skippedNotRunning = true
+        }
+        return running
+      }
+    })
+  } catch (error) {
+    if (signal.aborted) {
+      return null
+    }
+    if (error instanceof CopilotWslProbeError) {
+      throw error
+    }
+    throw new CopilotWslProbeError(distro)
+  }
+  if (signal.aborted || skippedNotRunning) {
     return null
   }
   if (result.code !== 0 || result.timedOut || result.outputTruncated) {

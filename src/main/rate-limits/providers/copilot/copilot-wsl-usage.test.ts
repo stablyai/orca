@@ -91,4 +91,54 @@ describe('readWslCopilotUsage', () => {
     expect(result).toBeNull()
     expect(deps.resolve).not.toHaveBeenCalled()
   })
+
+  it('throws CopilotWslProbeError when probe execution rejects while not aborted', async () => {
+    const deps = makeDeps({
+      run: vi.fn(async () => {
+        throw new Error('spawn wsl.exe ENOENT')
+      })
+    })
+
+    await expect(readWslCopilotUsage('Ubuntu', new AbortController().signal, deps)).rejects.toThrow(
+      CopilotWslProbeError
+    )
+    expect(deps.resolve).not.toHaveBeenCalled()
+  })
+
+  it('returns null when probe execution rejects after the signal is aborted', async () => {
+    const controller = new AbortController()
+    const deps = makeDeps({
+      run: vi.fn(async () => {
+        controller.abort()
+        throw new DOMException('Aborted', 'AbortError')
+      })
+    })
+
+    const result = await readWslCopilotUsage('Ubuntu', controller.signal, deps)
+
+    expect(result).toBeNull()
+    expect(deps.resolve).not.toHaveBeenCalled()
+  })
+
+  it('returns null without throwing when pre-launch canStart sees the distro stopped', async () => {
+    const runningState = vi
+      .fn<CopilotWslDeps['runningState']>()
+      .mockResolvedValueOnce('running')
+      .mockResolvedValueOnce('stopped')
+    const deps = makeDeps({
+      runningState,
+      run: vi.fn(async (spec) => {
+        const allowed = await spec.canStart?.()
+        expect(allowed).toBe(false)
+        return { code: null, stdout: '', timedOut: false, outputTruncated: false }
+      })
+    })
+
+    const result = await readWslCopilotUsage('Ubuntu', new AbortController().signal, deps)
+
+    expect(result).toBeNull()
+    expect(runningState).toHaveBeenCalledTimes(2)
+    expect(runningState.mock.calls[1]?.[1]).toEqual({ startedAfter: expect.any(Number) })
+    expect(deps.resolve).not.toHaveBeenCalled()
+  })
 })
