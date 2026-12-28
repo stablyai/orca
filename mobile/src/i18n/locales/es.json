@@ -562,7 +562,8 @@
       "sendQueueHint": "Se ejecuta después del turno actual",
       "sendSteerHint": "Entra en lo que el agente está haciendo ahora",
       "promptSuggestionHint": "Desliza a la derecha para aceptar la sugerencia",
-      "acceptPromptSuggestion": "Aceptar sugerencia"
+      "acceptPromptSuggestion": "Aceptar sugerencia",
+      "draftNotSaved": "No se pudo guardar el borrador. Puede perderse si cierras la app."
     },
     "contextUsage": {
       "title": "Contexto",

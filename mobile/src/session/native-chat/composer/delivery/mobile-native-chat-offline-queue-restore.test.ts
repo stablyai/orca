@@ -16,6 +16,7 @@ import {
   loadMobileNativeChatDrafts,
   recordMobileNativeChatTabSessions
 } from '../drafts/mobile-native-chat-draft-persistence'
+import { isMobileNativeChatDraftUnsaved } from '../drafts/mobile-native-chat-unsaved-drafts'
 import { parseSavedDrafts } from '../drafts/mobile-native-chat-saved-drafts'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import {
@@ -37,10 +38,12 @@ const storage = vi.hoisted(
   (): {
     hold: Promise<void> | null
     holdWrite: Promise<void> | null
+    failWrite: boolean
     onWriteStart: (() => void) | null
   } => ({
     hold: null,
     holdWrite: null,
+    failWrite: false,
     onWriteStart: null
   })
 )
@@ -59,6 +62,9 @@ vi.mock('@react-native-async-storage/async-storage', async () => {
       setItem: async (key: string, value: string) => {
         storage.onWriteStart?.()
         await storage.holdWrite
+        if (storage.failWrite) {
+          throw new Error('storage write failed')
+        }
         return memory.setItem(key, value)
       }
     }
@@ -66,6 +72,16 @@ vi.mock('@react-native-async-storage/async-storage', async () => {
 })
 
 const TAB = 'tab'
+
+function randomCjk(seed: number, length: number): string {
+  let state = seed >>> 0
+  const chars: string[] = []
+  for (let index = 0; index < length; index += 1) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    chars.push(String.fromCharCode(0x4e00 + (state % 20_000)))
+  }
+  return chars.join('')
+}
 
 function chatTab(id: string, sessionId: string) {
   return {
@@ -168,6 +184,7 @@ describe('restoring the offline queue after a restart', () => {
     queue = null
     storage.hold = null
     storage.holdWrite = null
+    storage.failWrite = false
     storage.onWriteStart = null
   })
 
@@ -296,15 +313,6 @@ describe('restoring the offline queue after a restart', () => {
   )
 
   it('keeps a reopened saved draft over a smaller expanded sibling when a write settles during the move', async () => {
-    const randomCjk = (seed: number, length: number): string => {
-      let state = seed >>> 0
-      const chars: string[] = []
-      for (let index = 0; index < length; index += 1) {
-        state = (Math.imul(state, 1664525) + 1013904223) >>> 0
-        chars.push(String.fromCharCode(0x4e00 + (state % 20_000)))
-      }
-      return chars.join('')
-    }
     const worktreeId = 'reopened-pending-write'
     const key = `orca:terminalDrafts:host:${worktreeId}`
     const scopeOf = (id: string) => `host\0${worktreeId}\0${id}`
@@ -355,5 +363,146 @@ describe('restoring the offline queue after a restart', () => {
       expect(saved.get('sibling')?.text).toBe('short')
       expect(saved.get('sibling')?.images).toEqual([{ path: '/tmp/photo.png' }])
     })
+  })
+
+  it('keeps a new draft that fits on its own over a stale fallback of an expanded over-cap draft and flags unsaved drafts', async () => {
+    const worktreeId = 'new-draft-over-stale-fallback'
+    const key = `orca:terminalDrafts:host:${worktreeId}`
+    const scopeOf = (id: string) => `host\0${worktreeId}\0${id}`
+    const savedA = randomCjk(11, 10_000)
+    const expandedA = randomCjk(12, 18_000)
+    const newB = randomCjk(13, 10_000)
+    const baseDraft = { skills: [], images: [], files: [], inFlight: [] }
+    await AsyncStorage.setItem(
+      key,
+      JSON.stringify({
+        chatDrafts: {
+          'chat-a': { ...baseDraft, sessionId: 'session-a', text: savedA }
+        }
+      })
+    )
+    await loadMobileNativeChatDrafts('host', worktreeId)
+    expect(isMobileNativeChatDraftUnsaved(scopeOf('chat-a'))).toBe(false)
+
+    // Edit A so it grows past the cap on its own: fallback A stays saved until a live draft competes, and A is flagged unsaved.
+    setMobileNativeChatDraftText(scopeOf('chat-a'), expandedA, 'edit')
+    await vi.waitFor(() => expect(isMobileNativeChatDraftUnsaved(scopeOf('chat-a'))).toBe(true))
+    expect(
+      parseSavedDrafts(JSON.parse((await AsyncStorage.getItem(key)) ?? 'null')).get('chat-a')?.text
+    ).toBe(savedA)
+
+    // Typing a new draft B that fits only on its own wins over stale fallback A.
+    const beforeB = await AsyncStorage.getItem(key)
+    setMobileNativeChatDraftText(scopeOf('chat-b'), newB, 'edit')
+    await vi.waitFor(async () => {
+      const raw = await AsyncStorage.getItem(key)
+      expect(raw).not.toBe(beforeB)
+      const saved = parseSavedDrafts(JSON.parse(raw ?? 'null'))
+      expect(saved.get('chat-b')?.text).toBe(newB)
+      expect(saved.get('chat-a')).toBeUndefined()
+    })
+    expect(isMobileNativeChatDraftUnsaved(scopeOf('chat-b'))).toBe(false)
+    expect(isMobileNativeChatDraftUnsaved(scopeOf('chat-a'))).toBe(true)
+
+    // Clearing B does not resurrect the evicted stale fallback A from the tracker; A remains unsaved until shortened.
+    setMobileNativeChatDraftText(scopeOf('chat-b'), '', 'edit')
+    await vi.waitFor(async () => expect(await AsyncStorage.getItem(key)).toBeNull())
+    expect(isMobileNativeChatDraftUnsaved(scopeOf('chat-b'))).toBe(false)
+    expect(isMobileNativeChatDraftUnsaved(scopeOf('chat-a'))).toBe(true)
+
+    // Shortening A lets it save cleanly and clears its unsaved notice.
+    setMobileNativeChatDraftText(scopeOf('chat-a'), 'short a', 'edit')
+    await vi.waitFor(async () => {
+      const raw = await AsyncStorage.getItem(key)
+      expect(parseSavedDrafts(JSON.parse(raw ?? 'null')).get('chat-a')?.text).toBe('short a')
+    })
+    expect(isMobileNativeChatDraftUnsaved(scopeOf('chat-a'))).toBe(false)
+  })
+
+  it('protects an untouched saved draft over a competing new draft and flags the omitted new draft until cleared', async () => {
+    const worktreeId = 'untouched-saved-flags-omitted-new'
+    const key = `orca:terminalDrafts:host:${worktreeId}`
+    const scopeOf = (id: string) => `host\0${worktreeId}\0${id}`
+    const untouchedT = randomCjk(21, 12_000)
+    const newB = randomCjk(22, 10_000)
+    const baseDraft = { skills: [], images: [], files: [], inFlight: [] }
+    await AsyncStorage.setItem(
+      key,
+      JSON.stringify({
+        chatDrafts: {
+          'chat-t': { ...baseDraft, sessionId: 'session-t', text: untouchedT }
+        }
+      })
+    )
+    await loadMobileNativeChatDrafts('host', worktreeId)
+
+    setMobileNativeChatDraftText(scopeOf('chat-b'), newB, 'edit')
+    await vi.waitFor(() => expect(isMobileNativeChatDraftUnsaved(scopeOf('chat-b'))).toBe(true))
+    expect(isMobileNativeChatDraftUnsaved(scopeOf('chat-t'))).toBe(false)
+    const saved = parseSavedDrafts(JSON.parse((await AsyncStorage.getItem(key)) ?? 'null'))
+    expect(saved.get('chat-t')?.text).toBe(untouchedT)
+    expect(saved.get('chat-b')).toBeUndefined()
+
+    setMobileNativeChatDraftText(scopeOf('chat-b'), '', 'edit')
+    await vi.waitFor(() => expect(isMobileNativeChatDraftUnsaved(scopeOf('chat-b'))).toBe(false))
+  })
+
+  it('rekeys unsaved state across an in-flight tab reopen and flags failed writes until a save lands', async () => {
+    const worktreeId = 'unsaved-rekey-and-write-failure'
+    const key = `orca:terminalDrafts:host:${worktreeId}`
+    const scopeOf = (id: string) => `host\0${worktreeId}\0${id}`
+    const oversized = randomCjk(31, 18_000)
+    const baseDraft = { skills: [], images: [], files: [], inFlight: [] }
+    await AsyncStorage.setItem(
+      key,
+      JSON.stringify({
+        chatDrafts: {
+          old: { ...baseDraft, sessionId: 'chat-reopen', text: 'saved before reopen' }
+        }
+      })
+    )
+    await loadMobileNativeChatDrafts('host', worktreeId)
+    recordMobileNativeChatTabSessions('host', worktreeId, [chatTab('old', 'chat-reopen')])
+
+    let releaseWrite = () => {}
+    storage.holdWrite = new Promise<void>((resolve) => (releaseWrite = resolve))
+    let markWriteStarted = () => {}
+    const writeStarted = new Promise<void>((resolve) => (markWriteStarted = resolve))
+    storage.onWriteStart = () => {
+      storage.onWriteStart = null
+      markWriteStarted()
+    }
+    setMobileNativeChatDraftText(scopeOf('old'), oversized, 'edit')
+    await writeStarted
+
+    // Reopen under TAB while the over-cap write for `old` is still in flight.
+    pruneMobileNativeChatTabDrafts('host', worktreeId, [chatTab(TAB, 'chat-reopen')], [])
+    storage.holdWrite = null
+    releaseWrite()
+
+    await vi.waitFor(() => expect(isMobileNativeChatDraftUnsaved(scopeOf(TAB))).toBe(true))
+    expect(isMobileNativeChatDraftUnsaved(scopeOf('old'))).toBe(false)
+
+    // Save a fitting draft first so unsaved transitions false -> true on a rejected write, then back to false on recovery.
+    setMobileNativeChatDraftText(scopeOf(TAB), 'saved draft', 'edit')
+    await vi.waitFor(() => expect(isMobileNativeChatDraftUnsaved(scopeOf(TAB))).toBe(false))
+
+    storage.failWrite = true
+    let markFailedAttempt = () => {}
+    const failedAttempt = new Promise<void>((resolve) => (markFailedAttempt = resolve))
+    storage.onWriteStart = () => {
+      storage.onWriteStart = null
+      markFailedAttempt()
+    }
+    setMobileNativeChatDraftText(scopeOf(TAB), 'short draft', 'edit')
+    await failedAttempt
+    await loadMobileNativeChatDrafts('host', worktreeId)
+    expect(isMobileNativeChatDraftUnsaved(scopeOf(TAB))).toBe(true)
+
+    storage.failWrite = false
+    setMobileNativeChatDraftText(scopeOf(TAB), 'short draft!', 'edit')
+    await vi.waitFor(() => expect(isMobileNativeChatDraftUnsaved(scopeOf(TAB))).toBe(false))
+    const saved = parseSavedDrafts(JSON.parse((await AsyncStorage.getItem(key)) ?? 'null'))
+    expect(saved.get(TAB)?.text).toBe('short draft!')
   })
 })

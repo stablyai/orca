@@ -4090,7 +4090,8 @@
       "sendQueueHint": "Runs after the current turn",
       "sendSteerHint": "Goes into what the agent is doing now",
       "promptSuggestionHint": "Swipe right to accept suggestion",
-      "acceptPromptSuggestion": "Accept suggestion"
+      "acceptPromptSuggestion": "Accept suggestion",
+      "draftNotSaved": "Draft couldn't be saved. It may be lost if you close the app."
     },
     "contextUsage": {
       "title": "Context",

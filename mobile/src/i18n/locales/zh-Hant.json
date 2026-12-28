@@ -482,7 +482,8 @@
       "sendQueueHint": "在目前回合結束後執行",
       "sendSteerHint": "加入代理程式目前正在進行的工作",
       "promptSuggestionHint": "向右滑動即可接受建議",
-      "acceptPromptSuggestion": "接受建議"
+      "acceptPromptSuggestion": "接受建議",
+      "draftNotSaved": "無法儲存草稿。如果關閉 App，草稿可能會遺失。"
     },
     "contextUsage": {
       "title": "上下文",

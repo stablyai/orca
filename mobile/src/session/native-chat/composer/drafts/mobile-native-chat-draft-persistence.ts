@@ -16,13 +16,22 @@ import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import { encodeLegacySlot, readLegacySlot } from './mobile-native-chat-fallback-draft-slot'
 import {
   createPersistedDraftTracker,
+  rekeyMovedDrafts,
   type ClearedTextSnapshot,
   type PersistedDraftTracker
 } from './mobile-native-chat-persisted-draft-tracker'
 import {
   fitSavedDrafts,
-  remainingUnmigratedLegacyDrafts
+  remainingUnmigratedLegacyDrafts,
+  unsavedDraftTabs
 } from './mobile-native-chat-saved-draft-fit'
+import {
+  clearWorkspaceUnsavedDraft,
+  rekeyTabIds,
+  rekeyWorkspaceUnsavedDrafts,
+  retainWorkspaceUnsavedDrafts,
+  setWorkspaceUnsavedDrafts
+} from './mobile-native-chat-unsaved-drafts'
 import {
   parseSavedDrafts,
   savedDraftsValue,
@@ -77,6 +86,15 @@ type Workspace = {
 const workspaces = new Map<string, Workspace>()
 // Set by the draft store when it loads; nothing is read or saved before then.
 let source: MobileNativeChatDraftSource | null = null
+
+function markFailedWriteUnsaved(workspace: Workspace, value: unknown): void {
+  const live = rekeyMovedDrafts(workspace.tracker.movedTabs(), parseSavedDrafts(value))
+  setWorkspaceUnsavedDrafts(
+    workspace.hostId,
+    workspace.worktreeId,
+    unsavedDraftTabs(live, workspace.tracker.current())
+  )
+}
 
 export function setMobileNativeChatDraftSource(next: MobileNativeChatDraftSource): void {
   source = next
@@ -139,15 +157,17 @@ function legacyBackend(key: string, workspace: Workspace): DurableDraftRowBacken
         try {
           workspace.tracker.reconcile(readAtSeq, await readLegacySlot(key))
         } catch {
+          if (readAtSeq === workspace.tracker.writeSeq()) {
+            markFailedWriteUnsaved(workspace, value)
+          }
           return false
         }
       }
       const seq = workspace.tracker.beginWrite()
-      const { encoded, kept } = fitSavedDrafts(
+      const { encoded, kept, omittedText, unsavedTabs } = fitSavedDrafts(
         value,
         encodeLegacySlot,
         (candidate) => (candidate?.length ?? 0) <= PAGE_STORAGE_MAX_VALUE_CHARS,
-        workspace.omittedText,
         {
           persisted: workspace.tracker.current(),
           clearedText: workspace.tracker.clearedTabsFor(clearedText)
@@ -159,9 +179,20 @@ function legacyBackend(key: string, workspace: Workspace): DurableDraftRowBacken
         () => false
       )
       if (ok) {
-        workspace.tracker.commit(seq, kept, clearedText.seq)
+        if (workspace.tracker.commit(seq, kept, clearedText.seq)) {
+          const moved = workspace.tracker.movedTabs()
+          workspace.omittedText = rekeyTabIds(moved, omittedText)
+          setWorkspaceUnsavedDrafts(
+            workspace.hostId,
+            workspace.worktreeId,
+            rekeyTabIds(moved, unsavedTabs)
+          )
+        }
       } else {
         workspace.tracker.markAmbiguous(seq)
+        if (seq === workspace.tracker.writeSeq()) {
+          markFailedWriteUnsaved(workspace, value)
+        }
       }
       return ok
     }
@@ -214,6 +245,9 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
         const readAtSeq = workspace.tracker.writeSeq()
         const live = await row.read()
         if (!live.ok) {
+          if (readAtSeq === workspace.tracker.writeSeq()) {
+            markFailedWriteUnsaved(workspace, value)
+          }
           return false
         }
         workspace.tracker.reconcile(readAtSeq, parseSavedDrafts(live.value))
@@ -222,11 +256,10 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
       const unmigratedLegacy = workspace.unmigratedLegacy
         ? workspace.tracker.rekey(workspace.unmigratedLegacy)
         : undefined
-      const { encoded, kept } = fitSavedDrafts(
+      const { encoded, kept, omittedText, unsavedTabs } = fitSavedDrafts(
         value,
         (fitted) => fitted,
         fitsDeviceStore,
-        workspace.omittedText,
         {
           persisted: workspace.tracker.current(),
           unmigratedLegacy,
@@ -235,9 +268,19 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
       )
       const ok = await row.write(encoded, signal)
       if (ok && workspace.tracker.commit(seq, kept, clearedText.seq, workspace.unmigratedLegacy)) {
+        const moved = workspace.tracker.movedTabs()
+        workspace.omittedText = rekeyTabIds(moved, omittedText)
+        setWorkspaceUnsavedDrafts(
+          workspace.hostId,
+          workspace.worktreeId,
+          rekeyTabIds(moved, unsavedTabs)
+        )
         await pruneUnmigratedLegacy(workspace, legacyKey, seq, value, kept, clearedText)
       } else if (!ok) {
         workspace.tracker.markAmbiguous(seq)
+        if (seq === workspace.tracker.writeSeq()) {
+          markFailedWriteUnsaved(workspace, value)
+        }
       }
       return ok
     }
@@ -337,6 +380,9 @@ function moveReopened(workspace: Workspace): void {
   }
   const moved = reopenedTabs(workspace)
   workspace.tracker.moveTabs(moved)
+  const allMoved = workspace.tracker.movedTabs()
+  workspace.omittedText = rekeyTabIds(allMoved, workspace.omittedText)
+  rekeyWorkspaceUnsavedDrafts(workspace.hostId, workspace.worktreeId, allMoved)
   for (const [from, to] of moved) {
     source?.move(`${prefix}${from}`, `${prefix}${to}`)
   }
@@ -461,9 +507,11 @@ export function retainSavedMobileNativeChatDrafts(
   tabIds: readonly string[]
 ): void {
   const workspace = workspaceFor(hostId, worktreeId)
+  const retained = new Set(tabIds)
   if (workspace.row.state() === 'pending') {
-    workspace.retainedTabs = new Set(tabIds)
+    workspace.retainedTabs = retained
   }
+  retainWorkspaceUnsavedDrafts(hostId, worktreeId, retained)
   workspace.row.save('immediate')
 }
 
@@ -471,6 +519,7 @@ export function closeSavedMobileNativeChatDraft(scope: string): void {
   const tab = tabOf(scope)
   if (tab) {
     tab.workspace.tracker.markTextCleared(tab.tabId)
+    clearWorkspaceUnsavedDraft(tab.workspace.hostId, tab.workspace.worktreeId, tab.tabId)
     if (tab.workspace.row.state() === 'pending') {
       tab.workspace.closedTabs.add(tab.tabId)
     }
