@@ -165,9 +165,6 @@ async function tryNoAgentFallback(
   }
   const passwordRefused =
     didAgentAbortKeyboardInteractive(config, authError) && didHostRefusePassword(config)
-  if (passwordRefused) {
-    host.markCachedPasswordRefused()
-  }
   if (config.privateKey) {
     // An explicit unencrypted key already ran on `config`; if a missing agent then aborted before
     // keyboard-interactive could run, offer the host's challenge without the agent or rejected key.
@@ -178,6 +175,9 @@ async function tryNoAgentFallback(
         credentialRetryConfig: config,
         passphrasePromptHandled: false
       }
+    }
+    if (passwordRefused) {
+      host.markCachedPasswordRefused()
     }
     const challengeConfig = buildKeylessConfig(host, resolved)
     const challengeError = await connectOrContinue(host, challengeConfig, effectiveProxy)

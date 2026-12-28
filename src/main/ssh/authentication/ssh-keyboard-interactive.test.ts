@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -10,6 +10,7 @@ import {
   type PasswordAuthContext
 } from 'ssh2'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { SshConnection } from '../connection/ssh-connection'
 
 vi.mock(import('../config/ssh-g-config-resolution'), async (importOriginal) => ({
@@ -32,6 +33,7 @@ describe('keyboard-interactive password handling', () => {
   let listedMethods: AuthenticationType[]
   let userAnswers: string[]
   let prompts: string[]
+  let target: SshTarget
   let connection: SshConnection
 
   beforeEach(async () => {
@@ -64,16 +66,20 @@ describe('keyboard-interactive password handling', () => {
     if (!address || typeof address === 'string') {
       throw new Error('Expected a TCP address')
     }
-    connection = new SshConnection(
-      { id: 'target-1', label: 'host', host: '127.0.0.1', port: address.port, username: 'user' },
-      {
-        onStateChange: () => {},
-        onCredentialRequest: async (_targetId, kind, detail) => {
-          prompts.push(kind === 'password' ? 'login password' : detail)
-          return userAnswers.shift() ?? null
-        }
+    target = {
+      id: 'target-1',
+      label: 'host',
+      host: '127.0.0.1',
+      port: address.port,
+      username: 'user'
+    }
+    connection = new SshConnection(target, {
+      onStateChange: () => {},
+      onCredentialRequest: async (_targetId, kind, detail) => {
+        prompts.push(kind === 'password' ? 'login password' : detail)
+        return userAnswers.shift() ?? null
       }
-    )
+    })
   })
 
   afterEach(async () => {
@@ -178,9 +184,36 @@ describe('keyboard-interactive password handling', () => {
   })
 
   it.each([
-    ['asks again for a saved password the host refused', false, ['login password', 'Code:']],
-    ['reuses a saved password the host accepted as a first step', true, ['Code:']]
-  ])('without an SSH agent, %s', async (_name, stillValid, expectedPrompts) => {
+    {
+      name: 'asks again for a refused saved password after an explicit key',
+      explicitKey: true,
+      password: 'new',
+      passwordMethodWorks: true,
+      expectedRefused: ['old'],
+      expectedPrompts: ['login password', 'Code:']
+    },
+    {
+      name: 'reuses a saved password the host takes only as a challenge answer',
+      explicitKey: false,
+      password: 'old',
+      passwordMethodWorks: false,
+      expectedRefused: [],
+      expectedPrompts: ['Code:']
+    },
+    {
+      name: 'reuses a saved password the host accepted as a first step',
+      explicitKey: false,
+      password: 'old',
+      passwordMethodWorks: true,
+      expectedRefused: [],
+      expectedPrompts: ['Code:']
+    }
+  ])('without an SSH agent, $name', async (scenario) => {
+    const { password } = scenario
+    if (scenario.explicitKey) {
+      target.identityFile = join(home, 'refused-key')
+      writeFileSync(target.identityFile, hostKey, { mode: 0o600 })
+    }
     signIn = async (ask) => (await ask('Password: ')) === 'old'
     userAnswers = ['old']
     await connection.connect()
@@ -192,7 +225,6 @@ describe('keyboard-interactive password handling', () => {
         : join(home, 'missing-agent.sock')
     )
     listedMethods = ['publickey', 'password', 'keyboard-interactive']
-    const password = stillValid ? 'old' : 'new'
     const refused: string[] = []
     const isRight = (value: string): boolean => {
       if (value !== password) {
@@ -201,16 +233,16 @@ describe('keyboard-interactive password handling', () => {
       return value === password
     }
     checkPassword = (context) =>
-      isRight(context.password)
+      scenario.passwordMethodWorks && isRight(context.password)
         ? context.reject(['publickey', 'keyboard-interactive'], true)
         : context.reject(listedMethods)
     signIn = async (ask) => isRight(await ask('Password: ')) && (await ask('Code: ')) === '123456'
     prompts = []
-    userAnswers = stillValid ? ['123456'] : ['new', '123456']
+    userAnswers = password === 'old' ? ['123456'] : [password, '123456']
     await connection.reconnect()
 
     expect(connection.getState().status).toBe('connected')
-    expect(refused).toEqual(stillValid ? [] : ['old'])
-    expect(prompts).toEqual(expectedPrompts)
+    expect(refused).toEqual(scenario.expectedRefused)
+    expect(prompts).toEqual(scenario.expectedPrompts)
   })
 })
