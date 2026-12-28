@@ -4,6 +4,7 @@ import { access, lstat, realpath } from 'node:fs/promises'
 import { dirname, join, relative } from 'node:path'
 import { openAuthorizedDocPreviewTarget } from '#shared/document-preview/doc-preview-file-access'
 import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { readNodeFileHandleWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import { assertRasterImagePreviewWithinLimits } from '#shared/file-preview/raster-image-preview-limits'
@@ -43,24 +44,30 @@ export function snapshotCodexViewedImage(
     ...record,
     item: { ...item, path: snapshotPath }
   })
-  return snapshotReads.acquire(0).then((release) =>
-    readViewedImage(location.boundary, location.scope, targetPath, receivedAt)
-      .then(async (image) => {
-        if (!image) {
-          return withPath(path)
-        }
-        const copy = store.storeContent(
-          image.buffer,
-          image.extension,
-          viewedImageCopyName(targetPath)
-        )
-        // The store settles even a failed retry. Never save a reference to a missing copy.
-        await store.whenWritten(copy)
-        await access(copy)
-        return withPath(copy)
-      })
-      .catch(() => withPath(location.boundary === stateDirectory ? null : path))
-      .finally(release)
+  // Allow both Windows rename retries, then resume chat even if the I/O slot is still busy.
+  const deadline = AbortSignal.timeout(3_000)
+  const snapshot = snapshotReads.acquire(0, deadline).then(async (release) => {
+    try {
+      const image = await readViewedImage(location.boundary, location.scope, targetPath, receivedAt)
+      if (!image) {
+        return withPath(path)
+      }
+      deadline.throwIfAborted()
+      const copy = store.storeContent(
+        image.buffer,
+        image.extension,
+        viewedImageCopyName(targetPath)
+      )
+      // The store settles even a failed retry. Never save a reference to a missing copy.
+      await store.whenWritten(copy)
+      await access(copy)
+      return withPath(copy)
+    } finally {
+      release()
+    }
+  })
+  return waitForPromiseWithSignal(snapshot, deadline).catch(() =>
+    withPath(location.boundary === stateDirectory ? null : path)
   )
 }
 
