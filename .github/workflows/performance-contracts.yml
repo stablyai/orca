@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare RPC catalog checks in CI and on repeated developer runs
+run-name: Measure Android checks across one boot and two, and check shutdown
 on:
   workflow_dispatch:
 
@@ -9,9 +9,9 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: CI and developer RPC catalog verification
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
+    name: Temporary Android emulator and child cleanup
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       GOMAXPROCS: '2'
@@ -25,276 +25,253 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: f50fe8751ee1e3ef92ee4d592ac4d3baa6c6e21b
-          fetch-depth: 5
-      - uses: ./.github/actions/install-node-dependencies
+          ref: 94887022d7e3ed677ae786f3380df6499f85cbce
+      - uses: actions/setup-node@v6
         with:
-          cache-pnpm-store: 'false'
-          native-runtime: none
           node-version: '24'
-
-      - name: Compare loaders, verify outputs and test interrupted writes
+          package-manager-cache: false
+      - uses: ./.github/actions/setup-pnpm
+        with:
+          package-json-file: mobile/package.json
+      - uses: ./.github/actions/install-mobile-dependencies
+      - name: Verify emulator shutdown and compare independent boots with a shared boot
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p .tmp/compare
-          cat > .tmp/compare/meter.py <<'PROBE'
-          import json, os, resource, subprocess, sys, time
+          export STUDY="$RUNNER_TEMP/avd-check"
+          mkdir -p "$STUDY" "$STUDY/tmp" "$STUDY/.android/avd"
+          export TMPDIR="$STUDY/tmp"
+          export ANDROID_AVD_HOME="$STUDY/.android/avd"
+          export QT_QPA_PLATFORM=offscreen LP_NUM_THREADS=2
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          test "$(git rev-parse HEAD)" = 94887022d7e3ed677ae786f3380df6499f85cbce
+          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+          cat > "$STUDY/probe.py" <<'PROBE'
+          import os,subprocess as sp,time,signal,sys,tempfile
           from pathlib import Path
-          def tree_pss(pid):
-              result=0
-              pending={pid}
-              seen=set()
-              while pending:
-                  pid=pending.pop()
-                  if pid in seen:continue
-                  seen.add(pid)
-                  p=Path('/proc',str(pid))
-                  try:
-                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
-                      result+=sum(int(l.split()[1]) for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
-                      for task in (p/'task').iterdir():
-                          try:pending.update(int(t) for t in (task/'children').read_text().split())
-                          except OSError:pass
-                  except OSError:pass
-              return result/1024
-
-          import ctypes
-          # Capture esbuild CPU even if the client exits before its service is reaped.
-          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
-          kind,label=sys.argv[1:3]
-          peak=0
-          t=time.monotonic()
-          proc=subprocess.Popen(sys.argv[3:])
-          while proc.poll() is None:
-              peak=max(peak,tree_pss(proc.pid))
-              time.sleep(.015)
-          while True:
-              try:os.wait()
-              except ChildProcessError:break
-          elapsed=time.monotonic()-t
-          if proc.returncode:sys.exit(proc.returncode)
-          r=resource.getrusage(resource.RUSAGE_CHILDREN)
-          assert peak>0
-          row=dict(kind=kind,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
-          print(row,flush=True)
-          with open('.tmp/compare/metrics','a') as f:f.write(json.dumps(row)+'\n')
-          PROBE
-          cat > .tmp/compare/report.py <<'PROBE'
-          import json,os
-          from statistics import mean
+          mobile=Path.cwd()/'mobile'
+          assert (mobile/'scripts/android-check.mjs').is_file()
+          command=['node','--import','tsx','--conditions=orca-source','scripts/android-check.mjs']
+          if 'pnpm' in sys.argv: command=['pnpm','android:check']
+          with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'],prefix='sdk spaces ') as home:
+           sdk=Path(home)
+           def write(file,code):
+            file=sdk/file
+            file.parent.mkdir(exist_ok=True,parents=True)
+            file.write_text('#!'+sys.executable+'\n'+"""
+          import os,socket,sys,time,signal
           from pathlib import Path
-          results=[json.loads(line) for line in Path('.tmp/compare/metrics').read_text().splitlines()]
-          lines=['### PR #88335 · RPC catalog validation','','| Mode | Runs | Wall s | CPU s | Tree peak MiB | Max process RSS MiB | Written MiB |','|---|---:|---:|---:|---:|---:|---:|']
-          for label in ['before','ci','cold','after','fallback']:
-              rows=[r for r in results if r['label']==label]
-              assert len(rows)==(1 if label in ('cold','fallback') else 2)
-              t,c,m,rss,w=[mean(r[k] for r in rows) for k in ['wall','cpu','pss','rss','writes']]
-              lines.append(f'| rpc {label} | {len(rows)} | {t:.3f} | {c:.3f} | {m:.1f} | {rss:.1f} | {w:.1f} |')
-          lines+=['','The same two CPUs using Node 24. CI reads the cache setting from the PR workflow for its single use. Developer cold starts with a private empty Bun transpiler cache. After runs use it again. Fallback forces the wrong Bun version.','The tree peak samples proportional anonymous memory, swap and shared memory for the command and descendants every 15 ms. CPU includes esbuild after parent exit. Writes use Linux resource accounting. Both catalogs matched and all edit checks passed.','']
-          text='\n'.join(lines)
-          print(text)
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(text+'\n')
+          mode=os.environ['PROBE_MODE']
+          root=Path(os.environ['ANDROID_HOME'])
+          args=sys.argv[1:]
+          def mark(name): (root/name).write_text(str(os.getpid()))
+          """+code)
+            file.chmod(0o700)
+           write('emulator/emulator',"""
+          assert all(x in args for x in ['-no-window','-no-audio','-no-snapshot','-no-metrics','-read-only','-idle-grpc-timeout'])
+          assert '-cores' not in args and '-memory' not in args
+          assert args[args.index('-avd')+1]=='Fake AVD'
+          assert not os.read(0,1024)
+          mark('vm')
+          if mode=='early':sys.exit(0)
+          if mode=='no-report':time.sleep(21)
+          port=int(args[args.index('-report-console')+1].split(':')[-1])
+          for report in [b'not a serial',b'99891',b'5570']:
+           with socket.create_connection(('127.0.0.1',port),timeout=3) as c:
+            c.sendall(report[:2]);c.sendall(report[2:])
+          if mode=='early-boot':time.sleep(.24);sys.exit(0)
+          if mode=='early-check':
+           for _ in range(100):
+            if (root/'check').exists():break
+            time.sleep(.02)
+           sys.exit(17)
+          if mode=='stuck':signal.signal(signal.SIGTERM,signal.SIG_IGN)
+          time.sleep(22)
+          """)
+           write('platform-tools/adb',"""
+          if args[:2]==['-s','emulator-5570']:
+           if args[2:] == ['wait-for-device','emu','avd','name']:
+            mark('name')
+            print('Other AVD' if mode=='wrong-device' else 'Fake AVD')
+            print('OK')
+           else:
+            assert args[2]=='shell' and 'sys.boot_completed' in args[3]
+            mark('boot')
+            if mode in ('early-boot','no-boot'):time.sleep(17)
+            if mode=='boot-failure':sys.exit(12)
+            mark('ready')
+          else:
+           assert os.environ['ANDROID_SERIAL']=='emulator-5570'
+           assert (root/'ready').exists()
+           if mode=='batch':
+            assert args[:2]==['shell','-n']
+            with (root/'batch').open('a') as output:print(' '.join(args),file=output)
+           else:
+            assert args==['shell','--help','path with spaces','x && exit 7','$HOME','--','-h'],args
+           mark('check')
+           if mode=='nonzero':sys.exit(47)
+           if mode in ('cancel','check-timeout','early-check','tree'):time.sleep(17)
+          """)
+           modes=['success','nonzero','absent-check','empty','early','wrong-device','boot-failure','early-boot','early-check','no-report','no-boot','check-timeout','cancel','batch','stuck','tree','missing-vm']
+           if 'pnpm' in sys.argv:modes=['success','nonzero','batch']
+           for mode in modes:
+            for name in ['vm','boot','name','ready','check','batch']:(sdk/name).unlink(missing_ok=True)
+            check=['adb','shell','--help','path with spaces','x && exit 7','$HOME','--','-h']
+            stdin=''
+            if mode=='empty':check=[]
+            if mode=='absent-check':check=['absent-fake-8862']
+            if mode=='missing-vm':(sdk/'emulator/emulator').unlink()
+            if mode=='batch':
+             check=['sh','-eu']
+             stdin='adb shell -n getprop ro.build.version.sdk\nadb shell -n wm size\n'
+            if mode=='tree':check=['sh','-c','"$@"; echo check-finished','probe',*check]
+            seconds=2 if mode in ('no-boot','no-report','check-timeout') else 8
+            env={**os.environ,'ANDROID_HOME':home,'PATH':str(sdk/'platform-tools')+os.pathsep+os.environ['PATH'],'ANDROID_SERIAL':'someone-else','PROBE_MODE':mode}
+            start=time.monotonic()
+            p=sp.Popen([*command,'Fake AVD','--seconds',str(seconds),'--',*check],cwd=mobile,stdin=sp.PIPE,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,env=env)
+            try:
+             if mode in ('cancel','tree'):
+              while not (sdk/'check').exists() and time.monotonic()-start<5 and p.poll() is None:time.sleep(.02)
+              assert (sdk/'check').exists()
+              p.send_signal(signal.SIGTERM)
+             out=p.communicate(input=stdin,timeout=14)[0]
+             expected={'success':0,'nonzero':47,'batch':0,'stuck':0}.get(mode,1)
+             assert p.returncode==expected,(mode,p.returncode,out[-420:])
+             assert (sdk/'check').exists()==(mode in ('success','nonzero','early-check','check-timeout','cancel','batch','tree','stuck')),(mode,out[-420:])
+             if mode=='wrong-device':assert not (sdk/'boot').exists()
+             if mode=='batch':assert (sdk/'batch').read_text()==stdin.replace('adb ','')
+             if mode=='empty':assert not (sdk/'vm').exists()
+             alive=[]
+             for name in ('vm','name','boot','check'):
+              if not (sdk/name).exists():continue
+              pid=int((sdk/name).read_text())
+              try:os.kill(pid,0)
+              except ProcessLookupError:continue
+              if Path('/proc',str(pid),'status').exists() and 'Z (zombie)' in Path('/proc',str(pid),'status').read_text():continue
+              alive.append(name)
+             assert not alive,(mode,alive,out[-260:])
+             print('PASS lifecycle',mode,p.returncode,round(time.monotonic()-start,2),'s',flush=True)
+            finally:
+             if p.poll() is None:p.terminate();p.wait(timeout=12)
           PROBE
-          cat > .tmp/compare/rpc.mjs <<'PROBE'
-          import assert from 'node:assert/strict'
-          import {execFileSync,spawnSync} from 'node:child_process'
-          import {hash} from 'node:crypto'
-          import {existsSync,readFileSync,renameSync,rmSync,writeFileSync,appendFileSync} from 'node:fs'
-          import {resolve,join} from 'node:path'
-          import process from 'node:process'
-          const sha='f50fe8751ee1e3ef92ee4d592ac4d3baa6c6e21b'
-          const base='f47d36ee7e1fcee8a1478a818842b91c04deb1f9'
-          const git=(...args)=>execFileSync('git',args)
-          for(const [rev,expect] of [['HEAD',sha],['HEAD~4',base]]) assert.equal(git('rev-parse',rev).toString().trim(),expect)
-          assert.equal(process.env.GITHUB_ACTIONS,'true')
-          const tool='config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs'
-          const files=[tool,'config/scripts/tool-invocation/pinned-bun-executable.mjs','config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs']
-          const outputs=['src/shared/rpc-contract/rpc-params-catalog.generated.ts','src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts']
-          const status='src/main/runtime/rpc/methods/host-management/status.ts'
-          const pin='config/.bun-version'
-          const saved=new Map([...files,...outputs,pin,status].map(p=>[p,readFileSync(p)]))
-          const temp=import.meta.dirname
-          const isLinux=process.platform==='linux'
-          const cache=join(temp,'transpiler-cache')
-          const env={...process.env,BUN_RUNTIME_TRANSPILER_CACHE_PATH:cache}
-          assert(!existsSync(cache))
-          const times=[]
-          const workflow=readFileSync('.github/workflows/pr.yml','utf8')
-          const step=workflow.split('      - name: Verify the generated RPC params catalog')[1].split('      - name:')[0]
-          assert(step.includes('run: node '+tool+' --check'))
-          const setting=step.match(/BUN_RUNTIME_TRANSPILER_CACHE_PATH: '(.+)'/)[1]
-          assert.equal(setting,'0')
-          const ciEnv={...process.env,BUN_RUNTIME_TRANSPILER_CACHE_PATH:setting,XDG_CACHE_HOME:join(temp,'ci-cache')}
-
-          function run(label,args=['--check'],drift=false,meter=false){
-            const cmd=[process.execPath,resolve(tool),...args]
-            if(meter&&isLinux) cmd.unshift('python3',join(temp,'meter.py'),'rpc',label)
-            const start=performance.now()
-            const child=spawnSync(cmd[0],cmd.slice(1),{timeout:105000,encoding:'utf8',env:label==='ci'?ciEnv:env,windowsHide:true})
-            const duration=(performance.now()-start)/1000
-            if(child.error)throw child.error
-            const out=child.stdout+child.stderr
-            if(child.status!==(drift?1:0))console.error(out.slice(-3000))
-            assert.equal(child.status,drift?1:0,label)
-            if(drift)for(const name of outputs)assert(out.includes(name+' is out of date'),out.slice(-700))
-            if(meter)times.push([label,duration])
-            if(isLinux&&meter)console.log(out.trim().slice(-350))
-            console.log('PASS rpc',label,duration.toFixed(3),'seconds')
-          }
-          function identical(){
-            for(const f of outputs) assert(readFileSync(f).equals(saved.get(f)),f)
-          }
-          function use(rev) {
-            for(const f of files)writeFileSync(f,rev===sha?saved.get(f):git('show',rev+':'+f))
-          }
-          try{
-            for (const label of ['before','ci','cold','after','after','ci','before']){
-              use(label==='before'?base:sha)
-              run(label,['--check'],false,true)
-              identical()
-              if(label==='ci'){
-                assert(!existsSync(join(ciEnv.XDG_CACHE_HOME,'bun','@t@')))
-                assert(!existsSync(join(process.cwd(),'0')))
-                console.log('PASS rpc CI skips the transpiler cache')
-              }
-              if(label==='cold'){
-                const {resolvePinnedBunExecutable}=await import('../../config/scripts/tool-invocation/pinned-bun-executable.mjs')
-                assert(resolvePinnedBunExecutable(process.cwd()),'pinned executable unavailable')
-                console.log('Bun transpiler cache present',existsSync(cache))
-                if(isLinux)assert(existsSync(cache))
-              }
-            }
-            use(sha)
-            writeFileSync(pin,'0.0.0\n')
-            run('fallback',['--check'],false,true)
-            identical()
-            writeFileSync(pin,saved.get(pin))
-            for(const f of outputs)rmSync(f)
-            run('missing',[])
-            identical()
-            for(const f of outputs)writeFileSync(f,'<<<<<<< conflict\n')
-            run('conflicted',[])
-            identical()
-            const edited=saved.get(status).toString().replace("name: 'status.get'","name: 'status.changedForProof'")
-            assert.notEqual(edited,saved.get(status).toString())
-            writeFileSync(status,edited)
-            run('drift',['--check'],true)
-            identical()
-            writeFileSync(status,saved.get(status))
-            const dist='src/packages/process-host/dist',hidden=join(temp,'hold')
-            if(existsSync(dist))renameSync(dist,hidden)
-            try{run('no-package-build'); identical()}finally{if(existsSync(hidden))renameSync(hidden,dist)}
-            for(const name of outputs)console.log('PASS byte identity',name,saved.get(name).length,hash('sha256',saved.get(name)))
-            if(!isLinux){
-              const text=['### RPC catalog on '+process.platform,'','| Mode | Wall s |','|---|---:|',...times.map(([label,t])=>'| '+label+' | '+t.toFixed(3)+' |'),'','One run per version using Node 24. Both generated files matched. Missing and conflicted outputs repaired and change detected.',''].join('\n')
-              appendFileSync(process.env.GITHUB_STEP_SUMMARY,text)
-            }
-          }finally{for(const [p,buf] of saved)writeFileSync(p,buf)}
-          PROBE
-          cat > .tmp/compare/envprobe.mjs <<'PROBE'
-          import assert from 'node:assert/strict'
-          import {execFileSync} from 'node:child_process'
-          import {createRequire} from 'node:module'
-          import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
-          import {resolve,join,dirname} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          const base=import.meta.dirname
-          const dir=join(base,'formatter')
-          const helper=resolve('config/scripts/tool-invocation/oxc-cli-invocation.mjs')
-          const generator=resolve('config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs')
-          const formatter=join(dir,'check-formatter.mjs')
-          const require=createRequire(resolve('package.json'))
-          const cli=join(dirname(require.resolve('oxfmt/package.json')),'dist/cli.js')
-          const old=readFileSync(helper,'utf8')
-          const probe=old.replace('prefixArgs: [path.resolve(path.dirname(manifestPath), binEntry)]','prefixArgs: ['+JSON.stringify(formatter)+']')
-          assert.notEqual(old,probe)
-          assert(process.env.GITHUB_ACTIONS==='true'||process.env.ORCA_PRIVATE_RPC_FIXTURE==='1')
-          mkdirSync(dir)
-          writeFileSync(join(dir,'.env'),'ORCA_RPC_PROBE=dotenv\n')
-          writeFileSync(formatter,[
-           "import {appendFileSync} from 'node:fs'",
-           "appendFileSync(process.env.ORCA_RPC_REPORT,(process.env.ORCA_RPC_PROBE ?? 'clean')+'\\n')",
-           "await import("+JSON.stringify(pathToFileURL(cli).href)+")"
-          ].join('\n'))
-          try{
-            writeFileSync(helper,probe)
-            for(const marker of ['clean','explicit']){
-              const filename=join(dir,marker+'.txt')
-              const env={...process.env,ORCA_RPC_REPORT:filename,BUN_RUNTIME_TRANSPILER_CACHE_PATH:join(base,'transpiler-cache')}
-              if(marker==='explicit')env.ORCA_RPC_PROBE=marker
-              else delete env.ORCA_RPC_PROBE
-              execFileSync(process.execPath,[generator,'--check'],{cwd:dir,env,timeout:94000,windowsHide:true,stdio:'inherit'})
-              assert.equal(readFileSync(filename,'utf8'),marker+'\n'+marker+'\n')
-              console.log('PASS rpc formatter',marker,'in both formatters')
-            }
-          }finally{writeFileSync(helper,old)}
-          PROBE
-          cat > .tmp/compare/interrupt.py <<'PROBE'
-          import os,sys,signal,time,subprocess,ctypes
+          cat > "$STUDY/measure.py" <<'PROBE'
           from pathlib import Path
-          assert sys.platform=='linux'
-          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
-          parent=Path(__file__).resolve().parent
-          entry=Path('config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs')
-          outputs=[Path('src/shared/rpc-contract/rpc-params-catalog.generated.ts'),Path('src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts')]
-          assert os.environ.get('ORCA_PRIVATE_RPC_FIXTURE')=='1' or os.getenv('GITHUB_ACTIONS')=='true'
-          original=entry.read_bytes()
-          expected=[p.read_bytes() for p in outputs]
-          sub=None
-          try:
-           for f in outputs:f.write_text('// regenerate me\n')
-           text=original.decode()
-           marker='  const registry = await loadRegistryAndSchemas(indexableModules())'
-           assert marker in text
-           entry.write_text(text.replace(marker,marker+"""
-            if (typeof Bun !== 'undefined') {
-              const probe = process.env.ORCA_PRIVATE_RPC_BARRIER
-              writeFileSync(probe, String(process.pid))
-              const start = performance.now()
-              while (!existsSync(probe + '.go')) {
-                if (performance.now() - start > 8000) throw new Error('fixture barrier timed out')
-                Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25)
-              }
-            }
-          """))
-           barrier=parent/'loaded'
-           done=parent/'loaded.go'
-           sub=subprocess.Popen(['node',str(entry)],env=dict(os.environ,ORCA_PRIVATE_RPC_BARRIER=str(barrier),BUN_RUNTIME_TRANSPILER_CACHE_PATH=str(parent/'transpiler-cache')),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-           deadline=time.monotonic()+45
-           while not barrier.exists():
-            assert sub.poll() is None,'parent exited before child loaded'
-            assert time.monotonic()<deadline
-            time.sleep(.025)
-           child=int(barrier.read_text())
-           assert child!=sub.pid
-           sub.kill()
-           assert sub.wait(timeout=4)==-signal.SIGKILL
-           done.touch()
-           orphan,rc=os.waitpid(child,0)
-           assert orphan==child
-           changed=[p.read_text()!='// regenerate me\n' for p in outputs]
-           print('Interrupted launcher, waited for its child, late catalog writes:',sum(changed),'child exit',os.waitstatus_to_exitcode(rc))
-           if 'before' in sys.argv:assert all(changed)
-           else:assert not any(changed)
-          finally:
-           if sub and sub.poll() is None:
-            sub.kill();sub.wait(timeout=5)
-           entry.write_bytes(original)
-           for f,buf in zip(outputs,expected):f.write_bytes(buf)
+          import os, sys, subprocess as sp, time, re, resource, json, signal
+          base=Path(os.environ['STUDY'])
+          vm='OrcaCheck'
+          mode=sys.argv[1]
+          runAll=mode=='ci'
+          results=[]
+          mobile=Path.cwd()/'mobile' if runAll else Path.cwd()
+          command=['pnpm','android:check'] if runAll else ['node','--import','tsx','--conditions=orca-source','scripts/android-check.mjs']
+          def vms():
+           data=[]
+           for p in Path('/proc').glob('[0-9]*/comm'):
+            try:
+             if not p.read_bytes().startswith(b'qemu-system'):continue
+             if vm.encode() not in (p.parent/'cmdline').read_bytes().split(b'\0'):continue
+             status=(p.parent/'status').read_text()
+             mem=sum(int(x) for x in re.findall(r'^(?:VmSwap|RssAnon):\s+(\d+)',status,re.M))//1024
+             data.append((p.parent.name,mem))
+            except OSError:pass
+           return data
+          def cpu():
+           r=resource.getrusage(resource.RUSAGE_CHILDREN)
+           return r.ru_utime+r.ru_stime
+          def check(tag,checks):
+           assert not vms()
+           path=base/(tag+'.vm.log')
+           start=time.monotonic()
+           c=cpu();peak=0;volume=0;last=start
+           with path.open('w') as f:
+            child=sp.Popen([*command,vm,'--seconds','245','--','sh','-eu'],cwd=mobile,stdout=f,stderr=f,stdin=sp.PIPE,text=True,env={**os.environ,'ANDROID_SERIAL':'unrelated-device'})
+            try:
+             child.stdin.write('set -eu\n'+''.join(cmd+'\n'for cmd in checks));child.stdin.close()
+             report=0
+             while child.poll() is None:
+              now=time.monotonic();elapsed=now-start
+              assert elapsed<278
+              mem=sum(m for _,m in vms())
+              volume+=(now-last)*mem;last=now
+              peak=max(peak,mem)
+              if elapsed>=report:
+               print('Watching',tag,round(elapsed,1),'s',mem,'MiB',flush=True);report=elapsed+15
+              time.sleep(.35)
+            finally:
+             if child.poll() is None:
+              child.terminate()
+              child.wait(timeout=16)
+           end=time.monotonic()
+           out=path.read_text(errors='replace').replace('\r','')
+           if child.returncode!=0:print('Last VM errors',*[line[:105]for line in out.splitlines() if 'ERROR' in line or '[android:check]' in line][-4:])
+           assert child.returncode==0,child.returncode
+           assert 'Android serial: emulator-' in out
+           markers=[line for line in out.splitlines() if line.startswith('PROOF-')]
+           assert len(markers)==len(checks),markers
+           assert not vms(),vms()
+           r=[tag,round(end-start,2),round(cpu()-c,2),peak,round(volume/1024,1)]
+           print('PASS device',*r,'s wall and CPU, peak MiB, GiB-seconds; remaining instances 0',markers,flush=True)
+           results.append(r)
+           return markers
+          def stop(p):
+           if p.poll() is None:
+            p.terminate()
+            try:p.wait(timeout=4)
+            except sp.TimeoutExpired:p.kill();p.wait(timeout=3)
+          with (base/'verify.adb').open('wb') as log:
+           adb=sp.Popen(['adb','nodaemon','server'],stdout=log,stderr=log)
+           try:
+            time.sleep(.35)
+            assert adb.poll() is None
+            one='v=$(adb shell -n getprop ro.build.version.sdk); test -n "$v"; echo "PROOF-API $v"'
+            two='v=$(adb shell -n wm size); test -n "$v"; echo "PROOF-SIZE $v"'
+            if runAll:a=check('api',[one])
+            both=check('grouped',[one,two])
+            if runAll:
+             b=check('size',[two])
+             assert a+b==both,(a,b,both)
+             before=['Two boots']+[round(x+y,2) if i!=2 else max(x,y) for i,(x,y) in enumerate(zip(results[0][1:],results[2][1:]))]
+             print('PASS device combined comparison',before,results[1])
+             with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:
+              print('### Android emulator lifetime\n\n| Two checks | Wall s | CPU s | Peak MiB | GiB-seconds |\n|---|---:|---:|---:|---:|',file=out)
+              for row in [before,['Shared boot']+results[1][1:]]:print('| '+' | '.join(map(str,row))+' |',file=out)
+              print('\nIdentical API and display checks. One run each. Memory counts sampled anonymous memory plus swap of the owned emulator. The previous workflow of launching each check separately is modeled with two individual cold runs of the same command. No running instance after any run.\n',file=out)
+           finally:stop(adb)
           PROBE
-
-          if [[ "$RUNNER_OS" == Linux ]];then
-            cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            taskset -c "$cpus" node .tmp/compare/rpc.mjs
-            python3 .tmp/compare/report.py
-          else
-            node .tmp/compare/rpc.mjs
+          timeout 95s taskset -c "$cpus" python3 "$STUDY/probe.py"
+          timeout 55s taskset -c "$cpus" python3 "$STUDY/probe.py" pnpm
+          test -c /dev/kvm
+          if ! test -w /dev/kvm; then
+            test "$RUNNER_ENVIRONMENT" = github-hosted
+            sudo setfacl -m "u:$USER:rw" /dev/kvm
+            trap 'sudo setfacl -x "u:$USER" /dev/kvm' EXIT
           fi
-          if [[ "$RUNNER_OS" == Linux ]];then
-            taskset -c "$cpus" node .tmp/compare/envprobe.mjs
-            taskset -c "$cpus" timeout 92s python3 .tmp/compare/interrupt.py
-          else
-            node .tmp/compare/envprobe.mjs
+          test -w /dev/kvm
+          if ! command -v emulator; then
+            timeout 158s sdkmanager 'emulator' < /dev/null
           fi
-          git diff --exit-code -- .github/workflows/pr.yml config/.bun-version config/scripts/plugin-authoring/rpc-catalog config/scripts/tool-invocation config/scripts/static-analysis/ratchet-runner src/shared/rpc-contract src/main/runtime/rpc
+          emulator -version | sed -n '1,12p'
+          emulator -accel-check
+          image=
+          for n in 36 35 34 33; do
+            if [[ -s "$ANDROID_HOME/system-images/android-$n/google_apis/x86_64/system.img" ]]; then
+              image="system-images;android-$n;google_apis;x86_64"
+              break
+            fi
+          done
+          if [[ -z "$image" ]]; then
+            image='system-images;android-36;google_apis;x86_64'
+            timeout 380s sdkmanager "$image" < /dev/null > "$STUDY/install.log" 2>&1 || { tail -c 500 "$STUDY/install.log"; exit 1; }
+          fi
+          echo "Using $image"
+          echo "no" | timeout 60s avdmanager create avd -n OrcaCheck -k "$image"
+          python3 - "$ANDROID_AVD_HOME/OrcaCheck.avd/config.ini" <<'ENDAVD'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1])
+          d={'hw.cpu.ncore':'2','hw.ramSize':'2048','hw.lcd.density':'240','hw.lcd.width':'540','hw.lcd.height':'960','hw.gpu.enabled':'yes','hw.gpu.mode':'swiftshader','hw.camera.front':'none','hw.camera.back':'none','hw.sdCard':'no'}
+          rows=[line for line in p.read_text().splitlines() if line.partition('=')[0].strip() not in d]
+          p.write_text('\n'.join(rows+[f'{k}={v}' for k,v in d.items()])+'\n')
+          ENDAVD
+          timeout --kill-after=12s 865s taskset -c "$cpus" python3 "$STUDY/measure.py" ci
+          git diff --exit-code -- mobile/scripts/android-check.mjs mobile/package.json mobile/README.md
