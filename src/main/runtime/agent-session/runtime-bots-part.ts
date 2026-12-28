@@ -133,7 +133,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
       }
     )
     // Host-bot copies are kept from each roster read, which needs the whole runtime.
-    this.pairedBotRosters = pairedBotRosterCacheKeepingCopies(host.service)
+    this.pairedBotRosters = pairedBotRosterCacheKeepingCopies(deps.orchestration, host.service)
     this.work = new BotWorkStores(deps, this.bots, botSessions, this.notifyBotsChanged)
     this.botWork = this.work.botWork
     this.botItems = this.work.botItems

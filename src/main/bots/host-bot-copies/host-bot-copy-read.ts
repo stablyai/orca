@@ -19,7 +19,8 @@ import {
   pairedBotRosterCache,
   readPairedBotRosters,
   type CachedPairedBotRoster,
-  type PairedBotRosterCache
+  type PairedBotRosterCache,
+  type PairedBotServers
 } from '../hosts/paired-bot-rosters'
 import { saveHostBotRead, type HostBotRead } from './host-bot-copy-store'
 
@@ -276,9 +277,8 @@ export function armHostBotCopySweep(runtime: HostBotCopyRuntime): void {
 
 /** The paired servers' roster cache, keeping this coordinator's copy of each server's bots. */
 export function pairedBotRosterCacheKeepingCopies(
+  servers: PairedBotServers,
   runtime: HostBotCopyRuntime
 ): PairedBotRosterCache {
-  return pairedBotRosterCache(runtime.parts.orchestration, (roster) =>
-    keepHostBotCopy(runtime, roster)
-  )
+  return pairedBotRosterCache(servers, (roster) => keepHostBotCopy(runtime, roster))
 }
