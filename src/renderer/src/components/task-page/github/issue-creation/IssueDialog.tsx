@@ -205,6 +205,8 @@ export function TaskPageGitHubIssueDialog({
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                   e.preventDefault()
+                  // The dialog submits on Ctrl/Cmd+Enter, which this Enter can be.
+                  e.stopPropagation()
                   submit()
                 }
               }}
