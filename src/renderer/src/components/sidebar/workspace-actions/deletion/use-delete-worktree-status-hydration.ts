@@ -1,6 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -101,14 +100,13 @@ export function useDeleteWorktreeStatusHydration({
   isOpen,
   deleteTargets,
   visibleTargets,
-  repoMap
+  repos
 }: {
   isOpen: boolean
   deleteTargets: readonly Worktree[]
   visibleTargets: readonly Worktree[]
-  repoMap: ReadonlyMap<string, Repo>
+  repos: readonly Repo[]
 }): ReadonlyMap<string, GitStatusResult['entries'] | null> {
-  const repos = useAppStoreKey('repos')
   const generation = isOpen
     ? deleteTargets
         .map((target) =>
@@ -120,7 +118,7 @@ export function useDeleteWorktreeStatusHydration({
               memberId,
               checkoutPath
             ]),
-            isFolderWorkspace: isFolderWorkspaceDelete(repoMap, target),
+            isFolderWorkspace: isFolderWorkspaceDelete(repos, target),
             context: resolveDeleteTargetGitContext(target, repos)
           })
         )
@@ -135,7 +133,7 @@ export function useDeleteWorktreeStatusHydration({
     const currentState = useAppStore.getState()
     const targets = orderDeleteWorktreeStatusHydrationTargets({
       targets: deleteTargets.filter(
-        (target) => !target.isMainWorktree && !isFolderWorkspaceDelete(repoMap, target)
+        (target) => !target.isMainWorktree && !isFolderWorkspaceDelete(repos, target)
       ),
       visibleTargets,
       activeWorktreeId: currentState.activeWorktreeId,

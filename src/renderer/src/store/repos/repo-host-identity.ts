@@ -72,6 +72,15 @@ export function findRepoOfWorktree(
   return repos.find((repo) => repo.id === worktree.repoId && repoOwnsWorktreeHost(repo, worktree))
 }
 
+/** A lone row needs no host stamp; same-id rows must match the worktree's host, never a guess. */
+export function findRepoOfTwinSafeWorktree(
+  repos: readonly Repo[],
+  worktree: Pick<Worktree, 'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId'>
+): Repo | undefined {
+  const rows = repos.filter((repo) => repo.id === worktree.repoId)
+  return rows.length > 1 ? findRepoOfWorktree(rows, worktree) : rows[0]
+}
+
 export function findRepoForHost<T extends RepoIdentityParts>(
   repos: readonly T[],
   repoId: string,

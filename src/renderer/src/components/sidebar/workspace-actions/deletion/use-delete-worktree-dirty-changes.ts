@@ -73,12 +73,12 @@ export function useDeleteWorktreeDirtyChanges({
   deleteTargets,
   gitStatusByWorktreeIdentity,
   deleteStateByWorktreeId,
-  repoMap
+  repos
 }: {
   deleteTargets: readonly Worktree[]
   gitStatusByWorktreeIdentity: ReadonlyMap<string, readonly GitStatusEntry[] | null>
   deleteStateByWorktreeId: Record<string, WorktreeDeleteState | undefined>
-  repoMap: ReadonlyMap<string, Repo>
+  repos: readonly Repo[]
 }) {
   const selectStatus = useMemo(() => createScopedWorktreeRecordSelector(EMPTY_GIT_STATUS), [])
   const selectErrors = useMemo(
@@ -98,7 +98,7 @@ export function useDeleteWorktreeDirtyChanges({
       gitStatusByWorktree,
       gitStatusReadErrorByWorktree,
       gitStatusByWorktreeIdentity,
-      repoMap
+      repos
     }
     return {
       checkStates: getDeleteWorktreeChangeCheckStates(statusInput),
@@ -111,6 +111,6 @@ export function useDeleteWorktreeDirtyChanges({
     gitStatusByWorktree,
     gitStatusByWorktreeIdentity,
     gitStatusReadErrorByWorktree,
-    repoMap
+    repos
   ])
 }

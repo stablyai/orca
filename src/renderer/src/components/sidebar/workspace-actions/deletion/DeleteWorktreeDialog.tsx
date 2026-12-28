@@ -98,14 +98,13 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     worktreeId,
     worktreeIds
   })
-  const repoMap = useMemo(() => new Map(repos.map((repo) => [repo.id, repo])), [repos])
   const isBatchDelete = worktreeIds.length > 1
-  const isFolderWorkspaceDelete = !isBatchDelete && getIsFolderWorkspaceDelete(repoMap, worktree)
+  const isFolderWorkspaceDelete = !isBatchDelete && getIsFolderWorkspaceDelete(repos, worktree)
   const deleteCopy = getDeleteWorktreeDialogCopy(
     {
       isBatchDelete,
       worktreeCount: worktrees.length,
-      folderWorkspaceDeleteCount: countFolderWorkspaceDeletes(repoMap, worktrees),
+      folderWorkspaceDeleteCount: countFolderWorkspaceDeletes(repos, worktrees),
       isFolderWorkspaceDelete,
       hasTaskFolder: worktrees.some((target) => target.taskFolderRoot)
     },
@@ -149,8 +148,8 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     !isMainWorktree && !isBatchDelete && lineageDelete.deleteAllTargets.length > 1
   const deleteAllLineage = canDeleteAllLineage && !preserveChildrenSelected
   const lineageFolderWorkspaceDeleteCount = useMemo(
-    () => countFolderWorkspaceDeletes(repoMap, lineageDelete.deleteAllTargets),
-    [lineageDelete.deleteAllTargets, repoMap]
+    () => countFolderWorkspaceDeletes(repos, lineageDelete.deleteAllTargets),
+    [lineageDelete.deleteAllTargets, repos]
   )
   const lineageDeleteDescription = getDeleteWorktreeLineageDialogDescription(
     {
@@ -193,7 +192,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     isOpen,
     deleteTargets,
     visibleTargets: worktrees,
-    repoMap
+    repos
   })
   const directChildIdentities = useMemo(
     () => new Set(lineageDelete.directChildren.map(getWorktreeHostIdentity)),
@@ -202,13 +201,13 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   const atRiskLocalFilesByIdentity = useDeleteWorktreeAtRiskLocalFiles({
     isOpen,
     deleteTargets,
-    repoMap
+    repos
   })
   const dirtyChanges = useDeleteWorktreeDirtyChanges({
     deleteTargets,
     gitStatusByWorktreeIdentity: statuses,
     deleteStateByWorktreeId,
-    repoMap
+    repos
   })
 
   const { taskWarning, taskBlocked } = getTaskDeletionReview(deleteTargets, statuses, t)
@@ -342,7 +341,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
             parent={worktree}
             descendants={lineageDelete.descendants}
             directChildIdentities={directChildIdentities}
-            repoMap={repoMap}
+            repos={repos}
             dirtyChanges={dirtyChanges}
             atRiskLocalFilesByIdentity={atRiskLocalFilesByIdentity}
             unsavedFiles={unsavedFiles}
