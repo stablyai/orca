@@ -22,7 +22,7 @@ import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getClaudeStatusActiveId } from '../accounts/status-bar-claude-accounts'
 import { getCodexStatusActiveId } from '../accounts/status-bar-codex-accounts'
 import { isProviderConfigured } from '../composition/status-bar-provider-visibility'
-import { isFirstReadingPending, isSetUpHere, type OwnerUsageState } from './owner-usage-rate-limits'
+import { isFirstReadingPending, type OwnerUsageState } from './owner-usage-rate-limits'
 import {
   isChatBillingOnlyPush,
   useWslAntigravityOwnerUsage
@@ -143,12 +143,10 @@ export function useWslOwnerUsage(
       (s.statusBarItems ? s.statusBarItems.includes('copilot') : true) &&
       (isTuiAgentEnabled('copilot', s.settings?.disabledTuiAgents) || s.statusBarVisible !== false)
   )
-  // Why: Copilot is read for the distro only when enabled and set up here, so no other user pays a wsl.exe read.
+  // Why no isSetUpHere: Copilot CLI is often signed in only inside the distro; without a sign-in
+  // there the read is one file check, then a 30-minute cooldown.
   const copilotKey =
-    distro &&
-    copilotEnabled &&
-    !isProviderDisabledSnapshot(local.copilot) &&
-    isSetUpHere(local, 'copilot')
+    distro && copilotEnabled && !isProviderDisabledSnapshot(local.copilot)
       ? wslProviderUsageKey(distro, 'copilot', null)
       : null
   // Why no isSetUpHere: Grok is often signed in only inside the distro; without a sign-in there the
@@ -244,11 +242,9 @@ export function useWslOwnerUsage(
           : providerState(claudeLive, local.claude, claudeEntry),
       codex: providerState(codexLive, local.codex, codexEntry),
       antigravity: antigravity.provider,
-      ...(copilotKey
-        ? { copilot: providerState(false, null, copilotEntry) }
-        : !copilotEnabled || isProviderDisabledSnapshot(local.copilot)
-          ? { copilot: { kind: 'value' as const, reading: null } }
-          : {}),
+      copilot: copilotKey
+        ? providerState(false, null, copilotEntry)
+        : { kind: 'value' as const, reading: null },
       grok: grokKey
         ? providerState(false, null, grokEntry)
         : { kind: 'value' as const, reading: null }
@@ -280,7 +276,6 @@ export function useWslOwnerUsage(
     claudeOAuthUsageOff,
     claudeEntry,
     codexEntry,
-    copilotEnabled,
     copilotKey,
     copilotEntry,
     grokKey,

@@ -128,8 +128,9 @@ export async function readWslCopilotUsage(
     maxOutputBytes: 4 * MAX_FILE_BYTES,
     signal
   })
-  if (result.code !== 0 || result.timedOut || result.outputTruncated) {
-    throw new Error(`Could not read the GitHub Copilot CLI sign-in in WSL (${distro}).`)
+  // Why null: a failed or timed-out distro probe cannot tell whether the distro is signed in.
+  if (signal.aborted || result.code !== 0 || result.timedOut || result.outputTruncated) {
+    return null
   }
   const { fields, cache } = parseOutput(result.stdout)
   const cliLogin = parseCopilotLoginFields(fields)

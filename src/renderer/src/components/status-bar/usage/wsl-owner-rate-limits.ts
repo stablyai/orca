@@ -45,8 +45,10 @@ export function wslOwnerRateLimits(
       return createPendingProviderSnapshot(key)
     }
     if (
-      // Why: Grok is read without a desktop sign-in, so a failed read is no sign of a Grok account.
-      (key === 'grok' || (key === 'antigravity' && state.reason === 'unsupported-owner')) &&
+      // Why: Copilot and Grok are read without a desktop sign-in, so a failed read is no sign of an account.
+      (key === 'copilot' ||
+        key === 'grok' ||
+        (key === 'antigravity' && state.reason === 'unsupported-owner')) &&
       !isSetUpHere(local, key)
     ) {
       return null

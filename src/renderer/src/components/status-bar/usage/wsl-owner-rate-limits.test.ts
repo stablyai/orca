@@ -37,3 +37,41 @@ it("shows usage read with a key saved here for a WSL host, but not another tool'
   expect(state.deepseekApiKeyConfigured).toBe(true)
   expect(state.kimi).toMatchObject({ status: 'error', error: 'not shown' })
 })
+
+it('hides a failed WSL Copilot read when Copilot is not set up on this desktop', () => {
+  const pending = { kind: 'pending' } as const
+  const state = wslOwnerRateLimits(
+    createEmptyRateLimitState({ copilotAuthConfigured: false }),
+    'Ubuntu',
+    {
+      claude: pending,
+      codex: pending,
+      antigravity: pending,
+      copilot: { kind: 'failed', reason: 'unreachable' }
+    },
+    { ownerLabel: 'Ubuntu', notShown: 'not shown' }
+  )
+
+  expect(state.copilot).toBeNull()
+  expect(state.copilotAuthConfigured).toBe(false)
+})
+
+it('keeps a fail-closed placeholder when a WSL Copilot read fails and desktop Copilot is set up', () => {
+  const pending = { kind: 'pending' } as const
+  const state = wslOwnerRateLimits(
+    createEmptyRateLimitState({ copilot: reading('copilot'), copilotAuthConfigured: true }),
+    'Ubuntu',
+    {
+      claude: pending,
+      codex: pending,
+      antigravity: pending,
+      copilot: { kind: 'failed', reason: 'unreachable' }
+    },
+    { ownerLabel: 'Ubuntu', notShown: 'not shown' }
+  )
+
+  expect(state.copilot).toMatchObject({
+    status: 'error',
+    usageMetadata: { unverifiableOwner: true }
+  })
+})

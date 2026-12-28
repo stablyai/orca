@@ -175,8 +175,8 @@ export class RuntimeTargetUsageReader {
       // The deadline must cover the WSL running-state check as well as the distro read.
       reading = (await raceDeadline(readUsage(target, combinedSignal), combinedSignal)) ?? null
     } catch (error) {
-      // Why: a Grok read past its deadline may not know yet whether the distro is signed in.
-      if (providerSignal.aborted || (provider === 'grok' && signal.aborted)) {
+      // Why: a system-default read past its deadline may not know yet whether the distro is signed in.
+      if (providerSignal.aborted || signal.aborted) {
         return { reading: null, readingAccountId: null }
       }
       throw error
