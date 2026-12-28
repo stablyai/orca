@@ -2,13 +2,8 @@ import { recomputeOn } from '@/lib/recompute-on'
 import { useTaskPageLinearContextState } from './use-task-page-linear-context-state'
 import type { TaskPageGroups } from '../task-page-groups'
 import { useLinearIssueListResult } from '@/lib/work-items/linear/linear-issue-committed-state'
-import {
-  getLinearSourceScope,
-  normalizeListAttributeFilter,
-  scopedLinearCacheKey
-} from '@/store/slices/linear/linear-slice-scope'
-import { linearListCacheKey } from '@/store/slices/linear/linear-cache'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
+import { useAllTeamsLinearListComplete } from './issues/use-all-teams-linear-list-complete'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store'
 import { useState, useMemo, useRef, useEffect } from 'react'
@@ -39,7 +34,6 @@ import type {
 import { LINEAR_ITEM_LIMIT } from '../task-page-source-context'
 import type { LinearIssueAttributeFilter } from '../../../../../shared/linear/issue-attribute-filter'
 import {
-  linearListCompleteness,
   linearTeamIdsForHost,
   storedLinearTeamSelection
 } from '@/store/slices/linear/linear-team-choice'
@@ -124,32 +118,11 @@ export function useTaskPageLinearViewState(
     }
     return new Set(defaultLinearTeamSelection)
   })
-  const allTeamsListKey = scopedLinearCacheKey(
+  const allTeamsListComplete = useAllTeamsLinearListComplete(
     scope,
-    linearListCacheKey(
-      selectedLinearWorkspaceId,
-      'all',
-      LINEAR_ITEM_LIMIT,
-      linearAttributeFilterWorkspaceId
-        ? normalizeListAttributeFilter(linearAttributeFilter)
-        : undefined
-    )
+    selectedLinearWorkspaceId,
+    linearAttributeFilter
   )
-  const cachedCompleteness = useAppStoreKey('linearListCache', (cache) =>
-    linearListCompleteness(cache[allTeamsListKey]?.data)
-  )
-  // Edits evict the entry and refreshes can partly fail; neither may swap the rows on screen.
-  const [knownCompleteness, setKnownCompleteness] = useState({
-    scopeKey,
-    listKey: allTeamsListKey,
-    complete: cachedCompleteness
-  })
-  const sameList =
-    knownCompleteness.scopeKey === scopeKey && knownCompleteness.listKey === allTeamsListKey
-  const allTeamsListComplete = cachedCompleteness ?? (sameList ? knownCompleteness.complete : null)
-  if (!sameList || knownCompleteness.complete !== allTeamsListComplete) {
-    setKnownCompleteness({ scopeKey, listKey: allTeamsListKey, complete: allTeamsListComplete })
-  }
   // The list view already filters by team, so only a truncated list needs a read of its own.
   const linearTeamKey =
     linearMode === 'issues' && !appliedLinearSearch.trim() && !allTeamsListComplete
