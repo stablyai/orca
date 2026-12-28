@@ -122,17 +122,8 @@ export function createBotHostRead<T>(
       Boolean(previous && !entry.failure)
     )
     ask.background ||= returning && !ask.more
-    ask.pageUnmoved = !entry.landed || !!entry.failure || !!entry.missed || !returning || ask.more
-    if (ask.whole) {
-      entry.missed = null
-    } else if (entry.missed instanceof Set) {
-      for (const part of ask.parts) {
-        entry.missed.delete(part)
-      }
-      if (!entry.missed.size) {
-        entry.missed = null
-      }
-    }
+    ask.pageUnmoved = !entry.landed || !!entry.failure || !!entry.missed
+    consumeMissed(entry, ask.whole ? null : ask.parts)
     const reportWholeRead = ask.whole ? options?.watchWholeRead?.(key) : undefined
     const waiters = entry.more
     entry.parts = null
@@ -238,7 +229,11 @@ export function createBotHostRead<T>(
     } else if (entry.parts === 'background' && Array.isArray(named)) {
       entry.missed = addBotReadAsk(entry.missed, named, max)
     } else {
+      const notice = named === null || Array.isArray(named) || entry.parts instanceof Set
       entry.parts = addBotReadAsk(entry.parts, options?.partsOf ? named : null, max)
+      if (notice && entry.parts === 'whole') {
+        entry.missed = 'whole'
+      }
     }
     if (entry.parts) {
       schedule(botRefKey(bot), entry)
@@ -384,5 +379,15 @@ function deferHiddenReturn<T>(entry: BotReadEntry<T>): void {
     entry.parts = null
   } else if (entry.parts === 'background') {
     entry.parts = null
+  }
+}
+
+function consumeMissed<T>(entry: BotReadEntry<T>, parts: readonly string[] | null): void {
+  const missed = entry.missed
+  if (parts && missed instanceof Set) {
+    parts.forEach((part) => missed.delete(part))
+  }
+  if (!parts || (missed instanceof Set && !missed.size)) {
+    entry.missed = null
   }
 }

@@ -6,10 +6,7 @@ import { setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { useBotNeedsYouItems } from '@/components/activity/inbox/use-bot-needs-you-items'
 import * as transport from '@/runtime/rpc/calls/runtime-rpc-environment-call'
-import {
-  provideFocusedHostEnvironmentId,
-  isRelayedHostCatchUpRead
-} from '@/runtime/rpc/calls/runtime-rpc-background-read'
+import * as background from '@/runtime/rpc/calls/runtime-rpc-background-read'
 import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -45,14 +42,10 @@ function trackIo() {
   return io
 }
 
-function makeBot(id: string, hostId: ExecutionHostId): Bot {
-  return stampBotHost(hostId, fixtureBot({ id, name: id }))
-}
-
-function setVisibility(state: 'visible' | 'hidden'): void {
-  Object.defineProperty(document, 'visibilityState', { configurable: true, value: state })
-}
-
+const makeBot = (id: string, hostId: ExecutionHostId) =>
+  stampBotHost(hostId, fixtureBot({ id, name: id }))
+const setVisibility = (value: 'visible' | 'hidden') =>
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value })
 const settle = () => act(async () => {})
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
 
@@ -102,7 +95,7 @@ describe('bot return revalidation perf contract', () => {
 
   afterEach(() => {
     cleanup()
-    provideFocusedHostEnvironmentId(() => null)
+    background.provideFocusedHostEnvironmentId(() => null)
     vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
@@ -419,6 +412,8 @@ describe('bot return revalidation perf contract', () => {
     }
   }
 
+  const workerNotice = () =>
+    act(() => emitBotsChangedWindowEvent(remoteHostId, { kinds: ['workers'], namesItems: true }))
   for (const event of ['hide', 'missed', 'item', 'worker']) {
     it.each([10, 100])(`rechecks queued focus after ${event} at %i pages`, async (pages) => {
       const { bot, data, read, calls } = await loadedList(pages, remoteHostId, true)
@@ -449,8 +444,14 @@ describe('bot return revalidation perf contract', () => {
     })
   }
 
-  it('refreshes page three after an unnamed worker change and a seen advance', async () => {
-    const { data, calls, read } = await loadedList(3, remoteHostId, true)
+  it('checks only the head on mount and timer but refreshes an unnamed worker change', async () => {
+    const { bot, data, calls, read } = await loadedList(3, remoteHostId, true)
+    const handedPairedWorkspaces = [{ environmentId: 'env', worktreeId: 'wt' }]
+    renderHook(() => useBotItems({ ...bot, handedPairedWorkspaces }))
+    for (const ms of [500, 15_000]) {
+      await advance(ms)
+      expect(calls.splice(0)).toHaveLength(1)
+    }
     data.state = 'completed'
     data.seenEventId = 'e1'
     act(() => emitBotsChangedWindowEvent(remoteHostId, { kinds: ['workers'] }))
@@ -458,10 +459,6 @@ describe('bot return revalidation perf contract', () => {
     expect(calls).toHaveLength(3)
     expect(read()?.items.at(-2)?.links[0]).toMatchObject({ state: 'completed' })
   })
-
-  function workerNotice() {
-    act(() => emitBotsChangedWindowEvent(remoteHostId, { kinds: ['workers'], namesItems: true }))
-  }
 
   for (const mode of ['scoped', 'linked', 'unlinked', 'queued', 'queued-unlinked']) {
     it.each([10, 100])(`recovers hidden workers (${mode}) at %i pages`, async (pages) => {
@@ -512,7 +509,7 @@ describe('bot return revalidation perf contract', () => {
         const bot = makeBot(id, `runtime:${id}`)
         const view = renderHook(() => useBotItems(bot))
         await returnToPanel('focus', 30_000)
-        expect(isRelayedHostCatchUpRead(id, 'bots.items.owner.list')).toBe(false)
+        expect(background.isRelayedHostCatchUpRead(id, 'bots.items.owner.list')).toBe(false)
         view.unmount()
       }
     }
@@ -543,7 +540,7 @@ describe('bot return revalidation perf contract', () => {
     expect(requests).toHaveLength(1)
     requests.length = 0
     stopped = true
-    provideFocusedHostEnvironmentId(() => id)
+    background.provideFocusedHostEnvironmentId(() => id)
     vi.stubGlobal('navigator', { userActivation: { isActive: true } })
     await returnToPanel('focus')
     expect(requests).toEqual([{ background: true, wake: false }])
