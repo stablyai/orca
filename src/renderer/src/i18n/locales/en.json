@@ -23740,7 +23740,7 @@
         "fileCount_other": "{{count}} files",
         "filesLoadFailed": "Couldn't load files",
         "attach": "Attach file",
-        "startDictation": "Start dictation",
+        "startDictation": "Start voice input",
         "stopDictation": "Stop dictation",
         "noSkills": "No matching skills",
         "noCommandsOrSkills": "No matching commands or skills",

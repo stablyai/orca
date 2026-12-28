@@ -4,6 +4,8 @@ import type { ArtifactRpcResults } from './artifacts/artifact-rpc-results'
 import type { AutomationRpcResults } from './automations/automation-rpc-results'
 import type { BotRpcResults } from './bots-rpc-results'
 import type { BrowserRpcResults } from './browser/browser-rpc-results'
+import type { ClientSettingsRpcResults } from './client-ui/client-settings-rpc-results'
+import type { ClientUiRpcResults } from './client-ui/client-ui-rpc-results'
 import type { ComputerRpcResults } from './computer/computer-rpc-results'
 import type { ConnectorRpcResults } from './connectors/connector-rpc-results'
 import type { FileRpcResults } from './filesystem/file-rpc-results'
@@ -18,12 +20,18 @@ import type { OrchestrationRpcResults } from './orchestration/orchestration-rpc-
 import type { PluginRpcResults } from './plugins/plugin-rpc-results'
 import type { ProjectRpcResults } from './projects/project-rpc-results'
 import type { RepoRpcResults } from './repo-rpc-results'
+import type { SessionTabRpcResults } from './session-tabs/session-tab-rpc-results'
 import type { SkillRpcResults } from './skills/skill-rpc-results'
 import type { GitRpcResults } from './source-control/git-rpc-results'
 import type { SshRpcResults } from './ssh/ssh-rpc-results'
 import type { AgentSessionRpcResults } from './structured-agent-session/agent-session-rpc-results'
+import type { TerminalDaemonRpcResults } from './terminal/terminal-daemon-rpc-results'
 import type { TerminalRpcResults } from './terminal/terminal-rpc-results'
+import type { WindowOwnershipRpcResults } from './window-ownership/window-ownership-rpc-results'
 import type { WorkspaceCleanupRpcResults } from './workspace-cleanup/workspace-cleanup-rpc-results'
+import type { WorkspaceLayoutRpcResults } from './workspace-layout/workspace-layout-rpc-results'
+import type { WorkspaceSpaceRpcResults } from './workspace-space/workspace-space-rpc-results'
+import type { WorkspacePortRpcResults } from './workspaces/workspace-port-rpc-results'
 import type { WorktreeRpcResults } from './workspaces/worktree-rpc-results'
 
 /**
@@ -37,6 +45,8 @@ export type RpcResultByMethod = AccountRpcResults &
   AutomationRpcResults &
   BotRpcResults &
   BrowserRpcResults &
+  ClientSettingsRpcResults &
+  ClientUiRpcResults &
   ComputerRpcResults &
   ConnectorRpcResults &
   EnvironmentRpcResults &
@@ -51,9 +61,15 @@ export type RpcResultByMethod = AccountRpcResults &
   PluginRpcResults &
   ProjectRpcResults &
   RepoRpcResults &
+  SessionTabRpcResults &
   SkillRpcResults &
   SshRpcResults &
   StatusRpcResults &
+  TerminalDaemonRpcResults &
   TerminalRpcResults &
+  WindowOwnershipRpcResults &
   WorkspaceCleanupRpcResults &
+  WorkspaceLayoutRpcResults &
+  WorkspacePortRpcResults &
+  WorkspaceSpaceRpcResults &
   WorktreeRpcResults
