@@ -432,7 +432,7 @@ describe('desktop:core path authorization, attachments, and backend-death cancel
     }
   })
 
-  it('refuses Quit Completely when the backend is lost before asking or mid-stop-all', async () => {
+  it('binds Quit Completely to the backend that was confirmed across replacement and loss', async () => {
     const prevOwner = process.env.ORCA_DESKTOP_CORE_OWNER
     process.env.ORCA_DESKTOP_CORE_OWNER = 'backend'
     mocks.showMessageBox.mockReset()
@@ -489,28 +489,51 @@ describe('desktop:core path authorization, attachments, and backend-death cancel
     registerAppWindow(mainWin as unknown as BrowserWindow, { kind: 'main', restore: 'window-list' })
 
     try {
-      // 1) Backend connected, user confirms, renderer consumes, then backend dies before final check -> must stay open.
-      mocks.showMessageBox.mockResolvedValueOnce({ response: 0, checkboxChecked: false })
+      mocks.showMessageBox
+        .mockImplementationOnce(async () => {
+          connection.incarnation = 'inc-2'
+          return { response: 0 }
+        })
+        .mockResolvedValueOnce({ response: 0 })
+      quitAndStopAllSessionsFromUserCommand()
+      await vi.waitFor(() => expect(mocks.showMessageBox).toHaveBeenCalledTimes(2))
+      expect(consumeQuitAndStopAllSessionsRequest(mainWc.id)).toBe(false)
+      expect(sent).toEqual([])
+
+      mocks.showMessageBox.mockResolvedValueOnce({ response: 0 })
       quitAndStopAllSessionsFromUserCommand()
       await vi.waitFor(() =>
         expect(sent.some(([ch]) => ch === 'ui:quitAndStopAllSessions')).toBe(true)
       )
-      expect(consumeQuitAndStopAllSessionsRequest(mainWc.id)).toBe(true)
+      // Replacement during preload must deliver the stale owner once, never authorize the new one.
+      connection.incarnation = 'inc-3'
+      expect(consumeQuitAndStopAllSessionsRequest(mainWc.id)).toEqual({
+        backendIncarnation: 'inc-2'
+      })
+      expect(consumeQuitAndStopAllSessionsRequest(mainWc.id)).toBe(false)
+      await expect(quitAfterRendererStoppedAllSessions(mainWc.id, 'inc-2')).resolves.toBe(false)
+      expect(mocks.appQuit).not.toHaveBeenCalled()
 
+      sent.length = 0
+      mocks.showMessageBox.mockResolvedValueOnce({ response: 0 })
+      quitAndStopAllSessionsFromUserCommand()
+      await vi.waitFor(() => expect(sent.length).toBe(1))
+      expect(consumeQuitAndStopAllSessionsRequest(mainWc.id)).toEqual({
+        backendIncarnation: 'inc-3'
+      })
       connection.connected = false
       connection.incarnation = null
       pair.backendRpc.close()
-      trayAndQuit.onBackendConnectionChanged(false, null)
 
-      await expect(quitAfterRendererStoppedAllSessions(mainWc.id)).resolves.toBe(false)
+      await expect(quitAfterRendererStoppedAllSessions(mainWc.id, 'inc-3')).resolves.toBe(false)
       expect(mocks.appQuit).not.toHaveBeenCalled()
 
-      // 2) Backend lost before user asks -> shows unavailable notice ("cannot"), never sends stop-all.
+      mocks.showMessageBox.mockClear()
       sent.length = 0
       mocks.showMessageBox.mockResolvedValueOnce({ response: 0, checkboxChecked: false })
       quitAndStopAllSessionsFromUserCommand()
-      await vi.waitFor(() => expect(mocks.showMessageBox).toHaveBeenCalledTimes(2))
-      const secondDialog: unknown = mocks.showMessageBox.mock.calls[1]?.at(-1)
+      await vi.waitFor(() => expect(mocks.showMessageBox).toHaveBeenCalledTimes(1))
+      const secondDialog: unknown = mocks.showMessageBox.mock.calls[0]?.at(-1)
       expect(secondDialog).toMatchObject({ type: 'info' })
       expect(sent).toEqual([])
       expect(mocks.appQuit).not.toHaveBeenCalled()

@@ -188,10 +188,6 @@ export async function initializeBackendOwnedMainProcessReady(
   })
   const windowListReady = appWindowList.initialize(profile.profileDirectory)
   const backendTrayAndQuit = installBackendTrayAndQuit({ backend, nativeSettings, hangWatchdog })
-  setDesktopSettingsSnapshotHandler((next) => {
-    nativeSettings.applySettings(next)
-    backendTrayAndQuit.onSettingsSnapshot(next)
-  })
   const disposeSettingsGetSync = registerSettingsGetSyncHandler(() => nativeSettings.getSettings())
   const disposeShutdownCheckpoint = registerRendererShutdownCheckpointHandler(backendCheckpoints)
   state.awaitPendingBackendShutdownCheckpoint = async () => {
@@ -216,7 +212,13 @@ export async function initializeBackendOwnedMainProcessReady(
     canonicalUserDataPath,
     onQuit: () => app.quit(),
     onBeforeRelaunch: () => nativeUiWrites.preparePlainRestart(),
-    registerFirstSettingsSnapshot: backendTrayAndQuit.onFirstSettingsSnapshot
+    registerFirstSettingsSnapshot: (hydrateKeybindings) => {
+      setDesktopSettingsSnapshotHandler((next) => {
+        nativeSettings.applySettings(next)
+        hydrateKeybindings(next)
+        backendTrayAndQuit.onSettingsSnapshot(next)
+      })
+    }
   })
   registerLazyWorkspaceSpaceWindowHandlers(nativeSettings, () =>
     state.core.keybindings?.getOverrides()
@@ -235,7 +237,6 @@ export async function initializeBackendOwnedMainProcessReady(
   const visibility = installBackendWorktreeVisibility(backend, windowGraphLifecycle.isLoading)
   const publishConnection = (connected: boolean, incarnation?: string | null) => {
     nativeUiWrites.onConnectionChanged(connected)
-    backendTrayAndQuit.onBackendConnectionChanged(connected, incarnation)
     visibility.connectionChanged(connected, forwarder.onCatalogConnectionChanged(connected))
     windowGraphLifecycle.connectionChanged(connected)
     windowHostBridge.onBackendConnectionChanged(connected, incarnation)

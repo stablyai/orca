@@ -2,33 +2,17 @@
 
 import { app } from 'electron'
 import { dirname, resolve } from 'node:path'
+import type { MacTccFolderClass } from '#shared/telemetry/daemon-adoption-telemetry'
 import {
-  isMacTccFolderClass,
-  type DaemonPtyCwdClass,
-  type MacTccFolderClass
-} from '#shared/telemetry/daemon-adoption-telemetry'
-import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
+  resetDaemonFolderAccess,
+  type MacFolderAccessPromptResult,
+  type DaemonFolderAccessResetResult
+} from './daemon-folder-access-reset-flow'
 import { readMacosBundleId, resetMacosTccPermission } from '../../macos-permissions/macos-tcc-reset'
 import { enumerateDirectoryOnce } from './directory-enumeration-probe'
-import { track } from '../../telemetry/client'
-import {
-  getDaemonFolderAccessMismatch,
-  getDaemonFolderAccessTarget,
-  refreshDaemonFolderAccessProbe,
-  type DaemonFolderAccessMismatchNotice,
-  type FreshDaemonAccess
-} from './daemon-folder-access-mismatch'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 
-export type DaemonFolderAccessResetResult =
-  | { outcome: 'unsupported' }
-  | { outcome: 'reset_failed' }
-  | { outcome: 'probed'; mismatch: DaemonFolderAccessMismatchNotice | null }
-
-export type MacFolderAccessPromptResult =
-  | { status: 'unsupported' }
-  | { status: 'reset_failed' }
-  | { status: 'prompted'; prompted: boolean }
+export type { DaemonFolderAccessResetResult } from './daemon-folder-access-reset-flow'
 
 const TCC_SERVICE_BY_CWD_CLASS: Record<MacTccFolderClass, string> = {
   documents: 'SystemPolicyDocumentsFolder',
@@ -61,23 +45,6 @@ async function promptByReadingFolder(path: string): Promise<boolean> {
   }
 }
 
-const RESET_OUTCOME_ACTION = {
-  allowed: 'reset_outcome_allowed',
-  denied: 'reset_outcome_still_denied',
-  unknown: 'reset_outcome_unknown'
-} as const satisfies Record<FreshDaemonAccess, EventProps<'daemon_folder_access_notice'>['action']>
-
-function emitResetOutcome(cwdClass: DaemonPtyCwdClass, access: FreshDaemonAccess): void {
-  try {
-    track('daemon_folder_access_notice', {
-      action: RESET_OUTCOME_ACTION[access],
-      cwd_class: cwdClass
-    })
-  } catch {
-    // Telemetry failure must not change the reset outcome.
-  }
-}
-
 /** Runs the Orca-attributed TCC reset and folder prompt on Electron main. */
 export async function resetAndPromptMacFolderAccess(
   cwdClass: MacTccFolderClass,
@@ -103,25 +70,5 @@ export async function resetAndPromptMacFolderAccess(
 export async function resetFolderAccessForDaemon(
   identity: DaemonEndpointIdentity | null
 ): Promise<DaemonFolderAccessResetResult> {
-  if (process.platform !== 'darwin') {
-    return { outcome: 'unsupported' }
-  }
-  const target = getDaemonFolderAccessTarget(identity)
-  if (!target || !isMacTccFolderClass(target.cwdClass)) {
-    return { outcome: 'unsupported' }
-  }
-  const step = await resetAndPromptMacFolderAccess(target.cwdClass, target.canonicalPath)
-  if (step.status !== 'prompted') {
-    return { outcome: step.status }
-  }
-  const prompted = step.prompted
-  // An unanswered prompt cannot yield a post-reset access verdict.
-  if (prompted) {
-    await refreshDaemonFolderAccessProbe(identity, { force: true })
-  }
-  const mismatch = getDaemonFolderAccessMismatch(identity)
-  // The stored verdict predates an unanswered reset, so both event and dialog must report unknown.
-  const access = prompted ? (mismatch?.freshDaemonAccess ?? 'unknown') : 'unknown'
-  emitResetOutcome(target.cwdClass, access)
-  return { outcome: 'probed', mismatch: mismatch && { ...mismatch, freshDaemonAccess: access } }
+  return resetDaemonFolderAccess(identity, resetAndPromptMacFolderAccess)
 }

@@ -66,9 +66,7 @@ export type RegisterBackendNativeIpcOptions = {
   homePath?: string
   onQuit?: () => void
   onBeforeRelaunch?: () => void | Promise<void>
-  registerFirstSettingsSnapshot?: (
-    listener: (settings: Readonly<GlobalSettings>) => void
-  ) => () => void
+  registerFirstSettingsSnapshot?: (listener: (settings: Readonly<GlobalSettings>) => void) => void
 }
 
 const NATIVE_MEMORY_IPC_CHANNELS = [
@@ -165,7 +163,6 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       getHiddenActionIds: () => hiddenKeybindingActionIds(nativeSettings.getSettings())
     })
   let keybindings = createKeybindings()
-  let hydratedKeybindings = false
   state.core.keybindings = keybindings
   registerLazyKeybindingHandlers(keybindings)
   const syncFloating = () =>
@@ -197,17 +194,15 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   registerLazyCrashReportingHandlers(crashReports)
   registerUpdaterHandlers()
   const hydrateKeybindings = (settings: Readonly<GlobalSettings>): void => {
-    if (hydratedKeybindings || disposed) {
+    if (unsubscribeFloatingKeybindingSync || disposed) {
       return
     }
-    hydratedKeybindings = true
     const prevOverrides = JSON.stringify(keybindings.getOverrides())
     const prevFloating = keybindings.committedFloatingWorkspaceShortcutsActive()
     keybindings = createKeybindings(settings)
     state.core.keybindings = keybindings
     removeHandlers(KEYBINDINGS_IPC_CHANNELS)
     registerLazyKeybindingHandlers(keybindings)
-    unsubscribeFloatingKeybindingSync()
     unsubscribeFloatingKeybindingSync = syncFloating()
     const next = keybindings.getSnapshot()
     if (
@@ -223,11 +218,9 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
         .catch(() => {})
     }
   }
-  let unsubscribeFloatingKeybindingSync = syncFloating()
-  const unsubscribeFirstSettingsSnapshot =
-    options.registerFirstSettingsSnapshot?.(hydrateKeybindings) ?? (() => {})
+  let unsubscribeFloatingKeybindingSync: (() => void) | undefined
+  options.registerFirstSettingsSnapshot?.(hydrateKeybindings)
   const unsubscribeNativeSettings = nativeSettings.onSettingsChanged((updates, settings) => {
-    hydrateKeybindings(settings)
     if ('automaticUpdateMode' in updates || 'automaticUpdates' in updates) {
       applyAutomaticUpdatesSetting()
     }
@@ -294,9 +287,8 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       return
     }
     disposed = true
-    unsubscribeFirstSettingsSnapshot()
     unsubscribeNativeSettings()
-    unsubscribeFloatingKeybindingSync()
+    unsubscribeFloatingKeybindingSync?.()
     unsubscribeKeepAwakePolicy()
     unsubscribeAgentAwakeChanged()
     unsubscribeBrowserKeybindings()

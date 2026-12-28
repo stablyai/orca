@@ -206,7 +206,7 @@ function clearStopAllRendererWatch(): void {
 
 function watchStopAllRenderer(webContentsId: number, includeNavigation: boolean): void {
   clearStopAllRendererWatch()
-  if (typeof webContents?.fromId !== 'function') {
+  if (!backendTrayAndQuitBridge || typeof webContents?.fromId !== 'function') {
     return
   }
   const wc = webContents.fromId(webContentsId)
@@ -295,11 +295,11 @@ export function quitAndStopAllSessionsFromUserCommand(): void {
       return
     }
     const confirmedCheck = await checkCanStopAllSessions()
-    if (!confirmedCheck.allowed) {
+    if (!confirmedCheck.allowed || confirmedCheck.incarnation !== initialCheck.incarnation) {
       await prompt.explainStopAllSessionsUnavailable(showMessageBoxOnMainWindow)
       return
     }
-    pendingQuitAndStopAllSessionsIncarnation = confirmedCheck.incarnation
+    pendingQuitAndStopAllSessionsIncarnation = initialCheck.incarnation
     state.pendingQuitAndStopAllSessions.mark(
       ready.window.webContents.id,
       QUIT_AND_STOP_ALL_SESSIONS_REQUEST_TTL_MS
@@ -313,8 +313,10 @@ export function quitAndStopAllSessionsFromUserCommand(): void {
     })
 }
 
-/** One-shot: true only for the renderer the confirmed request was sent to, before it expires. */
-export function consumeQuitAndStopAllSessionsRequest(senderWebContentsId: number): boolean {
+/** Keep the original owner even across reconnects so a stale request fails once in the renderer. */
+export function consumeQuitAndStopAllSessionsRequest(
+  senderWebContentsId: number
+): boolean | { backendIncarnation: string } {
   const requested = state.pendingQuitAndStopAllSessions.matches(senderWebContentsId, {
     consume: true
   })
@@ -323,15 +325,22 @@ export function consumeQuitAndStopAllSessionsRequest(senderWebContentsId: number
     stoppingAllSessionsIncarnation = pendingQuitAndStopAllSessionsIncarnation
     pendingQuitAndStopAllSessionsIncarnation = null
     watchStopAllRenderer(senderWebContentsId, true)
+    if (stoppingAllSessionsIncarnation) {
+      return { backendIncarnation: stoppingAllSessionsIncarnation }
+    }
   }
   return requested
 }
 
 /** The renderer that consumed the request stopped every session; quit unless the daemon still lists one. */
 export async function quitAfterRendererStoppedAllSessions(
-  senderWebContentsId: number
+  senderWebContentsId: number,
+  backendIncarnation?: string
 ): Promise<boolean> {
-  if (stoppingAllSessionsWebContentsId !== senderWebContentsId) {
+  if (
+    stoppingAllSessionsWebContentsId !== senderWebContentsId ||
+    stoppingAllSessionsIncarnation !== (backendIncarnation ?? null)
+  ) {
     return false
   }
   const expectedIncarnation = stoppingAllSessionsIncarnation
@@ -401,7 +410,7 @@ export function syncMacMenuBarIcon(showMenuBarIcon: boolean, onCreated?: () => v
   void loadCachedRolloutConfig().then(() => {
     const options = process.platform === 'darwin' && !state.isServeMode && getSystemTrayOptions()
     if (options && !state.isQuitting) {
-      const settingsSource = state.store ?? state.nativeSettings
+      const settingsSource = state.store ? null : state.nativeSettings
       const visible = settingsSource
         ? settingsSource.getSettings().showMenuBarIcon !== false
         : showMenuBarIcon

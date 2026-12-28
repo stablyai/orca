@@ -7,7 +7,20 @@ import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import { registerLazyWorkspacePortHandlers } from '../ipc/ports/lazy-workspace-ports-handlers'
 import { registerLazyDaemonManagementHandlers } from '../ipc/pty/ipc/lazy-pty-management-ipc'
 import type { Store } from '../persistence/loading-store/store'
-import { createBackendFolderAccessReset } from './backend-folder-access-reset'
+import type { MacFolderAccessPromptResult } from '../daemon/permissions/daemon-folder-access-reset-flow'
+
+function parsePromptResult(raw: unknown): MacFolderAccessPromptResult {
+  if (typeof raw !== 'object' || raw === null || !('status' in raw)) {
+    return { status: 'unsupported' }
+  }
+  if (raw.status === 'unsupported' || raw.status === 'reset_failed') {
+    return { status: raw.status }
+  }
+  if (raw.status === 'prompted' && 'prompted' in raw && typeof raw.prompted === 'boolean') {
+    return { status: 'prompted', prompted: raw.prompted }
+  }
+  return { status: 'unsupported' }
+}
 
 /**
  * Registers backend-owned daemon management and workspace port IPC handlers lazily.
@@ -26,7 +39,20 @@ export function registerBackendTerminalServiceIpcHandlers(options: {
   let disposed = false
 
   const disposeDaemonManagement = registerLazyDaemonManagementHandlers(registrar, {
-    resetFolderAccess: createBackendFolderAccessReset(callHost)
+    async resetFolderAccess(identity) {
+      const { resetDaemonFolderAccess } =
+        await import('../daemon/permissions/daemon-folder-access-reset-flow')
+      return resetDaemonFolderAccess(identity, async (cwdClass, canonicalPath) => {
+        try {
+          return parsePromptResult(
+            await callHost({ op: 'resetMacFolderAccess', cwdClass, canonicalPath })
+          )
+        } catch {
+          // Never replay a system prompt after losing its reply.
+          return { status: 'unsupported' }
+        }
+      })
+    }
   })
   const disposeWorkspacePorts = registerLazyWorkspacePortHandlers(store, registrar, {
     broadcast: (event) => {

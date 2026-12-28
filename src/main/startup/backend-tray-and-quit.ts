@@ -16,8 +16,6 @@ export type BackendTrayAndQuitSupervisor = BackendRuntimeControlClient & {
 
 export type BackendTrayAndQuitHandle = {
   onSettingsSnapshot(settings: Readonly<GlobalSettings>): void
-  onFirstSettingsSnapshot(listener: (settings: Readonly<GlobalSettings>) => void): () => void
-  onBackendConnectionChanged(connected: boolean, incarnation?: string | null): void
   dispose(): void
 }
 
@@ -32,14 +30,8 @@ export function installBackendTrayAndQuit(options: {
 }): BackendTrayAndQuitHandle {
   const { backend, nativeSettings, hangWatchdog } = options
   const coreCalls = createBackendDesktopCoreCalls(backend)
-  const firstSnapshotListeners = new Set<(settings: Readonly<GlobalSettings>) => void>()
   let settingsSnapshotReceived = false
   let pendingTrayCreate: (() => void) | null = null
-  const initialConnection = backend.getConnectionState()
-  let lastConnectedIncarnation: string | null =
-    initialConnection.connected && initialConnection.incarnation
-      ? initialConnection.incarnation
-      : null
   let disposed = false
 
   const unsubscribeSettings = nativeSettings.onSettingsChanged((updates, settings) => {
@@ -84,11 +76,7 @@ export function installBackendTrayAndQuit(options: {
         return false
       }
       const before = backend.getConnectionState()
-      if (
-        !before.connected ||
-        !before.incarnation ||
-        (expectedIncarnation !== null && before.incarnation !== expectedIncarnation)
-      ) {
+      if (!before.connected || !before.incarnation || before.incarnation !== expectedIncarnation) {
         return false
       }
       try {
@@ -108,35 +96,9 @@ export function installBackendTrayAndQuit(options: {
       }
       settingsSnapshotReceived = true
       hangWatchdog?.setMenuBarIconSetting(settings.showMenuBarIcon !== false)
-      for (const listener of Array.from(firstSnapshotListeners)) {
-        listener(settings)
-      }
-      firstSnapshotListeners.clear()
       const create = pendingTrayCreate
       pendingTrayCreate = null
       create?.()
-    },
-
-    onFirstSettingsSnapshot(listener) {
-      if (disposed) {
-        return () => {}
-      }
-      if (settingsSnapshotReceived) {
-        listener(nativeSettings.getSettings())
-        return () => {}
-      }
-      firstSnapshotListeners.add(listener)
-      return () => {
-        firstSnapshotListeners.delete(listener)
-      }
-    },
-
-    onBackendConnectionChanged(connected, incarnation) {
-      const nextIncarnation = connected && incarnation ? incarnation : null
-      if (!nextIncarnation || nextIncarnation !== lastConnectedIncarnation) {
-        lastConnectedIncarnation = nextIncarnation
-        invalidatePendingQuitAndStopAllSessions()
-      }
     },
 
     dispose() {
@@ -145,7 +107,6 @@ export function installBackendTrayAndQuit(options: {
       }
       disposed = true
       pendingTrayCreate = null
-      firstSnapshotListeners.clear()
       unsubscribeSettings()
       invalidatePendingQuitAndStopAllSessions()
       setBackendTrayAndQuitBridge(null)

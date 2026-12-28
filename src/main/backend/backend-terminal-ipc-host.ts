@@ -186,6 +186,15 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
         if (!sender || !method.startsWith('pty:') || !handler || signal.aborted) {
           throw new Error('Terminal operation is unavailable.')
         }
+        if (
+          method === 'pty:kill' &&
+          typeof params === 'object' &&
+          params !== null &&
+          'quitBackendIncarnation' in params &&
+          params.quitBackendIncarnation !== binding.incarnation
+        ) {
+          return false
+        }
         return handler(createSyntheticEvent(sender, binding.windowKey === 'main'), params)
       }
     },
