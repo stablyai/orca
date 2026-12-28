@@ -55,7 +55,11 @@ export async function saveEditorsBeforeStage(
   const { hostId } = resolveEditorModelOwner({ worktreeId, runtimeEnvironmentId }, state)
   const stageScope = { worktreeId, worktreePath, runtimeEnvironmentId, hostId }
   for (const [saveSections, diff] of shownCombinedDiffSaves) {
-    if (diff.worktreeId === worktreeId && !isOnAnotherHost(diff, stageScope)) {
+    if (
+      diff.worktreeId === worktreeId &&
+      resolveEditorModelOwner(diff, state).environmentId === runtimeEnvironmentId &&
+      !isOnAnotherHost(diff, stageScope)
+    ) {
       await saveSections(new Set(savedPaths))
     }
   }

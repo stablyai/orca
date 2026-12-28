@@ -223,7 +223,7 @@ export function useCombinedDiffSectionSave({
   // Build each precondition after that section’s prior save settles.
   const sectionSaveChainsRef = useRef(new Map<string, Promise<EditorSaveResult | undefined>>())
   const saveSection = useCallback(
-    (index: number, mode?: 'overwrite'): Promise<EditorSaveResult | undefined> => {
+    (index: number, mode?: 'overwrite', canAsk = true): Promise<EditorSaveResult | undefined> => {
       const section = sectionsRef.current[index]
       const key = section?.key
       const operation = section?.operation
@@ -235,6 +235,7 @@ export function useCombinedDiffSectionSave({
         const result = await runSectionSave(key, mode, operation)
         // Why: conversion can't be undone, so ask like the editor does; no dialog host means refuse.
         return result === 'not-utf8' &&
+          canAsk &&
           confirm &&
           (await confirmEditorUtf8Conversion(confirm, section.path))
           ? runSectionSave(key, mode === 'overwrite' ? 'overwrite-convert' : 'convert', operation)
@@ -266,7 +267,7 @@ export function useCombinedDiffSectionSave({
       const unsaved = sectionsRef.current.filter((s) => s.dirty && paths.has(s.path))
       for (const { key } of unsaved) {
         const index = sectionsRef.current.findIndex((s) => s.key === key && s.dirty)
-        const result = index === -1 ? 'written' : await saveSection(index)
+        const result = index === -1 ? 'written' : await saveSection(index, undefined, false)
         if (result !== 'written') {
           throw new Error(editorSaveRefusalMessage(result))
         }
