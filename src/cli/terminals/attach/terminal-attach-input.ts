@@ -3,6 +3,9 @@ import type { RuntimeStream } from '../../runtime/connection/runtime-stream-type
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { AttachInputPart } from './terminal-attach-input-scanner'
 
+// Far below the local socket's 1 MiB message limit even when JSON escapes every character.
+const MAX_KEYS_BATCH_CHARS = 64 * 1024
+
 export type AttachInputTarget = {
   terminal: string
   clientId: string
@@ -31,13 +34,29 @@ export class TerminalAttachInput {
     if (part.kind === 'keys' && this.target.readOnly) {
       return
     }
-    const last = this.queue.at(-1)
-    if (part.kind === 'keys' && last?.kind === 'keys') {
-      last.text += part.text
-    } else {
+    if (part.kind === 'reply') {
       this.queue.push({ ...part })
+    } else {
+      for (let start = 0; start < part.text.length;) {
+        let end = Math.min(start + MAX_KEYS_BATCH_CHARS, part.text.length)
+        // Never split a surrogate pair across batches.
+        if (end < part.text.length && /[\uD800-\uDBFF]/.test(part.text[end - 1])) {
+          end -= 1
+        }
+        this.pushKeys(part.text.slice(start, end))
+        start = end
+      }
     }
     void this.drain()
+  }
+
+  private pushKeys(text: string): void {
+    const last = this.queue.at(-1)
+    if (last?.kind === 'keys' && last.text.length + text.length <= MAX_KEYS_BATCH_CHARS) {
+      last.text += text
+    } else {
+      this.queue.push({ kind: 'keys', text })
+    }
   }
 
   /** Waits up to `limitMs` for queued input to go out; what is still queued then counts as refused. */

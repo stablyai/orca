@@ -3,6 +3,7 @@ import { StringDecoder } from 'node:string_decoder'
 import type { RuntimeClient } from '../../runtime/client'
 import { openRuntimeStream } from '../../runtime/connection/runtime-stream'
 import type { RuntimeStream } from '../../runtime/connection/runtime-stream-types'
+import { RuntimeClientError } from '../../runtime/connection/types'
 import {
   AttachInputScanner,
   type AttachInputPart,
@@ -10,6 +11,7 @@ import {
 } from './terminal-attach-input-scanner'
 import { ATTACHED_MODES_RESET, LocalTtySession } from './local-tty-session'
 import { TerminalAttachInput } from './terminal-attach-input'
+import { WS_OUTBOUND_DEFAULT_MAX_QUEUED_BYTES } from '#shared/network/websocket/ws-outbound-backpressure-queue'
 
 export type TerminalAttachOutcome =
   | { kind: 'detached' }
@@ -45,6 +47,8 @@ function localViewport(): { cols: number; rows: number } {
 }
 
 const DETACH_FLUSH_LIMIT_MS = 1_000
+// The host drops a reader that falls this far behind; a console that does (async on Windows) ends the attach the same way.
+const MAX_OUTPUT_BACKLOG_BYTES = WS_OUTBOUND_DEFAULT_MAX_QUEUED_BYTES
 const CTRL_C = '\u0003'
 // An attached program leaving its alternate screen, or resetting the terminal (RIS), must not leave ours, or the rest lands in the user's own screen and scrollback.
 // oxlint-disable-next-line no-control-regex -- matches the ESC that starts the mode change
@@ -92,6 +96,16 @@ export async function runTerminalAttach(
   }
   let outputTail = ''
   const onFrame = (raw: unknown): void => {
+    writeFrame(raw)
+    if (!settled && process.stdout.writableLength > MAX_OUTPUT_BACKLOG_BYTES) {
+      const error = new RuntimeClientError(
+        'output_backlog',
+        `This console fell behind ${terminal}'s output; it keeps running. Reattach to catch up.`
+      )
+      settle({ kind: 'error', error })
+    }
+  }
+  const writeFrame = (raw: unknown): void => {
     const type = text(raw, 'type')
     const chunk = text(raw, 'chunk')
     if (type === 'data' && chunk !== undefined) {
