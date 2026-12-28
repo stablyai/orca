@@ -25,11 +25,11 @@ import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../..
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 
-import { workItemDetailsCache } from './work-item-details-cache'
+import { workItemDetailsCache } from '@/lib/work-items/github/work-item-details-cache'
 import {
   startWorkItemDetailsFetch,
   loadCanonicalGitHubTaskDetails
-} from './work-item-details-fetch-settle'
+} from '@/lib/work-items/github/work-item-details-fetch-settle'
 import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
 import { useMountedRef } from '@/hooks/useMountedRef'
 

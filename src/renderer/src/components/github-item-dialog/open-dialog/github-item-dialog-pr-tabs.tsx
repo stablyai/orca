@@ -25,7 +25,7 @@ import {
   patchCachedPRChecks,
   patchCachedPRReviewRequests,
   patchCachedWorkItemBody
-} from '../load-item-details/work-item-details-cache'
+} from '@/lib/work-items/github/work-item-details-cache'
 
 // Why: the viewer pulls in Monaco; a static import would make every Tasks open load it.
 const PRFilesCombinedDiffViewer = lazyWithPreload(

@@ -11,7 +11,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import {
   subscribeWorkItemDetailsCache,
   workItemDetailsCache
-} from '@/components/github-item-dialog/load-item-details/work-item-details-cache'
+} from '@/lib/work-items/github/work-item-details-cache'
 import { useChecksPanelGroups } from './ChecksPanel'
 import type { ChecksPanelGroups } from './panel/panel-groups'
 import { refreshGitHubSidebarCaches } from './refresh/hosted-review-manual-refresh'

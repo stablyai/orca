@@ -24,13 +24,13 @@ import {
   optimisticWorkItemComments,
   settleWorkItemComment,
   EMPTY_VIEWED_PATHS
-} from './work-item-details-cache'
+} from '@/lib/work-items/github/work-item-details-cache'
 import {
   loadOrdinaryWorkItemDetails,
   ensureWorkItemDetailsFetch,
   getAcceptedWorkItemDetails,
   resolveWorkItemDetailsError
-} from './work-item-details-fetch-settle'
+} from '@/lib/work-items/github/work-item-details-fetch-settle'
 import { useTranslate } from '@/i18n/use-translate'
 import { syncPRFileViewedState } from './pr-file-viewed-change'
 import { useWorkItemDetailsReread } from './use-work-item-details-reread'

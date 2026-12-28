@@ -25,7 +25,7 @@ import {
   patchCachedPRChecks,
   patchCachedPRReviewRequests,
   patchCachedWorkItemBody
-} from '@/components/github-item-dialog/load-item-details/work-item-details-cache'
+} from '@/lib/work-items/github/work-item-details-cache'
 import { ChecksPanelLoadingAnnouncement } from '@/components/right-sidebar/checks-panel/presentation/checks-panel-loading-announcement'
 import { ConversationTab } from '../conversation/tab'
 import { ChecksTab } from '../checks/tab'

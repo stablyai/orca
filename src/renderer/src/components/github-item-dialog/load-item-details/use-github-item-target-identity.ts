@@ -11,7 +11,7 @@ import {
 } from '../../../../../shared/work-items/task-source-context'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import { getWorkItemDetailsCacheKey } from './work-item-details-cache'
+import { getWorkItemDetailsCacheKey } from '@/lib/work-items/github/work-item-details-cache'
 
 import { useMemo } from 'react'
 

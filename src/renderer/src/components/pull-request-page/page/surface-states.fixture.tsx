@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import PullRequestPage from './surface'
-import { workItemDetailsCache } from '../../github-item-dialog/load-item-details/work-item-details-cache'
+import { workItemDetailsCache } from '@/lib/work-items/github/work-item-details-cache'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails

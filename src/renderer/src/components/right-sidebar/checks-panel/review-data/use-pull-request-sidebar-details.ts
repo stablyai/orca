@@ -26,8 +26,8 @@ import {
   patchCachedWorkItemBody,
   subscribeWorkItemDetailsCache,
   workItemDetailsCache
-} from '@/components/github-item-dialog/load-item-details/work-item-details-cache'
-import { startWorkItemDetailsFetch } from '@/components/github-item-dialog/load-item-details/work-item-details-fetch-settle'
+} from '@/lib/work-items/github/work-item-details-cache'
+import { startWorkItemDetailsFetch } from '@/lib/work-items/github/work-item-details-fetch-settle'
 
 type SidebarDetailsPR = Pick<PRInfo, 'number' | 'prRepo' | 'url'> &
   Partial<Pick<PRInfo, 'updatedAt' | 'headSha'>>
@@ -269,7 +269,10 @@ export function usePullRequestSidebarDetails(
       : null
   const error =
     cachedEntry?.errorCode === 'unavailable' && rawError
-      ? t('pullRequestSidebar.couldNotLoadDetails', "Couldn't load details")
+      ? t(
+          'auto.components.GitHubItemDialog.unableToLoadDetails',
+          'Unable to load details for this GitHub item.'
+        )
       : rawError
   const loading = Boolean(visible && cacheKey && !details && (pending || !rawError))
 
