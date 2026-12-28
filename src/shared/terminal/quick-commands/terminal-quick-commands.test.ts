@@ -386,7 +386,7 @@ it('keeps a command whose agent this version lacks until a version has it again'
     terminalQuickCommands: [claude],
     terminalQuickCommandsUnavailable: [unknown]
   })
-  const known = { ...unknown, agent: 'gemini' }
+  const known = { ...unknown, agent: 'codex' }
   expect(
     loadTerminalQuickCommands({
       terminalQuickCommands: [claude],
