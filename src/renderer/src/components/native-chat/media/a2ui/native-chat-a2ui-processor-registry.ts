@@ -192,10 +192,10 @@ export function feedA2uiMessages(
       added.push(entry)
     }
     if ('createSurface' in message) {
-      const live = createdInBatch.has(surfaceId) || processor.getSurface(surfaceId) !== undefined
-      if (live && order !== undefined && precedesA2uiDelete(log.entries, isDeleteMessage, order)) {
+      if (order !== undefined && precedesA2uiDelete(log.entries, isDeleteMessage, order)) {
         // An older generation mounting after the delete that ended it: drop it from the log too,
-        // or a later rebuild would replay the create it resurrects.
+        // or a later rebuild would replay the create it resurrects. The surface's liveness says
+        // nothing here — an absent surface is where the obsolete create lands.
         log.entries = log.entries.filter((held) => held !== entry)
         continue
       }

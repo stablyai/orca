@@ -18,6 +18,7 @@ import {
   CommentMarkdownClosingFenceContext,
   MARKDOWN_CLOSING_FENCE
 } from '@/components/comment-markdown/comment-markdown-code-fence'
+import { CommentMarkdownBlockLineContext } from '@/components/comment-markdown/comment-markdown-code-renderers'
 import { NATIVE_CHAT_A2UI_FENCE_LANG } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-fence'
 
 // The info string's parameters ride the code node's meta: `a2ui theme=dark` overrides the chat
@@ -38,6 +39,13 @@ function fenceThemeOf(code: Element | undefined): 'light' | 'dark' | undefined {
 function codeChildOf(pre: Element | undefined): Element | undefined {
   const child = pre?.children[0]
   return child?.type === 'element' ? child : undefined
+}
+
+// Segmented rendering shifts each top-level block to local line coordinates, so the claim key
+// combines the block's start with the fence's local line — message-relative, like the code
+// renderer's sourceLine.
+function messageLineOf(blockStartLine: number, node: Element | undefined): number {
+  return blockStartLine + (node?.position?.start.line ?? 1) - 1
 }
 
 // The host drags @a2ui/react and web_core's catalog stack; only a rendered fence loads it.
@@ -78,6 +86,7 @@ function createA2uiExtension(
 ): CommentMarkdownExtension {
   function Pre({ node, children }: { node?: Element; children?: ReactNode }): React.JSX.Element {
     const fenceClosed = useA2uiFenceClosed(node)
+    const blockStartLine = useContext(CommentMarkdownBlockLineContext)
     const basePre = (
       <CommentMarkdownDocumentPre renderCodeBlock={renderCodeBlock} node={node}>
         {children}
@@ -91,7 +100,7 @@ function createA2uiExtension(
           <A2uiSurfaceHost
             messageId={messageId}
             source={String(child.props.children ?? '')}
-            occurrence={node?.position?.start.line ?? 0}
+            occurrence={messageLineOf(blockStartLine, node)}
             fenceTheme={fenceThemeOf(codeChildOf(node))}
             fallback={basePre}
           />
@@ -110,6 +119,7 @@ function createA2uiExtension(
     node?: Element
   }) {
     // The code element is the node itself here, not the pre's first child.
+    const blockStartLine = useContext(CommentMarkdownBlockLineContext)
     const isConfirmed = useContext(CommentMarkdownClosingFenceContext)
     const fenceClosed =
       isConfirmed !== null &&
@@ -125,7 +135,7 @@ function createA2uiExtension(
           <A2uiSurfaceHost
             messageId={messageId}
             source={String(children ?? '')}
-            occurrence={node.position?.start.line ?? 0}
+            occurrence={messageLineOf(blockStartLine, node)}
             fenceTheme={fenceThemeOf(node)}
             fallback={codeBlock}
           />

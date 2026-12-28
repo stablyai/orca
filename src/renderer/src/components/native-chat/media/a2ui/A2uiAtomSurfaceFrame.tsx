@@ -80,8 +80,9 @@ export function A2uiAtomSurfaceFrame({
   const theme = useNativeChatVisualTheme(boxRef)
   const [html, setHtml] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
-  // The guard's unanswered destination questions, and the link post that answers them.
-  const [pendingConnects, setPendingConnects] = useState<{ id: number; origin: string }[]>([])
+  // The guard's unanswered destination questions, and the link post that answers them. Every
+  // held request for an origin answers together: the control permits repeated submissions.
+  const [pendingConnects, setPendingConnects] = useState<{ origin: string; ids: number[] }[]>([])
   const replyRef = useRef<((message: unknown) => void) | null>(null)
   const [height, setHeight] = useState(RESERVED_HEIGHT)
   const [size, setSize] = useState({ width: 0, maxHeight: MAX_HEIGHT })
@@ -189,11 +190,15 @@ export function A2uiAtomSurfaceFrame({
               post({ orcaConnectReply: { id: questionId, allow: true } })
               return
             }
-            setPendingConnects((current) =>
-              current.some((entry) => entry.origin === origin)
-                ? current
-                : [...current, { id: questionId, origin }]
-            )
+            setPendingConnects((current) => {
+              const pending = current.find((entry) => entry.origin === origin)
+              if (pending !== undefined) {
+                return current.map((entry) =>
+                  entry.origin === origin ? { ...entry, ids: [...entry.ids, questionId] } : entry
+                )
+              }
+              return [...current, { origin, ids: [questionId] }]
+            })
             return
           }
           // The runtime posts every action twice: the full wire envelope here, and chat text over
@@ -281,10 +286,12 @@ export function A2uiAtomSurfaceFrame({
     return <>{fallback}</>
   }
 
-  const allowConnect = (entry: { id: number; origin: string }): void => {
+  const allowConnect = (entry: { origin: string; ids: number[] }): void => {
     approveA2uiConnect(sessionId, entry.origin)
-    setPendingConnects((current) => current.filter((held) => held.id !== entry.id))
-    replyRef.current?.({ orcaConnectReply: { id: entry.id, allow: true } })
+    setPendingConnects((current) => current.filter((held) => held.origin !== entry.origin))
+    for (const id of entry.ids) {
+      replyRef.current?.({ orcaConnectReply: { id, allow: true } })
+    }
   }
 
   return (

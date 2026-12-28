@@ -65,10 +65,10 @@ export async function readHostA2uiSurfaces(
     trailingRefreshes.add(environmentId)
     return inFlight
   }
-  const read = performRead(environmentId, reader).finally(() => {
+  const read = performRead(environmentId, reader).finally(async () => {
     pendingReads.delete(environmentId)
     if (trailingRefreshes.delete(environmentId)) {
-      void readHostA2uiSurfaces(environmentId, reader)
+      await readHostA2uiSurfaces(environmentId, reader)
     }
   })
   pendingReads.set(environmentId, read)
@@ -79,6 +79,11 @@ async function performRead(environmentId: string, reader: Reader): Promise<void>
   for (let attempt = 0; attempt < READ_ATTEMPTS; attempt += 1) {
     try {
       const settings = await reader(environmentId)
+      // A settingsChanged during the read invalidated its snapshot: publishing it would enable
+      // surfaces the host just disabled. The trailing refresh publishes the current setting.
+      if (trailingRefreshes.has(environmentId)) {
+        return
+      }
       values.set(environmentId, settings?.nativeChatA2uiSurfaces === true)
       notify()
       return

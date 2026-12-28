@@ -97,6 +97,9 @@ export function a2uiReplaySlice<T extends Ranked>(
     return []
   }
   const batchPaths = new Set(batch.flatMap(accessors.modelPaths))
+  // The paths a retained replay write touches: a retained root replacement keeps the newer
+  // writes under it, so the set grows as the slice is kept.
+  const affected = new Set(batchPaths)
   return sorted.slice(at).filter((entry) => {
     if (batch.includes(entry)) {
       return true
@@ -104,18 +107,29 @@ export function a2uiReplaySlice<T extends Ranked>(
     if (entry.order === undefined || delivered === undefined) {
       return true
     }
+    const paths = accessors.modelPaths(entry)
+    let keep: boolean
     if (compareA2uiTranscriptRanks(entry.order, delivered) > 0) {
-      return true
+      keep = true
+    } else if (accessors.isBoundary(entry)) {
+      keep = true
+    } else if (paths.length === 0) {
+      // Component-only and unknown operations write no model path: order-relevant, and nothing
+      // for a user edit to lose.
+      keep = true
+    } else if (batchPaths.size === 0) {
+      // A component-only batch writes no model path, so a delivered model write has nothing to
+      // do with it; replaying it would reset the user's edits.
+      keep = false
+    } else {
+      keep = paths.some((path) => [...affected].some((other) => overlapsModelPaths(other, path)))
     }
-    if (accessors.isBoundary(entry)) {
-      return true
+    if (keep) {
+      for (const path of paths) {
+        affected.add(path)
+      }
     }
-    if (batchPaths.size === 0) {
-      return true
-    }
-    return accessors
-      .modelPaths(entry)
-      .some((path) => [...batchPaths].some((other) => overlapsModelPaths(other, path)))
+    return keep
   })
 }
 
@@ -129,8 +143,12 @@ function overlapsModelPaths(a: string, b: string): boolean {
   return b.startsWith(ap) || a.startsWith(bp)
 }
 
-/** The model paths a wire message writes: empty for messages that touch no model path. */
+/** The model paths a wire message writes: empty for messages that touch no model path, and the
+ *  schema's empty string is the root like `/`. */
 export function a2uiModelPaths(value: unknown): readonly string[] {
   const writer = (value as { updateDataModel?: { path?: unknown } } | undefined)?.updateDataModel
-  return writer !== undefined && typeof writer.path === 'string' ? [writer.path] : []
+  if (writer === undefined || typeof writer.path !== 'string') {
+    return []
+  }
+  return [writer.path === '' ? '/' : writer.path]
 }

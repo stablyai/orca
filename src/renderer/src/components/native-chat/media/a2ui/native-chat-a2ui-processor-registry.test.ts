@@ -162,6 +162,17 @@ describe('a2ui processor registry release', () => {
     expect(model?.get('/draft')).toBe('edited')
     expect(model?.get('/unrelated')).toBe('x')
   })
+
+  it('rejects an obsolete create even when the surface is absent', () => {
+    // The delete mounts before the create it ended: the surface is absent when the obsolete
+    // create arrives, and liveness must not be a prerequisite for the generation check.
+    const processor = getA2uiProcessor('absent-obsolete-session')
+    feedA2uiMessages('absent-obsolete-session', [CREATE], rank(0))
+    feedA2uiMessages('absent-obsolete-session', [DELETE_SURFACE], rank(1))
+    expect(processor.getSurfaces().has('order_summary')).toBe(false)
+    feedA2uiMessages('absent-obsolete-session', [CREATE], rank(0))
+    expect(processor.getSurfaces().has('order_summary')).toBe(false)
+  })
 })
 
 describe('a2ui atom surface log', () => {
@@ -282,5 +293,44 @@ describe('a2ui replay slice', () => {
     expect(
       a2uiReplaySlice(entries, rank(1), rank(2), batch, accessors).map((held) => held.value)
     ).toEqual([deep, seed])
+  })
+
+  it('keeps a delivered component update a model-writing batch cannot order', () => {
+    const oldText = { updateComponents: { surfaceId: 's', components: [{ text: 'old' }] } }
+    const newText = { updateComponents: { surfaceId: 's', components: [{ text: 'new' }] } }
+    const batch = [entry(oldText, 1, 2), entry(late, 1, 3)]
+    const entries = [entry(create, 0, 0), entry(newText, 2, 1), ...batch]
+    expect(
+      a2uiReplaySlice(entries, rank(1), rank(2), batch, accessors).map((held) => held.value)
+    ).toEqual([oldText, late, newText])
+  })
+
+  it('drops a delivered model write a component-only batch cannot order', () => {
+    const batch = [entry(components, 1, 2)]
+    const entries = [entry(create, 0, 0), entry(seed, 2, 1), ...batch]
+    expect(
+      a2uiReplaySlice(entries, rank(1), rank(2), batch, accessors).map((held) => held.value)
+    ).toEqual([components])
+  })
+
+  it('keeps newer writes a retained replacement touches', () => {
+    const rootWrite = { updateDataModel: { surfaceId: 's', path: '/', value: { a: 'rootA' } } }
+    const newB = { updateDataModel: { surfaceId: 's', path: '/b', value: 'newB' } }
+    const lateA = { updateDataModel: { surfaceId: 's', path: '/a', value: 'late' } }
+    const batch = [entry(lateA, 1, 3)]
+    const entries = [entry(create, 0, 0), entry(rootWrite, 2, 1), entry(newB, 3, 2), ...batch]
+    expect(
+      a2uiReplaySlice(entries, rank(1), rank(2), batch, accessors).map((held) => held.value)
+    ).toEqual([lateA, rootWrite, newB])
+  })
+
+  it('treats the empty model path as the root', () => {
+    const emptyWrite = { updateDataModel: { surfaceId: 's', path: '', value: { name: 'late' } } }
+    const nameWrite = { updateDataModel: { surfaceId: 's', path: '/name', value: 'newName' } }
+    const batch = [entry(emptyWrite, 1, 2)]
+    const entries = [entry(create, 0, 0), entry(nameWrite, 2, 1), ...batch]
+    expect(
+      a2uiReplaySlice(entries, rank(1), rank(2), batch, accessors).map((held) => held.value)
+    ).toEqual([emptyWrite, nameWrite])
   })
 })

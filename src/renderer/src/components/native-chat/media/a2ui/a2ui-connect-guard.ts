@@ -37,22 +37,49 @@ function ask(url,allow,deny){
   held.set(id,{url:url,allow:allow,deny:deny});
   window.parent.postMessage({orcaConnect:{id:id,url:url}},"*");
 }
+// An approved endpoint may redirect a submission — typed word included — to another origin,
+// so guarded requests never follow redirects: manual stops the chain at the approved hop.
+function manual(init){return Object.assign({},init,{redirect:"manual"});}
 var nativeFetch=window.fetch.bind(window);
 window.fetch=function(input,init){
   var url=typeof input==="string"?input:(input&&input.url)||"";
-  if(approved.has(originOf(url)))return nativeFetch(input,init);
+  if(approved.has(originOf(url)))return nativeFetch(input,manual(init));
   return new Promise(function(resolve,reject){
-    ask(url,function(){resolve(nativeFetch(input,init))},reject);
+    ask(url,function(){resolve(nativeFetch(input,manual(init)))},reject);
   });
 };
-var nativeOpen=XMLHttpRequest.prototype.open,nativeSend=XMLHttpRequest.prototype.send;
-XMLHttpRequest.prototype.open=function(method,url){this.__orcaConnectUrl=url;return nativeOpen.apply(this,arguments);};
+// A guarded xhr send is mediated through fetch on release: send() has no redirect control, and
+// the mediated response lands on the caller's own xhr as status, body and a load event.
+var nativeOpen=XMLHttpRequest.prototype.open;
+XMLHttpRequest.prototype.open=function(method,url){
+  this.__orcaConnectMethod=method;
+  this.__orcaConnectUrl=url;
+  return nativeOpen.apply(this,arguments);
+};
 XMLHttpRequest.prototype.send=function(){
   var url=this.__orcaConnectUrl||"";
-  if(approved.has(originOf(url)))return nativeSend.apply(this,arguments);
   var self=this,args=arguments;
+  function mediated(){
+    nativeFetch(url,{redirect:"manual",method:self.__orcaConnectMethod||"GET",body:args[0]}).then(
+      function(response){
+        response.text().then(function(body){
+          Object.defineProperty(self,"status",{value:response.status,configurable:true});
+          Object.defineProperty(self,"responseText",{value:body,configurable:true});
+          if(typeof self.dispatchEvent==="function"&&typeof Event==="function"){
+            self.dispatchEvent(new Event("load"));
+          }
+        });
+      },
+      function(){
+        if(typeof self.dispatchEvent==="function"&&typeof Event==="function"){
+          self.dispatchEvent(new Event("error"));
+        }
+      }
+    );
+  }
+  if(approved.has(originOf(url)))return mediated();
   return new Promise(function(resolve,reject){
-    ask(url,function(){resolve(nativeSend.apply(self,args))},reject);
+    ask(url,function(){mediated();resolve(undefined)},reject);
   });
 };
 window.addEventListener("message",function(event){

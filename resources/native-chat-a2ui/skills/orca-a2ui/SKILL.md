@@ -92,7 +92,9 @@ draw, compose atoms.
 - The surface's `catalogId` stays the basic one; every atoms component names its catalog beside
   it: `"@catalogId": "https://a2uicatalog.ai/catalogue/a2ui-atoms-v1.json"`.
 - Atom names are snake_case (`stat_card`, `chartjs_bar`); basic names are PascalCase. An atoms
-  component composes under basic `Column`/`Row`/`Card` like any other, or stands alone as `root`.
+  component composes under basic `Column`/`Row`/`Card` like any other. The root stays basic:
+  the shipped decoder reads the root's blocks, so an atoms component alone as `root` draws
+  empty — wrap standalone atoms in a basic container.
 - Fields sit flat on the component and obey the contract in `atoms.md` beside this skill: grep
   the atom's name, read its fields, emit — a field you invent is a validation error, not a guess.
   The 14 packs listed there group the vocabulary (charts, display, effects, ops, learning,
