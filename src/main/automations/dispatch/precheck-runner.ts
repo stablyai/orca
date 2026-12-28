@@ -127,9 +127,6 @@ async function runLocalPrecheck(
   signal?: AbortSignal
 ): Promise<AutomationPrecheckResult> {
   const startedAt = Date.now()
-  if (signal?.aborted) {
-    return failedPrecheckResult(precheck, startedAt, errorMessage(signal.reason))
-  }
   try {
     const runner = await resolveHookCommand(precheck.command, { failFast: false })
     try {
@@ -212,13 +209,12 @@ function spawnLocalPrecheck(
       child.stderr?.destroy()
       settle(null, error)
     }
-    const stopProcessTree = (error: string): void => {
-      stopping = true
-      if (timeout) {
-        clearTimeout(timeout)
-        timeout = null
+    const stopProcessTree = (error: string, onTimeout: boolean): void => {
+      if (settled || stopping) {
+        return
       }
-      signal?.removeEventListener('abort', onAbort)
+      stopping = true
+      timedOut = onTimeout
       if (posixGroup) {
         void posixGroup.stop().then(() => settleStopped(error))
         return
@@ -227,12 +223,7 @@ function spawnLocalPrecheck(
       settleStopped(error)
     }
 
-    function onAbort(): void {
-      if (settled || stopping) {
-        return
-      }
-      stopProcessTree(errorMessage(signal?.reason))
-    }
+    const onAbort = (): void => stopProcessTree(errorMessage(signal?.reason), false)
 
     if (posixGroup) {
       unsubscribeShutdown = onHostShutdown(() => {
@@ -245,11 +236,7 @@ function spawnLocalPrecheck(
     }
 
     timeout = setTimeout(() => {
-      if (settled || stopping) {
-        return
-      }
-      timedOut = true
-      stopProcessTree(`Precheck timed out after ${precheck.timeoutSeconds}s.`)
+      stopProcessTree(`Precheck timed out after ${precheck.timeoutSeconds}s.`, true)
     }, timeoutMs)
 
     child.stdout?.on('data', stdout.write)
@@ -264,11 +251,7 @@ function spawnLocalPrecheck(
         posixGroup.close()
       }
     })
-    if (signal?.aborted) {
-      onAbort()
-    } else {
-      signal?.addEventListener('abort', onAbort, { once: true })
-    }
+    signal?.addEventListener('abort', onAbort, { once: true })
   })
 }
 
