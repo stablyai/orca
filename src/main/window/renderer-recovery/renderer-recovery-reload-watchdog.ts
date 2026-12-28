@@ -163,10 +163,16 @@ export function createRendererRecoveryReloadWatchdog(
       details: subject.details,
       webContentsId: rendererWebContentsId,
       recentRecoveryCount: subject.recentRecoveryCount,
+      ...(subject.launchState ? { launchState: subject.launchState } : {}),
       cause,
       ...(lowCommit ? { lowCommit } : {}),
       // Watch manual retries too, so another stall can offer recovery again.
-      retry: () => retryFrom(subject)
+      retry: () => retryFrom(subject),
+      dismiss: () => {
+        if (prompt === subject) {
+          prompt = null
+        }
+      }
     })
   }
 

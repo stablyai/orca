@@ -5,10 +5,12 @@ import {
   realpathAcrossWslDriveMount,
   windowsFsPath
 } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '#shared/file-access/local-file-access'
 import type { DeferredRootsRefresh } from './allowed-roots-cache'
 import { getAllowedRoots } from './filesystem-allowed-roots'
 import { assertWslBridgePathOnline } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { passiveReadBlockedByLink } from '../../wsl/filesystem/wsl-passive-link-read'
 import {
   isDescendantOrEqualAsync,
   isDescendantOrEqualExact,
@@ -105,6 +107,19 @@ export async function resolveAuthorizedPath(
       throw new Error(PATH_ACCESS_DENIED_MESSAGE)
     }
     return candidateTarget
+  }
+
+  options.refresh?.assertReadCurrent()
+  const blocked = await passiveReadBlockedByLink(resolvedTarget)
+  options.refresh?.assertReadCurrent()
+  if (blocked) {
+    // A link out of the allowed folders is refused as such; starting the distro would not help.
+    const { target } = blocked
+    const roots = [...allowedRoots.exactRoots, ...(await allowedRoots.getCanonicalizable())]
+    const allowed =
+      roots.some((root) => isPathInsideOrEqual(root, target)) ||
+      (await isRegisteredWorktreePath(target, store))
+    throw allowed ? blocked.refusal : new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
 
   try {

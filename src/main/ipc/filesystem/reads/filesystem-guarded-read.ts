@@ -8,7 +8,7 @@ import type { RuntimeStore } from '../../../runtime/construction/runtime-store-c
 import type { FanoutEventSource } from '../../../runtime/events/event-listener-fanout'
 import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
 import { PendingRootsRefresh } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
-import { wasWslDistroConfirmedStoppedSince } from '../../../wsl/discovery/wsl-distro-stop-window'
+import { wslDistroStopSeenAt } from '../../../wsl/discovery/wsl-distro-stop-window'
 import { isWslUserActFor } from '../../../wsl/discovery/wsl-user-act-scope'
 import {
   sameWslMappedDriveShare,
@@ -42,7 +42,7 @@ function canReadDistro(distro: string, since: number): boolean {
     return true
   }
   // A pane exit invalidates the proof, but only a confirmed stop cancels the queued read.
-  if (wasWslDistroConfirmedStoppedSince(distro, since)) {
+  if (wslDistroStopSeenAt(distro) >= since) {
     throw new WslDistroStoppedError(distro, { retryStartsIt: false })
   }
   return hasWslReadProof(distro)
@@ -117,7 +117,15 @@ export async function guardWslFileRead<T>(
         wait ??= wslReadAdmission(admissionDistro, lifetime.signal)
         const wake = isWslUserActFor(distro)
         let retriedAuthorization = false
-        const roots = deferRootsRefresh(options.store, wake ? JSON.stringify([distro, target]) : '')
+        const roots = deferRootsRefresh(
+          options.store,
+          wake ? JSON.stringify([distro, target]) : '',
+          () => {
+            if (!canStart()) {
+              throw recheck
+            }
+          }
+        )
         for (;;) {
           const { signal: untilAdmitted, clear, refresh } = wait
           const pending = withWslReadPermit<T | typeof recheck>(
@@ -137,8 +145,13 @@ export async function guardWslFileRead<T>(
               } else {
                 refresh()
               }
-              const filePath = await authorize(roots)
-              if (canStart()) {
+              const filePath = await authorize(roots).catch((error) => {
+                if (error === recheck) {
+                  return null
+                }
+                throw error
+              })
+              if (filePath !== null && canStart()) {
                 clear()
                 return read(filePath)
               }

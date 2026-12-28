@@ -682,6 +682,8 @@
 1 src/main/muse-usage/store.ts
 1 src/main/muse/hook-config-json.ts # the .bak is read only when a crash NUL-filled the hook config (#53927)
 8 src/main/muse/hook-service.ts
+1 src/main/muse/msp/msp-connection.ts # one-shot: spawns one muse serve process per session via spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
+1 src/main/muse/msp/msp-launch.ts # one-shot: Windows process start-time availability check during session launch (cached readFileSync once per process)
 4 src/main/native-chat/agent-launch/structured-agent-command-resolution.ts
 1 src/main/native-chat/agent-model-catalog/agent-model-catalog-probe-runner.ts
 1 src/main/native-chat/agent-model-catalog/agent-model-catalog-refresh.ts
@@ -709,9 +711,6 @@
 3 src/main/native-chat/conversation-files/native-chat-media-path.ts
 2 src/main/native-chat/session-file-resolver.ts
 1 src/main/native-chat/transcript-discovery/transcript-path-admission.ts
-3 src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-dispatch.ts
-1 src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-spawn.ts
-2 src/main/native-chat/transcript-filesystem/wsl-transcript-fs-access.ts
 2 src/main/native-chat/transcript-history/codex/codex-rollout-history-source.ts
 1 src/main/network/macos-tailscale-dns-diagnostic.ts
 3 src/main/node-runtime/managed-runtime-installation.ts

@@ -27,6 +27,7 @@ export type AllowedRootsBatch = {
 }
 
 export type DeferredRootsRefresh = {
+  assertReadCurrent: () => void
   batch: AllowedRootsBatch
   homes: number
   listings: number
@@ -69,13 +70,17 @@ export function getStoreAllowedRootsCache(store: RuntimeStore): AllowedRootsStor
 }
 
 // Share a missing home only among already queued reads with the same wake permission.
-export function deferRootsRefresh(store: RuntimeStore, scope: string): DeferredRootsRefresh {
+export function deferRootsRefresh(
+  store: RuntimeStore,
+  scope: string,
+  assertReadCurrent: () => void
+): DeferredRootsRefresh {
   const cache = getStoreAllowedRootsCache(store)
   const batch = cache?.batch?.scope === scope ? cache.batch : { scope }
   if (cache) {
     cache.batch = batch
   }
-  return { batch, homes: 0, listings: 0 }
+  return { batch, homes: 0, listings: 0, assertReadCurrent }
 }
 
 export function readValidCachedAllowedRoots(

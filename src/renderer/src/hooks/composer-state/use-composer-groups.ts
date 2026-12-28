@@ -19,7 +19,8 @@ import { useQuickSubmitAction } from './submission/quick-submit-action'
 import { useQuickSubmitPreparation } from './submission/quick-submit-preparation'
 import { useQuickSubmitSourcePreparation } from './submission/quick-submit-source-preparation'
 import { useWorkspaceIdentityState } from './workspace-identity/workspace-identity-state'
-import { useComposerProviderRuntimeSync } from './workspace-setup/provider-runtime-sync'
+import { useSetupAgentStartupPolicy } from './workspace-setup/use-setup-agent-startup-policy'
+import { useSetupHookCheck } from './workspace-setup/use-setup-hook-check'
 import { useBranchStartPointActions } from './workspace-start-point/branch-start-point-actions'
 import { useWorkItemSourceActions } from './workspace-start-point/work-item-source-actions'
 import {
@@ -32,6 +33,7 @@ import { useComposerInitialTargetState } from './workspace-target/initial-target
 import { useProjectTargetActions } from './workspace-target/project-target-actions'
 import { useComposerRuntimeTargetSelection } from './workspace-target/runtime-target-selection'
 import { useTargetChangeActions } from './workspace-target/target-change-actions'
+import { useSelectedRepoSlug } from './workspace-target/use-selected-repo-slug'
 import type { ComposerGroups } from './composer-groups'
 
 // Top-level so React Compiler compiles the hook without dynamic-import bailouts.
@@ -68,10 +70,19 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     runtimeTargetSelection,
     sourceContextState
   })
-  const providerRuntimeSync = useComposerProviderRuntimeSync({
-    composerTargetStore,
-    runtimeTargetSelection,
-    asyncComposerState
+  const setupAgentStartupPolicy = useSetupAgentStartupPolicy({
+    repoId: runtimeTargetSelection.repoId,
+    selectedRepo: runtimeTargetSelection.selectedRepo
+  })
+  const selectedRepoSlug = useSelectedRepoSlug({
+    repoId: runtimeTargetSelection.repoId,
+    selectedRepo: runtimeTargetSelection.selectedRepo,
+    isGit: runtimeTargetSelection.selectedRepoIsGit,
+    target: runtimeTargetSelection.selectedRepoTarget
+  })
+  const setupHookCheck = useSetupHookCheck({
+    selectedRepoExecutionHostId: runtimeTargetSelection.selectedRepoExecutionHostId,
+    selectedRepoHookContextKey: runtimeTargetSelection.selectedRepoHookContextKey
   })
   const derivedComposerState = useDerivedComposerState({
     composerTargetStore,
@@ -79,7 +90,9 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     runtimeTargetSelection,
     sourceContextState,
     workspaceIdentityState,
-    asyncComposerState
+    asyncComposerState,
+    selectedRepoSlug,
+    setupHookCheck
   })
   useDraftTargetSync({
     composerTargetStore,
@@ -93,7 +106,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     runtimeTargetSelection,
     workspaceIdentityState,
     asyncComposerState,
-    providerRuntimeSync
+    setupHookCheck
   })
   useSourcePrefetchEffects({
     composerTargetStore,
@@ -213,7 +226,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     sourceContextState,
     workspaceIdentityState,
     asyncComposerState,
-    providerRuntimeSync,
+    setupHookCheck,
     derivedComposerState,
     quickSubmitSourcePreparation
   })
@@ -224,7 +237,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     sourceContextState,
     workspaceIdentityState,
     asyncComposerState,
-    providerRuntimeSync,
+    setupAgentStartupPolicy,
     derivedComposerState,
     multipleCreateReset,
     quickSubmitPreparation
@@ -248,7 +261,9 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     sourceContextState,
     workspaceIdentityState,
     asyncComposerState,
-    providerRuntimeSync,
+    setupAgentStartupPolicy,
+    selectedRepoSlug,
+    setupHookCheck,
     derivedComposerState,
     hostRuntimeEffects,
     githubSourceApplication,

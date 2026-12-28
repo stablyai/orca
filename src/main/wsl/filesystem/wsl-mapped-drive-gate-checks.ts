@@ -4,7 +4,12 @@
  * chunks worker threads load, and the classifier must stay out of them.
  * A worker has no saved drive answers, so it never needs these checks.
  */
-export type WslDriveWake = { signal: AbortSignal; lookup?: Promise<string>; confirmed?: string }
+export type WslDriveWake = {
+  signal: AbortSignal
+  advance?: () => void
+  lookup?: Promise<string>
+  confirmed?: string
+}
 
 export type WslMappedDriveChecks = {
   recheckInBackground: (path: string) => void

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import {
@@ -71,6 +72,12 @@ export class WslDistroUnverifiableError extends Error {
   }
 }
 
+export function isWslDistroRefusal(
+  error: unknown
+): error is WslDistroStoppedError | WslDistroUnverifiableError {
+  return error instanceof WslDistroStoppedError || error instanceof WslDistroUnverifiableError
+}
+
 /**
  * The distro a touch of `path` (or Git run for it) would run in; null off Windows or for a host path.
  * A drive letter mapped to a distro share is that distro: Windows boots it to serve any read.
@@ -123,6 +130,14 @@ export function blockedWslGitForPath(
   return blockedWslDistroForPath(path, wslGitRuntimeDistro(path), options)
 }
 
+type PassiveWslRead = { retryStartsIt?: boolean }
+const passiveRead = new AsyncLocalStorage<PassiveWslRead>()
+
+/** Set inside a guarded read that isn't a user act: links it follows must not start a distro either. */
+export function passiveWslRead(): PassiveWslRead | undefined {
+  return passiveRead.getStore()
+}
+
 /**
  * Refuses a background touch of a stopped (or unverifiable) distro's UNC path. `wake` is a user act:
  * it may boot the distro, and its success proves the distro runs so work waiting on it resumes.
@@ -134,6 +149,7 @@ export async function guardWslUncPathAccess<T>(
   options: {
     wake?: boolean
     wslDistro?: string | null
+    retryStartsIt?: boolean
     admission?: WslDriveWake
     didStart?: () => boolean
   } = {}
@@ -144,10 +160,8 @@ export async function guardWslUncPathAccess<T>(
     try {
       await refreshWslMappedDriveFromGate(path, wake)
       const actStartedAt = performance.now()
-      const result = await runAsWslUserAct(
-        wslDistrosForPath(path, options.wslDistro),
-        access,
-        options.didStart
+      const result = await passiveRead.exit(() =>
+        runAsWslUserAct(wslDistrosForPath(path, options.wslDistro), access, options.didStart)
       )
       noteWslDistroWokenForPath(path, options.wslDistro, actStartedAt)
       return result
@@ -157,7 +171,7 @@ export async function guardWslUncPathAccess<T>(
         void wake.lookup
           .then(
             (real) => parseWslUncPath(real)?.distro,
-            () => wslMappedDriveDistroForPath(path)
+            () => undefined
           )
           .then((distro) => {
             if (distro) {
@@ -168,11 +182,12 @@ export async function guardWslUncPathAccess<T>(
       }
     }
   }
+  const { retryStartsIt } = options
   await waitForPromiseWithSignal(
-    assertWslUncPathRunning(path, options.wslDistro),
+    assertWslUncPathRunning(path, options.wslDistro, { retryStartsIt }),
     options.admission?.signal
   )
-  return access()
+  return passiveRead.run({ retryStartsIt }, access)
 }
 
 /**
@@ -219,7 +234,7 @@ export function wslStopTripwireForPath(path: string, wslDistro?: string | null):
 export async function assertWslUncPathRunning(
   path: string,
   wslDistro?: string | null,
-  options: { fresh?: boolean } = {}
+  options: { fresh?: boolean; retryStartsIt?: boolean } = {}
 ): Promise<void> {
   const blocked = await blockedWslDistroForPath(
     path,
@@ -227,16 +242,19 @@ export async function assertWslUncPathRunning(
     options.fresh ? { leaseMs: 0, fresh: true } : {}
   )
   if (blocked) {
-    throw wslBlockedDistroError(blocked)
+    throw wslBlockedDistroError(blocked, options)
   }
 }
 
 /** The refusal a background touch of a blocked distro's path reports. */
-export function wslBlockedDistroError(blocked: BlockedWslDistro): Error {
+export function wslBlockedDistroError(
+  blocked: BlockedWslDistro,
+  options: { retryStartsIt?: boolean } = {}
+): Error {
   if (blocked.state === 'offline') {
     return new WslBridgeOfflineError(blocked.distro, blocked.drive, blocked.driveProject)
   }
   return blocked.state === 'stopped'
-    ? new WslDistroStoppedError(blocked.distro)
+    ? new WslDistroStoppedError(blocked.distro, options)
     : new WslDistroUnverifiableError(blocked.distro)
 }

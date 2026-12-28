@@ -19,6 +19,8 @@ import {
 } from './wsl-mapped-drive-last-known'
 import { blockedWslDistroForPath } from './wsl-path-blocked-distro'
 import type { WslDriveWake } from './wsl-mapped-drive-gate-checks'
+import { wslDistroStopSeenAt } from '../discovery/wsl-distro-stop-window'
+import { WslDistroUnverifiableError, WSL_UNC_RUNNING_LEASE_MS } from './wsl-unc-access-gate'
 import { withWslReadPermit, wslFileDistro } from './wsl-unc-read-limit'
 
 const RESOLVE_TIMEOUT_MS = 2_000
@@ -29,7 +31,7 @@ export type WslMappedDriveShareDeps = {
   platform: NodeJS.Platform
   wake?: WslDriveWake
   /** The drive root's final path; a mapped network drive answers with its UNC share. */
-  realpathRoot: (root: string) => Promise<string>
+  realpathRoot: (root: string, signal?: AbortSignal) => Promise<string>
   /** Whether reading `root` now would boot a stopped distro (or WSL can't say it won't). */
   isRootBlocked: (root: string) => Promise<boolean>
   now: () => number
@@ -46,10 +48,14 @@ const defaultDeps: WslMappedDriveShareDeps = {
     return process.platform
   },
   // The native call asks Windows for the final path; the JS one keeps the drive letter.
-  realpathRoot: (root) =>
-    new Promise((resolve, reject) =>
+  realpathRoot: (root, signal) => {
+    if (signal) {
+      return readDriveRootInHelper(root, signal)
+    }
+    return new Promise((resolve, reject) =>
       realpath.native(root, (error, real) => (error ? reject(error) : resolve(real)))
-    ),
+    )
+  },
   isRootBlocked: async (root) => (await blockedWslDistroForPath(root)) !== null,
   now: Date.now,
   timeoutMs: RESOLVE_TIMEOUT_MS
@@ -135,6 +141,24 @@ export async function resolveWslMappedDrivePath(
  */
 export type WslMappedDriveRead = { share: string | null } | 'unverifiable' | 'disconnected'
 
+// Reuse at most one child per active read permit. Aborting a stuck native lookup retires its child.
+const idleLanes: string[] = []
+let laneCount = 0
+async function readDriveRootInHelper(root: string, signal: AbortSignal): Promise<string> {
+  const lane = idleLanes.pop() ?? `drive-root:${++laneCount}`
+  try {
+    const { runWslTranscriptFsProcess } =
+      await import('../../native-chat/transcript-filesystem/process/wsl-transcript-fs-process-dispatch')
+    return await runWslTranscriptFsProcess<string>(
+      { operation: 'drive-root', path: root },
+      signal,
+      lane
+    )
+  } finally {
+    idleLanes.push(lane)
+  }
+}
+
 type FreshLookup = { serial: number; settled: Promise<WslMappedDriveRead> }
 // Serials order fresh lookups, so a request can tell one started after it from an older one.
 let freshSerial = 0
@@ -146,8 +170,19 @@ function startFreshLookup(
   signal: AbortSignal
 ): FreshLookup {
   const root = `${key}:\\`
+  const distro = wslFileDistro(root)
+  // The two-second caller can leave while its bounded lookup learns a slow remap.
+  const queuedAt = performance.now()
+  const deadline = distro && !deps.wake ? new AbortController() : undefined
+  const timer = deadline
+    ? setTimeout(() => deadline.abort(), WSL_UNC_RUNNING_LEASE_MS).unref()
+    : undefined
+  const until = deadline?.signal ?? signal
   const lookup = () => {
-    const pending = deps.realpathRoot(root)
+    if (distro && !deps.wake && wslDistroStopSeenAt(distro) >= queuedAt) {
+      throw new WslDistroUnverifiableError(distro)
+    }
+    const pending = deps.realpathRoot(root, distro ? until : undefined)
     if (deps.wake) {
       deps.wake.lookup = pending
     }
@@ -155,11 +190,15 @@ function startFreshLookup(
   }
   const entry: FreshLookup = {
     serial: ++freshSerial,
-    settled: withWslReadPermit(wslFileDistro(root), signal, lookup, 'lookup').then(
+    settled: withWslReadPermit(distro, until, lookup, 'lookup', deps.wake?.advance).then(
       (real) => ({ share: rememberWslMappedDriveRead(key, real, deps.now()) }),
       (error): WslMappedDriveRead => {
         // A queue timeout says nothing about Windows' drive mapping.
-        if (isAbortSignalReason(signal, error)) {
+        if (
+          isAbortSignalReason(until, error) ||
+          error instanceof WslDistroUnverifiableError ||
+          (error instanceof Error && 'code' in error && error.code === 'unavailable')
+        ) {
           return 'unverifiable'
         }
         return rememberWslMappedDriveFailure(key, deps.now()) ? 'disconnected' : { share: null }
@@ -168,6 +207,7 @@ function startFreshLookup(
   }
   freshLookups.set(key, entry)
   void entry.settled.finally(() => {
+    clearTimeout(timer)
     if (freshLookups.get(key) === entry) {
       freshLookups.delete(key)
     }
@@ -184,9 +224,10 @@ async function freshAnswer(
 ): Promise<WslMappedDriveRead> {
   for (;;) {
     signal.throwIfAborted()
-    const current = freshLookups.get(key) ?? startFreshLookup(key, deps, signal)
+    const existing = freshLookups.get(key)
+    const current = existing ?? startFreshLookup(key, deps, signal)
     const answer = await waitForPromiseWithSignal(current.settled, signal)
-    if (current.serial > after && answer !== 'unverifiable') {
+    if (!existing || (current.serial > after && answer !== 'unverifiable')) {
       return answer
     }
   }
@@ -200,19 +241,16 @@ async function freshAnswer(
 export async function readWslMappedDriveShareNow(
   letter: string,
   deps: WslMappedDriveShareDeps = defaultDeps,
-  timeoutMs: number = deps.timeoutMs,
-  signal?: AbortSignal
+  timeoutMs: number = deps.timeoutMs
 ): Promise<WslMappedDriveRead> {
   if (deps.platform !== 'win32' || !/^[A-Za-z]$/.test(letter)) {
     return { share: null }
   }
   const queued = new AbortController()
   const timer = setTimeout(() => queued.abort(), timeoutMs)
-  const waiting = signal ? AbortSignal.any([signal, queued.signal]) : queued.signal
   try {
-    return await freshAnswer(letter.toUpperCase(), deps, freshSerial, waiting)
+    return await freshAnswer(letter.toUpperCase(), deps, freshSerial, queued.signal)
   } catch (error) {
-    signal?.throwIfAborted()
     if (isAbortSignalReason(queued.signal, error)) {
       return 'unverifiable'
     }
@@ -275,9 +313,16 @@ export async function refreshWslMappedDriveForUserAct(
   wake?: WslDriveWake
 ): Promise<void> {
   const letter = DRIVE_PATH.exec(path)?.[1]
-  if (deps.platform === 'win32' && letter && isWslMappedDriveLastKnownInWsl(letter)) {
-    const tracked = wake ? { ...deps, wake } : deps
-    const answer = await readWslMappedDriveShareNow(letter, tracked, deps.timeoutMs, wake?.signal)
+  const saved = deps.platform === 'win32' && letter && wslMappedDriveLastKnownWslShare(letter)
+  if (saved && letter) {
+    // A file read can be queued behind a cold start. Its deadline covers the queue and the lookup.
+    const answer = wake
+      ? await freshAnswer(letter.toUpperCase(), { ...deps, wake }, freshSerial, wake.signal)
+      : await readWslMappedDriveShareNow(letter, deps)
+    if (wake && answer === 'unverifiable') {
+      throw new WslDistroUnverifiableError(parseWslUncPath(saved)!.distro)
+    }
+    wake?.advance?.()
     if (wake && typeof answer === 'object' && answer.share) {
       wake.confirmed = answer.share
     }
