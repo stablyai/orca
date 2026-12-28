@@ -67,6 +67,7 @@ const defaultDependencies: RecoveryDependencies = {
 const ABANDON_GRACE_MS = 10 * 60 * 1000
 
 let recoveryPromise: Promise<MobileRelayPairingRecoveryResult> | null = null
+let recoversOneOnly = false
 /** Ends the wait of a pairing that a sign-in began, while it is unknown who is signed in. */
 let stopWaiting: (() => void) | undefined
 
@@ -75,8 +76,14 @@ export function recoverMobileRelayPairing(
   onlyJournalId?: string
 ): Promise<MobileRelayPairingRecoveryResult> {
   if (recoveryPromise) {
-    return recoveryPromise
+    // That one may have passed over a newer pairing.
+    return recoversOneOnly && onlyJournalId === undefined
+      ? recoveryPromise.then((result) =>
+          result === 'none' ? recoverMobileRelayPairing(overrides) : result
+        )
+      : recoveryPromise
   }
+  recoversOneOnly = onlyJournalId !== undefined
   const dependencies = { ...defaultDependencies, ...overrides }
   recoveryPromise = runRecovery(dependencies, onlyJournalId).finally(() => {
     recoveryPromise = null
