@@ -38,7 +38,7 @@ function rootManifestInputs(bytes) {
   return Buffer.from(JSON.stringify(manifest))
 }
 
-function digestInputs(root, files) {
+function digestInputs(root, files, { excludeRootScripts = false } = {}) {
   const hash = createHash('sha256')
   for (const file of [...new Set(files)].sort()) {
     if (!existsSync(join(root, file))) {
@@ -46,7 +46,8 @@ function digestInputs(root, files) {
       continue
     }
     const source = readFileSync(join(root, file))
-    const bytes = file === 'package.json' ? rootManifestInputs(source) : source
+    const bytes =
+      excludeRootScripts && file === 'package.json' ? rootManifestInputs(source) : source
     hash.update(`${file}\0${bytes.length}\0`).update(bytes)
   }
   return hash.digest('hex')
@@ -69,7 +70,7 @@ export function listTransformManifests(root, directory = '') {
   })
 }
 
-export async function moduleCachePolicyHash(root = ROOT) {
+export async function moduleCachePolicyHash(root = ROOT, options) {
   const runnerScripts = globSync('config/scripts/vitest*.{mjs,ts}', { cwd: root }).filter(
     (file) => !file.includes('.test.')
   )
@@ -91,7 +92,7 @@ export async function moduleCachePolicyHash(root = ROOT) {
     metafile: true,
     logLevel: 'silent'
   })
-  return digestInputs(root, [
+  const files = [
     ...Object.keys(metafile.inputs),
     ...workspacePackageManifests(root),
     // tsconfig and package.json (type/imports) steer transforms but are not in Vitest's per-module key.
@@ -108,7 +109,8 @@ export async function moduleCachePolicyHash(root = ROOT) {
     'config/scripts/ci/unit-cache/ci-unit-module-cache.mjs',
     'config/scripts/ci/unit-cache/ci-unit-module-cache-contents.mjs',
     'config/scripts/ci/unit-cache/ci-unit-module-cache-trailer.mjs'
-  ])
+  ]
+  return digestInputs(root, files, options)
 }
 
 export function moduleCacheIdentity({
