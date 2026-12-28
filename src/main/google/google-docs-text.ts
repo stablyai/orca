@@ -223,10 +223,7 @@ function canJoinCellParagraph(paragraph: NonNullable<Element['paragraph']>): boo
     return false
   }
   return !paragraph.elements?.some(
-    ({ textRun }) =>
-      textRun?.suggestedInsertionIds?.length ||
-      textRun?.suggestedDeletionIds?.length ||
-      textRun?.content?.includes('|')
+    ({ textRun }) => textRun?.suggestedInsertionIds?.length || textRun?.suggestedDeletionIds?.length
   )
 }
 
@@ -353,8 +350,13 @@ export function findQuote(texts: DocText[], quote: string): ReturnType<typeof fi
   // `docs read` shows any longer gap as one blank line; the lookbehind counts each gap once.
   const acrossGaps = literal.replace(/\n{2,}/g, '(?<!\\n)\\n{2,}')
   const outsideCells = [new RegExp(`(?=(${acrossGaps}))`, 'g')]
-  const acrossBreaks = quoteAcrossBreaks(normalized)
-  const inCells = [new RegExp(`(?=(${literal}))`, 'g'), ...(acrossBreaks ? [acrossBreaks] : [])]
+  // A cell quote may be literal or copied with Markdown pipe escapes from `docs read`.
+  const cellQuotes = new Set([normalized, normalized.replaceAll('\\|', '|')])
+  const inCells = [...cellQuotes].flatMap((cellQuote) => {
+    const exact = new RegExp(`(?=(${escapeRegex(cellQuote)}))`, 'g')
+    const acrossBreaks = quoteAcrossBreaks(cellQuote)
+    return acrossBreaks ? [exact, acrossBreaks] : [exact]
+  })
   const literalVerticalTab = normalized.includes(VERTICAL_TAB)
   const found: ReturnType<typeof findInDocument> = []
   for (const text of texts) {
