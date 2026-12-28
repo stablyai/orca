@@ -261,7 +261,6 @@ export default function TerminalPaneHeaderOverlay({
                   {title}
                 </button>
               ) : null}
-              {canDrag && <div className="pane-title-drag-handle" aria-hidden="true" />}
               {showAlwaysOnHeaders && !(isActivePane && canShowTerminal) && chips}
             </div>
             {/* Actions belong to the active tab; visible inactive groups show titles only. */}
