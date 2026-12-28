@@ -45,7 +45,7 @@ export function nativeChatLiveTail(
   const thoughts: number[] = []
   let newest = true
   // Only a call with no state of its own runs until its result arrives, here or in a later row.
-  const unresolved: NativeChatBlock[] = []
+  const unresolved: (readonly NativeChatBlock[])[] = []
   for (let index = rows.length - 1; index >= 0; index -= 1) {
     const row = rows[index]!
     if (isAgentSessionReplyBoundary(row)) {
@@ -75,7 +75,7 @@ export function nativeChatLiveTail(
     }
     if (isNativeChatThought(row)) {
       if (!lastStep) {
-        thoughts.unshift(index)
+        thoughts.push(index)
       }
       newest = false
       continue
@@ -105,7 +105,7 @@ export function nativeChatLiveTail(
     }
     if (hasStatelessCall || row.unpairedToolResults) {
       agentId = agentJournalItemSubagentId(row)
-      unresolved.unshift(...(hasStatelessCall ? openStatelessCalls(row.blocks) : row.blocks))
+      unresolved.push(hasStatelessCall ? openStatelessCalls(row.blocks) : row.blocks)
     }
     if (hasText || hasImages) {
       lastStep ??= { id: row.id, startedAt: row.completedAt }
@@ -116,15 +116,15 @@ export function nativeChatLiveTail(
     }
     newest = false
   }
-  const open = pairToolBlocks(unresolved).findLast(
+  const open = pairToolBlocks(unresolved.toReversed().flat()).findLast(
     ({ call, result }) => call && !result && call.name !== CODEX_ASYNC_QUESTION_TOOL
   )?.call
   if (open) {
     return { kind: 'running', id: open.callId ?? lastStep!.id, call: open, agentId }
   }
-  const first = rows[thoughts[0] ?? -1]
+  const first = rows[thoughts.at(-1) ?? -1]
   lastStep ??= first && { id: first.id, startedAt: first.timestamp ?? undefined }
-  return { kind: 'quiet', ...lastStep, thoughts }
+  return { kind: 'quiet', ...lastStep, thoughts: thoughts.toReversed() }
 }
 
 /** Codex's own pause, as its host words it. */
