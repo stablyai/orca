@@ -290,6 +290,10 @@ export async function handleDesktopHostAction(
     await clearTargetBrowserStorage(parsed.targetId)
     return null
   }
+  if (parsed.op === 'confirmElevatedRestart') {
+    const { confirmElevatedRestart } = await import('../../windows/windows-administrator-restart')
+    return confirmElevatedRestart(signal)
+  }
   if (parsed.op === 'resetMacFolderAccess') {
     const { resetAndPromptMacFolderAccess } =
       await import('../../daemon/permissions/daemon-folder-access-reset')

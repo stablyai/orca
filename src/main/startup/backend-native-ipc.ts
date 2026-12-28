@@ -92,7 +92,7 @@ export type RegisterBackendNativeIpcOptions = {
   profileUserDataPath?: string
   homePath?: string
   onQuit?: () => void
-  onBeforeRelaunch?: () => void | Promise<void>
+  onBeforeRelaunch?: (reason?: 'windows-administrator') => void | Promise<void>
   registerFirstSettingsSnapshot?: (listener: (settings: Readonly<GlobalSettings>) => void) => void
 }
 
@@ -116,6 +116,7 @@ const DIRECT_NATIVE_CHANNELS = [
   'agentAwake:needsScreenOn',
   'app:relaunch',
   'app:restart',
+  ...(process.platform === 'win32' ? ['app:restartAsAdministrator'] : []),
   'orcaProfiles:list',
   'settings:listFonts',
   ...NATIVE_MEMORY_IPC_CHANNELS
@@ -320,6 +321,16 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     }
     await restartApp('renderer-request')
   })
+  if (process.platform === 'win32') {
+    ipcMain.handle('app:restartAsAdministrator', async (event) => {
+      if (!isFullTrustRendererSender(event.sender)) {
+        throw new Error('Unauthorized app:restartAsAdministrator sender')
+      }
+      const { prepareBackendAdministratorRestart } =
+        await import('../windows/windows-administrator-restart')
+      await restartApp('windows-administrator', await prepareBackendAdministratorRestart())
+    })
+  }
   ipcMain.handle('app:relaunch', async (event) => {
     if (!isFullTrustRendererSender(event.sender)) {
       throw new Error('Unauthorized app:relaunch sender')

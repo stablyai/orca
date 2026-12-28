@@ -34,7 +34,7 @@ export type BackendDesktopCoreClient = {
   authorizeLocalPath(path: string): Promise<AuthorizeLocalPathResult>
   storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
   saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
-  prepareRestart(): Promise<void>
+  prepareRestart(reason?: 'windows-administrator'): Promise<void>
   restoreTerminals(step: TerminalRestoreStep, signal: AbortSignal): Promise<void>
   getUpdateBlockers(): Promise<UpdateBlockers>
   settleCloudSessions(): Promise<void>
@@ -117,8 +117,8 @@ export function createBackendDesktopCoreCalls(
       }
     },
 
-    async prepareRestart() {
-      if ((await invoke({ call: 'prepareRestart' })) !== true) {
+    async prepareRestart(reason) {
+      if ((await invoke({ call: 'prepareRestart', reason })) !== true) {
         throw new Error('Backend did not confirm restart state preservation.')
       }
     },

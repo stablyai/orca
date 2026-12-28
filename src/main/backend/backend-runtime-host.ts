@@ -212,6 +212,14 @@ export async function startDesktopBackendRuntimeHost(args: {
       initializeHomeWorkspace: true,
       desktopProfile: true,
       windowRestoresTerminals: config.windowRestoresTerminals,
+      elevatedTerminalRestart:
+        process.platform === 'win32' && config.restartElevatedTerminals
+          ? {
+              signal: abortSignal,
+              confirm: async () =>
+                (await callHost({ op: 'confirmElevatedRestart' })) === true && !abortSignal.aborted
+            }
+          : undefined,
       installMobileListeners(rpc) {
         rpc.setOnPairedDevicesChanged(() => void hostSend(null, 'mobile:devicesChanged', []))
         rpc.setOnDesktopPairingNotification(
