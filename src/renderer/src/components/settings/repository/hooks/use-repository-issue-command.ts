@@ -10,6 +10,35 @@ import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 
+function createIssueCommandSaveScope(hostId: ExecutionHostId, repoId: string) {
+  let pending = Promise.resolve()
+  const scope: {
+    canSave: boolean
+    lastCommitted: string | undefined
+    readAnswered: PromiseWithResolvers<void>
+    save: (draft: string) => Promise<void>
+  } = {
+    // Unknown content must never be saved over: an empty draft would delete a hidden override.
+    canSave: false,
+    lastCommitted: undefined,
+    readAnswered: Promise.withResolvers<void>(),
+    save(draft: string): Promise<void> {
+      const attempt = pending.then(async () => {
+        // Compare after older writes settle: a revert can equal the value before an in-flight save.
+        if (draft === scope.lastCommitted) {
+          return
+        }
+        scope.lastCommitted = undefined
+        await writeRuntimeIssueCommand(hostId, repoId, draft, { wakeWslDistro: true })
+        scope.lastCommitted = draft
+      })
+      pending = attempt.catch(() => {})
+      return attempt
+    }
+  }
+  return scope
+}
+
 export function useRepositoryIssueCommand({
   repoId,
   repoHostIdentity,
@@ -35,10 +64,7 @@ export function useRepositoryIssueCommand({
   const [issueCommandReadOnly, setIssueCommandReadOnly] = useState(false)
   const [issueCommandStoppedDistro, setIssueCommandStoppedDistro] = useState<string | null>(null)
   const issueCommandDraftRef = useRef(issueCommandDraft)
-  const lastCommittedIssueCommandRef = useRef('')
-  // Unknown content must never be saved over: an empty draft would delete the hidden override.
-  const contentUnknownRef = useRef(true)
-  const readAnsweredRef = useRef(Promise.resolve())
+  const saveScopeRef = useRef<ReturnType<typeof createIssueCommandSaveScope> | null>(null)
   const updateIssueCommandDraft = useCallback((value: string) => {
     issueCommandDraftRef.current = value
     setIssueCommandDraft(value)
@@ -50,23 +76,22 @@ export function useRepositoryIssueCommand({
     setIssueCommandSaveError(null)
     setIssueCommandReadOnly(false)
     setIssueCommandStoppedDistro(null)
-    contentUnknownRef.current = true
-    const readAnswered = Promise.withResolvers<void>()
-    readAnsweredRef.current = readAnswered.promise
+    const scope = createIssueCommandSaveScope(selectedHostId, repoId)
+    saveScopeRef.current = scope
     // A refused read is re-asked once its distro runs: main's signal here, a bounded re-poll for a paired host.
     const stopWatching = watchRefusedWslRead({
       hostId: selectedHostId,
       read: () => readRuntimeIssueCommand(selectedHostId, repoId),
       refusedDistro: (result) => (result.status === 'error' ? result.refusedWslDistro : undefined),
       onResult: (result) => {
-        readAnswered.resolve()
+        scope.readAnswered.resolve()
         if (result.status === 'error') {
           setIssueCommandReadOnly(true)
           setIssueCommandStoppedDistro(result.refusedWslDistro ?? null)
           return
         }
         const localContent = result.localContent ?? ''
-        contentUnknownRef.current = false
+        scope.canSave = true
         setIssueCommandReadOnly(false)
         setIssueCommandStoppedDistro(null)
         // Text typed while the read was pending is the user's; the read fills only an empty box.
@@ -74,49 +99,45 @@ export function useRepositoryIssueCommand({
           updateIssueCommandDraft(localContent)
         }
         setHasSharedIssueCommand(Boolean(result.sharedContent))
-        lastCommittedIssueCommandRef.current = localContent
+        scope.lastCommitted = localContent
       },
       onError: () => {
-        readAnswered.resolve()
+        scope.readAnswered.resolve()
         // A failed read stays editable, as before; only a refused one is known to hide content.
-        contentUnknownRef.current = false
+        scope.canSave = true
         setHasSharedIssueCommand(false)
-        lastCommittedIssueCommandRef.current = ''
+        scope.lastCommitted = ''
       }
     })
 
     return () => {
       stopWatching()
-      const draft = issueCommandDraftRef.current.trim()
-      if (!contentUnknownRef.current && draft !== lastCommittedIssueCommandRef.current) {
-        // Saving the user's own edit is a user act: it may start the repo's stopped WSL distro.
-        void writeRuntimeIssueCommand(selectedHostId, repoId, draft, { wakeWslDistro: true }).catch(
-          (error) => {
-            console.error(
-              '[RepositoryHooksSection] Failed to save issue command on unmount:',
-              error
-            )
-          }
-        )
+      saveScopeRef.current = null
+      scope.readAnswered.resolve()
+      if (scope.canSave) {
+        void scope.save(issueCommandDraftRef.current.trim()).catch((error) => {
+          console.error('[RepositoryHooksSection] Failed to save issue command on unmount:', error)
+        })
       }
     }
   }, [repoHostIdentity, repoId, selectedHostId, updateIssueCommandDraft])
 
   const commitIssueCommand = useCallback(async (): Promise<void> => {
-    if (contentUnknownRef.current) {
+    const scope = saveScopeRef.current
+    if (!scope?.canSave) {
       return
     }
     const trimmed = issueCommandDraftRef.current.trim()
     updateIssueCommandDraft(trimmed)
-    // A blur with no edit saves nothing, so it never starts a stopped distro.
-    if (trimmed === lastCommittedIssueCommandRef.current) {
-      return
-    }
     try {
-      await writeRuntimeIssueCommand(selectedHostId, repoId, trimmed, { wakeWslDistro: true })
-      lastCommittedIssueCommandRef.current = trimmed
-      setIssueCommandSaveError(null)
+      await scope.save(trimmed)
+      if (saveScopeRef.current === scope) {
+        setIssueCommandSaveError(null)
+      }
     } catch (error) {
+      if (saveScopeRef.current !== scope) {
+        return
+      }
       console.error('[RepositoryHooksSection] Failed to write issue command:', error)
       const message =
         readIpcErrorDetail(error) ??
@@ -127,13 +148,16 @@ export function useRepositoryIssueCommand({
       setIssueCommandSaveError(message)
       toast.error(message)
     }
-  }, [repoId, selectedHostId, updateIssueCommandDraft])
+  }, [updateIssueCommandDraft])
   useSaveBeforeWindowClose(issueCommandDraft, async () => {
+    const scope = saveScopeRef.current
     // Text typed before the first read answers cannot be saved until it does.
     if (issueCommandDraft.trim()) {
-      await readAnsweredRef.current
+      await scope?.readAnswered.promise
     }
-    await commitIssueCommand()
+    if (saveScopeRef.current === scope) {
+      await commitIssueCommand()
+    }
   })
 
   return {

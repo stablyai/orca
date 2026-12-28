@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { dispatchWindowCloseRequest } from '@/app-shell/shutdown/window-close-request-coordinator'
@@ -289,4 +292,62 @@ it.each([
     saved ? [[expect.objectContaining({ content: saved })]] : []
   )
   expect(nativeAnswers).toEqual(['close'])
+})
+
+it('persists a reverted issue command after an earlier blur save finishes', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-issue-command-revert-'))
+  const command = join(dir, 'issue-command')
+  const firstWrite = Promise.withResolvers<void>()
+  const firstStarted = Promise.withResolvers<void>()
+  await writeFile(command, 'original')
+  const initialRead = readFile(command, 'utf8').then((localContent) => ({
+    status: 'ok',
+    localContent
+  }))
+  vi.stubGlobal('api', {
+    ...window.api,
+    hooks: {
+      readIssueCommand: () => initialRead,
+      writeIssueCommand: async ({ content }: { content: string }) => {
+        if (content === 'first edit') {
+          firstStarted.resolve()
+          await firstWrite.promise
+        }
+        await writeFile(command, content)
+      }
+    }
+  })
+  const { result, unmount } = renderHook(() =>
+    useRepositoryIssueCommand({
+      repoId: 'repo-1',
+      repoHostIdentity: 'local repo-1',
+      selectedHostId: 'local'
+    })
+  )
+  try {
+    await act(async () => {
+      await initialRead
+    })
+    let savedFirst!: Promise<void>
+    let savedRevert!: Promise<void>
+    await act(async () => {
+      result.current.setIssueCommandDraft('first edit')
+      savedFirst = result.current.commitIssueCommand()
+      await firstStarted.promise
+    })
+    act(() => {
+      result.current.setIssueCommandDraft('original')
+      savedRevert = result.current.commitIssueCommand()
+    })
+    await act(async () => {
+      firstWrite.resolve()
+      await Promise.all([savedFirst, savedRevert])
+    })
+
+    expect(await readFile(command, 'utf8')).toBe('original')
+  } finally {
+    firstWrite.resolve()
+    unmount()
+    await rm(dir, { recursive: true, force: true })
+  }
 })
