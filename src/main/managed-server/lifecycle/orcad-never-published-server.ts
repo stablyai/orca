@@ -13,7 +13,7 @@ const LOOK_EVERY_MS = 5_000
 /** Less than 1% of one core over the watch; a start that is still working uses far more. */
 const IDLE_CPU_TICKS = 100
 
-/** Null unless it stayed idle for the whole watch: a long data upgrade must never be cut off. */
+/** Null unless it stayed idle and wrote nothing for the whole watch: a long data upgrade must never be cut off. */
 export async function findHungUnpublishedServer(
   options: OrcadSlotOptions,
   serverDir: string,
@@ -32,11 +32,14 @@ export async function findHungUnpublishedServer(
     `const family = () => { const all = seen('/proc'); const ids = new Set([pid]); for (let size = 0; size !== ids.size;) { size = ids.size; for (const [id, now] of all) if (ids.has(now[1])) ids.add(id); } return all.filter(([id]) => ids.has(id)); };`,
     // Threads too: a start waiting for a slow disk or an overloaded host uses no CPU, and its main thread only looks asleep.
     `const waits = (id) => { try { return seen('/proc/' + id + '/task').some(([, now]) => 'DR'.includes(now[0])); } catch { return false; } };`,
-    // Per process, increases only: one that ends takes its CPU time with it and would hide later work.
-    `let used = 0; let last; const cpu = (group) => { const next = new Map(group.map(([id, now]) => [id + ' ' + now[19], Number(now[11]) + Number(now[12]) + Number(now[13]) + Number(now[14])]));`,
-    `if (last) for (const [key, ticks] of next) used += Math.max(0, ticks - (last.get(key) ?? 0)); last = next; return used; };`,
+    // Per process, increases only: one that ends takes its count with it and would hide later work.
+    `const meter = (count) => { let sum = 0; let last; return (group) => { const next = new Map(group.map(([id, now]) => [id + ' ' + now[19], count(id, now)]));`,
+    `if (last) for (const [key, value] of next) sum += Math.max(0, value - (last.get(key) ?? 0)); last = next; return sum; }; };`,
+    `const cpu = meter((id, now) => Number(now[11]) + Number(now[12]) + Number(now[13]) + Number(now[14]));`,
+    // Both: wchar misses mapped files and io_uring, write_bytes misses network and Windows folders. Unreadable throws, so the server stays.
+    `const written = meter((id) => { const io = read('/proc/' + id + '/io'); return Number(/^wchar: ([0-9]+)$/mu.exec(io)[1]) + Number(/^write_bytes: ([0-9]+)$/mu.exec(io)[1]); });`,
     `let looks = 0; const look = () => { try { const group = family();`,
-    `if (!unpublished() || !same() || cpu(group) >= ${IDLE_CPU_TICKS} || group.some(([id]) => waits(id))) return done('OTHER');`,
+    `if (!unpublished() || !same() || cpu(group) >= ${IDLE_CPU_TICKS} || written(group) > 0 || group.some(([id]) => waits(id))) return done('OTHER');`,
     `if (++looks > ${LOOKS}) return done('HUNG ' + pid + ' ' + started); setTimeout(look, ${LOOK_EVERY_MS}); } catch { done('OTHER'); } };`,
     `look();`
   ].join(' ')

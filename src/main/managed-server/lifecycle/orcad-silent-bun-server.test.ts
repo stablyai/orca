@@ -32,6 +32,7 @@ type FakeRemote = {
   childCpuPerSecond: number
   childLeavesAfterMs: number
   threadState: string
+  writtenPerSecond: number
 }
 const remote = vi.hoisted((): FakeRemote => ({
   host: null,
@@ -43,7 +44,8 @@ const remote = vi.hoisted((): FakeRemote => ({
   childCpu: 0,
   childCpuPerSecond: 0,
   childLeavesAfterMs: Infinity,
-  threadState: 'S'
+  threadState: 'S',
+  writtenPerSecond: 0
 }))
 
 function readyLine(pid: number): string {
@@ -76,6 +78,8 @@ function runHostCheck(script: string): Promise<string> {
         PID,
         remote.childCpu + (now / 1000) * remote.childCpuPerSecond
       ),
+      [`/proc/${PID}/io`]: `wchar: ${(now / 1000) * remote.writtenPerSecond}\nwrite_bytes: 0\n`,
+      [`/proc/${CHILD_PID}/io`]: 'wchar: 90\nwrite_bytes: 4096\n',
       [`/proc/${PID}/task/${PID}/stat`]: stat('S', 1, 0),
       [`/proc/${PID}/task/77/stat`]: stat(remote.threadState, 1, 0)
     }
@@ -167,7 +171,8 @@ beforeEach(() => {
     childCpu: 0,
     childCpuPerSecond: 0,
     childLeavesAfterMs: Infinity,
-    threadState: 'S'
+    threadState: 'S',
+    writtenPerSecond: 0
   })
 })
 afterEach(() => vi.restoreAllMocks())
@@ -220,6 +225,7 @@ it.each([
     'it works on after a busy child left it',
     { readiness: '', childCpu: 600, childLeavesAfterMs: 10_000, serverCpuPerSecond: 4 }
   ],
+  ['it still writes, with hardly any CPU time', { readiness: '', writtenPerSecond: 1 }],
   ['a thread waits for the disk', { readiness: '', threadState: 'D' }],
   ['a thread waits for its turn on a busy host', { readiness: '', threadState: 'R' }],
   ['it is younger than 3 minutes', { readiness: '', uptimeSeconds: 170 }],
