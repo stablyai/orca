@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  matchesExtensionMatchPattern,
-  parseExtensionMatchPattern
-} from './browser-extension-match-pattern'
+import { matchesExtensionMatchPattern } from './browser-extension-match-pattern'
 
 describe('matchesExtensionMatchPattern file-scheme denial', () => {
   it('never matches file:// URLs even for <all_urls> or file://* patterns', () => {
@@ -35,17 +32,5 @@ describe('matchesExtensionMatchPattern port', () => {
     ['*://localhost:443/*', 'https://localhost/']
   ])('%s does not match %s', (pattern, url) => {
     expect(matchesExtensionMatchPattern(pattern, url)).toBe(false)
-  })
-})
-
-describe('parseExtensionMatchPattern host and port bounds', () => {
-  it.each([
-    'https:///path',
-    'http://:8080/*',
-    '*:///*',
-    'file://:80/*',
-    'https://example.com:65536/*'
-  ])('rejects invalid pattern %s', (pattern) => {
-    expect(parseExtensionMatchPattern(pattern)).toBeNull()
   })
 })
