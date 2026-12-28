@@ -37,10 +37,10 @@ else await step('memory', async (n) => {
   await q(10000); await read('work10', n); await q(50000); await read('work60', n); await q(330000); await read('work390', n); if (LONG) { await q(810000); await read('work1200', n) }
   await collect(); await read('live', n)
 }, F)
-if (process.env.NORMAL !== '1') await step('size of a full terminal', async (n) => {
+if (!MAC && process.env.NORMAL !== '1') await step('size of a full terminal', async (n) => {
   for (let i = 0; i < 4; i++) { await d.pick(i); await run(`for i in $(seq 6000); do printf '\\033[3%dm%06d %093d\\033[0m\\n' $((i%7+1)) $i $i; done`, 60000) }
   await sleep(3000); await collect(); await read('full', n)
   n.lines = await d.app.page.evaluate(() => document.querySelectorAll('.xterm').length)
 })
-await step('after a restart', async (n) => { await d.quit(); await d.start(); await d.openProject(); await d.term().waitFor({ timeout: 30000 }); await d.clear(); await q(60000); await read('again60', n); await collect(); await read('again', n) })
+if (!MAC) await step('after a restart', async (n) => { await d.quit(); await d.start(); await d.openProject(); await d.term().waitFor({ timeout: 30000 }); await d.clear(); await q(60000); await read('again60', n); await collect(); await read('again', n) })
 await d.quit().catch(() => {})

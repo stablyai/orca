@@ -33,3 +33,14 @@ NORMAL   A second shape, "~": moderate output now and then. 5 terminals; for 20 
 RULES    N1 IN USE   level = median of the readings from minute 12 to 20, per runner. AFFECTED if r325 is more than 20 MB above r324 on at least 7 of 8; NOT AFFECTED if it is more than 20 MB above on at most 1 of 8 and the median difference is 10 MB or less; otherwise open.
          N2 AFTER    the same limits for the reading 390 s after the last output.
          N3 CONTROL  r325b gives the same answer, and the median of the pairs differs by at most 10 MB, else that part is open.
+
+MAC PART. Written after the trial 52336073930 (shortened waits, not counted; it showed GPU drawing at the default setting through Apple's virtual Metal device) and before any counted Mac run.
+BUILDS   The published v1.4.324 and v1.4.325 (arm64), signed files as downloaded, updates blocked for both. Default drawing setting. Memory = `footprint` of the window's renderer; JS heap, main and GPU process are reported beside it, never added.
+SIZE     4 Macs, on each: 2 flood and 2 normal sessions of each version, 8 sessions per version and shape, order rotated by Mac. Why repeats: within one normal session of the trial the renderer moved between 242 and 351 MB. The steps "full terminal" and "after a restart" are left out to save Mac time.
+         If Mac jobs of others are waiting at the start, fewer Macs; then the counts below are read as shares (7 of 8 = all but one).
+M1 FLOOD Released at 390 s = at most 50 MB above its own LIVE. REAL on Macs if v1.4.325 released in at most 3 of 8 and v1.4.324 in at least 7 of 8. NO DIFFERENCE if the counts differ by at most 1. Otherwise open. The medians and their difference are given in each case.
+M2 USE   Level = median of the readings from minute 12 to 20. Per Mac: mean of v1.4.325's two sessions minus mean of v1.4.324's two. AFFECTED if above 20 MB on 4 of 4 Macs. NOT AFFECTED if the median of the four is 10 MB or less and at most one is above 20 MB. Otherwise open.
+M3 AFTER The same as M2 for the reading 390 s after the last output.
+M4 NOISE Difference between the two sessions of the same version on the same Mac: median and largest, per shape. If its median is above 40 MB, M2 and M3 are open whatever they say.
+LIMIT    A virtual GPU on a hosted Mac, not a user's. Windows with hardware drawing is untested.
+         Trials 52335306764 (Linux, both shapes, waits shortened) and 52336073930 (Mac) worked; no rule or limit was changed after them. Counted runs start now.

@@ -20,7 +20,7 @@ jobs:
     strategy: { fail-fast: false, matrix: { n: '${{ fromJSON(needs.plan.outputs.j).macs }}' } }
     name: machold ${{ matrix.n }}
     runs-on: macos-15
-    timeout-minutes: 240
+    timeout-minutes: 300
     env: { ROUND: '${{ matrix.n }}', PLAN: '${{ needs.plan.outputs.j }}' }
     steps:
       - uses: actions/checkout@v6
