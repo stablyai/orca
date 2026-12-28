@@ -5,6 +5,9 @@ import { LOCAL_COMMAND_FLAGS } from '../arguments/args'
 const APPROVAL_NOTE =
   'The first call changes nothing: it shows what would change and ends with approval_required (exit code 3). Run the same command again with the --approve <code> it prints. The code stops mistakes; it is not a lock, since any program running as you can repeat the call.'
 
+const SEPARATE_WORDS_NOTE =
+  'Separate words are refused, and the answer repeats none of them but the name of an unknown flag.'
+
 export const MCP_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['mcp', 'list'],
@@ -36,10 +39,13 @@ export const MCP_COMMAND_SPECS: CommandSpec[] = [
       'approve'
     ],
     positionalArgs: ['source'],
+    // The command refuses separate words itself: the general refusal repeats them, a key included.
+    variadicPositional: true,
     notes: [
       APPROVAL_NOTE,
       'The code covers the names, the start command and its arguments or the address, the projects, the agents and the names of keys. It does not cover the values of named keys. An environment variable such as NODE_OPTIONS can steer what runs, so look at the names before you approve.',
       'A code works only on the host that gave it. A script makes both calls for each host: the first with --json gives the code in error.data.approvalFingerprint, the second passes it to --approve.',
+      `Give a start command as one argument in quotes. ${SEPARATE_WORDS_NOTE}`,
       'Keys come only from --file, or stdin with --file -: an mcpServers block, or anything else Settings → MCP servers takes. A header, an environment value, a ? in an address or an argument that looks like a key is refused on the command line. No header or environment value is printed; a key in an argument is hidden only if it looks like one.',
       'All projects and agents get the server unless --projects (names or ids from `orca repo list`, or folder:<id>) or --agents-off names some. A name that is taken is refused.',
       'Sign in to a server that needs it in Orca, in Settings → MCP servers. Terminals of Grok, Cursor, Droid and Antigravity get a server only once you allow Orca there to use their own MCP file.',
@@ -62,8 +68,10 @@ export const MCP_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca mcp remove <name|id> [--approve <code>] [--json]',
     allowedFlags: [...CLI_GLOBAL_FLAGS, 'name', 'approve'],
     positionalArgs: ['name'],
+    variadicPositional: true,
     notes: [
       APPROVAL_NOTE,
+      `Give one name or id, in quotes if it has spaces. ${SEPARATE_WORDS_NOTE}`,
       'There is no undo. The code belongs to the server as it stands: after any change to it, or once it is removed, the code no longer works.',
       'A server that a plugin adds goes only with the plugin.'
     ],

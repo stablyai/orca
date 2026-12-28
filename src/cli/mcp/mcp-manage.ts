@@ -12,6 +12,7 @@ import { MCP_SERVER_SOURCE_MAX_LENGTH } from '#shared/rpc-contract/mcp-servers-p
 import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { readBodyFile } from '../arguments/command-body-input'
+import { parseArgs } from '../arguments/args'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { callerChat } from '../automations/automation-caller-chat'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -32,6 +33,14 @@ async function hostThatAsksFirst({ client }: HandlerContext): Promise<NodeJS.Pla
     )
   }
   return hostPlatform ?? process.platform
+}
+
+/** Words typed without quotes are refused and never repeated: one of them may be a key. */
+function assertOneArgument({ rawArgs = [] }: HandlerContext, hint: string): void {
+  // The parser leaves `mcp add` or `mcp remove` in front of them.
+  if (parseArgs(rawArgs).commandPath.length > 3) {
+    throw invalid(hint)
+  }
 }
 
 /** Text typed as an argument stands in shell history and process lists, so it may hold no key.
@@ -104,6 +113,10 @@ async function onlyProjects(
 }
 
 const add: CommandHandler = async (ctx) => {
+  assertOneArgument(
+    ctx,
+    'Give one URL, or the start command as one argument in quotes, and flags such as --approve before any --. If it holds a key, use --file <path>, or --file - for stdin.'
+  )
   const { flags, client, cwd, json } = ctx
   const typed = getPresentNonBlankStringFlag(flags, 'source')
   const file = getPresentNonBlankStringFlag(flags, 'file')
@@ -142,6 +155,10 @@ const add: CommandHandler = async (ctx) => {
 }
 
 const remove: CommandHandler = async (ctx) => {
+  assertOneArgument(
+    ctx,
+    'Give one server name or id, in quotes if it has spaces, and --approve before any --.'
+  )
   const { flags, client, json } = ctx
   const selector = getRequiredStringFlag(flags, 'name')
   await hostThatAsksFirst(ctx)

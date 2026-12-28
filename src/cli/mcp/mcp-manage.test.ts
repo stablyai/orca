@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { dispatch } from '../dispatch/dispatch'
 import { cliErrorExitCode } from '../output/cli-exit-code'
 import { ignoresRemoteSelection } from '../dispatch/remote-selection-scope'
+import { main } from '../index'
 import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -17,8 +18,7 @@ let cwd: string
 let printed: string[]
 
 /** A host that answers each method with the given result; `calls` is what reached it. */
-function host(answers: Record<string, unknown>) {
-  const client = new RuntimeClient('/mock/orca')
+function host(answers: Record<string, unknown>, client = new RuntimeClient('/mock/orca')) {
   const calls: [string, unknown][] = []
   vi.spyOn(client, 'call').mockImplementation(async (method: string, params?: unknown) => {
     calls.push([method, params])
@@ -76,6 +76,44 @@ it('takes keys only from a file or stdin, and repeats none it finds on the comma
   }
   await expect(run('add', { source: 'docs-mcp --api-key HUSH' })).rejects.toThrow('argument 2')
   expect(new Set(calls.map(([method]) => method))).toEqual(new Set(['status.get']))
+})
+
+it('refuses a start command typed without quotes and repeats no word; in quotes it goes to the host', async () => {
+  for (const name of ['ORCA_ENVIRONMENT', 'ORCA_PAIRING_CODE', 'ORCA_TERMINAL_HANDLE']) {
+    vi.stubEnv(name, undefined)
+  }
+  vi.stubEnv('ORCA_SESSION_TOOL_TOKEN', undefined)
+  vi.stubEnv('ORCA_USER_DATA_PATH', cwd)
+  vi.spyOn(console, 'error').mockImplementation((line: string) => void printed.push(line))
+  const { calls } = host(
+    { ...status(), 'mcpServers.add': { servers: [] } },
+    RuntimeClient.prototype
+  )
+  const priorExitCode = process.exitCode
+  try {
+    for (const words of [
+      ['add', 'npx', 'docs-mcp', '-eTOKEN=HUSH'],
+      ['add', '--', 'npx', 'docs-mcp', '--api-key', 'HUSH'],
+      ['add', '--name', 'docs', '--', 'npx docs-mcp', '--approve', 'HUSH'],
+      ['remove', 'docs', 'HUSH'],
+      ['rm', '--', 'docs', 'HUSH']
+    ]) {
+      for (const argv of [
+        ['mcp', ...words],
+        ['--json', 'mcp', ...words]
+      ]) {
+        printed = []
+        await main(argv, cwd)
+        expect(printed.join(), argv.join(' ')).toContain('in quotes')
+        expect(printed.join()).not.toMatch(/HUSH|docs/)
+      }
+    }
+    expect(calls).toEqual([])
+    await main(['mcp', 'add', '--', 'npx docs-mcp'], cwd)
+    expect(calls.at(-1)).toMatchObject(['mcpServers.add', { source: 'npx docs-mcp' }])
+  } finally {
+    process.exitCode = priorExitCode
+  }
 })
 
 it('reads a start command as the host it is for will', async () => {
