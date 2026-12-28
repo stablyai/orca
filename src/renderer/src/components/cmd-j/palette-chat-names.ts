@@ -29,6 +29,8 @@ export type PaletteChat = {
 export type PaletteChatRoom = Omit<PaletteChat, 'sessionId' | 'updatedAt'> & {
   sessionIds: readonly string[]
 }
+/** By their id. */
+export type PaletteChatRooms = ReadonlyMap<string, PaletteChatRoom>
 type Host = {
   hostId: ExecutionHostId
   feed: StructuredAgentSessionStatusFeedOwner
@@ -122,7 +124,7 @@ export function createPaletteChatNames() {
   const search = (
     query: string,
     hostIds: readonly ExecutionHostId[],
-    rooms: readonly PaletteChatRoom[],
+    rooms: PaletteChatRooms,
     scope: ReadonlySet<string>,
     listed: ReadonlySet<string>,
     limit: number
@@ -170,7 +172,7 @@ export function createPaletteChatNames() {
           }
         }
       }
-      for (const room of rooms) {
+      for (const room of rooms.values()) {
         const tier = room.hostId === host.hostId ? tierOf(foldName(room.name)) : 3
         const chat = tier < 3 && !listed.has(room.id) && readRoom(host, room)
         if (chat && scope.has(paletteChatId(host.hostId, room.workspaceId))) {
@@ -181,10 +183,10 @@ export function createPaletteChatNames() {
     return { chats: best.map(({ chat }) => chat), count }
   }
   /** What `id` opens as its computer has it now; undefined once the chat or its room is gone. */
-  const find = (id: string, rooms: readonly PaletteChatRoom[]): PaletteChat | undefined => {
+  const find = (id: string, rooms: PaletteChatRooms): PaletteChat | undefined => {
     const [hostId = '', sessionId = ''] = id.split('\n')
     const host = hosts.get(hostId)
-    const room = rooms.find((other) => other.id === id)
+    const room = rooms.get(id)
     return host && (room ? readRoom(host, room) : readChat(host, sessionId))
   }
   // Copied on every change, so its identity says when to search again.

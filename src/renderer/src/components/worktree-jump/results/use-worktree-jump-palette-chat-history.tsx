@@ -15,7 +15,11 @@ import { encodePaletteIdentity } from '#shared/palette-match/palette-ranking'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { Worktree } from '#shared/worktree/types'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { createPaletteChatNames, type PaletteChat } from '@/components/cmd-j/palette-chat-names'
+import {
+  createPaletteChatNames,
+  type PaletteChat,
+  type PaletteChatRoom
+} from '@/components/cmd-j/palette-chat-names'
 import {
   BOT_PALETTE_SOURCE_ID,
   matchPaletteExtraFields
@@ -141,14 +145,20 @@ function usePaletteChatPlaces(input: Input, active: boolean) {
   }, [homeNames, hostOf, projectGroups, searchScopeWorktrees])
   const rooms = useMemo(
     () =>
-      groups.flatMap((group) =>
-        [group, ...(group.threads ?? [])].map((room) => ({
-          id: paletteChatId(group.hostId, room.id),
-          hostId: group.hostId,
-          sessionIds: botGroupSessionIds([room]),
-          workspaceId: folderWorkspaceKey(group.folderWorkspaceId),
-          name: botGroupRoomLabel(group, room === group ? undefined : room.id)
-        }))
+      new Map(
+        groups.flatMap((group) =>
+          [group, ...(group.threads ?? [])].map((room) => {
+            const id = paletteChatId(group.hostId, room.id)
+            const chatRoom: PaletteChatRoom = {
+              id,
+              hostId: group.hostId,
+              sessionIds: botGroupSessionIds([room]),
+              workspaceId: folderWorkspaceKey(group.folderWorkspaceId),
+              name: botGroupRoomLabel(group, room === group ? undefined : room.id)
+            }
+            return [id, chatRoom] as const
+          })
+        )
       ),
     [groups]
   )
