@@ -172,23 +172,16 @@ export class SelectedAccountRefresh {
     return this.deps.getState()
   }
 
-  // Retain only readings actually received from the terminal feed.
+  // Stop OAuth reads but keep every last-known reading on show.
   discardClaudeOAuthUsage(): void {
-    const { claude, inactiveClaude, backoff, gate, readings, queue } = this.deps
+    const { claude, inactiveClaude, backoff, gate, readings } = this.deps
     claude.abortReads()
     claude.generation += 1
     inactiveClaude.discardRunningReads()
-    inactiveClaude.forgetAll()
-    claude.recordCheck(null)
     backoff.streaks.claude = 0
     gate.clearSuspendedReading('claude')
     if (!gate.isEnabled('claude')) {
       readings.set('claude', providerDisabledUsageSnapshot('claude'))
-      return
-    }
-    readings.set('claude', claude.usageWithoutOAuth())
-    if (!claude.login) {
-      void queue.fetchClaude({ force: true })
     }
   }
 

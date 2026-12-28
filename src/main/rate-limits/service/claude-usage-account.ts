@@ -13,6 +13,7 @@ import {
 import type { ActiveReadings } from './active-readings'
 import type { CredentialChangeWatcher } from './credential-change-fingerprint'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import type { ProviderUsageGate } from './provider-usage-gate'
 import {
   bindActiveClaudeOutcome,
@@ -136,8 +137,12 @@ export class ClaudeUsageAccount {
   }
 
   usageWithoutOAuth(): ProviderRateLimits {
+    const current = this.deps.readings.current.claude
     const live = this.liveUsage ? withoutResetWindows(this.liveUsage, Date.now()) : null
-    return live?.session || live?.weekly ? live : claudeOAuthUsageDisabledResult()
+    const kept = current && hasUsageData(withoutResetWindows(current, Date.now())) ? current : live
+    return kept?.session || kept?.weekly || kept?.fableWeekly
+      ? kept
+      : claudeOAuthUsageDisabledResult()
   }
 
   stateAtCycleStart(limits: ProviderRateLimits | null): ProviderRateLimits {
