@@ -1,19 +1,13 @@
 // LAB ONLY. FAMILY=ssh-node|serve-node|ssh-bun node trim.mjs <speed rounds> <rest rounds> <busy minutes> <out.jsonl>   see RULE.md
 import { spawn, execFileSync } from 'node:child_process'
-import {
-  mkdirSync,
-  writeFileSync,
-  readFileSync,
-  readdirSync,
-  existsSync,
-  rmSync,
-  appendFileSync
-} from 'node:fs'
+import * as fs from 'node:fs'
 import { join } from 'node:path'
 import { createConnection } from 'node:net'
 import { createRequire } from 'node:module'
 import { cpus } from 'node:os'
 import { createHash } from 'node:crypto'
+import { busy, slowKeys } from './work.mjs'
+const { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, rmSync } = fs
 const W = import.meta.dirname,
   C = createRequire(import.meta.url)('./client.cjs')
 const [SPEED, REST, BUSY] = process.argv.slice(2, 5).map(Number),
@@ -26,7 +20,10 @@ const [SPEED, REST, BUSY] = process.argv.slice(2, 5).map(Number),
   CORES = process.env.SERVER_CORES ?? '0-2'
 // Each server has its own copy of the files and is started by the launch code of its own version.
 const LAUNCH = Object.fromEntries(
-  V.map((v) => [v, createRequire(import.meta.url)(`./launch-${v === 'same' ? 'rel' : v}.cjs`)])
+  V.map((v) => [
+    v,
+    createRequire(import.meta.url)(`./launch-${{ same: 'rel', old: 'fix' }[v] ?? v}.cjs`)
+  ])
 )
 const sha = (f) => createHash('sha256').update(readFileSync(f)).digest('hex')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
@@ -437,7 +434,7 @@ const OPS = {
   }
 }
 const put = (o) =>
-  appendFileSync(OUT, `${JSON.stringify({ job: process.env.JOB_N ?? '0', ...o })}\n`)
+  fs.appendFileSync(OUT, `${JSON.stringify({ job: process.env.JOB_N ?? '0', ...o })}\n`)
 const shuffle = (list) =>
   list
     .map((q) => [Math.random(), q])
@@ -458,24 +455,6 @@ const fill = async (x) => {
   }
   for (const t of more) {
     await run(t, 'seq 1000001 1006000')
-  }
-}
-// Steady work that never leaves two quiet minutes: output, RPCs, and terminals that come and go.
-const busy = async (x, on) => {
-  try {
-    x.t1.type('while :; do seq 1 6000; sleep 0.05; done\r')
-    while (on()) {
-      const t = await x.term()
-      await run(t, 'seq 1000001 1006000')
-      await x.rpc('terminal.close', { terminal: t.handle })
-      for (let i = 0; i < 5; i++) {
-        await x.rpc('worktree.list', {})
-        await sleep(300)
-      }
-    }
-    x.t1.type('\x03')
-  } catch (e) {
-    return e.message.slice(0, 300)
   }
 }
 const reap = async () => {
@@ -520,7 +499,25 @@ for (; r < ROUNDS && !code; r++) {
     COLD = r % 2 === 0
     for (const v of shuffle(V)) {
       const x = await boot(v)
-      put({ r, op: 'up', v, ...x.note, host: x.hostSha, code: x.code, tuned: x.tuned })
+      put({
+        r,
+        op: 'up',
+        v,
+        ...x.note,
+        host: x.hostSha,
+        code: x.code,
+        tuned: x.tuned,
+        pid: x.c.pid,
+        dpid: x.daemon
+      })
+    }
+    if (process.env.CHECK) {
+      if (r === ROUNDS - 1) {
+        await Promise.all(V.map((v) => slowKeys(S[v], r, put)))
+      }
+      await reap()
+      put({ r, op: 'roundDone', v: 'all', ms: Date.now() - from })
+      continue
     }
     await sleep(8000)
     for (const v of shuffle(V)) {
@@ -534,7 +531,7 @@ for (; r < ROUNDS && !code; r++) {
     }
     if (kind === 'busy') {
       let on = true
-      const loops = V.map((v) => busy(S[v], () => on))
+      const loops = V.map((v) => busy(S[v], () => on, run))
       for (let m = 1; m <= BUSY; m++) {
         await sleep(60_000)
         note(`busy${m}`)
