@@ -852,6 +852,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.update': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   'bots.work.forget': { phone: 'refused', teammate: 'refused' },
   'bots.work.list': { phone: 'refused', teammate: 'refused' },
+  'bots.workerArchiveRead': { phone: 'refused', teammate: 'refused' },
   'browser.addWordToDictionary': {
     phone: 'refused',
     teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }

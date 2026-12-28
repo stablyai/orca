@@ -4,6 +4,7 @@ import type { Bot } from '#shared/bot-types'
 import { BotWorkForget, BotWorkList } from '#shared/rpc-contract/bots-work-params'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
+import { BOT_WORKER_ARCHIVE_READ_RPC_METHOD } from './worker-archive-read'
 
 /** A session id names a chat only on its own host, so a paired client's claim names none. */
 function callerOf(callerSessionId: string | undefined, context: RpcContext): string | undefined {
@@ -53,5 +54,6 @@ export const BOT_WORK_METHODS = [
       const botId = caller ? botOfSession(context.runtime.bots, caller)?.id : undefined
       return { forgotten: caller ? await context.runtime.botWork.forget(caller, botId) : false }
     }
-  })
+  }),
+  BOT_WORKER_ARCHIVE_READ_RPC_METHOD
 ]
