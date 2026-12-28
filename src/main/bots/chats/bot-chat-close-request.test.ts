@@ -256,6 +256,19 @@ describe('orca bot chats close', () => {
     // Not 'closed': mail to a closed chat waits, so results for its next message would not arrive.
     expect(place(TASK_CHAT)).toBe('background')
     expect(r.host.hasSession(TASK_CHAT)).toBe(true)
+
+    // Not loaded, but another owner still claims it.
+    await r.host.tabs.setSessionTabVisibility(TASK_CHAT, true)
+    await r.host.close(TASK_CHAT, 'evict')
+    const settled = r.store.getConversation(TASK_CHAT)!
+    vi.spyOn(r.store, 'getConversation').mockReturnValue({
+      ...settled,
+      ownerObservation: { ...settled.ownerObservation, claimStatus: 'live' }
+    })
+    expect(await close([TASK_CHAT])).toEqual([
+      'Orca cannot tell yet whether it is working. Try again.'
+    ])
+    expect(place(TASK_CHAT)).toBe('tab')
   })
 
   it('leaves a loaded chat open when an owner claims it during the close read', async () => {
