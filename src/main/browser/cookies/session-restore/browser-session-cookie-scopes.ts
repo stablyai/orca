@@ -225,11 +225,16 @@ export function sameSavedCookies(
 
 /**
  * Exact identity (scope + normalized partition). Null for a cookie nothing here can write back:
- * an unusable domain, an opaque partition, or a partition site that isn't http(s).
+ * an unusable domain, an opaque or nonce partition, or a partition site that isn't http(s).
  */
 export function exactCookieIdentity(cookie: CdpCookie): string | null {
   const scope = cdpCookieScopeKey(cookie)
-  if (!scope || cookie.partitionKeyOpaque === true) {
+  // CDP marks un-nameable partitions with partitionKeyOpaque (true for opaque, false without partitionKey for nonce).
+  if (
+    !scope ||
+    cookie.partitionKeyOpaque === true ||
+    (cookie.partitionKeyOpaque !== undefined && !cookie.partitionKey)
+  ) {
     return null
   }
   const partition = readJsonCookiePartition(cookie.partitionKey, false)

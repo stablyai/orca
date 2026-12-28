@@ -49,10 +49,11 @@ export async function deleteCookieByName(
 ): Promise<BrowserCookieDeleteResult> {
   const host = cookieDeleteHost(target)
   const matches = cdpCookiesFromCommand(await sender('Network.getAllCookies')).filter(
-    ({ name: cookieName, domain: cookieDomain = '', partitionKeyOpaque }) =>
+    ({ name: cookieName, domain: cookieDomain = '', partitionKey, partitionKeyOpaque }) =>
       cookieName === name &&
-      // Opaque partition keys cannot be passed back to Network.deleteCookies.
-      !partitionKeyOpaque &&
+      // Opaque and nonce partition keys cannot be passed back to Network.deleteCookies.
+      partitionKeyOpaque !== true &&
+      (partitionKeyOpaque === undefined || partitionKey != null) &&
       (cookieDomain === host ||
         cookieDomain === `.${host}` ||
         (!target.domain && cookieDomain.startsWith('.') && host.endsWith(cookieDomain)))
