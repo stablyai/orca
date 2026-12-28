@@ -1,4 +1,5 @@
 import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
+import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationOwnerPrecondition } from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
 import { defineMethod, type RpcContext, InvalidArgumentError } from '../../core'
@@ -166,12 +167,15 @@ export const AUTOMATION_METHODS = [
       const expectedOwner = mutationOwner(params.id, params.expectedOwner, context)
       const current = context.runtime.showAutomation(params.id, expectedOwner)
       assertBotGroupRoomAutomationCaller(current.bot, caller, context)
-      requirePersonForAutomationPermission(context, params.updates, current)
+      const assertMayReplace = (latest: Automation) =>
+        requirePersonForAutomationPermission(context, params.updates, latest)
+      assertMayReplace(current)
       const automation = await context.runtime.updateAutomation(params.id, params.updates, {
         expectedOwner,
         destination: params.destination,
         expectedWorkspaceMode: params.expectedWorkspaceMode,
-        unchangedSince: current
+        unchangedSince: current,
+        assertMayReplace
       })
       recordAutomationSavedCard(caller, 'updated', automation)
       return {

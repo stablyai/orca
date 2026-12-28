@@ -407,6 +407,50 @@ describe('group room seat automation caller authorization', () => {
     })
   })
 
+  it("refuses a program's agent change once a person has saved a permission meanwhile", async () => {
+    const { bot: _bot, ...plain } = savedAutomation('repo-1', HOME_B_TARGET)
+    let saved: Automation = plain
+    const written = vi.fn((_id: string, updates: AutomationUpdateInput) => ({
+      ...saved,
+      ...updates
+    }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Exercises RuntimeAutomationController.update with an in-memory store.
+    const store = withInMemorySessions({
+      getSettings: () => ({}),
+      getBots: () => [],
+      listAutomations: () => [saved],
+      updateAutomation: written
+    }) as unknown as RuntimeStore
+    const unexpected = async () => {
+      throw new Error('unexpected lookup')
+    }
+    const controller = new RuntimeAutomationController(store, {
+      showRepo: unexpected,
+      showManagedWorktree: unexpected
+    })
+    const dispatcher = groupRoomDispatcher({
+      showAutomation: (id: string) => controller.show(id),
+      updateAutomation: (...args: Parameters<RuntimeAutomationController['update']>) => {
+        saved = { ...saved, launchPreferences: { permissionMode: 'ask' } }
+        return controller.update(...args)
+      }
+    })
+    const response = await dispatcher.dispatch(
+      {
+        id: 'req-agent-race',
+        authToken: 'test',
+        method: 'automation.update',
+        params: { id: 'repo-1', updates: { agentId: 'codex' } }
+      },
+      { caller: { kind: 'local-cli' } }
+    )
+    expect(response).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining('Only a person using Orca') }
+    })
+    expect(written).not.toHaveBeenCalled()
+  })
+
   it('rejects a stale plugin edit and abandons webhook minting when retargeted to seat B mid-flight', async () => {
     const saved = new Map<string, Automation>([
       ['home-1', savedAutomation('home-1', HOME_B_TARGET)],
