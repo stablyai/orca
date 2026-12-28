@@ -227,6 +227,11 @@ export class ConnectorPollBackoff {
     }
   }
 
+  /** The cloud asked for a wait (Retry-After) that isn't over. */
+  get mustWait(): boolean {
+    return this.floor.remainingMs() > 0
+  }
+
   private async waitFloor(signal: AbortSignal): Promise<void> {
     const ms = this.floor.remainingMs()
     if (ms > 0 && !signal.aborted) {

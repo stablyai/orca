@@ -29,7 +29,10 @@ function sharerOnly(context: RpcContext): void {
   requireTeamSharing()
 }
 
-/** Emails each invite the cloud has by now, once, and marks the ones that went out. The rest wait for
+// All of one press, for everyone in it: over before a paired computer gives up on the call (15 s).
+const PRESS_LIMIT_MS = 12_000
+
+/** Emails each invite the cloud has by now, once, and marks each as it goes out. The rest wait for
  *  Resend; the share reaches them in Orca either way. */
 async function emailInvites(
   context: RpcContext,
@@ -39,11 +42,14 @@ async function emailInvites(
   const cloud = context.runtime.getConnectorCloud()
   const account = cloud?.signedInAccount() ?? null
   const pressedAt = Date.now()
+  const limit = AbortSignal.timeout(PRESS_LIMIT_MS)
   const held = await cloud?.sharesHeld(invites.map((invite) => invite.shareId))
   // One at a time: the cloud sends one invite per sharer at once and answers a second with 429.
+  // So nobody gains from sending side by side.
   const avatar = parseBotAvatar(bot.avatar)
   const mascot = avatar?.kind === 'mascot' ? avatar.id : undefined
   const emailed: string[] = []
+  let marked = bot
   for (const invite of invites) {
     // Read again before each: a send takes seconds, and by now it may be removed or answered.
     const share = context.runtime.bots
@@ -51,6 +57,7 @@ async function emailInvites(
       .find((entry) => entry.id === bot.id)
       ?.shares?.find((entry) => entry.shareId === invite.shareId)
     if (
+      limit.aborted ||
       !held?.includes(invite.shareId) ||
       cloud?.signedInAccount() !== account ||
       !share ||
@@ -65,17 +72,14 @@ async function emailInvites(
       ...(mascot ? { mascot } : {}),
       requestId: `${invite.shareId}-${pressedAt}`
     }
-    if (await sendBotInviteEmail(context.runtime.botCloudAuth, email)) {
+    if (await sendBotInviteEmail(context.runtime.botCloudAuth, email, limit)) {
+      const at = Date.now()
+      marked = await context.runtime.bots.update(bot.id, (saved) => ({
+        shares: withBotSharesEmailed(saved.shares ?? [], new Set([invite.shareId]), at)
+      }))
       emailed.push(invite.shareId)
     }
   }
-  if (emailed.length === 0) {
-    return { bot, emailed }
-  }
-  const at = Date.now()
-  const marked = await context.runtime.bots.update(bot.id, (saved) => ({
-    shares: withBotSharesEmailed(saved.shares ?? [], new Set(emailed), at)
-  }))
   return { bot: marked, emailed }
 }
 

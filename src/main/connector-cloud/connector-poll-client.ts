@@ -14,6 +14,7 @@ import { ConnectorOutboxSender } from './connector-outbox'
 import { ConnectorEventRequests } from './connector-event-requests'
 import { ConnectorClientSnapshots, type ConnectorClientHello } from './connector-snapshot-trace'
 import { ConnectorWakePolls } from './connector-wake-polls'
+import { CONNECTOR_CLOUD_BOT_SHARES_FEATURE } from '../../shared/connector-cloud-features'
 
 // The cloud forgets a machine's running workers once it has been silent 15 minutes (its last-seen is
 // a minute coarse); back from a silence near that, a fresh hello's snapshot restates them.
@@ -164,8 +165,22 @@ export class ConnectorPollClient {
     )
   }
 
-  /** Which of these shares the cloud holds, once it took a hello listing them; none when that takes too long. */
+  /** Which of these shares the cloud holds, once it took a hello listing them; none when that takes too long.
+   *  One it didn't hold last time is asked for again, now rather than after a retry's wait. */
   async sharesHeld(shareIds: readonly string[]): Promise<string[]> {
+    const { listed, held } = this.shares
+    const missing = shareIds.filter((id) => !held.has(id))
+    if (missing.length > 0) {
+      // Only what was listed and not held needs the same hello again; anything new changes it anyway.
+      if (missing.filter((id) => listed.delete(id)).length > 0) {
+        this.helloSaid = ''
+      }
+      // The cloud's own Retry-After still holds: the next cycle asks once it is over.
+      this.pollBackoff.cut()
+      if (!this.pollBackoff.mustWait) {
+        this.sayChanged()
+      }
+    }
     await this.pollBackoff.waitForegroundUntil(
       () => shareIds.every((id) => this.shares.listed.has(id)),
       () => this.saying,
@@ -325,8 +340,10 @@ export class ConnectorPollClient {
     this.helloSaid = saidJson
     this.botsSaid = said.bots !== null
     const listed = said.bots?.flatMap((bot) => bot.sharedWith?.map((share) => share.shareId) ?? [])
-    // An older cloud doesn't say: taking the hello stands for all it listed.
-    this.shares = { listed: new Set(listed), held: new Set(answer.sharesHeld ?? listed) }
+    // An older cloud that knows shares doesn't say: taking the hello stands for all it listed.
+    const knowsShares = answer.features?.includes(CONNECTOR_CLOUD_BOT_SHARES_FEATURE)
+    const held = answer.sharesHeld ?? (knowsShares ? listed : [])
+    this.shares = { listed: new Set(listed), held: new Set(held) }
     this.hadHello = true
     this.features = new Set(answer.features)
     const current = this.helloRev !== null
