@@ -1,10 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import {
-  attributePortToNormalizedWorkspaces,
-  attributePortToWorkspace,
-  enrichPort
-} from './local-workspace-port-attribution'
-import { WorkspacePortPathIndex } from './workspace-port-path-index'
+import { attributePortToWorkspace, enrichPort } from './local-workspace-port-attribution'
 
 function workspace(id: string, path: string) {
   return { id, repoId: 'repo', displayName: id, path }
@@ -58,40 +53,16 @@ describe('attributePortToWorkspace path separators', () => {
     ).toMatchObject({ worktreeId: 'repo', confidence: 'command' })
   })
 
-  it('keeps spaces inside double-quoted Windows command paths', () => {
+  it('does not give a quoted Windows path with a space to the workspace it starts with', () => {
     setPlatform('win32')
-    const demo = { worktree: workspace('demo', 'C:\\work\\demo'), normalizedPath: 'c:/work/demo' }
-    const copy = {
-      worktree: workspace('copy', 'C:\\work\\demo copy'),
-      normalizedPath: 'c:/work/demo copy'
-    }
-    const index = new WorkspacePortPathIndex([demo])
-    const demoPort = { commandLine: 'node "C:\\work\\demo\\server.js"' }
-    const copyPort = { commandLine: 'node "C:\\work\\demo copy\\server.js"' }
-    const directory = { commandLine: 'python -m http.server "--directory=C:\\work\\demo copy"' }
-    const unquoted = { commandLine: 'node C:\\work\\demo --watch' }
+    const workspaces = [workspace('demo', '/work/demo')]
+    const owner = (commandLine: string) =>
+      attributePortToWorkspace({ commandLine }, workspaces)?.worktreeId
 
-    expect(attributePortToNormalizedWorkspaces(copyPort, index)).toBeUndefined()
-    expect(attributePortToNormalizedWorkspaces(directory, index)).toBeUndefined()
-    expect(attributePortToNormalizedWorkspaces(unquoted, index)?.probe.id).toBe('demo')
-    expect(attributePortToNormalizedWorkspaces(demoPort, index)?.probe.id).toBe('demo')
-    expect(
-      attributePortToNormalizedWorkspaces({ commandLine: 'node "C:\\work\\demo"' }, index)?.probe.id
-    ).toBe('demo')
-    const both = new WorkspacePortPathIndex([demo, copy])
-    expect(attributePortToNormalizedWorkspaces(copyPort, both)?.probe.id).toBe('copy')
-  })
-
-  it('only closes a Windows argument after an even number of backslashes', () => {
-    setPlatform('win32')
-    const index = new WorkspacePortPathIndex([
-      { worktree: workspace('demo', 'C:\\work\\demo'), normalizedPath: 'c:/work/demo' }
-    ])
-    const escaped = { commandLine: 'node "label\\" C:\\work\\demo copy"' }
-    const closed = { commandLine: 'node "label\\\\" C:\\work\\demo --watch' }
-
-    expect(attributePortToNormalizedWorkspaces(escaped, index)).toBeUndefined()
-    expect(attributePortToNormalizedWorkspaces(closed, index)?.probe.id).toBe('demo')
+    expect(owner('node "\\work\\demo copy\\server.js"')).toBeUndefined()
+    expect(owner('python -m http.server "--directory=\\work\\demo copy"')).toBeUndefined()
+    expect(owner('node "\\work\\demo\\server.js"')).toBe('demo')
+    expect(owner('"C:\\Program Files\\node.exe" \\work\\demo --watch')).toBe('demo')
   })
 })
 

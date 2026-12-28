@@ -15,6 +15,18 @@ function isAsciiWhitespace(code: number): boolean {
   return code === 32 || (code >= 9 && code <= 13)
 }
 
+function isSeparator(code: number, windows: boolean): boolean {
+  return code === 47 || (windows && code === 92)
+}
+
+function isEscapedByBackslash(text: string, index: number): boolean {
+  let start = index
+  while (text.charCodeAt(start - 1) === 92) {
+    start--
+  }
+  return (index - start) % 2 === 1
+}
+
 function isPathStartBoundary(text: string, index: number): boolean {
   if (index === 0) {
     return true
@@ -31,14 +43,15 @@ function isCommandEndBoundary(text: string, index: number, inDoubleQuotes: boole
     return true
   }
   const code = text.charCodeAt(index)
-  if (code === 34 || code === 47 || (code === 92 && process.platform === 'win32')) {
+  // None of these can be inside a Windows file name.
+  if (code === 34 || code === 58 || isSeparator(code, process.platform === 'win32')) {
     return true
   }
   if (inDoubleQuotes) {
     return false
   }
   if (code < 128) {
-    return isAsciiWhitespace(code) || code === 39 || code === 58
+    return isAsciiWhitespace(code) || code === 39
   }
   return /\s/.test(text[index])
 }
@@ -153,25 +166,19 @@ export class WorkspacePortPathIndex {
     const windows = process.platform === 'win32'
     const command = windows ? commandLine.toLowerCase() : commandLine
     let inDoubleQuotes = false
-    let oddBackslashes = false
-    let previousWasSeparator = false
     let node = this.root
     let best: IndexedProbe | undefined
     for (let i = 0; i < command.length; i++) {
       const code = command.charCodeAt(i)
-      if (windows) {
-        // Count backslashes before folding separators so escaped quotes stay literal.
-        if (code === 34 && !oddBackslashes) {
-          inDoubleQuotes = !inDoubleQuotes
-        }
-        oddBackslashes = code === 92 && !oddBackslashes
+      if (windows && code === 34 && !isEscapedByBackslash(command, i)) {
+        inDoubleQuotes = !inDoubleQuotes
       }
-      const separator = code === 47 || (windows && code === 92)
-      if (separator && previousWasSeparator) {
-        continue
-      }
-      previousWasSeparator = separator
+      const separator = isSeparator(code, windows)
       const symbol = pathSymbolAt(command, i, separator ? 47 : code)
+      // A run of separators counts as one, like in the indexed paths.
+      while (separator && isSeparator(command.charCodeAt(i + 1), windows)) {
+        i++
+      }
       let next = getChild(node, symbol)
       while (!next && node !== this.root) {
         node = node.failure ?? this.root
