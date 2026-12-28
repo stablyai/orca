@@ -39,11 +39,14 @@ export async function runCreatePrIntentBranchPrep({
 }): Promise<boolean> {
   const { abortIfStale, refreshIntentSnapshot, stageLatestIntentPaths } = snapshot
 
+  if (!(await refreshIntentSnapshot())) {
+    return false
+  }
+
   if (!snapshot.memberProof) {
     const { worktreeId, worktreePath, target: repoTarget } = operationTarget
     try {
-      // The pull request must hold the edits on screen, as with the Stage buttons. A save can change
-      // what Git lists (an edited `.gitignore`), so it comes before the status is read.
+      // The pull request must hold the edits on screen, as with the Stage buttons.
       await saveEditorsBeforeStage({ worktreeId, worktreePath, repoTarget }, 'all')
     } catch (error) {
       if (!abortIfStale()) {
@@ -51,9 +54,10 @@ export async function runCreatePrIntentBranchPrep({
       }
       return false
     }
-  }
-  if (abortIfStale() || !(await refreshIntentSnapshot())) {
-    return false
+    // A save can change what Git lists, such as an edited `.gitignore`.
+    if (abortIfStale() || !(await refreshIntentSnapshot())) {
+      return false
+    }
   }
 
   // Fast-forward behind-only before commit to avoid creating divergence; ff-only never auto-merges.
