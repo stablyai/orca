@@ -7,6 +7,9 @@ import {
   type UnifiedPatchSection
 } from './native-chat-unified-patch'
 
+/** Header parsing cuts names at a tab and trims them, so such a name would be shown wrong. */
+export const UNSAFE_PATCH_HEADER_PATH = /[\t\r\n]|^\s|\s$/
+
 const FILE_COUNT_PATH = /^\d+ files?$/
 
 /** Codex reports a change to several files under the path `N files`, which names no file. */
@@ -147,14 +150,15 @@ export function editFilesFromPatchText(
     const only = files[0]
     return [{ ...only, path: moved.movedTo, oldPath: only.path, changeKind: 'renamed' }]
   }
-  // Why: a rename-only patch has no hunks; without this the move vanished from Changed files.
+  // Only trust a bare move marker when Codex would have given literal file contents a header.
   if (
-    moved.movedTo !== null &&
     files.length === 0 &&
-    moved.body.trim() === '' &&
-    !bounded.truncated &&
+    moved.movedTo &&
     fallbackPath &&
-    fallbackPath !== moved.movedTo
+    !UNSAFE_PATCH_HEADER_PATH.test(fallbackPath) &&
+    fallbackPath !== moved.movedTo &&
+    !cut &&
+    moved.body.trim() === ''
   ) {
     const metadata = {
       path: moved.movedTo,

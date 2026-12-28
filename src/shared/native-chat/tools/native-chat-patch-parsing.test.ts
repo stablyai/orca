@@ -21,6 +21,15 @@ rename to "next\tname"`
   ])
 })
 
+it('reports a rename-only Codex patch as a renamed file', () => {
+  const patch = '\n\nMoved to: /w/docs/install.md'
+  const expected = { path: '/w/docs/install.md', oldPath: '/w/setup.md', changeKind: 'renamed' }
+  expect(editFilesFromPatchText(patch, '/w/setup.md', true)).toEqual([
+    { ...expected, added: 0, removed: 0, truncated: false }
+  ])
+  expect(editFilesFromPatchText(patch, '/w/setup.md')).toMatchObject([{ ...expected, lines: [] }])
+})
+
 it('keeps complete names containing a second b/ separator when there are no text hunks', () => {
   const patch = `diff --git a/source b/new b/file
 similarity index 100%
@@ -75,14 +84,4 @@ it('requires an envelope terminator outside the added file content', () => {
   const patch = `${partial}\n*** Add File: more\n+done\n*** End Patch`
   expect(beginPatchFirstPath(partial)).toBeNull()
   expect(unwrapBeginPatch({ cmd: `apply_patch <<'PATCH'\n${patch}\nPATCH` })).toBe(patch)
-})
-
-it('reports a rename-only Codex patch as a renamed file', () => {
-  // Why: a move with no content change has no hunks, so the file vanished from Changed files.
-  const patch = '\n\nMoved to: /w/docs/install.md'
-  const expected = { path: '/w/docs/install.md', oldPath: '/w/setup.md', changeKind: 'renamed' }
-  expect(editFilesFromPatchText(patch, '/w/setup.md', true)).toEqual([
-    { ...expected, added: 0, removed: 0, truncated: false }
-  ])
-  expect(editFilesFromPatchText(patch, '/w/setup.md')).toMatchObject([{ ...expected, lines: [] }])
 })
