@@ -24,3 +24,19 @@ One small program with the reader code of each, under the server's Node, a compi
 ## 3. Signed build of `final`
 
 Part A of RULE.md again on all five Macs, with the lost helper added as a condition: after it is deleted the server must start and answer five chats. The new checksum file must name the signed bytes, for both chips.
+
+# Added on 29 December 2026 (UTC), before any result of the final head was read
+
+## 4. No helper outlives its server, both chips
+
+The before/after run looked 2 seconds after the stop signal, while servers were still shutting down, so it could not answer this. Now each server's process must be gone first; then its helpers are looked up 2, 10 and 30 seconds later, by process number and start time.
+
+Ten servers for each way to end, each with a helper running at that moment: a normal stop; `kill -9` just after five chats started; `kill -9` while they are starting; an SSH connection cut (`kill -9` of the client) with the server in that session. If the server survives the cut, its helpers must still belong to it and be at most two, and it is then killed with `kill -9` and judged like the others. The terminal daemon lives on by design and has a helper of its own; it is killed with `kill -9` afterwards and judged the same way.
+
+Passed if no helper is left at 10 and 30 seconds. One still there at 2 seconds is named. A server without a helper at the moment it ended does not count, and each way needs at least eight that count.
+
+On the signed Macs the same is looked at once with the real app: SSH connection cut, 30 seconds, then the server killed.
+
+## 5. Confirmation of the normal case, both chips
+
+`before` and `final` side by side in random order, half of the rounds under load, two Macs per chip for up to 90 minutes. At least 60 complete rounds per chip. Passed if `final` has no failed start and no refused read, its median check is below 0.5 s, and its median time until all five have answered is not longer than on `before`. `before` is there to show that failures could be seen: with fewer than 5 there, that chip says nothing about preventing failures. The process snapshot at the end of a round is ignored; part 4 answers that.

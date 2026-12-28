@@ -53,7 +53,12 @@ for b in main pr; do
   node "$H/app.mjs" "$LAB/$b/Orca.app" "lab$b" "$LAB/key" 2>&1 | tee "app-$b.txt" | tee -a "$R"; P=$(sed -n 's/^app pid //p' "app-$b.txt"); [[ "$P" =~ ^[1-9][0-9]+$ ]] || { say "no app"; exit 1; }
   sudo -u "lab$b" -H env -i HOME="/Users/lab$b" USER="lab$b" PATH=/usr/bin:/bin /usr/local/lab/node /usr/local/lab/host.mjs 2>&1 | tail -20 | tee -a "$R"
   sudo find "/Users/lab$b/.orca-remote" -name orca-process-query -exec ls -l {} \; -exec codesign --verify --strict -v {} \; 2>&1 | tee -a "$R"
-  if [ $b = pr ]; then
+  if [ $b = pr ]; then # The SSH connection is cut under the running server, then the server is killed.
+    ours() { sudo ps -axww -U labpr -o pid=,ppid=,args= | grep '/bin/orca-process-query' | grep -v grep; }; live() { sudo ps -axww -U labpr -o pid=,args= | grep -c '[o]rcad.js --json'; }
+    say "before the cut: servers $(live), helpers $(ours | wc -l)"; kill -9 "$P"; sudo pkill -9 -u labpr -x sshd-session; sudo pkill -9 -u labpr -x sshd; sleep 30
+    say "30 s after the cut: servers $(live), helpers $(ours | wc -l), without a parent $(ours | awk '$2==1' | wc -l)"
+    S=$(sudo ps -axww -U labpr -o pid=,args= | awk '/[o]rcad.js --json/{print $1; exit}'); [[ "$S" =~ ^[1-9][0-9]+$ ]] && sudo kill -9 "$S"; D=$(ours | awk -v s="$S" '$2==s||$2==1' | wc -l)
+    for w in 2 8 20; do sleep $w; say "server killed, $w s more: its helpers $(ours | awk -v s="$S" '$2==s||$2==1' | wc -l)"; done
     say "-- the helper is deleted on the host, the server stopped, the app started again"
     kill -9 "$P"; sudo pkill -9 -u labpr; sleep 3; sudo find /Users/labpr/.orca-remote -name orca-process-query -delete; say "helpers left: $(sudo find /Users/labpr/.orca-remote -name orca-process-query | wc -l)"
     AGAIN=$(sed -n 's/^target //p' app-pr.txt) node "$H/app.mjs" "$LAB/pr/Orca.app" labpr "$LAB/key" 2>&1 | tee app-again.txt | tee -a "$R"; P=$(sed -n 's/^app pid //p' app-again.txt); [[ "$P" =~ ^[1-9][0-9]+$ ]] || exit 1

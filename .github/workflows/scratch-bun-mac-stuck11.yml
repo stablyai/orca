@@ -1,0 +1,47 @@
+# SCRATCH, never merged: the final head of PR #90396 again beside main, and whether a process reader outlives its server. Rule: lab/signed/FINAL-RULE.md, parts 4 and 5
+name: scratch final confirmation
+on:
+  push:
+    branches: [nwparker/scratch-bun-mac-measure2]
+    paths: [.github/workflows/scratch-bun-mac-stuck11.yml]
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  turn:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/perf }
+      - env: { GH_TOKEN: '${{ github.token }}', NEED: '4' }
+        run: |
+          # The signed build takes Macs too, which turn.sh does not count.
+          until [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/52408932218" --jq .status)" = completed ]; do sleep 180; done
+          bash lab/perf/turn.sh
+  confirm:
+    needs: turn
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel], n: [1, 2] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: actions/download-artifact@v8
+        with: { name: 'fix-final-${{ runner.arch }}', path: '${{ runner.temp }}/final', run-id: 52394367621, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v8
+        with: { name: 'fix-before-${{ runner.arch }}', path: '${{ runner.temp }}/before', run-id: 52384655030, github-token: '${{ github.token }}' }
+      - run: mkdir -p ~/lab && rm -r "$RUNNER_TEMP/final/readers" && mv "$RUNNER_TEMP/before" "$RUNNER_TEMP/final" ~/lab/ && VS="before final" bash lab/stuck/slots.sh "$HOME/lab" && cp lab/signed/exits.mjs ~/lab/ && sw_vers
+      - name: Does a helper outlive its server
+        if: matrix.n == 1
+        run: |
+          set -uo pipefail
+          sudo launchctl enable system/com.openssh.sshd; sudo launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist 2>&1 || true; sudo systemsetup -setremotelogin on 2>&1 | head -2 || true
+          ssh-keygen -q -t ed25519 -N '' -f ~/lab/key; mkdir -p ~/.ssh; cat ~/lab/key.pub >> ~/.ssh/authorized_keys; chmod 700 ~/.ssh; chmod 600 ~/.ssh/authorized_keys; sudo dseditgroup -o edit -a "$USER" -t user com.apple.access_ssh 2>/dev/null
+          cd ~/lab && node exits.mjs exits.jsonl
+      - name: Rounds
+        env: { STOP_AFTER_MIN: '90', JOB_N: 'confirm-${{ runner.arch }}-${{ matrix.n }}' }
+        run: cd ~/lab && node perf.mjs make:90,makeload:90 result.jsonl beforeA,finalA
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'confirm-${{ runner.arch }}-${{ matrix.n }}', path: "~/lab/*.jsonl", retention-days: 30 }
