@@ -299,16 +299,27 @@ export default function MobilePage(): React.JSX.Element {
   )
 
   // Clear prior QR state on entry so expired codes cannot flash during the fresh visit.
-  const beginPairingVisit = (): void => {
+  const clearPairingCode = useCallback((): void => {
     pairingRequestIdRef.current += 1
     setPairLoading(false)
-    setPairingFlowVisit((visit) => visit + 1)
     hasGeneratedRef.current = false
     setPairQrDataUrl(null)
     setPairQrSize(null)
     setPairingUrl(null)
     setPairingQrError(false)
     setRelayMintFailure(null)
+  }, [])
+
+  useEffect(() => {
+    if (pairingUrl && !pairingCodeShown) {
+      return window.api.agentStatus?.onBackendReady?.(clearPairingCode)
+    }
+    return undefined
+  }, [pairingUrl, pairingCodeShown, clearPairingCode])
+
+  const beginPairingVisit = (): void => {
+    clearPairingCode()
+    setPairingFlowVisit((visit) => visit + 1)
   }
 
   const enterFlow = (): void => {
