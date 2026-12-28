@@ -1,4 +1,6 @@
 import {
+  DIGIT,
+  nextWordAfter,
   searchableFields,
   toCompactMatch,
   wordPrefixMinPiece,
@@ -13,19 +15,27 @@ type Chain = { pieces: ChainPiece[]; distance: number }
 
 const MAX_CHAIN_FIELDS = 30
 
-/** Levenshtein distance, or `max + 1` as soon as every cell of a row exceeds `max`. */
+/**
+ * Levenshtein distance from word text `a` to query text `b`, or `max + 1` as soon as every
+ * cell of a row exceeds `max`. Digits in `a` are never substituted or dropped.
+ */
 function boundedEditDistance(a: string, b: string, max: number): number {
   if (Math.abs(a.length - b.length) > max) {
     return max + 1
   }
+  const blocked = max + 1
   let previous = Array.from({ length: b.length + 1 }, (_, j) => j)
+  let droppedDigit = false
   for (let i = 1; i <= a.length; i += 1) {
-    const current = [i]
-    let rowMinimum = i
+    const digit = DIGIT.test(a[i - 1])
+    droppedDigit ||= digit
+    const current = [droppedDigit ? blocked : i]
+    let rowMinimum = current[0]
     for (let j = 1; j <= b.length; j += 1) {
+      const same = a[i - 1] === b[j - 1]
       const cost = Math.min(
-        previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
-        previous[j] + 1,
+        previous[j - 1] + (same ? 0 : digit ? blocked : 1),
+        digit ? blocked : previous[j] + 1,
         current[j - 1] + 1
       )
       current.push(cost)
@@ -107,16 +117,17 @@ function matchTypoWordChain(
             if (distance > budget) {
               continue
             }
+            const end = words[w].start + length
             const rest = visit(
               queryIndex + taken,
               next,
-              w + 1,
+              nextWordAfter(words, w + 1, end),
               entered | (1 << next),
               length === word.length,
               budget - distance
             )
             if (rest) {
-              const span = { start: words[w].start, end: words[w].start + length }
+              const span = { start: words[w].start, end }
               return {
                 pieces: [{ fieldIndex: next, span }, ...rest.pieces],
                 distance: distance + rest.distance

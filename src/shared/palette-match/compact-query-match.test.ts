@@ -18,7 +18,9 @@ const NAMES = [
   'Garden-Relay',
   'Garden-Relay-2',
   'Orchard Mirror',
-  'OrchardStone-Mirror'
+  'OrchardStone-Mirror',
+  'Api2Server',
+  'MCPServer'
 ]
 
 function search(query: string): string[] {
@@ -106,6 +108,7 @@ describe('palette whole-query compact and typo fallback', () => {
       'OrchardStone-Mirror:compact'
     ])
     expect(search('mirrorstone')).toEqual([])
+    expect(search('mcpmcp')).toEqual([])
   })
 
   it('bounds typo tolerance by query length and skips digits', () => {
@@ -114,5 +117,6 @@ describe('palette whole-query compact and typo fallback', () => {
     expect(search('orchxxxd')).toEqual([])
     expect(search('relay3')).toEqual([])
     expect(search('xardenrelay')).toEqual([])
+    expect(search('apixserver')).toEqual([])
   })
 })

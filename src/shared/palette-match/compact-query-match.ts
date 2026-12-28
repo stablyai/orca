@@ -11,7 +11,7 @@ import { buildRangesByField } from './palette-match-rendering'
 import type { PaletteWord } from './text-segments'
 
 const SEPARATOR = /[\s\-_/.]/
-const DIGIT = /\p{N}/u
+export const DIGIT = /\p{N}/u
 const COMPACT_QUERY_MIN_LENGTH = 4
 
 export type CompactText = { text: string; offsets: readonly number[] }
@@ -67,6 +67,8 @@ export function findApproximateSubstring(
   let previousStart = width * 2
   let currentStart = width * 3
   const blocked = maxEdits + 1
+  // Digits in the text never take part in an edit, like digits in the query.
+  const digits = DIGIT.test(text) ? Array.from({ length: n }, (_, j) => DIGIT.test(text[j])) : null
   // The whole first code point, so an astral letter cannot match on its high surrogate alone.
   const first = String.fromCodePoint(pattern.codePointAt(0) ?? 0)
   for (let j = 0; j <= n; j += 1) {
@@ -81,14 +83,15 @@ export function findApproximateSubstring(
     const character = pattern[i - 1]
     for (let j = 1; j <= n; j += 1) {
       const inFirst = i <= first.length
+      const digit = digits?.[j - 1] ?? false
       const substitute =
         character === text[j - 1]
           ? scratch[previous + j - 1]
-          : inFirst
+          : inFirst || digit
             ? blocked
             : scratch[previous + j - 1] + 1
       const skipPattern = inFirst ? blocked : scratch[previous + j] + 1
-      const skipText = i < first.length ? blocked : scratch[current + j - 1] + 1
+      const skipText = i < first.length || digit ? blocked : scratch[current + j - 1] + 1
       let cost = substitute
       let start = scratch[previousStart + j - 1]
       if (skipPattern < cost) {
@@ -186,6 +189,15 @@ export function wordPrefixMinPiece(w: number, nextWord: number, contiguous: bool
   return contiguous && w === nextWord ? 1 : WORD_PREFIX_MIN_PIECE
 }
 
+/** First word from `from` that starts at or after `end`, so overlapping words never reread text. */
+export function nextWordAfter(words: readonly PaletteWord[], from: number, end: number): number {
+  let index = from
+  while (index < words.length && words[index].start < end) {
+    index += 1
+  }
+  return index
+}
+
 /**
  * Splits the compact query into word prefixes, in order, skipping words between them:
  * `gardenhub` -> **Garden**Relay**Hub**.
@@ -209,9 +221,14 @@ function matchWordPrefixChain(query: string, words: readonly PaletteWord[]): Tex
         if (!word.startsWith(query.slice(queryIndex, queryIndex + length))) {
           continue
         }
-        const rest = visit(queryIndex + length, w + 1, length === word.length)
+        const end = words[w].start + length
+        const rest = visit(
+          queryIndex + length,
+          nextWordAfter(words, w + 1, end),
+          length === word.length
+        )
         if (rest) {
-          return [{ start: words[w].start, end: words[w].start + length }, ...rest]
+          return [{ start: words[w].start, end }, ...rest]
         }
       }
     }
