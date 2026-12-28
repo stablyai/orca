@@ -42,7 +42,7 @@ function collectObjectIconHrefs(source: string): IndexedHref[] {
     LINK_ICON_OBJECT_RE.lastIndex = start
     const match = LINK_ICON_OBJECT_RE.exec(source)
     const href = match?.[1]
-    if (href !== undefined && !seen.has(href)) {
+    if (match && href !== undefined && !seen.has(href)) {
       seen.add(href)
       const openBraceOffset = match[0].lastIndexOf('{')
       matches.push({

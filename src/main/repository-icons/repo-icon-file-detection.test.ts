@@ -2,7 +2,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { detectRepoFileIcon } from './repo-icon-file-detection'
+
+const LOCAL_ROUTE = { kind: 'local', hostId: LOCAL_EXECUTION_HOST_ID } as const
 
 const PNG_1X1 = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2m0AAAAASUVORK5CYII=',
@@ -43,7 +46,7 @@ describe('detectRepoFileIcon', () => {
       ].join('\n')
     )
 
-    const htmlIcon = await detectRepoFileIcon(htmlRepo, { kind: 'local' })
+    const htmlIcon = await detectRepoFileIcon(htmlRepo, LOCAL_ROUTE)
     expect(htmlIcon).toMatchObject({
       type: 'image',
       source: 'file',
@@ -63,7 +66,7 @@ describe('detectRepoFileIcon', () => {
       ].join('\n')
     )
 
-    const tsxIcon = await detectRepoFileIcon(rootTsxRepo, { kind: 'local' })
+    const tsxIcon = await detectRepoFileIcon(rootTsxRepo, LOCAL_ROUTE)
     expect(tsxIcon).toMatchObject({
       type: 'image',
       source: 'file',
