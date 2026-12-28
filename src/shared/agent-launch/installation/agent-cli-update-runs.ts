@@ -141,18 +141,6 @@ export function agentCliUpdateRunsAfterCheck(
   return next
 }
 
-/** A check's rows for the `eligible` agents it asked about, beside what is known of the others. */
-export function mergeAgentCliRows<T extends { agent: AgentCliUpdateAgent }>(
-  existing: readonly T[],
-  incoming: readonly T[],
-  eligible: ReadonlySet<AgentCliUpdateAgent>
-): T[] {
-  const byAgent = new Map(existing.map((e) => [e.agent, e]))
-  eligible.forEach((a) => byAgent.delete(a))
-  incoming.forEach((e) => eligible.has(e.agent) && byAgent.set(e.agent, e))
-  return AGENT_CLI_UPDATE_AGENTS.flatMap((a) => (byAgent.has(a) ? [byAgent.get(a)!] : []))
-}
-
 /** Every update offered or run on a host, in the agent list's order. */
 export function agentCliUpdateHostRows(host: AgentCliUpdateHost): AgentCliUpdateHostRow[] {
   return AGENT_CLI_UPDATE_AGENTS.filter(

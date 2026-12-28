@@ -1978,12 +1978,6 @@
       "wordsOnly": "Solo se admite texto. Cierra esta barra para enviar archivos al chat.",
       "noLongerOpen": "Ya no hace falta responder. Cierra esta barra para volver al chat.",
       "openInItems": "Abrir en Elementos"
-    },
-    "modelUpdate": {
-      "requires": "Requiere {{product}} {{version}}+",
-      "switchTo": "Cambiar a {{target}}",
-      "channelLag": "Requiere {{product}} {{version}}+ (canal v{{latest}})",
-      "runItOn": "Ejecútalo en {{host}}"
     }
   },
   "common": {
@@ -3619,6 +3613,10 @@
       "updateAnywayCounted": "Hay terminales en ejecución en este host. Seguirán ejecutándose durante la actualización y sus paneles se reconectarán cuando se reinicie el servidor de Orca.",
       "serverUpdatedTo": "{{server}} se actualizó a {{version}}",
       "updateComputerFirst": "Actualiza primero {{computer}}",
+      "requiresVersion": "Requiere {{product}} {{version}}+",
+      "switchTo": "Cambiar a {{target}}",
+      "channelLag": "Requiere {{product}} {{version}}+ (canal v{{latest}})",
+      "runItOn": "Ejecútalo en {{host}}",
       "updateInstructions": "Instrucciones de actualización:",
       "failure": {
         "restartToInstallFailedMac": "No se pudo reiniciar para instalar la actualización. Cierra y vuelve a abrir Orca, luego inténtalo de nuevo.",

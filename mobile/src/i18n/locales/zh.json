@@ -1861,12 +1861,6 @@
       "wordsOnly": "这里只能用文字回答。关闭此栏后即可向聊天发送文件",
       "noLongerOpen": "此问题已无需回答。关闭此栏即可返回聊天",
       "openInItems": "在“事项”中打开"
-    },
-    "modelUpdate": {
-      "requires": "需要 {{product}} {{version}}+",
-      "switchTo": "切换到 {{target}}",
-      "channelLag": "需要 {{product}} {{version}}+（通道 v{{latest}}）",
-      "runItOn": "在 {{host}} 上运行"
     }
   },
   "common": {
@@ -3472,6 +3466,10 @@
       "failedPolicy": "你的更新策略不允许此更新。",
       "failedVersionMismatch": "下载的更新在安装前发生了变化。请重新检查后再重试。",
       "failedRuntimeChanged": "Orca 自上次检查以来已重启。请重新检查后再重试。",
+      "requiresVersion": "需要 {{product}} {{version}}+",
+      "switchTo": "切换到 {{target}}",
+      "channelLag": "需要 {{product}} {{version}}+（通道 v{{latest}}）",
+      "runItOn": "在 {{host}} 上运行",
       "updateInstructions": "更新说明：",
       "failure": {
         "restartToInstallFailedMac": "无法重启以安装更新。请退出并重新打开 Orca，然后再试一次。",

@@ -387,6 +387,10 @@
       "serverUpdatedTo": "{{server}} updated to {{version}}",
       "sshTerminal": "SSH terminal",
       "updateComputerFirst": "Update {{computer}} first",
+      "requiresVersion": "Requires {{product}} {{version}}+",
+      "switchTo": "Switch to {{target}}",
+      "channelLag": "Requires {{product}} {{version}}+ (channel v{{latest}})",
+      "runItOn": "Run it on {{host}}",
       "updateInstructions": "Update instructions:",
       "failure": {
         "restartToInstallFailedMac": "Could not restart to install the update. Quit and reopen Orca, then try again.",
@@ -5521,12 +5525,6 @@
       "remembered_one": "{{count}} thing remembered",
       "remembered_other": "{{count}} things remembered",
       "title": "What changed"
-    },
-    "modelUpdate": {
-      "requires": "Requires {{product}} {{version}}+",
-      "switchTo": "Switch to {{target}}",
-      "channelLag": "Requires {{product}} {{version}}+ (channel v{{latest}})",
-      "runItOn": "Run it on {{host}}"
     }
   },
   "sourceControl": {

@@ -1,6 +1,7 @@
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { Check, Copy } from 'lucide-react-native'
 import type { AgentCliUpdateAgent } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
+import type { AgentCliUpdateHostRow } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
 import { AGENT_CLI_PRODUCT_NAMES } from '../../../../../src/shared/agent-launch/installation/agent-cli-product-names'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
@@ -17,6 +18,19 @@ export type HostAgentCliUpdateFailure = {
   command?: string
   /** False when the computer can't run this update itself. */
   retryable: boolean
+}
+
+export function hostAgentCliUpdateFailure(
+  row: AgentCliUpdateHostRow | undefined
+): HostAgentCliUpdateFailure | null {
+  return row?.run?.phase === 'failed'
+    ? {
+        agent: row.agent,
+        output: row.run.output,
+        ...(row.run.command ? { command: row.run.command } : {}),
+        retryable: row.update?.runnable === true
+      }
+    : null
 }
 
 /** What an agent CLI update ran on the computer and what it printed, with one way forward. */

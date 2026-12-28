@@ -1,13 +1,13 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type {
-  AgentCliChannelLag,
-  AgentCliUpdate,
-  AgentCliUpdateAgent
+import {
+  AGENT_CLI_UPDATE_AGENTS,
+  type AgentCliChannelLag,
+  type AgentCliUpdate,
+  type AgentCliUpdateAgent
 } from '../../../../../shared/agent-launch/installation/agent-cli-update'
 import {
   agentCliUpdateRunsAfterCheck,
-  mergeAgentCliRows,
   sameAgentCliUpdates,
   type AgentCliUpdateRun,
   type AgentCliUpdateHost
@@ -19,6 +19,17 @@ export const agentCliCheckScopeKey = (
   agents: readonly AgentCliUpdateAgent[] | undefined,
   refresh: boolean
 ): string => `${agents ? [...new Set(agents)].sort().join(',') : ''}${refresh ? '|refresh' : ''}`
+
+function mergeByAgent<T extends { agent: AgentCliUpdateAgent }>(
+  existing: readonly T[],
+  incoming: readonly T[],
+  eligible: ReadonlySet<AgentCliUpdateAgent>
+): T[] {
+  const byAgent = new Map(existing.map((e) => [e.agent, e]))
+  eligible.forEach((a) => byAgent.delete(a))
+  incoming.forEach((e) => eligible.has(e.agent) && byAgent.set(e.agent, e))
+  return AGENT_CLI_UPDATE_AGENTS.flatMap((a) => (byAgent.has(a) ? [byAgent.get(a)!] : []))
+}
 
 export function applyAgentCliRunAnswer(
   host: AgentCliUpdateHost,
@@ -50,8 +61,8 @@ export function applyAgentCliCheckAnswer(
   eligible: ReadonlySet<AgentCliUpdateAgent>,
   sentAt: number
 ): AgentCliUpdateHost {
-  const nextUpdates = mergeAgentCliRows(host.updates, updates, eligible)
-  const nextLags = mergeAgentCliRows(host.channelLags ?? [], channelLags, eligible)
+  const nextUpdates = mergeByAgent(host.updates, updates, eligible)
+  const nextLags = mergeByAgent(host.channelLags ?? [], channelLags, eligible)
   const eligibleAtLatest = atLatest?.filter((agent) => eligible.has(agent))
   const runs = agentCliUpdateRunsAfterCheck(host.runs, eligibleAtLatest, sentAt)
   const stale = host.updated !== undefined && nextUpdates.some((u) => host.updated?.[u.agent])

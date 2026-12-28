@@ -1916,12 +1916,6 @@
       "wordsOnly": "텍스트로만 답변할 수 있습니다. 채팅에 파일을 보내려면 이 표시줄을 닫으세요.",
       "noLongerOpen": "더 이상 답변할 필요가 없습니다. 이 표시줄을 닫고 채팅으로 돌아가세요.",
       "openInItems": "항목에서 열기"
-    },
-    "modelUpdate": {
-      "requires": "{{product}} {{version}}+ 필요",
-      "switchTo": "{{target}}(으)로 전환",
-      "channelLag": "{{product}} {{version}}+ 필요 (채널 v{{latest}})",
-      "runItOn": "{{host}}에서 실행하세요"
     }
   },
   "common": {
@@ -3526,6 +3520,10 @@
       "updateAnywayCounted": "이 호스트에서 터미널이 실행 중입니다. 터미널은 업데이트 중에도 계속 실행되고, Orca 서버가 다시 시작되면 해당 창이 다시 연결됩니다.",
       "serverUpdatedTo": "{{server}}: {{version}}(으)로 업데이트됨",
       "updateComputerFirst": "{{computer}}을(를) 먼저 업데이트하세요",
+      "requiresVersion": "{{product}} {{version}}+ 필요",
+      "switchTo": "{{target}}(으)로 전환",
+      "channelLag": "{{product}} {{version}}+ 필요 (채널 v{{latest}})",
+      "runItOn": "{{host}}에서 실행하세요",
       "updateInstructions": "업데이트 안내:",
       "failure": {
         "restartToInstallFailedMac": "업데이트를 설치하기 위해 다시 시작하지 못했습니다. Orca를 종료한 뒤 다시 열고 다시 시도하세요.",

@@ -59,8 +59,6 @@ export type HostEntry = {
   check: InFlightCheck | null
   forced: InFlightCheck | null
   checkedAt: number
-  /** When each agent was last asked about on its own; Infinity while that answer is on its way. */
-  agentCheckedAt: Map<AgentCliUpdateAgent, number>
   slots: PrioritySemaphore
   events: HostUpdateEventState
   revision: number
@@ -74,7 +72,6 @@ export function createHostEntry(): HostEntry {
     check: null,
     forced: null,
     checkedAt: 0,
-    agentCheckedAt: new Map(),
     slots: new PrioritySemaphore(AGENT_CLI_UPDATES_AT_ONCE),
     events: createHostUpdateEventState(),
     revision: 0,

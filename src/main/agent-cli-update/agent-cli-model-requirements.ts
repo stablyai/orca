@@ -10,6 +10,7 @@ import {
 } from '#shared/agent-session/options/model-catalog/legacy-agent-models'
 import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import type {
+  AGENT_CLI_MODEL_REQUIREMENT_AGENTS,
   AgentCliModelRequirement,
   AgentCliUpdateAgent
 } from '#shared/agent-launch/installation/agent-cli-update'
@@ -51,7 +52,7 @@ export type AgentCliModelRequirementList = {
   models: PublishedModel[]
   newestFirst: PublishedModel[]
   /** The highest version any listed model needs. */
-  needs: Record<'claude' | 'codex', string>
+  needs: Record<(typeof AGENT_CLI_MODEL_REQUIREMENT_AGENTS)[number], string>
   signature: string
 }
 

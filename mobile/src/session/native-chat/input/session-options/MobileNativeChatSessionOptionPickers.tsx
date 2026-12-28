@@ -7,8 +7,7 @@ import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { MobileNativeChatModelCliUpdateSection } from './MobileNativeChatModelCliUpdateRow'
-import { useMobileModelCliUpdateSheet } from './use-mobile-model-cli-update-sheet'
+import { useMobileModelCliUpdate } from './use-mobile-model-cli-update'
 import { useMoreModelsShown } from './use-more-models-shown'
 import {
   MobileNativeChatModelSearchList,
@@ -142,14 +141,17 @@ function PickersBody(
   const v = resolvePickerLists(controller.snapshot, harnessSwitch, pickerData, page)
   const { permission, model, homeRows, activeDescriptor } = v
   const modelView = activeDescriptor !== undefined && activeDescriptor === model
-  const modelUpdate = useMobileModelCliUpdateSheet({
+  const modelUpdate = useMobileModelCliUpdate({
     lists: v,
-    modelView,
+    listShown: modelView,
     context: props.harnessSwitchContext,
-    pickerData,
-    optionSurface: controller.optionSurface,
-    onClosePicker: () => onNavigate(null),
-    onOpenPicker: onDrawerOpen
+    relist: v.switchingTarget
+      ? pickerData?.demandTargetCatalog
+      : controller.optionSurface?.demandModelCatalog,
+    onDismissed: () => {
+      onNavigate(null)
+      onDrawerAfterClose?.()
+    }
   })
   const canOpen = !sendInFlight && pendingId === null && v.hasControls
   useEffect(() => {
@@ -279,7 +281,7 @@ function PickersBody(
         }}
       />
       <BottomDrawer
-        visible={sheetVisible}
+        visible={sheetVisible && !modelUpdate.coversPicker}
         scrollResetKey={presentation?.page ?? null}
         fillAvailable={searchSheet}
         contentScrollable={!searchSheet}
@@ -287,7 +289,7 @@ function PickersBody(
         onAfterClose={() => {
           moreModels.reset()
           setSearchLayout({ page: null, search: false })
-          if (!modelUpdate.followPicker()) {
+          if (!modelUpdate.followsPicker()) {
             onDrawerAfterClose?.()
           }
         }}
@@ -352,8 +354,7 @@ function PickersBody(
                     model={activeDescriptor}
                     disabled={locked(activeDescriptor)}
                     moreChoices={moreModels}
-                    cliUpdate={modelUpdate.cliUpdate}
-                    onOpenUpdateFailure={modelUpdate.openFailure}
+                    updateRow={modelUpdate.row}
                     onSetOption={(v) => applyOption(activeDescriptor, v)}
                   />
                 ) : (
@@ -373,13 +374,7 @@ function PickersBody(
                     )}
                   </ListGroup>
                 )}
-                {modelView && !modelSearchView ? (
-                  <MobileNativeChatModelCliUpdateSection
-                    model={activeDescriptor}
-                    cliUpdate={modelUpdate.cliUpdate}
-                    onOpenFailure={modelUpdate.openFailure}
-                  />
-                ) : null}
+                {modelView && !modelSearchView ? modelUpdate.row('') : null}
                 {showWorkingNotice ? <SessionOptionLockCaption /> : null}
                 {sessionOptionDispatchUnconfirmed(activeDescriptor) ? (
                   <SessionOptionCaption>

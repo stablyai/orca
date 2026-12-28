@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import {
   AGENT_CLI_UPDATE_AGENTS,
+  type AgentCliUpdate,
   type AgentCliUpdateAgent,
   type AgentCliUpdateRunResult
 } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
@@ -9,7 +10,6 @@ import {
   AGENT_CLI_UPDATE_RUN_TIMEOUT_MS,
   agentCliUpdateRunAfter,
   callAgentCliUpdateRun,
-  mergeAgentCliRows,
   type AgentCliUpdateRun,
   type AgentCliUpdateRunAnswer
 } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
@@ -111,54 +111,6 @@ export function checkHostAgentCliUpdates(
   options: { force?: boolean } = {}
 ): Promise<void> {
   return checkEntry(hostId, entryFor(hostId), client, options.force === true).promise
-}
-
-/**
- * Asks about one agent's CLI as its model list opens, with Orca's newest model list. A check of every
- * CLI under way or just made answers it too.
- */
-export function checkHostAgentCliUpdate(
-  hostId: string,
-  client: RpcClient,
-  agent: AgentCliUpdateAgent
-): void {
-  const entry = entryFor(hostId)
-  const sentClock = Date.now()
-  const askedAt = Math.max(entry.checkedAt, entry.agentCheckedAt.get(agent) ?? 0)
-  if (entry.check || sentClock - askedAt < CHECK_REUSE_MS) {
-    return
-  }
-  entry.agentCheckedAt.set(agent, Infinity)
-  const sentAt = entry.revision
-  void agentCliUpdatesCheck
-    .request(
-      client,
-      { agents: [agent], refreshModelList: true },
-      { timeoutMs: AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS }
-    )
-    .then((reply) => {
-      const answer = agentCliUpdatesCheck.interpret(reply)
-      entry.agentCheckedAt.set(agent, sentClock)
-      // A check of every CLI sent since knows more.
-      if (entry.checkedAt > sentClock) {
-        return
-      }
-      const { updates, channelLags } = filterStaleCheckAnswer(answer, entry.updatedAt, sentAt)
-      const asked = new Set([agent])
-      write(hostId, entry, (host) =>
-        applyHostCliCheckAnswer(
-          host,
-          answer.current,
-          mergeAgentCliRows(host.updates, updates, asked),
-          mergeAgentCliRows(host.channelLags ?? [], channelLags, asked),
-          [],
-          sentClock
-        )
-      )
-    })
-    .catch(() => {
-      entry.agentCheckedAt.delete(agent)
-    })
 }
 
 function checkEntry(
@@ -263,14 +215,16 @@ function settleRun(
 export async function runHostAgentCliUpdate(
   hostId: string,
   client: RpcClient,
-  agent: AgentCliUpdateAgent
+  agent: AgentCliUpdateAgent,
+  /** What a caller that reads this one agent by itself was offered; no other CLI is read for it. */
+  offer?: AgentCliUpdate
 ): Promise<boolean> {
   const entry = entryFor(hostId)
   if (isBusyRun(entry.state.runs[agent])) {
     return false
   }
   entry.client = client
-  const target = entry.state.updates.find((u) => u.agent === agent)?.latestVersion ?? ''
+  const target = (offer ?? entry.state.updates.find((u) => u.agent === agent))?.latestVersion ?? ''
   forgetUnansweredRun(entry.events, agent)
   writeRun(hostId, entry, agent, { phase: 'queued' })
   const release = await entry.slots.acquire(0)
@@ -293,7 +247,9 @@ export async function runHostAgentCliUpdate(
     dropActiveOwnRun(entry.events, agent, activeRun)
     return false
   }
-  const settled = settleRun(hostId, entry, agent, result, target, activeRun.finishEventCheck)
+  // Names the release it aimed for, so its failure never covers a newer offer.
+  const aimed = result.ok || !offer ? result : { latestVersion: target, ...result }
+  const settled = settleRun(hostId, entry, agent, aimed, target, activeRun.finishEventCheck)
   if (late && settled) {
     markUnanswered(hostId, entry, client, agent, settled, activeRun)
     void late.then((answer) => {
@@ -308,6 +264,10 @@ export async function runHostAgentCliUpdate(
         settleAnswer(hostId, entry, client, agent, answer, target, activeRun)
       }
     })
+  } else if (offer && entry.events.eventListeners === 0) {
+    // Edit computer reads them all when it opens next.
+    entry.checkedAt = 0
+    dropActiveOwnRun(entry.events, agent, activeRun)
   } else if (!answered && settled) {
     dropActiveOwnRun(entry.events, agent, activeRun)
     markUnanswered(hostId, entry, client, agent, settled, activeRun)
@@ -368,7 +328,11 @@ export function forgetDoneHostAgentCliUpdates(hostId: string): void {
   }
 }
 
-export function useHostAgentCliUpdates(hostId: string): HostAgentCliUpdates {
-  const read = (): HostAgentCliUpdates => entries.get(hostId)?.state ?? EMPTY_HOST_AGENT_CLI_UPDATES
-  return useSyncExternalStore(listeners.subscribe, read, read)
+const unwatched = () => () => {}
+
+/** Null listens to nothing, for a surface that isn't shown. */
+export function useHostAgentCliUpdates(hostId: string | null): HostAgentCliUpdates {
+  const read = (): HostAgentCliUpdates =>
+    (hostId !== null && entries.get(hostId)?.state) || EMPTY_HOST_AGENT_CLI_UPDATES
+  return useSyncExternalStore(hostId === null ? unwatched : listeners.subscribe, read, read)
 }

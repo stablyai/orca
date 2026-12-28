@@ -10,6 +10,7 @@ import {
   agentPickerModels
 } from '../../../../../../src/shared/agent-launch/picker/agent-launch-picker-catalog'
 import type {
+  ModelListDemand,
   SessionOptionDescriptor,
   SessionOptionValue
 } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
@@ -43,8 +44,8 @@ export type MobileHarnessSwitchPickerData = {
   targetDescriptors: SessionOptionDescriptor[]
   targetModelLabel?: string
   setTargetOption: (id: string, value: SessionOptionValue) => Promise<boolean>
-  /** Reads the picked agent's lists again; `onListed` runs once they have arrived, or can't. */
-  relistTarget: (onListed: () => void) => void
+  /** Reads the picked agent's lists again. */
+  demandTargetCatalog: (demand?: ModelListDemand) => void
 }
 
 export function harnessSwitchTargetWorktree(worktreeId: string): string | undefined {
@@ -282,14 +283,13 @@ export function useMobileHarnessSwitchPicker(args: {
     pendingSwitch && unavailableReason === null && pendingSwitch.agent !== activeAgent
       ? pendingSwitch.agent
       : null
-  const [relist, setRelist] = useState<{ onListed: () => void }>()
-  const relistTarget = useCallback((onListed: () => void) => setRelist({ onListed }), [])
+  const [demand, demandTargetCatalog] = useState<ModelListDemand>()
   const host = useHostTargetModelChoices(client, connected, {
     agent: targetAgent,
     worktree: harnessSwitchTargetWorktree(worktreeId),
     scopeKey: `${hostId}\n${worktreeId}\n${targetAgent ?? ''}`,
     pickedModel: pendingSwitch?.model,
-    relist,
+    demand,
     supportsEffortDiscovery:
       hostCapabilities?.includes(AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY) === true
   })
@@ -324,16 +324,8 @@ export function useMobileHarnessSwitchPicker(args: {
       targetDescriptors,
       targetModelLabel,
       setTargetOption,
-      relistTarget
+      demandTargetCatalog
     }),
-    [
-      agents,
-      inventoryFailed,
-      relistTarget,
-      retryInventory,
-      setTargetOption,
-      targetDescriptors,
-      targetModelLabel
-    ]
+    [agents, inventoryFailed, retryInventory, setTargetOption, targetDescriptors, targetModelLabel]
   )
 }

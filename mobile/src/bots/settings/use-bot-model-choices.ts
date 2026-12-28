@@ -13,6 +13,7 @@ import { keptSetupCatalog } from '../../../../src/shared/agent-launch/picker/age
 import type { BotLaunch } from '../../../../src/shared/bots/chats/bot-launch'
 import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { listedModelDescribing } from '../../../../src/shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
+import type { ModelListDemand } from '../../../../src/shared/native-chat/input/native-chat-session-options'
 import { parseStructuredLaunchSeedOptions } from '../../../../src/shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { usesModelSpecificAcpEfforts } from '../../../../src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
@@ -95,11 +96,11 @@ export function useHostTargetModelChoices(
     scopeKey: string
     pickedModel?: string
     supportsEffortDiscovery?: boolean
-    /** A new one reads the lists again; `onListed` runs once they have arrived, or can't. */
-    relist?: { onListed?: () => void }
+    /** Each new one reads the lists again. */
+    demand?: ModelListDemand
   }
 ): HostModelChoices | null {
-  const { agent, worktree, scopeKey: key, pickedModel, relist } = target
+  const { agent, worktree, scopeKey: key, pickedModel, demand } = target
   const supportsEffortDiscovery =
     target.supportsEffortDiscovery === true && agent !== null && usesModelSpecificAcpEfforts(agent)
   const [answer, setAnswer] = useState<{ key: string; host: HostModelChoices | null } | null>(null)
@@ -137,7 +138,7 @@ export function useHostTargetModelChoices(
           baseState.attempted.add(initialModel)
         }
         setAnswer({ key, host: nextHost })
-        relist?.onListed?.()
+        demand?.onListed?.()
       },
       () => {
         if (!live) {
@@ -145,13 +146,13 @@ export function useHostTargetModelChoices(
         }
         baseState.loading = false
         setAnswer((held) => (held?.key === key && held.host ? held : { key, host: null }))
-        relist?.onListed?.()
+        demand?.onListed?.()
       }
     )
     return () => {
       live = false
     }
-  }, [client, online, agent, worktree, key, relist])
+  }, [client, online, agent, worktree, key, demand])
   const demandedModel =
     supportsEffortDiscovery &&
     activeModel &&

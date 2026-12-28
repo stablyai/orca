@@ -3,6 +3,7 @@ import type { AgentSessionModelCatalogResult } from '../../../../../../src/share
 import type { AgentSessionOptionCatalog } from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import type { StructuredAgentSessionOptionRecord } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-option-state'
 import type { StructuredAgentSessionOptionState } from '../../../../../../src/shared/agent-session/options/structured-agent-session-options'
+import type { ModelListDemand } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
   isHostModelListingWaitInFlight,
@@ -48,7 +49,7 @@ export function useMobileHostModelCatalogUpgrade(args: {
   updateOptionState: (
     update: (current: StructuredAgentSessionOptionState) => StructuredAgentSessionOptionState
   ) => void
-}): (onListed?: () => void) => void {
+}): (demand?: ModelListDemand) => void {
   const {
     activeOptionRecordRef,
     agent,
@@ -70,18 +71,23 @@ export function useMobileHostModelCatalogUpgrade(args: {
     receiver.current = args.receiveCatalog
     recordsNewChat.current = newLaunch && args.hasTurn !== true
   }, [args.receiveCatalog, newLaunch, args.hasTurn])
-  const [reread, setReread] = useState<{ onListed?: () => void }>({})
+  const [rereads, setRereads] = useState(0)
   const selectedModel = usesModelSpecificAcpEfforts(agent ?? '') ? args.selectedModel : undefined
-  const recheck = useCallback(
+  const awaiting = useRef<ModelListDemand>({})
+  const recheck = useCallback((demand?: ModelListDemand) => {
     // A later demand's list answers an earlier one still waiting.
-    (onListed?: () => void) => setReread((held) => ({ onListed: onListed ?? held.onListed })),
-    []
-  )
+    awaiting.current = demand?.onListed ? demand : awaiting.current
+    setRereads((count) => count + 1)
+  }, [])
   useEffect(() => {
     if (!client || !sessionId || !enabled || !agent || !optionCatalog) {
       return
     }
     let stale = false
+    const listed = (): void => {
+      awaiting.current.onListed?.()
+      awaiting.current = {}
+    }
     const key = `${agent}\u0000${sessionId}`
     // A read sent before the chat's first turn or send answers for the account a new chat pins;
     // so does the listing such a read waits on, whichever later run picks that up. Each new read decides alone.
@@ -119,14 +125,14 @@ export function useMobileHostModelCatalogUpgrade(args: {
       }
       receiver.current(catalog, settled ? 'settled' : event)
       if (!catalog.listingInProgress) {
-        reread.onListed?.()
+        listed()
       }
     }
     // A refused or failed read is no list: the built-in one becomes usable, naming nothing.
     const settleBuiltin = (): void => {
       if (!stale) {
         receiver.current(null, 'demand')
-        reread.onListed?.()
+        listed()
       }
     }
     let leave: (() => void) | undefined
@@ -194,7 +200,7 @@ export function useMobileHostModelCatalogUpgrade(args: {
     selectedModel,
     updateOptionState,
     worktree,
-    reread
+    rereads
   ])
   return recheck
 }
