@@ -218,7 +218,7 @@ export function structuredAgentSessionRideAlong(
       await ctx.journal.appendItem(
         {
           provider: 'orca',
-          clientMessageId: `turn-context:${submission.clientMessageId}`
+          clientMessageId: plan.noteId ?? `turn-context:${submission.clientMessageId}`
         },
         plan.note,
         { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }

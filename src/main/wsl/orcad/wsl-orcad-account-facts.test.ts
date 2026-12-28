@@ -1,10 +1,14 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import { readWslAccountFacts, wslAccountFactsCommand } from './wsl-orcad-account-facts'
+
+// Debian's and Ubuntu's sh, which some Linux distros lack. In CI a missing dash fails instead of skipping.
+const DASH = '/bin/dash'
+const lacksDash = !existsSync(DASH) && !process.env.CI
 
 // A managed orcad's argv as `ps -eo uid=,args=` prints it; it listens on 6800 or the next free port.
 const ROOT_ORCAD =
@@ -47,10 +51,8 @@ describe.skipIf(process.platform === 'win32')('WSL account facts probe', () => {
   })
 
   // A runtime under a home whose path has a space still names its owner; the wrapper still doesn't.
-  it.each([
-    ['sh', 'sh'],
-    ['dash', process.platform === 'darwin' ? '/bin/dash' : 'dash']
-  ])('names a server whose runtime path has a space (%s)', (_label, shell) => {
+  it.for(['sh', DASH])('names a server whose runtime path has a space (%s)', (shell, { skip }) => {
+    skip(shell === DASH && lacksDash, `${DASH} is not installed`)
     const dir = mkdtempSync(join(tmpdir(), 'orca-wsl-facts-'))
     dirs.push(dir)
     const home = '/home/dev box/.orca-remote'

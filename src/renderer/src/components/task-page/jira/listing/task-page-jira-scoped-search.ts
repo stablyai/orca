@@ -18,6 +18,45 @@ import {
   type JiraInputSearchResult
 } from '../../../../../../shared/jira/jira-issue-input-search'
 
+function splitJiraKeysToFit(keys: string[], scopeJql: (jql: string) => string): string[][] {
+  if (isRuntimeProviderSearchQueryWithinLimit(scopeJql(buildJiraIssueKeysJql(keys)))) {
+    return [keys]
+  }
+  if (keys.length <= 1) {
+    return []
+  }
+  const middle = Math.floor(keys.length / 2)
+  return [
+    ...splitJiraKeysToFit(keys.slice(0, middle), scopeJql),
+    ...splitJiraKeysToFit(keys.slice(middle), scopeJql)
+  ]
+}
+
+async function searchBoundedJiraKeys(
+  keys: string[],
+  scopeJql: (jql: string) => string,
+  search: (jql: string) => Promise<JiraIssue[]>,
+  limit: number
+): Promise<JiraIssue[]> {
+  const batches = splitJiraKeysToFit(keys, scopeJql)
+  const searchBatch = (batch: string[]) =>
+    searchJiraIssueKeys(batch, (jql) => search(scopeJql(jql)))
+  if (batches.length === 1) {
+    return searchBatch(batches[0])
+  }
+  const hits: JiraIssue[] = []
+  // Keep one request at a time per site when a scoped query needs splitting.
+  for (const batch of batches) {
+    try {
+      hits.push(...(await searchBatch(batch)))
+    } catch {
+      // Keep earlier hits; the text search that follows reports a real outage.
+      break
+    }
+  }
+  return sortByUpdatedAtDescending(hits).slice(0, limit)
+}
+
 /**
  * Searches within the sprint and project scope. A bare number is also looked up as a key in the
  * selected project, or else in each of `projects`.
@@ -56,16 +95,14 @@ export async function searchScopedTaskPageJiraIssues(
     bySite.set(siteId, group)
   }
   const results = await Promise.allSettled(
-    Array.from(bySite, ([siteId, projectKeys]) => {
-      const keys = listJiraIssueKeyCandidates(query, projectKeys)
-      if (
-        !keys.length ||
-        !isRuntimeProviderSearchQueryWithinLimit(scopeJql(buildJiraIssueKeysJql(keys)))
-      ) {
-        return Promise.resolve([])
-      }
-      return searchJiraIssueKeys(keys, (jql) => search(scopeJql(jql), siteId))
-    })
+    Array.from(bySite, ([siteId, projectKeys]) =>
+      searchBoundedJiraKeys(
+        listJiraIssueKeyCandidates(query, projectKeys),
+        scopeJql,
+        (jql) => search(jql, siteId),
+        limit
+      )
+    )
   )
   const hits = results.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))
   const first = results[0]

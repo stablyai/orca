@@ -228,7 +228,11 @@ export function agentSessionAttentionAssistantMessage(
   edge: AgentSessionAttentionEdge,
   lastAssistantMessage: string | undefined
 ): string | undefined {
-  return edge.type === 'completion' && edge.completion.withoutAssistantMessage
-    ? undefined
+  const completion = edge.type === 'completion' ? edge.completion : undefined
+  if (completion?.withoutAssistantMessage) {
+    return undefined
+  }
+  return typeof completion?.lastAssistantMessage === 'string'
+    ? completion.lastAssistantMessage
     : lastAssistantMessage
 }

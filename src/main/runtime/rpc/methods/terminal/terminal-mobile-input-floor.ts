@@ -1,7 +1,7 @@
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalViewsPart } from '../../../terminal/view/terminal-views-part'
 
 export type MobileInputFloorClaimHolder = {
-  current: ReturnType<OrcaRuntimeService['beginMobileInputFloor']>
+  current: ReturnType<TerminalViewsPart['beginMobileInputFloor']>
 }
 
 export async function commitMobileInputFloorClaim(
@@ -22,7 +22,7 @@ export async function commitMobileInputFloorClaim(
 }
 
 export function reserveTerminalSendInput(
-  runtime: Pick<OrcaRuntimeService, 'beginMobileInputFloor'>,
+  runtime: Pick<TerminalViewsPart, 'beginMobileInputFloor'>,
   claim: MobileInputFloorClaimHolder,
   mobileClientId: string | null | undefined,
   reserveReply?: (ptyId: string) => void,

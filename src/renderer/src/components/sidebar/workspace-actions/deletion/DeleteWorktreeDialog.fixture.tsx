@@ -3,6 +3,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { WorktreeAtRiskLocalFiles } from '../../../../../../shared/worktree/removal/at-risk-local-files'
+import { UNCHECKED_REMOVAL_REFUSAL } from '#shared/worktree/removal/removal'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { WorktreeDeleteState } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -142,6 +143,7 @@ function dialogFixture(
     store: {
       repos: [options.folder ? { ...repo, kind: 'folder' } : repo],
       worktreesByRepo: { [repo.id]: all },
+      gitStatusHostByWorktree: Object.fromEntries(all.map((item) => [item.id, 'local' as const])),
       gitStatusByWorktree: unchecked
         ? {}
         : Object.fromEntries(all.map((item) => [item.id, entries])),
@@ -272,6 +274,18 @@ export const forceDelete = dialogFixture({
       "fatal: '/Users/me/orca/workspaces/orca-plugins/fix-login' contains modified or untracked files, use --force to delete it",
     canForceDelete: true,
     forceDeleteReason: 'dirty'
+  }
+})
+
+export const forceDeleteUnchecked = dialogFixture({
+  target: shortWorktree,
+  entries: [],
+  incomplete: true,
+  deleteState: {
+    isDeleting: false,
+    error: `${UNCHECKED_REMOVAL_REFUSAL} Git reported: fatal: index file corrupt`,
+    canForceDelete: true,
+    forceDeleteReason: 'submodules'
   }
 })
 

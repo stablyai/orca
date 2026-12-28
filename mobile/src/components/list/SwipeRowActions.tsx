@@ -46,6 +46,12 @@ function takeLastSwiped(row: SwipeRow): void {
   }
 }
 
+/** Shuts the row left open, e.g. as its list starts scrolling. */
+export function closeSwipedRow(): void {
+  lastSwipedRow?.shut()
+  lastSwipedRow = null
+}
+
 function forgetLastSwiped(row: SwipeRow): void {
   if (lastSwipedRow === row) {
     lastSwipedRow = null

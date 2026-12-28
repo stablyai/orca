@@ -195,14 +195,6 @@ export async function checkGoogleSetupWrite(
   params: { change: z.infer<typeof GoogleSetupWrite>['change']; callerSessionId?: string }
 ): Promise<GoogleSetupChange> {
   const checked = googleSetupRuns().get(botId)
-  if (actor === 'bot') {
-    await ownerCardOnRefusal(context.runtime, botId, async () => {
-      if (params.change.action === 'done') {
-        await refuseUnfinishedDone(checked)
-      }
-      await refuseClientDoneWithoutKey(botId, checked, params.change)
-    })
-  }
   let startHome: ReturnType<typeof callerSetupHome> | undefined
   if (params.change.action === 'start') {
     startHome = callerSetupHome(context, botId, params.callerSessionId)
@@ -215,6 +207,15 @@ export async function checkGoogleSetupWrite(
     }
   } else {
     await requireSetupCaller(context, 'google', botId)
+  }
+  // After the Home check: these can change the run and its card.
+  if (actor === 'bot') {
+    await ownerCardOnRefusal(context.runtime, botId, async () => {
+      if (params.change.action === 'done') {
+        await refuseUnfinishedDone(checked)
+      }
+      await refuseClientDoneWithoutKey(botId, checked, params.change)
+    })
   }
   const hasPage = 'browserPageId' in params.change && Boolean(params.change.browserPageId)
   await requireSetupPageInAgentWorkspace(context.runtime, botId, params.change, {

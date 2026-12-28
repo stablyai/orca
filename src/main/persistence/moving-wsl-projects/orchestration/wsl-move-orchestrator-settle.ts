@@ -139,7 +139,9 @@ async function settleInDoubtMove(
     // A park is the user's to end, and a move waiting for its host says so until it connects.
     const retried = state.kind !== 'parked' && state.kind !== 'waiting-for-host'
     if (isHostSetupError(readiness) && retried && !changedUnder(record)) {
-      const { refused, waits } = hostSetupWait(readiness, (refusal) => apply(record, refusal))
+      const { refused, waits } = hostSetupWait(record, readiness, (refusal) =>
+        apply(record, refusal)
+      )
       commit(waits, refused)
     } else if (
       isHostSetupError(readiness) &&

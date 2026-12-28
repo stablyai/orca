@@ -51,6 +51,7 @@ import {
   endsHostSetupWait,
   hostSetupWait,
   isHostSetupError,
+  withHostSetupDisproved,
   withHostSetupWaitEnded
 } from './wsl-move-orchestrator-host-setup-wait'
 import { withWslMoveStoredParkTold } from './wsl-move-orchestrator-notice'
@@ -288,6 +289,9 @@ export async function runWslMoveOrchestratorStep(
   // host is touched or an attempt is spent; the caller checks again later.
   const present = own ? userPresent(ports) : undefined
   if (present) {
+    if (ports.isHostReady(distro)) {
+      commit(withHostSetupDisproved(record, now()))
+    }
     return present
   }
   if (trigger !== 'user' && !(await isSameDistro())) {
@@ -301,7 +305,9 @@ export async function runWslMoveOrchestratorStep(
     if (readiness !== 'ready' || changedUnder(record)) {
       if (isHostSetupError(readiness) && !changedUnder(record)) {
         // Nothing else would wake a move whose host could not be set up.
-        const { refused, waits } = hostSetupWait(readiness, (refusal) => apply(record, refusal))
+        const { refused, waits } = hostSetupWait(record, readiness, (refusal) =>
+          apply(record, refusal)
+        )
         commit(waits, refused)
         return { hostFailed: readiness.failed }
       }

@@ -385,6 +385,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
                 placed
               }}
               groups={merged.list.groups}
+              listKey={`${walkKey}:${shownScope}`}
               seenEventId=""
               closedTotal={merged.list.closedTotal}
               onMoreClosed={isHeld ? null : merged.list.loadMoreClosed}

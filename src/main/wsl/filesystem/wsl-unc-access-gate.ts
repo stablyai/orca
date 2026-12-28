@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import {
   wslDistroStoppedMessage,
@@ -12,14 +13,16 @@ import {
   noteWslDistroWoken,
   wasWslDistroMayHaveStoppedSince
 } from '../discovery/wsl-background-distro-gate'
+import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
 import { releaseWslDistroWorkAfterAct } from '../discovery/wsl-distro-act-release'
 import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known-read'
 import {
   recheckWslMappedDriveFromGate,
-  refreshWslMappedDriveFromGate
+  refreshWslMappedDriveFromGate,
+  type WslDriveWake
 } from './wsl-mapped-drive-gate-checks'
 import { blockedWslDistroForPath, type BlockedWslDistro } from './wsl-path-blocked-distro'
-import { localGitRuntimeDistro } from '../../git/command-runner/host-routing/local-git-runtime-route'
+import { localGitRuntimeDistro } from '../../git/command-runner/host-routing/local-git-runtime-router'
 import {
   assertWslBridgePathOnline,
   WslBridgeOfflineError
@@ -42,9 +45,10 @@ export {
  */
 export function runAsWslUserAct<T>(
   distro: string | null | readonly (string | null)[],
-  act: () => Promise<T>
+  act: () => Promise<T>,
+  didStart?: () => boolean
 ): Promise<T> {
-  return runScopedWslUserAct(distro, act, { onSettled: noteWslDistroWoken })
+  return runScopedWslUserAct(distro, act, { onSettled: noteWslDistroWoken, didStart })
 }
 
 export class WslDistroStoppedError extends Error {
@@ -66,6 +70,12 @@ export class WslDistroUnverifiableError extends Error {
     super(wslDistroUnverifiableMessage(distro))
     this.name = 'WslDistroUnverifiableError'
   }
+}
+
+export function isWslDistroRefusal(
+  error: unknown
+): error is WslDistroStoppedError | WslDistroUnverifiableError {
+  return error instanceof WslDistroStoppedError || error instanceof WslDistroUnverifiableError
 }
 
 /**
@@ -136,20 +146,42 @@ export function passiveWslRead(): PassiveWslRead | undefined {
 export async function guardWslUncPathAccess<T>(
   path: string,
   access: () => Promise<T>,
-  options: { wake?: boolean; wslDistro?: string | null; retryStartsIt?: boolean } = {}
+  options: {
+    wake?: boolean
+    wslDistro?: string | null
+    retryStartsIt?: boolean
+    admission?: WslDriveWake
+    didStart?: () => boolean
+  } = {}
 ): Promise<T> {
   assertWslBridgePathOnline(path)
   if (options.wake) {
-    await refreshWslMappedDriveFromGate(path)
-    const actStartedAt = performance.now()
-    const result = await passiveRead.exit(() =>
-      runAsWslUserAct(wslDistrosForPath(path, options.wslDistro), access)
-    )
-    noteWslDistroWokenForPath(path, options.wslDistro, actStartedAt)
-    return result
+    const wake = options.admission
+    try {
+      await refreshWslMappedDriveFromGate(path, wake)
+      const actStartedAt = performance.now()
+      const result = await passiveRead.exit(() =>
+        runAsWslUserAct(wslDistrosForPath(path, options.wslDistro), access, options.didStart)
+      )
+      noteWslDistroWokenForPath(path, options.wslDistro, actStartedAt)
+      return result
+    } finally {
+      // A drive lookup can boot WSL even when cancellation prevents the subsequent read.
+      if (wake?.lookup && options.didStart?.() === false) {
+        void wake.lookup.then((result) => {
+          if (result?.distro && !wasWslDistroMayHaveStoppedSince(result.distro, result.at)) {
+            noteWslDistroWoken(result.distro)
+            signalWslDistroLaunched(result.distro)
+          }
+        })
+      }
+    }
   }
   const { retryStartsIt } = options
-  await assertWslUncPathRunning(path, options.wslDistro, { retryStartsIt })
+  await waitForPromiseWithSignal(
+    assertWslUncPathRunning(path, options.wslDistro, { retryStartsIt }),
+    options.admission?.signal
+  )
   return passiveRead.run({ retryStartsIt }, access)
 }
 

@@ -96,16 +96,19 @@ export const TERMINAL_SEND_METHODS = [
         }
         // Reject stale handles before evaluating driver/lock state on the wrong PTY (#7718).
         const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
-        const driver = leaf?.ptyId ? runtime.getDriver(leaf.ptyId) : null
+        const driver = leaf?.ptyId ? runtime.parts.views.getDriver(leaf.ptyId) : null
         if (
           queryReplyClientId &&
           leaf?.ptyId &&
-          (!runtime.isMobileTerminalQueryReplyAuthority(leaf.ptyId, queryReplyClientId) ||
-            !runtime.shouldForwardTerminalQueryReply(leaf.ptyId, params.text!))
+          (!runtime.parts.views.isMobileTerminalQueryReplyAuthority(
+            leaf.ptyId,
+            queryReplyClientId
+          ) ||
+            !runtime.parts.views.shouldForwardTerminalQueryReply(leaf.ptyId, params.text!))
         ) {
           return refusedSend(params.terminal)
         }
-        if (leaf?.ptyId && isTerminalInputPaused(runtime, leaf.ptyId, inputSource)) {
+        if (leaf?.ptyId && isTerminalInputPaused(runtime.parts.views, leaf.ptyId, inputSource)) {
           return refusedSend(params.terminal)
         }
         if (
@@ -133,7 +136,10 @@ export const TERMINAL_SEND_METHODS = [
             true
           )
           // Without a stream, sends cannot safely claim ownership; refuse stale geometry.
-          if (!claim.updated || isTerminalInputPaused(runtime, leaf.ptyId, inputSource)) {
+          if (
+            !claim.updated ||
+            isTerminalInputPaused(runtime.parts.views, leaf.ptyId, inputSource)
+          ) {
             return refusedSend(params.terminal)
           }
         }
@@ -169,7 +175,10 @@ export const TERMINAL_SEND_METHODS = [
         const assertStartupDialogCurrent =
           requireStartupDialog !== undefined
             ? (ptyId?: string): void => {
-                if (!ptyId || !runtime.claimStartupDialogChoice(ptyId, requireStartupDialog)) {
+                if (
+                  !ptyId ||
+                  !runtime.parts.agents.claimStartupDialogChoice(ptyId, requireStartupDialog)
+                ) {
                   throw new Error('terminal_guard_not_writable')
                 }
               }
@@ -179,7 +188,8 @@ export const TERMINAL_SEND_METHODS = [
               {
                 getTerminalPromptRequestBinding: (handle) =>
                   runtime.parts.input.getTerminalPromptRequestBinding(handle),
-                readTerminal: (handle, options) => runtime.readTerminal(handle, options),
+                readTerminal: (handle, options) =>
+                  runtime.parts.queries.readTerminal(handle, options),
                 terminalRunFacts: runtime.terminalRunFacts
               },
               params.terminal
@@ -210,9 +220,9 @@ export const TERMINAL_SEND_METHODS = [
           params.enter === true &&
           params.interrupt !== true &&
           params.client?.type === 'desktop' &&
-          (await runtime.isTerminalRunningSettledPromptAgent(params.terminal))
+          (await runtime.parts.mail.isTerminalRunningSettledPromptAgent(params.terminal))
         const reserveWrite = reserveTerminalSendInput(
-          runtime,
+          runtime.parts.views,
           mobileFloorClaim,
           params.inputKind !== 'query-reply' && leaf?.ptyId ? mobileFloorClientId : null,
           reserveReply,

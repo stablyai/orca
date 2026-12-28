@@ -1,3 +1,4 @@
+import type { FindFoldMode } from '#shared/locale-lowercase-index'
 import type { DomTextSearchScope } from '@/lib/text-search/dom-text-search-highlights'
 import { nativeChatDockFade } from '../../appearance/native-chat-dock-fade'
 
@@ -122,7 +123,10 @@ const SKIPPED_TEXT_SELECTOR = '.sr-only, [hidden], [data-native-chat-find-skip]'
 /** A streamed reply's text node while its words fade in: each new word is its own element. */
 export const WORD_GROUP_SELECTOR = '[data-word-group]'
 
-export function visibleTextScope(reuse: Range[], foldSearchVariants: boolean): DomTextSearchScope {
+export function visibleTextScope(
+  reuse: Range[],
+  foldSearchVariants: FindFoldMode
+): DomTextSearchScope {
   const rejected = new Map<HTMLElement, boolean>()
   return {
     rejectElement: (element) => {

@@ -312,15 +312,15 @@ export async function rig(
     create,
     /** The host's list in the rig's workspace, as the owner's window holds it. */
     hostChats: async () =>
-      (await opened.runtime.listMobileSessionTabs(opened.workspace)).tabs.flatMap((tab) =>
-        tab.type === 'agent-session' ? [tab.sessionId] : []
+      (await opened.runtime.parts.tabs.listMobileSessionTabs(opened.workspace)).tabs.flatMap(
+        (tab) => (tab.type === 'agent-session' ? [tab.sessionId] : [])
       ),
     /** Everything the owner sees of the rig's workspace, byte for byte. */
     ownerView: async () =>
       JSON.stringify({
         desk: await list('owner-desk'),
         phone: await list('owner-phone'),
-        host: await opened.runtime.listMobileSessionTabs(opened.workspace),
+        host: await opened.runtime.parts.tabs.listMobileSessionTabs(opened.workspace),
         saved: savedIds(opened),
         visible: [B, C, O].filter((id) => opened.host.tabs.isSessionTabVisible(id))
       }),

@@ -1,6 +1,7 @@
 import { MobileNativeChatGoalCheckNotice } from './MobileNativeChatGoalCheckNotice'
 import * as Fallback from '../../../../../../src/shared/native-chat/transcript/notices/claude-model-fallback'
 import * as CodexReroute from '../../../../../../src/shared/native-chat/transcript/notices/codex-model-reroute'
+import { MobileNativeChatBotOfflineSkillsRow } from './MobileNativeChatBotOfflineSkillsRow'
 import { MobileNativeChatPermissionNextMessageRow } from './MobileNativeChatPermissionNextMessageRow'
 import { useContext, useId, useState } from 'react'
 import { Text, View } from 'react-native'
@@ -279,6 +280,8 @@ export function MobileNativeChatNoticeRow({
       )
     case 'permission-next-message':
       return <MobileNativeChatPermissionNextMessageRow notice={look} fontScale={fontScale} />
+    case 'bot-offline-skills':
+      return <MobileNativeChatBotOfflineSkillsRow notice={look} fontScale={fontScale} />
     case 'model-fallback':
       return (
         <MobileNativeChatQuietNotice {...quiet}>

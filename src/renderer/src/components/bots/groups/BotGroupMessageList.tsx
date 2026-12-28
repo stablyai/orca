@@ -4,10 +4,16 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef
 } from 'react'
-import { elementScroll } from '@tanstack/react-virtual'
 import { useWindowedVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
+import {
+  createLiveScrollToFn,
+  isRowAboveReader,
+  markLayoutCommitted,
+  readerScrollOffset
+} from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
@@ -24,6 +30,7 @@ import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 import { useBotGroupMessageRange } from './use-bot-group-message-range'
 import { BotGroupTurn } from './BotGroupTurn'
 import { botGroupRowHolds, type BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
+import { BotGroupQuotedQuestion } from './BotGroupQuotedQuestion'
 import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
 import { BotGroupUnaskedLine } from './BotGroupUnaskedLine'
 
@@ -114,6 +121,10 @@ export function BotGroupMessageList({
   )
   const rangeExtractor = useBotGroupMessageRange(messages, scrollRef, isVisible, findActive)
   const restoredAnchorKeyRef = useRef<string | null>(null)
+  const scrollToFn = useMemo(
+    () => createLiveScrollToFn(programmaticScrollMarks),
+    [programmaticScrollMarks]
+  )
   const { virtualizer, virtualItems, totalSize } = useWindowedVirtualizer(
     {
       count: messages.length,
@@ -129,17 +140,9 @@ export function BotGroupMessageList({
       anchorTo: 'end',
       followOnAppend: false,
       scrollEndThreshold: -1,
-      scrollToFn: (offset, options, instance) => {
-        const element = instance.scrollElement
-        const previous = element?.scrollTop
-        elementScroll(offset, options, instance)
-        const landing = element?.scrollTop
-        if (element && previous !== undefined && landing !== undefined && landing !== previous) {
-          programmaticScrollMarks.mark(landing)
-        }
-      }
+      scrollToFn
     },
-    (item, delta, instance) => {
+    (item, _delta, instance) => {
       // Do not shift scrollTop when the restored anchor row first measures above the fold.
       if (
         restoredAnchorKeyRef.current !== null &&
@@ -152,13 +155,13 @@ export function BotGroupMessageList({
       if (isFollowingEnd()) {
         return false
       }
-      const offset = instance.scrollOffset ?? 0
       const firstMeasure = !instance.itemSizeCache.has(item.key)
       return firstMeasure
-        ? item.start < offset
-        : item.end <= offset && (delta < 0 || instance.scrollDirection !== 'backward')
+        ? item.start < readerScrollOffset(instance)
+        : isRowAboveReader(item, instance)
     }
   )
+  useLayoutEffect(() => markLayoutCommitted(virtualizer))
   useLayoutEffect(() => {
     virtualizerScrollOffset.current = () => virtualizer.scrollOffset
   }, [virtualizer])
@@ -338,7 +341,14 @@ export function BotGroupMessageList({
                   />
                 ))}
                 {message.remoteAsks?.map((ask) => (
-                  <BotGroupRemoteAsk key={ask.requestId} ask={ask} />
+                  <BotGroupRemoteAsk key={ask.requestId} ask={ask}>
+                    {message.question && roomLinks.openQuestion ? (
+                      <BotGroupQuotedQuestion
+                        question={message.question}
+                        onOpen={roomLinks.openQuestion}
+                      />
+                    ) : null}
+                  </BotGroupRemoteAsk>
                 ))}
                 {unaskedOwnerIds.has(message.id) ? <BotGroupUnaskedLine /> : null}
               </div>

@@ -176,7 +176,6 @@ describe('System Default Claude usage copied-login check perf contract (STA-2543
 
   async function pollSystemDefault() {
     return fetchActiveClaudeRateLimits({
-      includeResetGrants: false,
       authPreparation: {
         configDir: systemConfigDir,
         envPatch: {},

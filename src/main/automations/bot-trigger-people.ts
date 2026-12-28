@@ -239,6 +239,15 @@ async function person(
   if (only && exact.every((person) => person.id === only.id)) {
     return only
   }
+  // The digit keeps caps names such as BERNADETTE from being saved as ids.
+  if (
+    exact.length === 0 &&
+    source !== 'github' &&
+    /\d/.test(query) &&
+    PERSON_ID[source].test(query)
+  ) {
+    return { id: query }
+  }
   const listed = [
     ...new Map((exact.length > 0 ? exact : found).map((person) => [person.id, person])).values()
   ]

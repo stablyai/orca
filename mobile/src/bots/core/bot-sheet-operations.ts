@@ -21,6 +21,17 @@ export const botUpdate = bindDeferredRpcOperation(
   })
 )
 
+/** A teammate's change to one place the shared bot is in. */
+export const botConnectionSet = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bots.connection.set',
+    method: 'bots.connection.set',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('bot-connection-set', phoneBotReply)
+  })
+)
+
 export const botAvatarUpload = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.avatar.upload',

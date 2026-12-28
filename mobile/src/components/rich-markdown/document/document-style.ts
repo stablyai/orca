@@ -77,13 +77,15 @@ export function richMarkdownEditorStyle(scheme: MobileColorScheme): string {
       padding-left: 0;
       list-style: none;
     }
+    /* Keep Chromium's native list editing and leave the checkbox outside the caret's line. */
     ul[data-type="taskList"] > li {
-      display: flex;
-      align-items: flex-start;
-      gap: 6px;
+      position: relative;
+      min-height: ${px(type.chatBody.lineHeight)};
+      padding-left: 22px;
     }
     ul[data-type="taskList"] > li > label {
-      flex-shrink: 0;
+      position: absolute;
+      left: 0;
       display: flex;
       align-items: center;
       height: ${px(type.chatBody.lineHeight)};
@@ -118,10 +120,9 @@ export function richMarkdownEditorStyle(scheme: MobileColorScheme): string {
       opacity: 0.65;
     }
     ul[data-type="taskList"] > li > div {
-      flex: 1;
-      min-width: 0;
+      display: flow-root;
     }
-    ul[data-type="taskList"] > li[data-checked="true"] > div {
+    ul[data-type="taskList"] > li[data-checked="true"] > label ~ :is(div, p) {
       text-decoration: line-through;
       color: var(--muted-foreground);
     }

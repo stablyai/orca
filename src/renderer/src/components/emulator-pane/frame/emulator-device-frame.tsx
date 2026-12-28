@@ -131,6 +131,7 @@ export function EmulatorDeviceFrame({
     ...controlStream,
     canInteract,
     captureRef: keyboardCaptureRef,
+    deviceId,
     worktreeId
   })
 
