@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { BotItemsStore } from '../../../../../bots/bot-items-store'
-import { migrateBotItems } from '../../../../../bots/bot-items-schema'
+import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
+import { migrateBotItems } from '../../../../../bots/items/bot-items-schema'
 import SyncDatabase from '../../../../../sqlite/sync-database'
 import type { SqliteStatement } from '../../../../../sqlite/sqlite-statement'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'

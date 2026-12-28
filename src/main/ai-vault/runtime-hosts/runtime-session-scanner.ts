@@ -16,7 +16,7 @@ import {
   resolveEnvironment
 } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { pairingEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
+import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 import {
   AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
   runtimeAiVaultResumeParams,
@@ -86,6 +86,7 @@ export async function scanRuntimeAiVaultSessions(
     'aiVault.listSessions',
     {
       includeAntigravityIdeSessions: args.includeAntigravityIdeSessions,
+      includeArchived: args.includeArchived,
       limit: args.limit,
       unlimited: args.unlimited,
       force: args.force,

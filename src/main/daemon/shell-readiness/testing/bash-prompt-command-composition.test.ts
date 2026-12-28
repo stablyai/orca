@@ -15,6 +15,7 @@ const bashMajor = hasBash
 const bashMinor = hasBash
   ? Number(spawnSync('bash', ['-lc', 'printf %s "${BASH_VERSINFO[1]}"']).stdout)
   : 0
+const LEGACY_GATE = 'BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1)'
 const bashPreservesOddTerminalBackslash = bashMajor > 4 || (bashMajor === 4 && bashMinor >= 4)
 const LIFECYCLE_MARKER = new RegExp(
   `${String.fromCharCode(27)}]133;(?:A|C|D;[0-9]+)${String.fromCharCode(7)}`,
@@ -145,6 +146,25 @@ PROMPT_COMMAND='printf "PROMPT_REMATCH:<%s>\\n" "\${BASH_REMATCH[1]-unset}"'
     expect(output.split('OLD_DEBUG:<printf "PROMPT_HOOK\\n">')).toHaveLength(2)
     expect(output.split('NEW_DEBUG:<printf "PROMPT_HOOK\\n">')).toHaveLength(3)
     expectLifecycle(output, 0)
+  })
+
+  itWithBash.each([
+    ['daemon', getDaemonBashShellReadyRcfileContent],
+    ['local PTY', getBashShellReadyRcfileContent],
+    ['legacy', () => getDaemonBashShellReadyRcfileContent().replaceAll(LEGACY_GATE, '0')]
+  ])('keeps $_ as the last argument of the previous command (%s)', (_name, getRcfile) => {
+    const input = [
+      'mkdir "$HOME/made"',
+      'cd "$_" && touch notes; echo "SAME_LINE:$_"',
+      'false last; echo "STATUS:$? $_"',
+      'echo "NEXT_LINE:$_ ${PWD##*/}"',
+      'exit 0\n'
+    ].join('\n')
+    const output = runInteractiveBash("PROMPT_COMMAND='true hook'", tempHome, input, getRcfile())
+
+    expect(output).toContain('SAME_LINE:notes\n')
+    expect(output).toContain('STATUS:1 last\n')
+    expect(output).toContain('NEXT_LINE:STATUS:1 last made\n')
   })
 
   itWithBash('does not recurse when a user trap installs Orca preexec', () => {

@@ -1,9 +1,9 @@
 import { rowlessWslMovedProjectForWorkspace } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
-import { folderIdOfSelector } from '../../../../shared/workspace/identity/workspace-scope'
-import { splitWorktreeId, worktreeIdentityKey } from '../../../../shared/worktree/id'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
+import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
+import { splitWorktreeId, worktreeIdentityKey } from '#shared/worktree/id'
 import {
   readAllWorktreeMetaForHost,
   readWorktreeMetaForHost
@@ -34,9 +34,7 @@ export function workspaceRecordGone(
   }
   const folderId = folderIdOfSelector(workspaceId)
   if (folderId !== undefined) {
-    return (
-      store.getFolderWorkspace !== undefined && store.getFolderWorkspace(folderId) === undefined
-    )
+    return store.getFolderWorkspace(folderId) === undefined
   }
   const repoId = splitWorktreeId(workspaceId)?.repoId
   if (repoId === undefined) {

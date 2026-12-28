@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import { isBackgroundTaskBlock } from '#shared/native-chat/native-chat-types'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { ProviderRelayWorkReader } from '../../daemon/provider-relay/provider-relay-work-markers'
 import {
@@ -8,7 +8,7 @@ import {
   opencodeToolReceiptRunning
 } from '../acp-dialects/opencode-background-shells'
 import { AcpLiveChildWork } from '../journal/acp-live-child-work'
-import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import { acpRelayWorkMarkers } from '../process/acp-relay-work-markers'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
 import type { AcpLocalPidProbe, AcpLocalPidProbeResult } from './acp-background-task-timeline'

@@ -1,35 +1,4 @@
-import type { ComposerModel } from '../composer-model'
-
-type GitHubSubmitResolutionInput = Pick<
-  ComposerModel,
-  | 'branchAutoNameRef'
-  | 'folderSourceRepos'
-  | 'isProjectGroupTarget'
-  | 'lastAutoNameRef'
-  | 'linkedWorkItem'
-  | 'name'
-  | 'selectedRepo'
-  | 'selectedRepoGitHubSourceContext'
-  | 'selectedRepoIsGit'
-  | 'setBaseBranch'
-  | 'setBaseBranchNamesWorkspace'
-  | 'setBranchNameOverride'
-  | 'setBranchNameOverridePreservesNameEdits'
-  | 'setCompareBaseRef'
-  | 'setForkPushWarning'
-  | 'setLinkedGitLabIssue'
-  | 'setLinkedGitLabMR'
-  | 'setLinkedIssue'
-  | 'setLinkedPR'
-  | 'setLinkedTaskSourceContext'
-  | 'setLinkedWorkItem'
-  | 'setName'
-  | 'setPushTarget'
-  | 'setStartFromResetHint'
-  | 'settings'
-  | 'smartSourceSelectionRef'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
 import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
 import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
@@ -54,19 +23,29 @@ import {
   getGitHubLinkedWorkItemIdentity
 } from './source-selection-decisions'
 
+import { resolveGitLabMrSubmit } from './gitlab-submit-resolution'
 import { getUnresolvedSmartGitHubSubmitMessage } from './github-submit-unresolved-message'
 
-export function useGitHubSubmitResolution(input: GitHubSubmitResolutionInput) {
+export function useGitHubSubmitResolution(
+  groups: Pick<
+    ComposerGroups,
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+  >
+) {
+  const { folderSourceRepos, isProjectGroupTarget, selectedRepo, selectedRepoIsGit } =
+    groups.runtimeTargetSelection
   const {
-    branchAutoNameRef,
-    folderSourceRepos,
-    isProjectGroupTarget,
-    lastAutoNameRef,
     linkedWorkItem,
     name,
-    selectedRepo,
     selectedRepoGitHubSourceContext,
-    selectedRepoIsGit,
+    setLinkedTaskSourceContext,
+    setLinkedWorkItem,
+    setName
+  } = groups.sourceContextState
+  const {
     setBaseBranch,
     setBaseBranchNamesWorkspace,
     setBranchNameOverride,
@@ -77,18 +56,23 @@ export function useGitHubSubmitResolution(input: GitHubSubmitResolutionInput) {
     setLinkedGitLabMR,
     setLinkedIssue,
     setLinkedPR,
-    setLinkedTaskSourceContext,
-    setLinkedWorkItem,
-    setName,
     setPushTarget,
-    setStartFromResetHint,
-    smartSourceSelectionRef
-  } = input
+    setStartFromResetHint
+  } = groups.workspaceIdentityState
+  const { branchAutoNameRef, lastAutoNameRef, smartSourceSelectionRef } = groups.asyncComposerState
 
   const resolvePendingSmartGitHubSubmit =
     useCallback(async (): Promise<PendingSmartGitHubSubmitResolution> => {
       if (linkedWorkItem) {
         const reviewSelection = smartSourceSelectionRef.current
+        if (
+          linkedWorkItem.type === 'mr' &&
+          !isProjectGroupTarget &&
+          selectedRepo &&
+          selectedRepoIsGit
+        ) {
+          return resolveGitLabMrSubmit(linkedWorkItem, selectedRepo, reviewSelection)
+        }
         const startPointSelection = reviewSelection?.kind === 'github-pr' ? reviewSelection : null
         const linkedWorkItemIdentity = getGitHubLinkedWorkItemIdentity(linkedWorkItem)
         const startPointIdentity = startPointSelection
@@ -106,20 +90,21 @@ export function useGitHubSubmitResolution(input: GitHubSubmitResolutionInput) {
         ) {
           const selectedPrStartPoint =
             startPointSelection.resolved ??
-            (await resolveGitHubPrStartPointForRepo({
-              repoId: selectedRepo.id,
-              prNumber: startPointIdentity.number,
-              target: ipcOrRuntimeTargetForHostId(getRepoExecutionHostId(selectedRepo)),
-              ...(startPointSelection.item.branchName
-                ? { headRefName: startPointSelection.item.branchName }
-                : {}),
-              ...(startPointSelection.item.baseRefName
-                ? { baseRefName: startPointSelection.item.baseRefName }
-                : {}),
-              ...(startPointSelection.item.isCrossRepository !== undefined
-                ? { isCrossRepository: startPointSelection.item.isCrossRepository }
-                : {})
-            }))
+            (await (startPointSelection.pending ??
+              resolveGitHubPrStartPointForRepo({
+                repoId: selectedRepo.id,
+                prNumber: startPointIdentity.number,
+                target: ipcOrRuntimeTargetForHostId(getRepoExecutionHostId(selectedRepo)),
+                ...(startPointSelection.item.branchName
+                  ? { headRefName: startPointSelection.item.branchName }
+                  : {}),
+                ...(startPointSelection.item.baseRefName
+                  ? { baseRefName: startPointSelection.item.baseRefName }
+                  : {}),
+                ...(startPointSelection.item.isCrossRepository !== undefined
+                  ? { isCrossRepository: startPointSelection.item.isCrossRepository }
+                  : {})
+              })))
           startPointSelection.resolved = selectedPrStartPoint
           const smartGitHubMetadata = getSmartGitHubSubmitResolution(startPointSelection.item)
           const resolution: Exclude<PendingSmartGitHubSubmitResolution, { kind: 'none' }> = {

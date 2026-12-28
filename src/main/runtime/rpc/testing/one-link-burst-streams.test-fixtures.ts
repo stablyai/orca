@@ -1,9 +1,9 @@
 // Test streams for one-link fault tests: a credit-windowed binary burst like a chatty terminal's,
 // with an owner that reopens it when it ends with its socket, and a JSON tick stream.
 import { z } from 'zod'
-import { subscribeRemoteRuntimeTransport } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
+import { subscribeRemoteRuntimeTransport } from '#shared/remote-runtime/requests/remote-runtime-subscription-transport'
 import { defineStreamingMethod } from '../core'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 export const FRAME_BYTES = 16 * 1024
 // Like a terminal stream's ack window: the host sends at most this far ahead of the client's acks.
@@ -17,6 +17,7 @@ export const burst = defineStreamingMethod({
   name: 'test.burst',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: lazyZodSchema(() => z.object({ tag: z.number().int() })),
   handler: ({ tag }, { sendBinary, registerBinaryMessageHandler, signal }, emit) =>
     new Promise<void>((resolve) => {
@@ -55,6 +56,7 @@ export const ticks = defineStreamingMethod({
   name: 'test.ticks',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: null,
   handler: (_params, { signal }, emit) =>
     new Promise<void>((resolve) => {

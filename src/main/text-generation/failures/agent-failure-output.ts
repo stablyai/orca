@@ -1,12 +1,9 @@
-import { stripAnsiControlSequences } from '../../../shared/source-control/ai/generation/commit-message-agent-output'
-import {
-  dropPemBodyCutFromBegin,
-  redactProviderTokens
-} from '../../../shared/observability/redactor'
+import { stripAnsiControlSequences } from '#shared/source-control/ai/generation/commit-message-agent-output'
+import { dropPemBodyCutFromBegin, redactProviderTokens } from '#shared/observability/redactor'
 import {
   sliceAtCodeUnitLimit,
   sliceTailAtCodeUnitLimit
-} from '../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/text/surrogate-safe-text-slice'
 
 /** Bounded failure output is display-on-demand only; never persist or sync it. */
 export type AgentGenerationFailureOutput = {

@@ -4,16 +4,13 @@ import type {
   SkillDeletePlan,
   SkillDeleteRequest,
   SkillDeleteResult
-} from '../../../shared/skills/deletion/skill-delete-contract'
-import type {
-  SkillDiscoveryResult,
-  SkillDiscoveryTarget
-} from '../../../shared/skills/discovery/skills'
+} from '#shared/skills/deletion/skill-delete-contract'
+import type { SkillDiscoveryResult, SkillDiscoveryTarget } from '#shared/skills/discovery/skills'
 import type {
   SkillCloudOwnedShare,
   SkillCloudOperation,
   SkillCloudPackageDetails
-} from '../../../shared/skills/sharing/skill-cloud-contract'
+} from '#shared/skills/sharing/skill-cloud-contract'
 import type {
   SkillBundleInstallPreviewInput,
   SkillBundleInstallPreviewOperation,
@@ -35,14 +32,14 @@ import type {
   SkillSharePublishInput,
   SkillSharePublishOperation,
   SkillShareResolvedOperation
-} from '../../../shared/skills/sharing/skill-sharing-contract'
+} from '#shared/skills/sharing/skill-sharing-contract'
 import type {
   BundledSkillAutoUpdateRequest,
   LocalBundledSkillExecuteRequest,
   BundledSkillInstallResult,
   BundledSkillPlan,
   LocalBundledSkillPlanRequest
-} from '../../../shared/skills/bundled/bundled-skill-plan'
+} from '#shared/skills/bundled/bundled-skill-plan'
 import type { PreloadApi } from '../../api-types'
 
 export const skillsApi = {

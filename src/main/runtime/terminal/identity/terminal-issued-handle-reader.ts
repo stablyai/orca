@@ -1,6 +1,5 @@
 import type { PtyIncarnationHandleRecord, TerminalHandleRecord } from './terminal-handle-records'
 import type { AgentSenderHandleReads } from '../../agent-senders/runtime-agent-sender-associations'
-import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
 import { runtimeLeafKey } from '../records/runtime-leaf-record-projection'
 import type {
   RuntimeLeafRecord,
@@ -31,7 +30,7 @@ export function readIssuedTerminalHandlesFromIdentity(
     readonly bindingRevision: number
   },
   runtimeId: () => string,
-  runtime: object
+  mainSurfacesRevision: () => unknown
 ): AgentSenderHandleReads & { terminalBindingRevision(): number } {
   const reads = readIssuedTerminalHandles({
     leafHandle: (leaf) => getIdentity().leafHandles.get(runtimeLeafKey(leaf.tabId, leaf.leafId)),
@@ -42,7 +41,7 @@ export function readIssuedTerminalHandlesFromIdentity(
     runtimeId,
     rendererGraphEpoch: () => getIdentity().rendererGraphEpoch,
     revision: () => getIdentity().revision,
-    mainSurfacesRevision: () => startedMainTerminalSurfaces(runtime)?.surfaces()
+    mainSurfacesRevision
   })
   return { ...reads, terminalBindingRevision: () => getIdentity().bindingRevision }
 }
@@ -58,8 +57,8 @@ export function readIssuedTerminalHandles(source: IssuedHandleSource): AgentSend
       if (
         existing &&
         record?.rendererGraphEpoch === source.rendererGraphEpoch() &&
-        record.ptyId === leaf.ptyId &&
-        record.ptyGeneration === leaf.ptyGeneration
+        (record.ptyId === leaf.ptyId || !leaf.ptyId) &&
+        (record.ptyGeneration === leaf.ptyGeneration || !leaf.ptyId)
       ) {
         return existing
       }

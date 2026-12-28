@@ -1,12 +1,12 @@
 import { stat } from 'node:fs/promises'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { actsForOwner } from '../../../../shared/bots/access/bot-acts-for'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { actsForOwner } from '#shared/bots/access/bot-acts-for'
 import { lastOrchestrationDbRecovery } from '../../orchestration/db/orchestration-db-file'
 import { loadOrchestrationDbClass } from '../../orchestration/db/orchestration-db-class'
 import {
   isOrcaSessionId,
   type OrcaSessionId
-} from '../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { canonicalOrcaSessionId } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
@@ -14,13 +14,13 @@ import {
   readStructuredAgentSessionRecord,
   resolveStructuredWorkerIdentityForSession
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   getRepoExecutionHostId,
   isNativeLocalLocation
-} from '../../../../shared/execution-host/execution-host'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
-import { botOwnerOf } from '../../../bots/bot-workspace-place'
+} from '#shared/execution-host/execution-host'
+import { splitWorktreeId } from '#shared/worktree/id'
+import { botOwnerOf } from '../../../bots/workspaces/bot-workspace-place'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { resolveProjectRuntimeContext } from '../../project-context/project-runtime-context-resolver'
 
@@ -76,15 +76,11 @@ export async function resolveChatProjectEnv(
   ) {
     return {}
   }
-  const meta = store.peekWorktreeMetaForHost
-    ? store.peekWorktreeMetaForHost(location.workspaceId, location.executionHostId)
-    : store.getWorktreeMeta(location.workspaceId)
+  const meta = store.peekWorktreeMetaForHost(location.workspaceId, location.executionHostId)
   if (meta?.botOwner && !meta.botOwner.released) {
     return {}
   }
-  const repo = store.getRepoForHost
-    ? store.getRepoForHost(repoId, location.executionHostId)
-    : store.getRepo(repoId)
+  const repo = store.getRepoForHost(repoId, location.executionHostId)
   if (
     !repo ||
     setup.path !== repo.path ||

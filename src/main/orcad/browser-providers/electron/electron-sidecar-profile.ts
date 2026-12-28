@@ -3,18 +3,18 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { isSafeOwnedDirectory } from '../../../../shared/secure-storage/owned-private-directory'
-import { isProcessAlive } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isSafeOwnedDirectory } from '#shared/secure-storage/owned-private-directory'
+import { isProcessAlive } from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { isDirectChild } from '../../../filesystem/owned-temp-staging-root'
 import { readRuntimeMetadataAsync } from '../../../runtime/rpc/server/runtime-metadata'
 import {
   getRuntimeMetadataPath,
   type RuntimeMetadata
-} from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
-import { unixSocketPathFits } from '../../../../shared/network/unix-socket-path-limit'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+} from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
+import { unixSocketPathFits } from '#shared/network/unix-socket-path-limit'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { sendOrcadSidecarRequest } from '../orcad-sidecar-runtime-client'
 
 const STOP_TIMEOUT_MS = 5_000

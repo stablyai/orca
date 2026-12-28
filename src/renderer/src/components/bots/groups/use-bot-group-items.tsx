@@ -22,18 +22,18 @@ import {
 } from './bot-group-items-scope'
 import { createGroupSeenLookup } from './bot-group-seen-lookup'
 import type { GroupClosedMemberRead } from './bot-group-closed-page-load'
-import type { BotNeedView } from '../use-bot-now'
+import type { BotNeedView } from '../needs-you/use-bot-now'
 import type { BotHostReadState } from '../hosts/use-bot-host-read'
 import type { StoppedForSignIn } from '../needs-you/BotNeedRow'
-import { scopedBotItemsReadKey } from '../items/bot-items-kept-cache'
-import { useBotItems } from '../items/use-bot-items'
-import { useBotItemsSeenMark } from '../items/use-bot-items-seen-mark'
+import { scopedBotItemsReadKey } from '../items/list/bot-items-kept-cache'
+import { useBotItems } from '../items/list/use-bot-items'
+import { useBotItemsSeenMark } from '../items/list/use-bot-items-seen-mark'
 import {
   botItemsShownReadState,
   useBotItemsShownGroups,
   useBotItemsShownRead,
   type BotItemsShownList
-} from '../items/use-bot-items-shown-list'
+} from '../items/list/use-bot-items-shown-list'
 import type { BotItemWalkList } from '../items/use-bot-item-walk'
 
 /** One member as the group panel reads it. */

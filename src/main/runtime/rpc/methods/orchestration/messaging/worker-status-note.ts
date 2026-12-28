@@ -80,7 +80,7 @@ export function isWorkerOwnCoordinatorTarget(
   if (sameOrcaSession(to, dispatch.creator_orca_session_id)) {
     return true
   }
-  const run = db.getRun(dispatch.run_id)
+  const run = db.runs.getRun(dispatch.run_id)
   if (!run) {
     return false
   }
@@ -134,11 +134,11 @@ export function recordWorkerStatusNoteIfOwnCoordinator(
   ) {
     return null
   }
-  const byId = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
+  const byId = dispatchId ? db.dispatches.getDispatchContextById(dispatchId) : undefined
   const dispatch =
     byId && isDispatchAssignee(byId, from, senderPaneKey)
       ? byId
-      : db.getActiveDispatchForIdentity(from, senderPaneKey)
+      : db.dispatchLookup.getActiveDispatchForIdentity(from, senderPaneKey)
   if (!dispatch || dispatch.status !== 'dispatched') {
     return null
   }
@@ -153,7 +153,7 @@ export function recordWorkerStatusNoteIfOwnCoordinator(
     return null
   }
   const note = formatWorkerStatusNote(params.subject, params.body)
-  const updated = db.recordWorkerProgress({ dispatchId: dispatch.id, note })
+  const updated = db.workerProgress.recordWorkerProgress({ dispatchId: dispatch.id, note })
   const progressUpdatedAt =
     exposeUtcTimestamp(updated.progress_updated_at) ?? updated.progress_updated_at ?? undefined
   const receipt: WorkerStatusNoteReceipt = withSendWarnings({

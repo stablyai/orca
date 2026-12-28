@@ -5,8 +5,8 @@ import type {
   AgentLaunchPromptDisposal,
   AgentLaunchResult,
   AgentLaunchModeReceipt
-} from '../../shared/agent-launch/contracts/agent-launch-intent'
-import { agentPromptRidesLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-startup'
+} from '#shared/agent-launch/contracts/agent-launch-intent'
+import { agentPromptRidesLaunchCommand } from '#shared/agent-launch/startup/tui-agent-startup'
 import type { AgentLaunchExecution, AgentLaunchLegacyHostExecution } from './agent-launch-execution'
 
 import {

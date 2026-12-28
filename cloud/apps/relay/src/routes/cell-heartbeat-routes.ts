@@ -88,9 +88,7 @@ const CellHeartbeatSchema = z
       value.inFlightConnections !== undefined &&
       value.reservedConnectionUnits !== undefined &&
       value.enforcedConnectionUnits !==
-        value.totalConnections +
-          value.inFlightConnections +
-          value.reservedConnectionUnits
+        value.totalConnections + value.inFlightConnections + value.reservedConnectionUnits
     ) {
       context.addIssue({
         code: 'custom',

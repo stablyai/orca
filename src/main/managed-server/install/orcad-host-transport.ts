@@ -1,5 +1,5 @@
 import type { PreparedLaunchSshAuthSock } from './orcad-ssh-auth-sock'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { WslOrcadHostTarget } from '../../wsl/orcad/wsl-orcad-host-target'
 import type { RemoteInstallTransport } from './remote-install-transport'
 import type { OrcadLaunchDetach } from './orcad-remote-launch'

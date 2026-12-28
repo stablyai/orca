@@ -19,6 +19,8 @@ type StackRoute = { name: string; params: Record<string, string> }
 type OpenSplice = { target: string; state: object }
 
 const HOST_PATH = /^\/h\/[^/?]+/
+// Older Android WebViews cannot resolve a relative path against a custom scheme.
+const OPEN_TARGET_BASE = 'https://orca.invalid'
 
 function openTargetOf(route: BridgeInitRoute | null | undefined): string {
   return route?.params?.[BRIDGE_OPEN_ROUTE_PARAM] ?? ''
@@ -121,14 +123,14 @@ function planTrailSplice(
 
 function decodedPathnameOf(href: string): string {
   try {
-    return decodeURIComponent(new URL(href, 'orca-page://document').pathname)
+    return decodeURIComponent(new URL(href, OPEN_TARGET_BASE).pathname)
   } catch {
     return href
   }
 }
 
 function searchParamsOf(href: string): Record<string, string> {
-  return Object.fromEntries(new URL(href, 'orca-page://document').searchParams)
+  return Object.fromEntries(new URL(href, OPEN_TARGET_BASE).searchParams)
 }
 
 // The shell names a target to open inside this document (Jump back in, notification taps) instead of pushing a second one.

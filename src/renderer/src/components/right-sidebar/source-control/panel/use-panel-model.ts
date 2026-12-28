@@ -130,7 +130,7 @@ export function useSourceControlPanelModel() {
       remoteStatus: remoteStatusForActions,
       orcaRebase: foundation.orcaRebase,
       branchName,
-      pushTarget: activeWorktree?.pushTarget,
+      pushTarget: foundation.reviewPushTarget,
       statusHead: activeGitStatusHead,
       orcaRebaseApplies
     }
@@ -143,7 +143,8 @@ export function useSourceControlPanelModel() {
     runCompoundCommitAction,
     runRemoteAction
   } = commitFlows
-  const { handleCreatePullRequest, prGenerating } = reviewFlows
+  const { handleCreatePullRequest } = reviewFlows
+  const { generating: prGenerating } = reviewFlows.reviewForm
 
   const rebaseModel = resolveSourceControlRebaseModel({
     summary: branchSummary,

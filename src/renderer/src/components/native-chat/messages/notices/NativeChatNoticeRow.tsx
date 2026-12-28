@@ -8,6 +8,7 @@ import { BotTurnedOffLine } from '@/components/bots/home-chat/BotTurnedOffLine'
 import { nativeChatBotCard } from '../../native-chat-bot-cards'
 import { nativeChatSwitchNoticeText } from './native-chat-switch-notice-text'
 import { NativeChatPermissionNextMessageRow } from './NativeChatPermissionNextMessageRow'
+import { NativeChatBotOfflineSkillsRow } from './NativeChatBotOfflineSkillsRow'
 import { AlertCircle, AlertTriangle, Globe, Info, Notebook } from 'lucide-react'
 import { NativeChatForkedFromRow } from './NativeChatForkedFromRow'
 import { NativeChatHarnessSwitchedRow } from './NativeChatHarnessSwitchedRow'
@@ -35,7 +36,7 @@ import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-cha
 import { NativeChatInterruptedContinueButton } from '../../usage/NativeChatInterruptedContinue'
 import { nativeChatOrcaStopRowText } from '../../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
 import { sayNativeChatOrcaStopTranslated } from './native-chat-orca-stop-words-text'
-import { openBotSettings } from '@/components/bots/bot-settings-open'
+import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import {
   BOT_CONTEXT_NOTE_COPY,
   type BotContextChange
@@ -192,6 +193,9 @@ export function NativeChatNoticeRow({
   }
   if (look.kind === 'permission-next-message') {
     return <NativeChatPermissionNextMessageRow look={look} />
+  }
+  if (look.kind === 'bot-offline-skills') {
+    return <NativeChatBotOfflineSkillsRow notice={look} />
   }
   if (look.kind === 'plan') {
     const checklist = PlanChecklist.planDocumentChecklist(block.text)

@@ -32,8 +32,7 @@ import {
   restoreHeldAgentConfigAt
 } from './agent-config-held-recovery'
 import { lstatIfPresent, publishedPath } from './agent-config-published-path'
-
-const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+import { sleep } from '#shared/timers/sleep'
 
 /** Moves `source` over the rolling `.bak`, never through a symlinked one. */
 async function replaceBackup(source: string, backup: string): Promise<void> {
@@ -108,7 +107,7 @@ export async function readAgentConfigText(
         if (attempt >= 5) {
           throw new Error(`${target} is currently being updated by another Orca instance`)
         }
-        await pause(20)
+        await sleep(20)
       }
     }
   })

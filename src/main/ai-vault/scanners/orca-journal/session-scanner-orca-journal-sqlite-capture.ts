@@ -117,7 +117,8 @@ function captureOrcaJournalSessionInSnapshot(
 ): OrcaJournalCaptureOutcome {
   const visible = readOrcaJournalVisibleMessages(db, {
     orcaSessionId: args.orcaSessionId,
-    folderWorkspacePathsById: args.folderWorkspacePathsById
+    folderWorkspacePathsById: args.folderWorkspacePathsById,
+    taskFolderRootsByWorkspaceId: args.taskFolderRootsByWorkspaceId
   })
   if (!visible) {
     return EMPTY_OUTCOME

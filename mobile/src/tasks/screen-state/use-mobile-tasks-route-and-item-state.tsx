@@ -9,11 +9,7 @@ import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { useHostRepoList } from '../repositories/use-host-repo-list'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { reconcileRepoSelection } from '../repositories/hosted-repo-selection'
-import {
-  useLastConnectedAt,
-  useRelayRecoveryStatus,
-  useReconnectAttempt
-} from '../../transport/connection/client-context-connection-metrics'
+import { useHostConnectionInputs } from '../../transport/connection/client-context-connection-metrics'
 import { useLocalSearchParams } from 'expo-router'
 import { useRouteHandoff as useRouter } from '../../navigation/route-handoff'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -62,9 +58,7 @@ export function useMobileTasksRouteAndItemState() {
   const insets = useSafeAreaInsets()
   const { client: desktopClient, state: connState } = useHostClient(hostId)
   const { hostCapabilities } = useHostProtocolGates()
-  const reconnectAttempts = useReconnectAttempt(hostId)
-  const lastConnectedAt = useLastConnectedAt(hostId)
-  const relayRecovery = useRelayRecoveryStatus(hostId)
+  const connectionInputs = useHostConnectionInputs(hostId)
   const clientRef = useRef<RpcClient | null>(null)
   const loadGenerationRef = useRef(0)
   const taskResumeRef = useRef<TaskResumeState>({})
@@ -155,9 +149,10 @@ export function useMobileTasksRouteAndItemState() {
   const [taskSort, setTaskSort] = useState<TaskSort>('updated')
   const [selectedRepoIds, setSelectedRepoIds] = useState<Set<string>>(new Set())
   // Readers narrow saved ids without pruning; only user edits may drop temporarily absent server repos.
-  const effectiveRepoKey = [...reconcileRepoSelection(repos, [...selectedRepoIds])]
-    .sort()
-    .join('\n')
+  const effectiveRepoKey = useMemo(
+    () => [...reconcileRepoSelection(repos, [...selectedRepoIds])].sort().join('\n'),
+    [repos, selectedRepoIds]
+  )
   const effectiveRepoIds = useMemo(
     (): ReadonlySet<string> => new Set(effectiveRepoKey ? effectiveRepoKey.split('\n') : []),
     [effectiveRepoKey]
@@ -222,9 +217,8 @@ export function useMobileTasksRouteAndItemState() {
     desktopClient,
     hostCapabilities,
     connState,
-    reconnectAttempts,
-    lastConnectedAt,
-    relayRecovery,
+    connectionInputs,
+    lastConnectedAt: connectionInputs.lastConnectedAt,
     clientRef,
     loadGenerationRef,
     taskResumeRef,

@@ -3,7 +3,13 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
+import { listLocalProcessesForExitProofFromRuntimeController } from '../../../ipc/pty/runtime/inventory-operations'
+import { planLegacyWorkerTerminalRecovery } from '../../../runtime/orchestration/terminal-authority/release/orchestration-legacy-worker-terminal-recovery'
+import { WorkerTerminalProcessExitProof } from '../../../runtime/orchestration/terminal-authority/release/worker-terminal-process-exit-proof'
+import { RuntimeLegacyWorkerTerminalRecoveryController } from '../../../runtime/orchestration/terminal-authority/runtime-legacy-worker-terminal-recovery-controller'
 import * as systemBoot from '../../../system/system-boot'
 import * as pidIdentity from '../../endpoint/identity/daemon-pid-identity'
 import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
@@ -19,19 +25,29 @@ import {
   getDaemonSocketPath,
   getDaemonTokenPath
 } from '../../launch/daemon-spawner'
+import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import { relayRuntimeDirFor } from '../../provider-relay/lazy-relay-daemon-host'
 import { DaemonRelayServer } from '../../server/daemon-relay-server'
+import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { deferredDaemonPreviewToken, resolveDaemonPreviewNonce } from './daemon-deferred-preview'
 import { DaemonServer } from '../../server/daemon-server'
+import { createRecordingMockSubprocess } from '../testing/daemon-pty-adapter-harness.test-fixture'
+import { createDaemonRestartHandler } from '../../../ipc/pty/ipc/daemon-restart-confirmation'
+import { registerDaemonManagementHandlers } from '../../../ipc/pty/ipc/pty-management'
+import { withManualRetry } from '../../../startup/pty-startup/desktop-daemon-retry'
+import { createLocalPtyStartupPromises } from '../../../ipc/pty/provider/local-startup-promises'
 import { initDaemonPtyProvider } from './daemon-provider-init'
 import { cleanupCurrentProtocolRelayDaemon } from './daemon-provider-deferred-restart'
 import { restartDaemon } from './daemon-provider-restart'
 import {
+  canRecoverPersistentLocalPtys,
   ensureDaemonPtyProviderInitialized,
   getDaemonProvider,
+  listLiveDaemonPtyIds,
   registerDeferredDaemonProviderInitializer,
-  shutdownDaemon
+  shutdownDaemon,
+  waitForDrainingDaemonInits
 } from './daemon-provider-state'
 
 it('preserves a live PID record when another cleanup briefly holds it', async () => {
@@ -302,5 +318,301 @@ it('requires confirmation when a restart joins startup after a live session impo
     await shutdownDaemon()
     setLocalPtyProvider(fallback)
     await Promise.all(servers.map((server) => server.shutdown()))
+  }
+})
+
+it.each(['failed', 'timed out'])(
+  'restarts into a daemon after the startup launch %s, and survives a second failure',
+  async (startup) => {
+    const fallback = getLocalPtyProvider()
+    const servers: DaemonServer[] = []
+    const held = Promise.withResolvers<void>()
+    let failing = true
+    let launches = 0
+    using _launch = vi
+      .spyOn(launcher, 'createOutOfProcessLauncher')
+      .mockImplementation(() => async ({ launchNonce }) => {
+        launches += 1
+        if (failing) {
+          await held.promise
+          throw new Error('daemon did not start')
+        }
+        await serveDaemon(servers, PROTOCOL_VERSION, launchNonce!)
+        return { launchNonce, shutdown: () => servers.at(-1)!.shutdown() }
+      })
+    let listSessions = async (): Promise<unknown> => null
+    registerDaemonManagementHandlers({
+      handle: (channel, handler: (...args: never[]) => unknown) => {
+        if (channel === 'pty:management:listSessions') {
+          listSessions = async () => Reflect.apply(handler, undefined, [])
+        }
+      }
+    })
+    const abort = new AbortController()
+    const start = withManualRetry(
+      (ctx) => initDaemonPtyProvider(ctx.signal, ctx),
+      (signal) => initDaemonPtyProvider(signal)
+    )(abort.signal)
+    const startFailed = expect(start).rejects.toThrow('daemon did not start')
+    try {
+      await vi.waitFor(() => expect(launches).toBe(1))
+      if (startup === 'timed out') {
+        abort.abort()
+        expect(await listSessions()).toMatchObject({ degraded: true })
+        // The late launch still holds the endpoint, so a retry must wait for it.
+        expect(await waitForDrainingDaemonInits(1)).toBe(false)
+      }
+      held.resolve()
+      await startFailed
+      await expect(restartDaemon()).rejects.toThrow('daemon did not start')
+      expect(await listSessions()).toMatchObject({ degraded: true })
+      // New terminals open in the app at once instead of waiting for another launch.
+      expect(createLocalPtyStartupPromises().getLocalPtyStartupPromise()).toBeUndefined()
+
+      failing = false
+      await expect(restartDaemon()).resolves.toMatchObject({ status: 'restarted' })
+      expect(await listSessions()).toMatchObject({ degraded: false })
+      expect(getLocalPtyProvider()).toBe(getDaemonProvider())
+    } finally {
+      held.resolve()
+      await shutdownDaemon()
+      setLocalPtyProvider(fallback)
+      await Promise.all(servers.map((server) => server.shutdown()))
+    }
+  }
+)
+
+it('answers a restart asked for during the startup launch once that launch ended', async () => {
+  const fallback = getLocalPtyProvider()
+  const servers: DaemonServer[] = []
+  const reached = Promise.withResolvers<void>()
+  const gate = Promise.withResolvers<void>()
+  const launch = vi
+    .spyOn(launcher, 'createOutOfProcessLauncher')
+    .mockImplementation(() => async ({ launchNonce }) => {
+      reached.resolve()
+      await gate.promise
+      await serveDaemon(servers, PROTOCOL_VERSION, launchNonce!)
+      return { launchNonce, inheritedSessions: true, shutdown: () => servers.at(-1)!.shutdown() }
+    })
+  const failed = { success: false, reason: 'failed' }
+  using _errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    await expect(createDaemonRestartHandler(async () => {})(null)).resolves.toEqual(failed)
+
+    const startup = initDaemonPtyProvider()
+    await reached.promise
+    const settled = Promise.withResolvers<void>()
+    const restart = createDaemonRestartHandler(() => settled.promise)
+    const first = restart(null)
+    gate.resolve()
+    await startup
+    const second = restart(null)
+    settled.resolve()
+    const answer = await first
+    expect(answer).toMatchObject({ reason: 'confirmation-required' })
+    expect(await second).toBe(answer)
+  } finally {
+    gate.resolve()
+    launch.mockRestore()
+    await shutdownDaemon()
+    setLocalPtyProvider(fallback)
+    await Promise.all(servers.map((server) => server.shutdown()))
+  }
+})
+
+async function serveDaemon(
+  servers: DaemonServer[],
+  protocolVersion: number,
+  launchNonce: string
+): Promise<void> {
+  const dir = getDaemonRuntimeDir()
+  const server = new DaemonServer({
+    protocolVersion,
+    socketPath: getDaemonSocketPath(dir, protocolVersion),
+    tokenPath: getDaemonTokenPath(dir, protocolVersion),
+    pidPath: getDaemonPidPath(dir, protocolVersion),
+    launchNonce,
+    hostTerminalLedgerDir: join(dir, `terminals-${protocolVersion}`),
+    spawnSubprocess: () => createRecordingMockSubprocess(),
+    ptySpawnHealthCheck: async () => {}
+  })
+  servers.push(server)
+  await server.start()
+}
+
+it('keeps an older daemon terminal attached when the current daemon fails to start', async () => {
+  const fallback = getLocalPtyProvider()
+  const dir = getDaemonRuntimeDir()
+  const servers: DaemonServer[] = []
+  let failing = true
+  const launch = vi
+    .spyOn(launcher, 'createOutOfProcessLauncher')
+    .mockImplementation(() => async ({ launchNonce }) => {
+      if (failing) {
+        throw new Error('protocol-mismatch')
+      }
+      await serveDaemon(servers, PROTOCOL_VERSION, launchNonce!)
+      return { launchNonce, inheritedSessions: true, shutdown: () => servers.at(-1)!.shutdown() }
+    })
+  const session = { sessionId: 'older-session', cols: 80, rows: 24 }
+  const client = new DaemonClient({
+    protocolVersion: PROTOCOL_VERSION - 1,
+    socketPath: getDaemonSocketPath(dir, PROTOCOL_VERSION - 1),
+    tokenPath: getDaemonTokenPath(dir, PROTOCOL_VERSION - 1)
+  })
+  const failures: unknown[] = []
+  const onOnlyOlderDaemonsAdopted = (error: unknown) => void failures.push(error)
+  try {
+    await expect(initDaemonPtyProvider(undefined, { onOnlyOlderDaemonsAdopted })).rejects.toThrow(
+      'protocol-mismatch'
+    )
+    await serveDaemon(servers, PROTOCOL_VERSION - 1, 'older')
+    await client.ensureConnected()
+    await client.request('createOrAttach', session)
+
+    await initDaemonPtyProvider(undefined, { onOnlyOlderDaemonsAdopted })
+    expect(failures).toEqual([new Error('protocol-mismatch')])
+    const provider = getDaemonProvider()
+    if (!(provider instanceof DegradedDaemonPtyProvider)) {
+      throw new Error('Expected the older daemon to be adopted alone')
+    }
+    await expect(provider.spawn({ ...session, attachOnly: true })).resolves.toMatchObject({
+      id: 'older-session',
+      isReattach: true
+    })
+    // The daemon that never answered may run others: this list must not authorize cleanup.
+    await expect(listLiveDaemonPtyIds()).resolves.toBeNull()
+
+    failing = false
+    await expect(restartDaemon()).resolves.toMatchObject({ status: 'confirmation-required' })
+    await expect(provider.recoverFreshSpawnRouting()).resolves.toBe(true)
+    await expect(listLiveDaemonPtyIds()).resolves.toEqual(['older-session'])
+  } finally {
+    client.disconnect()
+    launch.mockRestore()
+    await shutdownDaemon()
+    setLocalPtyProvider(fallback)
+    await Promise.all(servers.map((server) => server.shutdown()))
+  }
+})
+
+function reconcileMissingWorker(provider: IPtyProvider) {
+  const exitProof = new WorkerTerminalProcessExitProof({
+    getOrchestrationDb: () => null,
+    getController: () => ({
+      listLocalProcessesForExitProof: () =>
+        listLocalProcessesForExitProofFromRuntimeController(
+          { getLocalPtyProviderStartupPromise: () => undefined },
+          () => provider
+        )
+    })
+  })
+  const unexpected = (): never => {
+    throw new Error('Unexpected adoption')
+  }
+  const recovery = new RuntimeLegacyWorkerTerminalRecoveryController({
+    preparePlan: () =>
+      planLegacyWorkerTerminalRecovery([
+        {
+          dispatch_id: 'dispatch',
+          task_id: 'task',
+          dispatch_status: 'dispatched',
+          contract_version: 1,
+          assignee_handle: 'term_worker',
+          assignee_pane_key: 'tab:11111111-1111-4111-8111-111111111111',
+          process_incarnation: 'worker-pty:incarnation',
+          worker_state: 'ready',
+          worktree_id: 'repo::/removed',
+          agent_terminal_handle: 'term_worker'
+        }
+      ]),
+    resolveWorkspace: async () => {
+      throw Object.assign(new Error('removed'), { code: 'selector_not_found' })
+    },
+    refreshInventory: async () => {
+      const ids = new Set((await provider.listProcesses()).map((row) => row.id))
+      return {
+        livePtyIds: ids,
+        allLivePtyIds: ids,
+        terminalIdentityByPtyId: new Map(),
+        queriedHostIds: new Set([LOCAL_EXECUTION_HOST_ID])
+      }
+    },
+    runMutation: (_worktreeId, operation) => operation(),
+    getActivation: unexpected,
+    hasExactPersistedSurface: unexpected,
+    hasExactSurface: unexpected,
+    adopt: unexpected,
+    getRendererEpoch: unexpected,
+    reveal: unexpected,
+    onPtyExit: unexpected,
+    persist: async (resolutions) =>
+      new Set(resolutions.map(({ candidate }) => candidate.dispatchId)),
+    rollback: () => {},
+    reconcileMissing: () => true,
+    notifyResolution: () => {},
+    canRecoverPersistentLocalPtys,
+    listLocalForExitProof: async () => exitProof.listHostInventory(LOCAL_EXECUTION_HOST_ID),
+    isLocalExitProven: (incarnation) => exitProof.isLocalExitProven(incarnation),
+    hasRequestedReleases: () => false,
+    reconcileRequestedReleases: async () => {},
+    reconcile: unexpected,
+    updateRetry: () => {}
+  })
+  return recovery.reconcile()
+}
+
+it('keeps a worker whose daemon still runs while only older daemons are adopted', async () => {
+  const fallback = getLocalPtyProvider()
+  const dir = getDaemonRuntimeDir()
+  const pidPath = getDaemonPidPath(dir)
+  const servers: DaemonServer[] = []
+  using _launch = vi.spyOn(launcher, 'createOutOfProcessLauncher').mockReturnValue(async () => {
+    throw new Error('protocol-mismatch')
+  })
+  const client = new DaemonClient({
+    socketPath: getDaemonSocketPath(dir),
+    tokenPath: getDaemonTokenPath(dir)
+  })
+  try {
+    await serveDaemon(servers, PROTOCOL_VERSION - 1, 'older')
+    await serveDaemon(servers, PROTOCOL_VERSION, 'unreachable')
+    // A daemon process writes its own record; an in-process server does not.
+    await writeFile(pidPath, JSON.stringify({ pid: process.pid }))
+    await client.ensureConnected()
+    await client.request('createOrAttach', { sessionId: 'worker-pty', cols: 80, rows: 24 })
+    await initDaemonPtyProvider(undefined, { onOnlyOlderDaemonsAdopted: () => {} })
+    const provider = getDaemonProvider()!
+    await expect(reconcileMissingWorker(provider)).resolves.toEqual({
+      adoptedDispatchIds: [],
+      exitedDispatchIds: [],
+      deferredDispatchIds: ['dispatch']
+    })
+    await expect(client.request('listSessions', undefined)).resolves.toMatchObject({
+      sessions: [{ sessionId: 'worker-pty', isAlive: true }]
+    })
+  } finally {
+    client.disconnect()
+    // The record names this process, so nothing may act on it during teardown.
+    await rm(pidPath, { force: true })
+    await shutdownDaemon()
+    setLocalPtyProvider(fallback)
+    await Promise.all(servers.map((server) => server.shutdown()))
+  }
+})
+
+it('settles a missing worker while the daemon start is deferred and no daemon runs', async () => {
+  registerDeferredDaemonProviderInitializer(async () => {
+    throw new Error('Unexpected daemon start')
+  })
+  try {
+    await expect(reconcileMissingWorker(getLocalPtyProvider())).resolves.toEqual({
+      adoptedDispatchIds: [],
+      exitedDispatchIds: ['dispatch'],
+      deferredDispatchIds: []
+    })
+  } finally {
+    await shutdownDaemon()
   }
 })

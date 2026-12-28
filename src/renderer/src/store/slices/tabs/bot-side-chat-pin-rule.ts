@@ -5,7 +5,7 @@ import { selectBotsEnabled } from '@/lib/bots-enabled'
 import {
   isHostedBotChatTab,
   isPinRefusedSideChatTab
-} from '../../../../../shared/bots/bot-home-tab'
+} from '../../../../../shared/bots/chats/bot-home-tab'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { serverLayoutApplyFor } from '@/runtime/workspace-layout/server/server-layout-apply'
