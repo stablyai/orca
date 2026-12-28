@@ -19,10 +19,17 @@ const COMMIT_FAILURE_PROMPT_OUTPUT_LIMIT = 12_000
 const COMMIT_FAILURE_REPLY_INSTRUCTION =
   'Reply with the root cause, files changed, validation run, final git status, and anything left for the user.'
 
+// Why: bash prints the setlocale line on hosts without the en_US.UTF-8 locale Orca pins for Git.
 const LOW_SIGNAL_LINE_PATTERN =
-  /^(?:npm\s+(?:warn|warning)\b.*(?:env|config)|npm\s+notice\b|husky\s+-\s+deprecated\b)/i
+  /^(?:npm\s+(?:warn|warning)\b.*(?:env|config)|npm\s+notice\b|husky\s+-\s+deprecated\b|hint:|\S+: warning: setlocale:)/i
 const HOOK_PATTERN = /\b(?:pre-commit|precommit|husky|lint-staged)\b/i
 const LINT_PATTERN = /\b(?:eslint|oxlint|lint-staged|lint)\b/i
+// Why: Git writes the commit only after every hook passed, so signing or disk failed, not a hook.
+const WRITE_COMMIT_FAILURE_LINE = 'fatal: failed to write commit object'
+const COMMITLINT_ERROR_PATTERN = /^✖\s+(\S.* \[[\w/-]+\])$/
+const HUSKY_FAILURE_PATTERN = /^husky [->] [\w-]+ (?:script|hook) (?:failed|exited)\b/
+// The pre-commit tool's result row, `mypy.......Failed`, always followed by `- hook id: mypy`.
+const FAILED_CHECK_ROW_PATTERN = /[^.]\.{3,}Failed$/
 
 function normalizeCommitFailure(raw: string): string {
   return stripAnsiEscapeSequences(raw.slice(0, COMMIT_FAILURE_SUMMARY_SCAN_CODE_UNITS))
@@ -33,14 +40,23 @@ function normalizeCommitFailure(raw: string): string {
 
 function getMeaningfulLines(raw: string): string[] {
   const lines = getNonEmptyTrimmedLines(normalizeCommitFailure(raw))
-  const hasSignalLine = lines.some((line) => HOOK_PATTERN.test(line) || LINT_PATTERN.test(line))
-
-  if (!hasSignalLine) {
-    return lines
-  }
-
   const filtered = lines.filter((line) => !LOW_SIGNAL_LINE_PATTERN.test(line))
   return filtered.length > 0 ? filtered : lines
+}
+
+function findNamedFailure(lines: string[]): string | null {
+  for (const [index, line] of lines.entries()) {
+    if (FAILED_CHECK_ROW_PATTERN.test(line) && lines[index + 1]?.startsWith('- hook id:')) {
+      return line
+    }
+    const commitlintError = COMMITLINT_ERROR_PATTERN.exec(line)
+    if (commitlintError) {
+      return commitlintError[1]
+    }
+  }
+  // The last one is the verdict; earlier ones can be quoted by a test run.
+  const huskyFailure = lines.findLast((line) => HUSKY_FAILURE_PATTERN.test(line))
+  return huskyFailure?.includes('commit-msg ') ? huskyFailure : null
 }
 
 export function summarizeCommitFailure(raw: string): string {
@@ -50,16 +66,32 @@ export function summarizeCommitFailure(raw: string): string {
     return FALLBACK_COMMIT_FAILURE_SUMMARY
   }
 
+  const lastLines = getMeaningfulLines(raw.slice(-COMMIT_FAILURE_SUMMARY_SCAN_CODE_UNITS))
+  if (lastLines.at(-1) === WRITE_COMMIT_FAILURE_LINE) {
+    // The last run of errors is Git's; a hook that passed can print earlier ones.
+    return (
+      lastLines.findLast(
+        (line, index) => line.startsWith('error:') && !lastLines[index - 1]?.startsWith('error:')
+      ) ?? WRITE_COMMIT_FAILURE_LINE
+    )
+  }
+
   // Why: a failed linter stops the hook, so its verdict is near the end of the output.
   if (LINT_FAILURE_PATTERN.test(raw.slice(-COMMIT_FAILURE_SUMMARY_SCAN_CODE_UNITS))) {
     return LINT_COMMIT_FAILURE_SUMMARY
   }
 
-  if (lines.some((line) => HOOK_PATTERN.test(line) || LINT_PATTERN.test(line))) {
+  const allLines = lines.concat(lastLines)
+  const namedFailure = findNamedFailure(allLines)
+  if (namedFailure) {
+    return namedFailure
+  }
+
+  if (allLines.some((line) => HOOK_PATTERN.test(line) || LINT_PATTERN.test(line))) {
     return PRE_COMMIT_FAILURE_SUMMARY
   }
 
-  return lines[0] ?? FALLBACK_COMMIT_FAILURE_SUMMARY
+  return lines[0]
 }
 
 export function hasExpandedCommitFailureDetails(raw: string, summary: string): boolean {
