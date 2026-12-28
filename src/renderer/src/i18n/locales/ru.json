@@ -30539,7 +30539,6 @@
       "rateLimitedInMinutesSignedOut_many": "Достигнут лимит запросов GitHub. Повторите попытку примерно через {{count}} минут или выполните `gh auth login`, чтобы Orca могла использовать более высокий лимит вашей учётной записи."
     },
     "automatic": {
-      "downloading": "Загрузка Orca {{version}}…",
       "installing": "Установка Orca {{version}}…",
       "restarting": "Orca перезапустится автоматически."
     },

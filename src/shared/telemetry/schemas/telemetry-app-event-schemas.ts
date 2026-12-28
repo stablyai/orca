@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { AUTOMATIC_UPDATE_MODES } from '../../updater/automatic-update-mode'
 import { appStarSourceSchema } from '../../github/repositories/gh-star-source'
 import {
   FEATURE_INTERACTION_CATEGORIES,
@@ -59,6 +60,7 @@ export const appOpenedSchema = lazyZodSchema(() =>
       nth_repo_added: nthRepoAddedSchema,
       activity_bar_position: activityBarPositionSchema.optional(),
       agent_dashboard_enabled: z.boolean().optional(),
+      automatic_update_mode: z.enum(AUTOMATIC_UPDATE_MODES).optional(),
       bun_aot_runtime_enabled: z.boolean().optional(),
       automatic_account_switching: z.boolean().optional(),
       signing_provider: signingProviderSchema.optional(),
@@ -97,8 +99,45 @@ export const mainWindowLaunchFailedSchema = lazyZodSchema(() =>
     .strict()
 )
 
+export const APP_UPDATE_OUTCOME_STAGES = ['download', 'install'] as const
+export const APP_UPDATE_OUTCOME_TRIGGERS = ['background', 'manual', 'quit', 'team'] as const
+export const APP_UPDATE_OUTCOME_RESULTS = ['succeeded', 'failed', 'deferred'] as const
+export const APP_UPDATE_OUTCOME_REASONS = [
+  'none',
+  'download_stalled',
+  'download_error',
+  'externally_managed',
+  'signature_check_blocked',
+  'blocked_by_process',
+  'install_dir_unwritable',
+  'running_instances',
+  'prepare_failed',
+  'mac_staging_slow',
+  'native_install_failed',
+  'serve_unsupervised',
+  'serve_handoff_failed'
+] as const
+
+export type AppUpdateOutcomeTrigger = (typeof APP_UPDATE_OUTCOME_TRIGGERS)[number]
+export type AppUpdateOutcomeResult = (typeof APP_UPDATE_OUTCOME_RESULTS)[number]
+export type AppUpdateOutcomeReason = (typeof APP_UPDATE_OUTCOME_REASONS)[number]
+
+export const appUpdateOutcomeSchema = lazyZodSchema(() =>
+  z
+    .object({
+      stage: z.enum(APP_UPDATE_OUTCOME_STAGES),
+      trigger: z.enum(APP_UPDATE_OUTCOME_TRIGGERS),
+      result: z.enum(APP_UPDATE_OUTCOME_RESULTS),
+      reason: z.enum(APP_UPDATE_OUTCOME_REASONS)
+    })
+    .strict()
+)
+
+export type AppUpdateOutcome = z.infer<typeof appUpdateOutcomeSchema>
+
 export const appEventSchemas = {
   app_opened: appOpenedSchema,
+  app_update_outcome: appUpdateOutcomeSchema,
   main_window_launch_failed: mainWindowLaunchFailedSchema,
   open_performance_summary: openPerformanceSummarySchema
 } as const

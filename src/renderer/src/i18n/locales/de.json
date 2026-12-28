@@ -29448,7 +29448,6 @@
       "serveUpdateIncomplete": "Das Server-Update wurde nicht abgeschlossen: {{reason}}"
     },
     "automatic": {
-      "downloading": "Orca {{version}} wird heruntergeladen…",
       "installing": "Orca {{version}} wird installiert…",
       "restarting": "Orca wird automatisch neu gestartet."
     },

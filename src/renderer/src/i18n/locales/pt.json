@@ -30005,7 +30005,6 @@
       "rateLimitedInMinutesSignedOut_many": "Limite de taxa do GitHub atingido. Tente novamente em cerca de {{count}} minutos ou execute `gh auth login` para que o Orca possa usar o limite maior da sua conta."
     },
     "automatic": {
-      "downloading": "Baixando o Orca {{version}}…",
       "installing": "Instalando o Orca {{version}}…",
       "restarting": "O Orca vai reiniciar automaticamente."
     },

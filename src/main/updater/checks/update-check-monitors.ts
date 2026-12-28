@@ -110,7 +110,7 @@ export class UpdateCheckMonitors {
   }
 
   start(options?: { lastUpdateCheckAt?: number | null; forceImmediate?: boolean }): void {
-    const { settings, check, status, schedule, checks } = this.updater
+    const { settings, check, status, schedule, checks, nudges } = this.updater
     void this.checkForNudge()
     const checkDailyOnWake = () => {
       void this.checkForNudge()
@@ -120,7 +120,10 @@ export class UpdateCheckMonitors {
       if (
         check.launchPending ||
         status.current.state === 'checking' ||
-        status.current.state === 'downloading'
+        status.current.state === 'downloading' ||
+        (status.current.state === 'downloaded' &&
+          !schedule.isTeamPolicyCheckPending &&
+          nudges.getPendingId() === null)
       ) {
         return
       }

@@ -1,9 +1,9 @@
-import type { ReleaseChannel } from '#shared/updater/release-channel'
+import { normalizeTagToVersion, type ReleaseChannel } from '#shared/updater/release-channel'
 import { updateDelayDaysToMs } from '#shared/updater/update-delay'
 import type { DelayedUpdate } from '#shared/updater/update-status-types'
 import { ReleaseFeedPreflightError } from '../lifecycle/updater-state'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
-import { createPrereleaseFallbackContext } from './updater-fallback'
+import { compareVersions, createPrereleaseFallbackContext } from './updater-fallback'
 import { fetchLatestStableReleaseTag } from './updater-latest-stable-release'
 import { fetchNewerReleaseTagsWithReadiness } from './updater-prerelease-feed'
 import { toDelayedUpdate } from './updater-release-delay'
@@ -42,6 +42,86 @@ export type ResolvedDefaultReleaseFeed =
       daemonProtocolHeldTag?: string
     }
 
+type FastPathProbeResult =
+  | { kind: 'resolved'; feed: ResolvedDefaultReleaseFeed }
+  | { kind: 'fallthrough'; notReadyTag?: string }
+
+async function probeLatestStableFastPath(
+  params: ResolveDefaultReleaseFeedParams,
+  isCancelled: () => boolean
+): Promise<FastPathProbeResult> {
+  const latest = params.signal
+    ? await fetchLatestStableReleaseTag(params.currentVersion, undefined, {
+        signal: params.signal
+      })
+    : await fetchLatestStableReleaseTag(params.currentVersion)
+  if (isCancelled()) {
+    return { kind: 'resolved', feed: { kind: 'cancelled' } }
+  }
+  if (latest.daemonProtocolHeldTag) {
+    params.onDelayResolved?.(null)
+    return {
+      kind: 'resolved',
+      feed: {
+        kind: 'not-available',
+        delayedUpdate: null,
+        daemonProtocolHeldTag: latest.daemonProtocolHeldTag
+      }
+    }
+  }
+  if (!latest.tag) {
+    return { kind: 'fallthrough', notReadyTag: latest.notReadyTag }
+  }
+  params.onDelayResolved?.(null)
+  if (compareVersions(normalizeTagToVersion(latest.tag), params.currentVersion) <= 0) {
+    return { kind: 'resolved', feed: { kind: 'not-available', delayedUpdate: null } }
+  }
+  return {
+    kind: 'resolved',
+    feed: {
+      kind: 'ready',
+      url: getReleaseDownloadUrl(latest.tag),
+      tags: [latest.tag],
+      includePrerelease: false,
+      delayedUpdate: null,
+      prereleaseFallback: null,
+      lastGoodTag: null,
+      source: 'newer'
+    }
+  }
+}
+
+function resolveAfterFastPathMiss(
+  fastPathNotReadyTag: string | undefined,
+  releaseTagsResult: Awaited<ReturnType<typeof fetchNewerReleaseTagsWithReadiness>>,
+  delayedUpdate: DelayedUpdate | null
+): ResolvedDefaultReleaseFeed {
+  if (fastPathNotReadyTag) {
+    throw new ReleaseFeedPreflightError(
+      'release-not-ready',
+      'default',
+      'Latest release artifacts are not ready'
+    )
+  }
+  if (releaseTagsResult.state === 'no-newer' && releaseTagsResult.hadChannelCandidates) {
+    return { kind: 'not-available', delayedUpdate }
+  }
+  throw new ReleaseFeedPreflightError(
+    'manifest-unavailable',
+    'default',
+    'Unable to resolve a ready stable release on GitHub'
+  )
+}
+
+function canUseLatestStableFastPath(policy: ReturnType<typeof releaseSelectionPolicy>): boolean {
+  return (
+    !policy.includePrerelease &&
+    policy.delayDays === 0 &&
+    !policy.minimumVersion &&
+    !policy.isPerfCheck
+  )
+}
+
 export async function resolveDefaultReleaseFeed(
   params: ResolveDefaultReleaseFeedParams
 ): Promise<ResolvedDefaultReleaseFeed> {
@@ -61,6 +141,16 @@ export async function resolveDefaultReleaseFeed(
     Boolean(params.signal?.aborted) || (params.isStillActive ? !params.isStillActive() : false)
   if (isCancelled()) {
     return { kind: 'cancelled' }
+  }
+
+  const tryLatestFastPath = canUseLatestStableFastPath(policy)
+  let fastPathNotReadyTag: string | undefined
+  if (tryLatestFastPath) {
+    const fastPath = await probeLatestStableFastPath(params, isCancelled)
+    if (fastPath.kind === 'resolved') {
+      return fastPath.feed
+    }
+    fastPathNotReadyTag = fastPath.notReadyTag
   }
 
   const now = Date.now()
@@ -165,6 +255,10 @@ export async function resolveDefaultReleaseFeed(
       `[updater] release ${releaseDelay.heldRelease.tag} held by ${delayDays}-day update delay`
     )
     return { kind: 'not-available', delayedUpdate }
+  }
+
+  if (tryLatestFastPath) {
+    return resolveAfterFastPathMiss(fastPathNotReadyTag, releaseTagsResult, delayedUpdate)
   }
 
   const { tag: stableTag, daemonProtocolHeldTag } = params.signal

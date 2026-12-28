@@ -19,9 +19,10 @@ import { isExternallyManagedLinuxInstall } from './linux-package/linux-update-pa
 import * as linuxPackageRecovery from './linux-package/linux-package-update-recovery'
 import { preExtractDownloadedAppImageUpdate } from '../cli/appimage/appimage-copy-pre-extraction'
 import { prestageBunAotRuntimeForUpdate } from '../bun-runtime/bun-aot-runtime-lifecycle'
-
-const AUTO_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
-const AUTO_UPDATE_RETRY_INTERVAL_MS = 60 * 60 * 1000
+import {
+  AUTO_UPDATE_CHECK_INTERVAL_MS,
+  AUTO_UPDATE_RETRY_INTERVAL_MS
+} from './lifecycle/updater-state'
 
 export function registerAutoUpdaterHandlers({
   autoUpdater,
@@ -239,6 +240,9 @@ export function registerAutoUpdaterHandlers({
     clearBackgroundCheckLaunchPending()
     const version = getPendingInstallVersion()
     linuxPackageRecovery.clearTrackedLinuxPackageArtifactForOtherVersion(version)
+    if (progress.delta <= 0 && progress.transferred <= 0) {
+      return
+    }
     sendStatus({
       state: 'downloading',
       percent: Math.round(progress.percent),
@@ -315,8 +319,13 @@ export function registerAutoUpdaterHandlers({
     const missingManifestFallback = consumeMissingManifestPrereleaseFallbackResult()
     const wasUserInitiated = missingManifestFallback?.userInitiated ?? getUserInitiatedCheck()
     clearUserInitiatedCheck()
-    if (getCurrentStatus().state === 'checking') {
+    const current = getCurrentStatus()
+    if (current.state === 'checking') {
       void sendCheckFailureStatus(message, wasUserInitiated || undefined, 'event', err)
+      return
+    }
+    if (current.state === 'downloading' && current.automaticDownload) {
+      // Automatic background downloads fall back to 'available' in download()'s catch without surfacing 'error'.
       return
     }
     sendErrorStatus(message, wasUserInitiated || undefined)

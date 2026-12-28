@@ -29485,7 +29485,6 @@
       "serveUpdateIncomplete": "The server update did not complete: {{reason}}"
     },
     "automatic": {
-      "downloading": "Downloading Orca {{version}}…",
       "installing": "Installing Orca {{version}}…",
       "restarting": "Orca will restart automatically."
     },

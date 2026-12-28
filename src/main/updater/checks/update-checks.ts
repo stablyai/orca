@@ -81,6 +81,9 @@ export class UpdateChecks {
       status.current.state === 'checking' ||
       macStaging.version !== null ||
       status.current.state === 'downloading' ||
+      (status.current.state === 'downloaded' &&
+        !schedule.isTeamPolicyCheckPending &&
+        nudgeId === null) ||
       (isPendingTeamRestart(status.current) && !schedule.isTeamPolicyCheckPending)
     ) {
       return false
