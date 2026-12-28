@@ -38,7 +38,8 @@ import { MARKDOWN_CLOSING_FENCE, remarkMarkdownClosingFence } from './comment-ma
 import { htmlRendersAsText } from '../../../../shared/markdown/comment-markdown-unknown-html-as-text'
 import {
   commentMarkdownRehypePlugins,
-  unknownHtmlAsTextRemarkPlugins
+  remarkChatTagNames,
+  remarkUnsupportedHtml
 } from '../../../../shared/markdown/chat-markdown-pipeline'
 import { CommentMarkdownWords } from './CommentMarkdownWords'
 import { rehypeTaskCheckboxGap } from './markdown-text-direction'
@@ -210,12 +211,11 @@ const CommentMarkdown = React.memo(
           : rehypePlugins,
       [extension, trackCodeFences]
     )
-    const activeRemarkPlugins = React.useMemo<RemarkPlugins>(() => {
-      const htmlPlugins = unknownHtmlAsText ? unknownHtmlAsTextRemarkPlugins : remarkPlugins
+    const baseRemarkPlugins = React.useMemo<RemarkPlugins>(() => {
       const basePlugins = singleTildeStrikethrough
-        ? htmlPlugins
+        ? remarkPlugins
         : [
-            ...htmlPlugins,
+            ...remarkPlugins,
             doubleTildeStrikethrough,
             remarkSpacedFileDestinations,
             remarkWindowsPaths
@@ -249,9 +249,20 @@ const CommentMarkdown = React.memo(
       linkQualifiedGitHubReferences,
       math,
       trackCodeFences,
-      singleTildeStrikethrough,
-      unknownHtmlAsText
+      singleTildeStrikethrough
     ])
+    const activeRemarkPlugins = React.useMemo(
+      () => (unknownHtmlAsText ? [remarkUnsupportedHtml, ...baseRemarkPlugins] : baseRemarkPlugins),
+      [baseRemarkPlugins, unknownHtmlAsText]
+    )
+    // A streaming opener may still receive a closer. Keep the parser and unrelated blocks stable.
+    const settledTagPlugins = React.useMemo(
+      () =>
+        unknownHtmlAsText && !singleTildeStrikethrough
+          ? [remarkChatTagNames, ...baseRemarkPlugins]
+          : undefined,
+      [baseRemarkPlugins, unknownHtmlAsText, singleTildeStrikethrough]
+    )
     const plainText = React.useMemo(() => runawayMarkdownListText(content), [content])
     const { blocks, repaired } = useMarkdownBlocks(
       plainText ? '' : content,
@@ -301,7 +312,11 @@ const CommentMarkdown = React.memo(
                   <CommentMarkdownBlockLineContext.Provider key={block.start} value={block.line}>
                     <MemoizedMarkdown
                       block={displayed.tree ? displayed : undefined}
-                      remarkPlugins={activeRemarkPlugins}
+                      remarkPlugins={
+                        settledTagPlugins && !growing && displayed.text.includes('<')
+                          ? settledTagPlugins
+                          : activeRemarkPlugins
+                      }
                       rehypePlugins={activeRehypePlugins}
                       math={math}
                       fadeFrom={blockFadeFrom}
