@@ -1,13 +1,10 @@
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { RemoteLayoutSnapshotWorkspace } from '../../../shared/remote-runtime/session-graph/remote-layout-snapshot'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { toHostSessionTabId } from '../../../shared/workspace-layout/terminal-surface-id'
-import type { PureClientTabSelection } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { PLUGIN_ACTIVE_AGENT_NAME_MAX_LENGTH } from '../../../shared/plugins/workers/plugin-host-api-workspace-context'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RemoteLayoutSnapshotWorkspace } from '#shared/remote-runtime/session-graph/remote-layout-snapshot'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { toHostSessionTabId } from '#shared/workspace-layout/terminal-surface-id'
+import type { PureClientTabSelection } from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { PLUGIN_ACTIVE_AGENT_NAME_MAX_LENGTH } from '#shared/plugins/workers/plugin-host-api-workspace-context'
 import type {
   PluginActiveAgent,
   PluginActiveAgentResolution

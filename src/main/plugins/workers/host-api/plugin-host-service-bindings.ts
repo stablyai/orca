@@ -1,4 +1,4 @@
-import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../../../shared/plugins/workers/plugin-host-api'
+import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '#shared/plugins/workers/plugin-host-api'
 import type { PluginHostServices, PluginDesktopFrameServices } from './plugin-host-method-bindings'
 import type { PluginPanelBridgeServices } from './plugin-host-panel-method-bindings'
 import type { PluginStatusBarState } from '../../status-bar/plugin-status-bar-state'
@@ -7,11 +7,11 @@ import type { PluginHostRendererActions } from '../../view/plugin-host-renderer-
 import {
   pluginSettingValueIssue,
   type PluginSettingContribution
-} from '../../../../shared/plugins/contributions/plugin-settings-contribution'
-import { pluginSettingDefaults } from '../../../../shared/plugins/contributions/plugin-settings-values'
+} from '#shared/plugins/contributions/plugin-settings-contribution'
+import { pluginSettingDefaults } from '#shared/plugins/contributions/plugin-settings-values'
 import { PluginSecretsStore, pluginSecretsProtection } from '../../storage/plugin-secrets-store'
 import { PluginKvStore } from '../../storage/plugin-storage-store'
-import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 import {
   pluginWorkspaceTerminal,
   type PluginAgentStatusRow,
@@ -19,7 +19,7 @@ import {
   type PluginWorkspaceTerminal
 } from './plugin-workspace-projection'
 import type { PluginActiveAgentResolution } from './plugin-active-agent-projection'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 

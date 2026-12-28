@@ -5,16 +5,16 @@ import {
   PLUGIN_HOST_METHOD_NAMES,
   type PluginHostMethodName,
   type PluginJsonValue
-} from '../../../../shared/plugins/workers/plugin-host-api'
+} from '#shared/plugins/workers/plugin-host-api'
 import {
   projectPluginWorkspaceAgents,
   type PluginAgentStatusRow,
   type PluginWorkspaceTerminal
 } from './plugin-workspace-projection'
 import type { PluginActiveAgentResolution } from './plugin-active-agent-projection'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { PluginHostCallScope } from './plugin-host-call-scope'
-import type { PluginDataArea } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import type { PluginDataArea } from '#shared/plugins/workers/plugin-panel-bridge-protocol'
 import {
   PLUGIN_PANEL_BRIDGE_HANDLERS,
   type PluginPanelBridgeServices

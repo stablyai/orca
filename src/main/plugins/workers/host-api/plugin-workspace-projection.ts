@@ -2,29 +2,29 @@ import type { z } from 'zod'
 import {
   shortPluginBranchName,
   workspaceChangedPayloadSchema
-} from '../../../../shared/plugins/events/plugin-events'
-import type { PluginEventName } from '../../../../shared/plugins/manifest/plugin-manifest'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/plugins/events/plugin-events'
+import type { PluginEventName } from '#shared/plugins/manifest/plugin-manifest'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   PLUGIN_TERMINAL_ID_MAX_LENGTH,
   PLUGIN_WORKSPACE_LABEL_MAX_LENGTH,
   PLUGIN_WORKSPACE_TERMINAL_LIMIT,
   type pluginWorkspaceContextSchema
-} from '../../../../shared/plugins/workers/plugin-host-api'
+} from '#shared/plugins/workers/plugin-host-api'
 import {
   PLUGIN_AGENT_LIST_LIMIT,
   PLUGIN_AGENT_TASK_TITLE_MAX,
   pluginAgentSessionIdSchema
-} from '../../../../shared/plugins/workers/plugin-host-api-panel-methods'
+} from '#shared/plugins/workers/plugin-host-api-panel-methods'
 import {
   PLUGIN_HOST_ID_MAX_LENGTH,
   pluginWorkspaceId
-} from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
+} from '#shared/plugins/workers/plugin-host-api-workspace-methods'
 import type { PluginActiveAgent } from './plugin-active-agent-projection'
-import { pluginActiveAgentSchema } from '../../../../shared/plugins/workers/plugin-host-api-workspace-context'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { pluginActiveAgentSchema } from '#shared/plugins/workers/plugin-host-api-workspace-context'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { AgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
+import type { RuntimeTerminalSummary } from '#shared/terminal/runtime/runtime-terminal-contracts'
 
 /** One terminal of a workspace, as main's runtime lists it. */
 export type PluginWorkspaceTerminal = {
