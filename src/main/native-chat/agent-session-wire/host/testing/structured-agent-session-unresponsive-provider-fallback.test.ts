@@ -27,7 +27,7 @@ import {
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
-import { FALLBACK_RETRY_MS } from '../../recovery/structured-agent-session-unresponsive-retry'
+import { FALLBACK_RETRY_MS } from '../../recovery/structured-agent-session-usage-limit-fallback-move-of'
 import { moveBotChatOffUnresponsiveAgent } from '../../../../bots/bot-agent-fallback'
 import { ChatWorkerMoves } from '../../../../runtime/orchestration/workers/turn-stops/chat-worker-move'
 import { FALLBACK_REFUSED_SEND_CARRIED_MESSAGE } from '../../recovery/structured-agent-session-usage-limit-continue-message'

@@ -38,12 +38,15 @@ export function failedAttempt(
   return attempt.count >= FALLBACK_MAX_ATTEMPTS ? 'none' : 'waiting'
 }
 
-/** 'moved': the move for that turn was sent as `clientMessageId`. 'due': a move may still come.
- *  'none': no move comes for that turn. */
+/** 'moved': the move for that turn was sent as `clientMessageId` and runs on its agent. 'due': a
+ *  move may still come, or its agent switch is still pending. 'none': no move comes for that turn. */
 export type UsageLimitFallbackMoveOf =
   | { kind: 'moved'; clientMessageId: string }
   | { kind: 'due' }
   | { kind: 'none' }
+
+/** A sent move: its send, the agent it switches to and its fallback entry. */
+export type UsageLimitSentMove = NonNullable<UsageLimitFallbackAttempt['sentMove']>
 
 /** Kept for the moves made lately, so a long-lived host never grows it without bound. */
 const MAX_REMEMBERED_MOVES = 500
@@ -51,14 +54,14 @@ const MAX_REMEMBERED_MOVES = 500
 const moveKey = (id: string, turnItemId: string): string => JSON.stringify([id, turnItemId])
 
 /** The moves chats made, each by the turn whose cut it continued: a later move of the same chat
- *  keeps an earlier one a run may still follow. */
+ *  keeps an earlier one a run may still follow. A replacement after a refused switch takes its place. */
 export class UsageLimitFallbackMoves {
-  private readonly moves = new Map<string, string>()
+  private readonly moves = new Map<string, UsageLimitSentMove & { switched?: true }>()
 
-  note(id: string, turnItemId: string, clientMessageId: string): void {
+  note(id: string, turnItemId: string, move: UsageLimitSentMove): void {
     const key = moveKey(id, turnItemId)
     this.moves.delete(key)
-    this.moves.set(key, clientMessageId)
+    this.moves.set(key, { ...move })
     if (this.moves.size > MAX_REMEMBERED_MOVES) {
       const oldest = this.moves.keys().next().value
       if (oldest !== undefined) {
@@ -67,8 +70,16 @@ export class UsageLimitFallbackMoves {
     }
   }
 
-  sentFor(id: string, turnItemId: string): string | undefined {
+  sentFor(id: string, turnItemId: string): (UsageLimitSentMove & { switched?: true }) | undefined {
     return this.moves.get(moveKey(id, turnItemId))
+  }
+
+  /** The move's agent ran the chat once: a later move of that chat never makes it pending again. */
+  switched(id: string, turnItemId: string, clientMessageId: string): void {
+    const move = this.moves.get(moveKey(id, turnItemId))
+    if (move?.clientMessageId === clientMessageId) {
+      move.switched = true
+    }
   }
 
   clear(): void {
@@ -76,7 +87,7 @@ export class UsageLimitFallbackMoves {
   }
 }
 
-export async function usageLimitFallbackMoveOf(args: {
+type MoveOfArgs = {
   deps: UsageLimitContinueDeps
   cold: UsageLimitColdCuts
   moves: UsageLimitFallbackMoves
@@ -84,11 +95,32 @@ export async function usageLimitFallbackMoveOf(args: {
   attempts: ReadonlyMap<string, UsageLimitFallbackAttempt>
   id: string
   turnItemId: string
-}): Promise<UsageLimitFallbackMoveOf> {
+}
+
+/** Whether a sent move's agent switch committed, was refused, or is still pending. */
+async function sentMoveState(
+  args: MoveOfArgs,
+  move: UsageLimitSentMove & { switched?: true }
+): Promise<'switched' | 'refused' | 'pending'> {
+  const { deps, moves, id, turnItemId } = args
+  if (move.switched || deps.host.store.getRecord(id)?.provider === move.agent) {
+    moves.switched(id, turnItemId, move.clientMessageId)
+    return 'switched'
+  }
+  return (await deps.moveRefused?.(id, move.clientMessageId)) ? 'refused' : 'pending'
+}
+
+export async function usageLimitFallbackMoveOf(
+  args: MoveOfArgs
+): Promise<UsageLimitFallbackMoveOf> {
   const { deps, cold, moves, id, turnItemId } = args
   const sent = moves.sentFor(id, turnItemId)
-  if (sent) {
-    return { kind: 'moved', clientMessageId: sent }
+  const sentState = sent ? await sentMoveState(args, sent) : undefined
+  if (sent && sentState === 'switched') {
+    return { kind: 'moved', clientMessageId: sent.clientMessageId }
+  }
+  if (sentState === 'pending') {
+    return { kind: 'due' }
   }
   if (!deps.host.usageLimitProviderFallback) {
     return { kind: 'none' }
@@ -96,10 +128,12 @@ export async function usageLimitFallbackMoveOf(args: {
   const raw = deps.sessions.has(id)
     ? await deps.readLoadedCut(id)
     : await cold.readForSweep(id, true)
-  // The move may have been sent while the cut was read.
+  // A move, or its replacement after a refused switch, may have been sent while the cut was read.
   const sentSince = moves.sentFor(id, turnItemId)
-  if (sentSince) {
-    return { kind: 'moved', clientMessageId: sentSince }
+  if (sentSince && sentSince.clientMessageId !== sent?.clientMessageId) {
+    return (await sentMoveState(args, sentSince)) === 'switched'
+      ? { kind: 'moved', clientMessageId: sentSince.clientMessageId }
+      : { kind: 'due' }
   }
   const cut = raw === 'unreadable' || raw?.signedOut ? null : args.activeCut(id, raw)
   const record = deps.host.store.getRecord(id)
@@ -108,11 +142,14 @@ export async function usageLimitFallbackMoveOf(args: {
   }
   const prior = args.attempts.get(id)
   const same = prior?.identity === attemptIdentity(cut) ? prior : undefined
-  if (same?.sent) {
+  const refusedMove = sent && same?.sentMove?.clientMessageId === sent.clientMessageId
+  if (same?.sent && !refusedMove) {
     // Sent, though its id was never confirmed: the run cannot follow a move it cannot name.
     return { kind: 'none' }
   }
-  return (same?.count ?? 0) < FALLBACK_MAX_ATTEMPTS && hasNextFallbackAgent(deps, id, same?.refused)
+  // A refused switch counts as that entry refused, so the next attempt tries the one after it.
+  const refused = refusedMove ? [...(same.refused ?? []), sent.entry] : same?.refused
+  return (same?.count ?? 0) < FALLBACK_MAX_ATTEMPTS && hasNextFallbackAgent(deps, id, refused)
     ? { kind: 'due' }
     : { kind: 'none' }
 }

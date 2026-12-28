@@ -175,7 +175,7 @@ describe('usage-limit provider fallback', () => {
     let seenWhileSaving: string | undefined
     Object.assign(rig.deps.host.store, {
       replaceSessionOptions: async () => {
-        seenWhileSaving = moves.sentFor('chat-1', 'turn-1')
+        seenWhileSaving = moves.sentFor('chat-1', 'turn-1')?.clientMessageId
         return record
       }
     })
@@ -462,6 +462,50 @@ describe('usage-limit provider fallback', () => {
     }
   })
 
+  it('keeps a run on its turn until the move switches, and lets it follow the replacement of a refused switch', async () => {
+    const rig = harness(['codex', 'gemini'])
+    const refusedSends = new Set<string>()
+    Object.assign(rig.deps, {
+      moveRefused: async (_id: string, clientMessageId: string) => refusedSends.has(clientMessageId)
+    })
+    const runner = new UsageLimitProviderFallbackRunner(
+      rig.deps,
+      rig.cold,
+      (_id, read) => read,
+      new Map()
+    )
+    const sendIds = () =>
+      rig.sends.map((send) => (send as { envelope: { clientOperationId: string } }).envelope)
+    await runner.remaining(['chat-1'])
+    const [first] = sendIds()
+    expect(await runner.moveOf('chat-1', 'turn-1')).toEqual({ kind: 'due' })
+    refusedSends.add(first!.clientOperationId)
+    expect(await runner.moveOf('chat-1', 'turn-1')).toEqual({ kind: 'due' })
+    rig.advance(FALLBACK_RETRY_MS)
+    await runner.remaining(['chat-1'])
+    expect(rig.events).toEqual(['begin chat-1 codex', 'begin chat-1 gemini'])
+    const [, second] = sendIds()
+    expect(await runner.moveOf('chat-1', 'turn-1')).toEqual({ kind: 'due' })
+    rig.setRecord({ ...record, provider: 'gemini' } as AgentSessionRecord)
+    expect(await runner.moveOf('chat-1', 'turn-1')).toEqual({
+      kind: 'moved',
+      clientMessageId: second!.clientOperationId
+    })
+  })
+
+  it('ends a run on its limit once the last fallback agent’s switch is refused', async () => {
+    const rig = harness(['codex'])
+    Object.assign(rig.deps, { moveRefused: async () => true })
+    const runner = new UsageLimitProviderFallbackRunner(
+      rig.deps,
+      rig.cold,
+      (_id, read) => read,
+      new Map()
+    )
+    await runner.remaining(['chat-1'])
+    expect(await runner.moveOf('chat-1', 'turn-1')).toEqual({ kind: 'none' })
+  })
+
   it('hands the sweep only the chats whose limit did not move them', async () => {
     const rig = harness(['codex'])
     const moved: string[] = []
@@ -584,9 +628,10 @@ describe('usage-limit provider fallback', () => {
 
 it('keeps an earlier move of a chat that moved again, so a run on that turn still follows it', () => {
   const moves = new UsageLimitFallbackMoves()
-  moves.note('chat', 'turn-a', 'move-a')
-  moves.note('chat', 'turn-b', 'move-b')
-  expect(moves.sentFor('chat', 'turn-a')).toBe('move-a')
-  expect(moves.sentFor('chat', 'turn-b')).toBe('move-b')
+  const sent = (clientMessageId: string) => ({ clientMessageId, entry: 'codex', agent: 'codex' })
+  moves.note('chat', 'turn-a', sent('move-a'))
+  moves.note('chat', 'turn-b', sent('move-b'))
+  expect(moves.sentFor('chat', 'turn-a')?.clientMessageId).toBe('move-a')
+  expect(moves.sentFor('chat', 'turn-b')?.clientMessageId).toBe('move-b')
   expect(moves.sentFor('other', 'turn-a')).toBeUndefined()
 })

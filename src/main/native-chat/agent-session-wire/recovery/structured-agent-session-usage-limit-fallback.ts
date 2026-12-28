@@ -134,7 +134,9 @@ export async function sendUsageLimitProviderFallback(args: {
     ...(refused.length ? { refused } : {})
   }
   const target: StructuredAgentSessionTargetSelection = fallbackEntryTarget(to)
-  const sentMoveOf = (clientMessageId: string): UsageLimitFallbackAttempt['sentMove'] => ({
+  const sentMoveOf = (
+    clientMessageId: string
+  ): NonNullable<UsageLimitFallbackAttempt['sentMove']> => ({
     clientMessageId,
     entry: fallbackEntryKey(to),
     agent: to.agent,
@@ -188,12 +190,9 @@ export async function sendUsageLimitProviderFallback(args: {
     })
     if (result.ok) {
       // Noted before the model is kept, as the moved turn can start while that write is pending.
-      args.moves?.note(id, cut.turnItemId, mutation.envelope.clientOperationId)
-      attempts.set(id, {
-        ...attempt,
-        sent: true,
-        sentMove: sentMoveOf(sentId)
-      })
+      const sentMove = sentMoveOf(sentId)
+      args.moves?.note(id, cut.turnItemId, sentMove)
+      attempts.set(id, { ...attempt, sent: true, sentMove })
       if (to.agent === record.provider) {
         await keepMovedModel(deps, id, to, record.options)
       }
