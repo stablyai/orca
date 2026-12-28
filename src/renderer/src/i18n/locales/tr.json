@@ -4791,8 +4791,8 @@
         "noSavedConversation": "Bu sohbette kopyalanabilecek kayıtlı bir konuşma yok."
       },
       "workspacePortScan": {
-        "serverSshUpdateRequired": "Sunucunun SSH ana makinelerindeki bağlantı noktalarını görmek için sunucuyu güncelleyin.",
-        "hostMismatch": "Sunucu, bu çalışma alanının çalıştığı ana makine yerine başka bir ana makineyi taradı."
+        "serverSshUpdateRequired": "Sunucunun SSH cihazlarındaki bağlantı noktalarını görmek için sunucuyu güncelleyin.",
+        "hostMismatch": "Sunucu, bu çalışma alanının çalıştığı cihaz yerine başka bir cihazı taradı."
       },
       "rateLimits": {
         "errors": {
@@ -29522,7 +29522,7 @@
       "waiting": "Orca yeniden başlamadan önce etkin ajanları bekliyor.",
       "retry": "Orca bu güncellemeyi bir sonraki başlatışında yeniden deneyecek.",
       "manual": "Otomatik yükleme yapılamadı. Bu güncellemeyi elle yükleyin.",
-      "deadline": "Orca'yı yeniden başlatmak için son tarih: {{deadline}}. Orca yeniden başlamadan önce oturumlarınızı kaydeder.",
+      "deadline": "{{deadline}} öncesinde yeniden başlatın. Orca yeniden başlamadan önce oturumlarınızı kaydeder.",
       "download": "İndirmeleri aç"
     },
     "remoteUpdateBusy": "Bu sunucu zaten güncelleniyor. Güncelleme tamamlandığında yeniden kontrol edin."
