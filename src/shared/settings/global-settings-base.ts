@@ -157,6 +157,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     experimentalSlackQuestionCards?: boolean
     /** Experimental: combine pack files in shallow clones too. Host-owned; default off. */
     experimentalShallowCloneRepack?: boolean
+    experimentalEqualizeWorkspaceSplits?: boolean
+    experimentalAnimateWorkspaceSplits?: boolean
     /** Experimental: threads and workspaces share one sidebar list. Unset means no choice, so a
      *  later default can still apply. */
     experimentalUnifiedSidebar?: boolean

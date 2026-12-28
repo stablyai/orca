@@ -11,6 +11,7 @@ import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/pers
 import { ResizeHandle } from '../pane-resize/PaneSplitResizeHandle'
 import { MIN_SPLIT_RATIO } from '../pane-resize/pane-split-drag-ratio'
 import { appStoreActions } from '@/store/actions'
+import { useWorkspaceSplitMotion } from './use-workspace-split-motion'
 
 // A tab floor, both scroll buttons, + and pane actions.
 const STRIP_FLOOR_WIDTH = 160
@@ -167,21 +168,24 @@ export function TabGroupSplitNodeTree({
   markdownAnnotationsEnabled?: boolean
 }): React.JSX.Element {
   const hasSplitGroups = layout.type === 'split'
+  const motion = useWorkspaceSplitMotion(layout, isWorktreeActive)
   const edgesByGroupId = resolveTabGroupEdgesById(layout)
   return (
-    <SplitNode
-      node={layout}
-      nodePath=""
-      worktreeId={worktreeId}
-      focusedGroupId={focusedGroupId}
-      isWorktreeActive={isWorktreeActive}
-      hasSplitGroups={hasSplitGroups}
-      edgesByGroupId={edgesByGroupId}
-      reservedTopRightWidth={reservedTopRightWidth}
-      touchesTopRight
-      markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-      isTabDragActive={isTabDragActive}
-      hoveredTabInsertion={hoveredTabInsertion}
-    />
+    <div className="contents" {...motion}>
+      <SplitNode
+        node={layout}
+        nodePath=""
+        worktreeId={worktreeId}
+        focusedGroupId={focusedGroupId}
+        isWorktreeActive={isWorktreeActive}
+        hasSplitGroups={hasSplitGroups}
+        edgesByGroupId={edgesByGroupId}
+        reservedTopRightWidth={reservedTopRightWidth}
+        touchesTopRight
+        markdownAnnotationsEnabled={markdownAnnotationsEnabled}
+        isTabDragActive={isTabDragActive}
+        hoveredTabInsertion={hoveredTabInsertion}
+      />
+    </div>
   )
 }

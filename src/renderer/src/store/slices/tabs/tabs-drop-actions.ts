@@ -1,3 +1,4 @@
+import { equalizeWorkspaceSplits } from '#shared/workspace-layout/tab-groups/equalize-workspace-splits'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type {
   TabGroup,
@@ -164,6 +165,9 @@ export function createTabsDropActions(
           }
         }
 
+        if (nextLayout && state.settings?.experimentalEqualizeWorkspaceSplits === true) {
+          nextLayout = equalizeWorkspaceSplits(layout, nextLayout)
+        }
         const nextLayoutByWorktree =
           nextLayout === undefined
             ? state.layoutByWorktree

@@ -79,7 +79,7 @@ export function removeWorktreeLayout(
   if (removed.kept && kept) {
     pruneKeptEntries(tabs, removed.kept.worktreeIds, kept.entries.tabs)
     pruneKeptEntries(drafts.groups, removed.kept.worktreeIds, kept.entries.groups)
-    collapseEmptiedKeptGroups(s.groupsByWorktree, drafts, removed.kept.worktreeIds)
+    collapseEmptiedKeptGroups(s, drafts, removed.kept.worktreeIds)
   }
   const removedContentIds = new Set(
     s.openFiles.filter((file) => worktreeIds.has(file.worktreeId)).map((file) => file.id)
@@ -172,7 +172,7 @@ export function removeWorktreeLayout(
   }
   // Removed worktrees' entries stay deleted; collapsing them would write an empty group list back.
   collapseEmptiedKeptGroups(
-    s.groupsByWorktree,
+    s,
     drafts,
     new Set([...affectedWorkspaces].filter((id) => !worktreeIds.has(id)))
   )

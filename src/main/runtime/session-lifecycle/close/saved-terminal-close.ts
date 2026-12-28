@@ -53,6 +53,7 @@ export class SavedTerminalClose {
           target,
           options: {
             ...options,
+            equalizeGroups: store.getSettings?.()?.experimentalEqualizeWorkspaceSplits === true,
             equalize:
               target.kind === 'pane' &&
               (options.equalize ?? store.getSettings().terminalEqualizeSplits !== false)

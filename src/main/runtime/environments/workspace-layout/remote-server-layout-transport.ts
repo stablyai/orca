@@ -58,13 +58,17 @@ export function createRemoteServerLayoutTransport(
         signal
       )
     },
-    applyLayout: async (environmentId, command, options) => {
+    applyLayout: async (environmentId, { equalizeGroups, ...command }, options) => {
       try {
         const response = await callRuntimeEnvironment(
           getUserDataPath(),
           environmentId,
           'layout.apply',
-          options?.durable ? { command, durable: true } : { command },
+          {
+            command,
+            ...(equalizeGroups !== undefined ? { equalizeGroups } : {}),
+            ...(options?.durable ? { durable: true } : {})
+          },
           REMOTE_LAYOUT_TIMEOUT_MS
         )
         if (!response.ok) {

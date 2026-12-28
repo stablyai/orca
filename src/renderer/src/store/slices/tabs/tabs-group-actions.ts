@@ -21,7 +21,8 @@ import {
   sendEmptyGroupCreated
 } from '@/runtime/workspace-layout/commands/empty-group-layout-owner'
 import { isDesktopActiveTrackedBrowserPage } from '../browser/hosts/browser-host-state'
-import type { AppStoreGet, AppStoreSet } from '../../types'
+import { equalizeWorkspaceSplits } from '#shared/workspace-layout/tab-groups/equalize-workspace-splits'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 
 type SplitGroupState = Pick<
   TabsSlice,
@@ -30,7 +31,7 @@ type SplitGroupState = Pick<
 
 /** Places `newGroup` beside the target's source group; callers that fill it do so in the same update. */
 export function insertSplitGroup(
-  state: SplitGroupState,
+  state: SplitGroupState & Pick<AppState, 'settings'>,
   worktreeId: string,
   target: TabSplitTarget,
   newGroup: TabGroup
@@ -48,7 +49,7 @@ export function insertSplitGroup(
 
 /** insertSplitGroup's values for its one worktree; a null active group id leaves the entry unwritten. */
 export function splitGroupEntries(
-  state: SplitGroupState,
+  state: SplitGroupState & Pick<AppState, 'settings'>,
   worktreeId: string,
   target: TabSplitTarget,
   newGroup: TabGroup
@@ -62,9 +63,13 @@ export function splitGroupEntries(
     splitDirection === 'left' || splitDirection === 'right' ? 'horizontal' : 'vertical',
     splitDirection === 'left' || splitDirection === 'up' ? 'first' : 'second'
   )
+  const layout = replaceLeaf(currentLayout, sourceGroupId, replacement)
   return {
     groups: [...(state.groupsByWorktree[worktreeId] ?? []), newGroup],
-    layout: replaceLeaf(currentLayout, sourceGroupId, replacement),
+    layout:
+      state.settings?.experimentalEqualizeWorkspaceSplits === true
+        ? equalizeWorkspaceSplits(currentLayout, layout)
+        : layout,
     activeGroupId: target.activate === false ? null : newGroup.id
   }
 }
@@ -246,7 +251,8 @@ export function createTabsGroupActions(
           worktreeId,
           groupId,
           remainingGroups[0]?.id ?? null,
-          replaceRecordEntries
+          replaceRecordEntries,
+          current.settings?.experimentalEqualizeWorkspaceSplits === true
         )
         const nextGroupsByWorktree = replaceRecordEntries(current.groupsByWorktree, [
           [worktreeId, remainingGroups]

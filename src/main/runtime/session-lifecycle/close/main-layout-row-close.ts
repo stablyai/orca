@@ -20,6 +20,7 @@ export type MainLayoutRowCloseHost = {
   whileClosing: MainLayoutCloseHost['whileClosing']
   getSession(worktreeId: string): WorkspaceSessionState | null
   shouldEqualizeSplits(): boolean
+  shouldEqualizeWorkspaceSplits(): boolean
   getRows(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined
   storeRows(worktreeId: string, rows: RuntimeMobileSessionTabsSnapshot): void
   notifyRowsChanged(worktreeId: string): void
@@ -100,6 +101,7 @@ export class MainLayoutRowClose {
         retireTerminalSurfacesFromSnapshot({
           snapshot,
           equalize: leafId !== null && equalize,
+          equalizeGroups: leafId === null && this.host.shouldEqualizeWorkspaceSplits(),
           ptyId: row.ptyId ?? row.parentLayout?.ptyIdsByLeafId?.[row.leafId] ?? '',
           exactSurfaces: [{ parentTabId: tabId, leafId: row.leafId }],
           exactOnly: true,

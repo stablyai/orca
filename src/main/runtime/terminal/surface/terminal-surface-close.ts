@@ -84,6 +84,7 @@ export function closeTerminalSurfaceInWorkspaceSession(
   options: {
     force?: boolean
     equalize?: boolean
+    equalizeGroups?: boolean
     paneIncarnationId?: string
     reason: RuntimeSessionTabCloseReason
     now?: number
@@ -110,7 +111,7 @@ export function closeTerminalSurfaceInWorkspaceSession(
         ptyId: layout.ptyIdsByLeafId?.[target.leafId] ?? '',
         ...(options.paneIncarnationId ? { incarnationId: options.paneIncarnationId } : {})
       },
-      options.equalize
+      options
     )
     return {
       session: retired,
@@ -120,9 +121,7 @@ export function closeTerminalSurfaceInWorkspaceSession(
       resolution
     }
   }
-  const result = closeTerminalTabInWorkspaceSession(session, worktreeId, target.tabId, {
-    force: options.force
-  })
+  const result = closeTerminalTabInWorkspaceSession(session, worktreeId, target.tabId, options)
   if (result.pinned) {
     return { ...result, resolution: 'tab' }
   }
@@ -146,6 +145,7 @@ export function closeTerminalSurfaceInWorkspaceSession(
 /** How one close commits; `reason` is recorded only when the close resolves to the whole tab. */
 export type TerminalSurfaceCloseOptions = {
   equalize?: boolean
+  equalizeGroups?: boolean
   allowMissing?: boolean
   force?: boolean
   reason?: RuntimeSessionTabCloseReason
@@ -227,6 +227,7 @@ export function terminalSurfaceCloseMutation(
       const result = closeTerminalSurfaceInWorkspaceSession(session, commit.worktreeId, target, {
         force: commit.options.force,
         equalize: commit.options.equalize,
+        equalizeGroups: commit.options.equalizeGroups,
         paneIncarnationId,
         reason: commit.options.reason ?? 'user'
       })

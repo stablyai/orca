@@ -1,3 +1,4 @@
+import { collectTabGroupLayoutGroupIds } from './tab-group-layout-ids'
 import type { TabGroupLayoutNode } from './tab-types'
 import { buildSplitNode, replaceLeaf } from './tab-group-layout-tree'
 import type { LayoutGroup } from '../workspace-layout-model'
@@ -7,21 +8,7 @@ import type { LayoutGroup } from '../workspace-layout-model'
 
 type SplitDirection = 'left' | 'right' | 'up' | 'down'
 
-export function collectTabGroupLayoutGroupIds(
-  node: TabGroupLayoutNode | null | undefined,
-  groupIds = new Set<string>()
-): Set<string> {
-  if (!node) {
-    return groupIds
-  }
-  if (node.type === 'leaf') {
-    groupIds.add(node.groupId)
-    return groupIds
-  }
-  collectTabGroupLayoutGroupIds(node.first, groupIds)
-  collectTabGroupLayoutGroupIds(node.second, groupIds)
-  return groupIds
-}
+export { collectTabGroupLayoutGroupIds }
 
 export function removeTabGroupLayoutLeaf(
   root: TabGroupLayoutNode | null | undefined,

@@ -209,7 +209,10 @@ export type LayoutApplyHandlers = {
 
 /** Main applies first; apply shows its result after the matching frame. Only possible paired-server ownership permits asToday (#18202); other refusals/thrown calls log and retain main’s drawing because window saves no longer persist changes. Frame-drawn paired workspaces route SERVER_ROUTED_LAYOUT_COMMANDS to their own main; other cases return false for existing caller behavior. */
 export function sendLayoutApply(
-  state: Parameters<typeof runtimeEnvironmentIdUnlessTwin>[0] & ServerMoveDrawnTabs,
+  state: Parameters<typeof runtimeEnvironmentIdUnlessTwin>[0] &
+    ServerMoveDrawnTabs & {
+      settings?: { experimentalEqualizeWorkspaceSplits?: boolean } | null
+    },
   worktreeId: string,
   command: WindowLayoutCommand,
   handlers: LayoutApplyHandlers
@@ -270,7 +273,8 @@ export function sendLayoutApply(
     },
     server ? undefined : handlers.call,
     server?.route.environmentId,
-    handlers.awaitVm
+    handlers.awaitVm,
+    server ? state.settings?.experimentalEqualizeWorkspaceSplits : undefined
   )
   return true
 }

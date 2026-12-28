@@ -10,12 +10,12 @@ export type GroupLayoutDrafts = {
 
 /** Collapse kept splits emptied by purge, giving their space/selection to the surviving twin’s group. */
 export function collapseEmptiedKeptGroups(
-  groupsBefore: AppState['groupsByWorktree'],
+  state: Pick<AppState, 'groupsByWorktree' | 'settings'>,
   drafts: GroupLayoutDrafts,
   worktreeIds: ReadonlySet<string>
 ): void {
   for (const worktreeId of worktreeIds) {
-    const before = groupsBefore[worktreeId] ?? []
+    const before = state.groupsByWorktree[worktreeId] ?? []
     const stored = drafts.groups.get(worktreeId)
     let groups = stored ?? []
     const emptied = groups.filter(
@@ -34,7 +34,8 @@ export function collapseEmptiedKeptGroups(
         layout,
         activeGroupId,
         group.id,
-        groups[0]?.id ?? null
+        groups[0]?.id ?? null,
+        state.settings?.experimentalEqualizeWorkspaceSplits === true
       )
       if (collapsed.layout) {
         drafts.layout.set(worktreeId, collapsed.layout)

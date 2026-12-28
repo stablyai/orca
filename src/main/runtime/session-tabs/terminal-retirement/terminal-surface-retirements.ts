@@ -1,4 +1,7 @@
-import type { RetiredTerminalSurface } from '../../terminal/surface/mobile-session-terminal-retirement'
+import type {
+  RetiredTerminalSurface,
+  TerminalRetirementSizing
+} from '../../terminal/surface/mobile-session-terminal-retirement'
 import type {
   RuntimeMobileSessionRetiredTerminalSurface,
   RuntimeMobileSessionTabsSnapshot
@@ -41,7 +44,7 @@ export class TerminalSurfaceRetirements {
 
   /** Retire in the owning host partition; local writes strand SSH ghosts and alter foreign epochs. accepted=held surface, unpersisted=absent/refused partition, kept=main-retained exited pane. Remove closedPane in the same write. */
   private stage(
-    equalize: boolean,
+    sizing: TerminalRetirementSizing,
     retiredSurfaces: readonly RetiredTerminalSurface[],
     exit?: ExitedSplitPaneFacts,
     closedPane?: ClosedPaneOfExit
@@ -77,7 +80,7 @@ export class TerminalSurfaceRetirements {
         continue
       }
       const retire = (session: WorkspaceSessionState): WorkspaceSessionState => {
-        const retired = retireTerminalSurfaceFromPersistence(session, surface, equalize)
+        const retired = retireTerminalSurfaceFromPersistence(session, surface, sizing)
         return retired !== session &&
           closedPane?.paneKey === `${surface.parentTabId}:${surface.leafId}`
           ? forgetClosedPaneOfExit(retired, closedPane)
@@ -166,8 +169,12 @@ export class TerminalSurfaceRetirements {
     if (retiredSurfaces.length === 0) {
       return undefined
     }
-    const equalize = this.host.getStore()?.getSettings().terminalEqualizeSplits !== false
-    const staged = this.stage(equalize, retiredSurfaces, exit, closedPane)
+    const settings = this.host.getStore()?.getSettings()
+    const sizing = {
+      equalize: settings?.terminalEqualizeSplits !== false,
+      equalizeGroups: settings?.experimentalEqualizeWorkspaceSplits === true
+    }
+    const staged = this.stage(sizing, retiredSurfaces, exit, closedPane)
     for (const surface of staged.unpersisted) {
       const repoId = getRepoIdFromWorktreeId(surface.worktreeId)
       this.host
@@ -207,7 +214,7 @@ export class TerminalSurfaceRetirements {
           ? retireTerminalSurfacesFromSnapshot({
               snapshot,
               ptyId,
-              equalize,
+              ...sizing,
               exactSurfaces: removableSurfaces,
               // Discover broadly by PTY id but publish removals only for retired session surfaces.
               exactOnly: true,

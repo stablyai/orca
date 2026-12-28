@@ -7,7 +7,7 @@ import type {
   RuntimeMobileSessionSnapshotTab,
   RuntimeMobileSessionTerminalTab
 } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
+import { pruneGroupLayout as pruneTabGroupLayoutAfterRetirement } from '#shared/workspace-session/workspace-session-terminal-tab-close'
 import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
 import { appendRetiredTerminalSurfaceProofs } from '#shared/workspace-layout/terminal-surfaces/terminal-retirement-proof-ledger'
 import { retireLeavesFromTerminalLayout } from '#shared/workspace-layout/terminal-topology/terminal-layout-leaf-retirement'
@@ -21,23 +21,9 @@ export type RetiredTerminalSurface = {
   retiredAt?: number
 }
 
-export function pruneTabGroupLayoutAfterRetirement(
-  layout: TabGroupLayoutNode | undefined,
-  retainedGroupIds: ReadonlySet<string>
-): TabGroupLayoutNode | undefined {
-  if (!layout) {
-    return undefined
-  }
-  if (layout.type === 'leaf') {
-    return retainedGroupIds.has(layout.groupId) ? layout : undefined
-  }
-  const first = pruneTabGroupLayoutAfterRetirement(layout.first, retainedGroupIds)
-  const second = pruneTabGroupLayoutAfterRetirement(layout.second, retainedGroupIds)
-  if (first && second) {
-    return { ...layout, first, second }
-  }
-  return first ?? second
-}
+export { pruneTabGroupLayoutAfterRetirement }
+
+export type TerminalRetirementSizing = { equalize?: boolean; equalizeGroups?: boolean }
 
 function chooseGroupActiveTab(
   group: RuntimeMobileSessionTabGroup,
@@ -122,14 +108,15 @@ function terminalMatchesRetirement(
   return tab.ptyId === ptyId || tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId] === ptyId
 }
 
-export function retireTerminalSurfacesFromSnapshot(args: {
-  snapshot: RuntimeMobileSessionTabsSnapshot
-  ptyId: string
-  exactSurfaces?: readonly Pick<RetiredTerminalSurface, 'parentTabId' | 'leafId'>[]
-  equalize?: boolean
-  exactOnly?: boolean
-  retirementProofs?: readonly RuntimeMobileSessionRetiredTerminalSurface[]
-}): { snapshot: RuntimeMobileSessionTabsSnapshot; retired: RetiredTerminalSurface[] } | null {
+export function retireTerminalSurfacesFromSnapshot(
+  args: TerminalRetirementSizing & {
+    snapshot: RuntimeMobileSessionTabsSnapshot
+    ptyId: string
+    exactSurfaces?: readonly Pick<RetiredTerminalSurface, 'parentTabId' | 'leafId'>[]
+    exactOnly?: boolean
+    retirementProofs?: readonly RuntimeMobileSessionRetiredTerminalSurface[]
+  }
+): { snapshot: RuntimeMobileSessionTabsSnapshot; retired: RetiredTerminalSurface[] } | null {
   const exactSurfaceKeys = new Set(
     (args.exactSurfaces ?? []).map((surface) => `${surface.parentTabId}\0${surface.leafId}`)
   )
@@ -228,7 +215,8 @@ export function retireTerminalSurfacesFromSnapshot(args: {
         ? {
             tabGroupLayout: pruneTabGroupLayoutAfterRetirement(
               args.snapshot.tabGroupLayout,
-              retainedGroupIds
+              retainedGroupIds,
+              args.equalizeGroups
             )
           }
         : {}),

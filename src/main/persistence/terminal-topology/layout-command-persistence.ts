@@ -102,6 +102,12 @@ export class LayoutCommandPersistence {
       durable?: boolean
     } = {}
   ): Promise<LayoutApplyOutcome> {
+    if (
+      command.equalizeGroups === undefined &&
+      this.runtime.state.settings?.experimentalEqualizeWorkspaceSplits === true
+    ) {
+      command = { ...command, equalizeGroups: true }
+    }
     const resolved = hostIds.length > 0 ? hostIds.map(resolveHostId) : [resolveHostId()]
     let effects: LayoutEffects | undefined
     const commit = raisingBindingGenerations(

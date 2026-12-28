@@ -1,6 +1,8 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { matchesSettingsSearch } from '../search/settings-search'
 import {
   bunAotRuntimeSettingAvailable,
@@ -46,6 +48,7 @@ export function ExperimentalPane({
 }: ExperimentalPaneProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
+  const { equalizeWorkspaceSplits, animateWorkspaceSplits } = getExperimentalSearchEntry(t)
   const showPet = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().pet])
   const showUnifiedSidebar = matchesSettingsSearch(searchQuery, [
     getExperimentalSearchEntry().unifiedSidebar
@@ -76,6 +79,24 @@ export function ExperimentalPane({
         {showUnifiedSidebar ? (
           <UnifiedSidebarExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
+
+        <SearchableSetting {...equalizeWorkspaceSplits}>
+          <SettingsSwitchRow
+            label={equalizeWorkspaceSplits.title}
+            description={equalizeWorkspaceSplits.description}
+            checked={settings.experimentalEqualizeWorkspaceSplits === true}
+            onChange={(checked) => updateSettings({ experimentalEqualizeWorkspaceSplits: checked })}
+          />
+        </SearchableSetting>
+
+        <SearchableSetting {...animateWorkspaceSplits}>
+          <SettingsSwitchRow
+            label={animateWorkspaceSplits.title}
+            description={animateWorkspaceSplits.description}
+            checked={settings.experimentalAnimateWorkspaceSplits === true}
+            onChange={(checked) => updateSettings({ experimentalAnimateWorkspaceSplits: checked })}
+          />
+        </SearchableSetting>
 
         {showPet ? (
           <PetExperimentalSetting settings={settings} updateSettings={updateSettings} />

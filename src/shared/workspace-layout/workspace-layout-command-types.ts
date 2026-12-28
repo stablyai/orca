@@ -21,7 +21,11 @@ export type { LayoutEffects, LayoutStoppedPty } from './commands/workspace-layou
 import type { LayoutEditorView } from './editor-tabs/layout-editor-view'
 import type * as LayoutModel from './workspace-layout-model'
 
-type On = { workspace: string }
+type On = {
+  workspace: string
+  /** Size visible workspace groups on split and collapse, independently of terminal panes. */
+  equalizeGroups?: boolean
+}
 type PaneMove = { tabId: string; leafId: string; targetLeafId: string; side: PaneSide }
 
 /** Desktop drag-out trusts the displayed PTY over stale bindings and permits moving the last known pane because the window may hold unseen siblings. */
