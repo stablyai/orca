@@ -3,7 +3,10 @@ import { taskPageShownSource } from '@/lib/work-items/task-page-shown-source'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice } from './ui-slice-contract'
-import { findPrevLiveNonTaskStackHistoryIndex } from './workspace-navigation-history'
+import {
+  findPrevLiveNonTaskStackHistoryIndex,
+  taskHistoryDetail
+} from './workspace-navigation-history'
 import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
 import {
   CROSS_REPO_DISPLAY_LIMIT,
@@ -146,36 +149,7 @@ export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial
         get().recordFeatureInteraction?.('jira-tasks')
       }
       // Why: record a Tasks visit in shared back/forward history; all task-source variants collapse to one deduped 'tasks' entry.
-      const detailEntry = data.openGitHubWorkItem
-        ? ({
-            kind: 'task-detail',
-            source: 'github',
-            workItem: data.openGitHubWorkItem,
-            sourceContext: data.openGitHubSourceContext,
-            initialTab: data.openGitHubInitialTab
-          } as const)
-        : data.openGitLabWorkItem
-          ? ({
-              kind: 'task-detail',
-              source: 'gitlab',
-              workItem: data.openGitLabWorkItem,
-              sourceContext: data.openGitLabSourceContext
-            } as const)
-          : data.openLinearIssue
-            ? ({
-                kind: 'task-detail',
-                source: 'linear',
-                issue: data.openLinearIssue,
-                sourceContext: data.openLinearSourceContext
-              } as const)
-            : data.openJiraIssue
-              ? ({
-                  kind: 'task-detail',
-                  source: 'jira',
-                  issue: data.openJiraIssue,
-                  sourceContext: data.openJiraSourceContext
-                } as const)
-              : null
+      const detailEntry = taskHistoryDetail(data)
       const currentEntry = get().worktreeNavHistory[get().worktreeNavHistoryIndex]
       const currentIsTaskStack =
         currentEntry === 'tasks' ||

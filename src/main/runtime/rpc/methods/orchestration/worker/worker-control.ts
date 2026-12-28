@@ -164,8 +164,9 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
           ? {
               handle: orchestrationCompatibilityEvidence.terminalHandle,
               paneKey:
-                runtime.getTerminalPaneKey(orchestrationCompatibilityEvidence.terminalHandle) ??
-                orchestrationCompatibilityEvidence.paneKey
+                runtime.parts.records.getTerminalPaneKey(
+                  orchestrationCompatibilityEvidence.terminalHandle
+                ) ?? orchestrationCompatibilityEvidence.paneKey
             }
           : null
       if (
