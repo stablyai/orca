@@ -139,7 +139,8 @@ export function MobileNativeChatTurnStatus({
       <MobileBotAvatar
         avatar={bot.avatar}
         size={TRANSCRIPT_GLYPH_SLOT}
-        pose={settled || !live ? null : waitingLabel ? 'needsYou' : pendingLabel ? null : 'working'}
+        // A room's turn is unfinished while it has no worked time; rooms never pass `live`.
+        pose={workedSeconds != null || pendingLabel ? null : waitingLabel ? 'needsYou' : 'working'}
       />
     </View>
   ) : spinner ? (
