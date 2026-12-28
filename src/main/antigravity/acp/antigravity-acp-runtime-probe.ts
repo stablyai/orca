@@ -11,6 +11,7 @@ import {
   AgentModelCatalogProbeError,
   runAgentModelCatalogSession
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
+import { modelCatalogWorkerSpawner } from '../../native-chat/agent-model-catalog/agent-model-catalog-worker-spawn'
 import { waitForProviderExitUntil } from '../../provider-process/provider-process-exit-deadline'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import { windowsDiscovery } from '../../worker-thread-child-process/windows-discovery'
@@ -69,27 +70,25 @@ async function initializeFromDisposableFolder(
     }
     const spawnImpl = windowsDiscovery
       ? await windowsDiscovery.preparePipedProbe(beforePrepareMs)
-      : undefined
+      : modelCatalogWorkerSpawner()
     const remainingTimeoutMs = deadline - Date.now()
     if (remainingTimeoutMs <= 0) {
       throw new AgentModelCatalogProbeError('Antigravity listing timed out', 'timeout')
     }
     const probeAbort = new AbortController()
     const launchedAtMs = Date.now()
+    const opened = createAcpAgentConnection(
+      { ...launch, args, cwd: folder.path },
+      { clientInfo: ORCA_ACP_CLIENT_INFO },
+      spawnImpl
+    )
+    connection = opened
+    if (spawnImpl) {
+      // Slow Windows process creation must not use up the time agy has to answer.
+      await opened.spawned
+    }
     outcome.initialized = await runAgentModelCatalogSession(
-      () => {
-        connection = spawnImpl
-          ? createAcpAgentConnection(
-              { ...launch, args, cwd: folder.path },
-              { clientInfo: ORCA_ACP_CLIENT_INFO },
-              spawnImpl
-            )
-          : createAcpAgentConnection(
-              { ...launch, args, cwd: folder.path },
-              { clientInfo: ORCA_ACP_CLIENT_INFO }
-            )
-        return connection
-      },
+      () => opened,
       async (started, ready) => {
         ready(async () => {
           probeAbort.abort()

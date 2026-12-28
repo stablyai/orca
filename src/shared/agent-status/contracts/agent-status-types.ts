@@ -46,10 +46,19 @@ export type AgentStatusOrchestrationContext = {
   displayName?: string
   parentTerminalHandle?: string
   parentPaneKey?: string
+  /** Sidebar nesting only. A past assignment does not route notifications to a coordinator. */
+  restoredParentPaneKey?: string
   coordinatorHandle?: string
   orchestrationRunId?: string
   /** Durable orchestration categories combined with the current push-fed status observation. */
   attention?: OrchestrationFleetAttention
+}
+
+/** A past assignment kept only to nest its row; the chat no longer reports to a coordinator. */
+export function isRestoredLineage(
+  orchestration: Pick<AgentStatusOrchestrationContext, 'restoredParentPaneKey'>
+): boolean {
+  return orchestration.restoredParentPaneKey !== undefined
 }
 
 /** True while a worker's Dispatch has not been runtime-confirmed settled (omitted status fails closed). */
@@ -115,6 +124,7 @@ export type AgentStatusEntry = {
   toolInput?: string
   /** Keep full AskUserQuestion JSON for cards, not toolInput previews; clear when the agent moves on. */
   interactivePrompt?: string
+  interactivePromptObservation?: AgentStatusRowFacets['observation']
   /** Most recent assistant message preview, when the hook carried one. */
   lastAssistantMessage?: string
   /** Dashboard may show tool output, but native-chat streaming must not present tool stdout as assistant prose. */

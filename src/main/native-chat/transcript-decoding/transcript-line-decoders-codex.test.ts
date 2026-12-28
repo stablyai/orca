@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { decodeCodexTranscriptLine } from './transcript-line-decoders-codex'
-import { mergeNativeChatMessages } from '../../../shared/native-chat/transcript/streaming/native-chat-merge'
-import { visibleNativeChatPendingSends } from '../../../shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
+import { mergeNativeChatMessages } from '#shared/native-chat/transcript/streaming/native-chat-merge'
+import { visibleNativeChatPendingSends } from '#shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 
 function responseItem(payload: Record<string, unknown>): string {
   return JSON.stringify({ type: 'response_item', timestamp: '2026-01-01T00:00:00Z', payload })

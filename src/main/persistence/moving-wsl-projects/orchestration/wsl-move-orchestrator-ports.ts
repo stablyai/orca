@@ -36,7 +36,8 @@ export type WslMoveHostReadiness =
   | 'unverifiable'
   // Left alone (removed, declined, kept disconnected): nothing went wrong.
   | 'failed'
-  | { failed: WslHostFailureReason }
+  // `setupError`: adding or connecting it was tried and may work later; the error's own text.
+  | { failed: WslHostFailureReason; setupError?: string }
 
 /**
  * `away`: Orca's own move may start. Otherwise why not: recent input with the window shown,

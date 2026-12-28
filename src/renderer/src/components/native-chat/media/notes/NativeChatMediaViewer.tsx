@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -187,8 +187,9 @@ function ViewerBody({
       ? notePlacement.locked(t, hasNotes ? originalSrc : null, failed, editor.notes.length === 0)
       : undefined
   const showNotes = annotating || editor.status?.kind === 'error'
+  const emptied = !panelHidden && editor.notes.length === 0
   // Never while a video frame is read: over the picture, the list would be in it.
-  const listOpen = !panelHidden && showNotes && editor.notes.length > 0 && !video.capturing
+  const listOpen = !panelHidden && showNotes && !emptied && !video.capturing
   // Focus stays on the viewport for keyboard pan, zoom, stepping, and Escape.
   const focusMedia = useCallback(() => viewportRef.current?.focus({ preventScroll: true }), [])
   /** After its box closes, to the note's number; with none, to the media. */
@@ -271,6 +272,13 @@ function ViewerBody({
     setPanelHidden(true)
     focusMedia()
   }
+  // Undo can take the last note from under an open list: it closes for good, not only for now.
+  useEffect(() => {
+    if (emptied) {
+      setPanelHidden(true)
+      focusMedia()
+    }
+  }, [emptied, focusMedia])
   const showList = (): void => {
     // While a frame is read or notes are being added, the open note can't close: the list waits.
     if (!editor.locked && !video.capturing) {
@@ -376,6 +384,7 @@ function ViewerBody({
             editor={editor}
             // Over an open list the picture takes the click too, even when no note can be made.
             annotating={placing || listOpen}
+            movable={placing && !editor.locked}
             onPlace={onPlace}
             onOpenNote={openNote}
             imageLoadedSrc={imageLoaded?.src ?? null}
@@ -403,12 +412,9 @@ function ViewerBody({
           list={
             listOpen ? (
               <NativeChatMediaNotesPanel
-                editor={editor}
+                notes={editor.notes}
                 timeDigits={nativeChatNoteTimeDigits(editor.notes)}
-                videoContext={videoContext}
-                onHide={hideList}
                 onOpenNote={openNote}
-                onEditorClosed={focusMedia}
               />
             ) : null
           }

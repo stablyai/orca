@@ -1,4 +1,4 @@
-import type { AgentChildWorkTurnStartedEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkTurnStartedEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { StructuredAgentSessionJournalProjection } from './structured-agent-session-turn-end-policy'
 
 /** Each open chat's latest accepted send, and the conversation it belongs to. */

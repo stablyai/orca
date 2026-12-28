@@ -45,7 +45,15 @@ import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import { endsWithNothingToMove, settleUnfinishedWslMove } from './wsl-move-orchestrator-settle'
 import type { WslMoveNewHostOffer } from './wsl-move-orchestrator-queued-wakes'
 import { releaseOldMovesForNewHost, settledOnNewHost } from './wsl-move-orchestrator-new-host'
+import { withoutWslMoveFailedTries } from './wsl-move-orchestrator-failing'
 import { hostNotReady, userPresent } from './wsl-move-orchestrator-away'
+import {
+  endsHostSetupWait,
+  hostSetupWait,
+  isHostSetupError,
+  withHostSetupDisproved,
+  withHostSetupWaitEnded
+} from './wsl-move-orchestrator-host-setup-wait'
 import { withWslMoveStoredParkTold } from './wsl-move-orchestrator-notice'
 
 export type WslMoveOrchestratorStepContext = {
@@ -212,6 +220,10 @@ export async function runWslMoveOrchestratorStep(
   if (lapsed !== record) {
     record = commit(lapsed)
   }
+  const hostWaitEnded = endsHostSetupWait(trigger) ? withHostSetupWaitEnded(record, now()) : record
+  if (hostWaitEnded !== record) {
+    record = commit(hostWaitEnded)
+  }
   /**
    * Asked right before an automatic step connects, which may install Orca's server: a timer only
    * here, so waiting never polls the registry. The user's own step is asked by the driver.
@@ -277,6 +289,9 @@ export async function runWslMoveOrchestratorStep(
   // host is touched or an attempt is spent; the caller checks again later.
   const present = own ? userPresent(ports) : undefined
   if (present) {
+    if (ports.isHostReady(distro)) {
+      commit(withHostSetupDisproved(record, now()))
+    }
     return present
   }
   if (trigger !== 'user' && !(await isSameDistro())) {
@@ -288,6 +303,14 @@ export async function runWslMoveOrchestratorStep(
       .prepareHost(distro, () => !changedUnder(seen), own || trigger !== 'project-opened')
       .catch((): WslMoveHostReadiness => 'unverifiable')
     if (readiness !== 'ready' || changedUnder(record)) {
+      if (isHostSetupError(readiness) && !changedUnder(record)) {
+        // Nothing else would wake a move whose host could not be set up.
+        const { refused, waits } = hostSetupWait(record, readiness, (refusal) =>
+          apply(record, refusal)
+        )
+        commit(waits, refused)
+        return { hostFailed: readiness.failed }
+      }
       // Back at the computer during the read, or no answer yet: either way, the re-check stays.
       const back = own ? userPresent(ports) : undefined
       return back ?? hostNotReady(readiness, own, awayRecheck)
@@ -305,6 +328,7 @@ export async function runWslMoveOrchestratorStep(
   // The user came back during the preview: it changed nothing, so it is simply dropped.
   const back = own && preview.outcome === 'ready' ? userPresent(ports) : undefined
   if (back) {
+    commit(withoutWslMoveFailedTries(record, now()))
     return back
   }
   const applied = apply(record, preview)

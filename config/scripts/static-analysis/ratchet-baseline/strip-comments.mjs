@@ -8,12 +8,14 @@ function parseSource(text, file) {
   return parsed
 }
 
-/** `text` with each comment replaced by a space. Parsed, because a glob in a string looks like a comment. */
+/** Where each comment starts and ends. Parsed, because a glob in a string looks like a comment. */
+export function commentSpans(text, file) {
+  return text.includes('//') || text.includes('/*') ? parseSource(text, file).comments : []
+}
+
+/** `text` with each comment replaced by a space. */
 export function stripComments(text, file) {
-  if (!text.includes('//') && !text.includes('/*')) {
-    return text
-  }
-  return cutSpans(text, parseSource(text, file).comments)
+  return cutSpans(text, commentSpans(text, file))
 }
 
 /** Also without the text of templates and JSX, where a call is only shown. */

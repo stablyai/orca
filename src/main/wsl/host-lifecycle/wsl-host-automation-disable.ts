@@ -3,7 +3,7 @@
  * build's refused undo left off turn back on.
  */
 import { openWslHostAutomationApi, type WslHostAutomationApi } from './wsl-host-automation-enable'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** A disable that refused partway and could not turn back on `leftOff`, which stay off. */
 export class WslHostAutomationsLeftOffError extends Error {

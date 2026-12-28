@@ -128,10 +128,10 @@ function redactedLines(lines: readonly BotMemoryLine[]): {
     const key = botMemoryLineKey(entry)
     const copy = copies.get(key)
     if (clean || copy === undefined) {
-      kept.push({ line, after })
+      kept.push({ ...entry, line, after })
       whole &&= clean
     } else if (line === entry.line) {
-      kept.push({ line, after: copy })
+      kept.push({ ...entry, after: copy })
     } else {
       continue
     }

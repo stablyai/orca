@@ -1,5 +1,6 @@
 /** Reasons known where a WSL host failure is raised; imports no SSH code, so the gate can use it. */
 import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostAddRefusalCode } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 
 const BY_ADD_KIND: Partial<
@@ -12,6 +13,12 @@ const BY_ADD_KIND: Partial<
   disabled: 'switched_off',
   'server-files-missing': 'server_files_missing'
 }
+
+const BY_ADD_CODE: Partial<Record<string, WslHostFailureReason>> = {
+  notRegistered: 'distro_missing',
+  distroListUnavailable: 'wsl_not_ready',
+  distroUnverifiable: 'wsl_not_ready'
+} satisfies Partial<Record<WslHostAddRefusalCode, WslHostFailureReason>>
 
 // Beside the error, not on it: a `cause` would change how retry ladders read the error.
 const noted = new WeakMap<object, WslHostFailureReason>()
@@ -29,5 +36,10 @@ export function notedWslHostFailure(error: object): WslHostFailureReason | undef
 export function wslHostAddFailureReason(
   result: Extract<WslHostAddResult, { ok: false }>
 ): WslHostFailureReason {
-  return result.failureReason ?? BY_ADD_KIND[result.kind] ?? 'other'
+  return (
+    result.failureReason ??
+    (result.errorCode ? BY_ADD_CODE[result.errorCode] : undefined) ??
+    BY_ADD_KIND[result.kind] ??
+    'other'
+  )
 }
