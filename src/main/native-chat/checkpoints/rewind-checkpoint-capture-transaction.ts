@@ -190,13 +190,13 @@ export async function executeRewindCheckpointCapture(input: {
     await saveRow({ ...baseRow, status: 'missing' }, input.signal)
     return
   }
-  baseRow.folderTarget = (await readRewindCheckpointFolderTarget(cwd)) ?? null
-  const workspace = await resolveOpenableWorkspace(target).catch(() => ({
-    cwd,
-    gitCommonDir: null
-  }))
-  baseRow.gitCommonDir = workspace.gitCommonDir
-  baseRow.workspaceClockMs = await readWorkspaceClockMs({ ...baseRow, cwd: workspace.cwd })
+  const letterTarget = await readRewindCheckpointFolderTarget(cwd)
+  const workspace = await resolveOpenableWorkspace(target).catch(() => null)
+  baseRow.folderTarget = letterTarget ?? workspace?.linkedFolder ?? null
+  baseRow.gitCommonDir = workspace?.gitCommonDir ?? null
+  baseRow.workspaceClockMs = workspace
+    ? await readWorkspaceClockMs({ ...baseRow, cwd: workspace.cwd })
+    : null
   // Persist capture ownership with gitCommonDir BEFORE publishing any Git ref, separate from deleting debt.
   if (!(await saveRow({ ...baseRow, status: 'capturing' }, input.signal))) {
     return
@@ -233,9 +233,13 @@ export async function executeRewindCheckpointCapture(input: {
   }
   let captured: CaptureGitCheckpointResult
   try {
-    captured = await captureGitCheckpoint({ ...target, cwd: workspace.cwd }, checkpointRef, {
-      differsFromHead
-    })
+    captured = await captureGitCheckpoint(
+      { ...target, cwd: workspace?.cwd ?? cwd },
+      checkpointRef,
+      {
+        differsFromHead
+      }
+    )
   } catch (error) {
     if (
       error instanceof GitCommandTimeoutError ||
