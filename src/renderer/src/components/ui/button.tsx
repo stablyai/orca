@@ -57,9 +57,9 @@ const buttonVariants = cva(
         ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
         'chat-ghost':
           'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-chat-foreground-strong forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-1 forced-colors:focus-visible:outline-[Highlight]',
-        // The mic while dictating: a mid grey that reads as on, quieter than the solid Send beside it.
+        // The mic while dictating: a faint grey under a strong icon, so it never competes with Send.
         'dictation-active':
-          'bg-muted-foreground/85 text-background hover:bg-muted-foreground dark:bg-muted-foreground/70 dark:hover:bg-muted-foreground/85 focus-visible:ring-2 focus-visible:ring-chat-foreground-strong',
+          'bg-muted-foreground/25 text-foreground hover:bg-muted-foreground/35 dark:bg-muted-foreground/18 dark:hover:bg-muted-foreground/28 focus-visible:ring-2 focus-visible:ring-chat-foreground-strong',
         // A quiet secondary action under a title, such as a toast's "Show list": muted until hovered.
         'ghost-muted': mutedGhostButtonClasses,
         // `ghost-muted` at the edge of a clipped pane, where an outset focus ring would lose a side.
