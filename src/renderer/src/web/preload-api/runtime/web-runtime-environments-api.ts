@@ -8,7 +8,6 @@ const pendingSubscriptions = new Map<string, WebRuntimeSubscriptionRegistration>
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { parseHostAccessLink } from '../../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import { verifyRemotePairingRuntimeStatus } from '../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { parseWebPairingInput } from '../../pairing/web-pairing'
@@ -88,9 +87,9 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
       let runtimeStatus: RuntimeStatus
       try {
         client = new WebRuntimeClient(pairedRuntimeConnectionFromOffer(parsed.value.pairing))
-        const response = (await client.call('status.get', undefined, {
+        const response = await client.call('status.get', undefined, {
           timeoutMs: 15_000
-        })) as RuntimeRpcResponse<RpcResultByMethod['status.get']>
+        })
         if (!response.ok) {
           return {
             ok: false,
