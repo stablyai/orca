@@ -137,6 +137,31 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
+it.skipIf(process.platform === 'win32')(
+  'keeps a moved conversation when an early wrapper hook reaches a full registry',
+  async () => {
+    const observed = join(home, 'observed.json')
+    const registry = () => new ClaudeObservedConfigDirs(observed, () => ({}))
+    const homes = Array.from({ length: 32 }, (_, index) => join(home, `profile-${index}`))
+    for (const dir of homes) {
+      mkdirSync(join(dir, 'projects', '-repo'), { recursive: true })
+    }
+    writeFileSync(observed, JSON.stringify(homes))
+    const moved = join(home, 'profile-31', 'projects', '-repo', `${ID}.jsonl`)
+    writeFileSync(moved, '')
+    mkdirSync(join(home, 'wrapper'))
+    registry().observeTranscriptPath(join(home, 'wrapper', 'projects', '-repo', `${ID}.jsonl`))
+
+    const restarted = registry()
+    installClaudeObservedConfigDirs(restarted)
+    expect(await restore()).toEqual({ command: COMMAND, resumeArgvDropped: false })
+    expect(restarted.list()).toEqual(homes)
+
+    rmSync(moved)
+    expect((await restore()).resumeArgvDropped).toBe(true)
+  }
+)
+
 // Each row is a conversation that may exist, or a launch whose transcript this host cannot see.
 it.skipIf(process.platform === 'win32')(
   'keeps the resume unless the conversation is proven absent',

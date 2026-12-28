@@ -10,6 +10,8 @@ import { isPathMissing, isProbeableLocalPath } from '../../../filesystem/known-s
 import { isDirectory } from '../claude-profile-homes'
 
 const MAX_OBSERVED_CONFIG_DIRS = 32
+// A wrapper can report before projects exists. Give restore a separate budget for those homes.
+const MAX_RESTORE_HOMES = MAX_OBSERVED_CONFIG_DIRS * 2
 
 // Plain strings also feed theme sync. A hook alone must not make its parent a write target.
 type ObservedHome = string | { restoreOnly: string }
@@ -83,10 +85,14 @@ export class ClaudeObservedConfigDirs {
         known.set(path, home)
       }
     }
-    if (known.size > MAX_OBSERVED_CONFIG_DIRS) {
+    const homes = [...known.values()]
+    if (
+      known.size > MAX_RESTORE_HOMES ||
+      homes.filter(isConfigDir).length > MAX_OBSERVED_CONFIG_DIRS
+    ) {
       throw new Error('Cannot verify all observed Claude config folders')
     }
-    this.observed = [...known.values()]
+    this.observed = homes
     return { dirs: this.withSettings([...known.keys()]), persisted }
   }
 
@@ -120,8 +126,15 @@ export class ClaudeObservedConfigDirs {
       }
       home = { restoreOnly: configDir }
     }
-    const others = this.observed.filter((entry) => homePath(entry) !== configDir)
-    this.observed = [home, ...others].slice(0, MAX_OBSERVED_CONFIG_DIRS)
+    const next = [home, ...this.observed.filter((entry) => homePath(entry) !== configDir)]
+    const confirmed = next.filter(isConfigDir)
+    // Keep the existing 32 theme targets independent of early hooks. Retired targets still
+    // matter for restore. One extra entry makes an incomplete scan fail even after restart.
+    this.observed = [
+      ...confirmed.slice(0, MAX_OBSERVED_CONFIG_DIRS),
+      ...confirmed.slice(MAX_OBSERVED_CONFIG_DIRS).map((restoreOnly) => ({ restoreOnly })),
+      ...next.filter((entry) => typeof entry !== 'string')
+    ].slice(0, MAX_RESTORE_HOMES + 1)
     try {
       writeFileAtomically(this.filePath, JSON.stringify(this.observed), { mode: 0o600 })
     } catch (error) {
