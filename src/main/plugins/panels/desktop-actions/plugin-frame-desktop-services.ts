@@ -262,22 +262,23 @@ export function installPluginDesktopFrameServices(
       const { data } = input
       const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : data
       if (backend) {
-        const { durableWriteTempPath, writeFileDurableIfCurrent } =
-          await import('../../../filesystem/durable-file-write')
+        const { replaceLocalFileBytesIfUnchanged } =
+          await import('../../../filesystem/local-file-io/local-disk-bytes-replace')
         scope.assertActive()
-        const temp = durableWriteTempPath(result.filePath)
-        await writeFileDurableIfCurrent(
-          temp,
+        const written = await replaceLocalFileBytesIfUnchanged(
           result.filePath,
-          bytes,
-          async () => {
+          async (temp, options) => {
+            scope.assertActive()
+            await writeFile(temp, bytes, options)
             scope.assertActive()
             await markPluginSavedFileAsDownloaded(temp)
-            scope.assertActive()
-            return true
           },
-          0o600
+          {},
+          scope.assertActive
         )
+        if (!written.ok) {
+          throw new Error('The destination changed while saving the file')
+        }
       } else {
         await writeFile(result.filePath, bytes)
         await markPluginSavedFileAsDownloaded(result.filePath)
