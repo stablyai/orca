@@ -27,6 +27,7 @@ export default function AutomationsSidebarPanel(): React.JSX.Element {
   const { list, local, destination, editorActions, managementActions, pageRefresh } = controller
   const { ownerAction, setOwnerAction } = local
   const rows = automationSidebarRows(list.sortedListItems)
+  const showHostLabels = list.hostCatalog.resolution.effective.kind === 'all'
   const failedHosts = automationSidebarFailedHosts(list.hostCatalog.entries)
   const newLabel = t('auto.components.automations.AutomationsPage.newAutomation', 'New Automation')
   return (
@@ -134,15 +135,20 @@ export default function AutomationsSidebarPanel(): React.JSX.Element {
           </div>
         ) : (
           <ul>
-            {rows.map(({ key, name, enabled, row }) => (
+            {rows.map(({ key, name, enabled, hostLabel, row }) => (
               <li key={key} className="flex items-center gap-1 px-1.5">
                 <button
                   type="button"
-                  className="min-w-0 flex-1 truncate rounded-md px-1.5 py-1.5 text-left text-xs hover:bg-accent"
+                  className="min-w-0 flex-1 rounded-md px-1.5 py-1.5 text-left text-xs hover:bg-accent"
                   onPointerEnter={preloadAutomationsEditorDialog}
                   onClick={() => void editorActions.openEditDialog(row)}
                 >
-                  <span className={enabled ? undefined : 'text-muted-foreground'}>{name}</span>
+                  <span className={`block truncate ${enabled ? '' : 'text-muted-foreground'}`}>
+                    {name}
+                  </span>
+                  {showHostLabels && hostLabel ? (
+                    <span className="block truncate text-muted-foreground">{hostLabel}</span>
+                  ) : null}
                 </button>
                 <Button
                   size="icon-xs"
