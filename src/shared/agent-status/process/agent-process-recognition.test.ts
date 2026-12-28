@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
 import { selectForegroundProcessCandidate } from './foreground-process-selection'
-import { recognizeAgentProcessFromCommandLine } from './agent-process-recognition'
+import {
+  isExpectedAgentProcess,
+  recognizeAgentProcessFromCommandLine
+} from './agent-process-recognition'
 
 // Process tables flatten argv, so inline source and script arguments appear as bare tokens.
 it.each([
@@ -10,9 +13,15 @@ it.each([
   ['pwsh -NoProfile -ExecutionPolicy Bypass -File C:\\bin\\claude.ps1', 'claude'],
   ['sh - /usr/local/bin/claude', 'claude'],
   ['bash -oe pipefail /usr/local/bin/claude', 'claude'],
+  ['/opt/homebrew/Caskroom/antigravity-cli/1.5.20/antigravity --continue', 'antigravity'],
   ['python3 -I -c import hermes_bootstrap; hermes_bootstrap.main()', 'hermes']
 ])('reads only the interpreter entrypoint of %s', (commandLine, agent) => {
   expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
+})
+
+it('treats Homebrew antigravity binary as the expected agy process', () => {
+  expect(isExpectedAgentProcess('antigravity', 'agy')).toBe(true)
+  expect(isExpectedAgentProcess('agy', 'agy')).toBe(true)
 })
 
 // Headless flags belong to the agent's own argv, never to the interpreter options before its entrypoint.

@@ -48,7 +48,9 @@ const PYTHON_SCRIPT_ENTRYPOINT_DIRECTORIES = ['/bin/', '/scripts/', '/site-packa
 const PROCESS_TO_AGENT = new Map<string, TerminalAgent>([
   ['dsb', 'dsb'],
   ['deepseek-build', 'dsb'],
-  ['deepseek-build-agent', 'dsb']
+  ['deepseek-build-agent', 'dsb'],
+  // Homebrew's `agy` wrapper execs the `antigravity` binary.
+  ['antigravity', 'antigravity']
 ])
 const AGENT_TYPE_IDS = new Set<string>(['dsb'])
 
@@ -181,6 +183,7 @@ export function isExpectedAgentProcess(
   return (
     normalizedProcess === normalizedExpected ||
     normalizedProcess.startsWith(`${normalizedExpected}.`) ||
+    (normalizedExpected === 'agy' && normalizedProcess === 'antigravity') ||
     (['qoderclicn', 'qodercn'].includes(normalizedExpected) &&
       /^(?:qoderclicn|qodercn)(?:-\d.*)?$/.test(normalizedProcess)) ||
     (['qoder', 'qodercli'].includes(normalizedExpected) &&
