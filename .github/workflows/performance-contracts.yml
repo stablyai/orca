@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure main chunk planning and compare production build outputs
+run-name: Compare the Electron check with package code generation removed
 on:
   workflow_dispatch:
 
@@ -9,9 +9,9 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Main and preload on one runner
+    name: Electron imports on one runner
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 18
+    timeout-minutes: 12
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       GOMAXPROCS: '2'
@@ -25,18 +25,18 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: f8dbc54c72d745574d249e491e65a5ce80b8665c
-          fetch-depth: 2
+          ref: 672a050a8d415d7e7f9cceec4b3316289dda9bb0
+          fetch-depth: 3
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
-      - name: Compare main and preload, native metadata calls and module assignments
+      - name: Measure CI and warm scans and compare imports in Node and Bun
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = f8dbc54c72d745574d249e491e65a5ce80b8665c
+          test "$(git rev-parse HEAD)" = 672a050a8d415d7e7f9cceec4b3316289dda9bb0
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
           export RUNDIR="$RUNNER_TEMP/check-runner"
           mkdir -p "$RUNDIR"
@@ -65,12 +65,15 @@ jobs:
           # Capture esbuild CPU even if the client exits before its service is reaped.
           assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
           kind,label=sys.argv[1:3]
-          peak=0
+          peak=0;syscr=0
           t=time.monotonic()
           proc=subprocess.Popen(sys.argv[3:])
           while proc.poll() is None:
               peak=max(peak,tree_pss(proc.pid))
-              time.sleep(.015)
+              try:
+                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
+              except (OSError,IndexError,ValueError):pass
+              time.sleep(.024)
           while True:
               try:os.wait()
               except ChildProcessError:break
@@ -78,79 +81,174 @@ jobs:
           if proc.returncode:sys.exit(proc.returncode)
           r=resource.getrusage(resource.RUSAGE_CHILDREN)
           assert peak>0
-          row=dict(kind=kind,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
+          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
           cat > "$RUNDIR/report.py" <<'PROBE'
+          import json,os
+          from statistics import mean
           from pathlib import Path
-          import os,json,re
-          d=Path(os.environ['RUNDIR'])
-          rows=[json.loads(line)for line in (d/'metrics').read_text().splitlines()]
-          lines=['### Main and preload build on one Linux runner','','| Version | Wall s | Total CPU s | Tree peak MiB | Planner ms | Planner CPU ms | Native calls |','|---|---:|---:|---:|---:|---:|---:|']
-          groups={}
-          for row in rows:
-           label=row['label']
-           match=re.search(r'CHUNK_GRAPH (\{[^\n]+\})',(d/(label+'.log')).read_text())
-           assert match, label
-           g=json.loads(match.group(1))
-           assert g['assigned']>0
-           groups[label]=g
-           lines.append(f"| {label} | {row['wall']:.3f} | {row['cpu']:.3f} | {row['pss']:.1f} | {g['ms']} | {g['cpu']} | {g['calls']} |")
-          assert groups['after']['calls']<=groups['after']['all']<groups['before']['calls']
-          assert groups['after']['assigned']==groups['before']['assigned']
-          files=len((d/'after.files').read_text().splitlines())
-          assert files>0
-          lines+=['',f"Identical byte hashes for all {files} emitted files. All {g['assigned']} module assignments match. One production build per version on the same two CPUs, with the build cache disabled and identical call counters in both planners. Peak tree memory samples proportional anonymous memory, shared memory and swap.",'']
-          text='\n'.join(lines)
-          print(text)
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(text+'\n')
+          rows=[json.loads(s) for s in (Path(os.environ['RUNDIR'])/'metrics').read_text().splitlines()]
+          lines=['### Electron import check on one Linux machine','','| Mode | Runs | Wall s | CPU s | Process RSS MiB | Tree peak MiB | Read calls |','|---|---:|---:|---:|---:|---:|---:|']
+          for mode in ['ci','warm']:
+           for v in ['before','after']:
+            subset=[r for r in rows if r['label']==v and r['kind']==mode]
+            assert len(subset)==(3 if mode=='warm' else 2)
+            t,cpu,rss,pss,reads=[mean(r[k] for r in subset) for k in ('wall','cpu','rss','pss','reads')]
+            lines.append(f'| {v} {mode} | {len(subset)} | {t:.3f} | {cpu:.3f} | {rss:.1f} | {pss:.1f} | {reads:.0f} |')
+          lines+=['','Same two CPUs with the repo Bun. Compared in before, after, after, before order with an additional before/after warm pair. The warm runs use the developer cache. The graphs, package metadata, external edges, diagnostic output and Node/Bun examples matched in both versions. Read calls are sampled from the command’s Linux syscr counter. Tree peak samples proportional anonymous memory, shared memory and swap. CPU includes children.','']
+          report='\n'.join(lines)
+          print(report)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(report+'\n')
           PROBE
-          cat > "$RUNDIR/inst.py" <<'PROBE'
-          import sys
+          cat > "$RUNDIR/edge.mjs" <<'PROBE'
+          import {resolve,join,relative} from 'node:path'
+          import {mkdtempSync,rmSync,writeFileSync,mkdirSync} from 'node:fs'
+          import {pathToFileURL} from 'node:url'
+          import {strict as assert} from 'node:assert'
+          const dir='config/scripts/static-analysis/process-boundaries/'
+          const {collectElectronImporters}=await import(pathToFileURL(resolve(dir+'check-runtime-electron-ratchet.mjs')).href)
+          const root=mkdtempSync(resolve('out/verify-import-boundary-'))
+          const files={
+           'entry.ts':"import './st';export {ok} from './parent';import './t'; import './unused'; import './native.cjs';import './sub/e'; import './resolve';import './dead'; import './absent';",
+           'st.ts':"export { app } from 'electron'",
+           't.ts':"import type { BrowserWindow } from 'electron'; export type T=BrowserWindow",
+           'unused.ts':"import { BrowserWindow } from 'electron'; export const count = 4",
+           'sub/tsconfig.json':'{}',
+           'sub/e.ts':"export const load=() => import('electron/renderer')",
+           'parent.ts':"export const ok=()=>import('./deep')",
+           'deep.ts':"import { BrowserWindow } from 'electron/main';export function create(){return BrowserWindow}",
+           'native.cjs':"module.exports = require('electron')",
+           'resolve.ts':"export const x = require.resolve('electron')",
+           'dead.ts':"if(false)require('electron')"
+          }
+          try{
+           for(const [file,source] of Object.entries(files)){
+            const p=join(root,file)
+            mkdirSync(resolve(p,'..'),{recursive:true})
+            writeFileSync(p,source)
+           }
+           const read = async()=> (await collectElectronImporters([join(root,'entry.ts')])).map(f=>relative(root,f))
+           await assert.rejects(read,/absent|resolve|not found/i)
+           writeFileSync(join(root,'absent.ts'),"export const ok=true")
+           const first=await read()
+           assert.deepEqual(first,['deep.ts','native.cjs','resolve.ts','st.ts','sub/e.ts','unused.ts'])
+           writeFileSync(join(root,'st.ts'),"export const app=0;")
+           writeFileSync(join(root,'t.ts'),"export function app(){return require('electron')}")
+           const second=await read()
+           assert.deepEqual(second,['deep.ts','native.cjs','resolve.ts','sub/e.ts','t.ts','unused.ts'])
+           console.log('PASS scanned source and esbuild fallback',JSON.stringify([first,second]))
+          }finally{rmSync(root,{recursive:true,force:true})}
+          PROBE
+          cat > "$RUNDIR/graph.mjs" <<'PROBE'
+          import {relative,resolve} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import {createHash} from 'node:crypto'
+          const root=process.cwd(),dir='config/scripts/static-analysis/process-boundaries/'
+          const load=(file)=>import(pathToFileURL(resolve(dir+file)).href)
+          const {defaultEntryPoints}=await load('check-runtime-electron-ratchet.mjs')
+          const {collectImportGraph}=await load('main-blocking-import-graph.mjs')
+          const entries=defaultEntryPoints().map(file=>relative(root,file))
+          const externals=[]
+          const onExternalImport=(...v)=>externals.push(v)
+          const options=process.argv[2]==='before'?[undefined,onExternalImport]:[{onExternalImport}]
+          const graph=await collectImportGraph(root,entries,...options)
+          const digest=createHash('sha256').update(JSON.stringify([[...graph].sort(),externals.sort()])).digest('hex')
+          console.log('PASS graph',entries.length,graph.size,externals.length,digest)
+          PROBE
+          cat > "$RUNDIR/instrument.py" <<'PROBE'
           from pathlib import Path
-          f=Path('config/build-plugins/main-chunk-groups.ts')
-          target=sys.argv[1]
-          s=f.read_text()
-          s="import {writeFileSync} from 'node:fs'\n"+s
-          key='      chunkNameByModuleId.clear()'
-          assert s.count(key)==1
-          s=s.replace('this.getModuleInfo(id)','fetchInfo(id)').replace(key,"""      const seen=new Set()
-                let calls=0
-                const started=performance.now()
-                const cpu=process.cpuUsage()
-                const fetchInfo=id=>{calls++;seen.add(id);return this.getModuleInfo(id)}
-                chunkNameByModuleId.clear()""")
-          key='\n    }\n  }\n\n  return {\n    plugin,'
-          assert s.count(key)==1
-          s=s.replace(key,"""
-                const used=process.cpuUsage(cpu)
-                console.log('CHUNK_GRAPH', JSON.stringify({ms:Math.round(performance.now()-started),cpu:Math.round((used.user+used.system)/1000),calls,seen:seen.size,all:allModuleIds.length,assigned:chunkNameByModuleId.size}))
-                writeFileSync(process.env.ORCA_GROUP_PROBE,JSON.stringify([...chunkNameByModuleId].sort(([a],[b])=>a<b?-1:a>b?1:0)))"""+key)
-          Path(target).write_text(s)
+          f=Path('config/scripts/static-analysis/process-boundaries/check-runtime-electron-ratchet.mjs')
+          script=f.read_text()
+          instrument="""  const inputs = Object.entries(result.metafile.inputs)
+              .map(([name, record])=>[name, record.bytes, record.format, (record.imports??[]).map(edge=>[edge.path,edge.kind,edge.external,edge.original])])
+              .sort(([a],[b])=>a<b?-1:a>b?1:0)
+            const bytes = result.outputFiles.reduce((total,f)=>total+f.contents.byteLength,0)
+            const output=JSON.stringify(inputs)
+            console.log('BUNDLE',inputs.length,'modules',bytes,'generated bytes', (await import('node:crypto')).createHash('sha256').update(output).digest('hex'))
+            if(process.env.PROBE_INPUTS)(await import('node:fs')).writeFileSync(process.env.PROBE_INPUTS,output)
+            return Object.entries(result.metafile.inputs)"""
+          out=script.replace('  return Object.entries(result.metafile.inputs)',instrument)
+          assert out!=script
+          f.write_text(out)
+          PROBE
+          cat > "$RUNDIR/pkg.mjs" <<'PROBE'
+          import {resolve,join,relative} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import {mkdtempSync,rmSync,writeFileSync,mkdirSync} from 'node:fs'
+          import {strict as assert} from 'node:assert'
+          const dir='config/scripts/static-analysis/process-boundaries/'
+          const {collectElectronImporters}=await import(pathToFileURL(resolve(dir+'check-runtime-electron-ratchet.mjs')).href)
+          const root=mkdtempSync(resolve('out/indirect-import-check-'))
+          const write=(p,text)=>{const file=join(root,p);mkdirSync(resolve(file,'..'),{recursive:true});writeFileSync(file,text)}
+          const name='orca-verify-import-shape'
+          const base='node_modules/'+name+'/'
+          try {
+           write('package.json',JSON.stringify({dependencies:{[name]:'1.0.0'}}))
+           write(base+'package.json',JSON.stringify({name,version:'1.0.0',exports:{'.':{import:'./module.mjs',require:'./common.cjs'},'./invalid':'./invalid.mjs'}}))
+           write('entry.ts',"import '"+name+"';import './loader.cjs'")
+           write('loader.cjs',"module.exports = require('"+name+"')")
+           write(base+'module.mjs',"export * from './nested/indirect.mjs'")
+           write(base+'nested/indirect.mjs',"export const loader = () => import('electron/main')")
+           write(base+'common.cjs',"module.exports = require('./nested/indirect.cjs')")
+           write(base+'nested/indirect.cjs',"module.exports = require('electron')")
+           const read=async()=> (await collectElectronImporters([join(root,'entry.ts')])).map(f=>relative(root,f))
+           const all=await read()
+           assert.deepEqual(all,[base+'nested/indirect.cjs',base+'nested/indirect.mjs'])
+           write(base+'nested/indirect.mjs','export const loader = 42')
+           assert.deepEqual(await read(),[base+'nested/indirect.cjs'])
+           write(base+'nested/indirect.cjs','module.exports = 7')
+           assert.deepEqual(await read(),[])
+           write('entry.ts',"import '"+name+"/invalid'")
+           write(base+'invalid.mjs',"import './missing.js'")
+           await assert.rejects(read,/resolve|missing|not found/i)
+           console.log('PASS nested package',JSON.stringify(all),'and invalid package edge')
+          } finally { rmSync(root,{force:true,recursive:true}) }
           PROBE
 
-          files=(config/build-plugins/main-chunk-groups.ts config/build-plugins/main-chunk-entry-groups.ts)
-          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 2
+          mkdir -p out
+          dir=config/scripts/static-analysis/process-boundaries
+          files=("$dir/check-runtime-electron-ratchet.mjs" "$dir/main-blocking-import-graph.mjs")
+          test "$(git diff --name-only HEAD~2 HEAD | wc -l)" = 2
           trap 'git restore --source=HEAD --worktree -- "${files[@]}"' EXIT
-          export ORCA_BUILD_OUTPUT_CACHE=0
-          timeout 144s taskset -c "$cpus" pnpm run build:packages
-          for label in before after; do
+          for entry in before-1 after-1 after-2 before-2 before-3 after-3; do
+            version=${entry%-*}
             source=HEAD
-            if [[ "$label" == before ]];then source=HEAD^;fi
+            if [[ "$version" == before ]]; then source=HEAD~2; fi
             git restore --source="$source" --worktree -- "${files[@]}"
-            export ORCA_GROUP_PROBE="$RUNDIR/$label.groups"
-            python3 "$RUNDIR/inst.py" "${files[0]}"
-            timeout 310s taskset -c "$cpus" python3 "$RUNDIR/meter.py" build "$label" node config/scripts/development/launch/run-electron-vite-targets-in-parallel.mjs --targets=main,preload --serial >"$RUNDIR/$label.log" 2>&1 || { tail -28 "$RUNDIR/$label.log";exit 1; }
-            grep -E 'CHUNK_GRAPH|built in |preload.*OK' "$RUNDIR/$label.log" | tail -7
-            tail -1 "$RUNDIR/$label.log"
-            test -s out/preload/index.js
-            test -s out/main/index.js
-            (cd out && find main preload -type f -print0 | LC_ALL=C sort -z |xargs -0 sha256sum > "$RUNDIR/$label.files")
+            for mode in ci warm;do
+              if [[ "$entry" == *-3 && "$mode" == ci ]]; then continue; fi
+              envargs=()
+              if [[ "$mode" == warm ]];then
+                envargs=(-u CI)
+                if [[ "$entry" == before-1 ]];then
+                  timeout 60s taskset -c "$cpus" env -u CI node_modules/.bin/bun "${files[0]}"
+                fi
+              fi
+              output="$RUNDIR/$mode-$entry"
+              timeout 80s taskset -c "$cpus" env "${envargs[@]}" python3 "$RUNDIR/meter.py" "$mode" "$version" node_modules/.bin/bun "${files[0]}" > "$output" || { tail -14 "$output";exit 1; }
+              tail -1 "$output"
+              sed '$d' "$output" > "$output.out"
+              cmp "$RUNDIR/ci-before-1.out" "$output.out"
+            done
+            if [[ "$entry" == *-1 ]]; then
+              for runtime in node node_modules/.bin/bun; do
+                timeout 44s taskset -c "$cpus" "$runtime" "$RUNDIR/pkg.mjs" | tee "$RUNDIR/pkg-$version-$(basename "$runtime")"
+                timeout 44s taskset -c "$cpus" "$runtime" "$RUNDIR/edge.mjs" | tee "$RUNDIR/edge-$version-$(basename "$runtime")"
+              done
+              timeout 54s taskset -c "$cpus" node_modules/.bin/bun "$RUNDIR/graph.mjs" "$version" | tee "$RUNDIR/graph-$version"
+              python3 "$RUNDIR/instrument.py" "$RUNDIR"
+              timeout 70s taskset -c "$cpus" env -u CI PROBE_INPUTS="$RUNDIR/$version.inputs" node_modules/.bin/bun "${files[0]}"
+            fi
           done
-          cmp "$RUNDIR/before.groups" "$RUNDIR/after.groups"
-          diff -u "$RUNDIR/before.files" "$RUNDIR/after.files" > "$RUNDIR/changes" || { head -38 "$RUNDIR/changes";exit 1; }
+          cmp "$RUNDIR/before.inputs" "$RUNDIR/after.inputs"
+          cmp "$RUNDIR/graph-before" "$RUNDIR/graph-after"
+          for runtime in node bun;do
+            cmp "$RUNDIR/pkg-before-$runtime" "$RUNDIR/pkg-after-$runtime"
+            cmp "$RUNDIR/edge-before-$runtime" "$RUNDIR/edge-after-$runtime"
+          done
           git restore --source=HEAD --worktree -- "${files[@]}"
           git diff --exit-code -- "${files[@]}"
-          echo 'PASS byte-for-byte main and preload, including chunk assignments'
+          echo 'PASS byte-for-byte CLI, package inputs, full graph and failure cases'
           python3 "$RUNDIR/report.py"
