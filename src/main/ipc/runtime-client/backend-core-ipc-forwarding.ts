@@ -1,6 +1,7 @@
 import { WSL_HOST_HANDLER_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
 import { STAR_NAG_IPC_CHANNELS } from '#shared/feature-education/star-nag/star-nag-channels'
 import { admitResourceView } from './backend-resource-view'
+import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
 import {
   BrowserWindow,
   ipcMain,
@@ -60,6 +61,7 @@ const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>([
 ])
 const FULL_TRUST_IPC_CHANNELS = new Set<string>([
   ...WSL_HOST_HANDLER_CHANNELS,
+  ...BACKEND_EMULATOR_INVOKES,
   ...STAR_NAG_IPC_CHANNELS,
   ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
   ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS,

@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { BackendBootstrap } from '#shared/backend/backend-service-constants'
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { installServeSimControlOriginPolicy } from '../emulator/serve-sim-control-origin'
+import { app, BrowserWindow, ipcMain, session } from 'electron'
 import { normalizeComputerAwakeMode } from '../../shared/app-lifecycle/computer-awake-mode'
 import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
 import { createBackendDesktopCoreCalls } from '../ipc/runtime-client/backend-core-calls'
@@ -175,6 +176,10 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   const { nativeSettings, canonicalUserDataPath } = options
   let disposed = false
 
+  installServeSimControlOriginPolicy(
+    session.defaultSession,
+    app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
+  )
   registerLazyBrowserHubHandlers((hub, registrar) =>
     hub.registerBrowserHandlers(nativeSettings, registrar)
   )

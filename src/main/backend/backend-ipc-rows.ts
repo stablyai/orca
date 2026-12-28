@@ -1,3 +1,4 @@
+import { registerBackendEmulatorHandlers } from './backend-emulator-ipc-registration'
 import type {
   BackendWindowRestore,
   BackendStatusBarVisibilitySnapshot
@@ -142,6 +143,7 @@ export async function registerBackendIpcRows(
     }
   })
   registerCleanup(registerBackendOrcaProfilesIpcHandlers(ipcOptions))
+  registerCleanup(registerBackendEmulatorHandlers(ipcOptions))
   registerBackendMobileIpcHandlers(coreIpcHost.registrar, services.rpc)
   registerBackendSkillsIpcHandlers(ipcOptions)
   registerCleanup(registerBackendNativeChatIpcHandlers(ipcOptions))
