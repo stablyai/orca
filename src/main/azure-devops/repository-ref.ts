@@ -230,10 +230,11 @@ function parseServerSshRef(host: string, pathname: string): AzureDevOpsRepoRef |
 
 function parseAzureDevOpsRemote(remoteUrl: string): AzureDevOpsRemote | null {
   const trimmed = remoteUrl.trim()
-  if (isLocalFilesystemRemote(trimmed)) {
+  if (!trimmed || trimmed.includes('\0') || isLocalFilesystemRemote(trimmed)) {
     return null
   }
-  const scp = /^(?:[^@/:\s\\]+@)?([^@:\s/\\]+):(?!\/\/|:)(\S+)$/.exec(trimmed)
+  // Azure DevOps project and repository names can contain spaces.
+  const scp = /^(?:[^@/:\s\\]+@)?([^@:\s/\\]+):(?!\/\/|:)([^?#\\\r\n\t\v\f]+)$/.exec(trimmed)
   if (scp) {
     return cloudSshRemote(scp[1], scp[2])
   }
