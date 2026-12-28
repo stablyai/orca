@@ -379,7 +379,8 @@ export function NativeChatComposerField({
                 />
               ))}
             </ComposerAttachmentRow>
-            <div className={cn('group/suggestion relative', launch && 'min-w-0 flex-1')}>
+            {/* A zero-width launch editor can fit beside the full-width attachment row and disappear. */}
+            <div className={cn('group/suggestion relative', launch && 'min-w-16 flex-1')}>
               <NativeChatPromptEditor
                 scopeKey={draftScopeKey}
                 positionTarget={positionTarget}
