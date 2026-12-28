@@ -271,6 +271,29 @@ describe('deleteSkills', () => {
     expect(await exists(canonicalDirectory)).toBe(false)
   })
 
+  it('keeps a pack folder while a selected skill inside it changed since the list was read', async () => {
+    const { home, stateDirectory } = await fixture()
+    const packFile = join(home, '.claude', 'skills', 'pack', 'SKILL.md')
+    const reviewFile = join(home, '.claude', 'skills', 'pack', 'review', 'SKILL.md')
+    await mkdir(join(reviewFile, '..'), { recursive: true })
+    await writeFile(packFile, '---\nname: pack\ndescription: Pack\n---\n')
+    await writeFile(reviewFile, '---\nname: review\ndescription: Review\n---\n')
+    const [pack] = (await request(packFile)).skills
+    const [review] = (await request(reviewFile)).skills
+
+    const result = await run(home, stateDirectory, {
+      operationId: 'op',
+      skills: [
+        { ...pack, id: 'pack' },
+        { ...review, id: 'review', updatedAt: 1 }
+      ]
+    })
+
+    expect(result.skills.map((skill) => skill.status)).toEqual(['skipped', 'skipped'])
+    expect(await exists(packFile)).toBe(true)
+    expect(await exists(reviewFile)).toBe(true)
+  })
+
   it('restores every staged placement when a later rename fails', async () => {
     const { home, stateDirectory, canonicalDirectory, file } = await fixture()
     const aliasDirectory = join(home, '.claude', 'skills', 'demo')
