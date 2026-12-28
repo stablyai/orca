@@ -1,3 +1,4 @@
+import { botFolderFoldKey } from '#shared/bots/folders/bot-folder-mirror'
 import { persistedUIValuesEqual } from '#shared/collections/persisted-ui-equality'
 import {
   cloneWindowChromeUIState,
@@ -27,10 +28,12 @@ export type WindowListUIStore = {
 
 /** Per-window payload, nesting parent, and secondary chrome UI state tracked beside live bounds. */
 export class WindowListMetadataStore implements WindowListUIStore {
-  // Transfer origins live only until settlement or window teardown, never in window-list.json.
-  private readonly botFolderOrigins = new Map<
+  private readonly previews = new Map<
     string,
-    NonNullable<WindowChromeUIState['botFolderOrigins']>
+    {
+      botFolderOrigins?: WindowChromeUIState['botFolderOrigins']
+      savedBotFolderFolds: NonNullable<WindowChromeUIState['savedBotFolderFolds']>
+    }
   >()
   private readonly byKey = new Map<string, WindowListMetadata>()
   private readonly uiListeners = new Set<(windowKey: string) => void>()
@@ -38,7 +41,27 @@ export class WindowListMetadataStore implements WindowListUIStore {
   constructor(private readonly onUIMutated?: (windowKey: string) => void) {}
 
   asReadonlyMap(): ReadonlyMap<string, WindowListMetadata> {
-    return this.byKey
+    if (!this.previews.size) {
+      return this.byKey
+    }
+    // A renderer reload keeps previews. A process restart has no pending writer to settle them.
+    const durable = new Map(this.byKey)
+    for (const [key, { savedBotFolderFolds }] of this.previews) {
+      const entry = durable.get(key)
+      if (!entry?.ui) {
+        continue
+      }
+      const groups = new Set(entry.ui.collapsedGroups)
+      for (const [id, folded] of savedBotFolderFolds) {
+        if (folded) {
+          groups.add(botFolderFoldKey(id))
+        } else {
+          groups.delete(botFolderFoldKey(id))
+        }
+      }
+      durable.set(key, { ...entry, ui: { ...entry.ui, collapsedGroups: [...groups] } })
+    }
+    return durable
   }
 
   setPayload(
@@ -74,10 +97,7 @@ export class WindowListMetadataStore implements WindowListUIStore {
 
   get(windowKey: string): WindowChromeUIState | undefined {
     const ui = this.byKey.get(windowKey)?.ui
-    const origins = this.botFolderOrigins.get(windowKey)
-    return ui
-      ? { ...cloneWindowChromeUIState(ui), ...(origins && { botFolderOrigins: origins }) }
-      : undefined
+    return ui ? { ...cloneWindowChromeUIState(ui), ...this.previews.get(windowKey) } : undefined
   }
 
   seed(windowKey: string, initialUI: WindowChromeUIState): WindowChromeUIState {
@@ -86,6 +106,9 @@ export class WindowListMetadataStore implements WindowListUIStore {
     }
     const existing = this.byKey.get(windowKey)?.ui
     const sanitized = parseWindowChromeUIState(initialUI)
+    if (!existing?.collapsedGroups && initialUI.savedBotFolderFolds?.length) {
+      this.previews.set(windowKey, { savedBotFolderFolds: initialUI.savedBotFolderFolds })
+    }
     const next: WindowChromeUIState = {
       ...(sanitized ? cloneWindowChromeUIState(sanitized) : {}),
       ...(existing ? cloneWindowChromeUIState(existing) : {})
@@ -104,15 +127,29 @@ export class WindowListMetadataStore implements WindowListUIStore {
       return undefined
     }
     const existing = this.byKey.get(windowKey)?.ui
+    const previous = this.previews.get(windowKey)
     if (patch.botFolderOrigins) {
       if (patch.botFolderOrigins.length) {
-        this.botFolderOrigins.set(windowKey, patch.botFolderOrigins)
+        const saved = new Map(previous?.savedBotFolderFolds)
+        for (const [id, folded] of patch.savedBotFolderFolds ?? []) {
+          saved.set(id, folded)
+        }
+        const groups = new Set(existing?.collapsedGroups)
+        this.previews.set(windowKey, {
+          botFolderOrigins: patch.botFolderOrigins,
+          savedBotFolderFolds: patch.botFolderOrigins.map(
+            ([id]) => [id, saved.get(id) ?? groups.has(botFolderFoldKey(id))] as const
+          )
+        })
       } else {
-        this.botFolderOrigins.delete(windowKey)
+        this.previews.delete(windowKey)
       }
     }
     const next = mergeWindowChromeUIState(existing, patch)
-    if (!persistedUIValuesEqual(existing, next)) {
+    if (
+      !persistedUIValuesEqual(existing, next) ||
+      !persistedUIValuesEqual(previous, this.previews.get(windowKey))
+    ) {
       this.setUI(windowKey, next)
       this.notifyChanged(windowKey)
       this.onUIMutated?.(windowKey)
@@ -121,7 +158,7 @@ export class WindowListMetadataStore implements WindowListUIStore {
   }
 
   clear(windowKey: string): void {
-    this.botFolderOrigins.delete(windowKey)
+    this.previews.delete(windowKey)
     const existing = this.byKey.get(windowKey)
     if (!existing?.ui) {
       return
@@ -162,7 +199,7 @@ export class WindowListMetadataStore implements WindowListUIStore {
   }
 
   delete(windowKey: string): void {
-    this.botFolderOrigins.delete(windowKey)
+    this.previews.delete(windowKey)
     const hadPayload = this.byKey.get(windowKey)?.hasPayload === true
     this.byKey.delete(windowKey)
     if (hadPayload) {
@@ -171,7 +208,7 @@ export class WindowListMetadataStore implements WindowListUIStore {
   }
 
   clearAll(): void {
-    this.botFolderOrigins.clear()
+    this.previews.clear()
     this.byKey.clear()
     this.uiListeners.clear()
   }

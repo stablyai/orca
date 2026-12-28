@@ -131,7 +131,7 @@ export function followMainDeparture(
       origins.push([id, origin])
     }
   }
-  followBotFolderOrigins(origins, folders)
+  followBotFolderOrigins(origins, folders, foldsByWindow[MAIN_WINDOW_KEY])
 }
 
 type BotFolderOrigins = NonNullable<WindowFolds['botFolderOrigins']>
@@ -171,7 +171,34 @@ export function restoreBotFolderOrigins(origins: BotFolderOrigins): void {
   }
 }
 
-function followBotFolderOrigins(origins: BotFolderOrigins, folders: readonly BotFolder[]): void {
+// A native preview can outlive its writer. Only a matching change to the saved layout confirms it.
+function nativeConfirmation(
+  main: WindowFolds | undefined,
+  folders: readonly BotFolder[],
+  displayed: ReadonlyMap<string, boolean>
+): (() => Set<string>) | undefined {
+  if (!main?.pendingBotFolderFolds?.length) {
+    return undefined
+  }
+  const targets = new Map(main.pendingBotFolderFolds)
+  for (const { id, folded } of folders) {
+    if (displayed.has(id) || targets.get(id) === folded) {
+      targets.delete(id)
+    }
+  }
+  return targets.size
+    ? () =>
+        new Set(
+          readBotFolders().flatMap(({ id, folded }) => (targets.get(id) === folded ? [id] : []))
+        )
+    : undefined
+}
+
+function followBotFolderOrigins(
+  origins: BotFolderOrigins,
+  folders: readonly BotFolder[],
+  main?: WindowFolds
+): void {
   if (!origins.length) {
     return
   }
@@ -225,7 +252,10 @@ function followBotFolderOrigins(origins: BotFolderOrigins, folders: readonly Bot
           appStoreActions.setCollapsedGroups(groups, receivingBotFolderOrigins())
         }
       },
-      displayed
+      displayed,
+      transfer === main?.botFolderHandoffId
+        ? nativeConfirmation(main, folders, displayed)
+        : undefined
     )
   }
 }

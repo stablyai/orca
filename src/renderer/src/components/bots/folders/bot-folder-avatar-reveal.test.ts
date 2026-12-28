@@ -244,6 +244,28 @@ it.each([true, false])(
   }
 )
 
+it.each([true, false])(
+  'waits for the saved change from folded=%s when only the native preview arrived',
+  (folded) => {
+    const { folder } = mainWindow(folded)
+    const preview: WindowFolds = {
+      collapsedGroups: folded ? ['bot-folder:destination'] : foldedGroups,
+      botChatFolds: {},
+      pendingBotFolderFolds: [['source', !folded]],
+      botFolderHandoffId: 'missing'
+    }
+    expect(arrive(preview, 'empty')).toBe(folded)
+    const oldValue = localStorage.getItem(BOT_FOLDER_KEY)
+    const newValue = JSON.stringify({
+      folders: [{ ...folder, folded: !folded }, foldedFolders.folders[1]],
+      loose: []
+    })
+    localStorage.setItem(BOT_FOLDER_KEY, newValue)
+    window.dispatchEvent(new StorageEvent('storage', { key: BOT_FOLDER_KEY, oldValue, newValue }))
+    expect(readBotFolderEntryFolded(botKey, 'source')).toBe(!folded)
+  }
+)
+
 it('rolls back two folders independently when a pop-out forwards one departure in two moves', () => {
   const windowKey = 'target'
   vi.stubGlobal('api', { ownership: { windowKey, windowKind: 'bot' }, ui: { set: async () => {} } })
@@ -326,14 +348,7 @@ it.each([
   }
 )
 
-it('carries the returning fold on another move while the first toggle still waits', async () => {
-  const { folder, handoff, api } = mainWindow(true)
-  const finish = deferSaves()
-  toggleBotFolder(folder)
-  expect(arrive(handoff(), 'empty')).toBe(false)
-  toggleBotFolder(folder)
-  const returning = [...useAppStore.getState().collapsedGroups]
-  vi.stubGlobal('api', api)
+function returnToMain(collapsedGroups: string[]) {
   setBotHostListing({
     hosts: claims.map(({ hostId }) => ({ hostId, state: 'live' })),
     updateNeeded: []
@@ -344,8 +359,42 @@ it('carries the returning fold on another move while the first toggle still wait
   applyOwnershipSnapshot({
     claims: [],
     ownerByWorkspace: {},
-    foldsByWindow: { target: { collapsedGroups: returning, botChatFolds: {} } }
+    foldsByWindow: { target: { collapsedGroups, botChatFolds: {} } }
   })
+}
+
+it('saves a returning fold after a transient storage write failure without another move', async () => {
+  const { api, handoff } = mainWindow(false)
+  arrive(handoff(), 'empty')
+  vi.stubGlobal('api', api)
+  const storage = localStorage
+  let fail = true
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.getItem(key),
+    setItem: (key: string, value: string) => {
+      if (key === BOT_FOLDER_KEY && fail) {
+        fail = false
+        throw new Error('write failed')
+      }
+      storage.setItem(key, value)
+    }
+  })
+  vi.stubGlobal('navigator', { locks: { request: async (_: string, run: () => boolean) => run() } })
+  returnToMain(foldedGroups)
+  expect(readBotFolders()[0]?.folded).toBe(false)
+  await setImmediate()
+  expect(readBotFolders()[0]?.folded).toBe(true)
+})
+
+it('carries the returning fold on another move while the first toggle still waits', async () => {
+  const { folder, handoff, api } = mainWindow(true)
+  const finish = deferSaves()
+  toggleBotFolder(folder)
+  expect(arrive(handoff(), 'empty')).toBe(false)
+  toggleBotFolder(folder)
+  const returning = [...useAppStore.getState().collapsedGroups]
+  vi.stubGlobal('api', api)
+  returnToMain(returning)
   const movingAgain = handoff()
   await finish()
   await finish()
