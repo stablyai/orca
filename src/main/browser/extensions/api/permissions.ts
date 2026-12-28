@@ -1,7 +1,7 @@
 import { readBrowserExtensionProfileGrants } from '../permissions/browser-extension-session-permissions'
 import { revokeBrowserExtensionActiveTabInSession } from '../permissions/browser-extension-active-tab'
 import { forgetBrowserExtensionInsertedCssInSession } from './scripting-active-tab'
-import { notifyBrowserExtensionPrivacyPermissionChanged } from './privacy'
+import { emitBrowserExtensionPrivacyTransition } from './privacy'
 import { hasBrowserExtensionUserGesture } from '../permissions/browser-extension-user-gesture'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
@@ -119,12 +119,7 @@ async function request(
       observeBrowserExtensionWebRequests(caller.session)
     }
     if (plan.add.permissions.includes('privacy')) {
-      notifyBrowserExtensionPrivacyPermissionChanged(
-        caller.session,
-        browserProfileId,
-        extension,
-        true
-      )
+      emitBrowserExtensionPrivacyTransition(caller.session, browserProfileId, extension.id, true)
     }
     await getDnrSessionRuntime(caller.session)?.reconcilePermissions(extension)
     emitChange(caller, 'onAdded', plan.add)
@@ -155,12 +150,7 @@ async function remove(
     forgetBrowserExtensionInsertedCssInSession(caller.session, caller.extension.id)
   }
   if (plan.removed.permissions.includes('privacy')) {
-    notifyBrowserExtensionPrivacyPermissionChanged(
-      caller.session,
-      browserProfileId,
-      extension,
-      false
-    )
+    emitBrowserExtensionPrivacyTransition(caller.session, browserProfileId, extension.id, false)
   }
   await getDnrSessionRuntime(caller.session)?.reconcilePermissions(extension)
   emitChange(caller, 'onRemoved', plan.removed)

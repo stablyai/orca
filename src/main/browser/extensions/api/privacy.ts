@@ -1,12 +1,10 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import {
-  emitBrowserExtensionEvent,
-  getBrowserExtensionProfileIdForSession
-} from '../api-runtime/browser-extension-api-host'
+import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
 import {
   BrowserExtensionApiError,
   defineBrowserExtensionMethod,
+  extensionHasPermission,
   registerBrowserExtensionNamespace,
   type BrowserExtensionCaller,
   type BrowserExtensionMethod
@@ -15,6 +13,11 @@ import {
   getBrowserExtensionProfileStateStore,
   type BrowserExtensionProfileState
 } from '../profile-storage/browser-extension-profile-state-store'
+import { getBrowserExtensionInstallStore } from '../installation/browser-extension-install-store'
+import {
+  getBrowserExtensionSessionForProfile,
+  isBrowserExtensionStartingInProfile
+} from '../profile-sessions/browser-extension-session-loader'
 
 /**
  * chrome.privacy as types.ChromeSetting objects. Orca has no built-in password manager or
@@ -93,33 +96,40 @@ const setSchema = lazyZodSchema(() =>
   z.object({ value: z.unknown(), scope: z.string() }).partial().loose()
 )
 
-function hasPrivacyPermission(
-  extension: Electron.Extension,
-  state: Pick<BrowserExtensionProfileState, 'grantedPermissions'>
+/** Has the permission and is loaded, or enabled and still starting. */
+function canControlPrivacy(
+  session: Electron.Session,
+  profileId: string,
+  extensionId: string
 ): boolean {
-  const declared: unknown = extension.manifest?.permissions
+  const loaded = session.extensions.getExtension(extensionId)
+  if (loaded) {
+    return extensionHasPermission(loaded, 'privacy', session)
+  }
+  const starting = isBrowserExtensionStartingInProfile(profileId, extensionId)
+    ? getBrowserExtensionInstallStore().get(extensionId)
+    : null
   return (
-    (Array.isArray(declared) && declared.includes('privacy')) ||
-    state.grantedPermissions.includes('privacy')
+    starting !== null &&
+    extensionHasPermission(
+      { id: extensionId, manifest: { permissions: starting.permissions } },
+      'privacy',
+      session
+    )
   )
 }
 
 function activePrivacyState(
   session: Electron.Session,
-  saved: Record<string, BrowserExtensionProfileState>,
-  excludeExtensionId?: string
+  profileId: string,
+  saved: Record<string, BrowserExtensionProfileState>
 ): Record<string, BrowserExtensionProfileState> {
-  const active: Record<string, BrowserExtensionProfileState> = {}
-  for (const extension of session.extensions.getAllExtensions()) {
-    if (extension.id === excludeExtensionId) {
-      continue
-    }
-    const state = saved[extension.id]
-    if (state && hasPrivacyPermission(extension, state)) {
-      active[extension.id] = state
-    }
-  }
-  return active
+  return Object.fromEntries(
+    Object.entries(saved).filter(
+      ([extensionId, state]) =>
+        Object.keys(state.privacy).length > 0 && canControlPrivacy(session, profileId, extensionId)
+    )
+  )
 }
 
 function readActiveProfile(
@@ -129,20 +139,16 @@ function readActiveProfile(
   if (!saved) {
     throw new BrowserExtensionApiError('Could not read the saved settings')
   }
-  return activePrivacyState(caller.session, saved)
+  return activePrivacyState(caller.session, caller.browserProfileId, saved)
 }
 
 function emitSettingChange(
   session: Electron.Session,
   setting: string,
-  before: Record<string, Pick<BrowserExtensionProfileState, 'privacy'>>,
-  after: Record<string, Pick<BrowserExtensionProfileState, 'privacy'>>,
-  skipExtensionId?: string
+  before: Record<string, BrowserExtensionProfileState>,
+  after: Record<string, BrowserExtensionProfileState>
 ): void {
   emitBrowserExtensionEvent({ session }, 'privacy', `${setting}.onChange`, (extension) => {
-    if (extension.id === skipExtensionId) {
-      return null
-    }
     const previous = resolvePrivacySetting(setting, extension.id, before)
     const next = resolvePrivacySetting(setting, extension.id, after)
     return previous.value === next.value && previous.levelOfControl === next.levelOfControl
@@ -151,74 +157,47 @@ function emitSettingChange(
   })
 }
 
-function emitPrivacyTransition(
-  session: Electron.Session,
-  extensionId: string,
-  saved: Record<string, BrowserExtensionProfileState>,
-  changedState: BrowserExtensionProfileState,
-  activeNow: boolean
-): void {
-  const settings = Object.keys(changedState.privacy).filter(
-    (setting) => setting in CONTROLLABLE_DEFAULTS
-  )
-  if (settings.length === 0) {
-    return
-  }
-  const withoutExtension = activePrivacyState(session, saved, extensionId)
-  const withExtension = { ...withoutExtension, [extensionId]: changedState }
-  const before = activeNow ? withoutExtension : withExtension
-  const after = activeNow ? withExtension : withoutExtension
-  for (const setting of settings) {
-    emitSettingChange(session, setting, before, after, extensionId)
-  }
-}
-
-const sessionActivityChecks = new WeakMap<Electron.Session, (profileId: string) => boolean>()
-
-/** Emits privacy onChange when an extension loads or unloads in an active profile session. */
-export function observeBrowserExtensionPrivacySession(
-  sess: Electron.Session,
-  isSessionActive: (profileId: string) => boolean = () => true
-): void {
-  const alreadyObserved = sessionActivityChecks.has(sess)
-  sessionActivityChecks.set(sess, isSessionActive)
-  if (alreadyObserved) {
-    return
-  }
-  const onLifecycle = (extension: Electron.Extension, loaded: boolean): void => {
-    const profileId = getBrowserExtensionProfileIdForSession(sess)
-    const activeCheck = sessionActivityChecks.get(sess)
-    if (!profileId || (activeCheck && !activeCheck(profileId))) {
-      return
-    }
-    const saved = getBrowserExtensionProfileStateStore().readProfile(profileId)
-    const changedState = saved?.[extension.id]
-    if (!saved || !changedState || !hasPrivacyPermission(extension, changedState)) {
-      return
-    }
-    emitPrivacyTransition(sess, extension.id, saved, changedState, loaded)
-  }
-  sess.extensions.on('extension-loaded', (_event, extension) => onLifecycle(extension, true))
-  sess.extensions.on('extension-unloaded', (_event, extension) => onLifecycle(extension, false))
-}
-
-/** Emits privacy onChange when a loaded extension grants or revokes optional "privacy". */
-export function notifyBrowserExtensionPrivacyPermissionChanged(
+/** Raises onChange where an extension's saved settings start (`active`) or stop applying. */
+export function emitBrowserExtensionPrivacyTransition(
   session: Electron.Session,
   profileId: string,
-  extension: Electron.Extension,
-  granted: boolean
+  extensionId: string,
+  active: boolean
 ): void {
-  const activeCheck = sessionActivityChecks.get(session)
-  if ((activeCheck && !activeCheck(profileId)) || !session.extensions.getExtension(extension.id)) {
+  // Why: a profile stopping all its extensions detaches first; an event would restart their workers.
+  if (getBrowserExtensionSessionForProfile(profileId) !== session) {
     return
   }
   const saved = getBrowserExtensionProfileStateStore().readProfile(profileId)
-  const changedState = saved?.[extension.id]
-  if (!saved || !changedState || hasPrivacyPermission(extension, changedState) !== granted) {
+  const state = saved?.[extensionId]
+  if (!saved || !state || Object.keys(state.privacy).length === 0) {
     return
   }
-  emitPrivacyTransition(session, extension.id, saved, changedState, granted)
+  const { [extensionId]: _changed, ...others } = activePrivacyState(session, profileId, saved)
+  const withExtension = { ...others, [extensionId]: state }
+  for (const setting of Object.keys(state.privacy)) {
+    emitSettingChange(
+      session,
+      setting,
+      active ? others : withExtension,
+      active ? withExtension : others
+    )
+  }
+}
+
+export function noteBrowserExtensionPrivacyLifecycle(
+  session: Electron.Session,
+  profileId: string,
+  extension: Electron.Extension,
+  loaded: boolean
+): void {
+  // One still starting already counted as active, so its load changes nothing.
+  if (
+    extensionHasPermission(extension, 'privacy', session) &&
+    !(loaded && isBrowserExtensionStartingInProfile(profileId, extension.id))
+  ) {
+    emitBrowserExtensionPrivacyTransition(session, profileId, extension.id, loaded)
+  }
 }
 
 function changeSetting(
