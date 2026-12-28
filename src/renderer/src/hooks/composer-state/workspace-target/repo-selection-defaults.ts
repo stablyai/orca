@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { canPinProjectHostSetup } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
 import type { ComposerGroups } from '../composer-groups'
-import { sparsePresetCacheKey } from '@/store/slices/worktrees/create/sparse-presets'
 import { pickerRepos } from '../../../../../shared/project/catalog/hidden-projects'
 
 export function useRepoSelectionDefaults(
@@ -10,23 +9,15 @@ export function useRepoSelectionDefaults(
     'composerTargetStore' | 'initialTargetState' | 'runtimeTargetSelection' | 'sourceContextState'
   >
 ): void {
-  const { eligibleRepos, fetchSparsePresets, projectHostSetups, sparsePresetsByRepo } =
-    groups.composerTargetStore
+  const { eligibleRepos, projectHostSetups } = groups.composerTargetStore
   const {
     pendingInitialWorkspaceTarget,
     selectedProjectGroup,
     setSelectedProjectHostSetupOverrideHostId,
     setSelectedProjectHostSetupOverrideId
   } = groups.initialTargetState
-  const {
-    folderSourceRepos,
-    isProjectGroupTarget,
-    repoId,
-    selectedRepo,
-    selectedRepoExecutionHostId,
-    selectedRepoIsGit,
-    selectedWorkspaceTarget
-  } = groups.runtimeTargetSelection
+  const { folderSourceRepos, isProjectGroupTarget, repoId, selectedWorkspaceTarget } =
+    groups.runtimeTargetSelection
   const { setRepoId } = groups.sourceContextState
   useEffect(() => {
     if (isProjectGroupTarget || pendingInitialWorkspaceTarget || repoId) {
@@ -76,25 +67,4 @@ export function useRepoSelectionDefaults(
     }
     setRepoId(folderSourceRepos[0]?.id ?? '')
   }, [folderSourceRepos, repoId, selectedProjectGroup, setRepoId])
-
-  // Load presets before sparse mode: its Advanced dropdown is always visible.
-  useEffect(() => {
-    if (!repoId || !selectedRepoIsGit || selectedRepo?.connectionId) {
-      return
-    }
-    if (
-      !selectedRepoExecutionHostId ||
-      sparsePresetsByRepo[sparsePresetCacheKey(repoId, selectedRepoExecutionHostId)] !== undefined
-    ) {
-      return
-    }
-    void fetchSparsePresets(repoId, selectedRepoExecutionHostId)
-  }, [
-    fetchSparsePresets,
-    repoId,
-    selectedRepo?.connectionId,
-    selectedRepoExecutionHostId,
-    selectedRepoIsGit,
-    sparsePresetsByRepo
-  ])
 }

@@ -7,6 +7,7 @@ import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-
 import { readNativeChatDraftSnapshot } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { insertAgentReferences } from './native-chat-agent-reference'
 import { removePromptImages } from './native-chat-image-history'
+import { closeImageReferenceGaps } from './native-chat-attachment-removal'
 import { isNativeChatComposerEditorDisposed } from './native-chat-composer-editor-owner'
 import {
   attachmentOrder,
@@ -272,6 +273,7 @@ export function createNativeChatPromptInput({
     removeImageReferences: whenLive((attachmentId) => {
       const tr = removePromptImages(editor.state, (id) => id === attachmentId)
       if (tr) {
+        closeImageReferenceGaps(mountedEditorView(editor), tr)
         editor.view.dispatch(tr)
       }
     }),

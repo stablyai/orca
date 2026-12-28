@@ -21,15 +21,31 @@ import {
 
 const WORKFLOW_HANDLE_PREFIX = 'workflow:'
 
+function isStaleRevision(lastRevision: number | undefined, revision: number | undefined): boolean {
+  return revision !== undefined && lastRevision !== undefined && revision < lastRevision
+}
+
+function resolveSubagentLabel(item: MspItem): string {
+  return (
+    item.objective?.trim() ||
+    item.fallbackText?.trim() ||
+    item.role?.trim() ||
+    item.agentPath?.trim() ||
+    'Subagent'
+  )
+}
+
 type TrackedWorkflow = {
   workflowRunId: string
   ended: boolean
+  lastRevision?: number
 }
 
 type TrackedBackgroundTask = {
   taskId: string
   label: string
   ended: boolean
+  lastRevision?: number
 }
 
 export class MuseMspSubagents {
@@ -71,23 +87,15 @@ export class MuseMspSubagents {
     this.onEvidence(evidence)
   }
 
-  /** Fold a root-session `subagent` item and subscribe to its `childSessionId` once attested. */
-  handleSubagentItem(item: MspItem, at: number): ProviderTimelineEvent[] {
-    const subagentId = item.subagentId ?? item.itemId
-    const label =
-      item.objective?.trim() ||
-      item.fallbackText?.trim() ||
-      item.role?.trim() ||
-      item.agentPath?.trim() ||
-      'Subagent'
+  private getOrCreateSubagent(subagentId: string, item: MspItem): TrackedSubagent {
     let tracked = this.subagents.get(subagentId)
-    const isNew = !tracked
     if (!tracked) {
+      const agentType = item.role ?? item.agentPath
       tracked = {
         subagentId,
         ...(item.parentSubagentId ? { parentSubagentId: item.parentSubagentId } : {}),
-        label,
-        ...(item.role || item.agentPath ? { agentType: item.role ?? item.agentPath } : {}),
+        label: resolveSubagentLabel(item),
+        ...(agentType ? { agentType } : {}),
         ended: false,
         subscribed: false,
         lastTextByItem: new Map()
@@ -101,25 +109,56 @@ export class MuseMspSubagents {
       tracked.childSessionId = item.childSessionId
       this.childSessionToSubagent.set(item.childSessionId, subagentId)
     }
+    return tracked
+  }
 
-    const handle: AgentChildWorkEvidenceHandle = {
-      idKind: 'thread_id',
-      id: subagentId
+  private mergeRosterIdentity(tracked: TrackedSubagent, item: MspItem): void {
+    if (item.parentSubagentId && !tracked.parentSubagentId) {
+      tracked.parentSubagentId = item.parentSubagentId
     }
-    const tokens = sumMspTokens(item.usage)
+    if (item.childSessionId && !tracked.childSessionId) {
+      tracked.childSessionId = item.childSessionId
+      this.childSessionToSubagent.set(item.childSessionId, tracked.subagentId)
+    }
+    if (tracked.childSessionId && !tracked.subscribed) {
+      this.subscribeChildSession(tracked)
+    }
+  }
+
+  /** Fold a root-session `subagent` item and subscribe to its `childSessionId` once attested. */
+  handleSubagentItem(item: MspItem, at: number): ProviderTimelineEvent[] {
+    const subagentId = item.subagentId ?? item.itemId
+    const existing = this.subagents.get(subagentId)
     const outcome = mapSubagentOutcome(item)
+    const isRoster = item.itemId === `roster:${subagentId}`
+    // Async subagent/list hydration snapshots and late non-terminal updates must never revive ended work.
+    if (
+      existing &&
+      ((!outcome && existing.ended) ||
+        (isRoster && existing.ended) ||
+        (!isRoster && isStaleRevision(existing.lastRevision, item.revision)))
+    ) {
+      return []
+    }
+    if (existing && isRoster && !outcome) {
+      this.mergeRosterIdentity(existing, item)
+      return []
+    }
+    const tracked = this.getOrCreateSubagent(subagentId, item)
+    const handle: AgentChildWorkEvidenceHandle = { idKind: 'thread_id', id: subagentId }
+    const tokens = sumMspTokens(item.usage)
     const resultText = item.result?.text ?? item.result?.summary
     const lastMessage = resultText
       ? sliceAtCodeUnitLimit(resultText, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH)
       : tracked.lastFinalReply
 
     if (!outcome) {
-      const restarted = tracked.ended && !isNew
-      tracked.ended = false
+      if (item.revision !== undefined) {
+        tracked.lastRevision = item.revision
+      }
       this.emitEvidence({
         type: 'live',
         observedAt: at,
-        ...(restarted ? { restart: true as const } : {}),
         child: {
           handle,
           kind: 'agent',
@@ -138,6 +177,9 @@ export class MuseMspSubagents {
       return []
     }
 
+    if (item.revision !== undefined) {
+      tracked.lastRevision = item.revision
+    }
     if (!tracked.ended) {
       tracked.ended = true
       tracked.lastTextByItem.clear()
@@ -168,7 +210,7 @@ export class MuseMspSubagents {
   ): ProviderTimelineEvent[] {
     const subagentId = this.childSessionToSubagent.get(childSessionId)
     const tracked = subagentId ? this.subagents.get(subagentId) : undefined
-    if (!tracked) {
+    if (!tracked || tracked.ended) {
       return []
     }
     return translateSubagentChildNotification({
@@ -186,6 +228,9 @@ export class MuseMspSubagents {
   handleWorkflowItem(item: MspItem, at: number): void {
     const runId = item.workflowRunId ?? item.itemId
     let workflow = this.workflows.get(runId)
+    if (workflow && isStaleRevision(workflow.lastRevision, item.revision)) {
+      return
+    }
     const isNew = !workflow
     if (!workflow) {
       workflow = { workflowRunId: runId, ended: false }
@@ -219,12 +264,15 @@ export class MuseMspSubagents {
             : undefined
 
     if (!outcome) {
-      const restarted = workflow.ended && !isNew
-      workflow.ended = false
+      if (workflow.ended) {
+        return
+      }
+      if (item.revision !== undefined) {
+        workflow.lastRevision = item.revision
+      }
       this.emitEvidence({
         type: 'live',
         observedAt: at,
-        ...(restarted ? { restart: true as const } : {}),
         child: {
           handle,
           kind: 'workflow',
@@ -239,6 +287,9 @@ export class MuseMspSubagents {
       return
     }
 
+    if (item.revision !== undefined) {
+      workflow.lastRevision = item.revision
+    }
     if (!workflow.ended) {
       if (isNew || workflowSnapshot) {
         this.emitEvidence({
@@ -283,6 +334,9 @@ export class MuseMspSubagents {
     // MSP `task/stop` addresses background tool calls by the toolCall item's `itemId`.
     const taskId = item.itemId
     let task = this.backgroundTasks.get(taskId)
+    if (task && isStaleRevision(task.lastRevision, item.revision)) {
+      return
+    }
     if (!task) {
       task = {
         taskId,
@@ -301,6 +355,12 @@ export class MuseMspSubagents {
             ? 'cancelled'
             : undefined
     if (!terminal) {
+      if (task.ended) {
+        return
+      }
+      if (item.revision !== undefined) {
+        task.lastRevision = item.revision
+      }
       this.emitEvidence({
         type: 'live',
         observedAt: at,
@@ -313,14 +373,19 @@ export class MuseMspSubagents {
           stoppable: true
         }
       })
-    } else if (!task.ended) {
-      task.ended = true
-      this.emitEvidence({
-        type: 'ended',
-        observedAt: at,
-        handle,
-        outcome: terminal
-      })
+    } else {
+      if (item.revision !== undefined) {
+        task.lastRevision = item.revision
+      }
+      if (!task.ended) {
+        task.ended = true
+        this.emitEvidence({
+          type: 'ended',
+          observedAt: at,
+          handle,
+          outcome: terminal
+        })
+      }
     }
   }
 

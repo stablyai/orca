@@ -615,7 +615,7 @@
       "imageNotFound": "找不到圖片",
       "imageNotAnImage": "不是圖片檔案",
       "imageTooLarge": "圖片太大",
-      "imageUnavailable": "圖片無法使用",
+      "imageUnavailable": "無法載入圖片",
       "unavailable": "視覺化不可用"
     },
     "notice": {
@@ -1113,7 +1113,6 @@
       "draftNotAdded": "新聊天已有輸入內容，因此未加入這則訊息。"
     },
     "hostOutage": {
-      "offlineAsOf": "{{host}} 已離線 · 截至 {{time}}",
       "reconnecting": "{{hostName}} 正在重新連線…",
       "stopped": "{{hostName}} 已停止。請在你的電腦上啟動它。",
       "server": "伺服器",
@@ -1441,7 +1440,7 @@
           "checkFailed": "Orca 無法檢查 {{services}}。",
           "pausedHere": "已暫停在這裡。目前的進度都已儲存。"
         },
-        "adminRequest": "請在 Google 管理控制台（安全性 › API 控制元件 › 管理第三方應用程式存取權限）中將此 Google 應用程式標記為「可信」：{{clientId}}",
+        "adminRequest": "請在 Google 管理控制台（安全性 › API 控制項 › 管理第三方應用程式存取權限）中將此 Google 應用程式標記為「可信任」：{{clientId}}",
         "fallbackTitle": "Google 設定",
         "endedCapsule": "Google 設定已結束",
         "changeServices": "變更 {{bot}} 可使用的內容",
@@ -2526,7 +2525,7 @@
         "customAuth": "API 金鑰或自訂端點",
         "geminiKey": "Gemini API 金鑰",
         "signedOut": "未登入",
-        "unknown": "帳戶無法使用",
+        "unknown": "無法取得帳戶資訊",
         "payPerUse": "按用量付費"
       },
       "workerDock": {
@@ -3296,7 +3295,7 @@
       "newGroupOn": "在哪台電腦建立新群組",
       "new": "新 bot 或群組",
       "loading": "正在載入 bots…",
-      "unavailable": "無法使用 bots",
+      "unavailable": "無法載入 bots",
       "checkComputers": "請在「動態」中檢查電腦的連線狀態。",
       "openFeed": "開啟動態",
       "pairTitle": "在手機上使用 bots",
@@ -3319,7 +3318,7 @@
       "activeCount": "{{count}} 個使用中",
       "workspaceCount_one": "{{count}} 個工作區",
       "workspaceCount_other": "{{count}} 個工作區",
-      "workspaceListUnavailable": "工作區清單無法使用"
+      "workspaceListUnavailable": "無法取得工作區清單"
     },
     "search": {
       "placeholder": "搜尋或新增",
@@ -3565,7 +3564,6 @@
     },
     "workspaceOptionControls": {
       "agentActivity": "代理程式活動",
-      "agentActivityLayout": "代理程式活動版面配置",
       "agentActivitySort": "代理程式活動",
       "agentActivitySortDescription": "優先顯示需要關注的代理程式，再依最近活動時間排序。",
       "agentStatuses": "代理程式狀態",
@@ -3576,11 +3574,9 @@
       "branchName": "分支名稱",
       "compact": "精簡",
       "detailed": "詳細",
-      "fullList": "完整清單",
       "githubIssues": "GitHub 議題",
       "githubTicket": "GitHub 議題",
       "host": "主機",
-      "hover": "游標暫留",
       "jiraIssue": "Jira 議題",
       "jiraIssues": "Jira 議題",
       "linearIssue": "Linear 議題",
@@ -4809,7 +4805,7 @@
       "noEnabledAgents": "沒有已啟用的代理程式",
       "otherServerAgents": "其他伺服器上的代理程式",
       "pairServerHint": "請直接與該伺服器配對",
-      "presetsUnavailable": "代理程式預設集無法使用"
+      "presetsUnavailable": "無法取得代理程式預設集"
     },
     "usePrAiTriage": {
       "launchFailed": "啟動代理程式失敗"
@@ -5686,7 +5682,7 @@
     "folder": {
       "emptyTitle": "還沒有附加的工作樹",
       "emptyCopy": "從此工作區建立的工作樹將顯示在這裡。",
-      "statusUnavailable": "無法使用",
+      "statusUnavailable": "無法取得",
       "backToFolder": "返回資料夾",
       "createSection": "建立工作樹",
       "createIn": "在 {{repo}} 中建立工作樹",
@@ -7255,7 +7251,7 @@
               }
             },
             "1804cd8c3f": "正在重新整理登入",
-            "bf2e739f18": "登入不可用",
+            "bf2e739f18": "無法取得登入資訊",
             "f8f0f9d8cc": "網路問題",
             "minimax": {
               "expired": {
@@ -9102,6 +9098,11 @@
         "namesRepeat": "每個標頭或環境變數名稱都必須唯一。",
         "rowInvalid": "請為每一列輸入有效的名稱和值，或移除該列。"
       },
+      "paste": {
+        "notConfig": "請貼上伺服器 URL 或啟動命令，或在「編輯詳細資料」中輸入設定。",
+        "badUrl": "請使用不含內嵌憑證的 HTTP 或 HTTPS URL。",
+        "badCommand": "請使用一條引號成對的啟動命令，或手動輸入詳細資料。不支援 shell 運算式。"
+      },
       "signInFailure": {
         "unsupported": "尚不支援此應用程式。",
         "unavailable": "無法連線到此應用程式。請檢查網址後再試一次。",
@@ -9111,7 +9112,8 @@
         "noKeyring": "這台電腦沒有系統鑰匙圈，因此 Orca 無法在此儲存登入資訊。",
         "denied": "未獲准存取。",
         "expired": "登入已逾期。請再試一次。",
-        "couldNotSignIn": "無法登入。請再試一次。"
+        "couldNotSignIn": "無法登入。請再試一次。",
+        "forServer": "{{server}}：{{message}}"
       },
       "trust": "只新增你信任的軟體。",
       "argument": "引數",
@@ -9479,6 +9481,10 @@
       "toolCodexNoSignInPage": "Codex 沒有提供 {{name}} 的登入頁面。",
       "toolClaudeSignInFailed": "Claude 無法開始登入 {{name}}。",
       "toolClaudeNoSignInPage": "Claude 沒有開啟 {{name}} 的登入頁面。",
+      "toolsChanged": "開啟編輯畫面後，工具已有變更。請關閉並重新開啟，再儲存。",
+      "mcpServerGone": "此伺服器已不在這台主機上。",
+      "mcpServerNameTaken": "這台主機已經有名為 {{name}} 的伺服器。",
+      "mcpServerStale": "開啟編輯畫面後，此伺服器已有變更。請重新開啟，再儲存。",
       "groupMessageIdReused": "訊息識別碼已被使用。",
       "groupChangedBeforeSend": "群組已變更。傳送前請查看目前成員。",
       "groupEmptyBeforeSend": "所有 bots 都已離開這個群組。傳送前請新增一個 bot。",
@@ -9516,7 +9522,7 @@
       "groupMentionAmbiguous": "請先修正有歧義的 bot 提及，再傳送。",
       "groupMentionUnavailable": "請先修正無法使用或有歧義的 bot 提及，再傳送。",
       "groupReplierNotMember": "請先在「回覆：」中選擇一位聊天室成員。",
-      "groupMailNeverStarted": "這封郵件從未開始一輪對話。",
+      "groupMailNeverStarted": "這封郵件從未開啟新回合。",
       "groupRemoteCompact": "{{name}} 在 {{host}} 上執行，無法從這裡壓縮。",
       "groupRemoteUnreachable": "無法連線到 {{host}}。{{detail}}",
       "groupRemoteUnreachableRetry": "無法連線到 {{host}}。{{detail}} 重新發布即可重試。",
@@ -10116,7 +10122,7 @@
         "checkAgain": "重新檢查",
         "allowAgain": "再次允許"
       },
-      "adminRequest": "請在 Google 管理控制台（安全性 › API 控制項 › 管理第三方應用程式存取權）中將此 Google 應用程式標記為「受信任」：{{clientId}}",
+      "adminRequest": "請在 Google 管理控制台（安全性 › API 控制項 › 管理第三方應用程式存取權）中將此 Google 應用程式標記為「可信任」：{{clientId}}",
       "copied": "已複製。請傳送給你的 Google 管理員。",
       "state": {
         "ready": "就緒",
@@ -10390,7 +10396,14 @@
     "restartSkippedOnly_one": "無法重新啟動 {{count}} 個工作階段（忙碌中或已關閉）",
     "restartedWithSkipped_one": "已重新啟動 {{count}} 個工作階段 · 已略過 {{skipped}} 個",
     "restarted_one": "已重新啟動 {{count}} 個工作階段",
-    "workspacesCount_one": "{{count}} 個工作區"
+    "workspacesCount_one": "{{count}} 個工作區",
+    "paste": {
+      "badCommand": "請直接把值寫進 mcp add 命令：Orca 無法填入 $VARIABLES 或其他 shell 運算式。",
+      "unsupported": "Orca 無法照原樣新增此伺服器：它使用 SSE、自己的 OAuth 用戶端，或從環境讀取的值。",
+      "badAddCommand": "請檢查 mcp add 命令：需要伺服器名稱，以及 URL 或啟動命令。",
+      "badJson": "請檢查貼上的 JSON：無法解析。",
+      "none": "Orca 找不到可新增的伺服器。不支援 SSE 伺服器、有自己的 OAuth 用戶端或工具篩選器的伺服器，以及從環境讀取的值（${VAR}）。"
+    }
   },
   "hostFolders": {
     "chooseFolderTitle": "選擇資料夾",
