@@ -101,8 +101,14 @@ function createWindowDirectory(
           existing.emitter.emit(previous.minimized ? 'restore' : 'show')
         } else if (wasVisible && !visible) {
           existing.emitter.emit(row.minimized ? 'minimize' : 'hide')
-        } else if (visible && previous.focused !== row.focused) {
-          existing.emitter.emit(row.focused ? 'focus' : 'blur')
+        } else if (
+          visible &&
+          row.focused &&
+          (!previous.focused || previous.focusRank !== row.focusRank)
+        ) {
+          existing.emitter.emit('focus')
+        } else if (visible && previous.focused && !row.focused) {
+          existing.emitter.emit('blur')
         }
       }
       if (!previous.crashed && row.crashed) {

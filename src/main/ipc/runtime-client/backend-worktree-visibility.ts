@@ -6,6 +6,7 @@ import type {
 } from '../../../shared/backend/backend-window-host-contract'
 import { mainI18n, translateMain } from '../../i18n/main-i18n'
 import {
+  appWindowFocusRank,
   fullAppWindows,
   isAppWindowRendererCrashed,
   onAppWindowsChanged,
@@ -36,6 +37,7 @@ export function windowTableRowOf(
     rendererId: entry.webContentsId,
     windowId,
     crashed: isAppWindowRendererCrashed(entry),
+    focusRank: appWindowFocusRank(entry),
     focused:
       !destroyed &&
       (options?.focused === true ||
@@ -89,7 +91,7 @@ function serializeVisibilityState(state: BackendWindowVisibilityState): string {
   const rows = state.windows
     .map(
       (r) =>
-        `${r.windowKey}\0${r.kind}\0${r.rendererId}\0${r.windowId}\0${+r.crashed}\0${+r.focused}\0${+(r.visible ?? false)}\0${+(r.minimized ?? false)}\0${+r.loading}`
+        `${r.windowKey}\0${r.kind}\0${r.rendererId}\0${r.windowId}\0${+r.crashed}\0${+r.focused}\0${r.focusRank}\0${+(r.visible ?? false)}\0${+(r.minimized ?? false)}\0${+r.loading}`
     )
     .join('|')
   const labels = [

@@ -74,6 +74,7 @@ const rowZ = () =>
     windowId: u(),
     crashed: z.boolean(),
     focused: z.boolean(),
+    focusRank: u().optional(),
     loading: z.boolean(),
     visible: z.boolean().optional(),
     minimized: z.boolean().optional()
