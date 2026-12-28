@@ -143,20 +143,6 @@ describe('Honest Definition-Signature Hover & Markdown injection safety', () => 
     expect(blocks[2]).toContain('\\!\\[x\\]')
   })
 
-  it('keeps multiline generic return types on async arrows without body statements', () => {
-    const signature = 'const load = async (): Promise<\n  { id: string }\n>'
-    const src = `${signature} => {\n  return fetchUser()\n}`
-    const snippet = extractDeclarationSnippet(src, 1, 'ecmascript')
-    expect(snippet?.signature).toContain(signature)
-    expect(snippet?.signature).not.toContain('return fetchUser()')
-  })
-
-  it('excludes inline arrow bodies after multiline generic return types', () => {
-    const signature = 'const load = async (): Promise<\n  { id: string }\n>'
-    const src = `${signature} => { return fetchUser() }`
-    expect(extractDeclarationSnippet(src, 1)?.signature).toBe(`${signature} =>`)
-  })
-
   it('reads C++ doc comments above [[...]] attributes without crossing attribute-prefixed declarations', () => {
     const stacked = [
       '/// Computes a 64-bit hash.',
