@@ -15,6 +15,7 @@ import { getPRChecks } from './get-pr-checks'
 import { parseActionsRunId } from './check-detail-field-mapping'
 import type { ClassifiedError } from '#shared/errors/classified-error'
 import { codeHostFailure, classifiedFailure } from '#shared/source-control/code-host-failure-copy'
+import { classifyCheckOutcome } from '#shared/source-control/checks/provider-check-summary'
 export async function rerunPRChecks(
   repoPath: string,
   prNumber: number,
@@ -47,9 +48,7 @@ export async function rerunPRChecks(
       localGitOptions
     )
     const candidates = options.failedOnly
-      ? checks.filter((check) =>
-          ['failure', 'cancelled', 'timed_out'].includes(check.conclusion ?? '')
-        )
+      ? checks.filter((check) => classifyCheckOutcome(check) === 'failed')
       : checks
     const workflowRunIds = new Set(
       candidates

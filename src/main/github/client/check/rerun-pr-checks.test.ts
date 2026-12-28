@@ -15,7 +15,16 @@ vi.mock('../../repositories/github-api-repository', async (original) => ({
 }))
 vi.mock('./get-pr-checks', () => ({
   getPRChecks: async () =>
-    [101, 102, 103].map((workflowRunId) => ({ workflowRunId, conclusion: 'failure', url: null }))
+    [
+      [101, 'failure'],
+      [102, 'error'],
+      [103, 'startup_failure'],
+      [104, 'stale']
+    ].map(([workflowRunId, conclusion]) => ({
+      workflowRunId,
+      conclusion,
+      url: null
+    }))
 }))
 
 async function rerunWithRefusals(refusals: Record<number, string>) {
@@ -31,17 +40,19 @@ async function rerunWithRefusals(refusals: Record<number, string>) {
   return { result: await rerunPRChecks('/repo', 7, { failedOnly: true }), asked }
 }
 
-it('asks for every failed run after GitHub refuses one, but stops when every run would fail', async () => {
+it('asks for every classified failed run after GitHub refuses one, but stops when every run would fail', async () => {
   const running = 'This workflow is already running (HTTP 403)'
   expect(await rerunWithRefusals({ 101: running })).toEqual({
-    asked: [101, 102, 103],
+    asked: [101, 102, 103, 104],
     result: {
       ok: false,
-      error: 'Could not rerun checks — This workflow is already running (2 reruns already started)'
+      error: 'Could not rerun checks — This workflow is already running (3 reruns already started)'
     }
   })
-  expect(await rerunWithRefusals({ 101: running, 102: running, 103: running })).toMatchObject({
-    asked: [101, 102, 103],
+  expect(
+    await rerunWithRefusals({ 101: running, 102: running, 103: running, 104: running })
+  ).toMatchObject({
+    asked: [101, 102, 103, 104],
     result: { ok: false, error: 'Could not rerun checks — This workflow is already running' }
   })
   expect(
@@ -51,7 +62,7 @@ it('asks for every failed run after GitHub refuses one, but stops when every run
     await rerunWithRefusals({ 102: 'API rate limit exceeded for user ID 1. (HTTP 403)' })
   ).toMatchObject({ asked: [101, 102], result: { ok: false } })
   expect(await rerunWithRefusals({ 101: 'Not Found (HTTP 404)' })).toMatchObject({
-    asked: [101, 102, 103],
+    asked: [101, 102, 103, 104],
     result: { ok: false }
   })
   for (const outage of ['Bad credentials (HTTP 401)', 'Service Unavailable (HTTP 503)']) {
