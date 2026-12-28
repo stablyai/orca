@@ -2094,7 +2094,7 @@
         "warning": "Importado com avisos",
         "error": "Falha"
       },
-      "cookiesHost": "Importados para {{host}}",
+      "cookiesHost": "Importa para {{host}}",
       "sites": {
         "label": "Sites",
         "all": "Todos os sites",
@@ -2740,7 +2740,7 @@
       "optionLayoutAlt": "ABC ou U.S. — Option envia sequências Alt/Esc",
       "optionLayoutCompose": "o layout usa Option para compor caracteres como @, €, [, ]",
       "optionLayoutUnknown": "layout desconhecido — Option compõe caracteres (padrão seguro)",
-      "optionShortcutHint": "Escolha Ambos para atalhos, Desativado para símbolos ou Esquerdo ou Direito para separar as funções.",
+      "optionShortcutHint": "Escolha Ambas para atalhos, Desativada para símbolos ou Esquerda ou Direita para separar as funções.",
       "windows": {
         "checkingAdministrator": "Verificando…",
         "unknownAdministrator": "Não foi possível determinar",
@@ -2798,7 +2798,7 @@
       },
       "wordSeparators": {
         "description": "Estes caracteres, incluindo espaços, separam palavras ao clicar duas vezes.",
-        "noSpaceHint": "Nenhum espaço incluído – clique duplo para selecionar entre espaços."
+        "noSpaceHint": "Nenhum espaço incluído — a seleção por clique duplo atravessará os espaços."
       },
       "fontSize": {
         "decrease": "Diminuir tamanho da fonte",
@@ -3375,7 +3375,7 @@
       "acrylic": "Desfoque acrílico",
       "blur": "Desfocado",
       "reducedEffects": "Desativado enquanto a configuração Reduzir efeitos visuais ou Reduzir transparência do sistema estiver ativada.",
-      "needsOpacity": "Reduza a opacidade do plano de fundo para menos de 1 para ver a área de trabalho através dos terminais.",
+      "needsOpacity": "Reduza a “Opacidade do Fundo” para menos de 1 para ver a área de trabalho através dos terminais.",
       "linuxCompositor": "O compositor determina se aplicará desfoque. Requer reinicialização.",
       "restartDescription": "Reinicie o Orca para aplicar a alteração do material da janela.",
       "keywords": {
@@ -5269,9 +5269,9 @@
         "d720e2f855": "Alguns arquivos soltos não puderam ser enviados.",
         "245faa95b9": "Nenhum caminho de espaço de trabalho remoto está disponível para os arquivos soltos.",
         "nativeDropTooManyPathsDescription": "Solte {{value0}} ou menos arquivos por vez.",
-        "nativeDropTooManyPaths": "A soltura contém muitos arquivos.",
+        "nativeDropTooManyPaths": "Você soltou arquivos demais.",
         "nativeDropPathsTooLargeDescription": "Solte menos arquivos ou use uma lista de caminhos mais curta.",
-        "nativeDropPathsTooLarge": "A lista de caminhos da soltura é muito grande.",
+        "nativeDropPathsTooLarge": "A lista de caminhos dos itens arrastados é muito grande.",
         "ownerChanged": "Não foi possível verificar qual host possui este espaço de trabalho. Tente novamente após ele se reconectar.",
         "osDropOpenFailed": "Não foi possível abrir {{fileName}}. Verifique se o arquivo ainda existe e se o host está conectado. Depois, solte o arquivo novamente.",
         "nativeDropUnresolvedPathsDescription": "Salve-os no disco primeiro e depois solte os arquivos salvos.",
@@ -5397,7 +5397,7 @@
         "description": "Os terminais do Orca em execução são hospedados por um daemon iniciado por uma instalação anterior do Orca. O macOS pode não aplicar a eles as permissões de Acessibilidade, Automação ou arquivos protegidos do Orca. Reinicie o daemon em Gerenciar Sessões para restaurar o acesso. Isso encerrará todos os terminais do Orca em execução.",
         "openManageSessions": "Abrir Gerenciar Sessões",
         "dismiss": "Descartar",
-        "folderAccessTitle": "Os terminais não conseguem ler sua pasta {{folder}}",
+        "folderAccessTitle": "Os terminais não conseguem ler sua {{folder}}",
         "folderAccessDescription": "O macOS está bloqueando o acesso do serviço de terminal do Orca a esta pasta, então os comandos executados nela podem falhar até que isso seja corrigido.",
         "folderAccessFix": "Corrigir"
       },
@@ -5804,14 +5804,14 @@
         "cookie": {
           "import": {
             "toast": {
-              "undecryptableAppBound": "O Orca não consegue descriptografar {{value0}} dos cookies deste navegador porque eles usam criptografia vinculada ao app. Você pode importar cookies de um arquivo usando “De um Arquivo…”.",
-              "undecryptableAppBoundMixed": "O Orca não consegue descriptografar {{value0}} dos cookies deste navegador porque eles usam criptografia vinculada ao app; mais {{value1}} não puderam ser descriptografados por outro motivo. Você pode importar cookies de um arquivo usando “De um Arquivo…”.",
-              "undecryptableKeyring_one": "{{value0}} cookie não pôde ser descriptografado porque o keyring do sistema não estava disponível. Desbloqueie seu keyring de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
-              "undecryptableKeyring_other": "{{value0}} cookies não puderam ser descriptografados porque o keyring do sistema não estava disponível. Desbloqueie seu keyring de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
-              "undecryptableKeyring_many": "{{value0}} cookies não puderam ser descriptografados porque o keyring do sistema não estava disponível. Desbloqueie seu keyring de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
-              "undecryptableKeyringMixed_one": "{{value0}} cookie não pôde ser descriptografado porque o keyring do sistema não estava disponível; mais {{value1}} não puderam ser descriptografados por outro motivo. Desbloqueie seu keyring de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
-              "undecryptableKeyringMixed_other": "{{value0}} cookies não puderam ser descriptografados porque o keyring do sistema não estava disponível; mais {{value1}} não puderam ser descriptografados por outro motivo. Desbloqueie seu keyring de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
-              "undecryptableKeyringMixed_many": "{{value0}} cookies não puderam ser descriptografados porque o keyring do sistema não estava disponível; mais {{value1}} não puderam ser descriptografados por outro motivo. Desbloqueie seu keyring de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
+              "undecryptableAppBound": "O Orca não consegue descriptografar {{value0}} dos cookies deste navegador porque eles usam criptografia vinculada ao app. Você pode importar cookies de um arquivo usando “Arquivo de cookies…”.",
+              "undecryptableAppBoundMixed": "O Orca não consegue descriptografar {{value0}} dos cookies deste navegador porque eles usam criptografia vinculada ao app; não foi possível descriptografar mais {{value1}} por outro motivo. Você pode importar cookies de um arquivo usando “Arquivo de cookies…”.",
+              "undecryptableKeyring_one": "{{value0}} cookie não pôde ser descriptografado porque o chaveiro do sistema não estava disponível. Desbloqueie seu chaveiro de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
+              "undecryptableKeyring_other": "{{value0}} cookies não puderam ser descriptografados porque o chaveiro do sistema não estava disponível. Desbloqueie seu chaveiro de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
+              "undecryptableKeyring_many": "{{value0}} cookies não puderam ser descriptografados porque o chaveiro do sistema não estava disponível. Desbloqueie seu chaveiro de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
+              "undecryptableKeyringMixed_one": "{{value0}} cookie não pôde ser descriptografado porque o chaveiro do sistema não estava disponível; não foi possível descriptografar mais {{value1}} por outro motivo. Desbloqueie seu chaveiro de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
+              "undecryptableKeyringMixed_other": "{{value0}} cookies não puderam ser descriptografados porque o chaveiro do sistema não estava disponível; não foi possível descriptografar mais {{value1}} por outro motivo. Desbloqueie seu chaveiro de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
+              "undecryptableKeyringMixed_many": "{{value0}} cookies não puderam ser descriptografados porque o chaveiro do sistema não estava disponível; não foi possível descriptografar mais {{value1}} por outro motivo. Desbloqueie seu chaveiro de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
               "undecryptableUnknown_one": "{{value0}} cookie não pôde ser descriptografado e foi ignorado. Encerre completamente o navegador de origem e tente a importação novamente.",
               "undecryptableUnknown_other": "{{value0}} cookies não puderam ser descriptografados e foram ignorados. Encerre completamente o navegador de origem e tente a importação novamente.",
               "undecryptableUnknown_many": "{{value0}} cookies não puderam ser descriptografados e foram ignorados. Encerre completamente o navegador de origem e tente a importação novamente.",
@@ -5832,8 +5832,8 @@
               "cookiesSkipped_many": "{{value0}} cookies ignorados.",
               "partitionSkippedCounts": "Cookies com partições de site ilegíveis: {{value0}}. Cookies relacionados também ignorados: {{value1}}. Verifique esses sites neste perfil antes de entrar novamente.",
               "secretToolMissing": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque o secret-tool não está instalado. Instale o libsecret-tools (ou o equivalente da sua distribuição) e importe novamente.",
-              "cookieKeyLocked": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque o acesso ao keyring do sistema estava bloqueado ou foi negado. Desbloqueie seu keyring de login, permita o acesso se solicitado e importe novamente.",
-              "cookieKeyUnavailable": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque a chave de criptografia dos cookies não pôde ser lida. Tente importar novamente, importe os cookies usando “De um Arquivo…” ou faça login diretamente no Orca.",
+              "cookieKeyLocked": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque o acesso ao chaveiro do sistema estava bloqueado ou foi negado. Desbloqueie seu chaveiro de login, permita o acesso se solicitado e importe novamente.",
+              "cookieKeyUnavailable": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque a chave de criptografia dos cookies não pôde ser lida. Tente importar novamente, importe os cookies usando “Arquivo de cookies…” ou faça login diretamente no Orca.",
               "otherUndecryptableCookies_one": "Mais {{count}} cookie não pôde ser descriptografado por outro motivo.",
               "otherUndecryptableCookies_other": "Outros {{count}} cookies não puderam ser descriptografados por outro motivo.",
               "otherUndecryptableCookies_many": "Outros {{count}} cookies não puderam ser descriptografados por outro motivo."
@@ -6438,7 +6438,7 @@
             "c22ea609fd": "Portas",
             "3a87d54dfb": "Nenhuma porta de espaço de trabalho detectada",
             "c174bbbfed": "Verificando portas do espaço de trabalho...",
-            "2b84c4d11f": "{{value0}} espaço de trabalho · {{value1}} externa(s)",
+            "2b84c4d11f": "{{value0}} do espaço de trabalho · {{value1}} externa(s)",
             "portsAria_one": "Portas, {{count}} porta do espaço de trabalho",
             "portsAria_other": "Portas, {{count}} portas do espaço de trabalho",
             "portsAria_many": "Portas, {{count}} portas do espaço de trabalho",
@@ -7262,7 +7262,7 @@
             "6cddc858ba": "webgl",
             "4b4e80d850": "aceleração",
             "db82cb13b0": "gpu",
-            "8f9f953de7": "Automático tenta WebGL e usa DOM para GPUs desconhecidas ou por software.",
+            "8f9f953de7": "Auto tenta WebGL e usa DOM para GPUs desconhecidas ou com renderização por software.",
             "d5e6c7fab1": "recursos de fonte",
             "a16224d16a": "calt",
             "6ded6297fe": "iosevka",
@@ -7272,7 +7272,7 @@
             "7ab424c4d3": "ligadura",
             "afc8d5f790": "ligaduras",
             "103cdb862f": "tipografia",
-            "893aa92997": "Combine caracteres em símbolos quando houver suporte. Automático reconhece fontes como Fira Code e JetBrains Mono.",
+            "893aa92997": "Combine caracteres em símbolos quando houver suporte. Auto reconhece fontes como Fira Code e JetBrains Mono.",
             "7341e3d00e": "altura de linha",
             "36a1b38bc8": "Controla o multiplicador de altura de linha do terminal.",
             "20ce287cc6": "peso",
@@ -7331,7 +7331,7 @@
             "ddd5efe113": "shell",
             "3de504994c": "Shell e argumentos usados em novos painéis locais de terminal interativo",
             "1733ccd3e9": "Shell do terminal",
-            "kitty_import": "Importar da Kitty",
+            "kitty_import": "Importar do Kitty",
             "kitty_import_description": "Importação única das configurações compatíveis de kitty.conf.",
             "10344a316c": "Separadores de Palavra",
             "b1061a2826": "Aceleração por GPU",
@@ -7822,7 +7822,7 @@
             },
             "showPinnedWorktreesInGroups": {
               "title": "Manter worktrees fixadas nas listas",
-              "description": "Mostre worktrees fixadas em Todas, Projeto, Status e PR, além de Fixadas.",
+              "description": "Mostre worktrees fixadas em Todos, Projeto, Status e PR, além de Fixados.",
               "pinned": "fixado",
               "worktree": "worktree",
               "workspace": "espaço de trabalho",
@@ -8354,7 +8354,7 @@
           "4263e940e0": "Pressionar a tecla JIS Yen (¥) envia uma barra invertida (\\\\) em vez disso.",
           "19f4935159": "JIS Yen (¥) para Barra Invertida (\\\\)",
           "1c337bef4a": "Controla se pressionar a tecla JIS Yen (¥) envia uma barra invertida (\\\\) em vez disso.",
-          "3fe1c5bfe0": "Desativado",
+          "3fe1c5bfe0": "Desativada",
           "c73d510938": "Direita",
           "e7aec1fd60": "Esquerda",
           "badb1219fc": "Ambas",
@@ -8368,7 +8368,7 @@
           "96be03b8eb": "PowerShell 7+",
           "d26174e1dd": "Windows PowerShell",
           "822f62ddcd": "Baixar PowerShell 7+",
-          "a016ffbeed": "Automático usa PowerShell 7+ se instalado; caso contrário, Windows PowerShell.",
+          "a016ffbeed": "Auto usa PowerShell 7+ se instalado; caso contrário, Windows PowerShell.",
           "5ed5c95344": "Escolha entre Windows PowerShell e PowerShell 7+ para novos painéis de terminal.",
           "3d88af864d": "Escolha Windows PowerShell ou PowerShell 7+ para novos painéis PowerShell.",
           "12e06178fa": "linhas",
@@ -8382,11 +8382,11 @@
           "69c64a479c": "Permita que apps do terminal escrevam na área de transferência do sistema, inclusive via SSH.",
           "9129b7e805": "Passar o mouse sobre um painel de terminal o ativa sem precisar clicar.",
           "96fe15def8": "Comportamento de rolagem, mouse e área de transferência para painéis de terminal.",
-          "9c0b1c1792": "Ativado",
+          "9c0b1c1792": "Ativada",
           "e0996d141a": "Auto tenta WebGL, com fallback para DOM em renderizadores não suportados ou arriscados.",
           "7eaccc1424": "O WebGL é sempre tentado para painéis de terminal.",
           "fe4acf36c6": "WebGL desativado; renderizador DOM para máxima compatibilidade.",
-          "f07dfb4466": "Automático tenta WebGL e usa DOM no Linux se a GPU for desconhecida ou renderizada por software.",
+          "f07dfb4466": "Auto tenta WebGL e usa DOM no Linux se a GPU for desconhecida ou renderizada por software.",
           "72bc9334a0": "Comportamento do renderizador do terminal para painéis ativos e novos painéis.",
           "2fba319f21": "Renderização",
           "b637dd57a7": "WSL",
@@ -9062,7 +9062,7 @@
           "statusBarDescription": "Escolha quais indicadores mostrar.",
           "showPinnedWorktreesInGroups": {
             "title": "Manter worktrees fixadas nas listas",
-            "description": "Mostre worktrees fixadas em Todas, Projeto, Status e PR, além de Fixadas."
+            "description": "Mostre worktrees fixadas em Todos, Projeto, Status e PR, além de Fixados."
           },
           "e0f9902e18": "Mostrar botão Tarefas",
           "7e958ee950": "Mostrar Arquivos Ignorados pelo Git",
@@ -9340,15 +9340,15 @@
           "870377082f": "Desativadas",
           "84bd22f2cd": "Ativadas",
           "bc9ff84d61": "Auto",
-          "4b1f29598e": "Auto - desativado para \"{{value0}}\".",
-          "400e950ca5": "Auto - ativado para \"{{value0}}\".",
-          "04569feb07": "Sempre desativado, mesmo para fontes que as incluem.",
-          "7234abcd08": "Sempre ativado. Fontes sem ligaduras simplesmente renderizam como estão.",
+          "4b1f29598e": "Auto - desativadas para \"{{value0}}\".",
+          "400e950ca5": "Auto - ativadas para \"{{value0}}\".",
+          "04569feb07": "Sempre desativadas, mesmo para fontes que as incluem.",
+          "7234abcd08": "Sempre ativadas. Fontes sem ligaduras simplesmente renderizam como estão.",
           "855a76343a": "Importar do Ghostty",
-          "4415beb958": "desativado",
-          "4e7d41a9f0": "ativado",
+          "4415beb958": "desativadas",
+          "4e7d41a9f0": "ativadas",
           "dimUnfocusedPanes": "Escurece painéis sem foco.",
-          "kitty_import": "Importar da Kitty",
+          "kitty_import": "Importar do Kitty",
           "4adb9364f4": "Formato do Cursor",
           "4d8b35c479": "Opacidade do Painel Inativo",
           "55c3f22e7c": "Opacidade do Cursor",
@@ -13419,8 +13419,8 @@
           "installedFontsUnavailable": "Não foi possível listar as fontes instaladas. Digite qualquer nome de fonte instalada para usá-la."
         },
         "TerminalConfigImportModal": {
-          "kitty_title": "Importar da Kitty",
-          "kitty_description": "Revise as configurações que serão importadas do seu kitty.conf e os arquivos que ele inclui.",
+          "kitty_title": "Importar do Kitty",
+          "kitty_description": "Revise as configurações que serão importadas do seu kitty.conf e dos arquivos que ele inclui.",
           "kitty_not_found": "Nenhum kitty.conf encontrado neste computador. Escolha um arquivo de configuração para importar um de outro local."
         },
         "StatusBarUsageFormatSetting": {
@@ -20534,10 +20534,10 @@
               "handler": {
                 "0c77693641": "Worktree não está pronta — tente novamente em um momento.",
                 "ce8248b835": "Caminho da worktree não disponível.",
-                "internalTooManyPaths": "O drop contém muitos caminhos para uma colagem segura no terminal.",
-                "internalPathsTooLarge": "A lista de caminhos do drop é muito grande para uma colagem segura no terminal.",
-                "writeTimeout": "Drop de arquivo cancelado: o terminal não aceitou o caminho antes do tempo limite de segurança.",
-                "writeRejected": "Drop de arquivo cancelado: o terminal não conseguiu aceitar o caminho.",
+                "internalTooManyPaths": "Os itens arrastados contêm caminhos demais para uma colagem segura no terminal.",
+                "internalPathsTooLarge": "A lista de caminhos dos itens arrastados é muito grande para uma colagem segura no terminal.",
+                "writeTimeout": "Inserção do caminho cancelada: o terminal não aceitou o caminho antes do tempo limite de segurança.",
+                "writeRejected": "Inserção do caminho cancelada: o terminal não conseguiu aceitar o caminho.",
                 "internalHostMismatch": "Arraste arquivos do mesmo host deste terminal.",
                 "skippedSymlinks_one": "{{count}} link simbólico ignorado.",
                 "skippedSymlinks_other": "{{count}} links simbólicos ignorados.",
@@ -20588,7 +20588,7 @@
           },
           "MobileDriverOverlay": {
             "c6460cf584": "Retomar",
-            "c44659e09f": "Dirigindo pelo celular",
+            "c44659e09f": "Celular no controle",
             "c7e4a2b8f1": "Seu celular está no controle",
             "4b7e1c9a20": "Ainda dimensionado para seu celular",
             "9d2f6a3e58": "Sua sessão no celular terminou. Restaure para ajustar a esta janela.",
@@ -21450,7 +21450,7 @@
             "d7d496a451": "A página do navegador não existe mais",
             "7726ce9970": "A aba do emulador móvel não existe mais",
             "chooseAction": "Escolha uma ação.",
-            "searchProvider": "Buscar {{value0}}",
+            "searchProvider": "Buscar no {{value0}}",
             "openPage": "Abrir página",
             "omniboxPlaceholderWithHistory": "Buscar abas abertas, histórico, arquivos, URLs, agentes…"
           },
@@ -21769,7 +21769,7 @@
                 "page": {
                   "navigation": {
                     "downloads": {
-                      "8683b84b9e": "A página do navegador não está pronta para drops de arquivos.",
+                      "8683b84b9e": "A página do navegador não está pronta para receber arquivos arrastados.",
                       "22272f2784": "Solte os arquivos sobre a página do navegador, não na barra de ferramentas."
                     }
                   }
@@ -21785,7 +21785,7 @@
             "address": {
               "bar": {
                 "suggestions": {
-                  "87fcdd0da9": "Buscar {{value0}}"
+                  "87fcdd0da9": "Buscar no {{value0}}"
                 },
                 "placeholder": "Pesquise ou digite uma URL"
               }
@@ -23168,13 +23168,13 @@
           "restarting": "Reiniciando…",
           "restart": "Reiniciar",
           "restartFailed": "Falha ao reiniciar. Tente novamente em Configurações → Terminal → Gerenciar sessões.",
-          "title": "Corrigir acesso a {{folder}}",
+          "title": "Corrigir acesso à sua {{folder}}",
           "lead": "O macOS está bloqueando o acesso do serviço de terminal do Orca a esta pasta.",
           "done": "Concluído",
           "cancel": "Cancelar",
           "stepAllowUnknown": "Não foi possível verificar. Pule se já estiver permitido.",
           "stepAllowDenied": "O Orca já tem permissão, mas o macOS não a está aplicando ao serviço de terminal. A redefinição pede a permissão novamente ao macOS. Clique em Permitir quando solicitado.",
-          "stepReallow": "Permita novamente o Orca para {{folder}}",
+          "stepReallow": "Conceda novamente ao Orca acesso à sua {{folder}}",
           "reset": "Redefinir permissão",
           "resetting": "Redefinindo…",
           "resetFailed": "Não foi possível redefinir a permissão. Use os Ajustes do Sistema.",
@@ -27452,7 +27452,7 @@
         "turnOff": "Desativar",
         "copyTrimsGutterDescription": "Remova apenas os espaços iniciais comuns a todas as linhas selecionadas.",
         "copyOnSelectDescription": "Copie automaticamente o texto selecionado em terminais e chats.",
-        "scrollOnUserInputDescription": "Vá para a saída mais recente ao digitar ou colar.",
+        "scrollOnUserInputDescription": "Vai para a saída mais recente quando você digita ou cola.",
         "4ed43d5060": "Remover indentação ao copiar",
         "4c690cdfc3": "Rolar para o final ao digitar"
       },
@@ -28563,7 +28563,7 @@
       "fileMoveFailed": "Falha ao mover '{{name}}'.",
       "fileRenameFailed": "Falha ao renomear '{{name}}'.",
       "dropTooManyPaths": "Os itens soltos contêm caminhos demais.",
-      "dropPathsTooLarge": "A lista de caminhos soltos é grande demais.",
+      "dropPathsTooLarge": "A lista de caminhos dos itens soltos é grande demais.",
       "fileOwnerResolveFailed": "Falha ao resolver o dono do arquivo.",
       "redoDeleteKeptChanges": "Ao refazer, '{{name}}' foi mantido porque foi alterado após ser restaurado ao desfazer."
     },
