@@ -2570,6 +2570,8 @@
       },
       "usage": {
         "description": "显示此聊天的账户和用量",
+        "runningAccount": "此聊天正在使用 {{account}} 运行",
+        "selectedAccount": "所选账户",
         "sharedAccount": "当前共享账户",
         "failed": "无法加载 {{provider}} 用量。",
         "codexVersion": "此 Codex 版本不报告用量，请更新 Codex",

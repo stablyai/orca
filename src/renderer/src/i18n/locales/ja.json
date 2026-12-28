@@ -23853,6 +23853,8 @@
         "retry": "再試行",
         "resetFailed": "Codex の制限をリセットできませんでした。もう一度お試しください。",
         "confirmReset": "{{account}} の Codex レート制限リセット枠を 1 回使用し、現在の使用量制限を直ちにリセットします。",
+        "runningAccount": "このチャットは {{account}} で実行中です",
+        "selectedAccount": "選択中のアカウント",
         "sharedAccount": "現在の共有アカウント",
         "outcome": {
           "reset": "Codex の制限をリセットしました。",

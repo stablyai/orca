@@ -24775,6 +24775,8 @@
         "retry": "Réessayer",
         "resetFailed": "Impossible de réinitialiser les limites de Codex. Réessayez.",
         "confirmReset": "Cette action utilise un crédit de réinitialisation de la limite de débit de Codex pour {{account}} et réinitialise immédiatement sa limite d’utilisation actuelle.",
+        "runningAccount": "Ce chat s’exécute avec {{account}}",
+        "selectedAccount": "Compte sélectionné",
         "sharedAccount": "Compte partagé actuel",
         "outcome": {
           "reset": "Les limites de Codex ont été réinitialisées.",

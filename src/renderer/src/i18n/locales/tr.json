@@ -24981,6 +24981,8 @@
         "retry": "Tekrar dene",
         "resetFailed": "Codex kullanım sınırları sıfırlanamadı. Yeniden deneyin.",
         "confirmReset": "{{account}} hesabı için bir Codex hız sınırı sıfırlama kredisi kullanılır ve hesabın mevcut kullanım sınırı hemen sıfırlanır.",
+        "runningAccount": "Bu sohbet {{account}} ile çalışıyor",
+        "selectedAccount": "Seçili hesap",
         "sharedAccount": "Geçerli ortak hesap",
         "outcome": {
           "reset": "Codex kullanım sınırları sıfırlandı.",

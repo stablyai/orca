@@ -2638,6 +2638,8 @@
       },
       "usage": {
         "description": "このチャットのアカウントと使用量を表示",
+        "runningAccount": "このチャットは {{account}} で実行中です",
+        "selectedAccount": "選択中のアカウント",
         "sharedAccount": "現在の共有アカウント",
         "failed": "{{provider}} の使用量を読み込めませんでした。",
         "codexVersion": "このバージョンの Codex は使用量を報告しません。Codex を更新してください。",

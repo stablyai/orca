@@ -2513,6 +2513,8 @@
       },
       "usage": {
         "description": "顯示此聊天的帳戶和用量",
+        "runningAccount": "此聊天正在使用 {{account}} 執行",
+        "selectedAccount": "所選帳戶",
         "sharedAccount": "目前共用的帳戶",
         "failed": "無法載入 {{provider}} 用量。",
         "codexVersion": "此版本的 Codex 不會回報用量。請更新 Codex。",

@@ -17,6 +17,7 @@ import {
 } from '../../../../../codex/app-server/codex-app-server-session'
 import { CodexUsageApiKeyAuthError } from '../../../../../rate-limits/providers/codex/codex-rpc-rate-limit-mapper'
 import { readClaudeAccountUsage } from './claude-session-account-usage'
+import { claudeRunningAccountElsewhere } from './claude-session-running-account'
 import { readAntigravityAccountUsage } from './antigravity-session-account-usage'
 import { defineMethod, type RpcContext } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
@@ -130,9 +131,18 @@ const readCodexAccountUsage: SessionAccountUsageReader = async ({
     return { status: 'failed' }
   }
 }
+
+const readClaudeChatAccountUsage: SessionAccountUsageReader = async (request) => {
+  const usage = await readClaudeAccountUsage(request)
+  if (usage.status !== 'ok' || usage.account.kind === 'billing') {
+    return usage
+  }
+  const runningAccount = await claudeRunningAccountElsewhere(request).catch(() => undefined)
+  return runningAccount ? { ...usage, runningAccount } : usage
+}
 const READERS: Partial<Record<string, SessionAccountUsageReader>> = {
   codex: readCodexAccountUsage,
-  claude: readClaudeAccountUsage,
+  claude: readClaudeChatAccountUsage,
   antigravity: readAntigravityAccountUsage
 }
 

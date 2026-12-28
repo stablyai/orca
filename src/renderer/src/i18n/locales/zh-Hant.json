@@ -24959,6 +24959,8 @@
         "retry": "再試一次",
         "resetFailed": "無法重設 Codex 上限。請再試一次。",
         "confirmReset": "這會為 {{account}} 使用一次 Codex 速率限制重設額度，並立即重設該帳戶目前的用量限額。",
+        "runningAccount": "此聊天正在使用 {{account}} 執行",
+        "selectedAccount": "所選帳戶",
         "sharedAccount": "目前共用的帳戶",
         "outcome": {
           "reset": "Codex 上限已重設。",

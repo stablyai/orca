@@ -84,6 +84,15 @@ function AccountUsageBody({
       current = false
     }
   }, [usage, reads])
+  const accountLabel =
+    result?.status === 'ok'
+      ? agentSessionUsageAccountLabel(result.account, t, result.rateLimits.provider)
+      : undefined
+  const runningLabel =
+    result?.status === 'ok' && result.runningAccount
+      ? agentSessionUsageAccountLabel(result.runningAccount, t, result.rateLimits.provider)
+      : undefined
+  const runsElsewhere = runningLabel !== undefined && runningLabel !== accountLabel
   return (
     <>
       <SheetHeader
@@ -102,11 +111,22 @@ function AccountUsageBody({
           </View>
         ) : result.status === 'ok' ? (
           <>
+            {runsElsewhere ? (
+              <Text style={styles.message}>
+                {t(
+                  'components.native-chat.usage.runningAccount',
+                  'This chat is running on {{account}}',
+                  { account: runningLabel }
+                )}
+              </Text>
+            ) : null}
             <Text style={styles.muted}>
-              {t('components.native-chat.usage.account', 'Account used by this chat')}
+              {runsElsewhere
+                ? t('components.native-chat.usage.selectedAccount', 'Selected account')
+                : t('components.native-chat.usage.account', 'Account used by this chat')}
             </Text>
             <Text style={styles.account} numberOfLines={1}>
-              {agentSessionUsageAccountLabel(result.account, t, result.rateLimits.provider)}
+              {accountLabel}
             </Text>
             <ProviderUsageWindows limits={result.rateLimits} now={now} />
             <UsageStatusNote limits={result.rateLimits} chatUsage />

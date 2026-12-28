@@ -2645,6 +2645,8 @@
       },
       "usage": {
         "description": "Konto und Nutzung für diesen Chat anzeigen",
+        "runningAccount": "Dieser Chat läuft über {{account}}",
+        "selectedAccount": "Ausgewähltes Konto",
         "sharedAccount": "Aktuelles geteiltes Konto",
         "failed": "Die {{provider}}-Nutzung konnte nicht geladen werden.",
         "codexVersion": "Diese Codex-Version meldet keine Nutzung. Codex aktualisieren.",
