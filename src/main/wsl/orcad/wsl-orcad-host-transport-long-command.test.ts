@@ -1,7 +1,7 @@
 import { spawn as spawnChild } from 'node:child_process'
 import { describe, expect, it, vi } from 'vitest'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
-import { MAX_COMMAND_LINE_CHARS } from '../../../shared/shell/launch/windows-command-line-budget'
+import { MAX_COMMAND_LINE_CHARS } from '#shared/shell/launch/windows-command-line-budget'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
 

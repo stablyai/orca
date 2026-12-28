@@ -64,12 +64,6 @@ export async function readAndConfirmRuntimeIssueCommand(
   }))
 }
 
-export async function ensureHooksConfirmed(
-  ...args: Parameters<typeof ensureHooksApproved>
-): Promise<'run' | 'skip'> {
-  return (await ensureHooksApproved(...args)).decision
-}
-
 /**
  * Re-prompt with setup content that a create or automation run skipped because it differs from
  * what was approved. Always trust approves the repo; Run once leaves trust unchanged.

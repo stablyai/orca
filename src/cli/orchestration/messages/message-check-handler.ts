@@ -70,7 +70,7 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
       flags.has('terminal') || terminal === undefined ? undefined : readCallerPaneKey(process.env)
     const callerLabel = orchestrationCallerLabel(terminal)
     const stopKeepalive = wait ? startCheckKeepalive(timeoutMs) : null
-    let result: Awaited<ReturnType<typeof client.call<CheckResult>>>
+    let result: RuntimeRpcSuccess<CheckResult>
     try {
       const params = {
         terminal,

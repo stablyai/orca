@@ -18,6 +18,16 @@ it.each([
   )
 })
 
+it('preserves cells omitted from a short pasted row but clears an explicit empty field', () => {
+  const doc = parseCsvTextDocument('Item,Stock\nTea,10\nCoffee,25\nCocoa,14', ',')
+  const anchor = { row: 1, column: 0 }
+  const selection = { anchor, focus: anchor }
+  const edits = pasteCsvSelection('Tea\t12\nDecaf\nCacao\t', selection, doc.rows, 2, null)
+  expect(mutateCsvTextDocument(doc, { kind: 'cells', edits })).toBe(
+    'Item,Stock\nTea,12\nDecaf,25\nCacao,'
+  )
+})
+
 it('pastes a CSV row that exceeds the record limit only as clipboard TSV', () => {
   // Each tab forces TSV quoting, so the copy is 4 bytes longer than the CSV record.
   const value = `\t${'x'.repeat(CSV_RECORD_BYTES / 2 - 2)}`

@@ -121,10 +121,3 @@ export function NativeChatFileCard({
     </button>
   )
 }
-
-/** The uppercased extension (`MD`, `HTML`), or `FILE` when there is none. */
-export function nativeChatFileType(path: string): string {
-  const name = path.split(/[\\/]/).pop() ?? path
-  const dot = name.lastIndexOf('.')
-  return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toUpperCase() : 'FILE'
-}

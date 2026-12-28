@@ -5,14 +5,14 @@ import {
   rehydrateClientHostedBrowserPages
 } from './client-hosted-browser-page-persistence'
 import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
-import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 export type ClientHostedBrowserPageSavesHost = {
   getStore(): RuntimeStore | null
@@ -37,7 +37,7 @@ export class ClientHostedBrowserPageSaves {
     }
     try {
       const registry = this.host.getRegistry()
-      const liveRepoIds = new Set((store.getRepos?.() ?? []).map((repo) => repo.id))
+      const liveRepoIds = new Set(store.getRepos().map((repo) => repo.id))
       rehydrateClientHostedBrowserPages(registry, {
         listWorkspaceSessions: () => this.listSessionPartitions(),
         // Match hydration's repo discriminant: stale sessions for removed repos must not resurrect tabs.
@@ -84,7 +84,7 @@ export class ClientHostedBrowserPageSaves {
 
   private listSessionPartitions(): WorkspaceSessionState[] {
     const hostIds = new Set<ExecutionHostId>([LOCAL_EXECUTION_HOST_ID])
-    for (const repo of this.host.getStore()?.getRepos?.() ?? []) {
+    for (const repo of this.host.getStore()?.getRepos() ?? []) {
       hostIds.add(getRepoExecutionHostId(repo))
     }
     // The teammates' partition saves their own workspaces' pages.

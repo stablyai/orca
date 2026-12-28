@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { BrowserScreencastResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { BrowserScreencastResult } from '#shared/browser/runtime/runtime-browser-contracts'
+import type { RuntimeTerminalDriverState } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RpcBinarySender } from '../../rpc/transports/rpc-binary-sender'
 import { RuntimeBrowserScreencastController } from './runtime-browser-screencast-controller'
 

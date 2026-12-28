@@ -201,7 +201,8 @@ export function reuseUnits(
     const units: NativeChatFoldUnit[] = []
     for (const members of groupNativeChatFoldUnitMembers(
       [...(head?.sources ?? []), ...added],
-      state.kinds
+      state.kinds,
+      head?.sources.length
     )) {
       const held = members[0] === head?.sources[0] ? head : undefined
       const unit = settleUnit(

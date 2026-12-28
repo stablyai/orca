@@ -1,6 +1,7 @@
 import { normalizeCompatibleLifecycleEvent } from './providers/compatible-lifecycle-events'
 
 import type { AgentMainAgentStatus } from '../agent-status/lifecycle/main-agent-status'
+import type { AgentProcessIdentity } from '../agent-status/process/agent-process-presence'
 import type { ParsedAgentStatusPayload } from '../agent-status/contracts/agent-status-types'
 import type { AgentHookSource } from './transport/agent-hook-relay'
 import { readHostTurnSignals } from './state/agent-hook-turn-end-timing'
@@ -64,6 +65,10 @@ export function normalizeProviderEvent(input: {
   opensTurn?: boolean
   /** First-record transcript classification from readPaneSessionContext for Antigravity hooks. */
   antigravityTranscriptOrigin?: AntigravityTranscriptOrigin
+  /** Committed pane rows from the legacy WSL relay, used when the per-provider view lags canonical state. */
+  bindingStatusByPaneKey?: ReadonlyMap<string, AgentHookEventPayload>
+  /** Host-visible process identity for the incoming hook, when reported. */
+  incomingProcess?: AgentProcessIdentity
 }): ProviderDispatchResult {
   const { state, source, promptText, paneKey, hookPayload, envelope, extractedPrompt } = input
   // Ephemeral side chats share the pane but must not replace its recorded main turn.
@@ -114,14 +119,11 @@ export function normalizeProviderEvent(input: {
       payload = normalizeGeminiEvent(state, eventName, promptText, paneKey, hookPayload)
       break
     case 'antigravity':
-      payload = normalizeAntigravityEvent(
-        state,
-        eventName,
-        promptText,
-        paneKey,
-        hookPayload,
-        input.antigravityTranscriptOrigin
-      )
+      payload = normalizeAntigravityEvent(state, eventName, promptText, paneKey, hookPayload, {
+        transcriptOrigin: input.antigravityTranscriptOrigin,
+        bindingStatusByPaneKey: input.bindingStatusByPaneKey,
+        incomingProcess: input.incomingProcess
+      })
       if (payload && isNewTurnEvent('antigravity', eventName)) {
         resolvedPromptText = promptText || payload.prompt
       }
