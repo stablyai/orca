@@ -81,6 +81,8 @@ export type StructuredAgentSessionSendRequest = Pick<
   onSettled?: (outcome: StructuredAgentSessionSendOutcome) => void
   /** Do the other thing than the follow-up setting: Cmd/Ctrl+Enter, or the phone's hold menu. */
   alternate?: true
+  /** Never joins a running turn, whatever the follow-up setting or this view of the turn says. */
+  waitsItsTurn?: true
 }
 
 export type StructuredAgentSessionReservedSend = {
