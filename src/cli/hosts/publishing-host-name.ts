@@ -4,8 +4,8 @@ import {
   SHARING_UNAVAILABLE_ON_HOST_CODE,
   sharingUnavailableOnHostError,
   type SharingFeature
-} from '../../shared/remote-runtime/host-status/sharing-unavailable-on-host'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/host-status/sharing-unavailable-on-host'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 async function readHostStatus(
   ctx: HandlerContext

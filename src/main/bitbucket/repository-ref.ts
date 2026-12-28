@@ -1,4 +1,4 @@
-import { normalizeBitbucketRemoteHost } from '../../shared/git/remotes/git-remote-host-alias'
+import { foldComparableBitbucketHost } from '../../shared/git/remotes/git-remote-host-alias'
 import { createRemoteRefProbeCache } from '../git/remotes/remote-ref-probe-cache'
 import { decodeURIComponentOrOriginal } from '../../shared/text/lenient-uri-decoding'
 
@@ -14,16 +14,12 @@ type LocalGitExecOptions = {
 const repoRefProbeCache = createRemoteRefProbeCache(parseBitbucketRepoRef)
 
 function parseBitbucketPath(pathname: string): BitbucketRepoRef | null {
-  const withoutSuffix = pathname.replace(/\/+$/, '').replace(/\.git$/i, '')
-  const parts = withoutSuffix
+  const [workspace, repoSegment] = pathname
     .split('/')
     .map((part) => part.trim())
     .filter(Boolean)
-  if (parts.length < 2) {
-    return null
-  }
-  const workspace = parts.at(-2)
-  const repoSlug = parts.at(-1)
+  // Bitbucket also serves git at web page URLs, such as /workspace/repo/src/master/.
+  const repoSlug = repoSegment?.replace(/\.git$/i, '')
   if (!workspace || !repoSlug) {
     return null
   }
@@ -36,13 +32,13 @@ function parseBitbucketPath(pathname: string): BitbucketRepoRef | null {
 export function parseBitbucketRepoRef(remoteUrl: string): BitbucketRepoRef | null {
   const trimmed = remoteUrl.trim()
   const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):(\S+)$/)
-  if (scpLike && normalizeBitbucketRemoteHost(scpLike[1]) === 'bitbucket.org') {
+  if (scpLike && foldComparableBitbucketHost(scpLike[1]) === 'bitbucket.org') {
     return parseBitbucketPath(scpLike[2])
   }
 
   try {
     const url = new URL(trimmed)
-    if (normalizeBitbucketRemoteHost(url.hostname) !== 'bitbucket.org') {
+    if (foldComparableBitbucketHost(url.hostname) !== 'bitbucket.org') {
       return null
     }
     return parseBitbucketPath(url.pathname)

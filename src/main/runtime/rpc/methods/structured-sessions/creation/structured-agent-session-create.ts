@@ -79,7 +79,8 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   beforeDelivery?: () => boolean
   automationId?: string
 }): Promise<PreparedStructuredAgentSessionCreate> {
-  if (args.forkFrom && (args.resumeFrom || args.options || args.optionsMode || !args.atRest)) {
+  const fork = args.forkFrom
+  if (fork && (args.resumeFrom || args.options || args.optionsMode || args.atRest !== true)) {
     throw agentSessionRefusalError('agent_session_operation_invalid', {
       reason: 'requestMalformed'
     })
@@ -192,6 +193,7 @@ export async function commitStructuredAgentSessionCreate(args: {
   author?: ChatAuthor
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   const prepared = withCreateTabPerson(args.runtime, args.prepared, args.person, args)
+  const tab = prepared.tab
   const tabPlace = {
     ...(args.capture ? { capture: args.capture } : {}),
     ...(args.placedByWindow ? { placedByWindow: true } : {}),
@@ -210,7 +212,7 @@ export async function commitStructuredAgentSessionCreate(args: {
       prepared.host.create(args.caller, prepared.attachParams, {
         ...prepared.atRest,
         ...hostOptions,
-        ...(prepared.tab
+        ...(tab
           ? {
               // A chat closed while it was being made gets no tab to show before main closes it.
               publishTab: () => {
@@ -221,11 +223,11 @@ export async function commitStructuredAgentSessionCreate(args: {
                 if (structuredAgentSessionClosedBeforeCreate(sessionId)) {
                   return Promise.resolve()
                 }
-                return args.runtime.publishStructuredAgentSessionTab({
-                  person: prepared.tab!.person,
-                  workspaceId: prepared.tab!.workspaceId,
+                return args.runtime.parts.chats.publishStructuredAgentSessionTab({
+                  person: tab.person,
+                  workspaceId: tab.workspaceId,
                   sessionId,
-                  agent: prepared.tab!.agent,
+                  agent: tab.agent,
                   activate: args.activate,
                   ...tabPlace,
                   ...(prepared.attachParams.surfaceTabId
@@ -252,7 +254,7 @@ export async function commitStructuredAgentSessionCreate(args: {
     return result
   }
   try {
-    await args.runtime.publishStructuredAgentSessionTab({
+    await args.runtime.parts.chats.publishStructuredAgentSessionTab({
       person: prepared.tab.person,
       workspaceId: prepared.tab.workspaceId,
       sessionId: result.value.sessionId,
@@ -277,7 +279,7 @@ export async function commitStructuredAgentSessionCreate(args: {
     }
   }
   // Read after publishing, which is what gives the chat its tab.
-  const tabId = prepared.host.getSessionTabId?.(result.value.sessionId)
+  const tabId = prepared.host.tabs.getSessionTabId?.(result.value.sessionId)
   return tabId ? { ...result, value: { ...result.value, tabId } } : result
 }
 

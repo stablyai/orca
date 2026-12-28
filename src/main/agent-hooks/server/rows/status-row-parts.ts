@@ -104,6 +104,7 @@ export function createStatusRowParts({ apply, restate, normalize, ownerLoaded }:
     exits: exitEvidence,
     document: new LastStatusDocument({
       rows: state.lastStatusByPaneKey,
+      claudeRosters: state.claudeSubagentRosterByPaneKey,
       authority: launchAuthority,
       exits: exitEvidence,
       placementKeepsRow: (row) => terminals.keepsRow(row),
@@ -126,6 +127,7 @@ export function createStatusRowParts({ apply, restate, normalize, ownerLoaded }:
   const continuations = new ClaudePaneContinuations({ rows, aliases, run, terminals, exits, apply })
   const helperKills = new ClaudeHelperKills({
     rows,
+    publisher,
     localHooks,
     run,
     ownerLoaded,

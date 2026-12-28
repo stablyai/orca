@@ -21,10 +21,14 @@ import { sshRouteKey, type SshRoute } from './ssh-target-identity'
 import { mayUserSshConfigClaimAlias } from '../config/ssh-config-alias-claim'
 import {
   appendSshTargetDestinationArgs,
+  explicitSshUsername,
   isOpenSshConfigBackedTarget
 } from '../system-transport/system-ssh-args'
 
-export type SshConfigResolver = (alias: string) => Promise<SshResolvedConfig | null>
+export type SshConfigResolver = (
+  alias: string,
+  options: { username?: string }
+) => Promise<SshResolvedConfig | null>
 
 // Few enough to not stall an import behind a slow config, and to not spawn a burst of ssh processes.
 const RESOLVE_CONCURRENCY = 4
@@ -119,9 +123,9 @@ async function resolveRoute(
   resolvers: SshRouteResolvers
 ): Promise<ResolvedSshRoute> {
   // The connection resolves the same alias; without that answer the route is unknown, not alias-equal.
-  const resolved = await (resolvers.config ?? resolveWithSshG)(
-    target.configHost || target.label
-  ).catch(() => null)
+  const resolved = await (resolvers.config ?? resolveWithSshG)(target.configHost || target.label, {
+    username: explicitSshUsername(target)
+  }).catch(() => null)
   if (!resolved) {
     return { key: '' }
   }
@@ -187,6 +191,7 @@ export function sshRouteSnapshotFingerprint(input: {
     target.label,
     target.host,
     target.port,
+    target.portPinned,
     target.username,
     target.identityFile,
     target.identityFiles,
@@ -288,7 +293,7 @@ export async function configHostReachesTarget(target: SshTarget): Promise<boolea
     return false
   }
   const [resolved, system, plain] = await Promise.all([
-    resolveWithSshG(target.configHost),
+    resolveWithSshG(target.configHost, { username: explicitSshUsername(target) }),
     resolveSystemSshRoute(target, {}),
     resolveSystemSshRoute({ ...target, source: 'ssh-config' }, {})
   ])

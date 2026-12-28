@@ -30,6 +30,8 @@ type WorkerReportSettlementParams = {
   outcome: WorkerReportOutcome
   result: string
   observation?: WorkerReportObservation
+  /** Set when the agent never started: counts toward the breaker, as `failWorkerStart` does. */
+  startFailure?: { status: 'failed' | 'circuit_broken'; reason: string }
 }
 
 const WORKER_REPORT_TRANSACTION_SAVEPOINT = 'worker_report_transaction'
@@ -38,22 +40,15 @@ function recordAcceptedReportFact(db: OrchestrationDb, params: WorkerReportSettl
   if (!params.observation) {
     return
   }
-  const existing = db.db
-    .prepare('SELECT sequence FROM attempt_observation_facts WHERE id = ? AND dispatch_id = ?')
-    .get(params.observation.id, params.dispatchId)
-  const sequence =
-    (typeof existing?.sequence === 'number' ? existing.sequence : undefined) ??
-    ((
-      db.db
-        .prepare(
-          'SELECT MAX(sequence) AS sequence FROM attempt_observation_facts WHERE dispatch_id = ?'
-        )
-        .get(params.dispatchId) as { sequence: number | null }
-    ).sequence ?? -1) + 1
+  const last = db.db
+    .prepare(
+      'SELECT MAX(sequence) AS sequence FROM attempt_observation_facts WHERE dispatch_id = ?'
+    )
+    .get(params.dispatchId) as { sequence: number | null }
   db.attemptObservations.recordAttemptObservation({
     id: params.observation.id,
     dispatchId: params.dispatchId,
-    sequence,
+    sequence: (last.sequence ?? -1) + 1,
     authorityId: params.observation.authorityId,
     authorityClock: 'home',
     facet: 'worker_report',
@@ -99,6 +94,15 @@ export class WorkerReportStore extends OrchestrationStore {
         }
       }
 
+      // This report settled once already; a retry or reopening of the Task since does not make it late.
+      if (
+        params.observation &&
+        this.db
+          .prepare('SELECT 1 FROM attempt_observation_facts WHERE id = ? AND dispatch_id = ?')
+          .get(params.observation.id, params.dispatchId)
+      ) {
+        return { action: 'settled', outcome: params.outcome, duplicate: true }
+      }
       const expectedDispatchStatus = params.outcome === 'succeeded' ? 'completed' : 'failed'
       const expectedTaskStatus = params.outcome === 'succeeded' ? 'completed' : 'failed'
       // Check before duplicate detection (#16095).
@@ -190,12 +194,16 @@ export class WorkerReportStore extends OrchestrationStore {
             ? ['pending', 'dispatched']
             : 'dispatched',
         to:
-          params.outcome === 'succeeded' || !settledByUnobservedPrompt
+          params.startFailure?.status ??
+          (params.outcome === 'succeeded' || !settledByUnobservedPrompt
             ? expectedDispatchStatus
-            : dispatch.status,
+            : dispatch.status),
         projection: {
           completed_at: now,
-          last_failure: params.outcome === 'failed' ? params.result : dispatch.last_failure,
+          failure_count: dispatch.failure_count + (params.startFailure ? 1 : 0),
+          last_failure:
+            params.startFailure?.reason ??
+            (params.outcome === 'failed' ? params.result : dispatch.last_failure),
           capability_revoked_at: dispatch.capability_revoked_at ?? now
         },
         ...(settledByUnobservedPrompt ? { correction: 'unobserved_prompt_report' as const } : {})
@@ -271,10 +279,15 @@ export class WorkerReportStore extends OrchestrationStore {
         )
       }
       recordAcceptedReportFact(this.orchestration, params)
-      markUnreadFollowUpMail(this.orchestration, params.dispatchId)
+      this.markUnreadMailForFollowUp(params.dispatchId)
       this.db.exec('RELEASE settle_worker_report')
       return { action: 'settled', outcome: params.outcome, duplicate: false }
     })
+  }
+
+  /** Joins the caller's transaction, so a restart still continues the worker with mail it never read. */
+  markUnreadMailForFollowUp(dispatchId: string): void {
+    markUnreadFollowUpMail(this.orchestration, dispatchId)
   }
 
   settleRemoteAttemptResult(params: {

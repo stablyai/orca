@@ -3,25 +3,37 @@ import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces
 import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { FloatingSessionOwnerWorkspace } from '@/lib/agent-session/resume/history/ai-vault-session-resume'
 import { createAiVaultSessionWorktreeResolver } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 
-/** Include worktrees and folder: rows; put git first to win equal-path ties in the stable sort. */
+/** Git, then folder, then floating rows: the stable sort gives equal-path ties to the first. */
 export function aiVaultSessionOwnerWorkspaces(
   worktrees: readonly Worktree[],
-  folderWorkspaces: readonly FolderWorkspace[]
+  folderWorkspaces: readonly FolderWorkspace[],
+  floatingWorkspace: FloatingSessionOwnerWorkspace | null
 ): readonly Worktree[] {
-  return folderWorkspaces.length === 0
+  return folderWorkspaces.length === 0 && !floatingWorkspace
     ? worktrees
-    : [...worktrees, ...folderWorkspaces.map(folderWorkspaceToWorktree)]
+    : [
+        ...worktrees,
+        ...folderWorkspaces.map(folderWorkspaceToWorktree),
+        ...(floatingWorkspace ? [floatingWorkspace] : [])
+      ]
 }
 
 export function useAiVaultSessionOwnerWorkspaces(
   worktrees: readonly Worktree[],
-  { folderWorkspaces }: { folderWorkspaces: readonly FolderWorkspace[] }
+  {
+    folderWorkspaces,
+    floatingWorkspace = null
+  }: {
+    folderWorkspaces: readonly FolderWorkspace[]
+    floatingWorkspace?: FloatingSessionOwnerWorkspace | null
+  }
 ): readonly Worktree[] {
   return useMemo(
-    () => aiVaultSessionOwnerWorkspaces(worktrees, folderWorkspaces),
-    [folderWorkspaces, worktrees]
+    () => aiVaultSessionOwnerWorkspaces(worktrees, folderWorkspaces, floatingWorkspace),
+    [floatingWorkspace, folderWorkspaces, worktrees]
   )
 }
 

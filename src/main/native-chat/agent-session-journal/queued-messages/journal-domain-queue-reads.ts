@@ -1,6 +1,6 @@
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalLatestStop } from '../context-epochs/journal-stop-turn-end'
 import { compareQueuedRows } from '../input-order/journal-queued-row-index'
 import { deriveQueuePauses, type DerivedQueuePause } from './queued-message-pause'

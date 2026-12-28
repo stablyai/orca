@@ -126,7 +126,7 @@ async function settleAccepted(
   itemId: string
 ): Promise<void> {
   const head = activeProviderContext(current.store.getRecord(sessionId)!)?.head
-  await current.host.settleLateDispatch({
+  await current.host.mutations.settleLateDispatch({
     sessionId,
     clientMessageId: messageId,
     providerIdentity: {

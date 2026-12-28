@@ -1,6 +1,7 @@
 import type { AgentBrowserBridge } from '../../browser/agent-browser/agent-browser-bridge'
 import type { BrowserBackend } from '../../browser/browser-backend'
 import type { BrowserTabLiveRowFields } from '../../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
+import type { BrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry'
 import type { WindowRelayLists } from '../client/events/window-relay-guard'
 import type {
   RuntimeEdgeCommandController,
@@ -33,6 +34,8 @@ import type { RuntimeBrowserHostBindings } from './installation/runtime-browser-
 export type RuntimeBrowser = {
   readonly heldPageStarts: HeldPageStarts
   readonly browserHostBindings: RuntimeBrowserHostBindings
+  /** The paired desktops that host pages for this runtime, and the pages placed on them. */
+  readonly hostLeases: BrowserHostLeaseRegistry
   readonly serveBrowserTabs: ServeBrowserTabs
   readonly edgeCommands: RuntimeEdgeCommandController
   readonly clientHostedBrowserRows: ClientHostedBrowserRowPublisher
@@ -105,7 +108,6 @@ export const RUNTIME_BROWSER_API = [
   'describeClientHostedBrowserPage',
   'emulatorPortsWatchedBy',
   'ensureAgentBrowserBridge',
-  'ensureEmulatorBridge',
   'flushBrowserMetadataChanges',
   'getAgentBrowserBridge',
   'getBrowserRemoteViewerPages',
@@ -114,7 +116,6 @@ export const RUNTIME_BROWSER_API = [
   'listClientHostedBrowserRows',
   'notifyBrowserPageList',
   'notifyBrowserProfilesChanged',
-  'ownerWindowKeyForBrowserTarget',
   'rehydrateClientHostedBrowserPages',
   'releaseRemovedWorktreeHostSessions',
   'republishClientHostedBrowserRows',

@@ -1,12 +1,8 @@
 import { getOptionalStringFlag, getPresentNonBlankStringFlag } from '../../arguments/flags'
 import type { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError } from '../../runtime/connection/types'
-import { getTerminalHandle } from '../../terminals/terminal-selector'
 import { wasForeignTerminalHandleDropped } from '../../runtime/connection/runtime-source-fence'
-import {
-  throwUnansweredPaneCheck,
-  wasBorrowedPaneIdentityDropped
-} from '../../runtime/claude-background-caller'
+import { throwUnansweredPaneCheck } from '../../runtime/claude-background-caller'
 import {
   getClientErrorCode,
   isPaneRemintUnavailableError
@@ -19,13 +15,9 @@ import {
 } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { sessionAddressForHost } from './session-caller-flags'
 
-// --worktree/--terminal name the command's target, possibly on another host; only the caller's cwd scopes inference.
-const callerScopeFlags = (): Map<string, string | boolean> => new Map()
-
 /** undefined delegates caller identity to the injected session; the host resolves /clear addresses. */
 export async function resolveOrchestrationTerminalHandle(
   flags: Map<string, string | boolean>,
-  cwd: string,
   client: RuntimeClient,
   flagName: 'from' | 'terminal',
   options: { validateEnvHandle?: boolean } = {}
@@ -54,23 +46,17 @@ export async function resolveOrchestrationTerminalHandle(
     }
     return envHandle
   }
-  // Implicit guesses can select a sibling pane and consume its mail; identity-less sessions must refuse.
   if (hasStructuredSessionMarker()) {
     throw structuredSessionRefusal(flagName)
   }
-  if (wasBorrowedPaneIdentityDropped()) {
-    throwNoActiveSenderTerminal(flagName)
-  }
-  return await resolveImplicitOrchestrationCaller(cwd, client, flagName)
+  // The folder's only terminal may be another agent's; guessing it would send as that agent or consume its mail.
+  throwNoActiveSenderTerminal(flagName)
 }
 
 // terminal.show requires a PTY; resolveIdentity also recognizes structured workers without panes.
 async function isLiveTerminalHandle(handle: string, client: RuntimeClient): Promise<boolean> {
   try {
-    const response = await client.call<{ identity?: { live?: boolean } }>(
-      'terminal.resolveIdentity',
-      { terminal: handle }
-    )
+    const response = await client.call('terminal.resolveIdentity', { terminal: handle })
     const live = response.result?.identity?.live
     // An unrecognised shape is an older host answering something else, not a dead handle.
     return typeof live === 'boolean' ? live : await showResolvesTerminalHandle(handle, client)
@@ -103,10 +89,6 @@ function isStaleTerminalIdentityError(err: unknown): boolean {
   return code === 'terminal_handle_stale' || code === 'terminal_gone'
 }
 
-function isNoActiveTerminalError(err: unknown): boolean {
-  return getClientErrorCode(err) === 'no_active_terminal'
-}
-
 async function resolveOrchestrationPaneTerminalHandle(
   client: RuntimeClient,
   options: { optional?: boolean } = {}
@@ -117,7 +99,7 @@ async function resolveOrchestrationPaneTerminalHandle(
   }
   try {
     // Remint by pane key; focus-based fallback can select another caller.
-    const response = await client.call<{ terminal: { handle: string } }>('terminal.resolvePane', {
+    const response = await client.call('terminal.resolvePane', {
       paneKey
     })
     return response.result.terminal.handle
@@ -149,31 +131,11 @@ export function runScopedSessionCaller(flags: Map<string, string | boolean>): st
 
 export async function resolveCoordinatorTerminalHandle(
   flags: Map<string, string | boolean>,
-  cwd: string,
   client: RuntimeClient
 ): Promise<string | undefined> {
-  return await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from', {
+  return await resolveOrchestrationTerminalHandle(flags, client, 'from', {
     validateEnvHandle: true
   })
-}
-
-async function resolveImplicitOrchestrationCaller(
-  cwd: string,
-  client: RuntimeClient,
-  flagName: 'from' | 'terminal'
-): Promise<string> {
-  try {
-    // An arbitrary active-terminal choice would let this command speak as a sibling worker.
-    return await getTerminalHandle(callerScopeFlags(), cwd, client, {
-      requireUnambiguous: true,
-      purpose: 'orchestration-caller'
-    })
-  } catch (err) {
-    if (!isNoActiveTerminalError(err)) {
-      throw err
-    }
-    throwNoActiveSenderTerminal(flagName)
-  }
 }
 
 // --from bypasses implicit resolution and could consume another pane's mailbox; never suggest it here.

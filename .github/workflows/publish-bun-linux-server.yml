@@ -43,8 +43,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.builds || '[{"tag":"pull-request","arch":"x64"}]') }}
-    runs-on: ubuntu-24.04
+        include: ${{ fromJSON(needs.plan.outputs.builds || '[{"tag":"pull-request","arch":"x64"},{"tag":"pull-request","arch":"arm64"}]') }}
+    # Bun compiles ahead of time only for the chip it runs on.
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 40
     permissions:
       contents: read
@@ -69,7 +70,7 @@ jobs:
       - name: Build the native helpers
         run: |
           set -euo pipefail
-          (cd native && rustup toolchain install && rustup target add x86_64-unknown-linux-musl)
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
           node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
           node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
           node config/scripts/native-build/build-journal-file-lock.mjs
@@ -77,6 +78,8 @@ jobs:
       - name: Build and pack the server
         env:
           ORCA_ORCAD_STANDALONE_BUN: '1'
+          # Node servers get this driver from the app; without it a host's own browser stops working.
+          ORCAD_OMIT_AGENT_BROWSER: '0'
         run: |
           set -euo pipefail
           pnpm build:orcad-template --targets "$TARGET"
@@ -85,8 +88,21 @@ jobs:
           SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
             node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs \
             --template out/orcad-template --target "$TARGET" --expected-runtime standalone-bun
+      # Arm64 runners have no Chrome; this one's version comes from the lockfile.
+      - name: Find a browser for the check
+        run: |
+          set -euo pipefail
+          if [[ "$(uname -m)" == aarch64 ]]; then
+            bash .github/scripts/prepare-ubuntu-apt.sh
+            pnpm exec playwright install --with-deps --no-shell chromium
+            browser="$(node -p 'require("@playwright/test").chromium.executablePath()')"
+          else
+            browser="$(command -v google-chrome)"
+          fi
+          "$browser" --version
+          echo "BROWSER=$browser" >> "$GITHUB_ENV"
       - name: Start and pair on the runner
-        run: node config/scripts/orcad-distribution/server-artifact/smoke-orcad-server-artifact.mjs --archive "out/orca-server/$ARCHIVE"
+        run: node config/scripts/orcad-distribution/server-artifact/smoke-orcad-server-artifact.mjs --archive "out/orca-server/$ARCHIVE" --browser "$BROWSER"
       # Bare images with no Node, display, GTK or X11.
       - name: Start and pair on minimal images
         run: |

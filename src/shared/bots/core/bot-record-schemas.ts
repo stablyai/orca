@@ -21,6 +21,8 @@ import { DISCORD_SNOWFLAKE_PATTERN } from '../../connector-bot-discord-contract'
 import { BOT_AGENTS } from './bot-agents'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../../connector-bot-telegram-contract'
 import { LarkRegionSchema } from '../../connector-bot-lark-contract'
+import { BOT_TEAMS_STATES, TeamsCompanyDomain, TeamsId } from '../../connector-bot-teams-contract'
+import { salvagingArray } from '../../validation/zod-salvage'
 
 export { BOT_AGENTS, BOT_HELD_BACK_AGENTS } from './bot-agents'
 
@@ -127,6 +129,19 @@ export const BotLarkAppSchema = lazyZodSchema(() =>
   })
 )
 
+/** A Microsoft company the bot's own Teams app is in or being set up in, as the cloud last said. */
+const BotTeamsCompanySchema = lazyZodSchema(() =>
+  z.object({
+    companyId: TeamsId,
+    state: z.enum(BOT_TEAMS_STATES).catch('unknown'),
+    /** When it got to this state, on the cloud's clock. */
+    since: z.number().int().nonnegative().catch(0),
+    /** What the company is called here. The cloud says it once, when somebody of the company signs in, and
+     *  keeps it nowhere. */
+    domain: TeamsCompanyDomain.optional().catch(undefined)
+  })
+)
+
 /** The account a link was made under; absent on links made before owners were recorded. */
 const createBotLinkOwner = () => ({ ownerUserId: z.string().min(1).optional() })
 
@@ -142,6 +157,7 @@ const BotDiscordLinkSchema = lazyZodSchema(() =>
 )
 const BotTelegramLinkSchema = lazyZodSchema(() => BotTelegramBotSchema.extend(createBotLinkOwner()))
 const BotLarkLinkSchema = lazyZodSchema(() => BotLarkAppSchema.extend(createBotLinkOwner()))
+const BotTeamsLinkSchema = lazyZodSchema(() => BotTeamsCompanySchema.extend(createBotLinkOwner()))
 
 /** Its choices in order, as Settings offers them. */
 export const BOT_ITEMS_STALE_CHOICES = [3, 5, 7, 14, 'never'] as const
@@ -205,6 +221,11 @@ export const BotSchema = lazyZodSchema(() =>
     discordServers: z
       .array(BotDiscordLinkSchema)
       .max(BOT_MAX_DISCORD_SERVERS)
+      .optional()
+      .catch(undefined),
+    /** Microsoft companies; absent on older records. Only the host writes them. An unreadable one is dropped alone. */
+    teamsCompanies: salvagingArray(BotTeamsLinkSchema)
+      .transform((companies) => companies.slice(0, BOT_MAX_CONNECTOR_WORKSPACES))
       .optional()
       .catch(undefined),
     /** Connected local Telegram bots; absent on older records, dropped cleanly if malformed. */
@@ -315,5 +336,6 @@ export type Bot = z.infer<typeof BotSchema>
 export type BotSlackLink = z.infer<typeof BotSlackLinkSchema>
 export type BotLinearLink = z.infer<typeof BotLinearLinkSchema>
 export type BotDiscordLink = z.infer<typeof BotDiscordLinkSchema>
+export type BotTeamsLink = z.infer<typeof BotTeamsLinkSchema>
 export type BotTelegramLink = z.infer<typeof BotTelegramLinkSchema>
 export type BotLarkLink = z.infer<typeof BotLarkLinkSchema>

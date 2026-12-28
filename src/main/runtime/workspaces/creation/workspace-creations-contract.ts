@@ -1,3 +1,4 @@
+import type { RuntimeCommands } from '../../construction/runtime-commands-contract'
 import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import type { Worktree } from '#shared/worktree/types'
 import type { RuntimeHost } from '../../construction/runtime-host-contract'
@@ -28,6 +29,7 @@ export type WorkspaceCreations = {
 }
 
 export type WorkspaceCreationsDeps = {
+  commands: RuntimeCommands
   window: RuntimeWindow
   host: RuntimeHost
   records: TerminalRecords
@@ -41,12 +43,3 @@ export type WorkspaceCreationsDeps = {
   workspaces: RuntimeWorkspaces
   sidebar: SidebarInputs
 }
-
-/** What the runtime service offers its callers from here. */
-export const WORKSPACE_CREATIONS_API = [
-  'createManagedWorktree',
-  'dedupeWorktreeCreate',
-  'noteWorkspaceCreated',
-  'provisionManagedWorktreeTerminals',
-  'waitForSetupTerminalCompletion'
-] as const
