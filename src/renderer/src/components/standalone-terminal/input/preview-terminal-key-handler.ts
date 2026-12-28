@@ -18,6 +18,7 @@ import { readTerminalClipboardSelection } from '@/components/terminal-pane/clipb
 import { copyTerminalSelectionFromUserInput } from '@/components/terminal-pane/clipboard/terminal-selection-copy'
 import {
   isAppOwnedCopyChord,
+  isKittyNumpadTextKeydown,
   isMacNativeMenuChord
 } from '@/components/terminal-pane/input/keyboard/xterm-bypass-policy'
 
@@ -167,7 +168,7 @@ export function installPreviewTerminalKeyHandler(args: {
         nativeOnlyShortcutTracker.armKeyDown(event)
         return false
       }
-      return true
+      return !isKittyNumpadTextKeydown(event, args.getShortcutContext().getKittyKeyboardFlags())
     }
     switch (action.type) {
       case 'sendInput':

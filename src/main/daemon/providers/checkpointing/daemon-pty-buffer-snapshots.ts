@@ -1,12 +1,14 @@
 import { normalizeDesktopTerminalSnapshotRows } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import { boundSnapshot } from './daemon-durable-history-snapshot'
-import { DaemonPtySessionControl } from '../adapter/daemon-pty-session-control'
-import { isUnknownRequestTypeError } from '../../endpoint/identity/daemon-endpoint-errors'
-import {
-  focusLossReportSupport,
-  REPAINT_REQUEST_PROTOCOL_VERSION
-} from '../../protocol/daemon-protocol-version'
+import { RecentRestores } from './daemon-recent-restores'
+import type { CheckpointAdmission } from './daemon-checkpoint-admission'
+import type { CheckpointNeeds } from './daemon-checkpoint-needs'
+import type { CheckpointSessionQueue } from './daemon-checkpoint-session-queue'
+import type { DaemonPtyCheckpointPersistence } from './daemon-pty-checkpoint-persistence'
+import type { HistoryReader } from '../../history/restoration/history-reader'
+import type { HistoryManager } from '../../history/storage/history-manager'
+import { SNAPSHOT_SERIALIZER_FIDELITY_DAEMON_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { DAEMON_SESSION_SCROLLBACK_ROWS } from '../../sessions/daemon-session-scrollback-window'
 import type { GetSnapshotResult } from '../../protocol/daemon-rpc-contract'
 import type {
@@ -17,12 +19,33 @@ import type {
   PtyProviderBufferSnapshot,
   PtyProviderBufferSnapshotOptions
 } from '../../../providers/pty/provider-contract'
+import { attachingRendererViewPtys } from '../../../providers/pty/restore-priority'
+import type { DaemonClient } from '../../transport/client/daemon-client'
 
 const DURABLE_HISTORY_OVERLAY_DEADLINE_MS = 5_000
 
-export abstract class DaemonPtyBufferSnapshots extends DaemonPtySessionControl {
+type BufferSnapshotsParts = {
+  client: Pick<DaemonClient, 'protocolVersion' | 'request' | 'supportsVisibleProjectionSnapshot'>
+  historyManager: HistoryManager | null
+  historyReader: HistoryReader | null
+  needs: CheckpointNeeds
+  admission: CheckpointAdmission
+  queue: CheckpointSessionQueue
+  checkpoints: Pick<DaemonPtyCheckpointPersistence, 'takeSnapshotAndCheckpoint'>
+}
+
+/** Reads a session's screen, deepened with the history kept on disk. */
+export class DaemonPtyBufferSnapshots {
+  private readonly recentRestores = new RecentRestores()
+
+  constructor(private readonly parts: BufferSnapshotsParts) {}
+
+  get supportsAuthoritativeBufferSnapshots(): boolean {
+    return this.parts.client.protocolVersion >= SNAPSHOT_SERIALIZER_FIDELITY_DAEMON_PROTOCOL_VERSION
+  }
+
   supportsVisibleProjectionSnapshot(): boolean {
-    return this.client.supportsVisibleProjectionSnapshot()
+    return this.parts.client.supportsVisibleProjectionSnapshot()
   }
 
   async getBufferSnapshot(
@@ -37,7 +60,7 @@ export abstract class DaemonPtyBufferSnapshots extends DaemonPtySessionControl {
       const scrollbackRows = opts.visibleProjection
         ? 0
         : normalizeDesktopTerminalSnapshotRows(opts.scrollbackRows)
-      const { snapshot } = await this.client.request<
+      const { snapshot } = await this.parts.client.request<
         GetSnapshotResult<TerminalSnapshot | TerminalVisibleProjectionSnapshot>
       >('getSnapshot', {
         sessionId: id,
@@ -52,8 +75,8 @@ export abstract class DaemonPtyBufferSnapshots extends DaemonPtySessionControl {
         return visibleProjection ? this.toProviderBufferSnapshot(snapshot) : null
       }
       const restored =
-        this.historyManager &&
-        this.historyReader &&
+        this.parts.historyManager &&
+        this.parts.historyReader &&
         (scrollbackRows === undefined || scrollbackRows > DAEMON_SESSION_SCROLLBACK_ROWS)
           ? await this.overlayDurableRestoreSnapshot(id, snapshot, scrollbackRows)
           : snapshot
@@ -63,7 +86,7 @@ export abstract class DaemonPtyBufferSnapshots extends DaemonPtySessionControl {
     }
   }
 
-  protected toProviderBufferSnapshot(
+  private toProviderBufferSnapshot(
     snapshot: TerminalSnapshot | TerminalVisibleProjectionSnapshot
   ): PtyProviderBufferSnapshot | null {
     if (typeof snapshot.outputSequence !== 'number') {
@@ -95,100 +118,87 @@ export abstract class DaemonPtyBufferSnapshots extends DaemonPtySessionControl {
     }
   }
 
-  protected async overlayDurableRestoreSnapshot(
+  async overlayDurableRestoreSnapshot(
     sessionId: string,
     liveSnapshot: NonNullable<GetSnapshotResult['snapshot']>,
     scrollbackRows?: number
   ): Promise<NonNullable<GetSnapshotResult['snapshot']>> {
-    if (!this.historyManager || !this.historyReader) {
+    if (!this.parts.historyManager?.hasWriter(sessionId) || !this.parts.historyReader) {
       return liveSnapshot
     }
     // Reject redundant compaction work rather than growing a queue behind stalled history I/O.
-    if (this.checkpointQueue.isSaturated(sessionId)) {
+    if (this.parts.queue.isSaturated(sessionId)) {
       return liveSnapshot
+    }
+    const recent = this.recentRestores.take(sessionId, liveSnapshot, scrollbackRows)
+    if (recent) {
+      return recent
     }
     // Reserve before enqueueing: simultaneous mounts and abandoned waits must count until writes settle.
-    if (!this.tryAdmitNonFinalCheckpoint(sessionId)) {
+    // Wait for a slot: the live snapshot alone holds only the last DAEMON_SESSION_SCROLLBACK_ROWS rows.
+    const startedAt = performance.now()
+    const admitted = await this.parts.admission.admitWithin(
+      sessionId,
+      DURABLE_HISTORY_OVERLAY_DEADLINE_MS,
+      attachingRendererViewPtys.has(sessionId)
+    )
+    if (!admitted) {
+      this.reportOverlayDeadline(sessionId)
       return liveSnapshot
     }
+    const rebuiltMeanwhile = this.recentRestores.take(sessionId, liveSnapshot, scrollbackRows)
+    if (rebuiltMeanwhile) {
+      this.parts.admission.release(sessionId)
+      return rebuiltMeanwhile
+    }
     // Bound this session's reattach wait; timed-out compaction still commits durable history.
-    return await this.checkpointQueue.runWithDeadline(
+    return await this.parts.queue.runWithDeadline(
       sessionId,
       async () => {
         try {
           return await this.compactDurableRestoreSnapshot(sessionId, liveSnapshot, scrollbackRows)
         } finally {
-          this.releaseNonFinalCheckpointAdmission(sessionId)
-          this.overlayDeadlineWarnedSessionIds.delete(sessionId)
+          this.parts.admission.release(sessionId)
+          this.parts.admission.overlayDeadlineWarned.delete(sessionId)
         }
       },
-      DURABLE_HISTORY_OVERLAY_DEADLINE_MS,
+      Math.max(0, DURABLE_HISTORY_OVERLAY_DEADLINE_MS - (performance.now() - startedAt)),
       liveSnapshot,
-      {
-        onDeadline: () => {
-          if (!this.overlayDeadlineWarnedSessionIds.has(sessionId)) {
-            this.overlayDeadlineWarnedSessionIds.add(sessionId)
-            console.warn('[history] durable snapshot overlay deadline exceeded:', sessionId)
-          }
-        }
-      }
+      { onDeadline: () => this.reportOverlayDeadline(sessionId) }
     )
   }
 
-  protected tryAdmitNonFinalCheckpoint(sessionId: string): boolean {
-    if (this.nonFinalCheckpointAdmissionSessionIds.has(sessionId)) {
-      if (!this.nonFinalAdmissionDeniedSessionIds.has(sessionId)) {
-        this.nonFinalAdmissionDeniedSessionIds.add(sessionId)
-        console.warn('[history] non-final checkpoint already in flight:', sessionId)
-      }
-      return false
-    }
-    if (
-      this.nonFinalCheckpointAdmissionSessionIds.size >=
-      (this.constructor as typeof DaemonPtyBufferSnapshots).MAX_CONCURRENT_CHECKPOINTS
-    ) {
-      this.reportNonFinalGlobalAdmissionDenial(sessionId)
-      return false
-    }
-    this.nonFinalAdmissionDeniedSessionIds.delete(sessionId)
-    this.nonFinalCheckpointAdmissionSessionIds.add(sessionId)
-    return true
-  }
-
-  protected reportNonFinalGlobalAdmissionDenial(sessionId: string): void {
-    if (!this.nonFinalGlobalAdmissionWarningActive) {
-      this.nonFinalGlobalAdmissionWarningActive = true
-      console.warn('[history] non-final checkpoint global admission limit reached:', sessionId)
+  private reportOverlayDeadline(sessionId: string): void {
+    if (!this.parts.admission.overlayDeadlineWarned.has(sessionId)) {
+      this.parts.admission.overlayDeadlineWarned.add(sessionId)
+      console.warn('[history] durable snapshot overlay deadline exceeded:', sessionId)
     }
   }
 
-  protected releaseNonFinalCheckpointAdmission(sessionId: string): void {
-    if (this.nonFinalCheckpointAdmissionSessionIds.delete(sessionId)) {
-      this.nonFinalAdmissionDeniedSessionIds.delete(sessionId)
-      this.nonFinalGlobalAdmissionWarningActive = false
-    }
-  }
-
-  protected async compactDurableRestoreSnapshot(
+  private async compactDurableRestoreSnapshot(
     sessionId: string,
     liveSnapshot: NonNullable<GetSnapshotResult['snapshot']>,
     scrollbackRows?: number
   ): Promise<NonNullable<GetSnapshotResult['snapshot']>> {
-    if (!this.historyReader) {
+    // A writer can disappear while queued. Leave pending output for the next successful attach or Sleep.
+    if (!this.parts.historyManager?.hasWriter(sessionId) || !this.parts.historyReader) {
       return liveSnapshot
     }
     try {
       // Compact before reading to avoid racing the periodic checkpoint and creating a sequence gap.
-      const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
+      const checkpoint = await this.parts.checkpoints.takeSnapshotAndCheckpoint(sessionId, {
         teardown: false,
-        forceLiveSnapshot: this.sessionsNeedingLiveCheckpoint.has(sessionId),
-        requireContinuityProof: this.sessionsNeedingContinuityCheckpoint.has(sessionId)
+        forceLiveSnapshot: this.parts.needs.live.has(sessionId),
+        requireContinuityProof: this.parts.needs.continuity.has(sessionId)
       })
       if (checkpoint.checkpoint === 'committed') {
-        this.sessionsNeedingFullCheckpoint.delete(sessionId)
+        this.parts.needs.full.delete(sessionId)
       }
       if (checkpoint.checkpoint !== 'committed' || !checkpoint.snapshot) {
         return checkpoint.snapshot ?? liveSnapshot
+      }
+      if (scrollbackRows === undefined) {
+        this.recentRestores.keep(sessionId, liveSnapshot, checkpoint.snapshot)
       }
       return scrollbackRows !== undefined && checkpoint.snapshot.scrollbackLines > scrollbackRows
         ? await boundSnapshot(checkpoint.snapshot, scrollbackRows)
@@ -198,38 +208,4 @@ export abstract class DaemonPtyBufferSnapshots extends DaemonPtySessionControl {
       return liveSnapshot
     }
   }
-
-  async clearBuffer(id: string): Promise<void> {
-    await this.client.request('clearScrollback', { sessionId: id })
-    this.markSessionDirty(id)
-  }
-
-  async resetInputModes(id: string): Promise<void> {
-    await this.client.request('resetInputModes', { sessionId: id })
-    this.markSessionDirty(id)
-  }
-
-  async reportFocusLost(id: string): Promise<void> {
-    const support = focusLossReportSupport(this.protocolVersion)
-    if (support === 'unsupported' || (support === 'ask' && this.focusLossReportRejected)) {
-      return
-    }
-    try {
-      await this.client.request('reportFocusLost', { sessionId: id })
-    } catch (error) {
-      if (support !== 'ask' || !isUnknownRequestTypeError(error)) {
-        throw error
-      }
-      // A v55 daemon from 1.4.251 predates the request; its replacement is asked again.
-      this.focusLossReportRejected = true
-    }
-  }
-
-  async requestRepaint(id: string): Promise<void> {
-    if (this.protocolVersion >= REPAINT_REQUEST_PROTOCOL_VERSION) {
-      await this.client.request('requestRepaint', { sessionId: id })
-    }
-  }
-
-  acknowledgeDataEvent(_id: string, _charCount: number): void {}
 }

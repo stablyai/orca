@@ -1,4 +1,5 @@
-import { issueBrowserGuestNavigation } from '../host-guest/metadata/browser-guest-metadata-cache'
+import { restartStoppedAttach } from '@/lib/browser/guest/browser-page-deferred-attach'
+import { issueBrowserGuestNavigation } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import { queueKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
@@ -11,9 +12,8 @@ import {
   redactKagiSessionToken
 } from '../../../../../shared/browser/navigation/browser-url'
 import type { BrowserLoadError } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import '../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
-import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '../host-guest/recovery/browser-page-guest-recovery'
+import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '@/lib/browser/guest/browser-page-guest-recovery'
 import {
   getBrowserDisplayTitle,
   getNotebookPathFromBrowserUrl,
@@ -83,8 +83,14 @@ export function navigateBrowserPageToUrl({
       ? { committed: false, started: false, targetUrl: normalizedBrowserModelUrl }
       : null
     if (webview.dataset.orcaAttachWaiting) {
-      queueKagiPrivateInitialNavigation(browserTabId, targetUrl)
-      webview.dataset.orcaAttachRequestedUrl = normalizedBrowserModelUrl
+      queueKagiPrivateInitialNavigation(
+        browserTabId,
+        targetUrl,
+        webview.getAttribute('partition') ?? ''
+      )
+      if (!restartStoppedAttach(webview, normalizedBrowserModelUrl)) {
+        webview.dataset.orcaAttachRequestedUrl = normalizedBrowserModelUrl
+      }
     }
     issueBrowserGuestNavigation(webview, () => {
       webview.src = targetUrl

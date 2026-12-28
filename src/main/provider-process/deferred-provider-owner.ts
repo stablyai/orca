@@ -35,6 +35,11 @@ class DeferredPipe {
       endpoint.destroy()
       return
     }
+    // An endpoint can close while the launcher waits for the other pipes.
+    if (endpoint.destroyed) {
+      this.stream.destroy()
+      return
+    }
     let ended = false
     endpoint.once('end', () => (ended = true))
     endpoint.once('close', () => {
@@ -74,7 +79,7 @@ export class DeferredProviderOwner extends EventEmitter {
   private readonly pipes = new Map<number, DeferredPipe>()
   private settled = false
 
-  constructor() {
+  constructor(readonly hostColdStartReady?: Promise<void>) {
     super()
     for (const [fd, direction] of PIPE_DIRECTIONS) {
       this.pipes.set(fd, new DeferredPipe(direction))
@@ -87,6 +92,19 @@ export class DeferredProviderOwner extends EventEmitter {
   /** The owner already ended this launch by closing its gate. */
   get canceled(): boolean {
     return this.pipes.get(4)!.stream.destroyed
+  }
+
+  /** Fires immediately when the launch gate closes (or synchronously if already canceled). */
+  onCanceled(listener: () => void): () => void {
+    const gate = this.pipes.get(4)!.stream
+    if (gate.destroyed) {
+      listener()
+      return () => {}
+    }
+    gate.once('close', listener)
+    return () => {
+      gate.off('close', listener)
+    }
   }
 
   /** Endpoints arrive before any byte is written to them, so the launcher holds no input. */

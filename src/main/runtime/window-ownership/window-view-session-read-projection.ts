@@ -1,17 +1,14 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import {
-  MAIN_WINDOW_KEY,
-  type WindowOwnershipView
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY, type WindowOwnershipView } from '#shared/window-ownership/window-claims'
 import {
   getActiveSidebarWorkspaceId,
   workspaceKeyOfRow
-} from '../../../shared/workspace/identity/workspace-scope'
-import { setSafeProp } from '../../../shared/workspace-layout/persistence/stored-record-fields'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace/identity/workspace-scope'
+import { setSafeProp } from '#shared/workspace-layout/persistence/stored-record-fields'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   createBrowserWorkspaceOwnershipPredicate,
   resolveWorkspaceShareForKey,
@@ -26,6 +23,7 @@ import {
 } from './window-view-record-fence'
 import { projectScopedWorkspacesForRead } from './window-view-session-scoped-read'
 import type { WorkspaceShareLookup } from './window-view-split-fence'
+import { projectSplitsInFront } from './window-view-shared-split'
 
 function filterRecordByEntries<T>(
   record: Readonly<Record<string, T>> | undefined,
@@ -259,18 +257,15 @@ export function projectWindowSessionForRead(
     ...(stored.tabGroupLayouts !== undefined
       ? { tabGroupLayouts: filterRecordByKeys(stored.tabGroupLayouts, ownsWorkspace) }
       : {}),
-    ...(stored.activeGroupIdByWorktree !== undefined
-      ? {
-          activeGroupIdByWorktree: filterRecordByKeys(stored.activeGroupIdByWorktree, ownsWorkspace)
-        }
-      : {}),
+    activeGroupIdByWorktree: projectSplitsInFront(
+      stored.activeGroupIdByWorktree,
+      windowView,
+      partition,
+      ownsWorkspace,
+      splitShare
+    ),
     ...(stored.remoteSessionIdsByTabId !== undefined
       ? { remoteSessionIdsByTabId: filterRecordByKeys(stored.remoteSessionIdsByTabId, ownsTab) }
-      : {}),
-    ...(stored.desktopRelayOwnerByTabId !== undefined
-      ? {
-          desktopRelayOwnerByTabId: filterRecordByKeys(stored.desktopRelayOwnerByTabId, ownsTab)
-        }
       : {}),
     // Keep main's read unfiltered so paired-server saves and workspace move-backs never drop pop-out records.
     ...(!isMainSender && stored.sleepingAgentSessionsByPaneKey !== undefined

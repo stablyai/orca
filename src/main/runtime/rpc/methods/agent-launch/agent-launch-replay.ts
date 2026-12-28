@@ -16,7 +16,10 @@ import type {
   AgentSessionOperationRefusalCode
 } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import { resolveAgentSessionReplayOutcome } from '../../../../native-chat/agent-session-wire/operations/structured-agent-session-replay-outcome'
-import type { TerminalSpawnDispatch } from '../../../../agent-launch/agent-launch-not-started'
+import type {
+  TerminalSpawnDispatch,
+  WorktreeCreateRefusal
+} from '../../../../agent-launch/agent-launch-not-started'
 import type { RpcContext } from '../../core'
 import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import { agentLaunchFailureMessage } from './agent-launch-failure-code'
@@ -38,6 +41,7 @@ export type ReplaySafeLaunch = {
   attachOperationId: string
   callerKey: string
   terminalSpawn: TerminalSpawnDispatch
+  worktreeCreate: WorktreeCreateRefusal
   /** Queue provisional surface/prompt recording without awaiting it; ordered ledger transactions keep final settlement after it. */
   recordSurface: (provisional: AgentLaunchResult) => void
 }

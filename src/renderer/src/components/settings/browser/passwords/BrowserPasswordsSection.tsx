@@ -4,8 +4,10 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import type {
   BrowserPasswordEntrySummary,
   BrowserPasswordImportResult,
@@ -212,6 +214,9 @@ function BrowserPasswordsProfile({
     }
   }
 
+  const passwordImportBlocked = useOrcaTeamFeatureBlocked(
+    ORCA_CLOUD_TEAM_POLICY_FLAGS.browserPasswordImport
+  )
   const unavailableReason =
     view.status && !view.status.availability.available ? view.status.availability.reason : null
   const ready = view.loadedAt !== null && !unavailableReason
@@ -225,18 +230,20 @@ function BrowserPasswordsProfile({
           <p className="text-xs text-muted-foreground">
             {t(
               'settings.browser.passwords.profileDescription',
-              'Saved logins for the {{profile}} profile. Orca fills one only when you pick it under a sign-in field.',
+              'Orca fills a {{profile}} login only when you select it under a sign-in field.',
               { profile: profileLabel }
             )}
           </p>
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-2">
-          <BrowserPasswordImportMenu
-            browserProfileId={browserProfileId}
-            disabled={actionsDisabled}
-            onImportCsv={importCsv}
-            onImported={() => void refresh()}
-          />
+          {!passwordImportBlocked && (
+            <BrowserPasswordImportMenu
+              browserProfileId={browserProfileId}
+              disabled={actionsDisabled}
+              onImportCsv={importCsv}
+              onImported={() => void refresh()}
+            />
+          )}
           <Button
             type="button"
             variant="outline"
@@ -270,7 +277,7 @@ function BrowserPasswordsProfile({
 
       {ready && view.entries.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-6 text-center">
-          <KeyRound className="size-5 text-muted-foreground/60" />
+          <KeyRound className="size-5 text-muted-foreground opacity-60 forced-colors:opacity-100" />
           <div className="space-y-1">
             <p className="text-sm">
               {t('settings.browser.passwords.emptyTitle', 'No saved passwords yet')}
@@ -278,7 +285,7 @@ function BrowserPasswordsProfile({
             <p className="text-xs text-muted-foreground">
               {t(
                 'settings.browser.passwords.empty',
-                'Orca offers to save a login after you sign in. You can also bring them from another browser or a CSV file.'
+                'Save logins after signing in or import them from a browser or CSV file.'
               )}
             </p>
           </div>

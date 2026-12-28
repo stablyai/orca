@@ -1,6 +1,7 @@
-// Keyed record types for incremental workspace layout frames (E1, H6).
+// Keyed record types for incremental workspace layout frames.
 
 import type { EditorDraft } from '../persistence/workspace-layout-beside'
+import type { LayoutClosedTab } from '../workspace-layout-model'
 import type {
   PublishedBrowserTab,
   PublishedEditorFile,
@@ -15,7 +16,7 @@ export type PublishedWorkspaceFields = Omit<
   'tabs' | 'editorFiles' | 'editorDrafts' | 'browserTabs'
 >
 
-/** Per-file unsaved editor draft record keyed by `editorFileKey` so draft edits never resend the workspace record or other files' drafts (H6). */
+/** Per-file unsaved editor draft record keyed by `editorFileKey` so draft edits never resend the workspace record or other files' drafts. */
 export type PublishedEditorDraftRecord = EditorDraft & {
   key: string
 }
@@ -32,6 +33,7 @@ export type PublishedTreePane = Omit<
   | 'ptyGeneration'
   | 'status'
   | 'statusReason'
+  | 'exitCode'
   | 'resumeOutcome'
   | 'launchStatus'
 >
@@ -51,6 +53,7 @@ export type PublishedPaneBinding = Pick<
   | 'ptyGeneration'
   | 'status'
   | 'statusReason'
+  | 'exitCode'
   | 'resumeOutcome'
   | 'launchStatus'
 >
@@ -73,7 +76,10 @@ export type PublishedLayoutRecords = { workspace: PublishedWorkspaceFields } & {
 /** One kind's changes: `set` adds or replaces by key; `order` is every key in order, sent when it changed. */
 export type LayoutRecordChanges<T> = { set?: T[]; removed?: string[]; order?: string[] }
 
-export type WorkspaceLayoutRecordChanges = { workspace?: PublishedWorkspaceFields } & {
+export type WorkspaceLayoutRecordChanges = {
+  workspace?: PublishedWorkspaceFields
+  closedTerminalTabs?: LayoutRecordChanges<LayoutClosedTab & { tabId: string }>
+} & {
   [Kind in PublishedRecordKind]?: LayoutRecordChanges<PublishedRecordKinds[Kind]>
 }
 

@@ -21,7 +21,7 @@ export function EditorWordWrapSetting({
       id={GENERAL_SETTING_ANCHORS.editorWrap}
       title={t(
         'auto.components.settings.GeneralEditorSettingsSection.75e326278e',
-        'Editor word wrap'
+        'Wrap lines in the editor'
       )}
       description={t(
         'auto.components.settings.GeneralEditorSettingsSection.9b18de6eea',
@@ -34,7 +34,7 @@ export function EditorWordWrapSetting({
         <Label>
           {t(
             'auto.components.settings.GeneralEditorSettingsSection.75e326278e',
-            'Editor word wrap'
+            'Wrap lines in the editor'
           )}
         </Label>
         <p className="text-xs text-muted-foreground">
@@ -47,7 +47,7 @@ export function EditorWordWrapSetting({
       <SettingsSegmentedControl
         ariaLabel={t(
           'auto.components.settings.GeneralEditorSettingsSection.75e326278e',
-          'Editor word wrap'
+          'Wrap lines in the editor'
         )}
         value={settings.editorWordWrap === false ? 'off' : 'on'}
         onChange={(option) => updateSettings({ editorWordWrap: option === 'on' })}

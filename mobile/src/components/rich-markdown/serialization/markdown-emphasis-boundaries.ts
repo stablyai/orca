@@ -2,14 +2,13 @@ const WORD_CHAR = /^[\p{L}\p{M}\p{N}]/u
 const UNICODE_PUNCT = /^[\p{P}\p{S}]/u
 const BR_AT = /<[bB][rR][ \t]*\/?>/y
 
-const DELIM_STRIDE = 15
+const DELIM_STRIDE = 14
 const D_CHAR = 0
 const D_ORIG = 4
 const D_COUNT = 5
 const D_FLAGS = 6
-const D_LINE = 7
-const D_UNDER = 8
-const D_PREV = 9
+const D_UNDER = 7
+const D_PREV = 8
 
 const FLAG_CAN_OPEN = 1
 const FLAG_CAN_CLOSE = 2
@@ -93,7 +92,6 @@ function canMatchDelimiter(
   closerCount: number,
   closerOrig: number,
   closerFlags: number,
-  closerLine: number,
   closerUnder: number
 ): 0 | 1 | 2 {
   const ob = openerIdx * DELIM_STRIDE
@@ -128,9 +126,6 @@ function canMatchDelimiter(
       return 0
     }
   }
-  if (use === 1 && d[ob + D_LINE] !== closerLine) {
-    return 0
-  }
   return ch === 1 && d[ob + D_UNDER] !== closerUnder ? 0 : use
 }
 
@@ -147,7 +142,6 @@ export function urlClosesDelim(
   ch: number,
   start: number,
   end: number,
-  lineId: number,
   underscoreId: number
 ): number {
   const runLen = end - start
@@ -170,24 +164,10 @@ export function urlClosesDelim(
   const bottom = openersBottom ? openersBottom[bottomSlot]! : -1
   for (let idx = tail; idx > bottom; idx = d[idx * DELIM_STRIDE + D_PREV]!) {
     const ob = idx * DELIM_STRIDE
-    if (
-      (ch === 1 && d[ob + D_UNDER]! < underscoreId) ||
-      (runLen === 1 && d[ob + D_LINE]! < lineId)
-    ) {
+    if (ch === 1 && d[ob + D_UNDER]! < underscoreId) {
       break
     }
-    if (
-      canMatchDelimiter(
-        d,
-        idx,
-        ch,
-        runLen,
-        runLen,
-        canOpen ? FLAG_CAN_OPEN : 0,
-        lineId,
-        underscoreId
-      )
-    ) {
+    if (canMatchDelimiter(d, idx, ch, runLen, runLen, canOpen ? FLAG_CAN_OPEN : 0, underscoreId)) {
       return -2
     }
   }
@@ -218,16 +198,7 @@ export function matchOpener(
   const bottomSlot = slotFor(ch, mode, orig % 3, (cFlags & FLAG_CAN_OPEN) !== 0)
   const bottom = openersBottom ? openersBottom[bottomSlot]! : -1
   for (let idx = d[cb + D_PREV]!; idx > bottom; idx = d[idx * DELIM_STRIDE + D_PREV]!) {
-    const use = canMatchDelimiter(
-      d,
-      idx,
-      ch,
-      curCount,
-      orig,
-      cFlags,
-      d[cb + D_LINE]!,
-      d[cb + D_UNDER]!
-    )
+    const use = canMatchDelimiter(d, idx, ch, curCount, orig, cFlags, d[cb + D_UNDER]!)
     if (use) {
       return [idx, use, bottomSlot]
     }

@@ -1,0 +1,47 @@
+import type { BotSharePhoneCredentialOutbox } from '../../../bots/team-share/bot-share-phone-credentials'
+import { onSharedHostOneLinkTurnedOff } from '../../../bots/team-share/shared-host-one-link-switch'
+import { onTeamSharingSwitched } from '../../../bots/team-share/team-sharing-switch'
+import { peerViewEnded } from '../../../bots/team-share/teammate-peer-view-request'
+import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { ClientSockets } from './client-sockets'
+
+/** Closes a teammate's sockets as soon as what let them in ends: their share, sharing, or lanes. */
+export class SharingCutoff {
+  private stopFollowingSharing: (() => void) | null = null
+  private stopFollowingLanes: (() => void) | null = null
+
+  constructor(
+    private readonly host: {
+      sockets: Pick<ClientSockets, 'close' | 'closeLanes'>
+      phoneCredentials: Pick<BotSharePhoneCredentialOutbox, 'drain' | 'stop'>
+      runtime: Pick<OrcaRuntimeService, 'bots' | 'onBotsWritten'>
+    }
+  ) {}
+
+  follow(): void {
+    const { sockets, phoneCredentials, runtime } = this.host
+    // A teammate's view of another's workspace ends with that share, as the owner's view does.
+    runtime.onBotsWritten(() => {
+      const bots = runtime.bots.list()
+      sockets.close((socket) => peerViewEnded(socket.device, bots))
+    })
+    // Sharing off: every teammate's socket closes at once; their devices stay stored for when it's back.
+    this.stopFollowingSharing = onTeamSharingSwitched((on) => {
+      if (on) {
+        void phoneCredentials.drain()
+      } else {
+        phoneCredentials.stop()
+        sockets.close(
+          (socket) =>
+            socket.device.botShare !== undefined || socket.device.teammateView !== undefined
+        )
+      }
+    })
+    this.stopFollowingLanes = onSharedHostOneLinkTurnedOff(() => sockets.closeLanes())
+  }
+
+  stopFollowing(): void {
+    this.stopFollowingSharing?.()
+    this.stopFollowingLanes?.()
+  }
+}

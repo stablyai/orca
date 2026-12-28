@@ -21,6 +21,7 @@ import type {
 } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { OpenFile } from '../../store/slices/editor/types/open-file'
 import type { RuntimeBrowserPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+import { createListenerSet } from '../../../../shared/collections/listener-set'
 
 export const WEB_SESSION_GROUP_PREFIX = 'web-session-tabs:'
 export const WEB_SESSION_TABS_VISIBILITY_RESUME_STAGGER_MS = 100
@@ -45,6 +46,7 @@ export type SnapshotFreshness = {
   publicationEpoch: string
   snapshotVersion: number
   followApplied?: true
+  emptiedByUser?: true
 }
 
 export type ReceivedSessionTabsSnapshot = SnapshotFreshness & {
@@ -64,7 +66,12 @@ export type SessionTabsRuntimeHistory = RetiredValueHistory
 export type SessionTabsPublicationEpochHistory = RetiredValueHistory
 
 export type WebSessionTabsSnapshotApplyOptions = {
-  contentScope?: 'all' | 'agent-session'
+  /** `browser`: a paired desktop's pages in another server's workspace, and nothing else. */
+  contentScope?: 'all' | 'agent-session' | 'browser'
+  /** The workspace's server draws its groups: the frame may not add, drop or rearrange one. */
+  keepsServerGroups?: boolean
+  /** The workspace's server has not published its tabs yet: a paired desktop's rows wait for its groups. */
+  awaitsServerLayout?: boolean
   requestReceivedFrame?: number
   preserveLocalLayout?: boolean
   /** Leave pending focus intent intact for frame-drawn workspaces whose snapshot tab patch is dropped. */
@@ -165,6 +172,9 @@ const MAX_TRACKED_MAPPING_REVISIONS = 4096
 let hostSessionTabMappingChangeSequence = 0
 let hostSessionTabMappingsResetAt = 0
 const hostSessionTabMappingChangedAtByWorktree = new Map<string, number>()
+const hostSessionTabMappingListeners = createListenerSet()
+/** Mappings live outside the store, so a tab can change host ids with no store change. */
+export const subscribeHostSessionTabMappings = hostSessionTabMappingListeners.subscribe
 /** Records which workspace's host tab mappings changed; no workspace means all of them. */
 export function markHostSessionTabMappingsChanged(worktreeId?: string): void {
   hostSessionTabMappingChangeSequence += 1
@@ -178,6 +188,7 @@ export function markHostSessionTabMappingsChanged(worktreeId?: string): void {
   } else {
     hostSessionTabMappingChangedAtByWorktree.set(worktreeId, hostSessionTabMappingChangeSequence)
   }
+  hostSessionTabMappingListeners.notify()
 }
 /** Differs from an earlier read exactly when this workspace's host tab mappings may have changed. */
 export function hostSessionTabMappingRevision(worktreeId: string): number {
@@ -225,7 +236,7 @@ export type MirroredBrowserTab = {
   certificateFailure: BrowserCertificateFailure | null
   audible: boolean
   audioMuted: boolean
-  agentDriving: boolean
+  sourceTab: ReadyBrowserSurface
   remotePageId: string
   browserProfileId?: string
   placement?: RuntimeBrowserPlacement
@@ -274,6 +285,7 @@ export type WebSessionTabsSyncState = Pick<
     Pick<
       AppState,
       | 'agentSenderPublicationsByHost'
+      | 'wslMovedProjects'
       | 'automaticAgentResumeClaimsByTabId'
       // Client draft proves dirty-flag ownership (#21392); without one, follow host save state.
       | 'editorDrafts'
@@ -283,6 +295,7 @@ export type WebSessionTabsSyncState = Pick<
       | 'pendingStartupByTabId'
       | 'runtimePaneTitlesByTabId'
       | 'sleepingAgentSessionsByPaneKey'
+      | 'unverifiedPtyLossTabIds'
     >
   >
 

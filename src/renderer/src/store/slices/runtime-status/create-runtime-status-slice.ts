@@ -159,7 +159,9 @@ export const createRuntimeStatusSlice: (
     for (const id of lineageRetired) {
       get().setRuntimeAgentOrchestrationByPaneKey?.({}, toRuntimeExecutionHostId(id))
     }
+    get().forgetWslHostStatuses?.(removedIds)
     get().forgetRemoteServerUpdates?.(lineageRetired)
+    get().invalidateWorkspaceSpaceForEnvironments?.(lineageRetired)
     // Prune removed environments’ agent/command caches; partial test stores may omit these slices.
     get().retainRuntimeDetectedAgents?.(environments.map((environment) => environment.id))
     get().retainRuntimeTerminalQuickCommands?.(environments.map((environment) => environment.id))
@@ -304,14 +306,7 @@ export const createRuntimeStatusSlice: (
           // Early hydration may precede reachability; restored client pages need this desktop to attach as host.
           void ensureBrowserClientHostsForRestoredPages(get())
           // Replay closes missed during downtime before restored runtime records can reopen those tabs.
-          const {
-            clientHostedBrowserCloseIntentsByEnvironment,
-            clearClientHostedBrowserCloseIntents
-          } = get()
-          void replayClientHostedBrowserCloseIntents(environmentId, {
-            clientHostedBrowserCloseIntentsByEnvironment,
-            clearClientHostedBrowserCloseIntents
-          })
+          void replayClientHostedBrowserCloseIntents(environmentId, get())
         }
       },
       (snapshot) => get().applyRuntimeHostStatusSnapshot(snapshot)

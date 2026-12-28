@@ -1,4 +1,4 @@
-import { mcpToolIdentity, type NativeChatMcpIdentity } from './native-chat-tool-identity'
+import type { NativeChatMcpIdentity } from './native-chat-tool-identity'
 /** Share category glyphs across lifecycle states; change tone/failure marks only, preserving identity.
  * Glyphs are decorative: render the identifying tool word alongside them, never alone. */
 import { EDIT_TOOL_NAMES } from './native-chat-diff'
@@ -85,7 +85,11 @@ const CATEGORY_BY_ROW_WORD = new Map<string, NativeChatToolCategory>([
   ['agent', 'subAgentActivity'],
   // OpenCode 2.x's name for its task tool.
   ['subagent', 'subAgentActivity'],
+  // Antigravity's: it lasts while its subagent answers.
+  ['invoke_subagent', 'subAgentActivity'],
   ['webfetch', 'webSearch'],
+  // Grok and GitHub Copilot emit snake_case web_fetch.
+  ['web_fetch', 'webSearch'],
   ['todowrite', 'todoList'],
   ['update_plan', 'todoList'],
   // Antigravity's plan tool; its manage_task and schedule stay uncategorized and get their verbs from the row label.
@@ -133,7 +137,7 @@ export function nativeChatToolCategory(
   input?: unknown
 ): NativeChatToolCategory | null {
   const word = rowWord.trim().toLowerCase()
-  if (word.startsWith(MCP_TOOL_PREFIX) || mcpToolIdentity(rowWord, mcpIdentity) !== null) {
+  if (word.startsWith(MCP_TOOL_PREFIX) || (mcpIdentity?.server && mcpIdentity.tool)) {
     return 'mcpToolCall'
   }
   // Commands can carry patches without applying them; command identity takes precedence over edit vocabulary.

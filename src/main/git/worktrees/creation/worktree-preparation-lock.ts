@@ -8,12 +8,12 @@ import { canonicalWorktreePath } from '../catalog/worktree-path-comparison'
 import type { WorktreePreparationOperation } from './worktree-preparation-operation'
 import { lstat, readFile, realpath, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join, posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import {
   resolveGitMetadataPath,
   resolveWorktreeHostPath,
   type GitMetadataPathOptions
-} from '../../../../shared/git/metadata/git-metadata-path'
+} from '#shared/git/metadata/git-metadata-path'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
@@ -103,6 +103,27 @@ async function readCheckoutIdentity(
   }
 }
 
+/** Refresh recorded checkout identity when CoW seeding replaces the prepared directory inode. */
+export async function refreshPreparationCheckoutIdentity(
+  gitDir: string,
+  hostPath: string,
+  signal?: AbortSignal
+): Promise<void> {
+  const identityPath = toHostFilesystemPath(join(gitDir, CHECKOUT_IDENTITY_FILE))
+  try {
+    await lstat(identityPath)
+  } catch {
+    // Only refresh when an identity file was originally recorded (Git without `add --lock --reason`).
+    return
+  }
+  const identity = await readCheckoutIdentity(hostPath, signal).catch(() => null)
+  if (!identity) {
+    return
+  }
+  await writeFile(identityPath, `${identity.dev}:${identity.ino}:${identity.birthtimeNs}\n`).catch(
+    () => {}
+  )
+}
 /** Proves a directory missing its .git file is still the original prepared checkout, not a replacement. */
 export async function matchesRecordedPreparationCheckoutIdentity(
   gitDir: string,

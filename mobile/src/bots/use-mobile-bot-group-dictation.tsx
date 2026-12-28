@@ -65,6 +65,7 @@ export function useMobileBotGroupDictation({
       connState: connected ? 'connected' : 'disconnected',
       activeHandle: null,
       activeHandleRef,
+      showDictationSetup,
       setShowDictationSetup,
       dictationRouteContextRef,
       flushPendingLiveInputBeforeExternalSend: noTerminal,

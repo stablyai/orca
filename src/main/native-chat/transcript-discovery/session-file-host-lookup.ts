@@ -16,6 +16,8 @@ import { SESSION_FILE_ID_LAYOUTS, type SessionIdLookupAgent } from './session-fi
 
 export type HostSessionLookupOptions = {
   cwd?: string
+  /** Claude only: probe just the cwd's own buckets, as given and resolved, never every bucket. */
+  cwdBucketOnly?: boolean
   signal?: AbortSignal
   strictErrors?: boolean
   assertCurrent?: () => void

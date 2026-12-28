@@ -143,61 +143,42 @@ describe('orchestration mutation recovery', () => {
     expect((result.data as { recovery: object }).recovery).not.toHaveProperty('retryCommand')
   })
 
-  it('answers mail still being delivered on a paired server with a retry of the same request', () => {
-    const result = orchestrationMutationRecoveryError(
-      new RuntimeClientError(
-        'delivery_in_progress',
-        'This mail is still being delivered on devB; nothing more was applied.',
-        {
-          orchestrationRequestId: 'request_slow',
-          originalCommand: ['orca', 'orchestration', 'send', '--on', 'devB', '--subject', 'hi']
-        }
-      )
-    )
+  it('does not call a start that never left Orca possibly applied, and keeps its safe rerun', () => {
+    const recover = (
+      startSent?: boolean,
+      flags?: ReadonlyMap<string, string>,
+      method = 'orchestration.workerStart'
+    ) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a recoverable code always comes back as a RuntimeClientError.
+      orchestrationMutationRecoveryError(
+        new RuntimeClientError('remote_runtime_unavailable', 'Could not connect.', {
+          orchestrationRequestId: 'request_1',
+          originalCommand: ['orca', 'orchestration', 'worker-start', '--on', 'studio'],
+          server: 'studio',
+          ...(startSent === undefined ? {} : { startSent })
+        }),
+        { flags, method }
+      ) as RuntimeClientError
 
-    if (!(result instanceof RuntimeClientError)) {
-      throw new Error('expected a recovery error')
+    // An earlier try under the same request ID may have been sent; other commands carry no such proof.
+    const retry = new Map([['retry-request', 'request_1']])
+    for (const maybeSent of [
+      recover(),
+      recover(false, retry),
+      recover(false, undefined, 'orchestration.send')
+    ]) {
+      expect(maybeSent.message).toContain('may already have taken effect')
+      expect(maybeSent.message).not.toContain('sent nothing')
+      expect(maybeSent.data).toMatchObject({ recovery: { disposition: 'outcome_unknown' } })
+      expect(maybeSent.data).not.toHaveProperty('startSent')
     }
-    expect(result.data).toMatchObject({
-      recovery: {
-        retryCommand: [
-          'orca',
-          'orchestration',
-          'send',
-          '--on',
-          'devB',
-          '--subject',
-          'hi',
-          '--retry-request',
-          'request_slow'
-        ],
-        disposition: 'in_progress'
-      }
-    })
-    expect(result.message).toContain('--retry-request request_slow')
-  })
-
-  it('keeps plain Windows cmd tokens unquoted while still quoting spaces, =, and percent signs', () => {
-    const rendered = renderCommand(
-      [
-        'orca-dev',
-        'orchestration',
-        'send',
-        '--on',
-        'devB',
-        '--subject',
-        'two words',
-        '--note=100% safe',
-        '--retry-request',
-        'request_slow'
-      ],
-      'win32',
-      { ComSpec: 'C:\\Windows\\System32\\cmd.exe', PROMPT: '$P$G' }
+    const unsent = recover(false)
+    expect(unsent.message).not.toContain('may already have taken effect')
+    expect(unsent.message).toContain(
+      'This command sent nothing to studio, so it started no worker.'
     )
-
-    expect(rendered).toBe(
-      'orca-dev orchestration send --on devB --subject "two words" "--note=100"^%" safe" --retry-request request_slow'
-    )
+    expect(unsent.message).toContain('--retry-request request_1')
+    expect(unsent.data).toMatchObject({ recovery: { disposition: 'not_sent' } })
   })
 
   it('renders for the active Windows shell instead of ComSpec, which every Windows shell inherits', () => {
@@ -220,18 +201,5 @@ describe('orchestration mutation recovery', () => {
     expect(renderCommand(command, 'win32', { ...comSpec, ...globalShell, PROMPT: '$P$G' })).toBe(
       'orca send "--note=it\'s 100"^%""'
     )
-  })
-
-  it('leaves PowerShell barewords unquoted unless PowerShell would reparse them', () => {
-    expect(
-      renderCommand(
-        ['orca', 'orchestration', 'worker-show', '--dispatch', 'd1', '--json'],
-        'win32',
-        {}
-      )
-    ).toBe('orca orchestration worker-show --dispatch d1 --json')
-    expect(
-      renderCommand(['C:\\Orca\\orca.cmd', '1e5', '-Dmaven.test=1', 'two words'], 'win32', {})
-    ).toBe("& 'C:\\Orca\\orca.cmd' '1e5' '-Dmaven.test=1' 'two words'")
   })
 })

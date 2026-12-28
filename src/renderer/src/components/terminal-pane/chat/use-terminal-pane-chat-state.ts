@@ -9,33 +9,27 @@ import {
   nativeChatLaunchAgentForLeaf,
   resolveNativeChatLeafRoute,
   type NativeChatLeafRoute
-} from '../../native-chat/pane/routing/native-chat-leaf-routing'
-import type { TerminalPaneTitleController } from '../titles/use-terminal-pane-title-state'
+} from '@/lib/agent-session/tab-identity/native-chat-leaf-routing'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 import { readTerminalComposerDraft } from './terminal-composer-draft-read'
 
-export function useTerminalPaneChatState(controller: TerminalPaneTitleController) {
+export function useTerminalPaneChatState({
+  tabSurface,
+  paneHost,
+  chatOwner,
+  titles
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'chatOwner' | 'titles'>) {
+  const { tabId, worktreeId } = tabSurface
+  const { managerRef, paneCount } = paneHost
   const {
-    chatLeafId,
-    managerRef,
+    selectedChatLeafId,
     nativeChatTranscriptIsLocalReadable,
     onAgentExitedRef,
-    paneCount,
     setChatLeafId,
     setTabWideAgentHintLeafId,
-    tabId,
-    tabWideAgentHintLeafId,
-    worktreeId
-  } = controller
-  const {
-    clearCodexRestartNotice,
-    consumePendingPaneAccountRestart,
-    setTabCanExpandPane,
-    setTabLayout,
-    setTabPaneExpanded,
-    setTabViewMode,
-    suppressPtyExit,
-    toggleTabViewMode
-  } = useTerminalPaneStoreActions()
+    tabWideAgentHintLeafId
+  } = chatOwner
+  const { setTabLayout, setTabViewMode, toggleTabViewMode } = useTerminalPaneStoreActions()
 
   const {
     unifiedTabId,
@@ -49,7 +43,14 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
     terminalTab,
     restoredLayout,
     expectedLayoutLeafIds
-  } = useTerminalPaneTabState({ tabId, worktreeId, paneTitles: controller.paneTitles })
+  } = useTerminalPaneTabState({ tabSurface, titles })
+  // A frame can replace the chat before the incoming pane mounts. Keep a local pick still in the tree.
+  const chatLeafId =
+    isChatViewMode &&
+    savedLayout.chatLeafId &&
+    (!selectedChatLeafId || !expectedLayoutLeafIds.includes(selectedChatLeafId))
+      ? savedLayout.chatLeafId
+      : selectedChatLeafId
   const getNativeChatLeafIds = useCallback((): string[] => {
     const mountedLeafIds = managerRef.current?.getPanes().map((pane) => pane.leafId) ?? []
     return [...new Set([...expectedLayoutLeafIds, ...mountedLeafIds])]
@@ -126,7 +127,7 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
         // Keep the owner through the batched toggle that turns chat mode on.
         return
       }
-      if (route.chatLeafId !== chatLeafId) {
+      if (route.chatLeafId !== selectedChatLeafId) {
         setChatLeafId(route.chatLeafId)
       }
       const existingLayout = useAppStore.getState().terminalLayoutsByTabId[tabId]
@@ -146,6 +147,7 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
     [
       chatLeafId,
       isChatViewMode,
+      selectedChatLeafId,
       setTabLayout,
       setTabViewMode,
       tabId,
@@ -228,34 +230,29 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
   }, [findNativeChatPane])
 
   return {
-    setTabPaneExpanded,
-    setTabCanExpandPane,
-    suppressPtyExit,
-    consumePendingPaneAccountRestart,
-    clearCodexRestartNotice,
-    unifiedTabId,
-    isChatViewMode,
-    effectiveChatViewMode,
-    isTabPinned,
-    tabAgentTypeByLeaf,
-    setTabViewMode,
-    savedLayout,
-    terminalTab,
-    restoredLayout,
-    expectedLayoutLeafIds,
-    getNativeChatLeafIds,
-    getTabWideAgentHintLeafId,
-    getTabWideAgentHintLeafIdRef,
-    resolveTitleAgentForLeaf,
-    isChatEligibleForLeaf,
-    canToggleChatForLeaf,
-    toggleNativeChatForLeaf,
-    handleToggleNativeChat,
-    applyNativeChatLeafRoute,
-    switchNativeChatToTerminal,
-    readNativeChatTerminalDraft
+    savedTab: {
+      isTabPinned,
+      savedLayout,
+      terminalTab,
+      restoredLayout,
+      expectedLayoutLeafIds
+    },
+    chat: {
+      chatLeafId,
+      isChatViewMode,
+      effectiveChatViewMode,
+      tabAgentTypeByLeaf,
+      getNativeChatLeafIds,
+      getTabWideAgentHintLeafId,
+      getTabWideAgentHintLeafIdRef,
+      resolveTitleAgentForLeaf,
+      isChatEligibleForLeaf,
+      canToggleChatForLeaf,
+      toggleNativeChatForLeaf,
+      handleToggleNativeChat,
+      applyNativeChatLeafRoute,
+      switchNativeChatToTerminal,
+      readNativeChatTerminalDraft
+    }
   }
 }
-
-export type TerminalPaneChatController = TerminalPaneTitleController &
-  ReturnType<typeof useTerminalPaneChatState>

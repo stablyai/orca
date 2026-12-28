@@ -6,7 +6,7 @@ import {
   disambiguatePlainShellTabTitles
 } from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import {
-  readCanonicalPtyOwners,
+  readCanonicalPtyOwnersForLegacyRows,
   resolveCanonicalPtyClaim
 } from '../../../../shared/workspace-layout/terminal-topology/legacy-terminal-row-claims'
 import {
@@ -30,7 +30,11 @@ function withoutAbsorbedLegacyRows(
   session: WorkspaceSessionState,
   fallbackActiveTabId: string | null
 ): { rows: TerminalTab[]; selection: WorkspaceSessionState } {
-  const canonical = readCanonicalPtyOwners(session, worktreeId, persistedTabs)
+  const canonical = readCanonicalPtyOwnersForLegacyRows(session, worktreeId, persistedTabs)
+  if (!canonical) {
+    // The projection sorts its copy, never the stored rows.
+    return { rows: [...persistedTabs], selection: session }
+  }
   const canonicalTabIdByAbsorbedTabId = new Map<string, string>()
   const rows = persistedTabs.filter((row) => {
     const claim = resolveCanonicalPtyClaim(session, row, canonical)

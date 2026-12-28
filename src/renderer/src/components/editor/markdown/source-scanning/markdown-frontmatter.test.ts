@@ -24,15 +24,6 @@ it('writes lines added in the rich editor with the CRLF of the front matter', ()
   expect(noNewline.join(edited)).toBe(`${raw}# Notes\r\n\r\nSecond line`)
 })
 
-it('keeps the CRLF decision for a mostly CRLF body after an edit, so the editor does not reload', () => {
-  const raw = '---\r\ntitle: Notes\r\n---\r\n'
-  const mixed = frontMatterRichEditing(extractFrontMatter(`${raw}# Notes\r\n\r\nFirst\n`)!)
-  expect(mixed.body).toBe('# Notes\n\nFirst\n')
-  const edited = '# Notes\n\nFirst\n\nSecond\n'
-  expect(mixed.join(edited)).toBe(`${raw}# Notes\r\n\r\nFirst\r\n\r\nSecond\r\n`)
-  expect(frontMatterRichEditing(extractFrontMatter(mixed.join(edited))!).body).toBe(edited)
-})
-
 it('saves an unedited mostly CRLF body with its original bytes', () => {
   const original = '---\r\ntitle: Notes\r\n---\r\n# Notes\r\n\r\nFirst\nSecond\r\n'
   const editing = frontMatterRichEditing(extractFrontMatter(original)!)

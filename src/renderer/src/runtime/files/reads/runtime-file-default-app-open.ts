@@ -80,7 +80,12 @@ async function downloadPairedHostFile(
       'Downloading this file requires a newer Orca server. Update the server and try again.'
     )
   }
-  const grant = { target, worktreeId, absolutePath: remote.absolutePath }
+  const grant = {
+    target,
+    worktreeId,
+    absolutePath: remote.absolutePath,
+    expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
+  }
   const grantId = await liveGrantId(remote, grant)
   return downloadGrantedRuntimeFile({ ...grant, grantId }, name)
 }

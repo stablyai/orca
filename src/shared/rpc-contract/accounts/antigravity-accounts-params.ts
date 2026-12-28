@@ -11,6 +11,10 @@ export const AntigravityAccountTargetParams = lazyZodSchema(() =>
     .strict()
 )
 
+export const AntigravityAccountListParams = lazyZodSchema(() =>
+  AntigravityAccountTargetParams.extend({ usageMenu: z.literal(true).optional() })
+)
+
 export const AntigravityAccountMutationParams = lazyZodSchema(() =>
   z
     .object({
@@ -64,7 +68,8 @@ export const AntigravityUnheldTerminalsParams = lazyZodSchema(() =>
 
 export const AntigravityChatSignInStartParams = lazyZodSchema(() =>
   z.strictObject({
-    intent: z.enum(['signIn', 'changeAccount']).optional()
+    intent: z.enum(['signIn', 'changeAccount']).optional(),
+    signInAgain: z.literal(true).optional()
   })
 )
 

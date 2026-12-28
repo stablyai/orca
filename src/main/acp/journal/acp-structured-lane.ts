@@ -1,6 +1,9 @@
 // Preserve event order across journal backpressure; hold later events until the sink accepts.
 
-import { parseAgentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  parseAgentJournalItemKey
+} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   createProviderTimelineAssembler,
   type ProviderTimelineAssembler
@@ -14,6 +17,7 @@ import {
 import type { ProviderTimelineSink } from '../../native-chat/agent-session-timeline/provider-timeline-plan'
 import type { StructuredAgentSessionCommandRun } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AcpChildStops, AcpDialect } from '../acp-dialects/acp-dialect'
+import type { AcpLocalPidProbe } from '../timeline/acp-background-task-timeline'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { isAcpBackgroundTaskChildWorkEvent } from '../timeline/acp-background-task-child-work'
 import { AcpLiveChildWork, acpChildWorkEntries } from './acp-live-child-work'
@@ -55,6 +59,9 @@ export type AcpStructuredLaneDeps = {
   onAgentTurnEnded?: () => void
   /** An unprompted agent turn settled a session-loss notice. */
   onSessionLost?: (error: Error) => void
+  /** Present only when the provider child shares this OS PID namespace. */
+  probeLocalPid?: AcpLocalPidProbe
+  workingContextWindow?: (reported: number) => number
 }
 
 export class AcpStructuredLane {
@@ -87,7 +94,9 @@ export class AcpStructuredLane {
       dialect: deps.dialect,
       agentName: deps.agentName,
       onTextDropped: (drop) => this.reportTextDrop(drop),
-      numbersMessages: deps.requestGeneration !== undefined
+      numbersMessages: deps.requestGeneration !== undefined,
+      ...(deps.probeLocalPid ? { probeLocalPid: deps.probeLocalPid } : {}),
+      workingContextWindow: deps.workingContextWindow
     })
     this.assembler = createProviderTimelineAssembler({
       sink: deps.sink,
@@ -110,6 +119,13 @@ export class AcpStructuredLane {
 
   get openTurnId(): string | null {
     return this.assembler.openTurnId
+  }
+
+  turnItemId = (turn: string): string => {
+    const key = { source: 'provider' as const, value: turn }
+    return agentJournalItemKey(
+      this.requestIdentity.turn({ namespace: this.deps.providerSessionId, key })
+    )
   }
 
   /** See `ProviderTimelineAssembler.adoptTurn`; queued so adoption runs once earlier events drain. */
@@ -197,10 +213,9 @@ export class AcpStructuredLane {
     this.backpressure.close()
     this.translator.dispose()
     this.agentTurn.dispose()
-    const dropped = this.backlog.splice(0)
     this.assembler.dispose()
     this.turnWatchers.close()
-    dropPendingAcpRequests(dropped)
+    dropPendingAcpRequests(this.backlog.splice(0))
     // Observation has ended even if its journal edge was refused; drain admitted snapshots first.
     const end = (): void => this.publishSessionEnd()
     void Promise.resolve(this.deps.sink.written?.()).then(end, end)
@@ -291,9 +306,8 @@ export class AcpStructuredLane {
     this.failed = true
     this.backpressure.close()
     this.translator.dispose()
-    const dropped = this.backlog.splice(0)
     this.turnWatchers.close()
-    dropPendingAcpRequests(dropped)
+    dropPendingAcpRequests(this.backlog.splice(0))
     this.deps.onFailed(reason)
   }
 

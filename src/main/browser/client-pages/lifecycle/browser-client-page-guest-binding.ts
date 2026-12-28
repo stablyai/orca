@@ -1,6 +1,6 @@
 import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
 import type { BrowserRoutePageGuestIdentity } from '../../routing/guest-authority/browser-route-page-authority'
-import { resolveTabRegistrationWaiters } from '../../../ipc/browser/browser-tab-registration-wait'
+import { resolveTabRegistrationWaiters } from '../../guest-lifecycle/browser-tab-registration-wait'
 import { announceRegisteredBrowserExtensionTabIfLoaded } from '../../extensions/browser-extension-runtime-hooks'
 
 export type BrowserClientPageGuestBindingInput = {

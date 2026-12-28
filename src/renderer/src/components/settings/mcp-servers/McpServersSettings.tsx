@@ -15,11 +15,13 @@ import { useMcpCapabilityStatus } from './use-mcp-capability-status'
 export function McpServersSettings({
   target,
   subPage,
-  onSubPage
+  onSubPage,
+  onOpenServer
 }: {
   target: RuntimeClientTarget
   subPage: McpServerSubPage | null
   onSubPage: (page: McpServerSubPage | null) => void
+  onOpenServer: (page: McpServerSubPage) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const hostName = useSettingsHostLabel(target)
@@ -101,7 +103,7 @@ export function McpServersSettings({
       target={target}
       hostName={hostName}
       onOpenServer={(id, title, intent) =>
-        onSubPage({ id, title, host, ...(intent?.enterKey ? { enterKey: true } : {}) })
+        onOpenServer({ id, title, host, ...(intent?.enterKey ? { enterKey: true } : {}) })
       }
     />
   )

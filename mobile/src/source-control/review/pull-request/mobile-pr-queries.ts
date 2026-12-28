@@ -14,6 +14,7 @@ import {
   matchesGitHubWorkItemTarget,
   resolveGitHubWorkItemTarget
 } from '../../../../../src/shared/github/work-items/work-item-target'
+import { keepLoadedDescription } from '../../../../../src/shared/github/work-items/keep-loaded-description'
 import type { GitHubWorkItemDetails } from '../../../../../src/shared/github/work-items/work-item-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../src/shared/execution-host/execution-host'
 import { worktreeIdsEqual } from '../../../../../src/shared/worktree/id'
@@ -22,11 +23,7 @@ import {
   type HostQuerySignal,
   type HostSignalEvent
 } from '../../../query/host-query'
-import {
-  hostQueryKey,
-  type HostQueryParams,
-  type HostQueryTarget
-} from '../../../query/host-query-key'
+import { hostQueryKey, type HostQueryTarget } from '../../../query/host-query-key'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
   clearMobileWorktreeReviewLink,
@@ -34,7 +31,6 @@ import {
 } from '../creation/mobile-pr-link'
 import {
   fetchAssignableUsers,
-  fetchGithubRepoSlug,
   fetchHostedReviewForBranch,
   fetchPRChecks,
   fetchPRForBranch,
@@ -56,8 +52,6 @@ import {
 export {
   gitlabAssignableUsersQuery,
   gitlabMrChecksQuery,
-  gitlabMrDetailsQuery,
-  gitlabProjectRefFromInput,
   hostedReviewProviderQuery,
   NO_GITLAB_MR,
   type GitLabMrDetailsInput,
@@ -65,7 +59,7 @@ export {
 } from './mobile-gitlab-mr-queries'
 
 /** A PR repository as flat key params; null when the host decides (the workspace's own repo). */
-export type PrRepoParams = { owner: string | null; name: string | null; host: string | null }
+type PrRepoParams = { owner: string | null; name: string | null; host: string | null }
 
 export function prRepoParams(repo: GitHubOwnerRepo | GitHubPrRepoSlug | null | undefined) {
   return {
@@ -127,19 +121,6 @@ export type PrQueryScope = {
 export const NO_BRANCH: PrBranchInput = { branch: '', head: null, provider: 'github' }
 export const NO_PR: PrDetailsInput = { owner: null, name: null, host: null, number: 0 }
 export const NO_CHECKS: PrChecksInput = { ...NO_PR, head: null }
-
-/** Whether the workspace's repo has a GitHub remote (kept for legacy callers). */
-export const githubRepoSlugQuery = defineHostQuery({
-  family: 'github.repoSlug',
-  staleTime: 30 * 60_000,
-  fetch: async (client, target, _input: HostQueryParams) => {
-    const outcome = await fetchGithubRepoSlug(client, target.worktree ?? '')
-    if (!outcome.ok) {
-      throw new Error(outcome.error)
-    }
-    return outcome.result !== null
-  }
-})
 
 // A summary read without a check rollup keeps the complete observation it already had for the same head.
 function keepCheckObservation(
@@ -234,6 +215,7 @@ export const prChecksQuery = defineHostQuery({
 export const prDetailsQuery = defineHostQuery({
   family: 'pr.details',
   staleTime: Infinity,
+  keepCached: keepLoadedDescription,
   fetch: async (
     client,
     target,
@@ -253,13 +235,8 @@ export const prDetailsQuery = defineHostQuery({
     if (!outcome.ok) {
       throw new Error(outcome.error)
     }
-    if (
-      !matchesGitHubWorkItemTarget(outcome.result?.item, {
-        repository,
-        type: 'pr',
-        number: input.number
-      })
-    ) {
+    const requested = { repository, type: 'pr' as const, number: input.number }
+    if (!matchesGitHubWorkItemTarget(outcome.result?.item, requested)) {
       throw new Error('Unable to load pull request details.')
     }
     // matchesGitHubWorkItemTarget rejects a null result.

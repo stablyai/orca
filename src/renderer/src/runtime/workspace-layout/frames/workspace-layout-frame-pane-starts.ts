@@ -34,9 +34,13 @@ type PaneFact<T> = {
 const START: PaneFact<TerminalPaneStart> = {
   of: (pane) =>
     pane.status
-      ? { status: pane.status, ...(pane.statusReason ? { reason: pane.statusReason } : {}) }
+      ? {
+          status: pane.status,
+          ...(pane.statusReason ? { reason: pane.statusReason } : {}),
+          ...(pane.exitCode !== undefined ? { exitCode: pane.exitCode } : {})
+        }
       : null,
-  same: (a, b) => a?.status === b.status && a.reason === b.reason
+  same: (a, b) => a?.status === b.status && a.reason === b.reason && a.exitCode === b.exitCode
 }
 
 const RESUME_OUTCOME: PaneFact<TerminalPaneResumeOutcome> = {

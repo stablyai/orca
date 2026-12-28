@@ -8,6 +8,7 @@ export type BridgeSessionBack = {
   readonly claimed: boolean
   /** The negotiated storage keys the page's `ready` named; absent for a page that named none. */
   readonly storageKeys?: readonly string[]
+  readonly storageWriteId?: number
   /** The page's `ready` said it reads `connectionPath` frames. */
   readonly connectionPathFrames?: true
   /** The page's `ready` said it reads `appInactive` frames. */
@@ -16,6 +17,7 @@ export type BridgeSessionBack = {
   readonly appResumedFrames?: true
   readonly botItemLinks?: true
   readonly relayedGroupRooms?: true
+  readonly workspacePeerRoutes?: true
   /** The page's `ready` said it reads `connectorReturn` frames. */
   readonly connectorReturnFrames?: true
   /** Connector sources the live document claimed before a client-driven host rebuild. */

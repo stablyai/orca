@@ -1,5 +1,8 @@
 import { useMemo } from 'react'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '@/components/settings/section-layout/SettingsGroup'
 import { SkillSharedLinkRow } from './SkillSharedLinkRow'
 import type { OwnedSkillShares } from './use-owned-skill-shares'
 
@@ -9,10 +12,13 @@ function matchesQuery(name: string, query: string): boolean {
 
 export function SkillSharedLinksView({
   query,
-  shares: { shares, loading, error, busyShareId, revoke, refresh }
+  shares: { shares, loading, error, busyShareIds, revoke, refresh },
+  bounded = false
 }: {
   query: string
   shares: OwnedSkillShares
+  /** Scrolls past five links instead of growing, for a list that sits inside a longer page. */
+  bounded?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const visible = useMemo(
@@ -22,9 +28,14 @@ export function SkillSharedLinksView({
 
   if (error) {
     return (
-      <p className="rounded-md border border-border p-3 text-xs text-destructive" role="alert">
-        {error}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-3">
+        <p className="min-w-0 flex-1 text-xs text-destructive" role="alert">
+          {error}
+        </p>
+        <Button type="button" variant="outline" size="xs" disabled={loading} onClick={refresh}>
+          {t('auto.components.skills.SkillsPage.retry', 'Retry')}
+        </Button>
+      </div>
     )
   }
 
@@ -63,12 +74,20 @@ export function SkillSharedLinksView({
           'Only people with a link can open it. Unshare a link to block future inspection and installs.'
         )}
       </p>
-      <ul className="divide-y divide-border rounded-md border border-border">
+      <ul
+        className={cn(
+          'divide-y divide-border rounded-md border border-border',
+          // Collapsed rows are ~53px; the cap shows five and half the sixth.
+          bounded &&
+            visible.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+            'scrollbar-sleek scrollbar-sleek-persistent max-h-74 overflow-y-auto overscroll-contain'
+        )}
+      >
         {visible.map((share) => (
           <SkillSharedLinkRow
             key={share.id}
             share={share}
-            busy={busyShareId === share.id}
+            busy={busyShareIds.has(share.id)}
             onRevoke={() => void revoke(share)}
             onDeleted={refresh}
           />

@@ -2,7 +2,11 @@ import type { StatementResultingChanges } from 'node:sqlite'
 import type { SqliteRow } from './sqlite-statement'
 
 export class SqliteIntegerReader {
-  readBigInts = false
+  readBigInts: boolean
+
+  constructor(readBigInts = false) {
+    this.readBigInts = readBigInts
+  }
 
   row(row: SqliteRow): SqliteRow {
     if (!this.readBigInts) {

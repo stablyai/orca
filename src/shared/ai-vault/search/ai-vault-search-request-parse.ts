@@ -10,11 +10,14 @@ import type { AiVaultSearchScopeIdentity } from './ai-vault-search-scope'
 import type { AiVaultSearchRequest } from './ai-vault-search-types'
 import {
   AI_VAULT_SEARCH_NAMED_SESSIONS_MAX,
+  AI_VAULT_TITLE_FIT,
   type AiVaultSearchNamedSession
 } from './ai-vault-search-title-match'
+import { isPlainRecord } from '../../validation/plain-record'
 
 const VALID_AGENTS: ReadonlySet<string> = new Set<string>(AI_VAULT_AGENTS)
 const VALID_SORTS: ReadonlySet<string> = new Set<string>(AI_VAULT_SEARCH_SORTS)
+const TITLE_FITS = Object.values(AI_VAULT_TITLE_FIT)
 const ISO_DATETIME_WITH_OFFSET_RE =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-](\d{2}):(\d{2}))$/
 
@@ -64,10 +67,6 @@ function sinceAsStoredInstant(since: string): string {
   return new Date(cutoffMs).toISOString()
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function copyCheckedStrings(
   value: unknown,
   check: (item: string) => boolean,
@@ -92,7 +91,7 @@ function copyCheckedStrings(
 }
 
 function parseFilters(raw: unknown): NonNullable<AiVaultSearchRequest['filters']> {
-  if (!isRecord(raw)) {
+  if (!isPlainRecord(raw)) {
     throw new Error('Invalid search filters.')
   }
   const filters: NonNullable<AiVaultSearchRequest['filters']> = {}
@@ -134,7 +133,7 @@ function parseNamedSessions(raw: unknown): AiVaultSearchNamedSession[] {
   }
   return raw.map((entry: unknown) => {
     if (
-      !isRecord(entry) ||
+      !isPlainRecord(entry) ||
       typeof entry.agent !== 'string' ||
       entry.agent.length < 1 ||
       entry.agent.length > 64 ||
@@ -144,12 +143,19 @@ function parseNamedSessions(raw: unknown): AiVaultSearchNamedSession[] {
     ) {
       throw new Error('Invalid search namedSessions.')
     }
-    return { agent: entry.agent, sessionId: entry.sessionId }
+    if (entry.fit === undefined) {
+      return { agent: entry.agent, sessionId: entry.sessionId }
+    }
+    const fit = TITLE_FITS.find((value) => value === entry.fit)
+    if (fit === undefined) {
+      throw new Error('Invalid search namedSessions.')
+    }
+    return { agent: entry.agent, sessionId: entry.sessionId, fit }
   })
 }
 
 function parseWithin(raw: unknown): AiVaultSearchScopeIdentity {
-  if (!isRecord(raw)) {
+  if (!isPlainRecord(raw)) {
     throw new Error('Invalid search scope identity.')
   }
   if (
@@ -176,7 +182,7 @@ function parseWithin(raw: unknown): AiVaultSearchScopeIdentity {
  * it never loads Zod (~12 MB RSS) during startup, scanning, or background indexing.
  */
 export function parseAiVaultSearchRequest(raw: unknown): AiVaultSearchRequest {
-  if (!isRecord(raw) || typeof raw.query !== 'string') {
+  if (!isPlainRecord(raw) || typeof raw.query !== 'string') {
     throw new Error('Invalid search request.')
   }
   const result: AiVaultSearchRequest = { query: raw.query }

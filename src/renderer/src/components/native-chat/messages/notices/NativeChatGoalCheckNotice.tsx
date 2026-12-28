@@ -10,6 +10,7 @@ export function NativeChatGoalCheckNotice({ text }: { text: string }): React.JSX
         count: Number(text.slice(0, newline)),
         defaultValue_one: '{{count}} check'
       })}
+      revealChevronOnHover
     >
       <p className="whitespace-pre-wrap break-words text-sm text-chat-foreground">
         {text.slice(newline + 1)}

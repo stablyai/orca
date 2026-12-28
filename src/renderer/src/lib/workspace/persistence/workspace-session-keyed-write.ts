@@ -1,4 +1,4 @@
-import { TERMINAL_TITLE_SCOPE, UNIFIED_TITLE_SCOPE } from './workspace-session-title-partitions'
+import { TERMINAL_TITLE_SCOPE } from './workspace-session-title-partitions'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
@@ -26,10 +26,10 @@ import { withoutSecondaryDiscardedPatchFields } from './secondary-window-session
 import {
   ACTIVE_BROWSER_TAB_KEYED_FIELD,
   ACTIVE_FILE_ID_KEYED_FIELD,
-  ACTIVE_GROUP_KEYED_FIELD,
   ACTIVE_TAB_TYPE_KEYED_FIELD,
   DEFAULT_TABS_APPLIED_KEYED_FIELD,
   GLOBAL_KEYED_SESSION_FIELDS,
+  isUnifiedTabSessionInput,
   LAST_VISITED_KEYED_FIELD,
   TERMINAL_LAYOUTS_KEYED_FIELD
 } from './workspace-session-keyed-scopes'
@@ -37,8 +37,8 @@ import { buildKeyedTerminalLayoutEntries } from './main-owned-terminal-layout-ke
 import {
   assignKeyedGlobalField,
   directWorktreeRecordOf,
-  hasEditOpenFile,
-  isBrowserWorkspaceStaged,
+  hasRestorableOpenFile,
+  isUnsavedBrowserTab,
   isSafeGlobalFocusState
 } from './workspace-session-keyed-globals'
 
@@ -97,7 +97,7 @@ export function buildWorkspaceSessionKeyedWrite(
       entries[field] = builtLayouts
       continue
     }
-    if (field === UNIFIED_TITLE_SCOPE || field === ACTIVE_GROUP_KEYED_FIELD) {
+    if (isUnifiedTabSessionInput(field)) {
       unifiedWorktrees ??= new Set()
       scope.forEach((wt) => unifiedWorktrees!.add(wt))
       continue
@@ -107,7 +107,7 @@ export function buildWorkspaceSessionKeyedWrite(
       for (const wt of scope) {
         activeTypeWorktrees.add(wt)
         const fileId = snapshot.activeFileIdByWorktree[wt]
-        if (fileId && hasEditOpenFile(snapshot.openFiles, wt, fileId)) {
+        if (fileId && hasRestorableOpenFile(snapshot.openFiles, wt, fileId)) {
           recordSet(field, wt, fileId)
         } else {
           recordRemove(field, wt)
@@ -139,7 +139,7 @@ export function buildWorkspaceSessionKeyedWrite(
       } else if (
         field === ACTIVE_BROWSER_TAB_KEYED_FIELD &&
         typeof source[key] === 'string' &&
-        isBrowserWorkspaceStaged(snapshot, source[key])
+        isUnsavedBrowserTab(snapshot, key, source[key])
       ) {
         recordSet(field, key, null)
       } else {
@@ -157,7 +157,7 @@ export function buildWorkspaceSessionKeyedWrite(
       const tabType = snapshot.activeTabTypeByWorktree[wt]!
       if (
         tabType === 'editor' &&
-        !hasEditOpenFile(snapshot.openFiles, wt, snapshot.activeFileIdByWorktree[wt])
+        !hasRestorableOpenFile(snapshot.openFiles, wt, snapshot.activeFileIdByWorktree[wt])
       ) {
         recordRemove(ACTIVE_TAB_TYPE_KEYED_FIELD, wt)
       } else {

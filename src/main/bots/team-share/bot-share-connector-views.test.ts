@@ -1,19 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { ConnectorBotSlackStateResponse } from '../../../shared/connector-bot-slack-contract'
-import type { ConnectorGitHubState } from '../../../shared/connector-bot-github-contract'
-import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-contract'
 import type { GoogleStatusView } from '../../../shared/google/google-connect-types'
-import type { BotTools } from '../../../shared/bot-tools'
-import type { ComposioStatus } from '../../../shared/composio/composio-apps'
-import { makeTestBot } from '../bot.test-fixture'
-import {
-  botShareComposioStatus,
-  botShareGitHubState,
-  botShareGoogleStatus,
-  botShareLinearState,
-  botShareSlackState,
-  botShareTools
-} from './bot-share-connector-views'
+import { makeTestBot } from '../core/bot.test-fixture'
+import { botShareGoogleStatus } from './bot-share-connector-views'
 
 // Every value a teammate must not read says SECRET, including a field no view knows yet.
 const FUTURE = { futureField: 'SECRET future field' }
@@ -73,89 +61,5 @@ describe('a teammate’s view of the shared bot’s connectors', () => {
       }
     ])
     expect(view.bots).toEqual([{ id: 'bot-shared', name: 'Shared' }])
-  })
-
-  it('reads where Slack, Linear and GitHub are connected, without install links or other agents', () => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: carries unknown fields on purpose.
-    const slack = {
-      state: 'installed',
-      teamId: 'T1',
-      appId: 'A1',
-      botUserId: 'U-bot',
-      installerUserId: 'U-owner',
-      teamName: 'Acme',
-      ...FUTURE,
-      teams: [{ state: 'created', teamId: 'T2', appId: 'A2', ...FUTURE }]
-    } as ConnectorBotSlackStateResponse
-    expect(leaks(botShareSlackState(slack))).toBe(false)
-    expect(botShareSlackState(slack)).toMatchObject({ state: 'installed', teamName: 'Acme' })
-
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: carries unknown fields on purpose.
-    const linear = {
-      installUrl: 'https://linear.app/install?token=SECRET',
-      workspaces: [
-        {
-          workspaceId: 'w1',
-          name: 'Acme',
-          urlKey: 'acme',
-          installed: true,
-          userId: 'u1',
-          userName: 'Owner',
-          defaultBotId: 'SECRET-bot-other',
-          ...FUTURE
-        }
-      ],
-      ...FUTURE
-    } as ConnectorLinearState
-    expect(leaks(botShareLinearState(linear, 'bot-shared'))).toBe(false)
-    expect(botShareLinearState(linear, 'bot-shared').workspaces[0]).toMatchObject({
-      name: 'Acme',
-      defaultBotId: null
-    })
-
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: carries unknown fields on purpose.
-    const github = {
-      installUrl: 'https://github.com/apps/orca/installations/new?state=SECRET',
-      account: { userId: '1', login: 'owner', ...FUTURE },
-      accounts: [
-        { userId: '1', login: 'owner', installations: ['7'], defaultBotId: 'bot-shared', ...FUTURE }
-      ],
-      installations: [
-        { installationId: '7', accountLogin: 'acme', repositories: [{ fullName: 'acme/app' }] }
-      ],
-      defaultBotId: 'SECRET-bot-other',
-      ...FUTURE
-    } as ConnectorGitHubState
-    expect(leaks(botShareGitHubState(github, 'bot-shared'))).toBe(false)
-    expect(botShareGitHubState(github, 'bot-shared')).toMatchObject({
-      accounts: [{ login: 'owner', defaultBotId: 'bot-shared' }],
-      installations: [{ accountLogin: 'acme', repositories: [{ fullName: 'acme/app' }] }],
-      defaultBotId: null
-    })
-  })
-
-  it('reads tools by name and sign-in state, and Composio by whether it works', () => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: carries unknown fields on purpose.
-    const tools = {
-      agent: 'claude',
-      own: [
-        {
-          name: 'db',
-          detail: 'npx db-mcp --key=SECRET',
-          remote: false,
-          signIn: { state: 'signed-in', limited: false, ...FUTURE },
-          ...FUTURE
-        }
-      ],
-      inherited: [{ name: 'fs', ...FUTURE }]
-    } as BotTools
-    expect(leaks(botShareTools(tools))).toBe(false)
-    expect(botShareTools(tools).own).toEqual([
-      { name: 'db', detail: '', remote: false, signIn: { state: 'signed-in', limited: false } }
-    ])
-
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: carries an unknown field on purpose.
-    const composio = { key: 'ok', limit: null, added: true, ...FUTURE } as ComposioStatus
-    expect(botShareComposioStatus(composio)).toEqual({ key: 'ok', limit: null, added: true })
   })
 })

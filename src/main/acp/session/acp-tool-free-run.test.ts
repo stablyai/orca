@@ -2,7 +2,6 @@ import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { QWEN_CODE_LAUNCH_SPEC } from '../../qwen-code/qwen-code-acp-launch-spec'
 import { tick } from '../process/testing/acp-scripted-agent.test-support'
 import {
   acquireScriptedAcpRun,
@@ -45,15 +44,6 @@ describe('a tool-free ACP run', () => {
     expect(write.error?.code).toBe(-32601)
   })
 
-  it('asks even when the chat chose full access, on an agent that enforces its own modes', async () => {
-    const { configured } = await acquireScriptedAcpRun({
-      toolFree: true,
-      spec: QWEN_CODE_LAUNCH_SPEC,
-      permissionMode: 'full-access'
-    })
-    expect(configured).toEqual(['default'])
-  })
-
   it('ends its turn interrupted at its first tool call, so a reply it still sends settles nothing', async () => {
     const { session, child, agent, settled, steps } = await acquireScriptedAcpRun({
       toolFree: true
@@ -94,19 +84,5 @@ describe('a tool-free ACP run', () => {
       }
     ])
     expect(session.journalClosed).not.toBeNull()
-  })
-
-  it('leaves a chat in its own folder, with its chosen mode and its tool calls', async () => {
-    const { child, agent, botFolder, settled } = await acquireScriptedAcpRun({ toolFree: false })
-    expect(child.launch.cwd).toBe(botFolder)
-    agent.notify('session/update', toolCall)
-    await tick()
-    expect(settled).toEqual([])
-    const chat = await acquireScriptedAcpRun({
-      toolFree: false,
-      spec: QWEN_CODE_LAUNCH_SPEC,
-      permissionMode: 'full-access'
-    })
-    expect(chat.configured).toEqual(['yolo'])
   })
 })

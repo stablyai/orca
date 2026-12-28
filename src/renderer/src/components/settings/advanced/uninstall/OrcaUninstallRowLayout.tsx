@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import type { OrcaUninstallStep } from '../../../../../../shared/uninstall/orca-uninstall-types'
 import { cn } from '@/lib/class-names'
-import { getOrcaUninstallStepStates } from './orca-uninstall-plan-state'
+import { getOrcaUninstallStepStates } from '../../../../../../shared/uninstall/orca-uninstall-steps'
 import {
   getOrcaUninstallSlotKind,
   OrcaUninstallStatusIcon,

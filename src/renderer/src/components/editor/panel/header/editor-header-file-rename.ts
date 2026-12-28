@@ -4,6 +4,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { basename } from '@/lib/path'
 import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
+import { renamedFileName } from '../../../../../../shared/file-names/renamed-file-name'
 import { getUntitledFileRoot } from '../untitled-rename/untitled-file-rename-path'
 import { useAppStore } from '@/store/index'
 import { editorTabDocumentFolderAccess } from '@/lib/files/access/local-file-access'
@@ -61,11 +62,11 @@ export function useEditorHeaderFileRename(activeFile: OpenFile): EditorHeaderFil
       setIsRenaming(false)
       return
     }
-    const newName = input.value.trim()
+    const newName = renamedFileName(input.value, currentFileName)
     // Enter unmounts the input and triggers blur; consume that trailing event to avoid a second rename.
     renameCancelledRef.current = true
     setIsRenaming(false)
-    if (!newName || newName === currentFileName) {
+    if (!newName) {
       return
     }
     const worktreePath = getUntitledFileRoot(activeFile, worktree?.path ?? null)

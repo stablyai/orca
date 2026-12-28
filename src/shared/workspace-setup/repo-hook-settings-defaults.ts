@@ -1,4 +1,4 @@
-import { DEFAULT_SETUP_AGENT_STARTUP_POLICY } from '../agent-launch/startup/setup-agent-startup-policy'
+import { DEFAULT_SETUP_AGENT_STARTUP_POLICY } from './setup-agent-startup-policy'
 import type { RepoHookSettings, SetupAgentStartupPolicy } from './orca-yaml-hook-types'
 
 export function getDefaultRepoHookSettings(): RepoHookSettings {

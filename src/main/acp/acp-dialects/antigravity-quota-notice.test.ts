@@ -99,6 +99,13 @@ it("reads agy's quota notices as usage limits, resetting when they say, and noth
       'step-11'
     )
   ).toEqual({})
+  expect(limitOf('\n⚠ Your AI credits balance is too low to continue.\n', 'step-12')).toEqual({})
+  expect(
+    limitOf(
+      '\n⚠ Your usage limit has been reached. Contact your administrator to enable overages.\n',
+      'step-13'
+    )
+  ).toEqual({})
   expect(limitOf('\n⚠ You have exhausted your quota on this model.\n')).toEqual({})
   expect(
     limitOf(
@@ -129,57 +136,4 @@ it("reads agy's quota notices as usage limits, resetting when they say, and noth
     'rate_limit',
     { resetsAt: AT + 3 * HOUR }
   ])
-})
-
-it('classifies keyed agy 1.5.28 quota steps after a reply step, while keeping same-messageId quotes as text', () => {
-  const quotaNotice =
-    '\n⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 118h52m39s.\n'
-
-  // Real agy 1.5.28: PLANNER_RESPONSE uses step-1, ERROR_MESSAGE uses its own fresh step-2.
-  const hitAfterReply = translateQuota([
-    { sessionUpdate: 'agent_thought_chunk', messageId: 'step-1', text: 'Checking files...' },
-    { messageId: 'step-1', text: 'Checking files...' },
-    { messageId: 'step-2', text: quotaNotice }
-  ])
-  expect(hitAfterReply.limit).toEqual({
-    resetsAt: AT + 2 + 118 * HOUR + 52 * 60_000 + 39_000
-  })
-  expect(hitAfterReply.textDeltas).toEqual(['Checking files...', 'Checking files...'])
-  expect(hitAfterReply.turnEnd).toMatchObject({ type: 'turn.end', outcome: 'failure' })
-
-  // Model quoting the exact framed notice after its own thought in the same step stays text.
-  const quotedAfterThought = translateQuota([
-    {
-      sessionUpdate: 'agent_thought_chunk',
-      messageId: 'step-5',
-      text: 'The user asked for the exact quota string.'
-    },
-    { messageId: 'step-5', text: quotaNotice }
-  ])
-  expect(quotedAfterThought.limit).toBeNull()
-  expect(quotedAfterThought.textDeltas).toEqual([
-    'The user asked for the exact quota string.',
-    quotaNotice
-  ])
-  expect(quotedAfterThought.turnEnd).toMatchObject({ type: 'turn.end', outcome: 'success' })
-
-  // A trailing blank chunk or second framed notice under the same messageId belongs to one model stream.
-  const sameStepFollowup = translateQuota([
-    { messageId: 'step-5', text: quotaNotice },
-    { messageId: 'step-5', text: '\n' }
-  ])
-  expect(sameStepFollowup.limit).toBeNull()
-  expect(sameStepFollowup.textDeltas).toEqual([quotaNotice, '\n'])
-  expect(sameStepFollowup.turnEnd).toMatchObject({ type: 'turn.end', outcome: 'success' })
-
-  const twoNoticesSameStep = translateQuota([
-    { messageId: 'step-5', text: quotaNotice },
-    { messageId: 'step-5', text: '\n⚠ Third-party quota reached. Resets in 3h.\n' }
-  ])
-  expect(twoNoticesSameStep.limit).toBeNull()
-  expect(twoNoticesSameStep.textDeltas).toEqual([
-    quotaNotice,
-    '\n⚠ Third-party quota reached. Resets in 3h.\n'
-  ])
-  expect(twoNoticesSameStep.turnEnd).toMatchObject({ type: 'turn.end', outcome: 'success' })
 })

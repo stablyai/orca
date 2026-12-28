@@ -51,7 +51,7 @@ export function WorktreeJumpPaletteProjectRow({
       onSelect={() => controller.handleSelectItem(entry)}
       shape="palette-row"
     >
-      <div className="flex h-5 w-4 shrink-0 items-center justify-center self-start text-muted-foreground/85">
+      <div className="flex h-5 w-4 shrink-0 items-center justify-center self-start text-muted-foreground opacity-85 forced-colors:opacity-100">
         <FolderTree className="size-3.5" aria-hidden="true" />
       </div>
       <div className="min-w-0 flex-1">
@@ -108,7 +108,7 @@ export function WorktreeJumpPaletteActionRow({
       onSelect={() => controller.handleSelectItem(entry)}
       shape="palette-row"
     >
-      <div className="flex h-5 w-4 shrink-0 items-center justify-center self-start text-muted-foreground/85">
+      <div className="flex h-5 w-4 shrink-0 items-center justify-center self-start text-muted-foreground opacity-85 forced-colors:opacity-100">
         <Icon className="size-3.5" aria-hidden="true" />
       </div>
       <div className="min-w-0 flex-1">

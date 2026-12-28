@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHostLabel } from '@/components/bots/use-bot-host-label'
+import { useBotHostLabel } from '@/components/bots/hosts/use-bot-host-label'
 import type { Bot, BotNotifications } from '../../../../../shared/bot-types'
 
 export type BotNotificationToggle = {

@@ -1,5 +1,6 @@
 import { type RefObject, useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import { Collapse } from '@/components/ui/collapse'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
@@ -7,7 +8,7 @@ import { emitBrowserCookieImportToast } from '@/lib/browser/cookies/browser-cook
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { BrowserSignInImportOffer } from '../../../../../../shared/browser/cookies/browser-sign-in-import-offer'
 import type { BrowserCookieImportSummary } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { useBrowserAgentDrivesAnyPage } from '../../agent-cursor/browser-agent-activity-state'
+import { useBrowserAgentDrivesAnyPage } from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import { useBrowserPageCookieImport } from '../profile-routing/use-browser-page-cookie-import'
 import {
   BrowserSignInImportBanner,
@@ -42,22 +43,32 @@ type BannerProps = {
   onImported?: (done: BrowserSignInImportDone) => void
 }
 
-export function BrowserPageSignInImportBanner(props: BannerProps): React.JSX.Element | null {
+export function BrowserPageSignInImportBanner(props: BannerProps): React.JSX.Element {
   const offer = useBrowserSignInImportOffer(props.browserPageId)
   const enabled = useAppStoreKey(
     'settings',
     (settings) => settings?.browserSuggestSignInImport !== false
   )
   const hostMountedRef = useMountedRef()
+  const visible = Boolean(offer && enabled)
+  const [lastOffer, setLastOffer] = useState<BrowserSignInImportOffer | null>(offer)
+  if (visible && offer && offer !== lastOffer) {
+    setLastOffer(offer)
+  }
+  const displayedOffer = visible ? offer : lastOffer
   // Keyed so a new offer starts from its own phase.
-  return offer && enabled ? (
-    <SignInImportOfferBanner
-      key={offer.offerId}
-      offer={offer}
-      hostMountedRef={hostMountedRef}
-      {...props}
-    />
-  ) : null
+  return (
+    <Collapse open={visible}>
+      {displayedOffer ? (
+        <SignInImportOfferBanner
+          key={displayedOffer.offerId}
+          offer={displayedOffer}
+          hostMountedRef={hostMountedRef}
+          {...props}
+        />
+      ) : null}
+    </Collapse>
+  )
 }
 
 function SignInImportOfferBanner({

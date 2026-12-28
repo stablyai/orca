@@ -1,4 +1,7 @@
 import { expect, type ElectronApplication, type Page } from '@stablyai/playwright-test'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '../../../../src/shared/window-ownership/window-claims'
+import { waitForExit } from '../../desktop/electron-fixtures/electron-process-shutdown'
 import { waitForSessionReady } from '../../desktop/renderer-probes/store'
 import { waitForActivePanePtyId } from '../../terminal/input/terminal'
 import { splitMarkerEchoCommand } from '../../terminal/input/terminal-marker-echo-command'
@@ -10,7 +13,7 @@ import {
 import { getTerminalContent } from '../../terminal/layout/terminal-pane-identity'
 import { waitForPtyShellEcho } from '../../terminal/lifecycle/terminal-pty-readiness'
 import { isValidGitRepo } from '../../workspaces/repository-fixtures/seeded-test-repo'
-import { findPageByWindowKey } from './multi-window-golden-assertions'
+import { assertNothingShownTwice, findPageByWindowKey } from './multi-window-golden-assertions'
 import {
   activateTerminalTabInWorkspace,
   readShellPidInTerminal
@@ -77,6 +80,17 @@ export async function attachGitRepo(
   return { repoId, primaryWorktreeId: primary.id, worktreeIds: worktrees.map((wt) => wt.id) }
 }
 
+/**
+ * Windows show a close or move back before main has saved it, and until then main refuses the next move
+ * with `busy`. Releasing nothing from main joins the same queue, so it answers once those have finished.
+ */
+async function waitForEarlierMovesToFinish(page: Page): Promise<void> {
+  const settled = await page.evaluate(() =>
+    window.api.runtime.call({ method: 'window.release', params: { windowKey: 'main' } })
+  )
+  expect(settled, 'earlier window moves never finished').toMatchObject({ result: { ok: true } })
+}
+
 export async function claimNewWindow(
   page: Page,
   item:
@@ -85,6 +99,7 @@ export async function claimNewWindow(
     | { kind: 'bot'; hostId: 'local'; homeWorkspaceKey: string; botId: string }
     | { kind: 'tab'; hostId: 'local'; workspaceKey: string; tabId: string }
 ): Promise<string> {
+  await waitForEarlierMovesToFinish(page)
   const result = await page.evaluate(async (claimItem) => {
     const response = await window.api.runtime.call({
       method: 'window.claim',
@@ -224,4 +239,70 @@ export async function assertTabLiveAndEcho(args: {
     splitMarkerEchoCommand(args.echoPrefix, args.echoSuffix)
   )
   await assertTerminalMarkersExactlyOnce(args.page, args.expectedMarkers, args.label)
+}
+
+/** Close main then close the last pop-out natively, relaunch, and assert the pop-out restores. */
+export async function closeMainAndLastPopoutThenVerifyRestore(args: {
+  app: ElectronApplication
+  mainPage: Page
+  popoutWindowKey: string
+  repoId: string
+  expectedOwnedWorktreeIds: readonly string[]
+  relaunch: () => Promise<{ app: ElectronApplication; page: Page }>
+  closeApp: (app: ElectronApplication) => Promise<void>
+}): Promise<ElectronApplication> {
+  let activeApp: ElectronApplication | undefined = args.app
+  try {
+    // Clear verified unsaved drafts in main so closing main does not pause on a Save prompt.
+    await args.mainPage.evaluate(() => {
+      const store = window.__store!.getState()
+      for (const file of store.openFiles) {
+        if (file.isDirty) {
+          store.closeFile(file.id)
+        }
+      }
+    })
+    // closeFile drops a file only once the main process has closed its tab.
+    await args.mainPage.waitForFunction(
+      () => !window.__store!.getState().openFiles.some((file) => file.isDirty)
+    )
+    await closeWindowByKey(activeApp, 'main')
+    await assertNothingShownTwice(activeApp, 1, 'after closing main window with pop-out still open')
+
+    const exited = waitForExit(activeApp.process(), 30_000)
+    await closeWindowByKey(activeApp, args.popoutWindowKey)
+    expect(await exited, 'closing the last pop-out natively did not quit the app').toBe(true)
+    await args.closeApp(activeApp)
+    activeApp = undefined
+
+    const relaunched = await args.relaunch()
+    activeApp = relaunched.app
+    await waitForSessionReady(relaunched.page)
+
+    const restoredPopoutPage = await findPageByWindowKey(activeApp, args.popoutWindowKey, 45_000)
+    await restoredPopoutPage.waitForLoadState('domcontentloaded')
+    await waitForSessionReady(restoredPopoutPage)
+    await expect(
+      restoredPopoutPage.locator(
+        `[data-scoped-window-sidebar][data-project-window-repo-id="${args.repoId}"]`
+      )
+    ).toBeVisible({ timeout: 20_000 })
+
+    const ownership = await assertNothingShownTwice(
+      activeApp,
+      2,
+      'after closing main then last pop-out natively and relaunching'
+    )
+    for (const worktreeId of args.expectedOwnedWorktreeIds) {
+      expect(
+        ownership.ownerByWorkspace[workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId)]
+      ).toBe(args.popoutWindowKey)
+    }
+    return activeApp
+  } catch (error) {
+    if (activeApp) {
+      await args.closeApp(activeApp)
+    }
+    throw error
+  }
 }

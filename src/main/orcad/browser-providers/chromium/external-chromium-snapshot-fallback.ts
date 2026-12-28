@@ -1,10 +1,9 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   Snapshot,
   type BrowserSnapshotOptions
-} from '../../../../shared/rpc-contract/browser/browser-observation-params'
+} from '#shared/rpc-contract/browser/browser-observation-params'
 import { BrowserError } from '../../../browser/browser-error'
 import { agentBrowserSnapshotArgs } from '../../../browser/agent-browser/protocol/agent-browser-snapshot-arguments'
 import type { CdpCommandSender } from '../../../browser/cdp/debugger/cdp-command-sender'
@@ -27,6 +26,7 @@ import {
   type ExternalChromiumPageRecord
 } from './external-chromium-tab-projection'
 import { maskExternalChromiumSnapshotPasswords } from './external-chromium-password-mask'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const AgentBrowserSnapshot = lazyZodSchema(() =>
   z.object({
@@ -181,7 +181,7 @@ function needsDomFallback(
   }
   return (
     typeof snapshot === 'string' ||
-    (isRecord(snapshot) && snapshot.kind === 'full' && typeof snapshot.tree === 'string')
+    (isPlainRecord(snapshot) && snapshot.kind === 'full' && typeof snapshot.tree === 'string')
   )
 }
 
@@ -197,7 +197,7 @@ function applyExternalSnapshotProbe(
     const { snapshot: enriched } = applySnapshotDomFallback(snapshot, probe, options)
     return { snapshot: typeof enriched === 'string' ? enriched : snapshot }
   }
-  if (isRecord(snapshot) && snapshot.kind === 'full' && typeof snapshot.tree === 'string') {
+  if (isPlainRecord(snapshot) && snapshot.kind === 'full' && typeof snapshot.tree === 'string') {
     const parsed = parseProbeResult(probe)
     const domFallback = parsed ? formatSnapshotDomFallbackText(snapshot.tree, parsed) : undefined
     return domFallback ? { snapshot, domFallback } : { snapshot }
@@ -206,7 +206,7 @@ function applyExternalSnapshotProbe(
 }
 
 export function readMainFrameDoc(raw: unknown): MainFrameDoc | null {
-  if (!isRecord(raw) || !isRecord(raw.frameTree) || !isRecord(raw.frameTree.frame)) {
+  if (!isPlainRecord(raw) || !isPlainRecord(raw.frameTree) || !isPlainRecord(raw.frameTree.frame)) {
     return null
   }
   const { id, loaderId, url, urlFragment } = raw.frameTree.frame
@@ -256,7 +256,7 @@ async function evaluateIsolatedFallback(
     grantUniveralAccess: false
   })
   const contextId =
-    isRecord(world) && typeof world.executionContextId === 'number'
+    isPlainRecord(world) && typeof world.executionContextId === 'number'
       ? world.executionContextId
       : null
   if (contextId === null) {
@@ -272,12 +272,12 @@ async function evaluateIsolatedFallback(
   if (!sameMainFrameDoc(expectedDoc, after)) {
     return null
   }
-  if (!isRecord(evaluated) || evaluated.exceptionDetails !== undefined) {
+  if (!isPlainRecord(evaluated) || evaluated.exceptionDetails !== undefined) {
     return null
   }
-  const value = isRecord(evaluated.result) ? evaluated.result.value : null
+  const value = isPlainRecord(evaluated.result) ? evaluated.result.value : null
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     value.matched !== true ||
     typeof value.timeOrigin !== 'number' ||
     !Number.isFinite(value.timeOrigin) ||

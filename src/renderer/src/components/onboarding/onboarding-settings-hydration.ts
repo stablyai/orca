@@ -84,5 +84,5 @@ export function useOnboardingSettingsGate(settings: GlobalSettings | null) {
       (current.settings !== null && matchesRendererProfile(current.activeOrcaProfileId))
     )
   }, [isTreatment])
-  return { isTreatment, waitingForSettings: isTreatment && !settingsAvailable, canNavigate }
+  return { waitingForSettings: isTreatment && !settingsAvailable, canNavigate }
 }

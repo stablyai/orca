@@ -1,6 +1,10 @@
 // Perf contract: opening a chat never waits on external history, and refreshes stay bounded,
-// coalesced and fully cancelled on close or host stop (#703, #37263, #43833).
+// coalesced and fully cancelled on close, hide, or host stop (#703, #37263, #43833, #69397).
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import {
+  buildAtRestAuthorityCheck,
+  refreshOpenStructuredAgentSessionAtRestHistory
+} from './structured-agent-session-at-rest-history-refresh'
 import { createStructuredAgentSessionAtRestHistoryScheduler } from './structured-agent-session-at-rest-history-scheduler'
 import { createStructuredAgentSessionConversationReads } from './structured-agent-session-conversation-reads'
 import { recordingStructuredAgentSessionLogger } from './testing/structured-agent-session-logger.test-fixture'
@@ -78,10 +82,11 @@ it('reveal and subscribe return the saved journal while the provider transcript 
   const unsubscribe = vi.fn()
 
   await expect(reads.revealSession('chat-a')).resolves.toMatchObject({ readable: true })
-  await expect(
+  const closeSubscription = await reads.subscribe(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: subscribe forwards the input unchanged.
-    reads.subscribe({ sessionId: 'chat-a' } as never, { subscribe: async () => unsubscribe })
-  ).resolves.toBe(unsubscribe)
+    { sessionId: 'chat-a' } as never,
+    { subscribe: async () => unsubscribe }
+  )
   expect(hung).not.toHaveBeenCalled()
   expect(serialize).not.toHaveBeenCalled()
 
@@ -92,6 +97,8 @@ it('reveal and subscribe return the saved journal while the provider transcript 
   // Closing the chat drops the provider's cached stamp.
   observers.forEach((next) => next({ kind: 'detach' }))
   expect(forget).toHaveBeenCalledWith('chat-a')
+  closeSubscription()
+  expect(unsubscribe).toHaveBeenCalledTimes(1)
   expect(vi.getTimerCount()).toBe(0)
 })
 
@@ -188,22 +195,47 @@ it('closing a chat or stopping the host cancels its timer, aborts its flight and
   expect(entries).toHaveLength(0)
 })
 
-it('a closed chat frees its permit even while its provider read still hangs', async () => {
-  const run = vi.fn((_id: string, _signal: AbortSignal) => new Promise<void>(() => {}))
-  const { scheduler, close } = harness(run)
-  for (let i = 0; i < 5; i++) {
-    scheduler.request(`chat-${i}`)
+it('skips and aborts at-rest refresh while a rewind is prepared or provider-succeeded', async () => {
+  const reconcile = vi.fn(async () => {})
+  const { logger } = recordingStructuredAgentSessionLogger()
+  const baseRecord = {
+    sessionId: 'chat-rewind',
+    provider: 'antigravity',
+    currentFence: 1,
+    location: { workspaceId: 'ws' },
+    ownerObservation: {
+      unreconciled: false,
+      claimStatus: 'released',
+      ownerProcess: null,
+      reservedSpawnToken: null,
+      handoffStage: null,
+      handoffOperationId: null
+    },
+    providerHandleChain: []
   }
-  await vi.advanceTimersByTimeAsync(SETTLE_MS)
-  expect(run).toHaveBeenCalledTimes(4)
+  let currentRecord: Record<string, unknown> = { ...baseRecord, rewind: { phase: 'prepared' } }
+  const context = {
+    deps: {
+      store: { getConversation: () => currentRecord },
+      logger,
+      agents: { registration: () => ({ adapter: { reconcileAtRestHistory: reconcile } }) }
+    },
+    sessions: new Map([['chat-rewind', { journal: {} }]]),
+    isStarting: () => false
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies fields read by refresh.
+  await refreshOpenStructuredAgentSessionAtRestHistory(context as never, 'chat-rewind')
+  currentRecord = { ...baseRecord, rewind: { phase: 'provider-succeeded' } }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies fields read by refresh.
+  await refreshOpenStructuredAgentSessionAtRestHistory(context as never, 'chat-rewind')
+  expect(reconcile).not.toHaveBeenCalled()
 
-  close('chat-0')
-  await vi.advanceTimersByTimeAsync(0)
-  expect(run.mock.calls.map(([id]) => id)).toEqual([
-    'chat-0',
-    'chat-1',
-    'chat-2',
-    'chat-3',
-    'chat-4'
-  ])
+  currentRecord = baseRecord
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies fields read by authority check.
+  const assertCurrent = buildAtRestAuthorityCheck(context.deps.store as never, baseRecord as never)
+  expect(() => assertCurrent()).not.toThrow()
+  currentRecord = { ...baseRecord, rewind: { phase: 'prepared' } }
+  expect(() => assertCurrent()).toThrow('session-authority-changed')
+  currentRecord = { ...baseRecord, rewind: { phase: 'provider-succeeded' } }
+  expect(() => assertCurrent()).toThrow('session-authority-changed')
 })

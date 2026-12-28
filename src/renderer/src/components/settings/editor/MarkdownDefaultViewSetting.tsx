@@ -28,7 +28,7 @@ export function MarkdownDefaultViewSetting({
   )
   const description = t(
     'auto.components.settings.GeneralEditorSettingsSection.markdownDefaultViewDesc',
-    'The view Markdown files open in. Right-click the view switcher in a Markdown tab to change it there.'
+    'Right-click a Markdown tab’s view switcher to change its opening view.'
   )
 
   return (

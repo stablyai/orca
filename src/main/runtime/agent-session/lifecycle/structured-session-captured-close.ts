@@ -1,7 +1,7 @@
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { StructuredAgentSessionCloseCause } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-host-lifetime'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { runsForBot } from '../../../bots/bot-session-tabs'
+import { runsForBot } from '../../../bots/chats/bot-session-tabs'
 import {
   retireCapturedStructuredSessionSurface,
   structuredSessionSurfaceIsCurrent,
@@ -37,7 +37,9 @@ export async function closeCapturedStructuredSession(
     return false
   }
   if (!keepRunning) {
-    await host.close(sessionId, cause)
+    await (cause === 'evict'
+      ? host.close(sessionId, cause, { evictedBy: 'tab-close' })
+      : host.close(sessionId, cause))
   }
   return result.committed
 }

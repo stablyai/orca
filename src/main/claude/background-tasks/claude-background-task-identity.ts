@@ -1,13 +1,13 @@
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalRenderItem,
   AgentJournalProducerLinkage
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { isBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { isBackgroundTaskBlock } from '#shared/native-chat/native-chat-types'
 
 export type ClaudeBackgroundTaskDescriptor = {
   identity: AgentJournalItemIdentity

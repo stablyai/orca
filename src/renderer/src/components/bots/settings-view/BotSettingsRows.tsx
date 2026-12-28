@@ -2,7 +2,7 @@
 import { createContext, useContext } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import type { BotSettingsPage } from './bot-settings-place'
+import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
 
 /** True while the bot's host is unreachable: rows still open their subpage; their end controls are off. */
 export const SettingsControlsOffContext = createContext(false)
@@ -10,11 +10,15 @@ export const SettingsControlsOffContext = createContext(false)
 // Hairlines between rows start at the text, under an icon only when both rows have one.
 // Direct children mark themselves with `data-inset-row` (set by SettingsInsetRow) instead of
 // using universal `> * + *`, which triggers Blink full-BODY subtree restyles on body insertions.
-const INSET_GROUP = cn(
-  'overflow-hidden rounded-[10px] bg-foreground/[0.035]',
+// Exported so rows capped in a scroller (SettingsGroupScrollRows) redraw them on their own parent.
+export const SETTINGS_INSET_ROW_RULES = cn(
   '[&>[data-inset-row]+[data-inset-row]]:relative [&>[data-inset-row]+[data-inset-row]]:before:pointer-events-none [&>[data-inset-row]+[data-inset-row]]:before:absolute [&>[data-inset-row]+[data-inset-row]]:before:top-0',
   "[&>[data-inset-row]+[data-inset-row]]:before:right-0 [&>[data-inset-row]+[data-inset-row]]:before:left-3 [&>[data-inset-row]+[data-inset-row]]:before:border-t [&>[data-inset-row]+[data-inset-row]]:before:border-border [&>[data-inset-row]+[data-inset-row]]:before:content-['']",
   '[&>[data-inset-row][data-row-icon]+[data-inset-row][data-row-icon]]:before:left-[38px]'
+)
+const INSET_GROUP = cn(
+  'overflow-hidden rounded-[10px] bg-foreground/[0.035]',
+  SETTINGS_INSET_ROW_RULES
 )
 
 export function SettingsInsetGroup({

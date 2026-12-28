@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, GitBranch } from 'lucide-react'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../../shared/project/source-control/multi-repo-source-control-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { Badge } from '@/components/ui/badge'
+import { Collapse } from '@/components/ui/collapse'
 
 type FolderWorkspaceNestedReposSectionProps = {
   folderWorkspace: FolderWorkspace
@@ -15,39 +16,49 @@ export function FolderWorkspaceNestedReposSection({
   folderWorkspace,
   refreshTick
 }: FolderWorkspaceNestedReposSectionProps): React.JSX.Element | null {
-  const [snapshot, setSnapshot] = useState<MultiRepoWorkspaceStatusSnapshot | null>(null)
+  const [read, setRead] = useState<{
+    folderPath: string
+    snapshot: MultiRepoWorkspaceStatusSnapshot | null
+  } | null>(null)
 
   const isLocalFolder =
     !folderWorkspace.connectionId &&
     (!folderWorkspace.executionHostId ||
       folderWorkspace.executionHostId === LOCAL_EXECUTION_HOST_ID)
-
-  const loadStatus = useCallback(async (): Promise<void> => {
-    if (!isLocalFolder) {
-      setSnapshot(null)
-      return
-    }
-    try {
-      const next = await window.api.projects.getMultiRepoStatus({
-        workspaceRoot: folderWorkspace.folderPath,
-        explicitMembers: folderWorkspace.taskFolderMembers,
-        discoverNested: true
-      })
-      setSnapshot(next)
-    } catch {
-      setSnapshot(null)
-    }
-  }, [isLocalFolder, folderWorkspace.folderPath, folderWorkspace.taskFolderMembers])
+  const { folderPath, taskFolderMembers } = folderWorkspace
+  const snapshot = isLocalFolder && read?.folderPath === folderPath ? read.snapshot : null
 
   useEffect(() => {
-    void loadStatus()
-  }, [loadStatus, refreshTick])
+    if (!isLocalFolder) {
+      return
+    }
+    let active = true
+    const settle = (next: MultiRepoWorkspaceStatusSnapshot | null): void => {
+      if (active) {
+        setRead({ folderPath, snapshot: next })
+      }
+    }
+    void window.api.projects
+      .getMultiRepoStatus({
+        workspaceRoot: folderPath,
+        explicitMembers: taskFolderMembers,
+        discoverNested: true
+      })
+      .then(settle, () => settle(null))
+    return () => {
+      active = false
+    }
+  }, [isLocalFolder, folderPath, taskFolderMembers, refreshTick])
 
-  if (!snapshot || snapshot.repositories.length === 0) {
-    return null
-  }
+  const hasRepos = Boolean(snapshot && snapshot.repositories.length > 0)
 
-  return <RepositoryStatusList snapshot={snapshot} />
+  return (
+    <Collapse open={hasRepos} className="shrink-0 empty:hidden">
+      {snapshot && snapshot.repositories.length > 0 ? (
+        <RepositoryStatusList snapshot={snapshot} />
+      ) : null}
+    </Collapse>
+  )
 }
 
 export function RepositoryStatusList({
@@ -97,7 +108,7 @@ export function RepositoryStatusList({
                   : repo.changes.length}
               </Badge>
             </button>
-            {!isCollapsed ? (
+            <Collapse open={!isCollapsed}>
               <div className="border-t border-border px-3 py-2">
                 {repo.error ? (
                   <p className="text-2xs text-destructive wrap-anywhere">{repo.error}</p>
@@ -127,7 +138,7 @@ export function RepositoryStatusList({
                   </ul>
                 )}
               </div>
-            ) : null}
+            </Collapse>
           </section>
         )
       })}

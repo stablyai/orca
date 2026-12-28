@@ -1,4 +1,4 @@
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 
 /** Buffered requests one guest session serves at once; more wait for a free slot. */
 export const PLUGIN_FRAME_MAX_IN_FLIGHT = 32

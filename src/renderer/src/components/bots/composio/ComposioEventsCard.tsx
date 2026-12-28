@@ -12,7 +12,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { BotRef } from '@/lib/bot-hosts'
-import { botToolErrorMessage } from '../bot-tools-client'
+import { botToolErrorMessage } from '../tools/bot-tools-client'
 import type { ComposioSetupCardRef } from '../../../../../shared/composio/composio-setup-card'
 import { GoogleSetupReceipt } from '../google/setup-cards/GoogleSetupCardParts'
 import { ComposioEventsByHandSteps } from './ComposioEventsByHandSteps'

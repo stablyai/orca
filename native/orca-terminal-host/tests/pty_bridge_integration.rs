@@ -471,6 +471,123 @@ fn ctrl_c_interrupts_conpty_child_of_host_started_in_new_process_group() {
     assert!(host.close_stdin_and_wait().success());
 }
 
+#[cfg(windows)]
+#[test]
+fn early_ctrl_c_during_shell_startup_does_not_kill_powershell() {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+
+    let mut host = HostHarness::start_with(|command| {
+        command.creation_flags(CREATE_NEW_PROCESS_GROUP);
+    });
+    // Exercise both -NoLogo (first visible byte is the prompt) and default logo banner
+    // (where PowerShell prints its banner before binding its break handler).
+    let cases: &[(&[&str], u64)] = &[
+        (&["-NoLogo", "-NoProfile"], 0),
+        (&["-NoLogo", "-NoProfile"], 20),
+        (&["-NoProfile"], 0),
+    ];
+    for (idx, (args, delay_ms)) in cases.iter().enumerate() {
+        let pty_id = (idx + 1) as u32;
+        let spawned = host.call(json!({
+            "op": "spawn",
+            "ptyId": pty_id,
+            "file": "powershell.exe",
+            "args": args,
+            "cols": 80,
+            "rows": 24
+        }));
+        assert_eq!(spawned["ok"], true, "spawn failed: {spawned}");
+        if *delay_ms > 0 {
+            std::thread::sleep(Duration::from_millis(*delay_ms));
+        }
+        host.write_pty(pty_id, b"\x03");
+        host.wait_for_output(pty_id, "PS ", Duration::from_secs(15));
+        // Allow the post-visible settle window (100ms) to flush the deferred Ctrl+C before typing
+        // the liveness command so Ctrl+C neither kills the shell nor cancels the probe line.
+        std::thread::sleep(Duration::from_millis(250));
+        while let Ok(msg) = host.rx.try_recv() {
+            host.record(msg);
+        }
+        assert!(
+            !host.exits.contains_key(&pty_id),
+            "PowerShell ({args:?}) exited early after {delay_ms}ms Ctrl+C: {:?}",
+            host.exits.get(&pty_id)
+        );
+        // Evaluate an expression so raw command echo cannot satisfy the output check.
+        host.write_pty(pty_id, b"echo (\"STARTUP_\" + \"CTRL_C_ALIVE\")\r");
+        host.wait_for_output(pty_id, "STARTUP_CTRL_C_ALIVE", Duration::from_secs(15));
+        let disposed = host.call(json!({ "op": "dispose", "ptyId": pty_id }));
+        assert_eq!(disposed["ok"], true);
+    }
+
+    let shut = host.call(json!({ "op": "shutdown" }));
+    assert_eq!(shut["ok"], true);
+    assert!(host.close_stdin_and_wait().success());
+}
+
+#[cfg(windows)]
+#[test]
+fn early_ctrl_c_still_interrupts_ping_and_silent_sleep_at_zero_delay() {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    const STATUS_CONTROL_C_EXIT: u32 = 0xC000_013A;
+
+    let mut host = HostHarness::start_with(|command| {
+        command.creation_flags(CREATE_NEW_PROCESS_GROUP);
+    });
+
+    // 1. Visible command (`ping`): Ctrl+C flushes shortly after `127.0.0.1` appears (locale-independent) and stops it.
+    let spawned = host.call(json!({
+        "op": "spawn",
+        "ptyId": 1,
+        "file": "cmd.exe",
+        "args": ["/c", "ping", "-n", "60", "127.0.0.1"],
+        "cols": 80,
+        "rows": 24
+    }));
+    assert_eq!(spawned["ok"], true, "spawn failed: {spawned}");
+    host.write_pty(1, b"\x03");
+    host.wait_for_output(1, "127.0.0.1", Duration::from_secs(10));
+    let (ping_code, _) = host.wait_for_exit(1, Duration::from_secs(10));
+    assert_eq!(
+        ping_code, STATUS_CONTROL_C_EXIT,
+        "expected ping to exit with STATUS_CONTROL_C_EXIT (0xC000013A), got {ping_code:#x}"
+    );
+
+    // 2. Silent command (`Start-Sleep`): bounded 5s startup grace still releases Ctrl+C and stops it.
+    let spawned_sleep = host.call(json!({
+        "op": "spawn",
+        "ptyId": 2,
+        "file": "powershell.exe",
+        "args": ["-NoLogo", "-NoProfile", "-Command", "Start-Sleep -Seconds 60"],
+        "cols": 80,
+        "rows": 24
+    }));
+    assert_eq!(spawned_sleep["ok"], true, "spawn failed: {spawned_sleep}");
+    let sleep_started = Instant::now();
+    host.write_pty(2, b"\x03");
+    let (sleep_code, _) = host.wait_for_exit(2, Duration::from_secs(12));
+    let sleep_elapsed = sleep_started.elapsed();
+    assert_ne!(
+        sleep_code, 0,
+        "expected Start-Sleep to be interrupted, got exit 0"
+    );
+    assert!(
+        sleep_elapsed >= Duration::from_secs(4),
+        "Start-Sleep exited too early ({sleep_elapsed:?}, code {sleep_code:#x}); expected 5s startup grace before interrupt"
+    );
+    let sleep_out = String::from_utf8_lossy(host.output.get(&2).map(Vec::as_slice).unwrap_or(&[]));
+    assert!(
+        !sleep_out.contains("Exception") && !sleep_out.contains("CategoryInfo"),
+        "Start-Sleep failed with PowerShell error instead of Ctrl+C: {sleep_out}"
+    );
+
+    let shut = host.call(json!({ "op": "shutdown" }));
+    assert_eq!(shut["ok"], true);
+    assert!(host.close_stdin_and_wait().success());
+}
+
 #[test]
 fn rapid_spawn_cancellations_never_wedge_spawn_workers() {
     let mut host = HostHarness::start();
@@ -799,6 +916,20 @@ fn listen_preserves_meta_512k_replay_ring_and_pending_exit_across_controller_dro
         }));
         assert_eq!(hello1["ok"], true, "hello1 failed: {hello1}");
 
+        let legacy_claim = json!({"op": "hello", "token": token, "claimController": true});
+        for finish in ["abortHandover", "resumeStream"] {
+            assert_eq!(ctrl1.call(json!({"op": "prepareHandover"}))["ok"], true);
+            assert_eq!(ctrl1.call(json!({"op": finish}))["ok"], true);
+            let mut delayed = ListenClient::connect(&socket_path);
+            assert_eq!(delayed.call(legacy_claim.clone())["error"], "handover_expired");
+            assert_eq!(ctrl1.call(json!({"op": "ping"}))["ok"], true);
+        }
+        assert_eq!(ctrl1.call(json!({"op": "prepareHandover"}))["ok"], true);
+        let mut successor = ListenClient::connect(&socket_path);
+        assert_eq!(successor.call(legacy_claim)["ok"], true);
+        assert_eq!(successor.call(json!({"op": "resumeStream"}))["ok"], true);
+        ctrl1 = successor;
+
         // Oversized meta (> 16 KiB) must be rejected before spawning.
         let oversized = ctrl1.call(json!({
             "op": "spawn",
@@ -891,7 +1022,7 @@ fn listen_preserves_meta_512k_replay_ring_and_pending_exit_across_controller_dro
     let hello2 = ctrl2.call(json!({
         "op": "hello",
         "token": token,
-        "claimController": true,
+        "claimController": false,
         "startBuffered": true
     }));
     assert_eq!(hello2["ok"], true, "hello2 failed: {hello2}");
@@ -943,4 +1074,191 @@ fn listen_preserves_meta_512k_replay_ring_and_pending_exit_across_controller_dro
     let shut = ctrl2.call(json!({ "op": "shutdown" }));
     assert_eq!(shut["ok"], true);
     let _ = host.child.wait();
+}
+
+#[cfg(unix)]
+const LISTEN_TOKEN: &str = "0123456789abcdef0123456789abcdef";
+
+/// A `--listen` host whose crash orphans become due after 200 ms.
+#[cfg(unix)]
+fn start_listen_host(tag: &str) -> (ListenHostGuard, std::path::PathBuf) {
+    let tmp_dir = std::path::PathBuf::from(format!("/tmp/oh-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+    std::fs::create_dir_all(&tmp_dir).expect("create temp dir");
+    let socket_path = tmp_dir.join("h.sock");
+    let token_path = tmp_dir.join("h.tok");
+    std::fs::write(&token_path, format!("{LISTEN_TOKEN}\n")).expect("write token");
+    let child = Command::new(env!("CARGO_BIN_EXE_orca-terminal-host"))
+        .args([
+            "--listen",
+            socket_path.to_str().unwrap(),
+            "--token-file",
+            token_path.to_str().unwrap(),
+            "--crash-orphan-ttl-ms",
+            "200",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::inherit())
+        .spawn()
+        .expect("spawn --listen host");
+    let guard = ListenHostGuard {
+        child,
+        dir: tmp_dir,
+    };
+    // The socket file appears at bind, before listen: wait until a connect succeeds.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while std::os::unix::net::UnixStream::connect(&socket_path).is_err() {
+        assert!(Instant::now() < deadline, "host socket never accepted a connection");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    (guard, socket_path)
+}
+
+#[cfg(unix)]
+fn hello(client: &mut ListenClient, claim: bool) -> Value {
+    let reply = client.call(json!({
+        "op": "hello",
+        "token": LISTEN_TOKEN,
+        "claimController": claim,
+        "startBuffered": claim
+    }));
+    assert_eq!(reply["ok"], true, "hello failed: {reply}");
+    reply
+}
+
+#[cfg(unix)]
+fn spawn_sleeper(client: &mut ListenClient, pty_id: u32) -> i32 {
+    spawn_script(client, pty_id, "sleep 60")
+}
+
+#[cfg(unix)]
+fn spawn_script(client: &mut ListenClient, pty_id: u32, script: &str) -> i32 {
+    let reply = client.call(json!({
+        "op": "spawn",
+        "ptyId": pty_id,
+        "file": "/bin/sh",
+        "args": ["-c", script],
+        "cols": 80,
+        "rows": 24
+    }));
+    assert_eq!(reply["ok"], true, "spawn {pty_id} failed: {reply}");
+    reply["payload"]["pid"].as_i64().unwrap() as i32
+}
+
+#[cfg(unix)]
+fn pid_alive(pid: i32) -> bool {
+    // SAFETY: kill(pid, 0) only probes process liveness.
+    unsafe { libc::kill(pid, 0) == 0 }
+}
+
+/// Crashes a controller owning PTY 1 (`orphan_script`) and PTY 2, then has a successor adopt PTY 2.
+#[cfg(unix)]
+fn assert_crash_reaps_unclaimed_pty(tag: &str, orphan_script: &str, write_fails_first: bool) {
+    let (_host, socket_path) = start_listen_host(tag);
+    let (orphan_pid, adopted_pid) = {
+        let mut crashed = ListenClient::connect(&socket_path);
+        hello(&mut crashed, false);
+        let pids = (
+            spawn_script(&mut crashed, 1, orphan_script),
+            spawn_sleeper(&mut crashed, 2),
+        );
+        if write_fails_first {
+            // Stop reading but keep the host's read side open, so its next output write fails first.
+            crashed
+                .writer
+                .shutdown(std::net::Shutdown::Read)
+                .expect("shut down read side");
+            std::thread::sleep(Duration::from_millis(300));
+        }
+        pids
+        // Dropped without detach: the daemon died.
+    };
+    let mut successor = ListenClient::connect(&socket_path);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        // The successor's hello may race the host noticing the broken stream.
+        let reply = successor.call(json!({
+            "op": "hello", "token": LISTEN_TOKEN, "claimController": false
+        }));
+        if reply["ok"] == true {
+            break;
+        }
+        assert!(Instant::now() < deadline, "successor hello never succeeded: {reply}");
+        std::thread::sleep(Duration::from_millis(20));
+        successor = ListenClient::connect(&socket_path);
+    }
+    let replay = successor.call(json!({ "op": "getReplayBuffer", "ptyId": 2 }));
+    assert_eq!(replay["ok"], true, "replay failed: {replay}");
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while pid_alive(orphan_pid) {
+        assert!(Instant::now() < deadline, "crashed controller's pty 1 was never reaped");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(pid_alive(adopted_pid), "pty 2 was adopted through its replay and must survive");
+}
+
+/// A dead daemon's PTYs are unreachable until crash adoption ships; without reaping they leak.
+#[cfg(unix)]
+#[test]
+fn listen_reaps_unclaimed_ptys_of_a_crashed_controller_and_keeps_adopted_ones() {
+    assert_crash_reaps_unclaimed_pty("crash", "sleep 60", false);
+}
+
+/// A PTY writing output sees the crash as a failed write, not as the read loop ending.
+#[cfg(unix)]
+#[test]
+fn listen_reaps_a_busy_pty_of_a_crashed_controller() {
+    assert_crash_reaps_unclaimed_pty("busy", "while :; do echo busy; done", true);
+}
+
+/// Several reaper ticks past the 200 ms TTL.
+#[cfg(unix)]
+const PAST_CRASH_ORPHAN_TTL: Duration = Duration::from_millis(2_500);
+
+/// A PTY left by a clean detach is not a crash orphan.
+#[cfg(unix)]
+#[test]
+fn listen_never_reaps_a_pty_left_by_detach() {
+    let (_host, socket_path) = start_listen_host("detach");
+    let mut ctrl = ListenClient::connect(&socket_path);
+    hello(&mut ctrl, false);
+    let pid = spawn_sleeper(&mut ctrl, 1);
+    assert_eq!(ctrl.call(json!({ "op": "detach" }))["ok"], true);
+    drop(ctrl);
+    std::thread::sleep(PAST_CRASH_ORPHAN_TTL);
+    assert!(pid_alive(pid), "detached pty 1 must survive");
+}
+
+/// A controller that dies with a handover window open leaves its PTYs to the handover, even once a
+/// plain controller connects and closes the window.
+#[cfg(unix)]
+#[test]
+fn listen_never_reaps_a_pty_left_by_a_crash_in_a_handover_window() {
+    let (_host, socket_path) = start_listen_host("hwin");
+    let pid = {
+        let mut crashed = ListenClient::connect(&socket_path);
+        hello(&mut crashed, false);
+        let pid = spawn_sleeper(&mut crashed, 1);
+        assert_eq!(crashed.call(json!({ "op": "prepareHandover" }))["ok"], true);
+        pid
+        // Dropped mid-handover without detach.
+    };
+    let mut plain = ListenClient::connect(&socket_path);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        // The plain hello may race the host noticing the broken stream.
+        let reply = plain.call(json!({
+            "op": "hello", "token": LISTEN_TOKEN, "claimController": false
+        }));
+        if reply["ok"] == true {
+            break;
+        }
+        assert!(Instant::now() < deadline, "plain hello never succeeded: {reply}");
+        std::thread::sleep(Duration::from_millis(20));
+        plain = ListenClient::connect(&socket_path);
+    }
+    std::thread::sleep(PAST_CRASH_ORPHAN_TTL);
+    assert!(pid_alive(pid), "pty 1 left in a handover window must survive");
 }

@@ -27,7 +27,7 @@ export function RichMarkdownSpellcheckSetting({
       )}
       description={t(
         'auto.components.settings.GeneralEditorSettingsSection.5195f0b9ef',
-        'Show browser spelling underlines and suggestions while editing rich Markdown.'
+        'Show spelling errors and suggestions in the rich editor.'
       )}
       keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.spellcheck)}
     >
@@ -38,7 +38,7 @@ export function RichMarkdownSpellcheckSetting({
         )}
         description={t(
           'auto.components.settings.GeneralEditorSettingsSection.5195f0b9ef',
-          'Show browser spelling underlines and suggestions while editing rich Markdown.'
+          'Show spelling errors and suggestions in the rich editor.'
         )}
         checked={enabled}
         onChange={() => updateSettings({ richMarkdownSpellcheckEnabled: !enabled })}

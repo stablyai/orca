@@ -2,7 +2,7 @@ import { closeStructuredAgentSessionHandovers } from '../delivery/structured-age
 import {
   agentSessionLeaseIsReleased,
   agentSessionLeasePossiblyWriting
-} from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+} from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { StructuredAgentSessionConversations } from '../host/structured-agent-session-conversations'
 import type { StructuredAgentSessionStopEnding } from './structured-agent-session-host-stop-event'
 import type {

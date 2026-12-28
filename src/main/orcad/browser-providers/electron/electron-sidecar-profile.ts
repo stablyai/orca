@@ -3,21 +3,22 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { isSafeOwnedDirectory } from '../../../../shared/secure-storage/owned-private-directory'
-import { isProcessAlive } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isSafeOwnedDirectory } from '#shared/secure-storage/owned-private-directory'
+import { isProcessAlive } from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { isDirectChild } from '../../../filesystem/owned-temp-staging-root'
 import { readRuntimeMetadataAsync } from '../../../runtime/rpc/server/runtime-metadata'
 import {
   getRuntimeMetadataPath,
   type RuntimeMetadata
-} from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
-import { unixSocketPathFits } from '../../../../shared/network/unix-socket-path-limit'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+} from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
+import { unixSocketPathFits } from '#shared/network/unix-socket-path-limit'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { sendOrcadSidecarRequest } from '../orcad-sidecar-runtime-client'
 
 const STOP_TIMEOUT_MS = 5_000
+const KILL_WAIT_TIMEOUT_MS = 1_000
 const ORPHAN_PROBE_TIMEOUT_MS = 2_000
 const PROFILE_PREFIX = 'orcad-browser-'
 // Lives in orcad's private data root, so only this instance can name a profile for removal.
@@ -82,6 +83,10 @@ export async function stopElectronSidecar(pid: number): Promise<void> {
   }
   if (isProcessAlive(pid)) {
     signalProcess(pid, 'SIGKILL')
+    const killDeadline = Date.now() + KILL_WAIT_TIMEOUT_MS
+    while (isProcessAlive(pid) && Date.now() < killDeadline) {
+      await delay(50)
+    }
   }
 }
 

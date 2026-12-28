@@ -6,7 +6,7 @@ export * from '../connector-prompt-contract'
 export * from '../connector-item-ask-contract'
 export * from './connector-failure-contract'
 import type { ConnectorFailure } from './connector-failure-contract'
-import type { AgentCard } from '../bots/agent-card-contract'
+import type { AgentCard } from '../bots/sharing/agent-card-contract'
 import type { ConnectorWebhookTrigger } from '../connector-webhook-contract'
 import type { ConnectorWorkLink } from '../connector-work-link-contract'
 import type { AutomationConnectorEventTrigger } from '../automation-event-triggers'
@@ -36,9 +36,11 @@ export const CONNECTOR_CONTRACT_VERSION = 1
 
 export { CONNECTOR_PATHS } from './connector-cloud-paths'
 
-/** The services a person connects in one browser trip (subset of connect-messages.ts in the
- *  cloud contract; checked by connector-mirrored-constants.test.ts). */
-export { CONNECTOR_CONNECT_SOURCES, type ConnectorConnectSource } from './connector-return-link-url'
+export {
+  CONNECTOR_CONNECT_SOURCES,
+  CONNECTOR_TRIP_SOURCES,
+  type ConnectorConnectSource
+} from './connector-return-link-url'
 
 /** An operation fenced to an Orca account that is no longer active. */
 export const CONNECT_ACCOUNT_CHANGED = 'account_changed'
@@ -71,6 +73,7 @@ export {
   CONNECTOR_REPLIES_OUTBOX_FEATURE,
   CONNECTOR_RESUME_FEATURE,
   CONNECTOR_ITEM_ASK_CARD_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE,
   type ConnectorCloudFeature
 } from '../connector-cloud-features'
 

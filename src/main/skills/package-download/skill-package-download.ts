@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import {
   SKILL_PACKAGE_CONTENT_TYPE,
   SKILL_PACKAGE_MAX_COMPRESSED_BYTES
-} from '../../../shared/skills/packages/skill-package-manifest'
+} from '#shared/skills/packages/skill-package-manifest'
 import {
   createSkillDownloadAvailabilitySignal,
   isSkillDownloadGrantExpiredAbort,
@@ -202,7 +202,9 @@ async function downloadSkillPackageGrantUnobserved(
       availability.signal
     )
     if (!response.ok || !response.body) {
-      throw new Error('skill-download-transport-failed')
+      throw Object.assign(new Error('skill-download-transport-failed'), {
+        statusCode: response.ok ? undefined : response.status
+      })
     }
     if (response.headers.get('content-type')?.split(';', 1)[0] !== SKILL_PACKAGE_CONTENT_TYPE) {
       throw new Error('skill-download-content-type-invalid')

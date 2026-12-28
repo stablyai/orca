@@ -1,11 +1,10 @@
 import type { EditorDraft } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { AppState } from '../../../types'
-import type { EditorSet } from '../types/editor-set-get'
+import type { AppState, AppStoreSet } from '../../../types'
 import { editorBufferSiblingViewIds, type EditorBufferViewIndex } from './editor-buffer-views'
 
 export type FrameEditorDraftBaseline = {
   readonly draft: EditorDraft | null
-  /** True once this window locally edited or cleared the file after receiving it (ABA guard, H5). */
+  /** True once this window locally edited or cleared the file after receiving it (ABA guard). */
   readonly locallyEdited: boolean
 }
 
@@ -81,7 +80,7 @@ export function omitFileKeys<T>(
   return copy ?? record
 }
 
-export function createEditorDraftState(set: EditorSet): EditorDraftState {
+export function createEditorDraftState(set: AppStoreSet): EditorDraftState {
   return {
     editorDrafts: {},
     frameEditorDraftsByFileId: {},

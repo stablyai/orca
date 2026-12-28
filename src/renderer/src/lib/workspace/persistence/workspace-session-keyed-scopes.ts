@@ -67,6 +67,9 @@ const SEAM_FILTERED_WORKTREE_KEYED_FIELDS = [
 export const [ACTIVE_GROUP_KEYED_FIELD, ACTIVE_TAB_TYPE_KEYED_FIELD, ACTIVE_FILE_ID_KEYED_FIELD] =
   SEAM_FILTERED_WORKTREE_KEYED_FIELDS
 
+const SEAM_TAB_GROUP_KEYED_FIELDS = ['groupsByWorktree'] as const
+export const [TAB_GROUPS_KEYED_FIELD] = SEAM_TAB_GROUP_KEYED_FIELDS
+
 const SEAM_TERMINAL_LAYOUT_KEYED_FIELDS = ['terminalLayoutsByTabId'] as const
 
 export const [TERMINAL_LAYOUTS_KEYED_FIELD] = SEAM_TERMINAL_LAYOUT_KEYED_FIELDS
@@ -79,14 +82,21 @@ export const KEYED_OUTPUT_FIELDS: ReadonlySet<string> = new Set([
   ...SEAM_FILTERED_WORKTREE_KEYED_FIELDS
 ])
 
+export function isUnifiedTabSessionInput(input: string): boolean {
+  return (
+    input === UNIFIED_TITLE_SCOPE ||
+    input === ACTIVE_GROUP_KEYED_FIELD ||
+    input === TAB_GROUPS_KEYED_FIELD
+  )
+}
+
 export function isKeyedSessionInput(input: string): boolean {
   return (
     input === TERMINAL_TITLE_SCOPE ||
-    input === UNIFIED_TITLE_SCOPE ||
+    isUnifiedTabSessionInput(input) ||
     input === TERMINAL_LAYOUTS_KEYED_FIELD ||
     GLOBAL_KEYED_SESSION_FIELDS.has(input) ||
     DIRECT_WORKTREE_KEYED_FIELDS.has(input) ||
-    input === ACTIVE_GROUP_KEYED_FIELD ||
     input === ACTIVE_TAB_TYPE_KEYED_FIELD ||
     input === ACTIVE_FILE_ID_KEYED_FIELD
   )
@@ -110,10 +120,10 @@ export function keyedWriteHosts(
   hostIds: ReadonlySet<ExecutionHostId>,
   slices: Partial<Record<ExecutionHostId, WorkspaceSessionPatch>>
 ): ReadonlySet<ExecutionHostId> | null {
-  if (input === TERMINAL_TITLE_SCOPE || input === UNIFIED_TITLE_SCOPE) {
+  if (input === TERMINAL_TITLE_SCOPE) {
     return titleWriteHosts(input, hostIds, slices)
   }
-  if (input === ACTIVE_GROUP_KEYED_FIELD) {
+  if (isUnifiedTabSessionInput(input)) {
     return titleWriteHosts(UNIFIED_TITLE_SCOPE, hostIds, slices)
   }
   if (GLOBAL_KEYED_SESSION_FIELDS.has(input) || input === LAST_VISITED_KEYED_FIELD) {

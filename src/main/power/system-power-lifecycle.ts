@@ -5,6 +5,11 @@ export type SystemPowerLifecycleListener = {
 
 export type SystemPowerState = 'awake' | 'suspended'
 
+// Mirrors awake-clock.ts: uninterrupted running while marked suspended proves a lost resume event.
+export const SYSTEM_SUSPEND_HEARTBEAT_MS = 20_000
+export const SYSTEM_SUSPEND_SLEEP_GAP_MS = 3 * SYSTEM_SUSPEND_HEARTBEAT_MS
+export const SYSTEM_SUSPEND_LOST_RESUME_MS = 2 * 60_000
+
 const listeners = new Set<SystemPowerLifecycleListener>()
 const resumeListeners = new Set<() => void>()
 let state: SystemPowerState = 'awake'
@@ -14,6 +19,44 @@ let suspends = 0
 let generation = 0
 let lastSuspendAtMs: number | null = null
 let lastResumeAtMs: number | null = null
+let suspendRunningSinceMs: number | null = null
+let suspendSampleMonotonicMs = 0
+let suspendSampleWallMs = 0
+let suspendHeartbeat: ReturnType<typeof setTimeout> | null = null
+
+function sampleSuspendHealth(atMs = performance.now(), wallMs = Date.now()): boolean {
+  if (state !== 'suspended') {
+    return false
+  }
+  const sinceMonotonic = atMs - suspendSampleMonotonicMs
+  const counterGap = sinceMonotonic < 0 || sinceMonotonic > SYSTEM_SUSPEND_SLEEP_GAP_MS
+  const wallGap = wallMs - suspendSampleWallMs - sinceMonotonic > SYSTEM_SUSPEND_SLEEP_GAP_MS
+  suspendSampleMonotonicMs = atMs
+  suspendSampleWallMs = wallMs
+  if (counterGap || wallGap || suspendRunningSinceMs === null) {
+    suspendRunningSinceMs = atMs
+  }
+  if (atMs - suspendRunningSinceMs >= SYSTEM_SUSPEND_LOST_RESUME_MS) {
+    publishSystemResume(atMs)
+    return false
+  }
+  return true
+}
+
+function armSuspendHeartbeat(): void {
+  clearTimeout(suspendHeartbeat ?? undefined)
+  suspendHeartbeat = null
+  if (state !== 'suspended') {
+    return
+  }
+  suspendHeartbeat = setTimeout(() => {
+    suspendHeartbeat = null
+    if (sampleSuspendHealth()) {
+      armSuspendHeartbeat()
+    }
+  }, SYSTEM_SUSPEND_HEARTBEAT_MS)
+  suspendHeartbeat.unref?.()
+}
 
 export function systemSuspendCount(): number {
   return suspends
@@ -49,6 +92,10 @@ export function getSystemPowerState(): SystemPowerState {
   return state
 }
 
+export function isBackgroundRefreshSuspended(): boolean {
+  return state === 'suspended'
+}
+
 export function subscribeSystemPowerLifecycle(listener: SystemPowerLifecycleListener): () => void {
   listeners.add(listener)
   notifyListener(listener, state)
@@ -66,6 +113,10 @@ export function publishSystemSuspend(atMs = performance.now()): void {
   suspends += 1
   generation += 1
   lastSuspendAtMs = atMs
+  suspendRunningSinceMs = atMs
+  suspendSampleMonotonicMs = atMs
+  suspendSampleWallMs = Date.now()
+  armSuspendHeartbeat()
   for (const listener of Array.from(listeners)) {
     if (listeners.has(listener)) {
       notifyListener(listener, state)
@@ -74,6 +125,9 @@ export function publishSystemSuspend(atMs = performance.now()): void {
 }
 
 export function publishSystemResume(atMs = performance.now()): void {
+  clearTimeout(suspendHeartbeat ?? undefined)
+  suspendHeartbeat = null
+  suspendRunningSinceMs = null
   state = 'awake'
   generation += 1
   lastResumeAtMs = atMs

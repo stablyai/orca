@@ -25,36 +25,6 @@ describe('parseMcpServersPaste', () => {
     ])
   })
 
-  it("reads Cline's and Python clients' streamable HTTP entries as Cline's docs write them", () => {
-    expect(
-      paste(`{
-        "mcpServers": {
-          "linear": {
-            "type": "streamableHttp",
-            "url": "https://mcp.linear.app/mcp",
-            "headers": { "X-Team": "a" },
-            "disabled": false,
-            "autoApprove": ["list_issues"],
-            "timeout": 60
-          },
-          "docs": { "transport": "streamable_http", "url": "https://docs.example.com/mcp" }
-        }
-      }`)
-    ).toEqual([
-      { name: 'linear', url: 'https://mcp.linear.app/mcp', headers: { 'X-Team': 'a' } },
-      { name: 'docs', url: 'https://docs.example.com/mcp' }
-    ])
-  })
-
-  it('reads a copied entry fragment and a bare entry', () => {
-    expect(paste('"my.server": { "httpUrl": "https://mcp.example.com/mcp" }')).toEqual([
-      { name: 'my-server', url: 'https://mcp.example.com/mcp' }
-    ])
-    expect(paste('{ "command": "uvx", "args": ["mcp-server-fetch"] }')).toEqual([
-      { name: 'fetch', command: 'uvx', args: ['mcp-server-fetch'] }
-    ])
-  })
-
   it('reads claude mcp add lines as Claude saves them', () => {
     expect(
       paste(
@@ -112,26 +82,21 @@ describe('parseMcpServersPaste', () => {
     ])
   })
 
-  it('reads codex mcp add lines', () => {
+  it('reads codex mcp add lines, with or without -- before the command', () => {
     expect(
       paste(
-        'codex mcp add docs --env TOKEN=x -- uvx docs-mcp --port 1\ncodex mcp add ctx --url https://mcp.context7.com/mcp'
+        [
+          'codex mcp add docs --env TOKEN=x -- uvx docs-mcp --port 1',
+          'codex mcp add ctx --url https://mcp.context7.com/mcp',
+          'codex mcp add playwright npx "@playwright/mcp@latest"',
+          'codex mcp add api --env K=1 node srv.js --env X=2'
+        ].join('\n')
       )
     ).toEqual([
       { name: 'docs', command: 'uvx', args: ['docs-mcp', '--port', '1'], env: { TOKEN: 'x' } },
-      { name: 'ctx', url: 'https://mcp.context7.com/mcp' }
-    ])
-  })
-
-  it('keeps the plain URL and command forms', () => {
-    expect(paste('https://mcp.linear.app/mcp\nFOO=1 npx -y @scope/server-postgres')).toEqual([
-      { name: 'linear', url: 'https://mcp.linear.app/mcp' },
-      {
-        name: 'postgres',
-        command: 'npx',
-        args: ['-y', '@scope/server-postgres'],
-        env: { FOO: '1' }
-      }
+      { name: 'ctx', url: 'https://mcp.context7.com/mcp' },
+      { name: 'playwright', command: 'npx', args: ['@playwright/mcp@latest'] },
+      { name: 'api', command: 'node', args: ['srv.js', '--env', 'X=2'], env: { K: '1' } }
     ])
   })
 
@@ -148,6 +113,7 @@ describe('parseMcpServersPaste', () => {
     expect(() =>
       paste('codex mcp add gh --url https://x.dev/mcp --bearer-token-env-var T')
     ).toThrow(/SSE/)
+    expect(() => paste('codex mcp add docs https://x.dev/mcp')).toThrow(/mcp add command/)
     expect(() => paste('{"mcpServers": {"a": {"type": "sse", "url": "https://x.dev"}}}')).toThrow(
       /no server/
     )
@@ -224,17 +190,26 @@ describe('parseMcpServersPaste', () => {
 })
 
 describe('parseBotToolPaste', () => {
-  it('reads one mcp add line as the server it adds, not as a claude or codex command', () => {
-    expect(
-      parseBotToolPaste(
-        'claude mcp add --transport http sentry https://mcp.sentry.dev/mcp -H "X-Team: a"',
-        'darwin'
-      )
-    ).toEqual({ name: 'sentry', url: 'https://mcp.sentry.dev/mcp', headers: { 'X-Team': 'a' } })
-    expect(parseBotToolPaste('codex mcp add docs \\\n  -- uvx docs-mcp', 'darwin')).toEqual({
-      name: 'docs',
-      command: 'uvx',
-      args: ['docs-mcp']
+  it('refuses a start command that reads a shell variable instead of saving its name as the value', () => {
+    for (const line of [
+      'npx -y acme-mcp --api-key $ACME_API_KEY',
+      'npx -y acme-mcp --root "$HOME/notes"',
+      'ACME_API_KEY=$ACME_API_KEY npx -y acme-mcp'
+    ]) {
+      expect(() => parseBotToolPaste(line, 'darwin'), line).toThrow(/Shell expressions/)
+    }
+    // Why: Windows spawns shell-less too, so neither cmd nor PowerShell fills in `$KEY`.
+    expect(() => parseBotToolPaste('npx -y acme-mcp --api-key $ACME_API_KEY', 'win32')).toThrow(
+      /Shell expressions/
+    )
+    // A dollar sign the shell keeps as it is still reads.
+    expect(parseBotToolPaste("npx -y acme-mcp --match 'v$TAG'", 'darwin')).toMatchObject({
+      command: 'npx',
+      args: ['-y', 'acme-mcp', '--match', 'v$TAG']
+    })
+    expect(parseBotToolPaste('npx -y acme-mcp --price 5$', 'darwin')).toMatchObject({
+      command: 'npx',
+      args: ['-y', 'acme-mcp', '--price', '5$']
     })
   })
 

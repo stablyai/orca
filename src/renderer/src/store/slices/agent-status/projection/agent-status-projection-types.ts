@@ -1,6 +1,6 @@
 import type { DashboardBucket } from '../../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
-import type { WorktreeAgentActivitySummary } from '@/components/sidebar/workspace-card/activity/worktree-agent-activity-summary'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
+import type { WorktreeAgentActivitySummary } from '@/store/slices/agent-status/projection/worktree-agent-activity-summary'
 import type { WorktreeAttention } from '../../../../../../shared/sidebar-list/sorting/smart-attention'
 import { KeyedDeadlines } from '../../../../../../shared/collections/keyed-deadlines'
 import type { TabAgentPane } from '@/lib/agent-session/tab-identity/tab-agent-status-index'

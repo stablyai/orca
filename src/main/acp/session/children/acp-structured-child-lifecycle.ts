@@ -1,4 +1,3 @@
-import '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionAcquisitionRootExitObservedError } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 import { ProviderAcquisitionStarts } from '../../../provider-process/provider-acquisition-starts'
@@ -28,6 +27,7 @@ import { AgentSessionStartEndings } from '../../../native-chat/agent-session-wir
 import { acpRefusedStart, acpStartFailure } from '../start/acp-startup-outcome'
 import { acpPoisonedSessionRow } from '../start/acp-session-reopen-failure'
 import * as resumeCursor from '../../options/acp-resume-cursor-sync'
+import { AcpStaleModelRecycles } from './acp-stale-model-recycles'
 
 export class AcpStructuredChildren {
   readonly sessions = new Map<string, AcpStructuredChild>()
@@ -36,24 +36,17 @@ export class AcpStructuredChildren {
   /** Per chat, its acquisition that reattached a kept agent which had already ended. */
   readonly endedBeforeAcquire = new Map<string, string>()
   readonly starts = new ProviderAcquisitionStarts<AcpStructuredConnection>()
-  // Resumed provider sessions the dialect proves unresumable are replaced on next start.
+  // Provider sessions the dialect proves unusable are replaced on next start.
   private readonly poisonedProviderSessions = new BoundedMap<string, true>({ maxEntries: 2_048 })
-  private readonly staleModelRetried = new BoundedMap<string, true>({ maxEntries: 2_048 })
   readonly pendingBackgroundWrites = new Set<Promise<void>>()
   readonly retiringCompactions = new AcpRetiringCompactions()
   constructor(private readonly deps: AcpStructuredSessionAdapterDeps) {}
   drainPendingWrites = () =>
     resumeCursor.drainAcpPendingWrites(this.pendingBackgroundWrites, this.sessions)
 
-  claimStaleModelRecycle = (sessionId: string, clientMessageId: string): boolean => {
-    const key = `${sessionId}:${clientMessageId}`
-    if (this.staleModelRetried.has(key)) {
-      return false
-    }
-    this.staleModelRetried.set(key, true)
+  readonly staleModels = new AcpStaleModelRecycles((sessionId) =>
     this.sessions.get(sessionId)?.connection.retireSharedServer?.()
-    return true
-  }
+  )
 
   isPoisonedSession = (providerSessionId: string): boolean =>
     this.poisonedProviderSessions.has(providerSessionId)
@@ -166,7 +159,7 @@ export class AcpStructuredChildren {
 
   async closeAll(tasks: (Promise<boolean | void> | undefined)[]): Promise<void> {
     this.poisonedProviderSessions.clear()
-    this.staleModelRetried.clear()
+    this.staleModels.clear()
     const ids = new Set([
       ...this.sessions.keys(),
       ...this.starts.failedSessionIds(),
@@ -317,7 +310,7 @@ export class AcpStructuredChildren {
       session.journalClosed = error.message || error.name
       return
     }
-    if (session.resumed && session.spec.dialect.replacesPoisonedSession?.(error)) {
+    if (session.spec.dialect.replacesPoisonedSession?.(error, session.resumed === true)) {
       const providerSessionId = session.lane.translator.providerSessionId
       this.poisonedProviderSessions.set(providerSessionId, true)
       session.lane.apply([acpPoisonedSessionRow(providerSessionId)])

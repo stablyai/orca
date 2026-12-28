@@ -2,14 +2,21 @@ import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../../shared/concurrency/abort-signal-reason'
-import { readFile, realpath, stat } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { resolveGitMetadataPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
 import { isWorktreeCreatePreparation } from '../../../../shared/worktree/creation/create-preparation'
-import { toWslExecutionSpace } from '../../../../shared/file-access/wsl-paths'
+import { toWslExecutionSpace, wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import {
+  isSameRepoCommonDir,
+  readCommonDirMarker,
+  tryDescribeCreatedWorktreeFromDisk,
+  withDeadline
+} from './created-worktree-disk-probe'
 import {
   readCheckedOutBranchRef,
   readRepoCommonDirFromGit,
@@ -24,11 +31,7 @@ import {
   isNotGitRepositoryError,
   normalizeLocalBranchRef
 } from '../worktree-operation-options'
-import {
-  areWorktreePathsEqual,
-  resolveRegisteredWorktreePath,
-  translateWorktreePath
-} from './worktree-path-comparison'
+import { resolveRegisteredWorktreePath, translateWorktreePath } from './worktree-path-comparison'
 import { detectSparseCheckoutCached } from '../sparse-checkout/worktree-sparse-checkout-cache'
 import { isRepoSparseCheckoutDisabled } from '../sparse-checkout/worktree-sparse-state'
 import { BACKGROUND_WORKTREE_FS_CONCURRENCY } from '../../../lib/worktree-background-fs-semaphore'
@@ -49,25 +52,6 @@ export async function listWorktreeGraph(
       return []
     }
     console.warn(`[git/worktree] listWorktreeGraph failed for ${repoPath}:`, err)
-    return []
-  }
-}
-
-export async function listWorktreesUnshared(
-  repoPath: string,
-  options: GitWorktreeExecOptions = {}
-): Promise<GitWorktreeInfo[]> {
-  try {
-    const worktrees = await readTranslatedWorktreeGraph(repoPath, options)
-    const visibleWorktrees = options.includeCreatePreparations
-      ? worktrees
-      : worktrees.filter((worktree) => !isWorktreeCreatePreparation(worktree))
-    return await annotateSparseCheckoutStatus(repoPath, visibleWorktrees, options)
-  } catch (err) {
-    if (await isTrueEmptyWorktreeListing(repoPath, err)) {
-      return []
-    }
-    console.warn(`[git/worktree] listWorktrees failed for ${repoPath}:`, err)
     return []
   }
 }
@@ -126,7 +110,7 @@ export async function annotateSparseCheckoutStatus(
       const index = nextIndex
       nextIndex += 1
       const worktree = worktrees[index]
-      if (!worktree || worktree.isBare || worktree.isSparse) {
+      if (!worktree || worktree.isBare || worktree.isSparse || worktree.uncheckedInWslDistro) {
         continue
       }
       const isSparse = await detectSparseCheckoutCached(repoPath, worktree.path, options)
@@ -160,7 +144,7 @@ async function readRepoCommonDirFromDisk(
     if (isDefinitiveAbsence(error)) {
       return undefined
     }
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     throw new Error(`repo common dir unverifiable: could not read ${dotGit}: ${reason}`, {
       cause: error
     })
@@ -200,41 +184,6 @@ async function assertGitDirIsDirectory(gitDir: string): Promise<void> {
   }
 }
 
-async function readCommonDirMarker(gitDir: string): Promise<string> {
-  try {
-    const pointer = await readFile(join(gitDir, 'commondir'), 'utf8')
-    return resolveGitMetadataPath(gitDir, pointer) ?? gitDir
-  } catch (error) {
-    if (!isDefinitiveAbsence(error)) {
-      throw error
-    }
-    return gitDir
-  }
-}
-
-async function withDeadline<T>(work: Promise<T>, timeoutMs: number): Promise<T> {
-  let timer: NodeJS.Timeout | undefined
-  try {
-    return await Promise.race([
-      work,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('deadline exceeded')), timeoutMs)
-      })
-    ])
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
-async function canonicalizeLocalPath(pathValue: string): Promise<string> {
-  try {
-    return await realpath(pathValue)
-  } catch {
-    // Paths from another execution space may have no local inode.
-    return pathValue
-  }
-}
-
 async function readRegisteredWorktreePath(
   gitDir: string,
   topLevel: string,
@@ -248,21 +197,6 @@ async function readRegisteredWorktreePath(
   }
 }
 
-/** Git and disk witnesses may differ through symlinks or WSL path spelling; accept any matching candidate. */
-async function isSameRepoCommonDir(
-  createdCommonDir: string,
-  candidates: readonly (string | undefined)[]
-): Promise<boolean> {
-  const present = candidates.filter((candidate): candidate is string => Boolean(candidate))
-  if (present.some((candidate) => areWorktreePathsEqual(createdCommonDir, candidate))) {
-    return true
-  }
-  const [canonicalCreated, ...canonicalCandidates] = await Promise.all(
-    [createdCommonDir, ...present].map(canonicalizeLocalPath)
-  )
-  return canonicalCandidates.some((candidate) => areWorktreePathsEqual(canonicalCreated, candidate))
-}
-
 /** Recover an omitted listing row only when Git confirms the expected branch, HEAD and repo object store. */
 export async function describeCreatedWorktree(
   repoPath: string,
@@ -273,6 +207,23 @@ export async function describeCreatedWorktree(
   const expectedRef = `refs/heads/${normalizeLocalBranchRef(branch)}`
   // Bound Git recovery separately; filesystem canonicalization remains best effort.
   const timeoutMs = options.timeout ?? WORKTREE_LIST_TIMEOUT_MS
+  if (
+    !wslDistroForCommand(worktreePath, options.wslDistro) &&
+    !wslDistroForCommand(repoPath, options.wslDistro)
+  ) {
+    const direct = await tryDescribeCreatedWorktreeFromDisk(
+      repoPath,
+      worktreePath,
+      expectedRef,
+      timeoutMs,
+      readRepoCommonDirFromDisk,
+      options.signal
+    )
+    if (direct) {
+      const [described] = await annotateSparseCheckoutStatus(repoPath, [direct], options)
+      return described
+    }
+  }
   const deadlined: GitWorktreeExecOptions = { ...options, timeout: timeoutMs }
   const [created, repoGitCommonDir, checkedOutRef, head] = await Promise.all([
     readRepoLocation(worktreePath, toWslExecutionSpace(worktreePath), deadlined),
@@ -283,10 +234,19 @@ export async function describeCreatedWorktree(
   if (!created || checkedOutRef !== expectedRef || !head) {
     return undefined
   }
-  if (!(await isSameRepoCommonDir(created.commonDir, [repoGitCommonDir]))) {
+  if (
+    !(await isSameRepoCommonDir(created.commonDir, [repoGitCommonDir], timeoutMs, options.signal))
+  ) {
     // Defer disk witnesses: a hung mount can pin a threadpool thread even after the deadline.
     const repoDiskCommonDir = await readRepoCommonDirFromDisk(repoPath, timeoutMs)
-    if (!(await isSameRepoCommonDir(created.commonDir, [repoDiskCommonDir]))) {
+    if (
+      !(await isSameRepoCommonDir(
+        created.commonDir,
+        [repoDiskCommonDir],
+        timeoutMs,
+        options.signal
+      ))
+    ) {
       return undefined
     }
   }

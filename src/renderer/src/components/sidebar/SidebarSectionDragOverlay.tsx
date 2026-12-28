@@ -1,12 +1,36 @@
-import { useCallback, type CSSProperties } from 'react'
+import { useCallback, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { DragOverlay, useDndContext, type Modifier } from '@dnd-kit/core'
+import {
+  DndContext,
+  DragOverlay,
+  MouseSensor,
+  TouchSensor,
+  pointerWithin,
+  useDndContext,
+  useSensor,
+  useSensors,
+  type Modifier
+} from '@dnd-kit/core'
 import { ArrowDownUp } from 'lucide-react'
-import { cloneSidebarDragSource } from './worktree-list/drag/worktree-sidebar-pointer-drag-dom'
+import { appStoreActions } from '@/store/actions'
+import type { SidebarSection } from '../../../../shared/sidebar-section-order'
+import { cloneSidebarDragSource } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 
 const HEADER_PREVIEW_Z_INDEX = 999
 
-export const sidebarSectionDragModifiers: Modifier[] = [
+const SIDEBAR_SECTION_MOUSE_SENSOR_OPTIONS = { activationConstraint: { distance: 4 } }
+const SIDEBAR_SECTION_TOUCH_SENSOR_OPTIONS = {
+  activationConstraint: { delay: 200, tolerance: 6 }
+}
+
+function useSidebarSectionDragSensors() {
+  return useSensors(
+    useSensor(MouseSensor, SIDEBAR_SECTION_MOUSE_SENSOR_OPTIONS),
+    useSensor(TouchSensor, SIDEBAR_SECTION_TOUCH_SENSOR_OPTIONS)
+  )
+}
+
+const sidebarSectionDragModifiers: Modifier[] = [
   ({ draggingNodeRect, scrollableAncestorRects: [viewport], transform }) => ({
     ...transform,
     x: 0,
@@ -21,7 +45,36 @@ export const sidebarSectionDragModifiers: Modifier[] = [
   })
 ]
 
-export function SidebarSectionDragOverlay({
+// The workspace header's id follows its grouping.
+const sectionOfHeader = (id: string | number): SidebarSection =>
+  id === 'bots' || id === 'threads' ? id : 'projects'
+
+/** Dropping one section header on another swaps the two sections. */
+export function SidebarSectionDragArea({
+  sidebarStyle,
+  children
+}: {
+  sidebarStyle?: CSSProperties
+  children: ReactNode
+}): React.JSX.Element {
+  return (
+    <DndContext
+      sensors={useSidebarSectionDragSensors()}
+      modifiers={sidebarSectionDragModifiers}
+      collisionDetection={pointerWithin}
+      onDragEnd={({ active, over }) => {
+        if (over && active.id !== over.id) {
+          appStoreActions.swapSidebarSections(sectionOfHeader(active.id), sectionOfHeader(over.id))
+        }
+      }}
+    >
+      {children}
+      <SidebarSectionDragOverlay sidebarStyle={sidebarStyle} />
+    </DndContext>
+  )
+}
+
+function SidebarSectionDragOverlay({
   sidebarStyle
 }: {
   sidebarStyle?: CSSProperties

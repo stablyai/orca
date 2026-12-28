@@ -26,6 +26,7 @@ export type CodexLoginSpawnRequest = {
 }
 
 export type CodexLoginSessionDependencies = {
+  copyLink?: boolean
   wslCommand: string
   spawn: (request: CodexLoginSpawnRequest) => CodexLoginChild
   killProcessTree: (

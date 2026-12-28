@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { runInlineScript } from '../../../../src/shared/runtime/inline-script'
 import type { OrcaInternalChildName } from '../../../../src/shared/runtime/orcad-internal-child'
 
 export async function dispatchOrcadInternalMainChild(
@@ -31,6 +32,9 @@ export async function dispatchOrcadInternalMainChild(
     case 'plugin-host-entry':
       await import('../../../../src/main/plugins/workers/plugin-host-entry')
       break
+    case 'wsl-transcript-fs-process-entry':
+      await import('../../../../src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-entry')
+      break
     case 'run-script': {
       const scriptPath = remainingArgs[0]
       if (!scriptPath) {
@@ -55,6 +59,17 @@ export async function dispatchOrcadInternalMainChild(
     case 'owner-admission': {
       const { runOrcadInternalOwnerAdmission } = await import('./orcad-internal-remote-probes')
       runOrcadInternalOwnerAdmission(remainingArgs[0])
+      break
+    }
+    case 'adopted-directory-probe': {
+      const { ADOPTED_DIRECTORY_PROBE_SOURCE } =
+        await import('../../../../src/main/native-chat/agent-session-journal/history-import/adopted-directory-probe')
+      runInlineScript(ADOPTED_DIRECTORY_PROBE_SOURCE, remainingArgs)
+      break
+    }
+    case 'cross-ns-socket-probe': {
+      const { runOrcadInternalCrossNsSocketProbe } = await import('./orcad-internal-cross-ns-probe')
+      runOrcadInternalCrossNsSocketProbe(remainingArgs[0], remainingArgs[1], remainingArgs[2])
       break
     }
   }

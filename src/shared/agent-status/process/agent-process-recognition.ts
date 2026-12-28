@@ -63,11 +63,9 @@ for (const [agent, config] of Object.entries(TUI_AGENT_CONFIG)) {
     getFirstCommandToken(config.launchCmd)
   ]) {
     const normalized = normalizeProcessName(candidate)
-    if (normalized) {
-      // claude-agent-teams wraps real claude; wrapper config must not overwrite its canonical foreground ownership.
-      if (!PROCESS_TO_AGENT.has(normalized)) {
-        PROCESS_TO_AGENT.set(normalized, agent)
-      }
+    // claude-agent-teams wraps real claude; wrapper config must not overwrite its canonical foreground ownership.
+    if (normalized && !PROCESS_TO_AGENT.has(normalized)) {
+      PROCESS_TO_AGENT.set(normalized, agent)
     }
   }
 }
@@ -221,7 +219,7 @@ export function recognizeAgentProcess(
 export function recognizeAgentProcessFromCommandLine(
   commandLine: string | null | undefined,
   // TUI status/shadows exclude headless one-shots; non-interactivity guards include them because they cannot answer prompts.
-  options?: { includeHeadlessOneShot?: boolean }
+  options?: { includeHeadlessOneShot?: boolean; ownsForegroundGroup?: () => boolean }
 ): RecognizedAgentProcess | null {
   if (!commandLine) {
     return null
@@ -235,6 +233,15 @@ export function recognizeAgentProcessFromCommandLine(
   const tokens = commandTokens[0] === '&' ? commandTokens.slice(1) : commandTokens
   const firstNormalized = normalizeProcessName(tokens[0])
   let direct = recognizedAgentForProcess(firstNormalized)
+  // A native install can exec its numeric target. Only a live terminal group can prove ownership.
+  if (
+    !direct &&
+    options?.ownsForegroundGroup &&
+    /^\/(?:[^/]+\/)*\.local\/share\/claude\/versions\/\d+\.\d+\.\d+$/.test(tokens[0]) &&
+    options.ownsForegroundGroup()
+  ) {
+    direct = recognizedAgentForProcess('claude')
+  }
   // Qoder's public dispatcher routes these commands to the IDE rather than the agent CLI.
   if (firstNormalized === 'qoder' && tokens[1] && !tokens[1].startsWith('-')) {
     return null

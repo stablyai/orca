@@ -9,6 +9,7 @@ import {
   type AutomationListResult,
   type AutomationListScopeSelector
 } from './automation-list-scope'
+import { isRecord } from '../../validation/record'
 
 export type AutomationListResponseFailure = {
   code: 'unsupported_host_scope' | 'invalid_response'
@@ -22,10 +23,6 @@ export type AutomationListResponseValidation =
 const UNSUPPORTED_HOST_SCOPE_MESSAGE =
   'This host does not support per-host automation lists. Update the Orca server to filter by host.'
 const INVALID_RESPONSE_MESSAGE = 'This host returned an automation list Orca could not read.'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 function parseAutomation(value: unknown): Automation | null {
   return isRecord(value) && typeof value.id === 'string' && value.id.length > 0

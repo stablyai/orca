@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { GitHubPRRefreshReason } from '../../github/pull-requests/refresh/pull-request-refresh-types'
 import { OptionalGhAccountExpectation, RepoSelector, SlugRepo } from './github-repo-target-params'
-import { OptionalString, requiredString } from '../rpc-param-primitives'
+import { OptionalBoolean, OptionalString, requiredString } from '../rpc-param-primitives'
 
 export const OptionalPRRefreshReason = lazyZodSchema(() =>
   z
@@ -30,7 +30,9 @@ export const PrForBranch = lazyZodSchema(() =>
     linkedPRUrl: z.string().max(4096).optional(),
     fallbackPRNumber: z.number().int().positive().nullable().optional(),
     acceptMergedFallbackPR: z.boolean().optional(),
-    currentHeadOid: z.string().nullable().optional()
+    currentHeadOid: z.string().nullable().optional(),
+    /** A user's Refresh, which may start a stopped WSL distro; older hosts drop it. */
+    wakeWslDistro: OptionalBoolean
   })
 )
 
@@ -40,6 +42,11 @@ export const PullRequest = lazyZodSchema(() =>
     noCache: z.boolean().optional(),
     prRepo: SlugRepo.nullable().optional()
   })
+)
+
+/** `wakeWslDistro`: a user's Refresh, which may start a stopped WSL distro; older hosts drop it. */
+export const PullRequestComments = lazyZodSchema(() =>
+  PullRequest.extend({ wakeWslDistro: OptionalBoolean })
 )
 
 export const PRCommentReaction = lazyZodSchema(() =>
@@ -56,7 +63,9 @@ export const PullRequestChecks = lazyZodSchema(() =>
     headSha: OptionalString,
     userRefresh: z.boolean().optional(),
     /** `swr`: a client's timer; the host's PR auto-refresh cadence may answer from its last read. */
-    reason: OptionalPRRefreshReason
+    reason: OptionalPRRefreshReason,
+    /** A user's Refresh or check action, which may start a stopped WSL distro; older hosts drop it. */
+    wakeWslDistro: OptionalBoolean
   })
 )
 
@@ -66,7 +75,9 @@ export const PullRequestCheckDetails = lazyZodSchema(() =>
     workflowRunId: z.number().int().positive().optional(),
     checkName: OptionalString,
     url: OptionalString.nullable().optional(),
-    prRepo: SlugRepo.nullable().optional()
+    prRepo: SlugRepo.nullable().optional(),
+    /** A user's click or Retry, which may start a stopped WSL distro; older hosts drop it. */
+    wakeWslDistro: OptionalBoolean
   })
 )
 

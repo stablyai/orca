@@ -21,7 +21,7 @@ import { SettingsGroup } from '../../section-layout/SettingsGroup'
 
 type WorktreeSymlinksSectionProps = {
   repo: Repo
-  updateRepo: (repoId: string, updates: Partial<Repo>) => void
+  updateRepo: (repoId: string, updates: Partial<Repo>) => void | Promise<boolean>
 }
 
 type DirectorySuggestionState = {
@@ -31,6 +31,19 @@ type DirectorySuggestionState = {
 
 const EMPTY_WORKTREE_SYMLINK_PATHS: readonly string[] = []
 
+async function persistWorktreeSymlinkPaths(
+  updateRepo: WorktreeSymlinksSectionProps['updateRepo'],
+  repoId: string,
+  nextPaths: string[]
+): Promise<boolean> {
+  try {
+    const saved = await Promise.resolve(updateRepo(repoId, { symlinkPaths: nextPaths }))
+    return saved !== false
+  } catch {
+    return false
+  }
+}
+
 export function WorktreeSymlinksSection({
   repo,
   updateRepo
@@ -39,6 +52,8 @@ export function WorktreeSymlinksSection({
   const [sharedPathsSearch] = getRepositoryGitWorktreeSearchMetadata(repo, t).sharedPaths
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [saveFailed, setSaveFailed] = useState(false)
+  const [saving, setSaving] = useState(false)
 
   const paths = repo.symlinkPaths ?? EMPTY_WORKTREE_SYMLINK_PATHS
   // Only local selected repos may inspect this filesystem; focused host is not ownership evidence.
@@ -87,19 +102,30 @@ export function WorktreeSymlinksSection({
     })
   }, [query, paths, directorySuggestionKey, directorySuggestions, useLocalDirectorySuggestions])
 
+  const savePaths = async (nextPaths: string[]): Promise<boolean> => {
+    // Why: paths update only when the host answers, so an edit before then would build on stale paths.
+    setSaving(true)
+    const saved = await persistWorktreeSymlinkPaths(updateRepo, repo.id, nextPaths)
+    setSaving(false)
+    setSaveFailed(!saved)
+    return saved
+  }
   const commit = (rawName: string): void => {
     const trimmed = rawName.trim().replace(/^\/+/, '')
     if (!trimmed || paths.includes(trimmed)) {
       setQuery('')
       return
     }
-    updateRepo(repo.id, { symlinkPaths: [...paths, trimmed] })
-    setQuery('')
-    setOpen(false)
+    void savePaths([...paths, trimmed]).then((saved) => {
+      if (saved) {
+        setQuery('')
+        setOpen(false)
+      }
+    })
   }
 
   const handleRemove = (path: string): void => {
-    updateRepo(repo.id, { symlinkPaths: paths.filter((p) => p !== path) })
+    void savePaths(paths.filter((p) => p !== path))
   }
 
   return (
@@ -122,7 +148,7 @@ export function WorktreeSymlinksSection({
         )}
         description={t(
           'auto.components.settings.WorktreeSymlinksSection.7ff265071d',
-          'When a new worktree is created, each path listed here is APFS clone-copied on macOS when possible, otherwise symlinked from the primary checkout.'
+          'On macOS, new worktrees copy these paths using APFS clones when possible. Otherwise, they link to the primary checkout.'
         )}
         action={
           <Popover open={open} onOpenChange={setOpen}>
@@ -141,6 +167,7 @@ export function WorktreeSymlinksSection({
                   )}
                   value={query}
                   onValueChange={setQuery}
+                  disabled={saving}
                 />
                 <CommandList>
                   <CommandEmpty>
@@ -152,6 +179,7 @@ export function WorktreeSymlinksSection({
                   {showLiteralItem ? (
                     <CommandItem
                       value={`__literal__:${queryTrimmed}`}
+                      disabled={saving}
                       onSelect={() => commit(queryTrimmed)}
                       className="items-center gap-2 px-3 py-2"
                     >
@@ -170,7 +198,7 @@ export function WorktreeSymlinksSection({
                       <CommandItem
                         key={entry.name}
                         value={entry.name}
-                        disabled={alreadyAdded}
+                        disabled={alreadyAdded || saving}
                         onSelect={() => commit(entry.name)}
                         className={cn('items-center gap-2 px-3 py-2', alreadyAdded && 'opacity-50')}
                       >
@@ -246,6 +274,7 @@ export function WorktreeSymlinksSection({
                       <Button
                         size="icon-xs"
                         variant="ghost"
+                        disabled={saving}
                         onClick={() => handleRemove(path)}
                         aria-label={t(
                           'auto.components.settings.WorktreeSymlinksSection.1c1e35b219',
@@ -263,6 +292,11 @@ export function WorktreeSymlinksSection({
             </div>
           </div>
         )}
+        {saveFailed ? (
+          <p role="alert" className="px-4 pb-3 text-xs text-destructive">
+            {t('sessionHistory.settings.saveError', 'Could not save. Try again.')}
+          </p>
+        ) : null}
       </SettingsGroup>
     </SearchableSetting>
   )

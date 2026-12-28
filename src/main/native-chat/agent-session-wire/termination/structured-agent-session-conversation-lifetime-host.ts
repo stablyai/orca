@@ -9,7 +9,6 @@ import type {
 } from '../host/structured-agent-session-host-types'
 
 export type StructuredAgentSessionConversationLifetimeHost = {
-  cancelStartRetry?: (id: string, cause?: 'evict' | 'user-close') => void
   /** Resolve lazily because host collaborators are assigned after construction. */
   context: () => StructuredAgentSessionLifetimeContext
   sessions: StructuredAgentSessionConversations
@@ -39,7 +38,8 @@ export function createStructuredAgentSessionStopStartingChild(
           return
         }
         await stopStructuredAgentSessionAgentUnderSerialize(host.context(), sessionId, {
-          cause: 'host-stop'
+          cause: 'host-stop',
+          reason: 'startup-deadline'
         })
       })
       .catch((error: unknown) =>

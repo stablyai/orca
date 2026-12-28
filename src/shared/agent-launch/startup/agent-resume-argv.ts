@@ -14,16 +14,36 @@ export function getAgentResumeLaunchModelArgs(
   if (agent !== 'claude' && agent !== 'antigravity') {
     return []
   }
+  const retained: string[] = []
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index]
-    if (token.startsWith('--model=')) {
-      return [token]
+    if (token === '--') {
+      break
     }
-    if (token === '--model' && index + 1 < tokens.length) {
-      return [token, tokens[index + 1]]
+    if (token.startsWith('--model=') || (agent === 'antigravity' && token.startsWith('-model='))) {
+      retained.push(token)
+      continue
+    }
+    if (
+      (token === '--model' || (agent === 'antigravity' && token === '-model')) &&
+      index + 1 < tokens.length
+    ) {
+      retained.push(token, tokens[index + 1])
+      index += 1
+      continue
+    }
+    if (agent === 'antigravity') {
+      if (token.startsWith('--effort=') || token.startsWith('-effort=')) {
+        retained.push(token)
+        continue
+      }
+      if ((token === '--effort' || token === '-effort') && index + 1 < tokens.length) {
+        retained.push(token, tokens[index + 1])
+        index += 1
+      }
     }
   }
-  return []
+  return retained
 }
 
 /** Keep per-agent resume argv separate from session metadata; type-only imports avoid runtime cycles. */
@@ -124,11 +144,12 @@ const FORK_ARGV: Partial<
   pi: ({ transcriptPath }) => (transcriptPath ? ['pi', '--fork', transcriptPath] : null)
 }
 
-/** OpenCode2.0.14/OMP17.0.5 fork through ACP session/fork then resume the copy. Refuse without host-advertised fork; OpenCode2 chats list as opencode2. */
+/** OpenCode2.0.14/OMP17.0.5/Muse fork through native session/fork then resume the copy. Refuse without host-advertised fork; OpenCode2 chats list as opencode2. */
 const FORKS_THROUGH_CHAT: ReadonlySet<string> = new Set<ResumableTuiAgent>([
   'opencode',
   'opencode2',
-  'omp'
+  'omp',
+  'muse'
 ])
 
 /** Whether "Resume in New CLI" can open a copy of this agent's conversations at all. A row's own

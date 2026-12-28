@@ -38,7 +38,7 @@ const EN_REPOS: Repo[] = [
     path: '/p/en2',
     displayName: 'enterprise-billing-reconciliation-service',
     badgeColor: '#737373',
-    connectionId: 'ssh-devbox',
+    executionHostId: 'runtime:devbox',
     addedAt: 2
   },
   {
@@ -157,13 +157,12 @@ function cardListFixture({
               worktreeCardProjectName: true
             }
           : null,
-        workspacePortScan: dense
-          ? {
-              key: 'tight',
-              result: {
-                platform: 'unknown',
-                scannedAt: NOW - MINUTE,
-                ports: [
+        workspacePortScansByKey: {
+          'environment:devbox:all': {
+            platform: 'unknown',
+            scannedAt: NOW - MINUTE,
+            ports: dense
+              ? [
                   {
                     kind: 'workspace',
                     id: 'p1',
@@ -180,9 +179,9 @@ function cardListFixture({
                     }
                   }
                 ]
-              }
-            }
-          : null
+              : []
+          }
+        }
       }))
     },
     render: () => (

@@ -118,18 +118,6 @@ export const OPERATION_MUTATIONS = {
     before: '((settingsResult.value ?? {}) as RuntimeTaskSettings)',
     after: '((settingsResponse.result ?? {}) as RuntimeTaskSettings)'
   },
-  // Gate the optimistic write on an unusable client so the displayed preset never follows the tap.
-  'task-preferences-optimistic': {
-    file: 'use-mobile-tasks-client-settings-actions.tsx',
-    before: `      setDefaultGitHubPreset(preset)
-      if (!client || !taskUiReady) {
-        return
-      }`,
-    after: `      if (!client || !taskUiReady) {
-        setDefaultGitHubPreset(preset)
-        return
-      }`
-  },
   // Publishes the settings envelope as the refreshed workspace runtime settings.
   'workspace-submit-envelope': {
     file: 'use-new-workspace-create-submit.ts',

@@ -29,7 +29,7 @@ export function ZcodeCliSetupSection(): React.JSX.Element {
   const title = t('auto.components.settings.ZcodeCliSetupSection.title', 'Use GLM with ZCode')
   const description = t(
     'auto.components.settings.ZcodeCliSetupSection.description',
-    'Sign in to use GLM as a coding agent. The quota API key above only monitors usage; ZCode owns its own sign-in and model selection.'
+    'Sign in to ZCode to use GLM. The quota key only tracks usage.'
   )
 
   return (
@@ -44,7 +44,7 @@ export function ZcodeCliSetupSection(): React.JSX.Element {
       <p className="text-xs text-muted-foreground">
         {t(
           'auto.components.settings.ZcodeCliSetupSection.help',
-          'Choose browser sign-in for your plan site, or use ZCode’s masked API-key setup. After signing in, start ZCode and use /model to choose a GLM model.'
+          'Sign in through your browser or ZCode’s masked API key prompt. Run /model in ZCode to choose a GLM model.'
         )}
       </p>
       <div className="flex flex-wrap gap-2">

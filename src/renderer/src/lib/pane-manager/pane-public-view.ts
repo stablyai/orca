@@ -12,6 +12,7 @@ export function toPublicPane(pane: ManagedPaneInternal): ManagedPane {
     get searchAddon() {
       return pane.searchAddon
     },
+    getLoadedSearchAddon: () => pane.getLoadedSearchAddon?.() ?? null,
     get serializeAddon() {
       return pane.serializeAddon
     }

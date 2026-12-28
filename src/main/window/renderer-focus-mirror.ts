@@ -30,6 +30,10 @@ const SANDBOXED_FRAME_FOCUS_CHANNEL = 'ui:setSandboxedFrameFocused'
 const stateBySender = new Map<WebContents, RendererFocusState>()
 let sharedListenersInstalled = false
 
+export function isRendererShortcutRecorderFocused(webContents: WebContents): boolean {
+  return stateBySender.get(webContents)?.shortcutRecorderFocused === true
+}
+
 function onMarkdownEditorFocused(event: IpcMainEvent, focused: unknown): void {
   const state = stateBySender.get(event.sender)
   if (state) {

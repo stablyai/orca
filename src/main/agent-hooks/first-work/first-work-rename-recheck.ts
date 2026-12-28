@@ -1,6 +1,6 @@
-import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
 import { probeBranchUpstream, type GitExec } from '../../git/worktrees/checkout/branch-rename'
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
@@ -114,7 +114,7 @@ export async function renameCheckedOutBranch(
   try {
     // Name the source branch so a later checkout cannot redirect the rename. The runner runs
     // canStart after admission, immediately before spawning: the guards' final check point.
-    await gitExecFileAsync(['branch', '-m', currentBranch, newBranch], {
+    await gitExecFileAsync(['branch', '-m', '--', currentBranch, newBranch], {
       cwd: checkoutPath,
       canStart: () => renameGuardsPass(worktreeId, deps, attempt)
     })

@@ -10,6 +10,8 @@ export type SymbolDefinitionSite = {
   endLine: number
   /** 1-based end column. */
   endColumn: number
+  /** The line as parsed, to find it again under unsaved edits. */
+  lineContent?: string
 }
 
 export const MAX_PARSE_BYTES = 512 * 1024
@@ -174,7 +176,10 @@ export async function withParsedTree<T>(
     lastParse?.tree.delete()
     lastParse = undefined
     loaded.parser.setLanguage(loaded.grammar.language)
-    tree = loaded.parser.parse(sourceText)
+    const parseDeadline = performance.now() + 1000
+    tree = loaded.parser.parse(sourceText, null, {
+      progressCallback: () => performance.now() > parseDeadline
+    })
     if (!tree) {
       return fallback
     }
@@ -207,34 +212,119 @@ export async function findDefinitionsInText(
     grammarId,
     sourceText,
     (tree, grammar) =>
-      collectSymbolCaptures(tree, grammar, symbolName).definitionNodes.map(nodeToSite),
+      collectSymbolCaptures(tree, grammar, symbolName)?.definitionNodes.map(nodeToSite) ?? [],
     []
   )
 }
 
-/** One pass over the definition query: unique `@name` nodes named `symbolName` and every `@import` statement node. */
+const QUERY_TIMEOUT_MS = 500
+
+/** One pass over the definition query: unique `@name` nodes named `symbolName` and every `@import` statement node.
+ * Returns null if the query times out or truncates, so callers fall back instead of treating partial captures as complete. */
 export function collectSymbolCaptures(
   tree: Tree,
   grammar: LoadedGrammar,
-  symbolName: string
-): { definitionNodes: Node[]; importNodes: Node[] } {
-  const seen = new Set<number>()
+  symbolName: string,
+  cursorLine?: number
+): { definitionNodes: Node[]; importNodes: Node[] } | null {
+  const seenDefinitions = new Set<number>()
+  const seenImports = new Set<number>()
   const definitionNodes: Node[] = []
   const importNodes: Node[] = []
-  for (const { name, node } of grammar.query.captures(tree.rootNode)) {
-    if (name === 'import') {
-      importNodes.push(node)
-    } else if (
-      name === 'name' &&
-      node.text === symbolName &&
-      !seen.has(node.startIndex) &&
-      !(node.parent && isOverloadSignature(node.parent))
-    ) {
-      seen.add(node.startIndex)
-      definitionNodes.push(node)
+  let timedOut = false
+  const queryDeadline = performance.now() + QUERY_TIMEOUT_MS
+  // Why: query.matches honors progressCallback in @vscode/tree-sitter-wasm 0.3.1, whereas timeoutMicros on captures truncates silently.
+  const matches = grammar.query.matches(tree.rootNode, {
+    progressCallback: () => {
+      if (performance.now() > queryDeadline) {
+        timedOut = true
+        return true
+      }
+      return false
+    }
+  })
+  if (timedOut || grammar.query.didExceedMatchLimit()) {
+    return null
+  }
+  for (const match of matches) {
+    for (const { name, node } of match.captures) {
+      if (name === 'import' && !seenImports.has(node.startIndex)) {
+        seenImports.add(node.startIndex)
+        importNodes.push(node)
+      } else if (
+        name === 'name' &&
+        node.text === symbolName &&
+        !seenDefinitions.has(node.startIndex) &&
+        !(node.parent && isOverloadSignature(node.parent))
+      ) {
+        seenDefinitions.add(node.startIndex)
+        definitionNodes.push(node)
+      }
     }
   }
-  return { definitionNodes, importNodes }
+  // `try: from fast import load` / `except ImportError: load = None`: the import leads to the definition, the fallback hides it.
+  const unconditional = definitionNodes.filter((node) => !isPythonConditionalAssignment(node))
+  if (
+    unconditional.length < definitionNodes.length &&
+    importNodes.some(
+      (node) => bindsPythonName(node, symbolName) && isVisibleImport(node, cursorLine)
+    )
+  ) {
+    return { definitionNodes: unconditional, importNodes }
+  }
+  // An export of a module-level name (`exports.save = wrap(save)`) is not a second definition of it.
+  const declarations = definitionNodes.filter((node) => !isCommonJsExportName(node))
+  return {
+    definitionNodes: declarations.some(isModuleLevelDefinition) ? declarations : definitionNodes,
+    importNodes
+  }
+}
+
+/** `import a.b` binds `a`, `import X as Y` binds `Y`, and `import *` may bind any name. */
+function bindsPythonName(statement: Node, symbolName: string): boolean {
+  return (
+    statement.namedChildren.some((child) => child?.type === 'wildcard_import') ||
+    statement
+      .childrenForFieldName('name')
+      .some((name) => (name?.childForFieldName('alias') ?? name?.firstChild)?.text === symbolName)
+  )
+}
+
+/** An import inside a function binds its name only there; one in a class body is not visible even in its methods. */
+function isVisibleImport(statement: Node, cursorLine = 0): boolean {
+  for (let node = statement.parent; node; node = node.parent) {
+    if (node.type === 'class_definition') {
+      return false
+    }
+    if (node.type === 'function_definition') {
+      return cursorLine > node.startPosition.row + 1 && cursorLine <= node.endPosition.row + 1
+    }
+  }
+  return true
+}
+
+function isPythonConditionalAssignment(name: Node): boolean {
+  const assignment = name.parent?.type === 'assignment' ? name.parent : name.parent?.parent
+  return assignment?.type === 'assignment' && assignment.parent?.parent?.type === 'block'
+}
+
+/** Definition captures under these parents are only CommonJS exports: `exports.find = ...` and `module.exports = { find: ... }`. */
+export function isCommonJsExportName(name: Node): boolean {
+  const parentType = name.parent?.type
+  return parentType === 'member_expression' || parentType === 'pair'
+}
+
+const MODULE_LEVEL_ANCESTOR =
+  /^(?:program|export_statement|expression_statement|function_signature|internal_module|module|variable_declarator|\w+_(?:declaration|pattern))$/
+
+/** False for names declared inside a function, class, object or block. */
+export function isModuleLevelDefinition(name: Node): boolean {
+  for (let ancestor = name.parent; ancestor; ancestor = ancestor.parent) {
+    if (!MODULE_LEVEL_ANCESTOR.test(ancestor.type)) {
+      return false
+    }
+  }
+  return true
 }
 
 /** TypeScript treats a function signature as a declaration only in ambient context; elsewhere it overloads the implementation that follows it. */

@@ -44,6 +44,8 @@ type OpenWatch = {
   quietSince: number | null
 }
 
+export type RelayRowsWatch = Readonly<Pick<WatchedServer, 'host'>>
+
 type WatchedServer = {
   host: DescribedRelayHost
   connections: Set<string>
@@ -81,7 +83,7 @@ export class RelayHostRowsAnnouncer {
         if (!server) {
           return
         }
-        const held = this.sources.noticeGate?.(environmentId, this.heldByPlainReader(server.host))
+        const held = this.sources.noticeGate?.(server.host, this.heldByPlainReader(server.host))
         if (held) {
           this.announceAfterRead(server.host, held, true)
         } else {
@@ -198,6 +200,15 @@ export class RelayHostRowsAnnouncer {
     })
   }
 
+  watchFor(id: string, state: 'held' | 'live'): RelayRowsWatch | undefined {
+    const server = this.servers.get(id)
+    return server && (state === 'held' || this.watching(server)) ? server : undefined
+  }
+
+  iconNotice(host: DescribedRelayHost, action: 'schedule' | 'cancel' | 'flush' = 'schedule'): void {
+    this.coalescer[action](host.environmentId)
+  }
+
   private announce(server: WatchedServer): void {
     this.changed(toRuntimeExecutionHostId(server.host.environmentId))
     this.armUnacknowledgedRelease(server.host.environmentId, server)
@@ -244,10 +255,12 @@ export class RelayHostRowsAnnouncer {
       (described) => {
         for (const [key, server] of dropped) {
           const host = described.find((entry) => entry.environmentId === key)
-          if (host?.health === 'available' && this.servers.get(key) === server) {
-            if (!this.watching(server)) {
-              this.open(server, host, true)
-            }
+          if (
+            host?.health === 'available' &&
+            this.servers.get(key) === server &&
+            !this.watching(server)
+          ) {
+            this.open(server, host, true)
           }
         }
       },

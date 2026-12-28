@@ -2,7 +2,7 @@ import { Readable, Writable } from 'node:stream'
 import { net, type Session } from 'electron'
 import { answerProxyLoginOnce } from '../network/electron-proxy-credentials'
 import { NULL_BODY_STATUSES, toWebBody } from '../network/readable-web-body'
-import { abortSignalReason } from '../../shared/concurrency/abort-signal-reason'
+import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
 
 // Why: matches net.fetch's toByteString; Headers rejects code points above 255 that Chromium can deliver.
 function toHeaderByteString(value: string): string {
