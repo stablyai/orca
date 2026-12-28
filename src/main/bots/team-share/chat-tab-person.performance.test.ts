@@ -10,12 +10,16 @@ it('looks up the database once per chat and sees a database created between clos
   let db: OrchestrationDb | null = null
   let probes = 0
   const sources = {
-    getExistingOrchestrationDb: () => {
-      probes++
-      return db
-    },
-    getOrchestrationDb: () => {
-      throw new Error('unexpected creation')
+    parts: {
+      orchestration: {
+        getExistingOrchestrationDb: () => {
+          probes++
+          return db
+        },
+        getOrchestrationDb: () => {
+          throw new Error('unexpected creation')
+        }
+      }
     },
     listAutomationRuns: () => [],
     showAutomation: () => {

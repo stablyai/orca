@@ -113,10 +113,17 @@ export async function launchMacDaemonJob(
   const root = macBundle.getMacDaemonBundleRoot(options.userDataPath)
   const prepareFailure = () => (timeoutSignal.aborted ? 'deadline' : 'prepare-failed')
   let bundle: macBundle.MacDaemonBundle
+  const nodeTrace = isBun ? undefined : options.trace
+  if (nodeTrace) {
+    nodeTrace.nodeCopy = 'unfinished'
+  }
   try {
     bundle =
       bunBundle ??
       (await macBundle.materializeMacDaemonBundle(root, prepareSignal, options.entryFileName))
+    if (nodeTrace) {
+      nodeTrace.nodeCopy = bundle.reused ? 'ready' : 'made'
+    }
   } catch (error) {
     signal?.throwIfAborted()
     return fallBack(prepareFailure(), error)
