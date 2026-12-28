@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 import { afterEach, expect, it, vi } from 'vitest'
-import { TransferPathError, unpackFiles } from './worker-transfer-files'
+import { TransferPathError, packFiles, unpackFiles } from './worker-transfer-files'
 
 // A small cap stands in for the real 2 GiB one, which a test cannot unpack past.
 vi.mock('#shared/orchestration/transfer/worker-transfer-contract', async (actual) => ({
@@ -39,4 +39,16 @@ it('refuses a received archive that unpacks past the size cap, leaving nothing b
   )
   expect(existsSync(join(dest, 'big.bin'))).toBe(false)
   expect(existsSync(join(staging, 'received.tar'))).toBe(false)
+})
+
+it('sends a file whose name starts with a hyphen', async () => {
+  const dir = (root = mkdtempSync(join(tmpdir(), 'orca-transfer-hyphen-')))
+  const source = join(dir, 'source')
+  mkdirSync(source)
+  writeFileSync(join(source, '-draft.txt'), 'draft')
+  const archive = await packFiles(source, ['-draft.txt'], dir)
+
+  const dest = join(dir, 'inbox')
+  await unpackFiles(archive, dir, dest, ['-draft.txt'])
+  expect(readFileSync(join(dest, '-draft.txt'), 'utf8')).toBe('draft')
 })

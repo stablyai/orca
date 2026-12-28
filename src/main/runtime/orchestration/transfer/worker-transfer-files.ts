@@ -104,8 +104,9 @@ export async function packFiles(
   const list = join(dir, 'files.list')
   const plain = join(dir, 'files.tar')
   const out = join(dir, 'files.tar.zst')
-  await writeFile(list, `${files.join('\n')}\n`, { mode: 0o600 })
-  await tar(['-cf', plain, '-C', root, '-T', list])
+  // NUL-separated with --null: GNU tar reads a leading-hyphen name in a plain list as an option.
+  await writeFile(list, `${files.join('\0')}\0`, { mode: 0o600 })
+  await tar(['-cf', plain, '-C', root, '--null', '-T', list])
   const unpacked = (await stat(plain)).size
   if (unpacked > MAX_UNPACKED_BYTES) {
     await rm(plain, { force: true })
