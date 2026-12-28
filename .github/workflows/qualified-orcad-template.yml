@@ -76,7 +76,7 @@ jobs:
         env:
           RUNNER_PROFILE: github-hosted
           ORCAD_RUNTIME_MODE: ${{ inputs.standalone_bun && 'bun' || 'node' }}
-          PAGE: ${{ inputs.sign_mobile_page && 'signed' || 'unsigned' }}
+          PAGE: ${{ inputs.sign_mobile_page && secrets.ORCA_MOBILE_PAGE_SIGNING_KEYS != '' && 'signed' || 'unsigned' }}
         run: echo "key=orcad-qualified-template-v3-$PAGE-$ORCAD_RUNTIME_MODE-$RUNNER_PROFILE-$(git -C .build/workflow-policy rev-parse HEAD:.github)-$(git rev-parse HEAD)-$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
       - if: ${{ !inputs.disable_cache }}
         uses: actions/cache/restore@v5
