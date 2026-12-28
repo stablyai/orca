@@ -126,8 +126,12 @@ function forgetInput(payload: unknown): void {
   }
 }
 
-if (direct) {
-  backendUsageTransport.onConnectionChanged((connected) => {
+function startPtyDelivery(): void {
+  backendUsageTransport.onConnectionChanged((connected, detail) => {
+    if (detail?.initial) {
+      portOpen = connected
+      return
+    }
     if (!connected) {
       if (portOpen) {
         gap++
@@ -150,29 +154,27 @@ if (direct) {
       reportDropped()
     }
   })
-  onPortOpen((replacement) => {
-    portOpen = true
-    if (!replacement) {
-      onStream('pty:exit', forgetInput)
-      onStream('pty:inputSettled', (payload) => {
-        if (
-          !payload ||
-          typeof payload !== 'object' ||
-          !('id' in payload) ||
-          typeof payload.id !== 'string' ||
-          !('seq' in payload) ||
-          typeof payload.seq !== 'number' ||
-          !('ok' in payload) ||
-          typeof payload.ok !== 'boolean'
-        ) {
-          return
-        }
-        const state = progress.get(payload.id)
-        if (state && payload.seq > 0 && payload.seq <= state.sent) {
-          settleInput(payload.id, state, payload.ok)
-        }
-      })
+  onStream('pty:exit', forgetInput)
+  onStream('pty:inputSettled', (payload) => {
+    if (
+      !payload ||
+      typeof payload !== 'object' ||
+      !('id' in payload) ||
+      typeof payload.id !== 'string' ||
+      !('seq' in payload) ||
+      typeof payload.seq !== 'number' ||
+      !('ok' in payload) ||
+      typeof payload.ok !== 'boolean'
+    ) {
+      return
     }
+    const state = progress.get(payload.id)
+    if (state && payload.seq > 0 && payload.seq <= state.sent) {
+      settleInput(payload.id, state, payload.ok)
+    }
+  })
+  onPortOpen(() => {
+    portOpen = true
     if (dispatcherReadySent) {
       sendStream({ t: 'pty', c: 'pty:rendererDispatcherReady' })
     }
@@ -255,6 +257,9 @@ export function invokePty<T>(channel: string, payload: unknown): Promise<T> {
 export function subscribeToPty<T>(channel: string, callback: (payload: T) => void): () => void {
   if (!direct) {
     return subscribeToIpc(channel, (_event, payload: T) => callback(payload))
+  }
+  if (channel.startsWith('pty:') && streamListenerCount('pty:inputSettled') === 0) {
+    startPtyDelivery()
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Port demux checks the channel and direction before dispatching the registered handler's payload.
   return onStream(channel, (payload) => callback(payload as T))
