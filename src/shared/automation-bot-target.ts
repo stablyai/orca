@@ -39,6 +39,8 @@ export type AutomationBotTarget = {
    *  toConversation: that wait was made by a turn its chat's thread owns, so its run answers there. */
   chat?: { sessionId: string; title?: string; homeIfGone?: true; toConversation?: true }
   resultsTo: AutomationBotResultsTo
+  /** An existing chat for a passive report from a fresh run, by its canonical session id. */
+  reportChatId?: string
   /** Results to the bot's Chat start a turn, as a message the bot answers; off, they wait there as a
    *  note it reads with the person's next message. Older hosts drop it and always start one. */
   letBotReact?: boolean

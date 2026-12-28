@@ -151,6 +151,36 @@ describe('deliverBotRunResult status table', () => {
     expect(released).toEqual([reconciles ? { succeeded: false } : undefined])
   })
 
+  it('keeps the report in the chosen chat without starting a turn or falling back to Home', async () => {
+    const target = { runsIn: 'new', resultsTo: 'chat', reportChatId: 'reports' } as const
+    const report = `# Daily report\n\n- All green.\n${'x'.repeat(8_001)}`
+    const result = makeResult({ target, ended: { outcome: 'success', message: report } })
+    const deliveries: [string | undefined, string][] = []
+    const h = harness({
+      sendToChat: async () => {
+        throw new Error('Unexpected turn')
+      },
+      noteToChat: async (_bot, _home, note, id) => {
+        deliveries.push([id, note.result])
+        if (deliveries.length > 1) {
+          throw new Error('Closed')
+        }
+      }
+    })
+    expect((await deliverBotRunResult(h.deps, result)).status).toBe('completed')
+    expect(deliveries).toEqual([['reports', report]])
+    const closed = await deliverBotRunResult(h.deps, {
+      ...result,
+      run: { ...result.run, id: 'run-2' }
+    })
+    expect(closed).toMatchObject({ status: 'dispatch_failed', outputSnapshot: { content: report } })
+    expect(closed.error).toContain('chat:reports')
+    expect(deliveries).toEqual([
+      ['reports', report],
+      ['reports', report]
+    ])
+  })
+
   it('sends Chat results with a valid run-derived operation id for idempotent retries', async () => {
     const messageIds: string[] = []
     const h = harness({

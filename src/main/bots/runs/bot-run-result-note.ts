@@ -15,11 +15,13 @@ import {
   type AutomationResultNote
 } from '#shared/bots/automations/bot-automation-result-note'
 import { writeStructuredAgentSessionOrcaNote } from '../../native-chat/agent-session-wire/structured-agent-session-orca-note'
+import { botChatTakingMail } from '../../runtime/rpc/methods/bots/chats/chat-reach'
+import { recordedAutomationHome } from '../access/bot-conversation-acts-for'
 import { requireStructuredHost, type runtimeBotChats } from '../chats/bot-chat-session'
 import type { Bot } from '#shared/bot-types'
 import type { BotRunResult } from './bot-run-results'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
-import type { BotHomeOf } from '#shared/bots/chats/bot-home-of'
+import { sameBotHome, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import {
   cloudConversation,
   type ConnectorTurnFor
@@ -65,7 +67,12 @@ export const BOT_RUN_RESULT_COPY = {
 
 export type BotRunNoteDependencies = {
   /** An Orca note in that person's Home Chat: the agent reads it only with their next message. */
-  noteToChat(bot: Bot, home: BotHomeOf, note: AutomationResultNote): Promise<unknown>
+  noteToChat(
+    bot: Bot,
+    home: BotHomeOf,
+    note: AutomationResultNote,
+    reportChatId?: string
+  ): Promise<unknown>
   /** Whose Home an automation's results use. */
   homeOf(bot: Bot, target: AutomationBotTarget | undefined): BotHomeOf
 }
@@ -91,25 +98,32 @@ export async function leave(
   if (!shouldLeave) {
     return {}
   }
+  const reportChatId = result.target.reportChatId
   try {
     await deps.noteToChat(
       result.bot,
       deps.homeOf(result.bot, result.automation.bot),
-      botRunResultNote(result, outcome, text)
+      botRunResultNote(result, outcome, text),
+      reportChatId
     )
     return {}
   } catch (error) {
     console.warn('[bots] could not add a run result note to the Chat', error)
+    if (reportChatId) {
+      return {
+        error: `Could not deliver the report to chat:${reportChatId}. Check that the chat is still open and belongs to this bot.`
+      }
+    }
     return { error: "The result couldn't be added to the bot's Chat." }
   }
 }
 
 function botRunResultNote(
-  { automation, bot, run, sessionId }: BotRunResult,
+  { automation, bot, run, sessionId, target }: BotRunResult,
   outcome: AutomationResultNote['outcome'],
   result: string
 ): AutomationResultNote {
-  return makeAutomationResultNote({
+  const note = {
     automationId: automation.id,
     automationName: automation.name,
     botName: bot.name,
@@ -119,20 +133,36 @@ function botRunResultNote(
     outcome,
     result,
     at: Date.now()
-  })
+  } satisfies AutomationResultNote
+  // A named destination receives the report itself. Home Chat keeps its bounded summary.
+  return target.reportChatId && outcome === 'finished' ? note : makeAutomationResultNote(note)
 }
 
 export function runtimeNoteToChat(
   runtime: OrcaRuntimeService,
   chats: ReturnType<typeof runtimeBotChats>
 ): BotRunNoteDependencies['noteToChat'] {
-  return async (bot, home, note) =>
-    writeStructuredAgentSessionOrcaNote(
+  return async (bot, home, note, reportChatId) => {
+    let sessionId: string
+    if (reportChatId) {
+      const chat = await botChatTakingMail(runtime, bot, reportChatId)
+      const destinationHome = recordedAutomationHome(runtime, bot, {
+        chat: { sessionId: reportChatId }
+      })
+      if (!chat || !destinationHome || !sameBotHome(destinationHome, home)) {
+        throw new Error('Report chat unavailable')
+      }
+      sessionId = chat.sessionId
+    } else {
+      sessionId = await chats.ensure(bot.id, home)
+    }
+    await writeStructuredAgentSessionOrcaNote(
       await requireStructuredHost(runtime),
-      await chats.ensure(bot.id, home),
+      sessionId,
       automationResultNoteClientMessageId(note.runId),
       automationResultNoteBody(note)
     )
+  }
 }
 
 export function runtimeReplyInThread(

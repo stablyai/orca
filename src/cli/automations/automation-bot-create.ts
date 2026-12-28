@@ -109,6 +109,12 @@ function withAgentSetup(
       delete next.agentSetup
     }
   }
+  if (next.reportChatId && next.runsIn !== 'new') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--results-to chat:<id> requires --runs-in new'
+    )
+  }
   if (next.agentSetup && next.runsIn !== 'new') {
     throw new RuntimeClientError('invalid_argument', chatRunAgentSetupRefusal())
   }
@@ -129,7 +135,15 @@ function parseRunsIn(raw: string | undefined, fallback: AutomationBotRunsIn): Ru
   throw new RuntimeClientError('invalid_argument', '--runs-in must be new, chat or chat:<id>')
 }
 
-function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undefined {
+function parseResultsTo(
+  raw: string | undefined
+): Partial<Pick<AutomationBotTarget, 'resultsTo' | 'reportChatId' | 'letBotReact'>> {
+  if (raw?.startsWith(BOT_CHAT_ID_PREFIX)) {
+    const reportChatId = raw.slice(BOT_CHAT_ID_PREFIX.length).trim()
+    if (reportChatId) {
+      return { resultsTo: 'chat', reportChatId, letBotReact: false }
+    }
+  }
   if (
     raw === undefined ||
     raw === 'chat' ||
@@ -137,20 +151,20 @@ function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undef
     raw === 'thread' ||
     raw === 'owner'
   ) {
-    return raw
+    return { resultsTo: raw }
   }
   const [kind, ...rest] = raw.split(':')
   const place = rest.join(':').trim()
   // An id or key in its one spelling; the host looks a #name, link or ref up.
   if (place && kind === 'channel') {
-    return { channel: legacyPlaceOf('slack', place) ?? place }
+    return { resultsTo: { channel: legacyPlaceOf('slack', place) ?? place } }
   }
   if (place && kind === 'linear') {
-    return { linearIssue: place }
+    return { resultsTo: { linearIssue: place } }
   }
   throw new RuntimeClientError(
     'invalid_argument',
-    '--results-to must be chat, thread, owner, none, channel:<channel> or linear:<issue>'
+    '--results-to must be chat, chat:<id>, thread, owner, none, channel:<channel> or linear:<issue>'
   )
 }
 
@@ -220,28 +234,30 @@ export async function getBotTargetFlags(
   const asked = parseResultsTo(getOptionalStringFlagAllowingEmpty(flags, 'results-to'))
   // Listing first also refuses a host without bots, which would drop the bot and target cwd.
   const bot = await findBot(client, selector)
-  if (asked === 'thread' && !bot.threadReplies && !hostAnswersThreads(on)) {
+  if (asked.resultsTo === 'thread' && !bot.threadReplies && !hostAnswersThreads(on)) {
     throw new RuntimeClientError('invalid_argument', THREAD_REPLIES_UNSUPPORTED)
   }
   const resultsTo =
-    asked ?? (once ? 'chat' : defaultResultsTo(runsIn, on, schedule, bot.threadReplies))
+    asked.resultsTo ?? (once ? 'chat' : defaultResultsTo(runsIn, on, schedule, bot.threadReplies))
   return {
     bot,
-    target: withAgentSetup({ botId: bot.id, ...runsInChoice, resultsTo }, agentEdit, bot)
+    target: withAgentSetup({ botId: bot.id, ...runsInChoice, ...asked, resultsTo }, agentEdit, bot)
   }
 }
 
 /** What an edit's --runs-in and --results-to change; parsed before any host call, so a bad one fails first. */
 export function getBotTargetEditFlags(
   flags: Map<string, string | boolean>
-): Partial<Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo'>> {
+): Partial<
+  Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo' | 'reportChatId' | 'letBotReact'>
+> {
   return {
     // A new --runs-in replaces the saved chat, so one without chat:<id> clears it.
     ...(flags.has('runs-in')
       ? { chat: undefined, ...parseRunsIn(getRequiredStringFlag(flags, 'runs-in'), 'new') }
       : {}),
     ...(flags.has('results-to')
-      ? { resultsTo: parseResultsTo(getRequiredStringFlag(flags, 'results-to')) ?? 'chat' }
+      ? { reportChatId: undefined, ...parseResultsTo(getRequiredStringFlag(flags, 'results-to')) }
       : {})
   }
 }
@@ -257,7 +273,9 @@ export function editNeedsBot(
 /** The saved bot target with an edit's changes; undefined when the edit changes none of them. */
 export function editedBotTarget(
   automation: Pick<Automation, 'bot'>,
-  edits: Partial<Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo'>>,
+  edits: Partial<
+    Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo' | 'reportChatId' | 'letBotReact'>
+  >,
   agentEdit?: BotAgentSetupEdit,
   bot?: Pick<Bot, 'agent' | 'launch'>
 ): AutomationBotTarget | undefined {

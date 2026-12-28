@@ -103,6 +103,7 @@ export function isSameBotTarget(
     left.botId === right.botId &&
     left.runsIn === right.runsIn &&
     left.chat?.sessionId === right.chat?.sessionId &&
+    left.reportChatId === right.reportChatId &&
     resultsKey(left) === resultsKey(right) &&
     Boolean(left.letBotReact) === Boolean(right.letBotReact) &&
     sameBotAgentSetup(left.agentSetup, right.agentSetup)

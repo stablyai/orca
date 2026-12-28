@@ -15,6 +15,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
 import type { Bot } from '../../../../../shared/bot-types'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from '../automation-page-parts'
+import { BOT_CHAT_ID_PREFIX } from '#shared/bots/chats/bot-chat-row'
 import { botResultsPlace } from '../../../../../shared/automation-bot-target'
 import {
   botResultsToChoice,
@@ -72,6 +73,7 @@ export function AutomationBotTargetFields({
                 ...rest,
                 runsIn: next,
                 chat: undefined,
+                reportChatId: undefined,
                 ...(next === 'new' && agentSetup ? { agentSetup } : {})
               })
             }
@@ -97,7 +99,7 @@ export function AutomationBotTargetFields({
         <Select
           value={choice}
           onValueChange={(next: BotResultsToChoice) =>
-            onChange({ ...target, resultsTo: botResultsToOf(next) })
+            onChange({ ...target, reportChatId: undefined, resultsTo: botResultsToOf(next) })
           }
         >
           <SelectTrigger aria-label={resultsToLabel} className="w-full">
@@ -106,7 +108,7 @@ export function AutomationBotTargetFields({
           <SelectContent position="popper" side="bottom" align="start" sideOffset={4}>
             <SelectItem value="chat">
               <MessageSquare className="size-3.5" />
-              {chatLabel}
+              {target.reportChatId ? `${BOT_CHAT_ID_PREFIX}${target.reportChatId}` : chatLabel}
             </SelectItem>
             {/* A thread answer needs its own conversation each run, and an event that has a thread. */}
             <SelectItem value="thread" disabled={!threadReady && choice !== 'thread'}>
@@ -173,7 +175,7 @@ export function AutomationBotTargetFields({
         ) : null}
         {placeField.hint}
         {/* A run in the Chat itself already left its result there for the bot. */}
-        {choice === 'chat' && target.runsIn === 'new' ? (
+        {choice === 'chat' && target.runsIn === 'new' && !target.reportChatId ? (
           <div className="mt-1 flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-0.5">
               <label htmlFor={reactId} className="text-sm">

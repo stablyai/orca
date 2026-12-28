@@ -255,6 +255,14 @@ export async function withCheckedBotChat(
   lookup: BotChatLookup,
   saved?: AutomationBotTarget
 ): Promise<AutomationBotTarget | undefined> {
+  if (target?.reportChatId) {
+    if (target.runsIn !== 'new' || target.resultsTo !== 'chat' || target.letBotReact) {
+      throw new Error('A report chat requires a new run and passive chat delivery.')
+    }
+    if (!bot || !(await lookup(bot, target.reportChatId))) {
+      throw new Error(botChatGone(bot?.name ?? 'This bot', target.reportChatId))
+    }
+  }
   if (target?.chat && target.runsIn !== 'chat') {
     // A run in a new conversation each time names no chat.
     const rest = { ...target }
