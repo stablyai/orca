@@ -4,6 +4,7 @@ import { TextSelection, type Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 
 export type ComposerVimMode = 'INSERT' | 'NORMAL' | 'VISUAL'
+export const nativeChatVimPutMeta = 'nativeChatVimPut'
 type Register = { line: Node } | { text: Slice }
 
 let graphemes: Intl.Segmenter | undefined
@@ -255,6 +256,7 @@ export class NativeChatComposerVim {
       this.pending = key
     } else if (key === 'p' && this.register) {
       this.change('NORMAL')
+      tr.setMeta(nativeChatVimPutMeta, true)
       const register = this.register
       const from = visual ? Math.max(1, selection.from) : line.after
       const to = visual ? Math.min(doc.content.size - 1, selection.to) : from

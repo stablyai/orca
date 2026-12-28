@@ -57,13 +57,13 @@ export function writeNativeChatDraftDocument(
   text: string,
   document: JSONContent,
   pastedTextFiles?: Readonly<Record<string, string>>,
-  fromHistory = false
+  restoreRemovedFiles = false
 ): void {
   if (!text) {
     writeNativeChatDraftCache(scopeKey, '')
     return
   }
-  if (fromHistory) {
+  if (restoreRemovedFiles) {
     restoreUndoneNativeChatStagedFiles(currentDraftScope(scopeKey), { text, pastedTextFiles })
   }
   updateNativeChatComposerDraft(scopeKey, { text, document, pastedTextFiles }, 'deferred')

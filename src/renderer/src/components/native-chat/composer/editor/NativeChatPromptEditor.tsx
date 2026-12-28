@@ -41,6 +41,7 @@ import { discardRemovedImageReferences, ImageOrderStep } from './native-chat-ima
 import { reorderNativeChatImages } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 import { mountedEditorView } from './native-chat-mounted-editor-view'
 import { createNativeChatPromptInput } from './native-chat-prompt-input-adapter'
+import { nativeChatVimPutMeta } from './native-chat-composer-vim'
 
 import { useNativeChatComposerMount } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import { useNativeChatComposerMarkdown } from './markdown/use-native-chat-composer-markdown'
@@ -196,7 +197,7 @@ function NativePromptEditor({
           promptText(current.state.doc),
           withSideChatPillsAsText(current.getJSON()),
           pastedTextFiles,
-          historyChange
+          historyChange || transaction.getMeta(nativeChatVimPutMeta) === true
         )
       }
     },

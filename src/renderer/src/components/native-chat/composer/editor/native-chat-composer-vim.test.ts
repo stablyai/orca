@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { Editor } from '@tiptap/core'
-import { fireEvent, render, renderHook } from '@testing-library/react'
-import { createElement } from 'react'
+import { act, fireEvent, render, renderHook } from '@testing-library/react'
+import { createElement, createRef } from 'react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { useNativeChatComposerKeyDown } from './use-native-chat-composer-keydown'
 import {
@@ -28,6 +28,12 @@ import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt
 import { createNativeChatPromptInput } from './native-chat-prompt-input-adapter'
 import { createPromptTextPositionTracking } from './native-chat-prompt-text-position'
 import type { ComposerVimMode } from './native-chat-composer-vim'
+import type { NativeChatComposerInput } from './native-chat-composer-input'
+import { NativeChatPromptEditor } from './NativeChatPromptEditor'
+import {
+  getNativeChatStagedFilePaths,
+  stageNativeChatDraftFile
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 
 vi.mock('../../session/terminal/send/native-chat-runtime-send', async (load) => ({
   ...(await load<object>()),
@@ -63,6 +69,44 @@ function composer(text: string, scopeKey?: string) {
 
 const scope = 'agent-session:vim'
 const noop = () => {}
+
+it('restages a local attachment when Vim puts a deleted line back into a remote draft', () => {
+  const remoteScope = 'agent-session:vim-remote'
+  const path = '/tmp/vim-attachment.txt'
+  const inputRef = createRef<NativeChatComposerInput>()
+  const view = render(
+    createElement(NativeChatPromptEditor, {
+      scopeKey: remoteScope,
+      inputRef,
+      initialValue: '',
+      disabled: false,
+      placeholder: '',
+      onChange: noop,
+      onSelect: noop,
+      onVimModeChange: noop
+    })
+  )
+  onTestFinished(() => {
+    view.unmount()
+    clearNativeChatComposerDraftsForTests()
+  })
+  const input = inputRef.current!
+  const keys = (...commands: string[]) =>
+    act(() => {
+      for (const key of commands) {
+        expect(input.handleVimKey!(new KeyboardEvent('keydown', { key }))).toBe(true)
+      }
+    })
+  stageNativeChatDraftFile(remoteScope, path)
+  act(() => input.insertFileReferences!([path], true))
+  expect(getNativeChatStagedFilePaths(remoteScope)).toEqual([path])
+  keys('Escape', 'd', 'd')
+  expect(readNativeChatComposerDraft(remoteScope).text).toBe('')
+  expect(getNativeChatStagedFilePaths(remoteScope)).toEqual([])
+  keys('p')
+  expect(readNativeChatComposerDraft(remoteScope).text.trim()).toBe('@"/tmp/vim-attachment.txt"')
+  expect(getNativeChatStagedFilePaths(remoteScope)).toEqual([path])
+})
 
 it('keeps a deleted line available after a PTY send clears the next draft', () => {
   const ptyScope = 'pane:vim'
