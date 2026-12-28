@@ -12,16 +12,14 @@ import {
   mergeClaudeDailyAggregates,
   mergeClaudeSessions
 } from './usage-aggregation'
-import {
-  getClaudeUsageProjectionTimeZoneKey,
-  projectClaudeUsageScanFile
-} from './transcript-usage-projection'
+import { projectClaudeUsageScanFile } from './transcript-usage-projection'
 import { reconcileDeferredClaudeTokenMaxima } from './deferred-token-maxima'
 import {
   normalizeClaudeUsageSourceFiles,
   type ClaudeUsageVerifiedSources
 } from './persisted-projection-validation'
 
+import { getUsageTimeZoneKey } from '../usage/reporting/range-query/usage-calendar-range'
 import {
   createUsageScanCheckpointClock,
   UsageScanReadBudget,
@@ -47,7 +45,7 @@ export async function scanClaudeUsageFiles(
   dailyAggregates: ClaudeUsageDailyAggregate[]
 }> {
   const files = await listClaudeTranscriptFiles(profileDirs)
-  const timeZone = getClaudeUsageProjectionTimeZoneKey()
+  const timeZone = getUsageTimeZoneKey()
   const normalized = normalizeClaudeUsageSourceFiles(previousProcessedFiles, verifiedSources)
   previousProcessedFiles = normalized.processedFiles
   const previousByPath = new Map(previousProcessedFiles.map((file) => [file.path, file]))

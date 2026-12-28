@@ -14,6 +14,7 @@ import { encodeUsageCacheJson, parseUsageCacheJson, readUsageCacheJson } from '.
 import { decodedUsageCacheText, publishGzipUsageCache } from './usage-cache-gzip'
 import {
   invalidateUsageSourceAttribution,
+  markForReread,
   reattributeUsageSourcesForWorktrees,
   restoreMissingWorktreeTargets
 } from '../worktree-attribution/usage-attribution-invalidation'
@@ -27,6 +28,8 @@ export type UsageSourceCacheRef = {
   path: string
   schemaVersion: number
   worktreeFingerprint: string | null
+  /** Set by the scan worker, whose local days the records hold. */
+  timeZone?: string
 }
 
 export type UsageCacheSplitRequest = { cacheFile: string; sourceKey: string; providerId?: 'claude' }
@@ -54,6 +57,7 @@ type UsageSourceDocument<T> = {
   attributionVersion?: number
   worktreeFingerprint: string | null
   sources: T[]
+  timeZone?: string
 }
 
 type LoadedUsageSourceCache<T> = {
@@ -83,6 +87,9 @@ export async function loadUsageSourceCache<T>(
     const cachedFingerprint =
       typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null
     restoreMissingWorktreeTargets(worktrees, ref, cachedFingerprint)
+    if (parsed.timeZone !== ref.timeZone) {
+      return { sources: valid.map(markForReread) }
+    }
     const sources = await reattributeUsageSourcesForWorktrees(
       valid,
       cachedFingerprint,
@@ -144,9 +151,11 @@ export async function writeUsageSourceCache(
   const encode = () =>
     encodeUsageCacheJson({
       schemaVersion: ref.schemaVersion,
-      attributionVersion: ATTRIBUTION_VERSION,
       worktreeFingerprint: ref.worktreeFingerprint,
-      sources
+      sources,
+      // After `sources`: the batched reader matches the exact text before them.
+      attributionVersion: ATTRIBUTION_VERSION,
+      timeZone: ref.timeZone
     })
   if (!(await publishGzipUsageCache(ref.path, encode()))) {
     await writeUsageSourceCacheData(ref, encode())

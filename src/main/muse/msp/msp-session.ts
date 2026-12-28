@@ -165,9 +165,12 @@ export class MuseMspSession {
     return this.timeline?.activeTurnId ?? null
   }
 
-  get permissionMode(): AgentChatPermissionChoice {
+  get permissionMode(): AgentChatPermissionChoice | undefined {
     return this.approval.current
   }
+
+  requiresPermissionAcquisition = (mode: AgentChatPermissionChoice): boolean =>
+    this.approval.requiresAcquisition(mode)
 
   get hasOpenWork(): boolean {
     return (
@@ -217,12 +220,8 @@ export class MuseMspSession {
         this.lane.apply(events)
       }
     }
-    // session/resume restores Muse's saved mode, which can allow more than this launch.
-    await this.approval.applyAtStart(
-      sessionSnapshot.sessionId,
-      newConversation ? this.launch.approvalMode : effectiveApproval,
-      options
-    )
+    // Always verify against what Muse actually reported, never assuming launch.approvalMode.
+    await this.approval.applyAtStart(sessionSnapshot.sessionId, effectiveApproval, options)
     void this.refreshCommands().catch(() => undefined)
     if (!newConversation) {
       void hydrateMuseSubagents({
@@ -260,7 +259,10 @@ export class MuseMspSession {
       this.lane.apply(warnings)
     }
     this._openedLink = link
-    return result
+    return {
+      ...result,
+      startupPermissionMode: this.approval.current ?? 'unconfirmed'
+    }
   }
 
   private initTranslators(mspSessionId: string, contextLimits?: ReadonlyMap<string, number>): void {
@@ -321,7 +323,7 @@ export class MuseMspSession {
       heldSends: this.heldSends,
       pendingTurnItems: this.pendingTurnItems,
       getCurrentOptions: () => this.currentRanOptions(),
-      approvalModeSettled: (signal) => this.approval.settled(signal),
+      approval: this.approval,
       applyOption: (key, value, signal) => this.setOption(key, value, signal)
     })
   }

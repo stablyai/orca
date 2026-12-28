@@ -34,6 +34,7 @@ import {
   writeUsageSourceCache,
   type UsageSourceCacheRef
 } from '../cache/usage-source-cache-file'
+import { getUsageTimeZoneKey } from '../reporting/range-query/usage-calendar-range'
 import { getUsageScanWorktreeFingerprint } from '../worktree-attribution/usage-worktree-refs'
 import { resolveUsageWorktreePaths } from '../worktree-attribution/usage-worktree-resolver'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
@@ -86,6 +87,7 @@ async function runRequest(
   const worktrees = await resolveUsageWorktreePaths(request.worktrees)
   const sourceCache = {
     ...request.sourceCache,
+    timeZone: getUsageTimeZoneKey(),
     worktreeFingerprint:
       request.sourceCache.worktreeFingerprint === null
         ? null

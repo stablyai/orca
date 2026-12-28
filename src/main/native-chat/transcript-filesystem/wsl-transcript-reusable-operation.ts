@@ -8,7 +8,7 @@ import { admitWslTranscriptPath } from './wsl-transcript-running-admission'
 
 // One request defines both route/dedup identity and child operation, preventing mismatches.
 export function runReusableFsOperation<T>(
-  request: WslTranscriptFsReusableProcessCall,
+  request: Exclude<WslTranscriptFsReusableProcessCall, { operation: 'drive-root' }>,
   priority: WslTranscriptFsTaskPriority,
   signal: AbortSignal | undefined,
   localTask: () => Promise<T>

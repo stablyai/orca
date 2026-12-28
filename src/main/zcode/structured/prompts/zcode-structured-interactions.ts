@@ -250,7 +250,9 @@ function planApprovalPresentation(
       const feedback = readString(response.feedback)
       // ZCode routes non-"approve" accept answers as `plan_approval_feedback` so the model revises the plan.
       if (feedback) {
-        return { action: 'accept', content: { answer_0: feedback } }
+        // Avoid colliding with ZCode's literal "approve" sentinel when the user chose "Keep planning".
+        const safeFeedback = /^approve$/iu.test(feedback) ? `Keep planning: ${feedback}` : feedback
+        return { action: 'accept', content: { answer_0: safeFeedback } }
       }
       return { action: 'decline', reason: 'Plan rejected' }
     }
