@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { lstat, readlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
@@ -6,11 +6,15 @@ import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-s
 import { isGitUsageExitError } from '../../../../shared/git/commands/git-command-failure-text'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import type { GitExecOptions } from '../../command-runner/git-exec-options'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
-import { withoutLegacyGitConfigEnv } from '../../refs/maintenance/repo-pack-repack-config'
+import {
+  checkoutConversions,
+  matchesHiddenEntry,
+  verifyIdent,
+  type FlaggedEntry
+} from './hidden-file-conversions'
 
 // People hide a few files by hand; more flags than this come from sparse checkouts or core.ignorestat.
 const MAX_FLAGGED_FILES = 500
@@ -18,56 +22,9 @@ const MAX_FLAGGED_FILES = 500
 const MAX_FLAGGED_INDEX_BYTES = 4 * 1024 * 1024
 const MAX_HASHED_BYTES = 32 * 1024 * 1024
 
-type FlaggedEntry = { mode: string; oid: string }
-
 // `ls-files -v --stage`: skip-worktree (S) or assume-unchanged (lowercase), excluding gitlinks and sparse directories.
 export function isHiddenTrackedFile(record: string): boolean {
   return /^[Sa-z] 1[02]/.test(record)
-}
-
-// Fail closed only when Git selects a configured filter. Other files can still normalize CRLF.
-async function cleanFilterOverrides(execution: GitExecOptions): Promise<string[]> {
-  // A final command-line key distinguishes no drivers from a redirected or incomplete config read.
-  const probe = `removalprobe-${randomUUID()}`
-  const { stdout } = await gitExecFileAsync(
-    [
-      '-c',
-      `orca.${probe}`,
-      'config',
-      '-z',
-      '--get-regexp',
-      `^(filter\\..*\\.(clean|process)|orca\\.${probe})$`
-    ],
-    {
-      ...execution,
-      // Legacy GIT_CONFIG redirects git config but does not affect hash-object.
-      env: process.env.GIT_CONFIG === undefined ? undefined : withoutLegacyGitConfigEnv(),
-      // Bound the generated -c arguments even on Windows.
-      maxBuffer: 4096
-    }
-  )
-  const records = stdout.split('\0')
-  if (records.pop() !== '' || records.pop() !== `orca.${probe}`) {
-    throw new Error('Incomplete filter configuration during removal')
-  }
-  const drivers = new Map<string, { clean?: boolean; process?: boolean }>()
-  for (const record of records) {
-    const match = /^(filter\.[^=\p{Cc}\uFFFD]+)\.(clean|process)\n(.*)$/su.exec(record)
-    if (!match) {
-      throw new Error('Cannot override a configured filter during removal')
-    }
-    const [, driver, key, command] = match
-    drivers.set(driver, { ...drivers.get(driver), [key]: Boolean(command) })
-  }
-  const args: string[] = []
-  for (const [driver, commands] of drivers) {
-    // Git prefers process over clean, even when process is explicitly empty.
-    if (commands.process ?? commands.clean) {
-      args.push('-c', `${driver}.process=`, '-c', `${driver}.clean=`)
-      args.push('-c', `${driver}.required=true`)
-    }
-  }
-  return args
 }
 
 /**
@@ -188,6 +145,7 @@ export async function listHiddenTrackedEdits(
       }
       if (info.isFile() && bytes + info.size <= MAX_HASHED_BYTES) {
         bytes += info.size
+        entry.size = info.size
         edited.push(path)
       }
     }
@@ -196,10 +154,10 @@ export async function listHiddenTrackedEdits(
       if (edited.length === 0) {
         break
       }
-      const config =
-        required && filterArgs.length === 0 ? await cleanFilterOverrides(execution) : []
+      const conversions =
+        required && filterArgs.length === 0 ? await checkoutConversions(edited, execution) : null
       const { stdout } = await gitExecFileAsync(
-        [...config, 'hash-object', ...filterArgs, '--stdin-paths'],
+        [...(conversions?.overrides ?? []), 'hash-object', ...filterArgs, '--stdin-paths'],
         {
           ...execution,
           stdin: `${edited.join('\n')}\n`
@@ -210,7 +168,20 @@ export async function listHiddenTrackedEdits(
       if (oids.length !== edited.length) {
         throw new Error('Incomplete hidden file comparison')
       }
-      edited = edited.filter((path, index) => oids[index].trim() !== flagged.get(path)?.oid)
+      const changed: string[] = []
+      for (const [index, path] of edited.entries()) {
+        const entry = flagged.get(path)
+        if (!entry) {
+          throw new Error('Unknown hidden path')
+        }
+        if (!(await matchesHiddenEntry(path, entry, oids[index].trim(), conversions, execution))) {
+          changed.push(path)
+        }
+      }
+      edited = changed
+      if (edited.length === 0 && conversions?.ident.size) {
+        return verifyIdent([...conversions.ident.keys()], flagged, conversions.overrides, execution)
+      }
       // With core.symlinks=false, Git stores link text in a regular file without clean filters.
       const changedLink = required && edited.find((path) => flagged.get(path)?.mode === '120000')
       if (changedLink) {
