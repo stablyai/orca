@@ -609,8 +609,8 @@ describe('the share guard', () => {
     const response = await call('status.get', undefined)
     const status: object | null = response.ok ? Object(response.result) : null
     expect(status).toMatchObject({
-      runtimeId: runtime.getRuntimeId(),
-      capabilities: runtime.getStatus().capabilities,
+      runtimeId: runtime.parts.host.getRuntimeId(),
+      capabilities: runtime.parts.host.getStatus().capabilities,
       authoritativeWindowId: null,
       liveTabCount: 0,
       liveLeafCount: 0

@@ -2,9 +2,7 @@ import { basename } from '@/lib/path'
 import { MAX_FILE_RANGE_READ_BYTES } from '#shared/file-content/file-range-read'
 import {
   CODEX_AUDIO_FILE,
-  AGENT_SESSION_ATTACHMENT_MAX_BYTES,
-  type AgentSessionAttachmentUploadCommitResult,
-  type AgentSessionAttachmentUploadStartResult
+  AGENT_SESSION_ATTACHMENT_MAX_BYTES
 } from '#shared/agent-session/agent-session-attachments'
 import { rewriteUploadedStagedInput } from './native-chat-staged-upload-failure'
 import type { StagedUploadPrepareControls } from './native-chat-staged-uploads'
@@ -31,11 +29,11 @@ async function uploadAudio(
     throw new Error('Choose a nonempty audio file up to 50 MiB.')
   }
   controls.signal?.throwIfAborted()
-  const upload = await callRuntimeRpc<AgentSessionAttachmentUploadStartResult>(
-    local,
-    'agentSessionAttachment.uploadStart',
-    { sessionId, name: basename(filePath), byteLength: size }
-  )
+  const upload = await callRuntimeRpc(local, 'agentSessionAttachment.uploadStart', {
+    sessionId,
+    name: basename(filePath),
+    byteLength: size
+  })
   try {
     let offset = 0
     let created: number | undefined
@@ -67,11 +65,7 @@ async function uploadAudio(
       controls.onProgress?.()
     }
     controls.signal?.throwIfAborted()
-    const result = await callRuntimeRpc<AgentSessionAttachmentUploadCommitResult>(
-      local,
-      'agentSessionAttachment.uploadCommit',
-      upload
-    )
+    const result = await callRuntimeRpc(local, 'agentSessionAttachment.uploadCommit', upload)
     return result.path
   } catch (error) {
     await callRuntimeRpc(local, 'agentSessionAttachment.uploadAbort', upload).catch(() => {})

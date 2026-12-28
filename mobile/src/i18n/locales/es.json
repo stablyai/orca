@@ -9461,6 +9461,7 @@
       "kindGithub": "Hilo de GitHub",
       "kindAutomation": "Ejecución de automatización",
       "kindSide": "Chat secundario",
+      "personHome": "Home de {{name}}",
       "replyingState": "Respondiendo",
       "showMoreWorkers_many": "Mostrar {{count}} workers más",
       "showMoreWorkers_one": "Mostrar {{count}} worker más",

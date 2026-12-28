@@ -4,6 +4,7 @@ import type {
   AgentSessionAttachmentPathUploadResult
 } from '../../../../../shared/agent-session/agent-session-attachments'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   AGENT_SESSION_AUDIO_UPLOADS_RUNTIME_CAPABILITY,
@@ -71,7 +72,7 @@ export async function prepareNativeChatSessionAttachmentUpload(
 > {
   let status = recheck ? null : verifiedReadySnapshotStatus(owner)
   try {
-    status ??= await callRuntimeRpc<RuntimeStatus>(
+    status ??= await callRuntimeRpc<Extract<RpcResultByMethod['status.get'], RuntimeStatus>>(
       { kind: 'environment', environmentId: owner.environmentId },
       'status.get',
       undefined,

@@ -9328,6 +9328,7 @@
       "kindGithub": "Ветка GitHub",
       "kindAutomation": "Запуск автоматизации",
       "kindSide": "Побочный чат",
+      "personHome": "Home ({{name}})",
       "replyingState": "Отвечает",
       "showMoreWorkers_one": "Показать ещё {{count}} исполнителя",
       "showMoreWorkers_other": "Показать ещё {{count}} исполнителя",

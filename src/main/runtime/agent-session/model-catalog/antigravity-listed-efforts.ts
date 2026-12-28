@@ -21,7 +21,9 @@ export async function readAntigravityListedEfforts(
   try {
     // Any other saved method lists a chat's own account, while a terminal runs agy's login.
     if (
-      !savedChatAuthIsPersonal(runtime.requireStore().getSettings().antigravityChatAuth) ||
+      !savedChatAuthIsPersonal(
+        runtime.parts.host.requireStore().getSettings().antigravityChatAuth
+      ) ||
       !(await runtime.parts.workers.startsOrchestrationAgentOnNativeHost(
         agent,
         await resolveTarget()
@@ -29,7 +31,7 @@ export async function readAntigravityListedEfforts(
     ) {
       return undefined
     }
-    const catalog = await runtime.structuredAgentModelCatalog()
+    const catalog = await runtime.parts.chatHost.structuredAgentModelCatalog()
     const waiting = { waitForListing: true, deadline: Date.now() + LISTING_WAIT_MS }
     const read = async (options: { savedOnly?: true; relist?: true } | typeof waiting) => {
       const listing = await catalog?.read({ agent, progress: false, ...options })
