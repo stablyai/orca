@@ -24841,7 +24841,8 @@
       },
       "needsYou": {
         "tag": "Te necesita",
-        "answered": "Respondida"
+        "answered": "Respondida",
+        "count": "Te necesita · {{count}}"
       },
       "botFold": {
         "count": "{{count}} actualizaciones",
@@ -37520,7 +37521,7 @@
     "location": "Nuevo hilo en…",
     "search": "Buscar espacios de trabajo…",
     "noMatch": "No hay espacios de trabajo que coincidan",
-    "home": "Inicio",
+    "home": "Sin proyecto",
     "currentLabel": "Actual",
     "noResume": "Este agente de terminal no proporcionó una conversación que se pueda reanudar.",
     "findOlder": "¿Buscar en todo el historial de sesiones?",
@@ -37529,8 +37530,8 @@
     "missing": "Esta conversación no está disponible en el historial de sesiones.",
     "unavailable": "Este espacio de trabajo no está disponible. Elige otro.",
     "loading": "Espera a que se cargue la configuración y vuelve a intentarlo.",
-    "host": "Inicio no está disponible en este host. Inicia el hilo en un espacio de trabajo abierto.",
-    "homeError": "No se pudo abrir Inicio.",
+    "host": "Los hilos sin proyecto no están disponibles en este host. Empieza en un espacio de trabajo abierto.",
+    "homeError": "No se pudo iniciar un hilo sin proyecto.",
     "noAgent": "Para iniciar un hilo, elige un agente predeterminado disponible en Ajustes.",
     "moved": "El host del espacio de trabajo ha cambiado. Vuelve a intentarlo.",
     "display": "Visualización de hilos",

@@ -1,6 +1,9 @@
 import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import { normalizeGitLabRemoteHost } from '#shared/git/remotes/git-remote-host-alias'
-import { isLocalFilesystemRemote } from '#shared/git/remotes/git-remote-identity'
+import {
+  hasEmbeddedUrlScheme,
+  isLocalFilesystemRemote
+} from '#shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
 
 export type ProjectRef = GitLabProjectRef
@@ -92,7 +95,8 @@ export function parseGitLabProjectRefCandidate(
   sshHostname?: string
 ): ProjectRef | null {
   const candidate = parseRemoteProjectRefCandidate(remoteUrl, sshHostname)
-  if (!candidate) {
+  // A GitLab path cannot contain a colon, but a group may be named like a host (`github.com`).
+  if (!candidate || hasEmbeddedUrlScheme(candidate.path)) {
     return null
   }
   const owner = getPublicForgeProviderForHost(candidate.host)

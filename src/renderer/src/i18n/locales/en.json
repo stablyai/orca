@@ -25658,7 +25658,8 @@
       },
       "needsYou": {
         "tag": "Needs you",
-        "answered": "Answered"
+        "answered": "Answered",
+        "count": "Needs you · {{count}}"
       },
       "botFold": {
         "count": "{{count}} updates",
@@ -26131,6 +26132,14 @@
         "boldBrightDescription": "Use brighter versions of the eight base ANSI colors for bold text."
       },
       "TerminalInteraction": {
+        "animateSplits": "Animate terminal splits",
+        "animateSplitsDescription": "Smoothly resize panes when you split or close a terminal.",
+        "equalizeSplits": "Equalize terminal splits",
+        "equalizeSplitsDescription": "Share space evenly in a row or column when you split or close a pane.",
+        "balance": "balance",
+        "equalizeSplitsFailed": "Could not turn off equal terminal splits.",
+        "equalizeSplitsNotice": "Terminal splits now share space equally.",
+        "turnOff": "Turn off",
         "copyTrimsGutterDescription": "Remove only the leading spaces shared by all selected lines.",
         "copyOnSelectDescription": "Copy selected text in terminals and chats automatically.",
         "scrollOnUserInputDescription": "Jump to the latest output when you type or paste.",
@@ -36858,7 +36867,7 @@
     "location": "New thread in…",
     "search": "Search workspaces…",
     "noMatch": "No matching workspaces",
-    "home": "Home",
+    "home": "No project",
     "currentLabel": "Current",
     "noResume": "This terminal agent did not provide a resumable conversation.",
     "findOlder": "Search all session history?",
@@ -36867,8 +36876,8 @@
     "missing": "This conversation is unavailable in Session History.",
     "unavailable": "That workspace is unavailable. Choose another workspace.",
     "loading": "Wait for settings to load and try again.",
-    "host": "Home is unavailable on this host. Start in an open workspace instead.",
-    "homeError": "Could not open Home.",
+    "host": "Threads without a project are unavailable on this host. Start in an open workspace instead.",
+    "homeError": "Could not start a thread without a project.",
     "noAgent": "Choose an available default agent in Settings to start a thread.",
     "moved": "Workspace host changed. Try again.",
     "display": "Thread display",

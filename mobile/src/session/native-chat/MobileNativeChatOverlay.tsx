@@ -284,6 +284,7 @@ export function MobileNativeChatOverlayContent({
                       turnJournal={controller.nativeChatTurnJournal}
                       showsTurnDiffs={controller.nativeChatShowsTurnDiffs}
                       transcriptLoading={session.transcriptLoading}
+                      attentionRead={controller.nativeChatAttentionRead}
                       receipts={controller.nativeChatReceipts}
                       actionablePromptIds={controller.nativeChatActionablePromptIds}
                       streaming={streaming}
