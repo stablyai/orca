@@ -1,0 +1,153 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  getNativeChatMessageReactions,
+  toggleNativeChatMessageReaction
+} from './native-chat-reactions-store'
+
+const STORAGE_KEY = 'orca.nativeChat.messageReactions.v1'
+
+/** Starts a case from a known stored value so the module's in-memory copy is reloaded, then clears storage. */
+function resetStore(): void {
+  localStorage.clear()
+  // A successful write drops any unsaved edit left by an earlier case.
+  toggleNativeChatMessageReaction('reset', 'reset', '👍')
+  toggleNativeChatMessageReaction('reset', 'reset', '👍')
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 2, reactions: {}, order: [] }))
+  getNativeChatMessageReactions('reset', 'reset')
+  localStorage.clear()
+}
+
+beforeEach(() => {
+  resetStore()
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  localStorage.clear()
+})
+
+describe('native chat reactions store', () => {
+  it('toggles, isolates scopes, and persists reactions', () => {
+    toggleNativeChatMessageReaction('room-alpha', 'msg-1', '👍')
+    toggleNativeChatMessageReaction('room-alpha', 'msg-1', '🔥')
+
+    expect(getNativeChatMessageReactions('room-alpha', 'msg-1')).toEqual(['👍', '🔥'])
+    expect(getNativeChatMessageReactions('room-beta', 'msg-1')).toEqual([])
+
+    toggleNativeChatMessageReaction('room-alpha', 'msg-1', '👍')
+    expect(getNativeChatMessageReactions('room-alpha', 'msg-1')).toEqual(['🔥'])
+
+    toggleNativeChatMessageReaction('room-alpha', 'msg-1', '🔥')
+    expect(getNativeChatMessageReactions('room-alpha', 'msg-1')).toEqual([])
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
+  })
+
+  it('normalizes variation selectors and recovers from malformed storage', () => {
+    localStorage.setItem(STORAGE_KEY, '{not valid json')
+    expect(getNativeChatMessageReactions('session-a', 'msg-1')).toEqual([])
+
+    toggleNativeChatMessageReaction('session-a', 'msg-1', '❤️')
+    expect(getNativeChatMessageReactions('session-a', 'msg-1')).toEqual(['❤️'])
+
+    toggleNativeChatMessageReaction('session-a', 'msg-1', '❤')
+    expect(getNativeChatMessageReactions('session-a', 'msg-1')).toEqual([])
+  })
+
+  it('handles Object.prototype keys safely without colliding', () => {
+    toggleNativeChatMessageReaction('constructor', 'toString', '👀')
+    expect(getNativeChatMessageReactions('constructor', 'toString')).toEqual(['👀'])
+
+    toggleNativeChatMessageReaction('constructor', 'toString', '👀')
+    expect(getNativeChatMessageReactions('constructor', 'toString')).toEqual([])
+  })
+
+  it('evicts the oldest reacted message across scopes when the cap is reached', () => {
+    toggleNativeChatMessageReaction('room-a', 'a1', '👍')
+    for (let i = 1; i <= 499; i++) {
+      toggleNativeChatMessageReaction('room-b', `b${i}`, '👍')
+    }
+    toggleNativeChatMessageReaction('room-a', 'a2', '👍')
+    expect(getNativeChatMessageReactions('room-a', 'a1')).toEqual([])
+
+    toggleNativeChatMessageReaction('room-b', 'b500', '👍')
+    expect(getNativeChatMessageReactions('room-a', 'a2')).toEqual(['👍'])
+    expect(getNativeChatMessageReactions('room-b', 'b1')).toEqual([])
+    expect(getNativeChatMessageReactions('room-b', 'b2')).toEqual(['👍'])
+  })
+
+  it('keeps the saved reactions and their eviction order together when a write fails', async () => {
+    const reload = async (saved: string | null): Promise<typeof import('./native-chat-reactions-store')> => {
+      // A fresh window starts with no in-memory copy and reads whatever storage holds.
+      if (saved === null) {
+        localStorage.removeItem(STORAGE_KEY)
+      } else {
+        localStorage.setItem(STORAGE_KEY, saved)
+      }
+      vi.resetModules()
+      return import('./native-chat-reactions-store')
+    }
+    for (let i = 1; i <= 499; i++) {
+      toggleNativeChatMessageReaction('room-a', `m${i}`, '👍')
+    }
+    toggleNativeChatMessageReaction('room-b', 'b500', '👍')
+    const saved = localStorage.getItem(STORAGE_KEY)
+
+    // The next write fails, as when storage has no room left for it.
+    const setItem = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError')
+    })
+    toggleNativeChatMessageReaction('room-a', 'a501', '👍')
+    setItem.mockRestore()
+    expect(localStorage.getItem(STORAGE_KEY)).toBe(saved)
+
+    const fresh = await reload(saved)
+    fresh.toggleNativeChatMessageReaction('room-b', 'b502', '👍')
+    // b500 was saved after m1-m499, so the oldest message m1 goes, not b500.
+    expect(fresh.getNativeChatMessageReactions('room-b', 'b500')).toEqual(['👍'])
+    expect(fresh.getNativeChatMessageReactions('room-a', 'm1')).toEqual([])
+    expect(fresh.getNativeChatMessageReactions('room-a', 'a501')).toEqual([])
+  })
+
+  it('reads reactions saved in the earlier two-key format with their order', () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ 'room-a': { a1: ['👍'] }, 'room-b': { b1: ['🔥'] } })
+    )
+    localStorage.setItem(
+      'orca.nativeChat.messageReactions.order.v1',
+      JSON.stringify(['room-b\u0000b1', 'room-a\u0000a1'])
+    )
+    getNativeChatMessageReactions('room-a', 'a1')
+    expect(getNativeChatMessageReactions('room-a', 'a1')).toEqual(['👍'])
+    expect(getNativeChatMessageReactions('room-b', 'b1')).toEqual(['🔥'])
+  })
+
+  it('retains in-memory reactions when localStorage.setItem throws', () => {
+    const setItem = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError')
+    })
+
+    toggleNativeChatMessageReaction('session-a', 'msg-1', '👍')
+    expect(getNativeChatMessageReactions('session-a', 'msg-1')).toEqual(['👍'])
+    setItem.mockRestore()
+  })
+
+  it('keeps an unsaved reaction when another window saves afterwards', () => {
+    const setItem = vi.spyOn(localStorage, 'setItem')
+    setItem.mockImplementation(() => {
+      throw new Error('QuotaExceededError')
+    })
+    toggleNativeChatMessageReaction('session-a', 'msg-1', '👍')
+    setItem.mockRestore()
+    expect(getNativeChatMessageReactions('session-a', 'msg-1')).toEqual(['👍'])
+
+    // Another window saves a reaction in a different conversation.
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ version: 2, reactions: { 'session-b': { 'msg-9': ['🔥'] } }, order: ['session-b\u0000msg-9'] })
+    )
+    expect(getNativeChatMessageReactions('session-a', 'msg-1')).toEqual(['👍'])
+    expect(getNativeChatMessageReactions('session-b', 'msg-9')).toEqual(['🔥'])
+  })
+})

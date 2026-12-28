@@ -19,6 +19,8 @@ export const NativeChatReactionScopeContext = createContext<string | null>(null)
 const listeners = new Set<() => void>()
 let lastObservedStorageRaw: string | null | undefined
 let cachedStore: StoredReactionMap = new Map()
+/** Set when a write fails: the reactions and order this window shows but storage does not hold yet. */
+let unsavedStore: StoredReactionMap | null = null
 const snapshotCache = new Map<string, readonly string[]>()
 /** Reacted messages across every scope, oldest reaction first, so the size cap evicts by age. */
 let messageOrder: string[] = []
@@ -137,6 +139,57 @@ function readRawStorage(): string | null {
   }
 }
 
+function sameReactions(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  if (!a || !b) {
+    return !a?.length && !b?.length
+  }
+  return a.length === b.length && a.every((emoji, index) => emoji === b[index])
+}
+
+/** Lays this window's unsaved edits over what storage holds now, so a save from another
+ *  window does not drop a reaction this window showed but could not save. */
+function replayUnsavedEdits(stored: StoredReactionMap, storedOrder: string[]): void {
+  if (!unsavedStore) {
+    return
+  }
+  const base = sanitizeStore(readStoredRecord(unsavedBaseRaw).reactions)
+  const keys = new Set<string>()
+  for (const source of [base, unsavedStore]) {
+    for (const [scopeKey, messages] of source) {
+      for (const messageId of messages.keys()) {
+        keys.add(messageOrderKey(scopeKey, messageId))
+      }
+    }
+  }
+  for (const key of keys) {
+    const split = key.indexOf('\0')
+    const scopeKey = key.slice(0, split)
+    const messageId = key.slice(split + 1)
+    const before = base.get(scopeKey)?.get(messageId)
+    const wanted = unsavedStore.get(scopeKey)?.get(messageId)
+    if (sameReactions(before, wanted)) {
+      continue
+    }
+    const scope = stored.get(scopeKey) ?? new Map<string, string[]>()
+    if (wanted && wanted.length > 0) {
+      scope.set(messageId, [...wanted])
+      stored.set(scopeKey, scope)
+      storedOrder = [...storedOrder.filter((entry) => entry !== key), key]
+    } else {
+      scope.delete(messageId)
+      if (scope.size === 0) {
+        stored.delete(scopeKey)
+      } else {
+        stored.set(scopeKey, scope)
+      }
+      storedOrder = storedOrder.filter((entry) => entry !== key)
+    }
+  }
+  messageOrder = storedOrder
+}
+
+let unsavedBaseRaw: string | null = null
+
 function readStore(): StoredReactionMap {
   const raw = readRawStorage()
   if (raw === lastObservedStorageRaw) {
@@ -147,6 +200,9 @@ function readStore(): StoredReactionMap {
   const record = readStoredRecord(raw)
   messageOrder = record.order
   cachedStore = sanitizeStore(record.reactions)
+  if (unsavedStore) {
+    replayUnsavedEdits(cachedStore, [...messageOrder])
+  }
   return cachedStore
 }
 
@@ -193,8 +249,11 @@ function writeStore(next: StoredReactionMap): void {
       )
     }
     localStorage.removeItem(ORDER_STORAGE_KEY)
+    unsavedStore = null
   } catch {
     // Storage full or blocked: reactions still hold in memory for this session.
+    unsavedStore = cloneStore(next)
+    unsavedBaseRaw = readRawStorage()
   }
   // Track what storage actually holds so a failed write does not roll back in-memory state.
   lastObservedStorageRaw = readRawStorage()
