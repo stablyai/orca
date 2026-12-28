@@ -54,7 +54,11 @@ import { openRequestedBotTarget, resolveTargetBot } from './open-requested-bot-t
 import { showRoutedGroupRoom } from './routed-group-room-open'
 
 /** Apply an owner-routed bot open locally. `order` is its place in line, taken as it arrived. */
-export async function applyBotOpenRequest(request: BotOpenRequest, order?: number): Promise<void> {
+export async function applyBotOpenRequest(
+  request: BotOpenRequest,
+  order?: number,
+  lastInputAt?: () => number
+): Promise<void> {
   const { target } = request
   if (request.reviewId) {
     return receiveReviewOpen(request.reviewId, (signal) => openRequestedBotTarget(request, signal))
@@ -142,6 +146,12 @@ export async function applyBotOpenRequest(request: BotOpenRequest, order?: numbe
     await waitForWorkspaceSessionReady()
   }
   if (target.kind === 'item') {
+    if (
+      target.forwardedClickAt !== undefined &&
+      (lastInputAt?.() ?? 0) >= target.forwardedClickAt
+    ) {
+      return
+    }
     // Session restore skips paired folders. A later selection must win while the owner loads one.
     return runBotItemLinkOpen(
       ['owner-item', request.hostId, request.homeWorkspaceKey, request.botId, target.uid],
