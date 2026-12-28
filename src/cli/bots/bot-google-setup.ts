@@ -22,6 +22,7 @@ import {
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callBots } from './bot'
 
 type Change = Record<string, unknown> & { action: string }
@@ -36,11 +37,7 @@ function botCaller(): { botToken?: string; callerSessionId: string } {
   return { ...(botToken ? { botToken } : {}), callerSessionId: id }
 }
 
-type SetupRead = {
-  run: GoogleSetupRun | null
-  blocker?: GoogleSetupBlocker | null
-  keyMissing?: boolean
-}
+type SetupRead = RpcResultByMethod['bots.googleSetup.read']
 
 /** What the owner must do now: a blocker's buttons, or the sign-in the connect card waits for. */
 function ownerLines(run: GoogleSetupRun, blocker: GoogleSetupBlocker | null): string[] {
@@ -110,19 +107,22 @@ function list(raw: string | undefined): string[] | undefined {
   return values?.length ? values : undefined
 }
 
-/** A start Orca answered with a Connect card or a line instead of a setup, since Google's app is here. */
-type StartRouted = { routed: 'offer' | 'on' | 'server'; message: string }
-
-export function formatGoogleSetupWrite(result: SetupRead | StartRouted): string {
+export function formatGoogleSetupWrite(
+  result: RpcResultByMethod['bots.googleSetup.write']
+): string {
   return 'routed' in result ? result.message : formatGoogleSetupRun(result)
 }
 
 function write(change: Change): CommandHandler {
   return async ({ client, json }) => {
-    const result = await callBots<SetupRead | StartRouted>(client, 'bots.googleSetup.write', {
-      ...botCaller(),
-      change
-    })
+    const result = await callBots<'bots.googleSetup.write', Record<string, unknown>>(
+      client,
+      'bots.googleSetup.write',
+      {
+        ...botCaller(),
+        change
+      }
+    )
     printResult(result, json, formatGoogleSetupWrite)
   }
 }
@@ -132,7 +132,7 @@ const defined = (fields: Record<string, unknown>) =>
 
 export const BOT_GOOGLE_SETUP_HANDLERS: Record<string, CommandHandler> = {
   'bot google-setup show': async ({ client, json }) => {
-    const result = await callBots<SetupRead>(client, 'bots.googleSetup.read', botCaller())
+    const result = await callBots(client, 'bots.googleSetup.read', botCaller())
     printResult(result, json, formatGoogleSetupRun)
   },
   'bot google-setup start': (context) =>

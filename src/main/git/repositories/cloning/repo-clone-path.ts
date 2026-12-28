@@ -22,9 +22,26 @@ type CloneDirectoryIdentity = Pick<Stats, 'dev' | 'ino'>
 const GITHUB_PAGE_URL =
   /^(?!\S*\/\.\.?(?:[/?#]|$))(https?:\/\/(?:www\.)?github\.com\/[^/?#\s]+\/[^/?#\s]+)(?:\/+[^/?#]|\/*[?#])/i
 
-/** The repository address for a pasted github.com page (pull request, branch, tab); other URLs are unchanged. */
-export function cloneUrlFromGitHubPage(url: string): string {
-  return GITHUB_PAGE_URL.exec(url)?.[1] ?? url
+// GitLab ends a project's path before `/-/` on every host. An address ending in .git may be a real repository there.
+const GITLAB_PAGE_URL =
+  /^(?!\S*(?:\/\.\.?(?:[/?#]|$)|\.git\/*$))(https?:\/\/[^/?#\s@]+(?:\/(?!-\/)[^/?#\s]+){2,})\/-\/[^/?#\s]/i
+
+// An Azure DevOps repository is the one name after `/_git/`, except in its `_git/_full/<name>` clone addresses.
+const AZURE_DEVOPS_PAGE_URL =
+  /^(?!\S*(?:\/\.\.?(?:[/?#]|$)|\.git\/*$))(https?:\/\/[^/?#\s@]+\/(?:[^/?#\s]+\/)*?_git\/(?!_(?:full|optimized)\/)[^/?#\s]+)(?:\/+[^/?#\s]|\/*[?#])/i
+
+// Bitbucket Cloud and Codeberg repositories are exactly owner/name, except Bitbucket snippets, which nest deeper.
+const BITBUCKET_OR_CODEBERG_PAGE_URL =
+  /^(?!\S*\/\.\.?(?:[/?#]|$))((?:https?:\/\/(?:www\.)?bitbucket\.org(?!\/snippets\/)|https?:\/\/codeberg\.org)\/[^/?#\s]+\/[^/?#\s]+)(?:\/+[^/?#]|\/*[?#])/i
+
+/** The repository address for a pasted forge page; other URLs are unchanged. */
+export function cloneUrlFromForgePage(url: string): string {
+  const page =
+    GITHUB_PAGE_URL.exec(url) ??
+    GITLAB_PAGE_URL.exec(url) ??
+    AZURE_DEVOPS_PAGE_URL.exec(url) ??
+    BITBUCKET_OR_CODEBERG_PAGE_URL.exec(url)
+  return page?.[1] ?? url
 }
 
 /** Path part of a clone source: scp-style host prefixes removed, URL schemes kept. */

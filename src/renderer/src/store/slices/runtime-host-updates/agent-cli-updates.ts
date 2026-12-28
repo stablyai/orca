@@ -120,12 +120,10 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
   const settleRun = (
     key: string,
     agent: AgentCliUpdateAgent,
-    result: AgentCliUpdateRunResult | null
+    result: AgentCliUpdateRunResult | null,
+    offered?: string
   ): AgentCliUpdateRun | null => {
-    const offer = get()
-      .agentCliUpdates.get(key)
-      ?.updates.find((entry) => entry.agent === agent)
-    const failed = result && agentCliUpdateRunAfter(result, Date.now(), offer?.latestVersion)
+    const failed = result && agentCliUpdateRunAfter(result, Date.now(), offered)
     writeHost(
       key,
       (host) =>
@@ -314,10 +312,13 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
 
     runAgentCliUpdate: async (target, agent) => {
       const key = agentCliUpdateHostKey(target)
-      const phase = get().agentCliUpdates.get(key)?.runs[agent]?.phase
+      const host = get().agentCliUpdates.get(key)
+      const phase = host?.runs[agent]?.phase
       if (phase === 'running' || phase === 'queued') {
         return false
       }
+      // A check can change the offer while this runs.
+      const offered = host?.updates.find((entry) => entry.agent === agent)?.latestVersion
       writeRun(key, agent, { phase: 'queued' })
       const release = await updateSlots(key).acquire(0)
       writeRun(key, agent, { phase: 'running' })
@@ -331,13 +332,13 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
           { timeoutMs: 30_000, responseTimeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS }
         )
       ).finally(release)
-      const settled = settleRun(key, agent, result)
+      const settled = settleRun(key, agent, result, offered)
       if (late && settled) {
         // A late answer from the host still decides the row, unless a newer run has replaced it; a
         // drop after the ceiling says nothing new, and the host's finish event re-checks the CLI.
         void late.then(({ result: answer, answered }) => {
           if (answered && get().agentCliUpdates.get(key)?.runs[agent] === settled) {
-            settleRun(key, agent, answer)
+            settleRun(key, agent, answer, offered)
           }
         })
       }
