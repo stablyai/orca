@@ -35,11 +35,14 @@ import type { BotNeedsYouAsks } from '../needs-you/BotNeedsYouSection'
 import { BotUpcomingSection } from '../automations/BotUpcomingSection'
 import { useBotForWorkspace, useBotGroupForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { BotGroupItemsPanel } from '../groups/BotGroupItemsPanel'
-import { setBotSettingsPlace, useBotSettingsPlace } from '@/lib/bots/settings/bot-settings-place'
+import {
+  botSettingsKey,
+  setBotSettingsPlace,
+  useBotSettingsPlace
+} from '@/lib/bots/settings/bot-settings-place'
 import { BotSettingsView } from '../settings-view/BotSettingsView'
 import {
   BOT_ITEM_GROUP_IDS,
-  BOT_ITEM_NO_FILTER,
   botItemsByDispatch,
   type BotItemFilter
 } from '../../../../../shared/bots/bot-item-groups'
@@ -68,6 +71,7 @@ import { BotItemPane } from '../items/BotItemPane'
 import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/opening/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-walk'
 import { useBotItems } from '../items/list/use-bot-items'
+import { useBotItemsFilter } from '../items/list/use-bot-items-filter'
 import { useBotItemsHeldView } from '../items/list/use-bot-items-held-view'
 import { useBotItemsSeenMark, useMarkBotItemsOpened } from '../items/list/use-bot-items-seen-mark'
 import {
@@ -118,7 +122,7 @@ function BotActivityForBot({ bot }: { bot: Bot }): React.JSX.Element {
 }
 
 function BotActivityOrSettings({ bot }: { bot: Bot }): React.JSX.Element {
-  const settings = useBotSettingsPlace('panel', bot.id)
+  const settings = useBotSettingsPlace('panel', bot)
   const panel = React.useRef<HTMLDivElement | null>(null)
   if (!settings) {
     return (
@@ -172,7 +176,7 @@ function BotActivityTab({
   const now = useBotNow(bot)
   const items = useBotItems(bot)
   const read = items.read
-  const [filter, setFilterState] = useState<BotItemFilter>(BOT_ITEM_NO_FILTER)
+  const [filter, setFilterState] = useBotItemsFilter(botRefKey(bot))
   // The row Back returns focus to; another filter shows other rows.
   const [returnTo, setReturnTo] = useState<string | null>(null)
   const setFilter = (next: BotItemFilter): void => {
@@ -380,6 +384,7 @@ function BotActivityTab({
         <BotItemsSection
           bot={bot}
           list={isHeld ? { ...list, loadMoreClosed: null } : list}
+          listKey={`${botRefKey(bot)}:${botItemsWhoseOfPick(shownPick, bot)}`}
           seenEventId={seenAtOpen}
           filter={filter}
           onFilter={setFilter}
@@ -405,7 +410,9 @@ function BotActivityTab({
             <BotProjectContextChip
               bot={bot}
               readOnly={readOnly || offline}
-              onOpenBotSettings={() => setBotSettingsPlace('panel', { botId: bot.id, page: null })}
+              onOpenBotSettings={() =>
+                setBotSettingsPlace('panel', { botKey: botSettingsKey(bot), page: null })
+              }
             />
             <BotUpcomingSection
               bot={bot}

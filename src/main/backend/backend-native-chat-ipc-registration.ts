@@ -1,7 +1,7 @@
 import {
   BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS,
   BACKEND_NATIVE_CHAT_IPC_NOTIFY_CHANNELS
-} from '../../shared/backend/backend-native-chat-ipc-channels'
+} from '#shared/backend/backend-native-chat-ipc-channels'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import { registerLazyNativeChatHandlers } from '../ipc/lazy-native-chat-handlers'
 

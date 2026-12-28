@@ -1,10 +1,10 @@
 import {
   redactKagiSessionToken,
   toSecureCertificateEndpoint
-} from '../../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 import { isChromiumInternalErrorUrl, isStartedByOwnPage } from './browser-main-frame-navigation'
 import { readGuestNavigationState } from '../../navigation/browser-guest-navigation-state'
-import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '../../../../../shared/browser/identity/browser-subframe-unload'
+import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '#shared/browser/identity/browser-subframe-unload'
 import {
   noteBrowserGuestSubframeNavigation,
   noteBrowserGuestSubframeUnloaded,

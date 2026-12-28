@@ -93,6 +93,20 @@ export function flushOpenPerformanceSummary(): boolean {
   })
 }
 
+export function recordChatWriterReplacedReadOnly(): boolean {
+  if (!session?.isEligible()) {
+    clearOpenPerformanceSummary()
+    return false
+  }
+  const day = utcDayString(Date.now())
+  if (usageDay !== null && usageDay !== day) {
+    flushOpenPerformanceSummary()
+  }
+  usageDay = day
+  counts.chat_writer_replaced_readonly = (counts.chat_writer_replaced_readonly ?? 0) + 1
+  return true
+}
+
 export function recordOpenPerformanceCount(payload: unknown): boolean {
   if (!session?.isEligible()) {
     clearOpenPerformanceSummary()

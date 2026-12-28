@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyBotMemoryChange } from '../../../shared/bot-memory-lines'
+import { applyBotMemoryChange } from '#shared/bot-memory-lines'
 import { TIDY_UP_MAX_FILED } from './bot-memory-tidy-up'
 import { checkTidyUpDraft } from './bot-memory-tidy-up-draft'
 

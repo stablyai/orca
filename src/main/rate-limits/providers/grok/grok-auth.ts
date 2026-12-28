@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { resolveGrokHomeDir } from '../../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { resolveGrokHomeDir } from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
 
 export function getGrokHome(): string {
   return resolveGrokHomeDir()

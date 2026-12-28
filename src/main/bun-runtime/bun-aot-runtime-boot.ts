@@ -9,6 +9,7 @@ import {
   ORCA_DISABLE_BUN_AOT_RUNTIME_ENV,
   setInstalledBunAotRuntimePath
 } from '#shared/runtime/desktop-bun-aot-runtime'
+import type { DaemonAdoptedAppVersionMatch } from '#shared/telemetry/daemon-adoption-telemetry'
 import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import { errorMessage } from '#shared/errors/error-message'
 import { track } from '../telemetry/client'
@@ -60,11 +61,13 @@ export function trackBunAotRuntimeBootOutcome(
 
 export function trackBunAotRuntimeAutoDisabled(
   errorCode: string,
-  enrollment?: BunAotRolloutEnrollment
+  enrollment?: BunAotRolloutEnrollment,
+  daemonAppVersionMatch?: DaemonAdoptedAppVersionMatch
 ): void {
   trackBunAotLifecycle('auto_disabled', {
     error_code: errorCode,
-    ...(enrollment ? { enrollment } : {})
+    ...(enrollment ? { enrollment } : {}),
+    ...(daemonAppVersionMatch ? { daemon_app_version_match: daemonAppVersionMatch } : {})
   })
 }
 

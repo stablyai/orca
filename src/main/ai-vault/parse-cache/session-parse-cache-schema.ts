@@ -105,6 +105,16 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   [
     'injected_block_title_rows_version',
     `(instr(rows.session, '"agent":"claude"') > 0 AND (instr(rows.session, '"<ide_') > 0 OR instr(rows.session, '"<terminal name=') > 0 OR instr(rows.session, '"<browser') > 0)) OR (instr(rows.session, '"agent":"codex"') > 0 AND instr(rows.session, '"<user_shell_command>') > 0)`
+  ],
+  // Orca worker sessions cached before non-Claude/Codex task titles and OpenCode/Hermes origin detection.
+  [
+    'orca_worker_origin_and_title_rows_version',
+    `instr(rows.session, '"agent":"opencode"') > 0 OR instr(rows.session, '"agent":"opencode2"') > 0 OR instr(rows.session, '"agent":"zcode"') > 0 OR instr(rows.session, '"agent":"hermes"') > 0 OR instr(rows.session, '"title":"You are working inside Orca,') > 0 OR instr(rows.session, '"title":"You are a worker started by Orca,') > 0 OR instr(rows.session, '"title":"Please carry out this task from my Orca coordinator') > 0`
+  ],
+  // Bot chats titled with the recent-chats list or worker warning Orca puts before the request.
+  [
+    'recent_chats_title_rows_version',
+    `instr(rows.session, '"title":"[Orca: your other chats active') > 0 OR instr(rows.session, '"title":"[Orca: Worker status') > 0`
   ]
 ]
 

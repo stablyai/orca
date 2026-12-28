@@ -84,7 +84,7 @@ export function resetMockForkedChatsState(): void {
 
 const tabId = (chat: MockChat): string => structuredAgentSessionTabId(chat.sessionId)
 
-function tabsResult(): RuntimeMobileSessionTabsResult {
+function tabsResult(request: RpcRequest): RuntimeMobileSessionTabsResult {
   const tabs = CHATS.slice(0, 4).map((chat) => ({
     type: 'agent-session' as const,
     id: tabId(chat),
@@ -95,7 +95,8 @@ function tabsResult(): RuntimeMobileSessionTabsResult {
     isActive: chat.sessionId === 'chat-fork'
   }))
   return {
-    worktree: WORKTREE_ID,
+    // A bot's home shows these chats too, under its own id.
+    worktree: String(request.params?.worktree ?? WORKTREE_ID).replace(/^id:/, ''),
     publicationEpoch: 'mock-forked-chats',
     snapshotVersion: 1,
     activeGroupId: 'group-1',
@@ -310,11 +311,11 @@ export function handleMockForkedChatsRequest(
       respond(success(request.id, { worktrees: worktrees(), totalCount: 1, truncated: false }))
       return true
     case 'session.tabs.list':
-      respond(success(request.id, tabsResult()))
+      respond(success(request.id, tabsResult(request)))
       return true
     case 'session.tabs.subscribe':
-      respond(success(request.id, { type: 'snapshot', ...tabsResult() }, true))
-      respond(success(request.id, { type: 'updated', ...tabsResult() }, true))
+      respond(success(request.id, { type: 'snapshot', ...tabsResult(request) }, true))
+      respond(success(request.id, { type: 'updated', ...tabsResult(request) }, true))
       return true
     case 'session.tabs.unsubscribe':
       respond(success(request.id, { unsubscribed: true }))

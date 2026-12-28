@@ -17,6 +17,7 @@ import {
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useTranslate } from '@/i18n/use-translate'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { Input } from '../../ui/input'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -35,7 +36,7 @@ const DEFAULT_AGENT_VALUE = '__default_agent__'
 type VoiceCleanupSettingsProps = {
   settings: GlobalSettings
   voiceSettings: VoiceSettings
-  onUpdateVoiceSettings: (updates: Partial<VoiceSettings>) => void
+  onUpdateVoiceSettings: (updates: Partial<VoiceSettings>) => void | Promise<void>
   writeSourceControlAiSettings: (patch: SourceControlAiSettingsPatch) => Promise<void>
 }
 
@@ -135,12 +136,13 @@ export function VoiceCleanupSettings({
     onUpdateVoiceSettings({ aiCleanup: true, aiCleanupConsentAgent: pending.agentId })
   }
 
-  const saveCorrectionWord = (): void => {
+  const saveCorrectionWord = async (): Promise<void> => {
     if (correctionDraft !== null) {
-      onUpdateVoiceSettings({ dictationCorrectionWord: correctionDraft.trim() })
       setCorrectionDraft(null)
+      await onUpdateVoiceSettings({ dictationCorrectionWord: correctionDraft.trim() })
     }
   }
+  useSaveBeforeWindowClose(correctionDraft, saveCorrectionWord)
 
   const missingCommand = showCustomCommand && !config.customAgentCommand.trim()
   const showError = attemptedEnable && !agentId
@@ -255,10 +257,10 @@ export function VoiceCleanupSettings({
                   value={correctionDraft ?? dictationCorrectionWord(voiceSettings)}
                   placeholder={t('components.settings.voice.cleanup.correctionWordOff', 'None')}
                   onChange={(event) => setCorrectionDraft(event.target.value)}
-                  onBlur={saveCorrectionWord}
+                  onBlur={() => void saveCorrectionWord()}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') {
-                      saveCorrectionWord()
+                      void saveCorrectionWord()
                     }
                   }}
                 />

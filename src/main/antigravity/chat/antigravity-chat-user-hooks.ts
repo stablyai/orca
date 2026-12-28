@@ -1,7 +1,7 @@
 import { join } from 'node:path'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   readBoundedUserFile,
   removeContainedSubdirectoryFile,

@@ -9,6 +9,7 @@ import {
 import { Activity, Edit3, Plus, PowerOff, RefreshCw, Trash2 } from 'lucide-react-native'
 import { useCallback, useRef, useState } from 'react'
 import { ActivityIndicator, Alert } from 'react-native'
+import { useCanRemove, useRemoveQuestion } from '../src/account/computers/use-account-computers'
 import { StatusDot } from '../src/components/feedback/StatusDot'
 import { LIST_LEADING_INSET, ListRow } from '../src/components/list/ListGroup'
 import { ConfirmModal } from '../src/components/sheets/ConfirmModal'
@@ -30,7 +31,7 @@ import { useMobileColors } from '../src/theme/use-mobile-color-scheme'
 import { useRpcClientContext } from '../src/transport/connection/client-context'
 import {
   classifyConnection,
-  verdictDisplayLabel,
+  verdictLabelBesideName,
   type ConnectionVerdict
 } from '../src/transport/connection/connection-health'
 import { mobileConnectionPathLabel } from '../src/transport/connection/mobile-connection-path-label'
@@ -77,7 +78,7 @@ function useHostStatus(host: HostCatalogEntry) {
             )
           }
         : classifyConnection({ ...connection, endpoint: host.endpoint, hostName: display.title }, t)
-  const label = verdictDisplayLabel(verdict, t)
+  const label = verdictLabelBesideName(verdict, t)
   return {
     display,
     state: connection.state,
@@ -116,13 +117,14 @@ function HostDetails({ host, retry }: { host: HostCatalogEntry; retry: () => voi
   const queryClient = useQueryClient()
   const edit = useOpenMobileHostEdit()
   const { display, status, state, verdict } = useHostStatus(host)
-  const [confirm, setConfirm] = useState(false)
+  const [confirm, setConfirm] = useRemoveQuestion()
   const [removing, setRemoving] = useState(false)
   const allowExit = usePreventRemove(removing)
   const { id } = host
+  const removable = useCanRemove(host)
   const disconnected = state === 'disconnected' || state === 'auth-failed'
   async function remove() {
-    if (removing) {
+    if (removing || !removable) {
       return
     }
     setRemoving(true)
@@ -149,7 +151,7 @@ function HostDetails({ host, retry }: { host: HostCatalogEntry; retry: () => voi
       onBack={() => router.back()}
       overlays={
         <ConfirmModal
-          visible={confirm}
+          visible={confirm !== null}
           title={t('home.screen.removeComputerTitle', 'Remove computer')}
           message={t(
             'home.screen.removeComputerMessage',
@@ -159,7 +161,7 @@ function HostDetails({ host, retry }: { host: HostCatalogEntry; retry: () => voi
           destructive
           confirmLabel={t('common.remove', 'Remove')}
           onConfirm={() => void remove()}
-          onCancel={() => setConfirm(false)}
+          onCancel={() => setConfirm(null)}
         />
       }
     >
@@ -190,7 +192,13 @@ function HostDetails({ host, retry }: { host: HostCatalogEntry; retry: () => voi
             title={t('components.desktopLinkPairing.repair', 'Pair again')}
             accent
             disabled={removing}
-            onPress={() => router.push('/pair-scan')}
+            onPress={() =>
+              router.push(
+                host.openedBy
+                  ? { pathname: '/open-computer', params: { key: host.publicKeyB64, renew: '1' } }
+                  : '/pair-scan'
+              )
+            }
           />
         ) : (
           <ListRow
@@ -226,15 +234,19 @@ function HostDetails({ host, retry }: { host: HostCatalogEntry; retry: () => voi
           />
         ) : null}
       </SettingsSection>
-      <SettingsSection>
-        <ListRow
-          title={t('host.edit.removeComputer', 'Remove computer')}
-          destructive
-          leading={removing ? <ActivityIndicator /> : <Trash2 size={18} color={colors.statusRed} />}
-          disabled={removing}
-          onPress={() => setConfirm(true)}
-        />
-      </SettingsSection>
+      {removable ? (
+        <SettingsSection>
+          <ListRow
+            title={t('host.edit.removeComputer', 'Remove computer')}
+            destructive
+            leading={
+              removing ? <ActivityIndicator /> : <Trash2 size={18} color={colors.statusRed} />
+            }
+            disabled={removing}
+            onPress={() => setConfirm(host)}
+          />
+        </SettingsSection>
+      ) : null}
     </SettingsScreen>
   )
 }

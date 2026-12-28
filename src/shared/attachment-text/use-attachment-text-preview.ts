@@ -16,8 +16,9 @@ type Preview = {
 export function createAttachmentTextPreviewHook({
   useState,
   useEffect,
-  useCallback
-}: Pick<typeof React, 'useState' | 'useEffect' | 'useCallback'>) {
+  useCallback,
+  startPaused = false
+}: Pick<typeof React, 'useState' | 'useEffect' | 'useCallback'> & { startPaused?: boolean }) {
   return function useAttachmentTextPreview(path: string, read: AttachmentTextRead) {
     const [retryRevision, setRetryRevision] = useState(0)
     const [preview, setPreview] = useState<Preview>(() => ({
@@ -49,6 +50,9 @@ export function createAttachmentTextPreviewHook({
     }, [])
     useEffect(() => {
       const source = new AttachmentTextSource(path, read)
+      if (startPaused) {
+        source.setViewportPaused(true)
+      }
       setPreview({ source, revision: 0, busy: false, error: '', readError: '' })
       demand(source, { block: 0, row: 0, rows: 1 })
       return () => source.dispose()
@@ -68,7 +72,7 @@ export function createAttachmentTextPreviewHook({
         },
         [preview.source, preview.readError, demand]
       ),
-      retry: () => setRetryRevision((value) => value + 1)
+      retry: useCallback(() => setRetryRevision((value) => value + 1), [])
     }
   }
 }

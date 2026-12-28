@@ -1,12 +1,12 @@
 import type { WebContents } from 'electron'
-import type { BrowserSnapshotOptions } from '../../../../shared/rpc-contract/browser/browser-observation-params'
-import type { BrowserSnapshotResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import type { BrowserSnapshotOptions } from '#shared/rpc-contract/browser/browser-observation-params'
+import type { BrowserSnapshotResult } from '#shared/browser/runtime/runtime-browser-contracts'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { BrowserError } from '../../browser-error'
 import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
 import { SNAPSHOT_DOM_FALLBACK_PROBE_SCRIPT } from './agent-browser-snapshot-dom-fallback-script'
-import { ellipsizeCodeUnits } from '../../../../shared/text/surrogate-safe-text-slice'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Clear of Electron's 999, extension worlds, and 1207/1208/1998/1999 already used in Orca.
 const SNAPSHOT_DOM_FALLBACK_WORLD_ID = 1_209

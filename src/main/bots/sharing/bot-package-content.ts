@@ -2,7 +2,7 @@
 // allowlist, then read by every review page, the safety check, the archive and the recipient's writer.
 // Nothing reads the raw files again.
 import { parseDocument, stringify } from 'yaml'
-import { isBotAvatarImage } from '../../../shared/bot-avatar'
+import { isBotAvatarImage } from '#shared/bot-avatar'
 import {
   BOT_PACKAGE_AVATAR_PATH,
   BOT_PACKAGE_SOUL_PATH,
@@ -10,8 +10,8 @@ import {
   botPackagePartOf,
   type BotPackageV1,
   type BotShareFlag
-} from '../../../shared/bots/sharing/bot-package'
-import { scanBotText, withoutUnsafeText } from '../../../shared/bots/sharing/bot-text-scan'
+} from '#shared/bots/sharing/bot-package'
+import { scanBotText, withoutUnsafeText } from '#shared/bots/sharing/bot-text-scan'
 import { compareCodeUnits } from './bot-package-transport'
 import { stripPngMetadata } from './png-metadata-strip'
 

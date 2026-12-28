@@ -4,7 +4,9 @@ import {
   findDunderEnd,
   indexCodeSpans,
   matchAngleToken,
+  matchDelimiters,
   resolveDelimiters,
+  type DelimToken,
   type InlineToken
 } from './markdown-plain-delimiters'
 
@@ -12,7 +14,9 @@ import {
 const ESCAPABLE_ASCII_PUNCT = new Set('\\`*_{}[]()#+-.!~|<>$%&'.split(''))
 const WHITESPACE = /\s/
 const ASCII_ALNUM = /[A-Za-z0-9]/
-const BARE_URL = /https?:\/\/[^\s<>()[\]]+/iy
+const BARE_URL = /https?:\/\/[^\s<>()[\]]*/iy
+const URL_END = /[\s<>]/
+const URL_PARAMETERS = /[?=#]/
 const WINDOWS_PATH = /(?:[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\)[^\s<>()]*/y
 const TRUNCATED_URL_TAIL = /^(?:https?:\/\/|mailto:)[^\s)]*$/i
 const FLATTENED_FENCE_LANG = /^([a-z][a-z0-9_+.#-]{0,23})(?:\s+|$)/i
@@ -50,6 +54,51 @@ function literalAt(text: string, index: number, prevCh: string): string {
     return trimTrailingEmphasisMarks(execAt(BARE_URL, text, index)?.[0] ?? '')
   }
   return ''
+}
+
+// Shield references in query arrays, IPv6 and balanced paths without swallowing adjacent Markdown.
+function literalTailEnd(text: string, start: number): number {
+  if (text[start] !== '[' && text[start] !== '(') {
+    return start
+  }
+  let parens = 0
+  let brackets = 0
+  let end = start
+  for (; end < text.length; end += 1) {
+    const ch = text[end]
+    if (URL_END.test(ch) || (ch === ')' && !parens) || (ch === ']' && !brackets)) {
+      break
+    }
+    parens += ch === '(' ? 1 : ch === ')' ? -1 : 0
+    brackets += ch === '[' ? 1 : ch === ']' ? -1 : 0
+  }
+  return end
+}
+
+// Slack labels are already plain text. Decode only references outside literal spans and addresses.
+function decodeSlackLabel(label: string): string {
+  if (!label.includes('&')) {
+    return label
+  }
+  const code = indexCodeSpans(label)
+  const parts: string[] = []
+  let start = 0
+  for (let i = 0; i < label.length;) {
+    const literal = literalAt(label, i, label[i - 1] ?? '')
+    if (literal) {
+      i = literalTailEnd(label, i + literal.length)
+      continue
+    }
+    const entity = label[i] === '&' ? matchAngleToken(label, i, -1) : null
+    if (entity) {
+      parts.push(label.slice(start, i), entity.replacement)
+      i = entity.end
+      start = i
+    } else {
+      i = code.get(i) ?? i + (label[i] === '\\' ? 2 : 1)
+    }
+  }
+  return parts.join('') + label.slice(start)
 }
 
 function codeSpanText(code: string, fenceLength: number): string {
@@ -121,13 +170,39 @@ function headingMarkEnd(text: string, index: number): number {
   return end
 }
 
-export function stripInlineMarkdown(source: string, refDefs?: ReadonlySet<string>, depth = 0) {
-  if (!source) {
-    return ''
+export function stripInlineMarkdown(
+  source: string,
+  refDefs?: ReadonlySet<string>,
+  depth = 0
+): string {
+  return source ? resolveDelimiters(inlineTokens(source, refDefs, depth)) : ''
+}
+
+/** End of the outermost code or emphasis span crossing a proposed cut, or zero. */
+export function inlineMarkdownSpanEnd(source: string, cut: number): number {
+  const spans = indexCodeSpans(source)
+  let codeEnd = 0
+  for (const [start, end] of spans) {
+    if (start >= cut) {
+      break
+    }
+    if (end > cut) {
+      codeEnd = end
+    }
   }
+  const emphasisEnd = matchDelimiters(inlineTokens(source, undefined, 0, spans), cut)
+  return Math.max(codeEnd, emphasisEnd)
+}
+
+function inlineTokens(
+  source: string,
+  refDefs?: ReadonlySet<string>,
+  depth = 0,
+  spans?: ReadonlyMap<number, number>
+): InlineToken[] {
   // Soft line breaks arrive as `\n`; only angle link destinations need them (CommonMark forbids them inside).
   const text = source.includes('\n') ? source.split('\n').join(' ') : source
-  const codeSpans = indexCodeSpans(text)
+  const codeSpans = spans ?? indexCodeSpans(text)
   const lastCommentClose = text.includes('<!--') ? text.lastIndexOf('-->') : -1
   const links = precomputeLinks(text, source, codeSpans, Boolean(refDefs?.size))
   const { closeBracket } = links
@@ -139,13 +214,72 @@ export function stripInlineMarkdown(source: string, refDefs?: ReadonlySet<string
     }
   }
   const tokens: InlineToken[] = []
+  let literalStart = 0
+  let literalEnd = 0
+  let inQuery = false
+  let pending: DelimToken['literal']
+
+  function pushAngle(index: number): number {
+    if (text[index] === '&' && index < literalEnd && !pending) {
+      return index
+    }
+    const angle = matchAngleToken(text, index, lastCommentClose)
+    if (!angle) {
+      return index
+    }
+    if (pending && index < literalEnd) {
+      // A query separator after a wildcard still belongs to the URL.
+      if (
+        !inQuery ||
+        angle.replacement !== '&' ||
+        (angle.end >= literalEnd && text[index - 1] !== ';')
+      ) {
+        pending.entities.push({ index: tokens.length, value: angle.replacement })
+      }
+      tokens.push(text.slice(index, angle.end))
+    } else {
+      tokens.push(angle.slackLabel ? decodeSlackLabel(angle.replacement) : angle.replacement)
+    }
+    return angle.end
+  }
+
+  function pushDelimiter(index: number, ch: '*' | '_' | '~'): number {
+    const runEnd = scanRunEnd(text, index, ch)
+    if (ch === '_' && runEnd - index === 2) {
+      const dunderEnd = findDunderEnd(text, index)
+      if (dunderEnd !== -1) {
+        tokens.push(text.slice(index, dunderEnd))
+        return dunderEnd
+      }
+    }
+    const marker: DelimToken | null = classifyDelimiter(text, index, runEnd, ch)
+    if (marker?.canClose && index < literalEnd) {
+      if (text[runEnd] === '(' && text[index - 1] !== '=') {
+        inQuery = false
+      }
+      pending ??= { start: literalStart, entities: [] }
+      // A later candidate leaves intervening references inside the ambiguous URL tail.
+      pending.entities.length = 0
+      marker.literal = pending
+    }
+    tokens.push(marker ?? text.slice(index, runEnd))
+    return runEnd
+  }
+
   for (let index = 0; index < text.length;) {
     const ch = text[index]
     const prevCh = text[index - 1] ?? ''
     const literal = literalAt(text, index, prevCh)
     if (literal) {
       tokens.push(literal)
+      pending = undefined
       index += literal.length
+      if (index >= literalEnd) {
+        literalStart = index - literal.length
+        literalEnd = literalTailEnd(text, index)
+        inQuery = false
+      }
+      inQuery ||= index < literalEnd && URL_PARAMETERS.test(literal)
       continue
     }
     if (ch === '\\' && index + 1 < text.length && ESCAPABLE_ASCII_PUNCT.has(text[index + 1])) {
@@ -189,11 +323,13 @@ export function stripInlineMarkdown(source: string, refDefs?: ReadonlySet<string
         }
       }
     }
-    if (ch === '<') {
-      const angle = matchAngleToken(text, index, lastCommentClose)
-      if (angle) {
-        tokens.push(angle.replacement)
-        index = angle.end
+    if (index < literalEnd && URL_PARAMETERS.test(ch)) {
+      inQuery = true
+    }
+    if (ch === '<' || ch === '&') {
+      const end = pushAngle(index)
+      if (end !== index) {
+        index = end
         continue
       }
     }
@@ -206,23 +342,13 @@ export function stripInlineMarkdown(source: string, refDefs?: ReadonlySet<string
       }
     }
     if (ch === '*' || ch === '_' || ch === '~') {
-      const runEnd = scanRunEnd(text, index, ch)
-      if (ch === '_' && runEnd - index === 2) {
-        const dunderEnd = findDunderEnd(text, index)
-        if (dunderEnd !== -1) {
-          tokens.push(text.slice(index, dunderEnd))
-          index = dunderEnd
-          continue
-        }
-      }
-      tokens.push(classifyDelimiter(text, index, runEnd, ch) ?? text.slice(index, runEnd))
-      index = runEnd
+      index = pushDelimiter(index, ch)
       continue
     }
     tokens.push(ch)
     index += 1
   }
-  return resolveDelimiters(tokens)
+  return tokens
 }
 
 function trimTrailingEmphasisMarks(value: string): string {

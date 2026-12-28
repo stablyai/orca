@@ -1,19 +1,19 @@
-import type { PRInfo } from '../../../../shared/github/pull-requests/pull-request-types'
-import { buildGitHubRepoUrl } from '../../../../shared/github/repositories/links'
-import type { PRSnapshotReply } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { isRepoOnCatalogHost } from '../../../../shared/execution-host/execution-host'
-import { MAX_CACHE_ENTRIES } from '../../../../shared/github/cache/bounded-cache-entries'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import { buildGitHubRepoUrl } from '#shared/github/repositories/links'
+import type { PRSnapshotReply } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
+import { MAX_CACHE_ENTRIES } from '#shared/github/cache/bounded-cache-entries'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   readWorkspaceReviewPR,
   type PRCacheView
-} from '../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
+} from '#shared/sidebar-list/feed-facts/workspace-review-facts'
 import {
   getGitHubItemUrlRepository,
   getWorktreeGitHubPRUrl
-} from '../../../../shared/worktree/github-linked-item-url'
-import type { Worktree } from '../../../../shared/worktree/types'
+} from '#shared/worktree/github-linked-item-url'
+import type { Worktree } from '#shared/worktree/types'
 import {
   blockedWslGitForPath,
   wslGitDistroForPath

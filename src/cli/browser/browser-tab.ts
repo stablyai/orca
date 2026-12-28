@@ -3,7 +3,7 @@ import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import type { CommandHandler } from '../dispatch/dispatch'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { formatTabAnnotations, formatTabList, formatTabShow } from './browser-format'
-import { printResult } from '../output/command-result-output'
+import { printBrowserResult } from './browser-result-output'
 import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalStringFlag,
@@ -32,12 +32,12 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     } catch (error) {
       throw withOpenUrlYourselfLine(error, url)
     }
-    printResult(result, json, (v) => `Opened URL in tab ${v.browserPageId}`)
+    printBrowserResult(result, json, (v) => `Opened URL in tab ${v.browserPageId}`)
   },
   'tab list': async ({ flags, client, cwd, json }) => {
     const worktree = await getBrowserWorktreeSelector(flags, cwd, client)
     const result = await client.call('browser.tabList', { worktree })
-    printResult(result, json, (value) =>
+    printBrowserResult(result, json, (value) =>
       formatTabList(value, {
         showProfile: flags.has('show-profile'),
         // Without a selector the runtime lists every worktree.
@@ -51,17 +51,17 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       'browser.tabShow',
       target
     )
-    printResult(result, json, formatTabShow)
+    printBrowserResult(result, json, formatTabShow)
   },
   'tab annotations': async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call('browser.tabAnnotations', target)
-    printResult(result, json, formatTabAnnotations)
+    printBrowserResult(result, json, formatTabAnnotations)
   },
   'tab current': async ({ flags, client, cwd, json }) => {
     const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client)
     const result = await client.call('browser.tabCurrent', { worktree })
-    printResult(result, json, formatTabShow)
+    printBrowserResult(result, json, formatTabShow)
   },
   'tab switch': async ({ flags, client, cwd, json }) => {
     const index = getOptionalNonNegativeIntegerFlag(flags, 'index')
@@ -78,7 +78,7 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       ...(flags.has('focus') ? { focus: true } : {}),
       ...target
     })
-    printResult(result, json, (v) => `Switched to tab ${v.switched} (${v.browserPageId})`)
+    printBrowserResult(result, json, (v) => `Switched to tab ${v.switched} (${v.browserPageId})`)
   },
   'tab create': async ({ flags, client, cwd, json }) => {
     const url = getOptionalStringFlag(flags, 'url')
@@ -105,7 +105,7 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       },
       { timeoutMs: 60_000 }
     )
-    printResult(result, json, (v) => `Created tab ${v.browserPageId}`)
+    printBrowserResult(result, json, (v) => `Created tab ${v.browserPageId}`)
   },
   'tab close': async ({ flags, client, cwd, json }) => {
     const index = getPresentNonNegativeIntegerFlag(flags, 'index')
@@ -115,7 +115,7 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       ...target
     })
     const closed = result.result.closed !== false
-    printResult(result, json, () =>
+    printBrowserResult(result, json, () =>
       closed ? 'Tab closed' : 'No tab closed: Orca found no browser tab to close.'
     )
     // A headless host reports closed: false when it found no page, so `tab close && next` stops.
@@ -132,7 +132,7 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       ...(client.isRemote ? {} : { cwd, wslDistro: getWslCallerDistro(cwd) ?? undefined }),
       ...target
     })
-    printResult(result, json, (v) => JSON.stringify(v, null, 2))
+    printBrowserResult(result, json, (v) => JSON.stringify(v, null, 2))
   }
 }
 

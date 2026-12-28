@@ -1,11 +1,11 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { grokAgentHostProjectsDir } from '../../../../shared/agent-hook-listener/providers/grok/grok-agent-host-paths'
+import { grokAgentHostProjectsDir } from '#shared/agent-hook-listener/providers/grok/grok-agent-host-paths'
 import {
   resolveGrokHomeDir,
   resolveGrokSessionsDir
-} from '../../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
-import { isGrokLegacySummaryPath } from '../../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
+} from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { isGrokLegacySummaryPath } from '#shared/ai-vault/session-display/ai-vault-session-log-resource'
 import type { AiVaultAgentSource } from '../../discovery/ai-vault-agent-source'
 import {
   AGENT_SESSION_HOME_SEGMENTS,

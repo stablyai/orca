@@ -5,7 +5,7 @@ import type {
   CodexAccountCopiesRequest,
   CodexAccountCopiesResponse
 } from './codex-account-copies-worker-protocol'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 installWorkerSendLedger('orca-codex-account-copies')
 

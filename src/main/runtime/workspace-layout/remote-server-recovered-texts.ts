@@ -1,7 +1,7 @@
 // Unsaved texts a window reopened as files of their own, so no other window's copy opens them again.
 
-import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import { unsavedDraftFiles } from '../../../shared/workspace-session/repeated-editor-files'
+import type { PureClientDesktopOverlayPatch } from '#shared/workspace-session/pure-client-desktop-overlay'
+import { unsavedDraftFiles } from '#shared/workspace-session/repeated-editor-files'
 import {
   isOverlayBucketEmpty,
   isStagedDraftsKey,
