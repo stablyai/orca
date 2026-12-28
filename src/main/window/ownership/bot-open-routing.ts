@@ -6,7 +6,8 @@ import {
 } from '../../../shared/window-ownership/bot-open-request'
 import {
   MAIN_WINDOW_KEY,
-  workspaceIdentityOf
+  workspaceIdentityOf,
+  type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import { isBackgroundLaunch } from '../activation/foreground-activation-policy'
 import { safelyRevealWindow } from '../activation/focus-existing-window'
@@ -20,7 +21,12 @@ export const OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL = 'ownership:consumePend
 
 const PENDING_BOT_OPEN_TTL_MS = 30_000
 
-type ItemClick = { readonly order: number; readonly at: number; deliveredTo?: number }
+type ItemClick = {
+  readonly order: number
+  readonly at: number
+  readonly home: WorkspaceIdentity
+  deliveredTo?: number
+}
 let nextItemOrder = 0
 const lastItemClick = new Map<number, ItemClick>()
 const readyWebContentsIds = new Set<number>()
@@ -113,6 +119,16 @@ async function deliverBotOpenToOwner(
     if ((lastItemClick.get(id)?.order ?? 0) > click.order || click.deliveredTo === id) {
       return true
     }
+    // Home can move back before an old read finishes, even after its newer window closes.
+    for (const previous of lastItemClick.values()) {
+      if (previous.home !== click.home || previous === click) {
+        continue
+      }
+      if (previous.order > click.order) {
+        return true
+      }
+      previous.deliveredTo = undefined
+    }
     click.deliveredTo = id
     lastItemClick.set(id, click)
     request = { ...request, itemOpenOrder: click.order }
@@ -191,7 +207,7 @@ export async function routeBotOpenInMain(
 
   const click =
     request.target.kind === 'item' && !request.reviewId
-      ? { order: ++nextItemOrder, at: Date.now() }
+      ? { order: ++nextItemOrder, at: Date.now(), home: homeIdentity }
       : undefined
   const forwarded = request.target.kind === 'item' && request.target.forwardedClickAt !== undefined
   return await deliverBotOpenToOwner(homeOwnerKey, request, {
