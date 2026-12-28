@@ -100,31 +100,41 @@ export class SessionSearchRetrieval {
       incomplete ||= rows.length >= SESSION_SEARCH_MESSAGE_CANDIDATES
       return rows
     }
-    // Its own allowance, so this wider look never takes rows from the routes after it.
+    // Their own allowances, so these wider looks never take rows from the other routes.
     const innerPostings = new SessionSearchPostings(this.db, 'all', acceptsSession)
+    const endPostings = new SessionSearchPostings(this.db, 'all', acceptsSession)
+    const matchWider = (expression: string, allowance: SessionSearchPostings): MessageRow[] => {
+      const rows = this.match(
+        { match: expression, scoped: expression, cjk: false },
+        { ...scope, scope: 'all' },
+        allowance
+      )
+      incomplete ||= allowance.exhausted || rows.length >= SESSION_SEARCH_MESSAGE_CANDIDATES
+      return rows
+    }
     const matchInner = (words: readonly string[]): MessageRow[] => {
       const expression = innerWordsExpression(words, scope.scope)
       if (expression === null) {
         return []
       }
-      const candidates = this.match(
-        { match: expression, scoped: expression, cjk: false },
-        { ...scope, scope: 'all' },
-        innerPostings
-      )
-      incomplete ||=
-        innerPostings.exhausted || candidates.length >= SESSION_SEARCH_MESSAGE_CANDIDATES
       const writesThem = writesInnerWords(this.db, words)
-      return candidates.filter((row) => writesThem(row.rowid))
+      return matchWider(expression, innerPostings).filter((row) => writesThem(row.rowid))
     }
-    const routes: SearchRoutes = { match, matchInner }
+    const matchBeyond = (found: string, wider: string): MessageRow[] => {
+      return matchWider(`(${wider}) NOT (${found})`, endPostings)
+    }
+    const routes: SearchRoutes = { match, matchInner, matchBeyond }
     const sessionsFor = (rows: MessageRow[]): SessionRow[] =>
       [...new Set(rows.map((row) => row.session_row_id))].flatMap(
         (id) => sessionCache.get(id) ?? []
       )
     const original = runSearchLooks(plan, routes, scope.scope)
     const vocabulary = new SessionSearchVocabularyBudget()
-    const repaired = original.written ? null : this.repair(plan, scope.scope, postings, vocabulary)
+    // A look that used up its allowance must not make a written word seem missing.
+    const spellingEnds = new SessionSearchPostings(this.db, 'all', acceptsSession)
+    const repaired = original.written
+      ? null
+      : this.repair(plan, scope.scope, postings, spellingEnds, vocabulary)
     const attempted = repaired ? runSearchLooks(repaired, routes, scope.scope) : null
     const successfulRepair = attempted && attempted.rows.length > 0 ? repaired : null
     const found = successfulRepair && attempted ? attempted : original
@@ -228,6 +238,7 @@ export class SessionSearchRetrieval {
     plan: SessionSearchQueryPlan,
     scope: SessionSearchScope,
     postings: SessionSearchPostings,
+    endPostings: SessionSearchPostings,
     vocabulary: SessionSearchVocabularyBudget
   ): SessionSearchQueryPlan | null {
     const typoRepair = this.typoRepair
@@ -239,7 +250,7 @@ export class SessionSearchRetrieval {
         return token
       }
       // Tool-only vocabulary must neither suppress nor supply a conversation-scoped repair.
-      const fix = typoRepair.correct(token, scope, postings, vocabulary)
+      const fix = typoRepair.correct(token, scope, postings, endPostings, vocabulary)
       if (fix && fix !== token.toLowerCase()) {
         changed = true
         return fix

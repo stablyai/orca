@@ -120,6 +120,21 @@ async function createHarness(name: string) {
 }
 
 describe('CJK substring indexing, retrieval, snippets, and repair', () => {
+  it('keeps CJK substring matches when another word ends a sentence, without widening tool scope', async () => {
+    const { db, engine } = await createHarness('orca-cjk-sentence-end')
+    addSyntheticSession(db, { id: 1, text: '发布浙小智版本 before release' })
+    addSyntheticSession(db, { id: 2, text: '测试浙小智版本 after release.' })
+    addSyntheticSession(db, { id: 3, text: '更新浙小智计划', toolText: 'review release.' })
+    bumpIndexGeneration(db)
+
+    const query = '浙小智 release'
+    const result = engine.search({ query, scope: 'conversation' })
+    expect(result.planner.route).toBe('and')
+    expect(result.hits.map((hit) => hit.sessionId)).toEqual(['1', '2'])
+    expect(result.hits[1]?.evidence?.snippet).toContain('[[浙小智]]')
+    expect(engine.search({ query, scope: 'all' }).hits.map((hit) => hit.sessionId)).toContain('3')
+  })
+
   it('matches unspaced Chinese substrings, ranks standalone tokens higher, and highlights clean prose snippets', async () => {
     const { db, engine } = await createHarness('orca-cjk-zh')
     addSyntheticSession(db, {
@@ -174,6 +189,9 @@ describe('CJK substring indexing, retrieval, snippets, and repair', () => {
     addSyntheticSession(db, { id: 2, text: '用cafe写' })
     addSyntheticSession(db, { id: 3, text: '用q\u0301uery写' })
     bumpIndexGeneration(db)
+    expect(
+      engine.search({ query: 'café.', scope: 'all' }).hits.map((hit) => hit.evidence?.snippet)
+    ).toContain('用[[café]]写')
     expect(engine.search({ query: 'query' }).hits[0]?.evidence?.snippet).toBe('用[[q\u0301uery]]写')
     for (const query of ['cafe', 'café']) {
       const hits = engine.search({ query }).hits
@@ -213,6 +231,112 @@ describe('CJK substring indexing, retrieval, snippets, and repair', () => {
     expect(ids('xyz')).toEqual(['6'])
     for (const query of ['가', '\u1100', '甲가', '甲\u1100', '\u11a8나', '\u1161\u11a8나']) {
       expect.soft(ids(query)).toEqual([])
+    }
+  })
+
+  it('keeps sentence endings inside the CJK boundary and scope filters', async () => {
+    const { db, engine } = await createHarness('orca-cjk-sentence-cuts')
+    for (const [i, suffix] of ['', '.', ' foo.js', 'foo.js'].entries()) {
+      addSyntheticSession(db, { id: i + 1, rows: 0 })
+      const text = `${'甲'.repeat(7999)}가\u11a8${i < 2 ? '나' : ''}${suffix}`
+      insertSearchMessages(
+        db,
+        i + 1,
+        Array.from(searchMessageRows([{ role: 'user', text, timestamp: null }]))
+      )
+    }
+    addSyntheticSession(db, { id: 5, text: 'foo_bar 整理浙小智工作计划' })
+    bumpIndexGeneration(db)
+    for (const scope of ['all', 'conversation'] as const) {
+      for (const query of ['\u11a8나', '\u11a8나.', '\uE002.', '\u11a8foo.js.', '\u11a8foo.js']) {
+        expect.soft(engine.search({ query, scope }).hits.map((hit) => hit.sessionId)).toEqual([])
+      }
+      const page = engine.search({ query: '浙小智.', scope })
+      expect
+        .soft(page.hits.map((hit) => hit.evidence?.snippet))
+        .toEqual(['foo_bar 整理[[浙小智]]工作计划'])
+    }
+  })
+
+  it.each(['foo.js가', 'foo.js计划'])(
+    'finds complete mixed paths and returns scoped prose for %s',
+    async (word) => {
+      const { db, engine } = await createHarness('orca-cjk-path-sentence')
+      addSyntheticSession(db, { id: 1, text: `src/${word}` })
+      addSyntheticSession(db, { id: 2, text: `src/${word}`, toolText: `secret ${word}` })
+      bumpIndexGeneration(db)
+      for (const query of [word, `${word}.`]) {
+        for (const scope of ['conversation', 'all'] as const) {
+          const hits = engine.search({ query, scope }).hits
+          expect.soft(hits.map((h) => h.sessionId).sort()).toEqual(['1', '2'])
+          expect
+            .soft(hits.find((h) => h.sessionId === '1')?.evidence?.snippet)
+            .toBe(`src/[[${word}]]`)
+          if (scope === 'conversation') {
+            expect
+              .soft(hits.find((h) => h.sessionId === '2')?.evidence?.snippet)
+              .toBe(`src/[[${word}]]`)
+          }
+        }
+      }
+    }
+  )
+
+  it('retains whole mixed Korean paths inside or across a cut but excludes the clipped syllable', async () => {
+    const { db, engine } = await createHarness('orca-cjk-path-cuts')
+    const texts = [
+      `${'甲'.repeat(7989)}src/foo.js가\u11a8`,
+      `src/foo.js가 ${'甲'.repeat(7987)}가\u11a8`
+    ]
+    for (const [i, text] of texts.entries()) {
+      addSyntheticSession(db, { id: i + 1, rows: 0 })
+      insertSearchMessages(
+        db,
+        i + 1,
+        Array.from(searchMessageRows([{ role: 'user', text, timestamp: null }]))
+      )
+    }
+    bumpIndexGeneration(db)
+    for (const scope of ['all', 'conversation'] as const) {
+      for (const suffix of ['', '.']) {
+        for (const [word, expected] of [
+          ['foo.js각', '1'],
+          ['foo.js가', '2']
+        ] as const) {
+          const hits = engine.search({ query: word + suffix, scope }).hits
+          expect.soft(hits.map((h) => h.sessionId)).toEqual([expected])
+          expect.soft(hits[0]?.evidence?.snippet).toContain(`[[${word}]]`)
+        }
+      }
+    }
+  })
+
+  it('distinguishes a cut syllable from genuine path edges on the same row', async () => {
+    const { db, engine } = await createHarness('orca-cjk-asymmetric-cuts')
+    const texts = [
+      `${'甲'.repeat(7999)}가\u11a8${'甲'.repeat(4000)}src/foo.js가`,
+      `\u11a8foo.js/src${'甲'.repeat(7989)}가\u11a8`,
+      `${'甲'.repeat(7999)}가\u11a8foo.js${'甲'.repeat(4000)}real/\u11a8foo.js`
+    ]
+    for (const [i, text] of texts.entries()) {
+      addSyntheticSession(db, { id: i + 1, rows: 0 })
+      insertSearchMessages(
+        db,
+        i + 1,
+        Array.from(searchMessageRows([{ role: 'user', text, timestamp: null }]))
+      )
+    }
+    bumpIndexGeneration(db)
+    for (const scope of ['conversation', 'all'] as const) {
+      for (const suffix of ['', '.']) {
+        const trailing = engine.search({ query: `foo.js가${suffix}`, scope }).hits
+        expect.soft(trailing.map((h) => h.sessionId)).toEqual(['1'])
+        const leading = engine.search({ query: `\u11a8foo.js${suffix}`, scope }).hits
+        expect.soft(leading.map((h) => h.sessionId).sort()).toEqual(['2', '3'])
+        expect
+          .soft(leading.find((h) => h.sessionId === '3')?.evidence?.snippet)
+          .toContain('real/[[\u11a8foo.js]]')
+      }
     }
   })
 
@@ -348,7 +472,7 @@ describe('CJK substring indexing, retrieval, snippets, and repair', () => {
     addSyntheticSession(db, { id: 3, text: '用οζ写' })
     bumpIndexGeneration(db)
 
-    for (const query of ['ος', 'οσ']) {
+    for (const query of ['ος', 'οσ', 'ος.', 'οσ.']) {
       const hits = engine.search({ query }).hits
       expect(hits.map((hit) => hit.sessionId).sort()).toEqual(['1', '2'])
       expect(hits.map((hit) => hit.evidence?.snippet).sort()).toEqual(['用[[ΟΣ]]写', '用[[ος]]写'])

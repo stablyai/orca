@@ -15,6 +15,21 @@ export const CJK_TOKEN_SEPARATOR = '\uE002'
 // Double the existing barrier only on rows with incomplete Hangul at a hard cut.
 export const CJK_SPLIT_HANGUL = CJK_TOKEN_SEPARATOR.repeat(2)
 
+// Persist the exact UTF-16 cuts alongside the existing barrier. Both ! and : are
+// separators in our unicode61 configuration, so this adds no terms or ranking weight.
+const MAX_COMPOSITION_EDGE = 2
+export const CJK_EDGE_SUFFIX_LENGTH = CJK_SPLIT_HANGUL.length + 2 * MAX_COMPOSITION_EDGE + 1
+const CUT_SUFFIX = new RegExp(
+  `${CJK_SPLIT_HANGUL}(!{0,${MAX_COMPOSITION_EDGE}}):(!{0,${MAX_COMPOSITION_EDGE}})$`,
+  'u'
+)
+
+/** The bridge owns incomplete syllables. Keep genuine Jamo at the other edge intact. */
+export function completeCjkProse(text: string, suffix: string): string {
+  const cut = CUT_SUFFIX.exec(suffix)
+  return cut ? text.slice(cut[1]!.length, text.length - cut[2]!.length) : text
+}
+
 export type CjkSegment = { kind: 'cjk'; chars: string[] } | { kind: 'other'; text: string }
 
 export type CjkQueryPart = { text: string; prefix: boolean }
@@ -201,7 +216,7 @@ export function cjkShadowText(text: string, clippedEdges = 0): string {
     }
   }
   if (splitHangul) {
-    tokens.push(CJK_SPLIT_HANGUL)
+    tokens.push(`${CJK_SPLIT_HANGUL}${'!'.repeat(head)}:${'!'.repeat(tail)}`)
   }
   return tokens.join(` ${CJK_TOKEN_SEPARATOR} `)
 }

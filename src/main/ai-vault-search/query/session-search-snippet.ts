@@ -4,16 +4,23 @@ import {
   SESSION_SEARCH_SNIPPET_MARK_OPEN
 } from './session-search-engine-types'
 import {
-  andMatchExpression,
   orMatchExpression,
   phraseMatchExpression,
-  scopedExpression,
-  type SessionSearchMatchExpression,
   type SessionSearchQueryPlan
 } from './session-search-query-planner'
-import { sentenceEndExpression } from './session-search-inner-words'
+import {
+  anySentenceEndExpression,
+  everyWordExpression,
+  sentenceEndExpression,
+  withoutSentenceEnd
+} from './session-search-inner-words'
 import type { SessionSearchRoute, SessionSearchScope } from './session-search-engine-types'
-import { CJK_TOKEN_SEPARATOR, hasCjk } from '../storage/session-search-cjk'
+import {
+  CJK_EDGE_SUFFIX_LENGTH,
+  CJK_TOKEN_SEPARATOR,
+  completeCjkProse,
+  hasCjk
+} from '../storage/session-search-cjk'
 import { buildCjkProseSnippet } from './session-search-cjk-snippet'
 
 // Private markers avoid treating literal transcript brackets as highlights.
@@ -61,9 +68,12 @@ export function sessionSearchSnippet(
          JOIN sessions s ON s.id = m.session_row_id
          WHERE messages_fts MATCH ? AND messages_fts.rowid IN (SELECT ?)`
       )
-      .get(expr.scoped, rowid)
+      .get(expr, rowid)
     if (!isSnippetRow(row)) {
-      return EMPTY_SNIPPET
+      // Inner identifier hits need not match the full FTS phrase. Keep the original prose scope.
+      return terms.some(hasCjk)
+        ? (readProseSnippet(db, scope, rowid, terms, -1) ?? EMPTY_SNIPPET)
+        : EMPTY_SNIPPET
     }
     const proseIndex = [0, 1, 2].findIndex(
       (_column, at) => row[`c${at}`] !== undefined && row[`c${at}`] !== row[`p${at}`]
@@ -108,13 +118,13 @@ function readProseSnippet(
 ): SessionSearchSnippet | null {
   const row = db
     .prepare(
-      `SELECT f.user_text, f.assistant_text, f.tool_text
+      `SELECT f.user_text, f.assistant_text, f.tool_text, substr(f.identifiers, ?) AS edge
        FROM messages_fts f
        JOIN messages m ON m.id = f.rowid
        JOIN sessions s ON s.id = m.session_row_id
        WHERE f.rowid = ?`
     )
-    .get(rowid)
+    .get(-CJK_EDGE_SUFFIX_LENGTH, rowid)
   if (!isSnippetRow(row)) {
     return null
   }
@@ -130,7 +140,11 @@ function readProseSnippet(
     if (!field) {
       continue
     }
-    const snippet = buildCjkProseSnippet(field, terms, SNIPPET_MAX_CHARS)
+    const snippet = buildCjkProseSnippet(
+      completeCjkProse(field, row.edge!),
+      terms,
+      SNIPPET_MAX_CHARS
+    )
     if (snippet) {
       return snippet
     }
@@ -147,30 +161,24 @@ function isSnippetRow(value: unknown): value is Record<string, string> {
 }
 
 function routeTerms(plan: SessionSearchQueryPlan, route: SessionSearchRoute): readonly string[] {
-  return route.endsWith('phrase') || route.endsWith('and') ? plan.phrase : plan.terms
+  const terms = route.endsWith('phrase') || route.endsWith('and') ? plan.phrase : plan.terms
+  return terms.flatMap((term) => (term.endsWith('.') ? [term, withoutSentenceEnd(term)] : [term]))
 }
 
 function routeMatchExpression(
   plan: SessionSearchQueryPlan,
   route: SessionSearchRoute,
   scope: SessionSearchScope
-): SessionSearchMatchExpression {
+): string {
   if (route.endsWith('phrase')) {
-    const phrase = phraseMatchExpression(plan.phrase, scope)
-    const sentenceEnd = sentenceEndExpression(plan.phrase)
-    if (!sentenceEnd) {
-      return phrase
-    }
-    return {
-      ...phrase,
-      match: `${phrase.match} OR ${sentenceEnd}`,
-      scoped: `${phrase.scoped} OR ${scopedExpression(scope, sentenceEnd)}`
-    }
+    const phrase = phraseMatchExpression(plan.phrase, scope).scoped
+    return `${phrase} OR ${sentenceEndExpression(plan.phrase, scope).scoped}`
   }
   if (route.endsWith('and')) {
-    return andMatchExpression(plan.phrase, scope)
+    return everyWordExpression(plan.phrase, scope)
   }
-  return orMatchExpression(plan.terms, scope)
+  const or = orMatchExpression(plan.terms, scope)
+  return `${or.scoped} OR ${anySentenceEndExpression(plan.terms, scope)}`
 }
 
 /** A word found inside a longer one has no match of its own, so its pieces are marked instead. */
@@ -182,7 +190,10 @@ export function sessionSearchHitSnippet(
   route: SessionSearchRoute
 ): SessionSearchSnippet {
   const snippet = sessionSearchSnippet(db, scope, rowid, plan, route)
-  return snippet.text ? snippet : sessionSearchSnippet(db, 'all', rowid, plan, 'or')
+  if (snippet.text || routeTerms(plan, route).some(hasCjk)) {
+    return snippet
+  }
+  return sessionSearchSnippet(db, 'all', rowid, plan, 'or')
 }
 
 type SnippetPiece = { kind: 'text'; value: string } | { kind: 'mark'; value: string }

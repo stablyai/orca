@@ -13,7 +13,7 @@ import { TEXT_TASK_PROMPT_OPENINGS } from '../../../shared/text-generation/text-
 
 // Bump to discard and rebuild this transcript-derived cache.
 export const SESSION_SEARCH_SCHEMA_VERSION = 9
-export const CJK_SEARCH_FILES_VERSION = 4
+export const CJK_SEARCH_FILES_VERSION = 5
 
 // Keep paths and C++ intact; omit # so #123 also matches 123.
 const TOKENIZER = `tokenize="unicode61 tokenchars '_.-/+'"`

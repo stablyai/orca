@@ -1,12 +1,15 @@
 import type { SessionSearchScope } from './session-search-engine-types'
 import type { MessageRow } from './session-search-hit-ranking'
-import { sentenceEndExpression } from './session-search-inner-words'
+import {
+  anySentenceEndExpression,
+  everyWordExpression,
+  sentenceEndExpression
+} from './session-search-inner-words'
 import { SESSION_SEARCH_MESSAGE_CANDIDATES } from './session-search-postings'
 import {
   andMatchExpression,
   orMatchExpression,
   phraseMatchExpression,
-  scopedExpression,
   type SessionSearchMatchExpression,
   type SessionSearchQueryPlan
 } from './session-search-query-planner'
@@ -18,6 +21,8 @@ export type SearchRoutes = {
   match: (expression: SessionSearchMatchExpression) => MessageRow[]
   /** Rows holding the words inside longer ones, such as a file name inside a path. */
   matchInner: (words: readonly string[]) => MessageRow[]
+  /** Both expressions already name their allowed columns, including any CJK shadows. */
+  matchBeyond: (found: string, wider: string) => MessageRow[]
 }
 
 type Found = {
@@ -30,7 +35,7 @@ type Found = {
 /** Try phrase/AND for prose too, before common OR terms can crowd out an exact sentence. */
 export function runSearchLooks(
   plan: SessionSearchQueryPlan,
-  { match, matchInner }: SearchRoutes,
+  { match, matchInner, matchBeyond }: SearchRoutes,
   searchScope: SessionSearchScope
 ): Found {
   const tokens = plan.phrase
@@ -41,32 +46,24 @@ export function runSearchLooks(
     if (phrase.length >= SESSION_SEARCH_MESSAGE_CANDIDATES) {
       return { rows: phrase, route: 'phrase', written: true }
     }
-    const sentenceEnd = sentenceEndExpression(tokens)
-    if (sentenceEnd) {
-      wider.push(
-        match({
-          match: sentenceEnd,
-          scoped: scopedExpression(searchScope, sentenceEnd),
-          cjk: false
-        })
-      )
-    }
+    wider.push(match(sentenceEndExpression(tokens, searchScope)))
     if (phrase.length > 0) {
       const inner = tokens.length === 1 ? matchInner(tokens) : []
       return { rows: inOrder([phrase, ...wider, inner]), route: 'phrase', written: true }
     }
-    const and = tokens.length > 1 ? match(andMatchExpression(tokens, searchScope)) : []
+    const all = tokens.length > 1 ? andMatchExpression(tokens, searchScope) : null
+    const and = all ? match(all) : []
+    const andEnds = all ? matchBeyond(all.scoped, everyWordExpression(tokens, searchScope)) : []
     if (and.length > 0) {
-      return { rows: inOrder([...wider, and]), route: 'and', written: true }
+      return { rows: inOrder([...wider, and, andEnds]), route: 'and', written: true }
     }
-    wider.push(matchInner(tokens))
+    wider.push(andEnds, matchInner(tokens))
   }
   const written = wider.some((rows) => rows.length > 0)
-  return {
-    rows: inOrder([...wider, match(orMatchExpression(plan.terms, searchScope))]),
-    route: 'or',
-    written
-  }
+  const any = orMatchExpression(plan.terms, searchScope)
+  const or = match(any)
+  const orEnds = matchBeyond(any.scoped, anySentenceEndExpression(plan.terms, searchScope))
+  return { rows: inOrder([...wider, or, orEnds]), route: 'or', written }
 }
 
 /** Ranks each look's rows after those of the looks before it, and keeps a row where it came first. */

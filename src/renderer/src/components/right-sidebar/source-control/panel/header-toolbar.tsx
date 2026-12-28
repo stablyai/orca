@@ -41,6 +41,7 @@ type SourceControlHeaderToolbarProps = SourceControlFileFilterProps & {
   headDisplay?: WorktreeGitIdentityDisplay | null
   branchLineTotal?: GitBranchLineTotal | null
   operationRow?: React.ReactNode
+  compareFailureShownBelow?: boolean
   /** Labeled Git Graph button; null where the context has no Git history (folders). */
   graphControl?: React.ReactNode
   /** The file-list header carries filter, Graph and overflow, so the panel header has no tool row. */
@@ -66,6 +67,7 @@ export function SourceControlHeaderToolbar({
   headControl,
   branchLineTotal,
   operationRow,
+  compareFailureShownBelow,
   graphControl,
   toolsInFileListHeader
 }: SourceControlHeaderToolbarProps): React.JSX.Element | null {
@@ -97,6 +99,8 @@ export function SourceControlHeaderToolbar({
       branchLineTotal={branchLineTotal}
       reviewControl={reviewControl}
       operationRow={operationRow}
+      compareFailureShownBelow={compareFailureShownBelow}
+      onChangeBaseRef={panelActions.onChangeBaseRef}
       onRetry={onRefreshBranchCompare}
     />
   )

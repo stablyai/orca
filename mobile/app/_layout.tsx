@@ -329,6 +329,7 @@ export default function RootLayout() {
                     <Stack.Screen name="sign-in" options={{ headerShown: false }} />
                     <Stack.Screen name="sign-in-company" options={{ headerShown: false }} />
                     <Stack.Screen name="account" options={{ headerShown: false }} />
+                    <Stack.Screen name="open-computer" options={{ headerShown: false }} />
                     {/* A chat opened from Home is all this holds, so a swipe back from it pops the whole screen. */}
                     <Stack.Screen
                       name="h"

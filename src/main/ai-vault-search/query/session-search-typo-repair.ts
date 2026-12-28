@@ -1,5 +1,6 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import type { SessionSearchScope } from './session-search-engine-types'
+import { sentenceEndExpression } from './session-search-inner-words'
 import { orExpression, planSessionSearchQuery, quoteFtsTerm } from './session-search-query-planner'
 import { hasCjk } from '../storage/session-search-cjk'
 import { SessionSearchPostings } from './session-search-postings'
@@ -77,6 +78,7 @@ export class SessionSearchTypoRepair {
     term: string,
     scope: SessionSearchScope,
     postings = new SessionSearchPostings(this.db, scope),
+    endPostings = new SessionSearchPostings(this.db, 'all'),
     vocabulary = new SessionSearchVocabularyBudget()
   ): string | null {
     const lowered = term.toLowerCase()
@@ -86,7 +88,11 @@ export class SessionSearchTypoRepair {
     const ownExpression = orExpression(
       planSessionSearchQuery(term).terms.filter((spelling) => spelling.toLowerCase() === lowered)
     )
-    if (this.countRows(ownExpression, postings) > 0 || postings.exhausted) {
+    if (
+      this.countRows(ownExpression, postings) > 0 ||
+      this.countRows(sentenceEndExpression([term], scope).scoped, endPostings) > 0 ||
+      postings.exhausted
+    ) {
       return null
     }
     // Widen cautiously: common prefix, transposed pair, then first letter.
