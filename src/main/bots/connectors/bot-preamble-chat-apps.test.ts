@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { botRulesBlock, botRulesSections, botSessionPreamble } from '../turns/bot-preamble'
 
 const SLACK_IDENTITY_LINE =

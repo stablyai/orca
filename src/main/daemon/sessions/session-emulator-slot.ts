@@ -166,8 +166,6 @@ export class SessionEmulatorSlot {
     return emulator
   }
 
-  write = (data: string): Promise<void> => this.activateEmulator()?.write(data) ?? Promise.resolve()
-
   writeFireAndForget = (data: string): void => {
     this.activateEmulator()?.writeFireAndForget(data)
   }
@@ -235,7 +233,7 @@ export class SessionEmulatorSlot {
     }
     const emulator = this.ensureResident()
     this.noteActivity()
-    return emulator.getSnapshot(opts)
+    return emulator.hasWriteGap ? null : emulator.getSnapshot(opts)
   }
 
   getVisibleProjection(): BaseVisibleProjectionSnapshot | null {
@@ -251,7 +249,7 @@ export class SessionEmulatorSlot {
     }
     const emulator = this.ensureResident()
     this.noteActivity()
-    return projectResidentVisibleProjection(emulator)
+    return emulator.hasWriteGap ? null : projectResidentVisibleProjection(emulator)
   }
 
   markDisposed(): void {

@@ -8,6 +8,7 @@ import { composeWorktreeId } from '../../../../shared/worktree/id'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { seedRecordedWslMove } from '../../../persistence/__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
+import { withCatalogReads } from '../../../runtime/construction/test-context/catalog-reads-fixture'
 import { JournalIndeterminateWriteError } from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-owner-worker'
 import { ChatHistorySweepSchedule } from './chat-history-sweep-schedule'
 import {
@@ -35,7 +36,7 @@ const host = vi.hoisted(() => ({
   },
   serialize: (_sessionId: string, work: () => Promise<boolean>) => work(),
   hasSession: () => false,
-  isSessionTabVisible: () => false,
+  tabs: { isSessionTabVisible: () => false },
   mutations: { removeStatus: vi.fn() }
 }))
 vi.mock('../../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
@@ -64,7 +65,7 @@ function selectedChatsFixture() {
   mkdirSync(join(parent, 'live'), { recursive: true })
   let listed: { folderPath: string }[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real folder proof uses this subset of the catalog.
-  const store = {
+  const store = withCatalogReads({
     getRepos: () => [repo],
     getFolderWorkspaces: () => listed,
     getAllWorktreeMeta: () => ({}),
@@ -75,7 +76,7 @@ function selectedChatsFixture() {
       deleteOrcaChatsWithWorkspace: true,
       deleteAgentTranscriptsWithWorkspace: true
     })
-  } as unknown as RuntimeStore
+  }) as unknown as RuntimeStore
   const now = Date.parse('2026-06-01T12:00:00.000Z')
   vi.spyOn(Date, 'now').mockReturnValue(now)
   const oldAt = now - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000

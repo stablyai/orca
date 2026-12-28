@@ -24,6 +24,7 @@ export type LarkMessageResult = {
   threadId?: string
   rootId?: string
   chatId?: string
+  createTime?: string
 }
 export type LarkChatSummary = { chatId: string; name: string; avatar?: string }
 export type LarkChatMember = { openId: string; name: string }
@@ -53,7 +54,8 @@ const parseMessageResult = (data: LarkRawRecord | null): LarkMessageResult => ({
   messageId: asLarkString(data?.message_id) ?? '',
   threadId: asLarkString(data?.thread_id),
   rootId: asLarkString(data?.root_id),
-  chatId: asLarkString(data?.chat_id)
+  chatId: asLarkString(data?.chat_id),
+  createTime: asLarkString(data?.create_time)
 })
 
 function mapPageItems<T>(

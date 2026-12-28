@@ -39,6 +39,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
   const {
     activeHandleRef,
     pendingBrowserFocusPageIdRef,
+    linkTabRef,
     activeSessionTabTypeRef,
     pendingSelectionRef,
     switchSessionTabRef
@@ -198,6 +199,15 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
         previous.fileId === options?.fallbackTabId
       ) {
         options = { ...options, lateConfirmation: previous.until }
+      }
+      const { pageId: linkPageId, onShow } = linkTabRef.current
+      if (
+        linkPageId !== null &&
+        linkPageId === pendingBrowserFocusPageIdRef.current &&
+        tab.type === 'browser' &&
+        tab.browserPageId === linkPageId
+      ) {
+        onShow?.(tab.id)
       }
       pendingBrowserFocusPageIdRef.current = null
       const samePick =

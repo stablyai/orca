@@ -1,7 +1,7 @@
 import { runProcess, spawnProcess } from '@orca/process-host'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
-import { errorMessage } from '../../shared/errors/error-message'
-import { psLocaleEnvironment } from '../../shared/process-observation/tables/ps-locale-environment'
+import { errorMessage } from '#shared/errors/error-message'
+import { psLocaleEnvironment } from '#shared/process-observation/tables/ps-locale-environment'
 
 /** Where simulator copies go on a host that has a clipboard. */
 export type SimulatorHostClipboard = {

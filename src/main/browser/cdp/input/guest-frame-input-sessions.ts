@@ -130,6 +130,11 @@ export function forgetFrameSession(webContents: WebContents, sessionId: string):
   }
 }
 
+export function frameIdOfSession(webContents: WebContents, sessionId: string): string | undefined {
+  const { sessionIdByTargetId } = frameSessionsFor(webContents)
+  return [...sessionIdByTargetId].find(([, cached]) => cached === sessionId)?.[0]
+}
+
 /** After a debugger detach, which ends every session it opened. */
 export function forgetGuestFrameSessions(webContents: WebContents): void {
   frameSessionsByGuest.delete(webContents)

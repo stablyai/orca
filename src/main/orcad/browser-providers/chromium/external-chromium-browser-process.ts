@@ -266,6 +266,15 @@ export class ExternalChromiumBrowserProcess {
         'This browser provider cannot reload without the cache.'
       )
     }
+    if (method === 'browserCookieGet' && typeof params.url === 'string' && params.url.length > 0) {
+      const { getCookiesForUrl, normalizeCookieGetUrl } =
+        await import('../../../browser/cookies/browser-cookie-get-by-url')
+      const targetUrl = normalizeCookieGetUrl(params.url)
+      // agent-browser's `cookies get` takes no URL filter and reads only the active tab's cookies.
+      return withExternalChromiumPageCdp(session, this.session, page.agentPageId, (send) =>
+        getCookiesForUrl(send, targetUrl)
+      )
+    }
     if (method === 'browserCookieDelete') {
       // agent-browser's `cookies clear` ignores filters and wipes the whole jar, as on the desktop.
       return withExternalChromiumPageCdp(

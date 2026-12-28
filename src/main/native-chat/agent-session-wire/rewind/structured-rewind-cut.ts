@@ -1,10 +1,10 @@
-import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   savedRewindKeys,
   type AgentSessionRewindRecord
-} from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import type { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type {
   JournalRewindCut,

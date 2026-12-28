@@ -53,14 +53,8 @@ export async function resolveParentBranchBase(
 export function useComposerBaseBranch(
   groups: Pick<ComposerGroups, 'composerTargetStore' | 'runtimeTargetSelection'>
 ) {
-  const {
-    initialBaseBranch,
-    initialBaseBranchStartPoint,
-    initialRepoId,
-    initialWorkspaceTarget,
-    newWorkspaceDraft,
-    persistDraft
-  } = groups.composerTargetStore
+  const { initialBaseBranch, initialBaseBranchStartPoint, initialRepoId, initialWorkspaceTarget } =
+    groups.composerTargetStore
   const { selectedEphemeralVmRecipeId, selectedRepo } = groups.runtimeTargetSelection
   const repoId = selectedRepo?.id
   const hostId = selectedRepo ? getRepoExecutionHostId(selectedRepo) : undefined
@@ -73,9 +67,6 @@ export function useComposerBaseBranch(
     (!initialWorkspaceTarget || sameExecutionHostId(hostId, initialWorkspaceTarget.hostId))
 
   const [base, setBase] = useState<ComposerBase>(() => {
-    if (persistDraft) {
-      return { branch: newWorkspaceDraft?.baseBranch }
-    }
     if (!initialBaseBranch || initialBaseBranchStartPoint !== 'parent-branch') {
       return { branch: initialBaseBranch }
     }

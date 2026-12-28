@@ -1,5 +1,5 @@
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { isCodexApiKeyRateLimitError } from '../../../../shared/agent-accounts/codex/codex-auth-errors'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { isCodexApiKeyRateLimitError } from '#shared/agent-accounts/codex/codex-auth-errors'
 import { getCodexBackendAuthHeaders } from './codex-backend-auth'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
 

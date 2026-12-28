@@ -25,6 +25,7 @@ import {
   type SkillDeleteGuardContext
 } from './skill-delete-placement-guards'
 import { buildSkillDeleteRootSet } from './skill-delete-roots'
+import { stablePathId } from '../discovery/skill-discovery-classification'
 import type { ResolvedSkillDiscoveryTarget } from '../discovery/skill-discovery-target'
 import type { SkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
@@ -137,7 +138,7 @@ export async function buildSkillDeletePlan(
   }
 
   const placementRoots = new Map<string, ClassifiedPlacement[]>()
-  const skills = requested.map((skill): SkillDeletePlanEntry => {
+  const planned = requested.map((skill): SkillDeletePlanEntry => {
     const inspection = inspections.get(skill.skillFilePath)
     if (!inspection) {
       return blockedEntry(skill, skill.skillFilePath, 'unowned')
@@ -177,6 +178,17 @@ export async function buildSkillDeletePlan(
     }
   })
 
+  const changedIds = await changedCopyIds(requested, planned, input.filesystem, (skill) =>
+    toFilesystemPath(api.dirname(skill.skillFilePath))
+  )
+  const skills = planned.map((entry): SkillDeletePlanEntry => {
+    if (entry.blocked || !changedIds.has(entry.id)) {
+      return entry
+    }
+    placementRoots.delete(entry.id)
+    return { ...entry, placements: [], blocked: 'stale' }
+  })
+
   return {
     plan: { operationId: input.request.operationId, skills },
     semantics,
@@ -186,6 +198,36 @@ export async function buildSkillDeletePlan(
       .map((root) => root.path),
     placementRoots
   }
+}
+
+/** Ids of every copy whose row holds one that moved, changed or could not be read since it was shown. */
+async function changedCopyIds(
+  requested: readonly SkillDeleteTargetSkill[],
+  planned: readonly SkillDeletePlanEntry[],
+  filesystem: SkillInstallFilesystem,
+  folderOf: (skill: SkillDeleteTargetSkill) => string
+): Promise<Set<string>> {
+  const copies = requested.filter((skill) => skill.folderDigest !== undefined)
+  if (copies.length === 0) {
+    return new Set()
+  }
+  const inPlace = new Set(
+    planned
+      .filter((entry) => !entry.blocked && stablePathId(entry.canonicalPath) === entry.id)
+      .map((entry) => entry.id)
+  )
+  const folders = copies.filter((copy) => inPlace.has(copy.id)).map(folderOf)
+  const digests = folders.length
+    ? await filesystem.folderDigests?.(folders).catch(() => undefined)
+    : undefined
+  const changedDigests = new Set(
+    copies
+      .filter((copy) => !inPlace.has(copy.id) || digests?.get(folderOf(copy)) !== copy.folderDigest)
+      .map((copy) => copy.folderDigest)
+  )
+  return new Set(
+    copies.filter((copy) => changedDigests.has(copy.folderDigest)).map((copy) => copy.id)
+  )
 }
 
 async function resolvedRoots(

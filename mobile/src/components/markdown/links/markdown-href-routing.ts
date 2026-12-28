@@ -28,7 +28,7 @@ function preserveFileUriHref(href: string): string | null {
   }
 }
 
-export function routeMarkdownHref(href: string): MarkdownHrefRoute {
+export function routeMarkdownHref(href: string, inChat = false): MarkdownHrefRoute {
   // An agent's link to its tracked work (`item:<n>`), as desktop chat reads it.
   const number = botItemReferenceNumber(href)
   if (number !== null) {
@@ -43,5 +43,9 @@ export function routeMarkdownHref(href: string): MarkdownHrefRoute {
   if (route.kind !== 'file') {
     return route
   }
-  return { kind: 'file', pathText: formatFileLinkLocation(route) }
+  // Keep the wrapper until the tap distinguishes a literal filename from a :line location.
+  return {
+    kind: 'file',
+    pathText: inChat && route.pathKind === 'literal' ? href.trim() : formatFileLinkLocation(route)
+  }
 }

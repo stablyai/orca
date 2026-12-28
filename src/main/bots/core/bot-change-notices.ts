@@ -1,3 +1,4 @@
+import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pane-address'
 import { structuredAgentSessionIdOfTab } from '../../../shared/agent-session/view/structured-agent-session-tab'
 import {
@@ -33,6 +34,9 @@ export class BotChangeNotices {
   private pending: PendingBotChanges | null = null
   /** The last notice still waiting on its count: notices leave in order behind it. */
   private sending: Promise<void> | null = null
+  /** Waiting out a quiet window, and whether this window was already cut short. */
+  private quiet = false
+  private hurried = false
 
   constructor(private readonly deps: BotChangeNoticeDeps) {}
 
@@ -43,6 +47,16 @@ export class BotChangeNotices {
       return
     }
     this.enqueue(scope)
+  }
+
+  /** The owner is asked something: what is pending goes out now, not at the window's end. Once per
+   *  window, so many asks in a row at most double the notices. */
+  hurry(): void {
+    if (this.timer && this.pending && this.quiet && !this.hurried) {
+      clearTimeout(this.timer)
+      this.hurried = true
+      this.wait(0)
+    }
   }
 
   /** Connector settings have readers even when this host has no bots. */
@@ -60,8 +74,12 @@ export class BotChangeNotices {
   }
 
   private wait(ms: number): void {
+    this.quiet = ms > 0
     this.timer = setTimeout(() => {
       this.timer = null
+      if (ms > 0) {
+        this.hurried = false
+      }
       const pending = this.pending
       if (pending) {
         this.pending = null
@@ -113,7 +131,8 @@ export type BotPaneFacts = {
   /** The bot group room whose member the pane is, by group id; null when it is none's. */
   groupRoomOf: (sessionId: string) => string | null
   /** A Dispatch's worker pane. */
-  workerPane: (paneKey: string) => boolean
+  terminalDispatch: (paneKey: string) => string | undefined
+  workerPhase: (key: string, coveredBot: string | null, broadcast: boolean) => void
   /** Reads the chats of bots never read yet; false when one can't be read, so a worker pane may be an
    *  unread bot's. */
   readEveryBot: () => boolean
@@ -130,8 +149,7 @@ export function botPhaseChangeScopes(
   const worktreeId = change.workspace?.worktreeId
   const find = (): string | null =>
     (worktreeId ? facts.botOfWorkspace(worktreeId) : null) ?? facts.botOfPane(change.paneKey)
-  const worker = facts.workerPane(change.paneKey)
-  const kinds: BotChangeKind[] = worker ? ['status', 'workers'] : ['status']
+  const worker = facts.terminalDispatch(change.paneKey)
   // A worker no read bot claims may be a never-read bot's: read those once, then look again.
   let botId = find()
   let everyBotRead = true
@@ -139,14 +157,19 @@ export function botPhaseChangeScopes(
     everyBotRead = facts.readEveryBot()
     botId = everyBotRead ? find() : null
   }
+  const tabId = parsePaneKey(change.paneKey)?.tabId
+  const sessionId = tabId ? structuredAgentSessionIdOfTab(tabId) : null
+  const key = worker ?? (sessionId && createChatOrcaSessionIdResolver()(sessionId))
+  if (key) {
+    facts.workerPhase(key, worker ? botId : null, !everyBotRead)
+  }
+  const kinds: BotChangeKind[] = worker ? ['status', 'workers'] : ['status']
   if (botId) {
     scopes.push({ botIds: [botId], kinds })
   } else if (!everyBotRead) {
     // It may be an unread bot's worker: every bot's readers hear of it.
     scopes.push({ kinds })
   }
-  const tabId = parsePaneKey(change.paneKey)?.tabId
-  const sessionId = tabId ? structuredAgentSessionIdOfTab(tabId) : null
   const groupId = sessionId ? facts.groupRoomOf(sessionId) : null
   if (groupId) {
     scopes.push({ kinds: ['groups'], groupIds: [groupId] })

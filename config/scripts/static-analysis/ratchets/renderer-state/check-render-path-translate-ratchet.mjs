@@ -1,7 +1,7 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { countPerFileCached } from '../../clone-result-cache/cached-file-counts.mjs'
 import {
-  countPerFile,
   describeCounts,
   readTrackedSources,
   runStrictCheck
@@ -27,8 +27,15 @@ export function countRenderPathTranslateCalls(rel, sourceText) {
 }
 
 export function collectRenderPathTranslateCounts(root = process.cwd()) {
-  return countPerFile(readTrackedSources(root, [SCAN_ROOT], isScannedRendererPath), (source, rel) =>
-    countRenderPathTranslateCalls(rel, source)
+  return countPerFileCached(
+    root,
+    {
+      name: 'render-path-translate-counts',
+      entry: import.meta.filename,
+      packages: ['typescript-api']
+    },
+    readTrackedSources(root, [SCAN_ROOT], isScannedRendererPath),
+    (source, rel) => countRenderPathTranslateCalls(rel, source)
   )
 }
 

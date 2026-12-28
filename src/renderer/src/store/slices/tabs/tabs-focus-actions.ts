@@ -11,6 +11,8 @@ import {
   pendingCreatedTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
+import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
+import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
 import { focusedTabSelectionKey } from './focused-tab-selection-key'
 import { withPreviewEnded } from './tab-preview-flag'
 import { endsPreviewHere, promotePreviewTabsThroughLayoutOwner } from './preview-tab-promotion'
@@ -148,7 +150,7 @@ export function createTabsFocusActions(
     activateTab: (tabId, opts) => {
       const promoted: Tab[] = []
       const outcome: {
-        activated: { worktreeId: string; tabId: string } | null
+        activated: { worktreeId: string; tabId: string; tab: Tab } | null
         pendingActivate: { worktreeId: string; tabId: string; selection: string } | null
       } = { activated: null, pendingActivate: null }
       set((state) => {
@@ -180,7 +182,7 @@ export function createTabsFocusActions(
           return state
         }
         const { tab, worktreeId } = found
-        outcome.activated = { worktreeId, tabId: tab.id }
+        outcome.activated = { worktreeId, tabId: tab.id, tab }
         const promotesPreview = Boolean(tab.isPreview && !opts?.preservePreview)
         if (promotesPreview) {
           promoted.push(tab)
@@ -213,6 +215,10 @@ export function createTabsFocusActions(
       })
 
       if (outcome.activated) {
+        const { tab } = outcome.activated
+        if (opts?.recordFocus !== false && isEditorTabContentType(tab.contentType)) {
+          noteUserFilePick(tab.entityId)
+        }
         clearCreatedTabSelectionsForWorktree(outcome.activated.worktreeId, outcome.activated.tabId)
         clearPendingFrameDrawnFollow(outcome.activated.worktreeId)
       } else if (outcome.pendingActivate) {

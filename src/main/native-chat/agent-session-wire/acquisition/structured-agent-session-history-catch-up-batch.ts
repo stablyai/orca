@@ -38,6 +38,13 @@ export type HistoryCatchUpBatchEntry = {
   expected?: Omit<ExpectedHistoryItem, 'key'>
 }
 
+/** The journal moved under this attempt's read, so its plan is void. */
+export class StaleHistoryError extends Error {
+  constructor() {
+    super('stale-history')
+  }
+}
+
 // A saved row was told of when it was written; a helper's compaction is not the chat's.
 const importsCompaction = (mutation: JournalLifecycleIdentityMutationInput, expected?: object) =>
   !expected &&

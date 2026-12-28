@@ -3,12 +3,12 @@ import type { StoreParts } from '../../../persistence/loading-store/store-parts'
 import type {
   OrcadMigrationCatalogState,
   OrcadMigrationManifest
-} from '../../../../shared/orcad-migration/orcad-migration-manifest'
+} from '#shared/orcad-migration/orcad-migration-manifest'
 import {
   decodeOrcadMigrationSnapshotChunk,
   type OrcadMigrationSnapshotChunkRequest,
   type OrcadMigrationSnapshotChunkResult
-} from '../../../../shared/orcad-migration/orcad-migration-scrollback'
+} from '#shared/orcad-migration/orcad-migration-scrollback'
 
 export type OrcadMigrationSnapshotSource = Pick<
   StoreParts['orcadSourceExport'],

@@ -5,7 +5,7 @@ import {
   WSL_MOVE_TYPING_LOCK_RESPONSE_CHANNEL,
   type WslMoveTypingLockRequest,
   type WslMoveTypingLockResponse
-} from '../../../shared/wsl-move/wsl-move-typing-lock'
+} from '#shared/wsl-move/wsl-move-typing-lock'
 
 export type WslMoveTypingLockUiApi = {
   onWslMoveTypingLock?: (callback: (request: WslMoveTypingLockRequest) => void) => () => void

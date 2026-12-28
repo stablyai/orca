@@ -60,6 +60,8 @@ export type StructuredAgentSessionAttachContext = {
     sessionId: string,
     options?: StructuredAgentSessionConversationOpenOptions
   ) => Promise<StructuredAgentSessionHostSession | null>
+  /** Its kept agent couldn't be reattached: the chat waits, and its reattach is tried again. */
+  awaitKeptRun?: (sessionId: string, session: StructuredAgentSessionHostSession) => void
   trackPendingGoneRunRepair?: (sessionId: string, evidence?: PendingGoneRunRepairEvidence) => void
 }
 
@@ -96,10 +98,19 @@ export function attachStartupAttemptFields(
   AttachFlowInput,
   'startupAttemptId' | 'startupOptions' | 'accountFence' | 'restartAccountCurrent' | 'targetAccount'
 > {
+  const match = selection && selection.messageId === options.startedFor ? selection : undefined
+  if (
+    match &&
+    options.targetAccount &&
+    (!('targetAccount' in match) || match.targetAccount !== options.targetAccount)
+  ) {
+    throw new Error('agent_session_ownership_unknown')
+  }
   return {
-    ...(selection && selection.messageId === options.startedFor
-      ? { restartAccountCurrent: selection.current }
-      : {}),
+    ...(match &&
+      ('targetAccount' in match
+        ? { targetAccount: match.targetAccount }
+        : { restartAccountCurrent: match.current })),
     ...(options.startupAttemptId ? { startupAttemptId: options.startupAttemptId } : {}),
     ...(options.startupOptions ? { startupOptions: options.startupOptions } : {}),
     ...(options.targetAccount ? { targetAccount: options.targetAccount } : {}),
