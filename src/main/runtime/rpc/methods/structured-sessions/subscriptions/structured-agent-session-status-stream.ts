@@ -116,6 +116,7 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
           ? { ...base, keepRunningOnClose: true }
           : base
       }
+      let sentNamingActive: string | undefined
       const stopStatus = host.subscribeStatus({
         id: subscriptionId,
         waitForRoom: ctx.waitForOutboundRoom,
@@ -127,31 +128,33 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
                 clientReadsStructuredSessionAgent(ctx, session.agent) && listed(session.sessionId)
             )
             removals?.sent(visible)
+            // A note's agent is its record's, read in this same turn.
+            const conversationNames = event.conversationNames?.filter(
+              ({ sessionId, agent }) =>
+                agent !== undefined &&
+                clientReadsStructuredSessionAgent(ctx, agent) &&
+                listed(sessionId)
+            )
+            const namingActiveSessionIds = event.namingActiveSessionIds?.filter((sessionId) => {
+              const record = host.deps.store.getConversation(sessionId)
+              return (
+                record &&
+                clientReadsStructuredSessionAgent(ctx, record.provider) &&
+                listed(sessionId)
+              )
+            })
+            if (namingActiveSessionIds) {
+              const active = JSON.stringify(namingActiveSessionIds)
+              // Only other people's chats: this reader has nothing to learn from it.
+              if (!conversationNames?.length && !visible.length && active === sentNamingActive) {
+                return
+              }
+              sentNamingActive = active
+            }
             emit({
               ...event,
-              ...(event.conversationNames
-                ? {
-                    // A note's agent is its record's, read in this same turn.
-                    conversationNames: event.conversationNames.filter(
-                      ({ sessionId, agent }) =>
-                        agent !== undefined &&
-                        clientReadsStructuredSessionAgent(ctx, agent) &&
-                        listed(sessionId)
-                    )
-                  }
-                : {}),
-              ...(event.namingActiveSessionIds
-                ? {
-                    namingActiveSessionIds: event.namingActiveSessionIds.filter((sessionId) => {
-                      const record = host.deps.store.getConversation(sessionId)
-                      return (
-                        record &&
-                        clientReadsStructuredSessionAgent(ctx, record.provider) &&
-                        listed(sessionId)
-                      )
-                    })
-                  }
-                : {}),
+              ...(conversationNames ? { conversationNames } : {}),
+              ...(namingActiveSessionIds ? { namingActiveSessionIds } : {}),
               sessions: visible.map(project)
             })
           } else if (event.type === 'removed' && removals) {

@@ -210,6 +210,21 @@ beforeEach(() => {
           })),
           namingActiveSessionIds: SESSIONS.map(({ id }) => id)
         })
+        // Later parts of the names: other bots' chats only, naming ending, then one this reader sees.
+        const part = (id: string, active: string[]) =>
+          emit({
+            type: 'snapshot',
+            sessions: [],
+            conversationNames: [{ sessionId: id, conversationName: id, agent: 'claude' }],
+            namingActiveSessionIds: active
+          })
+        part(
+          ids.alicesOtherBotChat,
+          SESSIONS.map(({ id }) => id)
+        )
+        part(ids.alicesOtherBotChat, [])
+        part(ids.alicesOtherBotChat, [])
+        part(ids.bobsChat, [])
         for (const { id } of SESSIONS) {
           emit({ type: 'status', session: summary(id) })
         }
@@ -375,6 +390,7 @@ async function streamStatus(): Promise<string[]> {
     (response) => {
       if (response.ok && response.streaming) {
         const event = StatusEvent.parse(response.result)
+        const before = streamed.length
         streamed.push(
           ...(event.type === 'snapshot'
             ? [
@@ -386,6 +402,9 @@ async function streamStatus(): Promise<string[]> {
               ? [`status:${event.session.sessionId}`]
               : event.sessionIds.map((sessionId) => `removed:${sessionId}`))
         )
+        if (streamed.length === before) {
+          streamed.push('empty')
+        }
       }
     },
     {
@@ -603,8 +622,14 @@ describe('the share guard', () => {
 
   it('streams a teammate the status and removals of every chat of the shared agent alone', async () => {
     const theirs = SESSIONS.filter((session) => session.bot === SHARED).map((session) => session.id)
-    const frames = ['removed', 'snapshot', 'name', 'naming', 'status', 'removed']
-    const live = frames.flatMap((kind) => theirs.map((id) => `${kind}:${id}`))
+    const of = (...kinds: string[]) => kinds.flatMap((kind) => theirs.map((id) => `${kind}:${id}`))
+    // One empty message, saying naming ended; a part with only another bot's chats sends none.
+    const live = [
+      ...of('removed', 'snapshot', 'name', 'naming'),
+      'empty',
+      `name:${ids.bobsChat}`,
+      ...of('status', 'removed')
+    ]
     // A replayed removal hides another bot's closed chat but still clears a deleted chat's row.
     expect(await streamStatus()).toEqual([`removed:${ids.deletedChat}`, ...live])
   })
