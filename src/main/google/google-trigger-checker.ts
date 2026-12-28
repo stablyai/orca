@@ -267,8 +267,13 @@ export class GoogleTriggerChecker {
     const runEvent = calendarRunEvent(target, event)
     // Measured after the reads, so their time comes off the wait instead of making the run late.
     const wait = dueAt - this.deps.now()
+    // Sleep or a slow read can outlast the lead time; only an at-start reminder may run after the start.
+    const fireUnlessStarted = () =>
+      target.rule.minutesBefore > 0 && this.deps.now() >= event.startMs
+        ? undefined
+        : this.fire(target, runEvent)
     if (wait <= 0) {
-      await this.fire(target, runEvent)
+      await fireUnlessStarted()
       return
     }
     // Per rule, so moving one rule never cancels a sibling's timer for the same meeting.
@@ -280,7 +285,7 @@ export class GoogleTriggerChecker {
     const timer = (this.deps.setTimer ?? setTimeout)(() => {
       this.timers.delete(id)
       return runCurrentCalendarTimer(this.deps, expected, () =>
-        this.stopped ? undefined : this.fire(target, runEvent)
+        this.stopped ? undefined : fireUnlessStarted()
       )
     }, wait)
     timer.unref?.()

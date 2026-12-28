@@ -1,4 +1,3 @@
-import type { MobileRelayServerWorktreeRow } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { lastVerifiedRuntimeStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import { RUNTIME_RPC_REPLY_TOO_LARGE_CODE } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import { isJsonStructureLimitError } from '../../../shared/remote-runtime/requests/remote-runtime-request-frames'
@@ -6,6 +5,7 @@ import {
   SERVER_FETCH_TIMEOUT_MS,
   fetchServerWorktreeRows,
   fetchServerWorktreeSnapshot,
+  type FetchedServerWorktreeRows,
   type FetchedServerWorktreeSnapshot
 } from './server-worktree-fetch'
 import type {
@@ -38,14 +38,13 @@ function serverRowsEpoch(listing: MobileDesktopRelayListing, host: DescribedRela
 
 /** The rows under this pairing fetched last, exact or coarse; exact on a tie. */
 export function newerServerRows(
-  serverRows: Pick<ServerWorktreeRows, 'sentAt' | 'rows'>,
+  serverRows: Pick<ServerWorktreeRows, 'cached' | 'separateModeSlots'>,
   environmentId: string,
   fence: string
-): readonly MobileRelayServerWorktreeRow[] | null {
-  const coarser =
-    (serverRows.sentAt(environmentId, fence, 'coarse') ?? -1) >
-    (serverRows.sentAt(environmentId, fence) ?? -1)
-  return serverRows.rows(environmentId, fence, coarser ? 'coarse' : 'exact')
+): FetchedServerWorktreeRows | null {
+  const exact = serverRows.cached(environmentId, fence)
+  const coarse = serverRows.separateModeSlots && serverRows.cached(environmentId, fence, 'coarse')
+  return coarse && (!exact || coarse.sentAt > exact.sentAt) ? coarse : exact
 }
 
 /** Fetch only on phone requests; preserve last-known rows between them. */
@@ -144,23 +143,13 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
     return true
   }
 
-  rows(
+  cached(
     environmentId: string,
     fence: string,
     mode: ServerRowsMode = 'exact'
-  ): readonly MobileRelayServerWorktreeRow[] | null {
+  ): FetchedServerWorktreeRows | null {
     const cached = this.slots[mode].get(environmentId)
-    return cached && cached.fence === fence ? cached.rows : null
-  }
-
-  sentAt(environmentId: string, fence: string, mode: ServerRowsMode = 'exact'): number | null {
-    const cached = this.slots[mode].get(environmentId)
-    return cached && cached.fence === fence ? cached.sentAt : null
-  }
-
-  receivedAt(environmentId: string, fence: string, mode: ServerRowsMode = 'exact'): number | null {
-    const cached = this.slots[mode].get(environmentId)
-    return cached && cached.fence === fence ? cached.receivedAt : null
+    return cached?.fence === fence ? cached : null
   }
 
   private async fetchAsDesktop(
@@ -184,7 +173,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
             expected: host.identity,
             ...options,
             // A phone's row poll or a row notice, never a person's call: it must not wake an
-            // idle-stopped WSL host, reset its status wake allowance, or count as its use (E9).
+            // idle-stopped WSL host, reset its status wake allowance, or count as its use.
             background: true
           }),
         SERVER_FETCH_TIMEOUT_MS

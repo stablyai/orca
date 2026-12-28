@@ -17,13 +17,14 @@ import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { normalizeLocalBranchRef } from '../../git/worktrees/worktree-operation-options'
 import { acquireWatcherRemovalGate, type WatcherRemovalGate } from './watcher-removal-gate'
-import { runWorktreeChangeInvalidators } from '../../ipc/worktrees/listing/worktree-change-invalidators'
+import { runWorktreeChangeInvalidators } from '../catalog/worktree-change-invalidators'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import {
-  deferWorktreeRemovalResume,
+  resumeWorktreeRemovalUnlessStopped,
   waitForPendingWorktreeRemoval
 } from './worktree-removal-deferred-resume'
 import { readWorktreeRemovalRecords, type WorktreeRemovalRecord } from './worktree-removal-records'
+import { movedCheckoutError, movedCheckoutMessage } from './worktree-trash-rename'
 import { failureLeftByGit } from './worktree-removal-failure'
 import { assertRetryableRegisteredCheckout } from './worktree-removal-leftover'
 import {
@@ -62,6 +63,14 @@ export async function loadWorktreeRemovalRecords(
     if (record.failure) {
       // Removed repos have no listing to clear a failed-removal record.
       if (hasRepo(record.repoId)) {
+        if (record.trashPath) {
+          // Older failures suggested removing the original path, which can now hold a new checkout.
+          const advice = ` If you removed the folder at ${record.worktreePath} yourself, retry deletion to finish cleanup.`
+          const { message } = record.failure
+          record.failure.message = movedCheckoutMessage(
+            message.endsWith(advice) ? message.slice(0, -advice.length) : message
+          )
+        }
         failedWorktreeRemovals.set(record.worktreeId, record)
       } else {
         droppedFailure = true
@@ -177,8 +186,8 @@ export function retryFailedWorktreeRemoval(
 }
 
 /**
- * `stoppedDistroOf`: the stopped WSL distro a record's Git would run in. Resuming is no user act
- * (E9), so such a record stays pending and resumes once that distro runs.
+ * `stoppedDistroOf`: the stopped WSL distro a record's Git would run in. Resuming is no user act,
+ * so such a record stays pending and resumes once that distro runs.
  */
 export function resumeInterruptedWorktreeRemovals(
   jobFor: (record: WorktreeRemovalRecord) => BackgroundWorktreeRemovalJob,
@@ -205,13 +214,11 @@ export function resumeInterruptedWorktreeRemovals(
       resume(record)
       continue
     }
-    void stoppedDistroOf(record)
-      .catch(() => null)
-      .then((distro) =>
-        distro
-          ? deferWorktreeRemovalResume(distro, record.worktreeId, () => resume(record))
-          : resume(record)
-      )
+    void resumeWorktreeRemovalUnlessStopped(
+      record.worktreeId,
+      () => stoppedDistroOf(record),
+      () => resume(record)
+    )
   }
 }
 
@@ -288,10 +295,11 @@ async function settleBackgroundWorktreeRemoval(
       // Keep the record so the next start resumes this interrupted delete.
       return
     }
-    console.warn(`[worktrees] background removal of ${record.worktreePath} failed`, error)
-    settle = (settlement) => settlement.reject(error)
+    const reason = record.trashPath ? movedCheckoutError(error) : error
+    console.warn(`[worktrees] background removal of ${record.worktreePath} failed`, reason)
+    settle = (settlement) => settlement.reject(reason)
     // Git may drop registration before file deletion fails; keep the leftover listed for an explicit retry.
-    failure = await failureLeftByGit(record, error)
+    failure = await failureLeftByGit(record, reason)
   } finally {
     // A resumed job that ended before taking its own gate still holds the fence loading gave it.
     releaseStartupRemovalFence(record.worktreeId)

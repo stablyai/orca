@@ -15,7 +15,7 @@ import type { PaneCwdMap } from '../layout/split/resolve-split-cwd'
 import type { PaneProcessExit } from '../process-exit/pane-process-exit'
 import type { PtyPaneStartup } from '../pty-connection/startup/pty-pane-startup'
 import type { PtyTransport, PtyTransportRecoveryState } from '../pty-transport/pty-transport-types'
-import type { ReplayingPanesRef } from '../snapshots/replay-guard'
+import type { ReplayingPanesRef } from '@/lib/pane-manager/terminal-replay/replay-guard'
 import type { TerminalLinkActionRequester } from '../links/terminal-link-action-request'
 
 import type { SessionRestoredBannerReason } from '../session-restore/session-restored-banner-pane-state'
@@ -73,6 +73,8 @@ export type UseTerminalPaneLifecycleDeps = {
   >
   onPtyErrorClearedRef?: React.RefObject<(paneId: number, message?: string) => void>
   onPaneProcessDied?: (processExit: PaneProcessExit) => void
+  /** Retires the pane's notice; with `ptyId`, only one about that PTY. */
+  clearPaneProcessExit?: (paneId: number, ptyId?: string) => void
   onPtyRecoveryStateRef?: React.RefObject<
     (paneId: number, state: PtyTransportRecoveryState | null) => void
   >

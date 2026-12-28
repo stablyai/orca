@@ -29,6 +29,7 @@ import {
   githubWorkItemSearchRead
 } from '../providers/mobile-task-source-search-operations'
 import {
+  gitHubListCacheParams,
   isGitHubBatchUnsupported,
   markGitHubBatchUnsupported,
   repoBatchHostKey,
@@ -154,7 +155,8 @@ async function fetchSingleRepoQuery(
       limit: perRepoLimit,
       query,
       page: apiPage,
-      // Only a Tasks Refresh or Retry may start the host's stopped WSL distro (E9).
+      ...gitHubListCacheParams(requestClient),
+      // Only a Tasks Refresh or Retry may start the host's stopped WSL distro.
       ...(shouldWakeWslForRepo(wakeWslDistro, repo.path) ? { wakeWslDistro: true } : {})
     })
     const decoded = githubWorkItemSearchRead.interpret(reply)
@@ -177,13 +179,11 @@ export async function fetchGitHubItemsPageRequest(
   query: string,
   taskPage = 0,
   isCurrent: () => boolean = () => true,
-  options?: { wakeWslDistro?: TasksWslWake }
+  options?: { wakeWslDistro?: TasksWslWake; perRepoLimit?: number }
 ): Promise<GitHubItemsPageResult> {
-  const perRepoLimit = getTaskPagePerRepoLimit(
-    queriedRepos.length,
-    PER_REPO_FETCH_LIMIT,
-    CROSS_REPO_DISPLAY_LIMIT
-  )
+  const perRepoLimit =
+    options?.perRepoLimit ??
+    getTaskPagePerRepoLimit(queriedRepos.length, PER_REPO_FETCH_LIMIT, CROSS_REPO_DISPLAY_LIMIT)
   const apiPage = taskPageToGitHubApiPage(taskPage)
   const results = await mapWithConcurrency(queriedRepos, GITHUB_REPO_CONCURRENCY, (repo) =>
     withGitHubClientSlot(requestClient, () =>
@@ -208,16 +208,14 @@ export async function fetchGitHubItemsBatchRequest(
   queries: readonly string[],
   taskPage = 0,
   isCurrent: () => boolean = () => true,
-  options?: { wakeWslDistro?: TasksWslWake }
+  options?: { wakeWslDistro?: TasksWslWake; perRepoLimit?: number }
 ): Promise<GitHubItemsPageResult[]> {
   if (queries.length === 0) {
     return []
   }
-  const perRepoLimit = getTaskPagePerRepoLimit(
-    queriedRepos.length,
-    PER_REPO_FETCH_LIMIT,
-    CROSS_REPO_DISPLAY_LIMIT
-  )
+  const perRepoLimit =
+    options?.perRepoLimit ??
+    getTaskPagePerRepoLimit(queriedRepos.length, PER_REPO_FETCH_LIMIT, CROSS_REPO_DISPLAY_LIMIT)
   const apiPage = taskPageToGitHubApiPage(taskPage)
   const runLegacyQueries = async (repo: RepoSummary): Promise<GitHubRepoQueryOutcome[]> => {
     const outcomes: GitHubRepoQueryOutcome[] = []
@@ -253,7 +251,8 @@ export async function fetchGitHubItemsBatchRequest(
           limit: perRepoLimit,
           queries: [...queries],
           page: apiPage,
-          // Only a Tasks Refresh or Retry may start the host's stopped WSL distro (E9).
+          ...gitHubListCacheParams(requestClient),
+          // Only a Tasks Refresh or Retry may start the host's stopped WSL distro.
           ...(shouldWakeWslForRepo(options?.wakeWslDistro, repo.path)
             ? { wakeWslDistro: true }
             : {})

@@ -1,6 +1,7 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
-import type { WorkspaceCreateActionsModel } from '../workspace-creation/use-mobile-tasks-workspace-create-actions'
+import type { ProjectMetadataLoadingModel } from './use-mobile-tasks-project-metadata-loading'
+import type { WorkspaceCreation } from '../workspace-creation/use-workspace-creation'
 import { useCallback } from 'react'
 import type { DetailComment, GitHubWorkItem } from '../mobile-tasks-provider-detail-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
@@ -16,15 +17,17 @@ import {
   githubProjectIssueUpdate,
   githubProjectPullRequestUpdate
 } from './mobile-task-project-board-operations'
-import { projectRowRemovedTask, useProjectBoardTaskSync } from './use-project-board-task-sync'
+import { projectRowTaskItem, useProjectBoardTaskSync } from './use-project-board-task-sync'
 
-export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCreateActionsModel) {
+export function useMobileTasksProjectWorkspaceCommentActions(
+  model: ProjectMetadataLoadingModel,
+  openWorkspaceCreate: WorkspaceCreation['openWorkspaceCreate']
+) {
   const {
     activeGitHubProjectHost,
     client,
     findProjectRowRepo,
     isProjectRowOpen,
-    openWorkspaceCreate,
     patchOpenProjectRowDetail,
     projectCommentDraft,
     projectEditingCommentDraft,
@@ -164,16 +167,13 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         const stateChanged =
           (updates.state === 'closed' && priorState !== 'CLOSED' && priorState !== 'MERGED') ||
           (updates.state === 'open' && priorState === 'CLOSED')
-        syncTaskLists(
-          stateChanged
-            ? projectRowRemovedTask(
-                row,
-                findProjectRowRepo(row, activeGitHubProjectHost),
-                type,
-                activeGitHubProjectHost
-              )
-            : undefined
+        const task = projectRowTaskItem(
+          row,
+          findProjectRowRepo(row, activeGitHubProjectHost),
+          type,
+          activeGitHubProjectHost
         )
+        syncTaskLists(stateChanged ? { removed: task, mutatedItem: task } : { mutatedItem: task })
         setProjectRowItem((current) => {
           if (!current || current.id !== row.id) {
             return current

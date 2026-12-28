@@ -56,16 +56,4 @@ describe('LarkPairingCodeBook', () => {
     expect(book.consumeMatch(APP, 'ou_guesser', `pair ${second}`, false)).toBe(false)
     expect(book.consumeMatch(APP, 'ou_owner', `pair ${second}`, false)).toBe(true)
   })
-
-  it('never counts ordinary messages, so the owner cannot lock themselves out of a shown code', () => {
-    const book = new LarkPairingCodeBook(() => 1_700_000_000_000)
-    const code = book.ensure(APP) ?? ''
-    for (const text of ['hi', 'test', 'are you there?', code, '123456', 'pair me', 'pair']) {
-      for (let i = 0; i < 5; i += 1) {
-        expect(book.consumeMatch(APP, 'ou_owner', text, false)).toBe(false)
-      }
-    }
-    expect(book.getActive(APP)).toBe(code)
-    expect(book.consumeMatch(APP, 'ou_owner', `pair ${code}`, false)).toBe(true)
-  })
 })

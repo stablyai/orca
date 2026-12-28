@@ -10,7 +10,6 @@ import {
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
 import { readOrchestrationCompatibilityEvidence } from '../../shared/orchestration/orchestration-compatibility-evidence'
-import type { RuntimeWorktreeListResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { refuseUnresolvedOwner, type CatalogRow } from './workspace-catalog-row'
@@ -96,7 +95,6 @@ export type WorkspaceSelectionPurpose =
   | 'parent'
   | 'workspace'
   | 'ports'
-  | 'orchestration-caller'
   | { agent: TuiAgent }
 
 export function selectorPurpose(flag: string): WorkspaceSelectionPurpose {
@@ -177,19 +175,13 @@ export function selectEnclosingWorktreeSelectionOnHost(
           selector: choices[index]
         })),
         validSelectorForms: choices,
-        nextSteps:
-          purpose === 'orchestration-caller'
-            ? [
-                'This command needs your own caller identity; selecting a target workspace cannot supply it.',
-                'Run the command in your own live Orca terminal with ORCA_TERMINAL_HANDLE preserved.'
-              ]
-            : [
-                'Inspect a chosen workspace with `orca worktree show --worktree <selector> --json`.',
-                purpose === 'current'
-                  ? 'Use the intended action’s target flag to select that workspace; current has no replacement target flag.'
-                  : `Pass ${flag} <selector> on your original invocation${purpose === 'ports' ? '; native folders require --all for a host-wide scan' : ''}.`,
-                'Pass the exact selector as one argument quoted for your shell.'
-              ]
+        nextSteps: [
+          'Inspect a chosen workspace with `orca worktree show --worktree <selector> --json`.',
+          purpose === 'current'
+            ? 'Use the intended action’s target flag to select that workspace; current has no replacement target flag.'
+            : `Pass ${flag} <selector> on your original invocation${purpose === 'ports' ? '; native folders require --all for a host-wide scan' : ''}.`,
+          'Pass the exact selector as one argument quoted for your shell.'
+        ]
       }
     )
   }
@@ -263,15 +255,6 @@ export function selectWorktreeCreateCwdContext(
   }
 }
 
-export function selectEnclosingWorktreeOnHost(
-  catalog: readonly CatalogRow[],
-  cwd: string,
-  hostId: ExecutionHostId,
-  purpose: WorkspaceSelectionPurpose = 'worktree'
-): string | undefined {
-  return selectEnclosingWorktreeSelectionOnHost(catalog, cwd, hostId, undefined, purpose)?.selector
-}
-
 export function selectWorktreeIdOnHost(
   catalog: readonly CatalogRow[],
   worktreeId: string,
@@ -312,7 +295,7 @@ export async function resolveCallerPaneWorktreeSelector(
   if (callerHostId === LOCAL_EXECUTION_HOST_ID) {
     return worktreeId
   }
-  const worktrees = await client.call<RuntimeWorktreeListResult>('worktree.list', {
+  const worktrees = await client.call('worktree.list', {
     limit: 10_000
   })
   return selectWorktreeIdOnHost(worktrees.result.worktrees, worktreeId, callerHostId)

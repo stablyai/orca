@@ -6,6 +6,7 @@ import {
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type * as ids from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { resolveNativeChatTranscriptAgent } from '../../../../shared/native-chat/native-chat-agent-support'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { resolveSessionFilePath, type ResolveSessionFileOptions } from '../../session-file-resolver'
 import { readOpenCodeNativeChatTranscriptFull } from '../../transcript-history/opencode/transcript-opencode'
 import { prepareHermesImport } from './journal-hermes-import'
@@ -23,7 +24,7 @@ import {
 import { createPiTranscriptCollector } from './journal-pi-active-branch'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
-import type { AgentSessionJournal } from '../journal-store'
+import type { AgentSessionJournal } from '../store/journal-store'
 // Hydrating a journal from a bridge-era transcript.
 //
 // Ordinary messages reuse the existing per-agent transcript decoders; Pi also
@@ -55,7 +56,14 @@ export type LegacyImportResult =
   | { ok: false; error: string }
 
 type PreparedLegacyImport =
-  | { ok: true; items: JournalReplacementItem[]; sourceEmpty: boolean; forkTipItemIds?: string[] }
+  | {
+      ok: true
+      items: JournalReplacementItem[]
+      sourceEmpty: boolean
+      forkTipItemIds?: string[]
+      /** The name saved in the transcript itself, never one derived from a prompt. */
+      conversationName?: string
+    }
   // cause keeps a typed adoption refusal for the caller.
   | { ok: false; error: string; cause?: unknown }
 
@@ -126,7 +134,7 @@ export async function prepareLegacyTranscriptImport(input: {
   }
 
   try {
-    const { items, sourceEmpty, forkTipItemIds } = await decodeJsonlReplacementItems({
+    const decoded = await decodeJsonlReplacementItems({
       filePath,
       transcriptAgent,
       agent: input.agent,
@@ -140,9 +148,9 @@ export async function prepareLegacyTranscriptImport(input: {
       limits,
       createCollector: input.agent === 'pi' ? createPiTranscriptCollector : undefined
     })
-    return { ok: true, items, sourceEmpty, forkTipItemIds }
+    return { ok: true, ...decoded }
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err), cause: err }
+    return { ok: false, error: errorMessage(err), cause: err }
   }
 }
 
@@ -161,7 +169,7 @@ async function prepareOpenCodeImport(input: {
     try {
       await validateAdoptedOpenCodeSource(dbPath, input.options.source, input.options.signal)
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err), cause: err }
+      return { ok: false, error: errorMessage(err), cause: err }
     }
   }
   const read = await readOpenCodeNativeChatTranscriptFull(

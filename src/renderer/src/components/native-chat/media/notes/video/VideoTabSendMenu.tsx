@@ -9,6 +9,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { DropdownMenuLateItemsFocus } from '@/components/ui/dropdown-menu-late-items-focus'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { editorTabWorkspace } from '@/store/slices/editor/tabs/workspace-editor-files'
@@ -108,6 +109,7 @@ export function VideoTabSendMenu({
                 )
               }}
             />
+            <DropdownMenuLateItemsFocus />
           </Suspense>
         </DropdownMenuContent>
       )}

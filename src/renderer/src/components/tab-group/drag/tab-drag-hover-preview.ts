@@ -23,11 +23,13 @@ export function useTabDragHoverPreview({
   worktreeId,
   preDragActivationSnapshotRef,
   dragGeometryRef,
+  isTabOutsideRef,
   tabInsertion
 }: {
   worktreeId: string
   preDragActivationSnapshotRef: RefObject<TabDragActivationSnapshot | null>
   dragGeometryRef: RefObject<TabGroupPanelGeometrySnapshot | null>
+  isTabOutsideRef: RefObject<boolean>
   tabInsertion: ReturnType<typeof useHoveredTabInsertion>
 }): {
   clear: () => void
@@ -111,7 +113,7 @@ export function useTabDragHoverPreview({
         geometry: dragGeometryRef.current
       })
       updateHoveredDropTargetFromSplit(splitTarget)
-      if (splitTarget) {
+      if (splitTarget || isTabOutsideRef.current) {
         tabInsertion.clear()
       } else {
         tabInsertion.update(event)
@@ -119,6 +121,7 @@ export function useTabDragHoverPreview({
     },
     [
       dragGeometryRef,
+      isTabOutsideRef,
       tabInsertion,
       updateDragPreviewActivation,
       updateHoveredDropTargetFromSplit,

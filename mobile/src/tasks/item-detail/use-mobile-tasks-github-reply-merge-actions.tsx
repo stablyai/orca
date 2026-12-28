@@ -231,7 +231,9 @@ export function useMobileTasksGithubReplyMergeActions<
                     repo: `id:${item.source.repoId}`,
                     iid: item.source.number,
                     method,
-                    projectRef: item.source.projectRef
+                    projectRef: item.source.projectRef,
+                    expectedHeadSha:
+                      detailPayload?.provider === 'gitlab' ? detailPayload.headSha : undefined
                   },
                   { timeoutMs: 60_000 }
                 )
@@ -243,7 +245,10 @@ export function useMobileTasksGithubReplyMergeActions<
         }
         triggerSuccess()
         // A merge queue keeps it open until its turn.
-        const queued = item.provider === 'github' && item.source.mergeQueueRequired === true
+        const queued =
+          item.provider === 'github' &&
+          (item.source.mergeQueueRequired === true ||
+            ('queued' in merged && merged.queued === true))
         refreshList(queued ? undefined : item, item.provider, item)
         if (!isCurrent()) {
           return

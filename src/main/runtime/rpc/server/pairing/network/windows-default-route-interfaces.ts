@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { windowsPowerShellPath, windowsSystemRoot } from '@orca/process-host/windows-system-binary'
-import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '../../../../../../shared/shell/launch/powershell-command-encoding'
+import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '#shared/shell/launch/powershell-command-encoding'
 
 const POWERSHELL_TIMEOUT_MS = 3_000
 

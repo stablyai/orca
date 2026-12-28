@@ -1,9 +1,10 @@
-import type { MarkdownToken } from '@tiptap/core'
+import { decodeHtmlEntities, type MarkdownToken } from '@tiptap/core'
 import {
   getMarkdownFenceRanges,
   isInsideMarkdownFenceRange,
   type MarkdownFenceRanges
 } from '../../../../../../shared/markdown/markdown-fence-scanner'
+import { hasTagInNestedFence, maskMarkdownCodeTags } from '#shared/markdown/markdown-code-mask'
 
 // Match the slash menu and toolbar’s heading scales.
 export type ToggleHeadingVariant =
@@ -61,22 +62,38 @@ export function parseDetailsAttributes(rawAttributes: string): Record<string, un
   )
   return {
     open: /\sopen(?:\s|=|$)/i.test(rawAttributes),
+    plain: !/\sclass\s*=/i.test(rawAttributes),
     variant: parseToggleHeadingVariant(
       (variantMatch?.[1] ?? variantMatch?.[2] ?? variantMatch?.[3])?.toLowerCase()
     )
   }
 }
 
+const PARAGRAPH_OR_BREAK_TAG = /<p\b[^>]*>|<\/p>|<br\s*\/?>/gi
+
+// Only after a blank line is indentation Markdown (code, a list); before one it is HTML layout.
+const BLANK_LINES_BEFORE_TEXT = /^[ \t]*\r?\n(?:[ \t]*\r?\n)+(?=[ \t]*[^\s<])/
+
 export function detailsBodyHtmlToMarkdown(body: string): string {
-  return body
-    .replace(/<p\b[^>]*>/gi, '')
-    .replace(/<\/p>/gi, '\n\n')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .trim()
+  const blankLines = BLANK_LINES_BEFORE_TEXT.exec(body)?.[0]
+  const trimBody = (text: string): string =>
+    blankLines === undefined ? text.trim() : text.slice(blankLines.length).trimEnd()
+  if (body.search(PARAGRAPH_OR_BREAK_TAG) === -1) {
+    return trimBody(body)
+  }
+  let markdown = ''
+  let copied = 0
+  for (const tag of maskMarkdownCodeTags(body).matchAll(PARAGRAPH_OR_BREAK_TAG)) {
+    markdown += body.slice(copied, tag.index)
+    markdown += /^<p/i.test(tag[0]) ? '' : tag[0].startsWith('</') ? '\n\n' : '\n'
+    copied = tag.index + tag[0].length
+  }
+  return trimBody(markdown + body.slice(copied))
 }
 
-export function renderDetailsAttributes(attrs: Record<string, unknown> | undefined): string {
-  const attributes = ['class="orca-details"']
+export function renderDetailsOpeningTag(attrs: Record<string, unknown> | undefined): string {
+  // Linear and GitHub text must not gain Orca's class just because it was edited here.
+  const attributes = attrs?.plain === true ? ['<details'] : ['<details class="orca-details"']
 
   const variant = parseToggleHeadingVariant(attrs?.variant)
   if (variant) {
@@ -87,7 +104,7 @@ export function renderDetailsAttributes(attrs: Record<string, unknown> | undefin
     attributes.push('open')
   }
 
-  return attributes.join(' ')
+  return `${attributes.join(' ')}>`
 }
 
 export function createDetailsMatcher(content: string): (start: number) => DetailsHtmlBlock | null {
@@ -166,7 +183,7 @@ export function normalizeDetailsOpeningTag(fragment: string): string {
   if (!match || !hasOnlySupportedDetailsAttributes(attributes)) {
     return fragment
   }
-  return `<details ${renderDetailsAttributes(parseDetailsAttributes(attributes))}>`
+  return renderDetailsOpeningTag(parseDetailsAttributes(attributes))
 }
 
 function hasOnlyPlainParagraphAndBreakTags(content: string): boolean {
@@ -246,17 +263,29 @@ function isHtmlTagNamePart(code: number): boolean {
 // Bound recursive rescanning to avoid stack exhaustion and quadratic work on pathological nesting.
 const MAX_DETAILS_NESTING_LEVELS = 16
 
+const HTML_TAG = /<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/
+
 // Remove editable nested toggles before scanning this body’s raw tags; null means a nested toggle is unsupported.
-function stripEditableNestedDetails(bodyHtml: string, nestingLevel: number): string | null {
+function stripEditableNestedDetails(
+  bodyHtml: string,
+  maskedBody: string | null,
+  nestingLevel: number
+): string | null {
+  const tagSource = maskedBody ?? bodyHtml
   let result = ''
   let index = 0
   // Share fence ranges so sibling toggles cannot rescan the entire body per sibling.
   let fenceRanges: MarkdownFenceRanges | null = null
 
   for (;;) {
-    const nestedStart = indexOfAsciiIgnoreCase(bodyHtml, '<details', index)
+    const nestedStart = indexOfAsciiIgnoreCase(tagSource, '<details', index)
     if (nestedStart === -1) {
-      return result + bodyHtml.slice(index)
+      return result + tagSource.slice(index)
+    }
+
+    // An indented section can belong to a list item, which cannot hold a toggle.
+    if (maskedBody !== null && nestedStart > 0 && bodyHtml[nestedStart - 1] !== '\n') {
+      return null
     }
 
     if (nestingLevel >= MAX_DETAILS_NESTING_LEVELS) {
@@ -265,16 +294,26 @@ function stripEditableNestedDetails(bodyHtml: string, nestingLevel: number): str
 
     fenceRanges ??= getMarkdownFenceRanges(bodyHtml)
     const nested = matchDetailsHtmlBlock(bodyHtml, nestedStart, fenceRanges)
-    if (!nested || !isEditableDetailsHtmlBlock(nested, nestingLevel + 1)) {
+    if (!nested) {
+      return null
+    }
+    const nestedEnd = nestedStart + nested.raw.length
+    const maskedNested = maskedBody?.slice(nestedStart, nestedEnd) ?? null
+    if (!hasOnlyEditableTags(nested, maskedNested, nestingLevel + 1)) {
       return null
     }
 
-    result += bodyHtml.slice(index, nestedStart)
-    index = nestedStart + nested.raw.length
+    result += tagSource.slice(index, nestedStart)
+    index = nestedEnd
   }
 }
 
-export function isEditableDetailsHtmlBlock(block: DetailsHtmlBlock, nestingLevel = 1): boolean {
+// A masked source is `block.raw` with its code hidden.
+function hasOnlyEditableTags(
+  block: DetailsHtmlBlock,
+  maskedRaw: string | null,
+  nestingLevel: number
+): boolean {
   if (!hasOnlySupportedDetailsAttributes(block.openingAttributes)) {
     return false
   }
@@ -288,13 +327,33 @@ export function isEditableDetailsHtmlBlock(block: DetailsHtmlBlock, nestingLevel
     return false
   }
 
-  if (/<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/.test(summary.content)) {
+  const summaryTags =
+    maskedRaw === null ? summary.content : maskMarkdownCodeTags(summary.content, true)
+  if (HTML_TAG.test(summaryTags)) {
     return false
   }
 
-  const bodyHtml = stripEditableNestedDetails(block.inner.slice(summary.rawLength), nestingLevel)
+  const bodyStart = `<details${block.openingAttributes}>`.length + summary.rawLength
+  const bodyHtml = stripEditableNestedDetails(
+    block.inner.slice(summary.rawLength),
+    maskedRaw?.slice(bodyStart, bodyStart + block.inner.length - summary.rawLength) ?? null,
+    nestingLevel
+  )
   if (bodyHtml === null) {
     return false
+  }
+
+  if (maskedRaw !== null) {
+    // A toggle would rewrite these, and the changed HTML would lock the whole file to code mode.
+    return (
+      !HTML_TAG.test(bodyHtml) &&
+      // The title is decoded before it is parsed, so an escaped tag outside code would be dropped.
+      !HTML_TAG.test(decodeHtmlEntities(summaryTags)) &&
+      !`${summaryTags}${bodyHtml}`.includes('<!--') &&
+      block.inner.includes('<summary>') &&
+      block.inner.includes('</summary>') &&
+      block.raw.endsWith('</details>')
+    )
   }
 
   if (!hasOnlyPlainParagraphAndBreakTags(bodyHtml)) {
@@ -303,5 +362,20 @@ export function isEditableDetailsHtmlBlock(block: DetailsHtmlBlock, nestingLevel
 
   const allowedHtmlRemoved = bodyHtml.replace(/<\/?p\b[^>]*>/gi, '').replace(/<br\s*\/?>/gi, '')
 
-  return !/<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/.test(allowedHtmlRemoved)
+  return !HTML_TAG.test(allowedHtmlRemoved)
+}
+
+export function isEditableDetailsHtmlBlock(
+  block: DetailsHtmlBlock,
+  allowTagsInCode = true
+): boolean {
+  if (hasOnlyEditableTags(block, null, 1)) {
+    // Opening the section would strip these tags from the nested code sample.
+    return !hasTagInNestedFence(block.inner, PARAGRAPH_OR_BREAK_TAG)
+  }
+  if (!allowTagsInCode) {
+    return false
+  }
+  const maskedRaw = maskMarkdownCodeTags(block.raw)
+  return maskedRaw !== block.raw && hasOnlyEditableTags(block, maskedRaw, 1)
 }

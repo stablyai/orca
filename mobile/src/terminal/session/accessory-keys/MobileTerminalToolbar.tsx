@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
   Pressable,
@@ -11,6 +12,7 @@ import {
 } from 'react-native'
 import {
   Clipboard,
+  CornerDownLeft,
   Delete,
   GamepadDirectional,
   History,
@@ -22,7 +24,6 @@ import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-p
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
-import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
 import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-keys'
 import {
   TERMINAL_ACCESSORY_KEY_DEFINITIONS,
@@ -49,7 +50,8 @@ import { MobileTerminalDirectionPad } from './MobileTerminalDirectionPad'
 import { MobileTerminalHistorySheet } from './MobileTerminalHistorySheet'
 import {
   isActiveTerminalBracketedPaste,
-  sendTerminalHistoryText
+  sendTerminalHistoryText,
+  type TerminalHistorySendController
 } from './send-terminal-history-text'
 import { TOOLBAR_LEADING_OFFSET, terminalToolbarStylesSheet } from './terminal-toolbar-styles'
 import { agentKeysWidth, toolbarFillKeyIds, toolbarItemsWidth } from './terminal-toolbar-fill-keys'
@@ -63,7 +65,24 @@ const ACTION_ICONS: Record<TerminalToolbarActionId, LucideIcon> = {
   paste: Clipboard,
   history: History
 }
+const KEY_ICONS = new Map<string, LucideIcon>([
+  ['backspace', Delete],
+  ['enter', CornerDownLeft]
+])
 const MODIFIER_LABELS: Record<TerminalToolbarModifierId, string> = { ctrl: 'Ctrl', alt: 'Alt' }
+
+export type MobileTerminalToolbarController = Pick<
+  MobileSessionGroups,
+  | 'tabState'
+  | 'terminalState'
+  | 'keyPreferences'
+  | 'liveInput'
+  | 'terminalSend'
+  | 'accessorySelection'
+  | 'attachments'
+  | 'dockKeys'
+> &
+  TerminalHistorySendController
 
 /**
  * The phone terminal's one control: a pill of keys and actions in the user's order, with the mic and
@@ -84,7 +103,7 @@ export function MobileTerminalToolbar({
   smartKeys,
   onSmartKey
 }: {
-  controller: MobileSessionController
+  controller: MobileTerminalToolbarController
   touch: ReturnType<typeof useTerminalKeyRowTouch>
   scrollRef: RefObject<ScrollViewInstance | null>
   /** A built-in key's press handling: fires on release, ⌫ and arrows repeat while held. */
@@ -108,16 +127,12 @@ export function MobileTerminalToolbar({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const keepsKeyboard = useKeyboardPersistingTaps('always')
-  const {
-    canPaste,
-    canSend,
-    customKeys,
-    dockKeys,
-    handlePaste,
-    handleAccessoryKey,
-    setDeleteKeyTarget,
-    toolbarItemIds
-  } = controller
+  const { canPaste } = controller.terminalState
+  const { canSend } = controller.liveInput
+  const { customKeys, setDeleteKeyTarget, toolbarItemIds } = controller.keyPreferences
+  const { dockKeys } = controller
+  const { handlePaste } = controller.attachments
+  const { handleAccessoryKey } = controller.terminalSend
   const [padOpen, setPadOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [padAnchor, setPadAnchor] = useState<number | null>(null)
@@ -146,7 +161,7 @@ export function MobileTerminalToolbar({
   // the agent's keys are always in Shortcuts.
   const room = viewportWidth - toolbarItemsWidth(items, customById)
   // Closing the pad unmounts its keys without onPressOut, so a held arrow or ⌫ stops here.
-  const { cancelAccessoryRepeat } = controller
+  const { cancelAccessoryRepeat } = controller.accessorySelection
   useEffect(() => (padShown ? cancelAccessoryRepeat : undefined), [padShown, cancelAccessoryRepeat])
   const agentKeysShown = smartKeys !== null && agentKeysWidth(smartKeys, t) <= room
   const fillKeyIds = agentKeysShown
@@ -262,6 +277,7 @@ export function MobileTerminalToolbar({
     if (!key) {
       return null
     }
+    const KeyIcon = KEY_ICONS.get(id)
     return (
       <Pressable
         key={id}
@@ -270,7 +286,7 @@ export function MobileTerminalToolbar({
         accessibilityRole="button"
         accessibilityLabel={terminalAccessoryKeyAccessibilityLabel(key, t) ?? key.label}
       >
-        {id === 'backspace' ? icon(Delete) : label(key.label)}
+        {KeyIcon ? icon(KeyIcon) : label(key.label)}
       </Pressable>
     )
   }
@@ -385,7 +401,7 @@ export function MobileTerminalToolbar({
       </View>
       <MobileTerminalHistorySheet
         visible={historyOpen}
-        activeHandle={controller.activeHandle}
+        activeHandle={controller.tabState.activeHandle}
         canSend={canSend}
         isBracketedPaste={() => isActiveTerminalBracketedPaste(controller)}
         onClose={() => setHistoryOpen(false)}

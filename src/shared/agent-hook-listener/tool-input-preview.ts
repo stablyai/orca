@@ -1,6 +1,6 @@
-import { isRecord } from '../agent-status/child-work/agent-status-child-work-value-guards'
 import { beginPatchFirstPath } from '../native-chat/tools/native-chat-begin-patch'
 import type { ToolSnapshot } from './listener-event'
+import { isPlainRecord } from '../validation/plain-record'
 
 // Why a Map: tool names are untrusted, so 'toString' or '__proto__' must not resolve to Object.prototype members.
 const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
@@ -17,11 +17,15 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     Grep: ['pattern'],
     WebFetch: ['url'],
     WebSearch: ['query'],
+    // Claude Code (Agent, formerly Task) and Qwen Code (agent) name the subagent's job in a 3-5 word description.
+    Agent: ['description'],
+    Task: ['description'],
+    agent: ['description'],
     FetchUrl: ['url'],
     // Kimi Code; lookups are case-sensitive, so FetchURL needs its own entry beside Droid's FetchUrl.
     FetchURL: ['url'],
     ReadMediaFile: ['path'],
-    read_file: ['file_path', 'path'],
+    read_file: ['file_path', 'path', 'filePath', 'target_file'],
     write_file: ['file_path', 'path'],
     read_many_files: ['file_path', 'paths', 'path'],
     edit_file: ['file_path', 'path'],
@@ -32,6 +36,7 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     search_file_content: ['pattern'],
     web_fetch: ['url'],
     google_web_search: ['query'],
+    list_directory: ['path'],
     exec_command: ['cmd', 'command'],
     shell_command: ['cmd', 'command'],
     run_terminal_cmd: ['command'],
@@ -55,6 +60,8 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     edit: ['path', 'file_path'],
     view: ['path', 'file_path'],
     grep: ['pattern'],
+    rg: ['pattern'],
+    str_replace_editor: ['path', 'file_path'],
     web_search: ['query'],
     fetch_content: ['url'],
     terminal: ['command'],
@@ -73,7 +80,7 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     view_file: ['AbsolutePath', 'path', 'file_path'],
     replace_file_content: ['TargetFile', 'path', 'file_path'],
     multi_replace_file_content: ['TargetFile', 'path', 'file_path'],
-    list_dir: ['DirectoryPath', 'path'],
+    list_dir: ['DirectoryPath', 'path', 'target_directory'],
     find_by_name: ['SearchDirectory', 'Pattern', 'query'],
     grep_search: ['SearchPath', 'Query', 'query', 'pattern'],
     search_web: ['query'],
@@ -110,7 +117,9 @@ const FALLBACK_TOOL_INPUT_KEYS = [
   'SearchPath',
   'Query',
   'Url',
-  'Prompt'
+  'Prompt',
+  'target_file',
+  'target_directory'
 ] as const
 
 /** Claude AskUserQuestion, Grok ask_user_question and Codex request_user_input send `questions: [{ question }]`, not a string. */
@@ -120,7 +129,7 @@ function readQuestionsPreview(value: unknown): string | undefined {
   }
   const questions: string[] = []
   for (const item of value) {
-    const question = isRecord(item) ? item.question : undefined
+    const question = isPlainRecord(item) ? item.question : undefined
     if (typeof question === 'string' && question.trim().length > 0) {
       questions.push(question.trim())
     }
