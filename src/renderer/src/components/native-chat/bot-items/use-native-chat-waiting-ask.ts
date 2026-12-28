@@ -102,7 +102,8 @@ export function useNativeChatWaitingAsk(
       }
       byBot.set(owner.id, pending)
     }
-    for (const [index, { owner, uid }] of ambiguous.entries()) {
+    for (const [index, entry] of ambiguous.entries()) {
+      const { owner, uid } = entry
       const item = live[index]
       if (item?.status === 'needs_you' && !isBotItemSnoozed(item, now)) {
         byBot.get(owner.id)?.set(uid, botItemHostWaitingAsk(item))
