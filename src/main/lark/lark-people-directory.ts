@@ -4,6 +4,7 @@ import type {
   ConnectorLarkPerson,
   ConnectorLarkPeopleResult
 } from '#shared/connector-bot-lark-contract'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import type { LarkHostService } from './lark-host-service'
 import { listLarkChatMemberPage, type LarkChatClient } from './lark-chat-members'
 import type { LarkRestClient } from './lark-rest-client'
@@ -166,12 +167,14 @@ export async function listLarkDirectory(
       byId.set(openId, { name: name || openId, ...(ofApp ? { app: true } : {}) })
     }
   }
-  const needle = query.trim().toLowerCase()
+  const needle = foldSearchText(query.trim())
   const people = [...byId.entries()]
     .map(([openId, found]) => ({ openId, ...found }))
     .filter(
       (p) =>
-        !needle || p.name.toLowerCase().includes(needle) || p.openId.toLowerCase().includes(needle)
+        !needle ||
+        foldSearchText(p.name).includes(needle) ||
+        foldSearchText(p.openId).includes(needle)
     )
   // From every listed group, so a query that finds one of two namesakes still says so.
   const names = new Set<string>()
@@ -186,7 +189,9 @@ export async function listLarkDirectory(
   const groups = (dir?.groups ?? [])
     .filter(
       (g) =>
-        !needle || g.name.toLowerCase().includes(needle) || g.chatId.toLowerCase().includes(needle)
+        !needle ||
+        foldSearchText(g.name).includes(needle) ||
+        foldSearchText(g.chatId).includes(needle)
     )
     .map((g) => (sharedNames.has(g.name.trim()) ? { ...g, nameShared: true as const } : g))
   return {
