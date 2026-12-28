@@ -1,8 +1,16 @@
+import { useEffect, useSyncExternalStore } from 'react'
+import { X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Collapse } from '@/components/ui/collapse'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { AntigravityChatSignInView } from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
+import {
+  readAntigravityChatSignInSnapshot,
+  readAntigravityChatSignInStarts,
+  type AntigravityChatSignInView
+} from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
 import { useAntigravityChatAuthDetection } from '@/runtime/provider-accounts/sign-in/antigravity-chat-auth-detection'
 import {
   antigravityChatSignInPrompt,
@@ -39,17 +47,81 @@ export type NativeChatSignInStripState = {
   host: RuntimeClientTarget
 }
 
+const dismissedByHost = new Map<string, string>()
+const dismissalListeners = new Set<() => void>()
+
+const hostDismissKey = (host: RuntimeClientTarget): string =>
+  host.kind === 'local' ? '' : host.environmentId
+
+const hostSignInRevision = (host: RuntimeClientTarget): number => {
+  const snapshot = readAntigravityChatSignInSnapshot(host)
+  return snapshot.kind === 'known' ? snapshot.state.revision : -1
+}
+
+const promptDismissSignature = (
+  host: RuntimeClientTarget,
+  prompt: AntigravityChatSignInPrompt,
+  view: AntigravityChatSignInView
+): string =>
+  `${hostSignInRevision(host)}|${readAntigravityChatSignInStarts(host)}|${prompt}|${view.error ?? ''}|${view.flow?.error ?? ''}|${view.flow?.flowId ?? ''}|${view.flow?.phase ?? ''}`
+
+function emitDismissalChange(): void {
+  dismissalListeners.forEach((listener) => listener())
+}
+
+function subscribeDismissals(listener: () => void): () => void {
+  dismissalListeners.add(listener)
+  return () => dismissalListeners.delete(listener)
+}
+
+function clearDismissedForHost(key: string): void {
+  if (dismissedByHost.delete(key)) {
+    emitDismissalChange()
+  }
+}
+
+/** Hides the advisory composer strip on `state.host` until the sign-in state changes or a flow starts. */
+export function dismissAntigravityChatSignInStrip(state: NativeChatSignInStripState): void {
+  const key = hostDismissKey(state.host)
+  const signature = promptDismissSignature(state.host, state.prompt, state.view)
+  if (dismissedByHost.get(key) === signature) {
+    return
+  }
+  dismissedByHost.set(key, signature)
+  emitDismissalChange()
+}
+
 /** agy's Google sign-in a chat on `host` still needs; null for other hosts, or `host` null. Only
  *  Google-method chats use agy's login, though a sign-in already running shows for every chat. */
 export function useAntigravityChatSignInStrip(
   host: RuntimeClientTarget | null,
   agent: AgentType,
-  sessionActive = false
+  sessionActive = false,
+  options?: { dismissible?: boolean }
 ): NativeChatSignInStripState | null {
   const view = useAntigravityChatSignIn(host)
   const method = useAntigravityChatAuthDetection(host)?.method
+  const key = host ? hostDismissKey(host) : null
+  const dismissedSignature = useSyncExternalStore(subscribeDismissals, () =>
+    key === null ? null : (dismissedByHost.get(key) ?? null)
+  )
   const prompt = host ? antigravityChatSignInPrompt(view, { sessionActive }) : null
+  const signature = host && prompt ? promptDismissSignature(host, prompt, view) : null
+  useEffect(() => {
+    if (
+      key !== null &&
+      dismissedSignature !== null &&
+      (view.auth === 'signedIn' ||
+        prompt === 'signingIn' ||
+        (signature !== null && signature !== dismissedSignature))
+    ) {
+      clearDismissedForHost(key)
+    }
+  }, [key, dismissedSignature, view.auth, prompt, signature])
   if (!host || prompt === null) {
+    return null
+  }
+  if (options?.dismissible && prompt !== 'signingIn' && dismissedSignature === signature) {
     return null
   }
   return prompt === 'signingIn' || isAntigravityGoogleMethod(method)
@@ -81,6 +153,7 @@ function failedLine(view: AntigravityChatSignInView, t: Translate): string {
 export function NativeChatSignInStrip(props: {
   state: NativeChatSignInStripState
   agentLabel: string
+  onDismiss?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const auth = useNativeChatAntigravityAuth()
@@ -89,6 +162,7 @@ export function NativeChatSignInStrip(props: {
   const failed = prompt === 'failed'
   const verification = failed ? signIn.verification : null
   const alternatives = antigravityChatAuthAlternatives(auth?.detection ?? null)
+  const dismissLabel = t('components.native-chat.dismissDeliveryNotice', 'Dismiss')
   const title = (
     <p className="font-semibold text-foreground">
       {verification
@@ -146,14 +220,36 @@ export function NativeChatSignInStrip(props: {
               {subLine}
             </div>
             {/* Another window's sign-in shows only its status here; verification has its own actions. */}
-            {prompt === 'signingIn' || verification ? null : (
-              <NativeChatAntigravitySignInButton
-                auth={auth}
-                alternatives={alternatives}
-                starting={signIn.pending}
-                disabled={signIn.signInDisabled}
-                onSignIn={signIn.start}
-              />
+            {prompt === 'signingIn' ? null : (
+              <div className="flex shrink-0 items-center gap-1.5">
+                {verification ? null : (
+                  <NativeChatAntigravitySignInButton
+                    auth={auth}
+                    alternatives={alternatives}
+                    starting={signIn.pending}
+                    disabled={signIn.signInDisabled}
+                    onSignIn={signIn.start}
+                  />
+                )}
+                {props.onDismiss ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost-muted"
+                        size="icon-sm"
+                        aria-label={dismissLabel}
+                        onClick={props.onDismiss}
+                      >
+                        <X className="size-3.5" aria-hidden="true" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="top" sideOffset={4}>
+                      {dismissLabel}
+                    </TooltipContent>
+                  </Tooltip>
+                ) : null}
+              </div>
             )}
           </div>
         </Collapse>
