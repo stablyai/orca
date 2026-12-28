@@ -23,7 +23,11 @@ export type AutomaticSwitch = ReturnType<typeof createAutomaticSwitch>
 
 /** Everything that moves work off an account at its limit: each provider's adapter, the pane mover,
  *  and what is known of the accounts and their cooldowns. */
-export function createAutomaticSwitch(deps: AgentUsageLimitsDeps, moves: AccountPaneMoves) {
+export function createAutomaticSwitch(
+  deps: AgentUsageLimitsDeps,
+  moves: AccountPaneMoves,
+  onDisabled: () => void
+) {
   const { host, chatHost, commands } = deps
   const settings = (): AccountSwitchSettings => host.requireStore().getSettings()
   const agyHost = watchAgyHost()
@@ -53,6 +57,7 @@ export function createAutomaticSwitch(deps: AgentUsageLimitsDeps, moves: Account
       moves.claude.selectionEpoch += 1
     }
     if ('automaticAccountSwitching' in updates && updates.automaticAccountSwitching !== true) {
+      onDisabled()
       paneMover.clearHolderSnapshots()
     }
   })
@@ -88,10 +93,11 @@ export function createAutomaticSwitch(deps: AgentUsageLimitsDeps, moves: Account
 }
 
 function createPaneMover(
-  { window, agents, input, recovery, restarts }: AgentUsageLimitsDeps,
+  { window, agents, input, recovery, restarts, records }: AgentUsageLimitsDeps,
   settings: () => AccountSwitchSettings
 ) {
   return createUnsentTextPaneMover(input, () => window.notifier, {
+    readTypedInputRevision: (ptyId) => records.terminalRunFacts.readTypedInputRevision(ptyId),
     paneRestartDispatchId: (paneKey) => recovery.paneRestartDispatchId(paneKey),
     capturePaneRestartWorker: (pane) => recovery.capturePaneRestartWorker(pane),
     isSwitchingEnabled: () => settings().automaticAccountSwitching === true,

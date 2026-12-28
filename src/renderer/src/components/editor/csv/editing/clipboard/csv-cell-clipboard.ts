@@ -84,11 +84,12 @@ export function pasteCsvSelection(
   }
   const edits: CsvCellEdit[] = []
   for (let row = 0; row < height; row += 1) {
-    for (let column = 0; column < width; column += 1) {
+    const rowWidth = fill ? width : pasted[row]!.length
+    for (let column = 0; column < rowWidth; column += 1) {
       edits.push({
         row: csvSourceRow(bounds.firstRow + row, inspectionRows),
         column: bounds.firstColumn + column,
-        value: fill ? pasted[0]![0]! : (pasted[row]?.[column] ?? '')
+        value: fill ? pasted[0]![0]! : pasted[row]![column]!
       })
     }
   }

@@ -34,6 +34,7 @@ import type {
   WorkspaceLookups as Lookups,
   WorkspaceLookupsDeps
 } from './workspace-lookups-contract'
+import { WORKSPACE_SELECTOR_NOT_FOUND } from './workspace-selector-candidates'
 
 const DEFAULT_WORKTREE_LIST_LIMIT = 200
 
@@ -309,7 +310,7 @@ export class WorkspaceLookupsPart implements Lookups {
       reads
     )
     if (!managedWorktree) {
-      throw new Error('selector_not_found')
+      throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
     }
     return managedWorktree
   }
@@ -326,8 +327,12 @@ export class WorkspaceLookupsPart implements Lookups {
     return this.agentEnvironment.detectionHostOf(worktreeId, repoId)
   }
 
-  detectProjectLaunchContext(repoSelector: string, onlyTuiAgent?: TuiAgent) {
-    return this.agentEnvironment.projectLaunch.detect(repoSelector, onlyTuiAgent)
+  detectProjectLaunchContext(
+    repoSelector: string,
+    onlyTuiAgent?: TuiAgent,
+    options?: { wakeWslDistro?: boolean }
+  ) {
+    return this.agentEnvironment.projectLaunch.detect(repoSelector, onlyTuiAgent, options)
   }
 
   // Files, references and hosted reviews of a workspace.

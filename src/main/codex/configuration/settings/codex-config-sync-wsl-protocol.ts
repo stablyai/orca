@@ -1,4 +1,4 @@
-import type { CodexConfigSyncStatus } from '../../../../shared/agent-accounts/codex/codex-config-sync-types'
+import type { CodexConfigSyncStatus } from '#shared/agent-accounts/codex/codex-config-sync-types'
 
 /** A safety check only: the helper always comes from the running install. */
 export const CODEX_CONFIG_SYNC_WSL_PROTOCOL = 1

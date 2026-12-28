@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import * as order from '../../../shared/agent-accounts/next-account-in-order'
 import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
 import {
+  defaultProviderAccountOrder,
   normalizeProviderAccountOrder,
   type OrderedAccountProvider
 } from '../../../shared/agent-accounts/provider-account-order'
@@ -19,7 +20,10 @@ import { memoizeStringResult } from '../../../shared/collections/string-result-c
 import { switchDestinationBlock } from '../../../shared/agent-accounts/switch-destination'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
-import { effectiveProviderCooldowns } from '../../../shared/settings/account-fallback-cooldowns'
+import {
+  DEFAULT_ACCOUNT_COOLDOWN_MS,
+  effectiveProviderCooldowns
+} from '../../../shared/settings/account-fallback-cooldowns'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   canonicalPath,
@@ -119,6 +123,8 @@ export type NextHostAccountResolution =
       reason: AutomaticAccountSwitchSkipReason
       /** Why each later account was passed over, for the log. */
       skipped?: SkippedAccountCandidate[]
+      /** Usage ids of the accounts among them without a current reading. */
+      unread?: ReadonlySet<string>
       cooldownRoom?: CooldownRoom
     }
 
@@ -144,7 +150,10 @@ export async function resolveNextHostAccount(input: {
   const { provider, settings, observations, cooldowns, launchEnv, activeAccount, now } = input
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
     (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
-  const ordered = normalizeProviderAccountOrder(roster, settings.providerAccountOrder?.[provider])
+  const ordered = normalizeProviderAccountOrder(
+    defaultProviderAccountOrder(roster),
+    settings.providerAccountOrder?.[provider]
+  )
   const candidates = order.accountsAfterInOrder(ordered, activeAccount.id)
   if (!candidates.length) {
     return { reason: 'no-other-account' }
@@ -167,6 +176,7 @@ export async function resolveNextHostAccount(input: {
   }
   const effCd = cs && effectiveProviderCooldowns(cs, provider, observations, now)
   const cooldownIndex = codec.indexProviderCooldowns(provider, effCd)
+  const unread = new Set<string>()
   const coolingDown: CoolingDownCandidate[] = []
   const names = settings.managedAccountDisplayNames
   const flags: Record<Exclude<SkippedAccountCandidate['reason'], 'couldNotCheck'>, boolean> &
@@ -212,7 +222,7 @@ export async function resolveNextHostAccount(input: {
         return undefined
       }
     }
-    const guesses = settings.accountFallbackCooldowns?.[provider]
+    const guesses = input.recordsRenewed ? undefined : settings.accountFallbackCooldowns?.[provider]
     const raw = cooldowns === effCd ? {} : (cooldowns ?? {})
     const renewed = Object.keys(raw).filter((key) => {
       if (raw[key] <= now || effCd?.[key] !== undefined || guesses?.[key] === raw[key]) {
@@ -278,6 +288,21 @@ export async function resolveNextHostAccount(input: {
     const opts = { payers, cd: cooldownIndex, auth: account, staleMs: STALE_THRESHOLD_MS }
     const { status: usage } = order.evaluatePayerDemand(demand, latest, now, opts)
     if (usage === 'spent' || input.refused?.(login.covered ? null : account.id)) {
+      const fallback = settings.accountFallbackCooldowns?.[provider]
+      if (
+        !latest ||
+        now - latest.updatedAt > STALE_THRESHOLD_MS ||
+        payers.some((payer) => {
+          const marks = payer && cooldownIndex.get(codec.cooldownPayerMapKey(payer))
+          return marks?.some(
+            ({ key, until }) =>
+              until > now &&
+              latest.updatedAt <= (fallback?.[key] ?? 0) - DEFAULT_ACCOUNT_COOLDOWN_MS
+          )
+        })
+      ) {
+        unread.add(candidateKey)
+      }
       skip(account, 'coolingDown')
       coolingDown.push({ payers, reading: usage === 'spent' ? latest : null })
       continue
@@ -310,7 +335,7 @@ export async function resolveNextHostAccount(input: {
           now
         )
       : undefined
-  const details = skipped.length ? { skipped } : {}
+  const details = skipped.length ? { skipped, ...(unread.size && { unread }) } : {}
   return { reason, ...details, ...(cooldownRoom ? { cooldownRoom } : {}) }
 }
 

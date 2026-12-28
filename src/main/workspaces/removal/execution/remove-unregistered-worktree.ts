@@ -8,13 +8,13 @@ import {
 } from '../../../runtime/workspaces/removal/removed-local-worktree-proof'
 import { dropOrcaCreatedAgentTrustForRemovedWorktree } from '../../../runtime/workspaces/removal/worktree-removal-agent-trust-cleanup'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { LocalProjectWorktreeGitOptions } from '../../execution-host/project-runtime-git-options'
-import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
+import { preservedBranchCleanupScopeKey } from '#shared/git/branches/preserved-branch-cleanup'
 import {
   assertWorktreeDoesNotContainRegisteredWorktree,
   canCleanupUnregisteredOrcaWorktreeDirectory,
@@ -227,7 +227,9 @@ async function withWorktreeReleased(
   removal: UnregisteredRemoval,
   deleteDirectory: () => Promise<void>
 ): Promise<void> {
-  const removalGate = await removal.context.runtime.acquireFileWatcherRemoval(removal.worktreePath)
+  const removalGate = await removal.context.runtime.parts.commands.acquireFileWatcherRemoval(
+    removal.worktreePath
+  )
   let removalCompleted = false
   try {
     await stopWorktreePtys(removal)

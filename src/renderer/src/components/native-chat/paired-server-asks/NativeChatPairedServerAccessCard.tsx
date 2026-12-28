@@ -64,11 +64,10 @@ export function NativeChatPairedServerAccessCard({
                   role="group"
                   aria-label={titleFor(server)}
                   data-native-chat-approval-card="true"
-                  className="grid w-full grid-cols-[auto_minmax(0,1fr)] gap-x-2 rounded-[12px] border border-border bg-card py-2.5 pr-2.5 pl-3 shadow-sm dark:border-foreground/10 dark:bg-[color-mix(in_srgb,var(--foreground)_7.5%,var(--card))]"
+                  className="native-chat-needs-you-tone native-chat-needs-you-wash grid w-full grid-cols-[auto_minmax(0,1fr)] gap-x-2 rounded-xl border border-border bg-card py-2.5 pr-2.5 pl-3 shadow-sm dark:border-foreground/10 dark:bg-[color-mix(in_srgb,var(--foreground)_7.5%,var(--card))]"
                 >
-                  {/* Mixed here, not --status-warning-text: that one resolves against a theme's foreground. */}
                   <ShieldQuestion
-                    className="my-[5px] size-4.5 text-[color-mix(in_srgb,var(--status-warning)_90%,var(--foreground))] dark:text-status-warning [&>path:not(:first-child)]:stroke-card [&>path:not(:first-child)]:stroke-[2.6] [&>path:first-child]:fill-current"
+                    className="my-[5px] size-4.5 text-(--needs-you-text) [&>path:not(:first-child)]:stroke-card [&>path:not(:first-child)]:stroke-[2.6] [&>path:first-child]:fill-current"
                     aria-hidden
                   />
                   <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">

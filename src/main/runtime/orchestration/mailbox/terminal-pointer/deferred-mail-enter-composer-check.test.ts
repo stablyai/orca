@@ -76,10 +76,10 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       size: { cols: 120, rows: 40 }
     })
     try {
-      await runtime.listTerminals()
+      await runtime.parts.queries.listTerminals()
       let seq = 1
       runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), seq)
-      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(4_000)
 
       const run = createBoundRun(db, 'Deferred agy Enter vs paused user draft')
@@ -98,7 +98,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       // Prompt clears and the user replaces the composer with their own draft, then pauses > 1.5 s.
       runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'please refactor auth')
       runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer('please refactor auth'), ++seq)
-      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(10_000)
 
       expect(pointerCount(write)).toBe(1)
@@ -122,7 +122,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
         return true
       })
       runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), ++seq)
-      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(4_000)
 
       expect(pointerCount(write)).toBe(2)
@@ -142,10 +142,10 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       size: { cols: 120, rows: 40 }
     })
     try {
-      await runtime.listTerminals()
+      await runtime.parts.queries.listTerminals()
       let seq = 1
       runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), seq)
-      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(4_000)
 
       const run = createBoundRun(db, 'Deferred agy Enter cleared composer')
@@ -162,7 +162,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
 
       // Prompt clears to an EMPTY composer (staged pointer was lost).
       runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), ++seq)
-      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
 
       // The 2 s recheck must NOT press Enter or stamp delivered_at for flight #1; instead it
       // releases its claim and redrives a fresh pointer into the clean composer before any Enter.
@@ -195,10 +195,10 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       size: { cols: 120, rows: 40 }
     })
     try {
-      await runtime.listTerminals()
+      await runtime.parts.queries.listTerminals()
       let seq = 1
       runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), seq)
-      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(4_000)
 
       const run = createBoundRun(db, 'Deferred agy Enter cleared after read')
@@ -215,7 +215,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
 
       db.inbox.markAsRead([message.id], { kind: 'terminal', handle: TERMINAL_HANDLE })
       runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), ++seq)
-      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(6_000)
 
       expect(pointerCount(write)).toBe(1)
@@ -239,10 +239,10 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       size: { cols: 120, rows: 40 }
     })
     try {
-      await runtime.listTerminals()
+      await runtime.parts.queries.listTerminals()
       let seq = 1
       runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), seq)
-      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(4_000)
 
       const run = createBoundRun(db, 'Typing lands during pre-Enter catch-up')
@@ -276,7 +276,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       )
 
       runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(staged), ++seq)
-      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
 
       // First deferred resume sees the mid-await keystroke and re-defers instead of pressing Enter.
       await vi.advanceTimersByTimeAsync(1_600)

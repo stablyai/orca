@@ -2,9 +2,9 @@
 import {
   DESKTOP_BROWSER_BRIDGE_SET_UNROUTED_STATUS_METHOD,
   type DesktopBrowserBridgeUnroutedReason
-} from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
-import { getManagedOrcadFenceEnvironmentId } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
-import { isRemoteCliControlAllowed } from '../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import { getManagedOrcadFenceEnvironmentId } from '#shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import { isRemoteCliControlAllowed } from '#shared/remote-runtime/ssh/ssh-remote-cli-control'
 import { isTeamBrowserUseBlocked } from '../../browser/browser-team-policy'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
