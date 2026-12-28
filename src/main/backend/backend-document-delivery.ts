@@ -33,7 +33,12 @@ export class BackendDocumentDelivery {
     if (this.signal.aborted) {
       return false
     }
-    const size = serialize(frame).byteLength
+    // Device pictures already have an exact byte length. Don't serialize the entire picture twice.
+    const picture = frame.t === 'push' && Array.isArray(frame.p) ? frame.p[0] : null
+    const size =
+      picture?.bytes instanceof ArrayBuffer
+        ? picture.bytes.byteLength + 128
+        : serialize(frame).byteLength
     // An opening snapshot may itself exceed the budget. Let it through on an empty port.
     if (
       policy !== 'unlimited' &&

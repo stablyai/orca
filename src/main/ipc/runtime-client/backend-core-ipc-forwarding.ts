@@ -1,3 +1,4 @@
+import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
 import {
   BrowserWindow,
   ipcMain,
@@ -54,6 +55,7 @@ const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>(
   BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS
 )
 const FULL_TRUST_ACCOUNT_IPC_CHANNELS = new Set<string>([
+  ...BACKEND_EMULATOR_INVOKES,
   ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
   ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS,
   'slackHandOff:redeem'

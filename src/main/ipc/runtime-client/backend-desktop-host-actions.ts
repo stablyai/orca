@@ -1,3 +1,4 @@
+import { BACKEND_EMULATOR_PUSHES } from '#shared/backend/backend-emulator-ipc-channels'
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
 import { app, BrowserWindow, powerMonitor, session, shell, webContents } from 'electron'
@@ -91,6 +92,7 @@ const SENDER_ONLY_HOST_SEND_CHANNELS = new Set<string>([
   'projectGroups:scanNestedProgress',
   'workspaceCleanup:scanProgress',
   'workspaceSpace:progress',
+  ...BACKEND_EMULATOR_PUSHES,
   ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
   ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS,
   ...BACKEND_SKILLS_HOST_SEND_CHANNELS,
@@ -310,6 +312,16 @@ export async function handleDesktopHostAction(
       // Shell failures can include the entire sign-in or console link.
     }
     throw new Error('orca_cloud_auth_browser_open_failed')
+  }
+  if (parsed.op === 'deviceClipboard') {
+    try {
+      const { publishClipboardText } =
+        await import('../../window/clipboard/clipboard-text-publisher')
+      await publishClipboardText(parsed.text, 'ordinary', () => !signal?.aborted)
+      return !signal?.aborted
+    } catch {
+      return false
+    }
   }
   if (parsed.op === 'trash') {
     try {

@@ -1,3 +1,5 @@
+import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
+import type { BackendDocumentBinding } from '#shared/backend/backend-service-contract'
 import { SERVER_CALL } from '#shared/backend/backend-server-calls'
 import { invokeServerCall } from './backend-server-calls'
 import * as desktopPairing from './backend-desktop-pairing'
@@ -88,7 +90,12 @@ import { installBackendTelemetry, type BackendTelemetryHost } from './backend-te
 
 export type DesktopBackendRuntimeHost = {
   terminal: ReturnType<typeof createBackendTerminalIpcHost>['direct']
-  invokeControl(method: string, params: unknown, signal: AbortSignal): Promise<unknown>
+  invokeControl(
+    method: string,
+    params: unknown,
+    signal: AbortSignal,
+    binding?: BackendDocumentBinding
+  ): Promise<unknown>
   invokeDocument: BackendDocumentOperation
 }
 
@@ -349,7 +356,7 @@ export async function startDesktopBackendRuntimeHost(args: {
 
   return {
     terminal: withServerStreams(terminalDirect, documentLifecycle, runtime, store),
-    async invokeControl(method, params, signal) {
+    async invokeControl(method, params, signal, binding) {
       if (method === BACKEND_BROWSER_VIEWER) {
         return receiveBrowserViewerMessage(params)
       }
@@ -380,6 +387,16 @@ export async function startDesktopBackendRuntimeHost(args: {
       params = documentLifecycle.authorize(params)
       if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
         const invoke = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
+        if (
+          process.parentPort &&
+          BACKEND_EMULATOR_INVOKES.some((channel) => channel === invoke.channel)
+        ) {
+          const owner = binding && documentLifecycle.deviceSender(binding)
+          if (!owner) {
+            throw new Error('The document has ended.')
+          }
+          return coreIpcHost.invoke(invoke, signal, owner)
+        }
         // Settings sends no owner. Quit Completely must never sweep a replacement backend.
         if (
           invoke.channel === 'pty:management:killAll' &&
