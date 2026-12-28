@@ -124,10 +124,9 @@ declare module 'orca/chat' {
     sentAt?: number // milliseconds since 1970, by the clock that Incoming.sentAt has
   }
 
-  // Optional parts. Orca does not call these yet. Each adds to the types above; leave out what
-  // the app cannot do.
+  // Optional parts. Each adds to the types above; leave out what the app cannot do.
 
-  // A "working" post. Orca takes it away when the answer comes.
+  // A "working" post. Orca takes it away when the answer comes; without `remove` it says "Done."
 
   export interface Connection {
     edit?(at: MessageAt, change: Change, signal: AbortSignal): Promise<Result>
@@ -144,6 +143,8 @@ declare module 'orca/chat' {
   export interface Connection {
     remove?(at: MessageAt, signal: AbortSignal): Promise<Result>
   }
+
+  // Orca does not call the parts below yet.
 
   // A sign that the bot is on it.
 
