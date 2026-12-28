@@ -15250,7 +15250,7 @@
           "reconsent": "Bu eklentiyi son incelemenizden bu yana izinler, işçi güven düzeyi veya talimat içeriği değişti. Çalışabilmesi için tekrar inceleyin.",
           "instructionalWarning": "Bu eklentinin işçi işlemi yok. Talimat içeriği yine de siz veya bir ajan onu kullandığında eylemlere neden olabilir. Etkinleştirmeden önce aşağıdaki talimatları ve komutları inceleyin.",
           "mcpServersWarning": "Ajanlarınıza kendi MCP sunucularını verir; bu sunucular program başlatabilir ve ajanlar adına işlem yapabilir",
-          "chatAppWarning": "Bir sohbet uygulamasını bağlar. Oturum açtığınız hesabın orada görebildiği her şeyi, Orca'ya yönelik olmayan mesajlar dahil okuyabilir ve o hesap adına yazabilir. Bu bilgisayarda çalışır.",
+          "chatAppWarning": "Bir sohbet uygulamasını bağlar. Hesabınızın orada görebildiği her şeyi okuyup saklayabilir, o hesap adına yazabilir ve botlarınıza sizin adınıza talimat ve onay verebilir. Kapatmak oturumu sonlandırmaz: sohbet uygulamasında da iptal edin.",
           "declarativeWarning": "Bu eklenti yalnızca doğrulanmış içerik sağlar. Arka plan işçisi çalıştırmaz veya Orca'nın API'sine erişim almaz.",
           "enable": "Eklentiyi etkinleştir",
           "capability": {

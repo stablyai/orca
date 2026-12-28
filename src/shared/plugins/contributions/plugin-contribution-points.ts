@@ -260,12 +260,18 @@ export const pluginContributesFields = {
 } satisfies Record<Exclude<PluginContributionPoint, 'chatApps'>, z.ZodType>
 
 const chatAppsField = () => ({
-  chatApps: contributionList(
-    pluginChatAppContributionSchema,
-    PLUGIN_CHAT_APP_LIMIT,
-    'Chat apps the worker connects, listed under Connectors.',
-    PLUGIN_CHAT_APPS_SINCE
-  ).optional()
+  // Why no empty list: an older Orca refuses the key even then, and the floor skips empty lists.
+  chatApps: z
+    .array(pluginChatAppContributionSchema)
+    .min(1)
+    .max(PLUGIN_CHAT_APP_LIMIT)
+    .optional()
+    .meta(
+      pluginFieldDoc(
+        `Chat apps the worker connects, listed under Connectors. At most ${PLUGIN_CHAT_APP_LIMIT}.`,
+        PLUGIN_CHAT_APPS_SINCE
+      )
+    )
 })
 
 /** Points behind a switch, in the shape only while it is on. */

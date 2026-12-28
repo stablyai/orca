@@ -30,7 +30,7 @@ export function pluginTrustLabel(trust: PluginTrust, t: Translate = translate): 
 export function pluginChatAppWarning(t: Translate = translate): string {
   return t(
     'auto.components.settings.PluginConsentDialog.chatAppWarning',
-    'Connects a chat app. It can read everything the account you sign in with can see there, including messages not meant for Orca, and write there as that account. It runs on this computer.'
+    'Connects a chat app. It can read and keep everything your account can see there, write as that account, and give your bots orders and approvals in your name. Turning it off does not end the login: also cancel it in the chat app.'
   )
 }
 

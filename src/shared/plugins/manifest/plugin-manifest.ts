@@ -212,7 +212,15 @@ function buildPluginManifestSchema(enforceEngineFloor: boolean) {
   return z.preprocess(
     upgradePluginManifestV1Names,
     z.discriminatedUnion('manifestVersion', [
-      pluginManifestV1Object.superRefine(validatePluginManifestContributions),
+      pluginManifestV1Object.superRefine((manifest, ctx) => {
+        validatePluginManifestContributions(manifest, ctx)
+        const { chatApps } = manifest.contributes
+        // Why only this field: format 1 never had a floor, and manifests of today must keep passing.
+        if (enforceEngineFloor && chatApps) {
+          const used = { engines: manifest.engines, contributes: { chatApps } }
+          validatePluginEngineFloor(pluginManifestV1Object, used, ctx)
+        }
+      }),
       pluginManifestV2Object.superRefine((manifest, ctx) => {
         validatePluginManifestContributions(manifest, ctx)
         validatePluginExecutionProfile(manifest, ctx)

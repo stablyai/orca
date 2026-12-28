@@ -14310,7 +14310,7 @@
           "reconsent": "Cambió desde que lo aprobaste",
           "instructionalWarning": "Sus comandos pueden actuar por ti o tus agentes",
           "mcpServersWarning": "Da a tus agentes sus servidores MCP, que pueden iniciar programas y actuar por ellos",
-          "chatAppWarning": "Conecta una aplicación de chat. Puede leer allí todo lo que ve la cuenta con la que inicias sesión, incluidos los mensajes que no son para Orca, y escribir como esa cuenta. Se ejecuta en este ordenador.",
+          "chatAppWarning": "Conecta una aplicación de chat. Puede leer y conservar todo lo que tu cuenta ve allí, escribir como esa cuenta y dar órdenes y aprobaciones a tus bots en tu nombre. Desactivarlo no cierra la sesión: cancélala también en la aplicación de chat.",
           "declarativeWarning": "Solo contenido. No ejecuta código.",
           "enable": "Activar plugin",
           "capability": {

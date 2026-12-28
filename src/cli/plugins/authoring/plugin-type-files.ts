@@ -76,6 +76,12 @@ export async function readOrcaAuthorTypings(): Promise<Record<string, string>> {
   for (const { dir, file } of PLUGIN_SURFACE_TYPINGS) {
     typings[dir] = await readFile(join(typingsRoot, 'types', file), 'utf8')
   }
+  if (PLUGIN_CHAT_APPS_ENABLED) {
+    typings['orca-worker'] = typings['orca-worker']!.replace(
+      'export type OrcaWorkerApi = {',
+      "export type OrcaWorkerApi = import('orca/chat').ChatWorkerApi & {"
+    )
+  }
   return typings
 }
 

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { satisfiesOrcaEngineRange } from '../manifest/plugin-manifest-engine-range'
 
 const example = JSON.parse(
   readFileSync(
@@ -20,6 +21,7 @@ async function load(on: boolean) {
     await import('../manifest/plugin-manifest')
   const { fingerprintPluginConsent } = await import('../approval/plugin-consent-fingerprint')
   const { pluginContributionSummarySchema } = await import('./plugin-contribution-summary')
+  const { pluginHostVersion } = await import('../installation/plugin-host-version')
   const { pluginSchemaGeneratedFiles } = await import('../manifest/plugin-json-schema')
   const error = (contributes: unknown, rest: object = {}) => {
     const parsed = parseHostPluginManifest({ ...example, ...rest, contributes })
@@ -31,6 +33,7 @@ async function load(on: boolean) {
     fingerprintPluginConsent,
     pluginContributionSummarySchema,
     pluginSchemaGeneratedFiles,
+    pluginHostVersion,
     error,
     chatAppError: (change: object) => error({ chatApps: [{ ...chatApp, ...change }] })
   }
@@ -70,6 +73,7 @@ describe('chat apps switched on', () => {
     expect(parsed.ok && parsed.manifest.contributes.chatApps).toEqual([chatApp])
     const without = parsePluginManifest({ ...example, contributes: {} })
     // A development folder, whose approval does not name its files.
+    expect(without.ok).toBe(true)
     expect(parsed.ok && fingerprintPluginConsent(parsed.manifest)).not.toBe(
       without.ok && fingerprintPluginConsent(without.manifest)
     )
@@ -80,6 +84,8 @@ describe('chat apps switched on', () => {
     expect(chatAppError({ chatApi: 2 })).toContain(
       'targets chat app version 2, but this Orca supports only 1; update Orca'
     )
+    expect(chatAppError({ chatApi: 1.5 })).toMatch(/must be 1$/)
+    expect(error({ chatApps: [] })).toContain('must be at least 1 item')
     expect(chatAppError({ chatApi: undefined })).toContain('chatApi')
     expect(chatAppError({ color: 'blue' })).toContain('unknown key "color"')
     expect(chatAppError({ fields: [{ key: 'a', title: 'A', kind: 'number' }] })).toContain(
@@ -101,9 +107,27 @@ describe('chat apps switched on', () => {
     expect(error({ chatApps: [chatApp] }, { main: undefined })).toContain('main')
   })
 
-  it('makes an author name the first Orca that reads chat apps', async () => {
-    const { parsePluginManifest } = await load(true)
-    const parsed = parsePluginManifest({ ...example, engines: { orca: '>=1.4.291' } })
-    expect(parsed.ok ? null : parsed.error).toContain('because contributes.chatApps')
+  it('refuses a label nobody can see, and keeps joiners inside a word', async () => {
+    const { chatAppError } = await load(true)
+    for (const label of ['   ', '\n\n', '\u200d', ' \u200c ', '\u3164', '\u2800']) {
+      expect(chatAppError({ name: label })).toContain('must contain visible characters')
+      expect(chatAppError({ fields: [{ key: 'a', title: label }] })).toContain(
+        'must contain visible characters'
+      )
+    }
+    expect(chatAppError({ name: 'می\u200cخواهم' })).toBeNull()
+  })
+
+  it('makes an author name the first Orca that reads chat apps, in both formats', async () => {
+    const { parsePluginManifest, pluginHostVersion } = await load(true)
+    const { execution: _, ...rest } = example
+    const format1 = { ...rest, manifestVersion: 1, pluginApi: 1, publisher: 'acme' }
+    for (const manifest of [example, format1]) {
+      const parsed = parsePluginManifest({ ...manifest, engines: { orca: '>=1.4.291' } })
+      expect(parsed.ok ? null : parsed.error).toContain('because contributes.chatApps')
+      expect(parsePluginManifest(manifest).ok).toBe(true)
+    }
+    // A development build carries an old number, but reads the entry.
+    expect(satisfiesOrcaEngineRange(pluginHostVersion('1.4.214'), '>=1.4.325')).toBe(true)
   })
 })

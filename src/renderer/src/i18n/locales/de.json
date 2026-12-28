@@ -15247,7 +15247,7 @@
           "reconsent": "Seit deiner Genehmigung geändert",
           "instructionalWarning": "Die Plugin-Befehle können in deinem Namen oder dem deiner Agenten handeln",
           "mcpServersWarning": "Gibt deinen Agenten seine MCP-Server, die Programme starten und in ihrem Namen handeln können",
-          "chatAppWarning": "Verbindet eine Chat-App. Kann dort alles lesen, was das Konto sieht, mit dem du dich anmeldest, auch Nachrichten, die nicht für Orca bestimmt sind, und dort als dieses Konto schreiben. Läuft auf diesem Computer.",
+          "chatAppWarning": "Verbindet eine Chat-App. Kann dort alles lesen und behalten, was dein Konto sieht, als dieses Konto schreiben und deinen Bots in deinem Namen Aufträge und Freigaben erteilen. Ausschalten beendet die Anmeldung nicht: Widerrufe sie auch in der Chat-App.",
           "declarativeWarning": "Nur Inhalte. Es wird kein Code ausgeführt.",
           "enable": "Plugin aktivieren",
           "capability": {

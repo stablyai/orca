@@ -14965,7 +14965,7 @@
           "reconsent": "Modifié depuis votre approbation",
           "instructionalWarning": "Ses commandes peuvent agir pour vous ou vos agents",
           "mcpServersWarning": "Donne à vos agents ses serveurs MCP, qui peuvent lancer des programmes et agir en leur nom",
-          "chatAppWarning": "Connecte une application de messagerie. Il peut y lire tout ce que voit le compte avec lequel vous vous connectez, y compris les messages qui ne sont pas destinés à Orca, et y écrire avec ce compte. Il s’exécute sur cet ordinateur.",
+          "chatAppWarning": "Connecte une application de messagerie. Il peut y lire et conserver tout ce que voit votre compte, écrire avec ce compte et donner à vos bots des ordres et des approbations en votre nom. Le désactiver ne met pas fin à la connexion : révoquez-la aussi dans l’application de messagerie.",
           "declarativeWarning": "Contenu uniquement. Aucun code ne s'exécute.",
           "enable": "Activer le plugin",
           "capability": {

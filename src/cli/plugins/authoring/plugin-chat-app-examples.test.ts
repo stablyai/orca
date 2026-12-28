@@ -17,14 +17,14 @@ afterEach(async () => {
 })
 
 /** Type errors of an example in a folder set up the way `orca plugin types` leaves it. */
-async function typeErrors(example: string, edit = (text: string) => text): Promise<string[]> {
+async function typeErrors(example: string): Promise<string[]> {
   const { writePluginTypeFiles } = await import('./plugin-type-files.js')
   const folder = join(root, example)
   await mkdir(folder)
   await writePluginTypeFiles(folder)
   for (const file of ['main.ts', 'chat-library.ts']) {
     const text = await readFile(join(EXAMPLES, example, `${file}.txt`), 'utf8')
-    await writeFile(join(folder, file), file === 'main.ts' ? edit(text) : text)
+    await writeFile(join(folder, file), text)
   }
   const config = ts.parseJsonConfigFileContent(
     { extends: './.orca/types/tsconfig.json', include: ['*.ts'] },

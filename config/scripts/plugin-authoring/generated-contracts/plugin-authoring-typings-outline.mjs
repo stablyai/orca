@@ -34,11 +34,6 @@ export function readTypingsModule(text, fileName, moduleName) {
   for (const statement of blocks.flatMap((block) => block.body.statements)) {
     if (ts.isTypeAliasDeclaration(statement)) {
       types.set(statement.name.text, statement)
-    } else if (ts.isInterfaceDeclaration(statement)) {
-      // Read as `type Name = { ... }`; the outline has one shape for both.
-      const { name, typeParameters, members: list } = statement
-      const type = ts.factory.createTypeLiteralNode(list)
-      types.set(name.text, Object.assign(Object.create(statement), { name, typeParameters, type }))
     } else if (ts.isFunctionDeclaration(statement) && statement.name) {
       const text = print(statement).replace(/^export (declare )?/u, '')
       functions.push({ name: statement.name.text, text, summary: summary(statement) })

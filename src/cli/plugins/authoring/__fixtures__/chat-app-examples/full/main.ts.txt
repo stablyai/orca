@@ -111,8 +111,9 @@ export default function activate(orca: OrcaWorkerApi) {
         async send(post, signal) {
           const answer = await app.post(post, { signal })
           if (answer.status === 'moved') {
+            if (!chat.chatChanged) return { kind: 'never', why: 'refused' }   // an older Orca
             const room = { id: answer.newId, kind: 'group' as const }
-            await chat.chatChanged?.({ what: 'moved', chat: room, from: post.chat })
+            await chat.chatChanged({ what: 'moved', chat: room, from: post.chat })
             return { kind: 'later', afterMs: 0 }   // Orca sends it to the new id
           }
           return answer.status === 'ok'

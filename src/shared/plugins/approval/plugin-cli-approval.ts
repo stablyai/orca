@@ -118,9 +118,9 @@ const EXECUTION_DESCRIPTIONS: Record<PluginExecutionProfile, string> = {
     'Runs its own code in a separate Node.js process on the Orca host, with your user account’s access to that machine.'
 }
 
-// Why beside the profile: a person reads this before a plugin gets their chat account.
+// Why it names files and logins: a person reads this before a plugin gets their chat account.
 const CHAT_APP_DESCRIPTION =
-  'Connects a chat app. It can read everything the account you sign in with can see there, including messages not meant for Orca, and write there as that account.'
+  'It can read your files, use your saved logins, SSH keys and the network, run other programs, and control Orca, including your terminals and agents. Connects a chat app. It can read and keep everything your account can see there, write as that account, and give your bots orders and approvals in your name. Turning it off does not end the login: also cancel it in the chat app.'
 
 /** Content-only plugins never need the flag; main decides this from the verified manifest. */
 export function pluginNeedsCliApproval(manifest: PluginManifest): boolean {

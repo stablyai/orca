@@ -5,19 +5,17 @@
 
 /* oxlint-disable typescript/consistent-type-definitions -- each optional part adds to these interfaces */
 
-declare module 'orca/worker' {
-  import type { ChatApp } from 'orca/chat'
-
-  interface OrcaWorkerApi {
+declare module 'orca/chat' {
+  /** `orca plugin types` adds this to `OrcaWorkerApi`. */
+  export interface ChatWorkerApi {
     readonly chat: {
       /** `id` is the one in `contributes.chatApps`. Call it once, inside `activate`. */
       register(id: string, app: ChatApp): void
     }
   }
-}
 
-declare module 'orca/chat' {
-  // What every plugin needs.
+  // What every plugin needs. Orca and a plugin ignore fields they do not know in what they pass
+  // each other. Only in orca-plugin.json does Orca refuse them.
 
   export interface ChatApp {
     connect(input: {

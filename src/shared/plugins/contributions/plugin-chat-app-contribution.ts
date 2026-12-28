@@ -15,12 +15,19 @@ export const PLUGIN_CHAT_APP_LIMIT = 8
 const FIELD_LIMIT = 16
 const SINCE = PLUGIN_CHAT_APPS_SINCE
 
+/** A label a person can see. Spaces and joiners alone draw nothing, but inside a word they stay. */
+const labelSchema = () =>
+  safePluginDisplayText(z.string().min(1).max(120)).refine(
+    (text) => /[^\s\u2800\p{Default_Ignorable_Code_Point}]/u.test(text),
+    'must contain visible characters'
+  )
+
 const chatApiSchema = lazyZodSchema(() =>
   z
     .number()
     .refine((version) => version === CHAT_API_VERSION, {
       error: (issue) =>
-        typeof issue.input === 'number' && issue.input > CHAT_API_VERSION
+        Number.isInteger(issue.input) && Number(issue.input) > CHAT_API_VERSION
           ? `targets chat app version ${issue.input}, but this Orca supports only ${CHAT_API_VERSION}; update Orca`
           : `must be ${CHAT_API_VERSION}`
     })
@@ -35,9 +42,7 @@ const fieldSchema = lazyZodSchema(() =>
         .regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/, 'starts with a letter; letters, digits, _ -')
         .refine((key) => !isReservedPluginName(key), 'must not be a reserved name')
         .meta(pluginFieldDoc('Key under which the plugin reads the value.', SINCE, ['token'])),
-      title: safePluginDisplayText(z.string().min(1).max(120)).meta(
-        pluginFieldDoc('Label of the box.', SINCE, ['Access token'])
-      ),
+      title: labelSchema().meta(pluginFieldDoc('Label of the box.', SINCE, ['Access token'])),
       description: safePluginDisplayText(z.string().max(1000))
         .optional()
         .meta(pluginFieldDoc('Help text shown under the label.', SINCE)),
@@ -59,9 +64,7 @@ export const pluginChatAppContributionSchema = lazyZodSchema(() =>
           ['my-app']
         )
       ),
-      name: safePluginDisplayText(z.string().min(1).max(120)).meta(
-        pluginFieldDoc('Name shown under Connectors.', SINCE, ['My App'])
-      ),
+      name: labelSchema().meta(pluginFieldDoc('Name shown under Connectors.', SINCE, ['My App'])),
       chatApi: chatApiSchema.meta(
         pluginFieldDoc('Version of the `orca/chat` types the plugin is written for.', SINCE)
       ),
