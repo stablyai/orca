@@ -3,6 +3,7 @@
 
 import type { RuntimeKey } from '../../../../construction/runtime-key'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { AgentMailPart } from '../../../../orchestration/mailbox/agent-mail-part'
 import type { AgentResumePart } from '../../../../agent-session/lifecycle/agent-resume-part'
 import type { QuestionNoticeWriter } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { encodeFederatedControlMessage } from '../../../../orchestration/legacy-remote/federation-control-message'
@@ -45,14 +46,21 @@ export function workerAskNotices(
     Pick<
       OrcaRuntimeService,
       | 'getOrchestrationDb'
-      | 'notifyMessageArrived'
       | 'notifyMessageWaiters'
-      | 'hasMessageWaiterFor'
       | 'ensureOrchestrationFederationRelay'
-      | 'readTerminalMailHold'
-      | 'waitForMailHoldVerdict'
       | 'getTerminalOrchestrationCliTarget'
-    > & { parts: { resume: Pick<AgentResumePart, 'readSleepingMailHold'> } },
+    > & {
+      parts: {
+        mail: Pick<
+          AgentMailPart,
+          | 'notifyMessageArrived'
+          | 'hasMessageWaiterFor'
+          | 'readTerminalMailHold'
+          | 'waitForMailHoldVerdict'
+        >
+        resume: Pick<AgentResumePart, 'readSleepingMailHold'>
+      }
+    },
   taker: string
 ): QuestionNoticeWriter {
   const db = runtime.getOrchestrationDb()

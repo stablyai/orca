@@ -33,6 +33,7 @@ export function createWebWorktreeRemovalCalls(): Pick<
         'worktree.rm',
         {
           worktree: toRuntimeWorktreeSelector(worktreeId),
+          supportsManualBranchRetry: true,
           ...(hostId ? { hostId } : {}),
           force,
           ...(approvedNestedWorktrees ? { approvedNestedWorktrees } : {}),

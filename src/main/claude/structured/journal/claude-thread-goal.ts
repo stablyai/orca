@@ -3,15 +3,15 @@
 import type {
   AgentJournalItemBody,
   AgentJournalThreadGoal
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   claudeMessageIdentity,
   claudeRecord,
   claudeText,
   type ClaudeMessageEnvelope
 } from './claude-structured-item-translation'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import { claudeGoalCheckInReason } from './claude-stop-hook-feedback'
 import type { ClaudeGoalBackgroundWork } from '../../background-tasks/claude-background-task-tracker'

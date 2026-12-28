@@ -296,6 +296,8 @@ export type AcpDialect = AcpDialectBase & {
   inTurnBackgroundExecute?: true
   /** Open calls that start asynchronously and can keep running after a non-cancel turn failure. */
   canOutliveFailedTurn?: (call: { name: string }) => boolean
+  /** False for calls that cannot detach: one left open at a normal turn end gets no task. */
+  canOutliveTurn?: (call: { name: string }) => boolean
   /** Resumes with its own explicit turn on background exit (guarded by Orca's fallback wake). */
   wakesOnBackgroundExit?: true
   /** Older releases than `version` run, but the chat warns with `notice`. */
@@ -391,6 +393,8 @@ export type AcpDialect = AcpDialectBase & {
   invalidOptionValue?(key: string, value: string): string | undefined
   /** Model rejection that may come from a degraded startup model list and warrants one fresh process. */
   staleModelOptionError?(error: AcpAgentError, value: string): boolean
+  /** The agent refused a model write as unknown; its list may be incomplete, so the model may still exist. */
+  unknownModelOption?(error: AcpAgentError): boolean
   /** The agent refused to reopen this session from `cwd` because it keeps it in another folder. */
   sessionInOtherFolder?(error: AcpAgentError, sessionId: string, cwd: string): boolean
   /** Reopen refusal (such as an already-active session) that must fail instead of starting a replacement chat. */

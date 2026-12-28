@@ -12,6 +12,7 @@ import {
   mailboxAddressOf,
   runCoordinatorKey
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { currentCoordinatorAddress } from '../runs/displaced-coordinator'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
 import { assertWorkerCanReport } from '../../../../orchestration/workers/reports/worker-report-admission'
@@ -167,12 +168,14 @@ export const ORCHESTRATION_ASK_METHODS = [
           )
         }
         const reportTo = dispatchReportMailbox(db, askingDispatch)
+        const target = params.to ? resolveOrchestrationParty(params.to, db).address : null
         if (
           params.to &&
           params.to !== `run:${run.id}` &&
           params.to !== reportTo &&
-          resolveOrchestrationParty(params.to, db).address !==
-            mailboxAddressOf(runCoordinatorKey(run))
+          // The handle the Run stored stays a valid name for it: run-show still prints it.
+          target !== mailboxAddressOf(runCoordinatorKey(run)) &&
+          target !== currentCoordinatorAddress(runtime, db, run)
         ) {
           throw new OrchestrationError(
             'dispatch_run_mismatch',
@@ -192,7 +195,7 @@ export const ORCHESTRATION_ASK_METHODS = [
         question = created.question
         // No one coordinates the Run, or its chat was deleted: its worker is told at once.
         dropReaderlessRunQuestions(db, run.id, deletedCoordinatorChat(run))
-        runtime.notifyMessageArrived(to, created.message.type)
+        runtime.parts.mail.notifyMessageArrived(to, created.message.type)
       }
 
       const questionId = question.message_id

@@ -1,4 +1,4 @@
-import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionSlashCommand } from '#shared/agent-session/agent-session-wire'
 import type { AtRestCommandDemand } from './at-rest-command-demand'
 import type { AtRestCommandStamped } from './at-rest-command-stamp'
 

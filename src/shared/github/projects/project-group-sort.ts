@@ -88,6 +88,19 @@ function singleSelectOrder(
   return order.ids.get(value.optionId) ?? order.names.get(value.name)
 }
 
+// Issue-field values join the project option of the same name.
+function singleSelectGroupKey(
+  field: Extract<GitHubProjectField, { kind: 'single-select' }>,
+  order: FieldOrderIndex,
+  value: Extract<ProjectFieldValue, { kind: 'single-select' }>
+): string {
+  const options = field.options ?? []
+  if (!value.name || options.some(({ id }) => id === value.optionId)) {
+    return value.optionId
+  }
+  return options[order.names.get(value.name) ?? -1]?.id ?? `name:${value.name}`
+}
+
 // Preserve the mobile mirror's fallback for partial ordering metadata.
 function getFieldValueForGrouping(
   row: GitHubProjectRow,
@@ -129,7 +142,7 @@ function getFieldValueForGrouping(
   }
   if (field.kind === 'single-select' && value.kind === 'single-select') {
     return {
-      key: value.optionId,
+      key: singleSelectGroupKey(field, orderIndex, value),
       label: value.name,
       orderHint: singleSelectOrder(orderIndex, value) ?? UNKNOWN_INDEX_SENTINEL - 1,
       iteration: null
@@ -205,6 +218,7 @@ export function groupRowsByField(
       bucket = { label, orderHint, iteration, rows: [] }
       buckets.set(key, bucket)
     }
+    bucket.orderHint = Math.min(bucket.orderHint, orderHint)
     bucket.rows.push(row)
   }
   const entries = Array.from(buckets.entries())

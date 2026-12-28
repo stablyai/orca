@@ -249,7 +249,7 @@ export function useCsvTableEditor({
           }
           setError(null)
         },
-        keyDown: (event) =>
+        keyDown: (event, scrollToTop) =>
           csvGridKeyDown(event, {
             selection,
             columns,
@@ -260,6 +260,7 @@ export function useCsvTableEditor({
             edit,
             clear,
             select,
+            scrollToTop,
             cancel: () => {
               setSelected(null)
               setCellEditing(null)

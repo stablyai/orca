@@ -1,10 +1,7 @@
 // The workspaces under a bot's home (handed to it, or made there by its workers): their agents work
 // for the bot, so their approvals are in its Needs you.
-import type { WorkspaceLineage } from '../../../shared/worktree/lineage-types'
-import {
-  parseWorkspaceKey,
-  type WorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
+import type { WorkspaceLineage } from '#shared/worktree/lineage-types'
+import { parseWorkspaceKey, type WorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 /** The ids of the worktrees directly under each home, by home key. */
 export function worktreesUnderHomes(

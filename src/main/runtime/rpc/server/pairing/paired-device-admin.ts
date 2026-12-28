@@ -1,7 +1,7 @@
 import type {
   PairingListDevicesResult,
   PairingRevokeDeviceResult
-} from '../../../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
+} from '#shared/remote-runtime/pairing/pairing-device-admin-contract'
 import type { RemovedPhoneSignOut } from '../../../../phone-account-access/signed-in-phones'
 import type { AccountPhoneSessions } from './account-phone-sessions'
 import { isPairedMobileDevice, isSupersededMobileTokenRow, type DeviceEntry } from './device-entry'

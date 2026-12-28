@@ -1,7 +1,7 @@
 /** The orchestrator's hold on its sidecar: nothing moves on its own or saves before it is read. */
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 import { readWslMoveFinishedMove } from './wsl-move-orchestrator-finished-move'
 import {

@@ -3,17 +3,26 @@ import { codexForkHistory } from './codex-fork-history'
 import { codexForkModelOverrides } from './codex-fork-model-overrides'
 import {
   AgentConversationCopyError,
+  AgentConversationCopySourceMissingError,
   AgentConversationCopyStartError,
   agentConversationCopyRefusal
 } from '../native-chat/conversation-adoption/agent-conversation-copy-error'
 import { isAgentSessionRefusalError } from '../../shared/agent-session/failures/agent-session-wire-refusals'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isPerAccountManagedCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import {
+  LINKED_MANAGED_HOME_MARKER,
+  MANAGED_HOME_MARKER
+} from '../codex-accounts/managed-homes/host-codex-managed-home-ownership'
 import { requireLegacyAgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { parseAgentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import { asRecord } from '../ai-vault/parsing/session-record-fields'
 import type { StructuredAgentSessionAdapter } from '../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
 import {
+  CodexAppServerTimeoutError,
   isCodexAppServerUnsupportedError,
   type CodexAppServerRpc
 } from './app-server/codex-app-server-session'
@@ -26,6 +35,23 @@ type CopyInput = Parameters<NonNullable<StructuredAgentSessionAdapter['copyConve
 
 function unavailable(): never {
   throw new AgentConversationCopyError('Codex could not verify the copied chat.')
+}
+
+async function isAbsent(path: string): Promise<boolean> {
+  return stat(path).then(
+    () => false,
+    (error: unknown) => isDefinitiveAbsence(error) || Promise.reject(error)
+  )
+}
+
+/** Removing an account deletes its markers but may keep its history. */
+async function isRemovedAccountHome(home: string): Promise<boolean> {
+  return (
+    isPerAccountManagedCodexHome(home) &&
+    // In this order: sharing history renames the first marker into the second.
+    (await isAbsent(join(home, MANAGED_HOME_MARKER))) &&
+    (await isAbsent(join(home, LINKED_MANAGED_HOME_MARKER)))
+  )
 }
 
 async function turns(
@@ -79,16 +105,16 @@ export async function copyCodexConversation(
 ) {
   let starting = false
   let dispatched = false
+  const signal = AbortSignal.any([
+    AbortSignal.timeout(60_000),
+    ...(input.signal ? [input.signal] : [])
+  ])
   try {
     if (!input.record || !input.checkpoint || !invocation) {
       return unavailable()
     }
     const { record, checkpoint } = input
-    const signal = AbortSignal.any([
-      AbortSignal.timeout(60_000),
-      ...(input.signal ? [input.signal] : [])
-    ])
-    const home = requireLegacyAgentSessionAccountHome(record.accountHome).path
+    const home = requireLegacyAgentSessionAccountHome(input.accountHome).path
     const stores = [join(home, 'sessions'), join(home, 'archived_sessions')]
     const legacy = parseAgentJournalItemKey(checkpoint.selectedItemId)?.provider === 'legacy'
     const find = async (id: string) =>
@@ -116,6 +142,11 @@ export async function copyCodexConversation(
         'Codex could not find this response in the saved chat. Open the chat again, then fork a response still in its history.'
       )
     }
+    const foundingHome = requireLegacyAgentSessionAccountHome(record.accountHome).path
+    // The founding home is the last resort, so its kept history stays usable after a removal.
+    if ((await isAbsent(home)) || (home !== foundingHome && (await isRemovedAccountHome(home)))) {
+      return missing()
+    }
     let history = legacy && !checkpoint.turnId ? await physicalHistory(undefined) : undefined
     starting = true
     return await runCodexProviderAppServer(
@@ -124,7 +155,7 @@ export async function copyCodexConversation(
         ...invocation,
         resolveLaunchArgs: () => record.launchArgs ?? invocation.resolveLaunchArgs()
       },
-      { timeoutMs: 60_000, signal, experimentalApi: true },
+      { timeoutMs: 60_000, signal, experimentalApi: true, codexHome: home },
       async (rpc, cwd) => {
         starting = false
         let metadata
@@ -291,6 +322,12 @@ export async function copyCodexConversation(
           )
       if (starting) {
         refusal.cause = new AgentConversationCopyStartError(refusal.refusal.message)
+      } else if (
+        refusal.refusal.details?.reason !== 'turnActive' &&
+        !signal.aborted &&
+        !(error instanceof CodexAppServerTimeoutError)
+      ) {
+        refusal.cause = new AgentConversationCopySourceMissingError(refusal.refusal.message)
       }
       refusal.refusal.createAttemptRefusedBeforeCommit = true
       throw refusal

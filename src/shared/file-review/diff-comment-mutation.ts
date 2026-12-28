@@ -18,7 +18,8 @@ export function matchesDeliveredDiffComment(
   return (
     comment.id === snapshot.id &&
     comment.body === snapshot.body &&
-    comment.filePath === snapshot.filePath &&
+    // Moving a Markdown document during delivery does not edit its notes.
+    (comment.source === 'markdown' || comment.filePath === snapshot.filePath) &&
     comment.lineNumber === snapshot.lineNumber &&
     comment.startLine === snapshot.startLine &&
     comment.selectedText === snapshot.selectedText &&
@@ -98,9 +99,13 @@ export function mergeDiffCommentMutation(
     if (!after) {
       return []
     }
+    // Moving a file changes only the path, so the move and another window's edit both stay.
+    const edited = JSON.stringify({ ...before, filePath: after.filePath }) !== JSON.stringify(after)
     // A write that keeps the wording, like a sent mark, must not undo another client's rewording.
     const rewordedElsewhere = after.body === before.body && comment.body !== before.body
-    return [rewordedElsewhere || JSON.stringify(before) === JSON.stringify(after) ? comment : after]
+    const next = edited && !rewordedElsewhere ? after : comment
+    const filePath = after.filePath === before.filePath ? comment.filePath : after.filePath
+    return [next.filePath === filePath ? next : { ...next, filePath }]
   })
   const currentIds = new Set(current.map((comment) => comment.id))
   const added = requested.filter(

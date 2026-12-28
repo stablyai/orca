@@ -4,7 +4,7 @@ import {
 } from '../../../terminal/input/terminal-input-admission'
 import { defineMethod, defineStreamingMethod } from '../../core'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
-import { TerminalViewClaudeAgent } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
+import { TerminalViewClaudeAgent } from '#shared/rpc-contract/terminal/terminal-unary-params'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 import { isClaudeSideloadingRefused } from '../../../../claude/configuration/claude-sideload-policy'
 import { assertTerminalAgentSendable } from '../../terminal/terminal-agent-send-guard'
@@ -12,7 +12,7 @@ import {
   assertTerminalSendExactPtyBinding,
   terminalInputSourceForClient
 } from './terminal-input-delivery'
-import type { ClaudeAgentViewResult } from '../../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
+import type { ClaudeAgentViewResult } from '#shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 
 export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
   defineStreamingMethod({
@@ -45,7 +45,7 @@ export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
       const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
       const ptyId = leaf?.ptyId
       const paneKey = runtime.getLiveTerminalPaneKey(params.terminal)
-      if (!ptyId || !paneKey || isTerminalInputPaused(runtime, ptyId, inputSource)) {
+      if (!ptyId || !paneKey || isTerminalInputPaused(runtime.parts.views, ptyId, inputSource)) {
         return { view: { status: 'unavailable' } }
       }
       const rows = agentHookServer.getStatusSnapshotForPane(paneKey)
@@ -87,11 +87,11 @@ export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
             if (!(await agentHookServer.agentAcceptsInput(paneKey))) {
               throw new Error('terminal_guard_not_writable')
             }
-            const status = await runtime.getTerminalAgentStatus(params.terminal)
+            const status = await runtime.parts.agents.getTerminalAgentStatus(params.terminal)
             if (status.status === 'permission') {
               throw new Error('terminal_guard_permission')
             }
-            const result = await runtime.sendTerminal(
+            const result = await runtime.parts.input.sendTerminal(
               params.terminal,
               { text: input },
               {
