@@ -103,7 +103,11 @@ export function AppearanceWindowSidebarSection({
         forceVisible={forceVisiblePrimary}
       />
 
-      <SearchableSetting {...alwaysShowHeaderControlsEntry} forceVisible={forceVisiblePrimary}>
+      <SearchableSetting
+        id="sidebar-header-buttons"
+        {...alwaysShowHeaderControlsEntry}
+        forceVisible={forceVisiblePrimary}
+      >
         <SettingsSwitchRow
           label={alwaysShowHeaderControlsEntry.title}
           description={alwaysShowHeaderControlsEntry.description}
