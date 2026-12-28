@@ -1,0 +1,103 @@
+/// <reference types="chrome" />
+import { describe, expect, it } from 'vitest'
+import {
+  matchesOrcaTabQuery,
+  parseTabQueryUrlPatterns,
+  type OrcaTabQueryContext
+} from './browser-extension-tab-query'
+
+const CONTEXT: OrcaTabQueryContext = {
+  callerWindowId: 1,
+  lastFocusedWindowId: 1,
+  windowTypeById: new Map([[1, 'normal']])
+}
+
+function makeTab(overrides: Partial<chrome.tabs.Tab> = {}): chrome.tabs.Tab {
+  return {
+    id: 1,
+    index: 0,
+    windowId: 1,
+    active: true,
+    highlighted: true,
+    selected: true,
+    pinned: false,
+    discarded: false,
+    autoDiscardable: true,
+    incognito: false,
+    groupId: -1,
+    ...overrides
+  }
+}
+
+function matchUrl(pattern: string, rawUrl: string): boolean {
+  const parsed = parseTabQueryUrlPatterns(pattern)
+  expect(parsed.ok).toBe(true)
+  return parsed.ok && parsed.matchers[0](rawUrl)
+}
+
+describe('parseTabQueryUrlPatterns', () => {
+  it('matches SCHEME_ALL patterns including extension, chrome, data, ports, IPv6 and query literals', () => {
+    expect(matchUrl('chrome-extension://abc/*', 'chrome-extension://abc/options.html#top')).toBe(
+      true
+    )
+    expect(matchUrl('chrome-extension://abc/*', 'chrome-extension://abc')).toBe(true)
+    expect(matchUrl('chrome://settings/*', 'chrome://settings/privacy')).toBe(true)
+    expect(matchUrl('data:text/html,*', 'data:text/html,<h1>Hi</h1>#frag')).toBe(true)
+    expect(matchUrl('https://example.com:443/*', 'https://example.com/')).toBe(true)
+    expect(matchUrl('http://localhost:3000/*', 'http://localhost:3000/app')).toBe(true)
+    expect(matchUrl('http://localhost:3000/*', 'http://localhost:4000/app')).toBe(false)
+    expect(matchUrl('http://[0:0:0:0:0:0:0:1]:8080/*', 'http://[::1]:8080/a')).toBe(true)
+    expect(matchUrl('https://example.com/search?q=*', 'https://example.com/search?q=orca')).toBe(
+      true
+    )
+    expect(matchUrl('https://example.com/search?q=*', 'https://example.com/searchXq=orca')).toBe(
+      false
+    )
+    expect(
+      matchUrl('https://example.com/*a*a*a*a*a*b', `https://example.com/${'a'.repeat(200)}`)
+    ).toBe(false)
+  })
+
+  it('rejects malformed url patterns', () => {
+    for (const pattern of [
+      '',
+      'not-a-pattern',
+      'https:///nohost',
+      '*://localhost:3000/*',
+      'http://localhost:99999/*',
+      'https://example.com?a=1/b',
+      'https://user@example.com/*',
+      'http://[bad]/*',
+      'data:'
+    ]) {
+      expect(parseTabQueryUrlPatterns(pattern)).toEqual({ ok: false, pattern })
+    }
+  })
+
+  it('parses file:// patterns as valid syntax but denies all file:// tabs', () => {
+    expect(matchUrl('file:///*', 'file:///etc/hosts')).toBe(false)
+    expect(matchUrl('<all_urls>', 'file:///etc/hosts')).toBe(false)
+    expect(matchUrl('<all_urls>', 'about:blank')).toBe(false)
+    expect(matchUrl('<all_urls>', 'https://example.com/app')).toBe(true)
+  })
+})
+
+describe('matchesOrcaTabQuery url and title filtering', () => {
+  it('withholds tabs lacking url/title and leaves empty url/title filters unfiltered', () => {
+    const hidden = makeTab()
+    expect(matchesOrcaTabQuery(hidden, { url: '<all_urls>' }, CONTEXT)).toBe(false)
+    expect(matchesOrcaTabQuery(hidden, { title: '*' }, CONTEXT)).toBe(false)
+    expect(matchesOrcaTabQuery(hidden, { url: [] }, CONTEXT)).toBe(true)
+    expect(matchesOrcaTabQuery(hidden, { title: '' }, CONTEXT)).toBe(true)
+
+    const visible = makeTab({ url: 'https://github.com/stablyai/orca', title: 'Orca - GitHub' })
+    expect(
+      matchesOrcaTabQuery(
+        visible,
+        { url: ['https://gitlab.com/*', 'https://github.com/*'], title: '*GitHub' },
+        CONTEXT
+      )
+    ).toBe(true)
+    expect(matchesOrcaTabQuery(visible, { title: 'Orca - ?' }, CONTEXT)).toBe(false)
+  })
+})
