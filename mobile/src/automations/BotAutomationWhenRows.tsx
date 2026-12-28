@@ -1,5 +1,6 @@
 // An agent's automation's When: the desktop's cadence menu as rows, with "Only on events" and
 // "When something happens…", which drafts the change in the agent's chat.
+import { useState } from 'react'
 import { describeAutomationSchedule } from '../../../src/shared/automations/scheduling/automation-schedules'
 import { buildAutomationCronSchedule } from '../../../src/shared/automations/scheduling/automation-schedule-occurrences'
 import { ListGroup } from '../components/list/ListGroup'
@@ -74,9 +75,14 @@ export function BotAutomationWhenRows(props: {
     descriptor.kind === 'weekly'
       ? descriptor.kind
       : null
-  const hour = 'hour' in descriptor ? descriptor.hour : 9
+  // An hourly rule holds no hour, and only a weekly one a day, so switching back needs the last ones.
+  const [last, setLast] = useState({ hour: 9, day: 1 })
+  const hour = 'hour' in descriptor ? descriptor.hour : last.hour
   const minute = 'minute' in descriptor ? descriptor.minute : 0
-  const day = 'dayOfWeek' in descriptor ? descriptor.dayOfWeek : 1
+  const day = 'dayOfWeek' in descriptor ? descriptor.dayOfWeek : last.day
+  if (hour !== last.hour || day !== last.day) {
+    setLast({ hour, day })
+  }
   const build = (next: Preset, at: { hour?: number; minute?: number; day?: number }) =>
     props.change({
       eventsOnly: false,
