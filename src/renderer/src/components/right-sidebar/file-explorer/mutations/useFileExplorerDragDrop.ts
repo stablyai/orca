@@ -38,6 +38,7 @@ type UseFileExplorerDragDropResult = {
   stopDragEdgeScroll: () => void
   rootDragHandlers: {
     onDragOverCapture: (e: React.DragEvent) => void
+    onDragLeaveCapture: (e: React.DragEvent) => void
     onDragOver: (e: React.DragEvent) => void
     onDragEnter: (e: React.DragEvent) => void
     onDragLeave: (e: React.DragEvent) => void
@@ -122,6 +123,15 @@ export function useFileExplorerDragDrop({
         }
       },
       [startDragEdgeScroll]
+    ),
+    // Rows stop dragleave bubbling. Stop scrolling only when the drag leaves the explorer.
+    onDragLeaveCapture: useCallback(
+      (e: React.DragEvent) => {
+        if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) {
+          stopDragEdgeScroll()
+        }
+      },
+      [stopDragEdgeScroll]
     ),
     // OS file drags never reach here; the explorer's OS-drop owner sets their drop effect.
     onDragOver: useCallback((e: React.DragEvent) => {
