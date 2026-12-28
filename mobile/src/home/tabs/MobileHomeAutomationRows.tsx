@@ -33,6 +33,12 @@ export const MobileHomeAutomationRow = memo(function MobileHomeAutomationRow(pro
   disabled: boolean
   onToggle: (row: MobileAutomationRow, enabled: boolean) => void
   onOpen: (automationId: string) => void
+  /** In place of the page's schedule line, e.g. when it next runs or how its last run went. */
+  subtitle?: string
+  /** The subtitle reads as a failure. */
+  alert?: boolean
+  /** Kept whole after the subtitle, which shortens first on a narrow phone. */
+  subtitleEnd?: string
 }) {
   const styles = useThemedStyles(stylesSheet)
   const list = useThemedStyles(listSheet)
@@ -41,13 +47,23 @@ export const MobileHomeAutomationRow = memo(function MobileHomeAutomationRow(pro
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const [pressed, setPressed] = useState(false)
   const { automation } = props.row
-  const { subtitle, orphan } = automationRowSubtitle(props.row, props.project, t, intlLocale)
+  const schedule = automationRowSubtitle(props.row, props.project, t, intlLocale)
+  const subtitle = props.subtitle ?? schedule.subtitle
+  const alert = props.subtitle === undefined ? schedule.orphan : props.alert === true
+  const end = props.subtitle === undefined ? undefined : props.subtitleEnd
   return (
     // Siblings, not nested, so screen readers reach the switch apart from the row.
     <View style={[list.row, pressed && list.rowPressed]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${automation.name}, ${mobileTuiAgentLabel(automation.agentId)}, ${subtitle}`}
+        accessibilityLabel={[
+          automation.name,
+          mobileTuiAgentLabel(automation.agentId),
+          subtitle,
+          end
+        ]
+          .filter(Boolean)
+          .join(', ')}
         onPressIn={() => setPressed(true)}
         onPressOut={() => setPressed(false)}
         onPress={() => props.onOpen(automation.id)}
@@ -57,13 +73,18 @@ export const MobileHomeAutomationRow = memo(function MobileHomeAutomationRow(pro
           {automation.name}
         </Text>
         <View style={styles.subtitleLine}>
-          {orphan ? null : <MobileAgentIcon agentId={automation.agentId} size={12} />}
+          {schedule.orphan ? null : <MobileAgentIcon agentId={automation.agentId} size={12} />}
           <Text
-            style={[list.subtitle, styles.subtitle, orphan && { color: colors.statusRed }]}
+            style={[list.subtitle, styles.subtitle, alert && { color: colors.statusRed }]}
             numberOfLines={1}
           >
             {subtitle}
           </Text>
+          {end ? (
+            <Text style={[list.subtitle, styles.subtitleEnd]} numberOfLines={1}>
+              {`· ${end}`}
+            </Text>
+          ) : null}
         </View>
       </Pressable>
       <View style={list.trailing}>
@@ -80,7 +101,7 @@ export const MobileHomeAutomationRow = memo(function MobileHomeAutomationRow(pro
   )
 })
 
-/** A recent run with its outcome and age; tap opens the run. */
+/** A run with its outcome and age; tap opens the run. */
 export const MobileHomeAutomationRunRow = memo(function MobileHomeAutomationRunRow(props: {
   run: MobileAutomationRun
   now: number
@@ -137,5 +158,6 @@ function runSpinnerStatus(run: MobileAutomationRun) {
 
 const stylesSheet = themedStyleSheet(() => ({
   subtitleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  subtitle: { flexShrink: 1 }
+  subtitle: { flexShrink: 1 },
+  subtitleEnd: { flexShrink: 0 }
 }))

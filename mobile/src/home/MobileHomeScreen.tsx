@@ -53,14 +53,10 @@ import { holdsStoredBotHomeChat } from '../bots/chats/stored-bot-home-chat'
 import { BotOpeningToast } from './bots/BotOpeningToast'
 import { botLinkPublishGeneration, subscribeToPendingBotLink } from '../bots/links/pending-bot-link'
 import { useOpenBotHome } from '../bots/chats/use-open-bot-home'
-import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
 import { MobileHomeNavigation } from './tabs/MobileHomeNavigation'
 import { HomeTabBarUnderKeyboard, HomeTabPane } from './tabs/MobileHomeTabBar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
-
-// Floating button height (56), gap above the tab bar, hitSlop (6), and breathing room for trailing controls.
-const FAB_CLEARANCE = 56 + spacing.lg + 6 + spacing.md
 
 function useHomeFocus(cancelBot: () => void): boolean {
   useAppScreenFocus(
@@ -103,13 +99,13 @@ export function MobileHomeScreen() {
   const [actionTarget, setActionTarget] = useSheetHost(sortedHosts)
   const account = usePhoneComputersState()
   const [confirmRemove, setConfirmRemove] = useRemoveQuestion()
-  const [automationsHostId, setAutomationsHostId] = useState<string | null>(null)
   const [newBotOpen, setNewBotOpen] = useState(false)
   const openBotHome = useOpenBotHome({ standalone: true })
   const [tabBarHeight, setTabBarHeight] = useState(0)
   const [agentsBarHeight, setAgentsBarHeight] = useState(0)
   const [botsBarHeight, setBotsBarHeight] = useState(0)
   const [feedBarHeight, setFeedBarHeight] = useState(0)
+  const [automationsBarHeight, setAutomationsBarHeight] = useState(0)
   // An older tap cannot open a chat after leaving Home or making another choice.
   const botTap = useRef(0)
   const [openingBot, setOpeningBot] = useState(false)
@@ -126,11 +122,12 @@ export function MobileHomeScreen() {
     [cancelBot, switchTab]
   )
   const focused = useHomeFocus(cancelBot)
-  // What Home's bottom chrome covers: the tab bar, plus the Feed, Agents or Bots bar above it.
+  // What Home's bottom chrome covers: the tab bar, plus the shown tab's own bar above it.
   const barHeights: Partial<Record<HomeTabId, number>> = {
     feed: data.hostCatalog.length ? feedBarHeight : 0,
     agents: agentsBarHeight,
-    bots: botsBarHeight
+    bots: botsBarHeight,
+    automations: automationsBarHeight
   }
   const bottomCovered = tabBarHeight + (barHeights[tab] ?? 0)
   // The pill floats over whatever screen is on top, so only a focused Home asks it to clear Home's bars.
@@ -198,6 +195,10 @@ export function MobileHomeScreen() {
   const openAutomation = useCallback(
     (hostId: string, automation: string, run?: string) =>
       openMobileAutomations(hostId, { automation, run }),
+    [openMobileAutomations]
+  )
+  const newAutomation = useCallback(
+    (hostId: string) => openMobileAutomations(hostId, { create: true }),
     [openMobileAutomations]
   )
 
@@ -282,9 +283,6 @@ export function MobileHomeScreen() {
 
   const newWorkspace = () =>
     data.router.push(newWorkspaceOverlayHref(data.connectedHosts.map((host) => host.id)))
-  const automationsHasFab =
-    automationsHostId != null && data.hostStates[automationsHostId] === 'connected'
-  const automationsBottomInset = spacing.xl + (automationsHasFab ? FAB_CLEARANCE : 0)
 
   if (atStart) {
     return <AccountStartScreen />
@@ -373,22 +371,15 @@ export function MobileHomeScreen() {
                     hostCatalogLoaded={data.hostCatalogLoaded}
                     hostCatalogAuthoritative={data.hostCatalogAuthoritative}
                     hostStates={data.hostStates}
-                    bottomInset={automationsBottomInset}
+                    bottomInset={spacing.xl}
                     onOpenAutomation={openAutomation}
-                    onHostChange={setAutomationsHostId}
+                    onNewAutomation={newAutomation}
+                    onBarHeightChange={setAutomationsBarHeight}
                   />
                 )}
               </HomeTabPane>
             ) : null
           )}
-          <MobileHomeFab
-            visible={tab === 'automations' && automationsHasFab}
-            accessibilityLabel={t('home.automationsTab.newAutomation', 'New automation')}
-            bottom={spacing.lg}
-            onPress={() =>
-              automationsHasFab && openMobileAutomations(automationsHostId, { create: true })
-            }
-          />
         </View>
         <View onLayout={(event) => setTabBarHeight(event.nativeEvent.layout.height)}>
           <HomeTabBarUnderKeyboard focused={focused}>
