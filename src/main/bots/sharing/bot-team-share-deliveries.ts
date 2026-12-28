@@ -22,7 +22,7 @@ import type { BotHostUpdates } from '#shared/rpc-contract/bots-params'
 import { botSharedWithAccount } from '../team-share/bot-share-access'
 
 type ShareResolved = Extract<ConnectorDelivery, { kind: 'share_resolved' }>
-export type SharedBotsEditor = {
+type SharedBotsEditor = {
   list: () => readonly Pick<Bot, 'id' | 'shares'>[]
   // BotController.update: the edit reads the bot as saved, inside its write queue.
   update: (

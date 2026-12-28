@@ -206,6 +206,7 @@ export function createConnectorCloud({
             : undefined
         ])
       },
+      sharesSaved: () => runtime.bots.sharesSaved(),
       triggers: () =>
         connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId)),
       runTrigger: (delivery) =>
@@ -263,9 +264,8 @@ export function createConnectorCloud({
       itemAnswer: (delivery) =>
         handleBotItemAnswerDelivery(runtimeBotItemAnswerDeps(runtime), delivery),
       itemAskCardsEnabled: () => store.getSettings().experimentalSlackQuestionCards === true,
-      helloAnswered: (answer, webhookEndsTo, listed) => {
+      helloAnswered: (answer, webhookEndsTo) => {
         webhooks.helloAnswered(answer, webhookEndsTo)
-        runtime.parts.bots.botInviteMail.helloTaken(listed, answer.sharesHeld)
         migratePlaces()
         slackDrain.onHello()
         if (teamSharingOn()) {

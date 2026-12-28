@@ -21,7 +21,7 @@ export async function createBotHarness(
   await writeBotHome(localBotHomeFilesystem, join(botsRoot, savedBot.id), savedBot)
   const agentChangedCalls: Bot[] = []
   let flushCount = 0
-  let flushError: Error | null = null
+  let flushed = Promise.resolve()
   const rootCalls: string[] = []
   const store = {
     getBots: () => [savedBot],
@@ -37,9 +37,7 @@ export async function createBotHarness(
     getSettings: () => ({}),
     flushPendingOrThrowAsync: async () => {
       flushCount += 1
-      if (flushError) {
-        throw flushError
-      }
+      await flushed
     }
   }
   const bots = new BotController({
@@ -85,8 +83,8 @@ export async function createBotHarness(
     rootBySession,
     rootCalls,
     flushes: () => flushCount,
-    failFlushes: (error: Error | null) => {
-      flushError = error
+    holdFlushes: (until: Promise<void>) => {
+      flushed = until
     },
     agentChangedCalls,
     bot: () => savedBot

@@ -78,8 +78,8 @@ const SOURCES = ['slack', 'linear', 'github', 'discord']
 export const ConnectorHelloAnswer = lazyZodSchema(() =>
   ConnectorHelloResponse.extend({
     wake: ConnectorHelloWakeOfferSchema,
-    // Absent from a cloud that doesn't say which shares it holds.
-    sharesHeld: z.array(z.string()).optional().catch(undefined)
+    // Absent from a cloud that doesn't say which shares it holds; unreadable, it holds none.
+    sharesHeld: z.array(z.string()).optional().catch([])
   })
 )
 

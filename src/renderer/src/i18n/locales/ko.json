@@ -35228,7 +35228,7 @@
       "shareWithTeammates": "팀원과 공유…",
       "addLabel": "사람 추가",
       "done": "완료",
-      "emailNotSent": "이메일이 아직 전송되지 않음",
+      "emailNotSent": "이메일이 전송되지 않음",
       "invite": "{{email}} 초대",
       "inviteActions": "{{name}}의 초대 작업",
       "invited": "초대됨",

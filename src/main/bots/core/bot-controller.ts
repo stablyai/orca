@@ -87,6 +87,7 @@ export type BotControllerDependencies = {
 export class BotController {
   // One change at a time: two creates must never write the same home folder.
   private tail: Promise<unknown> = Promise.resolve()
+  private sharesWrite: Promise<void> | null = null
   private readonly avatarUploads: BotAvatarUploadGate<BotStore>
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
@@ -266,12 +267,7 @@ export class BotController {
       }
       store.saveBot(next)
       if (updates.shares) {
-        // On disk before a hello tells the cloud: a crash first would take the share back everywhere.
-        await persistBotStore(store).catch((error: unknown) => {
-          // Not changed after all, so a retried removal still ends the person's access.
-          store.saveBot(stored)
-          throw error
-        })
+        await this.persistShares(store, stored)
       }
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)
@@ -280,6 +276,29 @@ export class BotController {
       }
       return next
     })
+  }
+
+  /** Resolves once no changed share list still waits for the disk: a hello before that could name a
+   *  share a crash takes back. */
+  async sharesSaved(): Promise<void> {
+    while (this.sharesWrite) {
+      await this.sharesWrite
+    }
+  }
+
+  /** A refused write restores the record, so a retried removal still ends the person's access. */
+  private async persistShares(store: BotStore, before: Bot): Promise<void> {
+    const write = Promise.withResolvers<void>()
+    this.sharesWrite = write.promise
+    try {
+      await persistBotStore(store)
+    } catch (error) {
+      store.saveBot(before)
+      throw error
+    } finally {
+      this.sharesWrite = null
+      write.resolve()
+    }
   }
 
   /** A square PNG of at least Slack's 512 px becomes the bot's picture, kept in its home. With

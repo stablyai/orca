@@ -117,6 +117,12 @@ export class ConnectorCloud {
     }
   }
 
+  /** Which of these shares the cloud holds, waiting a short time for it to take them; signed out, none. */
+  async sharesHeld(shareIds: readonly string[]): Promise<string[]> {
+    this.reconcile()
+    return (await this.client?.sharesHeld(shareIds)) ?? []
+  }
+
   /** The desktop signed in, switched accounts or refreshed its sign-in. */
   accountChanged(): void {
     // A new sign-in may lift a stop the cloud made; a fresh client asks again.

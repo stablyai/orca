@@ -35860,7 +35860,7 @@
       "shareWithTeammates": "Partager avec des coéquipiers…",
       "addLabel": "Ajouter des personnes",
       "done": "Terminé",
-      "emailNotSent": "E-mail pas encore envoyé",
+      "emailNotSent": "E-mail non envoyé",
       "invite": "Inviter {{email}}",
       "inviteActions": "Actions d’invitation pour {{name}}",
       "invited": "Invité",

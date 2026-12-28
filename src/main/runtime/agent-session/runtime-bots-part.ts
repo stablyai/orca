@@ -26,7 +26,6 @@ import { watchBotSettingsChangeSources } from '../../bots/settings/bot-settings-
 import type { BotShareDownloadPolicy } from '../../bots/sharing/bot-share-receive'
 import type { BotShareService } from '../../bots/sharing/bot-share-service'
 import type { BotInviteCloudCall } from '../../bots/team-share/bot-invite-email'
-import { BotInviteMail } from '../../bots/team-share/bot-invite-mail'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import type { ConnectorGitHubInstallations } from '../../connector-cloud/connector-github-installations'
 import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
@@ -62,10 +61,6 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   phoneAccess: Pick<PhoneAccountAccess, 'renew' | 'phones' | 'teammates'> | null = null
   /** This host's signed-in Orca Cloud calls, set where its connector installs. */
   botCloudAuth: BotInviteCloudCall | null = null
-  readonly botInviteMail = new BotInviteMail({
-    bots: () => this.bots,
-    cloudCall: () => this.botCloudAuth
-  })
   /** The host's access requests; null on a host without a connector. */
   botAccessWatch: Pick<BotAccessRequestWatch, 'list' | 'answered'> | null = null
   /** The host's GitHub orgs as its connector says them; null on a host without a connector. */
