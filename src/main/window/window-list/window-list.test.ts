@@ -47,6 +47,7 @@ import {
   type AppWindowRestore
 } from '../app-window-registry'
 import { AppWindowListCoordinator } from './app-window-list-coordinator'
+import { WindowListMetadataStore } from './window-list-metadata'
 import {
   WindowListPersistence,
   parsePersistedWindowList,
@@ -245,6 +246,38 @@ describe('window list persistence and sequenced restore', () => {
         payload: { claims: [{ kind: 'workspace', id: 'local:wt-1', instanceId: 'inst-1' }] }
       }
     ])
+  })
+
+  it('restores committed groups after a crash between a bot folder preview and its save', async () => {
+    coordinator = new AppWindowListCoordinator()
+    await coordinator.initialize(profileDir)
+    registerFakeWindow({ kind: 'bot', restore: 'window-list', windowKey: 'pop' })
+    coordinator.ui.seed('pop', { collapsedGroups: ['bot-folder:opened'] })
+    coordinator.ui.update('pop', {
+      collapsedGroups: ['bot-folder:closed', 'unrelated'],
+      botFolderOrigins: [
+        ['closed', 'transfer'],
+        ['opened', 'transfer']
+      ]
+    })
+    const file = new WindowListPersistence(windowListFilePath(profileDir))
+    const restart = async () => {
+      await file.writeNow(coordinator!.snapshot())
+      const [planned] = planWindowRestore(await file.read()).secondaries
+      const fresh = new WindowListMetadataStore()
+      fresh.applyRestoredSecondary(planned!)
+      return fresh.seed('pop', {})
+    }
+    expect(coordinator.ui.seed('pop', {}).collapsedGroups).toEqual([
+      'bot-folder:closed',
+      'unrelated'
+    ])
+    const restored = await restart()
+    expect(restored.collapsedGroups?.toSorted()).toEqual(['bot-folder:opened', 'unrelated'])
+    expect(restored.botFolderOrigins).toBeUndefined()
+    coordinator.ui.update('pop', { botFolderOrigins: [] })
+    expect((await restart()).collapsedGroups).toEqual(['bot-folder:closed', 'unrelated'])
+    file.close()
   })
 
   it('prunes corrupt, companion, duplicate and unrestorable entries, validates bounds, and caps macOS fullscreen per display', () => {

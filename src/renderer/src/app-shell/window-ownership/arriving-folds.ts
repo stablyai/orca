@@ -61,6 +61,7 @@ type ArrivingBotFold = {
   folded: boolean
   together: ReadonlySet<string>
   held: Set<string>
+  deferred?: boolean
   revision: number
 }
 const pendingBotFolds = new Map<string, ArrivingBotFold>()
@@ -137,7 +138,7 @@ function syncBotFoldMirror(): void {
   mirrorArrivingBotFolds(pendingBotFolds.size ? inheritedBotFolds : undefined)
 }
 
-function savePendingBotFolds(retryLock = true): void {
+function savePendingBotFolds(retry = true): void {
   if (!pendingBotFolds.size) {
     return
   }
@@ -150,6 +151,8 @@ function savePendingBotFolds(retryLock = true): void {
   let changed = false
   const waiting = new Set<string>()
   void saveFolders((layout) => {
+    // This edit includes requests that arrived while waiting for the lock.
+    botFoldSaveRequested = false
     handled = new Map(pendingBotFolds)
     const inherited = inheritedBotFolds(layout.folders)
     const folders = layout.folders.map((folder) => {
@@ -159,6 +162,7 @@ function savePendingBotFolds(retryLock = true): void {
       }
       const reveal = folded ? pendingBotFolderReveal(folder.id) : undefined
       if (reveal) {
+        pendingBotFolds.get(folder.id)!.deferred = true
         waiting.add(folder.id)
         if (!waitingForReveal.has(reveal)) {
           waitingForReveal.add(reveal)
@@ -184,8 +188,9 @@ function savePendingBotFolds(retryLock = true): void {
       botFoldSaveRequested = false
       savePendingBotFolds()
     } else if (
-      !handled &&
-      retryLock &&
+      !saved &&
+      (!handled || changed) &&
+      retry &&
       pendingBotFolds.size &&
       inheritedBotFolds(readBotFolders()).size
     ) {
@@ -296,20 +301,27 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
   if (!hydrated || !isMainWindow()) {
     pendingBotFolds.clear()
   } else {
-    for (const [id, { held }] of pendingBotFolds) {
+    for (const [id, pending] of pendingBotFolds) {
+      const { held, together } = pending
+      if (pending.folded && !pending.foldedBefore && pendingBotFolderReveal(id)) {
+        pending.deferred = true
+      }
       for (const workspace of held) {
         if ((next.ownerByWorkspace[workspace] ?? MAIN_WINDOW_KEY) !== MAIN_WINDOW_KEY) {
           held.delete(workspace)
         }
       }
-      if (!held.size) {
+      // A reveal kept this heading open. Later arrivals never inherited the deferred close.
+      if (!held.size || (pending.deferred && held.isDisjointFrom(together))) {
         pendingBotFolds.delete(id)
       }
     }
     if (leftFrom.size) {
       rememberBotFoldArrivals(leftFrom, foldsByWindow, botFolders, held)
     }
-    savePendingBotFolds()
+    if (!savingBotFolds || leftFrom.size) {
+      savePendingBotFolds()
+    }
   }
   syncBotFoldMirror()
   if (leftFrom.size === 0) {
@@ -371,11 +383,18 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
   if (!isMainWindow()) {
     followMainDeparture(foldsByWindow, botFolders, held, leftFrom)
   }
+  const botFolderOrigins = isMainWindow() ? undefined : receivingBotFolderOrigins()
+  const pending = new Set(botFolderOrigins?.map(([id]) => id))
   void window.api.ui
     .set({
       collapsedGroups: [...collapsedGroups],
       botChatFolds,
-      ...(!isMainWindow() && { botFolderOrigins: receivingBotFolderOrigins() })
+      ...(botFolderOrigins && {
+        botFolderOrigins,
+        savedBotFolderFolds: botFolders.flatMap(({ id, folded }) =>
+          pending.has(id) ? [[id, folded] as const] : []
+        )
+      })
     })
     .catch(console.error)
 }

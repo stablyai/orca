@@ -124,6 +124,8 @@ export type WindowFolds = {
   readonly botFolderHandoffId?: string
   /** An intermediate window may be showing a main-window choice that can still fail. */
   readonly botFolderOrigins?: readonly (readonly [string, string])[]
+  /** Committed folds behind previews, used if the app exits before settlement. */
+  readonly savedBotFolderFolds?: readonly (readonly [string, boolean])[]
   /** Provisional mirror values for older receivers. They may have been withdrawn since publication. */
   readonly pendingBotFolderFolds?: readonly (readonly [string, boolean])[]
   readonly botChatFolds: Record<string, BotChatFold>

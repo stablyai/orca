@@ -8,6 +8,7 @@ import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-b
 import { DEFAULT_WORKTREE_CARD_PROPERTIES } from '../../../../shared/worktree/row-display/card-properties'
 import { isMainWindow, isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { restoreBotFolderOrigins } from '@/app-shell/window-ownership/bot-folder-arrivals'
+import { parseBotFolderOrigins } from '#shared/ui-chrome/window-chrome-ui-state'
 import type { WindowFolds } from '#shared/window-ownership/window-claims'
 import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 
@@ -32,8 +33,9 @@ export function hydratePersistedUIAfterStartupRead({
     !isMainWindow() ? { ...persistedUI, activeView: 'terminal' } : persistedUI,
     'startup'
   )
-  if (persistedUI.botFolderOrigins?.length) {
-    restoreBotFolderOrigins(persistedUI.botFolderOrigins)
+  const origins = parseBotFolderOrigins(persistedUI.botFolderOrigins)
+  if (origins?.length) {
+    restoreBotFolderOrigins(origins)
   }
   return true
 }

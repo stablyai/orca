@@ -5,6 +5,7 @@ import type { BotFolder } from './bot-sidebar-folders'
 
 // Only main publishes. A native UI update can arrive late or never arrive at all.
 const key = `${BOT_FOLDER_KEY}.handoff`
+const reset = JSON.stringify({ sent: [], reset: true })
 type Members = readonly (readonly [string, string])[]
 type Choice = { id: string; folded: boolean; inheritedFrom?: boolean }
 type Handoff = { members: Members; choices: Choice[] }
@@ -59,10 +60,12 @@ function compactDepartures(): void {
   sent = [...completed.slice(-recentCompletions), ...active]
 }
 
-function publish(): void {
+function publish(restarting = false): void {
   compactDepartures()
   try {
-    if (live || sent.length || latest) {
+    if (restarting) {
+      localStorage.setItem(key, reset)
+    } else if (live || sent.length || latest) {
       localStorage.setItem(key, JSON.stringify({ live, sent, latest }))
     } else {
       localStorage.removeItem(key)
@@ -161,7 +164,7 @@ export function snapshotBotFolderHandoff(
     latest = transfer
     sent.push({ transfer, handoff, manual: manual?.length ? manual : undefined })
   }
-  publish()
+  publish(!transfer)
 }
 
 export function withdrawBotFolderHandoff(id: string): void {
@@ -179,11 +182,43 @@ export function withdrawBotFolderHandoff(id: string): void {
   }
 }
 
+function validHandoff(value: Handoff | undefined): boolean {
+  return (
+    value === undefined ||
+    (Array.isArray(value?.members) &&
+      value.members.every(
+        (pair) =>
+          Array.isArray(pair) && pair.length === 2 && pair.every((v) => typeof v === 'string')
+      ) &&
+      Array.isArray(value.choices) &&
+      value.choices.every(
+        (choice) =>
+          typeof choice?.id === 'string' &&
+          typeof choice.folded === 'boolean' &&
+          (choice.inheritedFrom === undefined || typeof choice.inheritedFrom === 'boolean')
+      ))
+  )
+}
+
 function publication(): Publication | undefined {
   try {
     const raw = localStorage.getItem(key)
     const state: Publication | undefined = raw ? JSON.parse(raw) : undefined
-    return Array.isArray(state?.sent) ? state : undefined
+    if (
+      !Array.isArray(state?.sent) ||
+      !validHandoff(state.live) ||
+      (state.latest !== undefined && typeof state.latest !== 'string')
+    ) {
+      return undefined
+    }
+    state.sent = state.sent.filter(
+      (entry) =>
+        typeof entry?.transfer === 'string' &&
+        validHandoff(entry.handoff) &&
+        (entry.manual === undefined ||
+          (Array.isArray(entry.manual) && entry.manual.every((id) => typeof id === 'string')))
+    )
+    return state
   } catch {
     return undefined
   }
@@ -192,6 +227,7 @@ function publication(): Publication | undefined {
 type Reception = {
   transfer: string
   ids: Set<string>
+  confirmed?: () => ReadonlySet<string>
   displayed?: ReadonlyMap<string, boolean>
   refresh: (ids: ReadonlySet<string>, settled: boolean) => void
   released: boolean
@@ -270,19 +306,31 @@ function settle(ids: Set<string>, released: Departure | undefined): void {
 }
 
 function changed(event: StorageEvent): void {
-  if (event.key !== key) {
+  if (event.key !== key && event.key !== BOT_FOLDER_KEY) {
     return
   }
   const state = publication()
   for (const reception of receiving) {
     const released = departure(state, reception.transfer)
-    if (!reception.released && !released) {
-      continue
+    if (event.key === BOT_FOLDER_KEY) {
+      if (released || reception.released || !reception.confirmed) {
+        continue
+      }
+      const active = reception.ids.intersection(reception.confirmed())
+      if (!active.size) {
+        continue
+      }
+      active.forEach((id) => reception.ids.delete(id))
+      reception.refresh(active, true)
+    } else {
+      if (!reception.released && !released && event.newValue !== reset) {
+        continue
+      }
+      reception.released = true
+      const active = new Set(reception.ids)
+      settle(reception.ids, released)
+      reception.refresh(active, active.size !== reception.ids.size)
     }
-    reception.released = true
-    const active = new Set(reception.ids)
-    settle(reception.ids, released)
-    reception.refresh(active, active.size !== reception.ids.size)
     if (!reception.ids.size) {
       receiving.delete(reception)
     }
@@ -297,7 +345,8 @@ export function followBotFolderHandoff(
   transfer: string,
   ids: Set<string>,
   refresh: (ids: ReadonlySet<string>, settled: boolean) => void,
-  displayed?: ReadonlyMap<string, boolean>
+  displayed?: ReadonlyMap<string, boolean>,
+  confirmed?: () => ReadonlySet<string>
 ): void {
   if (!ids.size) {
     return
@@ -312,7 +361,7 @@ export function followBotFolderHandoff(
     if (!receiving.size) {
       window.addEventListener('storage', changed)
     }
-    receiving.add({ transfer, ids, refresh, displayed, released: Boolean(released) })
+    receiving.add({ transfer, ids, refresh, displayed, confirmed, released: Boolean(released) })
   }
 }
 
@@ -330,12 +379,11 @@ export function readBotFolderHandoff(
     const unchanged = unchangedBotBranch(folders)
     const saved = new Map(folders.map(({ id, folded }) => [id, folded]))
     for (const handoff of [released?.handoff, state.live]) {
-      if (!handoff || !Array.isArray(handoff.members) || !Array.isArray(handoff.choices)) {
+      if (!handoff) {
         continue
       }
       for (const { id, folded, inheritedFrom } of handoff.choices) {
         if (
-          typeof folded === 'boolean' &&
           !(released && handoff === state.live && !released.manual?.includes(id)) &&
           saved.has(id) &&
           (inheritedFrom === undefined || inheritedFrom === saved.get(id)) &&
