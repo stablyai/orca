@@ -31,12 +31,15 @@ const ORIGIN = 'https://example.test:8443'
 const URL = `${ORIGIN}/PRIVATE_PAGE_MARKER?query=PRIVATE_QUERY_MARKER`
 const NAVIGATION = `${ORIGIN}/PRIVATE_NAVIGATION_MARKER`
 const PAGE = 'page-a'
+const DOTTED_PAGE = 'page.b'
 const PROFILE = 'profile-a'
 const OTHER_PROFILE = 'profile-b'
 type Scenario =
   | 'eligible'
   | 'absent'
   | 'ambiguous'
+  | 'ambiguous-at-dispatch'
+  | 'unsupported-page-id'
   | 'profile-replaced'
   | 'navigated'
   | 'exception'
@@ -69,7 +72,7 @@ async function runOriginEval(
     ['page-c', 103]
   ])
   if (scenario !== 'absent') {
-    tabs.set(PAGE, 101)
+    tabs.set(scenario === 'unsupported-page-id' ? DOTTED_PAGE : PAGE, 101)
   }
   const contents = new Map([
     [101, selected],
@@ -81,11 +84,14 @@ async function runOriginEval(
     [otherProfile.session, OTHER_PROFILE],
     [otherOrigin.session, PROFILE]
   ])
-  if (scenario === 'ambiguous') {
-    tabs.set('other-tab', 104)
+  const registerDottedMatch = () => {
+    tabs.set(DOTTED_PAGE, 104)
     const second = Object.assign(mockWebContents(104, `${ORIGIN}/other`), { session: {} })
     profiles.set(second.session, PROFILE)
     contents.set(104, second)
+  }
+  if (scenario === 'ambiguous') {
+    registerDottedMatch()
   }
   using _profileLookup = vi
     .spyOn(browserSessionRegistry, 'profileIdForSession')
@@ -102,6 +108,9 @@ async function runOriginEval(
       case 'DOM.resolveNode':
         if (scenario === 'profile-replaced') {
           profiles.set(selected.session, OTHER_PROFILE)
+        }
+        if (scenario === 'ambiguous-at-dispatch') {
+          registerDottedMatch()
         }
         return { object: { objectId: 'document-1' } }
       case 'Runtime.callFunctionOn':
@@ -227,6 +236,8 @@ describe('origin eval producer output', () => {
   it.each([
     ['absent', 'browser_eval_page_not_found', false, 0],
     ['ambiguous', 'browser_eval_page_ambiguous', false, 0],
+    ['ambiguous-at-dispatch', 'browser_eval_page_ambiguous', false, 0],
+    ['unsupported-page-id', 'browser_eval_page_not_found', false, 0],
     ['profile-replaced', 'browser_expected_profile_mismatch', false, 0],
     ['navigated', 'browser_expected_url_mismatch', false, 1],
     ['exception', 'browser_eval_error', true, 1],

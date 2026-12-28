@@ -18,7 +18,6 @@ export function findOriginEvalPage(
     if (
       !wc ||
       wc.isCrashed() ||
-      !isBrowserEvalOriginId(browserPageId) ||
       browserSessionRegistry.profileIdForSession(wc.session) !== params.expectProfileId
     ) {
       continue
@@ -35,7 +34,8 @@ export function findOriginEvalPage(
     }
     selected = { browserPageId, webContentsId, url }
   }
-  if (!selected) {
+  // Count matching tabs before checking the receipt ID format.
+  if (!selected || !isBrowserEvalOriginId(selected.browserPageId)) {
     throw new BrowserError('browser_eval_page_not_found', 'No local tab matches.', {
       mayHaveStarted: false
     })
