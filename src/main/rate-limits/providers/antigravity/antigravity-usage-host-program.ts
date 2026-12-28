@@ -10,6 +10,7 @@ import {
 } from '../../../../shared/app-lifecycle/identity/app-version'
 import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import { windowsLocalAppDataBinDirectories } from '../../../acp/launch/acp-windows-install-directories'
+import { antigravityUnifiedProbeEnv } from '../../../antigravity/credentials/native-credential-slot'
 import { resolveCommandOnLocalPath } from '../../../command-path/command-path-resolver'
 import {
   resolveHiddenProbeCwdAsync,
@@ -123,7 +124,11 @@ export function buildAntigravityHostProbeEnv(
   baseEnv: NodeJS.ProcessEnv,
   platform: NodeJS.Platform
 ): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...baseEnv, ...ANTIGRAVITY_PROBE_ENV }
+  const env: NodeJS.ProcessEnv = {
+    ...baseEnv,
+    ...ANTIGRAVITY_PROBE_ENV,
+    ...antigravityUnifiedProbeEnv(baseEnv, platform)
+  }
   if (platform === 'win32') {
     deleteAlternateCaseKeys(env, 'AGY_CLI_DISABLE_AUTO_UPDATE')
   }

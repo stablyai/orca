@@ -7,6 +7,7 @@ import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { parseAntigravityNativeCredential } from '../../../antigravity/credentials/native-credential-codec'
 import {
+  antigravityUnifiedProbeEnv,
   antigravityCredentialSlotOf,
   antigravityTokenFileForSlot,
   antigravityUnifiedSessionFlagPath,
@@ -114,7 +115,8 @@ export function buildInactiveAntigravityProbeEnv(
     HOME: privateHome,
     USERPROFILE: privateHome,
     AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
-    ...ANTIGRAVITY_PROBE_ENV
+    ...ANTIGRAVITY_PROBE_ENV,
+    ...antigravityUnifiedProbeEnv(env)
   }
 }
 

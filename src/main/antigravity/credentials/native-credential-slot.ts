@@ -56,6 +56,16 @@ export function antigravityUnifiedLoginEnabled(
   return ['', '1', 'true', 'on'].includes((raw ?? '').trim().toLowerCase())
 }
 
+/** agy 1.5.30 defaults AGY_UNIFIED_LOGIN off when unset, while Orca reads that as on: an explicit
+ *  `1` keeps probes on the unified slot this attribution trusts. Explicit values already agree. */
+export const antigravityUnifiedProbeEnv = (
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform
+): NodeJS.ProcessEnv => {
+  const raw = envValue(env, 'AGY_UNIFIED_LOGIN', platform)?.trim()
+  return raw ? {} : { AGY_UNIFIED_LOGIN: '1' }
+}
+
 export type AntigravitySlotLocation = {
   userHome: string
   /** Where agy keeps its login files; `<userHome>/.gemini/antigravity-cli` unless given. */
