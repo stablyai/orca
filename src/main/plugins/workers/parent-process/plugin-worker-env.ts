@@ -43,12 +43,12 @@ export function pluginWorkerLaunchOptions(
   backend = process.type !== 'browser' && isDesktopCoreOwnerBackend()
 ): Pick<SpawnOptions, 'env' | 'stdio' | 'detached'> {
   const windows = process.platform === 'win32'
-  if (!backend && !(windows && electronFork)) {
+  // Electron workers can leave libuv's job without detaching a hidden Windows console.
+  if (windows ? !electronFork : !backend) {
     return { env, stdio: pluginWorkerStdio }
   }
-  // Only Windows needs to leave libuv's job and use an asynchronous pipe handle.
   return {
-    ...(windows ? { detached: true } : {}),
+    detached: windows,
     stdio: [...pluginWorkerStdio, windows ? 'overlapped' : 'pipe'],
     env: { ...env, [PLUGIN_WORKER_PARENT_WATCHDOG_ENV]: backend ? 'backend' : '1' }
   }
