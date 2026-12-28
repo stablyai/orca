@@ -16,7 +16,9 @@ import {
   mapCursorCurrentPeriodUsage,
   type CursorCurrentPeriodUsage,
   mapCursorLegacyRequestQuota,
+  mapCursorUsageStatus,
   mapCursorUsageSummary,
+  parseCursorUsageStatus,
   parseCursorUsageSummary
 } from './cursor-usage-mapping'
 import { CURSOR_ON_DEMAND_BUCKET_NAME } from '../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
@@ -32,6 +34,7 @@ import {
 } from './cursor-request-session'
 
 const USAGE_SUMMARY_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/usage-summary`
+const USAGE_STATUS_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/dashboard/v2/usage-status?scope=user`
 const CURRENT_PERIOD_USAGE_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/dashboard/get-current-period-usage`
 const LEGACY_USAGE_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/usage`
 // Shorter than any monthly billing cycle (28-31 days), e.g. a weekly Premium seat.
@@ -249,6 +252,30 @@ export async function fetchCursorRateLimits(
           planType: mapped.planType,
           usageMetadata: metadata
         })
+      }
+    }
+
+    // Team-limited enterprise accounts expose their allowance only as `individualUsage.overall`, whose legacy summary can lag ~7 days; the v2 usage-status meter the dashboard reads is current (#89159).
+    if (
+      mapped.monthly !== null &&
+      mapped.planType === 'enterprise' &&
+      !mapped.buckets.some((bucket) => bucket.name === CURSOR_ON_DEMAND_BUCKET_NAME)
+    ) {
+      const statusOutcome = await fetchCursorDashboardJson(
+        USAGE_STATUS_URL,
+        activeSession,
+        options.signal,
+        options.networkProxySettings
+      )
+      if (statusOutcome.kind === 'data') {
+        const status = mapCursorUsageStatus(parseCursorUsageStatus(statusOutcome.data))
+        if (status && status.monthly) {
+          return makeCursorRateLimitResult('ok', null, {
+            monthly: status.monthly,
+            planType: mapped.planType,
+            usageMetadata: metadata
+          })
+        }
       }
     }
 

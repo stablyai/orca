@@ -47,8 +47,23 @@ const cursorUsageSummarySchema = lazyZodSchema(() =>
     .partial()
 )
 
+const cursorUsageStatusSchema = lazyZodSchema(() =>
+  z.object({
+    monthlyUsage: z
+      .object({
+        usedCents: z.unknown(),
+        limitCents: z.unknown(),
+        periodStart: z.unknown(),
+        resetsAt: z.unknown()
+      })
+      .partial()
+      .nullish()
+  })
+)
+
 type CursorPool = z.infer<typeof cursorPoolSchema>
 export type CursorUsageSummary = z.infer<typeof cursorUsageSummarySchema>
+export type CursorUsageStatus = z.infer<typeof cursorUsageStatusSchema>
 
 const cursorCurrentPeriodSchema = lazyZodSchema(() =>
   z.object({
@@ -61,6 +76,11 @@ const cursorCurrentPeriodSchema = lazyZodSchema(() =>
 /** Accepts the raw dashboard body; an unrecognised shape maps to "nothing reported". */
 export function parseCursorUsageSummary(data: unknown): CursorUsageSummary {
   const parsed = cursorUsageSummarySchema.safeParse(data)
+  return parsed.success ? parsed.data : {}
+}
+
+export function parseCursorUsageStatus(data: unknown): CursorUsageStatus {
+  const parsed = cursorUsageStatusSchema.safeParse(data)
   return parsed.success ? parsed.data : {}
 }
 
@@ -205,6 +225,31 @@ export function mapCursorCurrentPeriodUsage(payload: unknown): CursorCurrentPeri
   return mapped.monthly || mapped.buckets.length > 0
     ? { ...mapped, periodMinutes: windowMinutesFor(startMs, endMs) }
     : null
+}
+
+/** Dashboard v2 usage-status monthly meter; legacy usage-summary runs up to ~7 days behind on team-limited accounts (#89159). */
+export function mapCursorUsageStatus(status: CursorUsageStatus): CursorUsageMapping | null {
+  const monthly = status.monthlyUsage
+  const usedCents = parseUsageNumber(monthly?.usedCents)
+  const limitCents = parseUsageNumber(monthly?.limitCents)
+  if (usedCents === null || limitCents === null || limitCents <= 0) {
+    return null
+  }
+  const startMs = parseCursorTimestampMs(monthly?.periodStart)
+  const endMs = parseCursorTimestampMs(monthly?.resetsAt)
+  const windowMinutes = windowMinutesFor(startMs, endMs)
+  const description = resetDescription(endMs)
+  return {
+    monthly: {
+      usedPercent: clampPercent((usedCents / limitCents) * 100),
+      windowMinutes,
+      resetsAt: endMs,
+      resetDescription: description
+    },
+    buckets: [],
+    planType: null,
+    isUnlimited: false
+  }
 }
 
 /** Clamp month-end in UTC so January 31 advances into February, not March. */
