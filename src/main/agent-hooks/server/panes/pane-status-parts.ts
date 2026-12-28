@@ -123,6 +123,7 @@ export function createPaneStatusParts(
     aliases,
     agents,
     endings,
+    exits,
     teardown,
     tmuxStatus,
     terminals,
