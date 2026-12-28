@@ -246,15 +246,8 @@ function parseAzureDevOpsRemote(remoteUrl: string): AzureDevOpsRemote | null {
       return null
     }
     const host = url.hostname.toLowerCase()
-    if (ssh) {
-      if (isCloudSshHost(host)) {
-        return cloudSshRemote(url.hostname, url.pathname)
-      }
-      // Check configured self-hosted collections first so a collection named `v3` is not treated as a cloud alias.
-      const serverRef = parseServerSshRef(host, url.pathname)
-      return serverRef
-        ? { ref: serverRef, sshHost: null }
-        : cloudSshRemote(url.hostname, url.pathname)
+    if (ssh && isCloudSshHost(host)) {
+      return cloudSshRemote(url.hostname, url.pathname)
     }
     if (host === 'dev.azure.com') {
       const ref = parseDevAzureUrl(url)
@@ -263,6 +256,13 @@ function parseAzureDevOpsRemote(remoteUrl: string): AzureDevOpsRemote | null {
     if (host.endsWith('.visualstudio.com')) {
       const ref = parseVisualStudioUrl(url)
       return ref && { ref, sshHost: null }
+    }
+    if (ssh) {
+      // Check configured self-hosted collections first so a collection named `v3` is not treated as a cloud alias.
+      const serverRef = parseServerSshRef(host, url.pathname)
+      return serverRef
+        ? { ref: serverRef, sshHost: null }
+        : cloudSshRemote(url.hostname, url.pathname)
     }
 
     const parsed = parseGitHttpPath(splitPath(url.pathname))
