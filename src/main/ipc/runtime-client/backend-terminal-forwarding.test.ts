@@ -129,16 +129,20 @@ function createHarness(options?: {
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal stub implementing only the runtime methods exercised by Row 5 handlers.
   const runtime = {
-    getAllTerminalFitOverrides: () =>
-      new Map([['pty-1', { mode: 'mobile-fit' as const, cols: 80, rows: 24 }]]),
-    getAllTerminalDrivers: () =>
-      new Map([['pty-1', { kind: 'desktop', clientId: 'desktop-renderer', since: 1 }]]),
-    reclaimTerminalForDesktop:
-      options?.reclaimTerminalForDesktop ?? (async (ptyId: string) => ptyId === 'pty-1'),
-    getTerminalAttention: (ptyId: string) => ({
-      active: ptyId === 'pty-1',
-      readers: 1
-    })
+    parts: {
+      views: {
+        getAllTerminalFitOverrides: () =>
+          new Map([['pty-1', { mode: 'mobile-fit' as const, cols: 80, rows: 24 }]]),
+        getAllTerminalDrivers: () =>
+          new Map([['pty-1', { kind: 'desktop', clientId: 'desktop-renderer', since: 1 }]]),
+        reclaimTerminalForDesktop:
+          options?.reclaimTerminalForDesktop ?? (async (ptyId: string) => ptyId === 'pty-1'),
+        getTerminalAttention: (ptyId: string) => ({
+          active: ptyId === 'pty-1',
+          readers: 1
+        })
+      }
+    }
   } as unknown as OrcaRuntimeService
 
   host.attachRuntime(runtime)

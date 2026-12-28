@@ -304,8 +304,8 @@ export function createGatedCallCollector(families, ratchetName) {
     const used = new Set()
     const sites = []
     const namespaces = new Map(
-      families.flatMap((family) =>
-        (family.globals ?? []).map((name) => [name, new Set(Object.keys(family.advice))])
+      globals.flatMap((family) =>
+        family.globals.map((name) => [name, new Set(Object.keys(family.advice))])
       )
     )
     const functions = new Map(

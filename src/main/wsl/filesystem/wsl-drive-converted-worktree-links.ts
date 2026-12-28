@@ -6,12 +6,12 @@
  * not listed. Drive files only, never a share.
  */
 import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
-import { projectRunsWindowsGit } from '../../../shared/execution-host/project-runtime-preference'
-import type { Project } from '../../../shared/project/project-types'
+import { projectRunsWindowsGit } from '#shared/execution-host/project-runtime-preference'
+import type { Project } from '#shared/project/project-types'
 import type {
   WslDriveProjectWorktreeRepairRequest,
   WslWorktreeRepairResult
-} from '../../../shared/wsl-move/wsl-worktree-repair-types'
+} from '#shared/wsl-move/wsl-worktree-repair-types'
 import { checkWorktreeFolder } from '../../git/worktrees/removal/worktree-git-file-link'
 import { WorktreeLinksUnreadableError } from '../../git/worktrees/removal/worktree-prune-guard'
 import {

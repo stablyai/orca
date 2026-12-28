@@ -25,6 +25,7 @@ import {
   structuredAgentSessionLaunchPermission,
   structuredAgentSessionInputCompilerPermission
 } from '../options/structured-agent-session-launch-permission'
+import { structuredAgentSessionPermissionRequiresAcquisition } from './structured-agent-session-delivery-loop-deps'
 
 type RetirementDeps = Parameters<typeof retireOutgrownStructuredAgentSessionChild>[2]
 
@@ -190,10 +191,16 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         )
       },
       permissionRequiresAcquisition: (mode) =>
-        structuredAgentSessionInputCompilerPermission(session?.journal, continuingId)
-          ? true
-          : (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, mode) ??
-            mode !== session?.child?.permissionMode),
+        deps.adapter.permissionReplacementUnverifiable?.(sessionId) === true
+          ? false
+          : structuredAgentSessionInputCompilerPermission(session?.journal, continuingId)
+            ? true
+            : structuredAgentSessionPermissionRequiresAcquisition(
+                deps.adapter,
+                sessionId,
+                session?.child?.permissionMode,
+                mode
+              ),
       stopAgent: (sessionId, onlyIf, onEvicted) => {
         deps.store.requireWritableRecord(sessionId)
         return input.stopOutgrownAgent(sessionId, onlyIf, onEvicted)

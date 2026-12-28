@@ -7,6 +7,7 @@ import {
   LIST_ITEM_MARKERS
 } from './rich-markdown-ordered-item-dedent'
 import {
+  blockHtmlEnvelope,
   expandColumns,
   getItemContentIndent,
   interruptsLazyContinuation,
@@ -184,7 +185,9 @@ function collectOrderedItems(lines: string[]): OrderedItem[] {
       bullet ? expandColumns(bullet[0]) : indent,
       owner.bulletColumns.at(-1) ?? owner.contentColumn
     )
-    appendLine(owner, line, lineIndex)
+    // Measured from an HTML line left of the item's text, the item's lines below it would be code.
+    const isShallowHtml = indent < owner.contentColumn && blockHtmlEnvelope.test(text)
+    appendLine(owner, isShallowHtml ? ' '.repeat(owner.contentColumn) + text : line, lineIndex)
   }
   return rootItems
 }

@@ -1,10 +1,11 @@
+import type { WslConnectStepReporter } from './wsl-orcad-connect-step-times'
 import type { RuntimeDownload } from '../../node-runtime/pinned-runtime-materializer'
-import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type {
   WslHostAddStage,
   WslHostDeferredUpdate,
   WslHostPastLiveTerminals
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import type { InstallLockWait } from '../../managed-server/install/remote-install-lock'
@@ -74,6 +75,8 @@ export type WslOrcadDeployOptions = {
   onNodeDownload?: (download: RuntimeDownload | null) => void
   /** Each step of the launch as it starts, for an Add's progress. */
   onStage?: (stage: WslHostAddStage) => void
+  /** Each step as it starts, for the connect's trace line. */
+  onStep?: WslConnectStepReporter
 }
 
 /** What a bridge connect passes straight through to its deploy. */

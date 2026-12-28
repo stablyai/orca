@@ -13,7 +13,7 @@ import type * as GitExecFile from '../../git/command-runner/git-exec-file'
 import { resolveCreatePathAlias } from '../../workspaces/creation/worktree-create-in-flight'
 import type * as WorktreeCreateInFlight from '../../workspaces/creation/worktree-create-in-flight'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { RuntimeRepositoryCloneController } from './runtime-repository-clone-controller'
 import { RepositoryCloneCancelled } from './repository-clone-operations'
 

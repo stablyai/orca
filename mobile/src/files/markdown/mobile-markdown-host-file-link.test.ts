@@ -273,7 +273,8 @@ describe('Mobile Markdown host file link resolution', () => {
         params: {
           worktree: 'id:wt-docs',
           pathText: '/home/user/orca/workspaces/repo-a/docs/README.md',
-          crossWorkspace: true
+          crossWorkspace: true,
+          forSave: false
         }
       },
       {
@@ -282,7 +283,8 @@ describe('Mobile Markdown host file link resolution', () => {
           worktree: 'id:wt-docs',
           pathText: './report.md',
           cwd: '/home/user/notes',
-          crossWorkspace: true
+          crossWorkspace: true,
+          forSave: false
         }
       }
     ])
