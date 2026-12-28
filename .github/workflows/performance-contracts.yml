@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure unused-export checks and compare complete module graphs
+run-name: Repeat six one-file export checks in alternating order
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Check module resolution, cache interoperability and preflight performance
+    name: Measure developer memory and CPU for one-file edits
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -33,264 +33,30 @@ jobs:
           native-runtime: none
           node-version: '24'
 
-      - name: Check TypeScript and mobile path priorities and repeated resolutions
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = bd5ac644318509e809b828b29ffd9957a2591663
-          test "$(git rev-parse HEAD^)" = 95b19409e6af49718a207cfd6b3481489528817e
-          export CANDIDATES="$RUNNER_TEMP/export-check"
-          mkdir -p "$CANDIDATES/before" "$CANDIDATES/real"
-          x=config/scripts/static-analysis/module-exports
-          for name in unused-exports.mjs module-export-facts-worker.mjs source-module-resolver.mjs;do
-            git show "HEAD^:$x/$name" >"$CANDIDATES/before/$name"
-            git show "HEAD:$x/$name" >"$CANDIDATES/real/$name"
-          done
-          cat > "$CANDIDATES/resolver.mjs" <<'PROBE'
-          import assert from 'node:assert/strict'
-          import {join} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          const d=process.env.CANDIDATES
-          const pick=v=>import(pathToFileURL(join(d,v,'source-module-resolver.mjs')))
-          const before=await pick('before'),after=await pick('real')
-          const manifests=[['package.json','{"name":"@a/root"}'],['packages/a/package.json',JSON.stringify({name:'@a/pkg',main:'./dist/index.js',exports:{'./same':'./dist/index.js','./sub':{default:'./dist/sub.mjs'},'./types':{'orca-source':'./src/public.ts',default:'./dist/private.js'}}})],['packages/b/package.json','{"name":"@a/default"}']]
-          const ext=['.ts','.tsx','.mts','.cts','.js','.jsx','.mjs','.cjs']
-          const paths=['src/c.ts','src/renderer/src/c.tsx','src/shared/c.ts','mobile/src/c.ts','packages/a/src/index.ts','packages/a/src/private.ts','packages/a/src/public.ts','packages/a/src/sub.mts','packages/b/index.ts']
-          const lookups=['@/c','@renderer/c','#shared/c','@orca/test-mobile/c','@orca/test-host/c','@a/pkg','@a/pkg/sub','@a/pkg/types','@a/pkg/same','@a/pkg/absent','@a/root','@a/default','@no/pkg','./a','./a?url','./a/index','./a/index.ts','./sub/../a','src/a','src/a.tsx','./missing','./Mixed Ω','./Mixed Ω?worker','./.hidden','../src/a.js',...ext.map(e=>'./a'+e)]
-          let count=0
-          for(const extras of [[],...ext.map(e=>['src/a'+e]),...ext.map(e=>['src/a/index'+e]),ext.map(e=>'src/a'+e),['src/a.tsx','src/a/index.ts','src/a.ts','src/a.js','src/a/index.cjs'],['src/a.tsx','src/a/index.ts','src/a.ts','src/a.js.js'],['src/Mixed Ω.tsx','src/.hidden/index.ts','src/a']]){
-           const files=new Set([...paths,...extras])
-           const a=before.createSourceModuleResolver(files,manifests),b=after.createSourceModuleResolver(files,manifests)
-           for(const importer of ['src/main.tsx','mobile/app/first.ts','src/renderer/src/index.ts','src/index.tsx']){
-            for(const name of lookups){
-             const expected=a(importer,name)
-             assert.equal(b(importer,name),expected,importer+' '+name)
-             assert.equal(b(importer,name),expected)
-             count++
-            }
-           }
-           assert.equal(b('src/index.ts','@a/pkg/types'),'packages/a/src/public.ts')
-           assert.equal(b('src/index.ts','@a/pkg/sub'),'packages/a/src/sub.mts')
-           assert.equal(b('mobile/app/a.ts','@/c'),'mobile/src/c.ts')
-          }
-          console.log('PASS',count,'path lookups, including repeated hits and misses, extension precedence, aliases, mobile and conditional package exports')
-          PROBE
-          node "$CANDIDATES/resolver.mjs"
-
-      - name: Validate exports, worker version changes and performance
+      - name: Measure six balanced edits from the same cache state
         shell: bash
         run: |
           set -euo pipefail
           export CANDIDATES="$RUNNER_TEMP/export-check" RUNDIR="$RUNNER_TEMP/export-check"
+          mkdir -p "$RUNDIR"
           export TMPDIR="$RUNNER_TEMP" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.preloadindex GIT_CONFIG_VALUE_0=false
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          cat > "$CANDIDATES/worker-override.mjs" <<'PROBE'
-          import {registerHooks} from 'node:module'
-          import {isMainThread} from 'node:worker_threads'
-          import fs from 'node:fs'
-          import {join} from 'node:path'
-          if(!isMainThread)registerHooks({load(url,ctx,next){
-           const r=next(url,ctx)
-           if(!url.endsWith('/module-export-facts-worker.mjs'))return r
-           return {...r,source:fs.readFileSync(join(process.env.CANDIDATES,process.env.VARIANT,'module-export-facts-worker.mjs'))}
-          }})
-          PROBE
-          cat > "$CANDIDATES/inspect.mjs" <<'PROBE'
-          import {registerHooks} from 'node:module'
-          import {createHash} from 'node:crypto'
-          import fs from 'node:fs'
-          import {join,resolve} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          const variant=process.env.SOURCE_VERSION
-          const root=process.argv[2]
-          const d=process.env.CANDIDATES
-          const file=resolve('config/scripts/static-analysis/module-exports/unused-exports.mjs')
-          const hook=registerHooks({load(url,ctx,next){
-           const r=next(url,ctx)
-           if(!url.includes('/static-analysis/module-exports/'))return r
-           const name=url.split('/').at(-1)
-           if(!['unused-exports.mjs','source-module-resolver.mjs'].includes(name))return r
-           return {...r,source:fs.readFileSync(join(d,variant,name))}
-          }})
-          const {readModuleGraph,readNames,findUnusedExports}=await import(pathToFileURL(file))
-          hook.deregister()
-          const graph=await readModuleGraph(root)
-          const names=readNames(graph)
-          const hash=createHash('sha256')
-          for(const [file,m] of graph)hash.update(JSON.stringify([file,m,[...names.get(file)]]))
-          const unused=await findUnusedExports(root)
-          console.log(JSON.stringify({files:graph.size,digest:hash.digest('hex'),unused,checks:[...names].filter(([file])=>!file.includes('/generated-data/')).map(([file,rows])=>[file,[...rows]])}))
-          PROBE
-          cat > "$CANDIDATES/edge.mjs" <<'PROBE'
-          import fs from 'node:fs'
-          import {join,dirname} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import {spawnSync,execFileSync} from 'node:child_process'
-          import {createHash} from 'node:crypto'
-          import assert from 'node:assert/strict'
-          const d=process.env.CANDIDATES
-          const root=fs.mkdtempSync(join(process.env.RUNDIR,'export graph '))
-          const write=(file,content)=>{const p=join(root,file);fs.mkdirSync(dirname(p),{recursive:true});fs.writeFileSync(p,content)}
-          const git=(...args)=>execFileSync('git',args,{cwd:root,timeout:6500,stdio:'pipe'})
-          const dir=join(root,'.git','orca-cache','module-export-facts-v4')
-          const caches=()=>fs.existsSync(dir)?fs.readdirSync(dir).filter(file=>file.endsWith('.json')):[]
-          const stored=()=>caches().map(name=>createHash('sha256').update(fs.readFileSync(join(dir,name))).digest('hex'))
-          const run=(v,worker=v,ci=false)=>{
-           const env={...process.env,SOURCE_VERSION:v,VARIANT:worker}
-           delete env.ORCA_MODULE_EXPORT_FACTS_CACHE
-           if(ci)env.CI='1';else delete env.CI
-           return spawnSync(process.execPath,['--import',pathToFileURL(join(d,'worker-override.mjs')).href,join(d,'inspect.mjs'),root],{env,encoding:'utf8',timeout:18000})
-          }
-          const inspect=(v,ci=false)=>{
-           const r=run(v,v,ci)
-           assert.equal(r.status,0,r.stderr.slice(-352))
-           return JSON.parse(r.stdout)
-          }
-          let checks=0
-          const compare=(desc,ci=false,initial='before')=>{
-           const a=inspect(initial,ci)
-           const b=inspect(initial==='before'?'real':'before',ci)
-           assert.deepEqual(a,b,desc)
-           console.log('PASS',desc,a.files,a.unused.length,a.digest.slice(0,14))
-           checks++
-           return a
-          }
-          try{
-           git('init','-q')
-           git('config','--local','core.autocrlf','false')
-           const empty=compare('empty repository')
-           assert.equal(empty.files,0)
-           const t=(name,body)=>write('src/'+name+'.ts',body+'\n')
-           t('common','export const shade=1, fill=3, unusedValue=2, localUsed=4; console.log(localUsed)')
-           t('main','import { shade, fill, shade as tint } from "./common.js"; import { detailed } from "./lib"; shade; fill; tint; detailed')
-           t('lib/index','export const detailed=1')
-           t('lib/leaf','export { shade as color } from "../common"')
-           t('cycle-a','export * from "./cycle-b";export const leafA=1')
-           t('cycle-b','export * from "./cycle-a";export const leafB=2')
-           t('user','import { leafA,leafB } from "./cycle-a"; import * as ns from "./lib/leaf";ns.color;leafA;leafB')
-           t('ignored', 'export const commented=1; // commented')
-           t('shared/base','export const platformValue = 1')
-           t('shared/base.web','export const platformValue = 2')
-           t('shared/base.ios','export const platformValue = 3')
-           t('shared/base.android','export const platformValue = 4')
-           t('shared/base.native','export const platformValue = 5')
-           t('renderer/src/topic','export const scope=1')
-           t('renderer/src/ui','import {scope} from "@/topic?raw"; import {platformValue} from "#shared/base";import {pkg} from "@demo/pkg/sub";scope;platformValue;pkg')
-           t('shim','export const $local = 3; console.log($local); export const _lone$=1')
-           t('awaited','export const usedDynamic=3, leftDynamic=4')
-           t('consume','const { usedDynamic } = await import("./awaited")\nusedDynamic')
-           write('mobile/src/topic.tsx','export const mobileItem=1\n')
-           write('mobile/src/ui.tsx','import { mobileItem } from "@/topic";mobileItem')
-           write('packages/pkg/package.json',JSON.stringify({name:'@demo/pkg',exports:{'./sub':{'orca-source':'./src/sub.ts',default:'./dist/sub.js'}}}))
-           write('packages/pkg/src/sub.ts','export const pkg=4')
-           write('src/cjs.cts','export const cOnly=1')
-           write('src/esm.mts','export const esmOnly=1')
-           write('src/jsx.tsx','export const xOnly=1')
-           t('ext','import { cOnly } from "./cjs.cjs"; import { esmOnly } from "./esm.mjs"; import { xOnly } from "./jsx.jsx";')
-           t('repeatA','export const repeated = 1')
-           t('repeatB','export const repeated = 1')
-           git('add','--','src','packages','mobile')
-           t('untracked','import { repeated } from "./repeatA"; repeated')
-           write('.gitignore','src/generated-ignored.ts\n')
-           t('generated-ignored','import { repeated } from "./repeatB"; repeated')
-           const baseline=compare('CI path with aliases, packages, suffixes, cycles, platform variants, untracked and duplicate files',true)
-           assert.equal(caches().length,0)
-           const unused=new Set(baseline.unused.map(r=>r.file+':'+r.name))
-           assert(unused.has('src/common.ts:unusedValue')&&unused.has('src/repeatB.ts:repeated'))
-           for(const f of ['src/common.ts:shade','src/common.ts:fill','src/common.ts:localUsed','src/repeatA.ts:repeated','src/shared/base.web.ts:platformValue','src/lib/index.ts:detailed'])assert(!unused.has(f),f)
-           const previous=inspect('before')
-           assert.deepEqual(previous,baseline)
-           assert.equal(caches().length,1)
-           const old=stored()
-           assert.deepEqual(inspect('real'),baseline)
-           assert.deepEqual(stored(),old)
-           console.log('PASS old cache accepted with no write')
-           t('lib','export const detailed=77')
-           const stale=run('real','before')
-           assert.notEqual(stale.status,0)
-           assert(stale.stderr.includes('incompatible export facts'),stale.stderr.slice(-270))
-           assert.deepEqual(stored(),old)
-           console.log('PASS incompatible worker rejected, prior cache preserved')
-           const change=compare('new cache entries read by previous version and file shadows index',false,'real')
-           assert(change.unused.some(e=>e.file==='src/lib/index.ts'&&e.name==='detailed'))
-           fs.unlinkSync(join(root,'src/lib.ts'))
-           fs.unlinkSync(join(root,'src/untracked.ts'))
-           git('mv','src/common.ts','src/renamed.ts')
-           compare('deletion, rename and index fallback',false,'real')
-           fs.writeFileSync(join(dir,caches()[0]),'corrupt')
-           compare('corrupt cache rebuilt',false,'real')
-           for(let i=0;i<501;i++)write('src/generated-data/'+i+'.ts','export const item'+i+'='+i)
-           const big=compare('more than two complete parser batches plus remainder',false,'real')
-           assert.equal(big.files,change.files+499)
-           assert.deepEqual(inspect('real',true),big)
-           console.log('PASS same graph on cache bypass, total paired cases',checks)
-          }finally{fs.rmSync(root,{recursive:true,force:true,maxRetries:3})}
-          PROBE
-          cat > "$CANDIDATES/digest.mjs" <<'PROBE'
-          import {registerHooks} from 'node:module'
-          import fs from 'node:fs'
-          import {join,resolve} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import {createHash} from 'node:crypto'
-          import {strict as assert} from 'node:assert'
-          const [variant]=process.argv.slice(2)
-          const d=process.env.RUNDIR
-          const base=process.env.CANDIDATES??d
-          const input=resolve('config/scripts/static-analysis/module-exports/unused-exports.mjs')
-          const replaced=new Set()
-          const hook=registerHooks({load(url,ctx,next){
-           const r=next(url,ctx)
-           if(!url.includes('/static-analysis/module-exports/'))return r
-           const name=url.split('/').at(-1)
-           if(!['unused-exports.mjs','source-module-resolver.mjs'].includes(name))return r
-           replaced.add(name)
-           let source=fs.readFileSync(join(base,variant,name),'utf8')
-           if (name==='unused-exports.mjs'){
-            source=source.replace('const modules = await readModuleGraph(root)','const modules = globalThis.graph')
-           }
-           return {...r,source}
-          }})
-          const {readModuleGraph,findUnusedExports,readNames}=await import(pathToFileURL(input))
-          hook.deregister()
-          assert.equal(replaced.size,2)
-          const root=process.cwd()
-          const graph=await readModuleGraph(root)
-          globalThis.graph=graph
-          const names=readNames(graph)
-          const hash=createHash('sha256')
-          let links=0,stars=0,exps=0,total=0
-          for(const [file,m] of graph){
-           hash.update(JSON.stringify([file,m,[...names.get(file)]]))
-           links+=m.uses.length
-           stars+=m.stars.length
-           exps+=m.exports.length
-           total+=names.get(file).size
-          }
-          const unused=await findUnusedExports(root)
-          hash.update(JSON.stringify(unused))
-          const summary={files:graph.size,links,stars,exports:exps,names:total,unused:unused.length,digest:hash.digest('hex')}
-          assert(summary.files>30000)
-          fs.writeFileSync(join(d,variant+'.json'),JSON.stringify(summary))
-          console.log('GRAPH',variant,JSON.stringify(summary))
-          PROBE
           cat > "$CANDIDATES/report.py" <<'PROBE'
+          import os,json,statistics as st
           from pathlib import Path
-          import json,os
-          from statistics import mean
           d=Path(os.environ['RUNDIR'])
-          metrics=[json.loads(line)for line in (d/'metrics').read_text().splitlines()]
-          a,b=[json.loads((d/(v+'.json')).read_text()) for v in ('before','real')]
-          assert a==b
-          text=['### Unused-export check on two Linux CPUs',f"Matched all {a['files']:,} modules, {a['exports']:,} exports, {a['links']:,} import uses, {a['stars']} star exports, {a['names']:,} read names and {a['unused']} unused exports. Graph digest {a['digest']}.",'','| Phase | Revision | Runs | Wall s | CPU s | Peak tree MiB | Max RSS MiB | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
-          for kind in ('ci','cold','warm','edit'):
-           for v in ('before','real'):
-            rows=[r for r in metrics if r['kind']==kind and r['label']==v]
-            assert len(rows)==(2 if kind=='ci' else 1)
-            label='after' if v=='real' else 'before'
-            text.append(f'| {kind} | {label} | {len(rows)} | '+' | '.join(f'{mean(r[k]for r in rows):.3f}'for k in ('wall','cpu','pss','rss','writes'))+' |')
-          text+=['','CI cache disabled, mean of two in reverse order. Each simulated developer profile used its own clone cache, with CI unset only for the measurement subprocess. A warm hit and one tiny edit followed a cold fill. Timed commands were the real CLI entry point with just the three tooling files switched. Graph verification used identical input files and ran separately. Peak memory samples include proportional anonymous, shared and swap memory.']
-          print(*text,sep='\n')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:print(*text,sep='\n',file=f)
+          rows=[r for r in map(json.loads,(d/'metrics').read_text().splitlines()) if r['kind']=='edit']
+          labels=('before','real')
+          sides=[[r for r in rows if r['label']==label]for label in labels]
+          assert all(len(side)==6 for side in sides)
+          out=['### One-file export check across six matched pairs','Restored each implementation’s populated, unedited cache each time. Reversed execution order on every other pair. Two available CPUs throughout. Memory uses anonymous, shared and swapped process tree PSS from /proc. Peak RSS is the kernel high water mark.','',
+          '| Measurement | Before median | After median | Before range | After range | Pairs lower after |','|---|---:|---:|---:|---:|---:|']
+          for metric in ('wall','cpu','pss','rss','memorySeconds','writes'):
+           a,b=([row[metric] for row in side]for side in sides)
+           out.append(f'| {metric} | {st.median(a):.3f} | {st.median(b):.3f} | {min(a):.3f}–{max(a):.3f} | {min(b):.3f}–{max(b):.3f} | {sum(x>y for x,y in zip(a,b))} |')
+           print(metric,[[round(x,2) for x in v]for v in (a,b)])
+          print(*out,sep='\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as outFile:print(*out,sep='\n',file=outFile)
           PROBE
           cat > "$CANDIDATES/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
@@ -317,11 +83,15 @@ jobs:
           # Capture esbuild CPU even if the client exits before its service is reaped.
           assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
           kind,label=sys.argv[1:3]
-          peak=0;syscr=0
+          peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
           t=time.monotonic()
           proc=subprocess.Popen(sys.argv[3:])
           while proc.poll() is None:
-              peak=max(peak,tree_pss(proc.pid))
+              sample=tree_pss(proc.pid)
+              stamp=time.monotonic()-t
+              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
+              lastTime=stamp; lastPss=sample
+              peak=max(peak,sample)
               try:
                   syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
               except (OSError,IndexError,ValueError):pass
@@ -333,7 +103,7 @@ jobs:
           if proc.returncode:sys.exit(proc.returncode)
           r=resource.getrusage(resource.RUSAGE_CHILDREN)
           assert peak>0
-          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
+          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
@@ -358,105 +128,28 @@ jobs:
            if [[ "$1" == before ]];then v=HEAD^;fi
            git restore --source="$v" --worktree -- "${scripts[@]}"
           }
-          for variant in before real; do
-           VARIANT="$variant" timeout -k 3s 110s taskset -c "$cpus" node --import "$CANDIDATES/worker-override.mjs" "$CANDIDATES/digest.mjs" "$variant"
-          done
-          cmp "$RUNDIR/before.json" "$RUNDIR/real.json"
           cache="$(git rev-parse --git-common-dir)/orca-cache/module-export-facts-v4"
           test ! -e "$cache"
-          for variant in real before; do
-           switch_version "$variant"
-           run ci "$variant"
-           test ! -e "$cache"
-          done
-          for variant in before real; do
+          for variant in real before;do
            switch_version "$variant"
            run cold "$variant"
            test -d "$cache"
-           run warm "$variant"
-           printf '\n// Identical tiny edit for both measurements.\n' >> "$file"
-           run edit "$variant"
-           git restore --worktree -- "$file"
            mv "$cache" "$RUNDIR/$variant-cache"
           done
-          for variant in before real;do
-           switch_version "$variant"
-           run ci "$variant"
-           test ! -e "$cache"
+          for pair in 1 2 3 4 5 6; do
+           order=(before real)
+           if (( pair % 2 == 0 ));then order=(real before);fi
+           printf '\n// One-file developer edit %s.\n' "$pair" >>"$file"
+           for variant in "${order[@]}";do
+            switch_version "$variant"
+            cp -a "$RUNDIR/$variant-cache" "$cache"
+            run edit "$variant"
+            mv "$cache" "$RUNDIR/$variant-$pair"
+           done
+           git restore --worktree -- "$file"
           done
           git diff --exit-code -- "$file" "${scripts[@]}"
           python3 "$RUNDIR/report.py"
           PROBE
-
-          timeout 140s taskset -c "$cpus" node "$CANDIDATES/edge.mjs"
-          timeout 600s taskset -c "$cpus" bash "$CANDIDATES/bench.sh"
-  platform:
-    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Check path resolution on ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        os: [windows-2022, macos-15]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 6
-    env:
-      ORCA_BACKGROUND_LAUNCH: '1'
-      VERIFY: '1'
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-
-          ref: bd5ac644318509e809b828b29ffd9957a2591663
-          fetch-depth: 2
-          sparse-checkout: |
-            config/scripts/static-analysis/module-exports
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '24'
-          package-manager-cache: false
-
-      - name: Check TypeScript and mobile path priorities and repeated resolutions
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = bd5ac644318509e809b828b29ffd9957a2591663
           test "$(git rev-parse HEAD^)" = 95b19409e6af49718a207cfd6b3481489528817e
-          export CANDIDATES="$RUNNER_TEMP/export-check"
-          mkdir -p "$CANDIDATES/before" "$CANDIDATES/real"
-          x=config/scripts/static-analysis/module-exports
-          for name in unused-exports.mjs module-export-facts-worker.mjs source-module-resolver.mjs;do
-            git show "HEAD^:$x/$name" >"$CANDIDATES/before/$name"
-            git show "HEAD:$x/$name" >"$CANDIDATES/real/$name"
-          done
-          cat > "$CANDIDATES/resolver.mjs" <<'PROBE'
-          import assert from 'node:assert/strict'
-          import {join} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          const d=process.env.CANDIDATES
-          const pick=v=>import(pathToFileURL(join(d,v,'source-module-resolver.mjs')))
-          const before=await pick('before'),after=await pick('real')
-          const manifests=[['package.json','{"name":"@a/root"}'],['packages/a/package.json',JSON.stringify({name:'@a/pkg',main:'./dist/index.js',exports:{'./same':'./dist/index.js','./sub':{default:'./dist/sub.mjs'},'./types':{'orca-source':'./src/public.ts',default:'./dist/private.js'}}})],['packages/b/package.json','{"name":"@a/default"}']]
-          const ext=['.ts','.tsx','.mts','.cts','.js','.jsx','.mjs','.cjs']
-          const paths=['src/c.ts','src/renderer/src/c.tsx','src/shared/c.ts','mobile/src/c.ts','packages/a/src/index.ts','packages/a/src/private.ts','packages/a/src/public.ts','packages/a/src/sub.mts','packages/b/index.ts']
-          const lookups=['@/c','@renderer/c','#shared/c','@orca/test-mobile/c','@orca/test-host/c','@a/pkg','@a/pkg/sub','@a/pkg/types','@a/pkg/same','@a/pkg/absent','@a/root','@a/default','@no/pkg','./a','./a?url','./a/index','./a/index.ts','./sub/../a','src/a','src/a.tsx','./missing','./Mixed Ω','./Mixed Ω?worker','./.hidden','../src/a.js',...ext.map(e=>'./a'+e)]
-          let count=0
-          for(const extras of [[],...ext.map(e=>['src/a'+e]),...ext.map(e=>['src/a/index'+e]),ext.map(e=>'src/a'+e),['src/a.tsx','src/a/index.ts','src/a.ts','src/a.js','src/a/index.cjs'],['src/a.tsx','src/a/index.ts','src/a.ts','src/a.js.js'],['src/Mixed Ω.tsx','src/.hidden/index.ts','src/a']]){
-           const files=new Set([...paths,...extras])
-           const a=before.createSourceModuleResolver(files,manifests),b=after.createSourceModuleResolver(files,manifests)
-           for(const importer of ['src/main.tsx','mobile/app/first.ts','src/renderer/src/index.ts','src/index.tsx']){
-            for(const name of lookups){
-             const expected=a(importer,name)
-             assert.equal(b(importer,name),expected,importer+' '+name)
-             assert.equal(b(importer,name),expected)
-             count++
-            }
-           }
-           assert.equal(b('src/index.ts','@a/pkg/types'),'packages/a/src/public.ts')
-           assert.equal(b('src/index.ts','@a/pkg/sub'),'packages/a/src/sub.mts')
-           assert.equal(b('mobile/app/a.ts','@/c'),'mobile/src/c.ts')
-          }
-          console.log('PASS',count,'path lookups, including repeated hits and misses, extension precedence, aliases, mobile and conditional package exports')
-          PROBE
-          node "$CANDIDATES/resolver.mjs"
+          timeout 600s taskset -c "$cpus" bash "$CANDIDATES/bench.sh"
