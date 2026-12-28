@@ -5,7 +5,8 @@ import { normalizePath } from 'vite'
 const ROOT = '<root>'
 // Dev JSX embeds the file's absolute path, so these stay per worktree.
 const EMBEDS_PATH = /\.[jt]sx(?:\?|$)/
-const patched = new WeakSet<object>()
+type ExtraKey = (id: string, source: string) => string
+const patched = new WeakMap<ModuleCache, { root: string; keys: WeakMap<object, ExtraKey> }>()
 
 type CacheEnvironment = {
   name: string
@@ -55,18 +56,26 @@ function hasModuleCache(value: unknown): value is { _modules: ModuleCache } {
  */
 export function shareModuleCacheAcrossRoots(
   vitest: { cache: unknown },
+  projectConfig: object,
   root: string,
-  extraKey: (id: string, source: string) => string
+  extraKey: ExtraKey
 ): boolean {
   // Without the adapter Vitest's own absolute-path keys apply: nothing is shared, nothing is wrong.
   if (!hasModuleCache(vitest.cache)) {
     return false
   }
   const cache = vitest.cache._modules
-  if (patched.has(cache)) {
+  const existing = patched.get(cache)
+  if (existing) {
+    // Stored paths can only be reattached to one root. Other roots keep Vitest's native key.
+    if (existing.root !== root) {
+      return false
+    }
+    existing.keys.set(projectConfig, extraKey)
     return true
   }
-  patched.add(cache)
+  const keys = new WeakMap<object, ExtraKey>([[projectConfig, extraKey]])
+  patched.set(cache, { root, keys })
   const viteRoot = normalizePath(root)
   const nativeRoot = resolve(root)
   const detach = (text: string) => text.replaceAll(viteRoot, ROOT).replaceAll(nativeRoot, ROOT)
@@ -105,15 +114,16 @@ export function shareModuleCacheAcrossRoots(
   const { generateCachePath, getCachedModule, saveCachedModule } = cache
   cache.generateCachePath = function (config, environment, id, source) {
     const path = generateCachePath.call(this, config, environment, id, source)
-    if (path === null) {
-      return null
+    const projectKey = keys.get(config)
+    if (path === null || !projectKey) {
+      return path
     }
     let shared: string | null = null
     try {
       const key = [
         EMBEDS_PATH.test(id) ? id : detach(id),
         environmentKey(config, environment),
-        extraKey(id, source),
+        projectKey(id, source),
         source
       ]
       shared = join(dirname(path), hash('sha1', JSON.stringify(key)))

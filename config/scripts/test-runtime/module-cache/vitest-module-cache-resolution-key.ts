@@ -112,6 +112,7 @@ export function moduleCacheResolutionKey(): Plugin {
         const compilerKey = createReactCompilerCacheKey()
         shared = shareModuleCacheAcrossRoots(
           vitest,
+          project.config,
           config.root,
           (id, source) => `${compilerKey(id)}\n${fingerprint(id, source)}`
         )
