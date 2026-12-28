@@ -9,7 +9,9 @@ export const CONNECTOR_SOURCES = [
   'teams',
   'telegram',
   'lark',
-  'imessage'
+  'imessage',
+  // Every chat app that a plugin connects; which one, says `appName` or the id.
+  'plugin'
 ] as const
 export type ConnectorSource = (typeof CONNECTOR_SOURCES)[number]
 
@@ -22,7 +24,8 @@ export const CONNECTOR_SOURCE_NAMES: Record<ConnectorSource, string> = {
   teams: 'Microsoft Teams',
   telegram: 'Telegram',
   lark: 'Feishu / Lark',
-  imessage: 'iMessage'
+  imessage: 'iMessage',
+  plugin: 'Chat app'
 }
 
 /** Where a conversation's replies land, as a bot reads it: "the Slack thread in #orca", "ENG-42 on Linear". */
