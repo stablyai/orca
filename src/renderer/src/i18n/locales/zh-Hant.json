@@ -17609,7 +17609,10 @@
             "clearNotesFromFile_one": "清除 {{path}} 中的 {{count}} 則筆記？",
             "generateCommitFailed": "無法產生提交訊息",
             "loadCommitsFailed": "無法載入提交記錄",
-            "pullAutostashConflict": "已拉取。你未提交的變更無法完整套用，已保留在貯存區中。"
+            "pullAutostashConflict": "已拉取。你未提交的變更無法完整套用，已保留在貯存區中。",
+            "compareUnavailableWith": "無法與 {{ref}} 比較",
+            "compareBaseNotFound": "找不到 {{ref}}",
+            "compareUnbornHead": "此分支上還沒有提交"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "無法啟動選定的代理程式。",

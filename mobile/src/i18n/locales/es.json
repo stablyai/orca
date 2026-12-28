@@ -1175,7 +1175,6 @@
       "draftNotAdded": "El chat nuevo ya tiene un borrador. No se añadió el mensaje."
     },
     "hostOutage": {
-      "offlineAsOf": "{{host}} está sin conexión · a las {{time}}",
       "reconnecting": "{{hostName}} se está reconectando…",
       "stopped": "{{hostName}} está detenido. Inícialo en tu ordenador.",
       "server": "El servidor",
