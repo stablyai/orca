@@ -1,3 +1,4 @@
+import type { PluginViewDesktop } from './view/plugin-view-desktop'
 import type {
   PluginLinkClick,
   PluginViewRequestBody
@@ -30,7 +31,17 @@ export type PluginWindowAction = { pluginKey: string } & (
   | { kind: 'save'; caller: number; input: Parameters<PluginDesktopFrameServices['saveFile']>[1] }
 )
 
+export type PluginDevAction = {
+  [K in keyof PluginViewDesktop]: {
+    kind: 'dev'
+    method: K
+    params: Parameters<PluginViewDesktop[K]>[0]
+  }
+}[keyof PluginViewDesktop]
+
 export type PluginDesktopAction =
+  | PluginDevAction
+  | { kind: 'inspect'; pluginKey: string }
   | PluginWindowAction
   | { kind: 'snapshot'; snapshot: PluginDesktopSnapshot }
   | { kind: 'clear'; pluginKey: string }
@@ -43,6 +54,8 @@ export type PluginDesktopAction =
     }
 
 export type PluginDesktopRequest =
+  | { kind: 'editorOwner'; pluginKey: string; filePath: string; alias?: string }
+  | { kind: 'logs'; pluginKey: string; cursor?: string }
   | { kind: 'image'; url: string; method: string; range: string | null }
   | { kind: 'verify'; pluginKey: string; rootDir: string; contentHash: string | null }
   | { kind: 'log'; pluginKey: string; level: 'warn' | 'error'; line: string }

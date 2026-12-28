@@ -109,6 +109,30 @@ export function installBackendPluginHost(
         }
         return true
       }
+      if (action.kind === 'dev') {
+        const plugin = state.findApprovedPlugin(action.params.pluginKey)
+        const { runPluginDevTool } = await import('./backend-plugin-dev-tools')
+        if (
+          action.method !== 'shotReplay' &&
+          state.findApprovedPlugin(action.params.pluginKey) !== plugin
+        ) {
+          throw new Error('Plugin unavailable')
+        }
+        return runPluginDevTool(action, state, send, signal)
+      }
+      if (action.kind === 'inspect') {
+        const plugin = state.findApprovedPlugin(action.pluginKey)
+        if (!plugin) {
+          return 0
+        }
+        const { openPluginFrameGuestDevTools } =
+          await import('../plugins/panels/guest-isolation/plugin-frame-guest-diagnostics')
+        return !signal?.aborted &&
+          state.available() &&
+          state.findApprovedPlugin(action.pluginKey) === plugin
+          ? openPluginFrameGuestDevTools(action.pluginKey)
+          : 0
+      }
       if (action.kind !== 'prepare' && action.kind !== 'clear') {
         const plugin = state.findApprovedPlugin(action.pluginKey)
         const { runPluginWindowAction } = await import('./backend-plugin-window-actions')
