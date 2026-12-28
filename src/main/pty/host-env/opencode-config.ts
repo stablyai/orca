@@ -107,8 +107,8 @@ export function applyOpenCodeStatusPluginEnv(
   const { launchAgent, existingOpenCodeOverlay: overlay } = options
   const existing =
     !options.isWsl &&
-    !launchAgent &&
     overlay &&
+    (!launchAgent || launchAgent === overlay.agent) &&
     overlay.source === config.directory &&
     options.reuseHook?.(overlay.agent)
       ? overlay
@@ -135,10 +135,11 @@ export function applyOpenCodeStatusPluginEnv(
   if (agent !== 'opencode' && agent !== 'opencode2') {
     return null
   }
+  const install = options.allowLocalHook?.(agent)
   if (
     !options.agentStatusHooksEnabled ||
     !isTuiAgentEnabled(agent, options.disabledTuiAgents) ||
-    (!existing && !options.allowLocalHook?.(agent))
+    (!install && !options.reuseHook?.(agent))
   ) {
     env.ORCA_OPENCODE_AGENT = 'off'
     return null
@@ -148,7 +149,7 @@ export function applyOpenCodeStatusPluginEnv(
   if (existing) {
     serviceFor(agent).configDirGc.reference(existing.dir)
     env.OPENCODE_CONFIG_DIR = existing.dir
-  } else if (!options.isWsl) {
+  } else if (install && !options.isWsl) {
     const executionEnv = { ...process.env, ...env }
     const shellConfigHome = readSessionShellStartupEnvVar('XDG_CONFIG_HOME', env, options.shellPath)
     const defaultConfigDir = resolveOpenCodeConfigDirectory({

@@ -64,6 +64,11 @@ registrations for the next agent launch. An existing installation can still repo
 The desktop shows a notice on the first accepted local event for each agent. Turning it off
 applies to that agent.
 
+For a command override, the agent's arguments decide whether it opens a session. For example,
+`ollama launch opencode --` forwards Orca's prompt or resume arguments to OpenCode.
+`ollama launch opencode --config` does no hook setup. An unrecognized wrapper can reuse the
+named OpenCode agent's existing plugin while that agent is enabled.
+
 Startup can refresh existing Orca scripts and plugins. It leaves missing registrations and
 new Codex approvals for the next launch. For example, after upgrading from Codex 0.128,
 open a Codex terminal in Orca once to approve the existing hooks and add newly supported events.

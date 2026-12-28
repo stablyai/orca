@@ -119,7 +119,7 @@ export function ptyHookSettings(
   getSettings: (() => GlobalSettings | undefined) | undefined,
   isWsl: boolean,
   launchAgent?: TuiAgent,
-  bareShell = false,
+  pane?: { launchAgent?: TuiAgent; command?: string },
   isCurrent?: () => boolean
 ) {
   const settings = agentHookHostSettings(getSettings?.(), isWsl)
@@ -128,10 +128,15 @@ export function ptyHookSettings(
   const enabledAtLaunch = !!launchAgent && isAgentStatusHooksEnabledForAgent(settings, launchAgent)
   const enabledNow = (agent: TuiAgent) =>
     isAgentStatusHooksEnabledForAgent(agentHookHostSettings(getSettings?.(), isWsl), agent)
-  // A blank shell may inherit an existing integration. Only allowLocalHook can authorize a write.
+  const bareShell = pane && !pane.launchAgent && !pane.command?.trim()
+  // An opaque OpenCode wrapper can use its existing reporter without authorizing installation.
+  const openCode =
+    pane?.launchAgent === 'opencode' || pane?.launchAgent === 'opencode2'
+      ? pane.launchAgent
+      : undefined
   const reuseHook = (agent: TuiAgent) =>
-    bareShell &&
     !launchAgent &&
+    (bareShell || openCode === agent) &&
     isAgentStatusHooksEnabledForAgent(settings, agent) &&
     enabledNow(agent)
   const allowLocalHook = (agent: TuiAgent) =>

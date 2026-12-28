@@ -43,6 +43,9 @@ it('reads only the configured foreground command after setup and keeps its flags
     codexHome: '/home/Work'
   })
   expect(parse('nvm use 22 && codex')?.agent).toBe('codex')
+  expect(parse('runner codex', ' resume --last')?.agent).toBe('codex')
+  expect(parse('runner codex', ' exec task')).toBeUndefined()
+  expect(parse('runner --model codex')).toBeUndefined()
   expect(parse(override, ' exec task')).toBeUndefined()
   expect(parse(override, ' --version')).toBeUndefined()
   expect(parse('source .env && codex', 'er')).toBeUndefined()
@@ -60,6 +63,23 @@ it('reads only the configured foreground command after setup and keeps its flags
   ]) {
     expect(parse(other)).toBeUndefined()
   }
+})
+
+it('parses the executable and arguments forwarded through a launcher before granting hook writes', () => {
+  const parse = (command: string) => terminalHookLaunch(undefined, command, {}, 'wsl.exe')
+  expect(parse('ollama launch opencode --model local')?.agent).toBe('opencode')
+  expect(parse('ollama launch opencode --config')).toBeUndefined()
+  expect(parse('ollama launch opencode -- run task')).toBeUndefined()
+  expect(parse('ollama launch codex -- $MODE')).toBeUndefined()
+  expect(parse('caffeinate -i claude --mcp-config $HOME/work.json')?.agent).toBe('claude')
+  expect(parse('caffeinate -i claude -p task')).toBeUndefined()
+  expect(parse('firejail codex')?.agent).toBe('codex')
+  expect(parse('zsh -ic "CODEX_HOME=/work codex"')).toEqual({ agent: 'codex', codexHome: '/work' })
+  expect(parse('zsh -ic claude --resume session')?.agent).toBe('claude')
+  expect(parse('sh -c \'exec codex "$@"\' _ resume --last')?.agent).toBe('codex')
+  expect(parse('sh -c \'exec codex "$@"\' _ exec task')).toBeUndefined()
+  expect(parse('zsh -ic "codex exec task"')).toBeUndefined()
+  expect(parse('zsh -ic "echo codex"')).toBeUndefined()
 })
 
 it('distinguishes a Codex wrapper separator from a prompt or an unrelated command', () => {

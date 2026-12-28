@@ -263,7 +263,9 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     args.isDaemonHostSpawn || isWsl ? deps.getSettings : undefined,
     isWsl,
     hookAgent,
-    !args.launchAgent && !launchCommand?.trim() && !args.preAdopted,
+    agent || attaching || args.preAdopted
+      ? undefined
+      : { launchAgent: args.launchAgent, command: launchCommand },
     isCurrent
   )
   const ptySettings = hooks.settings

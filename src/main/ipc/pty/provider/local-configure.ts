@@ -72,13 +72,7 @@ export function configureLocalPtyProvider(args: {
     const isCurrent =
       hookAgent &&
       (preflight ? () => preflight(hookAgent, isWsl) : captureAgentHookLaunch(hookAgent, isWsl))
-    const hooks = ptyHookSettings(
-      getSettings,
-      isWsl,
-      hookAgent,
-      !ctx.launchAgent && !ctx.command?.trim(),
-      isCurrent
-    )
+    const hooks = ptyHookSettings(getSettings, isWsl, hookAgent, ctx, isCurrent)
     if (!ctx.antigravityAccountPrepared) {
       await prepareAntigravityAccountForTerminalLaunch({
         launchAgent: ctx.launchAgent,
