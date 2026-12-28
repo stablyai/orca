@@ -15,10 +15,8 @@ let reopening: Promise<void> | undefined
 
 export function reopenClosedWorkspaceTab(activeWorktreeId: string | null): void {
   const state = useAppStore.getState()
-  // Closing the last tab lands on welcome without discarding the workspace navigation entry.
-  const previous = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
-  const worktreeId =
-    activeWorktreeId ?? (typeof previous === 'string' && !isViewEntry(previous) ? previous : null)
+  // Closing the last tab lands on welcome or the start page; skip start-page history entries.
+  const worktreeId = activeWorktreeId ?? previousWorkspaceId(state)
   if (!worktreeId) {
     return
   }
@@ -107,6 +105,16 @@ async function reopenChat(
   } else if (outcome === 'superseded') {
     useAppStore.getState().recordClosedChatTab(worktreeId, chat)
   }
+}
+function previousWorkspaceId(state: ReturnType<typeof useAppStore.getState>): string | null {
+  for (let i = state.worktreeNavHistoryIndex; i >= 0; i--) {
+    const entry = state.worktreeNavHistory[i]
+    if (entry !== null && typeof entry === 'object' && entry.kind === 'start-page') {
+      continue
+    }
+    return typeof entry === 'string' && !isViewEntry(entry) ? entry : null
+  }
+    return null
 }
 
 /** This window saw its own closes on the server workspace too, so its list says when a chat is newest. */
