@@ -15,3 +15,6 @@ CHANGED after one trial runner (12 terminals, script check, its numbers are not 
 MACOS / WINDOWS (scratch-depth-x, written before the counted rounds; round 0d was the trial and is not counted)
 12 terminals, dev build swapped in place, 18 reopens per runner: before, same (the same files as before, control) and next, 6 each, every order once. 6 clean runners each of macos-15, windows-2022, ubuntu-24.04.
 PASS per system: 0 short in next; the 95 % t-interval of the 6 per-runner differences next - before includes 0 or ends <= +50 ms, and is no worse than same - before by more than that interval's own width. If the control's interval is wider than +-300 ms the run cannot decide and says so.
+
+RESULT A `next` as of run 52227186281: at 30 terminals first text +237 ms [+147 +328], control -6 [-81 +69]. FAILS. Cause from the restore order: the visible pane attaches last, behind ~26 hidden ones that now each hand over 5,000 rows.
+VERSION B of `next`, same rules and samples, judged alone: hidden panes connect only after the visible one has painted its first text (at most 1 s), one per 16 ms. A hidden pane that the user opens connects at once.

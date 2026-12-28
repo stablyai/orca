@@ -429,19 +429,153 @@ index 574c3d93fa5..6464049e948 100644
    setHiddenRendererPty: (
      id: string,
      hidden: boolean,
+diff --git c/src/renderer/src/components/terminal-pane/pty-connection/attach/visible-pane-first.ts w/src/renderer/src/components/terminal-pane/pty-connection/attach/visible-pane-first.ts
+new file mode 100644
+index 00000000000..daa0d99ec72
+--- /dev/null
++++ w/src/renderer/src/components/terminal-pane/pty-connection/attach/visible-pane-first.ts
+@@ -0,0 +1,86 @@
++import type { ConnectPanePtySession } from '../connect-pane-pty-session'
++import type { PaneSessionBase } from '../pane-session-field-groups'
++
++export type VisiblePaneFirst = {
++  visiblePaneWait?: 'waiting' | 'over'
++}
++
++type VisiblePaneFirstSession = PaneSessionBase &
++  VisiblePaneFirst &
++  Pick<ConnectPanePtySession, 'waitTeardowns' | 'pendingReplacedPtyId' | 'paneStartup'>
++
++const PAINT_WAIT_MS = 1_000
++// Spreads the hidden restores out so typing in the visible terminal stays smooth.
++const HIDDEN_CONNECT_GAP_MS = 16
++
++const unpaintedVisiblePanes = new Set<object>()
++const waitingHiddenPanes = new Map<VisiblePaneFirstSession, () => void>()
++let drainTimer: ReturnType<typeof setTimeout> | null = null
++
++/** A mounting pane on screen holds back hidden ones until it shows its first text. */
++export function announceVisiblePane(session: VisiblePaneFirstSession): void {
++  if (!session.deps.isVisibleRef.current) {
++    return
++  }
++  const release = (): void => {
++    if (unpaintedVisiblePanes.delete(session)) {
++      clearTimeout(timer)
++      parsed.dispose()
++      drainHiddenPanes()
++    }
++  }
++  const parsed = session.pane.terminal.onWriteParsed(() => {
++    requestAnimationFrame(() => setTimeout(release, 0))
++  })
++  const timer = setTimeout(release, PAINT_WAIT_MS)
++  unpaintedVisiblePanes.add(session)
++  session.waitTeardowns.push(release)
++}
++
++/** Holds a hidden pane's connect while a visible one still restores; true while it waits. */
++export function waitsForVisiblePane(
++  session: VisiblePaneFirstSession,
++  connect: () => void
++): boolean {
++  if (
++    session.visiblePaneWait === 'over' ||
++    session.deps.isVisibleRef.current ||
++    session.paneStartup ||
++    session.pendingReplacedPtyId ||
++    (unpaintedVisiblePanes.size === 0 && waitingHiddenPanes.size === 0)
++  ) {
++    waitingHiddenPanes.delete(session)
++    return false
++  }
++  if (session.visiblePaneWait !== 'waiting') {
++    session.visiblePaneWait = 'waiting'
++    waitingHiddenPanes.set(session, connect)
++    session.waitTeardowns.push(() => waitingHiddenPanes.delete(session))
++  }
++  return true
++}
++
++/** The user opened a pane that still waits for another one: it connects now. */
++export function connectOpenedPane(session: VisiblePaneFirstSession): void {
++  if (session.deps.isVisibleRef.current) {
++    waitingHiddenPanes.get(session)?.()
++  }
++}
++
++function drainHiddenPanes(): void {
++  if (drainTimer !== null || unpaintedVisiblePanes.size > 0) {
++    return
++  }
++  const [next] = waitingHiddenPanes
++  if (!next) {
++    return
++  }
++  const [session, connect] = next
++  waitingHiddenPanes.delete(session)
++  session.visiblePaneWait = 'over'
++  drainTimer = setTimeout(() => {
++    drainTimer = null
++    drainHiddenPanes()
++  }, HIDDEN_CONNECT_GAP_MS)
++  connect()
++}
+diff --git c/src/renderer/src/components/terminal-pane/pty-connection/connect-pane-pty-session.ts w/src/renderer/src/components/terminal-pane/pty-connection/connect-pane-pty-session.ts
+index d1d6914e4da..fb32aa7312c 100644
+--- c/src/renderer/src/components/terminal-pane/pty-connection/connect-pane-pty-session.ts
++++ w/src/renderer/src/components/terminal-pane/pty-connection/connect-pane-pty-session.ts
+@@ -28,6 +28,7 @@ import type { RendererOwnedPaneStatus } from './agent-identity/renderer-owned-pa
+ import type { ShellCommandInference } from './agent-identity/shell-command-inference'
+ import type { MainPaneAttachMiss } from './attach/main-pane-attach-miss'
+ import type { MainPaneAttach } from './attach/main-pane-attach'
++import type { VisiblePaneFirst } from './attach/visible-pane-first'
+ import type { DeferredColdRestoreAndSnapshot } from './deferred-cold-restore-and-snapshot-members'
+ import type { NativeWindowsPanePolicy } from './emulation/native-windows-pane-policy'
+ import type { PaneCapabilityReplies } from './emulation/pane-capability-replies'
+@@ -171,6 +172,7 @@ export type ConnectPanePtySession = PaneSessionCore &
+   ShellCommandInference &
+   MainPaneAttachMiss &
+   MainPaneAttach &
++  VisiblePaneFirst &
+   DeferredColdRestoreAndSnapshot &
+   NativeWindowsPanePolicy &
+   PaneCapabilityReplies &
+diff --git c/src/renderer/src/components/terminal-pane/pty-connection/connect-pane-pty.ts w/src/renderer/src/components/terminal-pane/pty-connection/connect-pane-pty.ts
+index 059f2861ffe..048595e18b1 100644
+--- c/src/renderer/src/components/terminal-pane/pty-connection/connect-pane-pty.ts
++++ w/src/renderer/src/components/terminal-pane/pty-connection/connect-pane-pty.ts
+@@ -28,6 +28,7 @@ import { exposeE2eTerminalPtyOutputDebug } from './instrumentation/e2e-terminal-
+ 
+ import type { ConnectPanePtySession } from './connect-pane-pty-session'
+ 
++import { announceVisiblePane } from './attach/visible-pane-first'
+ import { installRunDeferredConnect } from './run-deferred-connect'
+ 
+ import { installSleepingRecordAccess } from './startup/sleeping-record-access'
+@@ -313,6 +314,7 @@ export function connectPanePty(
+   installPtyInputForward(session)
+   installPtyResizeForward(session)
+   installPtyResizeGeometry(session)
++  announceVisiblePane(session)
+   installRunDeferredConnect(session)
+   return createPanePtyBinding(session)
+ }
 diff --git c/src/renderer/src/components/terminal-pane/pty-connection/pane-pty-binding.ts w/src/renderer/src/components/terminal-pane/pty-connection/pane-pty-binding.ts
-index ed9702b7e44..f7a827e395c 100644
+index ed9702b7e44..67e3a8009c7 100644
 --- c/src/renderer/src/components/terminal-pane/pty-connection/pane-pty-binding.ts
 +++ w/src/renderer/src/components/terminal-pane/pty-connection/pane-pty-binding.ts
-@@ -8,6 +8,7 @@ import { PANE_PTY_RESIZE_HOLD_FLUSH_EVENT } from '@/lib/pane-manager/pane-layout
+@@ -8,7 +8,9 @@ import { PANE_PTY_RESIZE_HOLD_FLUSH_EVENT } from '@/lib/pane-manager/pane-layout
  import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
  import { releaseRendererPtyVisibilityClaim } from '../pty-transport/delivery/pty-renderer-delivery-claims'
  import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 +import { useAppStore } from '@/store'
  import type { ConnectPanePtySession } from './connect-pane-pty-session'
++import { connectOpenedPane } from './attach/visible-pane-first'
  import { wakeHibernatedPaneIfArmed } from './lifecycle/hibernated-pane-wake'
  import { syncRemoteOutputCadence } from './output/remote-output-cadence'
-@@ -38,6 +39,17 @@ export type PanePtyBinding = IDisposable & {
+ 
+@@ -38,6 +40,17 @@ export type PanePtyBinding = IDisposable & {
  
  const SHIFT_ENTER_RECONFIRM_IDLE_MS = 350
  
@@ -459,14 +593,37 @@ index ed9702b7e44..f7a827e395c 100644
  export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBinding {
    session.reconcileIfSessionMissing = (
      hasPty: HasPty,
-@@ -91,6 +103,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
+@@ -91,6 +104,8 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
        session.agentCompletionCoordinator.startProcessTracking()
        // Why: the hidden-delivery gate must follow every pane visibility flip.
        session.syncHiddenRendererPtyDelivery()
++      connectOpenedPane(session)
 +      prioritizeAttachingPane(session)
        session.predictiveEcho?.onVisibilityChange(session.deps.isVisibleRef.current)
        if (!session.deps.isVisibleRef.current) {
          session.viewportClaim.dropPending()
+diff --git c/src/renderer/src/components/terminal-pane/pty-connection/run-deferred-connect.ts w/src/renderer/src/components/terminal-pane/pty-connection/run-deferred-connect.ts
+index 58ed4624cff..311d5a05049 100644
+--- c/src/renderer/src/components/terminal-pane/pty-connection/run-deferred-connect.ts
++++ w/src/renderer/src/components/terminal-pane/pty-connection/run-deferred-connect.ts
+@@ -25,6 +25,7 @@ import {
+ import { recordPtyConnectDiagnostic } from './instrumentation/pty-connect-diagnostics'
+ import { defersToMainPaneStart } from './spawn/main-pane-start-request'
+ import { attachesMainStartedPane, waitsForPaneStartOwner } from './attach/main-pane-attach'
++import { waitsForVisiblePane } from './attach/visible-pane-first'
+ import { findTerminalTabForPane } from './terminal-tab-id'
+ import { isDeferredSplitInputHold } from './pane-transport-options'
+ import { bindBuildColdRestoreAgentResumeStartup } from './startup/cold-restore-resume-startup'
+@@ -213,7 +214,8 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void
+     if (
+       waitsForPaneStartOwner(session, session.runDeferredConnect) ||
+       (!attachesMainStartedPane(session) &&
+-        defersToMainPaneStart(session, session.runDeferredConnect))
++        defersToMainPaneStart(session, session.runDeferredConnect)) ||
++      waitsForVisiblePane(session, session.runDeferredConnect)
+     ) {
+       cancelScheduledConnect()
+       return
 diff --git c/src/renderer/src/web/preload-api/host-capabilities/web-terminal-api.ts w/src/renderer/src/web/preload-api/host-capabilities/web-terminal-api.ts
 index 82ab52f4e9a..179c0d502a3 100644
 --- c/src/renderer/src/web/preload-api/host-capabilities/web-terminal-api.ts
