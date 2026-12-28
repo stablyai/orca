@@ -4,9 +4,9 @@ import {
   ConnectorSlackMirrorPost,
   ConnectorSlackMirrorSet,
   ConnectorSlackMirrorStatus
-} from '../../../../../shared/rpc-contract/connectors/connector-params'
+} from '#shared/rpc-contract/connectors/connector-params'
 import { defineMethod } from '../../core'
-import { ownerOnly } from '../bots-caller-gates'
+import { ownerOnly } from '../bots/access/caller-gates'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { SlackMirror } from '../../../../external-conversations/slack-mirror'
 

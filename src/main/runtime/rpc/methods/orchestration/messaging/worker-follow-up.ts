@@ -5,7 +5,8 @@ import {
 /** A message to a worker that finished becomes its next Task: worker-start run for the sender, on that same worker.
  *  Open workers take it in place, closed ones reopen in their saved conversation, and agents that keep none start fresh. */
 
-import { BOT_ITEM_ORIGIN_PREFIX } from '../../bots-items-worker-origin'
+import { BOT_ITEM_ORIGIN_PREFIX } from '../../bots/items/worker-origin'
+import { callerMailProvenance } from '../../../../orchestration/db/messages/message-orca-provenance'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import {
   carryWorkerResumeSession,
@@ -71,7 +72,7 @@ export async function startWorkerFollowUp(args: {
   db: OrchestrationDb
   plan: Extract<WorkerFollowUpPlan, { kind: 'start' }>
   from: string
-  message: { subject: string; body?: string | undefined }
+  message: { subject: string; body?: string | undefined; payload?: string }
   /** The Dispatch whose unread mail this follow-up's Task tells it to check. */
   takesMailOf?: string
   /** The Dispatch whose answered question starts this follow-up, checked again in the claim. */
@@ -86,7 +87,9 @@ export async function startWorkerFollowUp(args: {
   if (args.forItem !== undefined) {
     await assertSameItem(ctx, db, args.plan, args.forItem)
   }
-  const { subject, body } = args.message
+  const { subject, body, payload } = args.message
+  const spec = body || subject
+  const cleanPayload = payload && callerMailProvenance({ from: args.from, payload })
   let delivery: WorkerFollowUpDelivery = 'follow_up'
   let reopening = false
   let freshInstead = false
@@ -97,7 +100,7 @@ export async function startWorkerFollowUp(args: {
       {
         from: args.from,
         run: latest.run_id,
-        spec: body || subject,
+        spec: cleanPayload ? `${spec}\n[Payload: ${cleanPayload}]` : spec,
         taskTitle: subject,
         ...(args.forItem !== undefined
           ? { origin: `${BOT_ITEM_ORIGIN_PREFIX}${args.forItem}` }

@@ -1,13 +1,82 @@
 import {
+  editorFileHoldKey,
+  pathMutationHoldKeys
+} from '@/components/editor/autosave/editor-autosave-holds'
+import {
+  canAutoSaveOpenFile,
   notifyEditorExternalFileChange,
+  requestEditorFileSave,
   requestEditorSaveQuiesce
 } from '@/lib/editor/autosave/editor-autosave'
+import { resolveEditorModelOwner } from '@/lib/editor/monaco/editor-model-owner'
+import { useAppStore } from '@/store'
+import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
+import { isStageableStatusEntry } from '#shared/source-control/listing/source-control-discard-all-sequence'
+import { getWorkingTreeAbsentPaths } from '../listing/working-tree-absent-paths'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type GitPathMutationEditorScope = {
   worktreeId: string
   worktreePath: string
   repoTarget: RuntimeClientTarget | null
+}
+
+/**
+ * Stage what the user sees: an unsaved edit must reach disk before git add reads it.
+ * `all` is a stage Git scopes itself; files its capped listing hides are staged as they are on disk.
+ */
+export async function saveEditorsBeforeStage(
+  { worktreeId, worktreePath, repoTarget }: GitPathMutationEditorScope,
+  stagedPaths: readonly string[] | 'all'
+): Promise<void> {
+  const state = useAppStore.getState()
+  // A deleted or renamed-away file keeps its draft in the tab, so the deletion is what gets staged.
+  const dirtyFiles = state.openFiles.filter(
+    (file) =>
+      file.isDirty &&
+      canAutoSaveOpenFile(file) &&
+      file.externalMutation !== 'deleted' &&
+      file.externalMutation !== 'renamed'
+  )
+  if (dirtyFiles.length === 0) {
+    return
+  }
+  const entries = state.gitStatusByWorktree[worktreeId] ?? []
+  const absentPaths = getWorkingTreeAbsentPaths(entries)
+  const staged = stagedPaths === 'all' ? null : new Set(stagedPaths)
+  const savedPaths = entries
+    .filter(isStageableStatusEntry)
+    .map((entry) => entry.path)
+    .filter((path) => !absentPaths.has(path) && (staged === null || staged.has(path)))
+
+  const runtimeEnvironmentId = repoTarget?.kind === 'environment' ? repoTarget.environmentId : null
+  const hostId = resolveEditorModelOwner({ worktreeId, runtimeEnvironmentId }, state).hostId
+  const isOnAnotherHost = (file: OpenFile): boolean => {
+    const fileHostId = file.externalSshTargetId
+      ? toSshExecutionHostId(file.externalSshTargetId)
+      : resolveEditorModelOwner(file, state).hostId
+    return runtimeEnvironmentId === null && !!hostId && !!fileHostId && fileHostId !== hostId
+  }
+  // Same view match as autosave holds: every workspace's view of this physical file.
+  const keys = new Set(
+    savedPaths.flatMap((relativePath) => [
+      ...pathMutationHoldKeys(
+        state,
+        { worktreeId, worktreePath, relativePath, runtimeEnvironmentId },
+        dirtyFiles
+      )
+    ])
+  )
+  const fileIdByBuffer = new Map(
+    dirtyFiles
+      .filter((file) => keys.has(editorFileHoldKey(state, file)) && !isOnAnotherHost(file))
+      .map((file) => [editorBufferIdOfView(state, file.id), file.id])
+  )
+  for (const fileId of fileIdByBuffer.values()) {
+    await requestEditorFileSave({ fileId, beforeStage: true })
+  }
 }
 
 /**

@@ -29,19 +29,25 @@ function makeHostRuntime(
     getOrchestrationDb: () => db,
     getExistingOrchestrationDb: () => db,
     getRuntimeId: () => runtimeEpoch,
-    showTerminal: async () => {
-      throw new Error('terminal_not_found')
-    },
     getTerminalPaneKey: () => null,
     getTerminalProcessIncarnation: () => null,
-    getTerminalLivenessVerdict: () => null,
-    inspectTerminalProcessIncarnationLiveness: async () => liveness,
-    closeTerminal: async () => {
-      throw new Error('terminal_not_found')
+    parts: {
+      ptyHost: { inspectTerminalProcessIncarnationLiveness: async () => liveness },
+      queries: {
+        showTerminal: async () => {
+          throw new Error('terminal_not_found')
+        },
+        listTerminals: async () => []
+      },
+      registry: { getTerminalLivenessVerdict: () => null },
+      tabClose: {
+        closeTerminal: async () => {
+          throw new Error('terminal_not_found')
+        }
+      }
     },
     closeBoundTerminalsForDispatch: async () => {},
-    notifyMessageArrived: () => {},
-    listTerminals: async () => []
+    notifyMessageArrived: () => {}
   } as unknown as OrcaRuntimeService
 }
 
@@ -284,11 +290,13 @@ describe('federated worker stop and release reconciliation after paired host res
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federated release reads only these runtime hooks.
     const liveShellRuntime = {
       ...makeHostRuntime(liveShell.execDb, 'exec-epoch-old', 'live'),
-      showTerminal: async () => ({ handle: 'term_mac_1', connected: true }),
       getTerminalPaneKey: () => 'tab-1:leaf-1',
       getTerminalProcessIncarnation: () => MINTED_INC,
-      getTerminalLivenessVerdict: () => ({ status: 'live' }),
-      checkTerminalAgentPresence: async () => 'exited'
+      parts: {
+        queries: { showTerminal: async () => ({ handle: 'term_mac_1', connected: true }) },
+        registry: { getTerminalLivenessVerdict: () => ({ status: 'live' }) },
+        agents: { checkTerminalAgentPresence: async () => 'exited' }
+      }
     } as unknown as OrcaRuntimeService
     const liveShellHome = makeHomeRuntime(liveShell.homeDb, (m, p) =>
       callExec(liveShellRuntime, m, p)

@@ -81,6 +81,14 @@ export function parseArgs(
 
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i]
+    if (token === '--') {
+      commandPath.push(...argv.slice(i + 1))
+      break
+    }
+    if (token === '-h' || token === '--h') {
+      flagEntries.push(['help', true])
+      continue
+    }
     if (!token.startsWith('--')) {
       commandPath.push(token)
       continue

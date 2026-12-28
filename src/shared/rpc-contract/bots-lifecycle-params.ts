@@ -1,3 +1,4 @@
+import { BotWorkChoicesEditSchema } from '../bots/settings/bot-work-choices'
 import { TIDY_UP_EVERY_CHOICES, TidyUpTimeSchema } from '../bots/soul-memory/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -35,7 +36,12 @@ import {
   BOT_OFFER_ALREADY_ANSWERED,
   BotOfferAnswerUpdateSchema
 } from '../bots/requests/bot-offer-answers'
-import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
+import {
+  ClientWriteId,
+  OptionalBoolean,
+  OptionalString,
+  requiredString
+} from './rpc-param-primitives'
 import { ACCESS_REQUEST_TOKEN_PATTERN } from '../connector-bot-access-contract'
 
 /** Why a bots.* call refused. */
@@ -56,6 +62,7 @@ const HandedWorkspaces = lazyZodSchema(() =>
 
 export const BotCreate = lazyZodSchema(() =>
   z.object({
+    clientWriteId: ClientWriteId.optional(),
     name: NewBotNameSchema,
     agent: z.enum(BOT_AGENTS).optional(),
     /** The model and options picked for `agent`; absent, its chats start on the native chat defaults. */
@@ -233,6 +240,7 @@ export const BotUpdate = lazyZodSchema(() =>
          *  Applied inside the host's update queue, so a claim is a compare-and-set. */
         offerAnswer: BotOfferAnswerUpdateSchema.optional(),
         itemsStale: BotItemsStaleSchema.optional(),
+        ...BotWorkChoicesEditSchema.shape,
         slackMirror: z.boolean().optional()
       })
       // Strict so a phone's unknown key fails the phone gate instead of being dropped.

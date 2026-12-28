@@ -5,6 +5,7 @@ import { getProvenWorkspaceReferenceIdentity } from '../../../../../../shared/wo
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { getActiveWorkspaceReviewKey } from '@/lib/workspace/references/worktree-attachment-editing'
 import type {
+  WorktreeCardDetailsHoverProps,
   WorktreeCardIssueDisplay,
   WorktreeCardLinearIssueDisplay,
   WorktreeCardJiraIssueDisplay
@@ -160,6 +161,19 @@ export function getWorkspaceLinkedItemRows(
     .toReversed()
 }
 
+function liveReviewItem(review: WorktreeCardPrDisplay): WorkspaceAttachment | null {
+  if (!review.url || review.provider === 'unsupported') {
+    return null
+  }
+  return {
+    provider: review.provider,
+    type: review.provider === 'gitlab' ? 'mr' : 'pr',
+    number: review.number,
+    title: review.title,
+    url: review.url
+  }
+}
+
 /** Whether a stored link names this review; URL casing that the forge ignores does not split them. */
 export function isStoredLinkForReview(
   storedItem: WorkspaceAttachment,
@@ -176,16 +190,15 @@ export function isStoredLinkForReview(
   return matchWorkspaceReferenceReview(item, review)
 }
 
-export function getLiveReviewRow(review: WorktreeCardPrDisplay): WorkspaceLinkedItemRow | null {
-  if (review.provider === 'unsupported') {
+/** The card's live review as a hover row when no stored link names it, so both stay reachable. */
+export function getUnstoredLiveReviewRow(
+  items: readonly WorkspaceAttachment[],
+  review: WorktreeCardPrDisplay | null | undefined,
+  details?: WorkspaceReferenceDetailsMap
+): WorkspaceLinkedItemRow | null {
+  const item = review ? liveReviewItem(review) : null
+  if (!review || !item || items.some((stored) => isStoredLinkForReview(stored, review, details))) {
     return null
-  }
-  const item: WorkspaceAttachment = {
-    provider: review.provider,
-    type: review.provider === 'gitlab' ? 'mr' : 'pr',
-    number: review.number,
-    title: review.title,
-    url: review.url
   }
   return {
     item,
@@ -197,13 +210,24 @@ export function getLiveReviewRow(review: WorktreeCardPrDisplay): WorkspaceLinked
   }
 }
 
-/** The card's live review as a hover row when no stored link names it, so both stay reachable. */
-export function getUnstoredLiveReviewRow(
-  items: readonly WorkspaceAttachment[],
-  review: WorktreeCardPrDisplay | null | undefined,
-  details?: WorkspaceReferenceDetailsMap
-): WorkspaceLinkedItemRow | null {
-  return review?.url && !items.some((stored) => isStoredLinkForReview(stored, review, details))
-    ? getLiveReviewRow(review)
-    : null
+/** Whether a hover card lists the linked items, or only the one review or task it was given. */
+export function showsAttachmentCollection(
+  { workspace, referenceDetails, ...live }: Omit<WorktreeCardDetailsHoverProps, 'children'>,
+  linkedItems: WorktreeCardDetailsHoverProps['linkedItems']
+): boolean {
+  const attachments = getWorkspaceAttachments(workspace ?? {})
+  if (!linkedItems) {
+    return false
+  }
+  if (linkedItems !== true) {
+    return attachments.some((item) => (item.type === 'issue') === (linkedItems === 'tasks'))
+  }
+  return (
+    attachments.length > 1 ||
+    (attachments.length === 1 &&
+      ((!live.issue && !live.linearIssue && !live.jiraIssue && !live.review) ||
+        // A stored review that is not the live one stays listed beside it.
+        (attachments[0].type !== 'issue' &&
+          getUnstoredLiveReviewRow(attachments, live.review, referenceDetails) !== null)))
+  )
 }

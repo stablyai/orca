@@ -3,19 +3,22 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { OrcadMigrationSourceCutover } from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
-import { admitSshConnectionState } from '../../../../shared/remote-runtime/ssh/ssh-retained-payload-admission'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { pureClientDraftTabKey } from '../../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { OrcadMigrationSourceCutover } from '#shared/orcad-migration/orcad-migration-source-cutover'
+import { admitSshConnectionState } from '#shared/remote-runtime/ssh/ssh-retained-payload-admission'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import { REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME } from '../../../runtime/workspace-layout/remote-server-desktop-overlay-store'
 import { REMOTE_SERVER_LAST_SEEN_FILE_NAME } from '../../../runtime/workspace-layout/remote-server-last-seen-store'
 import { RemoteServerPureClientPartitions } from '../../../runtime/workspace-layout/remote-server-pure-client-partitions'
 import { registerSessionReadAndFlushHandlers } from '../../../ipc/session-write-trace'
-import { setConnectionManager, setCurrentRuntime } from '../../../ipc/ssh/ssh-ipc-context'
-import { getPublicSshState } from '../../../ipc/ssh/ssh-renderer-broadcast'
+import {
+  setConnectionManager,
+  setCurrentRuntime
+} from '../../../ssh/application/ssh-application-context'
+import { getPublicSshState } from '../../../ssh/application/ssh-renderer-broadcast'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { SshConnectionManager } from '../../../ssh/connection/ssh-connection-manager'
 import { Store } from '../../loading-store/store'
@@ -95,7 +98,7 @@ function saysEditsShowAfterRestart(): boolean {
 const windowRuntime = (): OrcaRuntimeService =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one window, which owns everything it reads.
   ({
-    remoteServerLayouts: { partitions },
+    parts: { layout: { remoteServerLayouts: { partitions } } },
     windowOwnership: {
       ownerOf: () => 'main',
       hasSecondaryClaims: () => false,

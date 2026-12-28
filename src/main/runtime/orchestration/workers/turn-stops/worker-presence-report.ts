@@ -86,10 +86,20 @@ export function observeWorker(
   db: OrchestrationDb,
   target: WorkerTurnStopDispatch,
   observation: WorkerObservation,
-  deps: WorkerTurnStopReportDeps
+  deps: WorkerTurnStopReportDeps,
+  /** Working, or still at a prompt with one of these fences. */
+  onlyIfWorkingOr?: ReadonlySet<string>
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
   const current = readWorkerPresence(db, dispatchId)
+  // A delayed restart observation must not replace a rest or exit already seen live.
+  if (
+    onlyIfWorkingOr &&
+    current?.presence !== 'working' &&
+    !(current?.presence === 'prompt' && onlyIfWorkingOr.has(current.fence ?? ''))
+  ) {
+    return false
+  }
   if (observation.presence === 'working') {
     observeWorkerWorking(db, target, observation.newTurn === true)
     return false

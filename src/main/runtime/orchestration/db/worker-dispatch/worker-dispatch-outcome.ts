@@ -7,10 +7,7 @@ import { recordFailedStartDispatchIdentity } from '../worker-terminal/failed-sta
 import { DISPATCH_CIRCUIT_BREAK_FAILURES } from '../dispatch-context/dispatch-circuit-breaker'
 import { runInImmediateTransaction } from '../worker-terminal/worker-terminal-still-owned-listing'
 import { isTransientSqliteContention } from '../../../../sqlite/sqlite-read-failure'
-import {
-  logWorkerLaunchObservationFailure,
-  mergeWorkerLaunchObservation
-} from '../../workers/launch/worker-launch-observation'
+import { logWorkerLaunchObservationFailure } from '../../workers/launch/worker-launch-observation'
 import { WORKER_DISPATCH_COLUMN_LIST } from '../row-column-lists'
 import { resumeTaskBlockedByUnknownStart } from '../dispatch-context/task-dispatch-reconciliation'
 
@@ -115,11 +112,9 @@ function storedWorkerDispatch(
 }
 
 export class WorkerDispatchStore extends OrchestrationStore {
-  retainWorkerLaunchObservation(dispatchId: string, observation: unknown): void {
-    return this.notifyCrewAfter('retainWorkerLaunchObservation', dispatchId, () => {
-      updateWorkerObservation(this.orchestration, dispatchId, (json) =>
-        mergeWorkerLaunchObservation(json, observation)
-      )
+  mergeWorkerStartOptions(dispatchId: string, merge: (json: string) => string): void {
+    return this.notifyCrewAfter('mergeWorkerStartOptions', dispatchId, () => {
+      updateWorkerObservation(this.orchestration, dispatchId, merge)
     })
   }
 

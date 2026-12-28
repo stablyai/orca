@@ -3,7 +3,7 @@ import type {
   OrcadMigrationCatalogReference,
   OrcadMigrationCatalogReferenceAbortResult,
   OrcadMigrationManifest
-} from '../../../../shared/orcad-migration/orcad-migration-manifest'
+} from '#shared/orcad-migration/orcad-migration-manifest'
 import type { StoreRuntimeState } from '../../loading-store/store-runtime-state'
 
 export function stagedManifests(state: StoreRuntimeState['state']): OrcadMigrationManifest[] {

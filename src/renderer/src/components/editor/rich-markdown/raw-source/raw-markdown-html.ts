@@ -6,12 +6,15 @@ import {
 } from '../../markdown/documents/markdown-doc-links'
 import { createInlineHtmlEndFinder } from '../../markdown/source-scanning/markdown-inline-html-scanner'
 import { normalizeMarkdownReferenceLinks } from '../../markdown/source-scanning/markdown-reference-link-normalization'
+import { FULL_ROUND_TRIP_MAX_CODE_UNITS } from '../../markdown/render-mode/markdown-rich-size-limit'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { isReservedRichMarkdownTransportBody } from '../document/rich-markdown-source-transport'
 import {
   matchHtmlSuperscriptLinkSource,
   type HtmlSuperscriptLinkSource
 } from '../citations/rich-markdown-html-superscript-link-source'
+import { cutColumns } from '../lists/rich-markdown-ordered-item-dedent'
+import { createListContentColumnReader } from './markdown-list-content-column'
 import {
   hasBacktick,
   hasClosingFenceSuffix,
@@ -130,6 +133,17 @@ export function encodeRawMarkdownHtmlForRichEditor(
   return encodeMarkdownSource(normalizeMarkdownReferenceLinks(content), codec, options)
 }
 
+/** Encode a whole document that is being loaded into the codec's editor. */
+export function encodeLoadedMarkdownForRichEditor(
+  content: string,
+  codec: RichMarkdownEditorCodec,
+  options: RawMarkdownHtmlEncodeOptions = {}
+): string {
+  // Past this size, a document with any editable toggle opens only in code mode, so add none.
+  codec.allowTagsInDetailsCode = content.length <= FULL_ROUND_TRIP_MAX_CODE_UNITS
+  return encodeRawMarkdownHtmlForRichEditor(content, codec, options)
+}
+
 /** Encode without reference inlining, recording where each envelope ends in both strings. */
 export function encodeRawMarkdownHtmlWithEnvelopeEnds(
   content: string,
@@ -190,11 +204,18 @@ function encodeMarkdownSource(
   let lineEnd = -1
   // Paragraph end past which each failed run length is known to have no closer.
   const unclosedRunParagraphEnds = new Map<number, number>()
+  const readListContentColumn = createListContentColumnReader()
+  let listContentColumn = 0
 
   while (index < source.length) {
     const isLineStart = index === 0 || source[index - 1] === '\n'
     let isFenceLine = false
     if (isLineStart) {
+      if (activeFence === null) {
+        listContentColumn = readListContentColumn(
+          source.slice(index, findLineContentEnd(source, index))
+        )
+      }
       // Reuse the lookahead across blank lines; only the line holding the fence toggles state.
       if (index > fenceProbe) {
         nonWhitespace.lastIndex = index
@@ -297,7 +318,7 @@ function encodeMarkdownSource(
 
     if (isLineStart) {
       const detailsHtml = matchDetails(index)
-      if (detailsHtml && isEditableDetailsHtmlBlock(detailsHtml)) {
+      if (detailsHtml && isEditableDetailsHtmlBlock(detailsHtml, codec.allowTagsInDetailsCode)) {
         // Editable details/summary nodes must bypass raw passthrough or reopen as inert HTML.
         result += detailsHtml.raw
         index += detailsHtml.raw.length
@@ -313,7 +334,10 @@ function encodeMarkdownSource(
 
       const blockHtml = matchBlockHtml(source, index)
       if (blockHtml) {
-        result += transport.create('block-html', blockHtml)
+        // An unindented envelope would end the list item, so the item's indentation stays outside it.
+        result +=
+          ' '.repeat(listContentColumn) +
+          transport.create('block-html', cutColumns(blockHtml, listContentColumn).rest)
         index += blockHtml.length
         envelopeEnds?.push({ encoded: result.length, source: index })
         continue

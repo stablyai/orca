@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { getConflictResolutions } from '../../../../shared/source-control/listing/source-control-entry-actions'
+import { getConflictResolutions } from '#shared/source-control/listing/source-control-entry-actions'
 import { getStatus } from '../status/status-read'
 import { createConflictingRebaseRepo } from './rebase-real-git.test-fixture'
 import { resolveConflict } from './staging'

@@ -16,7 +16,7 @@ import {
 } from '../../diff/sections/diff-section-bom-history'
 import { byteOrderMarkRichEditing } from '../../markdown/source-scanning/markdown-frontmatter'
 import { syncContentOnMount, syncContentUpdate } from './monaco-content-sync'
-import { getModelText, replaceModelText } from './monaco-model-file-text'
+import { getModelText, replaceModelText } from '@/lib/editor/monaco/monaco-model-file-text'
 
 const BOM = '\uFEFF'
 const models: monaco.editor.ITextModel[] = []

@@ -116,10 +116,16 @@ describe('killAllProcessesForWorktree on a loaded host', () => {
         return true
       }
     } as RuntimePtyController
+    const ptyHost: WorktreeTeardownRuntime['parts']['ptyHost'] = {
+      getPtyLivenessVerdict: () => null
+    }
     const removal = killAllProcessesForWorktree(worktreeId, {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a teardown without structured sessions calls only this runtime member.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a teardown without structured sessions reads only these runtime parts.
       runtime: {
-        stopTerminalsForWorktree: (...args) => terminalStops.stop(...args)
+        parts: {
+          ptyHost,
+          stops: { stopTerminalsForWorktree: (...args) => terminalStops.stop(...args) }
+        }
       } as WorktreeTeardownRuntime,
       resolvedWorktreeId: worktreeId,
       localProvider: {

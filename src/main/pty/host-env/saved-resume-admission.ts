@@ -6,11 +6,11 @@ import {
   type SleepingAgentSessionRecord
 } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import type {
-  AgentStatusIpcPayload,
-  RefusedPaneResume
-} from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { RefusedPaneResume } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentResumePart } from '../../runtime/agent-session/lifecycle/agent-resume-part'
+import type { PaneAgentsPart } from '../../runtime/agent-session/status/pane-agents-part'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
+import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
 import {
   agentSessionLeasePossiblyWriting,
   listStructuredProviderSessionOwnership
@@ -40,13 +40,8 @@ type AdmissionStore = Pick<
 >
 
 type AdmissionRuntime = {
-  getAgentProviderSessionRows?(): AgentStatusIpcPayload[]
-  readSavedResumeSource?(
-    worktreeId: string,
-    paneKey: string
-  ): Promise<SleepingAgentSessionRecord | undefined>
-  mayRunInAnotherTerminal?(session: RefusedPaneResume, ownPaneKey: string): Promise<boolean>
   openAgentSessionRecordStore(): Promise<AdmissionStore>
+  parts: { chats: Pick<ChatTabsPart, 'mayRunInAnotherTerminal'> }
 }
 
 /** `chat-home`: an automatic restore of a conversation an open chat continues; `chat-writing`:
@@ -92,7 +87,9 @@ export async function admitResumeSpawn(
  *  pane's saved facts; this decides that resume before the window can deliver it. */
 export async function admitColdRestoreReattach(
   runtime:
-    | (AdmissionRuntime & { getAgentProviderSessionRows(): AgentStatusIpcPayload[] })
+    | (AdmissionRuntime & {
+        parts: { agents: Pick<PaneAgentsPart, 'getAgentProviderSessionRows'> }
+      })
     | undefined,
   result: { coldRestore?: unknown; isReattach?: boolean },
   pane: { paneKey: string | null; saved: SleepingAgentSessionRecord | undefined },
@@ -103,7 +100,7 @@ export async function admitColdRestoreReattach(
     return null
   }
   const resumes = [
-    ...runtime
+    ...runtime.parts.agents
       .getAgentProviderSessionRows()
       .flatMap((row) =>
         row.paneKey === paneKey &&
@@ -128,7 +125,7 @@ async function judgeResumes(
   resumes: readonly [RefusedPaneResume, ...RefusedPaneResume[]],
   paneKey: string | null
 ): Promise<ResumeSpawnAdmission> {
-  if (paneKey && (await runtime.mayRunInAnotherTerminal?.(resumes[0], paneKey))) {
+  if (paneKey && (await runtime.parts.chats.mayRunInAnotherTerminal(resumes[0], paneKey))) {
     return { verdict: 'unverifiable', refused: resumes[0] }
   }
   const keysOf = ({ agent, providerSession }: RefusedPaneResume) =>
@@ -263,7 +260,8 @@ export function savedResumeResult(admission: ResumeSpawnAdmission | null) {
 
 /** Capture before spawn; later same-conversation status and saved versions belong to later work. */
 export async function captureSavedResumeCleanup(
-  runtime: AdmissionRuntime | undefined,
+  agents: Pick<PaneAgentsPart, 'getAgentProviderSessionRows'> | undefined,
+  resume: Pick<AgentResumePart, 'readSavedResumeSource'> | undefined,
   store: Parameters<typeof savedResumeRecord>[0],
   paneKey: string | null,
   admission: ResumeSpawnAdmission | null,
@@ -273,9 +271,9 @@ export async function captureSavedResumeCleanup(
     return
   }
   let candidate = savedResumeRecord(store, paneKey)
-  if (runtime?.readSavedResumeSource && worktreeId) {
+  if (resume && worktreeId) {
     try {
-      candidate = await runtime.readSavedResumeSource(worktreeId, paneKey)
+      candidate = await resume.readSavedResumeSource(worktreeId, paneKey)
     } catch (error) {
       console.warn('[pty] could not capture saved resume cleanup source', error)
     }
@@ -290,8 +288,8 @@ export async function captureSavedResumeCleanup(
     )
       ? candidate
       : undefined
-  const row = runtime
-    ?.getAgentProviderSessionRows?.()
+  const row = agents
+    ?.getAgentProviderSessionRows()
     .find(
       (entry) =>
         entry.paneKey === paneKey &&

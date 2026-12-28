@@ -7,21 +7,22 @@ import { useAppStore } from '@/store'
 import { reviewAccessRequest, type HostAccessRequest } from '@/lib/bot-access-requests'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
-import { openBotHomePanelFromSidebar } from '@/components/bots/sidebar/rows/BotRow'
-import { beginItemChatFollow } from '@/components/bots/items/bot-item-beside-chat-open'
-import { openBotItem } from '@/components/bots/items/bot-item-open'
+import { openBotFromSidebar } from '@/components/bots/sidebar/rows/BotRow'
+import { beginItemChatFollow } from '@/components/bots/items/opening/bot-item-beside-chat-open'
+import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
+import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   botItemLastRead,
   botItemsLastRead,
   isBotItemsReadLanded
-} from '@/components/bots/items/use-bot-items'
+} from '@/components/bots/items/list/use-bot-items'
 import {
   botNeedsYouItemsLastRead,
   readBotChatItems,
   useBotNeedsYouItems
-} from './use-bot-needs-you-items'
+} from '@/components/bots/hosts/use-bot-needs-you-items'
 import { botItemForChat, chatSessionIdOfTab } from './activity-inbox-chat-item'
 import { isBotDroppedByLiveHost } from './activity-inbox'
 import { botItemLeftNeedsYou } from './activity-inbox-bot-item-reads'
@@ -336,8 +337,8 @@ function ItemEntryRow({
       cancelPendingBotChatItemLookup()
       if (ownsBotHome(bot)) {
         const follow = gone ? undefined : beginItemChatFollow(bot, item.uid, true)
-        openBotHomePanelFromSidebar(bot, () => openBotItem(bot, item.uid, undefined, follow))
-      } else {
+        openBotFromSidebar(bot, () => openBotItem(bot, item.uid, undefined, follow))
+      } else if (gone || !routeBotOpen(bot, { kind: 'item', uid: item.uid, followChat: true })) {
         openBotItem(bot, item.uid)
       }
     }

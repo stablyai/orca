@@ -79,7 +79,10 @@ export function createWorktreesChangedHandler(
 function getAuthoritativeDetectedWorktreeIds(state: AppState, repoId: string): Set<string> | null {
   const detected = selectDetectedWorktreesByRepo(state)[repoId]
   return detected?.authoritative === true
-    ? new Set(detected.worktrees.map((worktree) => worktree.id))
+    ? new Set([
+        ...detected.worktrees.map((worktree) => worktree.id),
+        ...(detected.keptWorktreeIds ?? [])
+      ])
     : null
 }
 

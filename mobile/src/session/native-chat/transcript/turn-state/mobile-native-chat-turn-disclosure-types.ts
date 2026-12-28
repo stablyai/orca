@@ -27,7 +27,7 @@ export type MobileNativeChatTurnDisclosureInput = {
   lineYields?: boolean
   receipts?: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   scopeKey: string
-  /** Off in a bot's chat, whose own edits are scratch files: its workers do the code work. */
+  /** Off when the desktop hides them, and in a bot's chat, whose own edits are scratch files: its workers do the code work. */
   showsTurnDiffs?: boolean
 }
 
@@ -43,4 +43,6 @@ export type MobileNativeChatTurnDisclosureResult = {
   /** The gap above the live line or an unshown ask, under the last drawn row. */
   footerGap: number
   onToggleReasoning: (key: string) => void
+  /** The turn whose record is not loaded, while its loaded rows are folded. */
+  foldedPartialTurnKey: string | undefined
 }

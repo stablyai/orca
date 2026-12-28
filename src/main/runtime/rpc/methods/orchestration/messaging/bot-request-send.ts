@@ -34,8 +34,8 @@ import {
   type ActingMail
 } from './bot-recipient'
 import { exposeMessage } from './mailbox-message-receipt'
-import { botChatMailReachNow } from '../../bots-chat-reach'
-import { resolveItem } from '../../bots-items-write-support'
+import { botChatMailReachNow } from '../../bots/chats/chat-reach'
+import { resolveItem } from '../../bots/items/write-support'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
 import { botRequestChain, botRequestSendKey } from './bot-request-chain'
 import { answersRequest, askedInConversation, botRequestSender } from './bot-request-record'
@@ -307,7 +307,14 @@ async function admitBotRequestMail(
     })
   }
   if (groupScope) {
-    return admit(sessionAddress(groupScope.target.sessionId)).receipt
+    const { sessionId } = groupScope.target
+    const { sent, receipt } = admit(sessionAddress(sessionId))
+    // Read only after the receiver is woken, so never for a caller that wakes it later; an unreadable
+    // chat keeps the text above.
+    const held = sent && !args.held ? await failureHeldChat(runtime, sessionId, false) : null
+    return held && typeof receipt === 'object'
+      ? { ...receipt, next: heldChatSentNext(record, held, questionLinked) }
+      : receipt
   }
   // Whoever the sending turn acts for, the request lands where it was addressed; its record says who asked.
   if (receiving.newChat) {

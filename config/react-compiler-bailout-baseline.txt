@@ -71,7 +71,7 @@
 1 src/renderer/src/components/dashboard/board/use-agent-kanban-lane-virtualizer.ts
 1 src/renderer/src/components/dashboard/snapshot/useLiveDashboardSnapshot.ts
 1 src/renderer/src/components/dictation/use-audio-capture.ts
-2 src/renderer/src/components/diff-comments/DiffCommentCard.tsx
+1 src/renderer/src/components/diff-comments/DiffCommentCard.tsx
 5 src/renderer/src/components/diff-comments/DiffCommentPopover.tsx
 1 src/renderer/src/components/diff-comments/diff-comment-draft-zone.ts
 1 src/renderer/src/components/diff-comments/useDiffCommentDecorator.tsx
@@ -140,7 +140,8 @@
 1 src/renderer/src/components/github-item-dialog/edit-item-fields/gh-edit-section.tsx
 3 src/renderer/src/components/github-item-dialog/inspect-pull-request/checks-tab.tsx
 1 src/renderer/src/components/github-item-dialog/inspect-pull-request/pr-files-combined-diff-viewer.tsx
-3 src/renderer/src/components/github-item-dialog/land-pull-request/pr-actions-panel.tsx
+2 src/renderer/src/components/github-item-dialog/land-pull-request/use-pull-request-merge.ts
+1 src/renderer/src/components/github-item-dialog/land-pull-request/use-pull-request-state-change.ts
 1 src/renderer/src/components/github-item-dialog/load-item-details/use-github-task-refresh.ts
 1 src/renderer/src/components/github-item-dialog/load-item-details/use-github-work-item-details.ts
 1 src/renderer/src/components/github-item-dialog/open-dialog/github-item-dialog.tsx
@@ -207,7 +208,6 @@
 1 src/renderer/src/components/native-chat/viewport/virtualization/use-native-chat-transcript-window.ts
 1 src/renderer/src/components/network/CustomAddressDialog.tsx
 1 src/renderer/src/components/new-workspace/branch-selection/ComposerParentWorktreePicker.tsx
-1 src/renderer/src/components/new-workspace/composer/NewWorkspaceComposerModal.tsx
 2 src/renderer/src/components/new-workspace/name-field/use-smart-workspace-name-field-actions.ts
 1 src/renderer/src/components/new-workspace/name-field/use-smart-workspace-name-field-controller.ts
 3 src/renderer/src/components/new-workspace/project-location/SetProjectLocationDialog.tsx
@@ -299,7 +299,6 @@
 1 src/renderer/src/components/settings/agents/launch/AgentLaunchSettingsSection.tsx
 1 src/renderer/src/components/settings/agents/launch/HostAgentLaunchSettings.tsx
 1 src/renderer/src/components/settings/appearance/fonts/FontAutocomplete.tsx
-1 src/renderer/src/components/settings/bots/BotMemoryList.tsx
 1 src/renderer/src/components/settings/bots/use-bot-picture-setting.ts
 1 src/renderer/src/components/settings/browser/extensions/BrowserExtensionsSection.tsx
 1 src/renderer/src/components/settings/browser/extensions/BrowserExtensionsWebStoreInstall.tsx
@@ -450,7 +449,6 @@
 2 src/renderer/src/components/task-page/linear/issue-workspace/LinearIssueTextEditor.tsx
 1 src/renderer/src/components/task-page/linear/issue-workspace/linear-issue-project-selector.tsx
 1 src/renderer/src/components/task-page/linear/issue-workspace/linear-issue-workspace-detail-state.ts
-1 src/renderer/src/components/task-page/linear/issues/IssueTable.tsx
 1 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-board.ts
 1 src/renderer/src/components/task-page/linear/item-drawer/LinearItemDrawer.tsx
 1 src/renderer/src/components/task-page/linear/item-drawer/linear-item-drawer-comment-footer.tsx
@@ -503,9 +501,6 @@
 1 src/renderer/src/hooks/composer-state/linked-work-items/github-submit-resolution.ts
 1 src/renderer/src/hooks/composer-state/submission/folder-submit-orchestration.ts
 1 src/renderer/src/hooks/composer-state/submission/quick-submit-action.ts
-1 src/renderer/src/hooks/composer-state/workspace-identity/workspace-identity-state.ts
-1 src/renderer/src/hooks/composer-state/workspace-setup/provider-runtime-sync.ts
-1 src/renderer/src/hooks/composer-state/workspace-target/host-runtime-effects.ts
 6 src/renderer/src/hooks/skills/discovery/useInstalledAgentSkills.ts
 4 src/renderer/src/hooks/skills/freshness/useSkillFreshness.ts
 1 src/renderer/src/hooks/skills/installation/use-bundled-skill-install.ts

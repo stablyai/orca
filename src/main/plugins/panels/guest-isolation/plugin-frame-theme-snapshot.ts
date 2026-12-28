@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import type { PluginFrameTheme } from '../../../../shared/plugins/frames/plugin-frame-bridge'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import type { PluginFrameTheme } from '#shared/plugins/frames/plugin-frame-bridge'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 /** The renderer's theme as of its latest frame open, so a guest's first paint already matches. */
 export const pluginFrameThemeSchema = lazyZodSchema(() =>

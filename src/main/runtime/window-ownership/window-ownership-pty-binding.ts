@@ -1,9 +1,6 @@
 // Which window holds each bound PTY: its workspace's owner, or for a split workspace its tab's group's.
 
-import {
-  MAIN_WINDOW_KEY,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import {
   settleHeldPtyInput,
   type MainHeldPtyInputSegment

@@ -1,5 +1,11 @@
+import { useShallow } from '@/store/shallow'
+import { branchName } from '@/lib/source-control/branches/branch-name'
+import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { useCallback, useMemo } from 'react'
-import { groupWorkspaceSpaceDecisionInputs } from './workspace-space-decision-inputs'
+import {
+  getWorkspaceSpaceWorktreeRecord,
+  groupWorkspaceSpaceDecisionInputs
+} from './workspace-space-decision-inputs'
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import {
   getWorkspaceDecisionDetails,
@@ -9,7 +15,6 @@ import { getWorkspaceSpaceDeleteState } from '../manager/workspace-space-state-r
 import { getWorkspaceSpaceWorktreeIdentity } from '../manager/workspace-space-delete-selection'
 import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
 import type { useWorkspaceSpaceManagerBindings } from '../manager/use-workspace-space-manager-bindings'
-import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 
 type WorkspaceSpaceManagerBindings = ReturnType<typeof useWorkspaceSpaceManagerBindings>
 
@@ -30,12 +35,10 @@ export function useWorkspaceSpaceDecisionProjection(bindings: WorkspaceSpaceMana
     migrationUnsupportedByPtyId,
     openFiles,
     ptyIdsByTabId,
-    repoMap,
     repos,
     runtimePaneTitlesByTabId,
     settings,
     tabsByWorktree,
-    worktreeMap,
     worktreesByRepo
   } = bindings
 
@@ -56,44 +59,46 @@ export function useWorkspaceSpaceDecisionProjection(bindings: WorkspaceSpaceMana
       }),
     [sourceRows, tabsByWorktree, agentStatusByPaneKey, migrationUnsupportedByPtyId, openFiles]
   )
-  const decisionDetailsByWorktreeId = useMemo(() => {
+  const scanGeneration = analysis?.scannedAt ?? null
+  const projection = useMemo(() => {
     // Use the epoch’s clock so delete readiness and the store agree when hook evidence becomes stale.
     const agentStatusNow = getAgentStatusEpochNow(agentStatusEpoch)
     const details = new Map<string, WorkspaceDecisionDetails>()
-    for (const worktree of sourceRows) {
-      details.set(
-        getWorkspaceSpaceWorktreeIdentity(worktree),
-        getWorkspaceDecisionDetails(worktree, {
-          repoMap,
-          worktreeMap,
-          worktreeRecord: getWorktreeOnHostFromState(
-            { worktreesByRepo },
-            worktree.worktreeId,
-            worktree.executionHostId
-          ),
-          repos,
-          tabsByWorktree,
-          ptyIdsByTabId,
-          agentStatusByPaneKey,
-          migrationUnsupportedByPtyId,
-          runtimePaneTitlesByTabId,
-          openFiles,
-          editorDrafts,
-          browserTabsByWorktree,
-          gitStatusByWorktreeIdentity,
-          hostedReviewCache,
-          issueCache,
-          linearIssueCache,
-          settings,
-          activeWorktreeId,
-          activeWorkspaceExecutionHostId,
-          ...groupedInputs.get(worktree.worktreeId),
-          now: agentStatusNow
-        })
-      )
+    const names = new Map<number, string>()
+    for (let index = 0; index < sourceRows.length; index++) {
+      const worktree = sourceRows[index]!
+      const worktreeRecord = getWorkspaceSpaceWorktreeRecord(worktreesByRepo, worktree)
+      const detail = getWorkspaceDecisionDetails(worktree, {
+        worktreeRecord,
+        scanGeneration,
+        repos: getIndexedReposById(repos, worktree.repoId),
+        tabsByWorktree,
+        ptyIdsByTabId,
+        agentStatusByPaneKey,
+        migrationUnsupportedByPtyId,
+        runtimePaneTitlesByTabId,
+        openFiles,
+        editorDrafts,
+        browserTabsByWorktree,
+        gitStatusByWorktreeIdentity,
+        hostedReviewCache,
+        issueCache,
+        linearIssueCache,
+        settings,
+        activeWorktreeId,
+        activeWorkspaceExecutionHostId,
+        ...groupedInputs.get(worktree.worktreeId),
+        now: agentStatusNow
+      })
+      details.set(getWorkspaceSpaceWorktreeIdentity(worktree), detail)
+      const branch = detail.inspectedBranch
+      if (branch && branch !== worktree.branch && worktreeRecord?.displayNameMode === 'automatic') {
+        names.set(index, branchName(branch))
+      }
     }
-    return details
+    return { decisionDetailsByWorktreeId: details, names }
   }, [
+    scanGeneration,
     groupedInputs,
     activeWorktreeId,
     activeWorkspaceExecutionHostId,
@@ -107,16 +112,27 @@ export function useWorkspaceSpaceDecisionProjection(bindings: WorkspaceSpaceMana
     linearIssueCache,
     openFiles,
     ptyIdsByTabId,
-    repoMap,
     repos,
     migrationUnsupportedByPtyId,
     runtimePaneTitlesByTabId,
     settings,
     sourceRows,
     tabsByWorktree,
-    worktreeMap,
     worktreesByRepo
   ])
+  // Agent and Git status updates must not rebuild the treemap when no titles changed.
+  const selectNames = useShallow((result: typeof projection) => result.names)
+  const names = selectNames(projection)
+  const displayRows = useMemo(() => {
+    if (!names.size) {
+      return sourceRows
+    }
+    const rows = sourceRows.slice()
+    for (const [index, displayName] of names) {
+      rows[index] = { ...rows[index]!, displayName }
+    }
+    return rows
+  }, [sourceRows, names])
   const getDeleteStateForWorktree = useCallback(
     (worktree: WorkspaceSpaceWorktree) =>
       getWorkspaceSpaceDeleteState(
@@ -134,7 +150,8 @@ export function useWorkspaceSpaceDecisionProjection(bindings: WorkspaceSpaceMana
 
   return {
     sourceRows,
-    decisionDetailsByWorktreeId,
+    displayRows,
+    decisionDetailsByWorktreeId: projection.decisionDetailsByWorktreeId,
     getDeleteStateForWorktree,
     isWorktreeDeleting
   }

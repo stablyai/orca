@@ -72,4 +72,20 @@ describe('the session a connector call names', () => {
       wsl.envelopeFor('browser.snapshot', opts).orchestrationCompatibilityEvidence
     ).toBeUndefined()
   })
+
+  it('names the assistant or worker behind a change only the owner may make', () => {
+    const opts = { remote: false, mutation: true, requestId: undefined }
+    for (const method of ['bots.update', 'settings.update']) {
+      expect(
+        new OrchestrationRequestEvidence({ ORCA_AGENT_SESSION_ID: CHAT }).envelopeFor(method, opts)
+          .orchestrationCompatibilityEvidence
+      ).toEqual({ agentSessionId: CHAT })
+      expect(
+        new OrchestrationRequestEvidence({
+          ORCA_TERMINAL_HANDLE: 'term-1',
+          ORCA_PANE_KEY: 'tab:leaf'
+        }).envelopeFor(method, opts).orchestrationCompatibilityEvidence
+      ).toEqual({ terminalHandle: 'term-1', paneKey: 'tab:leaf' })
+    }
+  })
 })

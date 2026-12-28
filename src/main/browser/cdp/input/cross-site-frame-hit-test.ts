@@ -10,7 +10,7 @@ import {
   type Settled
 } from './guest-frame-input-sessions'
 import { frameOwnerMapping, type FrameMapping, type Point } from './cross-site-frame-geometry'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Finds the cross-site frame under a point in one CDP session, for pointer input routing.
 
