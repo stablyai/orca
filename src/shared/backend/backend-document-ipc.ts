@@ -1,15 +1,35 @@
 import { backendRoleMessages } from './backend-service-constants'
-import { BACKEND_GIT_IPC_INVOKE_CHANNELS } from './backend-filesystem-ipc-channels'
+import type { BACKEND_GIT_IPC_INVOKE_CHANNELS } from './backend-filesystem-ipc-channels'
 
 export const BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD = 'runtime-ipc.invoke'
 export const BACKEND_RUNTIME_UNAVAILABLE_CODE = 'backend_unavailable'
 
+const invokes = new Set<string>([
+  'git:status',
+  'git:cancelStatus',
+  'git:submoduleStatus',
+  'git:checkIgnored',
+  'git:findHugeFoldersToIgnore',
+  'git:conflictOperation',
+  'git:mutationInFlight',
+  'git:diff',
+  'git:refs',
+  'git:history',
+  'git:blame',
+  'git:atRiskLocalFiles',
+  'git:cancelAtRiskLocalFiles',
+  'git:rebaseAutoStash',
+  'git:branchCompare',
+  'git:commitCompare',
+  'git:upstreamStatus',
+  'git:branchDiff',
+  'git:commitDiff',
+  'git:remoteFileUrl',
+  'git:remoteCommitUrl'
+] satisfies (typeof BACKEND_GIT_IPC_INVOKE_CHANNELS)[number][])
+
 export function isDocumentInvokeChannel(channel: unknown): boolean {
-  // The upstream watch moves with filesystem events.
-  return (
-    channel !== 'git:setStatusUpstreamRefWatch' &&
-    BACKEND_GIT_IPC_INVOKE_CHANNELS.some((name) => name === channel)
-  )
+  return typeof channel === 'string' && invokes.has(channel)
 }
 
 const unavailableMessages = new Set([
