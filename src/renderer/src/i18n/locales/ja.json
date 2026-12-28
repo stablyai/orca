@@ -15054,6 +15054,7 @@
           "oauthInstructions": "Enter を押してサインインコマンドを実行し、ZCode が出力した認証 URL を開きます。サインインはこのターミナルの実行ホストに保存されます。"
         },
         "SettingsHostScopePicker": {
+          "clearPin": "ホストのピン留めを解除",
           "pin": "設定用にこのホストをピン留め",
           "unpin": "このホストのピン留めを解除",
           "pinFailed": "設定用のホストを保存できませんでした。",

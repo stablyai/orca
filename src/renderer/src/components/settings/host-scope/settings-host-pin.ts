@@ -15,7 +15,8 @@ export function settingsHostFromValue(value: string | null): RuntimeClientTarget
 
 export function readPinnedSettingsHost(): string | null {
   try {
-    return localStorage.getItem(PIN_KEY)
+    const value = localStorage.getItem(PIN_KEY)
+    return settingsHostFromValue(value) ? value : null
   } catch {
     return null
   }

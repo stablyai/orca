@@ -5,11 +5,12 @@ import { readPinnedSettingsHost, settingsHostFromValue } from './settings-host-p
 
 /** A chat-scoped account view lasts only for this Settings visit. */
 export function useSettingsHostNavigation(target: SettingsNavigationTarget | null) {
+  const [pinnedHost, setPinnedHost] = useState(readPinnedSettingsHost)
   const [visit, setVisit] = useState<{
     choice: RuntimeClientTarget | null
     nativeAccounts: boolean
   }>(() => ({
-    choice: settingsHostFromValue(readPinnedSettingsHost()),
+    choice: settingsHostFromValue(pinnedHost),
     nativeAccounts: false
   }))
   const consumeSettingsNavigation = useCallback((next: SettingsNavigationTarget) => {
@@ -27,6 +28,7 @@ export function useSettingsHostNavigation(target: SettingsNavigationTarget | nul
   }, [])
   // Pending navigation owns the first frame, before its effect clears the target.
   return {
+    settingsHostPin: { value: pinnedHost, onChange: setPinnedHost },
     settingsHostChoice: target?.hostScope ?? visit.choice,
     nativeAccounts: target
       ? target.pane === 'accounts' && target.intent === 'native-accounts'

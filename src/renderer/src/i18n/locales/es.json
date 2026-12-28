@@ -15279,6 +15279,7 @@
           "oauthInstructions": "Pulsa Enter para ejecutar el comando de inicio de sesión, luego abre la URL de autorización que imprima ZCode. El inicio de sesión se guarda en el host de ejecución de esta terminal."
         },
         "SettingsHostScopePicker": {
+          "clearPin": "Quitar el host fijado",
           "pin": "Fijar este host para Ajustes",
           "unpin": "Desfijar este host",
           "pinFailed": "No se pudo guardar la preferencia de host para Ajustes.",

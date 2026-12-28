@@ -16160,6 +16160,7 @@
           "machinesDescription": "選擇哪些機器可在這裡通知你。各已配對伺服器也包含透過該伺服器存取的工作。"
         },
         "SettingsHostScopePicker": {
+          "clearPin": "取消釘選主機",
           "pin": "將此主機固定為設定的預設主機",
           "unpin": "取消釘選此主機",
           "pinFailed": "無法儲存設定頁面的主機偏好。",

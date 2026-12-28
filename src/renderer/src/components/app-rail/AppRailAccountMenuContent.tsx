@@ -71,7 +71,11 @@ export function AppRailAccountMenuContent({
   const canOpenOrcaAccount = !isWebClientLocation()
 
   const openOrcaAccount = (): void => {
-    appStoreActions.openSettingsTarget({ pane: 'orca-account', repoId: null })
+    appStoreActions.openSettingsTarget({
+      pane: 'orca-account',
+      repoId: null,
+      hostScope: { kind: 'local' }
+    })
     onOpenSettings()
   }
 

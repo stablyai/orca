@@ -16164,6 +16164,7 @@
           "machinesDescription": "Burada size bildirim gönderebilecek makineleri seçin. Her eşleştirilmiş sunucu, üzerinden yönlendirilen işleri de kapsar."
         },
         "SettingsHostScopePicker": {
+          "clearPin": "Ana makine sabitlemesini kaldır",
           "pin": "Bu ana makineyi Ayarlar için sabitle",
           "unpin": "Bu ana makinenin sabitlemesini kaldır",
           "pinFailed": "Ayarlar için ana makine tercihi kaydedilemedi.",

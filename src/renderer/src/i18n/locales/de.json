@@ -16161,6 +16161,7 @@
           "machinesDescription": "Wähle, welche Computer dich hier benachrichtigen dürfen. Jeder gekoppelte Server umfasst auch darüber geleitete Arbeit."
         },
         "SettingsHostScopePicker": {
+          "clearPin": "Host-Anheftung aufheben",
           "pin": "Diesen Host für Einstellungen anheften",
           "unpin": "Diesen Host lösen",
           "pinFailed": "Die Hostauswahl für die Einstellungen konnte nicht gespeichert werden.",

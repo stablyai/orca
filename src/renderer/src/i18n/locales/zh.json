@@ -15029,6 +15029,7 @@
           "confirm": "仍要迁移"
         },
         "SettingsHostScopePicker": {
+          "clearPin": "取消固定主机",
           "pin": "将此主机固定为设置的默认主机",
           "unpin": "取消固定此主机",
           "pinFailed": "无法保存设置页面的主机偏好。",

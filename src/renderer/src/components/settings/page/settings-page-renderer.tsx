@@ -124,10 +124,11 @@ function renderSettingsHeaderHostPicker(context: SettingsRenderContext): React.R
     ) : null
   }
 
-  return showMultiHostContext ? (
+  return showMultiHostContext || (!model.isWebClient && model.settingsHostPin.value !== null) ? (
     <SettingsHostScopePicker
       scope={model.settingsHostScope}
       environments={model.runtimeEnvironments}
+      pin={model.settingsHostPin}
       onChoose={model.setSettingsHostChoice}
     />
   ) : null

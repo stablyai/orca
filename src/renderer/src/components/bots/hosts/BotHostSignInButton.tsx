@@ -1,4 +1,5 @@
 import React from 'react'
+import { botTarget } from '@/lib/bot-hosts'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostLabel } from './use-bot-host-label'
@@ -49,7 +50,7 @@ export function BotHostSignInButton({
     <Button
       onClick={() => {
         onClose()
-        openSettingsTarget({ pane: 'orca-account', repoId: null })
+        openSettingsTarget({ pane: 'orca-account', repoId: null, hostScope: botTarget(bot) })
         openSettingsPage()
       }}
     >

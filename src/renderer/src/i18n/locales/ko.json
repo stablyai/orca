@@ -15056,6 +15056,7 @@
           "zai": "Z.AI 브라우저 로그인"
         },
         "SettingsHostScopePicker": {
+          "clearPin": "호스트 고정 해제",
           "pin": "설정에 이 호스트 고정",
           "unpin": "이 호스트 고정 해제",
           "pinFailed": "설정에 사용할 호스트를 저장하지 못했습니다.",
