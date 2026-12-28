@@ -8,14 +8,22 @@ import type {
 import { englishTranslate } from '../../../../shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { copyCompanionIncludedFiles } from './task-folder-include-copy'
-import { addTaskFolderGitMember, runTaskFolderGit } from './task-folder-git'
+import {
+  addTaskFolderGitMember,
+  rollbackTaskFolderItems,
+  runTaskFolderGit,
+  type TaskFolderRollbackItem
+} from './task-folder-git'
 import type {
   ProjectMultiMemberWorktreePlan,
   ResolvedWorktreeMember
 } from './project-worktree-companion-members'
 import { memberPathKey } from './member-folder-names'
 import { linkLooseFiles } from './link-loose-files'
-import { removeSymlinkOrJunction } from './task-folder-symlink'
+import {
+  assertRealTaskFolderRoot,
+  cleanupLinkedRootEntriesAndEmptyParents
+} from './task-folder-symlink'
 
 function pathsOverlap(left: string, right: string): boolean {
   const a = memberPathKey(left)
@@ -54,39 +62,6 @@ export function resolvePlainFolderMemberRelativePath(
   return candidate
 }
 
-type MaterializedRollbackItem =
-  | { kind: 'git'; sourcePath: string; checkoutPath: string; createdBranch?: string }
-  | { kind: 'symlink'; targetPath: string }
-
-async function rollbackMaterialized(
-  items: readonly MaterializedRollbackItem[],
-  taskRootPath: string
-): Promise<void> {
-  for (const item of items.toReversed()) {
-    try {
-      if (item.kind === 'symlink') {
-        await removeSymlinkOrJunction(item.targetPath)
-      } else {
-        await runTaskFolderGit(item.sourcePath, [
-          'worktree',
-          'remove',
-          '--force',
-          '--',
-          item.checkoutPath
-        ])
-        if (item.createdBranch && !item.createdBranch.startsWith('-')) {
-          await runTaskFolderGit(item.sourcePath, ['branch', '-D', '--', item.createdBranch]).catch(
-            () => undefined
-          )
-        }
-      }
-    } catch {
-      // Best-effort rollback for partial failures.
-    }
-  }
-  await fs.rm(taskRootPath, { recursive: true, force: true }).catch(() => undefined)
-}
-
 /**
  * Materializes a plain-folder-rooted multi-repo TaskFolder:
  * - Creates aligned Git worktrees for each Git member (preserving relative paths under the plain anchor)
@@ -114,9 +89,13 @@ export async function materializePlainFolderTaskFolder(args: {
   const taskFolderId = crypto.randomUUID()
   const members: TaskFolderMemberCheckout[] = []
   const extraRoots: string[] = []
-  const rollbacks: MaterializedRollbackItem[] = []
+  const rollbacks: TaskFolderRollbackItem[] = []
+  let linkedRootEntries: string[] = []
+  const checkoutPaths: string[] = []
   const usedRelativePaths = new Set<string>()
   await fs.mkdir(taskRootPath, { recursive: true })
+  const reused = plan.companions.some((member) => member.existingBranch)
+  const root = reused ? await assertRealTaskFolderRoot(taskRootPath) : null
 
   try {
     for (const companion of plan.companions) {
@@ -126,13 +105,14 @@ export async function materializePlainFolderTaskFolder(args: {
         usedRelativePaths
       )
       const checkoutPath = path.join(taskRootPath, ...relativePath.split('/'))
+      checkoutPaths.push(checkoutPath)
       await fs.mkdir(path.dirname(checkoutPath), { recursive: true })
 
       if (companion.kind === 'folder') {
         try {
           const symlinkType = process.platform === 'win32' ? 'junction' : 'dir'
           await fs.symlink(companion.sourcePath, checkoutPath, symlinkType)
-          rollbacks.push({ kind: 'symlink', targetPath: checkoutPath })
+          rollbacks.push({ kind: 'folder', sourcePath: companion.sourcePath, checkoutPath })
           members.push({
             memberId: companion.memberId,
             displayName: companion.displayName,
@@ -160,7 +140,7 @@ export async function materializePlainFolderTaskFolder(args: {
         args.memberBranchNames?.get(companion.memberId) ??
         branchName
       const baseRef = await addTaskFolderGitMember({
-        reuseBranch: !!companion.existingBranch,
+        existingBranch: companion.existingBranch,
         repoPath: companion.sourcePath,
         memberDisplayName: companion.displayName,
         memberOverrideBase: memberBaseBranches?.[companion.memberId],
@@ -204,16 +184,12 @@ export async function materializePlainFolderTaskFolder(args: {
       })
     }
 
-    const { linkedRootEntries, failure } = await linkLooseFiles(
-      plan.anchor.sourcePath,
-      taskRootPath,
-      usedRelativePaths
-    )
-
-    if (failure) {
+    const links = await linkLooseFiles(plan.anchor.sourcePath, taskRootPath, usedRelativePaths)
+    linkedRootEntries = links.linkedRootEntries
+    if (links.failure) {
       const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
       warnings.push(
-        failure === 'cross-device'
+        links.failure === 'cross-device'
           ? translate(
               'newWorkspace.looseFilesAcrossDrives',
               'Orca couldn’t link some files outside Git across drives. Open them in the project folder or create a workspace on the same drive as the project.'
@@ -251,7 +227,19 @@ export async function materializePlainFolderTaskFolder(args: {
       linkedRootEntries
     }
   } catch (error) {
-    await rollbackMaterialized(rollbacks, taskRootPath)
+    await rollbackTaskFolderItems(rollbacks)
+    if (reused) {
+      // Hooks can lock or move a checkout and leave files outside it. Only remove our links and empty directories.
+      await cleanupLinkedRootEntriesAndEmptyParents(
+        root,
+        taskRootPath,
+        linkedRootEntries,
+        checkoutPaths
+      ).catch(() => undefined)
+      await fs.rmdir(taskRootPath).catch(() => undefined)
+    } else {
+      await fs.rm(taskRootPath, { recursive: true, force: true }).catch(() => undefined)
+    }
     throw error
   }
 }

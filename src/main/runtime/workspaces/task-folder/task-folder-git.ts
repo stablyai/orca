@@ -18,6 +18,8 @@ import { chosenRemoteDefaultBase, taskFolderBaseCandidates } from './task-folder
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 import { refuseWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 
+export type ExistingMemberBranch = { name: string; head: string; checkoutPath?: string }
+
 export type TaskFolderRollbackItem = {
   kind: 'git' | 'folder'
   sourcePath: string
@@ -241,13 +243,15 @@ export async function addTaskFolderGitMember(
   args: MemberBase & {
     branchName: string
     checkoutPath: string
-    reuseBranch?: boolean
+    existingBranch?: ExistingMemberBranch
   }
 ): Promise<string | undefined> {
   const branch = assertSafeGitArg(args.branchName, 'branch')
-  if (args.reuseBranch) {
+  if (args.existingBranch) {
+    // Git can register this path even if the checkout never returns successfully.
+    args.existingBranch.checkoutPath = args.checkoutPath
     try {
-      await addMemberWorktreeOrUndo({ ...args, branch, startPoint: undefined })
+      await addMemberWorktreeOrUndo({ ...args, branch, startPoint: undefined, reuseBranch: true })
     } catch (error) {
       throw new Error(
         `Cannot open branch "${branch}" in "${args.memberDisplayName}": ${errorMessage(error)}`,

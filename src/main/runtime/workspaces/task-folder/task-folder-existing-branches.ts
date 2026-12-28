@@ -1,6 +1,8 @@
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { errorMessage } from '#shared/errors/error-message'
+import { findRegisteredWorktreeAtPath } from '../../../git/worktrees/creation/worktree-registered-at-path'
+import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import { probeLocalExactCommitRef } from '../../../git/worktrees/creation/worktree-base-ref-probe'
 import { getAvailableLocalBranchHead } from '../../../workspaces/creation/worktree-create-branch'
 import type {
@@ -18,27 +20,49 @@ function memberGitOptions(
     : { wslDistro: parseWslUncPath(member.sourcePath)?.distro }
 }
 
-/** A hook can leave a commit on a reused branch after every new checkout has been removed. */
+/** A failed checkout can leave a Git registration, a commit on a reused branch, or both. */
 export async function memberBranchRollbackError(
   plan: ProjectMultiMemberWorktreePlan,
   cause: unknown,
-  anchorOptions?: { wslDistro?: string }
+  paths: {
+    taskRootPath?: string
+    anchorCheckoutPath?: string
+    anchorOptions?: { wslDistro?: string }
+  } = {}
 ): Promise<Error | undefined> {
   const affected: string[] = []
+  let checkoutLeft = false
   for (const member of [plan.anchor, ...plan.companions]) {
     const branch = member.existingBranch
     if (!branch) {
       continue
     }
+    const options = memberGitOptions(plan, member, paths.anchorOptions)
+    const checkoutPath = member === plan.anchor ? paths.anchorCheckoutPath : branch.checkoutPath
+    if (
+      checkoutPath &&
+      (!(await isWorktreePathMissing(checkoutPath)) ||
+        (await findRegisteredWorktreeAtPath(member.sourcePath, checkoutPath, options ?? {}).catch(
+          () => true
+        )))
+    ) {
+      checkoutLeft = true
+      affected.push(
+        `The checkout or Git registration for "${branch.name}" may remain at "${checkoutPath}"`
+      )
+    }
     const current = await probeLocalExactCommitRef(
       member.sourcePath,
       `refs/heads/${branch.name}`,
-      memberGitOptions(plan, member, anchorOptions)
+      options
     )
     if (current.status !== 'present' || current.oid !== branch.head) {
       const state = current.status === 'present' ? 'moved' : 'could not be verified'
       affected.push(`"${branch.name}" in "${member.displayName}" ${state}`)
     }
+  }
+  if (!checkoutLeft && paths.taskRootPath && !(await isWorktreePathMissing(paths.taskRootPath))) {
+    affected.push(`Check the remaining project folder at "${paths.taskRootPath}"`)
   }
   if (affected.length) {
     return new Error(

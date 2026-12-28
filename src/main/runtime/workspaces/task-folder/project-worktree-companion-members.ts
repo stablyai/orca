@@ -20,7 +20,8 @@ import {
   addTaskFolderGitMember,
   rollbackTaskFolderItems,
   runTaskFolderGit,
-  type TaskFolderRollbackItem
+  type TaskFolderRollbackItem,
+  type ExistingMemberBranch
 } from './task-folder-git'
 import { linkNestedCompanion } from './link-nested-companion'
 import { assignUniqueSegments } from './member-folder-names'
@@ -34,7 +35,7 @@ export type ResolvedWorktreeMember = {
   defaultRemote?: string
   defaultBaseBranch?: string
   segment: string
-  existingBranch?: { name: string; head: string }
+  existingBranch?: ExistingMemberBranch
 }
 
 export type ProjectMultiMemberWorktreePlan = {
@@ -208,7 +209,7 @@ export async function materializeCompanionMembersForWorktree(args: {
 
       const memberBranch = companion.existingBranch?.name ?? branchName
       const baseRef = await addTaskFolderGitMember({
-        reuseBranch: !!companion.existingBranch,
+        existingBranch: companion.existingBranch,
         repoPath: companion.sourcePath,
         memberDisplayName: companion.displayName,
         memberOverrideBase: memberBaseBranches?.[companion.memberId],

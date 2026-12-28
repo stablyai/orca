@@ -266,7 +266,7 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
     return materializing
   }
   const rethrowAfterRollback = async (error: unknown): Promise<never> => {
-    const branchError = await memberBranchRollbackError(plan, error)
+    const branchError = await memberBranchRollbackError(plan, error, { taskRootPath })
     if (branchError) {
       args.onUnregisteredBranchLeft?.()
     }

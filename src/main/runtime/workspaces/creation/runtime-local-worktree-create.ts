@@ -120,21 +120,26 @@ async function unregisteredCreateError(args: {
   repo: Repo
   candidate: RuntimeLocalWorktreeCreateCandidate
   checkoutAdded: boolean
+  checkoutPath: string
   project: ProjectMultiMemberWorktreePlan | null
   gitOptions: LocalGitExecOptions
 }): Promise<unknown> {
   const { error, request, repo, candidate, checkoutAdded, project, gitOptions } = args
   const branchError = project?.anchor.existingBranch
-    ? await memberBranchRollbackError(project, error, gitOptions)
+    ? await memberBranchRollbackError(project, error, {
+        anchorOptions: gitOptions,
+        anchorCheckoutPath: args.checkoutPath,
+        taskRootPath: project.companions.length ? candidate.worktreePath : undefined
+      })
     : undefined
   // A refused add made no checkout, so whatever is at the path belongs to someone else.
   if (
     request.onUnregisteredCheckoutLeft &&
     (checkoutAdded || !isRefusedWorktreeAdd(error)) &&
-    (error instanceof GitCommandTimeoutError ||
-      (await runtimePathExists(candidate.worktreePath).catch(() => true)))
+    ((error instanceof GitCommandTimeoutError && !project?.anchor.existingBranch) ||
+      (await runtimePathExists(args.checkoutPath).catch(() => true)))
   ) {
-    request.onUnregisteredCheckoutLeft(composeWorktreeId(repo.id, candidate.worktreePath))
+    request.onUnregisteredCheckoutLeft(composeWorktreeId(repo.id, args.checkoutPath))
   } else if (
     request.onUnregisteredBranchLeft &&
     (branchError ||
@@ -391,6 +396,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
       repo,
       candidate,
       checkoutAdded,
+      checkoutPath: effectiveWorktreePath,
       gitOptions: worktreeGitOptions,
       project: request.memberBranches ? anchorMemberPlan : multiMemberPlan
     })

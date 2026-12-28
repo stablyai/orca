@@ -54,12 +54,20 @@ export async function addLocalBranchWorktree(
     noCheckout: true,
     options
   })
+  let pendingSwitches = 0
   try {
     await gitExecFileAsync(
       [...(await checkoutWorkersGitArgs(repoPath, options)), ...switchLocalBranchArgs(branch)],
       {
         ...gitExecOptions(worktreePath, options),
         admissionClass: 'checkout',
+        terminationBarrier: true,
+        observeTreeTermination: (verified) => {
+          pendingSwitches++
+          void verified.then(() => {
+            pendingSwitches--
+          })
+        },
         timeout: options.timeout ?? resolveWorktreeAddTimeoutMs()
       }
     )
@@ -74,9 +82,9 @@ export async function addLocalBranchWorktree(
   } catch (error) {
     if (error instanceof GitCommandTimeoutError) {
       error.message = worktreeAddTimeoutMessage(error.timeoutMs)
-      throw error
     }
-    if (options.signal?.aborted) {
+    // On Windows a stop may confirm only the root exit. A hook still running must keep its checkout.
+    if (pendingSwitches > 0) {
       throw error
     }
     // Only remove our new checkout. A failing hook can already have committed on this branch.

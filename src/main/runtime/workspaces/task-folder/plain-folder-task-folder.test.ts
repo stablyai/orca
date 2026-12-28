@@ -17,16 +17,17 @@ import {
   maybeMaterializePlainFolderTaskFolder,
   resolvePlainFolderTaskRootPath
 } from './plain-folder-task-folder-plan'
+import { planExistingMemberBranches } from './task-folder-existing-branches'
 
 const tempDirs: string[] = []
 
-async function materializeApiCompanion() {
+async function apiCompanionPlan(): Promise<Parameters<typeof materializePlainFolderTaskFolder>[0]> {
   const parentRoot = await createTempDir('orca-plain-parent-marker-')
   const taskRoot = path.join(await createTempDir('orca-plain-task-marker-'), 'feat-marker')
   const apiPath = path.join(parentRoot, 'api')
   await fs.mkdir(apiPath, { recursive: true })
   initGitRepo(apiPath)
-  const materialized = await materializePlainFolderTaskFolder({
+  return {
     plan: {
       projectId: 'proj-acme',
       anchor: {
@@ -48,7 +49,13 @@ async function materializeApiCompanion() {
     },
     taskRootPath: taskRoot,
     branchName: 'feat/marker'
-  })
+  }
+}
+
+async function materializeApiCompanion() {
+  const args = await apiCompanionPlan()
+  const taskRoot = args.taskRootPath
+  const materialized = await materializePlainFolderTaskFolder(args)
   const member = materialized.members.find((candidate) => candidate.memberId === 'member-api')
   if (!member?.gitMarkerInode) {
     throw new Error('expected a stamped api companion')
@@ -214,6 +221,23 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     expect(await fs.readFile(configPath, 'utf8')).toBe('{}')
     const parentCompose = await fs.readFile(composePath, 'utf8')
     expect(parentCompose).toBe('version: "3.9"\n')
+  })
+
+  it('keeps unsaved files in a locked member checkout when its hook fails', async () => {
+    const args = await apiCompanionPlan()
+    const repo = args.plan.companions[0].sourcePath
+    execFileSync('git', ['branch', 'service'], { cwd: repo })
+    const hooks = path.join(repo, '.git', 'hooks')
+    await fs.mkdir(hooks, { recursive: true })
+    await fs.writeFile(
+      path.join(hooks, 'post-checkout'),
+      '#!/bin/sh\ngit worktree lock .\nprintf unsaved > progress.txt\nexit 1\n',
+      { mode: 0o755 }
+    )
+    await planExistingMemberBranches(args.plan, { 'member-api': 'service' })
+    await expect(materializePlainFolderTaskFolder(args)).rejects.toThrow(/service/)
+    const progress = path.join(args.taskRootPath, 'api', 'progress.txt')
+    expect(await fs.readFile(progress, 'utf8')).toBe('unsaved')
   })
 
   it('shares a suffix when an unprefixed branch already exists in the second Git member', async () => {
