@@ -13,7 +13,6 @@ import type {
   SignOutCurrentOrcaProfileArgs,
   SignOutCurrentOrcaProfileResult
 } from '../../shared/orca-profiles/orca-profiles'
-import { isHostShuttingDown } from '../host/host-shutdown-state'
 import { accountSessionGeneration } from './cloud-session/profile-cloud-session-owner'
 import type { OrcaAccountAvatarSession } from './orca-account-avatar'
 import { getProfileUserDataPath } from './profile-storage-paths'
@@ -59,6 +58,7 @@ export type OrcaAccountServicePorts = {
   openBrowser: (url: string) => Promise<void>
   userDataPath?: () => string
   hooks?: OrcaAccountLifecycleHooks
+  isShuttingDown?: () => boolean
   /** Links other features made under an account; while they exist, only that account may be
    * signed in. */
   accountBoundLinks?: AccountBoundLinks
@@ -79,6 +79,7 @@ export class OrcaAccountService {
   private readonly openBrowser: (url: string) => Promise<void>
   private readonly userDataPath: () => string
   private readonly hooks: OrcaAccountLifecycleHooks
+  private readonly isShuttingDown: () => boolean
   private readonly accountBoundLinks: AccountBoundLinks | undefined
   private readonly signOutListeners = new Set<() => void>()
   private readonly pendingSignOuts = new Set<Promise<SignOutCurrentOrcaProfileResult>>()
@@ -87,6 +88,7 @@ export class OrcaAccountService {
     this.openBrowser = ports.openBrowser
     this.userDataPath = ports.userDataPath ?? getProfileUserDataPath
     this.hooks = ports.hooks ?? {}
+    this.isShuttingDown = ports.isShuttingDown ?? (() => false)
     this.accountBoundLinks = ports.accountBoundLinks
   }
 
@@ -233,7 +235,7 @@ export class OrcaAccountService {
   }
 
   async signOut(args?: SignOutCurrentOrcaProfileArgs): Promise<SignOutCurrentOrcaProfileResult> {
-    if (isHostShuttingDown()) {
+    if (this.isShuttingDown()) {
       throw new Error('Orca is shutting down. Retry sign-out after restarting Orca.')
     }
     // The destination profile may already be on disk while the old window is still open.

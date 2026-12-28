@@ -1,4 +1,5 @@
 import { OrcaAccountService } from '../orca-profiles/orca-account-service'
+import { isHostShuttingDown } from '../host/host-shutdown-state'
 import { botAccountSwitchBlocker } from '../bots/chats/bot-account-switch-blocker'
 import { mainProcessConnectorCloud, refreshSharedBotHosts } from './cloud-startup/cloud-lifecycle'
 import { mainProcessState as state } from './main-process-state'
@@ -11,6 +12,7 @@ export function createDesktopOrcaAccountService(
   openBrowser: (url: string) => Promise<void>
 ): OrcaAccountService {
   const account = new OrcaAccountService({
+    isShuttingDown: isHostShuttingDown,
     openBrowser,
     accountBoundLinks: botAccountSwitchBlocker({
       bots: () => state.core.runtime?.bots ?? null,

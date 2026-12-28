@@ -1,4 +1,5 @@
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { isHostShuttingDown } from '../host/host-shutdown-state'
 import { botAccountSwitchBlocker } from '../bots/chats/bot-account-switch-blocker'
 import { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
@@ -50,6 +51,7 @@ export function installOrcadOrcaAccount(
     runtime.serveOrcaProfile(profileId)
   }
   const account = new OrcaAccountService({
+    isShuttingDown: isHostShuttingDown,
     openBrowser: async () => {
       throw new Error(
         'This server has no browser. Sign it in from a paired client or `orca auth login`.'
