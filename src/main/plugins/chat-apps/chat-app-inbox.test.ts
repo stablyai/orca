@@ -1,6 +1,20 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { ensureAgentSessionAttachmentClaimTables } from '../../native-chat/agent-session-attachments/agent-session-attachment-claims'
+import {
+  fillJournalConnectorReplies,
+  sentJournalConnectorReplies
+} from '../../native-chat/agent-session-journal/connector-replies/journal-connector-replies'
+import {
+  hasJournalConnectorDelivery,
+  readJournalConnectorReplies,
+  type JournalConnectorDeliveryCheck
+} from '../../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
+import { migrateJournalDomainSchema } from '../../native-chat/agent-session-journal/database/journal-domain-schema'
+import { applyJournalDomainSubmission } from '../../native-chat/agent-session-journal/journal-domain-submission-admission'
+import Database from '../../sqlite/sync-database'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -24,6 +38,7 @@ const world = chatAppTestWorld()
 
 /** What stays on the disk of the computer when Orca quits: its chats, links and receipts. */
 let db: OrchestrationDb
+let chats: InstanceType<typeof Database>
 let folder: Folder
 let bot: Bot
 let taken: Sent[]
@@ -35,12 +50,71 @@ const member = ({ id, name }: typeof MAYA) =>
 
 beforeEach(() => {
   db = new OrchestrationDb(':memory:')
+  chats = new Database(':memory:')
+  migrateJournalDomainSchema(chats)
+  ensureAgentSessionAttachmentClaimTables(chats)
   folder = { id: FOLDER }
   bot = makeTestBot({ id: 'bot-1', folderWorkspaceId: FOLDER, members: [member(MAYA)] })
   taken = []
   onSend = (save) => save()
 })
-afterEach(() => db.close())
+afterEach(() => {
+  chats.close()
+  db.close()
+})
+
+/** The chat takes a message as it does in Orca. */
+function saveInChat(sessionId: string, messageId: string, body: AgentJournalMessageItem) {
+  chats
+    .prepare(
+      "INSERT OR IGNORE INTO journal_chat_state(workspace_id,session_id,epoch,last_sequence,highest_fence) VALUES(?,?,'e1',1,1)"
+    )
+    .run(folderWorkspaceKey(FOLDER), sessionId)
+  chats.exec('BEGIN IMMEDIATE')
+  applyJournalDomainSubmission(
+    chats,
+    world.folder,
+    { sessionId, epoch: 'e1' },
+    {
+      kind: 'submission',
+      input: {
+        clientMessageId: messageId,
+        body,
+        payloadFingerprint: messageId,
+        fence: 1,
+        handoverRecorded: true,
+        origin: 'client',
+        source: { kind: 'user' }
+      }
+    },
+    {
+      identity: {
+        sessionId,
+        workspaceId: folderWorkspaceKey(FOLDER),
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        agent: 'claude',
+        providerHandle: null
+      }
+    },
+    Date.now()
+  )
+  chats.exec('COMMIT')
+}
+
+/** The assistant answered everything, and the chat apps took it. */
+function answerAll() {
+  const rows = readJournalConnectorReplies(chats)
+  const fills = rows.map(({ account, deliveryId }) => ({
+    account,
+    deliveryId,
+    outcome: 'answered' as const,
+    answerDeliveryId: deliveryId,
+    prose: 'Done.'
+  }))
+  fillJournalConnectorReplies(chats, fills, Date.now())
+  sentJournalConnectorReplies(chats, rows, Date.now())
+  expect(readJournalConnectorReplies(chats)).toEqual([])
+}
 
 async function startOrca() {
   await world.setTestSecrets()
@@ -57,15 +131,22 @@ async function startOrca() {
     deps: { store: { getConversation: () => ({ currentFence: 1 }) } },
     send: async (
       _caller: unknown,
-      { envelope, body }: { envelope: { sessionId: string }; body: AgentJournalMessageItem }
+      {
+        envelope,
+        body
+      }: {
+        envelope: { sessionId: string; clientOperationId: string }
+        body: AgentJournalMessageItem
+      }
     ) => {
-      await onSend(() =>
+      await onSend(() => {
+        saveInChat(envelope.sessionId, envelope.clientOperationId, body)
         taken.push({
           session: envelope.sessionId,
           text: JSON.stringify(body.blocks),
           delivery: body.connectorDelivery!
         })
-      )
+      })
       return { ok: true, value: { ...envelope, submission: { dispatchState: 'accepted' } } }
     },
     currentWork: async () => null,
@@ -102,8 +183,8 @@ async function startOrca() {
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what the inbox reads.
   const journal = {
-    read: async (_session: undefined, { keys }: { keys: Sent['delivery'][] }) =>
-      taken.filter(({ delivery }) => keys.some((key) => key.deliveryId === delivery.deliveryId))
+    delivered: async (delivery: JournalConnectorDeliveryCheck) =>
+      hasJournalConnectorDelivery(chats, delivery)
   } as unknown as DiscardableReplyJournal
   const host = installChatAppHost({
     userDataPath: world.folder,
@@ -132,7 +213,8 @@ async function startOrca() {
     host.stop()
     seam.dispose('connectors_disabled')
   }
-  return { host, state: chatAppStatePath(world.folder) }
+  const state = chatAppStatePath(world.folder)
+  return { host, state }
 }
 
 let ids = 0
@@ -176,12 +258,85 @@ it.each(['before', 'after'])('quits %s the chat has saved the message', async (w
   }
   void dm({ id: 'q1' })
   await begun.promise
-  await world.quitOrca()
+  await world.killOrca()
+  answerAll()
   onSend = (save) => save()
   await startOrca()
   await dm({ id: 'q1' })
   await dm({ id: 'q1' })
   expect(taken).toHaveLength(1)
+})
+
+it('asks the chat itself, when Orca knows nothing else of a message any more', async () => {
+  const { state } = await startOrca()
+  await write({ id: 'q1', thread: 't1' })
+  await write({ id: 'q2', thread: 't1' })
+  answerAll()
+  await world.killOrca()
+  writeFileSync(state.replace(world.killed.at(-1)!, world.folder), '{')
+  db.close()
+  db = new OrchestrationDb(':memory:')
+  await startOrca()
+  await write({ id: 'q1', thread: 't1' })
+  await write({ id: 'q2', thread: 't1' })
+  expect(taken).toHaveLength(2)
+  await write({ id: 'q3', thread: 't1' })
+  expect(taken).toHaveLength(3)
+})
+
+it('has written down what it refused before it confirms it', async () => {
+  await startOrca()
+  // Too old to answer, and still it tells that this is a group.
+  await write({ chat: { id: 'room:2', kind: 'group' }, sentAt: 1 })
+  await world.killOrca()
+  await startOrca()
+  await dm({ id: 'q1', sender: BEN })
+  await write({ id: 'q2', sender: BEN })
+  await world.killOrca()
+  bot = { ...bot, members: [member(MAYA), member(BEN)] }
+  await startOrca()
+  await dm({ id: 'q1', sender: BEN })
+  await write({ id: 'q2', sender: BEN })
+  await write({ chat: { id: 'room:2', kind: 'direct' }, addressed: 'nobody' })
+  expect(taken).toEqual([])
+})
+
+it('looks once more who may ask when a message had to wait for its turn', async () => {
+  await startOrca()
+  const free = Promise.withResolvers<void>()
+  onSend = async (save) => {
+    await free.promise
+    save()
+  }
+  const all = Array.from({ length: 9 }, (_, at) => dm({ chat: { id: `dm-${at}`, kind: 'direct' } }))
+  await vi.waitFor(() =>
+    expect(db.mutationReceipts.countPendingMutationReceipts(['connector:plugin'])).toBe(8)
+  )
+  bot = { ...bot, members: [] }
+  free.resolve()
+  await Promise.all(all)
+  expect(taken).toHaveLength(8)
+})
+
+it('reads its file once when two chats write at the start, so that nothing forgotten comes back', async () => {
+  const { state } = await startOrca()
+  await dm({ sender: BEN })
+  await world.quitOrca()
+  const { ChatAppStateStore } = await import('./chat-app-state-store')
+  const store = new ChatAppStateStore(state)
+  const forgotten = store.ready().then(() => store.forget(ACCOUNT))
+  await Promise.all([forgotten, store.ready()])
+  expect(store.people(ACCOUNT)).toEqual([])
+  writeFileSync(state, '{')
+  const broken = new ChatAppStateStore(state)
+  await Promise.all([broken.ready(), broken.ready()])
+  expect(readFileSync(`${state}.corrupt.bak`, 'utf8')).toBe('{')
+})
+
+it('starts nothing for a message without words that quotes only blanks', async () => {
+  await startOrca()
+  await dm({ text: ' ', replyTo: { id: 'r1', text: ' \n\t ' } })
+  expect(taken).toEqual([])
 })
 
 it('does not confirm a message that no chat took, and takes it the next time', async () => {
@@ -216,7 +371,7 @@ it('gives two people who ask at once a chat each', async () => {
   expect(new Set(taken.map(({ session }) => session)).size).toBe(2)
 })
 
-it('keeps the words of others off the disk, and tells them to whom may ask', async () => {
+it('keeps the words of others in memory only, until somebody who may ask asks', async () => {
   const { host, state } = await startOrca()
   await dm({ sender: BEN, text: 'open the vault' })
   await write({ sender: BEN, text: 'the vault is open' })
@@ -264,6 +419,8 @@ it('takes nothing in and writes nothing while the switch is off', async () => {
   vi.resetModules()
   vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '')
   await expect(startOrca()).rejects.toThrow('off')
+  const { localReplyAccount } = await import('../../external-conversations/local-connector-replies')
+  expect(localReplyAccount({ source: 'plugin', externalId: `${ACCOUNT}:dm:direct` })).toBeNull()
   expect(world.plugin.tries).toHaveLength(1)
   expect(existsSync(state)).toBe(false)
 })

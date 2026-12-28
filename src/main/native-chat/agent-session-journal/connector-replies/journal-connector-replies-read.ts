@@ -77,6 +77,13 @@ export function readJournalConnectorReplies(
   return rows.map(replyRowOf)
 }
 
+export type JournalConnectorDeliveryCheck = JournalConnectorReplyKey & {
+  /** The chat of the conversation; null while it has none. */
+  sessionId: string | null
+  /** Also looks into every chat of this workspace: a chat has a message before it is linked. */
+  workspaceId?: string
+}
+
 export type UnsentJournalConnectorReplyOptions = {
   account?: string
   excludeDeliveryIds?: readonly string[]
@@ -121,6 +128,31 @@ export function hasUnsentJournalConnectorReply(
           AND source=? AND external_id=? AND (turn_started_at=? OR turn_started_at IS NULL) LIMIT 1`
       )
       .get(sessionId, conversation.source, conversation.externalId, turnStartedAt) !== undefined
+  )
+}
+
+/** Whether a chat took a delivery, also once its answer is sent and its outbox row gone. A repeated
+ *  try of it counts too: its id goes on after a slash. */
+export function hasJournalConnectorDelivery(
+  db: Database.Database,
+  { account, deliveryId, sessionId, workspaceId }: JournalConnectorDeliveryCheck
+): boolean {
+  const chats = `session_id IN (SELECT ?3 UNION SELECT session_id FROM journal_chat_state
+    WHERE workspace_id=?4)`
+  const stamp = (field: string) => `CASE WHEN json_valid(payload_json)
+    THEN json_extract(payload_json,'$.body.connectorDelivery.${field}') END`
+  const id = stamp('deliveryId')
+  const stamped = `${stamp('account')}=?1 AND (${id}=?2 OR (${id}>=?2||'/' AND ${id}<?2||'0'))`
+  return (
+    db
+      .prepare(
+        `SELECT 1 WHERE EXISTS (SELECT 1 FROM journal_connector_replies WHERE account=?1
+            AND (delivery_id=?2 OR (delivery_id>=?2||'/' AND delivery_id<?2||'0')))
+          OR EXISTS (SELECT 1 FROM journal_items INDEXED BY journal_items_user_message
+            WHERE ${chats} AND hidden=0 AND kind='message' AND message_role='user' AND ${stamped})
+          OR EXISTS (SELECT 1 FROM journal_queue_cards WHERE ${chats} AND ${stamped})`
+      )
+      .get(account, deliveryId, sessionId, workspaceId ?? null) !== undefined
   )
 }
 
