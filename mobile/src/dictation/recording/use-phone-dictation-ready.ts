@@ -20,6 +20,7 @@ export function usePhoneDictationReady() {
     }
   }, [speech])
   const phoneOnly =
-    route.kind === 'phone-unavailable' || (route.kind === 'device' && !route.fallback)
+    (route.kind === 'device' && !route.fallback) ||
+    (route.kind === 'phone-unavailable' && route.busy)
   return { ready: route.kind === 'device', phoneOnly, usesHostRef, refresh }
 }
