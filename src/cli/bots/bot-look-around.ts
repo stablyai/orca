@@ -26,17 +26,13 @@ function choice(
 export const BOT_LOOK_AROUND_HANDLERS: Record<string, CommandHandler> = {
   'bot suggest': async ({ flags, client, json }) => {
     const link = getOptionalStringFlag(flags, 'link')
-    const result = await callBots<{ suggestion: { id: string; title: string } }>(
-      client,
-      'bots.suggest',
-      {
-        ...callerChat(),
-        title: getRequiredStringFlag(flags, 'title'),
-        why: getRequiredStringFlag(flags, 'why'),
-        ask: getRequiredStringFlag(flags, 'ask'),
-        ...(link ? { link } : {})
-      }
-    )
+    const result = await callBots<'bots.suggest', Record<string, unknown>>(client, 'bots.suggest', {
+      ...callerChat(),
+      title: getRequiredStringFlag(flags, 'title'),
+      why: getRequiredStringFlag(flags, 'why'),
+      ask: getRequiredStringFlag(flags, 'ask'),
+      ...(link ? { link } : {})
+    })
     printResult(result, json, (value) => `Suggested: ${value.suggestion.title}`)
   },
   'bot look-around set': async ({ flags, client, json }) => {
@@ -46,15 +42,19 @@ export const BOT_LOOK_AROUND_HANDLERS: Record<string, CommandHandler> = {
     const focus = flags.get('focus')
     const on = choice(flags, 'on', 'off')
     const weekdaysOnly = choice(flags, 'weekdays-only', 'every-day')
-    const result = await callBots<{ change: string }>(client, 'bots.lookAround.set', {
-      ...callerChat(),
-      ...(botId ? { botId } : {}),
-      ...(on !== undefined ? { on } : {}),
-      ...(every ? { every } : {}),
-      ...(weekdaysOnly !== undefined ? { weekdaysOnly } : {}),
-      // An empty --focus clears it.
-      ...(typeof focus === 'string' ? { focus } : focus === true ? { focus: '' } : {})
-    })
+    const result = await callBots<'bots.lookAround.set', Record<string, unknown>>(
+      client,
+      'bots.lookAround.set',
+      {
+        ...callerChat(),
+        ...(botId ? { botId } : {}),
+        ...(on !== undefined ? { on } : {}),
+        ...(every ? { every } : {}),
+        ...(weekdaysOnly !== undefined ? { weekdaysOnly } : {}),
+        // An empty --focus clears it.
+        ...(typeof focus === 'string' ? { focus } : focus === true ? { focus: '' } : {})
+      }
+    )
     printResult(result, json, (value) => value.change)
   }
 }

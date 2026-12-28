@@ -236,6 +236,17 @@ function onlyLabelSurvivesSlug(subject: string): boolean {
   return !/[a-z]/i.test(foldLatinAccents(text)) && /\p{L}/u.test(text)
 }
 
+function hasNonLatinLetters(text: string): boolean {
+  return Array.from(text).some(
+    (character) => /\p{L}/u.test(character) && !/\p{Script=Latin}/u.test(character)
+  )
+}
+
+function needsIssueIdentity(subject: string, seedName: string): boolean {
+  // A non-Latin title that leaves one Latin word (Ошибка API при входе -> api) still needs the item.
+  return onlyLabelSurvivesSlug(subject) || (hasNonLatinLetters(subject) && !seedName.includes('-'))
+}
+
 export function getLinkedWorkItemWorkspaceName(
   item: WorkspaceIntentWorkItem,
   options: WorkspaceSeedNameOptions = {}
@@ -264,7 +275,7 @@ export function getLinkedWorkItemWorkspaceName(
   return {
     displayName,
     seedName:
-      !identifier && onlyLabelSurvivesSlug(subject)
+      !identifier && needsIssueIdentity(subject, seedName)
         ? slugifyForWorkspaceName(`${identity} ${seedName}`)
         : seedName
   }
