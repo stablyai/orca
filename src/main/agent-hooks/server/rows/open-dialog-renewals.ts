@@ -16,7 +16,9 @@ type Row = EnrichedAgentHookEventPayload
 export class OpenDialogRenewals {
   private timer: ReturnType<typeof setTimeout> | null = null
   private endsInDialog: ((paneKey: string) => Promise<boolean>) | null = null
-  /** Failed looks per row; any new report replaces the row and starts over. */
+  /** Moves on every stop, so a check still awaiting its reads ends there. */
+  private generation = 0
+  /** Failed looks per row; any new report starts over, also one that keeps the row. */
   private readonly misses = new WeakMap<Row, number>()
 
   constructor(
@@ -34,7 +36,11 @@ export class OpenDialogRenewals {
 
   /** A running timer stands: this row is due after every row it already waits for. */
   followRow(row: Row | null | undefined): void {
-    if (row && !this.timer && this.mayRenew(row)) {
+    if (!row) {
+      return
+    }
+    this.misses.delete(row)
+    if (!this.timer && this.mayRenew(row)) {
       this.arm()
     }
   }
@@ -51,6 +57,7 @@ export class OpenDialogRenewals {
   }
 
   stop(): void {
+    this.generation += 1
     if (this.timer) {
       clearTimeout(this.timer)
       this.timer = null
@@ -58,20 +65,28 @@ export class OpenDialogRenewals {
   }
 
   private async check(): Promise<void> {
+    const { generation } = this
+    const current = (): boolean => this.generation === generation
     for (const row of this.waitingRows()) {
-      if (this.dueAt(row) <= Date.now() && !(await this.renew(row).catch(() => false))) {
+      if (!current()) {
+        return
+      }
+      if (this.dueAt(row) <= Date.now() && !(await this.renew(row, current).catch(() => false))) {
         this.misses.set(row, (this.misses.get(row) ?? 0) + 1)
       }
     }
-    this.arm()
+    if (current()) {
+      this.arm()
+    }
   }
 
-  private async renew(row: Row): Promise<boolean> {
+  private async renew(row: Row, current: () => boolean): Promise<boolean> {
     // The screen is read again last, so an answer given during the process check counts.
     if (
       !(await this.endsInDialog?.(row.paneKey)) ||
       (await this.parts.presence.check(row.paneKey)) !== 'live' ||
       !(await this.endsInDialog?.(row.paneKey)) ||
+      !current() ||
       this.parts.rows.get(row.paneKey) !== row
     ) {
       return false
