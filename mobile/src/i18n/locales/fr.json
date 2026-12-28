@@ -8760,7 +8760,9 @@
         "later": "Plus tard aujourd’hui",
         "monday": "Lundi",
         "week": "Dans une semaine",
-        "inHours": "Dans {{count}} heures"
+        "inHours_one": "Dans {{count}} heure",
+        "inHours_other": "Dans {{count}} heures",
+        "inHours_many": "Dans {{count}} heures"
       },
       "readFailedTitle": "Impossible de charger les éléments",
       "readFailedClosedPage": "Impossible de lire davantage d’éléments fermés.",
