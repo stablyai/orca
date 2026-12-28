@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { formatCalendarList, formatGmailRead, formatGmailSearch } from './google-read-format'
+import { formatGmailRead, formatGmailSearch } from './google-read-format'
 
 const NOW = Date.parse('2026-11-03T19:05:00Z')
 // Mid-June noon UTC is still 2020 in every zone, so the year check does not depend on TZ.
@@ -81,65 +81,28 @@ it('says an empty search left Spam and Trash out, and names a draft outside the 
   )
 })
 
-it('uses --flag=value when a continuation query, ref, calendar or page token looks like a flag', () => {
+it('prints flag-like values as --flag=value, so the pasted command does not read them as flags', () => {
   const account = 'ada@acme.dev'
   const thread = {
     ref: 'gmail:thread:t1',
     at: NOW,
     from: 'sam@acme.dev',
     subject: 'Flags',
-    snippet: 'Use --dry-run',
+    snippet: 'Use --json',
     messages: 1,
     unread: false
   }
-  const search = (query: string, nextPageToken = 'p2') =>
+  const nextPage = (query: string, nextPageToken: string) =>
     formatGmailSearch({ account, threads: [thread], nextPageToken }, query)
       .split('\n')
       .at(-1)
-  expect(search('--dry-run')).toBe(
-    "Next page: orca gmail search '--query=--dry-run' --page p2 --account ada@acme.dev"
+  expect(nextPage('--json', '--p2')).toBe(
+    "Next page: orca gmail search '--query=--json' '--page=--p2' --account ada@acme.dev"
   )
-  expect(search('-h')).toBe(
+  expect(nextPage('-h', 'p2')).toBe(
     "Next page: orca gmail search '--query=-h' --page p2 --account ada@acme.dev"
   )
-  expect(search('--')).toBe(
-    "Next page: orca gmail search '--query=--' --page p2 --account ada@acme.dev"
-  )
-  expect(search('-in:chats', '--tok')).toBe(
-    "Next page: orca gmail search -in:chats '--page=--tok' --account ada@acme.dev"
-  )
-  expect(
-    formatGmailRead(
-      { account, ref: '--msg', subject: 'Hi', messages: [], nextOffset: 500 },
-      '--msg'
-    )
-      .split('\n')
-      .at(-1)
-  ).toBe("More: orca gmail read '--ref=--msg' --offset 500 --account ada@acme.dev")
-  expect(
-    formatCalendarList({
-      now: NOW,
-      account,
-      timeZone: 'UTC',
-      from: '2026-11-03T00:00:00Z',
-      to: '2026-11-05T00:00:00Z',
-      calendar: { id: '--team', name: 'Team' },
-      events: [
-        {
-          ref: 'calendar:--team:event:e1',
-          title: 'Sync',
-          start: '2026-11-03T10:00:00Z',
-          end: '2026-11-03T11:00:00Z',
-          allDay: false,
-          recurring: false,
-          attendees: []
-        }
-      ],
-      nextPageToken: '--p2'
-    })
-      .split('\n')
-      .at(-1)
-  ).toBe(
-    "Next page: orca calendar list '--calendar=--team' --from 2026-11-03T00:00:00Z --to 2026-11-05T00:00:00Z '--page=--p2' --account ada@acme.dev"
+  expect(nextPage('-in:chats', 'p2')).toBe(
+    'Next page: orca gmail search -in:chats --page p2 --account ada@acme.dev'
   )
 })

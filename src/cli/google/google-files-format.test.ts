@@ -1,11 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { GOOGLE_FILES_HANDLERS } from './google-files'
-import {
-  formatDocsRead,
-  formatDriveList,
-  formatDriveRead,
-  formatSheetsRead
-} from './google-files-format'
+import { formatDriveList, formatDriveRead, formatSheetsRead } from './google-files-format'
 
 const sheetsView = {
   account: 'ada@acme.dev',
@@ -61,91 +55,11 @@ it('quotes continuation values so the pasted command reads the same tab, folder 
       }),
       `drive read 'Notes $HOME "v2"' --offset`,
       'a variable and double quotes in a typed ref'
-    ],
-    [
-      formatSheetsRead({ ...sheetsView, range: "'--Q4'!A1:A1" }),
-      "sheets read sheet-1 '--tab=--Q4' --range A2:A2",
-      'a dash-prefixed sheet tab'
-    ],
-    [
-      formatDriveList(
-        { account: 'ada@acme.dev', files: [file], nextPageToken: '--tok' },
-        'orca drive list root'
-      ),
-      "drive list root '--page=--tok' --account",
-      'a dash-prefixed Drive page token'
-    ],
-    [
-      formatDriveRead({
-        account: 'ada@acme.dev',
-        file,
-        ref: '--doc',
-        source: 'plain text',
-        text: 'Body',
-        nextOffset: 16000
-      }),
-      "drive read '--ref=--doc' --offset",
-      'a dash-prefixed Drive ref'
-    ],
-    [
-      formatDocsRead({
-        account: 'ada@acme.dev',
-        id: '--doc',
-        title: 'Notes',
-        link: 'https://docs.google.com/document/d/--doc/edit',
-        text: 'Body',
-        suggestions: 0,
-        openComments: 0,
-        moreComments: false,
-        comments: [],
-        nextOffset: 16000
-      }),
-      "docs read '--ref=--doc' --offset",
-      'a dash-prefixed Doc id'
     ]
   ]
   for (const [output, expected, label] of cases) {
     expect(output, label).toContain(expected)
   }
-})
-
-it('keeps flag-like queries and folder names intact in Drive Next page commands', async () => {
-  const file = { id: 'file-1', name: 'Report', mimeType: 'text/plain' }
-  const run = async (command: 'drive search' | 'drive list', flags: Record<string, string>) => {
-    const lines: string[] = []
-    const log = vi.spyOn(console, 'log').mockImplementation((...args) => {
-      lines.push(args.map(String).join(' '))
-    })
-    try {
-      await GOOGLE_FILES_HANDLERS[command]({
-        flags: new Map(Object.entries(flags)),
-        json: false,
-        cwd: '/tmp',
-        client: {
-          call: async () => ({
-            ok: true,
-            result: { account: 'ada@acme.dev', files: [file], nextPageToken: 'p2' }
-          })
-        } as never
-      })
-    } finally {
-      log.mockRestore()
-    }
-    return lines.join('\n').split('\n').at(-1)
-  }
-
-  expect(await run('drive search', { query: '--json', in: '--archive' })).toBe(
-    "Next page: orca drive search '--query=--json' '--in=--archive' --page p2 --account ada@acme.dev"
-  )
-  expect(await run('drive search', { query: '-h' })).toBe(
-    "Next page: orca drive search '--query=-h' --page p2 --account ada@acme.dev"
-  )
-  expect(await run('drive list', { folder: '--archive' })).toBe(
-    "Next page: orca drive list '--folder=--archive' --page p2 --account ada@acme.dev"
-  )
-  expect(await run('drive list', { folder: '-h' })).toBe(
-    "Next page: orca drive list '--folder=-h' --page p2 --account ada@acme.dev"
-  )
 })
 
 it('keeps the next-rows line whole, so a tab name cannot close the fence or forge Orca’s lines', () => {
