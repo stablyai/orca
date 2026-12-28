@@ -7,6 +7,7 @@ import {
   WORKTREE_CREATE_COLLISION_CODE
 } from '../../../../../shared/new-workspace/worktree-create-collision'
 import type { RpcContext } from '../../core'
+import { markEffectFreeRefusal } from '../../responses/effect-free-refusal'
 import { readsAgentLaunchTabClosed, type AgentLaunchRefusal } from './agent-launch-replay'
 import type { EarlyAgentLaunchTab } from './agent-launch-tab-publication'
 import { agentLaunchFailureCode } from './agent-launch-failure-code'
@@ -32,13 +33,14 @@ export class AgentLaunchExecutionError extends Error {
 /** A replayed refusal, in the words it was refused with when its record kept them. */
 export function agentLaunchRefusalError(refusal: AgentLaunchRefusal): Error {
   const reference = readAgentSessionRefusalReference(refusal)
-  if (reference) {
-    return new AgentSessionRefusalError({
-      ...reference,
-      message: refusal.said ?? refusal.message
-    })
+  const error = reference
+    ? new AgentSessionRefusalError({ ...reference, message: refusal.said ?? refusal.message })
+    : Object.assign(new Error(refusal.said ?? refusal.code), { code: refusal.code })
+  // Words are recorded only for a launch that failed without effects.
+  if (refusal.said !== undefined) {
+    markEffectFreeRefusal(error)
   }
-  return Object.assign(new Error(refusal.said ?? refusal.code), { code: refusal.code })
+  return error
 }
 
 export function settleQuietly(settlement: Promise<void>): Promise<void> {
@@ -85,7 +87,7 @@ export function agentLaunchReplayAnswer(error: unknown, context: RpcContext): un
     return agentLaunchTabClosedAnswer(context)
   }
   return error.failedWithoutEffects
-    ? error.cause
+    ? markEffectFreeRefusal(error.cause)
     : new Error('agent_session_operation_unknown', { cause: error.cause })
 }
 
@@ -97,7 +99,7 @@ export async function settleLaunchWhoseTabWasClosed(
 ): Promise<never> {
   const handle = context.runtime.getTerminalHandleForPaneKey(early.paneKey)
   if (handle) {
-    await context.runtime.closeTerminal(handle).catch(() => {})
+    await context.runtime.parts.tabClose.closeTerminal(handle).catch(() => {})
   }
   await settleQuietly(admission.fail(AGENT_LAUNCH_TAB_CLOSED_CODE))
   throw new AgentLaunchExecutionError(new AgentLaunchTabClosedError(), AGENT_LAUNCH_TAB_CLOSED_CODE)

@@ -37,12 +37,12 @@ it('completes a known failed receipt despite a real cleanup write fault and retr
     const runtime = {
       openAgentSessionRecordStore: async () => store
     } as unknown as OrcaRuntimeService
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'worker failure',
       coordinatorHandle: 'coordinator',
       coordinatorPaneKey: null
     })
-    const started = db.createStartingWorkerDispatch({
+    const started = db.workerStarts.createStartingWorkerDispatch({
       taskSpec: 'work',
       taskRunId: run.id,
       startOptions: {},
@@ -71,7 +71,7 @@ it('completes a known failed receipt despite a real cleanup write fault and retr
         { launch: createPendingWorkerLaunchReceipt({ agent: null }) }
       )
     ).toMatchObject({ state: 'failed', failedStage: 'remote_attach_refused', lastError: 'Busy' })
-    expect(db.getDispatchContextById(started.dispatch.id)?.status).toBe('failed')
+    expect(db.dispatches.getDispatchContextById(started.dispatch.id)?.status).toBe('failed')
     expect(await store.botBudgets.activeSources('bot')).toEqual([sourceId])
     await withTestAgentSessionDatabase(directory, (sql) => sql.exec('DROP TRIGGER fail_cleanup'))
     await closeTestAgentSessionDatabase(directory)
@@ -89,7 +89,7 @@ it('completes a known failed receipt despite a real cleanup write fault and retr
           .get(sourceId)
       )
     ).toEqual({ started_at: NOW, completed_at: NOW })
-    const uncertain = db.createStartingWorkerDispatch({
+    const uncertain = db.workerStarts.createStartingWorkerDispatch({
       taskSpec: 'unknown work',
       taskRunId: run.id,
       startOptions: {},
@@ -99,7 +99,7 @@ it('completes a known failed receipt despite a real cleanup write fault and retr
     await recordBotBudgetUnstartedWork(runtime, ['bot'], `dispatch:${uncertain.dispatch.id}`, {
       now: NOW
     })
-    db.markWorkerStartUnknown(uncertain.dispatch.id, 'remote_attach', 'No answer')
+    db.workerDispatches.markWorkerStartUnknown(uncertain.dispatch.id, 'remote_attach', 'No answer')
     expect(await reconcileUnstartedFederatedBudget(runtime, db, 'bot', uncertain.dispatch.id)).toBe(
       false
     )
@@ -125,7 +125,7 @@ it('zeros only the refused incarnation while another transmitted send remains un
     const runtime = {
       openAgentSessionRecordStore: async () => store
     } as unknown as OrcaRuntimeService
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'two sends',
       coordinatorHandle: 'coordinator',
       coordinatorPaneKey: null
@@ -189,7 +189,7 @@ it('zeros only the refused incarnation while another transmitted send remains un
     await cleanupFirst()
     expect(await store.botBudgets.activeSources('bot')).toEqual([])
     expect(getRemotePlacement(db, 'task')).toBeUndefined()
-    expect(db.getTask('task')?.status).toBe('failed')
+    expect(db.tasks.getTask('task')?.status).toBe('failed')
     expect(
       await withTestAgentSessionDatabase(directory, (sql) =>
         sql

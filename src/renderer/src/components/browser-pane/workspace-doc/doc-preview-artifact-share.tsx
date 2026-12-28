@@ -72,7 +72,7 @@ async function readDocPreviewGrantFile(
       callRuntimeRpc(
         target,
         'files.resolveTerminalPath',
-        { worktree: owner.worktreeSelector, pathText: location.requestBase },
+        { worktree: owner.worktreeSelector, pathText: location.requestBase, forSave: false },
         {
           timeoutMs: 15_000,
           expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision

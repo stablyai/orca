@@ -216,7 +216,7 @@ export class JournalSqlDatabase {
   }
 
   openSession(
-    { sessionId, workspaceId }: AgentSessionJournalIdentity,
+    { sessionId, workspaceId, agent }: AgentSessionJournalIdentity,
     savedAt = Date.now(),
     recover?: JournalOpenRecovery,
     signal?: AbortSignal
@@ -255,7 +255,7 @@ export class JournalSqlDatabase {
       signal?.throwIfAborted()
       const target = { sessionId, epoch, ownerToken: randomUUID() }
       try {
-        const operation = { kind: 'open' as const, recover }
+        const operation = { kind: 'open' as const, recover, agent }
         return { target, commit: await this.writer.write({ target, operation, savedAt }) }
       } catch (error) {
         if (!this.writer.recordsPending) {

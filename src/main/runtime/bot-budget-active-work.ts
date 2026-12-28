@@ -165,8 +165,8 @@ export function botBudgetRemoteWorkIncarnation(
 }
 
 export function botBudgetDispatchWorkEnded(db: OrchestrationDb, dispatchId: string): boolean {
-  const dispatch = db.getDispatchContextById(dispatchId)
-  const worker = db.getWorkerDispatch(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   return Boolean(
     dispatch &&
     ((dispatch.termination_reason !== null && dispatch.termination_reason !== 'unknown') ||

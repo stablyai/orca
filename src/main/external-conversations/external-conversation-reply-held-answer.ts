@@ -1,7 +1,7 @@
 import {
   JOURNAL_CONNECTOR_REPLY_PROSE_BYTES,
   type JournalConnectorReplyRow
-} from '../../shared/agent-session/journal/journal-connector-reply'
+} from '#shared/agent-session/journal/journal-connector-reply'
 import {
   connectorReplyConversationKey,
   connectorReplyTurnOutcome,
@@ -9,13 +9,13 @@ import {
   isQueuedSubmissionWaiting,
   latestSubmissionForMessageId,
   supersededEmptyConversations
-} from '../../shared/agent-session/journal/journal-connector-reply-turn'
+} from '#shared/agent-session/journal/journal-connector-reply-turn'
 import type {
   AgentJournalRenderItem,
   AgentJournalSnapshot,
   AgentJournalSubmission
-} from '../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { ReplyRecoveryVerdict } from './external-conversation-reply-evidence'
 

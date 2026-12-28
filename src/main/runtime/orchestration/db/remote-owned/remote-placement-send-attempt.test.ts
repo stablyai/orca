@@ -12,7 +12,7 @@ describe('remote placement send_attempt fencing', () => {
   it('prevents an older unsent failure from marking never_sent_at after a concurrent retry starts', () => {
     const db = new OrchestrationDb(':memory:')
     try {
-      const run = db.createRun({
+      const run = db.runs.createRun({
         objective: 'o',
         coordinatorHandle: 'term_coord',
         coordinatorPaneKey: null
@@ -51,7 +51,7 @@ describe('remote placement send_attempt fencing', () => {
       expect(getRemotePlacement(db, 'task_race')?.send_attempt).toBe(second.sendAttempt)
 
       // Cancelling the task must still be refused while the second attempt may have reached the server.
-      expect(() => db.updateTaskStatus('task_race', 'failed')).toThrow(/active/)
+      expect(() => db.taskStatus.updateTaskStatus('task_race', 'failed')).toThrow(/active/)
       expect(
         recordRemoteStart(db, {
           conversationId: link.conversation_id,
@@ -60,7 +60,7 @@ describe('remote placement send_attempt fencing', () => {
           dispatchId: 'remote_second_attempt'
         })?.dispatch_id
       ).toBe('remote_second_attempt')
-      expect(db.getTask('task_race')?.status).toBe('dispatched')
+      expect(db.tasks.getTask('task_race')?.status).toBe('dispatched')
     } finally {
       db.close()
     }

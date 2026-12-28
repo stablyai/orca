@@ -1,7 +1,7 @@
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
-import type { BrowserClientAutomationMethod } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
-import { redactBrowserMetadataGetter } from '../../../../shared/browser/browser-metadata-redaction'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import type { BrowserClientAutomationMethod } from '#shared/browser/client-hosting/browser-client-automation-protocol'
+import { redactBrowserMetadataGetter } from '#shared/browser/browser-metadata-redaction'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const PAGE_RECEIPTS = new Set<BrowserClientAutomationMethod>([
   'browser.snapshot',

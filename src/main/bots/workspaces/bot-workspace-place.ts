@@ -74,6 +74,16 @@ export type BotOwnerWorkspaceInput = {
   lineageOrigin?: string
 }
 
+export function indexWorkspaceBots(store: BotWorkspacePlaceStore) {
+  const bots = store.getBots?.() ?? []
+  const botByHome = new Map<string, Pick<Bot, 'folderWorkspaceId'> & { id?: string }>()
+  for (const bot of bots) {
+    botByHome.set(folderWorkspaceKey(bot.folderWorkspaceId), bot)
+  }
+  const liveBotIds = store.getBots ? new Set(bots.flatMap((bot) => (bot.id ? [bot.id] : []))) : null
+  return { botByHome, liveBotIds }
+}
+
 /** One host-side resolver: live record stamp, else direct home, else legacy parent-chain walk. */
 export function botOwnerOf(
   store: BotWorkspacePlaceStore | null | undefined,
@@ -82,6 +92,9 @@ export function botOwnerOf(
     ownInstallationId?: string
     includeDisabledBots?: boolean
     readExtraHomeFolderIds?: () => readonly string[]
+    botIndex?: ReturnType<typeof indexWorkspaceBots>
+    /** Workspace rows inherit a local bot name, but only their own foreign stamp. */
+    localAncestorsOnly?: true
     rowsByHostIdentity?: ReadonlyMap<string, BotOwnerRow>
   } = {}
 ): ResolvedWorkspaceBotOwner | null {
@@ -91,12 +104,7 @@ export function botOwnerOf(
   const ownInstallationId =
     options.ownInstallationId ?? knownHostInstallationId(getCanonicalUserDataPath())
   const executionHostId = workspace.executionHostId ?? LOCAL_EXECUTION_HOST_ID
-  const bots = store.getBots?.() ?? []
-  const botByHome = new Map<string, Pick<Bot, 'folderWorkspaceId'> & { id?: string }>()
-  for (const bot of bots) {
-    botByHome.set(folderWorkspaceKey(bot.folderWorkspaceId), bot)
-  }
-  const liveBotIds = store.getBots ? new Set(bots.flatMap((bot) => (bot.id ? [bot.id] : []))) : null
+  const { botByHome, liveBotIds } = options.botIndex ?? indexWorkspaceBots(store)
   const isLiveStamp = (
     candidate: WorkspaceBotOwner | undefined
   ): candidate is WorkspaceBotOwner => {
@@ -262,7 +270,7 @@ export function botOwnerOf(
     current = parentOf(current)
   ) {
     if (current === REMOTE_BOT_HOME) {
-      return { kind: 'remote-bot' }
+      return options.localAncestorsOnly ? null : { kind: 'remote-bot' }
     }
     const homeOwner = homeOwnerOf(current)
     if (homeOwner) {
@@ -270,7 +278,8 @@ export function botOwnerOf(
     }
     const curStamp = stampOf(current)
     if (isLiveStamp(curStamp)) {
-      return { kind: 'bot', ...curStamp }
+      const foreign = ownInstallationId && curStamp.installationId !== ownInstallationId
+      return options.localAncestorsOnly && foreign ? null : { kind: 'bot', ...curStamp }
     }
     seen.add(current)
   }

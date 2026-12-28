@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 /** `opencode-go` is a /connect Go key; `opencode` is the OpenCode Console sign-in, scoped by org. */
 export type OpenCodeGoStoredCredential =

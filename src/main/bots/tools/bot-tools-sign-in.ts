@@ -1,15 +1,15 @@
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 // Signing a bot's own tool in: the agent's CLI names the page to open and waits on its own localhost
 // callback, which a browser on another computer can't reach, so the address it ended on can be pasted back.
-import { BotFailureError } from '../../../shared/bots/bot-failure-copy'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import type { BotToolServer } from '../../../shared/bot-tools'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import type { BotToolServer } from '#shared/bot-tools'
 import { codexThread, codexToolProblems, isTakenByCodexStdio } from './bot-tools-codex'
 import { redactBotToolText } from './bot-tool-redaction'
 import { readBotToolServers } from './bot-tools-file'
@@ -19,7 +19,7 @@ import {
   hasBotToolsCli,
   type BotToolsCli,
   type BotToolsHome
-} from '../bot-tools-host'
+} from './bot-tools-host'
 import { claudeSignInFolder } from './bot-tools-claude-sign-in-folder'
 import { cliWithLaunchTools } from './bot-launch-tools'
 import { advanceBotToolsEpoch } from './bot-tools-revision'

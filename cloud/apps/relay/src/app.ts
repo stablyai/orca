@@ -40,8 +40,7 @@ export function createRelayApp(
   const verifyAdminIdentity = createAdminIdentityVerifier(config)
   const verifyRuntimeToken = createRuntimeTokenVerifier(config)
   const verifyRegionalRehomeToken = createRegionalRehomeTokenVerifier(config)
-  const verifyRegionalRehomeRuntimeToken =
-    createRegionalRehomeRuntimeTokenVerifier(config)
+  const verifyRegionalRehomeRuntimeToken = createRegionalRehomeRuntimeTokenVerifier(config)
   const regionalRehomeFetch = operations.regionalRehomeFetch ?? fetch
   const regionalRehomeIdentityToken =
     operations.regionalRehomeIdentityToken ??

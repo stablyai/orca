@@ -40,9 +40,11 @@ export function priceBotBudgetTokens(
     usd = codexCost(model, {
       inputTokens: tokens.input,
       cachedInputTokens: tokens.cachedInput,
+      cacheWriteTokens: tokens.cacheWrite,
       outputTokens: tokens.output,
       longContextInputTokens: long ? tokens.input : 0,
       longContextCachedInputTokens: long ? tokens.cachedInput : 0,
+      longContextCacheWriteTokens: long ? tokens.cacheWrite : 0,
       longContextOutputTokens: long ? tokens.output : 0
     })
   }

@@ -276,6 +276,9 @@ export function useTerminalWebViewController(
         writeCoalescer.flushNow()
         postMessage({ type: 'scroll-to-bottom' })
       },
+      stopScroll() {
+        postMessage({ type: 'stop-scroll' })
+      },
       resetZoom() {
         postMessage({ type: 'reset-zoom' })
       },

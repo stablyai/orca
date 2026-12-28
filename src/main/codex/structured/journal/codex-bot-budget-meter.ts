@@ -20,7 +20,9 @@ const accepted: StructuredAgentSessionSinkAdmission = { accepted: true }
 
 function counts(value: unknown): BotBudgetTokenCounts | null {
   const row = readRecord(value)
-  const values = [row.inputTokens, row.cachedInputTokens, row.outputTokens]
+  // Older Codex versions do not report cache writes.
+  const cacheWrite = row.cacheWriteInputTokens ?? 0
+  const values = [row.inputTokens, row.cachedInputTokens, row.outputTokens, cacheWrite]
   if (
     !values.every(
       (value) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
@@ -33,7 +35,7 @@ function counts(value: unknown): BotBudgetTokenCounts | null {
     input: Number(row.inputTokens),
     cachedInput: Number(row.cachedInputTokens),
     output: Number(row.outputTokens),
-    cacheWrite: 0,
+    cacheWrite: Number(cacheWrite),
     cacheWrite1h: 0
   }
 }

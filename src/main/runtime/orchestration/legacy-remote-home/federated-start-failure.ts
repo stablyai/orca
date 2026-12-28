@@ -18,7 +18,7 @@ export async function failFederatedStart(
 ) {
   const reason = errorMessage(error)
   const neverStarted = !sent || remoteStartRefusedWithoutEffects(error)
-  const worker = db.failWorkerStart(
+  const worker = db.workerDispatches.failWorkerStart(
     dispatchId,
     neverStarted ? UNSTARTED_FEDERATED_STAGE : 'remote_attach',
     reason
@@ -37,7 +37,7 @@ export async function reconcileUnstartedFederatedBudget(
   botId: string,
   dispatchId: string
 ): Promise<boolean> {
-  const worker = db.getWorkerDispatch(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   if (worker?.state !== 'failed' || worker.stage !== UNSTARTED_FEDERATED_STAGE) {
     return false
   }

@@ -4,8 +4,8 @@ import {
   type PluginError,
   type PluginErrorCode,
   type PluginResponse
-} from '../../../../shared/plugins/frames/plugin-protocol'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/plugins/frames/plugin-protocol'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type PluginHostCallError = Error & {
   code: PluginErrorCode

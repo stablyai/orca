@@ -12,7 +12,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useFileExplorerNameFilter } from '../panel/use-file-explorer-name-filter'
 import { useClearNameFilterForReveal } from '../navigation/use-clear-name-filter-for-reveal'
 import { useFileExplorerIgnoredPaths } from '../tree/use-file-explorer-ignored-paths'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { unescapeRegex } from '../../../../../../shared/text/regex-escaping'
 import {
   buildIgnoredSet,

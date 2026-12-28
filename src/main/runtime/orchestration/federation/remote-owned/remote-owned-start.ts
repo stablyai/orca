@@ -48,6 +48,7 @@ import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { serverSupports } from './remote-owned-capabilities'
 import { callRemoteOwnedServer } from './remote-owned-calls'
+import { resendLostStart } from './resend-lost-start'
 import { resolveRemoteOwnedWorktreeLinkage } from '../cross-machine-child-parent'
 import { remoteForwardKey } from './remote-forward-caller'
 import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
@@ -114,6 +115,7 @@ export async function startRemoteOwnedWorker(
   // Carries cross-store parent (`new-child`) and durable `botOwner` (`new-child` / `new-top-level`).
   const remoteLinkage = await resolveRemoteOwnedWorktreeLinkage(
     runtime,
+    runtime.parts.projects,
     params.worktree,
     params.from,
     ctx.orchestrationCaller
@@ -182,24 +184,25 @@ export async function startRemoteOwnedWorker(
       retryWorktree: params,
       model: options.model,
       effort: options.effort,
-      send: ({ model, effort }) => {
-        return callRemoteOwnedServer(runtime, link, {
-          method: 'orchestration.workerStart',
-          params: { ...baseParams, model, effort },
-          timeoutMs: budgets.attachDeadlineMs,
-          requestId: forward.key,
-          whileLink: ['open'],
-          beforeSend: () => {
-            assertRemotePlacementSend(db, { ...remoteIdentity, sendAttempt })
-            sent = true
-          }
-        })
-      }
+      send: ({ model, effort }) =>
+        resendLostStart(budgets.attachDeadlineMs, (timeoutMs) =>
+          callRemoteOwnedServer(runtime, link, {
+            method: 'orchestration.workerStart',
+            params: { ...baseParams, model, effort },
+            timeoutMs,
+            requestId: forward.key,
+            whileLink: ['open'],
+            beforeSend: () => {
+              assertRemotePlacementSend(db, { ...remoteIdentity, sendAttempt })
+              sent = true
+            }
+          })
+        )
     })
     receipt = called.result
     retryWarning = called.droppedWarning ?? retryWarning
   } catch (error) {
-    settleUnansweredStart(
+    const neverSent = settleUnansweredStart(
       runtime,
       link.conversation_id,
       taskId,
@@ -221,7 +224,10 @@ export async function startRemoteOwnedWorker(
         console.warn('[bots] refused remote start budget cleanup will retry', cleanupError)
       })
     }
-    throw nameRefusingComputer(inServerTerms(error, { server: server.name, forward }), server.name)
+    throw nameRefusingComputer(
+      inServerTerms(error, { server: server.name, forward, neverSent }),
+      server.name
+    )
   }
   const started = StartedOnServer.safeParse(receipt)
   if (started.success) {
@@ -275,7 +281,8 @@ export async function startRemoteOwnedWorker(
   return withCodeWorkTip(withQuestionLeftHere(attemptHere, params.forQuestion, placed))
 }
 
-/** What a start's failure says about its reservation: adopt the Dispatch it names, keep it for the server's queue to answer, or free it. */
+/** What a start's failure says about its reservation: adopt the Dispatch it names, keep it for the server's queue to answer, or free it.
+ *  Returns whether it is now recorded as never sent. */
 function settleUnansweredStart(
   runtime: OrcaRuntimeService,
   conversationId: string,
@@ -285,7 +292,7 @@ function settleUnansweredStart(
   createdByStart: boolean,
   nothingSent: boolean,
   sendAttempt: number
-): void {
+): boolean {
   const db = runtime.getOrchestrationDb()
   const data = errorData(error)
   const named = typeof data?.dispatchId === 'string' ? data.dispatchId : undefined
@@ -297,6 +304,7 @@ function settleUnansweredStart(
   } else if (!outcomeUnknown) {
     releaseRemotePlacement(db, taskId, key, { createdByStart, sendAttempt, conversationId })
   } else if (nothingSent && failedBeforeSending(error)) {
-    markRemotePlacementNeverSent(db, taskId, key, sendAttempt)
+    return markRemotePlacementNeverSent(db, taskId, key, sendAttempt)
   }
+  return false
 }

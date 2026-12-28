@@ -1,4 +1,3 @@
-import type { BotDailyBudgetStatus } from '../../shared/bots/bot-daily-budget'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -12,7 +11,7 @@ export const BOT_BUDGET_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', 'Choose a bot with --bot <name>.')
     }
     const bot = await findBot(client, selector)
-    const result = await callBots<BotDailyBudgetStatus>(client, 'bots.budget', { botId: bot.id })
+    const result = await callBots(client, 'bots.budget', { botId: bot.id })
     printResult(result, json, (status) => {
       const amount = (value: number) => `$${(value / 1_000_000).toFixed(6)}`
       const limit = status.policy ? amount(status.policy.limitMicrousd) : 'not configured'

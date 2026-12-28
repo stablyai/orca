@@ -1,16 +1,16 @@
 // One teammate's Orca, as it opens the agents shared with it from the host behind a stand-in cell.
 import nacl from 'tweetnacl'
-import { SharedHostLinks } from '../../../../shared/remote-runtime/control/shared-host-links'
-import type { AuthenticatedRuntimeChannel } from '../../../../shared/remote-runtime/control/remote-runtime-authenticated-channel'
-import { RemoteRuntimeSharedControlConnection } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
-import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { runtimeRelayEndpoint } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
-import { NODE_RELAY_CLIENT_PLATFORM } from '../../../../shared/remote-runtime/relay/client/node/node-relay-client-platform'
-import type { SharedHostLinkEntry } from '../../../../shared/remote-runtime/relay/client/shared-host-relay-link'
+import { SharedHostLinks } from '#shared/remote-runtime/control/shared-host-links'
+import type { AuthenticatedRuntimeChannel } from '#shared/remote-runtime/control/remote-runtime-authenticated-channel'
+import { RemoteRuntimeSharedControlConnection } from '#shared/remote-runtime/control/remote-runtime-shared-control-connection'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { runtimeRelayEndpoint } from '#shared/remote-runtime/pairing/runtime-relay-endpoint'
+import { NODE_RELAY_CLIENT_PLATFORM } from '#shared/remote-runtime/relay/client/node/node-relay-client-platform'
+import type { SharedHostLinkEntry } from '#shared/remote-runtime/relay/client/shared-host-relay-link'
 import {
   relayControlChannelOpener,
   relayDialing
-} from '../../../ipc/runtime-environments/connections/runtime-environment-relay-link'
+} from '../../environments/connections/runtime-environment-relay-link'
 import type {
   startShareHostBehindCappedCell,
   TestShare

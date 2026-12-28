@@ -1,5 +1,4 @@
 import { notPendingMessage } from '../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
-import * as worktreeInput from '../../../../../shared/rpc-contract/workspaces/worktree-params'
 import { requireBotBudgetLaunchAdmission } from '../../../bot-budget-launch-admission'
 import { readCallerStoreInstallationId } from '../../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../../persistence/loading-store/user-data-path'
@@ -21,7 +20,17 @@ import {
   WorktreeCreate,
   WorktreePrefetchCreateBase
 } from '../../../../../shared/rpc-contract/workspaces/worktree-create-params'
-import { WorktreeRemoveRequest } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
+import {
+  WorktreeForceDeleteBranch,
+  WorktreeRemoveRequest,
+  WorktreePreviewNestedRemoval,
+  WorktreeResolveMrBase,
+  WorktreeResolvePrBase,
+  WorktreeRunApprovedSetup,
+  WorktreeSortOrder,
+  WorktreeTeardownMissingTerminalsParams,
+  WorktreeResolveCallerParent
+} from '../../../../../shared/rpc-contract/workspaces/worktree-params'
 import { WORKTREE_CATALOG_METHODS, worktreeRemovalReply } from './worktree-catalog-methods'
 import { WORKTREE_PROVISIONED_ROOT_METHOD } from './worktree-provisioned-root-method'
 import { waitsForWorktreeRemoval } from '../../workspace-client-views/worktree-removal-marker-projection'
@@ -61,9 +70,10 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.teardownMissingTerminals',
     ...notShared('workspace'),
-    params: worktreeInput.WorktreeTeardownMissingTerminalsParams,
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: WorktreeTeardownMissingTerminalsParams,
     handler: async (params, { runtime }) =>
-      runtime.teardownMissingManagedWorktreeTerminals(
+      runtime.parts.workspaceRemoval.teardownMissingManagedWorktreeTerminals(
         params.repo,
         params.worktreeIds,
         params.connectionId
@@ -72,21 +82,28 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.runApprovedSetup',
     ...notShared('workspace'),
-    params: worktreeInput.WorktreeRunApprovedSetup,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: WorktreeRunApprovedSetup,
     handler: async (params, { runtime }) =>
-      runApprovedCreatedWorktreeSetup(runtime, params.worktree, params.approvedSetupHash, {
-        wslUserAct: true
-      })
+      runApprovedCreatedWorktreeSetup(
+        runtime,
+        runtime.parts.workspaceCreation,
+        params.worktree,
+        params.approvedSetupHash,
+        { wslUserAct: true }
+      )
   }),
   defineMethod({
     name: 'worktree.lineageList',
     ...notShared('workspace'),
+    // The Bots section lists the workspaces a bot's workers made from its home.
+    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: null,
     handler: async (_params, { runtime }) => ({
-      lineage: await runtime.listWorktreeLineage(),
-      workspaceLineage: await runtime.listWorkspaceLineage(),
+      lineage: await runtime.parts.projects.listWorktreeLineage(),
+      workspaceLineage: await runtime.parts.projects.listWorkspaceLineage(),
       // Older desktops ignore it, so these children stay standalone there.
-      crossStoreLineage: runtime.listCrossStoreLineage(),
+      crossStoreLineage: runtime.parts.catalog.listCrossStoreLineage(),
       // Paired clients name this store by it when linking a child on another machine.
       installationId: await runtime.readStoreInstallationId()
     })
@@ -94,9 +111,10 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.resolveCallerParent',
     ...notShared('workspace'),
-    params: worktreeInput.WorktreeResolveCallerParent,
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: WorktreeResolveCallerParent,
     handler: async (params, { runtime }) =>
-      await runtime.resolveCallerParentForAnotherStore(
+      await runtime.parts.projects.resolveCallerParentForAnotherStore(
         params,
         await readCallerStoreInstallationId(runtime.getRuntimeId(), getCanonicalUserDataPath())
       )
@@ -107,14 +125,23 @@ export const WORKTREE_METHODS = [
   defineLayoutWriteMethod({
     name: 'worktree.create',
     ...notShared('workspace'),
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'activatesOnlyForCaller' }
+    },
     params: WorktreeCreate,
     handler: async (params, context) =>
       // Mobile and CLI retries share clientMutationId; return the same pending/created worktree. Callers without keys run plainly.
-      context.runtime.dedupeWorktreeCreate(
+      context.runtime.parts.workspaceCreation.dedupeWorktreeCreate(
         worktreeCreateDedupeOptions(params, context.pairedDeviceId),
         async () => {
           const { runtime } = context
-          if (params.startupAgent || params.createdWithAgent) {
+          if (
+            params.startupAgent ||
+            params.createdWithAgent ||
+            params.startupCommand ||
+            params.startupDraft
+          ) {
             await requireBotBudgetLaunchAdmission(runtime, { caller: context.orchestrationCaller })
           }
           const repo = await runtime.showRepo(worktreeCreateRepoSelector(params))
@@ -158,16 +185,18 @@ export const WORKTREE_METHODS = [
             releaseAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
             throw error
           }
-        }
+        },
+        (result) => result.worktree.id
       )
   }),
   WORKTREE_PROVISIONED_ROOT_METHOD,
   defineMethod({
     name: 'worktree.prefetchCreateBase',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreePrefetchCreateBase,
     handler: async (params, { runtime }) => {
-      await runtime.prefetchManagedWorktreeCreateBase({
+      await runtime.parts.workspaces.prefetchManagedWorktreeCreateBase({
         repoSelector: params.repo,
         baseBranch: params.baseBranch
       })
@@ -178,16 +207,18 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.persistSortOrder',
     ...notShared('workspace'),
-    params: worktreeInput.WorktreeSortOrder,
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: WorktreeSortOrder,
     handler: async (params, { runtime }) =>
-      runtime.persistManagedWorktreeSortOrder(params.orderedIds, params.hostIds)
+      runtime.parts.workspaces.persistManagedWorktreeSortOrder(params.orderedIds, params.hostIds)
   }),
   defineMethod({
     name: 'worktree.resolvePrBase',
     ...notShared('workspace'),
-    params: worktreeInput.WorktreeResolvePrBase,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: WorktreeResolvePrBase,
     handler: async (params, { runtime }) =>
-      runtime.resolveManagedPrBase({
+      runtime.parts.workspaces.resolveManagedPrBase({
         repoSelector: params.repo,
         prNumber: params.prNumber,
         headRefName: params.headRefName,
@@ -199,9 +230,10 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.resolveMrBase',
     ...notShared('workspace'),
-    params: worktreeInput.WorktreeResolveMrBase,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: WorktreeResolveMrBase,
     handler: async (params, { runtime }) =>
-      runtime.resolveManagedMrBase({
+      runtime.parts.workspaces.resolveManagedMrBase({
         repoSelector: params.repo,
         mrIid: params.mrIid,
         sourceBranch: params.sourceBranch,
@@ -213,18 +245,19 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.rm',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeRemoveRequest,
-    handler: async ({ worktree, ...request }, context) => {
+    handler: async ({ worktree, supportsManualBranchRetry: manualRetry, ...request }, context) => {
       const { runtime } = context
       const selector = removalSelector(worktree, runtime)
       const params = { ...request, worktree: selector }
       assertCanAnswerCallerFirst(params)
-      if (runtime.ownsRecipeWorkspaceRemoval?.(params)) {
-        return runtime.removeRecipeWorkspace(params)
+      if (runtime.parts.workspaces.ownsRecipeWorkspaceRemoval(params)) {
+        return runtime.parts.workspaces.removeRecipeWorkspace(params)
       }
       // Translate a paired client's runtime-local host spelling before host-qualified reads.
       const resolvedHostId = resolvePairedCallerHostId(
-        () => runtime.listRepos(),
+        () => runtime.parts.catalog.listRepos(),
         params.worktree,
         params.hostId
       )
@@ -234,7 +267,8 @@ export const WORKTREE_METHODS = [
           params.worktree,
           resolvedHostId,
           params,
-          () => runtime.resolveWorktreeRemovalTarget(params.worktree, resolvedHostId),
+          () =>
+            runtime.parts.workspaces.resolveWorktreeRemovalTarget(params.worktree, resolvedHostId),
           (target, removal) => {
             const options = {
               ...removal,
@@ -243,36 +277,46 @@ export const WORKTREE_METHODS = [
               ...(beforeCallerStop ? { beforeCallerStop } : {})
             }
             return params.approvedNestedWorktrees
-              ? runtime.removeManagedWorktreeWithNested(
+              ? runtime.parts.workspaceRemoval.nestedWorktreeRemoval.remove(
                   `id:${target.id}`,
                   params.approvedNestedWorktrees,
                   options
                 )
-              : runtime.removeManagedWorktree(`id:${target.id}`, options)
+              : runtime.parts.workspaces.removeManagedWorktree(`id:${target.id}`, options)
           }
         )
       const outcome = removeAnsweringCallerFirst(params, selector, remove)
-      return worktreeRemovalReply(context, worktree, request.hostId, outcome)
+      return worktreeRemovalReply(context, worktree, request.hostId, outcome, manualRetry)
     }
   }),
   defineMethod({
     name: 'worktree.previewNestedRemoval',
     ...notShared('workspace'),
-    params: worktreeInput.WorktreePreviewNestedRemoval,
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: WorktreePreviewNestedRemoval,
     handler: async (params, { runtime }) =>
-      runtime.previewNestedManagedWorktreeRemoval(
+      runtime.parts.workspaceRemoval.nestedWorktreeRemoval.preview(
         params.worktree,
-        resolvePairedCallerHostId(() => runtime.listRepos(), params.worktree, params.hostId)
+        resolvePairedCallerHostId(
+          () => runtime.parts.catalog.listRepos(),
+          params.worktree,
+          params.hostId
+        )
       )
   }),
   defineMethod({
     name: 'worktree.forceDeleteBranch',
     ...notShared('workspace'),
-    params: worktreeInput.WorktreeForceDeleteBranch,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: WorktreeForceDeleteBranch,
     handler: async ({ worktree, branchName, expectedHead, hostId }, { runtime }) => {
       const selector = removalSelector(worktree, runtime, branchName)
-      const owner = resolvePairedCallerHostId(() => runtime.listRepos(), selector, hostId)
-      return runtime.forceDeletePreservedBranch(
+      const owner = resolvePairedCallerHostId(
+        () => runtime.parts.catalog.listRepos(),
+        selector,
+        hostId
+      )
+      return runtime.parts.workspaceRemoval.preservedBranchCleanup.forceDelete(
         selector,
         branchName,
         expectedHead,

@@ -33,8 +33,8 @@ export function botBudgetSessionSources(
     const worker = resolveStructuredWorkerIdentityForSession(id, db)
     if (worker) {
       const dispatchId =
-        db?.getWorkerTerminalResourceByHandle(worker.handle)?.owner_dispatch_id ??
-        db?.getLatestDispatchForTerminal(worker.handle, worker.paneKey)?.id
+        db?.workerTerminals.getWorkerTerminalResourceByHandle(worker.handle)?.owner_dispatch_id ??
+        db?.dispatchLookup.getLatestDispatchForTerminal(worker.handle, worker.paneKey)?.id
       if (dispatchId) {
         sources.add(`dispatch:${dispatchId}`)
       }

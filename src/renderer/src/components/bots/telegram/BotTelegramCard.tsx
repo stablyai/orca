@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { TelegramIcon } from '@/components/icons/TelegramIcon'
 import { BotConnectorNotice } from '../connectors/BotConnectorNotice'
 import { useTranslate } from '@/i18n/use-translate'
@@ -123,8 +123,18 @@ export function BotTelegramCard({
     { handle: face.handle, ...HOW_TO_ASK_ESCAPED }
   )
 
+  // Setting up again replaces every agent's saved credentials, so only the owner may.
+  const unreadable = face.kind === 'credentials-unreadable'
   const lead =
-    face.kind === 'credentials-unreadable' ? (
+    unreadable && bot.shareViewer ? (
+      <BotConnectorNotice>
+        {t(
+          'bots.connector.credentialsUnreadableOwner',
+          'Couldn’t read the saved credentials on {{host}}. The owner has to set it up again on that computer.',
+          { host: hostLabel }
+        )}
+      </BotConnectorNotice>
+    ) : unreadable ? (
       <BotConnectorNotice
         actionLabel={t('bots.telegram.card.setUpAgain', 'Set up again')}
         disabled={busy}

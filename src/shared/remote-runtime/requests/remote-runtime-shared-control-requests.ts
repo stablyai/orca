@@ -10,6 +10,7 @@ import {
   type RemoteRuntimePreparedRequest
 } from './remote-runtime-prepared-request-admission'
 import { remoteRuntimeTimeoutError } from './remote-runtime-request-frames'
+import { withRemoteRuntimeRequestUnsent } from '../remote-runtime-client-error'
 import type {
   RuntimeOrchestrationEnvelope,
   RuntimeRequestPreparation,
@@ -111,6 +112,7 @@ export function requestSharedControl<TResult>(args: {
     })
     args.signal?.addEventListener('abort', onAbort, { once: true })
     const removeAbortListener = (): void => args.signal?.removeEventListener('abort', onAbort)
+    let dispatched = false
     const pending = pendingRequests.get(requestId)
     if (pending) {
       const resolvePending = pending.resolve
@@ -121,7 +123,7 @@ export function requestSharedControl<TResult>(args: {
       }
       pending.reject = (error) => {
         removeAbortListener()
-        rejectPending(error)
+        rejectPending(dispatched ? error : withRemoteRuntimeRequestUnsent(error))
       }
     }
     if (args.signal?.aborted) {
@@ -174,6 +176,8 @@ export function requestSharedControl<TResult>(args: {
           continue
         }
         dispatchPreparedRuntimeRequest(commit)
+        // Set first: a failed write may still have left.
+        dispatched = true
         if (send(requestId)) {
           args.onDispatched?.()
         }

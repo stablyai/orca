@@ -8,7 +8,10 @@ import { computeAgentLaunchFingerprint } from '../../../../../shared/agent-launc
 import type { AgentLaunchResult } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { agentSessionOperationKey } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import { executeAgentLaunch } from '../../../../agent-launch/agent-launch-executor'
-import { trackTerminalSpawnDispatch } from '../../../../agent-launch/agent-launch-not-started'
+import {
+  trackTerminalSpawnDispatch,
+  trackWorktreeCreateRefusal
+} from '../../../../agent-launch/agent-launch-not-started'
 import type { RpcContext } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { pluginAgentLaunchPolicy, type HostLaunchContext } from './agent-launch-host-context'
@@ -47,6 +50,7 @@ import {
   assertAgentLaunchTargetAuthorized,
   supportsAgentLaunch
 } from './agent-launch-target-authorization'
+import { admitLaunchListedEfforts } from './agent-launch-listed-efforts'
 import { resolveUnlaunchedIntent } from './agent-launch-intent-resolution'
 import {
   publishEarlyTab,
@@ -91,7 +95,7 @@ async function runAgentLaunch(
       replaySafe?.terminalSpawn,
       view
     ),
-    workspaces: agentLaunchWorkspaceFactory(context, intent.agent),
+    workspaces: agentLaunchWorkspaceFactory(context, intent.agent, replaySafe?.worktreeCreate),
     // The tab is shown as it is published, not after a prompt that can take a minute to land.
     onSurfacePublished: async (surface) => {
       try {
@@ -113,6 +117,18 @@ async function runAgentLaunch(
   return withPlacement(result, view)
 }
 
+async function resolveCallerIntent(
+  params: AgentLaunchParams,
+  context: HostLaunchContext,
+  early: AgentLaunchView['early']
+): ReturnType<typeof resolveUnlaunchedIntent> {
+  const resolved = await resolveUnlaunchedIntent(params, context.runtime, early, {
+    callerRendersStructured: callerRendersLaunchedChat(context, params.agent)
+  })
+  const listedEfforts = await admitLaunchListedEfforts(params, context.runtime)
+  return listedEfforts ? { ...resolved, intent: { ...resolved.intent, listedEfforts } } : resolved
+}
+
 /** Legacy unnamed launches retain the bounded create dedupe cache; named operations use durable admission. */
 function runLegacyAgentLaunch(
   params: AgentLaunchParams,
@@ -120,9 +136,7 @@ function runLegacyAgentLaunch(
 ): Promise<AgentLaunchResult> {
   // No early tab, as before: only a replay-safe launch shows its tab before its agent exists.
   const execute = async () => {
-    const resolved = await resolveUnlaunchedIntent(params, context.runtime, null, {
-      callerRendersStructured: callerRendersLaunchedChat(context, params.agent)
-    })
+    const resolved = await resolveCallerIntent(params, context, null)
     await admitLaunchBudget(resolved, context)
     return runAgentLaunch(resolved, context, {
       early: null,
@@ -131,7 +145,7 @@ function runLegacyAgentLaunch(
   }
   if (params.target.kind === 'create-worktree' && params.target.create.clientMutationId) {
     const createTarget = params.target
-    return context.runtime.dedupeWorktreeCreate(
+    return context.runtime.parts.workspaceCreation.dedupeWorktreeCreate(
       legacyAgentLaunchCreateDedupeOptions(
         { ...params, target: createTarget },
         context.pairedDeviceId
@@ -189,15 +203,14 @@ async function executeAdmittedAgentLaunch(
 ): Promise<AgentLaunchResult> {
   let resolved: Awaited<ReturnType<typeof resolveUnlaunchedIntent>>
   try {
-    resolved = await resolveUnlaunchedIntent(params, context.runtime, view.early, {
-      callerRendersStructured: callerRendersLaunchedChat(context, params.agent)
-    })
+    resolved = await resolveCallerIntent(params, context, view.early)
     await admitLaunchBudget(resolved, context)
   } catch (error) {
     await settleQuietly(admission.fail(agentLaunchFailureCode(error), error))
     throw error
   }
   const terminalSpawn = trackTerminalSpawnDispatch()
+  const worktreeCreate = trackWorktreeCreateRefusal()
   const handedOff = prepareAgentHandoffCard(params, context)
   let result: AgentLaunchResult
   try {
@@ -205,6 +218,7 @@ async function executeAdmittedAgentLaunch(
       attachOperationId: admission.attachOperationId,
       callerKey: admission.callerKey,
       terminalSpawn,
+      worktreeCreate,
       recordSurface: (provisional) => void settleQuietly(admission.record(provisional))
     })
   } catch (error) {
@@ -214,7 +228,8 @@ async function executeAdmittedAgentLaunch(
     const failedWithoutEffects = launchFailureWithoutEffectsCode(
       error,
       resolved.intent.target.kind,
-      terminalSpawn
+      terminalSpawn,
+      worktreeCreate
     )
     if (failedWithoutEffects) {
       await settleQuietly(admission.fail(failedWithoutEffects, error))
@@ -262,6 +277,10 @@ export const AGENT_LAUNCH_METHODS = [
     requires: agentLaunchFeatureRequirement,
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: AgentLaunchReplay,
     handler: async (params, context): Promise<AgentLaunchResult> => {
       if (!supportsAgentLaunch(context)) {
@@ -280,6 +299,10 @@ export const AGENT_LAUNCH_METHODS = [
     requires: agentLaunchFeatureRequirement,
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: AgentLaunch,
     handler: (params, context) =>
       launchAgentOnHost(params, context, pluginAgentLaunchPolicy(context))

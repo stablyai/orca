@@ -15,6 +15,7 @@ export const BOT_BUDGET_METHODS = [
   defineMethod({
     name: 'bots.budget',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotBudgetRead,
     handler: async ({ botId }, context) => {
       requireBudgetBot(context, botId)
@@ -26,6 +27,7 @@ export const BOT_BUDGET_METHODS = [
   defineMethod({
     name: 'bots.budget.set',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotBudgetSet,
     handler: async (params, context) => {
       requireBotBudgetOwner(context)
@@ -46,7 +48,7 @@ export const BOT_BUDGET_METHODS = [
       })
       const host = getStructuredAgentSessionHost()
       for (const record of store.listRecords()) {
-        host?.wakeQueuedMessages(record.sessionId)
+        host?.queued.refresh(record.sessionId)
       }
       context.runtime.notifyBotsChanged({ botIds: [params.botId], kinds: ['settings', 'status'] })
       return status

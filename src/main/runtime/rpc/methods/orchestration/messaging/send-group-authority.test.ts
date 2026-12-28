@@ -7,7 +7,7 @@ import { sendGroupMessage } from './send-group'
 it('inserts no group mail when a coordinator is replaced during budget admission', async () => {
   const db = new OrchestrationDb(':memory:')
   try {
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'group authority',
       coordinatorHandle: 'coordinator',
       coordinatorPaneKey: 'coordinator:leaf'
@@ -15,16 +15,20 @@ it('inserts no group mail when a coordinator is replaced during budget admission
     let replaced = false
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only terminal discovery, routing, and no-bot admission run before the authority refusal.
     const runtime = {
-      listTerminals: async () => ({
-        terminals: [{ handle: 'recipient', worktreeId: 'workspace' }]
-      }),
+      parts: {
+        queries: {
+          listTerminals: async () => ({
+            terminals: [{ handle: 'recipient', worktreeId: 'workspace' }]
+          })
+        }
+      },
       getLiveTerminalPaneKey: (handle: string) => `${handle}:leaf`,
       readTerminalMailHold: () => null,
       bots: {
         list: () => {
           if (!replaced) {
             replaced = true
-            db.bindRun({
+            db.runBindings.bindRun({
               runId: run.id,
               coordinatorHandle: 'replacement',
               coordinatorPaneKey: 'replacement:leaf'
@@ -52,7 +56,7 @@ it('inserts no group mail when a coordinator is replaced during budget admission
         explicitRunId: undefined,
         legacyCoordinatorRunId: run.id,
         revalidateLegacyCoordinator: () => {
-          const current = db.getRun(run.id)!
+          const current = db.runs.getRun(run.id)!
           if (current.consumer_generation !== run.consumer_generation) {
             throw new OrchestrationError('consumer_fenced', 'The coordinator was replaced.')
           }
@@ -63,7 +67,7 @@ it('inserts no group mail when a coordinator is replaced during budget admission
       })
     ).rejects.toMatchObject({ code: 'consumer_fenced' })
     expect(replaced).toBe(true)
-    expect(db.getRun(run.id)?.coordinator_handle).toBe('replacement')
+    expect(db.runs.getRun(run.id)?.coordinator_handle).toBe('replacement')
     expect(db.db.prepare('SELECT COUNT(*) AS count FROM messages').get()).toEqual({ count: 0 })
   } finally {
     db.close()

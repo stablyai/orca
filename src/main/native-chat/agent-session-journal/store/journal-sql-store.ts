@@ -127,6 +127,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   openingCursor = (): journalIdentity.AgentJournalCursor => ({ ...this.openedThrough })
   /** Fallback reopen boundary until this handle's mark commits; usually null. */
   reopenFloor = (): ReturnType<SqlJournalReopenMarks['floor']> => this.reopenMarks.floor()
+  retainRestartHold = () => this.reopenMarks.retainRestart(this.physicalCursor())
   cursor = (): journalIdentity.AgentJournalCursor => ({ ...this.acknowledged })
   physicalCursor = (): journalIdentity.AgentJournalCursor => ({
     epoch: this.target.epoch,

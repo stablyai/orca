@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 
 const FIXED_NOW = 1_796_000_000_000
 const MOVED_PANE_KEY = 'tab-orig:22222222-2222-4222-8222-222222222222'
@@ -8,23 +8,6 @@ const RULE = '─'.repeat(80)
 const AGY_IDLE_COMPOSER = `${RULE}\r\n>\r\n${RULE}\r\n? for shortcuts  Gemini 4 Neon · high\r\n`
 const APPROVAL_PROMPT = 'Permission required\r\nAllow once  Reject\r\n'
 const TURN_START_ECHO = '\x1b[2J\x1b[H\x1b]0;Antigravity working\x07Generating...\r\n'
-
-type RuntimeInternals = {
-  registerPty: (ptyId: string, worktreeId: string) => void
-  issuePtyHandle: (pty: unknown) => void
-  ptysById: Map<
-    string,
-    {
-      ptyId: string
-      launchAgent?: string
-      incarnationId?: string | null
-      waitBlockedAt?: number | null
-    }
-  >
-  handles: Map<string, { runtimeId: string; tabId?: string; leafId?: string }>
-  headlessTerminals: Map<string, { writeChain: Promise<void> }>
-  restoredOrchestrationAuthorityByPtyId: Map<string, { paneKey?: string }>
-}
 
 function makeHookRow(
   overrides: Partial<AgentStatusIpcPayload> & { paneKey: string; state: 'done' | 'blocked' }
@@ -44,11 +27,11 @@ async function createRuntime(deps: ConstructorParameters<typeof OrcaRuntimeServi
   const size = { cols: 120, rows: 40 }
   const runtime = new OrcaRuntimeService(undefined, undefined, deps)
   const writes: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (_ptyId: string, data: string) => {
       writes.push(data)
       if (data === '\r') {
-        runtime.onPtyData('pty-1', TURN_START_ECHO, ++now)
+        runtime.parts.ingestion.onPtyData('pty-1', TURN_START_ECHO, ++now)
       }
       return true
     },
@@ -56,22 +39,21 @@ async function createRuntime(deps: ConstructorParameters<typeof OrcaRuntimeServi
     getForegroundProcess: async () => 'agy',
     getSize: () => ({ ...size })
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matches runtime PTY test harness internals.
-  const internals = runtime as unknown as RuntimeInternals
-  internals.registerPty('pty-1', 'wt-1')
-  const pty = internals.ptysById.get('pty-1')!
+  const { records, screens } = runtime.parts
+  runtime.parts.registry.registerPty('pty-1', 'wt-1')
+  const pty = records.ptysById.get('pty-1')!
   pty.launchAgent = 'antigravity'
-  pty.incarnationId = 'inc-1'
-  internals.issuePtyHandle(pty)
-  const [handle] = internals.handles.keys()
+  records.terminalIdentity.setPtyIncarnationId(pty, 'inc-1')
+  records.issuePtyHandle(pty)
+  const [handle] = records.handles.keys()
   const flush = async () => {
-    await internals.headlessTerminals.get('pty-1')?.writeChain
+    await screens.headlessTerminals.get('pty-1')?.writeChain
   }
   const feed = async (chunk: string, timestamp?: number) => {
-    runtime.onPtyData('pty-1', chunk, timestamp ?? ++now)
+    runtime.parts.ingestion.onPtyData('pty-1', chunk, timestamp ?? ++now)
     await flush()
   }
-  return { runtime, internals, pty, handle, size, writes, feed, flush }
+  return { runtime, pty, handle, size, writes, feed, flush }
 }
 
 function createHookStoreDeps() {
@@ -119,13 +101,17 @@ describe('reused idle terminal prompt permission guard', () => {
           receivedAt: doneAt
         })
       ])
-      const sent = await ctx.runtime.sendTerminalAgentPrompt(ctx.handle, 'Carry out round 2.', {
-        inputKind: 'orchestration',
-        acceptQueued: true,
-        observationTimeoutMs: 0,
-        requestId: 'req-hook-handle',
-        withholdSubmitOnDialog: true
-      })
+      const sent = await ctx.runtime.parts.input.sendTerminalAgentPrompt(
+        ctx.handle,
+        'Carry out round 2.',
+        {
+          inputKind: 'orchestration',
+          acceptQueued: true,
+          observationTimeoutMs: 0,
+          requestId: 'req-hook-handle',
+          withholdSubmitOnDialog: true
+        }
+      )
       expect(sent.accepted).toBe(true)
       expect(ctx.writes.filter((chunk) => chunk === '\r')).toHaveLength(1)
 
@@ -133,7 +119,7 @@ describe('reused idle terminal prompt permission guard', () => {
       ctx.writes.length = 0
       await ctx.feed(`\x1b[2J\x1b[H${AGY_IDLE_COMPOSER}`, doneAt + 1_000)
       await expect(
-        ctx.runtime.sendTerminalAgentPrompt(ctx.handle, 'Must be blocked.', {
+        ctx.runtime.parts.input.sendTerminalAgentPrompt(ctx.handle, 'Must be blocked.', {
           inputKind: 'orchestration',
           acceptQueued: true,
           observationTimeoutMs: 0,
@@ -153,7 +139,7 @@ describe('reused idle terminal prompt permission guard', () => {
       ).rejects.toThrow('agent_prompt_blocked')
       expect(ctx.writes).toEqual([])
     } finally {
-      await ctx.runtime.onPtyExit('pty-1', 0)
+      await ctx.runtime.parts.exits.onPtyExit('pty-1', 0)
     }
   })
 })

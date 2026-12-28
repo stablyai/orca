@@ -1,4 +1,5 @@
 import { connect, type Socket } from 'node:net'
+import { DaemonConnectionError } from '../../protocol/daemon-connection-error'
 import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import { ensureDaemonSocketDirAsync } from '../../endpoint/publication/daemon-socket-endpoint-path'
 import { startResponsiveDeadline } from './daemon-responsive-deadline'
@@ -27,7 +28,7 @@ export async function connectDaemonSocket(socketPath: string, timeoutMs: number)
       () => {
         cleanup()
         socket.destroy()
-        reject(new DaemonProtocolError('Connection timed out'))
+        reject(new DaemonConnectionError('connect_timeout'))
       }
     )
 
@@ -46,8 +47,7 @@ export function watchControlSocketBootstrap(
   stop: () => void
 } {
   const failure = Promise.withResolvers<never>()
-  const onClose = (): void =>
-    failure.reject(new DaemonProtocolError('Control socket closed during connection'))
+  const onClose = (): void => failure.reject(new DaemonConnectionError('control_socket_closed'))
   socket.on('error', failure.reject)
   socket.on('close', onClose)
   const race = <T>(step: Promise<T>): Promise<T> => Promise.race([step, failure.promise])

@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import type { Cookie, Session } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as FsPromises from 'node:fs/promises'
-import type * as SecureFile from '../../../../shared/secure-storage/secure-file'
-import { setSecretStore } from '../../../../shared/secure-storage/secret-store'
+import type * as SecureFile from '#shared/secure-storage/secure-file'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
 import type { CdpCookie } from '../browser-cdp-cookie'
 import type * as ClearStore from '../browser-cookie-clear-store'
 import type * as Trackers from './browser-session-cookie-tracker'
@@ -50,7 +50,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 })
 
 // Counts sealed writes, so a test can show one never landed, not just that a file went later.
-vi.mock('../../../../shared/secure-storage/secure-file', async (importOriginal) => {
+vi.mock('#shared/secure-storage/secure-file', async (importOriginal) => {
   const actual = await importOriginal<typeof SecureFile>()
   return {
     ...actual,

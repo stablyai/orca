@@ -8,8 +8,8 @@ export function normalizeCertificateHostname(hostname: string): string {
 
 const INTERNAL_HOST_LABEL_PATTERN = /^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/
 
-// A development host with an explicit port can include underscores between label characters.
-function isValidNavigationHostname(name: string): boolean {
+// A user-typed internal host can include underscores between label characters.
+export function isValidNavigationHostname(name: string): boolean {
   if (name.length === 0 || name.length > 253) {
     return false
   }

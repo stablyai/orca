@@ -43,7 +43,7 @@ export async function botBudgetLaunchOwners(
   const pending = scope.dispatchIds?.filter((id): id is string => Boolean(id)) ?? []
   const handles = [...(scope.handles ?? []), scope.caller?.terminalHandle]
   for (const runId of scope.runIds ?? []) {
-    const run = db?.getRun(runId)
+    const run = db?.runs.getRun(runId)
     if (!run) {
       continue
     }
@@ -70,7 +70,10 @@ export async function botBudgetLaunchOwners(
     if (workspace) {
       workspaces.add(workspace)
     }
-    const dispatch = db?.getLatestDispatchForTerminal(handle, scope.caller?.paneKey ?? undefined)
+    const dispatch = db?.dispatchLookup.getLatestDispatchForTerminal(
+      handle,
+      scope.caller?.paneKey ?? undefined
+    )
     if (dispatch) {
       pending.push(dispatch.id)
     }
@@ -81,11 +84,11 @@ export async function botBudgetLaunchOwners(
       continue
     }
     seen.add(id)
-    const dispatch = db?.getDispatchContextById(id)
+    const dispatch = db?.dispatches.getDispatchContextById(id)
     if (!dispatch) {
       continue
     }
-    const resource = db?.getWorkerTerminalResourceByOwner(id)
+    const resource = db?.workerTerminals.getWorkerTerminalResourceByOwner(id)
     const assignedWorkspace =
       resource?.worktree_id ??
       (dispatch.assignee_handle
@@ -213,7 +216,7 @@ export async function refreshBotBudgetDispatchCoverage(
   }
   const observedAt = Date.now()
   const db = runtime.getExistingOrchestrationDbForReceipts()
-  const dispatch = db?.getDispatchContextById(dispatchId)
+  const dispatch = db?.dispatches.getDispatchContextById(dispatchId)
   if (!db || !dispatch) {
     return
   }
@@ -223,7 +226,7 @@ export async function refreshBotBudgetDispatchCoverage(
     await store.botBudgets.endUnavailable({ sourceId, now: observedAt })
     return
   }
-  const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
+  const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
   const active =
     dispatch.status === 'pending' ||
     dispatch.status === 'dispatched' ||

@@ -2,7 +2,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import { useBotHome } from '../../settings/bots/use-bot-home-file'
 import type { NativeChatPersona } from '../../native-chat/host-access/NativeChatEmptyState'
-import { useBotForChat, type BotChatHome } from '../workspaces/bot-workspace'
+import { useBotForChat, type BotChatHome } from '@/lib/bots/workspaces/bot-workspace'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { useBotSoulDescription } from '../settings-view/bot-soul-description'
 

@@ -74,16 +74,16 @@ export function reserveRemotePlacement(
       prepareRemotePlacementSend(db, params.taskId, existing)
       return {
         placement: { ...existing, never_sent_at: null, send_attempt: sendAttempt },
-        task: writtenRow(db.getTask(params.taskId), `Task ${params.taskId}`),
+        task: writtenRow(db.tasks.getTask(params.taskId), `Task ${params.taskId}`),
         nothingSent: existing.never_sent_at !== null,
         sendAttempt
       }
     }
-    const existingTask = db.getTask(params.taskId)
+    const existingTask = db.tasks.getTask(params.taskId)
     const task =
       existingTask ??
       (params.create
-        ? db.createTask({ ...params.create, id: params.taskId, runId: link.run_id })
+        ? db.tasks.createTask({ ...params.create, id: params.taskId, runId: link.run_id })
         : undefined)
     if (!task || task.run_id !== link.run_id) {
       throw taskNotFoundError(`Task ${params.taskId} was not found in Run ${link.run_id}.`, {
@@ -121,7 +121,7 @@ export function reserveRemotePlacement(
     })
     return {
       placement: writtenRow(getRemotePlacement(db, task.id), `Placement of ${task.id}`),
-      task: writtenRow(db.getTask(task.id), `Task ${task.id}`),
+      task: writtenRow(db.tasks.getTask(task.id), `Task ${task.id}`),
       nothingSent: true,
       sendAttempt
     }
@@ -157,7 +157,7 @@ export function releaseRemotePlacement(
       } else {
         db.db.prepare('DELETE FROM remote_placements WHERE task_id = ?').run(taskId)
       }
-      const task = db.getTask(taskId)
+      const task = db.tasks.getTask(taskId)
       if (task?.status === 'dispatched') {
         const failed = createdByStart || releasable.createdByStart
         transitionLifecycleWithDb(db.db, {
@@ -240,7 +240,7 @@ export function adoptRemoteAttempt(
   db.db
     .prepare(`UPDATE remote_placements SET state = 'accepted', dispatch_id = ? WHERE task_id = ?`)
     .run(record.dispatch_id, attempt.taskId)
-  const task = db.getTask(attempt.taskId)
+  const task = db.tasks.getTask(attempt.taskId)
   // A retry the server started reopens the Task here, as a local retry's claim does.
   if (task && task.status !== 'dispatched' && isRemoteDispatchActive(record)) {
     transitionLifecycleWithDb(db.db, {
@@ -294,7 +294,8 @@ export function remoteHoldOnTask(
   }
   // The server owns the Task until its result has come home: a finished worker whose Task here is
   // still dispatched holds it just as a running one does.
-  const held = !isRemoteDispatchTerminal(attempt) || db.getTask(taskId)?.status === 'dispatched'
+  const held =
+    !isRemoteDispatchTerminal(attempt) || db.tasks.getTask(taskId)?.status === 'dispatched'
   return held ? { dispatchId: attempt.dispatch_id, active: true, liveWorker: true } : undefined
 }
 

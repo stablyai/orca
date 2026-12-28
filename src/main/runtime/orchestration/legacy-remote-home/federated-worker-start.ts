@@ -40,6 +40,7 @@ import {
 
 export async function startFederatedWorker(args: FederatedWorkerStartRequest): Promise<unknown> {
   const { params, runtime, db, task, orchestrationMutation } = args
+  const { workerDispatches } = db
   const recordStart = await prepareWorkerStartCard(runtime, args.callerSession)
   if (!isWorkerStartTimeoutWithinTimerLimit(params.timeoutMs)) {
     throw new OrchestrationError(
@@ -91,6 +92,8 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   const launchPlan = resolveFederatedWorkerLaunchPreferences({
     params,
     createsWorktree,
+    // Legacy federated worker-start runs terminals only, so reject Chat-only overrides before creating a Dispatch.
+    surface: 'terminal',
     capabilities: status.capabilities,
     serverName: server.name
   })
@@ -98,6 +101,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   const childParent = createMode
     ? await resolveFederatedChildParent({
         runtime,
+        projects: runtime.parts.projects,
         worktree: createMode,
         from: params.from,
         callerSession: args.callerSession,
@@ -110,7 +114,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   const creationSetupSource = params.setup ? 'explicit_request' : 'orchestration_default'
   const budgetBotIds = await budget.admitBotBudgetFederatedLaunch(args)
   const runId = args.bindRunId()
-  const started = db.createStartingWorkerDispatch({
+  const started = db.workerStarts.createStartingWorkerDispatch({
     creator: startingDispatchCreator(runtime, params.from, args.callerSession, args.callerScope),
     maxDepth: runtime.getNestedWorkerMaxDepth(),
     taskId: task?.id,
@@ -155,7 +159,10 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     }
   }
 
-  db.recordWorkerStage({ dispatchId: started.dispatch.id, stage: 'remote_attach_requested' })
+  db.workerStages.recordWorkerStage({
+    dispatchId: started.dispatch.id,
+    stage: 'remote_attach_requested'
+  })
   const notifyArrival = (h: string, t: string) => runtime.notifyMessageArrived(h, t)
   const childWarning = childParent && 'warning' in childParent ? childParent.warning : undefined
   let warning = joinWorkerStartWarnings(launchPlan.warning, childWarning)
@@ -223,7 +230,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     )
     if (isReadyRemoteFederatedWorkerStartReceipt(remote)) {
       recordReadyFederatedDispatch(db, started.dispatch.id, remote)
-      const readyWorker = db.markWorkerDispatchReady(started.dispatch.id)
+      const readyWorker = workerDispatches.markWorkerDispatchReady(started.dispatch.id)
       runtime.ensureOrchestrationFederationRelay(runId)
       const reportsTurnStops = status.capabilities?.includes(
         capabilities.ORCHESTRATION_WORKER_TURN_STOP_REPORTS_RUNTIME_CAPABILITY
@@ -254,7 +261,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
             }
       )
     } else if (remote.state === 'outcome_unknown') {
-      const worker = db.markWorkerStartUnknown(
+      const worker = workerDispatches.markWorkerStartUnknown(
         started.dispatch.id,
         remote.failedStage ?? 'remote_attach',
         remote.lastError ?? 'The worker server reported an unknown start outcome.'
@@ -262,7 +269,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       recordStarted(false)
       return reply.federatedUnknownReceipt(worker, taskForRemote.id, server.name, launch, warning)
     } else {
-      const worker = db.failWorkerStart(
+      const worker = workerDispatches.failWorkerStart(
         started.dispatch.id,
         remoteFederatedFailureStage(remote.failedStage),
         reply.federatedFailedStartReason(params, remote)
@@ -290,7 +297,8 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
         warning
       })
     }
-    const worker = db.markWorkerStartUnknown(started.dispatch.id, 'remote_attach', reason)
+    const { id } = started.dispatch
+    const worker = workerDispatches.markWorkerStartUnknown(id, 'remote_attach', reason)
     recordStarted(false)
     return reply.federatedUnknownReceipt(worker, taskForRemote.id, server.name, launch, warning)
   }

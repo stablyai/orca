@@ -1,12 +1,12 @@
 // Reobserve the prefetch sentinel after each page/reset to keep loading until prepends move it out; the virtualizer preserves position.
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import type { NativeChatCatchUp } from './native-chat-catch-up'
 import { NATIVE_CHAT_FOLLOW_REARM_PX } from '../scroll/native-chat-autoscroll'
-import type { NativeChatOlderPageResult } from './native-chat-pagination'
+import { NATIVE_CHAT_MAX_FILL_PAGES } from '#shared/native-chat/transcript/folding/native-chat-fill-page-limit'
+import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-read/native-chat-pagination'
 
 export const NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX = 600
-/** Cap automatic underfill pages while following so folded backlogs cannot run away. */
-export const NATIVE_CHAT_MAX_FILL_PAGES = 4
 
 export type NativeChatOlderHistoryAutoload = {
   sentinelRef: (node: HTMLElement | null) => void
@@ -28,6 +28,7 @@ export function useNativeChatOlderHistoryAutoload({
   isVisible,
   hasMore,
   autoLoad = true,
+  catchUp = null,
   onManualLoad,
   loadingEarlier,
   loadEarlier
@@ -39,6 +40,8 @@ export function useNativeChatOlderHistoryAutoload({
   isVisible: boolean
   hasMore: boolean
   autoLoad?: boolean
+  /** Auto-load waits for the newest rows so older ones never draw first; once that fails, the row offers a manual load. */
+  catchUp?: NativeChatCatchUp
   onManualLoad?: () => void
   loadingEarlier: boolean
   /** Joins the page already in flight, if any. */
@@ -66,8 +69,10 @@ export function useNativeChatOlderHistoryAutoload({
 
   const canObserve = typeof IntersectionObserver !== 'undefined'
   const isFillStopped = !autoLoad && fillStoppedHistoryKey === historyKey
-  const isAutoLoadEnabled = canObserve && manualHistoryKey !== historyKey && !isFillStopped
-  const shouldObserve = isAutoLoadEnabled && isVisible && hasMore && !loadingEarlier
+  const isAutoLoadEnabled =
+    canObserve && manualHistoryKey !== historyKey && !isFillStopped && catchUp !== 'failed'
+  const shouldObserve =
+    isAutoLoadEnabled && catchUp === null && isVisible && hasMore && !loadingEarlier
 
   // Let the lane own in-flight state so abandoned reads cannot strand a latch; stop on no progress to prevent endless observer reloads.
   const loadRecorded = (): Promise<NativeChatOlderPageResult> => {

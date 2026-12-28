@@ -29,7 +29,7 @@ function fixture(db = new OrchestrationDb(':memory:')) {
     pairingRevision: 1,
     ...pairedOrchestrationPeers(connection.hostPublicKeyB64, connection.credential.deviceToken)
   }
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'race',
     coordinatorHandle: 'coordinator',
     coordinatorPaneKey: null
@@ -103,7 +103,7 @@ describe('remote starts retain every unresolved transmitted attempt', () => {
         })
       ).rejects.toMatchObject({ code: 'consumer_fenced', data: { effectsApplied: false } })
       expect(wireSends).toBe(0)
-      expect(f.db.getTask('task')?.status).toBe('failed')
+      expect(f.db.tasks.getTask('task')?.status).toBe('failed')
     } finally {
       f.db.close()
     }
@@ -118,7 +118,7 @@ describe('remote starts retain every unresolved transmitted attempt', () => {
       assertRemotePlacementSend(f.db, f.identity(second.sendAttempt))
       f.release(second.sendAttempt)
       expect(getRemotePlacement(f.db, 'task')?.state).toBe('reserved')
-      expect(f.db.getTask('task')?.status).toBe('dispatched')
+      expect(f.db.tasks.getTask('task')?.status).toBe('dispatched')
       expect(
         recordRemoteStart(f.db, {
           conversationId: f.link.conversation_id,
@@ -147,7 +147,7 @@ describe('remote starts retain every unresolved transmitted attempt', () => {
       let db = f.db
       try {
         if (!createdTask) {
-          db.createTask({ id: 'task', runId: f.link.run_id, spec: 'existing work' })
+          db.tasks.createTask({ id: 'task', runId: f.link.run_id, spec: 'existing work' })
         }
         const first = f.reserve()
         assertRemotePlacementSend(db, f.identity(first.sendAttempt))
@@ -167,7 +167,7 @@ describe('remote starts retain every unresolved transmitted attempt', () => {
           sendAttempt: late.sendAttempt
         })
         expect(getRemotePlacement(db, 'task')).toBeUndefined()
-        expect(db.getTask('task')?.status).toBe(createdTask ? 'failed' : 'ready')
+        expect(db.tasks.getTask('task')?.status).toBe(createdTask ? 'failed' : 'ready')
         expect(
           db.db
             .prepare('SELECT state FROM remote_placement_send_attempts ORDER BY send_attempt')

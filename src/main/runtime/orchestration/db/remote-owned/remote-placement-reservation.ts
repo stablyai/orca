@@ -4,7 +4,7 @@ import type { RemoteRunLinkRow } from './remote-run-links'
 import type { DispatchCreator } from '../dispatch-depth'
 import type { resolveRemotePlacementCreator } from './remote-placement-hold'
 
-type TaskCreation = Omit<Parameters<OrchestrationDb['createTask']>[0], 'id' | 'runId'>
+type TaskCreation = Omit<Parameters<OrchestrationDb['tasks']['createTask']>[0], 'id' | 'runId'>
 
 export type RemotePlacementReservation = {
   link: RemoteRunLinkRow

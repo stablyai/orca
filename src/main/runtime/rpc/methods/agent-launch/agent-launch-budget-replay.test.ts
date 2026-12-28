@@ -36,13 +36,16 @@ it('durably replays a pre-effect budget refusal after policy changes and reopeni
       runtime: {
         bots: { list: () => bots },
         requireStore: () => ({ getSettings: () => ({}), getBots: () => bots }),
-        showTerminalWorkspaceLaunchScope: async () => ({
-          id: workspace,
-          path: '/home',
-          connectionId: null
-        }),
-        canPublishAgentLaunchTab: () => false,
-        tabListHolderOf: async () => 'headless',
+        parts: {
+          catalog: {
+            showTerminalWorkspaceLaunchScope: async () => ({
+              id: workspace,
+              path: '/home',
+              connectionId: null
+            })
+          },
+          tabs: { callerTabLists: { holderOf: async () => 'headless' } }
+        },
         openedAgentSessionRecordStore: () => store,
         openAgentSessionRecordStore: async () => store,
         getExistingOrchestrationDbForReceipts: () => undefined

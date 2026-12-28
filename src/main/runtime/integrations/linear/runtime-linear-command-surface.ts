@@ -1,7 +1,7 @@
 import type { RuntimeLinearCommands } from './runtime-linear-commands'
 
 type LinearFacadeInstance = {
-  loadLinearCommands(): Promise<RuntimeLinearCommands>
+  parts: { commands: { loadLinearCommands(): Promise<RuntimeLinearCommands> } }
 }
 
 type LinearMethodBag = Record<string, (...values: unknown[]) => unknown>
@@ -99,7 +99,9 @@ export function installRuntimeLinearCommandSurface(target: LinearFacadeInstance)
     const method = {
       async [name](this: LinearFacadeInstance, ...args: unknown[]): Promise<unknown> {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a name missing from its group is typed never in RuntimeLinearCommandSurface.
-        const commands = (await this.loadLinearCommands())[group] as unknown as LinearMethodBag
+        const commands = (await this.parts.commands.loadLinearCommands())[
+          group
+        ] as unknown as LinearMethodBag
         return commands[name].call(
           overrideAwareReceiver(this, commands, LINEAR_COMMAND_NAME_SET),
           ...args

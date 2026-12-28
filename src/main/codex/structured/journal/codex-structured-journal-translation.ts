@@ -4,7 +4,10 @@ import { createCodexBotBudgetMeter } from './codex-bot-budget-meter'
 import { CODEX_RELAY_CONTINUATION_RETIRED } from '../../app-server/codex-relay-item-continuation'
 import { retireCodexRelayContinuation } from './codex-relay-continuation-retire'
 import { CODEX_TOKEN_USAGE_METHOD } from '../background-work/codex-subagent-activity'
-import { settleCodexJournalSession } from './codex-structured-journal-settlement'
+import {
+  settleCodexGoneCommands,
+  settleCodexJournalSession
+} from './codex-structured-journal-settlement'
 import { CodexJournalTurnBoundaries } from './codex-structured-journal-translation-turn-boundaries'
 import { createCodexJournalTranslatorWriters } from './codex-structured-journal-translation-writers'
 import { publishCodexTurnLifecycle } from './codex-structured-journal-translation-turns'
@@ -81,6 +84,8 @@ function createCodexTranslation(
     seedRunningOutput: (threadId, itemId, output) =>
       items.streams.seedText(threadId, itemId, output),
     seedKeptTurns: (threadId, turns) => turnBoundaries.seedKept(threadId, turns),
+    settleGoneCommands: (owner, threadId, itemIds) =>
+      settleCodexGoneCommands({ owner, threadId, itemIds, sink: deps.sink, items, attributionFor }),
     restoreThread: (threadId, thread) => {
       resetActivityReader(threadId)
       return historyRestore.restoreCodexJournalThread({
@@ -225,6 +230,7 @@ function createCodexTranslation(
         if (!failure.accepted) {
           return failure
         }
+        compactions.turnEnded(event.threadId, event.params)
         const admission = turnBoundaries.complete(event)
         if (admission.accepted && turnId) {
           genericFrames.forgetTurnFailure(event.threadId, turnId)

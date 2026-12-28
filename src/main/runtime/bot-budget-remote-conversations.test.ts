@@ -39,12 +39,12 @@ it('keeps conversation-local attempt one active after an old conversation ended 
         }
       })
     } as unknown as OrcaRuntimeService
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'pairing replacement',
       coordinatorHandle: 'coordinator',
       coordinatorPaneKey: null
     })
-    db.createTask({ id: 'task', runId: run.id, spec: 'existing task' })
+    db.tasks.createTask({ id: 'task', runId: run.id, spec: 'existing task' })
     const oldLink = openRemoteRunLink(db, run.id, {
       environmentId: 'env',
       name: 'server',

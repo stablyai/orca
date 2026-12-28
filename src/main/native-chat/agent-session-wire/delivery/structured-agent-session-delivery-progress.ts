@@ -24,9 +24,22 @@ export class DeliveryProgress {
   private before?: ReturnType<typeof sample>
   // The loop decides again only after awaiting this joined claim, so it has settled by then.
   private joined?: StructuredAgentSessionStartFlight
+  private permissionRestartPending = false
 
   woke(): void {
     this.wakes += 1
+  }
+
+  notePermissionRestart(): void {
+    this.permissionRestartPending = true
+  }
+
+  consumePermissionRestart(): boolean {
+    if (!this.permissionRestartPending) {
+      return false
+    }
+    this.permissionRestartPending = false
+    return true
   }
 
   /** Read any existing flight before this step can register its own; only a joined claim proves startup. */

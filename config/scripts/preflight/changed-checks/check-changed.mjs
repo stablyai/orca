@@ -21,8 +21,13 @@ import { planChangedChecks } from './check-changed-selection.mjs'
 import {
   BUN_PREFERRED_RATCHETS,
   MAIN_BLOCKING_RATCHET_ENV,
-  MAIN_BLOCKING_RATCHETS
+  MAIN_BLOCKING_RATCHETS,
+  ratchetTreeEnv
 } from '../../static-analysis/ratchet-runner/run-ratchets.mjs'
+import { acquireHostTypecheckLease } from '../../typecheck/project-execution/typecheck-host-memory-lease.mjs'
+import { hostLeaseDirectory } from '../../typecheck/project-execution/typecheck-host-memory-lease-store.mjs'
+import { threadArguments } from '../../tool-invocation/few-files-threads.mjs'
+import { isRatchetScript } from '../../static-analysis/ratchet-runner/ratchet-script-name.mjs'
 import { resolveOxcCliInvocation } from '../../tool-invocation/oxc-cli-invocation.mjs'
 import { resolvePnpmCliInvocation } from '../../tool-invocation/pnpm-cli-invocation.mjs'
 
@@ -35,6 +40,8 @@ const MAX_PATH_ARGUMENT_CHARS = 24_000
 const MAX_MOBILE_SHELL_PATH_CHARS = 6_000
 // Concurrent agents each run this gate; automatic Vitest sizing per run overloaded shared hosts.
 const DEFAULT_VITEST_MAX_WORKERS = '2'
+// One gate keeps about 8 cores busy; more at once only slow each other down.
+const CORES_PER_GATE = 8
 const LINTABLE = /\.[cm]?[jt]sx?$/
 
 function parseArgs(argv) {
@@ -162,6 +169,7 @@ function selectDirectTests(root, related, mobileOnly) {
     'git',
     [
       'grep',
+      '--no-color',
       '-l',
       '-z',
       '-E',
@@ -216,9 +224,21 @@ function buildWorkspacePackages(root, env) {
   }
 }
 
+/** The changed files under a check's root, or the root when another input changed or too many did. */
+function oxlintTargets({ oxlintRoot, wholeTreeInputs }, files, existing) {
+  const targets = existing.filter(
+    (file) => file.startsWith(`${oxlintRoot}/`) && LINTABLE.test(file)
+  )
+  return targets.length === 0 ||
+    files.some((file) => wholeTreeInputs.test(file)) ||
+    !fitsCommandLine(targets)
+    ? [oxlintRoot]
+    : targets
+}
+
 const scriptName = (check) => path.basename(check.args?.[0] ?? '')
 
-export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, transitive }) {
+export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, transitive, treeEnv }) {
   const node = process.execPath
   const oxlint = resolveOxcCliInvocation('oxlint', 'oxlint', root)
   const oxfmt = resolveOxcCliInvocation('oxfmt', 'oxfmt', root)
@@ -319,6 +339,15 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
         ])
       ]
     })
+    tasks.push({
+      name: 'CI jobs of moved files',
+      steps: [
+        step(node, [
+          'config/scripts/preflight/changed-checks/check-moved-file-ci-jobs.mjs',
+          mergeBase
+        ])
+      ]
+    })
     if (existing.length > 0) {
       tasks.push({
         name: 'format',
@@ -327,7 +356,9 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
             ...oxfmt.prefixArgs,
             '--check',
             '--no-error-on-unmatched-pattern',
-            ...(fitsCommandLine(existing) ? existing : ['.'])
+            ...(fitsCommandLine(existing)
+              ? [...threadArguments(existing.length), ...existing]
+              : ['.'])
           ])
         ]
       })
@@ -342,7 +373,7 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
             ...oxlint.prefixArgs,
             '--quiet',
             '--no-error-on-unmatched-pattern',
-            ...(wholeTree ? [] : lintable)
+            ...(wholeTree ? [] : [...threadArguments(lintable.length), ...lintable])
           ])
         ]
       })
@@ -358,7 +389,7 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
           ...step(bun(), [
             'config/scripts/static-analysis/ratchet-runner/run-main-blocking-ratchets.mjs'
           ]),
-          extraEnv: MAIN_BLOCKING_RATCHET_ENV
+          extraEnv: { ...treeEnv, ...MAIN_BLOCKING_RATCHET_ENV }
         }
       ]
     })
@@ -372,12 +403,17 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
       name: check.name,
       steps: [
         check.oxlint
-          ? step(oxlint.command, [...oxlint.prefixArgs, ...check.oxlint])
+          ? step(oxlint.command, [
+              ...oxlint.prefixArgs,
+              ...check.oxlint,
+              '--no-error-on-unmatched-pattern',
+              ...oxlintTargets(check, files, existing)
+            ])
           : {
               ...step(useBun ? bun() : node, check.args),
               extraEnv: MAIN_BLOCKING_RATCHETS.has(scriptName(check))
-                ? MAIN_BLOCKING_RATCHET_ENV
-                : undefined
+                ? { ...treeEnv, ...MAIN_BLOCKING_RATCHET_ENV }
+                : treeEnv
             }
       ]
     })
@@ -426,6 +462,36 @@ export async function runTask(task, { root, env, runProcess, stepTimeoutMs }) {
   }
 }
 
+/** Waits for a turn on this host, so concurrent agents' gates queue instead of thrashing. */
+async function acquireGateTurn() {
+  if (process.env.CI || process.env.ORCA_CHECK_CHANGED_QUEUE === '0') {
+    return null
+  }
+  const slots = Math.max(1, Math.floor(availableParallelism() / CORES_PER_GATE))
+  const startedAt = performance.now()
+  let lastPosition
+  let nextNotice = startedAt + 15_000
+  const turn = await acquireHostTypecheckLease({
+    heapGib: 1,
+    budgetGib: slots,
+    leaseDir: hostLeaseDirectory('check-changed'),
+    onWait(position, total) {
+      if ((position && position !== lastPosition) || performance.now() >= nextNotice) {
+        const place = position ? ` position ${position} of ${total}` : ''
+        console.log(
+          `check:changed queue${place}, waiting ${seconds(startedAt)} (host limit ${slots})`
+        )
+        lastPosition = position
+        nextNotice = performance.now() + 15_000
+      }
+    }
+  })
+  if (lastPosition !== undefined) {
+    console.log(`check:changed waited ${seconds(startedAt)} in the queue.`)
+  }
+  return turn
+}
+
 async function runPool(tasks, concurrency, run) {
   const results = []
   let next = 0
@@ -443,17 +509,34 @@ export async function main(root, argv) {
   const startedAt = performance.now()
   const options = parseArgs(argv)
   const { ref, mergeBase } = resolveMergeBase(root, options.base)
-  const files = collectChangedFiles(root, mergeBase)
-  if (files.length === 0) {
+  const changed = collectChangedFiles(root, mergeBase)
+  if (changed.length === 0) {
     console.log(`check:changed: no changes against ${ref}.`)
     return 0
   }
-  const hash = computePassHash(root, mergeBase)
-  if (!options.force && !options.related && readPassHash(root) === hash) {
+  const previous = !options.force && !options.related && readPassHash(root)
+  if (previous && previous === computePassHash(root, mergeBase, changed)) {
     console.log('Nothing changed since last passing run.')
     return 0
   }
 
+  const turn = await acquireGateTurn()
+  try {
+    return await runChecks(root, { options, ref, mergeBase, startedAt })
+  } finally {
+    turn?.release()
+  }
+}
+
+async function runChecks(root, { options, ref, mergeBase, startedAt }) {
+  // Read after the wait: the tree may have changed in the queue.
+  const files = collectChangedFiles(root, mergeBase)
+  const hash = computePassHash(root, mergeBase, files)
+  // Another run in this worktree may have passed while we waited.
+  if (!options.force && !options.related && readPassHash(root) === hash) {
+    console.log('Nothing changed since last passing run.')
+    return 0
+  }
   const plan = planChangedChecks(files, {
     scriptsDir: path.join(root, 'config', 'scripts'),
     listDirectory: (directory) => {
@@ -474,6 +557,9 @@ export async function main(root, argv) {
   const env = {
     ...process.env,
     ORCA_BACKGROUND_LAUNCH: '1',
+    // Checks already run side by side; Go and Rust tools' default thread per core only adds overhead.
+    GOMAXPROCS: process.env.GOMAXPROCS ?? '4',
+    RAYON_NUM_THREADS: process.env.RAYON_NUM_THREADS ?? '2',
     // Why: spawned gates that read the base themselves (flaky-test ratchet) must use --base too.
     ORCA_CODE_QUALITY_BASE: mergeBase,
     ...(process.stdout.isTTY ? { FORCE_COLOR: '1' } : {})
@@ -492,7 +578,9 @@ export async function main(root, argv) {
     await import('../../tool-invocation/pinned-bun-executable.mjs')
   let resolvedBun
   const bun = () => (resolvedBun ??= resolvePinnedBunExecutable(root, runProcessSync) ?? 'bun')
+  const ratchetCount = plan.checks.filter((check) => isRatchetScript(scriptName(check))).length
   const tasks = buildTasks(root, plan, {
+    treeEnv: await ratchetTreeEnv(root, ratchetCount),
     files,
     mergeBase,
     maxWorkers: options.maxWorkers,

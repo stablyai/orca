@@ -20,7 +20,7 @@ export function createWindowTabTerminal(
   ) {
     throw new Error('host_not_owned')
   }
-  const started = context.runtime.startWindowTabTerminal(
+  const started = context.runtime.parts.launches.startWindowTabTerminal(
     params.worktree.slice('id:'.length),
     { tabId: params.tabId, leafId: params.leafId },
     {

@@ -14,8 +14,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { AntigravityChatAuthDetection } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import { useNativeChatViewState } from '../pane/ownership/native-chat-view-memory'
 import type { NativeChatSignIn } from './native-chat-host-setup'
-
-const subscribeToNothing = (): (() => void) => () => {}
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 function hasVerifiedAntigravityCredentials(
   auth: AntigravityChatAuth,

@@ -101,7 +101,7 @@ export async function reconcileBotBudgetUnsupportedWork(
       continue
     }
     const observedAt = Date.now()
-    const { terminals } = await runtime.listTerminals(
+    const { terminals } = await runtime.parts.queries.listTerminals(
       `id:${workspaceId}`,
       Number.MAX_SAFE_INTEGER,
       {
@@ -112,7 +112,7 @@ export async function reconcileBotBudgetUnsupportedWork(
       if (!terminal.ptyId || terminal.verdict === 'exited') {
         continue
       }
-      const sourceId = runtime.activeBotBudgetTerminalSource(
+      const sourceId = runtime.parts.budgetCoverage.activeSource(
         terminal.ptyId,
         terminal.incarnationId,
         terminal

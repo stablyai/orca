@@ -4,7 +4,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
 import { personWorkspaceKey } from '../../workspace/identity/person-workspace-key'
 import { folderWorkspaceKey } from '../../workspace/identity/workspace-scope'
 import type { Tab } from '../../workspace-layout/tab-groups/tab-types'
-import { isBotHomeTab, isBotSideChatTab } from '../bot-home-tab'
+import { isBotHomeTab, isBotSideChatTab } from '../chats/bot-home-tab'
 import { resolveWorkspaceAgent, workspaceHomeSessionId } from './workspace-agent-resolution'
 
 const FOLDER_ID = 'home-1'

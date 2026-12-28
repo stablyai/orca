@@ -72,11 +72,11 @@ export async function sendGroupMessage(args: {
   // Audience follows the sender's binding, never a caller-supplied message Run or payload.
   function resolveAudienceRunId(): string {
     const coordinated =
-      (explicitRunId ? db.getCoordinatedRun(sender, explicitRunId) : undefined) ??
-      db.getCurrentRunForCoordinator(sender)
+      (explicitRunId ? db.runs.getCoordinatedRun(sender, explicitRunId) : undefined) ??
+      db.runs.getCurrentRunForCoordinator(sender)
     const runId =
       coordinated?.id ??
-      db.getActiveDispatchForIdentity(from, senderPaneKey)?.run_id ??
+      db.dispatchLookup.getActiveDispatchForIdentity(from, senderPaneKey)?.run_id ??
       legacyCoordinatorRunId
     if (!runId) {
       throw new OrchestrationError(
@@ -98,7 +98,7 @@ export async function sendGroupMessage(args: {
   let audienceRunId = worktreeGroup ? undefined : resolveAudienceRunId()
   let agents: GroupAgentSnapshot[] = []
   if (worktreeGroup || !['@all', '@idle'].includes(groupAddress.toLowerCase())) {
-    const { terminals } = await runtime.listTerminals(undefined, undefined, {
+    const { terminals } = await runtime.parts.queries.listTerminals(undefined, undefined, {
       includeVisualLayouts: false
     })
     agents = [...terminals, ...listAddressableStructuredWorkers(db)]
@@ -146,17 +146,17 @@ export async function sendGroupMessage(args: {
       )
     }
 
-    const legacyAdoptedMailboxOwner = db.getLegacyAdoptedRunMailboxOwner()
+    const legacyAdoptedMailboxOwner = db.runs.getLegacyAdoptedRunMailboxOwner()
     const resolvedRecipients = handles.map((handle): BareRecipientResolution => {
       const mailbox = candidates.find((candidate) => candidate.handle === handle)?.mailbox
       return mailbox
-        ? { ok: true, to: mailbox.to, runId: mailbox.runId }
+        ? { ok: true, ...mailbox }
         : resolveBareOrchestrationRecipient({
             runtime,
             db,
             handle,
             senderRunId,
-            senderCoordinates: (runId) => db.getCoordinatedRun(sender, runId) !== undefined,
+            senderCoordinates: (runId) => db.runs.getCoordinatedRun(sender, runId) !== undefined,
             explicitRunId,
             legacyAdoptedMailboxOwner
           })
@@ -176,8 +176,8 @@ export async function sendGroupMessage(args: {
       senderMailboxKey,
       binding: JSON.stringify({
         audienceRunId,
-        generation: audienceRunId ? db.getRun(audienceRunId)?.consumer_generation : undefined,
-        senderDispatchId: db.getActiveDispatchForIdentity(from, senderPaneKey)?.id,
+        generation: audienceRunId ? db.runs.getRun(audienceRunId)?.consumer_generation : undefined,
+        senderDispatchId: db.dispatchLookup.getActiveDispatchForIdentity(from, senderPaneKey)?.id,
         candidates,
         resolvedRecipients,
         senderMailboxKey
@@ -200,7 +200,10 @@ export async function sendGroupMessage(args: {
         await Promise.all(
           candidates.map(
             async (candidate) =>
-              [candidate.handle, await runtime.getAgentStatusForHandle(candidate.handle)] as const
+              [
+                candidate.handle,
+                await runtime.parts.agents.getAgentStatusForHandle(candidate.handle)
+              ] as const
           )
         )
       )
@@ -226,7 +229,10 @@ export async function sendGroupMessage(args: {
         await Promise.all(
           candidates.map(
             async (candidate) =>
-              [candidate.handle, await runtime.getAgentStatusForHandle(candidate.handle)] as const
+              [
+                candidate.handle,
+                await runtime.parts.agents.getAgentStatusForHandle(candidate.handle)
+              ] as const
           )
         )
       )
@@ -257,8 +263,8 @@ export async function sendGroupMessage(args: {
     }
 
     const threadId = params.threadId ?? `thread_${Date.now()}`
-    const senderDispatchId = db.getActiveDispatchForIdentity(from, senderPaneKey)?.id
-    const messages = db.insertMessages(
+    const senderDispatchId = db.dispatchLookup.getActiveDispatchForIdentity(from, senderPaneKey)?.id
+    const messages = db.messages.insertMessages(
       uniqueRecipients.map((resolution) => ({
         from,
         to: resolution.to,
@@ -271,6 +277,7 @@ export async function sendGroupMessage(args: {
         senderPaneKey,
         senderDispatchId,
         runId: resolution.runId,
+        redirectedDispatchId: resolution.redirectedDispatchId,
         deliveryContract: legacyWorkerDeliveryContract(
           runtime,
           resolution.runId ?? legacyCoordinatorRunId,

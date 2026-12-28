@@ -1,4 +1,3 @@
-import { runningTurnReads } from '../../methods/orchestration/federation/sending-bot-turn.test-fixture'
 import { installBotBudgetJournalFixture } from '../../../bot-budget-journal.test-fixture'
 import { agentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -83,12 +82,12 @@ export function createSessionCallerHarness(
 ): SessionCallerHarness {
   const db = new OrchestrationDb(':memory:')
   const runtime = new OrcaRuntimeService()
-  runtime.setOrchestrationDb(db)
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
-  vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
+  runtime.parts.crew.setOrchestrationDb(db)
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue()
+  vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) =>
     handle === WORKER_HANDLE ? WORKER_PANE : null
   )
-  vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
+  vi.spyOn(runtime.parts.records, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
     runtime.getTerminalPaneKey(handle)
   )
   const records = new Map<string, AgentSessionRecord>([
@@ -100,10 +99,7 @@ export function createSessionCallerHarness(
     return record ? agentSessionConversationView(record) : null
   })
   // This host has records but no journal that can prove a handoff.
-  const mailSource: Pick<
-    StructuredAgentSessionHost,
-    'holdMailSources' | 'observeConversationPublications'
-  > = {
+  const mailReads: Pick<StructuredAgentSessionHost['reads'], 'holdMailSources'> = {
     async holdMailSources(attempts, signal) {
       signal.throwIfAborted()
       let held = true
@@ -122,14 +118,12 @@ export function createSessionCallerHarness(
           held = false
         }
       }
-    },
-    observeConversationPublications: () => () => {}
+    }
   }
   hostRef.current = {
     publishBackgroundTasks: () => {},
-    journalReads: runningTurnReads(null),
-    ...mailSource,
-    reads: { childLaunchPermissionMode: () => undefined },
+    observeConversationPublications: () => () => {},
+    reads: { ...mailReads, childLaunchPermissionMode: () => undefined },
     deps: {
       adapter: {},
       store: {

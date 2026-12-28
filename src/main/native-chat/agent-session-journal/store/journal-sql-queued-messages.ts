@@ -59,6 +59,7 @@ export type JournalSqlQueueWrite =
         targetSelection?: StructuredAgentSessionTargetSelection
         steerIntoTurnItemId?: string
         steerWithRunningTurnOptions?: true
+        followsChatModel?: true
         deliveryMode?: 'queue' | 'steer'
         unattended?: boolean
       }

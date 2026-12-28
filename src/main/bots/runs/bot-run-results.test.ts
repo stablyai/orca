@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { OwnerNotice } from '../../runtime/push/notifications/runtime-mobile-notification-controller'
-import type { AutomationResultNote } from '../../../shared/bots/automations/bot-automation-result-note'
-import { makeTestBot } from '../bot.test-fixture'
+import type { AutomationResultNote } from '#shared/bots/automations/bot-automation-result-note'
+import { makeTestBot } from '../core/bot.test-fixture'
 import {
   createBotAutomationDispatcher,
   type BotAutomationSessions
 } from '../../automations/bot-automation-launch'
 import { createAutomationLaunchGate } from '../../automations/launch/automation-launch-gate'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import { parseAgentSessionOperationTimestamp } from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { Automation } from '#shared/automations/automation-definition'
+import { parseAgentSessionOperationTimestamp } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { automationRunOperationId } from '../../automations/launch/automation-run-operation'
 import {
   deliverBotRunResult,

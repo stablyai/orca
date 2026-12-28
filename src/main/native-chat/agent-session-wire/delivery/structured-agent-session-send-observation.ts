@@ -99,7 +99,7 @@ export async function observeStructuredSend(
           (item) =>
             item.turnScope?.kind === 'turn' &&
             item.turnScope.turnItemId === turnItemId &&
-            pendingStructuredAgentSessionPrompt(work.scope)(item)
+            pendingStructuredAgentSessionPrompt()(item)
         )
       return !prompt ? null : prompt.body.kind === 'approval' ? 'permission' : 'question'
     }

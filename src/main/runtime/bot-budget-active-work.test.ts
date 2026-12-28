@@ -18,18 +18,18 @@ import {
 it('keeps active children after their creator closes and retains unproven remote work until a proven stop', () => {
   const db = new OrchestrationDb(':memory:')
   try {
-    const runId = db.createRun({
+    const runId = db.runs.createRun({
       objective: 'budget coverage',
       coordinatorHandle: 'coordinator',
       coordinatorPaneKey: null
     }).id
     const parent = createRootDispatch(
       db,
-      db.createTask({ spec: 'parent', runId }).id,
+      db.tasks.createTask({ spec: 'parent', runId }).id,
       'parent-terminal'
     )
-    const child = db.createDispatchContext({
-      taskId: db.createTask({ spec: 'child', runId }).id,
+    const child = db.dispatches.createDispatchContext({
+      taskId: db.tasks.createTask({ spec: 'child', runId }).id,
       assigneeHandle: 'child-terminal',
       creator: { kind: 'terminal', handle: 'parent-terminal' },
       maxDepth: 10
@@ -128,14 +128,14 @@ it('keeps active children after their creator closes and retains unproven remote
 it('retains uncertified dispatch death until durable process-end evidence arrives', () => {
   const db = new OrchestrationDb(':memory:')
   try {
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'exit proof',
       coordinatorHandle: 'coordinator',
       coordinatorPaneKey: null
     })
     const dispatch = createRootDispatch(
       db,
-      db.createTask({ spec: 'work', runId: run.id }).id,
+      db.tasks.createTask({ spec: 'work', runId: run.id }).id,
       'terminal'
     )
     db.db
