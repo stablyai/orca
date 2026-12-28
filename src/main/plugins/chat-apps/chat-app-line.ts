@@ -1,11 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
 import { errorMessage } from '#shared/errors/error-message'
-import {
-  cutOwnerText,
-  type ChatIncoming,
-  type ChatRefusal
-} from '#shared/plugins/workers/plugin-chat-protocol'
+import type { ChatIncoming, ChatRefusal } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
 import {
   ALWAYS_RESTART_BACKOFF_MS,
@@ -232,7 +228,7 @@ export class ChatAppLine {
     if (!signal.aborted) {
       this.log(`did not connect: ${errorMessage(error)}`)
     }
-    return { state: 'disconnected', text: cutOwnerText(errorMessage(error)) }
+    return { state: 'disconnected', text: errorMessage(error) }
   }
 
   /** Remembers who the account is, or says that it is suddenly somebody else. */
