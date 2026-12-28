@@ -148,7 +148,8 @@ import {
 import {
   AgentActivityClearParams,
   AgentActivityOrchestrationParams,
-  AgentActivitySetReadParams
+  AgentActivitySetReadParams,
+  AgentActivityWorktreeLifecycleParams
 } from './agent-activity/agent-activity-params'
 import {
   AgentListParams,
@@ -1413,6 +1414,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentActivity.marks': AgentActivityMarksParams,
   'agentActivity.orchestration': AgentActivityOrchestrationParams,
   'agentActivity.setRead': AgentActivitySetReadParams,
+  'agentActivity.worktreeLifecycle': AgentActivityWorktreeLifecycleParams,
   'agentCliUpdate.autoPlan': AgentCliAutoPlanParams,
   'agentCliUpdate.autoReceipts': null,
   'agentCliUpdate.autoResult': AgentCliAutoResultParams,

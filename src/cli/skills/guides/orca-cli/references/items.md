@@ -67,4 +67,4 @@ Before acting on or answering about a past choice, rule, or preference that `MEM
 
 - Done: `ORCA bot item done <n>` when "done means" is met.
 - Dropped: `ORCA bot item cancel <n> --reason '...'`.
-- Closing refuses while an open PR, live worker, or active wait is linked; wait for it to finish, or pass `--force --reason '...'` only when closing anyway is intentional. You close your own items.
+- Closing refuses while an open PR, live worker, active wait, or open linked child worktree is linked; wait for open work to finish and remove open child worktrees (a finished worker leaves its worktree registered), or pass `--force --reason '...'` only when closing anyway is intentional. You close your own items.

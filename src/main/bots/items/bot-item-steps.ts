@@ -6,7 +6,7 @@ import {
   type BotItemActor,
   type BotItemStatus
 } from '../../../shared/bots/items/bot-items'
-import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from './bot-items-input'
+import { assertBotItemLinkRoom, uniqueBotItemLinks, type BotItemLinkInput } from './bot-items-input'
 import type { BotItemRecord } from './bot-items-schema'
 import type { BotItemsTables } from './bot-items-tables'
 import type { BotItemTransactions } from './bot-item-transactions'
@@ -98,19 +98,14 @@ export class BotItemSteps {
 
   /** Adds the links not there yet, each once, within the item's link bound. */
   insertLinks(uid: string, links: readonly BotItemLinkInput[], eventId: number): void {
-    const held = new Set(this.tables.links(uid).map(linkWords))
-    const fresh = new Map<string, BotItemLinkInput>()
-    for (const link of links) {
-      if (!held.has(linkWords(link))) {
-        fresh.set(linkWords(link), link)
-      }
-    }
-    assertBotItemLinkRoom(held.size, fresh.size)
+    const existing = this.tables.links(uid)
+    const fresh = uniqueBotItemLinks(links, existing)
+    assertBotItemLinkRoom(existing.length, fresh.length)
     const insert = this.db.prepare(
       `INSERT INTO item_links (item_uid, kind, ref, added_event) VALUES (?, ?, ?, ?)
        ON CONFLICT (item_uid, kind, ref) DO NOTHING`
     )
-    for (const link of fresh.values()) {
+    for (const link of fresh) {
       insert.run(uid, link.kind, link.ref, eventId)
     }
   }

@@ -215,7 +215,11 @@ export function eventViewOf(event: BotItemEventRecord): BotItemEvent {
 
 export function relativeFileLinkResolutions(links: readonly BotItemLinkRecord[], folder: string) {
   return links
-    .filter((l) => l.kind === 'file' && !/^(?:[a-zA-Z]:[\\/]|[/\\]|~(?:[\\/]|$))/.test(l.ref))
+    .filter(
+      (l) =>
+        l.kind === 'file' &&
+        !/^(?:[a-zA-Z]:[\\/]|[/\\]|~(?:[\\/]|$)|(?:ssh|runtime):[^:/\\]+:)/.test(l.ref)
+    )
     .map((l) => ({ oldRef: l.ref, nextRef: resolve(folder, l.ref), addedEvent: l.addedEvent }))
 }
 

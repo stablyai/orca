@@ -29,6 +29,7 @@ import type { RuntimeTerminalTitleEvidence } from './runtime-worktree-ps-activit
 import type { RuntimeWorktreeAgentSource } from './runtime-worktree-agent-source'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { emptyChatTabs } from '../../agent-session/installation/structured-agent-session-empty-chat-rows'
+import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import { agentSessionStatusSleptAt } from '#shared/agent-session/view/agent-session-status-slept-at'
 import { structuredAgentSessionTabId } from '#shared/agent-session/view/chat-pane-address'
 import { structuredAgentSessionIdFromTabId } from '../../../../shared/agent-session/view/structured-agent-session-tab-id'
@@ -42,6 +43,7 @@ type OrchestrationDisplay = {
   displayName?: string | null
   parentPaneKey?: string | null
   restoredParentPaneKey?: string
+  dispatchStatus?: AgentStatusOrchestrationContext['dispatchStatus']
 }
 
 /** A terminal agent by its handle; a chat by its Orca session address. */
@@ -175,6 +177,7 @@ export function attachRuntimeWorktreeAgentRows(args: {
       ...nesting,
       state: source.state,
       ...(source.workingMode ? { workingMode: source.workingMode } : {}),
+      ...(orchestration?.dispatchStatus ? { dispatchStatus: orchestration.dispatchStatus } : {}),
       agentType: source.agentType,
       prompt: source.prompt,
       taskTitle,

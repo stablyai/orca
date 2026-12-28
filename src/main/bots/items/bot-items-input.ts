@@ -13,6 +13,7 @@ import {
   botItemAskText,
   type BotItemAsk
 } from '../../../shared/bots/items/bot-item-ask'
+import { legacyFileLinkQueryRefs } from '#shared/bots/items/bot-item-open-worktrees'
 import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
 import { BotItemError } from './bot-item-error'
 import type { BotItemMadeBy, BotItemRecord, BotItemSource } from './bot-items-schema'
@@ -28,6 +29,8 @@ export type BotItemLinkInput = {
   ref: string
   /** A pasted PR URL that earlier versions stored verbatim. Used only for matching. */
   legacyUrl?: string
+  /** Raw `file:` body from a `file://` URL before URI canonicalization. Used only for lookup matching. */
+  legacyFileRef?: string
 }
 
 export type BotItemCloseOptions = {
@@ -250,7 +253,16 @@ export function uniqueBotItemLinks(
     if (seen.has(key) || (link.legacyUrl && seen.has(`url:${link.legacyUrl}`))) {
       return false
     }
+    if (
+      link.kind === 'file' &&
+      legacyFileLinkQueryRefs(link.ref, link.legacyFileRef).some((ref) => seen.has(`file:${ref}`))
+    ) {
+      return false
+    }
     seen.add(key)
+    if (link.legacyFileRef) {
+      seen.add(`file:${link.legacyFileRef}`)
+    }
     return true
   })
 }

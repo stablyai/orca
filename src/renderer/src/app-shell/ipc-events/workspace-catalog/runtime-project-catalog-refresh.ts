@@ -4,6 +4,7 @@ import { refreshRuntimeEnvironmentSshTargetMetadata } from '@/runtime/hosts/ssh/
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store'
 import { refreshRemoteAgentOrchestration } from '@/runtime/agent-orchestration/remote-agent-orchestration'
+import { refreshWorktreeLifecycle } from '@/runtime/agent-orchestration/worktree-lifecycle-sync'
 import { readHostActivityMarks } from '@/runtime/activity-marks/activity-mark-host-reads'
 import {
   createRuntimeProjectRefreshScheduler,
@@ -23,6 +24,7 @@ export function createRuntimeProjectCatalogRefreshScheduler(): RuntimeProjectRef
       void refreshBotHost(toRuntimeExecutionHostId(environmentId))
       // Workers that started while this window was away, or the host slept, announced themselves to no one here.
       refreshRemoteAgentOrchestration(environmentId)
+      refreshWorktreeLifecycle(toRuntimeExecutionHostId(environmentId))
       // Marks other devices set while this window was away.
       readHostActivityMarks(environmentId)
       await sidebar

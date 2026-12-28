@@ -17,6 +17,8 @@ import { selectWorkspaceRuntimeEnvironmentId } from '../../../../lib/workspace/o
 import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
@@ -41,10 +43,13 @@ import {
   useUnifiedThreads
 } from '../../threads/unified/unified-threads-store'
 import { isAgentStatusFresh } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { hasUnsettledOrchestrationDispatch } from '#shared/agent-status/contracts/agent-status-types'
+import { resolveWorktreeWorkState } from '#shared/worktree/row-display/worktree-work-state'
 
 const SEAM_BROWSER_TAB_FIELDS = ['browserTabsByWorktree'] as const
 export const worktreeActivityFields = [
   ...agentRowFields,
+  'durableWorktreeLifecycleByHost',
   SEAM_TAB_MAP_FIELDS[0],
   ...SEAM_BROWSER_TAB_FIELDS,
   'structuredChatSleptAtByPaneKey',
@@ -287,6 +292,107 @@ function resolveMemoizedStatus(
     hasLiveDone: flags.hasLiveDone
   })
   return { inputs, status, titleStatus: heuristic }
+}
+
+function readLiveWorkerCompletionFlags(
+  statusInputs: WorktreeActivityInputs,
+  worktreeId: string,
+  hostId?: ExecutionHostId
+): { hasCompletedWorker: boolean; hasUnsettledWorker: boolean; hasFailedWorker: boolean } {
+  if (!hostId) {
+    const summary = selectWorktreeAgentActivitySummary(statusInputs, worktreeId)
+    return {
+      hasCompletedWorker: summary.hasCompletedWorker,
+      hasUnsettledWorker: summary.hasUnsettledWorker,
+      hasFailedWorker: summary.hasFailedWorker
+    }
+  }
+  const agents = getSharedWorktreeAgentRowsSelector(worktreeId, hostId)(statusInputs)
+  let hasCompletedWorker = false
+  let hasUnsettledWorker = false
+  let hasFailedWorker = false
+  for (const { entry, rowSource } of agents) {
+    // Synthetic subagent rows carry orchestration metadata without dispatchStatus; skip so idle subagents never suppress parent completion.
+    if (rowSource === 'subagent') {
+      continue
+    }
+    if (hasUnsettledOrchestrationDispatch(entry.orchestration)) {
+      hasUnsettledWorker = true
+    } else if (
+      entry.orchestration?.dispatchStatus === 'failed' ||
+      entry.orchestration?.dispatchStatus === 'circuit_broken'
+    ) {
+      hasFailedWorker = true
+    } else if (
+      entry.orchestration?.dispatchStatus === 'completed' &&
+      entry.state === 'done' &&
+      !entry.interrupted &&
+      !entry.restoredUnconfirmed
+    ) {
+      hasCompletedWorker = true
+    }
+  }
+  return { hasCompletedWorker, hasUnsettledWorker, hasFailedWorker }
+}
+
+export function selectWorktreeCompletedState(
+  statusInputs: WorktreeActivityInputs,
+  worktreeId: string,
+  options: {
+    hostId?: ExecutionHostId
+    isMainWorktree?: boolean
+    linkedPrState?: string | null
+    createdAt?: number
+    instanceId?: string
+  } = {}
+): boolean {
+  const sidebarStatus = selectWorktreeActivityStatus(statusInputs, worktreeId, options.hostId)
+  const { hasCompletedWorker, hasUnsettledWorker, hasFailedWorker } = readLiveWorkerCompletionFlags(
+    statusInputs,
+    worktreeId,
+    options.hostId
+  )
+  const resolvedHost = options.hostId ?? LOCAL_EXECUTION_HOST_ID
+  const producerHost =
+    parseExecutionHostId(resolvedHost)?.kind === 'runtime' ? resolvedHost : LOCAL_EXECUTION_HOST_ID
+  const durableSnapshot = statusInputs.durableWorktreeLifecycleByHost?.[producerHost]
+  const rawDurableEntry =
+    durableSnapshot?.entries[composeWorktreeHostIdentity(resolvedHost, worktreeId)]
+  const sameCheckoutInstance =
+    rawDurableEntry !== undefined &&
+    (rawDurableEntry.instanceId === undefined ||
+      options.instanceId === undefined ||
+      rawDurableEntry.instanceId === options.instanceId) &&
+    (rawDurableEntry.createdAt === undefined ||
+      options.createdAt === undefined ||
+      options.createdAt <= rawDurableEntry.createdAt)
+  const durableEntry = sameCheckoutInstance ? rawDurableEntry : undefined
+
+  const durableVetoed = durableEntry?.state === 'vetoed'
+  const durableCompletedWorker =
+    durableEntry?.state === 'completed' && durableEntry.completionReason === 'worker_done'
+  const durableDoneItem =
+    durableEntry?.state === 'completed' && durableEntry.completionReason === 'linked_item_done'
+
+  return (
+    resolveWorktreeWorkState({
+      worktreeId,
+      sidebarStatus,
+      isMainWorktree: options.isMainWorktree,
+      linkedPrState: options.linkedPrState,
+      hasUnsettledDispatch: hasUnsettledWorker,
+      latestDispatchStatus: hasFailedWorker
+        ? 'failed'
+        : durableVetoed
+          ? null
+          : durableCompletedWorker || hasCompletedWorker
+            ? 'completed'
+            : null,
+      hasOpenLinkedItem: durableVetoed,
+      hasDoneLinkedItem: durableDoneItem,
+      evidenceUnavailable: durableSnapshot?.unavailable === true
+    }).workState === 'completed'
+  )
 }
 
 function createWorktreeActivitySelector(worktreeId: string, archived: ReadonlySet<string>) {

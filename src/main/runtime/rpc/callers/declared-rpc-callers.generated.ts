@@ -167,6 +167,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'agentActivity.marks': CALLERS_7,
   'agentActivity.orchestration': CALLERS_0,
   'agentActivity.setRead': CALLERS_6,
+  'agentActivity.worktreeLifecycle': CALLERS_0,
   'agentCliUpdate.autoPlan': CALLERS_0,
   'agentCliUpdate.autoReceipts': CALLERS_0,
   'agentCliUpdate.autoResult': CALLERS_0,

@@ -6,6 +6,10 @@ import type {
   WorkerTerminalListRow
 } from '../worker-terminal/worker-terminal-list-page-read'
 import type { WorkerCreatedWorktree } from '../worker-dispatch/worker-created-worktrees'
+import type {
+  WorktreeDispatchQueryTarget,
+  WorktreeDispatchReadResult
+} from '../worker-dispatch/worktree-dispatch-work-states-read'
 import type { BatchedDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
 import type {
   DispatchWorkerListing,
@@ -57,6 +61,10 @@ export type OrchestrationReads = {
   workerCreatedWorktrees: {
     args: { worktreeIds?: readonly string[] }
     value: Map<string, WorkerCreatedWorktree>
+  }
+  worktreeDispatchStates: {
+    args: { targets: readonly WorktreeDispatchQueryTarget[] }
+    value: WorktreeDispatchReadResult
   }
   botOrchestrationRows: {
     args: { worktreeIds: readonly string[] }

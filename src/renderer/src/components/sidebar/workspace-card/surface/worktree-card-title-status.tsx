@@ -26,6 +26,7 @@ import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-s
 import { useWorktreeAgentExpansionState } from '../activity/worktree-card-agents-expansion-state'
 import {
   selectWorktreeActivityStatus,
+  selectWorktreeCompletedState,
   subscribeWorktreeActivity
 } from '../activity/use-worktree-activity-status'
 import { useHostScopedWorktreeActivityStatuses } from '../activity/use-worktree-activity-statuses'
@@ -60,6 +61,7 @@ import type { EphemeralVmFailure } from '../../../../../../shared/remote-runtime
 import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { LineageChildRef } from '../../../../../../shared/sidebar-list/row-types'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
+import { UNCACHED_LINKED_PR_STATE } from '#shared/worktree/catalog/runtime-worktree-contracts'
 
 const NO_DESCENDANTS: readonly HostScopedWorktreeKey[] = []
 const NO_EXCEPTIONS: readonly SlotException[] = []
@@ -110,6 +112,8 @@ export type TitleStatus = {
   /** Live working / monitoring activity across the workspace or collapsed descendants. */
   liveWork: 'working' | 'monitoring' | null
   ownAttention: 'needs' | 'failed' | null
+  /** Quiet child worktree whose dispatched worker settled as completed (no open PR). */
+  completed: boolean
   at: number | null
   resolveTargets: (kind: SlotException['kind']) => SlotTarget[]
   agentRows: readonly DashboardAgentRow[]
@@ -307,6 +311,32 @@ export function WorktreeCardTitleStatusProvider({
     trackOwnWorktreeStatus ? getOwnWorktreeStatusSnapshot : getInactiveStatus,
     getInactiveStatus
   )
+  const linkedPrState = card.statusLaneReview
+    ? (card.statusLaneReview.state ?? UNCACHED_LINKED_PR_STATE)
+    : null
+  const getOwnWorktreeCompletedSnapshot = useCallback(
+    () =>
+      selectWorktreeCompletedState(getAppStoreState(), worktree.id, {
+        hostId: activityHostId,
+        isMainWorktree: worktree.isMainWorktree,
+        linkedPrState,
+        createdAt: worktree.createdAt,
+        instanceId: worktree.instanceId
+      }),
+    [
+      activityHostId,
+      linkedPrState,
+      worktree.createdAt,
+      worktree.id,
+      worktree.instanceId,
+      worktree.isMainWorktree
+    ]
+  )
+  const ownWorktreeCompleted = useSyncExternalStore(
+    trackOwnWorktreeStatus ? subscribeWorktreeActivity : subscribeToNothing,
+    trackOwnWorktreeStatus ? getOwnWorktreeCompletedSnapshot : getFalse,
+    getFalse
+  )
   const collapsedChildStatuses = useHostScopedWorktreeActivityStatuses(
     rollUpChildLiveWork ? (card.lineageChildRefs ?? EMPTY_CHILD_REFS) : EMPTY_CHILD_REFS
   )
@@ -366,6 +396,7 @@ export function WorktreeCardTitleStatusProvider({
       lineageStatus,
       liveWork,
       ownAttention,
+      completed: ownWorktreeCompleted,
       at,
       resolveTargets,
       agentRows: agents,
@@ -379,6 +410,7 @@ export function WorktreeCardTitleStatusProvider({
       liveWork,
       offline,
       ownAttention,
+      ownWorktreeCompleted,
       pendingBrowserPrompt,
       resolveTargets,
       showStatus,

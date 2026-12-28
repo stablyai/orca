@@ -1,6 +1,8 @@
 import type { AppState } from '@/store/types'
 import { graphState } from './graph-state'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { RuntimeSyncWindowGraphResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { noteWorktreeLifecycleChanged } from '../agent-orchestration/worktree-lifecycle-sync'
 
 type Contexts = AppState['runtimeAgentOrchestrationByPaneKey']
 
@@ -30,6 +32,9 @@ export function applyOrchestrationReply(
   current?.setRuntimeAgentOrchestrationByPaneKey?.(
     unchanged && held ? held : (result?.agentOrchestrationByPaneKey ?? {})
   )
+  if (!unchanged && revision !== undefined) {
+    noteWorktreeLifecycleChanged(LOCAL_EXECUTION_HOST_ID)
+  }
   const contexts = graphState.getStoreState?.()?.runtimeAgentOrchestrationByPaneKey
   applied =
     revision !== undefined &&

@@ -10,7 +10,7 @@ const FILE_OPEN_FOCUS_HELP =
 const BOT_ITEM_TITLE_HELP = "--title <text>         The item's title"
 
 const BOT_ITEM_FORCE_HELP =
-  '--force                Close the item even if an open or draft PR, live worker or active wait is linked'
+  '--force                Close the item even if an open or draft PR, live worker, active wait, or open child worktree is linked'
 
 const AGENT_ID_FLAG_HELP =
   "--id <id>              The agent's orca_session_id: ID; also accepted positionally"

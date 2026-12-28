@@ -16,6 +16,7 @@ const BOT_ITEMS_READ_OPS = [
   'linksTo',
   'itemsLinking',
   'activeCleanupHolds',
+  'worktreeItemStates',
   'reportFact',
   'itemSlackOrigin',
   'madeActsFor',

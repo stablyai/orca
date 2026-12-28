@@ -251,6 +251,10 @@ export function getWorktreeStatusLabel(status: WorktreeStatus): string {
   return STATUS_LABELS[status]
 }
 
+export function getCompletedWorktreeStatusLabel(): string {
+  return translate('workspace.activity.completed', 'Completed')
+}
+
 /**
  * Apply the WorktreeCard priority overlay on top of the title-heuristic base. Explicit agent rows may
  * promote the dot; sleeping pane rows stay excluded from the dot.

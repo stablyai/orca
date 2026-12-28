@@ -1,5 +1,5 @@
 import React, { useId } from 'react'
-import { Activity } from 'lucide-react'
+import { Activity, CircleCheck } from 'lucide-react'
 import {
   BotRowChevron,
   BotRowMarkGlyph,
@@ -9,14 +9,17 @@ import { workerDockWorkerCount } from '@/components/native-chat/tools/tasks/dock
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
+import {
+  getCompletedWorktreeStatusLabel,
+  getWorktreeStatusLabel
+} from '@/lib/workspace/activity/worktree-status'
 import { CARD_TIME_SLOT_CLASS_NAME, WorktreeCardSlot } from '../slots/WorktreeCardSlot'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import type { TitleStatus } from './worktree-card-title-status'
 import { LiveTitleTime, OFFLINE_SLOT_SIGNAL } from './worktree-card-title-time'
 import { WorktreeCardVmStateBadge } from './WorktreeCardVmStateBadge'
 
-type LineMark = BotRowMark | 'monitoring' | 'page-prompt'
+type LineMark = BotRowMark | 'monitoring' | 'page-prompt' | 'completed'
 
 /** The most urgent state a one-line card speaks for, hidden agents and folded workers included. */
 export function worktreeLineMark(status: TitleStatus | null): LineMark | null {
@@ -31,7 +34,13 @@ export function worktreeLineMark(status: TitleStatus | null): LineMark | null {
   if (claims('failed')) {
     return 'failed'
   }
-  return status.pendingBrowserPrompt ? 'page-prompt' : status.liveWork
+  if (status.pendingBrowserPrompt) {
+    return 'page-prompt'
+  }
+  if (status.liveWork) {
+    return status.liveWork
+  }
+  return status.completed ? 'completed' : null
 }
 
 /** The end of a one-line card: its state, else its time; a card with children folds with the chevron over it. */
@@ -53,7 +62,9 @@ export function WorktreeCardLineEnd({
   const label =
     mark === 'page-prompt'
       ? t('browserTab.pendingPrompt', 'Page is waiting for a response')
-      : mark && getWorktreeStatusLabel(mark)
+      : mark === 'completed'
+        ? getCompletedWorktreeStatusLabel()
+        : mark && getWorktreeStatusLabel(mark)
   const foldDescribedBy = [showCount && countId, mark && markId].filter(Boolean).join(' ')
   const display = useAppStoreKey('botSidebarView', (view) => view.workerDisplay)
   // Open in another window: only its state shows, before the window icon.
@@ -98,6 +109,12 @@ export function WorktreeCardLineEnd({
               <Activity
                 className="size-3 text-agent-working-text"
                 strokeWidth={2.4}
+                aria-hidden="true"
+              />
+            ) : mark === 'completed' ? (
+              <CircleCheck
+                className="size-3 text-status-success"
+                strokeWidth={2.2}
                 aria-hidden="true"
               />
             ) : (

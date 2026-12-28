@@ -17,6 +17,7 @@ import {
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { noteWorktreeLifecycleChanged } from './worktree-lifecycle-sync'
 
 type HostRead = {
   reading: boolean
@@ -41,6 +42,7 @@ const reads = new Map<string, HostRead>()
 
 /** The host wrote a Dispatch: re-read once its burst of writes settles. */
 export function noteRemoteAgentOrchestrationChanged(environmentId: string): void {
+  noteWorktreeLifecycleChanged(toRuntimeExecutionHostId(environmentId))
   clearTimeout(changeTimers.get(environmentId))
   changeTimers.set(
     environmentId,

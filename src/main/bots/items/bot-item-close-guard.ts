@@ -1,4 +1,4 @@
-// Guards bot item closes against dropping open PRs, live workers, or active waits.
+// Guards bot item closes against dropping open PRs, live workers, active waits, or open child worktrees.
 import { z } from 'zod'
 import {
   botItemPrUrl,
@@ -10,7 +10,8 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   botItemOpenWork,
   hasBotItemOpenWork,
-  type BotItemOpenWork
+  type BotItemOpenWork,
+  type BotItemRegisteredWorktree
 } from '#shared/bots/items/bot-item-open-work'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import type { HostPRCacheStore } from '../../github/pull-requests/refresh/host-pr-cache-recording'
@@ -126,25 +127,35 @@ export async function fetchLiveBotItemPrState(
   }
 }
 
+export type RegisteredWorktreeReader = () => Promise<readonly BotItemRegisteredWorktree[]>
+
 const isOpenPr = (pr: BotItemPullRequest | null): boolean =>
   Boolean(pr?.shown && (pr.state === 'open' || pr.state === 'draft'))
 
 const linkPrRef = (link: BotItemLinkView): string | null =>
   link.kind === 'pr' ? link.ref : link.kind === 'dispatch' && link.pr?.shown ? link.pr.ref : null
 
-/** Refreshes non-terminal or uncached linked PRs once (coalesced across concurrent callers), then derives open work. */
+/** Refreshes non-terminal or uncached linked PRs once (coalesced across concurrent callers),
+ *  checks registered child worktrees for linked `file:` paths, and derives open work. */
 export async function inspectBotItemCloseGuard(
   viewLinks: readonly BotItemLinkView[],
   refreshPr: LivePrRefresher,
   now: () => number = Date.now,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  listRegisteredWorktrees?: RegisteredWorktreeReader,
+  botBaseDir?: string
 ): Promise<{ freshLinks: BotItemLinkView[]; openWork: BotItemOpenWork }> {
   if (signal?.aborted) {
     return { freshLinks: [...viewLinks], openWork: botItemOpenWork(viewLinks) }
   }
   const seen = new Set<string>()
   const candidates: string[] = []
+  let hasFileLink = false
   for (const link of viewLinks) {
+    if (link.kind === 'file') {
+      hasFileLink = true
+      continue
+    }
     const ref = linkPrRef(link)
     const needsCheck =
       link.kind === 'pr'
@@ -155,14 +166,16 @@ export async function inspectBotItemCloseGuard(
       candidates.push(ref)
     }
   }
-  const refreshedByRef = new Map(
-    await Promise.all(
+  const [refreshedEntries, registeredWorktrees] = await Promise.all([
+    Promise.all(
       candidates.map(
         async (ref) =>
           [ref.toLowerCase(), await runCoalescedPrRefresh(refreshPr, ref, signal)] as const
       )
-    )
-  )
+    ),
+    hasFileLink && listRegisteredWorktrees ? listRegisteredWorktrees() : Promise.resolve([])
+  ])
+  const refreshedByRef = new Map(refreshedEntries)
   const checkedAt = now()
   const freshLinks = viewLinks.map((link): BotItemLinkView => {
     const ref = linkPrRef(link)
@@ -185,7 +198,7 @@ export async function inspectBotItemCloseGuard(
         }
     return { ...link, pr }
   })
-  return { freshLinks, openWork: botItemOpenWork(freshLinks) }
+  return { freshLinks, openWork: botItemOpenWork(freshLinks, registeredWorktrees, botBaseDir) }
 }
 
 export function assertBotItemCloseAllowed(
@@ -204,12 +217,23 @@ export function assertBotItemCloseAllowed(
     ),
     ...openWork.automations.map(
       (a) => `- Active wait: automation:${a.ref}${a.name ? ` (${a.name})` : ''}`
-    )
+    ),
+    ...openWork.worktrees.map((wt) => {
+      const label = wt.displayName || wt.branch
+      const host = wt.hostId && wt.hostId !== 'local' ? `host:${wt.hostId}` : null
+      const detail = [label, host].filter(Boolean).join(' · ')
+      return `- Open worktree: file:${wt.ref}${detail ? ` (${detail})` : ''} [id:${wt.worktreeId}]`
+    })
   ]
+  const hasWorktreeBlocker = openWork.worktrees.length > 0
   const guidance =
     to === 'done'
-      ? "Wait for this work to finish, or pass `--force --reason '...'` if closing anyway is intentional (for example, a review-only audit on someone else's open PR)."
-      : "Finish or stop this work first, or pass `--force` with `--reason '...'` if dropping it is intentional."
+      ? hasWorktreeBlocker
+        ? "Finish this work and remove any open linked child worktrees (a finished worker leaves its worktree registered), or pass `--force --reason '...'` if closing anyway is intentional."
+        : "Wait for this work to finish, or pass `--force --reason '...'` if closing anyway is intentional (for example, a review-only audit on someone else's open PR)."
+      : hasWorktreeBlocker
+        ? "Finish or stop this work and remove any open linked child worktrees first, or pass `--force` with `--reason '...'` if dropping it is intentional."
+        : "Finish or stop this work first, or pass `--force` with `--reason '...'` if dropping it is intentional."
   throw new BotItemError(
     'item_has_open_work',
     [`Item ${item.number} still has open work attached:`, ...blockers, guidance].join('\n'),

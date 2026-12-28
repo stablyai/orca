@@ -18,7 +18,8 @@ import {
 import {
   disposePrRefreshPool,
   fetchLiveBotItemPrState,
-  type LivePrCheckResult
+  type LivePrCheckResult,
+  type RegisteredWorktreeReader
 } from './bot-item-close-guard'
 import { botItemsStoreFile } from './bot-items-input'
 import { access } from 'node:fs/promises'
@@ -39,9 +40,12 @@ export function runtimeBotItems(runtime: {
   sendMail: BotItemsHostDeps['sendMail']
   /** The orchestration database when it exists; reading never creates it. */
   orchestrationDb: () => OrchestrationDb | null
+  /** Registered worktrees from Orca's catalog (local + remote), for close-guard `file:` checks. */
+  listRegisteredWorktrees?: RegisteredWorktreeReader
 }): BotItemsHost & {
   numbers: BotItemNumbers
   refreshPrState: (ref: string, signal?: AbortSignal) => Promise<LivePrCheckResult | null>
+  listRegisteredWorktrees: RegisteredWorktreeReader
   withdrawReplacedQuestion: (uid: string) => void
 } {
   const readSlackQuestionCards = () =>
@@ -128,5 +132,12 @@ export function runtimeBotItems(runtime: {
   }
   const withdrawReplacedQuestion = (uid: string): void =>
     withdrawBotItemQuestion(runtime.announcedQuestions, uid, true)
-  return Object.assign(host, { numbers, refreshPrState, withdrawReplacedQuestion })
+  const listRegisteredWorktrees: RegisteredWorktreeReader =
+    runtime.listRegisteredWorktrees ?? (async () => [])
+  return Object.assign(host, {
+    numbers,
+    refreshPrState,
+    listRegisteredWorktrees,
+    withdrawReplacedQuestion
+  })
 }

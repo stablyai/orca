@@ -4,6 +4,7 @@ import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { botOfAddress, parseBotAddress } from '../../../../../../shared/bot-roster'
 import type { Bot } from '../../../../../../shared/bot-types'
+import { canonicalizeBotItemFileUrl } from '#shared/bots/items/bot-item-open-worktrees'
 import {
   botItemEventId,
   botItemPrRefOfUrl,
@@ -173,7 +174,20 @@ export function parseItemLink(ref: string): BotItemLinkInput {
   if (!value) {
     throw new BotItemError('invalid_argument', 'An empty link.')
   }
-  return { kind: 'file', ref: scheme === 'file' && body ? body : value }
+  const startTrimmed = ref.trimStart()
+  if (/^file:\/\//i.test(startTrimmed)) {
+    const decoded = canonicalizeBotItemFileUrl(startTrimmed)
+    const legacyFileRef = startTrimmed.slice('file:'.length)
+    return {
+      kind: 'file',
+      ref: decoded ?? startTrimmed,
+      ...(decoded && legacyFileRef && legacyFileRef !== decoded ? { legacyFileRef } : {})
+    }
+  }
+  if (scheme === 'file' && body) {
+    return { kind: 'file', ref: startTrimmed.slice('file:'.length) }
+  }
+  return { kind: 'file', ref: startTrimmed }
 }
 
 /** Like `parseItemLink`, but refuses terminal handles and agent session IDs. Explicit `file:` refs

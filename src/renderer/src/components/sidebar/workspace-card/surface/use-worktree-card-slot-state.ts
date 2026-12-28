@@ -11,8 +11,10 @@ import {
   selectIsSleepingWorktree,
   WORKTREE_SLEEP_FIELDS
 } from '@/lib/workspace/sleep/use-worktree-sleep-state'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   selectWorktreeActivityStatus,
+  selectWorktreeCompletedState,
   subscribeWorktreeActivity
 } from '../activity/use-worktree-activity-status'
 
@@ -62,12 +64,34 @@ const subscribeSleepAndVm = shareCardSubscription((update) =>
   subscribeAppStoreKeys(sleepAndVmFields, update)
 )
 
-export function useWorktreeCardSlotState(worktreeId: string) {
+export function useWorktreeCardSlotState(
+  worktreeId: string,
+  options: {
+    hostId?: ExecutionHostId
+    isMainWorktree?: boolean
+    linkedPrState?: string | null
+    createdAt?: number
+    instanceId?: string
+  } = {}
+) {
+  const { hostId, isMainWorktree, linkedPrState, createdAt, instanceId } = options
   // The sidebar follows live activity even while the workspace view retains a snapshot.
   const activity = useSyncExternalStore(
     subscribeActivity,
-    () => selectWorktreeActivityStatus(useAppStore.getState(), worktreeId),
-    () => selectWorktreeActivityStatus(useAppStore.getInitialState(), worktreeId)
+    () => selectWorktreeActivityStatus(useAppStore.getState(), worktreeId, hostId),
+    () => selectWorktreeActivityStatus(useAppStore.getInitialState(), worktreeId, hostId)
+  )
+  const isCompleted = useSyncExternalStore(
+    subscribeActivity,
+    () =>
+      selectWorktreeCompletedState(useAppStore.getState(), worktreeId, {
+        hostId,
+        isMainWorktree,
+        linkedPrState,
+        createdAt,
+        instanceId
+      }),
+    () => false
   )
   const readSleepAndVm = useShallow((state: SleepAndVmInputs) => ({
     isSleeping: selectIsSleepingWorktree(state, worktreeId),
@@ -79,5 +103,5 @@ export function useWorktreeCardSlotState(worktreeId: string) {
     () => readSleepAndVm(useAppStore.getState()),
     () => readSleepAndVm(useAppStore.getInitialState())
   )
-  return { activity, isSleeping, vmRuntime, vmWaking }
+  return { activity, isCompleted, isSleeping, vmRuntime, vmWaking }
 }

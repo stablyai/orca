@@ -47,3 +47,8 @@ export type AgentActivityOrchestrationResult =
 
 /** Bounds one reply; a host past it sends its first contexts, and a reader ignores the rest. */
 export const AGENT_ACTIVITY_ORCHESTRATION_MAX_CONTEXTS = 2_000
+
+/** Durable host-scoped worktree lifecycle states (settled workers & linked bot items) for sidebar badges. */
+export const AGENT_ACTIVITY_WORKTREE_LIFECYCLE_METHOD = 'agentActivity.worktreeLifecycle'
+
+export const AgentActivityWorktreeLifecycleParams = lazyZodSchema(() => z.object({}))

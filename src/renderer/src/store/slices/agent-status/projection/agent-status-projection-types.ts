@@ -17,7 +17,10 @@ export const FLAGS = [
   'hasFailed',
   'hasInterrupted',
   'hasUnconfirmed',
-  'hasLiveDone'
+  'hasLiveDone',
+  'hasCompletedWorker',
+  'hasUnsettledWorker',
+  'hasFailedWorker'
 ] as const
 
 export const emptySummary = (): WorktreeAgentActivitySummary => ({
@@ -28,6 +31,9 @@ export const emptySummary = (): WorktreeAgentActivitySummary => ({
   hasInterrupted: false,
   hasUnconfirmed: false,
   hasLiveDone: false,
+  hasCompletedWorker: false,
+  hasUnsettledWorker: false,
+  hasFailedWorker: false,
   agentStatusPaneIdsByTabId: {},
   stalePaneIdsByTabId: {}
 })
