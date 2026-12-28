@@ -2,18 +2,25 @@ import { createStringListFingerprinter } from '#shared/text/string-fingerprint'
 import type { Bot } from '#shared/bot-types'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
+import type { GroupHeaderRow } from '#shared/sidebar-list/row-types'
 
-export type ProjectBotRow = {
-  type: 'project-bot'
-  key: string
-  sectionKey: string
+export type ProjectBotHeaderBinding = {
   projectId: string
   bot: Bot
   home: FolderWorkspace
-  groupDepth: number
 }
 
-export type RenderRow = HostSectionRow | ProjectBotRow
+export type ProjectBotHeaderRow = Extract<HostSectionRow, { type: 'header' }> & {
+  projectBot?: ProjectBotHeaderBinding
+}
+
+export type RenderRow = Exclude<HostSectionRow, { type: 'header' }> | ProjectBotHeaderRow
+
+export function getHeaderProjectBot(
+  row: GroupHeaderRow | ProjectBotHeaderRow
+): ProjectBotHeaderBinding | undefined {
+  return 'projectBot' in row ? row.projectBot : undefined
+}
 
 export function getRenderRowKey(row: RenderRow): string {
   if (row.type === 'host-header') {
@@ -35,9 +42,6 @@ export function getRenderRowKey(row: RenderRow): string {
     return row.key
   }
   if (row.type === 'project-window-marker') {
-    return row.key
-  }
-  if (row.type === 'project-bot') {
     return row.key
   }
   return `wt:${row.rowKey}`

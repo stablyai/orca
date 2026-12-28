@@ -163,6 +163,14 @@ const PROJECT_BOT_PAGE_ITEMS = getVisibleRightSidebarActivityItems(
         : item
     ),
     {
+      id: 'bot-chats',
+      icon: Activity,
+      title: 'Chats',
+      shortcut: '',
+      botPageOnly: true,
+      labeledTab: true
+    },
+    {
       id: 'source-control',
       icon: GitBranch,
       title: 'Changes',
@@ -184,6 +192,7 @@ const PROJECT_BOT_PAGE_ITEMS = getVisibleRightSidebarActivityItems(
     isFolderWorkspace: true,
     hasRemoteHost: true,
     isBot: true,
+    isProjectBotPage: true,
     isProjectBotHome: true,
     projectBotTargetIsGit: true
   }

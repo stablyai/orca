@@ -4,7 +4,10 @@ import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
-import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  getWorktreeExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
@@ -80,6 +83,34 @@ export function useRightSidebarActivityBot(rightSidebarOpen: boolean): Bot | nul
   return useBotForWorkspace(rightSidebarOpen ? ownerId : null, hostId)
 }
 
+function resolveProjectBotSidebarFlags(
+  isBot: boolean,
+  projectBotContext: ReturnType<typeof useRightSidebarProjectBotContext>
+): {
+  isProjectBotPage: boolean
+  isProjectBotHome: boolean
+  projectBotTargetIsGit: boolean
+  hasProjectBot: boolean
+  portsOwnerWorktreeId: string | null
+  portsOwnerHostId: ExecutionHostId | null
+} {
+  const isProjectBotPage = isBot && projectBotContext?.mode === 'bot-home'
+  const targetWorktree = isProjectBotPage ? projectBotContext.targetWorktree : null
+  const targetRepo = isProjectBotPage ? projectBotContext.targetRepo : null
+  const isProjectBotHome = Boolean(targetWorktree && targetRepo)
+  return {
+    isProjectBotPage,
+    isProjectBotHome,
+    projectBotTargetIsGit: Boolean(isProjectBotHome && targetRepo && !isFolderRepo(targetRepo)),
+    hasProjectBot: !isBot && projectBotContext?.mode === 'project-worktree',
+    portsOwnerWorktreeId: isProjectBotHome ? (targetWorktree?.id ?? null) : null,
+    portsOwnerHostId:
+      isProjectBotHome && targetWorktree
+        ? getWorktreeExecutionHostId(targetWorktree, targetRepo ?? undefined)
+        : null
+  }
+}
+
 export function useRightSidebarActivityItems({
   rightSidebarOpen,
   bot,
@@ -121,16 +152,14 @@ export function useRightSidebarActivityItems({
     isFolderWorkspace || (activeRepo ? isFolderRepo(activeRepo) && !hasMultiRepoGitMembers : false)
   const hasProjectOverview = !!useOriginalFolderProject(activeRepo, activeWorktree)
   const isBot = bot !== null
-  const isProjectBotHome = Boolean(
-    isBot &&
-    projectBotContext?.mode === 'bot-home' &&
-    projectBotContext.targetWorktree &&
-    projectBotContext.targetRepo
-  )
-  const projectBotTargetIsGit = Boolean(
-    isProjectBotHome && projectBotContext?.targetRepo && !isFolderRepo(projectBotContext.targetRepo)
-  )
-  const hasProjectBot = !isBot && projectBotContext?.mode === 'project-worktree'
+  const {
+    isProjectBotPage,
+    isProjectBotHome,
+    projectBotTargetIsGit,
+    hasProjectBot,
+    portsOwnerWorktreeId: projectBotPortsWorktreeId,
+    portsOwnerHostId
+  } = resolveProjectBotSidebarFlags(isBot, projectBotContext)
   const group = useBotGroupForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
   const isGroupHome = group !== null
   const groupMembers = useBotGroupMembers(group)
@@ -146,15 +175,7 @@ export function useRightSidebarActivityItems({
     useFocusedChatWorkers(rightSidebarOpen && !isBot && !creatingWorktree).workers.length > 0 &&
     !creatingWorktree
   // Why the owner: a managed server's workspace names its server, not an SSH connection.
-  const portsOwnerWorktreeId =
-    (isProjectBotHome ? projectBotContext?.targetWorktree?.id : null) ?? activeWorktreeId
-  const portsOwnerHostId =
-    isProjectBotHome && projectBotContext?.targetWorktree
-      ? getWorktreeExecutionHostId(
-          projectBotContext.targetWorktree,
-          projectBotContext.targetRepo ?? undefined
-        )
-      : null
+  const portsOwnerWorktreeId = projectBotPortsWorktreeId ?? activeWorktreeId
   const hasRemoteHost = useAppStore((s) =>
     portsPanelReachesRemoteHost(
       portsPanelHostForOwnerKey(getPortsPanelOwnerKey(s, portsOwnerWorktreeId, portsOwnerHostId))
@@ -239,6 +260,7 @@ export function useRightSidebarActivityItems({
           isFolderWorkspace,
           hasRemoteHost,
           isBot,
+          isProjectBotPage,
           isProjectBotHome,
           projectBotTargetIsGit,
           hasProjectBot,
@@ -254,6 +276,7 @@ export function useRightSidebarActivityItems({
       isFolderWorkspace,
       hasRemoteHost,
       isBot,
+      isProjectBotPage,
       isProjectBotHome,
       projectBotTargetIsGit,
       hasProjectBot,

@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { openBotHomeTab } from '@/lib/bot-catalog'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
 import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
@@ -86,20 +87,7 @@ function toTarget(
       reveal,
       activate: () => {
         if (row.projectBot) {
-          const projectBot = row.projectBot
-          const { activeWorktreeId: beforeId, activeWorkspaceExecutionHostId: beforeHostId } =
-            useAppStore.getState()
-          // Keep BotRow (and the Bots sidebar chunk) out of the eager App boot graph.
-          void import('@/components/bots/sidebar/rows/BotRow').then(({ openBotFromSidebar }) => {
-            const current = useAppStore.getState()
-            if (
-              current.activeWorktreeId !== beforeId ||
-              current.activeWorkspaceExecutionHostId !== beforeHostId
-            ) {
-              return
-            }
-            openBotFromSidebar(projectBot, () => {})
-          })
+          void openBotHomeTab(row.projectBot)
         } else {
           void activateWorktreeFromSidebar(row.worktree.id, executionHostId, {
             revealInSidebar: false

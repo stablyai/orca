@@ -2,7 +2,7 @@
 // Open, then Delete chat (stopping it when it runs), off with the reason while it can't go. The live
 // Home, where the agent's mail and connectors land, has no Delete.
 import type React from 'react'
-import { ArrowUpRight, Ellipsis, MessageSquarePlus, Settings, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Ellipsis, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
@@ -37,16 +37,12 @@ function BotChatMenuItems({
   bot,
   chat,
   kind,
-  onOpen,
-  onNewChat,
-  onOpenSettings
+  onOpen
 }: {
   bot: Bot
   chat: BotChatTreeChat
   kind: MenuKind
   onOpen: () => void
-  onNewChat?: () => void
-  onOpenSettings?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const deleteChat = useDeleteOrcaChat()
@@ -60,18 +56,6 @@ function BotChatMenuItems({
         <ArrowUpRight className="size-3.5" />
         {t('bots.chats.open', 'Open')}
       </Item>
-      {onNewChat ? (
-        <Item onSelect={onNewChat}>
-          <MessageSquarePlus className="size-3.5" />
-          {t('sidebar.projectBot.newChat', 'New Project Bot Chat')}
-        </Item>
-      ) : null}
-      {onOpenSettings ? (
-        <Item onSelect={onOpenSettings}>
-          <Settings className="size-3.5" />
-          {t('sidebar.projectBot.settings', 'Project Bot Settings')}
-        </Item>
-      ) : null}
       {botChatOffersDelete(chat) ? (
         <>
           <Separator />
@@ -124,15 +108,11 @@ export function BotChatContextMenu({
   bot,
   chat,
   onOpen,
-  onNewChat,
-  onOpenSettings,
   children
 }: {
   bot: Bot
   chat: BotChatTreeChat
   onOpen: () => void
-  onNewChat?: () => void
-  onOpenSettings?: () => void
   children: React.ReactElement
 }): React.JSX.Element {
   if (!botChatHasMenu(chat)) {
@@ -141,15 +121,8 @@ export function BotChatContextMenu({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      <ContextMenuContent className="w-48">
-        <BotChatMenuItems
-          bot={bot}
-          chat={chat}
-          kind="context"
-          onOpen={onOpen}
-          onNewChat={onNewChat}
-          onOpenSettings={onOpenSettings}
-        />
+      <ContextMenuContent className="w-44">
+        <BotChatMenuItems bot={bot} chat={chat} kind="context" onOpen={onOpen} />
       </ContextMenuContent>
     </ContextMenu>
   )
@@ -160,15 +133,11 @@ export function BotChatMoreButton({
   bot,
   chat,
   onOpen,
-  onNewChat,
-  onOpenSettings,
   className
 }: {
   bot: Bot
   chat: BotChatTreeChat
   onOpen: () => void
-  onNewChat?: () => void
-  onOpenSettings?: () => void
   className?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -202,18 +171,11 @@ export function BotChatMoreButton({
       {/* React bubbles portal events to the row, which would open the chat on a menu pick. */}
       <DropdownMenuContent
         align="end"
-        className="w-48"
+        className="w-44"
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => event.stopPropagation()}
       >
-        <BotChatMenuItems
-          bot={bot}
-          chat={chat}
-          kind="dropdown"
-          onOpen={onOpen}
-          onNewChat={onNewChat}
-          onOpenSettings={onOpenSettings}
-        />
+        <BotChatMenuItems bot={bot} chat={chat} kind="dropdown" onOpen={onOpen} />
       </DropdownMenuContent>
     </DropdownMenu>
   )

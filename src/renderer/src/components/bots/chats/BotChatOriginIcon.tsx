@@ -91,7 +91,6 @@ export function BotChatStatusSlot({
   className,
   iconClassName = 'size-3',
   stop = null,
-  failed = false,
   onClick
 }: {
   chat: Pick<BotChatTreeChat, 'origin' | 'live' | 'homeOf'>
@@ -99,20 +98,13 @@ export function BotChatStatusSlot({
   iconClassName?: string
   /** Stopped on its usage limit while quiet: the corner shows the stopped mark. */
   stop?: BotUsageLimitStop | null
-  /** True when the chat's last run failed while quiet (used on flat Project Bot Home rows). */
-  failed?: boolean
   onClick?: (event: React.MouseEvent) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const kind = useChatKindLabel(chat)
   const liveState = useBotChatStateLabel(chat.live)
   const stopped = liveState === null && stop !== null
-  const showFailed = liveState === null && !stopped && failed
-  const state = stopped
-    ? usageLimitStopTip(t, stop)
-    : showFailed
-      ? t('bots.chats.failedState', 'Failed')
-      : liveState
+  const state = stopped ? usageLimitStopTip(t, stop) : liveState
   // Another person's Home Chat draws a house, as the viewer's own does; unknown origins fall back to MessageSquare.
   const Icon = ORIGIN_ICONS[chat.homeOf ? 'home' : knownOrigin(chat.origin)]
   return (
@@ -131,8 +123,6 @@ export function BotChatStatusSlot({
             <span className="absolute -right-[3px] -bottom-[3px] flex size-[7px]">
               {stopped ? (
                 <GaugeMaxIcon className="size-[8px] text-status-warning" strokeWidth={3} />
-              ) : showFailed ? (
-                <span className="block size-[7px] rounded-full bg-destructive" />
               ) : chat.live === 'replying' ? (
                 <AgentWorkingSpinner size={7} />
               ) : (

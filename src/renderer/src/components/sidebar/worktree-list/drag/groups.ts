@@ -4,7 +4,7 @@ import {
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getNaturalWorktreeKeys } from '../listing/natural-worktree-keys'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { RenderRow } from '../listing/render-row'
+import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import type { WorktreeDragGroup } from './worktree-manual-order'
 import { isFolderLaneSectionKey } from '../../../../../../shared/sidebar-list/folders/folder-workspace-occurrences'
 
@@ -34,7 +34,7 @@ export function getDragGroupSectionKey(groupKey: string): string {
 /** Group members are host identities: same-id copies on two machines are separate cards to reorder.
  * Rows nested under a folder workspace group by their folder's lane, as getWorktreeDragGroupKeys keys
  * them; every other row groups under the header above it. */
-export function getWorktreeDragGroups(rows: RenderRow[]): WorktreeDragGroup[] {
+export function getWorktreeDragGroups(rows: HostSectionRow[]): WorktreeDragGroup[] {
   const groups: WorktreeDragGroup[] = []
   let hostHeaderKey: string | null = null
   let currentKey: string | null = null
@@ -60,8 +60,7 @@ export function getWorktreeDragGroups(rows: RenderRow[]): WorktreeDragGroup[] {
       row.type === 'new-external-worktrees-inbox' ||
       row.type === 'pending-creation' ||
       row.type === 'folder-workspace' ||
-      row.type === 'project-window-marker' ||
-      row.type === 'project-bot'
+      row.type === 'project-window-marker'
     ) {
       continue
     }
@@ -97,7 +96,7 @@ export function getWorktreeDragGroups(rows: RenderRow[]): WorktreeDragGroup[] {
 }
 
 export function hasSidebarDragDropTarget(
-  rows: readonly RenderRow[],
+  rows: readonly HostSectionRow[],
   groups: readonly WorktreeDragGroup[],
   sourceGroupKey: string
 ): boolean {
@@ -132,7 +131,7 @@ export function hasSidebarDragDropTarget(
   return false
 }
 
-export function getWorktreeDragGroupKeys(rows: readonly RenderRow[]): Map<string, string> {
+export function getWorktreeDragGroupKeys(rows: readonly HostSectionRow[]): Map<string, string> {
   const groupKeyByRowKey = new Map<string, string>()
   let hostHeaderKey: string | null = null
   let naturalWorktreeKeys: Set<string> | undefined

@@ -9,7 +9,7 @@ import {
 } from '../../../../../../shared/sidebar-list/sections/root-project-order'
 import { getDistinctProjectGroups } from '../../../../../../shared/project/groups/project-groups'
 import { getLogicalRepoOrderRankById } from '../../../../../../shared/sidebar-list/sections/project-section-order'
-import type { RenderRow } from '../listing/render-row'
+import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import type { GroupHeaderRow } from '../../../../../../shared/sidebar-list/row-types'
 
 export type RootProjectHeaderDrag = {
@@ -62,7 +62,7 @@ export function getRootProjectHeaderKey(row: GroupHeaderRow): string | undefined
       : undefined
 }
 
-export function getSidebarRootProjectHeaderKeys(rows: readonly RenderRow[]): string[] {
+export function getSidebarRootProjectHeaderKeys(rows: readonly HostSectionRow[]): string[] {
   const keys: string[] = []
   const seen = new Set<string>()
   for (const row of rows) {

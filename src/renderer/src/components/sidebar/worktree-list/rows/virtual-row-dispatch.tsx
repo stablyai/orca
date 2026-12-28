@@ -36,7 +36,6 @@ import {
 } from './notice-rows'
 import { renderWorktreeItemRow, type WorktreeItemRowContext } from './item-row'
 import { LineageGuides } from './lineage-guides'
-import { renderProjectBotVirtualRow } from './project-bot-row'
 import { renderProjectWindowMarkerVirtualRow } from './ProjectWindowMarkerRow'
 import { renderWorktreeSectionHeaderRow } from './SectionHeader'
 import { getCollapsibleSectionHeaderKeys } from './header-event-guards'
@@ -199,17 +198,6 @@ export function renderWorktreeVirtualRow(
       row,
       vItem,
       measureVirtualRowElement: ctx.measureVirtualRowElement
-    })
-  }
-
-  if (row.type === 'project-bot') {
-    return renderProjectBotVirtualRow({
-      row,
-      vItem,
-      activeWorktreeId: ctx.item.activeWorktreeId,
-      activeWorkspaceExecutionHostId: ctx.item.activeWorkspaceExecutionHostId,
-      measureVirtualRowElement: ctx.measureVirtualRowElement,
-      onOpen: ctx.item.onWorktreeCardClick
     })
   }
 

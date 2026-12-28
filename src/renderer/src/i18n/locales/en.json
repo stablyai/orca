@@ -453,7 +453,6 @@
     "projectBot": {
       "open": "Open Project Bot",
       "enable": "Enable Project Bot",
-      "newChat": "New Project Bot Chat",
       "settings": "Project Bot Settings"
     }
   },
@@ -31675,8 +31674,7 @@
       "hostFull": "Connection limit reached",
       "connecting": "Connecting…",
       "runsOn": "Runs on {{host}}",
-      "permissionNeeded": "Permission needed",
-      "offline": "Offline"
+      "permissionNeeded": "Permission needed"
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -34533,8 +34531,7 @@
         "everyone": "Everyone"
       },
       "kindConnector": "{{source}} chat",
-      "emptyHint": "New chats, automation runs, and their workers will appear here.",
-      "failedState": "Failed"
+      "emptyHint": "New chats, automation runs, and their workers will appear here."
     },
     "cloudSignIn": {
       "automationScheduledOnly": "Runs on its schedule only: its events are paused while signed out of Orca",

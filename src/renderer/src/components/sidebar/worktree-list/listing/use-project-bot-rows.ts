@@ -20,18 +20,16 @@ import type { RenderRow } from './render-row'
 
 const EMPTY_GROUPS: readonly BotHomeOwner[] = []
 
-/** Plans Project Bot rows beneath Project headers and reports every host-qualified bot represented under Projects. */
-function planProjectBotRows(args: {
+/** Attaches each Project Bot directly to its Project header row and reports every represented bot. */
+function attachProjectBotsToHeaders(args: {
   rows: readonly HostSectionRow[]
   groupBy: WorktreeGroupBy
-  collapsedGroups: ReadonlySet<string>
   projects: readonly Pick<Project, 'id' | 'sourceRepoIds' | 'members'>[]
   projectHostSetups: readonly Pick<ProjectHostSetup, 'projectId' | 'repoId'>[]
   projectBots: readonly Bot[]
   botHomes: readonly FolderWorkspace[]
 }): { rows: RenderRow[]; representedBotKeys: ReadonlySet<string> } {
-  const { rows, groupBy, collapsedGroups, projects, projectHostSetups, projectBots, botHomes } =
-    args
+  const { rows, groupBy, projects, projectHostSetups, projectBots, botHomes } = args
   const representedBotKeys = new Set<string>()
   if (groupBy !== 'repo' || projectBots.length === 0 || botHomes.length === 0) {
     return { rows: [...rows], representedBotKeys }
@@ -39,12 +37,13 @@ function planProjectBotRows(args: {
   const result: RenderRow[] = []
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index]!
-    result.push(row)
     if (row.type !== 'header' || !row.repo || row.repeated) {
+      result.push(row)
       continue
     }
     const projectId = findProjectIdForRepo(row.repo, projects, projectHostSetups)
     if (!projectId) {
+      result.push(row)
       continue
     }
     const bot = findProjectBotForHeader({
@@ -55,26 +54,19 @@ function planProjectBotRows(args: {
       excludeKeys: representedBotKeys
     })
     if (!bot) {
+      result.push(row)
       continue
     }
     const home = botHomes.find((workspace) => isBotHome(workspace, bot))
     if (!home) {
+      result.push(row)
       continue
     }
     // Count representation even while the Project header is collapsed so collapsing doesn't move the bot to upper Bots.
     representedBotKeys.add(projectBotHostKey(bot))
-    const collapseKey = row.collapseKey ?? row.key
-    if (collapsedGroups.has(collapseKey)) {
-      continue
-    }
     result.push({
-      type: 'project-bot',
-      key: `project-bot:${row.hostId ?? ''}:${row.key}:${bot.hostId}:${bot.id}`,
-      sectionKey: row.key,
-      projectId,
-      bot,
-      home,
-      groupDepth: row.projectGroupDepth ?? 0
+      ...row,
+      projectBot: { projectId, bot, home }
     })
   }
   return { rows: result, representedBotKeys }
@@ -98,24 +90,15 @@ export function useProjectBotSidebarRows(args: {
   const botHomes = useBotHomeWorkspaces(projectBots, EMPTY_GROUPS)
   const planned = useMemo(
     () =>
-      planProjectBotRows({
+      attachProjectBotsToHeaders({
         rows: args.rows,
         groupBy: args.groupBy,
-        collapsedGroups: args.collapsedGroups,
         projects: args.projects,
         projectHostSetups: args.projectHostSetups,
         projectBots,
         botHomes
       }),
-    [
-      args.rows,
-      args.groupBy,
-      args.collapsedGroups,
-      args.projects,
-      args.projectHostSetups,
-      projectBots,
-      botHomes
-    ]
+    [args.rows, args.groupBy, args.projects, args.projectHostSetups, projectBots, botHomes]
   )
   useEffect(() => {
     publishRepresentedProjectBotKeys(owner, planned.representedBotKeys)

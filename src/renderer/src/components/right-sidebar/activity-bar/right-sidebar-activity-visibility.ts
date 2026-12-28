@@ -8,6 +8,8 @@ type RightSidebarActivityVisibilityState = {
   hasRemoteHost: boolean
   /** The workspace is a bot's home, whose page keeps only its own panels. */
   isBot: boolean
+  /** The workspace is a Project Bot's home page (even before its checkout resolves). */
+  isProjectBotPage?: boolean
   /** The workspace is a Project Bot's home with a resolved Project checkout. */
   isProjectBotHome?: boolean
   /** The Project Bot's resolved checkout is a Git repository (enables Source Control). */
@@ -28,6 +30,7 @@ export function getVisibleRightSidebarActivityItems(
     isFolderWorkspace,
     hasRemoteHost,
     isBot,
+    isProjectBotPage = false,
     isProjectBotHome = false,
     projectBotTargetIsGit = false,
     hasProjectBot = false,
@@ -40,9 +43,12 @@ export function getVisibleRightSidebarActivityItems(
     return items.filter((item) => item.botOnly || item.pluginKey)
   }
   if (isBot) {
-    // A bot's own tabs lead; Files comes after, and Project Bots also keep native Project panels.
+    const isProjectBot = isProjectBotPage || isProjectBotHome
+    // A bot's own tabs lead; Files comes after, and Project Bots replace Chats with native Project panels.
     return [
-      ...items.filter((item) => item.botOnly || item.botPageOnly),
+      ...items.filter(
+        (item) => (item.botOnly || item.botPageOnly) && !(isProjectBot && item.id === 'bot-chats')
+      ),
       ...items.filter(
         (item) =>
           item.onBotPage ||

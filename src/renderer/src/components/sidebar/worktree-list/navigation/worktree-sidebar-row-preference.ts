@@ -8,24 +8,33 @@ import {
   workspaceRowIdentity,
   workspaceRowKey
 } from '../listing/renderable-rows'
-import type { ProjectBotRow, RenderRow } from '../listing/render-row'
+import type { ProjectBotHeaderBinding, ProjectBotHeaderRow, RenderRow } from '../listing/render-row'
 import type {
   PinnedWorktreeDisplayPolicy,
   ProjectWindowMarkerRow,
   WorktreeRow
 } from '#shared/sidebar-list/row-types'
 
+export type BoundProjectBotHeaderRow = ProjectBotHeaderRow & {
+  projectBot: ProjectBotHeaderBinding
+}
+
 export type RenderedWorkspaceRow = Pick<WorktreeRow, 'worktree' | 'repo' | 'rowKey'> & {
-  /** Present when this rendered row is a Project Bot home living under its Project header. */
+  /** Present when this rendered row is a Project Bot home bound to its Project header. */
   projectBot?: Bot
 }
 
-export function projectBotRowToRenderedWorkspaceRow(row: ProjectBotRow): RenderedWorkspaceRow {
+export function projectBotHeaderToRenderedWorkspaceRow(
+  row: BoundProjectBotHeaderRow
+): RenderedWorkspaceRow {
   return {
-    worktree: { ...getFolderWorkspaceWorktree(row.home), hostId: row.bot.hostId },
+    worktree: {
+      ...getFolderWorkspaceWorktree(row.projectBot.home),
+      hostId: row.projectBot.bot.hostId
+    },
     repo: undefined,
     rowKey: row.key,
-    projectBot: row.bot
+    projectBot: row.projectBot.bot
   }
 }
 
@@ -35,7 +44,7 @@ export function forEachRenderedWorkspaceRow(
   visitItem: (row: WorktreeRow) => void,
   visitFolderWorkspace: (row: Extract<RenderRow, { type: 'folder-workspace' }>) => void,
   visitProjectMarker?: (row: ProjectWindowMarkerRow) => void,
-  visitProjectBot?: (row: ProjectBotRow) => void
+  visitProjectBot?: (row: BoundProjectBotHeaderRow) => void
 ): void {
   let nonPinnedIdentities: Set<string> | null = null
   if (pinnedDisplayPolicy !== 'single-location') {
@@ -76,13 +85,16 @@ export function forEachRenderedWorkspaceRow(
       } else {
         visitFolderWorkspace(row)
       }
-    } else if (row.type === 'project-bot' && visitProjectBot) {
-      const identity = composeWorktreeHostIdentity(row.bot.hostId, folderWorkspaceKey(row.home.id))
+    } else if (row.type === 'header' && row.projectBot && visitProjectBot) {
+      const identity = composeWorktreeHostIdentity(
+        row.projectBot.bot.hostId,
+        folderWorkspaceKey(row.projectBot.home.id)
+      )
       if (emitted.has(identity)) {
         continue
       }
       emitted.add(identity)
-      visitProjectBot(row)
+      visitProjectBot({ ...row, projectBot: row.projectBot })
     } else if (row.type === 'project-window-marker' && visitProjectMarker) {
       visitProjectMarker(row)
     }
@@ -109,7 +121,7 @@ export function getRenderedWorkspaceRowsInSidebarOrder(
     },
     undefined,
     (row) => {
-      renderedRows.push(projectBotRowToRenderedWorkspaceRow(row))
+      renderedRows.push(projectBotHeaderToRenderedWorkspaceRow(row))
     }
   )
   return renderedRows

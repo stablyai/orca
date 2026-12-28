@@ -27,7 +27,11 @@ import {
   WORKTREE_SECTION_HEADER_PADDING_LEFT
 } from './indentation'
 import { FolderPathStatusIndicator } from './FolderPathStatusIndicator'
-import { RepoHeaderProjectBotBadge } from './RepoHeaderProjectBotBadge'
+import {
+  openProjectBotFromHeader,
+  RepoHeaderProjectBotBadge,
+  resolveProjectBotHeaderPresentation
+} from './RepoHeaderProjectBotBadge'
 import { RepoScanUnavailableIndicator } from './RepoScanUnavailableIndicator'
 import { FolderGroupWslBridgeOfflineIndicator } from './FolderGroupWslBridgeOfflineIndicator'
 import {
@@ -103,8 +107,17 @@ export function renderWorktreeSectionHeaderRow(
   const collapseKey = row.collapseKey ?? row.key
   const isHeaderCollapsed = ctx.collapsedGroups.has(collapseKey)
   const canToggle = args.collapsibleHeaderKeys.has(collapseKey) || isHeaderCollapsed
+  const headerBot = resolveProjectBotHeaderPresentation(row, isRepoHeader, ctx)
+  const canActivateHeader = canToggle || Boolean(headerBot.projectBot)
   const toggleHeader = (event: React.MouseEvent | React.KeyboardEvent): void =>
     toggleSectionHeaderCollapse(event, { collapseKey, canToggle }, ctx)
+  const activateHeader = (event: React.MouseEvent | React.KeyboardEvent): void => {
+    if (headerBot.projectBot && !event.altKey) {
+      openProjectBotFromHeader(headerBot.projectBot.bot, ctx.onProjectBotOpen)
+      return
+    }
+    toggleHeader(event)
+  }
   // Why: repo/project/status/pinned/other-windows share compact section chrome; flat "All" stays a simple label.
   const showHeaderCollapseAffordance = canCollapseSectionHeader(row, headerWorkspaceStatus !== null)
   const collapseAffordance = showHeaderCollapseAffordance ? (
@@ -155,18 +168,20 @@ export function renderWorktreeSectionHeaderRow(
           <div
             id={getWorktreeOptionId(row.key)}
             // Why: a header with nothing to toggle is not a button; `group` keeps its host label nameable.
-            role={canToggle ? 'button' : hostContext ? 'group' : undefined}
-            tabIndex={canToggle ? 0 : undefined}
+            role={canActivateHeader ? 'button' : hostContext ? 'group' : undefined}
+            tabIndex={canActivateHeader ? 0 : undefined}
             aria-label={hostContext ? `${label} — ${hostContext.label}` : undefined}
             aria-expanded={showHeaderCollapseAffordance ? !isHeaderCollapsed : undefined}
+            {...headerBot.surfaceAttributes}
             {...drag.headerAttributes}
             data-workspace-status-drop-target={headerWorkspaceStatus ? '' : undefined}
             data-workspace-status={headerWorkspaceStatus ?? undefined}
             data-workspace-pin-drop-target={isPinnedHeader ? '' : undefined}
             className={cn(
-              'group relative flex h-7 w-full items-center gap-1.5 pr-2 text-left transition-all',
+              'group relative flex h-7 items-center gap-1.5 pr-2 text-left transition-all',
+              headerBot.surfaceClassName,
               drag.isDraggable && 'select-none',
-              canToggle && !drag.isDraggable && 'cursor-pointer',
+              canActivateHeader && !drag.isDraggable && 'cursor-pointer',
               ctx.highlightedRevealRowKey === row.key &&
                 'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/50',
               drag.isDragging && 'opacity-50',
@@ -182,7 +197,11 @@ export function renderWorktreeSectionHeaderRow(
               // Why: non-project headers like "All" are flat-list labels; don't reserve project hierarchy indent.
               paddingLeft:
                 isRepoHeader || isProjectGroupHeader
-                  ? getProjectGroupHeaderPaddingLeft(row.projectGroupDepth ?? 0)
+                  ? Math.max(
+                      4,
+                      getProjectGroupHeaderPaddingLeft(row.projectGroupDepth ?? 0) -
+                        headerBot.paddingInsetOffset
+                    )
                   : sectionPaddingLeft
             }}
             onDragOver={
@@ -207,15 +226,15 @@ export function renderWorktreeSectionHeaderRow(
             onPointerDown={drag.onPointerDown}
             onClick={(event) => {
               if (!shouldIgnoreRepoHeaderToggle(event)) {
-                toggleHeader(event)
+                activateHeader(event)
               }
             }}
             onKeyDown={
-              canToggle
+              canActivateHeader
                 ? (e) => {
                     if (!shouldIgnoreRepoHeaderToggle(e) && (e.key === 'Enter' || e.key === ' ')) {
                       e.preventDefault()
-                      toggleHeader(e)
+                      activateHeader(e)
                     }
                   }
                 : undefined
@@ -245,8 +264,11 @@ export function renderWorktreeSectionHeaderRow(
                   <div className={cn('min-w-0 truncate text-[13px] leading-4', headerTitleTone)}>
                     {label}
                   </div>
-                  {isRepoHeader ? (
-                    <RepoHeaderProjectBotBadge repo={row.repo!} headerHostId={row.hostId} />
+                  {headerBot.projectBot ? (
+                    <RepoHeaderProjectBotBadge
+                      bot={headerBot.projectBot.bot}
+                      home={headerBot.projectBot.home}
+                    />
                   ) : null}
                   {isPinnedHeader ? collapseAffordance : null}
                   {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
