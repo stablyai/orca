@@ -48,8 +48,16 @@ export function WorkspaceCleanupSettingsPane({
   )
   const rules = hostRules.state === 'ready' ? hostRules.rules : null
   const supportsBotWorkspaces = hostRules.state === 'ready' ? hostRules.supportsBotWorkspaces : true
-  const { hostReport, preview, cleaningUp, cleanUpNow, previewRules, adoptPreview } =
-    useWorkspaceCleanupHostActivity(owner, botRuleOnly ? null : rules, supportsBotWorkspaces)
+  const {
+    hostReport,
+    preview,
+    previewFailed,
+    retryPreview,
+    cleaningUp,
+    cleanUpNow,
+    previewRules,
+    adoptPreview
+  } = useWorkspaceCleanupHostActivity(owner, botRuleOnly ? null : rules, supportsBotWorkspaces)
   const matches = useMemo(() => summarizeMatches(preview), [preview])
   const flow = useWorkspaceCleanupChangeFlow<WorkspaceCleanupRules, WorkspaceCleanupRules>({
     owner,
@@ -143,6 +151,7 @@ export function WorkspaceCleanupSettingsPane({
       rules={currentRules}
       botRule={botRuleOnly ? 'only' : supportsBotWorkspaces ? 'included' : 'hidden'}
       matches={matches}
+      matchesError={previewFailed ? { onRetry: retryPreview } : undefined}
       previewRule={rulePreviews}
       flushAdvanced
       operation={flow.operation}

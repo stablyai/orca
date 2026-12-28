@@ -58,6 +58,9 @@ export function useWorkspaceCleanupHostActivity(
   hostReport: WorkspaceCleanupHostReport
   /** What the host's current rules match now; null until read or while no rule is on. */
   preview: WorkspaceCleanupPreview | null
+  /** The matches could not be read and there are none to show. */
+  previewFailed: boolean
+  retryPreview: () => void
   cleaningUp: boolean
   cleanUpNow: () => Promise<void>
   previewRules: (rules: WorkspaceCleanupRules) => Promise<WorkspaceCleanupPreview>
@@ -79,6 +82,12 @@ export function useWorkspaceCleanupHostActivity(
     rulesKey: string
     revision: number
     preview: WorkspaceCleanupPreview
+  } | null>(null)
+  /** The read that failed, so a newer one is not reported as failed. */
+  const [failedPreview, setFailedPreview] = useState<{
+    ownerKey: string
+    rulesKey: string
+    revision: number
   } | null>(null)
   const [cleaningUp, setCleaningUp] = useState(false)
   const [revision, setRevision] = useState(0)
@@ -149,7 +158,12 @@ export function useWorkspaceCleanupHostActivity(
           setPreviewState({ ownerKey, rulesKey, revision, preview })
         }
       },
-      (error: unknown) => console.warn('[workspace-cleanup] preview failed', error)
+      (error: unknown) => {
+        console.warn('[workspace-cleanup] preview failed', error)
+        if (current) {
+          setFailedPreview({ ownerKey, rulesKey, revision })
+        }
+      }
     )
     return () => {
       current = false
@@ -178,12 +192,21 @@ export function useWorkspaceCleanupHostActivity(
 
   const previewRules = useWorkspaceCleanupRulesPreview(owner, supportsBotWorkspaces)
 
+  const preview =
+    anyRuleOn && previewState?.ownerKey === ownerKey && previewState.rulesKey === rulesKey
+      ? previewState.preview
+      : null
+
   return {
     hostReport: reportState?.ownerKey === ownerKey ? reportState.hostReport : { state: 'loading' },
-    preview:
-      anyRuleOn && previewState?.ownerKey === ownerKey && previewState.rulesKey === rulesKey
-        ? previewState.preview
-        : null,
+    preview,
+    previewFailed:
+      anyRuleOn &&
+      preview === null &&
+      failedPreview?.ownerKey === ownerKey &&
+      failedPreview.rulesKey === rulesKey &&
+      failedPreview.revision === revision,
+    retryPreview: () => setRevision((value) => value + 1),
     cleaningUp,
     cleanUpNow,
     previewRules,

@@ -57,6 +57,8 @@ type RuleRowsProps = {
   onChange: (change: (rules: WorkspaceCleanupRules) => WorkspaceCleanupRules) => void
   /** What each rule that is on would remove now; omitted where no preview is read. */
   matches?: Partial<Record<WorkspaceCleanupRuleKey, WorkspaceCleanupRuleMatches>>
+  /** Set when the matches of the rules that are on could not be read. */
+  matchesError?: { onRetry: () => void }
   /** Preloaded matches for disabled rules (setup dialog: chips load on open and start collapsed). */
   preloadedMatches?: {
     loading: boolean
@@ -94,6 +96,7 @@ export function WorkspaceCleanupRuleRows({
   onToggle,
   onChange,
   matches,
+  matchesError,
   preloadedMatches,
   previewRule,
   operation,
@@ -140,8 +143,10 @@ export function WorkspaceCleanupRuleRows({
       phase === 'checking' ||
       previewEntry?.state === 'loading' ||
       Boolean(preloadedMatches?.loading)
+    const matchesFailed = rules[key].enabled && matchesError !== undefined
     const checkFailed =
       failed ||
+      matchesFailed ||
       previewEntry?.state === 'error' ||
       Boolean(preloadedMatches?.failed && !preloadedRule)
     const canPreview = !shownOn && !rules[key].enabled && Boolean(previewRule) && !preloadedMatches
@@ -166,9 +171,11 @@ export function WorkspaceCleanupRuleRows({
           onRetry={() =>
             failed
               ? operation?.onRetry()
-              : preloadedMatches
-                ? preloadedMatches.onRetry()
-                : previewRule?.onPreview(key)
+              : matchesFailed
+                ? matchesError.onRetry()
+                : preloadedMatches
+                  ? preloadedMatches.onRetry()
+                  : previewRule?.onPreview(key)
           }
           onPreview={() => previewRule?.onPreview(key)}
           matches={matches?.[key] ?? preloadedRule}
