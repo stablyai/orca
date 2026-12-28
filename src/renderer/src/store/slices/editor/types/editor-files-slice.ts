@@ -160,8 +160,8 @@ export type EditorFilesSlice = {
       keepEditorBuffer?: EditorBufferKeepRequest
       placementWorkspaceId?: string
       discardUnsavedDraft?: boolean
-      /** Dropping an unused record is not the user closing the last tab. */
-      keepWorktreeSelected?: boolean
+      /** Drops this window's record only: another window still shows the file. */
+      recordOnly?: boolean
     }
   ) => void
   closeAllFiles: () => void

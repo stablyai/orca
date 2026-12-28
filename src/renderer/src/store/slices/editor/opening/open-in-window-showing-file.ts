@@ -18,11 +18,14 @@ export type EditorOpenCall =
 
 type Message =
   | { kind: 'open'; workspaceId: string; tabId: string; call: EditorOpenCall }
-  | { kind: 'reveal'; fileId: string; reveal: PendingEditorReveal }
+  | { kind: 'reveal'; workspaceId: string; tabId: string; reveal: PendingEditorReveal }
 
 const CHANNEL_NAME = 'orca:editor-opens-elsewhere'
 
 let channel: BroadcastChannel | null = null
+
+/** By this window's file id: the other window's tab main answered the file's last open with. */
+const tabsElsewhere = new Map<string, { workspaceId: string; tabId: string }>()
 
 // One channel object per window: a window does not hear its own messages.
 function openChannel(): BroadcastChannel {
@@ -41,32 +44,43 @@ export function isTabShownElsewhere(state: AppState, workspaceId: string, tabId:
   )
 }
 
-/** Has the window that draws `tabId`, on the same file, make this open. */
+/** Has the window that draws `tabId`, on the same file, make this open and the jump that follows it. */
 export function openInWindowShowingTab(
+  fileId: string,
   workspaceId: string,
   tabId: string,
   call: EditorOpenCall
 ): void {
+  tabsElsewhere.set(fileId, { workspaceId, tabId })
   openChannel().postMessage({ kind: 'open', workspaceId, tabId, call } satisfies Message)
 }
 
-/** Passes on a jump into a file this window does not have open once its open is answered. */
+/** The file's last open ended in this window, so its jumps do too. */
+export function keepRevealsHere(fileId: string): void {
+  tabsElsewhere.delete(fileId)
+}
+
+/** Passes on a jump to the tab main answered its file's open with, when another window draws that tab. */
 export function revealInWindowShowingFile(get: AppStoreGet, reveal: PendingEditorReveal): void {
   const { fileId } = reveal
-  if (!fileId) {
+  if (!fileId || reveal.viewStateId) {
     return
   }
   afterPendingEntityTabs(null, fileId, () => {
     const state = get()
-    // Closing the record this window has no tab for already cleared the jump.
-    const isSuperseded = state.pendingEditorReveal !== null && state.pendingEditorReveal !== reveal
-    if (isSuperseded || state.openFiles.some(({ id }) => id === fileId)) {
+    const target = tabsElsewhere.get(fileId)
+    if (
+      !target ||
+      state.pendingEditorReveal !== reveal ||
+      !isTabShownElsewhere(state, target.workspaceId, target.tabId)
+    ) {
       return
     }
+    tabsElsewhere.delete(fileId)
     state.setPendingEditorReveal(null)
-    // The view and the callbacks are this window's own.
-    const { viewStateId: _view, canApply: _can, onApplied: _done, ...sent } = reveal
-    openChannel().postMessage({ kind: 'reveal', fileId, reveal: sent } satisfies Message)
+    // The callbacks are this window's own.
+    const { canApply: _can, onApplied: _done, ...sent } = reveal
+    openChannel().postMessage({ kind: 'reveal', ...target, reveal: sent } satisfies Message)
   })
 }
 
@@ -116,13 +130,17 @@ async function openHere(
   }
 }
 
+function findTab(state: AppState, { workspaceId, tabId }: Message): Tab | undefined {
+  return state.unifiedTabsByWorktree[workspaceId]?.find(({ id }) => id === tabId)
+}
+
 /** Makes the opens and jumps other windows send for files this window shows. */
 export function installEditorOpensFromOtherWindows(unsubs: (() => void)[], get: AppStoreGet): void {
   // In order: a jump follows its open, which may first look the file up on disk.
   let last = Promise.resolve()
   const onMessage = ({ data }: MessageEvent<Message>): void => {
     if (data.kind === 'open') {
-      const tab = get().unifiedTabsByWorktree[data.workspaceId]?.find(({ id }) => id === data.tabId)
+      const tab = findTab(get(), data)
       if (tab) {
         last = last
           .then(() => openHere(get(), tab, data.call))
@@ -133,14 +151,22 @@ export function installEditorOpensFromOtherWindows(unsubs: (() => void)[], get: 
       return
     }
     void last.then(() => {
-      const file = get().openFiles.find(({ id }) => id === data.fileId)
+      const tab = findTab(get(), data)
+      // Each window names a file's record itself.
+      const file = tab && get().openFiles.find(({ id }) => id === tab.entityId)
       if (!file) {
         return
       }
       if (lineRevealNeedsSourceView(file.filePath, file.language)) {
         get().setMarkdownViewMode(file.id, 'source')
       }
-      scheduleEditorReveal(get, () => get().setPendingEditorReveal(data.reveal))
+      const reveal = {
+        ...data.reveal,
+        filePath: file.filePath,
+        fileId: file.id,
+        viewStateId: data.tabId
+      }
+      scheduleEditorReveal(get, () => get().setPendingEditorReveal(reveal))
     })
   }
   const source = openChannel()

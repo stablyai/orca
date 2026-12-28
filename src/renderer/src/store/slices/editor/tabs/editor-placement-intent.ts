@@ -7,6 +7,7 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import type { AppState } from '../../../types'
 import {
   isTabShownElsewhere,
+  keepRevealsHere,
   openInWindowShowingTab,
   type EditorOpenCall
 } from '../opening/open-in-window-showing-file'
@@ -33,7 +34,7 @@ export function editorPlacementIntent(
     if (isUnused && entityId && !editorContentIsReferenced(get(), entityId)) {
       get().closeFile(entityId, {
         captureRecentlyClosed: false,
-        keepWorktreeSelected: isElsewhere
+        recordOnly: isElsewhere
       })
     }
     if (isElsewhere) {
@@ -43,8 +44,10 @@ export function editorPlacementIntent(
         get().focusGroup(workspaceId, groupId)
       }
       if (call) {
-        openInWindowShowingTab(workspaceId, outcome, call)
+        openInWindowShowingTab(entityId, workspaceId, outcome, call)
       }
+    } else {
+      keepRevealsHere(entityId)
     }
   }
   return {
