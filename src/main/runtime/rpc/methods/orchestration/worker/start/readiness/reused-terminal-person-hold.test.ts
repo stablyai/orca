@@ -81,7 +81,7 @@ async function followUp(
   await runtime.parts.input
     .waitForTerminal(TERMINAL_HANDLE, { condition: 'tui-idle', timeoutMs: 1 })
     .catch(() => {})
-  await runtime.isTerminalRunningAgent(TERMINAL_HANDLE)
+  await runtime.parts.agents.isTerminalRunningAgent(TERMINAL_HANDLE)
   await paint(screen)
   vi.useFakeTimers()
   const postHook = (state: AgentStatusIpcPayload['state']) => {
@@ -343,7 +343,7 @@ it('counts an agent that left its question for the shell as gone', async () => {
       'agent-interactive-prompt'
     )
   expect(await read()).toBe('agent-interactive-prompt')
-  vi.spyOn(worker.runtime, 'readLaunchedAgentForeground').mockResolvedValue('shell')
+  vi.spyOn(worker.runtime.parts.agents, 'readLaunchedAgentForeground').mockResolvedValue('shell')
   expect(await read()).toBeNull()
 })
 
