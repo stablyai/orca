@@ -31631,6 +31631,16 @@
     "openDiff": "打开差异"
   },
   "bots": {
+    "workIntro": {
+      "title": "工作者智能体和任务跟踪现在是可选功能",
+      "body": "你的 bots 也可以自行处理工作，并让任务和问题只出现在聊天中。",
+      "openSettings": "打开设置",
+      "keep": "保持不变",
+      "exampleRequest": "修复登录问题",
+      "exampleTask": "找出原因并修复",
+      "exampleWorker": "登录修复",
+      "exampleQuestion": "要停止支持 Node 18 吗？"
+    },
     "connectorBrowser": {
       "openIn": "打开方式…",
       "regularBrowser": "此电脑的默认浏览器",
