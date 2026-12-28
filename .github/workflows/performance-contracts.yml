@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure journal test workers and verify direct reads on Windows and macOS
+run-name: Measure the shell backend test fixture on Linux and verify state isolation on Windows and macOS
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare release of the journal fixture compiler
+    name: Compare cold and warm shell tests and standalone CI
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -25,18 +25,18 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 2df3a549e37ab6e9ad84f3c26332debd1f4891db
+          ref: 06b2133dd293096de61831292fba071801098f63
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Measure startup, peak memory and total memory for both test pools
+      - name: Measure startup, peak memory and total memory for five backend instances
         shell: bash
         run: |
           set -euo pipefail
-          export RUNDIR="$RUNNER_TEMP/journal"
+          export RUNDIR="$RUNNER_TEMP/shell"
           export CANDIDATES="$RUNDIR"
           mkdir -p "$RUNDIR"
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
@@ -101,129 +101,115 @@ jobs:
           from statistics import mean
           import os,sys,subprocess as sp,json,re
           d=Path(os.environ['CANDIDATES'])
-          f=Path('src/main/native-chat/agent-session-journal/sql-writer/journal-sql-worker-bundle.test-fixture.ts')
+          f=Path('src/main/ipc/shell/shell-core-port.test.ts')
           def git(*args):
            return sp.check_output(['git',*args],timeout=16)
-          assert git('rev-parse','HEAD').strip()==b'2df3a549e37ab6e9ad84f3c26332debd1f4891db'
-          assert git('rev-parse','HEAD^').strip()==b'241d5896dec78663cadf22a11b05117a251d31ac'
+          assert git('rev-parse','HEAD').strip()==b'06b2133dd293096de61831292fba071801098f63'
+          assert git('rev-parse','HEAD^').strip()==b'2bad40e9abb97a9fe02395b2da613b1dbb8acd08'
           assert git('diff','--name-only','HEAD^','HEAD').decode().splitlines()==[str(f)]
           versions={'before':git('show',f'HEAD^:{f}'),'after':f.read_bytes()}
-          fixtures={
-          'custody':['src/main/runtime/agent-session/installation/structured-agent-session-attachment-custody.test.ts','src/main/native-chat/agent-session-journal/sql-writer/journal-sql-owner-reopen.test.ts','-t','loses publication|reopen|read-only'],
-          'renewal':['src/main/providers/accounts/automatic-account-switch-renewal.test.ts','-t','continues a waiting']}
-          def run(group,name,mode,iteration):
+          def run(name,mode):
            f.write_bytes(versions[name])
            env={**os.environ,'NO_COLOR':'1'}
            env.pop('FORCE_COLOR',None)
-           if mode=='developer':
+           if mode!='ci':
+            cache=d/('cache-'+name)
+            cache.mkdir(exist_ok=True)
             env.pop('CI',None)
             env.pop('GITHUB_ACTIONS',None)
-            env.update(ORCA_UNIT_MODULE_CACHE_PATH=str(d/'cache'),ORCA_UNIT_MODULE_CACHE_SHARED='1')
-           cmd=['node','config/scripts/test-runtime/execution-policy/run-vitest.mjs','run','--config','config/vitest.config.ts',*fixtures[group],'--maxWorkers=2']
-           if iteration:
-            cmd=[sys.executable,str(d/'meter.py'),name,group+'-'+mode,*cmd]
-           print(group,mode,name,iteration,flush=True)
-           p=sp.run(cmd,timeout=65,env=env,stdout=sp.PIPE,stderr=sp.STDOUT,text=True)
-           print(p.stdout[-3000:],flush=True)
+            env.update(ORCA_UNIT_MODULE_CACHE_PATH=str(cache),ORCA_UNIT_MODULE_CACHE_SHARED='1')
+           cmd=['node','config/scripts/test-runtime/execution-policy/run-vitest.mjs','run','--config','config/vitest.config.ts',str(f),'--maxWorkers=2','--reporter=verbose']
+           print(name,mode,flush=True)
+           p=sp.run([sys.executable,str(d/'meter.py'),name,mode,*cmd],timeout=164,env=env,stdout=sp.PIPE,stderr=sp.STDOUT,text=True)
+           print(p.stdout[-2500:],flush=True)
            p.check_returncode()
-           total=3 if group=='custody' else 12
            output=re.sub(r'\x1b\[[0-9;]*m','',p.stdout)
-           assert re.search(r'\bTests\s+'+str(total)+r' passed\b',output),output[-1000:]
+           assert re.search(r'\bTests\s+4 passed\b',output),output[-1000:]
+           cases=sorted(re.sub(r'\s+\d+(?:\.\d+)?m?s\s*$','',line.split('shell backend desktop actions > ',1)[1]).strip()for line in output.splitlines()if 'shell backend desktop actions > ' in line)
+           assert len(cases)==4,cases
+           if mode!='ci':
+            print('CACHE',mode,name, sum(p.stat().st_size for p in cache.iterdir() if p.is_file())//1024, 'KiB',flush=True)
+           return cases
           try:
-           (d/'cache').mkdir()
-           for group in fixtures:
-            run(group,'before','developer',0)
-            run(group,'after','developer',0)
-            for i,name in enumerate(['before','after','after','before'],1):
-             run(group,name,'developer',i)
-            for name in ['after','before']:
-             run(group,name,'ci',1)
+           expected=run('after','cold')
+           assert run('before','cold')==expected
+           for name in ['before','after','after','before']:
+            assert run(name,'warm')==expected
+           for name in ['before','after']:
+            assert run(name,'ci')==expected
           finally:
            f.write_bytes(versions['after'])
           git('diff','--exit-code','--',str(f))
           rows=[json.loads(r)for r in (d/'metrics').read_text().splitlines()]
-          for label in sorted({r['label']for r in rows}):
-           for name in ('before','after'):
-            sel=[r for r in rows if r['label']==label and r['kind']==name]
-            assert len(sel)==(2 if label.endswith('developer')else 1)
-            print('SUMMARY',label,name,{k:round(mean(r[k]for r in sel),3)for k in ['wall','cpu','pss','memorySeconds','compilerTime','compilerMemory','writes']})
-          summary=['### Journal fixture worker cost','', 'Every pair ran the same 3 custody or 12 renewal tests. Two CPUs, warmed local caches and a second pass in reverse order. CI uses one run per version with no explicit module cache. Peak proportional anonymous, shared and swap memory includes all descendants. The compiler column is the area under esbuild memory usage, sampled every 12 ms.','','| Group | Build | n | Wall s | CPU s | Peak MiB | MiB s | Compiler MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|---:|']
-          for label in sorted({r['label']for r in rows}):
+          summary=['### Shell backend fixture','', 'Each invocation passed the same four shell tests with five fresh backend instances. Timings use the production test wrapper on two CPUs. Cold and CI use one pair each. Warm uses two pairs in opposite order with independent caches. Memory covers the full process tree including shared and swapped pages proportionally.','','| Run | Revision | n | Wall s | CPU s | Peak MiB | MiB s | esbuild MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|---:|']
+          for label in ['cold','warm','ci']:
            for name in ['before','after']:
             sel=[r for r in rows if r['label']==label and r['kind']==name]
+            assert len(sel)==(2 if label=='warm'else 1)
             summary.append(f'| {label} | {name} | {len(sel)} | '+' | '.join(f'{mean(r[k]for r in sel):.3f}'for k in ('wall','cpu','pss','memorySeconds','compilerMemory','writes'))+' |')
+          print(*summary,sep='\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
           PROBE
 
           timeout 125s taskset -c "$cpus" pnpm run build:packages
-          timeout 400s taskset -c "$cpus" python3 "$CANDIDATES/compare.py"
+          timeout 940s taskset -c "$cpus" python3 "$CANDIDATES/compare.py"
+
   platform:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Check Node 24 file semantics on ${{ matrix.os }}
+    name: Verify fresh backend state on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 16
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
         os: [windows-2022, macos-15]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 6
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
-      VERIFY: '1'
+      GOMAXPROCS: '2'
+      RAYON_NUM_THREADS: '2'
+      ROLLDOWN_WORKER_THREADS: '2'
+      UV_THREADPOOL_SIZE: '2'
+      CARGO_BUILD_JOBS: '2'
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: 06b2133dd293096de61831292fba071801098f63
           persist-credentials: false
-          ref: 1e0ddbb0a3abb8d491517c85433cf11068a71f12
-          sparse-checkout: |
-            config/scripts/static-analysis/tree-snapshot
-      - uses: actions/setup-node@v6
+      - uses: ./.github/actions/install-node-dependencies
         with:
+          cache-pnpm-store: 'false'
+          native-runtime: node
           node-version: '24'
-          package-manager-cache: false
-      - name: Check snapshot boundaries, order and truncation
+      - name: Run shell fixture then verify five sets of fresh exports
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p .tmp/compare
-          for name in tree-snapshot.mjs tree-snapshot-reader.mjs tree-snapshot-source.mjs; do
-            git show "1e0ddbb0a3abb8d491517c85433cf11068a71f12:config/scripts/static-analysis/tree-snapshot/$name" >".tmp/compare/$name"
-          done
-          cat >.tmp/compare/snap-edge.mjs <<'PROBE'
-          import os from 'node:os'
-          import {syncBuiltinESMExports} from 'node:module'
-          const available=os.availableParallelism()
-          os.availableParallelism=()=>Math.min(2,available)
-          syncBuiltinESMExports()
-          import assert from 'node:assert/strict'
-          import fs from 'node:fs'
-          import path from 'node:path'
-          const {createTreeSnapshot,openTreeSnapshot}=await import('./tree-snapshot.mjs')
-          const fixture=fs.mkdtempSync(path.join(import.meta.dirname,'snap-edge-'))
-          process.on('exit',()=>fs.rmSync(fixture,{recursive:true,force:true}))
-          const records=new Map([['oversize.js','a'.repeat(4*1024*1024)+'x'],['空.ts',''],['missing.ts',null],['exact.mjs','z'.repeat(4*1024*1024)],['a b.md','çîד'],['short.txt','hello'],['one.js','z'],['three.ts','hello'.repeat(720000)],['four.json','k'.repeat(3999999)],['another.ts','HELLO']])
-          for(const [n,v] of records) if(v!==null) fs.writeFileSync(path.join(fixture,n),v)
-          const names=[...records.keys()]
-          const env=await createTreeSnapshot(fixture,names)
-          Object.assign(process.env,env)
-          const index=JSON.parse(fs.readFileSync(path.join(env.ORCA_RATCHET_TREE_SNAPSHOT,'index.json')))
-          assert.deepEqual(index.entries.map(([f])=>f),names.filter(f=>!['oversize.js','missing.ts','short.txt','a b.md','four.json'].includes(f)))
-          const snap=openTreeSnapshot(fixture)
-          assert.equal(openTreeSnapshot(process.cwd()),null)
-          for(const files of [names,names.toReversed(),[...names.slice(-3),...names.slice(0,-3)]]) {
-           for(const needles of [undefined,['çîד','HELLO','x'],['z'],['no-such']]) {
-            const read=snap.read(files,needles)
-            assert.deepEqual([...snap.entries(files,needles)],[...read])
-            const expected=files.filter(f=>records.get(f)!==null && (!needles||needles.some(x=>records.get(f).includes(x))))
-            assert.deepEqual([...read.keys()],expected)
-            for(const [n,v] of read) assert(v===records.get(n),n)
-           }
-          }
-          const cursor=snap.entries(names)
-          assert.equal(cursor.next().value[0],names[0])
-          cursor.return()
-          fs.truncateSync(path.join(env.ORCA_RATCHET_TREE_SNAPSHOT,'contents'),20)
-          assert.throws(()=>snap.read(['exact.mjs']),/Incomplete source snapshot/)
-          console.log('PASS boundary, order, fallback, exact, missing, size, truncated')
-          PROBE
-          node .tmp/compare/snap-edge.mjs
+          test "$(git rev-parse HEAD)" = 06b2133dd293096de61831292fba071801098f63
+          file=src/main/ipc/shell/shell-core-port.test.ts
+          pnpm run build:packages
+          node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts "$file" --maxWorkers=2
+          cat > "$RUNNER_TEMP/identity.py" <<'IDENTITY'
+          from pathlib import Path
+          import sys
+          f=Path('src/main/ipc/shell/shell-core-port.test.ts')
+          text=f.read_text()
+          entry='  const mod = loadBackend()'
+          assert text.count(entry)==1
+          text=text.replace('const cleanups:','const previous = new Set<unknown>()\nlet starts = 0\nconst cleanups:')
+          text=text.replace(entry,entry+"""
+            for (const key of ['Store', 'createBackendCoreIpcHost', 'registerBackendDesktopCoreCalls', 'isApprovedUncHost', 'resolveLocalFileRequestPath'] as const) {
+              if (previous.has(mod[key])) throw new Error('backend reused '+key)
+              previous.add(mod[key])
+            }
+            starts++
+          """).replace("afterAll(() => {","""afterAll(() => {
+            if (starts !== 5 || previous.size !== 25) throw new Error('unexpected identity count '+starts)
+            console.log('PASS 25 unique exports over 5 backend starts')
+          """)
+          Path(sys.argv[1]).write_text(text)
+          IDENTITY
+          python "$RUNNER_TEMP/identity.py" "$file"
+          node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts "$file" --maxWorkers=2 --silent=false
+          git restore --worktree -- "$file"
+          git diff --exit-code -- "$file"
