@@ -94,15 +94,25 @@ export function statusesEqual(left: UpdateStatus, right: UpdateStatus): boolean 
   }
 }
 
+const UPDATE_MANIFEST_FILENAMES = [
+  'latest.yml',
+  'latest-arm64.yml',
+  'stable.yml',
+  'stable-arm64.yml',
+  'latest-mac.yml',
+  'latest-linux.yml',
+  'latest-linux-arm64.yml'
+] as const
+
+function mentionsUpdateManifest(normalizedMessage: string): boolean {
+  return UPDATE_MANIFEST_FILENAMES.some((filename) => normalizedMessage.includes(filename))
+}
+
 export function isGitHubReleaseTransitionFailure(normalizedMessage: string): boolean {
   return (
     normalizedMessage.includes('unable to find latest version on github') ||
     normalizedMessage.includes('cannot find channel') ||
-    normalizedMessage.includes('latest.yml') ||
-    normalizedMessage.includes('latest-arm64.yml') ||
-    normalizedMessage.includes('stable.yml') ||
-    normalizedMessage.includes('stable-arm64.yml') ||
-    normalizedMessage.includes('latest-mac.yml') ||
+    mentionsUpdateManifest(normalizedMessage) ||
     normalizedMessage.includes('no published versions on github')
   )
 }
@@ -111,13 +121,7 @@ export function isMissingUpdateManifestFailure(message: string): boolean {
   const normalizedMessage = message.toLowerCase()
   return (
     normalizedMessage.includes('404') &&
-    (normalizedMessage.includes('cannot find channel') ||
-      normalizedMessage.includes('latest.yml') ||
-      normalizedMessage.includes('latest-arm64.yml') ||
-      normalizedMessage.includes('stable.yml') ||
-      normalizedMessage.includes('stable-arm64.yml') ||
-      normalizedMessage.includes('latest-mac.yml') ||
-      normalizedMessage.includes('latest-linux.yml'))
+    (normalizedMessage.includes('cannot find channel') || mentionsUpdateManifest(normalizedMessage))
   )
 }
 
