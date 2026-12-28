@@ -6730,7 +6730,8 @@
       "closeIssueTitle": "Issue schließen",
       "closeIssueConfirm": "Issue #{{number}} schließen?",
       "reopenIssueTitle": "Issue wieder öffnen",
-      "reopenIssueConfirm": "Issue #{{number}} wieder öffnen?"
+      "reopenIssueConfirm": "Issue #{{number}} wieder öffnen?",
+      "detailsNotLoaded": "Details sind noch nicht geladen."
     },
     "repositories": {
       "count_one": "{{count}} Repository",
