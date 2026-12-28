@@ -4,12 +4,14 @@
   "check": [
     {
       "os": "macos-15",
-      "part": "standby-edges"
+      "part": "standby-edges",
+      "smoke": true
     },
     {
       "os": "macos-15-intel",
       "part": "standby-edges standby",
-      "pairs": 2
+      "pairs": 2,
+      "smoke": true
     }
   ]
 }
