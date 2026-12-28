@@ -53,7 +53,7 @@ const VALUE_FLAGS = new Set([
   '--out'
 ])
 
-const CHAIN_SEPARATORS = new Set(['&&', '||', ';'])
+const CHAIN_SEPARATORS = new Set(['&&', '||', ';', '|', '&'])
 const CONNECTIONS_COMMANDS = new Set([
   'bot connectors',
   'connector capabilities',
@@ -128,7 +128,7 @@ function findTarget(
 ): string | undefined {
   for (let index = start; index < words.length; index++) {
     const word = words[index]!
-    if (CHAIN_SEPARATORS.has(word) || word.startsWith('2>')) {
+    if (CHAIN_SEPARATORS.has(word) || /^\d*[<>]/.test(word)) {
       break
     }
     const eq = word.indexOf('=')
