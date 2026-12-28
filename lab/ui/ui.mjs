@@ -271,3 +271,35 @@ export async function run(h, cmd, ms = 30000) {
 
 export const fileTab = (name) =>
   p().locator('[data-active]:visible').filter({ hasText: name }).first()
+
+/** One click on Connect. ok only when the server behind it answers; never throws for a refusal. */
+export async function attempt(h, ms = 240000) {
+  await hostsPage()
+  const t = Date.now(), c = card(h)
+  await c.hover()
+  await c.getByRole('button', { name: 'Connect', exact: true }).click()
+  let ok = false, text = '', back = 0, up = 0
+  const seen = new Set()
+  while (Date.now() - t < ms) {
+    await sleep(500)
+    text = (await c.innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 600)
+    for (const x of await p().locator('[data-sonner-toast]:visible, [role=alert]:visible, [role=alertdialog]:visible').allInnerTexts().catch(() => [])) seen.add(x.replace(/\s+/g, ' ').slice(0, 400))
+    if (/Connected/.test(text)) {
+      up ||= Date.now()
+      const e = (await envs()).find((x) => JSON.stringify(x).includes(h))
+      if (e && (await rpc(e.id, 'status.get', {}, 8000).then(() => true, () => false))) { env[h] = e.id; ok = true; break }
+      if (Date.now() - up > 60000) break
+    } else if (await c.getByRole('button', { name: /^(Connect|Retry|Try again)$/ }).count()) {
+      back ||= Date.now()
+      if (Date.now() - back > 4000) break
+    } else back = 0
+  }
+  const took = Date.now() - t
+  await clear()
+  return { ok, ms: took, ...(ok ? {} : { text, seen: [...seen] }) }
+}
+export async function leave(h) {
+  await hostsPage()
+  if (await card(h).getByRole('button', { name: 'Disconnect', exact: true }).count()) return disconnect(h)
+  await clear()
+}

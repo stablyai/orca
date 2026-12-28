@@ -1,0 +1,62 @@
+# SCRATCH, never merged: lab/repair/RULE.md
+name: scratch repair
+on:
+  push:
+    branches: [nwparker/scratch-adhoc-release]
+    paths: [lab/repair/run.json]
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', VERSION: 1.4.326-adhoc.20261228145816, V2: '1', GH_TOKEN: '${{ github.token }}' }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { j: '${{ steps.m.outputs.j }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: echo "j=$(jq -c . lab/repair/run.json)" >> "$GITHUB_OUTPUT"
+  build:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.j).from == ''
+    strategy: { fail-fast: false, matrix: { b: '${{ fromJSON(needs.plan.outputs.j).builds }}' } }
+    name: build ${{ matrix.b.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with: { ref: '${{ matrix.b.sha }}', persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - run: |
+          set -euo pipefail
+          npm pkg set version=$VERSION; pnpm run build:electron-vite:parallel; mkdir -p /tmp/o; cp -r out/main out/preload out/renderer /tmp/o/; find /tmp/o -name '*.map' -delete; git rev-parse HEAD > /tmp/o/commit.txt
+      - uses: actions/upload-artifact@v7
+        with: { name: 'out-${{ matrix.b.name }}', path: /tmp/o, retention-days: 14, include-hidden-files: true }
+  test:
+    needs: [plan, build]
+    if: always() && needs.plan.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped')
+    strategy: { fail-fast: false, max-parallel: 12, matrix: { job: '${{ fromJSON(needs.plan.outputs.j).jobs }}' } }
+    name: ${{ matrix.job.arch }} ${{ matrix.job.build }} ${{ matrix.job.mode }} ${{ matrix.job.name }}
+    runs-on: ${{ matrix.job.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 120
+    env: { ARCH: '${{ matrix.job.arch }}', BUILD: '${{ matrix.job.build }}', MODE: '${{ matrix.job.mode }}', CASES: '${{ matrix.job.cases }}', PLAN: '${{ needs.plan.outputs.j }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - run: |
+          set -euo pipefail
+          D=$([ $ARCH = arm64 ] && echo arm64 || echo amd64); S=orca-server-bun-linux-$ARCH.tar.zst; mkdir -p ~/out ~/rel
+          from=$(jq -r .from <<<"$PLAN"); gh run download ${from:-$GITHUB_RUN_ID} -R "$GITHUB_REPOSITORY" -n out-$BUILD -D /tmp/built
+          gh release download v$VERSION -R stablyai/orca-adhoc -p "orca-ide_${VERSION}_$D.deb" -D ~/pkg; gh run download 52326275477 -R "$GITHUB_REPOSITORY" -n server-$ARCH -D ~/rel; (cd ~/rel; head -n 1 $S.sha256 | sha256sum --check --strict)
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox iptables zstd ~/pkg/orca-ide_${VERSION}_$D.deb > ~/out/apt.log 2>&1
+          sudo $(which node) lab/depth/overlay.mjs /opt/Orca/resources /tmp/built | tee ~/out/overlay.txt; cat /tmp/built/commit.txt | tee ~/out/commit.txt
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          docker network create --subnet 172.30.0.0/24 lab; docker build -q -t uihost lab/ui
+          cd lab/ui; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
+          export PW_TEST_SCREENSHOT_NO_FONTS_READY=1 DISPLAY=:99 REL="$HOME/rel" APPBIN=/opt/Orca/orca-ide LABHOME=$HOME/lab OUT=$HOME/out
+          mkdir -p $LABHOME/run $LABHOME/.config/orca; chmod 700 $LABHOME/run; ssh-keygen -q -t ed25519 -N '' -f $LABHOME/key; timeout 6000 node repair.mjs
+      - if: always()
+        run: docker logs h1 > ~/out/sshd.log 2>&1 || true; docker cp h1:/home/tester/logs.tgz ~/out/host.tgz || true; cp -r ~/lab/.config/orca/logs ~/out/applogs || true
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'repair-${{ matrix.job.arch }}-${{ matrix.job.build }}-${{ matrix.job.mode }}-${{ matrix.job.name }}', path: ~/out, retention-days: 14 }
