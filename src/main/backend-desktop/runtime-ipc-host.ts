@@ -63,6 +63,10 @@ class RuntimeIpcChild extends EventEmitter {
     this.worker.postMessage(launch)
   }
 
+  get launchPending(): boolean {
+    return this.pid === undefined
+  }
+
   send(message: object): void {
     // The supervisor hands over its bootstrap port before it receives a PID.
     if (this.pid === undefined) {

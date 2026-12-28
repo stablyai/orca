@@ -15,6 +15,7 @@ import {
   scheduleHostIdleExit,
   spawnUtilityWorkerHostProcess,
   stopChild,
+  watchHostStartup,
   type Host
 } from './utility-worker-host-process'
 import {
@@ -31,8 +32,6 @@ import {
 } from './utility-worker-host-protocol'
 import { toError } from '#shared/errors/to-error'
 
-/** A host that cannot start in time loses its workers to in-process threads. */
-const HOST_READY_TIMEOUT_MS = 4_000
 // A slow start retries later, not never: in-process readers are back in main's V8 cage.
 const RETRY_FIRST_MS = 1_000
 const RETRY_MAX_MS = 60_000
@@ -164,9 +163,9 @@ export class UtilityWorkerHost {
       retired: false,
       lossCounted: false,
       peakHeapBytes: 0,
-      idleExitShortened: false,
-      readyTimer: setTimeout(() => this.giveUp(host, 'ready-timeout'), HOST_READY_TIMEOUT_MS)
+      idleExitShortened: false
     }
+    watchHostStartup(host, (reason) => this.giveUp(host, reason))
     this.host = host
     child.stderr?.on('data', (chunk: Buffer) => {
       console.error(`[${this.serviceName}]`, String(chunk).trimEnd())
@@ -281,7 +280,10 @@ export class UtilityWorkerHost {
   }
 
   /** A host that never got ready never received a spawn, so its workers move in-process unrun. */
-  private giveUp(host: Host, reason: 'ready-timeout' | 'exited-before-ready'): void {
+  private giveUp(
+    host: Host,
+    reason: 'launch-timeout' | 'ready-timeout' | 'exited-before-ready'
+  ): void {
     if (host.retired) {
       return
     }

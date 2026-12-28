@@ -50,6 +50,7 @@ export function createResettableTimer(delayMs: number, onTimeout: () => void, un
 
 export function createChildExitWatcher(args: {
   getPid: () => number | undefined
+  isLaunchPending: () => boolean
   isCurrent: () => boolean
   isAlive: (pid: number) => boolean
   forceKill: (pid: number) => void
@@ -66,10 +67,11 @@ export function createChildExitWatcher(args: {
     !args.isAlive(pid)
   )
   const verify = (): void => {
-    const pid = args.getPid()
-    if (stopped) {
+    // A queued kill cannot take effect until spawn returns. The late spawn rearms the check.
+    if (stopped || args.isLaunchPending()) {
       return
     }
+    const pid = args.getPid()
     if (pid === undefined || !args.isAlive(pid) || (attempts === 0 && killAndCheck(pid))) {
       args.onConfirmedDead()
       return
@@ -84,6 +86,9 @@ export function createChildExitWatcher(args: {
   return {
     armFallback: () => fallbackTimer.arm(),
     ensureDeadForRetry(): boolean {
+      if (args.isLaunchPending()) {
+        return false
+      }
       const pid = args.getPid()
       if (pid === undefined || !args.isAlive(pid) || killAndCheck(pid)) {
         return true

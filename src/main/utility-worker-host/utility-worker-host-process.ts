@@ -12,11 +12,11 @@ import {
 
 /** One utility process a UtilityWorkerHost started, and the workers it holds. */
 export type Host = {
-  child: UtilityProcess
+  child: UtilityProcess & { readonly launchPending?: boolean }
   ready: boolean
   queued: { request: Extract<UtilityWorkerHostRequest, { type: 'spawn' }>; port: MessagePortMain }[]
   workers: Map<number, HostedWorker>
-  readyTimer: ReturnType<typeof setTimeout>
+  readyTimer?: ReturnType<typeof setTimeout>
   idleTimer?: ReturnType<typeof setTimeout>
   pendingAcks: number[]
   ackImmediate?: ReturnType<typeof setImmediate>
@@ -81,12 +81,12 @@ export function recordHostHeapSample(
 export function spawnUtilityWorkerHostProcess(
   serviceName: string,
   entryPath: string
-): UtilityProcess {
+): Host['child'] {
   const desktopAotRuntime = resolveReadyDesktopBunAotRuntimePath()
   if (desktopAotRuntime) {
     const bridge = launchRuntimeIpcHost(desktopAotRuntime, 'utility-worker-host-entry')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBackendParentIpcBridge implements every UtilityProcess method and event consumed by UtilityWorkerHost.
-    return bridge as unknown as UtilityProcess
+    return bridge as unknown as Host['child']
   }
   return utilityProcess.fork(entryPath, [], {
     serviceName,
@@ -95,6 +95,29 @@ export function spawnUtilityWorkerHostProcess(
     ...withInheritedWorkerCompileCacheEnv(),
     stdio: ['ignore', 'ignore', 'pipe']
   })
+}
+
+// The old synchronous launch returned before the four-second handshake budget started.
+// Bound the separate macOS launch phase even if the worker never reports a PID.
+const HOST_LAUNCH_TIMEOUT_MS = 30_000
+const HOST_READY_TIMEOUT_MS = 4_000
+
+export function watchHostStartup(
+  host: Host,
+  onTimeout: (reason: 'launch-timeout' | 'ready-timeout') => void
+): void {
+  const waitForReady = (): void => {
+    clearTimeout(host.readyTimer)
+    if (!host.retired && !host.ready) {
+      host.readyTimer = setTimeout(() => onTimeout('ready-timeout'), HOST_READY_TIMEOUT_MS)
+    }
+  }
+  if (host.child.launchPending) {
+    host.readyTimer = setTimeout(() => onTimeout('launch-timeout'), HOST_LAUNCH_TIMEOUT_MS)
+    host.child.once('spawn', waitForReady)
+  } else {
+    waitForReady()
+  }
 }
 
 /** A child still launching has no PID to kill yet; kill it once it has one. */

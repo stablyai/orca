@@ -128,6 +128,7 @@ export function spawnBackendChild(args: {
   })
   const exitWatcher = createChildExitWatcher({
     getPid: () => childPid,
+    isLaunchPending: () => bridge?.launchPending === true,
     isCurrent: () => args.isCurrent(child),
     isAlive: args.options?.isProcessAlive ?? isBackendProcessAlive,
     forceKill: args.options?.forceKillPid ?? forceKillBackendPid,
@@ -174,6 +175,8 @@ export function spawnBackendChild(args: {
     childPid = child.pid
     if (!args.isCurrent(child) || !args.isDesiredRunning()) {
       child.kill()
+    } else if (settled && !isReady) {
+      exitWatcher.armFallback()
     }
   })
   const finalizeExit = (code: number | null): void => {
