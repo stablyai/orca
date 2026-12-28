@@ -92,6 +92,22 @@ it('relativizes absolute paths across symlinked and physical worktree spellings 
   ).rejects.toThrow(ROOT_TARGET_ERROR)
 })
 
+it('resolves ../ from the physical cwd and leaves paths outside the worktree raw', async () => {
+  base = realpathSync(mkdtempSync(join(tmpdir(), 'orca-file-open-')))
+  const repo = join(base, 'real', 'repo')
+  mkdirSync(join(repo, 'src'), { recursive: true })
+  mkdirSync(join(repo, 'other'))
+  mkdirSync(join(base, 'links'))
+  symlinkSync(join(repo, 'src'), join(base, 'links', 'src'), 'junction')
+  symlinkSync(join(repo, 'other'), join(base, 'links', 'README.md'), 'junction')
+  symlinkSync(repo, join(base, 'alias'), 'junction')
+  const ctx = createContext(false, join(base, 'links', 'src'), join(base, 'alias'))
+
+  expect(await resolveFilePath(ctx, 'id:wt-1', '../README.md')).toBe('README.md')
+  const outside = join(base, 'real', 'secret.txt')
+  expect(await resolveFilePath(ctx, 'id:wt-1', outside)).toBe(outside)
+})
+
 it('does not resolve local symlinks for remote clients or non-local worktrees', async () => {
   base = realpathSync(mkdtempSync(join(tmpdir(), 'orca-file-open-')))
   mkdirSync(join(base, 'real', 'repo', 'src'), { recursive: true })
