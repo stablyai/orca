@@ -6,30 +6,55 @@ import { resolveGitHubRepoExecution } from '../../repositories/github-api-reposi
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
 import { codeHostFailure } from '../../../../shared/source-control/code-host-failure-copy'
 
-function reviewerUpdateArgs(
+const LOGIN = /^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/i
+const TEAM = /^([a-z\d](?:[a-z\d-]{0,37}[a-z\d])?)\/([a-z\d][a-z\d._-]*)$/i
+
+/** A team of another organization can't review this repository; GitHub would reject it anyway. */
+export class ReviewerTeamOrganizationError extends Error {}
+
+export function reviewerUpdateArgs(
   repository: GitHubApiRepository,
   prNumber: number,
   logins: string[],
   operation: 'add' | 'remove'
-): string[] {
-  if (logins.every((login) => /^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/i.test(login))) {
-    return [
-      'api',
-      '-X',
-      operation === 'add' ? 'POST' : 'DELETE',
-      `repos/${repository.owner}/${repository.repo}/pulls/${prNumber}/requested_reviewers`,
-      ...logins.flatMap((login) => ['--raw-field', `reviewers[]=${login}`])
+): { args: string[]; stdin?: string } {
+  const teams = logins.map((entry) => TEAM.exec(entry))
+  const exact = logins.every((login, i) => LOGIN.test(login) || teams[i])
+  if (exact) {
+    if (teams.some((t) => t && t[1].toLowerCase() !== repository.owner.toLowerCase())) {
+      throw new ReviewerTeamOrganizationError(
+        `Teams must belong to ${repository.owner} to review this pull request.`
+      )
+    }
+    // One JSON request for people and teams (teams by bare slug). DELETE requires `reviewers`
+    // even when only teams go, and form fields can't send an empty list.
+    const body = {
+      reviewers: logins.filter((_, i) => !teams[i]),
+      team_reviewers: teams.flatMap((t) => (t ? [t[2]] : []))
+    }
+    return {
+      args: [
+        'api',
+        '-X',
+        operation === 'add' ? 'POST' : 'DELETE',
+        `repos/${repository.owner}/${repository.repo}/pulls/${prNumber}/requested_reviewers`,
+        '--input',
+        '-'
+      ],
+      stdin: JSON.stringify(body)
+    }
+  }
+  return {
+    args: [
+      'pr',
+      'edit',
+      String(prNumber),
+      operation === 'add' ? '--add-reviewer' : '--remove-reviewer',
+      logins.join(','),
+      '--repo',
+      `${repository.owner}/${repository.repo}`
     ]
   }
-  return [
-    'pr',
-    'edit',
-    String(prNumber),
-    operation === 'add' ? '--add-reviewer' : '--remove-reviewer',
-    logins.join(','),
-    '--repo',
-    `${repository.owner}/${repository.repo}`
-  ]
 }
 
 export async function requestPRReviewers(
@@ -55,8 +80,8 @@ export async function requestPRReviewers(
   }
   await acquire()
   try {
-    const args = reviewerUpdateArgs(ownerRepo, prNumber, logins, 'add')
-    await ghExecFileAsync(args, ghOptions)
+    const { args, stdin } = reviewerUpdateArgs(ownerRepo, prNumber, logins, 'add')
+    await ghExecFileAsync(args, stdin === undefined ? ghOptions : { ...ghOptions, stdin })
     return { ok: true }
   } catch (err) {
     const message =
@@ -91,8 +116,8 @@ export async function removePRReviewers(
   }
   await acquire()
   try {
-    const args = reviewerUpdateArgs(ownerRepo, prNumber, logins, 'remove')
-    await ghExecFileAsync(args, ghOptions)
+    const { args, stdin } = reviewerUpdateArgs(ownerRepo, prNumber, logins, 'remove')
+    await ghExecFileAsync(args, stdin === undefined ? ghOptions : { ...ghOptions, stdin })
     return { ok: true }
   } catch (err) {
     const message =

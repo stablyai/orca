@@ -71,6 +71,14 @@ export const HOSTED_REVIEW_METHODS = [
     handler: async (params, { runtime }) => runtime.getHostedReviewLabelCandidates(params)
   }),
   defineMethod({
+    name: 'hostedReview.reviewerCandidates',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: HostedReviewProperties,
+    handler: async (params, { runtime }) => runtime.getHostedReviewReviewerCandidates(params)
+  }),
+  defineMethod({
     name: 'hostedReview.getCreationEligibility',
     permission: 'workspace',
     share: 'not-shared',

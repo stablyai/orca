@@ -2050,6 +2050,10 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     phone: 'refused',
     teammate: { class: 'scoped', hostWindow: 'none' }
   },
+  'hostedReview.reviewerCandidates': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
   'jira.addIssueComment': { phone: 'refused', teammate: 'refused' },
   'jira.attachmentImage': { phone: 'default-scope-host', teammate: 'refused' },
   'jira.cancelGenerateIssueSummary': { phone: 'refused', teammate: 'refused' },
