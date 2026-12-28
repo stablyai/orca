@@ -71,6 +71,20 @@ relay stays on Node, and so does every install the switch does not select.
   the Bun helper is ready, the same background task copies and verifies Node's. Its `standby-for` file keeps it
   for as long as that version's Bun helper. The first start after an update comes before this task.
 
+## How starts end in the field
+
+`mac_daemon_start` is one start of the terminal daemon in a packaged app, sent once it answers. A start that
+throws is `daemon_start_failed` instead. Forks, declined handovers and every start that tried Bun are always
+sent; launchd starts on Node are a 10% sample with `sample_rate`, so weight them when working out a fork rate.
+
+- `outcome`: `launchd`, `fork`, or `handover_declined` (an update kept the old daemon, because the new one could not
+  use launchd). `reason` says why launchd was not used.
+- `runtime`: `node_after_bun` means Bun was tried first and failed. A fork runs on Node too.
+- `node_copy`: `ready` (checked before this start), `made` (checked during it) or `unfinished` (it failed or
+  ran out of time first).
+- `first_after_update`: absent on the first start that keeps this record, such as a new install.
+- `duration_ms` runs from the first launch step until the daemon answers, including a failed Bun attempt.
+
 ## Why the helper is `com.stablyai.orca`
 
 TCC records grants against the designated requirement, which for Orca is the identifier plus team.
