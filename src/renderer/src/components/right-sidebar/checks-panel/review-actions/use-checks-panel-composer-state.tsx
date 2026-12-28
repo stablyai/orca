@@ -58,9 +58,9 @@ export function useChecksPanelComposerState({
     activePullRequestGenerationKey,
     activePullRequestGenerationRecord,
     activePullRequestGenerationSeedRestoreKey,
-    createComposerOpen,
+    createFormOpen,
     hostedReviewCreateProvider,
-    hostedReviewCreation,
+    lastReviewCreation,
     prCreationDefaults,
     sourceControlAiActionsVisible
   } = eligibility
@@ -101,13 +101,13 @@ export function useChecksPanelComposerState({
     applyGeneratedFields: applyGeneratedPullRequestFields,
     initializedFromEligibility: pullRequestFieldsInitialized
   } = useCreatePullRequestDialogFields({
-    open: createComposerOpen,
+    open: createFormOpen,
     repoId: repo?.id ?? '',
     worktreeId: activeWorktreeId,
     worktreePath: activeWorktreePath ?? '',
     branch,
     workspace: activeWorktree,
-    eligibility: hostedReviewCreation,
+    eligibility: lastReviewCreation,
     repo,
     settings: ownerSettings,
     target: ownerTarget,

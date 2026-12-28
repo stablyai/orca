@@ -15953,9 +15953,6 @@
             "7f4489f370": "刷新",
             "5c88c6db07": "打开于 {{value0}}",
             "7fad8509fe": "用 AI 修复",
-            "71026ca2cb": "刷新中…",
-            "889cdfba04": "创建 {{value0}}",
-            "98f4c37b33": "推送并创建 {{value0}}",
             "b6ce28da5b": "{{value0}} #{{value1}} 已打开",
             "cf9e69f3be": "{{value0}} 已打开",
             "192e686e57": "打开于 {{value0}}",
@@ -16675,10 +16672,6 @@
                   "title": "{{reviewLabelCap}} 状态不可用",
                   "body": "Orca 无法确认此分支是否已有 {{reviewLabel}}，请重试以再次检查"
                 },
-                "auth": {
-                  "title": "{{provider}} 身份验证失败",
-                  "body": "{{provider}} 无法验证当前环境中的凭据，请检查 {{provider}} 登录或环境令牌后重试"
-                },
                 "permission": {
                   "title": "{{provider}} 访问被拒绝",
                   "body": "当前 {{provider}} 凭据无法读取此仓库的 {{reviewLabel}}，请检查账户、令牌范围和仓库访问权限后重试"
@@ -16730,8 +16723,7 @@
                   "body": "请先检查已分叉的分支，再于创建 {{reviewLabel}} 前执行强制推送。"
                 },
                 "auth_required": {
-                  "title": "连接 {{provider}}",
-                  "body": "Orca 创建 {{reviewLabel}} 之前，必须在当前环境中连接 {{provider}}"
+                  "title": "连接 {{provider}}"
                 },
                 "needs_push": {
                   "title": "分支有未推送的提交",
@@ -16746,12 +16738,12 @@
                   "body": "请在创建 {{reviewLabel}} 之前检出分支"
                 },
                 "dirty": {
-                  "title": "请先提交更改",
-                  "body": "请在创建 {{reviewLabel}} 之前提交更改或将其存入 stash"
+                  "title": "未提交的更改",
+                  "body": "提交更改即可创建 {{reviewLabel}}"
                 },
                 "default_branch": {
                   "title": "在默认分支上",
-                  "body": "请在创建 {{reviewLabel}} 之前切换到功能分支"
+                  "body": "切换到功能分支即可创建 {{reviewLabel}}"
                 },
                 "fork": {
                   "title": "不支持 Fork 头",
@@ -16764,6 +16756,14 @@
                 "unsupported": {
                   "title": "此处不支持 {{reviewLabelCap}}",
                   "body": "此仓库提供程序不支持从 Orca 创建 {{reviewLabel}}"
+                },
+                "no_commits": {
+                  "title": "尚无提交",
+                  "body": "在此分支上提交即可创建 {{reviewLabel}}"
+                },
+                "not_connected": {
+                  "title": "{{provider}} 未连接",
+                  "body": "连接后即可查看或创建 {{reviewLabel}}"
                 }
               },
               "loadFailedOnMachine": "无法从 {{machine}} 加载：{{detail}}",

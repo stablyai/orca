@@ -19,11 +19,21 @@ export type ChecksPanelWorkflowAction =
   | 'authenticate'
   | null
 
+/** Empty states that are one plain message; the rest also offer their own buttons. */
+export type ChecksPanelEmptyStateKind =
+  | 'no_commits'
+  | 'uncommitted'
+  | 'default_branch'
+  | 'not_connected'
+
 export type ChecksPanelRecoveryAction = 'retry' | 'refresh' | 'open_review'
 
 export type ChecksPanelReviewState = {
   /** True only for `reviewLookup: found` — the caller renders review chrome. */
   renderReview: boolean
+  /** A known review is still being read, so its page holds a skeleton. */
+  loading?: boolean
+  kind?: ChecksPanelEmptyStateKind
   title: string
   description: string
   /** One muted sentence appended beneath the body (concurrent lookup failure). */
@@ -62,6 +72,9 @@ export type ChecksPanelReviewStateInput = {
   confirmedReadiness: boolean
   /** The confirmed path is the Push & Create workflow rather than plain Create. */
   confirmedNeedsPush: boolean
+  branchHasNoCommits: boolean
+  /** The first verdict for this branch's current Git state is still loading. */
+  eligibilityPending: boolean
   refresh?: ChecksPanelRefreshInput
   gitStatusPhase: 'loading' | 'ready' | 'error'
   hasUpstream: boolean | undefined

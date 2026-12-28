@@ -2,10 +2,13 @@ import { githubCreationImageUploadAddress } from '@/components/github/github-cre
 import React from 'react'
 import { Button } from '@/components/ui/button'
 import { DetachedHeadBadge } from '@/components/source-control/DetachedHeadBadge'
-import { CreateHostedReviewComposer } from '../../hosted-review/creation/CreateHostedReviewComposer'
+import { PullRequestCreateForm } from '../../hosted-review/creation/pull-request-create-form'
+import { PullRequestPageSkeleton } from './pull-request-page-skeleton'
+import { appStoreActions } from '@/store/actions'
 import {
   getChecksPanelReviewState,
   checksPanelOperationLabel,
+  gitStatusLoadingState,
   shouldShowChecksPanelPublishBranchAction
 } from './checks-panel-empty-state'
 import { ChecksPanelBranchActionButtons } from './checks-panel-branch-action-buttons'
@@ -25,6 +28,107 @@ import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
 import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
 import { useNow } from '@/lib/window-activity/use-now'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
+
+function openProviderIntegrations(): void {
+  appStoreActions.openSettingsPage()
+  appStoreActions.openSettingsTarget({ pane: 'integrations', repoId: null })
+}
+
+/** The create form over the panel's own draft, with why Create is held back right now. */
+function ChecksPanelCreateForm({
+  reviewLabel,
+  refreshFailure,
+  refreshing,
+  onRefresh,
+  ...groups
+}: Pick<
+  ChecksPanelGroups,
+  'workspace' | 'panel' | 'creation' | 'gitStatus' | 'eligibility' | 'composer' | 'createActions'
+> & {
+  reviewLabel: string
+  refreshFailure: string | null
+  refreshing: boolean
+  onRefresh: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { workspace, gitStatus, eligibility, composer } = groups
+  const { createPrError, isCreatingPr } = groups.creation
+  const { confirmedReadiness, eligibilityPending, hostedReviewCreateProvider, pushBeforeCreate } =
+    eligibility
+  let createBlockedReason: string | undefined
+  if (composer.prImageUploadPending) {
+    createBlockedReason = t(
+      'github.waitForImageUploads',
+      'Wait for images to finish uploading, then retry Create PR.'
+    )
+  } else if (gitStatus.isPublishingBranch || gitStatus.isRemoteOperationActive) {
+    createBlockedReason = t(
+      'auto.components.right.sidebar.source.control.primary.action.b8e4f2a901',
+      'Wait for the remote operation to finish.'
+    )
+  } else if (!confirmedReadiness.confirmed) {
+    createBlockedReason = eligibilityPending
+      ? gitStatusLoadingState(t).title
+      : t(
+          'auto.components.right.sidebar.checks.panel.review.unknown.body',
+          'Orca has not confirmed the {{reviewLabel}} status for this branch. Retry to check again.',
+          { reviewLabel }
+        )
+  }
+  // Without Refresh, a check that failed or expired would leave Create disabled for good.
+  const canRefresh =
+    !pushBeforeCreate || (!confirmedReadiness.confirmed && !eligibilityPending && !isCreatingPr)
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
+      <PullRequestCreateForm
+        key={groups.panel.panelContextKey}
+        imageUploadPending={composer.prImageUploadPending}
+        imageUpload={githubCreationImageUploadAddress(
+          workspace.repo,
+          workspace.activeWorktreePath,
+          hostedReviewCreateProvider,
+          composer.onPrImageUploadPending
+        )}
+        provider={hostedReviewCreateProvider}
+        branch={workspace.branch}
+        base={composer.prBase}
+        repoDefaultBase={composer.prRepoDefaultBaseRef}
+        setBase={composer.handlePrBaseChange}
+        title={composer.prTitle}
+        setTitle={composer.handlePrTitleChange}
+        body={composer.prBody}
+        setBody={composer.setPrBody}
+        draft={composer.prDraft}
+        setDraft={composer.setPrDraft}
+        stackedCreationSupported={composer.prStackedCreationSupported}
+        stackParentReview={composer.stackParentReview}
+        baseQuery={composer.prBaseQuery}
+        setBaseQuery={composer.setPrBaseQuery}
+        baseResults={composer.prBaseResults}
+        setBaseResults={composer.setPrBaseResults}
+        baseSearchPending={composer.prBaseSearchPending}
+        baseSearchError={composer.prBaseSearchError}
+        aiGenerationEnabled={
+          eligibility.sourceControlAiActionsVisible && composer.prAiGenerationEnabled
+        }
+        generating={composer.prGenerating}
+        generateDisabled={composer.prGenerateDisabled}
+        generateDisabledReason={composer.prGenerateDisabledReason}
+        generateError={composer.prGenerateError}
+        createError={createPrError ?? refreshFailure}
+        isCreating={isCreatingPr}
+        pushBeforeCreate={pushBeforeCreate}
+        createBlocked={createBlockedReason !== undefined}
+        createBlockedReason={createBlockedReason}
+        refreshing={refreshing}
+        onRefresh={canRefresh ? onRefresh : undefined}
+        onGenerate={() => void composer.handleGeneratePullRequestFields()}
+        onCancelGenerate={composer.handleCancelGeneratePullRequestFields}
+        onCreate={(stacked) => void groups.createActions.handleCreatePullRequest(stacked)}
+      />
+    </div>
+  )
+}
 
 export function ChecksPanelEmptyContent({
   workspace,
@@ -63,9 +167,7 @@ export function ChecksPanelEmptyContent({
       review.prRefreshState?.retryDisabledUntil !== undefined
   )
   const { activeWorktree, activeWorktreeId, branch, detachedHeadDisplay } = workspace
-  const { panelContextKey } = panel
   const { emptyRefreshing, setEmptyRefreshing } = refreshState
-  const { createPrError, isCreatingPr } = creation
   const { conflictOperation, isPublishingBranch, isRemoteOperationActive } = gitStatus
   const {
     activeReview,
@@ -77,40 +179,14 @@ export function ChecksPanelEmptyContent({
     suppressedGitHubPR
   } = review
   const {
-    createComposerOpen,
-    createPrPushFirst,
+    createFormOpen,
+    eligibilityPending,
     hostedReviewCreateProvider,
+    hostedReviewCreateCopy,
     hostedReviewCreation,
     publishActionHasUncommittedChanges,
-    publishActionRemoteStatus,
-    sourceControlAiActionsVisible
+    publishActionRemoteStatus
   } = eligibility
-  const {
-    handleCancelGeneratePullRequestFields,
-    handleGeneratePullRequestFields,
-    handlePrBaseChange,
-    handlePrTitleChange,
-    prAiGenerationEnabled,
-    prBase,
-    prBaseQuery,
-    prBaseResults,
-    prBaseSearchError,
-    prBaseSearchPending,
-    prBody,
-    prDraft,
-    prGenerateDisabled,
-    prGenerateDisabledReason,
-    prGenerateError,
-    prGenerating,
-    prRepoDefaultBaseRef,
-    prStackedCreationSupported,
-    prTitle,
-    setPrBaseQuery,
-    setPrBaseResults,
-    setPrBody,
-    setPrDraft,
-    stackParentReview
-  } = composer
   const { handleRefresh, manualRefreshError } = manualRefresh
   const { handleLinkSuppressedPullRequest } = reviewActions
   const {
@@ -122,7 +198,6 @@ export function ChecksPanelEmptyContent({
     isForcePushingBranch,
     isSyncingBranch
   } = branchActions
-  const { handleCreatePullRequest } = createActions
   if (!activeWorktree) {
     return (
       <ChecksPanelEmptyNotice
@@ -158,7 +233,7 @@ export function ChecksPanelEmptyContent({
           { number: suppressedGitHubPR }
         )}
       >
-        <Button size="xs" className="mt-3" onClick={handleLinkSuppressedPullRequest}>
+        <Button size="sidebar-action" onClick={handleLinkSuppressedPullRequest}>
           {t('checksPanel.unlinked.relink', 'Link PR #{{number}}', {
             number: suppressedGitHubPR
           })}
@@ -174,8 +249,6 @@ export function ChecksPanelEmptyContent({
     const emptyReviewIsGitLab =
       linkedGitLabMR !== null || hostedReviewCreation?.provider === 'gitlab'
     const emptyReviewCopy = localizedHostedReviewCopy(emptyReviewIsGitLab ? 'gitlab' : 'github', t)
-    const canPushCreate = hostedReviewCreation?.blockedReason === 'needs_push'
-    const shouldPushBeforeCreateReview = createPrPushFirst || canPushCreate
     const canPublishBranch =
       isPublishingBranch ||
       (!publishActionHasUncommittedChanges &&
@@ -202,12 +275,34 @@ export function ChecksPanelEmptyContent({
       emptyRefreshInput?.status === 'error' || isRateLimitRefresh(emptyRefreshInput)
         ? null
         : manualRefreshError
+    const refreshEmpty = (): void => {
+      if (!activeWorktreeId) {
+        return
+      }
+      setEmptyRefreshing(true)
+      void handleRefresh().finally(() => setEmptyRefreshing(false))
+    }
+    if (!operationInProgress && createFormOpen) {
+      return (
+        <ChecksPanelCreateForm
+          {...{ workspace, panel, creation, gitStatus, eligibility, composer, createActions }}
+          reviewLabel={emptyReviewCopy.reviewLabel}
+          refreshFailure={refreshFailure ?? reviewState.detail ?? null}
+          refreshing={emptyRefreshing}
+          onRefresh={refreshEmpty}
+        />
+      )
+    }
+    if (reviewState.loading && !refreshFailure) {
+      return <PullRequestPageSkeleton label={reviewState.title} />
+    }
     const emptyStateCopy = refreshFailure
       ? {
           title: t('auto.components.status.bar.tooltip.e740f92596', 'Refresh failed'),
           description: refreshFailure
         }
       : { title: reviewState.title, description: reviewState.description }
+    const kind = refreshFailure ? undefined : reviewState.kind
     const reviewStateAutoRetryText =
       reviewState.autoRetryAt !== undefined && reviewState.autoRetryAt > now
         ? t(
@@ -218,83 +313,39 @@ export function ChecksPanelEmptyContent({
         : null
     const reviewRecoveryRetryDisabled =
       reviewState.retryDisabledUntil !== undefined && now < reviewState.retryDisabledUntil
-    const actions = checksPanelEmptyReviewActions(reviewState, refreshFailure, canPublishBranch)
+    const showPublish = canPublishBranch && reviewState.kind === undefined && !eligibilityPending
+    const actions = checksPanelEmptyReviewActions(reviewState, refreshFailure, showPublish)
     return (
-      <div className="px-4 py-6">
-        {detachedHeadDisplay && (
-          <div className="mb-3">
+      <ChecksPanelEmptyNotice
+        kind={kind}
+        provider={hostedReviewCreateProvider}
+        badge={
+          detachedHeadDisplay ? (
             <DetachedHeadBadge display={detachedHeadDisplay} side="bottom" />
-          </div>
-        )}
-        <div className="text-sm font-medium text-foreground">{emptyStateCopy.title}</div>
-        <div className="mt-1 text-xs text-muted-foreground">{emptyStateCopy.description}</div>
-        {!refreshFailure && reviewState.detail ? (
-          <div className="mt-1 text-xs text-muted-foreground">{reviewState.detail}</div>
-        ) : null}
-        {!refreshFailure && reviewStateAutoRetryText ? (
-          <div className="mt-1 text-xs text-muted-foreground">{reviewStateAutoRetryText}</div>
-        ) : null}
-        {!operationInProgress && createComposerOpen ? (
-          <div className="mt-4 border-t border-border pt-3">
-            <CreateHostedReviewComposer
-              key={panelContextKey}
-              className="p-0"
-              imageUploadPending={composer.prImageUploadPending}
-              imageUpload={githubCreationImageUploadAddress(
-                workspace.repo,
-                workspace.activeWorktreePath,
-                hostedReviewCreateProvider,
-                composer.onPrImageUploadPending
-              )}
-              provider={hostedReviewCreateProvider}
-              branch={branch}
-              base={prBase}
-              repoDefaultBase={prRepoDefaultBaseRef}
-              setBase={handlePrBaseChange}
-              title={prTitle}
-              setTitle={handlePrTitleChange}
-              body={prBody}
-              setBody={setPrBody}
-              draft={prDraft}
-              setDraft={setPrDraft}
-              stackedCreationSupported={prStackedCreationSupported}
-              stackParentReview={stackParentReview}
-              baseQuery={prBaseQuery}
-              setBaseQuery={setPrBaseQuery}
-              baseResults={prBaseResults}
-              setBaseResults={setPrBaseResults}
-              baseSearchPending={prBaseSearchPending}
-              baseSearchError={prBaseSearchError}
-              aiGenerationEnabled={sourceControlAiActionsVisible && prAiGenerationEnabled}
-              generating={prGenerating}
-              generateDisabled={prGenerateDisabled}
-              generateDisabledReason={prGenerateDisabledReason}
-              generateError={prGenerateError}
-              createError={createPrError}
-              isCreating={isCreatingPr}
-              pushBeforeCreate={shouldPushBeforeCreateReview}
-              primaryAction={{
-                disabled: isCreatingPr || isPublishingBranch || isRemoteOperationActive,
-                title: shouldPushBeforeCreateReview
-                  ? t(
-                      'auto.components.right.sidebar.ChecksPanel.98f4c37b33',
-                      'Push & Create {{value0}}',
-                      { value0: emptyReviewCopy.shortLabel }
-                    )
-                  : t('auto.components.right.sidebar.ChecksPanel.889cdfba04', 'Create {{value0}}', {
-                      value0: emptyReviewCopy.shortLabel
-                    })
-              }}
-              onGenerate={() => void handleGeneratePullRequestFields()}
-              onCancelGenerate={handleCancelGeneratePullRequestFields}
-              onPrimaryAction={(stacked) => void handleCreatePullRequest(stacked)}
-            />
-          </div>
-        ) : null}
-        {!operationInProgress && actions.showRow && (
-          <div className="mt-3 flex flex-wrap gap-2">
+          ) : undefined
+        }
+        title={emptyStateCopy.title}
+        description={
+          <>
+            <p>{emptyStateCopy.description}</p>
+            {!refreshFailure && reviewState.detail ? <p>{reviewState.detail}</p> : null}
+            {!refreshFailure && reviewStateAutoRetryText ? <p>{reviewStateAutoRetryText}</p> : null}
+          </>
+        }
+      >
+        {!operationInProgress && actions.showRow ? (
+          <>
+            {kind === 'not_connected' ? (
+              <Button size="sidebar-action" onClick={openProviderIntegrations}>
+                {t(
+                  'auto.components.right.sidebar.checks.panel.review.auth_required.title',
+                  'Connect {{provider}}',
+                  { provider: hostedReviewCreateCopy.providerName }
+                )}
+              </Button>
+            ) : null}
             <ChecksPanelBranchActionButtons
-              canPublishBranch={canPublishBranch}
+              canPublishBranch={showPublish}
               reviewShowSyncBranch={actions.showSyncBranch}
               reviewShowPullBranch={actions.showPullBranch}
               reviewShowForcePushBranch={actions.showForcePushBranch}
@@ -325,20 +376,12 @@ export function ChecksPanelEmptyContent({
                   isRemoteOperationActive ||
                   reviewRecoveryRetryDisabled
                 }
-                onRetry={() => {
-                  if (!activeWorktreeId) {
-                    return
-                  }
-                  setEmptyRefreshing(true)
-                  void handleRefresh().finally(() => {
-                    setEmptyRefreshing(false)
-                  })
-                }}
+                onRetry={refreshEmpty}
               />
             ) : null}
-          </div>
-        )}
-      </div>
+          </>
+        ) : null}
+      </ChecksPanelEmptyNotice>
     )
   }
   return null

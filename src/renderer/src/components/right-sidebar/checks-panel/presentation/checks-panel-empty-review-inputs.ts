@@ -72,6 +72,8 @@ export function checksPanelEmptyReviewStateInput(
     // Preserved-composer mode uses confirmed readiness rather than the live create gate.
     confirmedReadiness: eligibility.confirmedReadiness.confirmed,
     confirmedNeedsPush: eligibility.confirmedReadiness.needsPush,
+    branchHasNoCommits: eligibility.branchHasNoCommits,
+    eligibilityPending: eligibility.eligibilityPending,
     refresh,
     gitStatusPhase: emptyGitStatusPhase(groups),
     hasUpstream: eligibility.publishActionRemoteStatus?.hasUpstream,

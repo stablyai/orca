@@ -560,14 +560,6 @@
                 "unresolvedCount_other": "{{count}} unresolved"
               },
               "review": {
-                "auth": {
-                  "body": "{{provider}} could not authenticate the credentials available in this environment. Check the {{provider}} login or environment token, then retry.",
-                  "title": "{{provider}} authentication failed"
-                },
-                "auth_required": {
-                  "body": "{{provider}} must be connected in this environment before Orca can create a {{reviewLabel}}.",
-                  "title": "Connect {{provider}}"
-                },
                 "base_missing": {
                   "body": "This branch's base is not on the remote yet, so a {{reviewLabel}} cannot target it.",
                   "title": "Base branch not on remote"
@@ -577,7 +569,7 @@
                   "title": "{{provider}} CLI unavailable"
                 },
                 "default_branch": {
-                  "body": "Switch to a feature branch before creating a {{reviewLabel}}.",
+                  "body": "Switch to a feature branch to create a {{reviewLabel}}.",
                   "title": "On the default branch"
                 },
                 "detached": {
@@ -585,8 +577,8 @@
                   "title": "No current branch"
                 },
                 "dirty": {
-                  "body": "Commit or stash your changes before creating a {{reviewLabel}}.",
-                  "title": "Commit changes first"
+                  "body": "Commit your changes to create a {{reviewLabel}}.",
+                  "title": "Uncommitted changes"
                 },
                 "fork": {
                   "body": "Orca cannot create a {{reviewLabel}} from this fork head here.",

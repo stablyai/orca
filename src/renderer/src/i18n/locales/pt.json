@@ -13992,10 +13992,6 @@
                   "title": "Status de {{reviewLabelCap}} indisponível",
                   "body": "O Orca não conseguiu confirmar se esta branch já tem um(a) {{reviewLabel}}. Tente novamente para verificar."
                 },
-                "auth": {
-                  "title": "Falha na autenticação do {{provider}}",
-                  "body": "{{provider}} não conseguiu autenticar as credenciais disponíveis neste ambiente. Verifique o login do {{provider}} ou o token de ambiente e tente novamente."
-                },
                 "permission": {
                   "title": "Acesso ao {{provider}} negado",
                   "body": "As credenciais atuais do {{provider}} não conseguem ler os(as) {{reviewLabel}}s deste repositório. Verifique a conta, os escopos do token e o acesso ao repositório, e tente novamente."
@@ -14047,8 +14043,7 @@
                   "body": "Revise as branches divergentes e faça force push antes de criar {{reviewLabel}}."
                 },
                 "auth_required": {
-                  "title": "Conectar {{provider}}",
-                  "body": "{{provider}} precisa estar conectado neste ambiente antes que o Orca possa criar um(a) {{reviewLabel}}."
+                  "title": "Conectar {{provider}}"
                 },
                 "needs_push": {
                   "title": "A branch tem commits não enviados",
@@ -14063,12 +14058,12 @@
                   "body": "Faça checkout de uma branch antes de criar um(a) {{reviewLabel}}."
                 },
                 "dirty": {
-                  "title": "Faça commit das alterações primeiro",
-                  "body": "Faça commit ou stash das suas alterações antes de criar um(a) {{reviewLabel}}."
+                  "title": "Alterações sem commit",
+                  "body": "Faça commit das suas alterações para criar um(a) {{reviewLabel}}."
                 },
                 "default_branch": {
                   "title": "Na branch padrão",
-                  "body": "Mude para uma branch de funcionalidade antes de criar um(a) {{reviewLabel}}."
+                  "body": "Mude para uma branch de funcionalidade para criar um(a) {{reviewLabel}}."
                 },
                 "fork": {
                   "title": "Head de fork não suportado",
@@ -14081,6 +14076,14 @@
                 "unsupported": {
                   "title": "{{reviewLabelCap}} não suportado aqui",
                   "body": "Este provedor de repositório não suporta a criação de um(a) {{reviewLabel}} a partir do Orca."
+                },
+                "no_commits": {
+                  "title": "Nenhum commit ainda",
+                  "body": "Faça um commit nesta branch para criar um(a) {{reviewLabel}}."
+                },
+                "not_connected": {
+                  "title": "{{provider}} não está conectado",
+                  "body": "Conecte para ver ou criar um(a) {{reviewLabel}}."
                 }
               },
               "loadFailedOnMachine": "Não foi possível carregar de {{machine}}: {{detail}}",
@@ -14494,9 +14497,6 @@
             "7f4489f370": "Atualizar",
             "5c88c6db07": "Abrir em {{value0}}",
             "7fad8509fe": "Corrigir Com IA",
-            "71026ca2cb": "Atualizando…",
-            "889cdfba04": "Criar {{value0}}",
-            "98f4c37b33": "Fazer Push e Criar {{value0}}",
             "b6ce28da5b": "{{value0}} #{{value1}} já está aberto(a)",
             "cf9e69f3be": "{{value0}} já está aberto(a)",
             "192e686e57": "Abrir em {{value0}}",

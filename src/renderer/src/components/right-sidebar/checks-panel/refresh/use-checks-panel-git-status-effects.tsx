@@ -13,6 +13,7 @@ import {
   shouldClearChecksPanelGitStatusSnapshot,
   shouldCommitChecksPanelGitStatusSnapshot
 } from './checks-panel-git-status-snapshot'
+import { readBranchIsEmpty } from '../review-actions/checks-panel-review-creation'
 import {
   createCoalescedPollRunner,
   type CoalescedPollRunner
@@ -55,7 +56,11 @@ export function useChecksPanelGitStatusEffects({
     sshConnectionStatus
   } = workspace
   const { isPanelVisible, panelContextKey, panelContextKeyRef } = panel
-  const { eligibilityRefreshNonce, setHostedReviewCreationSnapshot } = creation
+  const {
+    eligibilityRefreshNonce,
+    setEligibilityFailedRequestKey,
+    setHostedReviewCreationSnapshot
+  } = creation
   const {
     gitStatusInvalidation,
     gitStatusRefreshNonce,
@@ -299,6 +304,7 @@ export function useChecksPanelGitStatusEffects({
     let stale = false
     const requestContextKey = panelContextKey
     const requestStartedAt = Date.now()
+    const requestHeadOid = eligibilityHeadOidRef.current
     const requestGitFingerprint = buildChecksPanelEligibilityGitFingerprint({
       headOid: eligibilityHeadOidRef.current,
       hasUncommittedChanges,
@@ -329,8 +335,20 @@ export function useChecksPanelGitStatusEffects({
       linkedGiteaPR,
       currentHeadOid: eligibilityHeadOidRef.current
     })
-      .then((result) => {
+      .then(async (result) => {
+        // Create reads again before publishing, so an unknown count can open the form.
+        const isEmpty =
+          !stale &&
+          (await readBranchIsEmpty(
+            activeWorktreeId,
+            activeWorktreePath ?? repo.path,
+            requestHeadOid,
+            result.defaultBaseRef ?? '',
+            result.blockedReason === 'no_upstream',
+            false
+          ).catch(() => false))
         if (!stale) {
+          setEligibilityFailedRequestKey(null)
           setHostedReviewCreationSnapshot({
             requestKey: hostedReviewCreationRequestKey,
             contextKey: requestContextKey,
@@ -340,12 +358,16 @@ export function useChecksPanelGitStatusEffects({
             requestStartedAt,
             completedAt: Date.now(),
             gitFingerprint: requestGitFingerprint,
+            emptyHeadOid: isEmpty ? requestHeadOid : '',
             data: result
           })
         }
       })
       .catch(() => {
         // Keep the last confirmed snapshot so transient GitHub outages do not tear down a clean composer.
+        if (!stale) {
+          setEligibilityFailedRequestKey(hostedReviewCreationRequestKey)
+        }
       })
     return () => {
       stale = true
@@ -376,6 +398,7 @@ export function useChecksPanelGitStatusEffects({
     remoteStatus?.hasUpstream,
     repo,
     eligibilityHeadOidRef,
+    setEligibilityFailedRequestKey,
     setHostedReviewCreationSnapshot
   ])
 }

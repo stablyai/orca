@@ -54,7 +54,14 @@ export function useChecksPanelReviewState({
     settings
   } = workspace
   const { panelContextKey } = panel
-  const { hardRefreshError, hostedReviewCreationSnapshot, prGenerationRecords } = creation
+  const {
+    createPrPushState,
+    eligibilityFailedRequestKey,
+    hardRefreshError,
+    hostedReviewCreationSnapshot,
+    isCreatingPr,
+    prGenerationRecords
+  } = creation
   const { gitStatusInvalidation, gitStatusSnapshot, remoteStatusInvalidation } = gitStatus
   const { fetchUpstreamStatus, updatePullRequestGenerationRecord } = appStoreActions
   const {
@@ -109,6 +116,10 @@ export function useChecksPanelReviewState({
     commentsCacheKey ? commentsCache[commentsCacheKey]?.fetchedAt : undefined
   )
 
+  const contextGitStatus =
+    gitStatusSnapshot?.contextKey === panelContextKey ? gitStatusSnapshot : null
+  const eligibilityHeadOid = contextGitStatus?.gitIdentity?.head ?? null
+  const contextRemoteStatus = contextGitStatus?.remoteStatus
   const hostedReviewCreationRequestKey =
     repo && branch
       ? JSON.stringify({
@@ -120,22 +131,12 @@ export function useChecksPanelReviewState({
           connectionId: repoConnectionId,
           branch,
           base: repo.worktreeBaseRef ?? null,
-          hasUncommittedChanges:
-            gitStatusSnapshot?.contextKey === panelContextKey
-              ? gitStatusSnapshot.hasUncommittedChanges
-              : null,
-          hasUpstream:
-            gitStatusSnapshot?.contextKey === panelContextKey
-              ? (gitStatusSnapshot.remoteStatus?.hasUpstream ?? null)
-              : null,
-          ahead:
-            gitStatusSnapshot?.contextKey === panelContextKey
-              ? (gitStatusSnapshot.remoteStatus?.ahead ?? null)
-              : null,
-          behind:
-            gitStatusSnapshot?.contextKey === panelContextKey
-              ? (gitStatusSnapshot.remoteStatus?.behind ?? null)
-              : null,
+          hasUncommittedChanges: contextGitStatus?.hasUncommittedChanges,
+          hasUpstream: contextRemoteStatus?.hasUpstream,
+          ahead: contextRemoteStatus?.ahead,
+          behind: contextRemoteStatus?.behind,
+          // Without an upstream no count moves on a commit, so HEAD itself asks for a new verdict.
+          unpublishedHead: contextRemoteStatus?.hasUpstream === false ? eligibilityHeadOid : null,
           linkedGitHubPR: linkedPR,
           fallbackGitHubPR: fallbackGitHubPRNumber,
           linkedGitLabMR,
@@ -148,10 +149,6 @@ export function useChecksPanelReviewState({
   const gitStatusReadyForPanelContext = gitStatusInputs.hasUncommittedChanges !== undefined
   const hasUncommittedChanges = gitStatusInputs.hasUncommittedChanges
   const remoteStatus = gitStatusInputs.remoteStatus
-  const eligibilityHeadOid =
-    gitStatusSnapshot?.contextKey === panelContextKey
-      ? (gitStatusSnapshot.gitIdentity?.head ?? null)
-      : null
   // Read HEAD through a ref to drop stale confirmation without retriggering the eligibility request.
   const eligibilityHeadOidRef = useRef(eligibilityHeadOid)
   eligibilityHeadOidRef.current = eligibilityHeadOid
@@ -182,8 +179,13 @@ export function useChecksPanelReviewState({
     hostedReviewCreationSnapshot?.requestKey === hostedReviewCreationRequestKey
       ? hostedReviewCreationSnapshot.data
       : null
+  // While Git moves on and the next verdict loads, the form keeps the last one for this context.
+  const lastReviewCreation =
+    hostedReviewCreationSnapshot?.contextKey === panelContextKey
+      ? hostedReviewCreationSnapshot.data
+      : null
   const hostedReviewCreateProvider = resolveHostedReviewCreationProvider(
-    hostedReviewCreation?.provider
+    lastReviewCreation?.provider
   )
   // Only GitHub uses its refresh coordinator; linked reviews disambiguate the provider resolver's null-to-GitHub default.
   const hasNonGitHubLinkedReview =
@@ -191,8 +193,8 @@ export function useChecksPanelReviewState({
     activeWorktree?.linkedBitbucketPR != null ||
     activeWorktree?.linkedAzureDevOpsPR != null ||
     activeWorktree?.linkedGiteaPR != null
-  const isGitHubReviewContext = hostedReviewCreation
-    ? hostedReviewCreation.provider === 'github'
+  const isGitHubReviewContext = lastReviewCreation
+    ? lastReviewCreation.provider === 'github'
     : !hasNonGitHubLinkedReview
   const hostedReviewCreateCopy = localizedHostedReviewCopy(hostedReviewCreateProvider, t)
   // Demote cached absence to unknown across eligibility contexts; PR cache keys omit push targets.
@@ -215,8 +217,8 @@ export function useChecksPanelReviewState({
       ? hardRefreshError.observedAt
       : undefined
   const confirmedReadinessInput: ChecksPanelConfirmedReadinessInput = {
-    contextKeyMatches: hostedReviewCreationSnapshot?.contextKey === panelContextKey,
-    eligibility: hostedReviewCreationSnapshot?.data ?? null,
+    contextKeyMatches: lastReviewCreation !== null,
+    eligibility: lastReviewCreation,
     eligibilityCompletedAt: hostedReviewCreationSnapshot?.completedAt,
     eligibilityRequestStartedAt: hostedReviewCreationSnapshot?.requestStartedAt,
     reviewLookup: checksPanelReviewLookup,
@@ -307,9 +309,20 @@ export function useChecksPanelReviewState({
     () => (settings ? resolveSourceControlAiEnabled({ settings, repo }) : false),
     [repo, settings]
   )
+  const { confirmable, needsPush } = confirmedReadiness
+  const branchHasNoCommits =
+    confirmable && hostedReviewCreationSnapshot?.emptyHeadOid === eligibilityHeadOid
+  const pushHeld =
+    createPrPushState?.contextKey === panelContextKey &&
+    (isCreatingPr || createPrPushState.headOid === eligibilityHeadOid)
+  // Stays open through a push and its recheck, so typed text and "Creating..." never blink away.
+  const canOpen = isCreatingPr || (confirmable && !branchHasNoCommits)
+  const createFormOpen = !isFolder && !activeReview && Boolean(branch) && canOpen
+  const pushBeforeCreate = pushHeld ? createPrPushState.pushFirst : createPrPushFirst || needsPush
   // Transient failures preserve confirmed composers but cannot open unconfirmed ones.
-  const createComposerOpen =
-    !isFolder && !activeReview && Boolean(branch) && confirmedReadiness.confirmed
+  const createComposerOpen = createFormOpen && confirmedReadiness.confirmed
+  const eligibilityPending =
+    hostedReviewCreation === null && eligibilityFailedRequestKey !== hostedReviewCreationRequestKey
   return {
     prFetchedAt,
     checksFetchedAt,
@@ -323,6 +336,8 @@ export function useChecksPanelReviewState({
     publishActionHasUncommittedChanges,
     publishActionRemoteStatus,
     hostedReviewCreation,
+    lastReviewCreation,
+    eligibilityPending,
     hostedReviewCreateProvider,
     isGitHubReviewContext,
     hostedReviewCreateCopy,
@@ -333,10 +348,12 @@ export function useChecksPanelReviewState({
     activePullRequestGenerationKey,
     activePullRequestGenerationRecord,
     activePullRequestGenerationSeedRestoreKey,
-    createPrPushFirst,
+    pushBeforeCreate,
     handleBranchChangedByPullRequestGeneration,
     prCreationDefaults,
     sourceControlAiActionsVisible,
+    branchHasNoCommits,
+    createFormOpen,
     createComposerOpen
   }
 }

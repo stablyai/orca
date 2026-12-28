@@ -16204,9 +16204,6 @@
             "7f4489f370": "Actualizar",
             "5c88c6db07": "Abrir en {{value0}}",
             "7fad8509fe": "Corregir con IA",
-            "71026ca2cb": "Actualizando…",
-            "889cdfba04": "Crear {{value0}}",
-            "98f4c37b33": "Hacer push y crear {{value0}}",
             "b6ce28da5b": "{{value0}} #{{value1}} ya está abierto",
             "cf9e69f3be": "{{value0}} ya está abierto",
             "192e686e57": "Abrir en {{value0}}",
@@ -16946,10 +16943,6 @@
                   "title": "Estado de {{reviewLabelCap}} no disponible",
                   "body": "Orca no pudo confirmar si esta rama ya tiene una solicitud de revisión ({{reviewLabel}}). Reintenta para verificar de nuevo."
                 },
-                "auth": {
-                  "title": "Autenticación de {{provider}} fallida",
-                  "body": "{{provider}} no pudo autenticar las credenciales disponibles en este entorno. Verifica el inicio de sesión de {{provider}} o el token del entorno y reintenta."
-                },
                 "permission": {
                   "title": "Acceso denegado por {{provider}}",
                   "body": "Las credenciales actuales de {{provider}} no pueden leer las solicitudes de revisión ({{reviewLabel}}) de este repositorio. Verifica la cuenta, los alcances del token y el acceso al repositorio, luego reintenta."
@@ -17001,8 +16994,7 @@
                   "body": "Revisa las ramas divergentes y luego haz force push antes de crear {{reviewLabel}}."
                 },
                 "auth_required": {
-                  "title": "Conectar {{provider}}",
-                  "body": "{{provider}} debe estar conectado en este entorno antes de que Orca pueda crear una solicitud de revisión ({{reviewLabel}})."
+                  "title": "Conectar {{provider}}"
                 },
                 "needs_push": {
                   "title": "La rama tiene commits sin enviar",
@@ -17017,12 +17009,12 @@
                   "body": "Selecciona una rama antes de crear una solicitud de revisión ({{reviewLabel}})."
                 },
                 "dirty": {
-                  "title": "Hacer commit de los cambios primero",
-                  "body": "Haz commit de tus cambios o guárdalos en el stash antes de crear una solicitud de revisión ({{reviewLabel}})."
+                  "title": "Cambios sin commit",
+                  "body": "Haz commit de tus cambios para crear una solicitud de revisión ({{reviewLabel}})."
                 },
                 "default_branch": {
                   "title": "En la rama predeterminada",
-                  "body": "Cambia a una rama de características antes de crear una solicitud de revisión ({{reviewLabel}})."
+                  "body": "Cambia a una rama de características para crear una solicitud de revisión ({{reviewLabel}})."
                 },
                 "fork": {
                   "title": "Rama del fork no compatible",
@@ -17035,6 +17027,14 @@
                 "unsupported": {
                   "title": "No se admiten solicitudes de revisión ({{reviewLabelCap}}) aquí",
                   "body": "Este proveedor de repositorio no admite la creación de una solicitud de revisión ({{reviewLabel}}) desde Orca."
+                },
+                "no_commits": {
+                  "title": "Aún no hay commits",
+                  "body": "Haz un commit en esta rama para crear una solicitud de revisión ({{reviewLabel}})."
+                },
+                "not_connected": {
+                  "title": "{{provider}} no está conectado",
+                  "body": "Conéctalo para ver o crear una solicitud de revisión ({{reviewLabel}})."
                 }
               },
               "loadFailedOnMachine": "No se pudo cargar desde {{machine}}: {{detail}}",

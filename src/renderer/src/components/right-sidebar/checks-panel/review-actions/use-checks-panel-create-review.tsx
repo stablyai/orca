@@ -15,7 +15,15 @@ import { translate } from '@/i18n/i18n'
 import type { PullRequestGenerationFields } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import { useGenerateBeforeCreatePullRequest } from '../../hosted-review/creation/use-generate-before-create-pull-request'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
+import { readBranchIsEmpty } from './checks-panel-review-creation'
 import { useChecksPanelCreatedReview } from './use-checks-panel-created-review'
+import {
+  createExceptionOutcome,
+  createResultOutcome,
+  type PullRequestCreateOutcome
+} from './pull-request-create-outcome'
+import { noCommitsState } from '../presentation/checks-panel-empty-state'
+import { track } from '@/diagnostics/telemetry/telemetry'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
@@ -37,19 +45,24 @@ export function useChecksPanelCreateReview(
   const { workspace, panel, creation, gitStatus, eligibility, composer, branchActions } = groups
   const { activeWorktreeId, activeWorktreePath, branch, repo } = workspace
   const { panelContextKey, panelContextKeyRef } = panel
-  const { createPrInFlightRef, setCreatePrError, setIsCreatingPr } = creation
+  const { createPrInFlightRef, setCreatePrError, setCreatePrPushState, setIsCreatingPr } = creation
   const { setGitStatusRefreshNonce } = gitStatus
   const { createHostedReview, createStackedHostedReview, updatePullRequestGenerationRecord } =
     appStoreActions
   const {
     activePullRequestGenerationKey,
     createComposerOpen,
-    createPrPushFirst,
+    eligibilityHeadOidRef,
     hostedReviewCreateCopy,
     hostedReviewCreateProvider,
     hostedReviewCreation,
-    prCreationDefaults
+    prCreationDefaults,
+    pushBeforeCreate,
+    remoteStatus
   } = eligibility
+  const publishBeforeCreate =
+    pushBeforeCreate &&
+    (hostedReviewCreation?.blockedReason === 'no_upstream' || remoteStatus?.hasUpstream === false)
   const {
     handleGeneratePullRequestFields,
     prAiGenerationEnabled,
@@ -65,6 +78,19 @@ export function useChecksPanelCreateReview(
   } = composer
   const { pushBeforeCreatePullRequest } = branchActions
   const handlePullRequestCreated = useChecksPanelCreatedReview(groups)
+  const recordOutcome = useCallback(
+    (outcome: PullRequestCreateOutcome, draft: boolean, published = false): void =>
+      track('pull_request_create_outcome', {
+        provider:
+          hostedReviewCreateProvider === 'github' || hostedReviewCreateProvider === 'gitlab'
+            ? hostedReviewCreateProvider
+            : 'other',
+        outcome,
+        draft: draft && hostedReviewProviderSupportsDraft(hostedReviewCreateProvider),
+        published
+      }),
+    [hostedReviewCreateProvider]
+  )
 
   const createPullRequest = useCallback(
     async (stacked = false, generated?: PullRequestGenerationFields): Promise<void> => {
@@ -118,27 +144,39 @@ export function useChecksPanelCreateReview(
         return
       }
 
+      const headOid = eligibilityHeadOidRef.current
+      const pushState = { contextKey: requestContextKey, headOid }
       if (panelShowsRequest) {
         createPrInFlightRef.current = requestContextKey
+        setCreatePrPushState({ ...pushState, pushFirst: pushBeforeCreate })
         setIsCreatingPr(true)
         setCreatePrError(null)
       }
       let pushed = false
+      let needsPushAgain = false
       try {
-        const shouldPushBeforeCreate =
-          createPrPushFirst || hostedReviewCreation?.blockedReason === 'needs_push'
-        if (shouldPushBeforeCreate) {
-          const ok = await pushBeforeCreatePullRequest()
-          if (!ok) {
-            showCreateError(
-              translate(
-                'sourceControl.createReviewFailure.pushFailed',
-                'Push failed. Resolve the push error, then try again.'
-              )
-            )
+        if (
+          publishBeforeCreate &&
+          (await readBranchIsEmpty(activeWorktreeId, worktreePath, headOid, base, true, true))
+        ) {
+          recordOutcome('branch_not_ready', fields.draft)
+          showCreateError(noCommitsState(hostedReviewCreateCopy.reviewLabel, translate).description)
+          return
+        }
+        if (pushBeforeCreate) {
+          const pushError = await pushBeforeCreatePullRequest(publishBeforeCreate)
+          if (pushError !== null) {
+            recordOutcome('push_failed', fields.draft)
+            showCreateError(pushError)
             return
           }
           pushed = true
+          if (activePullRequestGenerationKey) {
+            updatePullRequestGenerationRecord(
+              activePullRequestGenerationKey,
+              clearPullRequestGenerationRequiresPushBeforeCreate
+            )
+          }
         }
         const createInput = {
           repoId: repo.id,
@@ -158,6 +196,7 @@ export function useChecksPanelCreateReview(
         const result = stacked
           ? await createStackedHostedReview(repo.path, createInput)
           : await createHostedReview(repo.path, createInput)
+        recordOutcome(createResultOutcome(result), fields.draft, pushed && publishBeforeCreate)
         // Read before linking changes the panel context key.
         const panelShowsReview = panel.mountedRef.current && isCurrentCreateRequest()
         if (result.ok) {
@@ -169,14 +208,9 @@ export function useChecksPanelCreateReview(
           if (prCreationDefaults.openAfterCreate && foreground) {
             openAppHttpLink(result.url, { worktreeId: activeWorktreeId })
           }
-          if (activePullRequestGenerationKey) {
-            updatePullRequestGenerationRecord(
-              activePullRequestGenerationKey,
-              clearPullRequestGenerationRequiresPushBeforeCreate
-            )
-          }
           return
         }
+        needsPushAgain = result.reason === 'no_upstream' || result.reason === 'needs_push'
         if ('existingReview' in result && result.existingReview?.url) {
           const number = result.existingReview.number
           toast.success(
@@ -208,12 +242,6 @@ export function useChecksPanelCreateReview(
               { provider: hostedReviewCreateProvider, number, url: result.existingReview.url },
               panelShowsReview
             )
-            if (activePullRequestGenerationKey) {
-              updatePullRequestGenerationRecord(
-                activePullRequestGenerationKey,
-                clearPullRequestGenerationRequiresPushBeforeCreate
-              )
-            }
             return
           }
         }
@@ -229,11 +257,16 @@ export function useChecksPanelCreateReview(
         }
         showCreateError(formatCreateError(result, pushed, hostedReviewCreateProvider))
       } catch (error) {
+        recordOutcome(createExceptionOutcome(error), fields.draft, pushed && publishBeforeCreate)
         showCreateError(localizedCreateException(error, hostedReviewCreateCopy.reviewLabel))
       } finally {
         if (createPrInFlightRef.current === requestContextKey) {
           createPrInFlightRef.current = null
           setIsCreatingPr(false)
+          // A retry after a landed push only creates.
+          setCreatePrPushState(
+            pushed && !needsPushAgain ? { ...pushState, pushFirst: false } : null
+          )
           setGitStatusRefreshNonce((value) => value + 1)
         }
       }
@@ -246,13 +279,11 @@ export function useChecksPanelCreateReview(
       createComposerOpen,
       createHostedReview,
       createStackedHostedReview,
-      createPrPushFirst,
       handlePullRequestCreated,
       hostedReviewCreateCopy.providerName,
       hostedReviewCreateCopy.reviewLabel,
       hostedReviewCreateCopy.titleLabel,
       hostedReviewCreateProvider,
-      hostedReviewCreation?.blockedReason,
       panel.mountedRef,
       panelContextKey,
       prBase,
@@ -263,7 +294,12 @@ export function useChecksPanelCreateReview(
       prDraft,
       prGenerating,
       prTitle,
+      pushBeforeCreate,
       pushBeforeCreatePullRequest,
+      publishBeforeCreate,
+      recordOutcome,
+      eligibilityHeadOidRef,
+      setCreatePrPushState,
       repo,
       updatePullRequestGenerationRecord,
       setIsCreatingPr,
@@ -274,6 +310,7 @@ export function useChecksPanelCreateReview(
     ]
   )
   const clearCreatePrError = useCallback(() => setCreatePrError(null), [setCreatePrError])
+  const onStopped = useCallback(() => recordOutcome('stopped', prDraft), [prDraft, recordOutcome])
   const { handleCreatePullRequest } = useGenerateBeforeCreatePullRequest({
     aiGenerationEnabled: prAiGenerationEnabled,
     canCreate: createComposerOpen,
@@ -285,6 +322,7 @@ export function useChecksPanelCreateReview(
     fieldsAreSeedPlaceholders: prFieldsAreSeedPlaceholders,
     generatePullRequestFields: handleGeneratePullRequestFields,
     generationKey: activePullRequestGenerationKey,
+    onStopped,
     repo
   })
   return { handleCreatePullRequest }

@@ -11,12 +11,12 @@ import type { ChecksPanelGroups } from '../panel/panel-groups'
 export function useChecksPanelCreatedReview({
   workspace,
   review,
-  polling,
-  reviewActions
-}: Pick<ChecksPanelGroups, 'workspace' | 'review' | 'polling' | 'reviewActions'>) {
+  polling
+}: Pick<ChecksPanelGroups, 'workspace' | 'review' | 'polling'>) {
   const { activeWorktree, activeWorktreeId, branch, operationStore, repo } = workspace
   const {
     fetchHostedReviewForBranch,
+    fetchPRForBranch,
     setRightSidebarOpen,
     setRightSidebarTab,
     updateWorktreeMeta
@@ -30,7 +30,6 @@ export function useChecksPanelCreatedReview({
     linkedPR
   } = review
   const { fetchGitLabDetails } = polling
-  const { refreshLinkedGitHubPullRequest } = reviewActions
   // Read outside the callback so its deps name exactly what it uses.
   const currentHeadOid = activeWorktree?.head ?? null
   return useCallback(
@@ -53,9 +52,6 @@ export function useChecksPanelCreatedReview({
       }
       try {
         const createdLink = resolveCreatedHostedReviewLink(result.provider, result.number)
-        if (activeWorktreeId && result.provider !== 'unsupported') {
-          await updateWorktreeMeta(activeWorktreeId, createdLink.worktree)
-        }
         const linkedReviewNumbers = {
           linkedGitHubPR: linkedPR,
           fallbackGitHubPR: fallbackGitHubPRNumber,
@@ -65,40 +61,40 @@ export function useChecksPanelCreatedReview({
           linkedGiteaPR,
           ...createdLink.lookup
         }
-        if (result.provider === 'gitlab') {
-          const refreshedReview = await refreshHostedReviewCard(fetchHostedReviewForBranch, {
-            repoPath: repo.path,
-            repoId: repo.id,
-            repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
-            branch,
-            currentHeadOid,
-            ...linkedReviewNumbers
+        const owner = { repoId: repo.id, repoOwnerExecutionHostId: getRepoExecutionHostId(repo) }
+        // Read before linking: the link changes the panel's context, which ends "Creating...".
+        const read =
+          result.provider === 'github'
+            ? fetchPRForBranch(repo.path, branch, {
+                force: true,
+                ...owner,
+                worktreeId: activeWorktreeId ?? undefined,
+                linkedPRNumber: result.number,
+                userRefresh: true
+              }).then(() => null)
+            : refreshHostedReviewCard(fetchHostedReviewForBranch, {
+                repoPath: repo.path,
+                ...owner,
+                branch,
+                currentHeadOid,
+                ...linkedReviewNumbers
+              })
+        const refreshedReview = await read.catch(() => null)
+        if (activeWorktreeId && result.provider !== 'unsupported') {
+          await updateWorktreeMeta(activeWorktreeId, createdLink.worktree, {
+            // Linking reads the review card itself unless the read above already did.
+            suppressHostedReviewRefresh: refreshedReview !== null
           })
-          if (!panelShowsReview) {
-            return
-          }
-          const refreshedGitLabReview =
-            refreshedReview?.provider === 'gitlab' ? refreshedReview : null
+        }
+        if (result.provider === 'gitlab' && panelShowsReview) {
+          const gitLabReview = refreshedReview?.provider === 'gitlab' ? refreshedReview : null
           await fetchGitLabDetails({
             mrNumberOverride: result.number,
-            headShaOverride: refreshedGitLabReview?.headSha,
-            projectRefOverride: refreshedGitLabReview?.gitlabProject,
+            headShaOverride: gitLabReview?.headSha,
+            projectRefOverride: gitLabReview?.gitlabProject,
             commitAsCurrent: true
           })
-          return
         }
-        if (result.provider !== 'github') {
-          await refreshHostedReviewCard(fetchHostedReviewForBranch, {
-            repoPath: repo.path,
-            repoId: repo.id,
-            repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
-            branch,
-            currentHeadOid,
-            ...linkedReviewNumbers
-          })
-          return
-        }
-        await refreshLinkedGitHubPullRequest(result.number)
       } catch {
         // The success toast keeps the hosted URL available; Checks can be refreshed manually.
       }
@@ -110,13 +106,13 @@ export function useChecksPanelCreatedReview({
       fallbackGitHubPRNumber,
       fetchGitLabDetails,
       fetchHostedReviewForBranch,
+      fetchPRForBranch,
       linkedAzureDevOpsPR,
       linkedBitbucketPR,
       linkedGiteaPR,
       linkedGitLabMR,
       linkedPR,
       operationStore,
-      refreshLinkedGitHubPullRequest,
       repo,
       setRightSidebarOpen,
       setRightSidebarTab,
