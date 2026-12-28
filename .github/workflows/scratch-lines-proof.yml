@@ -1,0 +1,70 @@
+# SCRATCH, never merged: are the Bun programs of #87558 the same as main's?
+name: scratch lines proof
+on:
+  push:
+    branches: [nwparker/scratch-lines-proof]
+permissions:
+  contents: read
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  proof:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {
+              runner: ubuntu-24.04,
+              state: alone,
+              new: e64dfe43f05ba6a9e949a418eb837b635fc4c1ff,
+              base: d8f38ced90fac2c55af6ff963c508f3089d3099d
+            }
+          - {
+              runner: ubuntu-24.04-arm,
+              state: alone,
+              new: e64dfe43f05ba6a9e949a418eb837b635fc4c1ff,
+              base: d8f38ced90fac2c55af6ff963c508f3089d3099d
+            }
+          - {
+              runner: ubuntu-24.04,
+              state: merged,
+              new: dae6dd0ae76ab8717c911a41ad69736d4721f0e1,
+              base: 5de2033b97b5f8a793b968ac229c4af045694e51
+            }
+          - {
+              runner: ubuntu-24.04-arm,
+              state: merged,
+              new: dae6dd0ae76ab8717c911a41ad69736d4721f0e1,
+              base: 5de2033b97b5f8a793b968ac229c4af045694e51
+            }
+          - {
+              runner: macos-15,
+              state: merged,
+              new: dae6dd0ae76ab8717c911a41ad69736d4721f0e1,
+              base: 5de2033b97b5f8a793b968ac229c4af045694e51
+            }
+          - {
+              runner: macos-15-intel,
+              state: merged,
+              new: dae6dd0ae76ab8717c911a41ad69736d4721f0e1,
+              base: 5de2033b97b5f8a793b968ac229c4af045694e51
+            }
+          - {
+              runner: windows-2025,
+              state: merged,
+              new: dae6dd0ae76ab8717c911a41ad69736d4721f0e1,
+              base: 5de2033b97b5f8a793b968ac229c4af045694e51
+            }
+    name: proof (${{ matrix.runner }}, ${{ matrix.state }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults: { run: { shell: bash } }
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, ref: '${{ matrix.new }}' }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, path: lab-src, sparse-checkout: lab/lines }
+      - run: bash lab-src/lab/lines/proof.sh "${{ matrix.base }}"
