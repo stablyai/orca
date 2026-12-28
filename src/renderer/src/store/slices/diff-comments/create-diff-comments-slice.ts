@@ -65,15 +65,26 @@ function markDeliveredDiffCommentsSent(
 ): void {
   const sentAt = Date.now()
   const isDelivered = createDeliveredDiffCommentMatcher(snapshots)
+  const cleanup = createDeliveredCleanup(snapshots.filter((snapshot) => snapshot.aiReview))
   const mutation = mutateDiffComments(set, owner, (existing) => {
+    const takenIds = new Set(existing.map((note) => note.id))
     let changed = false
-    const next = existing.map((note) => {
+    const next = existing.flatMap((note) => {
+      if (note.sentAt) {
+        return [note]
+      }
       // Only the delivered revision: a note edited since keeps its new text sendable.
-      if (note.sentAt || !isDelivered(note)) {
-        return note
+      if (isDelivered(note)) {
+        changed = true
+        return [{ ...note, sentAt }]
+      }
+      // A note joined since capture drops the delivered findings, as the host would; the joined ones stay sendable.
+      const left = note.aiReview ? cleanup.cleaned(note, takenIds) : note
+      if (left === note) {
+        return [note]
       }
       changed = true
-      return { ...note, sentAt }
+      return left ? [left] : []
     })
     return changed ? next : null
   })

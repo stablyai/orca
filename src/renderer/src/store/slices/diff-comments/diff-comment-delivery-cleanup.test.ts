@@ -212,6 +212,33 @@ describe('removing delivered review notes', () => {
     expect(shown(store)).toEqual(host.notes)
   })
 
+  it('keeps a delivered finding out of Send but a joined one sendable when removal fails', async () => {
+    const tag: AiReviewNoteTag = {
+      runId: 'r',
+      reviewerId: 'x',
+      reviewerLabel: 'X',
+      severity: 'nit',
+      title: 't'
+    }
+    const captured = { ...note('a'), aiReview: tag }
+    const joinedTag: AiReviewNoteTag = {
+      ...tag,
+      also: [{ reviewerId: 'y', reviewerLabel: 'Y', severity: 'nit', title: 'u', body: 'Joined' }]
+    }
+    const store = createStore([{ ...captured, aiReview: joinedTag }])
+    host.gate = async (updates) => {
+      if (updates.deliveredDiffCommentSnapshots) {
+        throw new Error('Sample removal refused')
+      }
+    }
+
+    expect(await store.getState().clearDeliveredDiffComments(OWNER, [captured])).toBe(false)
+
+    expect(shown(store).map((n) => [n.id, n.body, n.sentAt, n.aiReview?.reviewerId])).toEqual([
+      ['a:1', 'Joined', undefined, 'y']
+    ])
+  })
+
   it('shows the host’s later note of a cleaned note’s chain', async () => {
     const tag: AiReviewNoteTag = {
       runId: 'r',
