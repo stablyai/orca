@@ -351,6 +351,17 @@ it('tries once more by itself when the keychain can’t be read for a moment', a
   expect(await settled(account)).toBe('alex@example.com')
 })
 
+it('tells everybody of the account when another reader is faster than its own second try', async () => {
+  await signedInApp()
+  device.failsOnce = true
+  const account = await startApp()
+  const heard = vi.fn()
+  account.subscribe(heard)
+  while (!(await account.load())) {}
+  expect(heard).toHaveBeenCalled()
+  expect(account.getState()).toMatchObject({ account: { email: 'alex@example.com' } })
+})
+
 it('does not bring back an account from before the app was reinstalled', async () => {
   await signedInApp()
   device.storage.clear()

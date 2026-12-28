@@ -83,25 +83,37 @@ export function canRemove({ openedBy, publicKeyB64 }: Known, { list }: Read): bo
 }
 
 /**
- * The phone's hosts and the account's other computers. What the sign-in brought goes with it, or once
- * the computer left the account or was not used for 30 days; one paired by code always stays.
+ * Of the phone's hosts, those a person sees. What the sign-in brought goes with it, or once the
+ * computer left the account or was not used for 30 days; one paired by code always stays.
  */
-export function withAccountComputers(
-  stored: HostCatalogEntry[],
+export function shownHosts<T extends Known>(
+  stored: T[],
   { list }: Read,
   signInKey: string | null | undefined
-): HomeComputer[] {
-  if (!list?.computers.length && !stored.some((host) => host.openedBy)) {
+): T[] {
+  if (!stored.some((host) => host.openedBy)) {
     return stored
   }
   // Only hidden: it is back as it was once it is listed again.
   const isGone = ({ publicKeyB64: key }: Known) =>
     list !== null && (list.unused.includes(key) || (list.settled && !list.keys.includes(key)))
-  const hosts = stored.filter(
+  return stored.filter(
     (host) => !host.openedBy || (!isLeftover(host, stored, signInKey) && !isGone(host))
   )
+}
+
+/** The phone's hosts and the account's other computers. */
+export function withAccountComputers(
+  stored: HostCatalogEntry[],
+  { list }: Read,
+  signInKey: string | null | undefined
+): HomeComputer[] {
+  const hosts = shownHosts(stored, { list }, signInKey)
+  if (!list?.computers.length) {
+    return hosts
+  }
   const known = new Set(hosts.map((host) => host.publicKeyB64))
-  const others = list?.computers.filter((one) => !known.has(one.publicKey)) ?? []
+  const others = list.computers.filter((one) => !known.has(one.publicKey))
   return [...hosts, ...others.map(unopenedComputer)]
 }
 

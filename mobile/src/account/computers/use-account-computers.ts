@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useFocusEffect } from 'expo-router'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { subscribeConnectionRevival } from '../../diagnostics/connection/connection-revival-signal'
 import type { HostCatalogEntry, HostProfile } from '../../host-catalog/host-profile'
 import { phoneAccount } from '../phone-account'
-import { canRemove, withAccountComputers, type HomeComputer } from './account-computers'
+import { loadHosts, peekHosts } from '../../host-catalog/host-store'
+import { canRemove, shownHosts, withAccountComputers, type HomeComputer } from './account-computers'
 import { phoneComputers, type PhoneComputersState } from './phone-computers'
 
 // While there is none, the screen says it waits for one.
@@ -39,6 +41,33 @@ export function useHomeComputers(stored: HostCatalogEntry[]): HomeComputer[] {
   const state = usePhoneComputersState()
   const signInKey = useSignInKey()
   return useMemo(() => withAccountComputers(stored, state, signInKey), [stored, state, signInKey])
+}
+
+/** Those of `hosts` that a person sees; `hosts` itself while sign-in is off. */
+export function useShown<T extends HostCatalogEntry | HostProfile>(hosts: T[] | null): T[] | null {
+  const state = usePhoneComputersState()
+  const signInKey = useSignInKey()
+  return useMemo(() => hosts && shownHosts(hosts, state, signInKey), [hosts, state, signInKey])
+}
+
+/** The same at one moment, for a list that is read once. */
+export function shownNow<T extends HostCatalogEntry | HostProfile>(hosts: T[]): T[] {
+  return shownHosts(hosts, phoneComputers.getState(), phoneAccount.signInKey())
+}
+
+/** The computers a settings page lists; null until they are read. */
+export function useShownHosts(): HostProfile[] | null {
+  const signInKey = useSignInKey()
+  const [hosts, setHosts] = useState(peekHosts)
+  // Again once it is known who is signed in: until then their computers are left out.
+  useEffect(() => void loadHosts().then(setHosts), [signInKey])
+  return useShown(hosts)
+}
+
+/** Reads the stored computers when the page comes to the front, and again as in `useShownHosts`. */
+export function useReadOnFocus(read: () => () => void): void {
+  const signInKey = useSignInKey()
+  useFocusEffect(useCallback(() => read(), [read, signInKey]))
 }
 
 /** Keeps the account's list fresh while `shown`; asks nothing while signed out. */

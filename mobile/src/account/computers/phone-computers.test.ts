@@ -630,6 +630,31 @@ it('does not finish an opening whose sign-in is over', async () => {
   expect(asked).not.toHaveBeenCalled()
 })
 
+it('finishes an opening only once it is known that its sign-in is still there', async () => {
+  const before = await signedInApp()
+  const leave = new AbortController()
+  computer.beforeAnswer = async (method) => {
+    if (method === 'pairing.getEndpoints') {
+      computer.beforeAnswer = async () => {}
+      leave.abort()
+    }
+  }
+  expect(await before.open(STUDIO, leave.signal)).toEqual({ status: 'cancelled' })
+  device.beforeKeychain = async (key) => {
+    if (key === 'orca.phone-account') {
+      throw new Error('keychain is locked')
+    }
+  }
+  const app = await startApp()
+  const asked = vi.fn(async () => {})
+  computer.beforeAnswer = asked
+  expect(await recover()).toBe('deferred')
+  expect(asked).not.toHaveBeenCalled()
+  device.beforeKeychain = async () => {}
+  await app.phoneAccount.load()
+  await vi.waitFor(() => expect(app.stored()).toEqual([STUDIO.publicKey]))
+})
+
 it('takes along a computer whose QR code was scanned in vain', async () => {
   const app = await signedInApp()
   await app.open(STUDIO)

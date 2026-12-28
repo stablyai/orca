@@ -16,6 +16,7 @@ type App = {
   path: 'lan' | 'relay'
   rejected: boolean
   opened: string[]
+  stored: HostProfile[]
   redialed: string[]
   pushed: unknown[]
   left: boolean
@@ -28,6 +29,7 @@ const fresh = vi.hoisted(() => (): App => ({
   path: 'lan',
   rejected: false,
   opened: [],
+  stored: [],
   redialed: [],
   pushed: [],
   left: false,
@@ -45,9 +47,14 @@ vi.mock('lucide-react-native', () =>
     )
   )
 )
-vi.mock('expo-router', () => {
+vi.mock('expo-router', async () => {
+  const { useEffect } = await import('react')
   const router = { push: (to: unknown) => void app.now.pushed.push(to) }
-  return { useRouter: () => router, useIsFocused: () => true }
+  return {
+    useRouter: () => router,
+    useIsFocused: () => true,
+    useFocusEffect: (effect: () => () => void) => useEffect(effect, [effect])
+  }
 })
 vi.mock('../../components/nav-bar/NavBar', () => ({
   NavBar: ({ title }: { title?: string }) => ((app.now.title = title), null)
@@ -59,7 +66,11 @@ vi.mock('../screens/use-leave-for-home', () => ({
   useLeaveForHome: (leave: boolean) => void (app.now.left = leave)
 }))
 vi.mock('../../host-route-exit', () => ({ leaveHostRoute: () => {} }))
-vi.mock('../../host-catalog/host-store', () => ({ loadHostCatalog: async () => [] }))
+vi.mock('../../host-catalog/host-store', () => ({
+  loadHostCatalog: async () => [],
+  loadHosts: async () => app.now.stored,
+  peekHosts: () => null
+}))
 vi.mock('../../host-catalog/host-metadata-store', () => ({ isLeftover: () => false }))
 vi.mock('../../theme/themed-styles', () => ({
   themedStyleSheet: () => null,
@@ -157,6 +168,32 @@ async function openPage(publicKey: string) {
   await draw(OpenAccountComputer, { publicKey, renew: false, onOpened })
 }
 const onOpened = () => {}
+
+it('lists in the settings only what Home shows, and reads again once the account is known', async () => {
+  const { useReadOnFocus, useShown, useShownHosts } = await import('./use-account-computers')
+  const own = { ...paired, id: 'host-2', publicKeyB64: 'office', openedBy: 'me' }
+  let reads = 0
+  const read = () => ((reads += 1), () => {})
+  let names: unknown
+  const Page = () => {
+    useReadOnFocus(read)
+    names = [useShownHosts(), useShown(app.now.stored)].map((all) => all?.map((one) => one.id))
+    return null
+  }
+  Object.assign(app.now, { signInKey: undefined, stored: [paired] })
+  await draw(Page, {})
+  expect(names).toEqual([['host-1'], ['host-1']])
+  Object.assign(app.now, { signInKey: 'me', stored: [paired, own] })
+  await draw(Page, {})
+  expect(reads).toBe(2)
+  expect(names).toEqual([
+    ['host-1', 'host-2'],
+    ['host-1', 'host-2']
+  ])
+  app.now.computers = list(listed('studio', 'Studio Mac'))
+  await draw(Page, {})
+  expect(names).toEqual([['host-1'], ['host-1']])
+})
 
 it('names only the computer that is being opened', async () => {
   app.now.computers = list(listed('studio', 'Studio Mac'))

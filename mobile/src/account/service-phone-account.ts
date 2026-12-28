@@ -197,8 +197,8 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
 
   async function load(): Promise<boolean> {
     const loaded = await store.load()
-    if (state === 'off' && store.current.session) {
-      // The keychain could not be read at start.
+    if (typeof state === 'string' && store.current.session) {
+      // Everybody who waits hears of it, whoever was the first to read it.
       show()
     }
     return loaded
