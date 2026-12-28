@@ -36308,6 +36308,16 @@
         "expired": "Este inicio de sesión caducó. Empieza de nuevo en Orca."
       }
     },
+    "workIntro": {
+      "title": "Los agentes trabajadores y el seguimiento de tareas ahora son opcionales",
+      "body": "Tus bots también pueden hacer el trabajo ellos mismos y mantener las tareas y preguntas solo en el chat.",
+      "openSettings": "Abrir ajustes",
+      "keep": "Mantener como está",
+      "exampleRequest": "Corregir el error de inicio de sesión",
+      "exampleTask": "Encontrar y corregir la causa",
+      "exampleWorker": "Corrección de inicio de sesión",
+      "exampleQuestion": "¿Eliminar Node 18?"
+    },
     "sharedAgents": {
       "ownerOffline": "El equipo de {{ownerName}} está desconectado",
       "unshared": "Este agente ya no está compartido."
