@@ -1,7 +1,6 @@
 # Exports in src/ and mobile/ that nothing reads, as "<file name> <export>" so a folder move changes nothing.
 # RATCHET: this list may only SHRINK. Compile-time proofs have no reader by design; the rest wait for a decision.
 # Prune after deleting or wiring one: pnpm check:unused-export-ratchet --prune
-AppPageScreen.tsx AppPageScreen
 acp-kept-agent-state.ts acpKeptSessionIds
 acp-kept-temp-folders.ts acpSharedRelayAttemptId
 acp-kept-temp-folders.ts adoptAcpKeptTempFolderForRelay
@@ -21,9 +20,6 @@ agy-non-google-auth.ts agySettingsUseNonGoogleAuth
 agy-non-google-auth.ts agyUserConfigUsesGateway
 antigravity-profile-login.ts disconnectedAntigravityAccount
 app-memory-buckets.ts bucketElectronMetrics
-app-page-generation.ts installNewestAppPage
-app-page-generation.ts openRecordedAppPage
-app-page-record.ts saveAppPageRecord
 ast-editor-queries.ts findDocumentHighlightsInText
 automatic-switch-onward.ts automaticSwitchStopMarker
 backend-window-graph-ipc-channels.ts BackendWindowGraphIpcInvokeChannel
@@ -90,7 +86,6 @@ golden-recording.ts compareGolden
 golden-recording.ts expectGoldenFile
 golden-recording.ts goldenRecording
 golden-recording.ts writeGolden
-home-spare-page.ts bootAppPage
 hook-mount.ts settleQueryNotifications
 host-app-version-store.ts loadHostAppVersion
 host-app-version-store.web.ts loadHostAppVersion
@@ -109,7 +104,6 @@ journal-outcome-format-3.ts OutcomeFormat3DeclaresPauseKeys
 journal-storage-row-schema.ts JournalRowsAreDeclared
 journal-storage-schema.ts StoredValuesAreDeclared
 label-colors.ts normalizeGitHubLabelList
-launch-reopened.ts markLaunchReopened
 layout-owner-pane-intents.ts hasHeldDragEnds
 main-owned-session-rows.ts ExternalRowChangeDeps
 mcp-servers-params.ts McpServerAddParams
@@ -181,9 +175,7 @@ session-workers-method.ts workerResultSummary
 session-write-trace.ts SessionWriteTraceOp
 setup-script-prompt-inspection-cache.ts clearSetupScriptPromptInspectionCache
 shared-app-page.ts appPageShownFor
-shared-app-page.ts decideSharedAppPage
 shared-app-page.ts refuseAppPageScreen
-shared-app-page.ts setSharedAppPage
 shared-bot-host-catalog.ts isSharedBotHostOnceListed
 sidebar-inputs-feed.test-fixture.ts TestPhone
 sidebar-inputs-feed.test-fixture.ts truthOf
@@ -225,7 +217,6 @@ testing-panel.ts StoredValue
 testing-plugin-data.ts MockPluginData
 use-mcp-host-workspaces.ts useMcpHostWorkspacesLoading
 use-native-chat-media-viewer-focus.ts nominateNativeChatMediaViewerReplacement
-use-page-recovery.ts buildIsAtFault
 use-phone-bot-item-question-steps.ts useBotItemHeldAnswers
 vitest-recording-scheduler.ts reactActQueuePrimed
 vitest-recording-scheduler.ts vitestRecordingScheduler
