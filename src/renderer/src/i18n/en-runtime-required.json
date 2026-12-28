@@ -1416,6 +1416,9 @@
           }
         }
       },
+      "nativeChatCliFork": {
+        "noSavedConversation": "This chat has no saved conversation to copy."
+      },
       "rateLimits": {
         "errors": {
           "antigravityAccountUnconfirmed": "Antigravity usage is not available. Orca could not confirm which account it belongs to. Refresh usage to try again.",
@@ -3473,6 +3476,9 @@
     "antigravityKeychainUnanswered": "The keychain didn't answer. Unlock it and try again.",
     "antigravityMultipleSignInRequests": "Antigravity started more than one Google sign-in request.",
     "antigravitySigningInSelectLater": "Antigravity is signing in. Select an account after it finishes.",
+    "chatCopyAfterRewind": "Send a message after rewinding this chat, then open it in a terminal.",
+    "chatCopyNotOnHost": "This chat has no saved conversation available on this host.",
+    "chatCopySaveUnconfirmed": "Could not confirm this conversation was saved. Try again after the agent responds.",
     "claudeAccountAlreadyAdded": "This Claude account is already added.",
     "claudeCommandExited": "Claude command exited with code {{code}}.",
     "claudeCommandExitedWithoutCode": "Claude command exited with code unknown.",
