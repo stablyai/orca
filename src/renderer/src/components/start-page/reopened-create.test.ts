@@ -167,3 +167,42 @@ it('creates from the pull request, with its note, each time a failed create is r
     { linkedPR: 7, baseBranch: 'refs/pull/7/head', note: 'mind the totals' }
   ])
 })
+
+it('replaces a generated note, not a typed one, when another pull request is picked after Reopen', async () => {
+  const other = {
+    ...pullRequest,
+    number: 8,
+    title: 'Sort the cart',
+    url: 'https://github.com/acme/shop/pull/8'
+  }
+  for (const [typed, kept] of [
+    ['', 'PR #8 — Sort the cart'],
+    ['mind the totals', 'mind the totals']
+  ] as const) {
+    useAppStore.setState({ pendingWorktreeCreations: {} })
+    store().openModal('new-workspace-composer', { initialRepoId: 'shop' })
+    let form = openForm()
+    await pass(50)
+    const pick = async (item: GitHubWorkItem) => {
+      act(() => form.card().onSmartGitHubItemSelect(item))
+      lookups.shift()!.answer({ baseBranch: `refs/pull/${item.number}/head` })
+      await pass(10)
+    }
+    await pick(pullRequest)
+    if (typed) {
+      act(() => form.card().onNoteChange(typed))
+    }
+    act(() => form.card().onCreate())
+    await pass(100)
+    form.close()
+    const [request] = requests()
+    act(() => request!.creationStartup!.onLegacyPreparationFailure!(new Error('no startup plan')))
+    act(() => clickReopen())
+    form = openForm()
+    await pass(50)
+    act(() => form.card().onClearSmartNameSelection())
+    await pick(other)
+    expect(form.card().note).toBe(kept)
+    form.close()
+  }
+})
