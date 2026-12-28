@@ -131,9 +131,11 @@ beforeEach(async () => {
   } as unknown as StructuredAgentSessionHost)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only these ports are used, over real item, attachment and mail stores.
   runtime = {
-    getOrchestrationDb: () => mail,
-    getExistingOrchestrationDb: () => mail,
     parts: {
+      orchestration: {
+        getOrchestrationDb: () => mail,
+        getExistingOrchestrationDb: () => mail
+      },
       chatHost: { ensureStructuredAgentSessionHost: async () => {} },
       chats: { publishStructuredAgentSessionTab: async () => {}, chatTabPersonOf: () => 'owner' },
       mail: { notifyMessageArrived: () => {} }

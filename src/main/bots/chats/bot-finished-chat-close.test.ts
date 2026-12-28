@@ -114,6 +114,10 @@ describe('closeFinishedBotChat', () => {
           getBotsIncludingPending: () => bg.bots
         }),
       parts: {
+        orchestration: {
+          getExistingOrchestrationDb: () => d,
+          getOrchestrationDb: () => d
+        },
         chatHost: { ensureStructuredAgentSessionHost: async () => {} },
         chats: {
           chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
@@ -133,8 +137,6 @@ describe('closeFinishedBotChat', () => {
         },
         tabClose: { closeChatTabs: async () => ({ hostList: true }) }
       },
-      getExistingOrchestrationDb: () => d,
-      getOrchestrationDb: () => d,
       listAutomations: () => automations,
       lookAround: {
         botOfLook: (id: string) => (lookSessions.has(id) ? bot.id : null),

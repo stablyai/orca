@@ -51,8 +51,8 @@ const runtime = (orchestrationDb: OrchestrationDb, paneConversation = 'worker-co
     handle === 'term_resumed' ? 'tab_new:leaf_new' : null,
   getTerminalHandleForPaneKey: (paneKey: string) =>
     paneKey === 'tab_new:leaf_new' ? 'term_resumed' : null,
-  getExistingOrchestrationDb: () => orchestrationDb,
   parts: {
+    orchestration: { getExistingOrchestrationDb: () => orchestrationDb },
     agents: {
       getAgentStatusRowsForPane: () =>
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
