@@ -30,7 +30,7 @@ import NewWorkspaceComposerCard from '@/components/new-workspace/composer/NewWor
 import { restoreAgentSettingsInvoker } from '@/components/agent/restore-agent-settings-invoker'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { useComposerHostedAddProject } from '../new-workspace/project-selection/use-composer-hosted-add-project'
-import { useComposerState } from '@/hooks/useComposerState'
+import type { useComposerState } from '@/hooks/useComposerState'
 import { usePluginTaskComposerState } from '@/components/new-workspace/composer/use-plugin-task-launch'
 import type { ComposerSubmitOutcome } from '@/hooks/composer-state/workspace-target/composer-target-store'
 import {
