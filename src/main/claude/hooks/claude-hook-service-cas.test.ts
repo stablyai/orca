@@ -40,6 +40,7 @@ vi.mock('../../agent-hooks/installation/configuration/hooks-json-write', async (
 })
 
 import { ClaudeHookService } from '../hook-service'
+import { serializeClaudeAgentViewConfig } from '../agent-view/agent-view-config-lock'
 import { CLAUDE_HOOK_SETTINGS, getStatusLineInstallMarkerPath } from './hook-settings'
 
 let root = ''
@@ -235,7 +236,22 @@ describe('ClaudeHookService CAS retries (#18092)', () => {
         injectSentinel(configPath, { after_remove_race: true })
       }
     }
-    expect(service.remove().state).toBe('not_installed')
+    const account = join(root, 'userData', 'claude-profiles', 'work', 'home', 'settings.json')
+    mkdirSync(dirname(account), { recursive: true })
+    const snapshot = readJson(configPath)
+    writeFileSync(account, JSON.stringify(snapshot))
+    // The copy already read the old hooks, but has yet to publish the new preference.
+    const publish = Promise.withResolvers<void>()
+    const copying = serializeClaudeAgentViewConfig(account, async () => {
+      await publish.promise
+      writeFileSync(account, JSON.stringify({ ...snapshot, theme: 'dark' }))
+    })
+    const removing = service.remove()
+    publish.resolve()
+    await copying
+    expect((await removing).state).toBe('not_installed')
+    expect(readJson(account).hooks).toEqual({})
+    expect(readJson(account).theme).toBe('dark')
     expect(removeInjected).toBe(true)
     expect(readJson(configPath)).toMatchObject({
       sentinel_race: 'kept',

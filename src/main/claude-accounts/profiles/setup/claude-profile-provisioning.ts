@@ -17,7 +17,11 @@ import {
   type ClaudeProfileReport,
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
-import { keepAccountShortcut, personalKeybindings } from './claude-profile-keybindings'
+import {
+  accountKeybindings,
+  personalKeybindings,
+  syncMissingKeybindings
+} from './claude-profile-keybindings'
 import { syncClaudeProfileSettings } from './claude-profile-settings'
 import {
   nextCopiedServers,
@@ -236,10 +240,15 @@ export async function provisionClaudeProfile(args: {
   for (const name of entries) {
     const heldName = args.skipManagedHooks ? name.toLowerCase() : undefined
     // A kept keybindings.json keeps its own marker.
-    if (
-      heldName === markerName ||
-      (name === markerName && report.surfaces['keybindings.json'] === 'user-owned')
-    ) {
+    if (name === markerName && report.surfaces['keybindings.json'] === 'user-owned') {
+      continue
+    }
+    if (heldName === markerName) {
+      if (!entries.has('keybindings.json')) {
+        await syncMissingKeybindings(defaultHome, args.profileHome).catch((error: unknown) =>
+          warnClaudeProfile(report, 'keybindings.json', error)
+        )
+      }
       continue
     }
     const source = join(defaultHome, name)
@@ -276,12 +285,8 @@ export async function provisionClaudeProfile(args: {
       const marker = (home: string) => readClaudeProfileObject(join(home, markerName))
       let render: ((raw: Buffer, current?: Buffer) => Buffer) | undefined
       if (personalOnly) {
-        render = (raw, current) => {
-          const personal = personalKeybindings(raw, marker(defaultHome))
-          return current
-            ? keepAccountShortcut(personal, current, marker(args.profileHome))
-            : personal
-        }
+        render = (raw, current) =>
+          accountKeybindings(raw, marker(defaultHome), current, args.profileHome)
       } else if (memoryImport) {
         render = () => Buffer.from(CLAUDE_PROFILE_MEMORY_IMPORT)
       }
@@ -293,7 +298,7 @@ export async function provisionClaudeProfile(args: {
       if (name.toLowerCase() === 'keybindings.json') {
         // Adding and removing Orca's shortcut can leave other whitespace behind.
         record.userText = (raw, home) =>
-          personalKeybindings(raw, marker(home)).toString('utf8').replace(/\s/g, '')
+          personalKeybindings(raw, marker(home)).keys.toString('utf8').replace(/\s/g, '')
       }
       // The marker is Orca's own state, so it holds no edits to keep.
       return copyClaudeProfileFile(source, target, render, name === markerName ? undefined : record)

@@ -11,7 +11,8 @@ import {
   ownership,
   markerName,
   planClaudeAgentViewInstall,
-  planClaudeAgentViewDisable
+  planClaudeAgentViewDisable,
+  removedClaudeAgentViewShortcut
 } from './agent-view-binding-plan'
 import { refreshClaudeAgentView } from './agent-view-install'
 import { serializeClaudeAgentViewConfig } from './agent-view-config-lock'
@@ -27,9 +28,20 @@ async function readOptional(path: string): Promise<string | null> {
   }
 }
 
+async function removedPersonalShortcut(dir: string): Promise<boolean> {
+  const raw = await readOptional(join(dir, markerName))
+  const marker = raw && parseHooksJsonText(raw)
+  if (!marker) {
+    return false
+  }
+  const config = parseClaudeAgentViewBindings(await readOptional(join(dir, 'keybindings.json')))
+  return removedClaudeAgentViewShortcut(config, marker)
+}
+
 export async function reconcileClaudeAgentViewConfig(
   configPath: string,
-  enabled: boolean
+  enabled: boolean,
+  personalDir?: string
 ): Promise<void> {
   await refreshClaudeAgentView(configPath)
   await serializeClaudeAgentViewConfig(configPath, async () => {
@@ -37,13 +49,14 @@ export async function reconcileClaudeAgentViewConfig(
     const markerPath = join(configDir, markerName)
     const markerRaw = await readOptional(markerPath)
     const previous = markerRaw === null ? undefined : parseHooksJsonText(markerRaw)
-    if (!enabled && previous?.owner !== ownership.owner) {
+    const install = enabled && (!personalDir || !(await removedPersonalShortcut(personalDir)))
+    if (!install && previous?.owner !== ownership.owner) {
       return
     }
     const path = join(configDir, 'keybindings.json')
     const raw = await readOptional(path)
     const config = parseClaudeAgentViewBindings(raw)
-    if (enabled) {
+    if (install) {
       if (!config) {
         return
       }
@@ -60,6 +73,7 @@ export async function reconcileClaudeAgentViewConfig(
       await writeHooksJsonAsync(markerPath, plan.marker)
       if (raw !== null && plan.config && plan.removals.length > 0) {
         await writeHooksJsonAsync(path, plan.config, {
+          expectedRaw: raw,
           serialized: removeClaudeAgentViewBindings(raw, plan.removals)
         })
       }

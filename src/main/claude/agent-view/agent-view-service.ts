@@ -142,7 +142,11 @@ export class ClaudeAgentViewService {
           this.configs.delete(dir)
           continue
         }
-        await this.deps.reconcileConfig(join(dir, 'settings.json'), enabled)
+        await this.deps.reconcileConfig(
+          join(dir, 'settings.json'),
+          enabled,
+          id ? this.defaultConfig : undefined
+        )
       }
       const root = enabled ? await this.deps.ensurePlugin(this.userDataPath) : undefined
       if (generation === this.generation) {
@@ -159,7 +163,11 @@ export class ClaudeAgentViewService {
     this.configs.add(dir)
     return this.enqueue(async () => {
       if (this.profileBinding !== undefined) {
-        await this.deps.reconcileConfig(join(dir, 'settings.json'), this.profileBinding)
+        await this.deps.reconcileConfig(
+          join(dir, 'settings.json'),
+          this.profileBinding,
+          this.defaultConfig
+        )
       }
     })
   }

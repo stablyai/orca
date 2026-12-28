@@ -30,6 +30,7 @@ import {
   refreshClaudeAgentView,
   removeClaudeAgentView
 } from './agent-view/agent-view-install'
+import { serializeClaudeAgentViewConfig } from './agent-view/agent-view-config-lock'
 import {
   getWindowsClaudeHookExecutablePath,
   getWindowsClaudeHookFileStatus,
@@ -348,25 +349,28 @@ export class ClaudeHookService {
     return undefined
   }
 
-  remove(): AgentHookInstallStatus {
+  async remove(): Promise<AgentHookInstallStatus> {
     const { agent, settings } = this.options
     removeClaudeHookPlugin(agent)
     const profiles =
       agent === 'claude' ? listClaudeProfileHomes(getAppEnvironment().getPath('userData')) : []
-    let failure: AgentHookInstallStatus | undefined
-    // A malformed profile must not keep the other accounts registered.
-    for (const configDir of [undefined, ...profiles]) {
+    const remove = async (configDir?: string) => {
       const configPath = getConfigPath(settings, configDir)
       try {
-        const result = this.removeFromConfig(configPath)
-        failure ??= result
-        if (agent === 'claude') {
-          removeClaudeAgentView(configPath)
+        if (agent !== 'claude') {
+          return this.removeFromConfig(configPath)
         }
+        // A pending profile copy can still publish its old settings and shortcut.
+        return await serializeClaudeAgentViewConfig(configPath, async () => {
+          const result = this.removeFromConfig(configPath)
+          removeClaudeAgentView(configPath)
+          return result
+        })
       } catch (error) {
-        failure ??= errorStatus(agent, error)
+        return errorStatus(agent, error)
       }
     }
+    const results = await Promise.all([remove(), ...profiles.map(remove)])
     if (agent === 'claude') {
       try {
         // Explicit uninstall resets opt-out memory for a future re-enable.
@@ -375,7 +379,7 @@ export class ClaudeHookService {
         // Marker cleanup is best-effort.
       }
     }
-    return failure ?? this.getStatus()
+    return results.find(Boolean) ?? this.getStatus()
   }
 }
 

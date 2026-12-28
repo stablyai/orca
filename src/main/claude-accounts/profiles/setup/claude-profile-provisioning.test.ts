@@ -406,16 +406,40 @@ it('syncs personal keys without importing or losing the account’s Agent View s
 
   await reconcileClaudeAgentViewConfig(join(fixture.profileHome, 'settings.json'), true)
   await sync()
-  writeFileSync(personal, '{"bindings":[{"context":"Chat","bindings":{"ctrl+a":"mine"}}]}')
+  writeFileSync(personal, readFileSync(personal, 'utf8').replace('ctrl+alt+g', 'ctrl+a'))
   await sync()
   expect(keys()).toEqual([
     { context: 'Chat', bindings: { 'ctrl+a': 'mine' } },
     { context: 'Chat', bindings: { 'ctrl+alt+h': 'command:orca-agent-view' } }
   ])
 
-  writeFileSync(account, readFileSync(personal))
+  writeFileSync(account, '{"bindings":[{"context":"Chat","bindings":{"ctrl+a":"mine"}}]}')
   await sync()
   expect(keys()).toEqual([{ context: 'Chat', bindings: { 'ctrl+a': 'mine' } }])
+})
+
+it('preserves a personal shortcut deletion across account sync and the first launch in a new account', async () => {
+  const fixture = profileFixture()
+  const personal = join(fixture.defaultHome, 'keybindings.json')
+  const account = join(fixture.profileHome, 'keybindings.json')
+  const sync = () => provisionClaudeProfile({ ...fixture, skipManagedHooks: true })
+  await reconcileClaudeAgentViewConfig(join(fixture.defaultHome, 'settings.json'), true)
+  await sync()
+  await reconcileClaudeAgentViewConfig(join(fixture.profileHome, 'settings.json'), true)
+  expect(readFileSync(account, 'utf8')).toContain('command:orca-agent-view')
+
+  const own = '{"bindings":[{"context":"Chat","bindings":{"ctrl+x":"mine"}}]}'
+  writeFileSync(personal, own)
+  await sync()
+  expect(readFileSync(account, 'utf8')).toBe(own)
+
+  const next = join(fixture.userHome, 'another-account')
+  const reassigned = '{"bindings":[{"context":"Chat","bindings":{"ctrl+alt+g":"mine"}}]}'
+  writeFileSync(personal, reassigned)
+  mkdirSync(next)
+  await provisionClaudeProfile({ ...fixture, profileHome: next, skipManagedHooks: true })
+  await reconcileClaudeAgentViewConfig(join(next, 'settings.json'), true, fixture.defaultHome)
+  expect(readFileSync(join(next, 'keybindings.json'), 'utf8')).toBe(reassigned)
 })
 
 it('drops copied project MCP servers when default omits mcpServers or removes project', async () => {

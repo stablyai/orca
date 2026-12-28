@@ -7,15 +7,23 @@ import {
 } from '#shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
-export function withClaudeAgentViewShortcut(
-  config: HooksConfig,
-  onlyChord?: string
-): HooksConfig | null {
-  const bindings = config.bindings ?? []
+function validBindings(config: HooksConfig) {
+  const bindings = config.bindings === undefined ? [] : config.bindings
   if (
     !Array.isArray(bindings) ||
     bindings.some((block) => !isPlainRecord(block) || !isPlainRecord(block.bindings))
   ) {
+    return null
+  }
+  return bindings
+}
+
+export function withClaudeAgentViewShortcut(
+  config: HooksConfig,
+  onlyChord?: string
+): HooksConfig | null {
+  const bindings = validBindings(config)
+  if (!bindings) {
     return null
   }
   const occupied = new Set<string>()
@@ -57,6 +65,24 @@ export function withClaudeAgentViewShortcut(
 
 export const ownership = { owner: 'stablyai/orca/claude-agent-view' }
 export const markerName = 'orca-agent-view.json'
+
+/** An attempted setup remembers a user deletion. Orca's own removal leaves setup pending. */
+export function removedClaudeAgentViewShortcut(
+  config: HooksConfig | null,
+  marker: HooksConfig
+): boolean {
+  const binding = marker.binding
+  return (
+    marker.owner === ownership.owner &&
+    marker.setup === 'attempted' &&
+    isPlainRecord(binding) &&
+    binding.context === 'Chat' &&
+    CLAUDE_AGENT_VIEW_SHORTCUTS.some(({ chord }) => binding.chord === chord) &&
+    !!config &&
+    !!validBindings(config) &&
+    planOwnedBindingRemoval(config, marker).removals.length === 0
+  )
+}
 
 function shortcutOwnership(config: HooksConfig, next: HooksConfig): HooksConfig {
   const block = config !== next && Array.isArray(next.bindings) ? next.bindings.at(-1) : undefined
