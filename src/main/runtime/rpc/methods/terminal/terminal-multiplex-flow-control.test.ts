@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   type TerminalStreamFrame,
   TerminalStreamOpcode,
@@ -496,15 +496,17 @@ it('tells a pane hidden meanwhile that the end of its flood was dropped', async 
   expect(opcodes).toContain(TerminalStreamOpcode.PausedOutputDropped)
 })
 
-it.each([
-  ['lines', numberedLines(0, 40), `${numberedLines(40, 45)}$ `],
-  ['wide characters', '日本語 é\r\n日本', '語 ü\r\n$ '],
-  ['an escape sequence', 'plain \x1b[3', '1mred\x1b[0m\r\n$ '],
-  ['a surrogate pair', 'smile \ud83d', '\ude00\r\n$ '],
-  ['a leading byte order mark', '\ufeffone\r\n', 'two\r\n$ ']
-])(
-  'shows each part once when a pushed image splits a held frame at %s',
-  async (_what, shown, rest) => {
+describe.each([
+  ['held', false],
+  ['still on its way from the daemon', true]
+])('a pushed image splits output that is %s', (_where, late) => {
+  it.each([
+    ['lines', numberedLines(0, 40), `${numberedLines(40, 45)}$ `],
+    ['wide characters', '日本語 é\r\n日本', '語 ü\r\n$ '],
+    ['an escape sequence', 'plain \x1b[3', '1mred\x1b[0m\r\n$ '],
+    ['a surrogate pair', 'smile \ud83d', '\ude00\r\n$ '],
+    ['a leading byte order mark', '\ufeffone\r\n', 'two\r\n$ ']
+  ])('shows each part once around %s', async (_what, shown, rest) => {
     const connection = connectionWithSixBytesOfCredit()
     const { state, runtime, receive } = connection
     state.ackTotalWindowBytes = 8 * 1024 * 1024
@@ -531,6 +533,19 @@ it.each([
     const serialize = screens.serializeAuthoritativeTerminalBuffer.bind(screens)
     vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockImplementationOnce(
       async (...args) => {
+        if (late) {
+          const daemon = new HeadlessEmulator({ cols: 80, rows: 24, scrollback: 1000 })
+          await daemon.write(shown)
+          const { snapshotAnsi, pendingEscapeTailAnsi } = daemon.getSnapshot()
+          return {
+            data: snapshotAnsi,
+            pendingEscapeTailAnsi,
+            cols: 80,
+            rows: 24,
+            seq: shown.length,
+            source: 'headless'
+          }
+        }
         runtime.parts.ingestion.onPtyData(stream.ptyId, shown, Date.now())
         const image = await serialize(...args)
         runtime.parts.ingestion.onPtyData(stream.ptyId, rest, Date.now())
@@ -539,6 +554,10 @@ it.each([
     )
     stream.ackPendingOutputOverflowed = true
     await state.sendAckRecoverySnapshot(stream)
+    if (late) {
+      runtime.parts.ingestion.onPtyData(stream.ptyId, shown + rest, Date.now())
+      stream.outputBatcher.flush()
+    }
     receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
     await writes
     await expected.write(shown + rest)
@@ -546,5 +565,37 @@ it.each([
     const screen = (emulator: HeadlessEmulator) =>
       emulator.getSnapshot({ scrollbackRows: 1000 }).snapshotAnsi
     expect(screen(viewer)).toBe(screen(expected))
+  })
+})
+
+it.each([
+  ['wholly', '$ '],
+  ['partly', '']
+])('still delivers a query in late output that a pushed image shows %s', async (_how, next) => {
+  const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const stream = await open(1)
+  markHiddenRendererPty(stream.ptyId)
+  const shown = 'one\x1b[c'
+  vi.spyOn(runtime.parts.screens, 'serializeAuthoritativeTerminalBuffer').mockResolvedValueOnce({
+    data: 'one',
+    cols: 80,
+    rows: 24,
+    seq: shown.length,
+    source: 'headless'
+  })
+  stream.ackPendingOutputOverflowed = true
+  await state.sendAckRecoverySnapshot(stream)
+  events.length = 0
+  if (next) {
+    runtime.parts.ingestion.onPtyData(stream.ptyId, shown, Date.now())
   }
-)
+  runtime.parts.ingestion.onPtyData(stream.ptyId, next || `${shown}$ `, Date.now())
+  stream.outputBatcher.flush()
+
+  // The program waits for the viewer's one answer.
+  expect(events).toEqual([
+    [1, '\x1b[c'],
+    [1, '$ ']
+  ])
+})

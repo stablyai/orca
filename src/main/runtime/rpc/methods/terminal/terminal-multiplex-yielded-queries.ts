@@ -276,6 +276,28 @@ export function replaySnapshotCoveredQueries(
   }
 }
 
+/** The part of newly arrived output that the last recovery image does not show, or null when it shows all of it. */
+export function takeOutputAfterRecoveryImage(
+  connection: TerminalMultiplexConnection,
+  stream: TerminalMultiplexStream,
+  frame: TerminalOutputFrameChunk
+): TerminalOutputFrameChunk | null {
+  const image = stream.recoveryImage
+  if (!image || typeof frame.seq !== 'number' || frame.seq - frame.displayLength >= image.seq) {
+    return frame
+  }
+  const isShown = frame.seq <= image.seq
+  if (isShown) {
+    markYieldedQueriesDiscardedInFrames(stream, [frame])
+  }
+  const rest = isShown ? null : cutFrameAtSnapshot(stream, frame, image.seq)
+  if (rest !== frame) {
+    // The viewer has shown nothing past the image yet, so its parser still holds the image's escape tail.
+    replaySnapshotCoveredQueries(connection, stream, [], image.seq, image.pendingEscapeTailAnsi)
+  }
+  return rest
+}
+
 /** Main answers recent stateless queries the view will now never receive; each was owned by this stream alone. */
 export function answerUndeliveredYieldedQueries(
   runtime: TerminalMultiplexConnection['runtime'],

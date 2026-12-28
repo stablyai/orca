@@ -96,6 +96,10 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       }
       if (typeof serialized.seq === 'number') {
         const snapshotSeq = serialized.seq
+        stream.recoveryImage = {
+          seq: snapshotSeq,
+          pendingEscapeTailAnsi: serialized.pendingEscapeTailAnsi
+        }
         const isCovered = (chunk: TerminalOutputFrameChunk): boolean =>
           typeof chunk.seq === 'number' && chunk.seq <= snapshotSeq
         markYieldedQueriesDiscardedInFrames(stream, stream.ackPendingOutput.filter(isCovered))

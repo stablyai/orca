@@ -10,7 +10,8 @@ import { notePausedOutputDropped } from './terminal-multiplex-paused-output-drop
 import {
   markYieldedQueriesDiscardedInFrames,
   settleDeliveredYieldedQueries,
-  settleReplayedYieldedQuery
+  settleReplayedYieldedQuery,
+  takeOutputAfterRecoveryImage
 } from './terminal-multiplex-yielded-queries'
 import {
   isMultiplexStreamAttached,
@@ -147,13 +148,17 @@ export function installMultiplexFrameDelivery(state: TerminalMultiplexConnection
   }
   state.queueOrSendOutput = (
     stream: TerminalMultiplexStream,
-    chunk: TerminalOutputFrameChunk
+    arrived: TerminalOutputFrameChunk
   ): void => {
     if (!isMultiplexStreamAttached(state, stream)) {
       return
     }
     if (stream.outputPaused) {
       notePausedOutputDropped(state, stream)
+      return
+    }
+    const chunk = takeOutputAfterRecoveryImage(state, stream, arrived)
+    if (!chunk) {
       return
     }
     if (

@@ -112,6 +112,8 @@ export type TerminalMultiplexStream = {
   yieldedQueryScan: TerminalReplyQueryScanState
   /** A recovery went out screen-only while the link was saturated; history follows once it drains. */
   ackRecoveryHistoryOwed: boolean
+  /** The last recovery image; a daemon's image can show output that has yet to reach this process. */
+  recoveryImage: { seq: number; pendingEscapeTailAnsi?: string } | null
   pendingOutput: TerminalOutputChunk[]
   pendingOutputBytes: number
   pendingOutputOverflowed: boolean

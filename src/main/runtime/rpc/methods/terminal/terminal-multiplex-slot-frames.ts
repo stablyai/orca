@@ -273,6 +273,12 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         const pendingOutput = stream.pendingOutput.splice(0)
         if (shouldFlushPendingOutput) {
           if (typeof requestId !== 'number') {
+            if (typeof sentSnapshotOutputSeq === 'number') {
+              stream.recoveryImage = {
+                seq: sentSnapshotOutputSeq,
+                pendingEscapeTailAnsi: sentSnapshotEscapeTail
+              }
+            }
             replaySnapshotCoveredQueries(
               state,
               stream,
