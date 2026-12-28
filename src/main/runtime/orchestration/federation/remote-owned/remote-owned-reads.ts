@@ -1,5 +1,6 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../orchestration-error'
+import type { AgentMailPart } from '../../mailbox/agent-mail-part'
 import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 import {
   countRemoteDispatches,
@@ -12,8 +13,8 @@ import type { PeerServerAnswerStatus } from '../peer-mail/peer-mail-relay'
 
 type ReadsRuntime = Pick<
   OrcaRuntimeService,
-  'getOrchestrationDb' | 'resolveOrchestrationWorkerServer' | 'getPeerServerAnswerStatus'
->
+  'getOrchestrationDb' | 'resolveOrchestrationWorkerServer'
+> & { parts: { mail: Pick<AgentMailPart, 'getPeerServerAnswerStatus'> } }
 
 /**
  * A remote worker's server as this Orca names it. `asOf` is when this Orca recorded the server's
@@ -69,7 +70,7 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
   )
   const heard = server.repaired
     ? undefined
-    : runtime.getPeerServerAnswerStatus(record.environment_id)
+    : runtime.parts.mail.getPeerServerAnswerStatus(record.environment_id)
   const reachable = heard?.unreachableSince ? false : heard?.answeredAt ? true : undefined
   const closedBecause = link?.state === 'closed' ? link.last_error : null
   const owedStop = record.stop_owed

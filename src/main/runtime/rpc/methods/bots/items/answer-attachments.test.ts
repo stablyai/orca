@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdtemp, readFile, rm, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -144,11 +145,16 @@ it('claims an item answer for the chat it actually mails and replays the same an
       getExistingOrchestrationDb: () => mail,
       ensureStructuredAgentSessionHost: async () => {},
       parts: {
-        chats: { publishStructuredAgentSessionTab: async () => {}, chatTabPersonOf: () => 'owner' }
+        chats: { publishStructuredAgentSessionTab: async () => {}, chatTabPersonOf: () => 'owner' },
+        mail: { notifyMessageArrived: () => {} }
       },
-      notifyMessageArrived: () => {},
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-      bots: { list: () => [bot], assertEnabled: () => {}, setHome: async () => bot },
+      bots: {
+        list: () => [bot],
+        assertEnabled: () => {},
+        setHome: async () => bot,
+        workChoices: () => BOT_WORK_CHOICE_DEFAULTS
+      },
       botItems: {
         store: () => items,
         openedStore: () => items,

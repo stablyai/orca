@@ -5,8 +5,10 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Collapse } from '@/components/ui/collapse'
 import { DialogFooter } from '@/components/ui/dialog'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { cn } from '@/lib/class-names'
 import type {
   WslMovePreview,
   WslMoveRowRef
@@ -61,6 +63,15 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
   const { distro, rows, selected, preview, blockers } = props
   const isOffline = useAppStoreKey('wslBridgeOffline')
   const wayBack = useWslBridgeWayBack()
+  const [lastCounts, setLastCounts] = React.useState<WslMoveCounts | null>(props.counts)
+  if (props.counts && props.counts !== lastCounts) {
+    setLastCounts(props.counts)
+  } else if (selected.length === 0 && lastCounts !== null) {
+    setLastCounts(null)
+  }
+  // Keep previous counts dimmed while re-checking the selection so the project list doesn't bounce.
+  const shownCounts =
+    selected.length > 0 ? (props.counts ?? (preview === null ? lastCounts : null)) : null
   const ready = selected.length > 0 && wslMovePreviewStartable(preview, blockers.length)
   return (
     <>
@@ -78,14 +89,24 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
           )}
         </p>
         <p data-testid="wsl-move-chats-stay">{wslMoveChatsStayCopy(t)}</p>
-        {preview?.outcome === 'ready' && preview.browserLoginsNotCarried ? (
-          <p data-testid="wsl-move-browser-logins">
-            {wslMoveBrowserLoginsNotCarried(preview.browserLoginsNotCarried, t)}
+        <Collapse
+          open={Boolean(preview?.outcome === 'ready' && preview.browserLoginsNotCarried)}
+          className="!mt-0"
+        >
+          {preview?.outcome === 'ready' && preview.browserLoginsNotCarried ? (
+            <p className="pt-3" data-testid="wsl-move-browser-logins">
+              {wslMoveBrowserLoginsNotCarried(preview.browserLoginsNotCarried, t)}
+            </p>
+          ) : null}
+        </Collapse>
+        <Collapse
+          open={Boolean(preview?.outcome === 'ready' && preview.relayedPhonesLoseProjects)}
+          className="!mt-0"
+        >
+          <p className="pt-3" data-testid="wsl-move-relayed-phones">
+            {wslMoveRelayedPhonesCopy(t)}
           </p>
-        ) : null}
-        {preview?.outcome === 'ready' && preview.relayedPhonesLoseProjects ? (
-          <p data-testid="wsl-move-relayed-phones">{wslMoveRelayedPhonesCopy(t)}</p>
-        ) : null}
+        </Collapse>
         {rows.length > 0 ? (
           <div className="space-y-1.5">
             <div className="text-xs font-medium text-muted-foreground">
@@ -111,38 +132,50 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
                 )
               })}
             </ul>
-            {selected.length > 0 && props.counts ? (
-              <div className="text-xs text-muted-foreground" data-testid="wsl-move-counts">
-                {countsLine(props.counts, t)}
-              </div>
-            ) : null}
+            <Collapse open={Boolean(shownCounts)} className="!mt-0">
+              {shownCounts ? (
+                <div
+                  className={cn(
+                    'pt-1.5 text-xs text-muted-foreground transition-opacity',
+                    !props.counts && 'opacity-60'
+                  )}
+                  data-testid="wsl-move-counts"
+                >
+                  {countsLine(shownCounts, t)}
+                </div>
+              ) : null}
+            </Collapse>
           </div>
         ) : null}
         <WslMoveNotMovingList lines={props.notMoving} distro={distro} onRepair={props.onRepair} />
-        {preview === null && selected.length > 0 ? (
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Collapse open={preview === null && selected.length > 0} className="!mt-0">
+          <div className="flex items-center gap-2 pt-3 text-xs text-muted-foreground">
             <LoadingSpinner className="size-3.5" />
             {t('wslMove.preview.checking', 'Checking the selected projects…')}
           </div>
-        ) : null}
-        {preview?.outcome === 'refused' ? (
-          <div className="space-y-1 text-destructive" role="alert">
-            <p>{wslMoveRefusalMessage(preview, distro, 'preview', t)}</p>
-            {preview.reasons?.length ? (
-              <ul className="list-disc space-y-0.5 pl-5 text-xs wrap-anywhere">
-                {preview.reasons.map((reason) => (
-                  <li key={reason}>{reason}</li>
-                ))}
-              </ul>
-            ) : null}
+        </Collapse>
+        <Collapse open={preview?.outcome === 'refused'} className="!mt-0">
+          {preview?.outcome === 'refused' ? (
+            <div className="space-y-3 pt-3">
+              <div className="space-y-1 text-destructive" role="alert">
+                <p>{wslMoveRefusalMessage(preview, distro, 'preview', t)}</p>
+                {preview.reasons?.length ? (
+                  <ul className="list-disc space-y-0.5 pl-5 text-xs wrap-anywhere">
+                    {preview.reasons.map((reason) => (
+                      <li key={reason}>{reason}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+              {isOffline ? <p className="text-xs text-muted-foreground">{wayBack}</p> : null}
+            </div>
+          ) : null}
+        </Collapse>
+        <Collapse open={blockers.length > 0} className="!mt-0">
+          <div className="pt-3">
+            <WslMoveBlockerList blockers={blockers} onSkip={props.onSkip} />
           </div>
-        ) : null}
-        {preview?.outcome === 'refused' && isOffline ? (
-          <p className="text-xs text-muted-foreground">{wayBack}</p>
-        ) : null}
-        {blockers.length > 0 ? (
-          <WslMoveBlockerList blockers={blockers} onSkip={props.onSkip} />
-        ) : null}
+        </Collapse>
       </div>
       <DialogFooter>
         {blockers.length > 0 || preview?.outcome === 'refused' || props.notMovingRefused ? (

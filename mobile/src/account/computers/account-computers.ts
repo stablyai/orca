@@ -77,30 +77,43 @@ export type HomeComputer = HostCatalogEntry & { unopened?: ListedComputer }
 type Known = Pick<HostCatalogEntry, 'openedBy' | 'publicKeyB64'>
 type Read = { list: AccountList | null }
 
-/** On the account, however it was paired: it stays listed, so there is nothing to remove. */
-export function isAccountComputer({ openedBy, publicKeyB64 }: Known, { list }: Read): boolean {
-  return openedBy !== undefined || list?.keys.includes(publicKeyB64) === true
+/** Not one that is known to be on the account, however it was paired, as it would stay listed. */
+export function canRemove({ openedBy, publicKeyB64 }: Known, { list }: Read): boolean {
+  return openedBy === undefined && !list?.keys.includes(publicKeyB64)
 }
 
 /**
- * The phone's hosts and the account's other computers. What the sign-in brought goes with it, or once
- * the computer left the account or was not used for 30 days; one paired by code always stays.
+ * Of the phone's hosts, those a person sees. What the sign-in brought goes with it, or once the
+ * computer left the account or was not used for 30 days; one paired by code always stays.
  */
+export function shownHosts<T extends Known>(
+  stored: T[],
+  { list }: Read,
+  signInKey: string | null | undefined
+): T[] {
+  if (!stored.some((host) => host.openedBy)) {
+    return stored
+  }
+  // Only hidden: it is back as it was once it is listed again.
+  const isGone = ({ publicKeyB64: key }: Known) =>
+    list !== null && (list.unused.includes(key) || (list.settled && !list.keys.includes(key)))
+  return stored.filter(
+    (host) => !host.openedBy || (!isLeftover(host, stored, signInKey) && !isGone(host))
+  )
+}
+
+/** The phone's hosts and the account's other computers. */
 export function withAccountComputers(
   stored: HostCatalogEntry[],
   { list }: Read,
   signInKey: string | null | undefined
 ): HomeComputer[] {
-  if (!list?.computers.length && !stored.some((host) => host.openedBy)) {
-    return stored
+  const hosts = shownHosts(stored, { list }, signInKey)
+  if (!list?.computers.length) {
+    return hosts
   }
-  const isGone = ({ publicKeyB64: key }: Known) =>
-    list !== null && (list.unused.includes(key) || (list.settled && !list.keys.includes(key)))
-  const hosts = stored.filter(
-    (host) => !host.openedBy || (!isLeftover(host, stored, signInKey) && !isGone(host))
-  )
   const known = new Set(hosts.map((host) => host.publicKeyB64))
-  const others = list?.computers.filter((one) => !known.has(one.publicKey)) ?? []
+  const others = list.computers.filter((one) => !known.has(one.publicKey))
   return [...hosts, ...others.map(unopenedComputer)]
 }
 
