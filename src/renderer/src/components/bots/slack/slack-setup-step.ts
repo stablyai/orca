@@ -1,15 +1,18 @@
 // Each step of one run of "Add <bot> to Slack", as the setup hook tracks it and the dialog draws it.
 import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
 import { readHostBots } from '@/lib/bot-catalog'
+import { readBotSlack } from '@/lib/bot-slack-state'
 import {
   slackOrcaLimit,
   slackOrcaStart,
   slackOrcaWorkspace,
   slackSetupTeamIds,
   type SlackAddingStep,
+  type SlackAdminPress,
+  type SlackAdminStep,
   type SlackOrcaStep
 } from '../../../../../shared/bots/slack-orca-setup'
-import { otherSlackTeams } from '../../../../../shared/bots/bot-slack-setup-teams'
+import { otherSlackTeams } from '../../../../../shared/bots/connectors/bot-slack-setup-teams'
 import {
   slackTeamState,
   type BotSlackResult,
@@ -17,6 +20,7 @@ import {
 } from '../../../../../shared/connector-bot-slack-contract'
 import type { SlackInstallLink } from './slack-install-link'
 import { openedKey, openedSlackPages } from './slack-opened-pages'
+import { slackApprovalOutcome } from './slack-setup-shown-step'
 import { setupTeams, slackAppMadeIn } from './slack-setup-teams'
 
 export type BotSlackSetupStep =
@@ -27,7 +31,6 @@ export type BotSlackSetupStep =
       teamId: string
       update: boolean
       handOff?: boolean
-      sharedAccountId?: string
       /** Orca is allowed there, yet Slack wants this bot approved by itself. */
       ownApproval?: true
     }
@@ -50,6 +53,7 @@ export type BotSlackSetupStep =
   | { kind: 'setting-up'; handOff?: boolean }
   | SlackAddingStep
   | SlackOrcaStep
+  | SlackAdminStep
   /** A paired computer's bot: its app is made; Slack's page opens only on Approve in Slack. */
   | { kind: 'ready'; teamId: string; link: SlackInstallLink }
   /** `returnUrl`: where Slack's page sends the browser back, read at once on landing. */
@@ -81,6 +85,13 @@ export type BotSlackSetupStep =
       limit?: { teamId: string; sharedAccountId?: string }
     }
 
+/** One open of the dialog, compared by identity. */
+export type SetupMount = {
+  readonly openedAt: number
+  readonly admission: AbortController
+  started: boolean
+}
+
 /** How one setup is sent. */
 export type SlackSetUpOptions = {
   sharedAccountId?: string
@@ -88,6 +99,7 @@ export type SlackSetUpOptions = {
   unasked?: true
   /** The waiting step whose Continue in Slack was pressed: a paired computer's opens at once too. */
   orca?: SlackOrcaStep
+  press?: SlackAdminPress
 }
 
 export async function initialSlackSetupStep(
@@ -117,19 +129,11 @@ export async function initialSlackSetupStep(
     return { kind: 'installed', teamId: slack.teamId }
   }
   const chooseWorkspace = async (): Promise<BotSlackSetupStep> => {
-    const { teamIds: known, sharedAccountId } = await setupTeams(bot, target, signal)
+    const { teamIds: known, sharedAccountId } = await setupTeams(bot, signal)
+    // These are guesses, even one alone: this bot may be meant for another workspace.
     const teamIds = slackSetupTeamIds(state, known)
-    if (choose || teamIds.length > 1) {
-      return { kind: 'pick', teamIds, sharedAccountId }
-    }
-    return teamIds[0]
-      ? (slackOrcaStart(state, teamIds[0]) ?? {
-          kind: 'prepare',
-          teamId: teamIds[0],
-          update: false,
-          handOff,
-          sharedAccountId
-        })
+    return teamIds.length > 0
+      ? { kind: 'pick', teamIds, sharedAccountId }
       : { kind: 'token', reconnect: false, error: null }
   }
   if (choose) {
@@ -159,7 +163,9 @@ export async function initialSlackSetupStep(
     case 'grant_expired':
       return { kind: 'token', reconnect: true, error: null, teamId: slack.teamId }
     case 'not_created':
-      return chooseWorkspace()
+      return target === undefined
+        ? chooseWorkspace()
+        : { kind: 'prepare', teamId: target, update: false, handOff }
   }
 }
 
@@ -170,6 +176,10 @@ export function refusedSlackSetupStep(
   only: true | undefined,
   result: Extract<BotSlackResult<unknown>, { ok: false }>
 ): BotSlackSetupStep {
+  // Finished on another device meanwhile.
+  if (slackApprovalOutcome(readBotSlack(bot), teamId).installed) {
+    return { kind: 'installed', teamId }
+  }
   if (result.error !== 'grant_expired') {
     return {
       kind: 'failed',

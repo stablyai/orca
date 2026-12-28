@@ -290,6 +290,57 @@
   }
 }
 
+/* Only when several panes are on screen: a lone pane needs no locating. */
+.unified-pane-focus-rim-flash:where(
+    [data-retained-pane-host]:not([data-single-group-frame])
+  )::before,
+:where(
+    [data-retained-pane-host]:not([data-single-group-frame]),
+    .terminal-pane-root.has-multiple-panes:not([data-pane-zoomed])
+  )
+  .unified-pane-focus-rim-flash::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: 30;
+  pointer-events: none;
+  border: 1px solid color-mix(in srgb, var(--ring) 50%, transparent);
+  border-radius: 2px;
+  animation: unified-pane-focus-rim-flash 0.7s ease-out forwards;
+}
+
+.pane-card.unified-pane-focus-rim-flash::before,
+.terminal-pane-root:not([data-pane-zoomed]) .unified-pane-focus-rim-flash::before {
+  inset: 0;
+  border-radius: var(--pane-rim-top-left, 0) var(--pane-rim-top-right, 0)
+    var(--pane-rim-bottom-right, 0) var(--pane-rim-bottom-left, 0);
+}
+
+/* A split pane touches only some of the card's corners, so its rim stays square. */
+.terminal-pane-root.has-multiple-panes:not([data-pane-zoomed])
+  .unified-pane-focus-rim-flash::before {
+  border-radius: 0;
+}
+
+@keyframes unified-pane-focus-rim-flash {
+  0% {
+    opacity: 0;
+  }
+  10%,
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .unified-pane-focus-rim-flash::before {
+    animation-timing-function: step-end;
+  }
+}
+
 .is-pane-dragging .pane {
   pointer-events: none;
 }
@@ -626,6 +677,11 @@
   pointer-events: auto;
 }
 
+/* Keep the transcript scrollbar outside the actions' hit area even when the thumb is hidden. */
+.pane-title-bar[data-chromeless] .pane-title-actions:has(> [data-chat-settings]) {
+  margin-right: 12px;
+}
+
 .pane-title-bar[data-chromeless] .pane-title-split-trigger,
 .pane-title-bar[data-chromeless] .pane-title-close {
   position: relative;
@@ -760,6 +816,16 @@
   border-color: var(--ring);
 }
 
+/* A drag from the padding around the terminal must not select text in the rest of the window. */
+.pane {
+  user-select: none;
+}
+
+/* Zero specificity, so a pane child's own user-select still wins. */
+:where(.pane > :not(.xterm-container)) {
+  user-select: text;
+}
+
 /* Use CSS variables for Ghostty-imported window padding; fallbacks mirror DEFAULT_TERMINAL_PADDING_X/Y. */
 .xterm-container {
   box-sizing: border-box;
@@ -863,7 +929,7 @@
   );
 }
 
-/* Ghostty-style URL hover: glued to the pane's true bottom-left corner. */
+/* The hover hint sits in the bottom-left corner unless it would cover the cursor row. */
 .pane-link-tooltip {
   position: absolute;
   box-sizing: border-box;
@@ -888,4 +954,24 @@
   font-family: inherit;
   color: #a1a1aa;
   background: rgba(24, 24, 27, 0.85);
+}
+
+.pane-link-tooltip[data-above-cursor] {
+  top: var(--orca-pane-top-banner-height, 0px);
+  right: 0;
+  bottom: auto;
+  left: auto;
+  border-width: 0 0 1px 1px;
+  border-style: solid;
+  border-radius: 0 0 0 4px;
+}
+
+:is(
+    .terminal-pane-root[data-pane-headers] .pane,
+    .pane[data-has-title],
+    .pane[data-has-recent-images],
+    .has-multiple-panes .pane:not([data-pane-zoomed])
+  )
+  > .pane-link-tooltip[data-above-cursor] {
+  top: calc(var(--orca-pane-title-height) + var(--orca-pane-top-banner-height, 0px));
 }

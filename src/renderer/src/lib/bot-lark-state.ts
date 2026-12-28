@@ -41,6 +41,7 @@ function larkShape(current: BotLarkView): string | null {
       app.groupMsgStatus,
       app.appEnabled,
       app.canSendReplies,
+      app.overQuota,
       app.ownerOpenId,
       app.pairingCode,
       app.lastInboundMessageAt
@@ -58,5 +59,4 @@ const lark = createConnectorHostState<BotLarkView>({
 
 export const readBotLark = lark.read
 export const refreshBotLark = lark.refresh
-export const subscribeBotLark = lark.subscribe
 export const useBotLark = lark.useView

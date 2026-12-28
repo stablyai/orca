@@ -24,7 +24,14 @@ export type PaneSpawnHints = {
   placement?: TerminalPanePlacement
 }
 
+export type PaneCloseOptions = {
+  /** The user's own close can start at a button elsewhere, yet moves the keyboard on. */
+  closedByUser?: boolean
+  equalize?: boolean
+}
+
 export type PaneSplitOptions = Omit<PaneSpawnHints, 'placement'> & {
+  equalize?: boolean
   ratio?: number
   leafId?: string
   /** False for a split the user did not ask for: the active pane and keyboard focus stay put. */
@@ -85,6 +92,8 @@ export type PaneManagerOptions = {
   /** Takes an in-tab pane drop instead of moving it now: true means `move` runs later or never. */
   takePaneDrop?: PaneDropTaker
   terminalOptions?: (paneId: number) => Partial<ITerminalOptions>
+  equalizeOnPaneClose?: () => boolean
+  animatePaneChanges?: () => boolean
   terminalLigaturesEnabled?: () => boolean
   terminalInlineImagesEnabled?: () => boolean
   terminalTuiScrollSensitivity?: () => number | undefined
@@ -112,7 +121,7 @@ export type PaneStyleOptions = {
   activePaneOpacity?: number
   opacityTransitionMs?: number
   dividerThicknessPx?: number
-  // Use the existing runtime-settings bag for this behavior flag; split behavior/style types when another flag warrants it (focus-follows-mouse-design.md).
+  // Use the existing runtime-settings bag for this behavior flag; split behavior/style types when another flag warrants it.
   focusFollowsMouse?: boolean
   paddingX?: number
   paddingY?: number

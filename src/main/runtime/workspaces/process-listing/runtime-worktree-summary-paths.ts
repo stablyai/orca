@@ -212,7 +212,7 @@ function runtimeWorktreeSummaryPathKey(
   return `${repoId}\0${key}`
 }
 
-/** Mark active workspaces: local-only with host stamp when main owns layout; per-partition when switch is off. */
+/** Mark the local session's active workspace, on the host it is stamped with (local when unstamped). */
 export function markActiveWorktreePsSummaries(
   sessionsByHostId: ReadonlyMap<ExecutionHostId, WorkspaceSessionState>,
   readSession: (hostId?: ExecutionHostId) => WorkspaceSessionState | undefined,

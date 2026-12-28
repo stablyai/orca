@@ -6,6 +6,7 @@ import type {
 } from '../../../../shared/browser/cookies/browser-cookie-refresh'
 import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
+import type { CookieRefreshApproval } from '../imports/cookie-import-contracts'
 import { readCookieImportRecord } from './browser-cookie-import-record'
 import type { CookieImportRecord } from './cookie-import-record-model'
 
@@ -78,20 +79,25 @@ export async function browserCookieRefreshSource(
 export async function refreshBrowserCookies(
   target: BrowserCookieRefreshTarget,
   includeChanged: boolean,
-  isRegisteredSshTarget: (targetId: string) => Promise<boolean>
+  isRegisteredSshTarget: (targetId: string) => Promise<boolean>,
+  approval?: CookieRefreshApproval
 ): Promise<BrowserCookieImportResult | null> {
   const jar = await refreshJar(target)
   if ('notHosted' in jar) {
     return target.browserPageId ? browserCookieImportFailure('connectionEnded') : null
   }
-  const record = jar.partition ? await readCookieImportRecord(jar.partition) : null
-  if (!jar.partition || !record || !refreshSource(record)) {
+  if (approval && approval.partition !== jar.partition) {
+    return browserCookieImportFailure('notAuthorized')
+  }
+  const record = jar.partition && !approval ? await readCookieImportRecord(jar.partition) : null
+  const from = approval ?? (record && refreshSource(record))
+  if (!jar.partition || !from) {
     return browserCookieImportFailure('noRefreshSource')
   }
   const request = {
-    browserFamily: record.source.browserFamily,
-    browserProfile: record.source.profileDirectory,
-    cookieImportOptions: { refresh: { includeChanged } }
+    browserFamily: from.browserFamily,
+    browserProfile: from.profileDirectory,
+    cookieImportOptions: { refresh: { includeChanged, approval } }
   }
   if (target.environmentId) {
     const { importCookiesIntoClientRoutePartition } =

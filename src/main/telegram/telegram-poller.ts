@@ -1,5 +1,6 @@
 // Single-poller-per-token getUpdates long-polling manager with persisted offset and conflict/auth halts.
 import type { TelegramPollState } from '../../shared/connector-bot-telegram-contract'
+import { errorMessage } from '../../shared/errors/error-message'
 import { abortableDelay } from './telegram-abortable-delay'
 import { ALBUM_POLL_MS, foldTelegramAlbums, type TelegramAlbumWaits } from './telegram-albums'
 import {
@@ -188,6 +189,10 @@ export class TelegramPollerManager {
           if (entry.state !== 'connected') {
             this.transition(entry, 'connected', 'poll_ok')
           }
+          this.stateStore.followIdRestart(
+            entry.target.telegramBotId,
+            updates.map((u) => u.update_id)
+          )
           let retry = false
           const fresh = updates.filter((u) => !handled.has(u.update_id))
           const { ready, open, waits } = foldTelegramAlbums(fresh, albumWaits)
@@ -202,9 +207,7 @@ export class TelegramPollerManager {
               if (entry.controller.signal.aborted) {
                 break
               }
-              entry.lastError = redactTelegramTokenFromText(
-                handlerError instanceof Error ? handlerError.message : String(handlerError)
-              )
+              entry.lastError = redactTelegramTokenFromText(errorMessage(handlerError))
               const count = entry.failed?.id === update.update_id ? entry.failed.count + 1 : 1
               entry.failed = { id: update.update_id, count }
               // Retried a few times, then skipped so one bad update cannot stall the bot.
@@ -262,9 +265,7 @@ export class TelegramPollerManager {
             }
             entry.lastError = error.description
           } else {
-            entry.lastError = redactTelegramTokenFromText(
-              error instanceof Error ? error.message : String(error)
-            )
+            entry.lastError = redactTelegramTokenFromText(errorMessage(error))
           }
           attempt += 1
           consecutiveFailures += 1

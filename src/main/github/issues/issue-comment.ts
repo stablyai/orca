@@ -14,6 +14,7 @@ import {
   codeHostFailure,
   classifiedFailure
 } from '../../../shared/source-control/code-host-failure-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 // An explicit target keeps replies bound to the conversation; otherwise use the selected source.
 export async function addIssueComment(
@@ -82,7 +83,7 @@ export async function addIssueComment(
     }
     return { ok: true, comment }
   } catch (err) {
-    const stderr = err instanceof Error ? err.message : String(err)
+    const stderr = errorMessage(err)
     return classifiedFailure(classifyGhError(stderr))
   } finally {
     release()

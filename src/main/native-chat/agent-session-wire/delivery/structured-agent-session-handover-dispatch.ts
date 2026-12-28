@@ -1,4 +1,8 @@
-import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import {
+  readAgentSessionExecutionOptions,
+  type AgentSessionExecutionOptions
+} from '#shared/agent-session/options/protocol/agent-session-execution-options'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   isExternalStagedTarget,
   isStructuredAgentSessionTargetSelection
@@ -22,6 +26,7 @@ import {
   agentSessionFailureFact,
   providerDiagnosticOf
 } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 /** Adapter throws may be lost replies; never resend. Only explicit rejection proves non-delivery. */
 export async function dispatchSafely(
@@ -86,7 +91,7 @@ export async function dispatchSafely(
         )
       }
     }
-    return { state: 'unknown', reason: error instanceof Error ? error.message : String(error) }
+    return { state: 'unknown', reason: errorMessage(error) }
   }
 }
 
@@ -159,8 +164,9 @@ export function cancelledDispatch(
   }
 }
 
+/** A message from before a switch leaves the old agent's options for those saved with the new one. */
 export function effectiveHandoverExecutionOptions(
-  record: { providerSwitchedAtFence?: number } | null | undefined,
+  record: Pick<AgentSessionRecord, 'providerSwitchedAtFence' | 'options'> | null | undefined,
   submission: { fence: number; targetSelection?: unknown; options?: AgentSessionExecutionOptions }
 ): AgentSessionExecutionOptions | undefined {
   const switched =
@@ -169,7 +175,9 @@ export function effectiveHandoverExecutionOptions(
   const ext =
     isStructuredAgentSessionTargetSelection(submission.targetSelection) &&
     isExternalStagedTarget(submission.targetSelection)
-  return switched && (!submission.targetSelection || ext) ? undefined : submission.options
+  return switched && (!submission.targetSelection || ext)
+    ? (readAgentSessionExecutionOptions(record.options) ?? undefined)
+    : submission.options
 }
 
 /** Run pre-dispatch baseline capture/restore-fence wait; fail closed with a rejected outcome on fence timeout. */

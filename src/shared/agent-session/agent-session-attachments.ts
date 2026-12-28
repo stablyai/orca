@@ -157,7 +157,7 @@ export function agentSessionAttachmentUploadDestination(
 export type AgentSessionAttachmentPathUploadResult = {
   /** Input order; `path` is where the server stored the file. */
   uploaded: { sourcePath: string; path: string; sourceIndex?: number }[]
-  skipped: { sourcePath: string; reason: ImportSkipReason; sourceIndex?: number }[]
+  skipped: { sourcePath: string; reason: ImportSkipReason | 'folder'; sourceIndex?: number }[]
   failed: { sourcePath: string; reason: string; sourceIndex?: number }[]
 }
 

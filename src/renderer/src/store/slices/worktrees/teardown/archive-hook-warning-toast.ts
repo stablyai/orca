@@ -105,6 +105,18 @@ export function resolveArchiveHookWarningCopy(
       )
     }
   }
+  if (input.removalResult?.archiveHookSkipped?.reason === 'checkout-only') {
+    return {
+      message: translate(
+        'worktree.archiveWarning.checkoutOnly',
+        "Archive script didn't run: only the deleted checkout's orca.yaml had it."
+      ),
+      description: translate(
+        'worktree.archiveWarning.checkoutOnlyHowToRun',
+        'Save the same command in Project Settings › Hooks to run it before the next deletion.'
+      )
+    }
+  }
   const hostReportedSkipped =
     input.removalResult?.archiveHookSkipped !== undefined ||
     Boolean(input.removalResult?.warning?.includes('archive hook skipped'))

@@ -1,6 +1,7 @@
 import type { AppState } from '@/store/types'
 import type { TerminalTabRetirementPlan } from '@/store/terminals/retirement/terminal-tab-retirement'
 
+/** Kill All already proved the tab isn't a paired server's, so its close is never sent to one. */
 export type PrecomputedTerminalCloseState = {
   owningWorktreeId: string
   terminalCountBeforeClose: number

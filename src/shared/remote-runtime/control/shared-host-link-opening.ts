@@ -1,25 +1,25 @@
 import { errorMessage } from '../../errors/error-message'
+import { runEachDespiteErrors } from '../../errors/run-each-despite-errors'
 import { unrefTimer } from '../../timers/unref-timer'
 import { pairedRuntimeConnectionToken } from '../pairing/paired-runtime-connection'
 import { RelayOuterError } from '../relay/client/relay-e2ee-link'
 import { RelayLinkLanesClient } from '../relay/client/relay-link-lanes-client'
-import { MOBILE_RELAY_CLOSE_CODE } from '../relay/mobile-relay-close-codes'
 import type { RelayHostFullBackoff } from './relay-host-full-backoff'
 import type {
   AuthenticatedRuntimeChannel,
   AuthenticatedRuntimeChannelEvents,
-  AuthenticatedRuntimeChannelOpener,
-  ChannelClose
+  AuthenticatedRuntimeChannelOpener
 } from './remote-runtime-authenticated-channel'
 import { createRelayCredentialCalls } from './remote-runtime-relay-credential-calls'
 import { classifyRelayChannelError } from './remote-runtime-relay-dial-memory'
+import { dialToKeepCredential, isCredentialRefused } from './shared-host-credential-dial'
 import { isLaneRefusal, lanesTurnedOff, listsLanes, signInOnLane } from './shared-host-lane-sign-in'
 import type { ChannelClosed, LinkCarrier, LinkMember } from './shared-host-link-group'
 
 const PROBE_CALL_PREFIX = 'relay-lanes-probe-'
 const PROBE_TIMEOUT_MS = 10_000
-// Another share's link is up, so its own dial (only to keep its credential) is not worth a long wait.
-const OWN_CREDENTIAL_DIAL_MS = 10_000
+// Checked rather than timed: a computer's sleep holds timers up. The credential has weeks left when due.
+const RENEWAL_CHECK_MS = 60 * 60 * 1000
 
 type Opened = ReturnType<AuthenticatedRuntimeChannelOpener>
 
@@ -97,7 +97,7 @@ export class LinkOpening {
       }
     } else if (close) {
       member.args.noteDialFailed(
-        new RelayOuterError(close.code, close.rejectedByRelayHello, close.reason)
+        new RelayOuterError(close.code, close.rejectedByRelayHello, close.wireReason)
       )
     }
     this.finish(closed)
@@ -188,7 +188,7 @@ export class LinkOpening {
     carrier.state = takesLanes ? 'lanes' : 'plain'
     const waiters = Array.from(carrier.waiters)
     carrier.waiters.clear()
-    waiters.forEach((waiter) => waiter.proceed())
+    runEachDespiteErrors(waiters, (waiter) => waiter.proceed())
     if (takesLanes) {
       group.reopenIdle()
     }
@@ -196,20 +196,8 @@ export class LinkOpening {
 
   /** A new share, or one whose Relay credential ages, dials once on its own to keep one, then rides. */
   private keepOwnCredential(): void {
-    this.stopStep = this.member.group.renewInTurn((onReleased) =>
-      this.dialToKeepCredential(onReleased)
-    )
-  }
-
-  private dialToKeepCredential(onReleased: () => void): () => void {
     const { member } = this
-    let settled = false
-    member.dialingApart = true
     const ride = (): void => {
-      if (settled || this.ended) {
-        return
-      }
-      settled = true
       this.stopStep()
       const { carrier } = member.group
       if (member.ridesCarrier() && carrier?.lanes) {
@@ -218,42 +206,35 @@ export class LinkOpening {
         this.proceed()
       }
     }
-    const opened = this.own({
-      onTransportOpen: () => {},
-      onAuthenticating: () => {},
-      onAuthenticated: () => {},
-      onText: () => {},
-      onBinary: () => {},
-      onAnswer: () => {},
-      onCredentialKept: ride,
-      onReleased,
-      onClosed: (...closed) => {
-        // Refused by Relay, or by the host, is this share's own answer; a full or unreached one isn't.
-        if (closed[2] && !isCredentialRefused(closed[2])) {
-          ride()
-        } else if (!settled) {
-          this.finish(closed)
-        }
+    this.stopStep = member.group.renewInTurn((onReleased) =>
+      dialToKeepCredential(
+        member,
+        this.own,
+        (refused) => (refused ? this.finish(refused) : ride()),
+        onReleased
+      )
+    )
+  }
+
+  /** Relay ends a credential 30 days after its last renewal, and a lane renews none: dials to, in turn. */
+  private renewWhileRiding(): void {
+    const { member } = this
+    const timer = setTimeout(() => {
+      if (!member.needsOwnLink()) {
+        this.renewWhileRiding()
+        return
       }
-    })
-    if (!opened.ok) {
-      member.dialingApart = false
-      onReleased()
-      if (opened.error.closeCode === MOBILE_RELAY_CLOSE_CODE.LIMIT_EXCEEDED) {
-        // Still waiting out a refusal of its own: the others' link carries it meanwhile.
-        ride()
-      } else {
-        this.finish([opened.error, 'protocol_error'])
+      // Kept or not, it goes on riding: one not kept is tried again at the next check.
+      const settled = (): void => {
+        this.stopStep()
+        this.renewWhileRiding()
       }
-      return () => {}
-    }
-    const timer = setTimeout(ride, OWN_CREDENTIAL_DIAL_MS)
+      this.stopStep = member.group.renewInTurn((onReleased) =>
+        dialToKeepCredential(member, this.own, settled, onReleased)
+      )
+    }, RENEWAL_CHECK_MS)
     unrefTimer(timer)
-    return () => {
-      clearTimeout(timer)
-      member.dialingApart = false
-      opened.channel.close()
-    }
+    this.stopStep = () => clearTimeout(timer)
   }
 
   /** Signs this share in on a lane, exactly as on a socket of its own. */
@@ -261,6 +242,10 @@ export class LinkOpening {
     const { member } = this
     const lane = signInOnLane(lanes, member.args, this.clientCapabilities, {
       ...this.events,
+      onAuthenticated: () => {
+        this.renewWhileRiding()
+        this.events.onAuthenticated()
+      },
       onFailed: (error, ready) => {
         if (this.ended) {
           return
@@ -317,12 +302,4 @@ export class LinkOpening {
 /** Only a refusal of the whole host has a close code; Relay's word on one credential isn't one. */
 function isHostWide([, , close]: ChannelClosed): boolean {
   return close !== undefined && !isCredentialRefused(close)
-}
-
-/** Relay's hello said so. Without one, the same code only ends a connection that was slow to start. */
-function isCredentialRefused(close: ChannelClose): boolean {
-  return (
-    close.code === MOBILE_RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL &&
-    close.rejectedByRelayHello === true
-  )
 }

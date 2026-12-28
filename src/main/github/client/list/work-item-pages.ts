@@ -1,7 +1,10 @@
 import type { ClassifiedError } from '../../../../shared/errors/classified-error'
 import { classifyGitHubUnavailable } from '../../../../shared/github/api/api-availability'
 import { parseTaskQuery, type ParsedTaskQuery } from '../../../../shared/work-items/task-query'
-import { sortWorkItemsByNumber } from '../../../../shared/work-items/work-item-order'
+import {
+  limitWorkItems,
+  sortWorkItemsByNumber
+} from '../../../../shared/work-items/work-item-order'
 import { classifyListIssuesError, classifyListPrsError } from '../../api/gh-error-classification'
 import {
   ghRepoExecOptions,
@@ -9,6 +12,7 @@ import {
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
 import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
 import { githubPRStackExecutionScope } from './../github-exec-scope'
 import { hydrateWorkItemRepositoryMergeMetadata } from './../detect/hydrate-work-item-merge-metadata'
@@ -18,6 +22,7 @@ import {
   type PartialWorkItemsResult,
   type WorkItemRestGate
 } from './work-item-list-request'
+import { withNamedWorkItem } from './named-work-item'
 import { listIssueWorkItemPage } from './work-item-issue-page'
 import { listPullRequestWorkItemPage } from './work-item-pr-page'
 export async function listRecentWorkItems(
@@ -76,6 +81,7 @@ export async function listRecentWorkItems(
   }
 
   let prs: MainWorkItem[] = []
+  let prsError: ClassifiedError | undefined
   if (prsSettled.status === 'fulfilled') {
     prs = prsSettled.value
     prs = await hydrateWorkItemRepositoryMergeMetadata(
@@ -93,12 +99,17 @@ export async function listRecentWorkItems(
         issuesError.message
       )
     }
-    throw prsSettled.reason
+    // Without issue rows, a partial result would look like an empty success.
+    if (issues.length === 0) {
+      throw prsSettled.reason
+    }
+    prsError = classifyListPrsError(errorMessage(prsSettled.reason))
   }
 
   return {
     items: sortWorkItemsByNumber([...issues, ...prs]).slice(0, limit),
-    issuesError
+    issuesError,
+    prsError
   }
 }
 
@@ -137,7 +148,7 @@ export async function listQueriedWorkItems(
       return { items: [] }
     }
     try {
-      const items = await listIssueWorkItemPage({
+      const request = {
         repoPath,
         ownerRepo: issueOwnerRepo,
         query,
@@ -148,11 +159,12 @@ export async function listQueriedWorkItems(
         localGitOptions,
         noCache,
         runRest
-      })
+      }
+      const items = await withNamedWorkItem('issue', request, listIssueWorkItemPage(request))
       successfulRequestCount += 1
       return { items }
     } catch (err) {
-      const stderr = err instanceof Error ? err.message : String(err)
+      const stderr = errorMessage(err)
       if (classifyGitHubUnavailable(stderr)) {
         availabilityError = err
       } else {
@@ -170,15 +182,19 @@ export async function listQueriedWorkItems(
       return []
     }
     try {
-      const mapped = await listPullRequestWorkItemPage({
+      const request = {
+        repoPath,
         ownerRepo: prOwnerRepo,
         limit,
         query,
         page: page ?? 1,
         options: { ...ghOptions, ...githubHostExecOptions(prOwnerRepo) },
+        connectionId,
+        localGitOptions,
         noCache,
         runRest
-      })
+      }
+      const mapped = await withNamedWorkItem('pr', request, listPullRequestWorkItemPage(request))
       const hydrated = await hydrateWorkItemRepositoryMergeMetadata(
         mapped,
         prOwnerRepo,
@@ -192,7 +208,7 @@ export async function listQueriedWorkItems(
       return hydrated
     } catch (err) {
       console.warn('listQueriedWorkItems PRs partial failure:', err)
-      const stderr = err instanceof Error ? err.message : String(err)
+      const stderr = errorMessage(err)
       prsError = classifyListPrsError(stderr)
       if (classifyGitHubUnavailable(stderr)) {
         availabilityError ??= err
@@ -209,7 +225,7 @@ export async function listQueriedWorkItems(
     throw availabilityError
   }
   return {
-    items: sortWorkItemsByNumber([...issueResult.items, ...prItems]).slice(0, limit),
+    items: limitWorkItems(sortWorkItemsByNumber([...issueResult.items, ...prItems]), limit),
     issuesError: issueResult.issuesError,
     prsError
   }

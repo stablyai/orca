@@ -56,6 +56,7 @@
     "lib": {
       "rateLimits": {
         "errors": {
+          "antigravityAccountUnconfirmed": "Antigravity usage is not available. Orca could not confirm which account it belongs to. Refresh usage to try again.",
           "antigravityAgyReported": "Antigravity usage is not available. agy reported: {{detail}}",
           "antigravityAgyReportedExit": "Antigravity usage is not available. agy reported (exit {{code}}): {{detail}}",
           "antigravityCliStartFailed": "Antigravity usage is not available. The Antigravity CLI could not be started: {{error}}.",
@@ -150,6 +151,7 @@
           "museAllowanceNotReported": "Muse usage is unavailable. Muse did not report a subscription allowance.",
           "museApiKeySignIn": "Muse usage is unavailable. Muse is signed in with an API key, not a subscription.",
           "museNoAllowance": "Muse usage is unavailable. This account has no Muse subscription allowance.",
+          "museUsageNotReported": "Muse has not reported usage in this window yet. Usage appears after you next use Muse.",
           "noCredentials": "No credentials",
           "noSubscriptionApiKeyBilling": "No subscription plan — API key billing",
           "opencodeConsoleSignInRejected": "OpenCode Console rejected the saved sign-in. Open OpenCode and run /connect, or add an OpenCode Go key in Settings.",
@@ -216,6 +218,7 @@
       "agentNoCompletion": "Automation agent did not report completion.",
       "agentNoResultWithin6h": "{{agent}} did not report a result within 6 hours. Open the chat before running again.",
       "agentResultNotRecorded": "Orca restarted before this run's result was recorded. Open {{agent}}'s chat to see how it ended.",
+      "agentStoppedOnError": "{{agent}} stopped on an error before it finished this run.",
       "agentStoppedReporting": "{{agent}} stopped reporting this run's result. Open the chat before running again.",
       "agentUnconfirmedAfterRestart": "{{agent}} could not confirm this run after Orca restarted. Open its workspace before running again.",
       "automationChanged": "The automation changed before this run could launch.",
@@ -250,8 +253,6 @@
       "unevaluableSchedule": "Orca could not evaluate this automation and skipped the occurrence.",
       "watchTimedOut": "Orca stopped watching this run after 6h without a completion signal.",
       "workspaceHostAmbiguous": "The automation workspace spans more than one host, so Orca cannot tell which one to run it on.",
-      "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.",
-      "wslBridgeOfflineDrive": "Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.",
       "wslDistroStopped": "The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.",
       "wslMoveInProgress": "This automation's project is moving to its WSL host, so Orca skipped this run. Runs resume when the move finishes.",
       "wslMoveOwnedByHost": "This automation's project now runs on its WSL host, which runs this automation there. Orca no longer runs this local copy."
@@ -403,6 +404,8 @@
     "chats": {
       "moreMatches_one": "{{count}} more match. Search for more of a name to narrow it.",
       "moreMatches_other": "{{count}} more matches. Search for more of a name to narrow it.",
+      "moreRuns_one": "{{count}} more run",
+      "moreRuns_other": "{{count}} more runs",
       "showMoreWorkers_one": "Show {{count}} more worker",
       "showMoreWorkers_other": "Show {{count}} more workers"
     },
@@ -458,6 +461,9 @@
       "lookInterrupted": "Orca stopped during the last look.",
       "lookTimedOut": "The last look was stopped after {{minutes}} min.",
       "lookUnfinished": "The last look didn't finish.",
+      "mcpServerGone": "This server is no longer on this host.",
+      "mcpServerNameTaken": "This host already has a server named {{name}}.",
+      "mcpServerStale": "This server changed since the editor opened. Reopen it before saving.",
       "tidyUpAllSkipped": "Orca skipped every change the last tidy-up asked for, so nothing changed. ({{detail}})",
       "tidyUpAsleep": "The last tidy-up was missed because this computer was asleep.",
       "tidyUpBadTopic": "The last tidy-up named a topic file Orca can't write, so nothing changed.",
@@ -502,7 +508,8 @@
       "toolSignInManaged": "Orca signs in to this tool. Sign it in or out instead.",
       "toolSourceManaged": "Orca manages this tool. Change it where you set it up.",
       "toolValueMissing": "Enter a value for each row, or remove the row.",
-      "toolValuesUnmoved": "A tool still holds its saved values. Reopen the bot’s tools to move them."
+      "toolValuesUnmoved": "A tool still holds its saved values. Reopen the bot’s tools to move them.",
+      "toolsChanged": "Tools changed since this editor opened. Close and reopen it before saving."
     },
     "groups": {
       "items": {
@@ -519,6 +526,7 @@
       "membersHere_other": "{{names}} are here.",
       "moreCount_one": "{{count}} more",
       "moreCount_other": "{{count}} more",
+      "peerFollowedUp": "{{bot}} followed up",
       "workingCount_one": "{{count}} working",
       "workingCount_other": "{{count}} working"
     },
@@ -529,6 +537,16 @@
     "items": {
       "activity": {
         "startedAfterActor": "started:"
+      },
+      "chat": {
+        "card": {
+          "itemsAdded_one": "{{count}} item added",
+          "itemsAdded_other": "{{count}} items added",
+          "itemsDone_one": "{{count}} item done",
+          "itemsDone_other": "{{count}} items done",
+          "itemsUpdated_one": "{{count}} item updated",
+          "itemsUpdated_other": "{{count}} items updated"
+        }
       },
       "needYouCount_one": "{{count}} item needs you",
       "needYouCount_other": "{{count}} items need you",
@@ -591,6 +609,18 @@
       "readChats_one": "read {{count}} chat",
       "readChats_other": "read {{count}} chats"
     },
+    "tools": {
+      "input": {
+        "invalid": "Enter a valid server name and URL or executable.",
+        "namesRepeat": "Each header or environment name must be unique.",
+        "rowInvalid": "Enter a valid name and value for every row, or remove the row."
+      },
+      "paste": {
+        "badCommand": "Use a single start command with balanced quotes, or enter the details manually. Shell expressions are not supported.",
+        "badUrl": "Use an HTTP or HTTPS URL without embedded credentials.",
+        "notConfig": "Paste a server URL or start command, or enter the configuration in Edit details."
+      }
+    },
     "webhooks": {
       "hookCount_one": "{{count}} hook",
       "hookCount_other": "{{count}} hooks",
@@ -619,6 +649,10 @@
       "yes": "Yes"
     },
     "botCards": {
+      "importDone": {
+        "automations_one": "{{count}} automation",
+        "automations_other": "{{count}} automations"
+      },
       "memory": {
         "added": "Added",
         "indexChanged": "MEMORY.md changed",
@@ -698,7 +732,9 @@
       "taskCount_one": "{{count}} task",
       "taskCount_other": "{{count}} tasks",
       "workerCount_one": "{{count}} worker",
-      "workerCount_other": "{{count}} workers"
+      "workerCount_other": "{{count}} workers",
+      "workflowCount_one": "{{count}} workflow",
+      "workflowCount_other": "{{count}} workflows"
     },
     "lookAroundOff": {
       "meta_one": "The last look failed",
@@ -815,6 +851,10 @@
       "settledWebSearch_one": "Searched the web {{count}} time",
       "settledWebSearch_other": "Searched the web {{count}} times"
     },
+    "turnEffects": {
+      "remembered_one": "{{count}} thing remembered",
+      "remembered_other": "{{count}} things remembered"
+    },
     "turnStatus": {
       "seconds_one": "{{count}}s",
       "seconds_other": "{{count}}s"
@@ -853,6 +893,10 @@
       "botRequest": {
         "asked": "Asked",
         "handedTo": "Handed to"
+      },
+      "botRuns": {
+        "count_one": "{{count}} run",
+        "count_other": "{{count}} runs"
       },
       "connectorAsker": {
         "earlierMessages_one": "{{count}} earlier message in the thread",
@@ -994,7 +1038,26 @@
     "antigravityKeychainUnanswered": "The keychain didn't answer. Unlock it and try again.",
     "antigravityMultipleSignInRequests": "Antigravity started more than one Google sign-in request.",
     "antigravitySigningInSelectLater": "Antigravity is signing in. Select an account after it finishes.",
+    "claudeAccountAlreadyAdded": "This Claude account is already added.",
+    "claudeCliNotFound": "Claude Code CLI not found. Install Claude Code and make sure `claude` is on your PATH (restart Orca if you just installed it), then try again.",
+    "claudeCommandExited": "Claude command exited with code {{code}}.",
+    "claudeCommandExitedWithoutCode": "Claude command exited with code unknown.",
+    "claudeLoginAlreadyUsed": "You signed in as {{login}}, which another Claude account already uses. Sign in again as {{account}}.",
+    "claudeLoginMismatch": "You signed in as {{login}}, not {{account}}. Sign in again as {{account}}, or add it as a new account.",
+    "claudeLoginWithoutEmail": "Claude login completed, but Orca could not resolve the account email.",
+    "claudePastedCodeRejected": "Claude did not accept that code. Start the sign-in again.",
+    "claudeSignInDenied": "Claude sign-in was denied. Please try again.",
+    "claudeSignInFailed": "Claude sign-in failed. Please try again.",
+    "claudeSignInTimedOut": "Claude sign-in took too long to finish.",
     "claudeUnrenderableContent": "Claude sent content Orca cannot display yet",
+    "codexCliCannotRun": "Codex CLI found but could not run — Node.js may not be in your PATH.",
+    "codexCliNotFound": "Codex CLI not found.",
+    "codexCustomProviderPinned": "Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider {{provider}}. Keep using the system-default account for this provider, or remove model_provider (or set it to \"openai\") before adding an OAuth account. Orca left your config unchanged.",
+    "codexLoginExited": "Codex login exited with code {{code}}.",
+    "codexLoginExitedWithoutCode": "Codex login exited with code unknown.",
+    "codexLoginWithoutEmail": "Codex login completed, but Orca could not resolve the account email.",
+    "codexSignInClosedEarly": "Codex sign-in didn't finish",
+    "codexSignInTimedOut": "Codex sign-in took too long to finish. Please try again.",
     "commandNotStarted": "The command has not started yet.",
     "desktopClientSteps": "In Google Cloud Console, open Credentials ({{page}}), choose Create credentials › OAuth client ID › Desktop app, then click Download JSON in the \"OAuth client created\" dialog.",
     "gitAmInProgress": "Finish or abort the git am in progress before committing.",
@@ -1040,6 +1103,13 @@
   "mcpServers": {
     "appliesBusy_one": "Applies to new sessions · {{count}} busy session",
     "appliesBusy_other": "Applies to new sessions · {{count}} busy sessions",
+    "paste": {
+      "badAddCommand": "Check the mcp add command: a name and a URL or command.",
+      "badCommand": "Put the values themselves in the mcp add command: Orca can’t fill in $VARIABLES or other shell expressions.",
+      "badJson": "Check the pasted JSON: it doesn’t parse.",
+      "none": "Orca found no server it can add. SSE servers, servers with their own OAuth client or tool filters, and values read from the environment (${VAR}) aren’t supported.",
+      "unsupported": "Orca can’t add this server as written: it uses SSE, its own OAuth client, or a value read from the environment."
+    },
     "restartSkippedOnly_one": "Couldn’t restart {{count}} session (busy or closed)",
     "restartSkippedOnly_other": "Couldn’t restart {{count}} sessions (busy or closed)",
     "restarted": "Restarted {{count}} sessions",
@@ -1127,34 +1197,6 @@
       "minutes_one": "{{count}}m",
       "minutes_other": "{{count}}m"
     },
-    "backgroundTask": {
-      "countAgents_one": "{{count}} agent",
-      "countAgents_other": "{{count}} agents",
-      "countMonitors_one": "{{count}} monitor",
-      "countMonitors_other": "{{count}} monitors",
-      "countShell_one": "{{count}} shell",
-      "countShell_other": "{{count}} shells",
-      "countTasks_one": "{{count}} task",
-      "countTasks_other": "{{count}} tasks",
-      "countWorkflows_one": "{{count}} workflow",
-      "countWorkflows_other": "{{count}} workflows",
-      "headerTotalCount_one": "{{count}} background task",
-      "headerTotalCount_other": "{{count}} background tasks",
-      "stateBlockedCount_one": "{{value0}} blocked",
-      "stateBlockedCount_other": "{{value0}} blocked",
-      "stateDoneCount_one": "{{value0}} done",
-      "stateDoneCount_other": "{{value0}} done",
-      "stateIdleCount_one": "{{value0}} stopped",
-      "stateIdleCount_other": "{{value0}} stopped",
-      "stateMonitoringCount_one": "{{value0}} monitoring",
-      "stateMonitoringCount_other": "{{value0}} monitoring",
-      "stateUnverifiableCount_one": "{{value0}} with status unavailable",
-      "stateUnverifiableCount_other": "{{value0}} with status unavailable",
-      "stateWaitingCount_one": "{{value0}} waiting",
-      "stateWaitingCount_other": "{{value0}} waiting",
-      "stateWorkingCount_one": "{{value0}} working",
-      "stateWorkingCount_other": "{{value0}} working"
-    },
     "bulkTabClose": {
       "confirm_one": "Close {{count}} tab",
       "confirm_other": "Close {{count}} tabs",
@@ -1180,6 +1222,7 @@
       "botToolsNeedStatusHooks": "{{agent}} bots need Agent status hooks: they are how a bot's tools act as the bot. Turn them on for {{agent}} in Settings → Agents, then start a new chat.",
       "claudeBackgroundSessionOwned": "Claude is already running this conversation in a background session; to continue here, find it with `claude agents` and stop it, which interrupts its work.",
       "codexSystemHomeMissing": "Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
+      "conversationHeldByOrcaServer": "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
       "forkOriginalLatestOnly": "{{agent}} can only fork the latest response in the original chat. Open that chat and fork its latest response once it has finished.",
       "forkOriginalLatestOnlyNamed": "{{agent}} can only fork the latest response in \"{{detail}}\". Open that chat and fork its latest response once it has finished.",
       "forkOriginalMissing": "{{agent}} could not find this response in the original chat. Open it and fork from there.",

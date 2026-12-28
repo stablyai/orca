@@ -1,12 +1,11 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import type { GitHubCommentResult } from '../../../../../shared/github/comments/comment-types'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
-import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
+import { callRememberedRuntimeWrite } from '../../../runtime/rpc/calls/remembered-runtime-write'
 import { prCommentsCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
 import { withBoundedCacheEntry } from '../cache/cache-policy'
 import { hasUsableCommentPayload, mergePRCommentIntoList } from './pr-comment-cache'
@@ -18,8 +17,8 @@ import {
 } from '../work-items/work-item-routing'
 
 export const createConversationCommentActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'addPRConversationComment'> => ({
   addPRConversationComment: async (repoPath, prNumber, body, options) => {
     try {
@@ -50,7 +49,7 @@ export const createConversationCommentActions = (
       )
       const result: GitHubCommentResult =
         requestContext.target.kind === 'environment'
-          ? await callRuntimeRpc<GitHubCommentResult>(
+          ? await callRememberedRuntimeWrite<GitHubCommentResult>(
               { kind: 'environment', environmentId: requestContext.target.environmentId },
               'github.addIssueComment',
               {

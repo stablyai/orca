@@ -17,15 +17,15 @@ function hasCompetingPaneOwner(
   paneKey: string,
   processIncarnation: string
 ): boolean {
-  const activeLocal = db.findActiveDispatchForAssignee(terminalHandle, paneKey)
+  const activeLocal = db.dispatchLookup.findActiveDispatchForAssignee(terminalHandle, paneKey)
   if (activeLocal && activeLocal.id !== dispatchId) {
     return true
   }
-  const activeRemote = db.findActiveRemoteAttachmentForPane(paneKey)
+  const activeRemote = db.remoteStops.findActiveRemoteAttachmentForPane(paneKey)
   if (activeRemote && activeRemote.dispatch_id !== dispatchId) {
     return true
   }
-  const latestLocal = db.getLatestDispatchForTerminal(terminalHandle, paneKey)
+  const latestLocal = db.dispatchLookup.getLatestDispatchForTerminal(terminalHandle, paneKey)
   if (
     latestLocal &&
     latestLocal.id !== dispatchId &&
@@ -33,7 +33,7 @@ function hasCompetingPaneOwner(
   ) {
     return true
   }
-  const latestRemote = db.findLatestRemoteAttachmentForPane(paneKey)
+  const latestRemote = db.remoteStops.findLatestRemoteAttachmentForPane(paneKey)
   return Boolean(
     latestRemote &&
     latestRemote.dispatch_id !== dispatchId &&
@@ -71,7 +71,7 @@ export function matchesPreBindWorkerCustody(
   ) {
     return false
   }
-  const resource = db.getWorkerTerminalResourceByOwner(params.dispatchId)
+  const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(params.dispatchId)
   return Boolean(
     resource &&
     resource.ownership_state === 'owned' &&
@@ -81,28 +81,28 @@ export function matchesPreBindWorkerCustody(
     isEquivalentPaneKey(resource.pane_key, params.paneKey) &&
     resource.process_incarnation &&
     params.processIncarnation === resource.process_incarnation &&
-    !db.workerTerminalResourceHasIdentityConflict(resource.id)
+    !db.terminalTransfers.workerTerminalResourceHasIdentityConflict(resource.id)
   )
 }
 
 /** Terminal inspection identity check: accepts bound dispatch identity or owned created custody before handover binds it. */
 export function isObservedWorkerProcessCurrent(
-  this: OrchestrationDb,
+  db: OrchestrationDb,
   params: {
     dispatchId: string
     paneKey: string | null
     processIncarnation: string | null
   }
 ): boolean {
-  if (this.isDispatchProcessCurrent(params)) {
+  if (db.workerStops.isDispatchProcessCurrent(params)) {
     return true
   }
-  const dispatch = this.getDispatchContextById(params.dispatchId)
-  const worker = this.getWorkerDispatch(params.dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(params.dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(params.dispatchId)
   if (!dispatch || dispatch.assignee_pane_key || dispatch.process_incarnation || !worker) {
     return false
   }
-  return matchesPreBindWorkerCustody(this, {
+  return matchesPreBindWorkerCustody(db, {
     dispatchId: params.dispatchId,
     state: worker.state,
     recordedTerminalHandle: worker.agent_terminal_handle,
@@ -113,21 +113,21 @@ export function isObservedWorkerProcessCurrent(
 
 /** Terminal inspection identity check: accepts bound attachment identity or owned created custody before readiness binds it. */
 export function isObservedRemoteAttachmentProcessCurrent(
-  this: OrchestrationDb,
+  db: OrchestrationDb,
   params: {
     dispatchId: string
     paneKey: string | null
     processIncarnation: string | null
   }
 ): boolean {
-  if (this.isRemoteAttachmentProcessCurrent(params)) {
+  if (db.remoteAuthority.isRemoteAttachmentProcessCurrent(params)) {
     return true
   }
-  const attachment = this.getRemoteDispatchAttachment(params.dispatchId)
+  const attachment = db.remoteAttachments.getRemoteDispatchAttachment(params.dispatchId)
   if (!attachment || attachment.pane_key || attachment.process_incarnation) {
     return false
   }
-  return matchesPreBindWorkerCustody(this, {
+  return matchesPreBindWorkerCustody(db, {
     dispatchId: params.dispatchId,
     state: attachment.state,
     recordedTerminalHandle: attachment.terminal_handle,

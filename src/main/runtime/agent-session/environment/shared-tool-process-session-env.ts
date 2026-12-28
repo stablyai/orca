@@ -7,14 +7,6 @@ import {
 } from '../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 
-/** Every name `sharedToolProcessSessionEnv` writes to a session's published tool env file. */
-export const SHARED_TOOL_PROCESS_SESSION_ENV_NAMES: readonly string[] = [
-  ...SHARED_TOOL_PROCESS_CLI_ENV,
-  ...CALLER_IDENTITY_ENV,
-  ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
-  NATIVE_CHAT_SCRATCH_DIR_ENV
-]
-
 /** Hands a session's tool environment to the shared process, by the provider's own session id;
  *  resolves to its withdrawal. */
 export type PublishSharedToolProcessSessionEnv = (input: {

@@ -10,6 +10,8 @@ import {
 } from 'node:fs'
 import path from 'node:path'
 
+export const DEV_CLI_NOT_BUILT_HINT = "orca-dev: CLI not built yet. Run 'pnpm run build:cli' first."
+
 const VALUE_FLAGS = new Set([
   '--environment',
   '--pairing-code',
@@ -78,7 +80,7 @@ function buildPosixDevCliWrapper({ userDataPath, electronExecutable, cliPath, la
   const cliCommandLine = launcherPath
     ? `export ORCA_CLI_COMMAND=${quotePosixShell(launcherPath)}\n`
     : ''
-  return `#!/usr/bin/env bash\nexport ORCA_USER_DATA_PATH=${quotePosixShell(userDataPath)}\nexport ORCA_DEV_CLI_INVOCATION=1\n${cliCommandLine}export ORCA_APP_EXECUTABLE=${quotePosixShell(electronExecutable)}\nexport ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1\nexec node ${quotePosixShell(cliPath)} "$@"\n`
+  return `#!/usr/bin/env bash\nexport ORCA_USER_DATA_PATH=${quotePosixShell(userDataPath)}\nexport ORCA_DEV_CLI_INVOCATION=1\n${cliCommandLine}export ORCA_APP_EXECUTABLE=${quotePosixShell(electronExecutable)}\nexport ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1\nif [ ! -f ${quotePosixShell(cliPath)} ]; then\n  echo ${quotePosixShell(DEV_CLI_NOT_BUILT_HINT)} >&2\n  exit 1\nfi\nexec node ${quotePosixShell(cliPath)} "$@"\n`
 }
 
 function refreshStalePosixDevShim(content, launcherPath) {
@@ -144,10 +146,19 @@ export function prepareDevCliTerminalWrappers({
   }
 
   if (platform === 'win32') {
-    const wrapperContent = `@echo off\r\nset "ORCA_USER_DATA_PATH=${escapeWindowsBatchValue(userDataPath)}"\r\nset "ORCA_DEV_CLI_INVOCATION=1"\r\nset "ORCA_APP_EXECUTABLE=${escapeWindowsBatchValue(electronExecutable)}"\r\nset "ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1"\r\nnode "${escapeWindowsBatchValue(cliPath)}" %*\r\n`
+    const cmdCliPath = escapeWindowsBatchValue(cliPath)
+    const cmdContent = `@echo off\r\nset "ORCA_USER_DATA_PATH=${escapeWindowsBatchValue(userDataPath)}"\r\nset "ORCA_DEV_CLI_INVOCATION=1"\r\nset "ORCA_APP_EXECUTABLE=${escapeWindowsBatchValue(electronExecutable)}"\r\nset "ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1"\r\nif not exist "${cmdCliPath}" (\r\n  >&2 echo ${DEV_CLI_NOT_BUILT_HINT}\r\n  exit /b 1\r\n)\r\nnode "${cmdCliPath}" %*\r\n`
+    // Git Bash skips .cmd files, so without extensionless shims it reaches an installed orca.exe.
+    const toForwardSlashes = (value) => value.replaceAll('\\', '/')
+    const gitBashContent = buildPosixDevCliWrapper({
+      userDataPath: toForwardSlashes(userDataPath),
+      electronExecutable: toForwardSlashes(electronExecutable),
+      cliPath: toForwardSlashes(cliPath)
+    })
     for (const targetDir of targetDirs) {
-      for (const commandName of ['orca-dev.cmd', 'orca.cmd']) {
-        writeFileSync(path.join(targetDir, commandName), wrapperContent, 'utf8')
+      for (const commandName of ['orca-dev', 'orca']) {
+        writeFileSync(path.join(targetDir, `${commandName}.cmd`), cmdContent, 'utf8')
+        writeFileSync(path.join(targetDir, commandName), gitBashContent, 'utf8')
       }
     }
   } else {

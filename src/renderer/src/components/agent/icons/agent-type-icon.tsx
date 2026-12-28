@@ -8,15 +8,17 @@ import { agentTypeToIconAgent } from '../../../../../shared/agent-status/present
 export function AgentTypeIcon({
   agentType,
   size = 14,
-  className
+  className,
+  monochrome = false
 }: {
   agentType: AgentType | null | undefined
   size?: number
   className?: string
+  monochrome?: boolean
 }): React.JSX.Element {
   const iconAgent = agentTypeToIconAgent(agentType)
   if (iconAgent) {
-    return <AgentIcon agent={iconAgent} size={size} className={className} />
+    return <AgentIcon agent={iconAgent} monochrome={monochrome} size={size} className={className} />
   }
   // Why: keep "?" for not-yet-identified agents rather than a letter for "unknown".
   if (!agentType || agentType === 'unknown') {

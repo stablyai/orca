@@ -49,8 +49,17 @@ function connectorRead<
   )
 }
 
-export const linearStateRead = connectorRead('bots.linear.state', ConnectorLinearState)
-export const gitHubStateRead = connectorRead('bots.github.state', ConnectorGitHubState)
+// A teammate's view of a shared agent has no install address.
+const TEAMMATE_INSTALL_URL = { installUrl: z.string() }
+
+export const linearStateRead = connectorRead(
+  'bots.linear.state',
+  ConnectorLinearState.extend(TEAMMATE_INSTALL_URL)
+)
+export const gitHubStateRead = connectorRead(
+  'bots.github.state',
+  ConnectorGitHubState.extend(TEAMMATE_INSTALL_URL)
+)
 export const slackMembersRead = connectorRead(
   'bots.slack.members',
   ConnectorBotSlackMembersResponse
@@ -70,7 +79,12 @@ export const telegramPeopleRead = connectorRead(
   'bots.telegram.people',
   z.looseObject({
     people: z.array(
-      z.looseObject({ userId: z.string(), name: z.string(), username: z.string().optional() })
+      z.looseObject({
+        userId: z.string(),
+        name: z.string(),
+        username: z.string().optional(),
+        app: z.literal(true).optional().catch(undefined)
+      })
     )
   })
 )
@@ -84,7 +98,15 @@ export const larkPeopleRead = connectorRead(
         app: z.literal(true).optional().catch(undefined)
       })
     ),
-    groups: z.array(z.looseObject({ chatId: z.string(), name: z.string() })).optional(),
+    groups: z
+      .array(
+        z.looseObject({
+          chatId: z.string(),
+          name: z.string(),
+          nameShared: z.literal(true).optional().catch(undefined)
+        })
+      )
+      .optional(),
     complete: z.boolean().optional()
   })
 )

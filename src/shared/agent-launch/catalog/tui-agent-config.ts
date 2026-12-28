@@ -137,6 +137,10 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   pi: {
     detectCmd: 'pi',
     promptInjectionMode: 'argv',
+    // Why: Pi rejects an unknown `-x` and reads `--word` as an extension flag; `--` ends options (pi 0.84.3+).
+    argvPromptSeparator: '--',
+    // Why: Pi 0.84.2 and older read `--` as a flag and eat the prompt, so plain prompts keep their old launch.
+    argvPromptSeparatorDashPromptsOnly: true,
     // Pi has no prefill flag; the managed extension seeds env to avoid its long startup paste race.
     draftPromptEnvVar: 'ORCA_PI_PREFILL',
     // Why: until startup finishes, Pi puts a submitted prompt back in its editor, so an early Enter left the dispatch unsent (#54065).
@@ -167,13 +171,15 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     // The documented `qoder` dispatcher still launches the legacy CLI binary.
     detectCmdAliases: ['qoder'],
     promptInjectionMode: 'flag-prompt-interactive',
-    preflightTrust: 'qoder'
+    preflightTrust: 'qoder',
+    draftPasteReadySignal: 'qoder-composer-prompt'
   },
   'qoder-cn': {
     detectCmd: 'qoderclicn',
     detectCmdAliases: ['qodercn'],
     promptInjectionMode: 'flag-prompt-interactive',
-    preflightTrust: 'qoder-cn'
+    preflightTrust: 'qoder-cn',
+    draftPasteReadySignal: 'qoder-composer-prompt'
   },
   gemini: { detectCmd: 'gemini', promptInjectionMode: 'flag-prompt-interactive' },
   antigravity: {
@@ -245,7 +251,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     promptInjectionMode: 'argv',
     argvPromptSeparator: '--',
     // Why: first-launch trust menu swallows the bracketed paste; pre-write the .workspace-trusted marker so it skips (agent-trust-presets.ts).
-    preflightTrust: 'cursor'
+    preflightTrust: 'cursor',
+    // Why: a busy Cursor can read the paste only after Enter (0.8-1.4 s late on macOS) and keep `[Pasted text #N +M lines]` held (#20695).
+    submitRetryBudgetMs: 3000
   },
   droid: {
     detectCmd: 'droid',
@@ -254,13 +262,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     windowsShiftEnterEncoding: 'csi-u',
     ctrlEnterEncoding: 'csi-u'
   },
-  kimi: {
-    preflightTrust: 'kimi',
-    // The kimi launcher runs as kimi-code; recognize the alias for reuse and dispatch --inject.
-    detectCmd: 'kimi',
-    detectCmdAliases: ['kimi-code'],
-    promptInjectionMode: 'stdin-after-start'
-  },
+  // The kimi launcher runs as kimi-code; recognize the alias for reuse and dispatch --inject.
+  // prettier-ignore
+  kimi: { detectCmd: 'kimi', detectCmdAliases: ['kimi-code'], promptInjectionMode: 'stdin-after-start', preflightTrust: 'kimi', draftPasteReadySignal: 'kimi-composer-prompt' },
   'mistral-vibe': {
     // Installers expose vibe; keep mistral-vibe for wrapped installs.
     detectCmd: 'vibe',

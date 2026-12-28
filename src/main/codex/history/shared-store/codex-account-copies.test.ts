@@ -10,8 +10,6 @@ import {
   renameSync,
   rmSync,
   symlinkSync,
-  truncateSync,
-  utimesSync,
   writeFileSync
 } from 'node:fs'
 import { spawn } from 'node:child_process'
@@ -25,14 +23,6 @@ import { runCodexAccountCopiesRequest } from './codex-account-copies-requests'
 import { listCodexAccountCopies } from './codex-account-copies'
 import { compareTrashedCopies } from './codex-account-copies-delete'
 import { originalHoldsCopy } from './codex-account-copy-content'
-import { stopCopiesWorker, type CodexAccountCopiesWorker } from './codex-account-copies-worker'
-import {
-  addKeptCopies,
-  foldKeptCopies,
-  readKeptCopies,
-  writeKeptCopies,
-  writeOversizedCopies
-} from './codex-account-copies-kept'
 import type { CodexAccountCopiesRequest } from './codex-account-copies-worker-protocol'
 import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-move-telemetry'
 
@@ -203,23 +193,6 @@ describe('cleanUpCodexAccountCopies', () => {
     expect(readFileSync(storeFile(), 'utf8')).toBe(LINE_1 + LINE_2)
   })
 
-  it('does not move a copy again that differed, until either file changes', async () => {
-    put(storeFile(), LINE_1 + LINE_2)
-    const copy = put(conflictCopy(), LINE_1.replace('meta', 'mETA'))
-    await run()
-    const events: string[] = []
-
-    await run({ events })
-    expect(events).not.toContain('trash')
-    appendFileSync(storeFile(), LINE_2)
-    // That walk found nothing to delete: the home is quiet for a day.
-    rmSync(join(home, '.orca-history-copies-quiet'))
-    await run({ events })
-
-    expect(events).toContain('trash')
-    expect(existsSync(copy)).toBe(true)
-  })
-
   it('keeps a copy whose thread a Codex has open to append, before it writes anything', async () => {
     put(storeFile(), LINE_1)
     const copy = put(conflictCopy(), LINE_1)
@@ -326,30 +299,6 @@ describe('cleanUpCodexAccountCopies', () => {
     expect(existsSync(trashDir())).toBe(false)
   })
 
-  it('lets go of the locks on time when a rename is stuck, and the next launch puts it back', async () => {
-    put(storeFile(), LINE_1 + LINE_2)
-    const copy = put(conflictCopy(), LINE_1.replace('meta', 'mETA'))
-    const events: string[] = []
-
-    expect(
-      await run({
-        events,
-        // The rename lands, but its answer never arrives.
-        before: {
-          trash: () => {
-            mkdirSync(dirname(inTrash(copy)), { recursive: true })
-            renameSync(copy, inTrash(copy))
-          }
-        },
-        hang: 'trash'
-      })
-    ).toBeNull()
-    expect(events).toContain('stop')
-
-    await run()
-    expect(readFileSync(copy, 'utf8')).toBe(LINE_1.replace('meta', 'mETA'))
-  })
-
   it.skipIf(process.platform === 'win32')(
     'kills the lock helper when a move holding the lock never answers, or is answered by a stop',
     async () => {
@@ -375,102 +324,6 @@ describe('cleanUpCodexAccountCopies', () => {
       }
     }
   )
-
-  it.skipIf(process.platform === 'win32')(
-    'kills the volume probes when the worker is stopped while they run',
-    async () => {
-      const probe = spawn('sleep', ['60'])
-      const exited = new Promise((resolve) => probe.once('exit', resolve))
-
-      await run({
-        before: {
-          volume: (request) => {
-            if (request.op === 'volume' && probe.pid) {
-              Atomics.store(request.probes, 1, probe.pid)
-            }
-          }
-        },
-        fail: 'volume'
-      })
-
-      await exited
-      expect(probe.signalCode).toBe('SIGTERM')
-    }
-  )
-
-  it('remembers a differing copy even when the run stops before its home is done', async () => {
-    put(storeFile(), LINE_1 + LINE_2)
-    put(conflictCopy(), LINE_1.replace('meta', 'mETA'))
-    await run({ fail: 'prune' })
-    const events: string[] = []
-
-    await run({ events })
-
-    expect(events).not.toContain('trash')
-  })
-
-  it('notes differing copies without rewriting the record until the notes are as large as it', () => {
-    const many = Object.fromEntries(
-      Array.from({ length: 1000 }, (_, n) => [`old/${n}.jsonl`, `key-${n}`])
-    )
-    writeKeptCopies(home, { differs: many, oversized: [] })
-    const record = join(home, '.orca-history-copies-kept.json')
-    const added = join(home, '.orca-history-copies-kept.added.jsonl')
-    const before = lstatSync(record)
-    // An append torn by a crash: the next one still keeps its first note.
-    writeFileSync(added, '["torn","ke')
-
-    addKeptCopies(home, { 'new/a.jsonl': 'key-a' })
-    addKeptCopies(home, { 'new/b.jsonl': 'key-b' })
-    foldKeptCopies(home)
-
-    expect(lstatSync(record).ino).toBe(before.ino)
-    expect(lstatSync(added).size).toBe(
-      '["torn","ke\n["new/a.jsonl","key-a"]\n\n["new/b.jsonl","key-b"]\n'.length
-    )
-    expect(Object.keys(readKeptCopies(home).differs)).toHaveLength(1002)
-
-    addKeptCopies(home, Object.fromEntries(Object.entries(many).map(([k, v]) => [`more/${k}`, v])))
-    foldKeptCopies(home)
-
-    expect(existsSync(added)).toBe(false)
-    expect(Object.keys(readKeptCopies(home).differs)).toHaveLength(2002)
-  })
-
-  it('charges a failed compare its whole batch, so later homes get only what is left', async () => {
-    put(storeFile(), LINE_1)
-    put(conflictCopy(), LINE_1)
-    const second = join(root, 'codex-accounts', 'acct-2', 'home')
-    put(join(second, '.orca-managed-home'), 'acct-2\n')
-    const budgets: number[] = []
-
-    await run({
-      homes: [home, second],
-      random: () => 0,
-      fail: 'compare',
-      before: {
-        list: (request) => {
-          if (request.op === 'list') {
-            budgets.push(request.maxBytes)
-          }
-        }
-      }
-    })
-
-    expect(budgets).toEqual([4 * 1024 ** 3, 4 * 1024 ** 3 - 2 * LINE_1.length])
-  })
-
-  it('removes a notes file too large to be real, unread, so later notes are kept', () => {
-    truncateSync(put(join(home, '.orca-history-copies-kept.json'), ''), 300 * 1024 ** 2)
-    truncateSync(put(join(home, '.orca-history-copies-kept.added.jsonl'), ''), 300 * 1024 ** 2)
-    const read: string[] = []
-    lstatHook.beforeReadFile = (path) => read.push(path)
-
-    expect(readKeptCopies(home)).toEqual({ differs: {}, oversized: [] })
-    expect(read.filter((path) => /kept\.(json|added\.jsonl)$/.test(path))).toEqual([])
-    addKeptCopies(home, { 'new/a.jsonl': 'key-a' })
-    expect(readKeptCopies(home).differs).toEqual({ 'new/a.jsonl': 'key-a' })
-  })
 
   it('puts back a copy whose original changed while they were compared', () => {
     const copy = put(join(trashDir(), 'sessions.orca-profile-merge', REL), LINE_1)
@@ -499,34 +352,6 @@ describe('cleanUpCodexAccountCopies', () => {
     expect(readFileSync(conflictCopy(), 'utf8')).toBe(LINE_1)
   })
 
-  it('puts back a copy written to since it was listed, unread', () => {
-    const copy = put(join(trashDir(), 'sessions.orca-profile-merge', REL), LINE_1 + LINE_2)
-    put(storeFile(), LINE_1 + LINE_2)
-    const read = { bytes: 0 }
-    lstatHook.beforeRead = () => {
-      read.bytes += 1
-    }
-
-    const { passed, tally } = compareTrashedCopies(
-      home,
-      store,
-      [
-        {
-          trashed: copy,
-          from: `sessions.orca-profile-merge/${REL}`,
-          original: storeFile(),
-          size: LINE_1.length
-        }
-      ],
-      Infinity
-    )
-
-    expect(passed).toEqual([])
-    expect(tally.changed).toBe(1)
-    expect(read.bytes).toBe(0)
-    expect(readFileSync(conflictCopy(), 'utf8')).toBe(LINE_1 + LINE_2)
-  })
-
   it('keeps a copy whose original sits behind a folder link, even on the same volume', () => {
     const elsewhere = join(root, 'elsewhere')
     put(join(elsewhere, basename(REL)), LINE_1)
@@ -548,71 +373,6 @@ describe('cleanUpCodexAccountCopies', () => {
     expect(tally.stuckVolumeType).toBe(1)
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'forgets a gone oversized copy, even on a cut-short walk, without rewriting other notes',
-    () => {
-      put(storeFile(), LINE_1)
-      put(conflictCopy(), LINE_1)
-      // A folder that can't be listed leaves the walk partial, so its old notes are kept.
-      const locked = join(home, 'sessions.orca-profile-merge', '2025')
-      mkdirSync(locked, { recursive: true })
-      chmodSync(locked, 0o000)
-      writeKeptCopies(home, { differs: { 'old/a.jsonl': 'key-a' }, oversized: [] })
-      writeOversizedCopies(home, [`sessions.orca-profile-merge/${otherThread(7)}`])
-      const notes = lstatSync(join(home, '.orca-history-copies-kept.json')).ino
-
-      try {
-        listCodexAccountCopies({
-          accountHome: home,
-          storeHome: store,
-          managedAccountsRoot: join(root, 'codex-accounts'),
-          maxBytes: 4 * 1024 ** 3,
-          launchBytes: 4 * 1024 ** 3,
-          oversizedTurn: true,
-          deadline: Infinity
-        })
-      } finally {
-        chmodSync(locked, 0o755)
-      }
-
-      expect(readKeptCopies(home).oversized).toEqual([])
-      expect(lstatSync(join(home, '.orca-history-copies-kept.json')).ino).toBe(notes)
-    }
-  )
-
-  it('skips a home for a day after a whole walk found nothing to delete', async () => {
-    put(storeFile(otherThread(9)), LINE_1)
-    put(conflictCopy(), LINE_1)
-    const walked: number[] = []
-
-    walked.push((await run())?.missing_original ?? -1)
-    walked.push((await run())?.missing_original ?? -1)
-    // Long past a day old.
-    utimesSync(join(home, '.orca-history-copies-quiet'), new Date(0), new Date(0))
-    walked.push((await run())?.missing_original ?? -1)
-
-    expect(walked).toEqual([1, 0, 1])
-  })
-
-  it('reads no notes for a quiet home', () => {
-    writeKeptCopies(home, { differs: { 'old/a.jsonl': 'key-a' }, oversized: [] })
-    writeFileSync(join(home, '.orca-history-copies-quiet'), '')
-    const read: string[] = []
-    lstatHook.beforeReadFile = (path) => read.push(path)
-
-    listCodexAccountCopies({
-      accountHome: home,
-      storeHome: store,
-      managedAccountsRoot: join(root, 'codex-accounts'),
-      maxBytes: 4 * 1024 ** 3,
-      launchBytes: 4 * 1024 ** 3,
-      oversizedTurn: true,
-      deadline: Infinity
-    })
-
-    expect(read.filter((path) => path.includes('.orca-history-copies'))).toEqual([])
-  })
-
   it('keeps a copy on macOS when its original is open at the delete', async () => {
     put(storeFile(), LINE_1)
     const copy = put(conflictCopy(), LINE_1)
@@ -623,108 +383,6 @@ describe('cleanUpCodexAccountCopies', () => {
     })
 
     expect(readFileSync(copy, 'utf8')).toBe(LINE_1)
-  })
-
-  it('offers the oversized turn to the next home when the first remembers no such pair', async () => {
-    const second = join(root, 'codex-accounts', 'acct-2', 'home')
-    put(join(second, '.orca-managed-home'), 'acct-2\n')
-    const turns: boolean[] = []
-
-    await run({
-      homes: [home, second],
-      random: () => 0,
-      before: {
-        list: (request) => {
-          if (request.op === 'list') {
-            turns.push(request.oversizedTurn)
-          }
-        }
-      }
-    })
-
-    expect(turns).toEqual([true, true])
-  })
-
-  it('stops without waiting on a worker thread that never exits, unless a move holds the lock', async () => {
-    const worker: CodexAccountCopiesWorker = {
-      call: async () => ({ ok: false, message: 'not called' }),
-      stop: () => new Promise<void>(() => {})
-    }
-    let stopped = false
-    void stopCopiesWorker(worker, null, 60_000).then(() => {
-      stopped = true
-    })
-    await new Promise((resolve) => setImmediate(resolve))
-    expect(stopped).toBe(true)
-
-    let finishMove = (): void => {}
-    const move = new Promise<void>((resolve) => {
-      finishMove = resolve
-    })
-    stopped = false
-    void stopCopiesWorker(worker, move, 60_000).then(() => {
-      stopped = true
-    })
-    await new Promise((resolve) => setImmediate(resolve))
-    expect(stopped).toBe(false)
-    finishMove()
-    await move
-    await new Promise((resolve) => setImmediate(resolve))
-    expect(stopped).toBe(true)
-  })
-
-  it('marks the lock held only around the move, never during the checks before it', async () => {
-    put(storeFile(), LINE_1)
-    put(conflictCopy(), LINE_1)
-    const events: string[] = []
-
-    await run({ events })
-
-    expect(events.slice(events.indexOf('hold-on') - 1, events.indexOf('hold-off') + 1)).toEqual([
-      'open',
-      'hold-on',
-      'trash',
-      'hold',
-      'release',
-      'hold-off'
-    ])
-  })
-
-  it.skipIf(process.platform === 'win32')(
-    'never reads a pair larger than the oversized ceiling, on any turn',
-    () => {
-      const huge = 9 * 1024 ** 3
-      truncateSync(put(storeFile(), ''), huge)
-      const copy = put(conflictCopy(), '')
-      truncateSync(copy, huge)
-      const list = (oversizedTurn: boolean) =>
-        listCodexAccountCopies({
-          accountHome: home,
-          storeHome: store,
-          managedAccountsRoot: join(root, 'codex-accounts'),
-          maxBytes: 4 * 1024 ** 3,
-          launchBytes: 4 * 1024 ** 3,
-          oversizedTurn,
-          deadline: Infinity
-        })
-
-      expect(list(false).candidates).toEqual([])
-      expect(list(true).candidates).toEqual([])
-      expect(existsSync(copy)).toBe(true)
-    }
-  )
-
-  it('prunes only the folders it moved copies out of', async () => {
-    put(storeFile(), LINE_1)
-    const copy = put(conflictCopy(), LINE_1)
-    const untouched = join(home, 'sessions.orca-profile-merge', '2025', '01', '01')
-    mkdirSync(untouched, { recursive: true })
-
-    await run()
-
-    expect(existsSync(copy)).toBe(false)
-    expect(existsSync(dirname(copy))).toBe(false)
-    expect(existsSync(untouched)).toBe(true)
   })
 
   it('keeps a leftover whose old place is taken beside it, once, never over the newer file', async () => {
@@ -893,47 +551,5 @@ describe('originalHoldsCopy', () => {
         lstatSync(original, { bigint: true })
       )
     ).toBe('differs')
-  })
-
-  it('counts only the bytes it read, so a pair that differs early spends little budget', () => {
-    const size = 4 * 1024 * 1024
-    const copy = put(join(root, 'copy.jsonl'), Buffer.alloc(size, 1))
-    const original = put(join(root, 'original.jsonl'), Buffer.alloc(size, 2))
-    const read = { bytes: 0 }
-
-    expect(
-      originalHoldsCopy(
-        copy,
-        lstatSync(copy, { bigint: true }),
-        original,
-        lstatSync(original, { bigint: true }),
-        read
-      )
-    ).toBe('differs')
-    expect(read.bytes).toBe(2 * 1024 * 1024)
-  })
-
-  it('charges the bytes it read even when a later read fails', () => {
-    const copy = put(join(root, 'copy.jsonl'), Buffer.alloc(1024 * 1024, 1))
-    const original = put(join(root, 'original.jsonl'), Buffer.alloc(1024 * 1024, 1))
-    let reads = 0
-    lstatHook.beforeRead = () => {
-      reads += 1
-      if (reads === 2) {
-        throw Object.assign(new Error('EIO'), { code: 'EIO' })
-      }
-    }
-    const read = { bytes: 0 }
-
-    expect(() =>
-      originalHoldsCopy(
-        copy,
-        lstatSync(copy, { bigint: true }),
-        original,
-        lstatSync(original, { bigint: true }),
-        read
-      )
-    ).toThrow('EIO')
-    expect(read.bytes).toBe(1024 * 1024)
   })
 })

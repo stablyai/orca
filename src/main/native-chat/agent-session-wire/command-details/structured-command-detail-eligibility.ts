@@ -1,9 +1,9 @@
 // One predicate for the detail read and the published availability, so a read can never succeed
 // where availability for the same session state would already be withdrawn.
 
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type { AgentSessionCommandDetailTuple } from '../../../../shared/agent-session/background-tasks/agent-session-command-details'
-import { agentSessionOwnerObservationIsLive } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionCommandDetailTuple } from '#shared/agent-session/background-tasks/agent-session-command-details'
+import { agentSessionOwnerObservationIsLive } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { StructuredCommandDetailRecord } from '../observations/structured-agent-session-status-ownership'
 
 /** The stored producer fence still has a live, reconciled owner, or that same acquisition was

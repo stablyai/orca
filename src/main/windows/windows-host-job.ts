@@ -12,6 +12,11 @@ let retainedStrictHostJob: unknown = null
 // Fresh, empty nested jobs created per adopted detached orca-terminal-host.exe PID (Win32 rejects assigning an already-jobbed PID to a non-empty disjoint job).
 let retainedAdoptedHostJobs: unknown[] = []
 
+/** Tree kills find children by parent pid, so a dead parent's reused pid could lead one here. */
+export function holdWindowsParentProcess(): void {
+  windowsJobObjectApi()?.holdParentProcess?.(process.ppid)
+}
+
 function assignHostViaJobObjectAddon(allowBreakaway: boolean): boolean {
   const api = windowsJobObjectApi()
   if (!api) {

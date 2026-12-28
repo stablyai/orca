@@ -1,6 +1,6 @@
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
-import { readJournalSqlWorkFrame } from '../../agent-session-journal/journal-sql-work-answer'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
+import { readJournalSqlWorkFrame } from '../../agent-session-journal/current-work/journal-sql-work-answer'
 import { withPublishedWork } from '../observations/agent-session-published-work'
 import { heldStructuredAgentSessionWorkAuthority } from '../observations/structured-agent-session-host-current-work'
 import { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'

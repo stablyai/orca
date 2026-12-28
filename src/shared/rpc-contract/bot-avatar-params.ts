@@ -47,5 +47,3 @@ export const BotSlackIconWanted = lazyZodSchema(() =>
 export const BotSlackIconUpload = lazyZodSchema(() =>
   BotSlackIconWanted.extend({ png: BotAvatarUpload.shape.png })
 )
-
-export type BotAvatarUploadParams = z.infer<typeof BotAvatarUpload>

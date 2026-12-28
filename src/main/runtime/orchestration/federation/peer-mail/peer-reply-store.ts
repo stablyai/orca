@@ -35,7 +35,7 @@ export function storePeerReply(
     runtime,
     db,
     handle,
-    keepLegacyAttachedRouting: true
+    noSenderToRefuse: true
   })
   const sender = options?.stripBotIdentity
     ? stripPeerMailSenderBotIdentity(payload.sender)
@@ -56,7 +56,7 @@ export function storePeerReply(
     to: recipient.ok ? recipient.to : handle,
     runId: recipient.ok ? recipient.runId : undefined
   }
-  const stored = db.insertPeerMailMessage({
+  const stored = db.peerMail.insertPeerMailMessage({
     conversationId: conversation.conversation_id,
     remoteParty: payload.fromAddress,
     message: {
@@ -106,7 +106,7 @@ export function storePulledPeerReply(
   item: { conversationId: string; messageId: string; payload: string },
   options?: { verifiedHostId?: string | null; stripBotIdentity?: boolean }
 ): MessageRow | undefined {
-  const conversation = db.getPeerMailConversation(item.conversationId)
+  const conversation = db.peerMail.getPeerMailConversation(item.conversationId)
   const payload = PeerMailRelayPayload.safeParse(safeJson(item.payload))
   if (
     conversation?.role !== 'home' ||

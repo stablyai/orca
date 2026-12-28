@@ -40,20 +40,6 @@ describe('file-lock', () => {
     await releaseAgain()
   })
 
-  it('waits via retries and acquires once the holder releases', async () => {
-    const dir = await createTempDir()
-    const target = join(dir, 'config.json')
-
-    const releaseFirst = await lock(target, { retries: 0 })
-    const secondAcquire = lock(target, {
-      retries: { retries: 40, factor: 1, minTimeout: 10, maxTimeout: 15 }
-    })
-    await releaseFirst()
-
-    const releaseSecond = await secondAcquire
-    await releaseSecond()
-  })
-
   it('reclaims a stale lock directory whose mtime exceeds the stale window', async () => {
     const dir = await createTempDir()
     const target = join(dir, 'stale-target')

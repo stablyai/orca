@@ -151,7 +151,7 @@ export function AutomaticAccountSwitchingSetting({
             enabled
               ? t(
                   'accounts.directory.order',
-                  'Drag to set priority. You can still switch to paused accounts manually.'
+                  'Drag to set priority when Claude, Codex or Antigravity has two or more saved accounts. You can still switch to paused accounts manually.'
                 )
               : t(
                   'accounts.directory.auto',

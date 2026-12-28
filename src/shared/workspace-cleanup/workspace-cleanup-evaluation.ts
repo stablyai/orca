@@ -40,6 +40,7 @@ export type WorkspaceCleanupKeepCause =
   | 'unpushed-commits'
   | 'ignored-files'
   | 'git-unknown'
+  | 'wsl-stopped'
   | 'archive-unavailable'
   | 'archive-script'
   | 'removing'
@@ -168,14 +169,14 @@ function protectionCause(
       continue
     }
     if (input.blockers.includes(blocker)) {
-      return cause
+      return blocker === 'wsl-stopped' && input.git.stoppedWslDistro ? 'wsl-stopped' : cause
     }
   }
   // Removal needs fresh proof that nothing is uncommitted; absent evidence is never clean.
   if (input.git.checkedAt === null || input.git.clean === null) {
     return 'git-unknown'
   }
-  return input.git.clean ? null : 'uncommitted-changes'
+  return input.git.clean && !input.git.atRiskLocalFiles?.trackedEdits ? null : 'uncommitted-changes'
 }
 
 /** The one decision every cleanup entry point shares: what the runner does with a workspace now. */

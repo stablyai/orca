@@ -64,9 +64,12 @@ function classify(err: unknown): OutboundFileRefusalReason {
 
 function fileFailure(err: unknown): TelegramFileFailure {
   const failed = classify(err)
-  return err instanceof TelegramApiError
-    ? { failed, failedDetail: err.description.replace(/^Bad Request:\s*/i, '') }
-    : { failed }
+  if (!(err instanceof TelegramApiError)) {
+    return { failed }
+  }
+  // A limit Orca itself applied carries no code, so a code marks Telegram's own answer.
+  const code = err.errorCode === undefined ? '' : `${err.errorCode} `
+  return { failed, failedDetail: `${code}${err.description}` }
 }
 
 export async function sendTelegramFiles(
@@ -81,7 +84,7 @@ export async function sendTelegramFiles(
     return { sent: 0, failed: 'unreachable' }
   }
   await drainReplies(target.telegramBotId)
-  const messageThreadId = target.kind === 'topic' ? target.threadId : undefined
+  const messageThreadId = target.threadId
   let chatId = target.chatId
   let replyToMessageId = target.kind === 'chain' ? target.rootMessageId : undefined
 

@@ -4,6 +4,7 @@ import {
   hasAutomationSchedule,
   type AutomationEventSource,
   isConnectorSource,
+  isLocalChatTrigger,
   type AutomationEventTrigger,
   type ConnectorEventSource
 } from './automation-event-triggers'
@@ -16,14 +17,14 @@ import {
   hostNotSignedIn,
   unknownHostSignInHint,
   withServerSignInSteps
-} from './bots/host-orca-sign-in'
+} from './bots/hosts/host-orca-sign-in'
 
 // An older host's bots omit the connectors it doesn't have. webhooks: whether the Orca Cloud of the
 // bot's host takes webhooks; a webhook needs no account, so the cloud alone decides.
 // cloudSignedOut: the bot's host isn't signed in to Orca Cloud (orcaCloudNeedsSignIn), so nothing
 // reaches it through Orca Cloud.
 export type BotConnectors = Pick<Bot, 'name'> &
-  Partial<Pick<Bot, 'slack' | 'github' | 'linear' | 'google'>> & {
+  Partial<Pick<Bot, 'slack' | 'github' | 'linear' | 'google' | 'larkApps' | 'telegramBots'>> & {
     webhooks?: boolean
     cloudSignedOut?: boolean
     /** Its host is a headless Orca server by this name, whose signed-out copy names it; null on a
@@ -47,6 +48,8 @@ export function botEventSources(bot: BotConnectors): AutomationEventSource[] {
     slack: bot.slack,
     github: bot.github,
     linear: bot.linear,
+    lark: Boolean(bot.larkApps?.length),
+    telegram: Boolean(bot.telegramBots?.length),
     webhook: bot.webhooks === true,
     // Google events come from this host's own sign-in, once the owner turns Google on for the bot.
     gmail: bot.google === true,
@@ -86,7 +89,10 @@ function connectorNames(
 
 /** The rules whose events come through Orca Cloud: Slack, GitHub, Linear and webhooks. */
 export function cloudEventRules<Rule extends EventRule>(triggers: readonly Rule[]): Rule[] {
-  return triggers.filter(({ source }) => isConnectorSource(source) || source === 'webhook')
+  return triggers.filter(
+    (rule) =>
+      rule.source === 'webhook' || (isConnectorSource(rule.source) && !isLocalChatTrigger(rule))
+  )
 }
 
 // "Slack events", "Slack and GitHub events", "webhooks", "Slack events and webhooks".

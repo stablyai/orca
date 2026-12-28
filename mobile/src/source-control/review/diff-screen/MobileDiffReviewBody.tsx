@@ -105,6 +105,33 @@ export function MobileDiffReviewBody({
     )
   }
   if (filteredCount === 0) {
+    const branchError =
+      filter === 'branch' || filter === 'all' ? screenState.branchError : undefined
+    if (branchError) {
+      return offline ? (
+        <MobileOfflineState onReconnect={onRetry} />
+      ) : (
+        <MobileLoadErrorState
+          title={t('components.diffReviewBody.loadFailed', 'Unable to Load Review')}
+          error={branchError}
+          onRetry={onRetry}
+        />
+      )
+    }
+    // No base ref, or a host without compare support: reading again cannot help.
+    if (filter === 'branch' && !screenState.branchCompare) {
+      return (
+        <MobileStateView
+          icon={ListChecks}
+          title={t('components.diffReviewBody.reviewUnavailable', 'Review Unavailable')}
+          message={t(
+            'sourceControl.fileRows.committedUnavailable',
+            'Committed changes unavailable.'
+          )}
+          action={{ label: t('common.back', 'Back'), onPress: onBack }}
+        />
+      )
+    }
     return (
       <MobileStateView
         icon={ListChecks}

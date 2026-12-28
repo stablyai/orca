@@ -4,6 +4,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const root = resolve(import.meta.dirname, '../../..')
+// rustup finds native/rust-toolchain.toml from the working directory.
+const nativeRoot = join(root, 'native')
 const { version: appVersion } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const cargoEnv = {
   ...process.env,
@@ -38,7 +40,7 @@ function isCrateSupportedOnHost(name) {
 
 function runCargo(cargoArgs, label) {
   const result = spawnSync('cargo', cargoArgs, {
-    cwd: root,
+    cwd: nativeRoot,
     env: cargoEnv,
     stdio: 'inherit'
   })
@@ -50,7 +52,10 @@ function runCargo(cargoArgs, label) {
   }
 }
 
-const clippyCheck = spawnSync('cargo', ['clippy', '--version'], { stdio: 'ignore' })
+const clippyCheck = spawnSync('cargo', ['clippy', '--version'], {
+  cwd: nativeRoot,
+  stdio: 'ignore'
+})
 if (clippyCheck.status !== 0) {
   const message =
     'cargo-clippy is not installed. Install Rust + clippy (`rustup component add clippy`) and retry.'

@@ -60,7 +60,9 @@ export class ReserveDeadMan {
       this.permittedGeneration = null
       this.lastContactAt = Math.max(this.lastContactAt, now)
     }
-    if (this.trippedGeneration === applied.generation) return 'db'
+    if (this.trippedGeneration === applied.generation) {
+      return 'db'
+    }
     const windowMs = this.contacted ? this.windowMs : this.windowMs + this.bootGraceMs
     if (now - this.lastContactAt <= windowMs) {
       this.pending = null

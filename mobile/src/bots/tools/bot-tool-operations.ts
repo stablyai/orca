@@ -176,6 +176,7 @@ const FAILURES = [
   'issuer-mismatch',
   'refused',
   'superseded',
+  'no-keyring',
   'desktop-only'
 ] as const
 
@@ -201,7 +202,8 @@ export const AttemptSchema = z.union([
     expiresAt: z.number(),
     state: z.literal('failed'),
     // A newer host's code this build doesn't know reads as a plain failure.
-    code: z.enum(FAILURES).catch('refused')
+    code: z.enum(FAILURES).catch('refused'),
+    privateOrigin: z.string().optional().catch(undefined)
   })
 ])
 

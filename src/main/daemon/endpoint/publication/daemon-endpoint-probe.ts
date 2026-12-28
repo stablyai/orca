@@ -1,5 +1,6 @@
 import { connect } from 'node:net'
 import { lstat } from 'node:fs/promises'
+import { isFileMissing } from '../../../../shared/errors/errno-code'
 
 const ENDPOINT_PROBE_TIMEOUT_MS = 500
 
@@ -11,10 +12,6 @@ export function endpointIsProvenDead(outcome: SocketProbeOutcome): boolean {
   return outcome === 'refused' || outcome === 'missing'
 }
 
-function isMissingFileError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
-}
-
 export async function probeSocketConnect(socketPath: string): Promise<SocketProbeOutcome> {
   let occupiedUnixEntry = false
   if (process.platform !== 'win32') {
@@ -23,7 +20,7 @@ export async function probeSocketConnect(socketPath: string): Promise<SocketProb
       await lstat(socketPath)
       occupiedUnixEntry = true
     } catch (error) {
-      return isMissingFileError(error) ? 'missing' : 'unknown'
+      return isFileMissing(error) ? 'missing' : 'unknown'
     }
   }
   return await new Promise((resolve) => {

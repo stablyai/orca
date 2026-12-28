@@ -15,7 +15,7 @@ export async function serverSupports(
     capability,
     probe: async () =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get answers RuntimeStatus; the cache reads only its capabilities and runtime ID.
-      (await runtime.callOrchestrationWorkerServer(
+      (await runtime.parts.orchestration.callOrchestrationWorkerServer(
         server.environmentId,
         'status.get',
         undefined,

@@ -2,22 +2,36 @@ import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
-import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
-import { canReadWorkspaceReferenceReview } from './workspace-reference-review-source'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
+import { canReadWorkspaceReferenceReview } from '@/lib/workspace/references/workspace-reference-review-source'
 import {
   getWorkspaceReferenceRequest,
   getWorkspaceReferenceRuntimeVersion,
   matchWorkspaceReferenceReview,
   type WorkspaceReferenceRequest
-} from './workspace-reference-details'
+} from '@/lib/workspace/references/workspace-reference-details'
+
+function isUnloadedReview(review: WorktreeCardPrDisplay): boolean {
+  return !review.url || !review.state
+}
 
 /** The one saved link that names this review; null when none or several do. */
 export function findReviewReferenceRequest<T extends WorkspaceReferenceRequest>(
   requests: readonly T[],
   review: WorktreeCardPrDisplay | null
 ): T | null {
-  if (!review?.url || !review.state) {
+  if (!review) {
     return null
+  }
+  if (isUnloadedReview(review)) {
+    // Only the number is known, so links to equal numbers in two repositories stay ambiguous.
+    const sameNumber = requests.filter(
+      ({ item }) =>
+        item.type !== 'issue' && item.provider === review.provider && item.number === review.number
+    )
+    return sameNumber.length === 1 && canReadWorkspaceReferenceReview(sameNumber[0])
+      ? sameNumber[0]
+      : null
   }
   let match: T | null = null
   for (const request of requests) {
@@ -40,7 +54,7 @@ export function getCardReviewReferenceRequest(
   review: WorktreeCardPrDisplay | null
 ): WorkspaceReferenceRequest | null {
   const attachments = getReadonlyWorkspaceAttachments(worktree)
-  if (attachments.length === 0 || !review?.url || !review.state) {
+  if (attachments.length === 0 || !review) {
     return null
   }
   const runtimeVersion = getWorkspaceReferenceRuntimeVersion(worktree, repo)
@@ -60,6 +74,9 @@ export function pickCurrentCardReview(
   const linked = linkedEntry?.data
   if (!review || !request || !linked || !matchWorkspaceReferenceReview(request.item, linked)) {
     return review
+  }
+  if (isUnloadedReview(review)) {
+    return linked
   }
   // Why: a merge is final, so a later read that still says open came from an older cached answer.
   if ((review.state === 'merged') !== (linked.state === 'merged')) {

@@ -4,6 +4,7 @@ import type {
   AgentHookInstallState,
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   hooksJsonErrorStatus,
   parseHooksJsonText,
@@ -106,7 +107,7 @@ export async function installKiroStandaloneHooksRemote(
     await writeHooksJsonRemote(sftp, configPath, buildKiroStandaloneHooksFile(command))
     return standaloneStatus(configPath, 'installed', null, true)
   } catch (err) {
-    return standaloneStatus(configPath, 'error', err instanceof Error ? err.message : String(err))
+    return standaloneStatus(configPath, 'error', errorMessage(err))
   }
 }
 

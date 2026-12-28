@@ -14,6 +14,7 @@ import {
   isWebTerminalSurfaceTabId,
   toHostSessionTabId
 } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   captureRuntimeEnvironmentCall,
   captureWebSessionIntentOwner,
@@ -109,10 +110,7 @@ export async function moveWebRuntimeSessionTab(
     if (args.kind === 'reorder') {
       clearWebSessionReorderIntent(intentOwner, args.worktreeId, args.targetGroupId)
     }
-    console.warn(
-      '[web-runtime-session] failed to move tab:',
-      error instanceof Error ? error.message : String(error)
-    )
+    console.warn('[web-runtime-session] failed to move tab:', errorMessage(error))
     return false
   }
 }

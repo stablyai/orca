@@ -2,6 +2,7 @@
 // Delivery; a plain check returns it with the Run's mail, as the pointer it was woken by names no Run.
 import type { MessageRow, MessageType } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import type { OrchestrationCheckResult } from '#shared/orchestration/mailbox/orchestration-check-output'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { formatMessageBanner } from '../../../../orchestration/mailbox/formatting/message-formatting'
@@ -30,7 +31,7 @@ export function ownDirectMail(
   typeFilter: MessageType[] | undefined
 ): MessageRow[] {
   return (
-    db
+    db.inbox
       .getUnreadMessages(handle, typeFilter, { excludeRunOwnedDirect: true })
       // Legacy mail is inspect-only, as a direct check treats it.
       .filter(
@@ -51,8 +52,8 @@ export async function withOwnDirectMail(args: {
   reconciliation: CheckMailReconciliation
   revalidate: () => void
   record: ((receipt: unknown) => void) | undefined
-  result: unknown
-}): Promise<unknown> {
+  result: OrchestrationCheckResult
+}): Promise<OrchestrationCheckResult> {
   const { db } = args
   const readerSessionId = args.reader?.sessionId
   const audience = resolveCheckMailAudience(args.runtime, readerSessionId)
@@ -78,7 +79,7 @@ export async function withOwnDirectMail(args: {
     record: args.record,
     respond: (taken) => {
       const sequence = new Map(
-        [...taken, ...(run.messages ?? []).map((m) => db.getMessageById(m.id))]
+        [...taken, ...(run.messages ?? []).map((m) => db.inbox.getMessageById(m.id))]
           .filter((row): row is MessageRow => !!row)
           .map((row) => [row.id, row.sequence])
       )
@@ -100,8 +101,8 @@ export async function withOwnDirectMail(args: {
 }
 
 function formatOne(db: OrchestrationDb, message: MailboxMessageReceipt): string {
-  const row = db.getMessageById(message.id)
-  return row ? formatMessageBanner(row, { peerMail: db }) : ''
+  const row = db.inbox.getMessageById(message.id)
+  return row ? formatMessageBanner(row, { senderRecords: db }) : ''
 }
 
 function isAnswer(value: unknown): value is Answer {

@@ -9,7 +9,10 @@ type WorktreeValidityCatalog = {
   repos: readonly Pick<Repo, 'id'>[]
   worktreesByRepo: Readonly<Record<string, readonly Pick<Worktree, 'id'>[]>>
   detectedWorktreesByRepo?: Readonly<
-    Record<string, Pick<DetectedWorktreeListResult, 'authoritative'> | undefined>
+    Record<
+      string,
+      Pick<DetectedWorktreeListResult, 'authoritative' | 'keptWorktreeIds'> | undefined
+    >
   >
 }
 
@@ -58,6 +61,10 @@ export function buildValidWorktreeIdsForSessionHydration(
       .filter(([, detected]) => detected?.authoritative)
       .map(([repoId]) => repoId)
   )
+
+  for (const detected of Object.values(detectedWorktreesByRepo)) {
+    detected?.keptWorktreeIds?.forEach((id) => validWorktreeIds.add(id))
+  }
 
   for (const worktreeId of persistedWorktreeIds) {
     // A teammate's own workspace is the host's, never a repo's to prove gone.

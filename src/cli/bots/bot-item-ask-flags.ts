@@ -2,7 +2,7 @@
 // An --option, --recommended or --multi belongs to the --ask before it, so the flags' order is the
 // grouping; the parsed flag map loses that order, so it is read again from the command line.
 import { CLI_BOOLEAN_FLAGS } from '../../shared/cli/cli-argument-boundary'
-import { botItemAskText, type BotItemAsk } from '../../shared/bots/bot-item-ask'
+import { botItemAskText, type BotItemAsk } from '../../shared/bots/items/bot-item-ask'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getRepeatedStringFlag } from '../arguments/flags'
 import type { HandlerContext } from '../dispatch/dispatch'

@@ -20,11 +20,6 @@ function parseLinkedGitdir(content: string): string | null {
   return firstLine.match(/^gitdir:\s*(\S.*?)\s*$/i)?.[1] ?? null
 }
 
-export function parseWindowsLinkedGitdir(content: string): string | null {
-  const gitdir = parseLinkedGitdir(content)
-  return gitdir !== null && WINDOWS_DRIVE_PATH.test(gitdir) ? gitdir : null
-}
-
 export const defaultWslLinkedWorktreeRoutingFileSystem: WslLinkedWorktreeRoutingFileSystem = {
   stat: (path) => fsPromises.stat(path),
   readFile: (path) => fsPromises.readFile(path, 'utf8')

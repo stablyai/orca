@@ -27,7 +27,7 @@ import {
   botItemMarkKeysByBot,
   sameBotItemActivityMark as sameMark,
   type BotItemActivityMark
-} from '../../../shared/bots/bot-item-activity-marks'
+} from '../../../shared/bots/items/bot-item-activity-marks'
 import { activityMarkSeedKey } from '../../../shared/agent-status/activity-marks/activity-mark-seeds'
 
 type Marks = Readonly<Record<string, BotItemActivityMark>>

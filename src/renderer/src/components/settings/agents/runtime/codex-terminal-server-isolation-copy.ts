@@ -30,17 +30,13 @@ export function getCodexSharedServerWarningDescription(t: Translate = translate)
 export function getCodexTerminalServerIsolationSearchKeywords(t?: Translate): string[] {
   return searchKeywords(
     [
-      {
-        key: 'auto.components.settings.agents.search.5ded38b843',
-        fallback: 'codex',
-        englishOnly: true
-      },
-      { key: 'auto.components.settings.agents.search.7e15b89f6e', fallback: 'server' },
-      { key: 'auto.components.settings.agents.search.ff457e1e7b', fallback: 'daemon' },
-      { key: 'auto.components.settings.agents.search.9f3becc4e8', fallback: 'shared' },
-      { key: 'auto.components.settings.agents.search.34337ed5c7', fallback: 'isolate' },
-      { key: 'auto.components.settings.agents.search.9a84e65118', fallback: 'agents overview' },
-      { key: 'auto.components.settings.agents.search.6984d4291a', fallback: 'status' }
+      ['auto.components.settings.agents.search.5ded38b843', 'codex', { englishOnly: true }],
+      ['auto.components.settings.agents.search.7e15b89f6e', 'server'],
+      ['auto.components.settings.agents.search.ff457e1e7b', 'daemon'],
+      ['auto.components.settings.agents.search.9f3becc4e8', 'shared'],
+      ['auto.components.settings.agents.search.34337ed5c7', 'isolate'],
+      ['auto.components.settings.agents.search.9a84e65118', 'agents overview'],
+      ['auto.components.settings.agents.search.6984d4291a', 'status']
     ],
     t
   )

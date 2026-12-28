@@ -4,6 +4,10 @@ import {
   ensureBrowserClientPageRendererAttached,
   installBrowserClientPageRendererLifecycle
 } from '../client-pages/renderer/browser-client-page-renderer-runtime'
+import { buildBrowserExtensionPageContextMenu } from '../extensions/context-menus/browser-extension-context-menu-host'
+import { browserManager } from '../guest-lifecycle/manager/browser-manager'
+
+browserManager.setExtensionMenuBuilder(buildBrowserExtensionPageContextMenu)
 
 export {
   browserCertificateTrustController,

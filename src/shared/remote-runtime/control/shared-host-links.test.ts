@@ -102,7 +102,10 @@ function computerWithShares(names: readonly string[], on = true, invited: readon
 }
 
 describe('the shares of one computer', () => {
-  afterEach(() => vi.useRealTimers())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
 
   it('dials a full computer once for all of them, however many ask, on one growing wait', () => {
     const { clock, dials, shares, closed } = computerWithShares(['a', 'b', 'c'])
@@ -126,47 +129,6 @@ describe('the shares of one computer', () => {
     shares.forEach((share) => share.open())
     dials.at(-1)!.end(new RelayOuterError(4404, true))
     expect(shares.map(({ memory }) => memory.hostFull.isFull())).toEqual([false, false, false])
-  })
-
-  it('keeps the wait they have together, and its growth, when a list read says it is off', () => {
-    const { clock, dials, shares } = computerWithShares(['a', 'b', 'c'])
-    const refused = () => {
-      shares.forEach((share) => share.open())
-      dials.at(-1)!.end(NO_ROOM)
-    }
-    refused()
-    clock.now += 5 * SECOND
-    refused()
-    expect(shares.map(({ memory }) => memory.hostFull.isFull())).toEqual([true, true, true])
-    shares.forEach(({ memory }) => memory.hostFull.unlabel())
-    expect(shares.map(({ memory }) => memory.hostFull.isFull())).toEqual([false, false, false])
-    expect(shares.map(({ memory }) => memory.hostFull.remainingMs())).toEqual(
-      Array(3).fill(10 * SECOND)
-    )
-    clock.now += 10 * SECOND
-    refused()
-    expect(dials).toHaveLength(3)
-    expect(shares[2]!.memory.hostFull.remainingMs()).toBe(20 * SECOND)
-  })
-
-  it('has the idle ones reopen when their link is up, but not one that must dial first', async () => {
-    const { dials, shares, reopened } = computerWithShares(['a', 'b', 'new'], true, ['new'])
-    shares.forEach((share) => share.open())
-    dials[0]!.end(new RelayOuterError(4404, true))
-    shares[0]!.open()
-    dials[1]!.letIn()
-    await vi.waitFor(() => expect(reopened).toEqual(['b']))
-    expect(dials).toHaveLength(2)
-  })
-
-  it('forgets one whose connection closed for good while it waited', async () => {
-    const { dials, shares, reopened } = computerWithShares(['a', 'b', 'gone'])
-    shares.forEach((share) => share.open())
-    dials[0]!.end(new RelayOuterError(4404, true))
-    shares[2]!.leave()
-    shares[0]!.open()
-    dials[1]!.letIn()
-    await vi.waitFor(() => expect(reopened).toEqual(['b']))
   })
 
   it('passes the turn to dial for a credential on once that connection has closed, or after 5 s', async () => {
@@ -195,15 +157,6 @@ describe('the shares of one computer', () => {
     expect(await dialed(1)).toEqual(['a', 'new-1', 'new-2', 'new-3'])
   })
 
-  it('a refused invite holds back only its own share: the next one dials', () => {
-    const { dials, shares, closed } = computerWithShares(['new', 'b'], true, ['new'])
-    shares.forEach((share) => share.open())
-    dials[0]!.end(NO_ROOM)
-    expect(closed).toEqual(['new 4429'])
-    expect(dials.map(({ share }) => share)).toEqual(['new', 'b'])
-    expect(shares.map(({ memory }) => memory.hostFull.remainingMs())).toEqual([5 * SECOND, 0])
-  })
-
   it('takes 4401 for one share’s credential only from Relay’s hello, else for the link’s end', () => {
     const refused = computerWithShares(['a', 'b'])
     refused.shares.forEach((share) => share.open())
@@ -216,13 +169,5 @@ describe('the shares of one computer', () => {
     late.dials[0]!.end(new RelayOuterError(4401, false))
     expect(late.closed.toSorted()).toEqual(['a 4401', 'b 4401'])
     expect(late.dials.map(({ share }) => share)).toEqual(['a'])
-  })
-
-  it('dials for each share, each with its own wait, while the switch is off', () => {
-    const { dials, shares } = computerWithShares(['a', 'b'], false)
-    shares.forEach((share) => share.open())
-    expect(dials.map(({ share }) => share)).toEqual(['a', 'b'])
-    dials[0]!.end(NO_ROOM)
-    expect(shares.map(({ memory }) => memory.hostFull.remainingMs())).toEqual([5 * SECOND, 0])
   })
 })

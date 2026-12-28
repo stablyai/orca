@@ -4,6 +4,7 @@ import type {
   CatalogModel,
   CatalogOptionApply
 } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import { withResolvedModelIds } from '../../../agent-session/options/model-catalog/structured-agent-session-listed-model'
 import { optionCatalogAgent } from '../../../agent-session/options/option-catalog-agent'
 import type { SessionOptionValue } from '../native-chat-session-options'
 import {
@@ -161,7 +162,7 @@ export function recordNativeChatSessionOptionCommand(args: {
       const allowUnlistedRoute = optionCatalogAgent(record.agent) === 'claude'
       // Fall back to seeded aliases absent from host discovery; withTrackedNativeChatModel restores their row.
       return (
-        matchNativeChatCatalogModelId({ ...catalog, models: [...models] }, value, {
+        matchNativeChatCatalogModelId({ ...catalog, models: withResolvedModelIds(models) }, value, {
           allowUnlistedRoute
         }) ?? matchNativeChatCatalogModelId(catalog, value, { allowUnlistedRoute })
       )

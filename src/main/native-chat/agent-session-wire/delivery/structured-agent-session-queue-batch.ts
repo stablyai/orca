@@ -8,6 +8,7 @@ import {
   type AgentSessionQueuedMessagesSendAllResult
 } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { refuseUnclassified } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { JournalBatchAuthority } from '../../agent-session-journal/journal-domain-queue-batch'
 import type { JournalAutomaticSelection } from '../../agent-session-journal/journal-automatic-submission'
 import type {
@@ -31,7 +32,8 @@ import {
   journalRowReceiptResult,
   type MutationPlan
 } from '../operations/structured-agent-session-mutation-plans'
-import { structuredQueueHold } from './structured-agent-session-queued-gate'
+import { captureCodexSteeringInputs } from '../options/structured-agent-session-message-options'
+import { structuredQueueHold, usageLimitRefusal } from './structured-agent-session-queued-gate'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 
@@ -40,7 +42,7 @@ export function captureQueuedLiveSelection(
   sessionId: string,
   journal: StructuredAgentSessionHostSession['journal'],
   stopping: boolean,
-  provider: string | undefined
+  record: AgentSessionRecord | null | undefined
 ): Pick<JournalAutomaticSelection, 'authority' | 'child' | 'steering'> {
   const { sessions } = ctx
   const child = sessions.get(sessionId)?.child
@@ -60,14 +62,10 @@ export function captureQueuedLiveSelection(
         }
       : null,
     steering:
-      provider !== 'codex'
+      record?.provider !== 'codex'
         ? { kind: 'other' }
         : child
-          ? (ctx.deps.adapter.captureMessageSteeringInputs?.({
-              sessionId,
-              fence: child.fence,
-              acquisitionGeneration: child.generation
-            }) ?? { kind: 'codex-unavailable' })
+          ? captureCodexSteeringInputs(ctx.deps, record, child)
           : { kind: 'codex-unavailable' }
   }
 }
@@ -134,6 +132,12 @@ export function sendAllQueuedStructuredAgentMessages(
           }
         }
       }
+      const limited = switchesAgent
+        ? null
+        : await usageLimitRefusal(context, ctx, context.deps.store.getRecord(ctx.sessionId))
+      if (limited) {
+        return limited
+      }
       bindLiveBatchTurn(ctx.journal, clientMessageId, batch.liveTurnId)
       try {
         await ctx.journal.appendQueueBatch(
@@ -154,7 +158,7 @@ export function sendAllQueuedStructuredAgentMessages(
               ctx.sessionId,
               ctx.journal,
               stopping,
-              context.deps.store.getRecord(ctx.sessionId)?.provider
+              context.deps.store.getRecord(ctx.sessionId)
             )
             return { ...authority, live }
           },

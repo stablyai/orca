@@ -1,8 +1,6 @@
-import { ipcMain } from 'electron'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { IpcHandleRegistrar } from '../lazy-ipc-group'
 import type { Store } from '../../persistence/loading-store/store'
 import { runPreflightCheck } from '../../preflight/agent-detection'
-import { detectRemoteWindowsTerminalCapabilities } from './preflight-remote-windows-terminal-capabilities'
 import {
   assertAgentDetectionHostRunning,
   detectAgentsOnHost,
@@ -10,11 +8,10 @@ import {
   type AgentDetectionHost
 } from '../../preflight/workspace-agent-detection'
 import type { PreflightStatus } from '../../preflight/agent-detection'
-import type { PreflightRuntimeContext } from './preflight-runtime-target'
-import type { RemoteWindowsTerminalCapabilities } from './preflight-remote-windows-terminal-capabilities'
+import type { PreflightRuntimeContext } from '../../preflight/preflight-runtime-target'
 
 import { readZCodeInteractiveCapability } from '../../zcode/interactive-capability'
-import { getPreflightWslTarget } from './preflight-runtime-target'
+import { getPreflightWslTarget } from '../../preflight/preflight-runtime-target'
 import { runAsWslExecUserAct } from '../../wsl/discovery/wsl-background-exec-gate'
 import { deferRefusedPreflight } from './preflight-wsl-refusal-retry'
 import { agentCommandOverrideDetectionOptions } from '../../preflight/installed-agent-detection'
@@ -34,8 +31,8 @@ function runPreflightAct<T>(
 }
 
 export function registerPreflightHandlers(
-  store?: Pick<Store, 'getSettings'>,
-  ipc: IpcHandleRegistrar = ipcMain
+  store: Pick<Store, 'getSettings'> | undefined,
+  ipc: IpcHandleRegistrar
 ): void {
   const detectionOptions = (args?: AgentDetectionRequest) => {
     if (!args?.enabledOnly) {
@@ -62,7 +59,7 @@ export function registerPreflightHandlers(
     }
   )
 
-  // Background and picker detection must not start a stopped distro (E9); only an explicit refresh wakes it.
+  // Background and picker detection must not start a stopped distro; only an explicit refresh wakes it.
   ipc.handle(
     'preflight:detectAgents',
     async (_event, args?: AgentDetectionRequest & PreflightWake) =>
@@ -104,12 +101,5 @@ export function registerPreflightHandlers(
     'preflight:detectRemoteAgents',
     async (_event, args: { connectionId: string }): Promise<string[]> =>
       detectAgentsOnHost({ kind: 'ssh', connectionId: args.connectionId })
-  )
-
-  ipc.handle(
-    'preflight:detectRemoteWindowsTerminalCapabilities',
-    async (_event, args: { connectionId: string }): Promise<RemoteWindowsTerminalCapabilities> => {
-      return detectRemoteWindowsTerminalCapabilities(args)
-    }
   )
 }
