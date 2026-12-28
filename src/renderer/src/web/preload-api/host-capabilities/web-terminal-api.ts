@@ -41,6 +41,7 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
     rendererDispatcherReady: () => {},
     setActiveRendererPty: () => {},
     setRendererPtyVisible: () => {},
+    prioritizeRestore: () => {},
     setHiddenRendererPty: () => {},
     setPtyDeliveryInterest: () => {},
     // Why: remote-runtime PTYs are never hidden-gate markable, so there's no main-side responder to feed.

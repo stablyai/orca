@@ -9,6 +9,7 @@ import { isNewWorkPaused } from '#shared/settings/new-work-pause'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { botBackgroundUsageLimit } from '../automations/bot-background-usage-limit'
 import { botTurns, runtimeBotAutomationSessions } from '../runs/bot-automation-sessions'
 import { systemBackgroundRunPower } from '../automations/bot-background-run-power'
 import { requireStructuredHost } from '../chats/bot-chat-session'
@@ -157,6 +158,7 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
     sessions: runtimeBotAutomationSessions(runtime, { refuseDuringShutdown: true }),
     stopTurn: botTurns.stop,
     turnRunning: botTurns.running,
+    ...botBackgroundUsageLimit(runtime),
     watchTurns: async () => watchBotTurnEnds(await requireStructuredHost(runtime)),
     noteTidied: (bot, note) =>
       writeInChat(bot.chatSessionId ?? undefined, tidyUpNoteBody(note), 'tidy-up'),

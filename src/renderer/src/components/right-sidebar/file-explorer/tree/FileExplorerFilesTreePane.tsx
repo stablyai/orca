@@ -142,6 +142,7 @@ export function FileExplorerFilesTreePane({
       viewportTabIndex={-1}
       viewportClassName="h-full min-h-0 py-2"
       onDragOverCapture={rootDragHandlers.onDragOverCapture}
+      onDragLeaveCapture={rootDragHandlers.onDragLeaveCapture}
       onDragOver={rootDragHandlers.onDragOver}
       onDragEnter={rootDragHandlers.onDragEnter}
       onDragLeave={rootDragHandlers.onDragLeave}

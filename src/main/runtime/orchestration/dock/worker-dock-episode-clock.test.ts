@@ -65,15 +65,19 @@ async function hookAt(minute: number, agent: string, payload: Record<string, unk
 function dockAt(minute: number) {
   vi.setSystemTime(START + minute * MINUTE)
   refreshWorkerDockActivity(db, party, {
-    readAgentStatusOfPanes: () => server.getStatusSnapshotForPane(PANE).slice(0, 1),
     readObservedAgentStatusPaneIdentityFn: () => ({
       kind: 'observed',
       dispatchId,
       terminalHandle: 'term_worker',
       processIncarnation: 'incarnation'
     }),
-    getAgentStatusTerminalHandleForPaneKey: () => 'term_worker',
-    getTerminalProcessIncarnation: () => 'incarnation'
+    getTerminalProcessIncarnation: () => 'incarnation',
+    parts: {
+      agents: {
+        readAgentStatusOfPanes: () => server.getStatusSnapshotForPane(PANE).slice(0, 1),
+        getAgentStatusTerminalHandleForPaneKey: () => 'term_worker'
+      }
+    }
   })
   const row = readWorkerDock(db, { party, direction: 'around' }).rows[0]!
   return {

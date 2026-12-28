@@ -39,7 +39,7 @@ export type WslHostSkillCall = (method: string, params: unknown) => Promise<unkn
 /** `host-lacks` alone allows Windows to go on managing the files. */
 type HostVerdict = 'host-owns' | 'host-lacks' | 'unknown'
 
-function callWslHost(environmentId: string, personAsked: boolean): WslHostSkillCall {
+export function callWslHost(environmentId: string, personAsked: boolean): WslHostSkillCall {
   return async (method, params) => {
     if (personAsked) {
       await reconnectIdleStoppedWslHost(environmentId)

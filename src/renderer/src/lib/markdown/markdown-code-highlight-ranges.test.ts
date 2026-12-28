@@ -3,10 +3,11 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ensurePierreHighlightsLoaded } from '../syntax-highlighting/pierre-highlights-loader'
-import { highlightMarkdownCodeIndex } from './markdown-code-highlight'
+import type { Root } from 'hast'
+import { highlightMarkdownCodeIndex, rehypePierreHighlight } from './markdown-code-highlight'
 import {
-  appendCodeBlockRanges,
   clearOwnerCodeHighlightRanges,
+  resolveVisibleCodeBlockWindow,
   setOwnerCodeHighlightRanges
 } from './markdown-code-highlight-ranges'
 
@@ -29,6 +30,20 @@ class FakeStaticRange {
 
 class FakeHighlight extends Set<AbstractRange> {
   priority = 0
+}
+
+function makeRect(top: number, height: number): DOMRect {
+  return {
+    x: 0,
+    y: top,
+    top,
+    bottom: top + height,
+    left: 0,
+    right: 600,
+    width: 600,
+    height,
+    toJSON: () => ({})
+  }
 }
 
 function sliceStaticRange(range: StaticRange, container: HTMLElement): string {
@@ -134,10 +149,19 @@ describe('markdown-code-highlight-ranges', () => {
 
     const singleNodeCode = document.createElement('code')
     singleNodeCode.textContent = code
-    const singleBuckets = new Map<number, StaticRange[]>()
-    appendCodeBlockRanges(singleNodeCode, index!, singleBuckets)
+    const { entry: singleWindow } = resolveVisibleCodeBlockWindow({
+      element: singleNodeCode,
+      language: 'typescript',
+      code,
+      index: index!,
+      rect: makeRect(0, 60),
+      viewTop: 0,
+      viewBottom: 600,
+      cached: undefined,
+      sameSource: false
+    })
 
-    const singleSlices = Array.from(singleBuckets.values())
+    const singleSlices = Array.from(singleWindow.ranges.values())
       .flat()
       .map((range) => sliceStaticRange(range, singleNodeCode))
     const trimmedSlices = singleSlices.map((slice) => slice.trim())
@@ -160,14 +184,228 @@ describe('markdown-code-highlight-ranges', () => {
       document.createTextNode(code.slice(0, splitAt)),
       document.createTextNode(code.slice(splitAt))
     )
-    const splitBuckets = new Map<number, StaticRange[]>()
-    appendCodeBlockRanges(splitCode, index!, splitBuckets)
+    const { entry: splitWindow } = resolveVisibleCodeBlockWindow({
+      element: splitCode,
+      language: 'typescript',
+      code,
+      index: index!,
+      rect: makeRect(0, 60),
+      viewTop: 0,
+      viewBottom: 600,
+      cached: undefined,
+      sameSource: false
+    })
 
-    const splitSlices = Array.from(splitBuckets.values())
+    const splitSlices = Array.from(splitWindow.ranges.values())
       .flat()
       .map((range) => sliceStaticRange(range, splitCode))
 
     expect(splitSlices).toEqual(singleSlices)
+
+    // Replacing a descendant text node with identical text invalidates cached StaticRanges.
+    const replacedTail = document.createTextNode(code.slice(splitAt))
+    splitCode.replaceChild(replacedTail, splitCode.lastChild!)
+    const afterReplace = resolveVisibleCodeBlockWindow({
+      element: splitCode,
+      language: 'typescript',
+      code,
+      index: index!,
+      rect: makeRect(0, 60),
+      viewTop: 0,
+      viewBottom: 600,
+      cached: splitWindow,
+      sameSource: true
+    })
+    expect(afterReplace.reused).toBe(false)
+    expect(
+      Array.from(afterReplace.entry.ranges.values())
+        .flat()
+        .map((range) => sliceStaticRange(range, splitCode))
+    ).toEqual(singleSlices)
+  })
+
+  it('windows tall code blocks to visible lines and reuses cached windows within hysteresis', () => {
+    const totalLines = 600
+    const lines = Array.from({ length: totalLines }, (_, i) => `const value${i} = ${i}`)
+    const code = lines.join('\n')
+    const index = highlightMarkdownCodeIndex('typescript', code)!
+    const codeEl = document.createElement('code')
+    codeEl.textContent = code
+
+    // 600 lines * 20px = 12,000px tall block; viewport shows lines ~200..230 (y: 4000..4600).
+    const first = resolveVisibleCodeBlockWindow({
+      element: codeEl,
+      language: 'typescript',
+      code,
+      index,
+      rect: makeRect(-4000, 12_000),
+      viewTop: 0,
+      viewBottom: 600,
+      cached: undefined,
+      sameSource: false
+    })
+
+    expect(first.reused).toBe(false)
+    expect(first.entry.startLine).toBeGreaterThan(100)
+    expect(first.entry.endLine).toBeLessThan(350)
+    const totalRanges = Array.from(first.entry.ranges.values()).reduce(
+      (sum, bucket) => sum + bucket.length,
+      0
+    )
+    expect(totalRanges).toBeGreaterThan(0)
+    expect(totalRanges).toBeLessThan(index.runStarts.length)
+
+    // Small 40px scroll stays within hysteresis and reuses the cached window without reallocating.
+    const smallScroll = resolveVisibleCodeBlockWindow({
+      element: codeEl,
+      language: 'typescript',
+      code,
+      index,
+      rect: makeRect(-4040, 12_000),
+      viewTop: 0,
+      viewBottom: 600,
+      cached: first.entry,
+      sameSource: true
+    })
+    expect(smallScroll.reused).toBe(true)
+    expect(smallScroll.entry).toBe(first.entry)
+
+    // Large scroll moves outside hysteresis and computes a new window.
+    const bigScroll = resolveVisibleCodeBlockWindow({
+      element: codeEl,
+      language: 'typescript',
+      code,
+      index,
+      rect: makeRect(-9000, 12_000),
+      viewTop: 0,
+      viewBottom: 600,
+      cached: first.entry,
+      sameSource: true
+    })
+    expect(bigScroll.reused).toBe(false)
+    expect(bigScroll.entry.startLine).toBeGreaterThan(first.entry.endLine)
+  })
+
+  it('uses measured line rects for non-uniform wrapped line heights', () => {
+    const totalLines = 300
+    const lines = Array.from({ length: totalLines }, (_, i) => `const row_${i} = ${i}`)
+    const code = lines.join('\n')
+    const index = highlightMarkdownCodeIndex('typescript', code)!
+    const codeEl = document.createElement('code')
+    codeEl.textContent = code
+
+    // First 50 lines wrap to 100px each (0..5000px); remaining 250 lines are 20px each (5000..10000px).
+    // Uniform estimation for y=5100..5300 would pick line ~153, whereas measured rects map to lines 55..65.
+    const scrollOffset = 5100
+    const lineTop = (lineIndex: number): number =>
+      (lineIndex < 50 ? lineIndex * 100 : 5000 + (lineIndex - 50) * 20) - scrollOffset
+    const lineHeight = (lineIndex: number): number => (lineIndex < 50 ? 100 : 20)
+
+    const rectSpy = vi.spyOn(Range.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Range
+    ) {
+      const offset = this.startOffset
+      let lo = 0
+      let hi = index.lineCount - 1
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >>> 1
+        if (index.lineStarts[mid]! <= offset) {
+          lo = mid
+        } else {
+          hi = mid - 1
+        }
+      }
+      return makeRect(lineTop(lo), lineHeight(lo))
+    })
+
+    try {
+      const resolved = resolveVisibleCodeBlockWindow({
+        element: codeEl,
+        language: 'typescript',
+        code,
+        index,
+        rect: makeRect(-scrollOffset, 10_000),
+        viewTop: 0,
+        viewBottom: 200,
+        cached: undefined,
+        sameSource: false
+      })
+      const slices = Array.from(resolved.entry.ranges.values())
+        .flat()
+        .map((range) => sliceStaticRange(range, codeEl).trim())
+
+      expect(slices).toContain('row_55')
+      expect(slices).toContain('row_64')
+      expect(slices).not.toContain('row_155')
+    } finally {
+      rectSpy.mockRestore()
+    }
+  })
+
+  it('prioritizes visible lines over offscreen overscan when a dense block exceeds the range budget', () => {
+    // 140 lines (<= FULL_BLOCK_MAX_LINES) with ~70+ runs/line -> >9,000 total runs (> 6,000 budget).
+    const denseSuffix = Array.from({ length: 30 }, (_, k) => `k${k}: ${k}`).join(', ')
+    const lines = Array.from({ length: 140 }, (_, i) => `const denseRow_${i} = { ${denseSuffix} }`)
+    const code = lines.join('\n')
+    const index = highlightMarkdownCodeIndex('typescript', code)!
+    expect(index.runStarts.length).toBeGreaterThan(6_000)
+
+    const codeEl = document.createElement('code')
+    codeEl.textContent = code
+
+    // Scroll to the bottom of the 140-line block (2800px tall; viewport shows lines ~120..139).
+    const bottomWindow = resolveVisibleCodeBlockWindow({
+      element: codeEl,
+      language: 'typescript',
+      code,
+      index,
+      rect: makeRect(-2400, 2800),
+      viewTop: 0,
+      viewBottom: 400,
+      cached: undefined,
+      sameSource: false
+    })
+    const bottomSlices = Array.from(bottomWindow.entry.ranges.values())
+      .flat()
+      .map((range) => sliceStaticRange(range, codeEl).trim())
+
+    expect(bottomSlices).toContain('denseRow_125')
+    expect(bottomSlices).toContain('denseRow_139')
+    expect(bottomWindow.entry.startLine).toBeGreaterThan(0)
+
+    // Re-evaluating the same budget-limited viewport reuses cached ranges instead of rebuilding.
+    const sameBottomWindow = resolveVisibleCodeBlockWindow({
+      element: codeEl,
+      language: 'typescript',
+      code,
+      index,
+      rect: makeRect(-2400, 2800),
+      viewTop: 0,
+      viewBottom: 400,
+      cached: bottomWindow.entry,
+      sameSource: true
+    })
+    expect(sameBottomWindow.reused).toBe(true)
+    expect(sameBottomWindow.entry).toBe(bottomWindow.entry)
+
+    // Scrolling back to the top invalidates the cache because startLine reflects actual built lines.
+    const topWindow = resolveVisibleCodeBlockWindow({
+      element: codeEl,
+      language: 'typescript',
+      code,
+      index,
+      rect: makeRect(0, 2800),
+      viewTop: 0,
+      viewBottom: 400,
+      cached: bottomWindow.entry,
+      sameSource: true
+    })
+    expect(topWindow.reused).toBe(false)
+    const topSlices = Array.from(topWindow.entry.ranges.values())
+      .flat()
+      .map((range) => sliceStaticRange(range, codeEl).trim())
+    expect(topSlices).toContain('denseRow_0')
+    expect(topSlices).toContain('denseRow_10')
   })
 
   it('shares highlight buckets incrementally across owners and cleans up empty buckets', () => {
@@ -181,10 +419,28 @@ describe('markdown-code-highlight-ranges', () => {
     const elB = document.createElement('code')
     elB.textContent = codeB
 
-    const bucketsA = new Map<number, StaticRange[]>()
-    const bucketsB = new Map<number, StaticRange[]>()
-    appendCodeBlockRanges(elA, indexA, bucketsA)
-    appendCodeBlockRanges(elB, indexB, bucketsB)
+    const bucketsA = resolveVisibleCodeBlockWindow({
+      element: elA,
+      language: 'typescript',
+      code: codeA,
+      index: indexA,
+      rect: makeRect(0, 20),
+      viewTop: 0,
+      viewBottom: 600,
+      cached: undefined,
+      sameSource: false
+    }).entry.ranges
+    const bucketsB = resolveVisibleCodeBlockWindow({
+      element: elB,
+      language: 'typescript',
+      code: codeB,
+      index: indexB,
+      rect: makeRect(0, 20),
+      viewTop: 0,
+      viewBottom: 600,
+      cached: undefined,
+      sameSource: false
+    }).entry.ranges
 
     const sharedStyleId = Array.from(bucketsA.keys()).find((id) => bucketsB.has(id))
     expect(sharedStyleId).toBeDefined()
@@ -208,10 +464,20 @@ describe('markdown-code-highlight-ranges', () => {
 
     // Updating owner A replaces only owner A's ranges and preserves owner B's ranges.
     const nextElA = document.createElement('code')
-    nextElA.textContent = 'const alpha = 1; const gamma = 3'
-    const nextIndexA = highlightMarkdownCodeIndex('typescript', nextElA.textContent)!
-    const nextBucketsA = new Map<number, StaticRange[]>()
-    appendCodeBlockRanges(nextElA, nextIndexA, nextBucketsA)
+    const nextCodeA = 'const alpha = 1; const gamma = 3'
+    nextElA.textContent = nextCodeA
+    const nextIndexA = highlightMarkdownCodeIndex('typescript', nextCodeA)!
+    const nextBucketsA = resolveVisibleCodeBlockWindow({
+      element: nextElA,
+      language: 'typescript',
+      code: nextCodeA,
+      index: nextIndexA,
+      rect: makeRect(0, 20),
+      viewTop: 0,
+      viewBottom: 600,
+      cached: undefined,
+      sameSource: false
+    }).entry.ranges
 
     setOwnerCodeHighlightRanges(ownerA, nextBucketsA)
     const nextOwnerACount = nextBucketsA.get(sharedStyleId!)?.length ?? 0
@@ -234,5 +500,41 @@ describe('markdown-code-highlight-ranges', () => {
     clearOwnerCodeHighlightRanges(ownerB)
     expect(registry.has(bucketName)).toBe(false)
     expect(registry.size).toBe(0)
+  })
+
+  it('highlights mermaid for editable code blocks while rehypePierreHighlight skips it for preview diagrams', () => {
+    const code = 'graph TD\n  A[Start] --> B[End]'
+    const index = highlightMarkdownCodeIndex('mermaid', code)
+    expect(index).not.toBeNull()
+    expect(index!.runStarts.length).toBeGreaterThan(0)
+
+    // Fallback DOM-span path must leave preview mermaid blocks as plain text for MermaidBlock.
+    Reflect.deleteProperty(globalThis, 'CSS')
+    const tree: Root = {
+      type: 'root',
+      children: [
+        {
+          type: 'element',
+          tagName: 'pre',
+          properties: {},
+          children: [
+            {
+              type: 'element',
+              tagName: 'code',
+              properties: { className: ['language-mermaid'] },
+              children: [{ type: 'text', value: code }]
+            }
+          ]
+        }
+      ]
+    }
+    rehypePierreHighlight()(tree)
+    const pre = tree.children[0]
+    expect(pre?.type).toBe('element')
+    const codeNode = pre?.type === 'element' ? pre.children[0] : undefined
+    expect(codeNode?.type).toBe('element')
+    expect(codeNode?.type === 'element' ? codeNode.children : []).toEqual([
+      { type: 'text', value: code }
+    ])
   })
 })

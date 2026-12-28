@@ -134,7 +134,7 @@ export class BotTidyUpRunner {
     return (
       !this.deps.newWorkPaused?.() &&
       (sessionId !== undefined || !this.slots.holds(bot.id)) &&
-      tidyUpOwed(bot, before, now) &&
+      tidyUpOwed(bot, before, now, this.deps.selectedAccount?.(bot.agent)) &&
       this.idle(bot)
     )
   }

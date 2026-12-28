@@ -69,7 +69,7 @@ export function MobileComposioEventsCard({
     let replied = false
     const read = () => {
       const ticket = ++asked.current
-      void composioEventsStatusRead
+      return composioEventsStatusRead
         .request(client, { botId, hookId, trigger: slug })
         .then((response) => composioEventsStatusRead.interpret(response))
         .then(

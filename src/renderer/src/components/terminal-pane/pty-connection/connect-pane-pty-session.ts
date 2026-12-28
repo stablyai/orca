@@ -28,6 +28,7 @@ import type { RendererOwnedPaneStatus } from './agent-identity/renderer-owned-pa
 import type { ShellCommandInference } from './agent-identity/shell-command-inference'
 import type { MainPaneAttachMiss } from './attach/main-pane-attach-miss'
 import type { MainPaneAttach } from './attach/main-pane-attach'
+import type { VisiblePaneFirst } from './attach/visible-pane-first'
 import type { DeferredColdRestoreAndSnapshot } from './deferred-cold-restore-and-snapshot-members'
 import type { NativeWindowsPanePolicy } from './emulation/native-windows-pane-policy'
 import type { PaneCapabilityReplies } from './emulation/pane-capability-replies'
@@ -171,6 +172,7 @@ export type ConnectPanePtySession = PaneSessionCore &
   ShellCommandInference &
   MainPaneAttachMiss &
   MainPaneAttach &
+  VisiblePaneFirst &
   DeferredColdRestoreAndSnapshot &
   NativeWindowsPanePolicy &
   PaneCapabilityReplies &

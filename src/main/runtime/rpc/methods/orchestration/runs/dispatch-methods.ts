@@ -66,7 +66,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
       if (!params.dryRun) {
         assertTakesNewWork(runtime)
       }
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const assigneeParty = params.to ? resolveDispatchAssigneeParty(params.to, db) : undefined
       const assignee = assigneeParty?.address
       // A chat has no pane, process or agent to probe: it is reached as mail to it is.
@@ -77,7 +77,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
 
       // Dry-run previews without state changes; skip readiness and use a placeholder Dispatch id.
       if (params.dryRun) {
-        const maxDepth = runtime.getNestedWorkerMaxDepth()
+        const maxDepth = runtime.parts.orchestration.getNestedWorkerMaxDepth()
         const previewDepth = db.dispatchDepth.resolveChildDispatchDepth(
           resolveDispatchCreator(runtime, params.from, orchestrationCaller),
           maxDepth
@@ -91,7 +91,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           workerHandle: assignee ? orcaSessionIdOrHandle(assignee, db) : 'worker',
           devMode: params.devMode,
           ...(assignee
-            ? runtime.getTerminalOrchestrationCliTarget(assignee)
+            ? runtime.parts.orchestration.getTerminalOrchestrationCliTarget(assignee)
             : { cliCommand: localOrchestrationCliCommand() })
         })
         return { dispatch: null, injected: false, dryRun: true, preamble }
@@ -112,7 +112,9 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
 
       // A structured worker's chat keeps the pane and process its custody is held under.
       const sessionOnly = assigneeParty?.terminalHandle === null
-      const dispatchAuthority = sessionOnly ? null : runtime.getOrchestrationDispatchAuthority(to)
+      const dispatchAuthority = sessionOnly
+        ? null
+        : runtime.parts.orchestration.getOrchestrationDispatchAuthority(to)
       const assigneePaneKey = sessionOnly
         ? undefined
         : (dispatchAuthority?.paneKey ?? runtime.getTerminalPaneKey(to) ?? undefined)
@@ -122,7 +124,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           : undefined
       // Resolve dispatch authority on both sides; pane lookup alone misses window-graph-only handles.
       const callerPane = params.from
-        ? (runtime.getOrchestrationDispatchAuthority(params.from)?.paneKey ??
+        ? (runtime.parts.orchestration.getOrchestrationDispatchAuthority(params.from)?.paneKey ??
           runtime.getTerminalPaneKey(params.from) ??
           null)
         : null
@@ -149,7 +151,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
       // Require a detected agent before injection so a bare shell cannot execute the preamble.
       let observedAgent: TerminalAgent | null = null
       if (params.inject && !chatAssignee) {
-        const hasAgent = await runtime.isTerminalRunningAgent(to, {
+        const hasAgent = await runtime.parts.agents.isTerminalRunningAgent(to, {
           onObservedAgent: (agent) => {
             observedAgent = agent
           }
@@ -177,18 +179,18 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           ? JSON.stringify(dispatchAuthority.hostScope)
           : null,
         creator: startingDispatchCreator(runtime, params.from, orchestrationCaller, callerScope),
-        maxDepth: runtime.getNestedWorkerMaxDepth()
+        maxDepth: runtime.parts.orchestration.getNestedWorkerMaxDepth()
       })
 
       // Build after ctx so worker_done carries this Dispatch's real id.
       const cliTarget = resolveDispatchCliTarget(
-        runtime.getTerminalOrchestrationCliTarget(to),
+        runtime.parts.orchestration.getTerminalOrchestrationCliTarget(to),
         observedAgent
       )
       const preamble = buildDispatchPreamble({
         taskId: task.id,
         dispatchId: ctx.id,
-        canDispatchSubWorkers: ctx.depth < runtime.getNestedWorkerMaxDepth(),
+        canDispatchSubWorkers: ctx.depth < runtime.parts.orchestration.getNestedWorkerMaxDepth(),
         taskSpec: task.spec,
         coordinatorHandle: orcaSessionIdOrHandle(params.from ?? 'coordinator', db),
         workerHandle: orcaSessionIdOrHandle(to, db),
@@ -206,7 +208,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
               dispatch: ctx,
               from: params.from,
               senderSnapshot: (party, reported) =>
-                runtime.orchestrationSenderNames.snapshotOf(party, reported)
+                runtime.parts.mail.orchestrationSenderNames.snapshotOf(party, reported)
             })
             await sendChatTask({ db, dispatch: ctx, from, preamble })
           } else {
@@ -273,7 +275,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
     params: DispatchShowParams,
     access: { kind: 'reads', targets: { task: 'task' } },
     handler: async (params, { runtime }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       if (!params.task) {
         throw new Error('Missing --task')
       }
@@ -300,13 +302,14 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           taskId: task.id,
           // Use the real Dispatch id for matching previews; use a placeholder before dispatch.
           dispatchId: ctx?.id ?? 'ctx_preview',
-          canDispatchSubWorkers: (ctx?.depth ?? 1) < runtime.getNestedWorkerMaxDepth(),
+          canDispatchSubWorkers:
+            (ctx?.depth ?? 1) < runtime.parts.orchestration.getNestedWorkerMaxDepth(),
           taskSpec: task.spec,
           coordinatorHandle,
           workerHandle: orcaSessionIdOrHandle(workerHandle, db),
           devMode: params.devMode,
           ...(ctx
-            ? runtime.getTerminalOrchestrationCliTarget(workerHandle)
+            ? runtime.parts.orchestration.getTerminalOrchestrationCliTarget(workerHandle)
             : { cliCommand: localOrchestrationCliCommand() })
         })
         return { dispatch: ctx ?? null, preamble }

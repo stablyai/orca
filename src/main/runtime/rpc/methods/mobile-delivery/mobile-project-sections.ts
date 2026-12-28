@@ -28,7 +28,7 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
       }
       const isLiveSnapshot = (snapshot: ReturnType<typeof readMobileProjectSectionsWithWindow>) =>
         snapshot.catalog !== null &&
-        runtime.isAuthoritativeWindowLive?.(snapshot.windowId) !== false
+        runtime.parts.window.isAuthoritativeWindowLive(snapshot.windowId) !== false
       const snapshot = readMobileProjectSectionsWithWindow()
       // Prefer the authoritative desktop renderer snapshot while its publishing window is still live.
       if (isLiveSnapshot(snapshot)) {

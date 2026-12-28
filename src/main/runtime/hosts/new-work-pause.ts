@@ -176,7 +176,7 @@ export async function resumeNewWork(runtime: OrcaRuntimeService): Promise<NewWor
 /** Older mail of a chat goes only where a restart would offer it, so a chat a reboot cut stays cut. */
 function releaseHeldMail(runtime: OrcaRuntimeService, since: number): string[] {
   const { mail, resume } = runtime.parts
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const lines: string[] = []
   for (const mailbox of db.inbox.getUndeliveredUnreadMailboxHandles()) {
     // SQLite stores whole seconds.
