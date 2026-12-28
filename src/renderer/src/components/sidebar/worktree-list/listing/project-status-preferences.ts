@@ -132,41 +132,43 @@ function samePeer(before?: CatalogEnvironment, after?: CatalogEnvironment): bool
 // Cache clears and peers without a catalog cannot confirm a deletion.
 export function createStatusCatalogObserver(initial: StatusCatalogs) {
   let local = initial.committedWorkspaceStatuses
-  const hosts = new Map<
-    string,
-    {
-      peer?: CatalogEnvironment
-      statuses: StatusCatalogs['hostWorkspaceStatuses'][string]
-    }
-  >()
+  type Catalog = {
+    peer: CatalogEnvironment
+    statuses: StatusCatalogs['hostWorkspaceStatuses'][string]
+  }
+  // Only the last peer protects columns. Keep earlier snapshots for comparison on return.
+  const hosts = new Map<string, Catalog[]>()
   function observe(current: StatusCatalogs) {
     const removed = new Set(local.map((status) => status.id))
     local = current.committedWorkspaceStatuses
     for (const [host, statuses] of Object.entries(current.hostWorkspaceStatuses)) {
-      const previous = hosts.get(host)
-      if (previous?.statuses === statuses) {
+      if (!statuses.length) {
         continue
       }
       const environmentId = pairingEnvironmentId(host)
       const peer = current.runtimeEnvironments.find((env) => env.id === environmentId)
-      if (previous && samePeer(previous.peer, peer)) {
-        // Same peer: empty catalog after reset is temporary, retain previous for comparison.
-        const baseline = statuses.length ? statuses : previous.statuses
+      if (!peer) {
+        continue
+      }
+      const catalogs = hosts.get(host) ?? []
+      const index = catalogs.findIndex((catalog) => samePeer(catalog.peer, peer))
+      const previous = catalogs[index]
+      if (previous && previous.statuses !== statuses) {
         for (const status of previous.statuses) {
           removed.add(status.id)
         }
-        hosts.set(host, { peer, statuses: baseline })
-      } else if (peer) {
-        // Peer changed: retain the last confirmed catalog until the new peer settles.
-        // An empty or incomplete catalog after reset is temporary absence, not deletion.
-        hosts.set(host, { peer, statuses: previous?.statuses ?? statuses })
       }
+      if (previous) {
+        catalogs.splice(index, 1)
+      }
+      catalogs.unshift({ peer, statuses })
+      hosts.set(host, catalogs)
     }
     for (const status of local) {
       removed.delete(status.id)
     }
-    for (const { statuses } of hosts.values()) {
-      for (const status of statuses) {
+    for (const [currentPeer] of hosts.values()) {
+      for (const status of currentPeer.statuses) {
         removed.delete(status.id)
       }
     }

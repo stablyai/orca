@@ -1,5 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
+import { createWebUiApi } from '@/web/preload-api/preferences/web-ui-api'
+import * as runtime from '@/web/runtime/client/web-runtime-calls'
+import * as session from '@/web/runtime/client/web-runtime-session'
 import {
   createStatusCatalogObserver,
   parseProjectStatusPreferences,
@@ -89,24 +92,151 @@ it.each(['success first', 'failure first'])(
     vi.stubGlobal('window', { api: { ui: { setWithAck } } })
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const { setWorkspaceStatuses } = store.getState()
-    setWorkspaceStatuses([{ id: 'qa', label: 'QA' }])
-    setWorkspaceStatuses([{ id: 'qa', label: 'Renamed' }])
+    const added = setWorkspaceStatuses([{ id: 'qa', label: 'QA' }])
+    const renamed = setWorkspaceStatuses([{ id: 'qa', label: 'Renamed' }])
 
     if (order === 'success first') {
       first.resolve()
-      await first.promise
+      expect(await added).toBe(true)
       expect(store.getState().workspaceStatuses[0]?.label).toBe('Renamed')
     }
     second.reject(new Error('offline'))
-    await second.promise.catch(() => {})
+    expect(await renamed).toBe(false)
     if (order === 'failure first') {
       first.resolve()
-      await first.promise
+      expect(await added).toBe(true)
     }
     expect(store.getState().workspaceStatuses[0]?.label).toBe('QA')
     expect(store.getState().committedWorkspaceStatuses[0]?.label).toBe('QA')
   }
 )
+
+function stubWebStorage() {
+  const storage = new Map<string, string>()
+  vi.stubGlobal('window', {
+    location: { protocol: 'https:', href: 'https://localhost/' },
+    localStorage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key)
+    }
+  })
+  return vi.spyOn(runtime, 'callRuntimeResult').mockRejectedValue(new Error('offline'))
+}
+
+it('keeps only acknowledged status edits in the offline catalog across late replies', async () => {
+  const rpc = stubWebStorage()
+  const staleRead = Promise.withResolvers<unknown>()
+  const first = Promise.withResolvers<unknown>()
+  rpc
+    .mockReturnValueOnce(staleRead.promise)
+    .mockReturnValueOnce(first.promise)
+    .mockResolvedValueOnce({})
+  const ui = createWebUiApi()
+  const todo = { id: 'todo', label: 'Todo' }
+  const qa = { id: 'qa', label: 'QA' }
+  if (!ui.setWithAck) {
+    throw new Error('Missing acknowledged UI writes')
+  }
+  const reading = ui.get()
+  const earlier = ui.setWithAck({ workspaceStatuses: [todo] })
+  await ui.setWithAck({ workspaceStatuses: [todo, qa] })
+  first.resolve({})
+  await earlier
+  staleRead.resolve({ ui: { workspaceStatuses: [todo], sidebarWidth: 315 } })
+  expect(await reading).toMatchObject({ workspaceStatuses: [todo, qa], sidebarWidth: 315 })
+  expect((await ui.get()).workspaceStatuses).toEqual([todo, qa])
+  await expect(ui.setWithAck({ workspaceStatuses: [todo] })).rejects.toThrow('offline')
+  expect((await createWebUiApi().get()).workspaceStatuses).toEqual([todo, qa])
+})
+
+it('keeps the latest catalog across overlapping reads and a save from another tab', async () => {
+  const rpc = stubWebStorage()
+  const ui = createWebUiApi()
+  const todo = { id: 'todo', label: 'Todo' }
+  const qa = { id: 'qa', label: 'QA' }
+  const slow = Promise.withResolvers<unknown>()
+  rpc.mockReturnValueOnce(slow.promise).mockResolvedValueOnce({ ui: { workspaceStatuses: [qa] } })
+  const reading = ui.get()
+  expect((await ui.get()).workspaceStatuses).toEqual([qa])
+  slow.resolve({ ui: { workspaceStatuses: [todo] } })
+  expect((await reading).workspaceStatuses).toEqual([qa])
+
+  const delayed = Promise.withResolvers<unknown>()
+  rpc.mockReturnValueOnce(delayed.promise).mockResolvedValueOnce({})
+  const pending = ui.get()
+  await createWebUiApi().setWithAck?.({ workspaceStatuses: [qa] })
+  delayed.resolve({ ui: { workspaceStatuses: [todo] } })
+  expect((await pending).workspaceStatuses).toEqual([qa])
+  expect((await createWebUiApi().get()).workspaceStatuses).toEqual([qa])
+})
+
+it('keeps the newer save when an earlier tab receives its acknowledgement last', async () => {
+  const rpc = stubWebStorage()
+  const first = Promise.withResolvers<unknown>()
+  rpc.mockReturnValueOnce(first.promise).mockResolvedValueOnce({})
+  const earlier = createWebUiApi().setWithAck?.({ workspaceStatuses: [{ id: 'qa', label: 'QA' }] })
+  await createWebUiApi().setWithAck?.({ workspaceStatuses: [{ id: 'done', label: 'Done' }] })
+  first.resolve({})
+  await earlier
+  expect((await createWebUiApi().get()).workspaceStatuses).toEqual([{ id: 'done', label: 'Done' }])
+})
+
+it('accepts the newer tab read even if the other tab populated the cache first', async () => {
+  const rpc = stubWebStorage()
+  const later = Promise.withResolvers<unknown>()
+  rpc
+    .mockResolvedValueOnce({ ui: { workspaceStatuses: [{ id: 'qa', label: 'QA' }] } })
+    .mockReturnValueOnce(later.promise)
+  const first = createWebUiApi().get()
+  const second = createWebUiApi().get()
+  await first
+  later.resolve({ ui: { workspaceStatuses: [{ id: 'done', label: 'Done' }] } })
+  expect((await second).workspaceStatuses).toEqual([{ id: 'done', label: 'Done' }])
+  expect((await createWebUiApi().get()).workspaceStatuses).toEqual([{ id: 'done', label: 'Done' }])
+})
+
+it('isolates offline catalogs when a host is re-paired under the same id', async () => {
+  const rpc = stubWebStorage()
+  const host = {
+    id: 'peer',
+    name: 'Peer',
+    createdAt: 1,
+    updatedAt: 1,
+    lastUsedAt: null,
+    runtimeId: null,
+    endpoints: [],
+    preferredEndpointId: 'ws',
+    pairingRevision: 1
+  }
+  const active = vi.spyOn(session, 'requireActiveEnvironmentOrNull').mockReturnValue(host)
+  const ui = createWebUiApi()
+  rpc.mockResolvedValueOnce({ ui: { workspaceStatuses: [{ id: 'custom', label: 'First' }] } })
+  await ui.get()
+  active.mockReturnValue({ ...host, pairingRevision: 2 })
+  expect((await ui.get()).workspaceStatuses?.map(({ id }) => id)).not.toContain('custom')
+  rpc.mockResolvedValueOnce({})
+  await ui.setWithAck?.({ workspaceStatuses: [{ id: 'second', label: 'Second' }] })
+  active.mockReturnValue(host)
+  expect((await createWebUiApi().get()).workspaceStatuses).toEqual([
+    { id: 'custom', label: 'First' }
+  ])
+})
+
+it('uses confirmed status updates and fresh host reads when browser storage is full', async () => {
+  const rpc = stubWebStorage()
+  const ui = createWebUiApi()
+  const todo = { id: 'todo', label: 'Todo' }
+  const qa = { id: 'qa', label: 'QA' }
+  rpc.mockResolvedValueOnce({}).mockResolvedValueOnce({ ui: { workspaceStatuses: [qa] } })
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
+    throw new Error('Quota exceeded')
+  })
+  await ui.setWithAck?.({ workspaceStatuses: [todo] })
+  expect((await ui.get()).workspaceStatuses).toEqual([qa])
+  expect((await ui.get()).workspaceStatuses).toEqual([qa])
+})
 
 it('keeps project choices when a provisional column removal is rolled back', () => {
   stubPreferences('{"repo:a":["qa"],"repo:b":["qa"]}')
@@ -161,6 +291,39 @@ it('keeps hidden statuses across a host cache reset but forgets confirmed column
   expect(readProjectStatusPreferences()).toEqual(new Map([['repo:a', new Set(['shared'])]]))
 })
 
+it('lets a replacement peer delete a column its predecessor also had', () => {
+  stubPreferences('{"repo:a":["qa","shared"]}')
+  const qa = { id: 'qa', label: 'QA' }
+  const shared = { id: 'shared', label: 'Shared' }
+  const committedWorkspaceStatuses = [{ id: 'todo', label: 'Todo' }]
+  const peer = { id: 'peer', createdAt: 1, hostKeyFingerprint: 'first' }
+  const replacement = { ...peer, hostKeyFingerprint: 'replacement' }
+  const observe = createStatusCatalogObserver({
+    committedWorkspaceStatuses,
+    hostWorkspaceStatuses: { peer: [qa, shared] },
+    runtimeEnvironments: [peer]
+  })
+  observe({
+    committedWorkspaceStatuses,
+    hostWorkspaceStatuses: { peer: [shared] },
+    runtimeEnvironments: [replacement]
+  })
+  expect(readProjectStatusPreferences()).toEqual(new Map([['repo:a', new Set(['qa', 'shared'])]]))
+  observe({
+    committedWorkspaceStatuses,
+    hostWorkspaceStatuses: { peer: committedWorkspaceStatuses },
+    runtimeEnvironments: [replacement]
+  })
+  expect(readProjectStatusPreferences()).toEqual(new Map([['repo:a', new Set(['qa'])]]))
+  observe({ committedWorkspaceStatuses, hostWorkspaceStatuses: {}, runtimeEnvironments: [peer] })
+  observe({
+    committedWorkspaceStatuses,
+    hostWorkspaceStatuses: { peer: [shared] },
+    runtimeEnvironments: [peer]
+  })
+  expect(readProjectStatusPreferences().size).toBe(0)
+})
+
 it('does not treat a replacement host or a shared column on a disconnected host as a deletion', () => {
   stubPreferences('{"repo:a":["qa","shared"]}')
   const qa = { id: 'qa', label: 'QA' }
@@ -188,4 +351,24 @@ it('does not treat a replacement host or a shared column on a disconnected host 
     runtimeEnvironments: [{ ...first, hostKeyFingerprint: 'replacement' }, second]
   })
   expect(readProjectStatusPreferences()).toEqual(new Map([['repo:a', new Set(['qa', 'shared'])]]))
+  observe({
+    committedWorkspaceStatuses: [...committedWorkspaceStatuses],
+    hostWorkspaceStatuses: {
+      first: [...committedWorkspaceStatuses],
+      second: [...committedWorkspaceStatuses]
+    },
+    runtimeEnvironments: [{ ...first, hostKeyFingerprint: 'replacement' }, { ...second }]
+  })
+  expect(readProjectStatusPreferences()).toEqual(new Map([['repo:a', new Set(['qa', 'shared'])]]))
+  observe({
+    committedWorkspaceStatuses,
+    hostWorkspaceStatuses: { first: [qa, shared] },
+    runtimeEnvironments: [first]
+  })
+  observe({
+    committedWorkspaceStatuses,
+    hostWorkspaceStatuses: { first: [shared] },
+    runtimeEnvironments: [first]
+  })
+  expect(readProjectStatusPreferences()).toEqual(new Map([['repo:a', new Set(['shared'])]]))
 })

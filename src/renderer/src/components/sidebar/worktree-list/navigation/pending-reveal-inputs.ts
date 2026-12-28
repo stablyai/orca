@@ -22,7 +22,12 @@ import type {
   PinnedWorktreeDisplayPolicy,
   WorktreeGroupBy
 } from '../../../../../../shared/sidebar-list/row-types'
-import { getFolderWorkspaceRevealGroupKeys, sidebarWorkspaceStillExists } from './folder-reveal'
+import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-identity'
+import {
+  findFolderWorkspaceByKey,
+  findSidebarWorktree,
+  getFolderWorkspaceRevealGroupKeys
+} from './folder-reveal'
 import {
   findPreferredRenderRowIndexForWorktree,
   findPreferredRenderRowIndexForWorktreeIdentity,
@@ -103,11 +108,7 @@ export function expandGroupsForWorktreeReveal(
     }
     return
   }
-  const targetWorktree = args.worktrees.find(
-    (worktree) =>
-      worktree.id === worktreeId &&
-      (!executionHostId || !worktree.hostId || worktree.hostId === executionHostId)
-  )
+  const targetWorktree = findSidebarWorktree(args.worktrees, worktreeId, executionHostId)
   if (!targetWorktree) {
     return
   }
@@ -146,37 +147,6 @@ export function cancelPendingProjectsReveal(): void {
   }
 }
 
-export function resolvePendingSidebarReveal(args: {
-  targetIndex: number
-  targetWorktreeStillExists: boolean
-}): 'scroll-and-clear' | 'clear' | 'keep-pending' {
-  if (args.targetIndex !== -1) {
-    return 'scroll-and-clear'
-  }
-  return args.targetWorktreeStillExists ? 'keep-pending' : 'clear'
-}
-
-// A hidden project's rows never render, so waiting for one would hold the request until unhide.
-function isRevealTargetInHiddenProject(
-  worktrees: readonly Worktree[],
-  defaultHostId: ExecutionHostId,
-  request: PendingSidebarWorktreeReveal
-): boolean {
-  const target = worktrees.find(
-    (worktree) =>
-      worktree.id === request.worktreeId &&
-      (!request.executionHostId || !worktree.hostId || worktree.hostId === request.executionHostId)
-  )
-  // The sidebar's own default host, so the reveal and the rows agree on unstamped rows.
-  return (
-    target !== undefined &&
-    indexHiddenProjects(useAppStore.getState().repos, defaultHostId).isRowHidden({
-      repoId: target.repoId,
-      hostId: target.hostId ?? request.executionHostId
-    })
-  )
-}
-
 export function resolvePendingWorktreeRevealTarget(
   args: Pick<
     PendingSidebarRevealArgs,
@@ -197,35 +167,33 @@ export function resolvePendingWorktreeRevealTarget(
   ) {
     return { targetIndex: -1, outcome: 'clear' }
   }
-  const rowKey = request.rowKey
-  const targetIndex = rowKey
-    ? args.renderRows.findIndex((row) => rowKeyMatchesRenderRow(row, rowKey))
-    : request.executionHostId
-      ? findPreferredRenderRowIndexForWorktreeIdentity(
-          args.renderRows,
-          { id: request.worktreeId, hostId: request.executionHostId },
-          args.pinnedDisplayPolicy
-        )
-      : findPreferredRenderRowIndexForWorktree(
-          args.renderRows,
-          request.worktreeId,
-          args.pinnedDisplayPolicy
-        )
-  const outcome = rowKey
-    ? targetIndex === -1
-      ? 'clear'
-      : 'scroll-and-clear'
-    : resolvePendingSidebarReveal({
-        targetIndex,
-        targetWorktreeStillExists:
-          sidebarWorkspaceStillExists(
-            request.worktreeId,
-            args.worktrees,
-            selectFolderWorkspaces(args),
-            request.executionHostId
-          ) && !isRevealTargetInHiddenProject(args.worktrees, args.defaultHostId, request)
-      })
-  return { targetIndex, outcome }
+  const { rowKey, worktreeId, executionHostId } = request
+  if (rowKey) {
+    const targetIndex = args.renderRows.findIndex((row) => rowKeyMatchesRenderRow(row, rowKey))
+    return { targetIndex, outcome: targetIndex === -1 ? 'clear' : 'scroll-and-clear' }
+  }
+  const target = findSidebarWorktree(args.worktrees, worktreeId, executionHostId)
+  const targetIndex = executionHostId
+    ? findPreferredRenderRowIndexForWorktreeIdentity(
+        args.renderRows,
+        target ?? { id: worktreeId, hostId: executionHostId },
+        args.pinnedDisplayPolicy
+      )
+    : findPreferredRenderRowIndexForWorktree(args.renderRows, worktreeId, args.pinnedDisplayPolicy)
+  if (targetIndex !== -1) {
+    return { targetIndex, outcome: 'scroll-and-clear' }
+  }
+  if (
+    !target &&
+    !findFolderWorkspaceByKey(worktreeId, selectFolderWorkspaces(args), executionHostId)
+  ) {
+    return { targetIndex, outcome: 'clear' }
+  }
+  const hidden =
+    target &&
+    !isTabWindow() &&
+    indexHiddenProjects(useAppStore.getState().repos, args.defaultHostId).isRowHidden(target)
+  return { targetIndex, outcome: hidden ? 'clear' : 'keep-pending' }
 }
 
 export function preparePendingSidebarRowReveal(

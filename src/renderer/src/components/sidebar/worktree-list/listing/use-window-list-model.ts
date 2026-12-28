@@ -170,6 +170,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
   )
   const rawRowModel = useSidebarSectionRows({
     statusFilteredRepoIds,
+    statusOnly: !!projectWindowScope,
     groupBy: args.groupBy,
     sortBy: args.sortBy,
     projectOrderBy: args.projectOrderBy,

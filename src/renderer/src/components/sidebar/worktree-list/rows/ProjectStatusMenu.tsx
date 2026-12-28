@@ -1,4 +1,5 @@
 import { ListFilter } from 'lucide-react'
+import { useContext } from 'react'
 import { toast } from 'sonner'
 import {
   DropdownMenuCheckboxItem,
@@ -13,17 +14,19 @@ import { cn } from '@/lib/class-names'
 import { useAllOfferedWorkspaceStatuses } from '../../workspace-status/presentation/use-workspace-board-statuses'
 import { translateWorkspaceBoardStatusLabel } from '../../workspace-status/presentation/workspace-board-status-label'
 import { getWorkspaceStatusVisualMeta } from '../../workspace-status/presentation/workspace-status'
+import { ProjectStatusFilteringEnabled } from '../listing/project-status-filter'
 import {
   setProjectStatusVisibility,
   useProjectStatusPreferences
 } from '../listing/project-status-preferences'
 
 export function HiddenStatusCount({ projectKey }: { projectKey: string }) {
+  const enabled = useContext(ProjectStatusFilteringEnabled)
   const t = useTranslate()
   const hidden = useProjectStatusPreferences().get(projectKey)
   const statuses = useAllOfferedWorkspaceStatuses()
   const number = hidden ? statuses.filter((status) => hidden.has(status.id)).length : 0
-  return number ? (
+  return enabled && number ? (
     <span className="shrink-0 text-xs font-normal text-muted-foreground">
       {t('sidebar.projectStatuses.hidden', '{{number}} hidden', { number })}
     </span>
@@ -34,6 +37,9 @@ export function ProjectStatusMenu({ projectKey }: { projectKey: string }) {
   const t = useTranslate()
   const hidden = useProjectStatusPreferences().get(projectKey)
   const statuses = useAllOfferedWorkspaceStatuses()
+  if (!useContext(ProjectStatusFilteringEnabled)) {
+    return null
+  }
   function save(status?: { id: string; visible: boolean }) {
     if (!setProjectStatusVisibility(projectKey, status)) {
       toast.error(t('sidebar.workspaceChangeNotSaved', "Couldn't save the change. Try again."))

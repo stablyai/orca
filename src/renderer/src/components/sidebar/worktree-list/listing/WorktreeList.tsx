@@ -4,7 +4,11 @@ import { getProjectGroupingSettings } from '../../../../../../shared/project/gro
 import React, { useCallback, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
-import { useProjectStatusFilter } from './project-status-filter'
+import {
+  ProjectStatusFilteringEnabled,
+  supportsProjectStatusFilter,
+  useProjectStatusFilter
+} from './project-status-filter'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
@@ -169,8 +173,8 @@ const WorktreeList = React.memo(function WorktreeList({
     currentSidebarWorktreeId,
     activeWorkspaceExecutionHostId
   )
-  const projectStatusFilter =
-    !projectWindowScope || projectWindowScope.kind === 'project' ? statusFilter : undefined
+  const statusFilteringEnabled = supportsProjectStatusFilter(projectWindowScope)
+  const projectStatusFilter = statusFilteringEnabled ? statusFilter : undefined
   const { filterState, hasFilters, clearFilters, revealWorkspaceFilters } =
     useSidebarWorktreeFilters()
   const { visibleWorktrees, visibleScope, externalWorktreeCards, rowModel } = useSidebarListModel({
@@ -235,6 +239,7 @@ const WorktreeList = React.memo(function WorktreeList({
     pendingRevealWorktree,
     groupBy,
     defaultHostId,
+    ignoreHiddenProjects: projectWindowScope?.kind === 'tab',
     sectionRows: markedSectionRows,
     visibleWorktrees,
     visibleFolderWorkspaces: visibleScope.visibleFolderWorkspacesForRows,
@@ -292,7 +297,7 @@ const WorktreeList = React.memo(function WorktreeList({
     )
   }
 
-  return (
+  const list = (
     <ProjectOrderPreview value={preview}>
       {projectsCollapseTarget && projectCollapseKeys.length > 0
         ? createPortal(
@@ -409,6 +414,11 @@ const WorktreeList = React.memo(function WorktreeList({
         scrollAnchorRef={scrollAnchorRef}
       />
     </ProjectOrderPreview>
+  )
+  return (
+    <ProjectStatusFilteringEnabled value={statusFilteringEnabled}>
+      {list}
+    </ProjectStatusFilteringEnabled>
   )
 })
 

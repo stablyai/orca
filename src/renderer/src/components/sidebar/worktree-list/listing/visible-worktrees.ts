@@ -66,6 +66,7 @@ export type VisibleWorktreeShortcutTarget = {
 /** Publish rendered order for shortcut parity; [] means no visible rows, null means the list is unmounted. */
 let _publishedVisibleShortcutTargets: VisibleWorktreeShortcutTarget[] | null = null
 let _worktreeViewportKeyboardHandlerCount = 0
+const selectAgentSendTarget = createAgentSendTargetSelector()
 
 export function setVisibleWorktreeShortcutTargets(
   targets: VisibleWorktreeShortcutTarget[] | null
@@ -167,9 +168,7 @@ function computeUnmountedWorkspaceRows(
   const filters = getWindowSidebarFilters(selectSidebarFilterState(state), projectScope)
   const hasFilters =
     !projectScope && sidebarHasActiveFilters(filters, { ignorePoppedOut: !actsAsMain })
-  const agentTarget = state.agentSendPopoverTargetMode
-    ? createAgentSendTargetSelector()(state, statuses)
-    : null
+  const agentTarget = selectAgentSendTarget(state, statuses)
   const options = {
     ...buildVisibleWorktreeOptionsFromState(state, statuses, repoMap),
     forcedVisibleWorktreeIds: agentTarget ? [agentTarget] : undefined,

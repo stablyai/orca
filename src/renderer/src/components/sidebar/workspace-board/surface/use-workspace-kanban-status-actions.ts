@@ -1,6 +1,14 @@
-import { useCallback } from 'react'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { toast } from 'sonner'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { useAppStore } from '@/store'
+import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
+import { getActiveWebEnvironmentOrNull } from '@/web/runtime/client/web-active-environment-ref'
 import {
   getWorkspaceStatus,
   makeWorkspaceStatusId
@@ -8,129 +16,184 @@ import {
 
 import {
   ownerHostDefinesStatus,
-  selectAllKnownWorkspaceStatuses
+  selectAllKnownWorkspaceStatuses,
+  selectWorkspaceBoardStatuses
 } from '@/store/workspaces/status/host-workspace-status-columns'
-import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '../../../../../../shared/worktree/types'
 import { translate } from '@/i18n/i18n'
 
 type WorkspaceStatuses = ReturnType<typeof useAppStore.getState>['workspaceStatuses']
 
-export function useWorkspaceKanbanStatusActions(args: {
-  allWorktrees: readonly Worktree[]
-  workspaceStatuses: WorkspaceStatuses
-  /** Local plus paired hosts' columns: cards resolve and new ids stay unique against these. */
-  boardStatuses: readonly WorkspaceStatusDefinition[]
-  setWorkspaceStatuses: (statuses: WorkspaceStatuses) => void
+const edits = new Map<BoardActions['setWorkspaceStatuses'], Promise<void>>()
+
+type BoardActions = {
+  setWorkspaceStatuses: ReturnType<typeof useAppStore.getState>['setWorkspaceStatuses']
   updateWorktreeMeta: ReturnType<typeof useAppStore.getState>['updateWorktreeMeta']
-}) {
-  const recordInteraction = (): void => {
-    useAppStore.getState().recordFeatureInteraction('workspace-board-actions')
+}
+
+function editHost() {
+  const web = getActiveWebEnvironmentOrNull()
+  return web
+    ? `web:${web.id}:${web.pairingRevision ?? web.createdAt}`
+    : useAppStore.getState().settings?.activeRuntimeEnvironmentId
+}
+
+function cardsInColumn(state: ReturnType<typeof useAppStore.getState>, id: string) {
+  const board = selectWorkspaceBoardStatuses(state)
+  const cards = getIndexedAllWorktrees(selectWorktreesByRepo(state)).filter(
+    (row) => getWorkspaceStatus(row, board) === id
+  )
+  for (const folder of selectFolderWorkspaces(state)) {
+    if (folder.workspaceStatus === id) {
+      cards.push(getFolderWorkspaceWorktree(folder))
+    }
   }
-  const handleRenameStatus = useCallback(
-    (statusId: string, label: string) => {
-      const trimmed = label.trim()
-      if (!trimmed) {
-        return
-      }
-      args.setWorkspaceStatuses(
-        args.workspaceStatuses.map((status) =>
-          status.id === statusId ? { ...status, label: trimmed } : status
-        )
-      )
-      recordInteraction()
-    },
-    [args]
+  return cards
+}
+
+function reportFailure(retry?: () => void) {
+  toast.error(
+    translate('sidebar.workspaceChangeNotSaved', "Couldn't save the change. Try again."),
+    {
+      action: retry ? { label: translate('common.retry', 'Retry'), onClick: retry } : undefined
+    }
   )
-  const handleChangeStatusColor = useCallback(
-    (statusId: string, color: string) => {
-      args.setWorkspaceStatuses(
-        args.workspaceStatuses.map((status) =>
-          status.id === statusId ? { ...status, color } : status
-        )
-      )
-      recordInteraction()
-    },
-    [args]
-  )
-  const handleChangeStatusIcon = useCallback(
-    (statusId: string, icon: string) => {
-      args.setWorkspaceStatuses(
-        args.workspaceStatuses.map((status) =>
-          status.id === statusId ? { ...status, icon } : status
-        )
-      )
-      recordInteraction()
-    },
-    [args]
-  )
-  const handleMoveStatus = useCallback(
-    (statusId: string, direction: -1 | 1) => {
-      const index = args.workspaceStatuses.findIndex((status) => status.id === statusId)
-      const nextIndex = index + direction
-      if (index === -1 || nextIndex < 0 || nextIndex >= args.workspaceStatuses.length) {
-        return
+}
+
+async function moveRemovedCards(
+  update: BoardActions['updateWorktreeMeta'],
+  cards: readonly Worktree[],
+  statusId: string,
+  index: number,
+  host: ReturnType<typeof editHost>,
+  previousTarget?: string
+): Promise<void> {
+  if (host !== editHost()) {
+    return
+  }
+  const state = useAppStore.getState()
+  const committed = state.committedWorkspaceStatuses
+  const fallbackStatus = committed.some((column) => column.id === previousTarget)
+    ? previousTarget
+    : committed[Math.min(index, committed.length - 1)]?.id
+  if (!fallbackStatus || committed.some((column) => column.id === statusId)) {
+    return
+  }
+  const results = await Promise.allSettled(
+    cards.map(async (worktree) => {
+      if (ownerHostDefinesStatus(state, worktree, statusId)) {
+        return { ok: true }
       }
-      const next = [...args.workspaceStatuses]
-      const [moved] = next.splice(index, 1)
-      next.splice(nextIndex, 0, moved)
-      args.setWorkspaceStatuses(next)
-      recordInteraction()
-    },
-    [args]
-  )
-  const handleAddStatus = useCallback(() => {
-    const number = args.workspaceStatuses.length + 1
-    // A disconnected peer may never see the deletion of the previous last column.
-    const idSeed = `status-${createNonSecureContextUuid()}`
-    args.setWorkspaceStatuses([
-      ...args.workspaceStatuses,
-      {
-        id: makeWorkspaceStatusId(idSeed, selectAllKnownWorkspaceStatuses(useAppStore.getState())),
-        label: translate(
-          'auto.components.sidebar.workspaceKanbanStatus.defaultLabel',
-          'Status {{number}}',
-          { number }
-        )
-      }
-    ])
-    recordInteraction()
-  }, [args])
-  const handleRemoveStatus = useCallback(
-    (statusId: string) => {
-      if (args.workspaceStatuses.length <= 1) {
-        return
-      }
-      const index = args.workspaceStatuses.findIndex((status) => status.id === statusId)
-      if (index === -1) {
-        return
-      }
-      const next = args.workspaceStatuses.filter((status) => status.id !== statusId)
-      const fallbackStatus = next[Math.min(index, next.length - 1)]?.id ?? next[0]!.id
-      args.setWorkspaceStatuses(next)
-      recordInteraction()
-      const state = useAppStore.getState()
-      for (const worktree of args.allWorktrees) {
-        // A host that still defines this id owns the card's column; rewriting it would change host data.
-        if (ownerHostDefinesStatus(state, worktree, statusId)) {
-          continue
+      return update(
+        worktree.id,
+        { workspaceStatus: fallbackStatus },
+        {
+          executionHostId: worktree.hostId ?? 'local',
+          // A drag or checkout replacement during the save takes precedence.
+          shouldApply: (current) =>
+            !!current &&
+            current.identity?.key === worktree.identity?.key &&
+            current.instanceId === worktree.instanceId &&
+            current.runtimeOwnerEnvironmentId === worktree.runtimeOwnerEnvironmentId &&
+            current.workspaceStatus === worktree.workspaceStatus
         }
-        if (getWorkspaceStatus(worktree, args.boardStatuses) === statusId) {
-          void args.updateWorktreeMeta(
-            worktree.id,
-            { workspaceStatus: fallbackStatus },
-            { executionHostId: worktree.hostId ?? 'local' }
+      )
+    })
+  )
+  const failed = cards.filter((_, i) => {
+    const result = results[i]
+    return result.status === 'rejected' || !result.value.ok
+  })
+  if (failed.length) {
+    reportFailure(
+      () => void moveRemovedCards(update, failed, statusId, index, host, fallbackStatus)
+    )
+  }
+}
+
+export function useWorkspaceKanbanStatusActions(args: BoardActions) {
+  // Each edit builds a full catalog. Replay it after the previous save or rollback.
+  function edit(
+    change: (current: WorkspaceStatuses) => WorkspaceStatuses | undefined,
+    removedId?: string
+  ) {
+    const host = editHost()
+    return runKeyedSerializedOperation(edits, args.setWorkspaceStatuses, async () => {
+      const state = useAppStore.getState()
+      if (editHost() !== host) {
+        reportFailure()
+        return
+      }
+      const current = state.workspaceStatuses
+      const next = change(current)
+      if (!next) {
+        return
+      }
+      const cards = removedId === undefined ? [] : cardsInColumn(state, removedId)
+      if (!(await args.setWorkspaceStatuses(next)) || editHost() !== host) {
+        reportFailure()
+        return
+      }
+      useAppStore.getState().recordFeatureInteraction('workspace-board-actions')
+      if (removedId !== undefined) {
+        await moveRemovedCards(
+          args.updateWorktreeMeta,
+          cards,
+          removedId,
+          current.findIndex((status) => status.id === removedId),
+          host
+        )
+      }
+    })
+  }
+
+  function changeField(id: string, field: 'label' | 'color' | 'icon', value: string) {
+    return edit((current) => {
+      const target = current.find((status) => status.id === id)
+      if (!target || !value || target[field] === value) {
+        return
+      }
+      return current.map((status) => (status === target ? { ...status, [field]: value } : status))
+    })
+  }
+
+  return {
+    handleRenameStatus: (id: string, label: string) => changeField(id, 'label', label.trim()),
+    handleChangeStatusColor: (id: string, color: string) => changeField(id, 'color', color),
+    handleChangeStatusIcon: (id: string, icon: string) => changeField(id, 'icon', icon),
+    handleMoveStatus: (id: string, direction: -1 | 1) =>
+      edit((current) => {
+        const index = current.findIndex((status) => status.id === id)
+        const nextIndex = index + direction
+        if (index === -1 || nextIndex < 0 || nextIndex >= current.length) {
+          return
+        }
+        const next = [...current]
+        const [moved] = next.splice(index, 1)
+        next.splice(nextIndex, 0, moved)
+        return next
+      }),
+    handleAddStatus: () =>
+      edit((current) => [
+        ...current,
+        {
+          id: makeWorkspaceStatusId(
+            `status-${createNonSecureContextUuid()}`,
+            selectAllKnownWorkspaceStatuses(useAppStore.getState())
+          ),
+          label: translate(
+            'auto.components.sidebar.workspaceKanbanStatus.defaultLabel',
+            'Status {{number}}',
+            { number: current.length + 1 }
           )
         }
-      }
-    },
-    [args]
-  )
-  return {
-    handleRenameStatus,
-    handleChangeStatusColor,
-    handleChangeStatusIcon,
-    handleMoveStatus,
-    handleAddStatus,
-    handleRemoveStatus
+      ]),
+    handleRemoveStatus: (id: string) =>
+      edit((current) => {
+        if (current.length <= 1 || !current.some((status) => status.id === id)) {
+          return
+        }
+        return current.filter((status) => status.id !== id)
+      }, id)
   }
 }

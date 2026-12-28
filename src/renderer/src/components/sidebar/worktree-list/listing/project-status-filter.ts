@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { createContext, useEffect, useMemo, useState } from 'react'
+import type { ProjectWindowScope } from '#shared/sidebar-list/project-window-scope'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { Repo } from '#shared/repository/repo-types'
@@ -19,6 +20,12 @@ import {
   readProjectStatusPreferences,
   useProjectStatusPreferences
 } from './project-status-preferences'
+
+export const ProjectStatusFilteringEnabled = createContext(true)
+
+export function supportsProjectStatusFilter(scope?: ProjectWindowScope): boolean {
+  return !scope || scope.kind === 'project'
+}
 
 export function createProjectStatusFilter(
   repoMap: ReadonlyMap<string, Repo>,

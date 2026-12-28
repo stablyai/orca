@@ -28,8 +28,9 @@ import type {
 } from '../../../../../../shared/sidebar-list/row-types'
 import { getFolderWorkspaceHostId } from '../../../../../../shared/sidebar-list/hosts/folder-workspace-host-id'
 import { getHostSectionCollapseKey } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
+import { resolveUniqueWorktreeOwnerEntry } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 
-function findFolderWorkspaceByKey(
+export function findFolderWorkspaceByKey(
   worktreeId: string,
   folderWorkspaces: readonly FolderWorkspace[],
   executionHostId?: ExecutionHostId | null
@@ -49,6 +50,19 @@ function findFolderWorkspaceByKey(
   )
 }
 
+export function findSidebarWorktree(
+  worktrees: readonly Worktree[],
+  worktreeId: string,
+  executionHostId?: ExecutionHostId
+): Worktree | null {
+  if (!executionHostId) {
+    return worktrees.find((row) => row.id === worktreeId) ?? null
+  }
+  const candidates = worktrees.filter((row) => row.id === worktreeId).map((owner) => ({ owner }))
+  const match = resolveUniqueWorktreeOwnerEntry(candidates, executionHostId)
+  return typeof match === 'string' ? null : match.owner
+}
+
 export function getKnownSidebarWorktreeById(
   worktreeId: string,
   worktreeMap: ReadonlyMap<string, Worktree>,
@@ -59,33 +73,13 @@ export function getKnownSidebarWorktreeById(
   const workspaceId = normalizeWorkspaceSessionKeyToWorkspaceId(worktreeId)
   const ownerHostId = getExecutionHostIdFromWorktreeHostIdentity(worktreeId) ?? executionHostId
   const worktree = ownerHostId
-    ? (worktrees?.find(
-        (candidate) => candidate.id === workspaceId && candidate.hostId === ownerHostId
-      ) ?? null)
+    ? findSidebarWorktree(worktrees ?? [], workspaceId, ownerHostId)
     : worktreeMap.get(workspaceId)
   if (worktree) {
     return worktree
   }
   const folderWorkspace = findFolderWorkspaceByKey(workspaceId, folderWorkspaces, ownerHostId)
   return folderWorkspace ? folderWorkspaceToWorktree(folderWorkspace) : null
-}
-
-export function sidebarWorkspaceStillExists(
-  worktreeId: string,
-  worktrees: readonly Worktree[],
-  folderWorkspaces: readonly FolderWorkspace[],
-  executionHostId?: ExecutionHostId
-): boolean {
-  if (
-    worktrees.some(
-      (worktree) =>
-        worktree.id === worktreeId &&
-        (!executionHostId || !worktree.hostId || worktree.hostId === executionHostId)
-    )
-  ) {
-    return true
-  }
-  return findFolderWorkspaceByKey(worktreeId, folderWorkspaces, executionHostId) !== null
 }
 
 export function getFolderWorkspaceRevealGroupKeys(

@@ -1,4 +1,6 @@
 import { webClipboardWriteRevision } from '@/lib/clipboard/clipboard-copy-order'
+import { createWebWorkspaceStatusCache } from './web-workspace-status-cache'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
 import { subscribeWebWorkspaceSleep } from '../workspaces/web-workspace-sleep-notices'
 import { savePastedTextAsWebAgentSessionAttachment } from '../agents/web-pasted-text-upload'
 import { createWebExplorerRootSync } from '../workspaces/web-explorer-root-sync'
@@ -76,17 +78,42 @@ export function createWebUiApi(): WebUiApi {
       throw new Error('Explorer root preference is pending host support')
     }
   }
-  let zoomLevel = readLocalWebUIState().uiZoomLevel
+  const catalog = createWebWorkspaceStatusCache(activeHostKey)
+  const readLocal = (): PersistedUIState => ({
+    ...readLocalWebUIState(),
+    workspaceStatuses: catalog.read()
+  })
+  let zoomLevel = readLocal().uiZoomLevel
+  const cacheHostState = (next: PersistedUIState) => {
+    try {
+      writeJson(UI_STORAGE_KEY, { ...next, workspaceStatuses: undefined })
+    } catch (error) {
+      console.warn('Could not cache host UI state', error)
+    }
+    zoomLevel = next.uiZoomLevel
+    return next
+  }
   const persistLocalUpdates = (updates: UIUpdates): void => {
-    const next = mergeWebUIState(readLocalWebUIState(), updates)
-    writeJson(UI_STORAGE_KEY, next)
+    const next = mergeWebUIState(readLocal(), updates)
+    writeJson(UI_STORAGE_KEY, { ...next, workspaceStatuses: undefined })
     zoomLevel = next.uiZoomLevel
   }
-  const persistHostState = (hostUI: PairedUiState) => {
+  const persistHostState = async (
+    hostUI: PairedUiState,
+    save: ReturnType<typeof catalog.begin>,
+    hostKey: string | undefined
+  ) => {
     const incoming = withClientReadMarkKeys(hostUI, requireActiveEnvironmentOrNull()?.id)
-    const local = readLocalWebUIState()
+    if (incoming.workspaceStatuses !== undefined) {
+      await save('read', incoming.workspaceStatuses)
+    }
+    const local = readLocal()
+    if (hostKey !== activeHostKey()) {
+      return local
+    }
     const next = {
       ...mergeHostWebUIState(local, incoming),
+      workspaceStatuses: local.workspaceStatuses,
       osc52ClipboardDefaultOnNoticePending: mergeOsc52ClipboardNoticePending(local, incoming),
       featureInteractions: mergeFeatureInteractionState(
         local.featureInteractions,
@@ -97,9 +124,7 @@ export function createWebUiApi(): WebUiApi {
         incoming.contextualToursSeenIds
       )
     }
-    writeJson(UI_STORAGE_KEY, next)
-    zoomLevel = next.uiZoomLevel
-    return next
+    return cacheHostState(next)
   }
   return {
     ...createWebJiraFilterStateApi(),
@@ -108,18 +133,19 @@ export function createWebUiApi(): WebUiApi {
       try {
         const environmentId = requireActiveEnvironmentOrNull()?.id
         const hostKey = activeHostKey()
+        const save = catalog.begin()
         const result = await callRuntimeResult<{ ui: PairedUiState }>('ui.get', undefined, 15_000)
         if (hostKey !== activeHostKey()) {
-          return readLocalWebUIState()
+          return readLocal()
         }
         statusBarCompat.observeHostRead(hostKey, result.ui)
         await explorerRoots.read(environmentId, result.ui)
         if (hostKey !== activeHostKey()) {
-          return readLocalWebUIState()
+          return readLocal()
         }
-        return persistHostState(result.ui)
+        return await persistHostState(result.ui, save, hostKey)
       } catch {
-        return readLocalWebUIState()
+        return readLocal()
       }
     },
     /** Persists locally first and attempts the host write without propagating offline failures to fire-and-forget callers. */
@@ -136,8 +162,20 @@ export function createWebUiApi(): WebUiApi {
     },
     /** Rejects failed or stripped host updates so the diff writer cannot acknowledge preferences the host never received. */
     setWithAck: async (updates) => {
-      persistLocalUpdates(updates)
+      const { workspaceStatuses, ...other } = updates
+      if (Object.keys(other).length) {
+        persistLocalUpdates(other)
+      }
+      if (workspaceStatuses === undefined) {
+        return sendHostUpdatesWithAck(updates)
+      }
+      const host = activeHostKey()
+      const save = catalog.begin()
       await sendHostUpdatesWithAck(updates)
+      if (host !== activeHostKey()) {
+        throw new Error('The active host changed while saving workspace statuses')
+      }
+      await save('write', workspaceStatuses)
     },
     setPersistedUIWithAck: (updates, marks, baseline) => {
       let nextZoomLevel = zoomLevel
@@ -154,7 +192,7 @@ export function createWebUiApi(): WebUiApi {
       return { marks: persisted, request: sendHostUpdatesWithAck(updates) }
     },
     recordFeatureInteraction: async (id: FeatureInteractionId) => {
-      const current = readLocalWebUIState()
+      const current = readLocal()
       const featureInteractions = normalizeFeatureInteractions(current.featureInteractions)
       const existing = featureInteractions[id]
       const optimistic = mergeWebUIState(current, {
@@ -166,14 +204,19 @@ export function createWebUiApi(): WebUiApi {
           }
         }
       })
-      writeJson(UI_STORAGE_KEY, optimistic)
+      cacheHostState(optimistic)
       try {
+        const hostKey = activeHostKey()
+        const save = catalog.begin()
         const result = await callRuntimeResult<{ ui: PairedUiState }>(
           'ui.recordFeatureInteraction',
           id,
           15_000
         )
-        return persistHostState(result.ui)
+        if (hostKey !== activeHostKey()) {
+          return readLocal()
+        }
+        return await persistHostState(result.ui, save, hostKey)
       } catch {
         return optimistic
       }

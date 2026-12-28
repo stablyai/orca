@@ -55,6 +55,8 @@ export type SidebarListModel = {
 
 export type SectionRowsArgs = {
   statusFilteredRepoIds?: ReadonlySet<string>
+  /** Scoped planners only keep a header to let the user undo a status filter. */
+  statusOnly?: boolean
   agentSendTargetWorktreeId?: string | null
   groupBy: WorktreeGroupBy
   sortBy: SortBy

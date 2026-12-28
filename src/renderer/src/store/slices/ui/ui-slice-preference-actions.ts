@@ -261,19 +261,21 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
 
     workspaceStatuses: initialStatuses,
     committedWorkspaceStatuses: initialStatuses,
-    setWorkspaceStatuses: (statuses) => {
+    setWorkspaceStatuses: async (statuses) => {
       const normalized = normalizeWorkspaceStatuses(statuses)
       reconcilePendingStatuses()
       pendingStatuses.push(normalized)
       set({ workspaceStatuses: normalized })
       const persist = window.api.ui.setWithAck ?? window.api.ui.set
-      void persist({ workspaceStatuses: normalized }).then(
-        () => settleStatuses(normalized, true),
-        (error) => {
-          settleStatuses(normalized, false)
-          console.error(error)
-        }
-      )
+      try {
+        await persist({ workspaceStatuses: normalized })
+      } catch (error) {
+        settleStatuses(normalized, false)
+        console.error(error)
+        return false
+      }
+      settleStatuses(normalized, true)
+      return true
     },
     ...createHostWorkspaceStatusActions(set, get),
 

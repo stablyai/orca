@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { indexHiddenProjects } from '#shared/project/catalog/hidden-projects'
+import {
+  indexHiddenProjects,
+  NO_HIDDEN_PROJECTS,
+  type HiddenProjects
+} from '#shared/project/catalog/hidden-projects'
 import type { SidebarProjectStatusFilter } from '#shared/sidebar-list/sidebar-feed-extras'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
@@ -54,10 +58,19 @@ function workspacePassesFilters(
   )
 }
 
+function hiddenProjectsFor(
+  args: Pick<SidebarRevealArgs, 'repos' | 'defaultHostId' | 'ignoreHiddenProjects'>
+): HiddenProjects {
+  return args.ignoreHiddenProjects
+    ? NO_HIDDEN_PROJECTS
+    : indexHiddenProjects(args.repos, args.defaultHostId)
+}
+
 type SidebarRevealArgs = {
   pendingRevealWorktree: PendingSidebarWorktreeReveal | null
   groupBy: WorktreeGroupBy
   defaultHostId: ExecutionHostId
+  ignoreHiddenProjects?: boolean
   sectionRows: readonly HostSectionRow[]
   visibleWorktrees: readonly Worktree[]
   visibleFolderWorkspaces: readonly FolderWorkspace[]
@@ -88,7 +101,7 @@ function adjustRevealFilters(latest: SidebarRevealArgs, activeWorktree: Worktree
   if (
     !target ||
     target.isArchived ||
-    indexHiddenProjects(latest.repos, latest.defaultHostId).isRowHidden(target) ||
+    hiddenProjectsFor(latest).isRowHidden(target) ||
     getWorktreeHostIdentity(target) !== getWorktreeHostIdentity(activeWorktree)
   ) {
     return false
@@ -137,13 +150,9 @@ function revealPendingProjectStatus(args: SidebarRevealArgs): void {
     target.isArchived ||
     args.projectStatusFilter(target) ||
     workspacePassesFilters(target, args.visibleWorktrees, args.visibleFolderWorkspaces) ||
-    indexHiddenProjects(args.repos, args.defaultHostId).isRowHidden(target) ||
+    hiddenProjectsFor(args).isRowHidden(target) ||
     isPendingRevealOwnedOutsideProjects(request)
   ) {
-    return
-  }
-  if (request.clearSidebarFilters === false) {
-    appStoreActions.clearPendingRevealWorktreeId(request)
     return
   }
   // Direct opens can reveal one row without changing the project's saved status choices.
@@ -155,6 +164,7 @@ export function useSidebarRevealRequests(args: SidebarRevealArgs): void {
   const {
     groupBy,
     defaultHostId,
+    ignoreHiddenProjects,
     repos,
     sectionRows,
     visibleWorktrees,
@@ -254,7 +264,9 @@ export function useSidebarRevealRequests(args: SidebarRevealArgs): void {
       if (
         !activeWorktree ||
         activeWorktree.isArchived ||
-        indexHiddenProjects(repos, defaultHostId).isRowHidden(activeWorktree)
+        hiddenProjectsFor({ repos, defaultHostId, ignoreHiddenProjects }).isRowHidden(
+          activeWorktree
+        )
       ) {
         return
       }
@@ -306,6 +318,7 @@ export function useSidebarRevealRequests(args: SidebarRevealArgs): void {
     [
       confirm,
       defaultHostId,
+      ignoreHiddenProjects,
       repos,
       hasFilters,
       projectStatusFilter,

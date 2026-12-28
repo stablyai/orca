@@ -195,9 +195,6 @@ export default function WorkspaceKanbanDrawerContent({
     handleAddStatus,
     handleRemoveStatus
   } = useWorkspaceKanbanStatusActions({
-    allWorktrees,
-    workspaceStatuses: localWorkspaceStatuses,
-    boardStatuses,
     setWorkspaceStatuses,
     updateWorktreeMeta
   })

@@ -58,7 +58,7 @@ import {
   selectWorkspaceBoardStatuses,
   selectWorkspaceStatusesForHost
 } from '@/store/workspaces/status/host-workspace-status-columns'
-import { createProjectStatusFilter } from './project-status-filter'
+import { createProjectStatusFilter, supportsProjectStatusFilter } from './project-status-filter'
 import {
   indexHiddenProjects,
   NO_HIDDEN_PROJECTS
@@ -95,12 +95,11 @@ function selectProjectStatusRows(
     projectHostSetups: projection.setups,
     groupingSettings: getProjectGroupingSettings(state.settings)
   }
-  const projectStatusFilter =
-    !projectWindowScope || projectWindowScope.kind === 'project'
-      ? createProjectStatusFilter(repoMap, projectGrouping, state.groupBy, (worktree) =>
-          selectWorkspaceStatusesForHost(state, worktree)
-        )
-      : undefined
+  const projectStatusFilter = supportsProjectStatusFilter(projectWindowScope)
+    ? createProjectStatusFilter(repoMap, projectGrouping, state.groupBy, (worktree) =>
+        selectWorkspaceStatusesForHost(state, worktree)
+      )
+    : undefined
   return {
     repoMap,
     projectGrouping,

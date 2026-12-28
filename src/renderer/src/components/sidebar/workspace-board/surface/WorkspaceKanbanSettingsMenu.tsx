@@ -128,14 +128,15 @@ export default function WorkspaceKanbanSettingsMenu({
                 <div className="flex items-center gap-1">
                   <meta.icon className={cn('size-3.5 shrink-0', meta.tone)} />
                   <ImeInput
-                    key={`${status.id}:${language}`}
+                    key={`${status.id}:${language}:${displayLabel}`}
                     defaultValue={displayLabel}
-                    onBlur={(event) =>
-                      onRenameStatus(
-                        status.id,
-                        event.target.value === displayLabel ? status.label : event.target.value
-                      )
-                    }
+                    onBlur={(event) => {
+                      const value = event.currentTarget.value.trim()
+                      event.currentTarget.value = displayLabel
+                      if (value && value !== displayLabel) {
+                        onRenameStatus(status.id, value)
+                      }
+                    }}
                     onKeyDown={(event) => {
                       event.stopPropagation()
                       if (event.key === 'Enter') {
