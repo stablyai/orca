@@ -23,7 +23,7 @@ jobs:
           pnpm build:main-bundle; mkdir /tmp/mains/before; cp -r out/main out/preload /tmp/mains/before/
           git apply /tmp/scratch/lab/depth/fix.patch; git diff --stat; rm -rf out/main out/preload
           pnpm build:main-bundle; mkdir /tmp/mains/after; cp -r out/main out/preload /tmp/mains/after/
-          grep -rl admitWithin /tmp/mains/after/main | head; if grep -rl admitWithin /tmp/mains/before/main; then exit 1; fi
+          grep -rl reportOverlayDeadline /tmp/mains/after/main | head; if grep -rl reportOverlayDeadline /tmp/mains/before/main; then exit 1; fi
       - uses: actions/upload-artifact@v7
         with: { name: mains, path: /tmp/mains, retention-days: 7, include-hidden-files: true }
   test:
