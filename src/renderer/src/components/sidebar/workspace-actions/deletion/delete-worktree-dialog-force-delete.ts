@@ -1,10 +1,10 @@
+import { useAppStore } from '@/store'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import {
-  toWorktreeRemovalTarget,
-  type WorktreeRemovalTarget
-} from '../../../../../../shared/worktree/removal/removal'
+import { toWorktreeRemovalTarget } from '@/lib/workspace/ownership/worktree-operation-route'
+import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type { RemoveWorktreeOptions } from '@/store/slices/worktrees/teardown/worktree-removal-options'
 import type { RendererRemoveWorktreeResult } from '@/store/slices/worktrees/teardown/renderer-remove-worktree-result'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
@@ -33,7 +33,8 @@ export function runDialogForceDelete(args: {
     return
   }
   // Explicit Force Delete may waive PTY-stop proof, unlike ordinary confirmed deletion.
-  const deletePromise = removeWorktree(toWorktreeRemovalTarget(forceTarget), true, {
+  const removalTarget = toWorktreeRemovalTarget(useAppStore.getState(), forceTarget)
+  const deletePromise = removeWorktree(removalTarget, true, {
     allowUnverifiedPtyStop: true,
     confirmedDiscards: args.confirmedDiscards
   })
@@ -56,7 +57,7 @@ export function runDialogForceDelete(args: {
       if (result.replacementCheckoutAtPath) {
         return
       }
-      onDeleted?.([toWorktreeRemovalTarget(forceTarget)])
+      onDeleted?.([removalTarget])
     })
     .catch((err: unknown) => {
       toast.error(
@@ -65,7 +66,7 @@ export function runDialogForceDelete(args: {
           'Failed to delete workspace'
         ),
         {
-          description: err instanceof Error ? err.message : String(err)
+          description: errorMessage(err)
         }
       )
     })

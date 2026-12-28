@@ -10,17 +10,19 @@ import {
   type AddWorktreeOptions,
   type AddWorktreeResult
 } from '../worktree-operation-options'
+import { isFullGitObjectId } from '../../refs/resolution/commit-object-ref'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { supportsGitHookRun } from './git-hook-run-support'
 import {
   configurePushAutoSetupRemote,
   persistWorktreeCreationBase,
   resolveWorktreeAddBaseContext,
+  trackReusedBranchRemoteBase,
   trackSameNameRemoteBase,
   type WorktreeAddBaseContext
 } from './worktree-add-base-config'
 import { runWorktreeAddWithMissingRegistrationRecovery } from './worktree-add-missing-registration'
-import { formatWorktreeStartPoint } from './worktree-base-ref-probe'
+import { formatWorktreeStartPoint, resolveWorktreeBaseCommitOid } from './worktree-base-ref-probe'
 import { createWorktreeCheckoutProgressReader } from './worktree-checkout-progress'
 import { addWorktreeWithCowTemplate } from './worktree-cow-add'
 import { getReadyCowTemplate } from './worktree-cow-template'
@@ -29,11 +31,14 @@ export {
   configurePushAutoSetupRemote,
   persistWorktreeCreationBase,
   resolveWorktreeAddBaseContext,
-  trackSameNameRemoteBase,
-  type WorktreeAddBaseContext
+  trackSameNameRemoteBase
 } from './worktree-add-base-config'
 
-type AddWorktreeOutcome = { result: AddWorktreeResult; updateCheckedOutLocalBase?: () => void }
+type AddWorktreeOutcome = {
+  result: AddWorktreeResult
+  startOid?: string
+  updateCheckedOutLocalBase?: () => void
+}
 
 /** Create a worktree; new branches record base lineage and may enable repo-wide push.autoSetupRemote. */
 export async function addWorktree(
@@ -70,6 +75,7 @@ async function performAddWorktree(
   assertNoPendingWorktreeRemovalConflict(repoPath, { worktreePath, branch })
   let baseContext: WorktreeAddBaseContext | undefined
   let startPoint: string | undefined
+  let startOid: string | undefined
   const args = ['worktree', 'add']
   let effectiveBase: string | undefined
   if (options.trackRemoteBranch && !baseBranch) {
@@ -99,11 +105,16 @@ async function performAddWorktree(
           'Reuse branch requires a remote-tracking ref when the local branch is missing.'
         )
       }
-      // Pin probed or literal full commit OIDs with ^{commit} so an OID-named tag cannot hijack worktree add.
-      startPoint = formatWorktreeStartPoint(effectiveBase, baseContext.effectiveBaseOid)
+    }
+    startOid = noCheckout
+      ? await sparseStartOid(repoPath, baseContext, options)
+      : baseContext?.effectiveBaseOid
+    if (effectiveBase || startOid) {
+      startPoint = formatWorktreeStartPoint(effectiveBase ?? 'HEAD', startOid)
       args.push(startPoint)
     }
   }
+  const base = startPoint ? { ...baseContext, startPoint } : undefined
   // Read Git's existing stderr meter without requesting extra progress output.
   const checkoutProgress =
     options.onCheckoutProgress && !noCheckout
@@ -112,6 +123,7 @@ async function performAddWorktree(
   const workspaceRoot = dirname(worktreePath)
   const useCowTemplate =
     !noCheckout &&
+    !options.verifyCheckoutRoot && // CoW seeding replaces the reserved directory.
     getReadyCowTemplate(repoPath, workspaceRoot) !== null &&
     (await supportsGitHookRun(repoPath, options))
 
@@ -122,7 +134,7 @@ async function performAddWorktree(
           workspaceRoot,
           worktreePath,
           branch,
-          base: baseContext ? { ...baseContext, startPoint } : undefined,
+          base,
           gitAddArgs: args,
           checkoutWorkersArgs,
           ...(checkoutProgress ? { onCheckoutStderr: checkoutProgress.read } : {}),
@@ -132,7 +144,7 @@ async function performAddWorktree(
           repoPath,
           worktreePath,
           branch,
-          base: baseContext ? { ...baseContext, startPoint } : undefined,
+          base,
           addArgs: args,
           checkoutWorkersArgs,
           noCheckout,
@@ -153,6 +165,10 @@ async function performAddWorktree(
   }
 
   if (options.checkoutExistingBranch) {
+    // With checkout work left, a failure must not leave the user's branch with a new upstream.
+    if (!noCheckout) {
+      await trackReusedBranchRemoteBase(worktreePath, branch, options)
+    }
     return { result: {} }
   }
 
@@ -181,6 +197,21 @@ async function performAddWorktree(
       ...(upstreamWarning ? { upstreamWarning } : {}),
       ...(localBaseRefUpdateSuggestion ? { localBaseRefUpdateSuggestion } : {})
     },
+    startOid,
     updateCheckedOutLocalBase: baseContext?.updateCheckedOutLocalBase
   }
+}
+
+// Rollback must compare against the commit given to Git, even for an implicit HEAD or a tag.
+async function sparseStartOid(
+  repoPath: string,
+  base: WorktreeAddBaseContext | undefined,
+  options: AddWorktreeOptions
+): Promise<string> {
+  const ref = base?.effectiveBase ?? 'HEAD'
+  const oid = base?.effectiveBaseOid ?? (await resolveWorktreeBaseCommitOid(repoPath, ref, options))
+  if (!oid || !isFullGitObjectId(oid)) {
+    throw new Error(`Could not verify the starting commit for "${ref}".`)
+  }
+  return oid.trim()
 }

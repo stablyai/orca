@@ -52,12 +52,6 @@ export type RichMarkdownEditorHost = Pick<
     >
   >
 
-// Export command prompt kind so page modal asks correct URL question.
-export const RICH_MARKDOWN_URL_PROMPT_LABELS: Record<RichMarkdownUrlPromptKind, string> = {
-  link: 'Link URL',
-  image: 'Image URL'
-}
-
 export function clearWindowTimer(handle: number | null) {
   window.clearTimeout(handle ?? undefined)
 }

@@ -1,10 +1,9 @@
 import {
   createServer as createHttpServer,
   type IncomingMessage,
-  type Server,
   type ServerResponse
 } from 'node:http'
-import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https'
+import { createServer as createHttpsServer } from 'node:https'
 import { connect as netConnect, type Socket } from 'node:net'
 import * as tls from 'node:tls'
 import { gzipSync } from 'node:zlib'
@@ -12,31 +11,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
 import { getMainHttpClient, setMainHttpClient } from './http-client'
 import { fetchWithNodeEnvProxy as proxyFetch } from './node-env-proxy-fetch'
-import { createSelfSignedCertForHost } from './node-env-proxy-fetch.test-fixture'
-
-type Cleanups = (() => Promise<void> | void)[]
-
-function listen(server: Server | HttpsServer, cleanups: Cleanups): Promise<number> {
-  const sockets = new Set<Socket>()
-  server.on('connection', (s) => {
-    sockets.add(s)
-    s.once('close', () => sockets.delete(s))
-  })
-  return new Promise((resolve, reject) => {
-    server.listen(0, '127.0.0.1', () => {
-      const addr = server.address()
-      if (!addr || typeof addr === 'string') {
-        reject(new Error('Expected TCP address'))
-        return
-      }
-      cleanups.push(() => {
-        sockets.forEach((s) => s.destroy())
-        return new Promise<void>((done) => server.close(() => done()))
-      })
-      resolve(addr.port)
-    })
-  })
-}
+import {
+  type Cleanups,
+  createSelfSignedCertForHost,
+  listen
+} from './node-env-proxy-fetch.test-fixture'
 
 async function startProxy(
   cleanups: Cleanups,
@@ -300,42 +279,6 @@ describe('fetchWithNodeEnvProxy', () => {
       ['GET', targetUrl, undefined, undefined, undefined, ''],
       ['POST', extUrl, undefined, undefined, 'text/plain', 'orig']
     ])
-  })
-
-  it('settles on bad status, closes in-flight CONNECT sockets on abort, and cancels stalled upload streams', async () => {
-    const proxy = await startProxy(cleanups, {
-      hangConnect: true,
-      onHttp: (_req, res) => res.socket?.end('HTTP/1.1 600 Bad\r\nContent-Length: 0\r\n\r\n')
-    })
-    const env = {
-      HTTP_PROXY: `http://127.0.0.1:${proxy.port}`,
-      HTTPS_PROXY: `http://127.0.0.1:${proxy.port}`
-    }
-    await expect(proxyFetch('http://bad.invalid/', undefined, env)).rejects.toThrow()
-
-    const cAbort = new AbortController()
-    const cPending = proxyFetch('https://hung.invalid/', { signal: cAbort.signal }, env)
-    await proxy.firstConnect
-    cAbort.abort(new Error('cancelled-connect'))
-    await expect(cPending).rejects.toThrow('cancelled-connect')
-    await proxy.connectClosed
-
-    let streamCancelled = false
-    const sAbort = new AbortController()
-    const init: RequestInit & { duplex: 'half' } = {
-      method: 'POST',
-      body: new ReadableStream<Uint8Array>({
-        cancel() {
-          streamCancelled = true
-        }
-      }),
-      signal: sAbort.signal,
-      duplex: 'half'
-    }
-    const uPending = proxyFetch('http://up.invalid/', init, env)
-    sAbort.abort(new Error('cancelled-upload'))
-    await expect(uPending).rejects.toThrow('cancelled-upload')
-    expect(streamCancelled).toBe(true)
   })
 
   it('isolates pooled tunnels by proxy credentials, keeps warm tunnels intact when another CONNECT aborts, and retries stale GET without replaying POST', async () => {

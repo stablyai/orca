@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import { useLocalSearchParams } from 'expo-router'
 import { NewWorktreeModalController } from './creation/modal/NewWorktreeModalController'
 import { hostNewWorktreeSessionRoute } from '../host-new-worktree-session-route'
@@ -21,7 +20,6 @@ export function NewWorkspacePageScreen() {
   const connected = connState === 'connected'
   const worktrees = useHostWorktreeRows(client, connected, hostId)
   const hostLabelById = useHostLabelById(client, connected, hostId)
-  const worktreePaths = useMemo(() => worktrees.map((worktree) => worktree.path), [worktrees])
 
   return (
     <NewWorktreeModalController
@@ -30,7 +28,6 @@ export function NewWorkspacePageScreen() {
       hostCapabilities={hostCapabilities}
       hostId={hostId}
       hostLabelById={hostLabelById}
-      existingWorktreePaths={worktreePaths}
       existingWorktrees={worktrees}
       openExternalUrl={openExternalLink}
       onCreated={(worktreeId, name, warning, executionHost) =>

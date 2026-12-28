@@ -1,11 +1,13 @@
-import type { ClassifiedError } from '../../../shared/errors/classified-error'
-import { classifiedCodeHostError as classified } from '../../../shared/source-control/code-host-failure-copy'
+import type { ClassifiedError } from '#shared/errors/classified-error'
+import { classifyGitHubUnavailable } from '#shared/github/api/api-availability'
+import { classifiedCodeHostError as classified } from '#shared/source-control/code-host-failure-copy'
 
 export function classifyGhError(stderr: string): ClassifiedError {
   const s = stderr.toLowerCase()
   const trimmed = stderr.trim()
+  const unavailable = classifyGitHubUnavailable(stderr)
   // Rate limits also carry HTTP 403; classify them before permission failures.
-  if (s.includes('rate limit')) {
+  if (unavailable === 'rate_limited') {
     return classified('rate_limited', 'github.rateLimited')
   }
   if (s.includes('http 403') || s.includes('resource not accessible')) {
@@ -20,11 +22,11 @@ export function classifyGhError(stderr: string): ClassifiedError {
   if (s.includes('http 422') || s.includes('validation failed')) {
     return classified('validation_error', 'invalidUpdate', trimmed)
   }
+  // The shared classifier calls a 504 a server error and misses drops on an open connection.
   if (
+    unavailable === 'network' ||
     s.includes('timeout') ||
-    s.includes('no such host') ||
-    s.includes('network') ||
-    s.includes('could not resolve host')
+    /\bnetwork (?:is (?:down|unreachable)|name is no longer available)\b/.test(s)
   ) {
     return classified('network_error', 'networkError')
   }
@@ -54,12 +56,15 @@ export type PullRequestUpdateAction =
   | 'github.autoMergeDisableFailed'
   | 'github.mergeQueueAddFailed'
 
+// Why: gh names the PR as "owner/repo#12 (title)", and a title like "Fix timeout" is not a failure reason.
+const QUOTED_PULL_REQUEST_PATTERN = /\bPull request \S+#\d+(?: \(.*\))?/g
+
 // Preserve classification while using PR-specific wording; `action` names the operation for unknown failures.
 export function classifyPullRequestUpdateError(
   stderr: string,
   action: PullRequestUpdateAction = 'github.pullRequestUpdateFailed'
 ): ClassifiedError {
-  const c = classifyGhError(stderr)
+  const c = classifyGhError(stderr.replace(QUOTED_PULL_REQUEST_PATTERN, ''))
   const trimmed = stderr.trim()
   switch (c.type) {
     case 'permission_denied':

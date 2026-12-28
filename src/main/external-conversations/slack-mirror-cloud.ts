@@ -2,9 +2,9 @@
 import { readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import * as z from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   SlackMirrorStatus,
   SLACK_MIRROR_FEATURE,
@@ -14,8 +14,9 @@ import {
   type SlackMirrorFileBody,
   type SlackMirrorPostBody,
   type SlackMirrorTypist
-} from '../../shared/connectors/connector-slack-mirror-contract'
-import type { ConnectorConversation } from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-slack-mirror-contract'
+import { slackHtmlUploadBytes } from '#shared/connectors/slack-html-upload'
+import type { ConnectorConversation } from '#shared/connectors/connector-cloud-contract'
 import type { ConnectorResult } from '../connector-cloud/connector-cloud-request'
 import type { ConnectorTransport } from '../connector-cloud/connector-machine'
 import { postWithRetries } from '../connector-cloud/connector-replies'
@@ -41,7 +42,7 @@ export async function slackMirrorContent(body: AgentJournalMessageItem): Promise
 }> {
   // Lazy: the parser shares the journal workers' chunk, which idle startup would otherwise load.
   const { nativeChatTextAttachmentParts } =
-    await import('../../shared/native-chat/attachments/native-chat-text-attachment-references')
+    await import('#shared/native-chat/attachments/native-chat-text-attachment-references')
   const paths: string[] = []
   const words: string[] = []
   for (const block of body.blocks) {
@@ -158,6 +159,9 @@ export async function postSlackMirrorMessage(
   return slackMirrorCall(call, '', post, SlackMirrorPostResponse)
 }
 
+// Orca Cloud takes 1 MiB a request, and base64 makes a file a third larger.
+const HTML_MAX_BYTES = 768 * 1024
+
 async function stageFiles(
   call: SlackMirrorCall,
   clientMessageId: string,
@@ -176,7 +180,10 @@ async function stageFiles(
       clientMessageId,
       fileId,
       conversation,
-      file: { name: sliceAtCodeUnitLimit(basename(path), 255), data: bytes.toString('base64') }
+      file: {
+        name: sliceAtCodeUnitLimit(basename(path), 255),
+        data: slackHtmlUploadBytes(basename(path), bytes, HTML_MAX_BYTES).toString('base64')
+      }
     }
     const staged = await slackMirrorCall(call, 'files', body)
     if (!staged.ok) {

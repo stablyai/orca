@@ -3,20 +3,14 @@ import {
   normalizeExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
-import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
-import type { ItemGoneEvent } from '../../../shared/window-ownership/window-claim-mutations'
-import {
-  workspaceIdentityOf,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { Worktree } from '../../../shared/worktree/types'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
-import { botsRootFolder, isBotsProjectGroup } from '../../bots/bot-home'
+} from '#shared/execution-host/execution-host'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
+import type { ItemGoneEvent } from '#shared/window-ownership/window-claim-mutations'
+import { workspaceIdentityOf, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { Worktree } from '#shared/worktree/types'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { botsRootFolder, isBotsProjectGroup } from '../../bots/workspaces/bot-home'
 import { onTeamFeatureBlockChanged } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { savedWorkspaceMembershipState } from '../../persistence/profile-save-domains'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -32,7 +26,7 @@ export function collectLocalBotIdsByHome(
   botGroups: readonly CatalogBotGroupRef[] = []
 ): Map<WorkspaceIdentity, string> {
   const existingBotIdsByHome = new Map<WorkspaceIdentity, string>()
-  for (const bot of store?.getBots?.() ?? []) {
+  for (const bot of store?.getBots() ?? []) {
     const homeIdentity = workspaceIdentityOf(
       LOCAL_EXECUTION_HOST_ID,
       folderWorkspaceKey(bot.folderWorkspaceId)
@@ -68,15 +62,16 @@ export function collectLocalBotGroupHomes(
     return homes
   }
   const botsProjectGroupIds = new Set(
-    (store.getProjectGroups?.() ?? [])
+    store
+      .getProjectGroups()
       .filter((group) => isBotsProjectGroup(group, botsRoot))
       .map((group) => group.id)
   )
   if (botsProjectGroupIds.size === 0) {
     return homes
   }
-  const knownBotFolderIds = new Set((store.getBots?.() ?? []).map((bot) => bot.folderWorkspaceId))
-  for (const folder of store.getFolderWorkspaces?.() ?? []) {
+  const knownBotFolderIds = new Set(store.getBots().map((bot) => bot.folderWorkspaceId))
+  for (const folder of store.getFolderWorkspaces()) {
     if (
       !folder.isArchived &&
       folder.projectGroupId &&
@@ -104,7 +99,7 @@ export function hasCatalogBot(
   if (hostId === LOCAL_EXECUTION_HOST_ID) {
     if (
       store
-        ?.getBots?.()
+        ?.getBots()
         .some(
           (bot) =>
             bot.id === botId && folderWorkspaceKey(bot.folderWorkspaceId) === homeWorkspaceKey
@@ -117,7 +112,7 @@ export function hasCatalogBot(
         group.id === botId && folderWorkspaceKey(group.folderWorkspaceId) === homeWorkspaceKey
     )
   }
-  // Paired servers and shared bots live on runtime hosts whose catalog main does not own (§3.1 B3).
+  // Paired servers and shared bots live on runtime hosts whose catalog main does not own.
   return (
     parseExecutionHostId(hostId)?.kind === 'runtime' &&
     parseWorkspaceKey(homeWorkspaceKey)?.type === 'folder'
@@ -134,9 +129,7 @@ export function isCatalogBotHome(
   if (!botsEnabled || hostId !== LOCAL_EXECUTION_HOST_ID) {
     return false
   }
-  if (
-    store?.getBots?.().some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === workspaceKey)
-  ) {
+  if (store?.getBots().some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === workspaceKey)) {
     return true
   }
   return resolveBotGroups(botGroups).some(
@@ -209,7 +202,16 @@ export function prunePendingWorktreesForItemGone(
   event: ItemGoneEvent
 ): void {
   if (event.kind === 'workspace') {
-    pending.delete(workspaceIdentityOf(event.hostId, event.workspaceKey))
+    const identity = workspaceIdentityOf(event.hostId, event.workspaceKey)
+    const existing = pending.get(identity)
+    if (
+      existing &&
+      (event.instanceId === undefined ||
+        existing.instanceId === undefined ||
+        existing.instanceId === event.instanceId)
+    ) {
+      pending.delete(identity)
+    }
   } else if (event.kind === 'bot') {
     pending.delete(workspaceIdentityOf(event.hostId, event.homeWorkspaceKey))
   } else {

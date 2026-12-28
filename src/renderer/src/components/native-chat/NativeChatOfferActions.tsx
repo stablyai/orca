@@ -1,11 +1,13 @@
-// Each card keeps its own answer; Not now still tells the agent Dismiss. Answers go as card answers where the host takes them.
+// Each card keeps its own answer. Answers go as card answers where the host takes them.
 import { useContext, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot, useCardBot } from '@/lib/bot-catalog'
 import { callBotRpc, type BotOnHost } from '@/lib/bot-hosts'
+import type { RpcMethodName } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import { BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
+import type { ConnectorOfferSource } from '#shared/bots/connectors/bot-connector-offer-sources'
 import { BOTS_DISABLED_CODE } from '../../../../shared/bots-switch'
 import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { RUNTIME_RPC_QUEUE_OVERLOAD_CODE } from '../../../../shared/remote-runtime/rpc/runtime-rpc-call-queue'
@@ -14,13 +16,13 @@ import {
   answerBotOfferAgain,
   BOT_OFFER_DISMISS_ANSWER,
   type BotOfferAnswerUpdate
-} from '../../../../shared/bots/bot-offer-answers'
+} from '../../../../shared/bots/requests/bot-offer-answers'
 import {
   RuntimeConnectionChangedBeforeSendError,
   RuntimeRpcCallError
 } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { botHostTakes } from '../bots/bot-host-capability'
-import { botErrorMessage } from '../bots/bot-presentation'
+import { botHostTakes } from '../bots/hosts/bot-host-capability'
+import { botErrorMessage } from '../bots/core/bot-presentation'
 import { NativeChatCardActions } from './NativeChatCardFrame'
 import { NativeChatBotKickoffContext } from './native-chat-bot-kickoff-view'
 
@@ -57,7 +59,7 @@ function mayHaveReachedHost(error: unknown): boolean {
  *  window never reached the host, so it gives the card back. */
 export async function callOfferAnswer(
   bot: BotOnHost,
-  method: string,
+  method: RpcMethodName,
   params: unknown
 ): Promise<boolean> {
   let sending = false
@@ -90,7 +92,11 @@ export type NativeChatOffer = {
   answer: (tell: () => Promise<boolean>, chosen: readonly string[], again?: boolean) => void
 }
 
-export function useNativeChatOffer(botId: string, cardId: string): NativeChatOffer {
+export function useNativeChatOffer(
+  botId: string,
+  cardId: string,
+  connector?: ConnectorOfferSource
+): NativeChatOffer {
   const t = useTranslate()
   const view = useContext(NativeChatBotKickoffContext)
   const { bot, ref } = useCardBot(botId)
@@ -139,12 +145,13 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
   // Typed follows the follow-up setting and can steer a running turn; a card answer always waits for it.
   const sessionId = view?.sessionId
   const asCardAnswer = !!sessionId && botHostTakes(ref, BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY)
-  const told = (text: string) =>
+  const told = (text: string, dismissedConnector?: ConnectorOfferSource) =>
     asCardAnswer
-      ? () => callOfferAnswer(ref, 'bots.offer.answer', { botId, sessionId, text })
+      ? () =>
+          callOfferAnswer(ref, 'bots.offer.answer', { botId, sessionId, text, dismissedConnector })
       : typed(text)
   const dismissed = asCardAnswer
-    ? told(BOT_OFFER_DISMISS_ANSWER)
+    ? told(BOT_OFFER_DISMISS_ANSWER, connector)
     : typed(t('components.native-chat.offerCard.dismiss', 'Dismiss'))
   return {
     dismissed: answer?.dismissed === true,

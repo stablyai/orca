@@ -7,7 +7,6 @@ import type {
   BrowserSessionProfile,
   BrowserSessionProfileSource
 } from '../workspaces/browser-workspace-types'
-import type { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../remote-runtime/session-graph/runtime-session-contracts'
 import type {
   BrowserScreencastAgentCursorResult,
   BrowserScreencastClipboardWriteResult,
@@ -31,20 +30,10 @@ import type {
 export type {
   BrowserFileChooserAnswerResult,
   BrowserFileChooserRequest,
-  BrowserScreencastAgentCursorResult,
-  BrowserScreencastClipboardWriteResult,
-  BrowserScreencastContextMenuResult,
-  BrowserScreencastDialogClosedResult,
   BrowserScreencastDialogResult,
   BrowserScreencastDownloadResult,
   BrowserScreencastDriverResult,
-  BrowserScreencastEndResult,
-  BrowserScreencastErrorResult,
-  BrowserScreencastFileChooserResult,
-  BrowserScreencastPagePromptClosedResult,
-  BrowserScreencastPagePromptResult,
   BrowserScreencastPointer,
-  BrowserScreencastPointerResult,
   BrowserScreencastPrintResult,
   BrowserScreencastViewportUpdatedResult,
   BrowserScreencastViewportUpdateFailedResult
@@ -53,7 +42,7 @@ export type {
 export type BrowserSnapshotRef = { ref: string; role: string; name: string }
 
 // agent-browser's `snapshot --delta` answer; `full` carries the tree, the others change the last one.
-export type BrowserSnapshotDelta =
+type BrowserSnapshotDelta =
   | { kind: 'full'; revision: number; tree: string }
   | { kind: 'unchanged'; revision: number; baseRevision: number }
   | {
@@ -242,7 +231,7 @@ export type BrowserProfileListResult = {
 export type BrowserProfileCreateResult = { profile: BrowserSessionProfile | null }
 export type BrowserProfileDeleteResult = { deleted: boolean; profileId: string }
 export type { BrowserProfileSetDefaultResult } from '../workspaces/browser-workspace-types'
-export type BrowserDetectedProfileInfo = { name: string; directory: string; account?: string }
+type BrowserDetectedProfileInfo = { name: string; directory: string; account?: string }
 
 export type BrowserDetectedInfo = {
   family: BrowserSessionProfileSource['browserFamily']
@@ -297,11 +286,14 @@ export type BrowserViewportResetResult = { reset: true }
 export type BrowserGeolocationResult = {
   latitude: number
   longitude: number
-  accuracy: number
+  /** The browser helper answers only the coordinates. */
+  accuracy?: number
 }
 
 export type BrowserInterceptedRequest = {
-  id: string
+  /** Older hosts omit it and send only `requestId`. */
+  id?: string
+  requestId?: string
   url: string
   method: string
   headers: Record<string, string>
@@ -309,6 +301,7 @@ export type BrowserInterceptedRequest = {
 }
 
 export type BrowserInterceptEnableResult = { enabled: boolean; patterns: string[] }
+export type BrowserInterceptListResult = { requests: BrowserInterceptedRequest[] }
 export type BrowserInterceptDisableResult = { disabled: boolean }
 
 export type BrowserConsoleEntry = {
@@ -332,31 +325,10 @@ export type BrowserNetworkEntry = {
 }
 
 export type BrowserNetworkLogResult = { entries: BrowserNetworkEntry[]; truncated: boolean }
-export type BrowserCaptureStartResult = { capturing: boolean }
-export type BrowserCaptureStopResult = { stopped: boolean }
+export type BrowserCaptureStartResult = { started: boolean }
+export type BrowserCaptureStopResult = { path: string; requestCount: number }
 export type BrowserTabCreateResult = {
   browserPageId: string
   /** Layout owner: the frame that shows the created tab; older hosts omit it. */
   frameSeq?: number
 }
-
-export type BrowserErrorCode =
-  | typeof BROWSER_UNAVAILABLE_ERROR_CODE
-  | 'browser_command_unavailable'
-  | 'browser_profile_unavailable'
-  | 'browser_screencast_unavailable'
-  | 'browser_certificate_trust_unavailable'
-  | 'browser_no_tab'
-  | 'browser_tab_not_found'
-  | 'browser_tab_closed'
-  | 'browser_tab_changed'
-  | 'browser_owner_unavailable'
-  | 'browser_stale_ref'
-  | 'browser_ref_not_found'
-  | 'browser_navigation_failed'
-  | 'browser_element_not_interactable'
-  | 'browser_eval_error'
-  | 'browser_cdp_error'
-  | 'browser_debugger_detached'
-  | 'browser_timeout'
-  | 'browser_error'

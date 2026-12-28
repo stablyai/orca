@@ -1,8 +1,5 @@
 import type { BrowserExtensionMainWorldBridge } from '../api/browser-extension-main-world'
 
-/** Main-only namespace behind connectNative/sendNativeMessage; never installed on `chrome`. */
-export const PRELOAD_NATIVE_MESSAGING_NAMESPACE = 'orcaNativeMessaging'
-
 export type BrowserExtensionNativeMessagingContext = 'page' | 'worker'
 
 type ApiObject = Record<string, unknown>

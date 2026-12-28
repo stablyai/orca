@@ -60,6 +60,7 @@ describe('Codex resume snapshots', () => {
       restoreCodexSessionResumeState(file, null, NO_TRANSCRIPT_MESSAGES, value)
     expect(restore(snapshot, { ...FILE, path: '/other.jsonl' })).toBeNull()
     expect(restore({ ...snapshot, v: 999 })).toBeNull()
+    expect(restore({ ...snapshot, inInitialContext: undefined })).toBeNull()
     expect(
       restore({ ...snapshot, accumulator: { ...snapshot.accumulator, messageCount: '3' } })
     ).toBeNull()
