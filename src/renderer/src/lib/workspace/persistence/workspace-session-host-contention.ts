@@ -16,9 +16,11 @@ import {
   isWorkspaceSessionRecord,
   type WorkspaceSessionRecord
 } from '../../../../../shared/workspace-session/workspace-session-host-records'
+import { ownWorkspaceEntries } from '../ownership/own-workspace-entries'
 import type { WorkspaceRuntimeOwnerProjection } from '../ownership/workspace-runtime-host-ownership'
 import {
   mergeWorkspaceSessionsFromHosts,
+  nonLocalHostSessionEntries,
   type HostSessionSlices
 } from './workspace-session-host-split'
 
@@ -154,22 +156,19 @@ export function extractContestedHostSessionEntries(slices: HostSessionSlices): {
   const hostIdsByKey = indexHostIdsBySessionKey(slices, hostIds)
   const primaryHostBySessionKey: Record<string, ExecutionHostId> = {}
   const contestedSessionKeys = new Set<string>()
+  const primaryByKey = new Map<string, ExecutionHostId>()
   for (const [key, owners] of hostIdsByKey) {
+    const floating = isFloatingWorkspaceId(key)
     // The floating workspace is this computer's own, even when only a server's slice names it.
-    primaryHostBySessionKey[key] = isFloatingWorkspaceId(key)
+    primaryHostBySessionKey[key] = floating
       ? LOCAL_EXECUTION_HOST_ID
       : pickPrimaryHostForClaims(owners)
     if (owners.length > 1) {
       contestedSessionKeys.add(key)
     }
-  }
-  if (hostIds.length < 2) {
-    return { slices, shadow, primaryHostBySessionKey, contestedSessionKeys }
-  }
-  const primaryByKey = new Map<string, ExecutionHostId>()
-  for (const [key, owners] of hostIdsByKey) {
-    if (owners.length > 1) {
-      primaryByKey.set(key, pickPrimaryHostForClaims(owners))
+    // Foreign floating rows are parked for every non-local slice, including one that names the key alone.
+    if (floating || owners.length > 1) {
+      primaryByKey.set(key, floating ? LOCAL_EXECUTION_HOST_ID : pickPrimaryHostForClaims(owners))
     }
   }
   if (primaryByKey.size === 0) {
@@ -198,8 +197,28 @@ export function mergeWorkspaceSessionsWithHostShadow(slices: HostSessionSlices):
   contestedSessionKeys: Set<string>
 } {
   const extracted = extractContestedHostSessionEntries(slices)
+  const session = mergeWorkspaceSessionsFromHosts(extracted.slices)
+  // Only unsaved foreign floating texts feed draft recovery; tabs and clean files stay parked.
+  const recoveredDrafts: NonNullable<WorkspaceSessionState['openFilesByWorktree']> = {}
+  for (const [, shadowSlice] of nonLocalHostSessionEntries(extracted.shadow)) {
+    for (const [key, files] of ownWorkspaceEntries(shadowSlice.openFilesByWorktree ?? {})) {
+      if (!isFloatingWorkspaceId(key)) {
+        continue
+      }
+      const drafts = files.filter((file) => file.dirtyDraftContent !== undefined)
+      if (drafts.length > 0) {
+        recoveredDrafts[key] = [...(recoveredDrafts[key] ?? []), ...drafts]
+      }
+    }
+  }
+  for (const [key, drafts] of Object.entries(recoveredDrafts)) {
+    session.openFilesByWorktree = {
+      ...session.openFilesByWorktree,
+      [key]: [...(session.openFilesByWorktree?.[key] ?? []), ...drafts]
+    }
+  }
   return {
-    session: mergeWorkspaceSessionsFromHosts(extracted.slices),
+    session,
     slices: extracted.slices,
     shadow: extracted.shadow,
     primaryHostBySessionKey: extracted.primaryHostBySessionKey,
