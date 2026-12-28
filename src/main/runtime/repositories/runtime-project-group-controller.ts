@@ -1,4 +1,5 @@
 import type { RuntimeStore } from '../construction/runtime-store-contract'
+import { snapshotFolderConnections } from '#shared/folder-workspaces/folder-workspace-host-id'
 import {
   assertRelocationDestination,
   type WorkspaceStatusRelocation
@@ -75,7 +76,10 @@ export class RuntimeProjectGroupController {
   }
 
   listVisibleFolderWorkspaces(): FolderWorkspace[] {
-    return runtimeVisibleFolderWorkspaces(this.deps.getStore())
+    const store = this.deps.getStore()
+    return store
+      ? snapshotFolderConnections(runtimeVisibleFolderWorkspaces(store), store.getProjectGroups())
+      : []
   }
 
   getVisibleFolderWorkspace(folderWorkspaceId: string): FolderWorkspace | null {

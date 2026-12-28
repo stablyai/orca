@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { snapshotFolderConnections } from '#shared/folder-workspaces/folder-workspace-host-id'
 import {
   closeTestStores,
   createStore,
@@ -135,6 +136,20 @@ it('keeps twins whose SSH ownership is inherited from the group across restart',
       .map((row) => row.workspaceStatus)
       .sort()
   ).toEqual(['qa', 'todo'])
+  const rows = reopened.getFolderWorkspaces().map((row) => ({ ...row, connectionId: null }))
+  const before = structuredClone(rows)
+  const catalog = snapshotFolderConnections(rows, reopened.getProjectGroups())
+  expect(catalog).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ workspaceStatus: 'qa', connectionId: 'box' }),
+      expect.objectContaining({
+        workspaceStatus: 'todo',
+        connectionId: null,
+        connectionResolved: true
+      })
+    ])
+  )
+  expect(rows).toEqual(before)
   expect(reopened.updateFolderWorkspace('same', { workspaceStatus: 'completed' })).toBeNull()
 })
 

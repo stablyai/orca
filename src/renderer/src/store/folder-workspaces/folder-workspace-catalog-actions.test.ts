@@ -172,6 +172,85 @@ it.each([true, false])(
   }
 )
 
+it.each([null, 'box'])(
+  'keeps a refused move on its original host during a group change (connection = %s)',
+  async (connectionId) => {
+    const api = window.api
+    const before = useAppStore.getState()
+    const host = 'runtime:env-remote'
+    const original = makeGroup({ connectionId })
+    const other = makeGroup({ connectionId: connectionId ? null : 'box' })
+    const source = makeFolderWorkspace({ workspaceStatus: 'qa', connectionId: null })
+    const replacement = {
+      ...source,
+      name: 'Other',
+      workspaceStatus: 'todo',
+      workspaceStatusRevision: 1
+    }
+    const columns = [todo, { id: 'completed', label: 'Completed' }]
+    const current = () => before.getKnownWorktreeById('folder:folder-1', host)
+    const refresh = () =>
+      before.fetchFolderWorkspaces({ ...SERVER, withGroups: true, requireAuthoritative: true })
+    replaceRuntimeEnvironmentRevisions([{ id: 'env-remote', createdAt: 1 }])
+    useAppStore.setState({ workspaceStatuses: columns, committedWorkspaceStatuses: columns })
+    Object.assign(window, {
+      api: {
+        runtimeEnvironments: { call: async () => createCompatibleRuntimeStatusResponse() },
+        ui: { readHostWorkspaceStatuses: async () => columns }
+      }
+    })
+    const held = deferred<Answer>()
+    let group = original
+    let listing: Answer | Promise<Answer> = { folderWorkspaces: [source] }
+    let stored = source
+    callRuntimeRpcMock.mockImplementation((_target, method, params) => {
+      if (method === 'projectGroup.list') {
+        return { groups: [group] }
+      }
+      if (method === 'folderWorkspace.list') {
+        return listing
+      }
+      if (group !== original) {
+        return { folderWorkspace: null }
+      }
+      stored = { ...source, workspaceStatus: params.relocateStatus.to, workspaceStatusRevision: 1 }
+      return { folderWorkspace: stored }
+    })
+    try {
+      await refresh()
+      const removal = await removeQa(useAppStore.getState().folderWorkspaces[0], 'completed')
+      try {
+        group = other
+        listing = { folderWorkspaces: [replacement] }
+        expect(await finishRemoval(removal, before.updateWorktreeMeta, false)).toBe('retry')
+        expect(current()?.workspaceStatus).toBe('qa')
+        listing = held.promise
+        const pending = refresh()
+        await flushMicrotasks()
+        const at = connectionId ? 'ssh:box' : 'local'
+        expect(current()?.pairedFolderHostId).toBe(at)
+        const state = useAppStore.getState()
+        expect(state.projectGroups[0].connectionId).toBe(other.connectionId)
+        const [pair] = getRenderableFolderWorkspaces(state.folderWorkspaces, state.projectGroups)
+        expect(getFolderWorkspaceWorktree(pair.folderWorkspace).pairedFolderHostId).toBe(at)
+        held.resolve({ folderWorkspaces: [replacement] })
+        await pending
+        group = original
+        listing = { folderWorkspaces: [source] }
+        expect(await finishRemoval(removal, before.updateWorktreeMeta, true)).toBe('done')
+        expect(stored.workspaceStatus).toBe('completed')
+        expect(localStorage.getItem(removal.key)).toBeNull()
+      } finally {
+        localStorage.removeItem(removal.key)
+      }
+    } finally {
+      replaceRuntimeEnvironmentRevisions([])
+      window.api = api
+      useAppStore.setState(before, true)
+    }
+  }
+)
+
 it('refuses hostless status edits on twins even with an active SSH selection', async () => {
   const before = useAppStore.getState()
   const api = window.api

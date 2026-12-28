@@ -1,4 +1,5 @@
 import type { BrowserWindow } from 'electron'
+import { snapshotFolderConnections } from '#shared/folder-workspaces/folder-workspace-host-id'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
@@ -33,7 +34,9 @@ export function registerFolderWorkspaceHandlers(
     Partial<Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>>,
   ipc: IpcHandleRegistrar
 ): void {
-  ipc.handle('folderWorkspaces:list', (): FolderWorkspace[] => visibleFolderWorkspaces(store))
+  ipc.handle('folderWorkspaces:list', (): FolderWorkspace[] =>
+    snapshotFolderConnections(visibleFolderWorkspaces(store), store.getProjectGroups())
+  )
 
   ipc.handle('folderWorkspaces:get', (_event, rawArgs: unknown): FolderWorkspace | null => {
     const args = parseProjectGroupIpcArgs(

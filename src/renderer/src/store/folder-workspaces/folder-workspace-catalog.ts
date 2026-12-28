@@ -55,6 +55,9 @@ function createFolderWorkspaceHostIndex(
   const hostByGroupId = new Map<string, ExecutionHostId | null>()
   for (const group of projectGroups) {
     const hostId = getRepoExecutionHostId(group)
+    if (!catalogOwnsHost(LOCAL_EXECUTION_HOST_ID, hostId)) {
+      continue
+    }
     if (!hostByGroupId.has(group.id)) {
       hostByGroupId.set(group.id, hostId)
       continue
@@ -86,6 +89,9 @@ function createFolderWorkspaceHostResolver(
     }
     if (workspace.connectionId) {
       return toSshExecutionHostId(workspace.connectionId)
+    }
+    if (workspace.connectionResolved) {
+      return LOCAL_EXECUTION_HOST_ID
     }
     hostByGroupId ??= createFolderWorkspaceHostIndex(projectGroups)
     return getFolderWorkspaceHostIdFromIndex(workspace, hostByGroupId)
@@ -359,6 +365,16 @@ export async function reconcileFailedFolderWorkspaceUpdate(args: {
       return
     }
     const current = source.value.workspace
+    // An older endpoint's raw row cannot be paired with cached groups after a refused write.
+    if (
+      args.fence.route.target.kind === 'environment' &&
+      latestFields.includes('workspaceStatus') &&
+      catalog.folderWorkspaces.some(
+        (row) => row.id === args.folderWorkspaceId && !row.connectionId && !row.connectionResolved
+      )
+    ) {
+      return
+    }
     const result = resolveFolderUpdateRow(
       {
         folderWorkspaces: catalog.folderWorkspaces,

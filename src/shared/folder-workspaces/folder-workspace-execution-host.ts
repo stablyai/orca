@@ -42,6 +42,7 @@ export type FolderHostRepo = {
 export type FolderHostWorkspace = Pick<FolderWorkspace, 'id' | 'projectGroupId'> & {
   folderPath?: string
   connectionId?: string | null
+  connectionResolved?: true
   executionHostId?: string | null
 }
 
@@ -117,6 +118,9 @@ function folderScopeConnectionId(
   workspace: FolderHostWorkspace,
   groups: readonly FolderHostGroup[]
 ): string | null {
+  if (workspace.connectionResolved) {
+    return normalizeHostPart(workspace.connectionId)
+  }
   const host = parseExecutionHostId(workspace.executionHostId)
   const owners =
     host?.kind === 'runtime' ? groups.filter((g) => getRepoExecutionHostId(g) === host.id) : groups
