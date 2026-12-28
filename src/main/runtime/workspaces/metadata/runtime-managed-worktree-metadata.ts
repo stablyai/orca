@@ -52,13 +52,14 @@ export type RuntimeManagedWorktreeMetadataPorts = {
 function currentRelocationStatus(
   current: WorktreeMeta | undefined,
   move: NonNullable<RequestedWorktreeMetadata['relocateStatus']>
-): { workspaceStatus: string; workspaceStatusRevision: number } {
+) {
   if (current?.instanceId !== move.instanceId) {
     throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
   }
   return {
     workspaceStatus: current?.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
-    workspaceStatusRevision: current?.workspaceStatusRevision ?? 0
+    workspaceStatusRevision: current?.workspaceStatusRevision ?? 0,
+    workspaceStatusMoveId: current?.workspaceStatusMoveId
   }
 }
 
@@ -193,6 +194,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     }
   }
   const metadataUpdates = stripOrcaProvenanceMetaUpdates(persisted)
+  delete metadataUpdates.workspaceStatusMoveId
   const botOwner = handedOverBotOwner
     ? pairedBotOwner(args.store, target, handedOverBotOwner, lineage)
     : homeOwner
@@ -219,6 +221,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     }
     assertRelocationDestination(relocateStatus, args.store.getUI?.().workspaceStatuses)
     written.workspaceStatus = relocateStatus.to
+    written.workspaceStatusMoveId = relocateStatus.operationId
   }
   args.store.setWorktreeMeta(target, written)
   // Push explicitly for CLI mutations outside renderer optimistic updates.

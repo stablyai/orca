@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { normalizedExecutionHostIdSchema } from '../../execution-host/execution-host-id-schema'
 import { WorkspaceStatusRelocation } from './workspace-status-relocation'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { WorkspaceLinkedItemSchema } from '../../workspace-attachments/workspace-linked-item-schema'
@@ -92,11 +93,16 @@ export const FolderWorkspaceCreate = lazyZodSchema(() =>
 // Hosts advertising the unique-id mutation capability refuse a shared folder id when this is set.
 const RequireUniqueId = lazyZodSchema(() => z.boolean().optional())
 
+export const FolderWorkspaceStatusOwnerSchema = lazyZodSchema(() =>
+  z.object({ hostId: normalizedExecutionHostIdSchema, createdAt: z.number() })
+)
+
 export const FolderWorkspaceUpdate = lazyZodSchema(() =>
   z
     .object({
       folderWorkspaceId: requiredString('Missing folder workspace id'),
       requireUniqueId: RequireUniqueId,
+      statusOwner: FolderWorkspaceStatusOwnerSchema.optional(),
       relocateStatus: WorkspaceStatusRelocation.optional(),
       updates: z
         .object({

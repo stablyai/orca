@@ -282,6 +282,7 @@ export type RepoSlice = {
       executionHostId?: ExecutionHostId
       previousStatus?: string
       relocationRuntimeId?: string
+      relocationId?: string
     }
   ) => Promise<boolean>
   deleteFolderWorkspace: (

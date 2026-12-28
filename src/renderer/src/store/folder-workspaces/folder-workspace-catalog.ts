@@ -13,7 +13,15 @@ import {
   parseWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
+import {
+  isHostIdentityFenceCurrent,
+  type HostIdentityFence
+} from '../../runtime/rpc/environment-revisions/host-identity-fence'
+import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
+import {
+  resolveQualifiedIndexedFolderWorkspace,
+  selectFolderWorkspaceOnHost
+} from '../workspaces/catalog/folder-workspace-record-index'
 import { catalogOwnsHost } from '../project-groups/project-group-owner-routing'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -113,17 +121,29 @@ function mergeFetchedFolderWorkspacesForHost({
   removedFolderWorkspaces: readonly FolderWorkspace[]
 } {
   const resolveHostId = createFolderWorkspaceHostResolver(projectGroups)
-  const fetchedIdentities = new Set(
-    fetched.map((workspace) => getFolderWorkspaceHostIdentity(workspace, resolveHostId))
+  const fetchedIndices = new Map(
+    fetched.map((workspace, index) => [
+      getFolderWorkspaceHostIdentity(workspace, resolveHostId),
+      index
+    ])
   )
+  let merged: FolderWorkspace[] | undefined
   const preserved: FolderWorkspace[] = []
   const removedFolderWorkspaces: FolderWorkspace[] = []
   for (const workspace of previous) {
     const existingHostId = resolveHostId(workspace)
+    const index = fetchedIndices.get(getFolderWorkspaceHostIdentity(workspace, resolveHostId))
     if (
-      !catalogOwnsHost(hostId, existingHostId) ||
-      fetchedIdentities.has(getFolderWorkspaceHostIdentity(workspace, resolveHostId))
+      index !== undefined &&
+      workspace.createdAt === fetched[index].createdAt &&
+      (workspace.workspaceStatusRevision ?? 0) > (fetched[index].workspaceStatusRevision ?? 0)
     ) {
+      merged ??= [...fetched]
+      merged[index] = mergeFolderWorkspaceUpdateResponse(fetched[index], workspace, [
+        'workspaceStatus'
+      ])
+    }
+    if (!catalogOwnsHost(hostId, existingHostId) || index !== undefined) {
       preserved.push(workspace)
     } else {
       removedFolderWorkspaces.push(workspace)
@@ -131,7 +151,7 @@ function mergeFetchedFolderWorkspacesForHost({
   }
   const incoming = preserveLocalSharedUnread(
     hostId,
-    fetched,
+    merged ?? fetched,
     preserved,
     (w) => resolveHostId(w) === hostId
   )
@@ -266,7 +286,8 @@ export function mergeFetchedFolderWorkspaceCatalog(
 }
 
 export async function reconcileFailedFolderWorkspaceUpdate(args: {
-  target: RuntimeClientTarget
+  fence: HostIdentityFence
+  createdAt: number
   folderWorkspaceId: string
   updateIdentity: string
   ownerHostId: ExecutionHostId
@@ -277,33 +298,50 @@ export async function reconcileFailedFolderWorkspaceUpdate(args: {
 }): Promise<void> {
   try {
     const catalog = await fetchFolderWorkspaceCatalogForTarget(
-      args.target,
+      args.fence.route.target,
       args.get().projectGroups
     )
     const latestFields = args.coordinator.latestFields(args.updateIdentity, args.ticket)
-    if (latestFields.length === 0) {
+    if (
+      !latestFields.length ||
+      !isHostIdentityFenceCurrent(args.fence) ||
+      args.coordinator.catalogChanged(args.updateIdentity, args.ticket)
+    ) {
       return
     }
-    const refreshed = catalog.folderWorkspaces.find(
-      (workspace) => workspace.id === args.folderWorkspaceId
+    const state = args.get()
+    const current = selectFolderWorkspaceOnHost(state, args.folderWorkspaceId, args.ownerHostId)
+    if (!current || current.createdAt !== args.createdAt) {
+      return
+    }
+    const result = resolveQualifiedIndexedFolderWorkspace<FolderWorkspace>(
+      {
+        folderWorkspaces: catalog.folderWorkspaces,
+        projectGroups: state.projectGroups,
+        repos: state.repos
+      },
+      args.folderWorkspaceId,
+      args.ownerHostId
     )
-    args.set((state) => ({
+    if (result.kind === 'ambiguous') {
+      return
+    }
+    const refreshed = result.kind === 'selected' ? result.value.workspace : undefined
+    const rows = selectFolderWorkspaces(state)
+    args.set({
       folderWorkspaces: refreshed
-        ? state.folderWorkspaces.map((workspace) =>
-            workspace.id === args.folderWorkspaceId &&
-            getFolderWorkspaceHostId(workspace, state.projectGroups) === args.ownerHostId
-              ? mergeFolderWorkspaceUpdateResponse(workspace, refreshed, latestFields)
+        ? rows.map((workspace) =>
+            workspace === current
+              ? mergeFolderWorkspaceUpdateResponse(current, refreshed, latestFields, {
+                  rejectOlderResponse: true
+                })
               : workspace
           )
-        : state.folderWorkspaces.filter(
-            (workspace) =>
-              workspace.id !== args.folderWorkspaceId ||
-              getFolderWorkspaceHostId(workspace, state.projectGroups) !== args.ownerHostId
-          ),
+        : rows.filter((workspace) => workspace !== current),
       ...(folderWorkspaceUpdateInvalidatesPathStatus(latestFields) || !refreshed
         ? { folderWorkspacePathStatuses: {} }
         : {})
-    }))
+    })
     if (!refreshed) {
       args.get().purgeWorktreeTerminalState([
         hostWorktreeTarget({

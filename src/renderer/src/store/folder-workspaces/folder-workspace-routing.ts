@@ -42,6 +42,7 @@ export function mergeFolderWorkspaceUpdateResponse(
 ): FolderWorkspace {
   if (
     fields.length === 0 ||
+    current.createdAt !== updated.createdAt ||
     (options.rejectOlderResponse && updated.updatedAt < current.updatedAt)
   ) {
     return current
@@ -56,10 +57,14 @@ export function mergeFolderWorkspaceUpdateResponse(
       next.lastActivityAt = Math.max(current.lastActivityAt, updated.lastActivityAt)
       continue
     }
-    Object.assign(next, { [field]: updated[field] })
     if (field === 'workspaceStatus') {
+      if ((updated.workspaceStatusRevision ?? 0) < (current.workspaceStatusRevision ?? 0)) {
+        continue
+      }
       next.workspaceStatusRevision = updated.workspaceStatusRevision
+      next.workspaceStatusMoveId = updated.workspaceStatusMoveId
     }
+    Object.assign(next, { [field]: updated[field] })
   }
   next.updatedAt = Math.max(current.updatedAt, updated.updatedAt)
   return next

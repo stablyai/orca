@@ -144,6 +144,7 @@ export function folderWorkspaceToWorktree(folderWorkspace: FolderWorkspace): Wor
     firstAgentMessageRenameError: folderWorkspace.firstAgentMessageRenameError,
     workspaceStatus: folderWorkspace.workspaceStatus,
     workspaceStatusRevision: folderWorkspace.workspaceStatusRevision,
+    workspaceStatusMoveId: folderWorkspace.workspaceStatusMoveId,
     diffComments: folderWorkspace.diffComments,
     path: folderWorkspace.folderPath,
     head: '',

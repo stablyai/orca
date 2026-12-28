@@ -87,7 +87,8 @@ export function mergeWorktree(
       'baseRef',
       'pushTarget',
       'priorWorktreeIds',
-      'workspaceStatusRevision'
+      'workspaceStatusRevision',
+      'workspaceStatusMoveId'
     ]),
     workspaceStatus: meta?.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
     diffComments: meta?.diffComments,

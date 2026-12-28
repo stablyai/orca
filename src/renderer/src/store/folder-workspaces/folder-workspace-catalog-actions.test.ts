@@ -2,6 +2,16 @@
 
 import { beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import {
+  finishRemoval,
+  prepareRemoval,
+  removalScope,
+  saveRemoval
+} from '@/components/sidebar/workspace-board/surface/workspace-status-removal'
+import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
+import { advanceRuntimeEnvironmentConnectionGeneration } from '../slices/runtime-status/runtime-status-connection-generation'
 import { refreshRuntimeSidebar } from '@/hooks/ipc-events/workspace-catalog/runtime-sidebar-refresh'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
@@ -73,6 +83,189 @@ function holdAnswers(): ((rows: Answer) => void)[] {
   )
   return answers
 }
+
+const todo = { id: 'todo', label: 'Todo' }
+const local = makeFolderWorkspace({ id: 'same', executionHostId: 'local', workspaceStatus: 'todo' })
+const ssh = makeFolderWorkspace({
+  id: 'same',
+  projectGroupId: 'ssh-group',
+  connectionId: 'box',
+  executionHostId: 'ssh:box',
+  workspaceStatus: 'qa'
+})
+
+async function removeQa(folder: FolderWorkspace, target: string) {
+  const removal = await prepareRemoval(removalScope(), 'qa', 1, target, [
+    getFolderWorkspaceWorktree(folder)
+  ])
+  if (!removal) {
+    throw new Error('Unexpected incompatible host')
+  }
+  saveRemoval(removal)
+  return removal
+}
+
+it('keeps a refused SSH relocation retryable when the local twin is listed first', async () => {
+  const api = window.api
+  const before = useAppStore.getState()
+  const folderWorkspaces = [local, ssh]
+  const columns = [todo]
+  useAppStore.setState({
+    projectGroups: [makeGroup(), makeGroup({ id: 'ssh-group', connectionId: 'box' })],
+    folderWorkspaces,
+    workspaceStatuses: columns,
+    committedWorkspaceStatuses: columns
+  })
+  Object.assign(window, {
+    api: {
+      folderWorkspaces: { list: async () => folderWorkspaces },
+      ui: { readHostWorkspaceStatuses: async () => columns }
+    }
+  })
+  callRuntimeRpcMock.mockResolvedValue({ folderWorkspace: null })
+  const removal = await removeQa(ssh, 'todo')
+  try {
+    const finish = (retry: boolean) => finishRemoval(removal, before.updateWorktreeMeta, retry)
+    expect(await finish(false)).toBe('retry')
+    expect(useAppStore.getState().folderWorkspaces.map((row) => row.workspaceStatus)).toEqual([
+      'todo',
+      'qa'
+    ])
+    expect(await finish(true)).toBe('retry')
+    expect(JSON.parse(localStorage.getItem(removal.key) ?? 'null').cards).toMatchObject([
+      { id: 'folder:same', hostId: 'ssh:box', workspaceStatus: 'qa' }
+    ])
+    useAppStore.setState({ folderWorkspaces: [ssh] })
+    callRuntimeRpcMock.mockResolvedValue({
+      folderWorkspace: { ...ssh, workspaceStatus: 'todo', workspaceStatusRevision: 1 }
+    })
+    expect(await finish(true)).toBe('done')
+    expect(useAppStore.getState().getKnownWorktreeById('folder:same', 'ssh:box')).toMatchObject({
+      workspaceStatus: 'todo',
+      workspaceStatusRevision: 1
+    })
+    expect(localStorage.getItem(removal.key)).toBeNull()
+  } finally {
+    localStorage.removeItem(removal.key)
+    window.api = api
+    useAppStore.setState(before, true)
+  }
+})
+
+it('does not roll back a newer catalog when a failed write reads an older assignment', async () => {
+  const api = window.api
+  const started = deferred<void>()
+  const stale = deferred<FolderWorkspace[]>()
+  const moved = { ...ssh, workspaceStatus: 'completed', workspaceStatusRevision: 2 }
+  useAppStore.setState({ folderWorkspaces: [ssh] })
+  const list = vi
+    .fn()
+    .mockImplementationOnce(() => {
+      started.resolve()
+      return stale.promise
+    })
+    .mockResolvedValue([moved])
+  Object.assign(window, { api: { folderWorkspaces: { list, update: async () => null } } })
+  try {
+    const store = useAppStore.getState()
+    const saving = store.updateWorktreeMeta(
+      'folder:same',
+      { workspaceStatus: 'todo' },
+      { executionHostId: 'ssh:box' }
+    )
+    await started.promise
+    await store.fetchFolderWorkspaces({ runtimeEnvironmentId: null })
+    stale.resolve([ssh])
+    expect((await saving).ok).toBe(false)
+    expect(useAppStore.getState().folderWorkspaces).toEqual([moved])
+    list.mockResolvedValueOnce([{ ...ssh, comment: 'new' }])
+    await store.fetchFolderWorkspaces({ runtimeEnvironmentId: null })
+    expect(useAppStore.getState().folderWorkspaces).toMatchObject([
+      { workspaceStatus: 'completed', workspaceStatusRevision: 2, comment: 'new' }
+    ])
+  } finally {
+    window.api = api
+  }
+})
+
+it.each([true, false])(
+  'compensates a retired remote destination only for our own write (ours = %s)',
+  async (ours) => {
+    const api = window.api
+    const before = useAppStore.getState()
+    const host = 'runtime:env-remote'
+    const source = makeFolderWorkspace({ executionHostId: host, workspaceStatus: 'qa' })
+    const moved: FolderWorkspace = {
+      ...source,
+      workspaceStatus: 'completed',
+      workspaceStatusRevision: 1
+    }
+    const group = makeGroup({ executionHostId: host })
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    replaceRuntimeEnvironmentRevisions([{ id: 'env-remote', createdAt: 1 }])
+    let columns = [todo, { id: 'completed', label: 'Completed' }]
+    useAppStore.setState({
+      projectGroups: [group],
+      folderWorkspaces: [source],
+      workspaceStatuses: columns,
+      committedWorkspaceStatuses: columns
+    })
+    Object.assign(window, {
+      api: {
+        runtimeEnvironments: { call: async () => createCompatibleRuntimeStatusResponse() },
+        ui: { readHostWorkspaceStatuses: async () => columns }
+      }
+    })
+    const removal = await removeQa(source, 'completed')
+    try {
+      const finish = (retry: boolean) => finishRemoval(removal, before.updateWorktreeMeta, retry)
+      callRuntimeRpcMock.mockImplementation((_target, method, params) => {
+        if (ours && method === 'folderWorkspace.update') {
+          moved.workspaceStatusMoveId = params.relocateStatus.operationId
+        }
+        throw new Error('lost response')
+      })
+      expect(await finish(false)).toBe('retry')
+      columns = [todo]
+      let reconnect = true
+      callRuntimeRpcMock.mockImplementation((_target, method, params) => {
+        if (method === 'projectGroup.list') {
+          return { groups: [group] }
+        }
+        if (method === 'folderWorkspace.list') {
+          if (reconnect) {
+            advanceRuntimeEnvironmentConnectionGeneration('env-remote')
+            reconnect = false
+          }
+          return { folderWorkspaces: [moved] }
+        }
+        return {
+          folderWorkspace:
+            params.relocateStatus.from === 'completed'
+              ? { ...moved, workspaceStatus: 'todo', workspaceStatusRevision: 2 }
+              : moved
+        }
+      })
+      expect(await finish(true)).toBe('retry')
+      expect(useAppStore.getState().folderWorkspaces).toEqual([source])
+      expect(await finish(true)).toBe('done')
+      expect(useAppStore.getState().folderWorkspaces).toMatchObject([
+        ours
+          ? { workspaceStatus: 'todo', workspaceStatusRevision: 2 }
+          : { workspaceStatus: 'completed', workspaceStatusRevision: 1 }
+      ])
+      expect(localStorage.getItem(removal.key)).toBeNull()
+    } finally {
+      localStorage.removeItem(removal.key)
+      replaceRuntimeEnvironmentRevisions([])
+      window.api = api
+      useAppStore.setState(before, true)
+      error.mockRestore()
+      warn.mockRestore()
+    }
+  }
+)
 
 it('settles a read that a newer read fenced out only once the newer rows are in the store', async () => {
   const answers = holdAnswers()

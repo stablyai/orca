@@ -108,7 +108,9 @@ export function registerFolderWorkspaceHandlers(
         })
         assertFolderWorkspacePathUsable(status)
       }
-      const updated = store.updateFolderWorkspace(args.folderWorkspaceId, args.updates)
+      const updated = store.updateFolderWorkspace(args.folderWorkspaceId, args.updates, {
+        statusOwner: args.statusOwner
+      })
       if (updated) {
         notifyReposChanged(mainWindow, {
           folderUnreadOnly:

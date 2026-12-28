@@ -15,6 +15,8 @@ import type {
   WorkspaceStatus
 } from '../worktree/types'
 
+export type FolderWorkspaceStatusOwner = { hostId: ExecutionHostId; createdAt: number }
+
 export type FolderWorkspace = {
   id: string
   projectGroupId: string
@@ -48,6 +50,7 @@ export type FolderWorkspace = {
   manualOrder?: number
   workspaceStatus?: WorkspaceStatus
   workspaceStatusRevision?: number
+  workspaceStatusMoveId?: string
   createdWithAgent?: TuiAgent
   pendingFirstAgentMessageRename?: boolean
   firstAgentMessageRenameError?: string | null

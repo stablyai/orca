@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { toast } from 'sonner'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -177,18 +178,21 @@ export function useWorktreeContextMenuCommands(args: {
         args.onAssignWorkspaceStatus?.(plan.worktreeKeys, status)
         return
       }
-      const localWriteIds = new Set(plan.localWriteIds)
-      void Promise.all(
-        assignableWorktrees
-          .filter((worktree) => localWriteIds.has(worktree.id))
-          .map((worktree) =>
-            args.updateWorktreeMeta(
-              worktree.id,
-              { workspaceStatus: status },
-              { executionHostId: worktree.hostId ?? 'local' }
-            )
+      void Promise.allSettled(
+        plan.localWrites.map((worktree) =>
+          args.updateWorktreeMeta(
+            worktree.id,
+            { workspaceStatus: status },
+            { executionHostId: worktree.hostId ?? 'local' }
           )
-      )
+        )
+      ).then((results) => {
+        if (results.some((result) => result.status === 'rejected' || !result.value.ok)) {
+          toast.error(
+            translate('sidebar.workspaceChangeNotSaved', "Couldn't save the change. Try again.")
+          )
+        }
+      })
     },
     [args]
   )

@@ -20,6 +20,7 @@ import { resolveQualifiedIndexedFolderWorkspace } from '@/store/workspaces/catal
 import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
+import { isStatusPersistencePending } from '@/store/slices/worktrees/metadata/worktree-meta-persist'
 import { tryRuntimeTargetForWorktreeOwner } from '@/store/slices/worktrees/listing/worktree-owner-target'
 import { ownerHostDefinesStatus } from '@/store/workspaces/status/host-workspace-status-columns'
 import {
@@ -42,6 +43,7 @@ const removalSchema = lazyZodSchema(() =>
         workspaceStatus: z.string().optional(),
         workspaceStatusRevision: z.number().int().nonnegative().optional(),
         attemptedTarget: z.string().optional(),
+        operationId: z.string().uuid().optional(),
         runtimeOwnerEnvironmentId: z.string().optional(),
         environmentId: z.string().optional(),
         revision: z.number().optional()
@@ -209,7 +211,7 @@ function sameOwner(state: AppState, card: Card) {
 }
 
 // Absence in a partially hydrated sidebar is not proof of deletion.
-async function refreshMissingCard(card: Card, reads: Map<string, Promise<boolean>>) {
+async function refreshCard(card: Card, reads: Map<string, Promise<boolean>>) {
   const state = useAppStore.getState()
   const host = normalizeExecutionHostId(card.hostId)
   if (!host) {
@@ -276,9 +278,12 @@ async function recoverCard(
   if (!host || !matchesPairing(card)) {
     return
   }
+  const needsRead =
+    (separateOwner(card) && card.attemptedTarget) ||
+    !useAppStore.getState().getKnownWorktreeById(card.id, host)
   if (
-    !useAppStore.getState().getKnownWorktreeById(card.id, host) &&
-    !(await refreshMissingCard(card, reads))
+    (needsRead && !(await refreshCard(card, reads))) ||
+    isStatusPersistencePending(card.id, host)
   ) {
     throw new Error('Workspace listing is unavailable')
   }
@@ -287,16 +292,20 @@ async function recoverCard(
   if (!row || !sameOwner(state, card)) {
     return
   }
-  // The previous writer may have closed between the remote write and the catalog recheck.
+  // A different writer can choose the same destination at the same revision.
   if (
-    card.attemptedTarget &&
-    row.workspaceStatus === card.attemptedTarget &&
-    card.workspaceStatus !== card.attemptedTarget
+    card.operationId &&
+    row.workspaceStatusMoveId === card.operationId &&
+    row.workspaceStatusRevision === (card.workspaceStatusRevision ?? 0) + 1
   ) {
     card = {
       ...card,
-      workspaceStatus: card.attemptedTarget,
-      workspaceStatusRevision: (card.workspaceStatusRevision ?? 0) + 1
+      ...(card.instanceId === undefined && card.identityKey === undefined
+        ? { instanceId: row.instanceId, identityKey: row.identity?.key }
+        : {}),
+      attemptedTarget: row.workspaceStatus,
+      workspaceStatus: row.workspaceStatus,
+      workspaceStatusRevision: row.workspaceStatusRevision
     }
   }
   if (!sameAssignment(row, card)) {
@@ -327,7 +336,7 @@ async function moveCard(
   }
   const state = useAppStore.getState()
   const row = state.getKnownWorktreeById(card.id, host)
-  if (!row) {
+  if (!row || isStatusPersistencePending(card.id, host)) {
     return false
   }
   if (
@@ -347,11 +356,12 @@ async function moveCard(
     {
       executionHostId: host,
       relocationRuntimeId,
+      relocationId: card.operationId,
       shouldApply: (current) =>
         removal.key.startsWith(removalScope()) && sameAssignment(current, card)
     }
   )
-  return result.ok
+  return result.ok && !isStatusPersistencePending(card.id, host)
 }
 
 export function saveRemoval({ key, statusId, index, target, cards }: PendingRemoval) {
@@ -398,7 +408,13 @@ async function dispatchMoves(
   const remote = removal.cards.some(separateOwner)
   if (remote) {
     removal.cards = removal.cards.map((card) =>
-      separateOwner(card) ? { ...card, attemptedTarget: target } : card
+      separateOwner(card)
+        ? {
+            ...card,
+            attemptedTarget: target,
+            operationId: card.operationId ?? createNonSecureContextUuid()
+          }
+        : card
     )
     saveRemoval({ ...removal, target, cards: [...pending, ...removal.cards] })
   }

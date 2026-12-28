@@ -274,7 +274,7 @@ export function getSharedWorkspaceStatus(
 
 export type WorkspaceStatusAssignmentPlan =
   | { readonly kind: 'board-sync'; readonly worktreeKeys: readonly string[] }
-  | { readonly kind: 'local-only'; readonly localWriteIds: readonly string[] }
+  | { readonly kind: 'local-only'; readonly localWrites: readonly Worktree[] }
 
 // Board callbacks own local-first/provider sync; otherwise write only changed statuses locally.
 export function planWorkspaceStatusAssignment(
@@ -287,8 +287,8 @@ export function planWorkspaceStatusAssignment(
     // Why host identities: two hosts can list one worktree id, and a bare id names neither.
     return { kind: 'board-sync', worktreeKeys: worktrees.map(getWorktreeHostIdentity) }
   }
-  const localWriteIds = worktrees
-    .filter((item) => getWorkspaceStatus(item, statusesFor(item)) !== status)
-    .map((item) => item.id)
-  return { kind: 'local-only', localWriteIds }
+  const localWrites = worktrees.filter(
+    (item) => getWorkspaceStatus(item, statusesFor(item)) !== status
+  )
+  return { kind: 'local-only', localWrites }
 }

@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { saveWorkspaceStatusChanges } from '../../workspace-status/save-workspace-status-changes'
 import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
 import type {
@@ -110,26 +111,16 @@ export function moveWorktreesToStatus(
     orderUpdatesByKey: new Map()
   })
   if (updates.length > 0) {
-    void useAppStore.getState().updateWorktreesMeta(updates)
+    void saveWorkspaceStatusChanges(useAppStore.getState().updateWorktreesMeta, updates)
   }
 }
 
 export function moveWorktreeToStatus(
-  { workspaceStatuses }: WorktreeStatusMutationContext,
+  context: WorktreeStatusMutationContext,
   worktreeId: string,
   status: WorkspaceStatus
 ): void {
-  const { updateWorktreeMeta } = useAppStore.getState()
-  const selection = takeHostStatusDropRows([worktreeId], status)
-  for (const row of selection.rowsFor.status(worktreeId)) {
-    if (getWorkspaceStatus(row, workspaceStatuses) !== status) {
-      void updateWorktreeMeta(
-        worktreeId,
-        { workspaceStatus: status },
-        { executionHostId: row.hostId ?? 'local' }
-      )
-    }
-  }
+  moveWorktreesToStatus(context, [worktreeId], status)
 }
 
 export function moveWorktreesToStatusAtIndex(
@@ -174,7 +165,7 @@ export function moveWorktreesToStatusAtIndex(
   if (order.changed) {
     switchSortToManualAfterDrop()
   }
-  void useAppStore.getState().updateWorktreesMeta(updates)
+  void saveWorkspaceStatusChanges(useAppStore.getState().updateWorktreesMeta, updates)
 }
 
 export function pinWorktrees(
@@ -260,5 +251,5 @@ export function dropWorktreesOnWorkspaceBoard(
     switchSortToManualAfterDrop()
   }
   useAppStore.getState().recordFeatureInteraction('workspace-board-actions')
-  void useAppStore.getState().updateWorktreesMeta(result.updates)
+  void saveWorkspaceStatusChanges(useAppStore.getState().updateWorktreesMeta, result.updates)
 }

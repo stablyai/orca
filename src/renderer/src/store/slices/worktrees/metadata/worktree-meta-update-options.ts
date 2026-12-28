@@ -10,6 +10,7 @@ export type WorktreeMetaUpdateOptions = {
   executionHostId?: ExecutionHostId
   shouldApply?: WorktreeMetaUpdateGuard
   relocationRuntimeId?: string
+  relocationId?: string
   /** Skip the automatic review refetch when the caller owns an equivalent refresh. */
   suppressHostedReviewRefresh?: boolean
 }

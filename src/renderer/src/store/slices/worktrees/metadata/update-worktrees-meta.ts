@@ -33,7 +33,7 @@ export function createUpdateWorktreesMeta(
   set: AppStoreSet,
   get: AppStoreGet
 ): WorktreeSlice['updateWorktreesMeta'] {
-  const update: WorktreeSlice['updateWorktreesMeta'] = async (updates) => {
+  const update = async (updates: readonly WorktreeMetaBatchUpdate[]) => {
     if (updates.length === 0) {
       return
     }
@@ -41,6 +41,7 @@ export function createUpdateWorktreesMeta(
     const gitWorktreeUpdates: WorktreeMetaBatchUpdate[] = []
     const folderWorkspaceUpdates: {
       folderWorkspaceId: string
+      executionHostId?: ExecutionHostId
       updates: ReturnType<typeof getFolderWorkspaceMetaUpdates>
     }[] = []
     for (const entry of updates) {
@@ -50,6 +51,7 @@ export function createUpdateWorktreesMeta(
         if (Object.keys(folderUpdates).length > 0) {
           folderWorkspaceUpdates.push({
             folderWorkspaceId: scope.folderWorkspaceId,
+            executionHostId: entry.executionHostId,
             updates: folderUpdates
           })
         }
@@ -80,8 +82,8 @@ export function createUpdateWorktreesMeta(
     }
 
     await Promise.all([
-      ...folderWorkspaceUpdates.map(({ folderWorkspaceId, updates }) =>
-        get().updateFolderWorkspace(folderWorkspaceId, updates)
+      ...folderWorkspaceUpdates.map(({ folderWorkspaceId, updates, executionHostId }) =>
+        get().updateFolderWorkspace(folderWorkspaceId, updates, { executionHostId })
       ),
       ...gitWorktreeUpdates.map(async ({ worktreeId, updates, executionHostId }) => {
         try {
@@ -120,8 +122,10 @@ export function createUpdateWorktreesMeta(
       })
     ])
   }
-  return (updates) =>
-    withPendingSidebarRowWrites(
+  return async (entries) => {
+    const updates = entries.filter((entry) => entry.updates.workspaceStatus === undefined)
+    const statuses = entries.filter((entry) => entry.updates.workspaceStatus !== undefined)
+    const batch = withPendingSidebarRowWrites(
       () =>
         updates.map((entry) => ({
           ...entry,
@@ -130,4 +134,13 @@ export function createUpdateWorktreesMeta(
         })),
       () => update(updates)
     )
+    const saving = statuses.map(({ worktreeId, updates, executionHostId }) =>
+      get().updateWorktreeMeta(worktreeId, updates, { executionHostId })
+    )
+    const [, results] = await Promise.all([batch, Promise.allSettled(saving)])
+    return statuses.filter((_, index) => {
+      const result = results[index]
+      return result.status === 'fulfilled' && result.value.ok
+    })
+  }
 }

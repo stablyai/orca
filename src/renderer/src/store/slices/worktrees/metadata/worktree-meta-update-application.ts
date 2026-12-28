@@ -52,13 +52,6 @@ export function applyWorktreeMetaToRow<
     updates
   )
   const next: T = { ...worktree, ...metaFields }
-  if (
-    metaFields.workspaceStatus !== undefined &&
-    metaFields.workspaceStatus !== worktree.workspaceStatus &&
-    metaFields.workspaceStatusRevision === undefined
-  ) {
-    next.workspaceStatusRevision = (worktree.workspaceStatusRevision ?? 0) + 1
-  }
   if (displayNameIsPinned !== undefined) {
     next.displayNameMode = displayNameIsPinned ? 'fixed' : 'automatic'
     if (displayNameIsPinned === false && !updates.displayName?.trim()) {

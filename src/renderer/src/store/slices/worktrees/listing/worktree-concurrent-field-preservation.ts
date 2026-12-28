@@ -1,4 +1,7 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { branchName } from '@/lib/source-control/branches/branch-name'
 import {
@@ -29,7 +32,7 @@ function withLatestDisplayName<T extends Worktree>(worktree: T, latest: Worktree
   }
 }
 
-export function preserveConcurrentManualOrder<T extends Worktree>(
+export function preserveConcurrentCardEdits<T extends Worktree>(
   incoming: T[],
   requestStarted: readonly Worktree[] | undefined,
   current: readonly Worktree[] | undefined,
@@ -51,7 +54,26 @@ export function preserveConcurrentManualOrder<T extends Worktree>(
     const worktree = incoming[index]
     const started = startedById.get(worktree.id)
     const latest = currentById.get(worktree.id)
-    if (!started || !latest || worktree.manualOrder === latest.manualOrder) {
+    if (!started || !latest) {
+      continue
+    }
+    if (
+      latest.instanceId === worktree.instanceId &&
+      latest.createdAt === worktree.createdAt &&
+      latest.identity?.key === worktree.identity?.key &&
+      (parseExecutionHostId(worktree.hostId)?.kind !== 'ssh' ||
+        latest.hostId === worktree.hostId) &&
+      (latest.workspaceStatusRevision ?? 0) > (worktree.workspaceStatusRevision ?? 0)
+    ) {
+      next ??= [...incoming]
+      next[index] = {
+        ...worktree,
+        workspaceStatus: latest.workspaceStatus,
+        workspaceStatusRevision: latest.workspaceStatusRevision,
+        workspaceStatusMoveId: latest.workspaceStatusMoveId
+      }
+    }
+    if (worktree.manualOrder === latest.manualOrder) {
       continue
     }
     if (
@@ -62,7 +84,7 @@ export function preserveConcurrentManualOrder<T extends Worktree>(
     }
     // Why: a refresh response may predate a completed drag or an in-flight batch rank write; the renderer's optimistic rank is newer.
     next ??= [...incoming]
-    next[index] = { ...worktree, manualOrder: latest.manualOrder }
+    next[index] = { ...next[index], manualOrder: latest.manualOrder }
   }
   return next ?? incoming
 }

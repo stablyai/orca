@@ -79,7 +79,7 @@ export async function deleteFolderWorkspaceRow(
   if (!store) {
     throw new Error('runtime_unavailable')
   }
-  assertUniqueIdWhenRequired(store, folderWorkspaceId, options)
+  assertUniqueIdWhenRequired(store, folderWorkspaceId, { requireUniqueId: true })
   const workspace = store.getFolderWorkspaces().find((entry) => entry.id === folderWorkspaceId)
   if (options.requireUniqueId && !workspace) {
     return { deleted: false }
@@ -170,7 +170,7 @@ export async function deleteFolderWorkspaceRow(
       assertUniqueIdWhenRequired(
         store,
         folderWorkspaceId,
-        options,
+        { requireUniqueId: true },
         'Its terminals may already be stopped; nothing else was changed.'
       )
       refuseUnsavedDrafts()

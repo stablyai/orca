@@ -1,6 +1,10 @@
 import { FOLDER_WORKSPACE_REMOVAL_DOMAINS, type ProfileSaveDomains } from '../profile-save-domains'
 import { randomUUID } from 'node:crypto'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+import { resolveQualifiedFolderWorkspaceResult } from '../../../shared/folder-workspaces/folder-workspace-execution-host'
+import type {
+  FolderWorkspace,
+  FolderWorkspaceStatusOwner
+} from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
@@ -154,10 +158,25 @@ export class FolderWorkspacePersistenceOperations {
       >
     > &
       WorkspaceAttachmentMutation &
-      DiffCommentBaseMutation
+      DiffCommentBaseMutation,
+    options?: { statusOwner?: FolderWorkspaceStatusOwner; operationId?: string }
   ): FolderWorkspace | null {
-    const workspace = this.getFolderWorkspace(id)
-    if (!workspace) {
+    const workspace = findFolderWorkspace(this.state.folderWorkspaces ?? [], id, true)
+    const owner = options?.statusOwner
+    if (
+      !workspace ||
+      (owner &&
+        (workspace.createdAt !== owner.createdAt ||
+          resolveQualifiedFolderWorkspaceResult(
+            {
+              folderWorkspaces: [workspace],
+              projectGroups: this.state.projectGroups,
+              repos: this.state.repos
+            },
+            id,
+            owner.hostId
+          ).kind !== 'selected'))
+    ) {
       return null
     }
     const { isUnread, isArchived, folderPath } = workspace
@@ -221,6 +240,7 @@ export class FolderWorkspacePersistenceOperations {
       updates.workspaceStatus !== workspace.workspaceStatus
     ) {
       workspace.workspaceStatusRevision = (workspace.workspaceStatusRevision ?? 0) + 1
+      workspace.workspaceStatusMoveId = options?.operationId
     }
     for (const key of [
       'comment',
@@ -273,14 +293,13 @@ export class FolderWorkspacePersistenceOperations {
   }
 
   removeFolderWorkspace(id: string): boolean {
-    const existing = this.state.folderWorkspaces?.find((workspace) => workspace.id === id)
-    const before = this.state.folderWorkspaces?.length ?? 0
-    this.state.folderWorkspaces = (this.state.folderWorkspaces ?? []).filter(
-      (workspace) => workspace.id !== id
-    )
-    if ((this.state.folderWorkspaces?.length ?? 0) === before) {
+    const existing = findFolderWorkspace(this.state.folderWorkspaces ?? [], id, true)
+    if (!existing) {
       return false
     }
+    this.state.folderWorkspaces = this.state.folderWorkspaces.filter(
+      (workspace) => workspace !== existing
+    )
     // A moved folder loses its local row only; its chats and the host's live copy stay.
     const keepSessions = keepsWslMovedFolderSessions(existing)
     if (!keepSessions) {

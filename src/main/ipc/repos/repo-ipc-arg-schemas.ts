@@ -10,6 +10,7 @@ import {
   DiffCommentSchema
 } from '../../../shared/file-review/diff-comment-schema'
 import {
+  FolderWorkspaceStatusOwnerSchema,
   FolderWorkspaceHookCreateShape,
   FolderWorkspaceDelete,
   FolderWorkspaceSelector,
@@ -61,6 +62,7 @@ export const FolderWorkspaceCreateArgs = lazyZodSchema(() =>
 export const FolderWorkspaceUpdateArgs = lazyZodSchema(() =>
   z.object({
     folderWorkspaceId: z.string().min(1),
+    statusOwner: FolderWorkspaceStatusOwnerSchema.optional(),
     updates: z
       .object({
         name: z.string().optional(),

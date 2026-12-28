@@ -48,7 +48,7 @@ import {
 import type { FencedWorktreeMergeArgs } from './worktree-slice-types'
 import {
   preserveConcurrentDisplayName,
-  preserveConcurrentManualOrder
+  preserveConcurrentCardEdits
 } from './worktree-concurrent-field-preservation'
 
 export function mergeFetchedWorktrees(
@@ -98,7 +98,7 @@ export function mergeFetchedWorktrees(
       worktreeMatchesHost(worktree, args.hostId, matchOptions)
     const currentWorktrees = s.worktreesByRepo[args.repoId]
     const preservedWorktrees = preserveConcurrentDisplayName(
-      preserveConcurrentManualOrder(
+      preserveConcurrentCardEdits(
         args.refresh.result.worktrees,
         args.requestStartedWorktrees,
         currentWorktrees,

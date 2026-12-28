@@ -96,7 +96,11 @@ export const FOLDER_WORKSPACE_METHODS = [
                   () => context.runtime.parts.commands.getUIState().workspaceStatuses
                 )
               },
-          { requireUniqueId: params.requireUniqueId, relocateStatus: params.relocateStatus }
+          {
+            requireUniqueId: params.requireUniqueId,
+            statusOwner: params.statusOwner,
+            relocateStatus: params.relocateStatus
+          }
         )
       }
     }

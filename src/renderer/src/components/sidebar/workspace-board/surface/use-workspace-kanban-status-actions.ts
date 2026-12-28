@@ -181,30 +181,32 @@ export function useWorkspaceKanbanStatusActions(args: BoardActions & { open: boo
     }
     const scope = removalScope()
     const waiting = new Set<string>()
+    const columnPresent = (id: string) =>
+      useAppStore.getState().committedWorkspaceStatuses.some((column) => column.id === id)
     const recover = () =>
       void runBoardEdit(editHost(), setWorkspaceStatuses, async () => {
         if (scope !== removalScope()) {
           return
         }
         for (const removal of pendingRemovals(scope)) {
+          // A column save can land while recovery is still reading the previous catalog.
+          if (columnPresent(removal.statusId)) {
+            waiting.add(removal.statusId)
+          }
           await withRemovalLock(removal, () =>
             reconcileRemoval({ setWorkspaceStatuses, updateWorktreeMeta }, removal, true)
           )
-          if (
-            localStorage.getItem(removal.key) &&
-            useAppStore
-              .getState()
-              .committedWorkspaceStatuses.some((column) => column.id === removal.statusId)
-          ) {
+          if (localStorage.getItem(removal.key) && columnPresent(removal.statusId)) {
             waiting.add(removal.statusId)
+          } else {
+            waiting.delete(removal.statusId)
           }
         }
       }).catch(() => reportFailure())
     recover()
     return subscribeAppStoreKeys(['committedWorkspaceStatuses'], () => {
-      const columns = useAppStore.getState().committedWorkspaceStatuses
       for (const id of waiting) {
-        if (!columns.some((column) => column.id === id)) {
+        if (!columnPresent(id)) {
           waiting.delete(id)
           recover()
           break

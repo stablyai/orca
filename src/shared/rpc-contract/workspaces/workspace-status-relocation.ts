@@ -5,6 +5,7 @@ import type { WorkspaceStatusDefinition } from '../../worktree/types'
 // Send the destination only inside the condition so an older host cannot apply it unconditionally.
 export const WorkspaceStatusRelocation = lazyZodSchema(() =>
   z.object({
+    operationId: z.string().uuid().optional(),
     from: z.string().min(1),
     revision: z.number().int().nonnegative().optional(),
     to: z.string().min(1),

@@ -1,3 +1,4 @@
+import { getFolderWorkspaceHostIdentity } from './folder-workspace-worktree'
 import type { FolderWorkspace } from './folder-workspace-types'
 import type { ProjectGroup } from '../project/groups/project-group-types'
 import { isTuiAgent } from '../agent-launch/catalog/tui-agent-config'
@@ -88,7 +89,6 @@ export function normalizeFolderWorkspaces(
     if (
       typeof raw.id !== 'string' ||
       raw.id.trim().length === 0 ||
-      seen.has(raw.id) ||
       typeof raw.projectGroupId !== 'string'
     ) {
       continue
@@ -108,6 +108,15 @@ export function normalizeFolderWorkspaces(
     if (!folderPath) {
       continue
     }
+    const connectionId =
+      typeof raw.connectionId === 'string' || raw.connectionId === null
+        ? raw.connectionId
+        : (group?.connectionId ?? null)
+    const identity = getFolderWorkspaceHostIdentity({ id: raw.id, connectionId })
+    if (seen.has(identity)) {
+      continue
+    }
+    seen.add(identity)
     const now = Date.now()
     const linkedTask = normalizeWorkspaceLinkedItem(raw.linkedTask)
     const linkedTaskSourceContext = normalizeStoredTaskSourceContext(raw.linkedTaskSourceContext)
@@ -115,7 +124,6 @@ export function normalizeFolderWorkspaces(
     const orchestrationProvenance = normalizeOrchestrationProvenance(raw.orchestrationProvenance)
     const botOwner = normalizeWorkspaceBotOwner(raw.botOwner)
     const orcadRetained = normalizeOrcadRetainedMarker(raw.orcadRetained)
-    seen.add(raw.id)
     // Do not persist fetch-time executionHostId: it may name an unowned runtime authority and lacks a generation fence.
     // connectionId is the durable pin main projects from.
     workspaces.push({
@@ -128,12 +136,7 @@ export function normalizeFolderWorkspaces(
         : {}),
       name: normalizeFolderWorkspaceName(raw.name),
       folderPath,
-      connectionId:
-        typeof raw.connectionId === 'string'
-          ? raw.connectionId
-          : raw.connectionId === null
-            ? null
-            : (group?.connectionId ?? null),
+      connectionId,
       ...(creatorProvenance ? { creatorProvenance } : {}),
       ...(orchestrationProvenance ? { orchestrationProvenance } : {}),
       ...(botOwner ? { botOwner } : {}),
@@ -168,6 +171,9 @@ export function normalizeFolderWorkspaces(
       ...(Number.isSafeInteger(raw.workspaceStatusRevision) &&
       (raw.workspaceStatusRevision ?? 0) > 0
         ? { workspaceStatusRevision: raw.workspaceStatusRevision }
+        : {}),
+      ...(typeof raw.workspaceStatusMoveId === 'string'
+        ? { workspaceStatusMoveId: raw.workspaceStatusMoveId }
         : {}),
       ...(isTuiAgent(raw.createdWithAgent) ? { createdWithAgent: raw.createdWithAgent } : {}),
       ...(raw.pendingFirstAgentMessageRename === true

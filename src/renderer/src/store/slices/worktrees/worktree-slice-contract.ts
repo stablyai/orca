@@ -230,7 +230,10 @@ export type WorktreeSlice = {
     options?: WorktreeMetaUpdateOptions
   ) => Promise<{ ok: true } | { ok: false; error: string }>
   ensureHostedReviewPushTarget: (worktreeId: string) => Promise<void>
-  updateWorktreesMeta: (updatesByWorktreeId: readonly WorktreeMetaBatchUpdate[]) => Promise<void>
+  /** Only status changes confirmed by the owner may be synced to a task provider. */
+  updateWorktreesMeta: (
+    updatesByWorktreeId: readonly WorktreeMetaBatchUpdate[]
+  ) => Promise<readonly WorktreeMetaBatchUpdate[]>
   /** Pin/unpin then reveal the first changed target so the shortcut remains visible alongside normal sidebar groups. */
   /** Each target names its copy; a host-less id two hosts publish is skipped, not guessed. */
   setWorktreesPinnedAndReveal: (

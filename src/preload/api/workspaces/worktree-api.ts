@@ -41,7 +41,10 @@ import type {
   FolderWorkspacePathStatus,
   FolderWorkspacePathStatusRequest
 } from '../../../shared/folder-workspaces/folder-workspace-path-status'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+import type {
+  FolderWorkspace,
+  FolderWorkspaceStatusOwner
+} from '../../../shared/folder-workspaces/folder-workspace-types'
 import type {
   WorktreeBaseStatusEvent,
   WorktreeRemoteBranchConflictEvent
@@ -228,6 +231,7 @@ export type FolderWorkspacesApi = {
   create: (args: FolderWorkspaceCreateInput) => Promise<FolderWorkspaceCreateResult>
   update: (args: {
     folderWorkspaceId: string
+    statusOwner?: FolderWorkspaceStatusOwner
     updates: Partial<
       Pick<
         FolderWorkspace,

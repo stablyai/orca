@@ -20,7 +20,12 @@ import {
   hasHostedReviewLinkUpdates
 } from './hosted-review-link-mutation'
 import { resolveGitHubReviewPushTarget } from './hosted-review-push-target'
-import { persistWorktreeMeta, relocateWorktreeStatus } from './worktree-meta-persist'
+import {
+  persistWorktreeMeta,
+  relocateWorktreeStatus,
+  savedStatus,
+  withPendingStatusWrite
+} from './worktree-meta-persist'
 import { buildWorktreeMetaStateUpdate } from './worktree-meta-state-update'
 import {
   branchNameOf,
@@ -29,7 +34,11 @@ import {
 } from './worktree-meta-update-plan'
 import { withPendingSidebarRowWrites } from '@/store/workspaces/sidebar-feed/sidebar-pending-layer'
 import { isRuntimeSelectorNotFoundError } from '../listing/runtime-worktree-rpc-errors'
-import { runtimeTargetForWorktreeOwner } from '../listing/worktree-owner-target'
+import { hostRouteForWorktreeOwner } from '../listing/worktree-owner-target'
+import {
+  captureHostIdentityFence,
+  isHostIdentityFenceCurrent
+} from '@/runtime/rpc/environment-revisions/host-identity-fence'
 import {
   runtimeTargetForWorkspaceOwner,
   type WorkspaceOwnerRef
@@ -50,10 +59,16 @@ export function createUpdateWorktreeMeta(
   get: AppStoreGet
 ): WorktreeSlice['updateWorktreeMeta'] {
   const update: WorktreeSlice['updateWorktreeMeta'] = async (worktreeId, updates, options) => {
-    const { shouldApply, relocationRuntimeId, suppressHostedReviewRefresh } = options ?? {}
-    const existingWorktree = findKnownWorktreeById(get(), worktreeId, options?.executionHostId)
+    const {
+      shouldApply,
+      relocationRuntimeId,
+      relocationId,
+      suppressHostedReviewRefresh,
+      executionHostId: requestedHost
+    } = options ?? {}
+    const existingWorktree = findKnownWorktreeById(get(), worktreeId, requestedHost)
     const executionHostId =
-      options?.executionHostId ??
+      requestedHost ??
       existingWorktree?.hostId ??
       (get().settings?.activeRuntimeEnvironmentId ? undefined : 'local')
     if (shouldApply && !shouldApply(existingWorktree)) {
@@ -70,7 +85,8 @@ export function createUpdateWorktreeMeta(
         mutation,
         executionHostId,
         guardedStatus ? existingWorktree?.workspaceStatus : undefined,
-        relocationRuntimeId
+        relocationRuntimeId,
+        relocationId
       )
     }
     const lookup = linkedPullRequestLookup(get(), existingWorktree, mutation, {
@@ -98,13 +114,23 @@ export function createUpdateWorktreeMeta(
       now: Date.now()
     })
 
-    // A retry must still see the original column until the guarded relocation succeeds.
+    // A pending drag is not evidence that a recovered removal can be retired.
     const showOnlyOnceSaved =
-      guardedStatus ||
+      mutation.workspaceStatus !== undefined ||
       (mutation.firstAgentMessageRenameError === null && mutation.displayName === undefined)
     let didApply = false
     const applyPlan = (s: AppState) => {
       if (shouldApply && !shouldApply(findKnownWorktreeById(s, worktreeId, executionHostId))) {
+        return s
+      }
+      if (
+        mutation.workspaceStatus !== undefined &&
+        !canApplyStatus(
+          s.getKnownWorktreeById(worktreeId, executionHostId),
+          worktree,
+          plan.updates.workspaceStatusRevision
+        )
+      ) {
         return s
       }
       didApply = true
@@ -121,27 +147,43 @@ export function createUpdateWorktreeMeta(
     }
 
     try {
-      const target = runtimeTargetForWorktreeOwner(get(), worktreeId, executionHostId)
+      const route = hostRouteForWorktreeOwner(get(), worktreeId, executionHostId)
+      const { target } = route
+      const fence =
+        mutation.workspaceStatus !== undefined ? captureHostIdentityFence(route) : undefined
       if (guardedStatus) {
         const status = await relocateWorktreeStatus(
           target,
           worktree,
           executionHostId,
           guardedStatus,
-          relocationRuntimeId
+          relocationRuntimeId,
+          relocationId
         )
         if (status === undefined) {
           return await refreshReplacedWorktree(get, worktreeId, executionHostId)
         }
         Object.assign(plan.updates, status)
       } else {
-        await persistWorktreeMeta(
+        const saved = await persistWorktreeMeta(
           target,
           worktreeId,
           getWorkspaceReviewPersistenceUpdates(mutation, plan.updates),
-          executionHostId ?? existingWorktree?.hostId,
+          executionHostId,
           worktree?.identity?.key
         )
+        if (mutation.workspaceStatus !== undefined) {
+          Object.assign(plan.updates, confirmedStatus(saved, worktree, mutation.workspaceStatus))
+        }
+      }
+      if (fence && !isHostIdentityFenceCurrent(fence)) {
+        return {
+          ok: false,
+          error: translate(
+            'sidebar.workspaceChangeNotSaved',
+            "Couldn't save the change. Try again."
+          )
+        }
       }
       if (showOnlyOnceSaved) {
         set(applyPlan)
@@ -150,47 +192,84 @@ export function createUpdateWorktreeMeta(
         refreshHostedReview(get, plan, worktree)
       }
     } catch (err) {
-      if (isRuntimeSelectorNotFoundError(err)) {
-        const repoId = getRepoIdFromWorktreeId(worktreeId)
-        if (guardedStatus) {
-          await get().fetchWorktrees(repoId, { executionHostId, forceFresh: true })
-        } else {
-          void get().fetchWorktrees(repoId)
-        }
-        return {
-          ok: false,
-          error: translate(
-            'auto.store.slices.worktrees.c6cf133786',
-            'This workspace is no longer available.'
-          )
-        }
-      }
-      console.error('Failed to update worktree meta:', err)
-      if (!guardedStatus) {
-        void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId))
-      }
-      return { ok: false, error: errorMessage(err) }
+      return handlePersistenceFailure(get, worktreeId, executionHostId, !!guardedStatus, err)
     }
     return { ok: true }
   }
-  // A conditional write may not apply, so only an unconditional one shows ahead of main.
-  return (worktreeId, updates, options) =>
-    options?.shouldApply
-      ? update(worktreeId, updates, options)
-      : withPendingSidebarRowWrites(
-          () => [
-            {
-              worktreeId,
-              updates,
-              executionHostId:
-                options?.executionHostId ?? findKnownWorktreeById(get(), worktreeId)?.hostId
-            }
-          ],
-          () => update(worktreeId, updates, options)
-        )
+  return (worktreeId, updates, options) => {
+    const run = () => update(worktreeId, updates, options)
+    if (options?.shouldApply) {
+      return run()
+    }
+    const owner = () => options?.executionHostId ?? findKnownWorktreeById(get(), worktreeId)?.hostId
+    const save = () =>
+      withPendingSidebarRowWrites(() => [{ worktreeId, updates, executionHostId: owner() }], run)
+    return updates.workspaceStatus !== undefined
+      ? withPendingStatusWrite({ worktreeId, executionHostId: owner() }, save)
+      : save()
+  }
 }
 
 type WorktreeMetaMutation = Parameters<WorktreeSlice['updateWorktreeMeta']>[1]
+
+function canApplyStatus(
+  current: Worktree | undefined,
+  source: Worktree | undefined,
+  revision?: number
+) {
+  return (
+    current?.instanceId === source?.instanceId &&
+    current?.createdAt === source?.createdAt &&
+    current?.identity?.key === source?.identity?.key &&
+    (current?.workspaceStatusRevision ?? 0) <= (revision ?? 0)
+  )
+}
+
+function confirmedStatus(
+  saved: Worktree | null | undefined,
+  source: Worktree | undefined,
+  status: string
+) {
+  if (
+    !saved ||
+    saved.workspaceStatus !== status ||
+    (source?.instanceId && saved.instanceId !== source.instanceId)
+  ) {
+    throw new Error(
+      translate('sidebar.workspaceChangeNotSaved', "Couldn't save the change. Try again.")
+    )
+  }
+  return savedStatus(saved)
+}
+
+async function handlePersistenceFailure(
+  get: AppStoreGet,
+  worktreeId: string,
+  executionHostId: ExecutionHostId | undefined,
+  relocating: boolean,
+  err: unknown
+): ReturnType<WorktreeSlice['updateWorktreeMeta']> {
+  const repoId = getRepoIdFromWorktreeId(worktreeId)
+  if (isRuntimeSelectorNotFoundError(err)) {
+    if (relocating) {
+      await get().fetchWorktrees(repoId, { executionHostId, forceFresh: true })
+    } else {
+      void get().fetchWorktrees(repoId, { executionHostId })
+    }
+    return {
+      ok: false,
+      error: translate(
+        'auto.store.slices.worktrees.c6cf133786',
+        'This workspace is no longer available.'
+      )
+    }
+  }
+  console.error('Failed to update worktree meta:', err)
+  if (!relocating) {
+    void get().fetchWorktrees(repoId, { executionHostId })
+  }
+  return { ok: false, error: errorMessage(err) }
+}
 
 async function refreshReplacedWorktree(
   get: AppStoreGet,
@@ -235,7 +314,8 @@ async function updateFolderMeta(
   mutation: WorktreeMetaMutation,
   executionHostId: ExecutionHostId | undefined,
   previousStatus?: string,
-  relocationRuntimeId?: string
+  relocationRuntimeId?: string,
+  relocationId?: string
 ): ReturnType<WorktreeSlice['updateWorktreeMeta']> {
   const folderUpdates = getFolderWorkspaceMetaUpdates(mutation)
   if (Object.keys(folderUpdates).length === 0) {
@@ -246,7 +326,8 @@ async function updateFolderMeta(
     const updated = await get().updateFolderWorkspace(folderWorkspaceId, folderUpdates, {
       executionHostId,
       previousStatus,
-      relocationRuntimeId
+      relocationRuntimeId,
+      relocationId
     })
     return updated
       ? { ok: true }

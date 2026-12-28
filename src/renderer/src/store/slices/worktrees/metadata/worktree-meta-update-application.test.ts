@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { applyDetectedWorktreeUpdateBatch } from '../listing/detected-worktree-meta'
+import { preserveConcurrentCardEdits } from '../listing/worktree-concurrent-field-preservation'
 import { applyWorktreeUpdateBatch } from './worktree-meta-update-application'
 
 function makeWorktree(overrides: Partial<Worktree> = {}): Worktree {
@@ -25,6 +27,50 @@ function makeWorktree(overrides: Partial<Worktree> = {}): Worktree {
     ...overrides
   }
 }
+
+it('adopts the owner revision after another window writes and ignores an older acknowledgement', async () => {
+  const store = createTestStore()
+  const row = makeWorktree({
+    id: 'repo1::/tmp/wt',
+    repoId: 'repo1',
+    hostId: 'local',
+    instanceId: 'one',
+    workspaceStatus: 'todo'
+  })
+  seedStore(store, { worktreesByRepo: { repo1: [row] } })
+  const first = Promise.withResolvers<Worktree>()
+  const completed = { ...row, workspaceStatus: 'completed', workspaceStatusRevision: 1 }
+  const latest = { ...row, workspaceStatus: 'qa', workspaceStatusRevision: 2 }
+  const updateMeta = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValueOnce(latest)
+  vi.stubGlobal('window', { api: { worktrees: { updateMeta } } })
+  try {
+    const assign = (workspaceStatus: string) =>
+      store.getState().updateWorktreeMeta(row.id, { workspaceStatus }, { executionHostId: 'local' })
+    const saving = assign('completed')
+    const current = () => store.getState().getKnownWorktreeById(row.id, 'local')
+    expect(current()?.workspaceStatus).toBe('todo')
+    expect((await assign('qa')).ok).toBe(true)
+    expect(current()).toMatchObject({ workspaceStatus: 'qa', workspaceStatusRevision: 2 })
+    first.resolve(completed)
+    await saving
+    expect(current()).toMatchObject({ workspaceStatus: 'qa', workspaceStatusRevision: 2 })
+    const refresh = (incoming: Worktree) =>
+      preserveConcurrentCardEdits(
+        [incoming],
+        [row],
+        store.getState().worktreesByRepo.repo1,
+        () => true
+      )[0]
+    expect(refresh({ ...completed, comment: 'new' })).toMatchObject({
+      workspaceStatus: 'qa',
+      workspaceStatusRevision: 2,
+      comment: 'new'
+    })
+    expect(refresh({ ...row, instanceId: 'replacement' })?.workspaceStatus).toBe('todo')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
 
 describe('applyWorktreeUpdates & applyDetectedWorktreeUpdates', () => {
   it('applies a batch in order, to the matching host copy only, and keeps untouched repos', () => {

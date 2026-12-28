@@ -26,6 +26,49 @@ afterEach(async () => {
   await removeTree(testState.dir)
 })
 
+it('preserves local and SSH twins across restart and refuses an unqualified status change', async () => {
+  const store = createStore()
+  const group = store.createProjectGroup({ name: 'Notes', createdFrom: 'manual' })
+  const input = { workspaceId: 'same', projectGroupId: group.id, folderPath: testState.dir }
+  const local = store.createFolderWorkspace(input)
+  const statusOwner = { hostId: 'local' as const, createdAt: local.createdAt }
+  expect(
+    store.updateFolderWorkspace(
+      'same',
+      { workspaceStatus: 'completed' },
+      {
+        statusOwner: { ...statusOwner, hostId: 'ssh:box' }
+      }
+    )
+  ).toBeNull()
+  expect(
+    store.updateFolderWorkspace('same', { workspaceStatus: 'todo' }, { statusOwner })
+      ?.workspaceStatus
+  ).toBe('todo')
+  const ssh = store.createFolderWorkspace({ ...input, connectionId: 'box' })
+  ssh.workspaceStatus = 'qa'
+  expect(store.updateFolderWorkspace('same', { workspaceStatus: 'completed' })).toBeNull()
+  expect(
+    store.updateFolderWorkspace('same', { workspaceStatus: 'completed' }, { statusOwner })
+  ).toBeNull()
+  expect(store.removeFolderWorkspace('same')).toBe(false)
+  await store.flushPendingOrThrowAsync()
+  await closeTestStores()
+
+  const reopened = createStore()
+  expect(reopened.updateFolderWorkspace('same', { workspaceStatus: 'completed' })).toBeNull()
+  expect(reopened.getFolderWorkspaces()).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        connectionId: null,
+        workspaceStatus: 'todo',
+        workspaceStatusRevision: 1
+      }),
+      expect.objectContaining({ connectionId: 'box', workspaceStatus: 'qa' })
+    ])
+  )
+})
+
 it('refuses a folder listing exactly while another host claims one of its rows', () => {
   const store = createStore()
   store.addRepo(repo)

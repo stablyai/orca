@@ -88,6 +88,7 @@ export function mergeRuntimeFolderWorkspace(
     ...(meta.priorWorktreeIds !== undefined ? { priorWorktreeIds: meta.priorWorktreeIds } : {}),
     workspaceStatus: meta.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
     workspaceStatusRevision: meta.workspaceStatusRevision,
+    workspaceStatusMoveId: meta.workspaceStatusMoveId,
     diffComments: meta.diffComments,
     mobileDiffReview: meta.mobileDiffReview
   }

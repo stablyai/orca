@@ -18,6 +18,7 @@ import { translate } from '@/i18n/i18n'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
 import type { Worktree } from '#shared/worktree/types'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { DEFAULT_WORKSPACE_STATUS_ID } from '#shared/workspace/status/workspace-statuses'
 import {
   ownsWorkspaceStatusCatalog,
@@ -34,6 +35,7 @@ type PendingWorktreeMetaWrite = {
   executionHostId?: ExecutionHostId
 }
 
+const pendingStatusWrites = new Set<PendingWorktreeMetaWrite>()
 const pendingDisplayNameWrites = new Set<PendingWorktreeMetaWrite>()
 const pendingManualOrderWrites = new Set<PendingWorktreeMetaWrite>()
 
@@ -65,7 +67,7 @@ function hasPendingWorktreeMetaWrite(
 
 function trackPendingWorktreeMetaWrite(
   writes: Set<PendingWorktreeMetaWrite>,
-  operation: Promise<void>,
+  operation: Promise<unknown>,
   write: PendingWorktreeMetaWrite
 ): void {
   writes.add(write)
@@ -73,6 +75,22 @@ function trackPendingWorktreeMetaWrite(
     () => writes.delete(write),
     () => writes.delete(write)
   )
+}
+
+export function isStatusPersistencePending(worktreeId: string, executionHostId: ExecutionHostId) {
+  return hasPendingWorktreeMetaWrite(pendingStatusWrites, worktreeId, executionHostId)
+}
+
+export async function withPendingStatusWrite<T>(
+  write: PendingWorktreeMetaWrite,
+  operation: () => Promise<T>
+): Promise<T> {
+  pendingStatusWrites.add(write)
+  try {
+    return await operation()
+  } finally {
+    pendingStatusWrites.delete(write)
+  }
 }
 
 export function hasPendingDisplayNamePersistence(): boolean {
@@ -103,20 +121,21 @@ export async function relocateWorktreeStatus(
   worktree: Worktree | undefined,
   executionHostId: ExecutionHostId | undefined,
   to: string,
-  expectedEnvironmentRuntimeId?: string
-): Promise<Pick<Worktree, 'workspaceStatus' | 'workspaceStatusRevision'> | undefined> {
+  expectedEnvironmentRuntimeId?: string,
+  operationId?: string
+) {
   if (!worktree) {
     return undefined
   }
   const from = worktree.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID
   if (from === to) {
-    return { workspaceStatus: to, workspaceStatusRevision: worktree.workspaceStatusRevision }
+    return savedStatus(worktree)
   }
   const { id: worktreeId, instanceId, identity } = worktree
   target = statusRelocationTarget(target)
   const catalogOnOwner = ownsWorkspaceStatusCatalog(target)
   const revision = worktree.workspaceStatusRevision ?? 0
-  const relocateStatus = { from, to, instanceId, catalogOnOwner, revision }
+  const relocateStatus = { from, to, instanceId, catalogOnOwner, revision, operationId }
   const saved =
     target.kind === 'local'
       ? await window.api.worktrees.updateMeta({
@@ -138,6 +157,9 @@ export async function relocateWorktreeStatus(
             { timeoutMs: 15_000, expectedEnvironmentRuntimeId }
           )
         ).worktree
+  if (operationId && saved?.workspaceStatusMoveId === operationId && saved.workspaceStatus !== to) {
+    throw new Error('Workspace status relocation was superseded')
+  }
   if (saved && saved.instanceId !== instanceId) {
     return undefined
   }
@@ -145,7 +167,15 @@ export async function relocateWorktreeStatus(
   if (!saved || (status === from && (saved.workspaceStatusRevision ?? 0) === revision)) {
     throw new Error('Workspace status relocation was not applied')
   }
-  return { workspaceStatus: status, workspaceStatusRevision: saved.workspaceStatusRevision }
+  return savedStatus(saved)
+}
+
+export function savedStatus(saved: Worktree) {
+  return {
+    workspaceStatus: saved.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
+    workspaceStatusRevision: saved.workspaceStatusRevision,
+    workspaceStatusMoveId: saved.workspaceStatusMoveId
+  }
 }
 
 export function persistWorktreeMeta(
@@ -154,7 +184,7 @@ export function persistWorktreeMeta(
   updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation,
   executionHostId?: ExecutionHostId,
   identityKey?: string
-): Promise<void> {
+): Promise<Worktree | null | undefined> {
   const operation = persistWorktreeMetaUntracked(
     target,
     worktreeId,
@@ -186,14 +216,13 @@ async function persistWorktreeMetaUntracked(
   updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation,
   executionHostId?: ExecutionHostId,
   identityKey?: string
-): Promise<void> {
+): Promise<Worktree | null | undefined> {
   if (target.kind === 'local') {
-    await window.api.worktrees.updateMeta({
+    return window.api.worktrees.updateMeta({
       worktreeId,
       ...(executionHostId ? { executionHostId } : {}),
       updates
     })
-    return
   }
   // Shared-agent unread marks stay local; the owner's host refuses writes and owns its own marks.
   if (sharedBotHostFor(target) !== null && isLocalSharedUnreadUpdate(updates)) {
@@ -270,13 +299,15 @@ async function persistWorktreeMetaUntracked(
       compatibleUpdates = olderHostUpdates
     }
   }
-  await callRuntimeRpc<unknown>(
-    target,
-    'worktree.set',
-    {
-      worktree: identityKey ? `identity:${identityKey}` : toRuntimeWorktreeSelector(worktreeId),
-      ...encodeMetaClearsForRuntimeRpc(compatibleUpdates)
-    },
-    { timeoutMs: 15_000 }
-  )
+  return (
+    await callRuntimeRpc<RpcResultByMethod['worktree.set']>(
+      target,
+      'worktree.set',
+      {
+        worktree: identityKey ? `identity:${identityKey}` : toRuntimeWorktreeSelector(worktreeId),
+        ...encodeMetaClearsForRuntimeRpc(compatibleUpdates)
+      },
+      { timeoutMs: 15_000 }
+    )
+  ).worktree
 }

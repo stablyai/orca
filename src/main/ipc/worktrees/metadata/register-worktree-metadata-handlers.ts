@@ -83,6 +83,7 @@ export function registerWorktreeMetadataHandlers(
             }
           : validatedUpdates
       const sanitizedUpdates = stripOrcaProvenanceMetaUpdates(updates)
+      delete sanitizedUpdates.workspaceStatusMoveId
       // Late terminal activity must not resurrect a removed folder instance (#22712).
       if (isRemovedFolderWorkspaceInstance(store, args.worktreeId, executionHostId)) {
         return null
@@ -108,6 +109,7 @@ export function registerWorktreeMetadataHandlers(
         }
         assertRelocationDestination(move, store.getUI().workspaceStatuses)
         sanitizedUpdates.workspaceStatus = move.to
+        sanitizedUpdates.workspaceStatusMoveId = move.operationId
       }
       const meta = store.setWorktreeMeta(target, sanitizedUpdates)
       if (sanitizedUpdates.isUnread !== undefined) {
@@ -129,7 +131,9 @@ export function registerWorktreeMetadataHandlers(
         }
         broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:diffCommentsChanged', change)
       }
-      // Local optimistic state is current; notifying it would re-sort the sidebar (#209).
+      if (sanitizedUpdates.workspaceStatus !== undefined) {
+        notifyWorktreesChanged(mainWindow, getRepoIdFromWorktreeId(args.worktreeId))
+      }
       if (args.updates.displayName !== undefined) {
         // Remote clients need rename pushes; per-click unread changes must remain event-free.
         runtime.parts.events.notifyWorktreesChangedForRemoteClients(

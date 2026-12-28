@@ -43,7 +43,8 @@ function metadataOwner() {
       getAllWorktreeMeta: () => rows,
       getWorktreeMeta: (id) => rows[id],
       getWorktreeMetaForHost: (id, host) => (rows[id]?.hostId === host ? rows[id] : undefined),
-      setWorktreeMeta: (target, updates) => (rows[target.id] = { ...rows[target.id], ...updates })
+      setWorktreeMeta: (target, updates) =>
+        (rows[target.id] = mergeWorktreeMetaForWrite(rows[target.id], updates))
     })
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only these.
@@ -88,6 +89,39 @@ it('preserves a newer assignment back to the same column during a delayed reloca
     workspaceStatusRevision: 2
   })
   expect(rows[ID].workspaceStatus).toBe('qa')
+})
+
+it('records the first relocation even when a checkout had no metadata', () => {
+  const operationId = '0d4c5925-6021-4408-82e6-7ea7c401e016'
+  const saved = mergeWorktreeMetaForWrite(undefined, {
+    workspaceStatus: 'todo',
+    workspaceStatusMoveId: operationId
+  })
+  expect(saved).toMatchObject({
+    workspaceStatus: 'todo',
+    workspaceStatusRevision: 1,
+    workspaceStatusMoveId: operationId
+  })
+})
+
+it('retains the move receipt until another writer reassigns the card', async () => {
+  const { rows, context } = metadataOwner()
+  rows[ID].workspaceStatus = 'qa'
+  const operationId = '9d55d90a-d0ed-4603-a443-2912d2179975'
+  const request = WorktreeSet.parse({
+    worktree: `id:${ID}`,
+    relocateStatus: { from: 'qa', to: 'todo', instanceId: 'root', operationId }
+  })
+  await WORKTREE_SET_METHOD.handler(request, context)
+  rows[ID] = mergeWorktreeMetaForWrite(rows[ID], { comment: 'Notes' })
+  expect((await WORKTREE_SET_METHOD.handler(request, context)).worktree).toMatchObject({
+    workspaceStatus: 'todo',
+    workspaceStatusRevision: 1,
+    workspaceStatusMoveId: operationId
+  })
+  rows[ID] = mergeWorktreeMetaForWrite(rows[ID], { workspaceStatus: 'qa' })
+  expect(rows[ID].workspaceStatusMoveId).toBeUndefined()
+  expect(rows[ID].workspaceStatusRevision).toBe(2)
 })
 
 it('refuses a retired destination on the catalog owner', async () => {

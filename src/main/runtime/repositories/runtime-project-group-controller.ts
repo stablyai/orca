@@ -3,6 +3,8 @@ import {
   assertRelocationDestination,
   type WorkspaceStatusRelocation
 } from '#shared/rpc-contract/workspaces/workspace-status-relocation'
+import { resolveQualifiedFolderWorkspaceResult } from '#shared/folder-workspaces/folder-workspace-execution-host'
+import { folderCatalogOf } from '../workspaces/catalog/workspace-selector-candidates'
 import { THREAD_HOME_REQUEST } from '../../../shared/folder-workspaces/thread-home'
 import { createThreadWorkspace, isThreadHomeAllocation } from './thread-home'
 import type {
@@ -16,7 +18,10 @@ import { getSetupConfig } from '../../../shared/workspace-setup/hooks/orca-hook-
 import type { FolderWorkspaceCreateResult } from '../../../shared/folder-workspaces/folder-workspace-create'
 import type { RuntimeGroupFolderCreateInput } from '../workspaces/creation/runtime-group-folder-setup'
 import { refuseWslHostWindowsDrivePath } from '../terminal/launch/wsl-host-windows-drive-guard'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+import type {
+  FolderWorkspace,
+  FolderWorkspaceStatusOwner
+} from '../../../shared/folder-workspaces/folder-workspace-types'
 import type {
   ProjectGroup,
   ProjectGroupMutation,
@@ -274,7 +279,10 @@ export class RuntimeProjectGroupController {
   async updateFolderWorkspace(
     folderWorkspaceId: string,
     updates: FolderWorkspaceUpdates,
-    options: FolderWorkspaceMutationOptions & { relocateStatus?: WorkspaceStatusRelocation } = {}
+    options: FolderWorkspaceMutationOptions & {
+      relocateStatus?: WorkspaceStatusRelocation
+      statusOwner?: FolderWorkspaceStatusOwner
+    } = {}
   ): Promise<FolderWorkspace | null> {
     const store = this.deps.getStore()
     if (!store) {
@@ -311,19 +319,31 @@ export class RuntimeProjectGroupController {
     }
     const move = options.relocateStatus
     if (move) {
-      const current = store.getFolderWorkspaces().find((entry) => entry.id === folderWorkspaceId)
+      const selected = resolveQualifiedFolderWorkspaceResult(
+        folderCatalogOf(store),
+        folderWorkspaceId
+      )
       if (
-        !current ||
+        selected.kind !== 'selected' ||
+        (options.statusOwner && selected.value.hostId !== options.statusOwner.hostId)
+      ) {
+        return null
+      }
+      const current = selected.value.workspace
+      if (
         current.createdAt !== move.createdAt ||
         (current.workspaceStatusRevision ?? 0) !== (move.revision ?? 0) ||
         current.workspaceStatus !== move.from
       ) {
-        return current ?? null
+        return current
       }
       assertRelocationDestination(move, store.getUI?.().workspaceStatuses)
       updates = { ...updates, workspaceStatus: move.to }
     }
-    const updated = store.updateFolderWorkspace(folderWorkspaceId, updates)
+    const updated = store.updateFolderWorkspace(folderWorkspaceId, updates, {
+      statusOwner: options.statusOwner,
+      operationId: move?.operationId
+    })
     if (updated) {
       this.deps.notifyReposChanged()
     }

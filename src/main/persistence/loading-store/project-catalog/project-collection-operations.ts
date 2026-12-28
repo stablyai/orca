@@ -191,9 +191,10 @@ export class ProjectCollectionOperations {
 
   updateFolderWorkspace(
     id: string,
-    updates: Parameters<FolderWorkspacePersistenceOperations['updateFolderWorkspace']>[1]
+    updates: Parameters<FolderWorkspacePersistenceOperations['updateFolderWorkspace']>[1],
+    options?: Parameters<FolderWorkspacePersistenceOperations['updateFolderWorkspace']>[2]
   ): FolderWorkspace | null {
-    return this.folders().updateFolderWorkspace(id, updates)
+    return this.folders().updateFolderWorkspace(id, updates, options)
   }
 
   removeFolderWorkspace(id: string): boolean {
