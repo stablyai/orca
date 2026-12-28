@@ -16,6 +16,8 @@ const recordSchema = z.object({
   buildId: buildSchema.nullable(),
   /** Launches of `buildId` that have not drawn yet. */
   undrawn: z.number().int().nonnegative().catch(0),
+  /** Whether `buildId` has ever drawn; one just put in place has not. */
+  drawn: z.boolean().catch(false),
   /** The last page that did draw, still in the other slot. */
   previous: z.object({ slot: slotSchema, buildId: buildSchema }).nullable().catch(null),
   /** Builds this phone could not draw; never chosen again. */
@@ -27,6 +29,7 @@ export const NO_APP_PAGE: AppPageRecord = {
   slot: null,
   buildId: null,
   undrawn: 0,
+  drawn: false,
   previous: null,
   refused: []
 }
@@ -54,6 +57,7 @@ export function withoutBuild(record: AppPageRecord, buildId: string): AppPageRec
     slot: record.previous?.slot ?? null,
     buildId: record.previous?.buildId ?? null,
     undrawn: 0,
+    drawn: record.previous !== null,
     previous: null,
     refused
   }
@@ -65,6 +69,7 @@ export function withoutSlot(record: AppPageRecord): AppPageRecord {
     slot: record.previous?.slot ?? null,
     buildId: record.previous?.buildId ?? null,
     undrawn: 0,
+    drawn: record.previous !== null,
     previous: null,
     refused: record.refused
   }
@@ -92,7 +97,7 @@ export function recordDrawn(
   drawn: { slot: 'a' | 'b'; buildId: string } | null = null
 ): AppPageRecord {
   if (drawn === null || drawn.buildId === record.buildId) {
-    return { ...record, undrawn: 0 }
+    return { ...record, undrawn: 0, drawn: true }
   }
   // A newer one was put in place before this drew: it can still be gone back to.
   return record.previous === null &&
@@ -103,9 +108,10 @@ export function recordDrawn(
     : record
 }
 
-/** Where a new page may be written: never over the one on screen. */
+/** Where a new page may be written: never over the one on screen, else never over the last that drew. */
 export function slotToWrite(record: AppPageRecord, shown: 'a' | 'b' | null): 'a' | 'b' {
-  return (shown ?? record.slot) === 'a' ? 'b' : 'a'
+  const lastDrawn = record.drawn ? record.slot : (record.previous?.slot ?? record.slot)
+  return (shown ?? lastDrawn) === 'a' ? 'b' : 'a'
 }
 
 /** A page yet to draw has only `previous` behind it, in the slot a newer one would be written to. */
@@ -121,9 +127,10 @@ export function recordInstalled(
   return {
     ...installed,
     undrawn: 0,
+    drawn: false,
     previous:
       record.slot !== null && record.buildId !== null && record.slot !== installed.slot
-        ? record.undrawn === 0
+        ? record.drawn
           ? { slot: record.slot, buildId: record.buildId }
           : null
         : // Written over a page still waiting to be opened, so the way back is the one behind that.
