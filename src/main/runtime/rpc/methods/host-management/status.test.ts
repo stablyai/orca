@@ -1,15 +1,17 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { RpcDispatcher } from '../../dispatcher'
 import { STATUS_METHODS } from './status'
+
+const NOW = 1_800_000_000_000
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get reads only these row fields.
 const working = {
   paneKey: 'pane-1',
   state: 'working',
   connectionId: null,
-  receivedAt: Date.now()
+  receivedAt: NOW
 } as AgentStatusIpcPayload
 
 async function readStatus(params?: unknown): Promise<unknown> {
@@ -28,6 +30,9 @@ async function readStatus(params?: unknown): Promise<unknown> {
 
 // A shared agent's teammate view is bot-share-call-admission.test.ts's.
 describe('status.get host capacity', () => {
+  beforeEach(() => vi.useFakeTimers({ now: NOW, toFake: ['Date'] }))
+  afterEach(() => vi.useRealTimers())
+
   it('reports the host and its agents on a full status', async () => {
     expect(await readStatus()).toMatchObject({
       hostCapacity: {
