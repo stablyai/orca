@@ -9,7 +9,6 @@ export const ORCA_PROFILE_INDEX_SCHEMA_VERSION = 1
 export const DEFAULT_LOCAL_ORCA_PROFILE_ID = 'local-default'
 export const DEFAULT_LOCAL_ORCA_PROFILE_NAME = 'Personal'
 export {
-  ORCA_ACCOUNT_AVATAR_LIFECYCLE_CHANNEL,
   ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL,
   ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL
 } from './orca-profile-channels'
@@ -52,6 +51,13 @@ export type { OrcaCloudCapabilities } from './orca-cloud-capabilities'
 export type OrcaCloudSessionPersistence = 'none' | 'encrypted' | 'memory-only' | 'dev-plaintext'
 
 export type OrcaProfileAuthState = 'local' | 'unconfigured' | 'connected' | 'reconnect-required'
+
+export type OrcaAccountAvatarSession = {
+  userId: string
+  signInOrigin?: string
+  profileId: string
+  generation: number
+}
 
 export type OrcaProfileAuthStatus = {
   activeProfileId: string

@@ -23,10 +23,8 @@ export function createWebOrcaProfilesApi(): Partial<PreloadApi> {
           multiProfileUi: false
         }),
       authStatus: webOrcaProfileAuthStatus,
+      avatarWriteSession: async () => null,
       onAuthStatusChanged: () => noopUnsubscribe,
-      avatarLifecycle: async () => [],
-      canCommitAvatar: async () => false,
-      onAvatarLifecycleChanged: () => noopUnsubscribe,
       onSignInProgressChanged: () => noopUnsubscribe,
       createLocal: () =>
         Promise.resolve({

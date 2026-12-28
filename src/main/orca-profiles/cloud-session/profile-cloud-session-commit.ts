@@ -43,8 +43,6 @@ export type CloudSessionCommitGuards = {
   mayCommit?: (transition: CloudAccountTransition) => string | null
   /** The link epoch when the sign-in began; a sign-out or another sign-in since then cancels it. */
   expectedLinkEpoch?: number
-  /** Runs synchronously after the linked account is committed. */
-  onCommitted?: (transition: CloudAccountTransition) => void
 }
 
 export type CloudSessionCommitOutcome =
@@ -149,11 +147,6 @@ function installExchangedSession(args: CommitArgs): CloudSessionCommitOutcome {
     list = published
   }
   markCloudConnectAttemptLinked(attempt)
-  guards.onCommitted?.({
-    profileId,
-    nextUserId: exchange.cloud.userId,
-    currentUserId: previousCloud?.userId ?? null
-  })
   if (replaced.status === 'found' && replaced.session.refreshToken !== exchange.refreshToken) {
     revokeInBackground(
       config,

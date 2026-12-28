@@ -72,7 +72,10 @@ export function OrcaAccountAvatarSetting({
 
   async function restoreDefault(): Promise<void> {
     try {
-      await restoreDefaultOrcaAccountAvatar(storageKey)
+      if (!(await restoreDefaultOrcaAccountAvatar(storageKey))) {
+        setError('storage')
+        return
+      }
       setError(null)
       choose.current?.focus()
     } catch {
@@ -90,6 +93,11 @@ export function OrcaAccountAvatarSetting({
     let write
     try {
       write = await beginOrcaAccountAvatarWrite(storageKey)
+      if (!write) {
+        setError('storage')
+        setBusy(false)
+        return
+      }
     } catch {
       setError('storage')
       setBusy(false)
@@ -105,7 +113,9 @@ export function OrcaAccountAvatarSetting({
     }
     if (input.current) {
       try {
-        await commitOrcaAccountAvatarWrite(write, src)
+        if (!(await commitOrcaAccountAvatarWrite(write, src))) {
+          setError('storage')
+        }
       } catch {
         setError('storage')
       }

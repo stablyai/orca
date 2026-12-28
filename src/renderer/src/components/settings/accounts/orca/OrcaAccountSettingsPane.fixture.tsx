@@ -53,7 +53,18 @@ function pane(status: OrcaProfileAuthStatus, width = 720): ReturnType<typeof def
       settings: { ...getDefaultSettings('/home/mara'), skillsPageAvailable: true }
     },
     setup: () => {
-      Reflect.set(window.api, 'orcaProfiles', { authStatus: async () => status })
+      Reflect.set(window.api, 'orcaProfiles', {
+        authStatus: async () => status,
+        avatarWriteSession: async () =>
+          status.state === 'connected' && status.cloud
+            ? {
+                userId: status.cloud.userId,
+                signInOrigin: status.signInOrigin,
+                profileId: status.activeProfileId,
+                generation: 1
+              }
+            : null
+      })
       Reflect.set(window.api, 'sharedBotHosts', {
         list: async () => ({ sharing: true, hosts: [], requests: [] }),
         onChanged: () => () => {}

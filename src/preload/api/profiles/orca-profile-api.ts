@@ -1,13 +1,10 @@
 import type {
-  OrcaAccountAvatarIdentity,
-  OrcaAccountAvatarLifecycle
-} from '#shared/orca-profiles/orca-account-avatar-lifecycle'
-import type {
   AccountDeletionPreviewResult,
   AccountDeletionStartArgs,
   DesktopAccountDeletionStartResult
 } from '../../../shared/orca-profiles/account-deletion'
 import type {
+  OrcaAccountAvatarSession,
   OrcaCloudSignInProgress,
   ConnectCurrentOrcaProfileResult,
   CreateCloudLinkedOrcaProfileArgs,
@@ -38,11 +35,9 @@ export type OrcaProfileApi = {
   initialManagedDevice?: boolean
   list: () => Promise<OrcaProfileListResult>
   authStatus: () => Promise<OrcaProfileAuthStatus>
+  avatarWriteSession: () => Promise<OrcaAccountAvatarSession | null>
   /** Fires when main changed the stored auth status on its own (e.g. a revoked session). */
   onAuthStatusChanged: (callback: () => void) => () => void
-  avatarLifecycle: () => Promise<OrcaAccountAvatarLifecycle[]>
-  canCommitAvatar: (account: OrcaAccountAvatarIdentity) => Promise<boolean>
-  onAvatarLifecycleChanged: (callback: (event: OrcaAccountAvatarLifecycle) => void) => () => void
   createLocal: (args?: CreateLocalOrcaProfileArgs) => Promise<CreateLocalOrcaProfileResult>
   createCloudLinked: (
     args?: CreateCloudLinkedOrcaProfileArgs
