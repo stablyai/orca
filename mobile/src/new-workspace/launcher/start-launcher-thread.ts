@@ -9,8 +9,7 @@ import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { readAgentLaunchCreateOutcome } from '../../session/agent-launch/agent-launch-request'
 import { launchAgentInExistingWorkspace } from '../../session/agent-launch/mobile-existing-agent-launch'
 import { launchedAgentOpens } from '../../session/agent-launch/mobile-prompted-agent-launch'
-import type { nativeChatDefaultsOf } from '../../session/agent-launch/mobile-agent-launch-queries'
-import { loadNewAgentSurface } from '../../storage/session-view-preferences'
+import { phoneNativeChatDefault } from '../../session/agent-launch/phone-native-chat-default'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { sessionTabCreateTerminal } from '../../session/tabs/mobile-session-tab-write-operations'
 import { requestMobileSessionTerminalCreate } from '../../terminal/session/creation/mobile-session-terminal-create-request'
@@ -44,8 +43,8 @@ type ThreadStartArgs = {
   agent: TuiAgent | null
   prompt: string
   sessionOptions?: Readonly<Record<string, string>>
-  /** The host's own Chat or CLI default: null on a headless host nobody set one on. */
-  hostChatDefaults: ReturnType<typeof nativeChatDefaultsOf>
+  /** The project computer's settings, as it sent them. */
+  hostSettings: unknown
 }
 
 async function startPlainTerminal(args: ThreadStartArgs): Promise<LauncherThreadStart> {
@@ -83,16 +82,12 @@ export async function startLauncherThread(args: ThreadStartArgs): Promise<Launch
       await worktreeCreateCapabilityRead.request(client)
     )
     const text = args.prompt.trim()
-    // As the new-tab sheet does: this phone's own pick, else the host decides.
-    const surface = await loadNewAgentSurface()
-    const nativeChatDefault =
-      surface !== null ? surface === 'chat' : args.hostChatDefaults === null ? true : undefined
     const launched = await launchAgentInExistingWorkspace({
       client,
       hostCapabilities: status.accepted ? status.value.capabilities : null,
       worktreeId,
       agent,
-      nativeChatDefault,
+      nativeChatDefault: await phoneNativeChatDefault(args.hostSettings),
       launchSource: 'new_workspace_composer',
       ...(args.sessionOptions ? { sessionOptions: args.sessionOptions } : {}),
       ...(text ? { prompt: { text, delivery: 'submit' as const } } : {})

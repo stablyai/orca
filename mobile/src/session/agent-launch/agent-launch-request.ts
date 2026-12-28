@@ -50,6 +50,8 @@ export type WorktreeCreateAgentLaunch = {
   prompt?: AgentLaunchPrompt
   /** Model and effort the host applies on whichever route it picks. */
   sessionOptions?: Readonly<Record<string, string>>
+  /** This phone's Chat or Terminal choice; the host still opens a chat only where one can run. */
+  nativeChatDefault?: boolean
 }
 
 export type AgentLaunchCreateOutcome = {
@@ -64,14 +66,18 @@ export function agentLaunchCreateParams(
   agent: TuiAgent,
   create: WorkspaceCreateParams,
   operationId?: string | null,
-  prompt?: AgentLaunchPrompt,
-  sessionOptions?: Readonly<Record<string, string>>
+  {
+    prompt,
+    sessionOptions,
+    nativeChatDefault
+  }: Pick<WorktreeCreateAgentLaunch, 'prompt' | 'sessionOptions' | 'nativeChatDefault'> = {}
 ): RpcSendParams<'agent.launch'> {
   return {
     agent,
     ...(operationId ? { operationId } : {}),
     ...(prompt ? { prompt } : {}),
     ...(sessionOptions ? { sessionOptions: { ...sessionOptions } } : {}),
+    ...(nativeChatDefault !== undefined ? { nativeChatDefault } : {}),
     target: { kind: 'create-worktree', create: withoutReservedAgentCreateFields(create) }
   }
 }

@@ -3772,7 +3772,6 @@
       "terminalTakesNoTask": "ブランクターミナルを開きます",
       "prompt": "タスクを入力",
       "promptOrBot": "タスクを入力、または @ でボットを指定",
-      "chatWith": "チャット相手",
       "allProjects": "すべてのプロジェクト",
       "placeGone": "ワークスペースを選択",
       "allWorkspaces": "すべてのワークスペース",

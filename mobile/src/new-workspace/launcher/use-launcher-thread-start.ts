@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { isTuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent-config'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
-import { nativeChatDefaultsOf } from '../../session/agent-launch/mobile-agent-launch-queries'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { LauncherPlace } from './launcher-places'
 import { startLauncherThread, type StartedThread } from './start-launcher-thread'
@@ -59,7 +58,7 @@ export function useLauncherThreadStart(args: {
               agent: isTuiAgent(args.agent) ? args.agent : null,
               prompt,
               sessionOptions: args.sessionOptions,
-              hostChatDefaults: nativeChatDefaultsOf(args.hostSettings)
+              hostSettings: args.hostSettings
             })
           : null
       if (!result) {

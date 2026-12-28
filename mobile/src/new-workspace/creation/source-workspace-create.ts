@@ -48,6 +48,7 @@ export type CreateWorkspaceFromComposerArgs = {
   /** The agent's first message; a linked item's URL goes with it. */
   prompt?: string
   sessionOptions?: WorktreeCreateAgentLaunch['sessionOptions']
+  nativeChatDefault?: boolean
   worktreeCreateIdempotency: WorktreeCreateIdempotencyProbe
   agentLaunchSupported: WorktreeCreateAgentLaunch['supported']
   branchIntentSupported?: boolean | Promise<boolean>
@@ -128,7 +129,10 @@ export function composerSetupHooksCreateSource(
 
 function resolveComposerAgentLaunch(
   agentId: TuiAgent | undefined,
-  args: Pick<CreateWorkspaceFromComposerArgs, 'agentLaunchSupported' | 'sessionOptions'>,
+  args: Pick<
+    CreateWorkspaceFromComposerArgs,
+    'agentLaunchSupported' | 'sessionOptions' | 'nativeChatDefault'
+  >,
   prompt?: AgentLaunchPrompt
 ): WorktreeCreateAgentLaunch | undefined {
   return agentId
@@ -136,7 +140,8 @@ function resolveComposerAgentLaunch(
         agent: agentId,
         supported: args.agentLaunchSupported,
         ...(prompt ? { prompt } : {}),
-        ...(args.sessionOptions ? { sessionOptions: args.sessionOptions } : {})
+        ...(args.sessionOptions ? { sessionOptions: args.sessionOptions } : {}),
+        nativeChatDefault: args.nativeChatDefault
       }
     : undefined
 }

@@ -3704,7 +3704,6 @@
       "terminalTakesNoTask": "開啟空白終端機",
       "prompt": "描述任務",
       "promptOrBot": "描述任務，或用 @ 選擇 bot",
-      "chatWith": "聊天對象",
       "allProjects": "所有專案",
       "placeGone": "選擇工作區",
       "allWorkspaces": "所有工作區",

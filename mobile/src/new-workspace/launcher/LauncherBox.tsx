@@ -11,9 +11,9 @@ import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-pers
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { LauncherBotStrip } from './LauncherBotStrip'
 import { launcherStylesSheet } from './launcher-styles'
 import type { LauncherDictation } from './launcher-dictation'
+import { LauncherMentionedBots } from './LauncherMentionedBots'
 import { LauncherTextField } from './LauncherTextField'
 import type { LauncherBot } from './use-launcher-bots'
 
@@ -26,12 +26,11 @@ export type LauncherBoxModel = {
   text: string
   onTextChange: (text: string) => void
   placeholder: string
-  /** Null where none can be reached: no bots, or a folder's form. */
-  bots: {
+  /** The bots an `@` being typed could mean; null while there are none. */
+  mentioned: {
     bots: readonly LauncherBot[]
     hostKey: string | undefined
-    pickedId: string | null
-    onPick: (botId: string | null) => void
+    onPick: (botId: string) => void
   } | null
   /** A blank terminal takes no task; what was typed comes back with the next agent. */
   takesText: boolean
@@ -126,9 +125,6 @@ export function LauncherBox({
   const openMenu = (next: LauncherMenu) => leaving(() => onMenuChange(next))
   return (
     <View ref={keepsKeyboard}>
-      {model.bots ? (
-        <LauncherBotStrip {...model.bots} disabled={locked || model.dictation.busy} />
-      ) : null}
       {model.tags.length > 0 ? (
         <View style={styles.tags}>
           {model.tags.map((tag) => (
@@ -170,40 +166,44 @@ export function LauncherBox({
         locked={locked}
         dictation={model.dictation}
         controls={
-          <>
-            {model.onAdd ? (
+          model.mentioned ? (
+            <LauncherMentionedBots {...model.mentioned} disabled={locked} />
+          ) : (
+            <>
+              {model.onAdd ? (
+                <Pressable
+                  style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('newWorkspace.launcher.add', 'Add an issue, PR or branch')}
+                  disabled={locked}
+                  hitSlop={3}
+                  onPress={leaving(model.onAdd)}
+                >
+                  <Plus size={19} color={colors.textPrimary} strokeWidth={2} />
+                </Pressable>
+              ) : null}
               <Pressable
-                style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
+                style={({ pressed }) => [
+                  styles.agentButton,
+                  pressed && styles.pressed,
+                  agent.disabled && styles.disabled
+                ]}
                 accessibilityRole="button"
-                accessibilityLabel={t('newWorkspace.launcher.add', 'Add an issue, PR or branch')}
-                disabled={locked}
+                accessibilityLabel={t('newWorkspace.launcher.agent', 'Agent and model: {{name}}', {
+                  name: [agent.label, agent.detail].filter(Boolean).join(' ')
+                })}
+                disabled={agent.disabled || locked}
                 hitSlop={3}
-                onPress={leaving(model.onAdd)}
+                onPress={leaving(agent.onPress)}
               >
-                <Plus size={19} color={colors.textPrimary} strokeWidth={2} />
+                {agent.icon ? <View style={styles.fixed}>{agent.icon}</View> : null}
+                <Text style={styles.agentText} numberOfLines={1}>
+                  {agent.label}
+                  {agent.detail ? <Text style={styles.agentDetail}> {agent.detail}</Text> : null}
+                </Text>
               </Pressable>
-            ) : null}
-            <Pressable
-              style={({ pressed }) => [
-                styles.agentButton,
-                pressed && styles.pressed,
-                agent.disabled && styles.disabled
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={t('newWorkspace.launcher.agent', 'Agent and model: {{name}}', {
-                name: [agent.label, agent.detail].filter(Boolean).join(' ')
-              })}
-              disabled={agent.disabled || locked}
-              hitSlop={3}
-              onPress={leaving(agent.onPress)}
-            >
-              {agent.icon ? <View style={styles.fixed}>{agent.icon}</View> : null}
-              <Text style={styles.agentText} numberOfLines={1}>
-                {agent.label}
-                {agent.detail ? <Text style={styles.agentDetail}> {agent.detail}</Text> : null}
-              </Text>
-            </Pressable>
-          </>
+            </>
+          )
         }
         send={
           <ComposerSendButton

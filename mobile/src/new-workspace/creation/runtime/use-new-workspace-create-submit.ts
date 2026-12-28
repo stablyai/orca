@@ -28,6 +28,7 @@ import {
 import { normalizeWorkspaceAgent } from '../workspace-agent-selection'
 import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../../src/shared/worktree/create-types'
 import type { AgentLaunchSupport } from '../../../session/agent-launch/agent-launch-request'
+import { phoneNativeChatDefault } from '../../../session/agent-launch/phone-native-chat-default'
 import type { WorkspaceSshGate } from '../workspace-ssh-gate'
 import type { useMobileComposerSource } from '../../source-selection/use-mobile-composer-source'
 import type { WorktreeCreateIdempotencySupport } from '../worktree-create-idempotency-policy'
@@ -243,6 +244,7 @@ export function useNewWorkspaceCreateSubmit(args: {
         client,
         prompt,
         sessionOptions: args.sessionOptions,
+        nativeChatDefault: await phoneNativeChatDefault(latestRuntimeSettings),
         setupDecision,
         approvedSetupHash: setupApproval?.approvedSetupHash,
         worktreeCreateIdempotency: args.getWorktreeCreateCutoverSupport(),

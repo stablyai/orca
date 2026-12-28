@@ -47,18 +47,12 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     backgroundColor: colors.accentBlue
   },
-  // The page ignores hitSlop, so each pill sits in a 44 pt target.
-  botStrip: { flexGrow: 0, marginHorizontal: -spacing.xs, marginBottom: spacing.xs },
-  botStripContent: { alignItems: 'center', paddingHorizontal: spacing.xs },
-  botStripLabel: {
-    ...type.chatMeta,
-    color: colors.textMuted,
-    paddingLeft: spacing.sm,
-    paddingRight: spacing.xs
-  },
-  botTarget: { height: 44, justifyContent: 'center', paddingHorizontal: spacing.xs },
-  botPill: {
-    height: 34,
+  mentions: { flex: 1, minWidth: 0 },
+  mentionsContent: { alignItems: 'center', gap: spacing.sm },
+  // The page ignores hitSlop, so each pill sits in a 44 pt target that overhangs the row.
+  mentionTarget: { height: 44, marginVertical: -spacing.sm, justifyContent: 'center' },
+  mentionPill: {
+    height: COMPOSER_CONTROL_SIZE,
     maxWidth: 180,
     flexDirection: 'row',
     alignItems: 'center',
@@ -68,9 +62,6 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     backgroundColor: colors.composerControl
   },
-  botPillPicked: { backgroundColor: colors.surfaceBright },
-  botPillText: { ...type.chatMeta, flexShrink: 1, color: colors.textPrimary },
-  botPillTextPicked: { color: colors.bgBase, fontWeight: '600' },
   tags: {
     flexDirection: 'row',
     flexWrap: 'wrap',

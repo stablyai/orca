@@ -261,6 +261,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     hostId,
     prompt,
     sessionOptions: models.sessionOptions,
+    hostSettings: runtime.runtimeSettings,
     onPromptSent: clearSentPrompt,
     setError,
     onCreated,

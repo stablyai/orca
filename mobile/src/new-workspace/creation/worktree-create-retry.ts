@@ -229,7 +229,10 @@ function legacyCreateParams(
   }
 }
 
-type AgentLaunchRoute = Pick<WorktreeCreateAgentLaunch, 'agent' | 'prompt' | 'sessionOptions'> & {
+type AgentLaunchRoute = Pick<
+  WorktreeCreateAgentLaunch,
+  'agent' | 'prompt' | 'sessionOptions' | 'nativeChatDefault'
+> & {
   replay: boolean
 }
 
@@ -257,7 +260,10 @@ async function resolveAgentLaunchRoute(
     agent: launch.agent,
     replay: support.replay,
     ...(launch.prompt ? { prompt: launch.prompt } : {}),
-    ...(launch.sessionOptions ? { sessionOptions: launch.sessionOptions } : {})
+    ...(launch.sessionOptions ? { sessionOptions: launch.sessionOptions } : {}),
+    ...(launch.nativeChatDefault !== undefined
+      ? { nativeChatDefault: launch.nativeChatDefault }
+      : {})
   }
 }
 
@@ -313,8 +319,7 @@ function sendWorktreeCreateResilient(
 ): Promise<{ response: RpcResponse; replayed: boolean }> {
   // Only the selected method's receipt can authorize replay after an ambiguous delivery.
   const launchParams = (operationId: string | null) =>
-    launch &&
-    agentLaunchCreateParams(launch.agent, params, operationId, launch.prompt, launch.sessionOptions)
+    launch && agentLaunchCreateParams(launch.agent, params, operationId, launch)
   const replayLaunch = launchParams(null)
   const launchRequest = launchParams(launchOperationId)
   const replay: AmbiguousDeliveryReplay | null = launch

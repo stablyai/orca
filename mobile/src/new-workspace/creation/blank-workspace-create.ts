@@ -22,6 +22,7 @@ export async function createBlankWorkspace(args: {
   /** The agent's first message. */
   prompt?: string
   sessionOptions?: WorktreeCreateAgentLaunch['sessionOptions']
+  nativeChatDefault?: boolean
   comment: string | undefined
   setupDecision: WorkspaceCreateSetupDecision
   approvedSetupHash?: string
@@ -37,7 +38,8 @@ export async function createBlankWorkspace(args: {
         agent: args.createdWithAgentId,
         supported: args.agentLaunchSupported,
         ...(args.prompt ? { prompt: { text: args.prompt, delivery: 'submit' as const } } : {}),
-        ...(args.sessionOptions ? { sessionOptions: args.sessionOptions } : {})
+        ...(args.sessionOptions ? { sessionOptions: args.sessionOptions } : {}),
+        nativeChatDefault: args.nativeChatDefault
       }
     : undefined
   return createWorktreeWithNameRetry({

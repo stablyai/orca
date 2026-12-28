@@ -6131,7 +6131,6 @@
       "terminalTakesNoTask": "Opens a blank terminal",
       "prompt": "Describe a task",
       "promptOrBot": "Describe a task, or @ a bot",
-      "chatWith": "Chat with",
       "allProjects": "All projects",
       "placeGone": "Choose a workspace",
       "allWorkspaces": "All workspaces",

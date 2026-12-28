@@ -56,6 +56,7 @@ export async function createGroupWorkspace(args: {
   /** The agent's first message. */
   prompt?: string
   sessionOptions?: Readonly<Record<string, string>>
+  nativeChatDefault?: boolean
 }): Promise<GroupWorkspaceCreateResult> {
   const create = { projectGroupId: args.projectGroupId, ...(args.name ? { name: args.name } : {}) }
   try {
@@ -67,7 +68,10 @@ export async function createGroupWorkspace(args: {
             agent: args.agent,
             target: { kind: 'create-folder-workspace', create },
             ...(args.prompt ? { prompt: { text: args.prompt, delivery: 'submit' } } : {}),
-            ...(args.sessionOptions ? { sessionOptions: { ...args.sessionOptions } } : {})
+            ...(args.sessionOptions ? { sessionOptions: { ...args.sessionOptions } } : {}),
+            ...(args.nativeChatDefault !== undefined
+              ? { nativeChatDefault: args.nativeChatDefault }
+              : {})
           },
           { timeoutMs: WORKTREE_CREATE_TIMEOUT_MS }
         )

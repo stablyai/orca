@@ -15,9 +15,9 @@ export function withoutBotQuery(text: string): string {
 
 export function botsNamed<T extends { name: string }>(
   bots: readonly T[],
-  query: string | null
+  query: string
 ): readonly T[] {
-  const folded = foldSearchText(query ?? '')
+  const folded = foldSearchText(query)
   return folded
     ? bots.filter(({ name }) =>
         foldSearchText(name)

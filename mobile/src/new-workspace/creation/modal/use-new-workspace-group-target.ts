@@ -17,6 +17,7 @@ import {
   type HostProjectGroup
 } from '../../../project-admission/use-host-project-groups'
 import type { ProjectAdmissionHost } from '../../../project-admission/use-project-admission-hosts'
+import { phoneNativeChatDefault } from '../../../session/agent-launch/phone-native-chat-default'
 import { getNewWorkspaceRunTarget } from '../../source-selection/presentation/new-workspace-project-targets'
 import { keepUnsentPrompt } from '../unsent-prompt'
 import { createGroupWorkspace } from '../group-workspace-create'
@@ -115,6 +116,8 @@ export function useGroupWorkspaceCreate(args: {
   hostId: string | undefined
   prompt: string
   sessionOptions?: Readonly<Record<string, string>>
+  /** The group computer's settings, as it sent them. */
+  hostSettings: unknown
   onPromptSent: (prompt: string) => void
   setError: (error: string) => void
   onCreated: (
@@ -140,7 +143,8 @@ export function useGroupWorkspaceCreate(args: {
         name: args.name.trim(),
         agent: args.agent === '__blank__' ? null : args.agent,
         prompt: args.prompt.trim(),
-        sessionOptions: args.sessionOptions
+        sessionOptions: args.sessionOptions,
+        nativeChatDefault: await phoneNativeChatDefault(args.hostSettings)
       })
       if ('error' in result) {
         triggerError()

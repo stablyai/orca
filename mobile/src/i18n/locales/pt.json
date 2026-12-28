@@ -3868,7 +3868,6 @@
       "terminalTakesNoTask": "Abre um terminal em branco",
       "prompt": "Descreva uma tarefa",
       "promptOrBot": "Descreva uma tarefa ou use @ para um bot",
-      "chatWith": "Conversar com",
       "allProjects": "Todos os projetos",
       "placeGone": "Escolha um espaço de trabalho",
       "allWorkspaces": "Todos os espaços de trabalho",

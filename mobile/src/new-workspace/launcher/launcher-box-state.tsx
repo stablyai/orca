@@ -138,7 +138,9 @@ export function launcherBoxState(args: {
   const terminal = agentSelection.selectedAgent.id === '__blank__'
   const { place } = placement
   const { bot } = bots
-  const named = botsNamed(bots.bots, launcherBotQuery(prompt))
+  const takesText = Boolean(bot) || !terminal
+  const botQuery = takesText ? launcherBotQuery(prompt) : null
+  const mentioned = botQuery === null ? [] : botsNamed(bots.bots, botQuery)
   const newWorkspaceLabel = t('newWorkspace.launcher.newWorkspace', 'New workspace')
   const startsNew = !bot && !bots.missing && !place && !placement.missing
   const typed = prompt.trim() !== ''
@@ -193,7 +195,7 @@ export function launcherBoxState(args: {
   const box: LauncherBoxModel = {
     text: prompt,
     onTextChange: setPrompt,
-    takesText: Boolean(bot) || !terminal,
+    takesText,
     dictation: args.dictation,
     placeholder: bot
       ? t('newWorkspace.launcher.messageBot', 'Message {{name}}', { name: bot.name })
@@ -202,19 +204,15 @@ export function launcherBoxState(args: {
         : bots.bots.length > 0
           ? t('newWorkspace.launcher.promptOrBot', 'Describe a task, or @ a bot')
           : t('newWorkspace.launcher.prompt', 'Describe a task'),
-    bots:
-      bots.bots.length > 0
+    mentioned:
+      mentioned.length > 0
         ? {
-            // An `@` narrows them; one nobody answers to leaves them all to choose from.
-            bots: named.length > 0 ? named : bots.bots,
+            bots: mentioned,
             hostKey: bots.hostKey,
-            pickedId: bot?.id ?? null,
             onPick: (botId) => {
               setError('')
               bots.pick(botId)
-              if (botId !== null) {
-                setPrompt(withoutBotQuery(prompt))
-              }
+              setPrompt(withoutBotQuery(prompt))
             }
           }
         : null,

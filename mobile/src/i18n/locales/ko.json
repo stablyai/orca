@@ -3778,7 +3778,6 @@
       "terminalTakesNoTask": "빈 터미널을 엽니다",
       "prompt": "작업을 설명하세요",
       "promptOrBot": "작업을 설명하거나 @로 봇을 선택하세요",
-      "chatWith": "채팅 상대",
       "allProjects": "모든 프로젝트",
       "placeGone": "워크스페이스 선택",
       "allWorkspaces": "모든 워크스페이스",

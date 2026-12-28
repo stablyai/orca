@@ -172,11 +172,10 @@ export function SmartWorkspaceSourceDrawer({
     onClose(row.kind === 'use-name' || row.kind === 'create-branch' ? 'name' : 'source')
   }
 
-  // Done and Return keep a typed name, as the first row offers; a pasted link is not one.
+  // On every tab the field says it takes a name, so Done and Return keep one; a pasted link is not a name.
   function finish(): void {
     const name = query.trim()
-    const naming = effectiveMode === 'text' || (effectiveMode === 'smart' && !name.includes('://'))
-    if (!naming || !name) {
+    if (!name || (effectiveMode !== 'text' && name.includes('://'))) {
       onClose()
       return
     }

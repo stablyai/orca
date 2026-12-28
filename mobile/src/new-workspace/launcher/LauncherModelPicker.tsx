@@ -39,7 +39,7 @@ import { RisenSheetRows } from '../../components/bottom-drawer/second-tap-guard'
 import type { LauncherBot } from './use-launcher-bots'
 import type { LauncherModels } from './use-launcher-models'
 
-// The rest are in All bots, so the agent's rows stay in view.
+// The rest are in All bots, so the sheet stays short.
 const LISTED_BOTS = 3
 
 type Page = 'home' | 'agent' | 'model' | 'effort'
@@ -288,9 +288,25 @@ export function LauncherModelPicker(props: {
                 <Search size={16} color={colors.textMuted} />
                 <Text style={styles.searchButtonText}>{searchLabel}</Text>
               </Pressable>
+              <ListGroup>
+                <ListRow
+                  key="agent"
+                  title={titles.agent}
+                  value={props.notice ?? (pickedBot ? undefined : selectedAgent?.label)}
+                  valueIcon={
+                    props.notice || pickedBot ? undefined : (
+                      <MobileAgentIcon agentId={selectedAgentId} size={16} />
+                    )
+                  }
+                  navigates
+                  onPress={() => setPage('agent')}
+                />
+                {!pickedBot && !props.notice && model ? summaryRow(model, 'model') : null}
+                {!pickedBot && !props.notice && effort ? summaryRow(effort, 'effort') : null}
+              </ListGroup>
               {bots.length > 0 ? (
                 <>
-                  <SectionHeader title={t('newWorkspace.launcher.bots', 'Bots')} first />
+                  <SectionHeader title={t('newWorkspace.launcher.bots', 'Bots')} />
                   <ListGroup separatorInset={LIST_LEADING_INSET}>
                     {[
                       ...listedBots.map((bot) => listRow({ ...botRow(bot), value: undefined })),
@@ -307,25 +323,8 @@ export function LauncherModelPicker(props: {
                         : [])
                     ]}
                   </ListGroup>
-                  <SectionHeader title={t('home.tabs.agents', 'Agents')} />
                 </>
               ) : null}
-              <ListGroup>
-                <ListRow
-                  key="agent"
-                  title={titles.agent}
-                  value={props.notice ?? selectedAgent?.label}
-                  valueIcon={
-                    props.notice ? undefined : (
-                      <MobileAgentIcon agentId={selectedAgentId} size={16} />
-                    )
-                  }
-                  navigates
-                  onPress={() => setPage('agent')}
-                />
-                {!pickedBot && !props.notice && model ? summaryRow(model, 'model') : null}
-                {!pickedBot && !props.notice && effort ? summaryRow(effort, 'effort') : null}
-              </ListGroup>
             </>
           ) : page === 'agent' ? (
             <ListGroup separatorInset={LIST_LEADING_INSET}>
