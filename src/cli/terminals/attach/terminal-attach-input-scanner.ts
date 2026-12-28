@@ -30,6 +30,10 @@ const LONGEST_TYPED_ESCAPE = 2
 const CSI = '\u001b['
 // Replies carry parameters, so a held CSI completed without one was typed: Alt-[ then a key.
 const CSI_PARAMETER_RE = /[0-?]/
+// A cursor position query (DSR 6 or DECXCPR) in the attached program's output; one split across frames keeps up to 4 chars in the earlier one.
+// oxlint-disable-next-line no-control-regex -- matches the ESC that starts the query
+const CURSOR_REPORT_QUERY_RE = /\u001b\[\??6n/g
+const CURSOR_REPORT_QUERY_TAIL = 4
 /** How long a lone Escape or Alt key waits for the next read before it goes out, as with tmux's escape-time. */
 export const HELD_INPUT_FLUSH_MS = 10
 /** How long a longer fragment, such as a reply split across reads (over SSH too), waits before it goes out as keys. */
@@ -44,6 +48,19 @@ export class AttachInputScanner {
   private armed = false
   private pasting = false
   private held = ''
+  private cursorReportsAwaited = 0
+  private outputTail = ''
+
+  /** Counts the cursor position queries in output written to this terminal: only those make its CPR-shaped input a reply. */
+  observeOutput(output: string): void {
+    const text = this.outputTail + output
+    let counted = 0
+    for (const query of text.matchAll(CURSOR_REPORT_QUERY_RE)) {
+      this.cursorReportsAwaited += 1
+      counted = query.index + query[0].length
+    }
+    this.outputTail = text.slice(Math.max(counted, text.length - CURSOR_REPORT_QUERY_TAIL))
+  }
 
   /** How long held input waits for its rest before a `final` scan sends it as keys; null when nothing waits. */
   get flushAfterMs(): number | null {
@@ -132,7 +149,16 @@ export class AttachInputScanner {
     }
     const replyEnd = terminalQueryReplyEnd(text, index)
     if (replyEnd !== -1) {
-      return { kind: 'reply', text: text.slice(index, replyEnd) }
+      const reply = text.slice(index, replyEnd)
+      // Modified F3 (Shift-F3 is ESC[1;2R) is byte-identical to a cursor report, so only an awaited report is a reply.
+      if (!reply.endsWith('R')) {
+        return { kind: 'reply', text: reply }
+      }
+      if (this.cursorReportsAwaited === 0) {
+        return { kind: 'key', text: reply }
+      }
+      this.cursorReportsAwaited -= 1
+      return { kind: 'reply', text: reply }
     }
     const passive = kittyPassiveKeyAt(text, index)
     if (passive) {

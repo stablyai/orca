@@ -94,6 +94,7 @@ export async function runTerminalAttach(
     settled = true
     resolveOutcome(next)
   }
+  const scanner = new AttachInputScanner()
   let outputTail = ''
   const onFrame = (raw: unknown): void => {
     writeFrame(raw)
@@ -113,6 +114,7 @@ export async function runTerminalAttach(
       const written = outputTail.length
       outputTail = ALT_SCREEN_LEAVE_START_RE.exec(joined)?.[0] ?? ''
       process.stdout.write(keepAltScreen(joined).slice(written))
+      scanner.observeOutput(chunk)
     } else if (type === 'scrollback') {
       outputTail = ''
       process.stdout.write('\u001b[0m\u001b[H\u001b[2J\u001b[3J')
@@ -133,7 +135,6 @@ export async function runTerminalAttach(
     }
   }
   const decoder = new StringDecoder('utf8')
-  const scanner = new AttachInputScanner()
   let input: TerminalAttachInput | null = null
   // Input typed before the host shows a live screen waits here; Ctrl-C or the detach keys cancel the connect.
   const early: AttachInputPart[] = []

@@ -27,11 +27,16 @@ it('detaches on Ctrl-\\ then q in any encoding, even split across reads, and for
 
 it('separates query replies from keys across reads, sends a held lone Escape as a key, and leaves pastes alone', () => {
   const scanner = new AttachInputScanner()
+  scanner.observeOutput('\u001b[6n')
+  scanner.observeOutput('\u001b[?')
+  scanner.observeOutput('6n')
   expect(scanner.scan('a\u001b[1;1Rb\u001b[12;')).toEqual({
     parts: [keys('a'), reply('\u001b[1;1R'), keys('b')],
     detach: false
   })
   expect(scanner.scan('40R')).toEqual({ parts: [reply('\u001b[12;40R')], detach: false })
+  // Shift-F3 is a cursor report nobody asked for, so it stays a key.
+  expect(scanner.scan('\u001b[1;2R').parts).toEqual([keys('\u001b[1;2R')])
 
   expect(scanner.scan('\u001b').parts).toEqual([])
   expect(scanner.scan('', true).parts).toEqual([keys('\u001b')])
@@ -54,12 +59,14 @@ it('keeps a paste end marker and a reply fragment whole across the flush delay, 
   expect(colon.scan('1u')).toEqual({ parts: [], detach: true })
 
   const split = new AttachInputScanner()
+  split.observeOutput('\u001b[6n')
   expect(split.scan('\u001b[1;4').parts).toEqual([])
   expect(split.flushAfterMs).toBe(HELD_SEQUENCE_FLUSH_MS)
   expect(split.scan('0R').parts).toEqual([reply('\u001b[1;40R')])
 
   // Alt-[ and a typed Alt-Shift-P burst wait out the longer delay, then go out as keys.
   const csiSplit = new AttachInputScanner()
+  csiSplit.observeOutput('\u001b[6n')
   expect(csiSplit.scan('\u001b[').parts).toEqual([])
   expect(csiSplit.flushAfterMs).toBe(HELD_SEQUENCE_FLUSH_MS)
   expect(csiSplit.scan('', true).parts).toEqual([keys('\u001b[')])
