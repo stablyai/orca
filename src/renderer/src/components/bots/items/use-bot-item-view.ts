@@ -21,6 +21,7 @@ import {
   recordBotItemShow,
   withBotItemViewChanges
 } from './bot-item-view-scheduler'
+import { botErrorMessage } from '../core/bot-presentation'
 import { BotItemOwnerCheck } from './bot-item-owner-check'
 import { showBotItem, type BotItemShow } from './list/use-bot-items'
 
@@ -35,8 +36,15 @@ export type BotItemViewRead = {
   hasEarlier: boolean
   /** The last ask for older events failed; they still wait. */
   earlierFailed?: boolean
+  /** Why, in the user's language. */
+  earlierFailedReason?: string
+  /** Older events are being read; a failure before stays up until this read lands. */
+  loadingEarlier?: boolean
   /** The latest read failed; `item`, if any, is the last good read. */
   failed: boolean
+  failedReason?: string
+  /** `retry` is reading again; the failure stays up until it lands. */
+  retrying?: boolean
   /** The host has no such item any more; the last read, if any, stays up. */
   deleted: boolean
   /** The host refused access to the item. */
@@ -100,7 +108,11 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
       (listed ? { item: listed, events: [], earlierCursor: null, eventsRead: false } : null)
   )
   const [failed, setFailed] = useState(false)
+  const [failedReason, setFailedReason] = useState<string>()
+  const [retrying, setRetrying] = useState(false)
   const [earlierFailed, setEarlierFailed] = useState(false)
+  const [earlierFailedReason, setEarlierFailedReason] = useState<string>()
+  const [loadingEarlier, setLoadingEarlier] = useState(false)
   const [deleted, setDeleted] = useState(false)
   const [forbidden, setForbidden] = useState(false)
   const [refreshed, setRefreshed] = useState(false)
@@ -203,6 +215,8 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
         if (live) {
           lastReadFailed = true
           recordBotItemShow(hostId, classifyBotItemShowError(error))
+          // Gone, it shows as failed only when the owner check failed, which "not found" doesn't explain.
+          setFailedReason(isBotItemGone(error) ? undefined : botErrorMessage(error))
         }
         if (live && isRuntimeScopeForbiddenError(error)) {
           setForbidden(true)
@@ -221,6 +235,9 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
             setFailed(true)
           }
         }
+      }
+      if (live) {
+        setRetrying(false)
       }
     })
     scheduler.schedule(true)
@@ -263,6 +280,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
       return view.hostId === hostId && view.uid === uid && view.loaded?.earlierCursor === before
     }
     const read = async (owner: string): Promise<void> => {
+      setLoadingEarlier(true)
       try {
         const page = await showBotItem({ hostId, id: owner }, uid, {
           newest: true,
@@ -275,6 +293,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
         recordBotItemShow(hostId, 'bot_item_show_ok')
         retryAfterMove.current = null
         setEarlierFailed(false)
+        setLoadingEarlier(false)
         setLoaded((prev) =>
           prev?.earlierCursor === before
             ? {
@@ -306,6 +325,8 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
         recordBotItemShow(hostId, classifyBotItemShowError(error))
         console.warn('[bots] items: reading earlier activity failed', error)
         setEarlierFailed(true)
+        setEarlierFailedReason(botErrorMessage(error))
+        setLoadingEarlier(false)
       }
     }
     void read(id)
@@ -318,10 +339,17 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     refreshed,
     hasEarlier: Boolean(loaded?.earlierCursor),
     earlierFailed: earlierFailed && !deleted,
+    earlierFailedReason,
+    loadingEarlier,
     failed: (failed || forbidden) && !deleted,
+    failedReason,
+    retrying,
     deleted,
     forbidden,
     loadEarlier,
-    retry: () => setAttempt((value) => value + 1)
+    retry: () => {
+      setRetrying(true)
+      setAttempt((value) => value + 1)
+    }
   }
 }

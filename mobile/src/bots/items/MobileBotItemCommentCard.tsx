@@ -1,9 +1,8 @@
 // One comment in an item's Activity, on its own card: a face, who and when on one line, the reply it
 // quotes, its words at the body size with its images and files, a question's lines, and for a comment
-// sent from the box, Sending… while it's on its way and Not sent · Retry · Discard if it didn't arrive.
+// sent from the box, Sending… while it's on its way and Not sent, Retry and Discard if it didn't arrive.
 import { useEffect, useRef, useState, type Ref } from 'react'
-import { Animated, Pressable, Text, View, type HostInstance } from 'react-native'
-import { CircleAlert } from 'lucide-react-native'
+import { Animated, Text, View, type HostInstance } from 'react-native'
 import type { BotItemActivityEntry } from '../../../../src/shared/bots/items/bot-item-activity'
 import {
   botItemActorName,
@@ -15,6 +14,7 @@ import type { Bot } from '../../../../src/shared/bot-types'
 import { botInitial } from '../../../../src/shared/bots/avatars/bot-avatar-fallback'
 import {
   createBotItemSendingCueHook,
+  isBotItemCommentUnsent,
   type BotItemPendingCommentNotice
 } from '../../../../src/shared/bots/items/bot-item-pending-comment-row'
 import type { BotItemSentAnswers } from '../../../../src/shared/bots/items/use-bot-item-question-steps'
@@ -34,12 +34,11 @@ import {
   type MobileBotItemAttachmentSource
 } from './MobileBotItemCommentAttachments'
 import { MobileBotItemQuestionLines } from './MobileBotItemQuestionLines'
+import { MobileBotItemUnsentLine } from './MobileBotItemUnsentLine'
 import { MobileBotItemReplyQuote } from './MobileBotItemReplyQuote'
 import { useBotItemProse } from './bot-item-prose-scale'
 import { useMobileMessageTime } from '../../session/native-chat/transcript/messages/use-mobile-message-time'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
-const ICON = 13
 export const BOT_ITEM_COMMENT_FACE = 24
 // Two cards sit this far apart: half of it each side.
 const CARD_GAP = spacing.md
@@ -114,7 +113,6 @@ export function MobileBotItemCommentCard({
   /** The docked answer card asks this comment's open lines now. */
   asking?: boolean
 }) {
-  const colors = useMobileColors()
   const styles = useThemedStyles(botItemCommentCardStyles)
   const t = useMobileTranslation()
   const { event, replyTo, waiting } = entry
@@ -142,13 +140,21 @@ export function MobileBotItemCommentCard({
               <Text style={styles.author} numberOfLines={1}>
                 {name}
               </Text>
-              {/* Its own text, spaced by the row's gap: a space inside would land on the wrong side in RTL. */}
-              <Text style={styles.meta} accessibilityElementsHidden importantForAccessibility="no">
-                ·
-              </Text>
-              <Text style={styles.meta} accessibilityLabel={time.full(event.at)}>
-                {time.label(event.at)}
-              </Text>
+              {isBotItemCommentUnsent(notice) ? null : (
+                <>
+                  {/* Its own text, spaced by the row's gap: a space inside would land on the wrong side in RTL. */}
+                  <Text
+                    style={styles.meta}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no"
+                  >
+                    ·
+                  </Text>
+                  <Text style={styles.meta} accessibilityLabel={time.full(event.at)}>
+                    {time.label(event.at)}
+                  </Text>
+                </>
+              )}
             </View>
           </View>
         ) : null}
@@ -182,28 +188,10 @@ export function MobileBotItemCommentCard({
             asking={asking}
           />
         ) : null}
-        {notice?.kind === 'sending' ? (
+        {notice?.kind === 'failure' || (notice?.kind === 'sending' && notice.retry) ? (
+          <MobileBotItemUnsentLine notice={notice} onRetry={onRetry} onDiscard={onDiscard} />
+        ) : notice?.kind === 'sending' ? (
           <SendingNote key={notice.showAt} showAt={notice.showAt} />
-        ) : null}
-        {notice?.kind === 'failure' ? (
-          <View style={styles.failed}>
-            <CircleAlert size={ICON} color={colors.statusRed} />
-            <Text style={[styles.line, styles.notSent]}>
-              {notice.canRetry
-                ? t('bots.items.activity.notSent', 'Not sent.')
-                : t('bots.items.activity.mayHaveArrived', 'May have arrived.')}
-            </Text>
-            {notice.canRetry ? (
-              <Pressable onPress={onRetry} accessibilityRole="button" hitSlop={8}>
-                <Text style={[styles.line, styles.retry]}>
-                  {t('bots.items.activity.retry', 'Retry')}
-                </Text>
-              </Pressable>
-            ) : null}
-            <Pressable onPress={onDiscard} accessibilityRole="button" hitSlop={8}>
-              <Text style={styles.line}>{t('bots.items.activity.discard', 'Discard')}</Text>
-            </Pressable>
-          </View>
         ) : null}
       </View>
       {!showSender ? (
@@ -283,16 +271,8 @@ export const botItemCommentCardStyles = themedStyleSheet((colors) => ({
     gap: spacing.xs
   },
   author: { ...type.rowTitle, flexShrink: 1, fontWeight: '600', color: colors.textPrimary },
-  failed: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginTop: spacing.xs
-  },
   waitText: { flexShrink: 1 },
   empty: { opacity: 0 },
-  notSent: { color: colors.statusRed },
-  retry: { fontWeight: '600', color: colors.textPrimary },
   line: { ...type.footnote, color: colors.textMuted },
   meta: { ...type.meta, flexShrink: 0, color: colors.textMuted }
 }))

@@ -18,6 +18,8 @@ export type PhoneBotItemView = {
   hasEarlier: boolean
   /** The last ask for older events failed; they still wait. */
   earlierFailed: boolean
+  /** Older events are being read; a failure before stays up until this read lands. */
+  loadingEarlier: boolean
   /** The latest read failed; `item` is the last good read, if any. */
   failed: boolean
   /** The host doesn't have this item. */
@@ -32,6 +34,7 @@ type Loaded = {
   events: BotItemEvent[]
   earlierCursor: string | null
   earlierFailed: boolean
+  loadingEarlier: boolean
 }
 
 const loadedFrom = (uid: string, page: BotItemShowRead): Loaded => ({
@@ -39,7 +42,8 @@ const loadedFrom = (uid: string, page: BotItemShowRead): Loaded => ({
   item: page.item,
   events: page.events,
   earlierCursor: page.earlierCursor ?? null,
-  earlierFailed: false
+  earlierFailed: false,
+  loadingEarlier: false
 })
 
 let seed: { itemKey: string; page: BotItemShowRead } | null = null
@@ -153,12 +157,15 @@ export function usePhoneBotItemView({
     if (!client || !before) {
       return
     }
+    setLoaded((prev) =>
+      prev?.uid === uid && prev.earlierCursor === before ? { ...prev, loadingEarlier: true } : prev
+    )
     void readBotItemEvents(client, uid, { newest: true, before }).then((page) => {
       if (page.kind !== 'read') {
         // Only while the view is still on this item and cursor: a later page owns its own failure.
         setLoaded((prev) =>
           prev?.uid === uid && prev.earlierCursor === before
-            ? { ...prev, earlierFailed: true }
+            ? { ...prev, earlierFailed: true, loadingEarlier: false }
             : prev
         )
         return
@@ -173,7 +180,8 @@ export function usePhoneBotItemView({
                   ? mergeBotItemEvents(page.value.events, prev.events)
                   : prev.events,
               earlierCursor: page.value.earlierCursor ?? null,
-              earlierFailed: false
+              earlierFailed: false,
+              loadingEarlier: false
             }
           : prev
       )
@@ -199,6 +207,7 @@ export function usePhoneBotItemView({
     events: own?.events ?? [],
     hasEarlier: Boolean(own?.earlierCursor),
     earlierFailed: own?.earlierFailed ?? false,
+    loadingEarlier: own?.loadingEarlier ?? false,
     failed: failed !== null,
     notFound: failed?.notFound === true && own === null,
     loadEarlier,

@@ -50,7 +50,7 @@ import { useBotItemView, type BotItemViewRead } from './use-bot-item-view'
 import { useBotItemColdRestoreOutcome, type BotItemRestoreResult } from './bot-item-cold-restore'
 import { useBotItemCommentAttachments } from './comments/use-bot-item-comment-attachments'
 import { useBotItemPendingComments } from './comments/use-bot-item-pending-comments'
-import { BotItemReadFailed } from './BotItemReadFailed'
+import { BotItemActivityFailed, BotItemReadFailed } from './BotItemReadFailed'
 import { BotItemNavRow } from './BotItemStepper'
 import { BotItemActivityLoading, BotItemLoading, BotItemUnread } from './BotItemLoading'
 import { BotItemCloseNote } from './status/BotItemCloseNote'
@@ -105,7 +105,7 @@ export function BotItemView(
     return (
       <BotItemUnread takeFocus={takeFocus} failed={view.failed} deleted={deleted} nav={nav}>
         {deleted ? <BotItemDeletedNotice /> : null}
-        {view.failed ? <BotItemReadFailed part="item" onRetry={view.retry} /> : null}
+        {view.failed ? <BotItemReadFailed onRetry={view.retry} /> : null}
         {!view.failed && !deleted ? <BotItemLoading /> : null}
       </BotItemUnread>
     )
@@ -270,7 +270,7 @@ export function BotItemBody(
       {notice}
       {/* Any other failed re-read stays quiet: the item is still up, and the next change reads it again. */}
       {view.failed && view.forbidden && view.eventsRead ? (
-        <BotItemReadFailed part="item" onRetry={view.retry} />
+        <BotItemReadFailed onRetry={view.retry} />
       ) : null}
       {/* Pasted-text and file pills open their preview from the bot's host; files drop anywhere here. */}
       <NativeChatMarkdownImageOwnerContext value={imageOwner}>
@@ -361,7 +361,12 @@ export function BotItemBody(
                               {t('bots.items.view.activity', 'Activity')}
                             </h3>
                             {view.hasEarlier && view.earlierFailed ? (
-                              <BotItemReadFailed part="earlier" onRetry={view.loadEarlier} />
+                              <BotItemActivityFailed
+                                part="earlier"
+                                reason={view.earlierFailedReason}
+                                retrying={view.loadingEarlier}
+                                onRetry={view.loadEarlier}
+                              />
                             ) : view.hasEarlier ? (
                               <Button
                                 variant="ghost"
@@ -387,7 +392,12 @@ export function BotItemBody(
                                 />
                               </BotItemBotNamesContext>
                             ) : activityFailed ? (
-                              <BotItemReadFailed part="activity" onRetry={view.retry} />
+                              <BotItemActivityFailed
+                                part="activity"
+                                reason={view.failedReason}
+                                retrying={view.retrying}
+                                onRetry={view.retry}
+                              />
                             ) : null}
                           </section>
                         </div>

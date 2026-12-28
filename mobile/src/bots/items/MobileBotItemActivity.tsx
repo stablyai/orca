@@ -35,6 +35,7 @@ import { MobileBotItemEventLine, MobileBotItemWorkerLine } from './MobileBotItem
 import { botItemUnansweredComment } from '../../../../src/shared/bots/items/bot-item-comment-wait'
 import { MobileBotItemCommentWaitCard } from './MobileBotItemCommentWaitCard'
 import { MobileBotItemCommentCard } from './MobileBotItemCommentCard'
+import { MobileBotItemEarlierFailed } from './MobileBotItemEarlierFailed'
 import { MobileBotItemActivityIcon } from './MobileBotItemActivityIcon'
 import { useMobileMessageTime } from '../../session/native-chat/transcript/messages/use-mobile-message-time'
 
@@ -54,6 +55,7 @@ export function MobileBotItemActivity({
   asking,
   hasEarlier = false,
   earlierFailed = false,
+  loadingEarlier = false,
   onLoadEarlier,
   onExpandEarlier
 }: {
@@ -79,6 +81,7 @@ export function MobileBotItemActivity({
   hasEarlier?: boolean
   /** The last ask for those pages failed. */
   earlierFailed?: boolean
+  loadingEarlier?: boolean
   onLoadEarlier?: () => void
   /** Called when the reader opens collapsed earlier activity so tail-follow stops pulling them down. */
   onExpandEarlier?: () => void
@@ -274,16 +277,7 @@ export function MobileBotItemActivity({
           </Text>
         </Pressable>
       ) : loadEarlier && earlierFailed ? (
-        <View style={styles.earlierFailed} accessibilityRole="alert">
-          <Text style={styles.earlierFailedText}>
-            {t('bots.items.view.earlierFailed', 'Couldn’t show earlier.')}
-          </Text>
-          <MobileBotTextButton
-            label={t('bots.items.retry', 'Retry')}
-            accent
-            onPress={loadEarlier}
-          />
-        </View>
+        <MobileBotItemEarlierFailed retrying={loadingEarlier} onRetry={loadEarlier} />
       ) : loadEarlier ? (
         <MobileBotTextButton
           label={t('bots.items.view.showEarlier', 'Show earlier')}

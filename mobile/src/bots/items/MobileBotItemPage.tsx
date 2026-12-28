@@ -348,6 +348,7 @@ export function MobileBotItemPage({
                   asking={askOpen}
                   hasEarlier={view.hasEarlier}
                   earlierFailed={view.earlierFailed}
+                  loadingEarlier={view.loadingEarlier}
                   onLoadEarlier={view.loadEarlier}
                   onExpandEarlier={jump.tail.releaseFollow}
                 />

@@ -6,8 +6,7 @@
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronRight, CircleAlert, CornerDownRight } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { ChevronRight, CornerDownRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -16,6 +15,7 @@ import { botItemCommentImages, type BotItem } from '../../../../../../shared/bot
 import { botItemCommentFiles } from '../../../../../../shared/bots/items/bot-item-comment-files'
 import {
   createBotItemSendingCueHook,
+  isBotItemCommentUnsent,
   type BotItemPendingCommentNotice
 } from '../../../../../../shared/bots/items/bot-item-pending-comment-row'
 import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
@@ -23,6 +23,7 @@ import { useNativeChatMessageTimeLabel } from '../../../native-chat/messages/row
 import { NativeChatTextAttachmentScope } from '../../../native-chat/media/text/NativeChatTextAttachments'
 import { BotItemCommentImages } from './BotItemCommentImages'
 import { BotItemCommentFiles } from './BotItemCommentFiles'
+import { BotItemUnsentLine } from './BotItemUnsentLine'
 import { stripSentImagePromptMarkers } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { BotItemActivityCard, BotItemActorAvatar } from '../activity/BotItemActivityCard'
 import { BotItemClampedText } from './BotItemClampedText'
@@ -151,7 +152,8 @@ export function BotItemCommentCard({
   )
   const showSender = showsBotItemSenderHeader(event.actor)
   const name = showSender ? botItemActorName(event, item, t, bot, viewerAccountId) : undefined
-  const fullTime = useNativeChatMessageTimeLabel(event.at)
+  const at = isBotItemCommentUnsent(notice) ? undefined : event.at
+  const fullTime = useNativeChatMessageTimeLabel(at)
   const jump =
     'rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50'
   return (
@@ -163,7 +165,7 @@ export function BotItemCommentCard({
         ) : undefined
       }
       name={name}
-      at={event.at}
+      at={at}
       grows={grows}
       tag={waiting ? <NeedsYouTag /> : null}
       quiet={done || !showSender}
@@ -172,14 +174,13 @@ export function BotItemCommentCard({
       role="article"
       aria-label={
         showSender && name !== undefined
-          ? t('bots.items.activity.commentLabel', '{{name}}, {{time}}', {
-              name,
-              time: fullTime ?? ''
-            })
+          ? fullTime
+            ? t('bots.items.activity.commentLabel', '{{name}}, {{time}}', { name, time: fullTime })
+            : name
           : (fullTime ?? undefined)
       }
       // Shown from "Replying to": a full ring and tint, easing out as it ends.
-      className="data-[flash=on]:bg-foreground/8 data-[flash=on]:ring-2 data-[flash=on]:ring-ring data-[flash=fading]:transition-[box-shadow,background-color] data-[flash=fading]:duration-600 dark:data-[flash=on]:bg-foreground/8"
+      className="group/comment data-[flash=on]:bg-foreground/8 data-[flash=on]:ring-2 data-[flash=on]:ring-ring data-[flash=fading]:transition-[box-shadow,background-color] data-[flash=fading]:duration-600 dark:data-[flash=on]:bg-foreground/8"
     >
       {replyTo ? (
         <button
@@ -310,44 +311,16 @@ export function BotItemCommentCard({
             </button>
           </div>
         ) : null}
-        {notice?.kind === 'sending' ? (
-          <SendingNote key={notice.showAt} showAt={notice.showAt} />
-        ) : null}
-        {notice?.kind === 'failure' ? (
+        {notice?.kind === 'failure' || (notice?.kind === 'sending' && notice.retry) ? (
           // Desktop post never marks delivery ambiguous, so every failure here can be retried.
-          <div className="mt-2 space-y-1.5 text-xs">
-            <div role="alert" className="flex items-start gap-1.5 [overflow-wrap:anywhere]">
-              <CircleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-destructive" />
-              {notice.uploadFailureReason === 'stalled'
-                ? t(
-                    'components.native-chat.composer.uploadStalled',
-                    'Upload stalled — check your connection and retry'
-                  )
-                : notice.uploadFailed
-                  ? t('components.native-chat.composer.uploadFailed', 'Upload failed')
-                  : t('bots.items.activity.notSent', 'Not sent.')}
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                disabled={offline}
-                onClick={onRetry}
-              >
-                {t('bots.items.activity.retry', 'Retry')}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost-muted"
-                size="xs"
-                disabled={offline}
-                onClick={onDiscard}
-              >
-                {t('bots.items.activity.discard', 'Discard')}
-              </Button>
-            </div>
-          </div>
+          <BotItemUnsentLine
+            notice={notice}
+            offline={offline}
+            onRetry={onRetry}
+            onDiscard={onDiscard}
+          />
+        ) : notice?.kind === 'sending' ? (
+          <SendingNote key={notice.showAt} showAt={notice.showAt} />
         ) : null}
       </div>
     </BotItemActivityCard>
