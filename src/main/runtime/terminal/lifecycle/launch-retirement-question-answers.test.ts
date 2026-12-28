@@ -11,6 +11,9 @@ import { withDurableRuntimeStore } from '../../construction/test-context/runtime
 import type { RpcContext } from '../../rpc/core'
 import { ORCHESTRATION_CHECK_METHODS } from '../../rpc/methods/orchestration/messaging/check-methods'
 import { registerBoundPty } from '../layout/bind-first-pane.test-fixture'
+import { RpcDispatcher } from '../../rpc/dispatcher'
+import { ORCHESTRATION_METHODS } from '../../rpc/methods/orchestration/orchestration'
+import { ORCHESTRATION_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 
 const LEAF = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 const PANE = `tab_c:${LEAF}`
@@ -142,5 +145,33 @@ describe('an owner answer its asking agent never read', () => {
       expect(seen).toContain('Wait')
       expect(seen).not.toContain(notice)
     }
+  })
+
+  it('replays a consuming check to another process without the answer its asker read', async () => {
+    const question = answerAskedByThisLaunch()
+    const dispatcher = new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS })
+    const check = (launchToken: string, callerProcessId: number) =>
+      dispatcher.dispatch({
+        id: 'check',
+        authToken: 'test',
+        method: 'orchestration.check',
+        orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+        orchestrationRequestId: 'consuming-check',
+        orchestrationCompatibilityEvidence: {
+          paneKey: PANE,
+          terminalHandle: 'term_c',
+          launchToken
+        },
+        params: { terminal: 'term_c', callerProcessId }
+      })
+
+    expect(JSON.stringify(await check(TOKEN, 101))).toContain('Wait')
+    const replay = await check('guessed', 202)
+
+    expect(replay).toMatchObject({ ok: true, result: { mutation: { replayed: true } } })
+    expect(JSON.stringify(replay)).not.toContain('Wait')
+    expect(JSON.stringify(replay)).toContain(
+      JSON.stringify(questionAnswerNotice(question.id)).slice(1, -1)
+    )
   })
 })
