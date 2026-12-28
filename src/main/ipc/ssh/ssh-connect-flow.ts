@@ -45,7 +45,6 @@ import { connectionManager } from '../../ssh/application/ssh-application-context
 import { abandonDecisionTransport } from '../../ssh/application/ssh-session-teardown'
 import { awaitTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue'
 import {
-  installLegacyRelayBridgeHost,
   hasLegacyRelayBridgedLeases,
   isLegacyRelayBridgeRunning,
   startLegacyRelayBridge
@@ -315,10 +314,7 @@ function adoptCurrentTransport(targetId: string, owner: symbol): void {
   }
 }
 
-export function installSshBridgeBeforeReady(
-  store: Store,
-  runtime?: OrcaRuntimeService
-): () => void {
+export function installSshBridgeBeforeReady(store: Store, runtime?: OrcaRuntimeService): void {
   // COMPAT(legacy-relay-bridge): terminals an older Orca's relay still runs.
   installLegacyRelayBridgeApplication({
     store,
@@ -336,8 +332,4 @@ export function installSshBridgeBeforeReady(
         connect: (id) => connectTarget(id, { quiet: true })
       })
   )
-  return () => {
-    onLastBridgedTerminalExit(null)
-    installLegacyRelayBridgeHost(null)
-  }
 }

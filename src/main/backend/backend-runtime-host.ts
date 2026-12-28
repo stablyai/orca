@@ -145,7 +145,6 @@ export async function startDesktopBackendRuntimeHost(args: {
           coreIpcHost,
           hostSend,
           callHost,
-          registerCleanup,
           awaitAfterProfileSave
         }),
       prepareCliLauncher: async () => {},
