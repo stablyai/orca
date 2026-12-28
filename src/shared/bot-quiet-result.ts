@@ -44,6 +44,12 @@ export function isQuietBotResult(message: string): boolean {
   return ONLY_MARKER_LINES.test(message)
 }
 
+/** The marker and nothing else. Outside a bot's chat any other text, such as `NO_REPLY.md`, is a
+ *  real answer. */
+export function isExactQuietMarker(message: string): boolean {
+  return message.trim() === BOT_QUIET_MARKER
+}
+
 const MARKER_WITH_CLOSER = new RegExp(`(?:^|\\s)([\`*_]*${BOT_QUIET_MARKER}\\S*[\`*_~])`, 'g')
 const INLINE_MARKER_START = new RegExp(`^${BOT_QUIET_MARKER}${MARKER_TAIL}[ \\t]+`, 'u')
 const LEADING_MARKER_LINES = new RegExp(

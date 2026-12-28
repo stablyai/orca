@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   formatOrcaSessionAddress,
   type OrcaSessionId
@@ -190,22 +190,44 @@ it('moves a replaced Home Chat its open requests once, telling no sender', async
   expect(db.botRequestOutcomes.recordBotAnswer(read)).toEqual({ posted: false })
 })
 
-it('hands the new Home Chat a request still waiting as a card in the old one, once', async () => {
-  const waiting = request('msg_waiting', OLD_HOME, 'handoff')
-  await settled(OLD_HOME)
-  expect(sends.map(({ sessionId }) => sessionId)).toEqual([OLD_HOME])
+it('keeps a read handoff open when waking the new Home fails after the notice was posted', async () => {
+  const id = request('msg_read', OLD_HOME, 'handoff')
+  db.inbox.markAsReadAndDelivered([id], { kind: 'session', sessionId: OLD_HOME })
+  vi.spyOn(runtime, 'notifyMessageArrived').mockImplementationOnce(() => {
+    throw new Error('wake failed')
+  })
 
   await replaceHome(NEW_HOME)
-  await settled(NEW_HOME)
 
-  expect(cards.get(sends[0]!.operationId)).toEqual({ kind: 'withdrawn' })
-  expect(sends.map(({ sessionId }) => sessionId)).toEqual([OLD_HOME, NEW_HOME])
-  expect(
-    db.structuredMailSends.getStructuredMailSendsForMessages([waiting]).map((row) => row.session_id)
-  ).toEqual([NEW_HOME])
-  expect(db.botRequestOutcomes.getBotRequestOutcome(waiting)).toBeNull()
+  expect(db.botRequestOutcomes.getBotRequestOutcome(id)).toBeNull()
+  expect(db.inbox.getMessageById(id)?.to_handle).toBe(formatOrcaSessionAddress(NEW_HOME))
   expect(askerTold()).toEqual([])
 })
+
+it.each(['readable', 'unreadable once'])(
+  'hands off a waiting card once when the old journal is %s',
+  async (journal) => {
+    const waiting = request('msg_waiting', OLD_HOME, 'handoff')
+    await settled(OLD_HOME)
+    expect(sends.map(({ sessionId }) => sessionId)).toEqual([OLD_HOME])
+    if (journal === 'unreadable once') {
+      vi.spyOn(cards, 'get').mockReturnValueOnce({ kind: 'unreadable' })
+    }
+
+    await replaceHome(NEW_HOME)
+    await settled(NEW_HOME)
+
+    expect(cards.get(sends[0]!.operationId)).toEqual({ kind: 'withdrawn' })
+    expect(sends.map(({ sessionId }) => sessionId)).toEqual([OLD_HOME, NEW_HOME])
+    expect(
+      db.structuredMailSends
+        .getStructuredMailSendsForMessages([waiting])
+        .map((row) => row.session_id)
+    ).toEqual([NEW_HOME])
+    expect(db.botRequestOutcomes.getBotRequestOutcome(waiting)).toBeNull()
+    expect(askerTold()).toEqual([])
+  }
+)
 
 it('tells the sender of a request whose card in the old Home Chat cannot be settled', async () => {
   const held = request('msg_held', OLD_HOME, 'handoff')
