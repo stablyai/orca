@@ -223,7 +223,7 @@ async function showTerminalWorkspace(page) {
   await sleep(3_000)
 }
 
-async function typeIntoComposer({ page, windowMs, useWindowLoadChecks = false }) {
+async function typeIntoComposer({ page, windowMs }) {
   const target = await page.evaluate(() => {
     const visible =
       [...document.querySelectorAll('.xterm-helper-textarea')].find(
@@ -280,12 +280,9 @@ async function typeIntoComposer({ page, windowMs, useWindowLoadChecks = false })
     return { note: `focus held by ${focusHolder}`, undriven: `focus held by ${focusHolder}` }
   }
   const lengthBefore = await textLength()
-  // In mode runs, count terminal delivery via window pty:data echo with zero per-key CDP calls.
-  // Legacy runs without mode flags keep main-process pty:write counting untouched.
-  const ptyEchoInstalled =
-    useWindowLoadChecks && target.terminal
-      ? await page.evaluate(() => Boolean(globalThis.__fleetGateRenderer?.startTypingEcho?.()))
-      : false
+  const ptyEchoInstalled = target.terminal
+    ? await page.evaluate(() => Boolean(globalThis.__fleetGateRenderer?.startTypingEcho?.()))
+    : false
   const typingStarted = Date.now()
   const deadline = typingStarted + windowMs
   let typed = 0
@@ -320,23 +317,13 @@ async function typeIntoComposer({ page, windowMs, useWindowLoadChecks = false })
   const planned = Math.floor((windowMs / 1_000) * TYPING_CHARS_PER_SECOND)
   // Delivery is judged against the plan, not just the keys sent, so the two allowances can't compound.
   const enough = planned * (1 - MAX_MISSED_SHARE)
-  const needed = Math.ceil(enough)
+  const delivered = target.terminal ? ptyEchoed : grew
   return {
-    note: ptyEchoInstalled
-      ? `${String(typed)} keys into ${target.label} (${String(ptyEchoed)} echoed)`
-      : `${String(typed)} keys into ${target.label}`,
-    ...(ptyEchoInstalled ? { ptyEchoed } : {}),
-    ptyWritesNeeded: target.terminal && !ptyEchoInstalled ? needed : 0,
+    note: `${String(delivered)}/${String(typed)} keys into ${target.label}`,
     undriven:
-      typed < enough
-        ? `${String(typed)} of ${String(planned)} planned keys typed`
-        : useWindowLoadChecks && target.terminal && !ptyEchoInstalled
-          ? 'window terminal echo probe unavailable'
-          : ptyEchoInstalled && ptyEchoed < enough
-            ? `${String(ptyEchoed)} of ${String(needed)} needed keys reached the terminal`
-            : !target.terminal && grew < enough
-              ? `${String(grew)} of ${String(planned)} planned keys reached the input`
-              : null,
+      delivered < enough
+        ? `${String(delivered)} of ${String(planned)} planned keys reached the input`
+        : null,
     // Run by the runner after its snapshot: leave the draft empty so the next window starts the same way.
     cleanup: async () => {
       for (let index = 0; index < typed; index += 1) {
@@ -572,7 +559,6 @@ export async function measureScenarioWindow({
   stub,
   renderer,
   storeMeasured,
-  useWindowLoadChecks = false,
   resetMainProbe,
   snapshotMainProbe
 }) {
@@ -588,7 +574,6 @@ export async function measureScenarioWindow({
       runDir,
       stub,
       renderer,
-      useWindowLoadChecks,
       resetMainProbe,
       snapshotMainProbe
     })
@@ -601,19 +586,14 @@ export async function measureScenarioWindow({
     await resetMainProbe(app)
     await renderer.reset()
     const started = Date.now()
-    driven = await SCENARIOS[name]({ page, userDataDir, windowMs, useWindowLoadChecks })
+    driven = await SCENARIOS[name]({ page, userDataDir, windowMs })
     elapsed = Date.now() - started
     main = await snapshotMainProbe(app)
     rendererSnapshot = await renderer.snapshot()
     // After the snapshot, so a scenario's cleanup (e.g. typing's backspaces) is never measured or counted.
     await driven.cleanup?.()
   }
-  const ptyWrites = main?.inByChannel?.['pty:write']?.n ?? 0
-  const undriven =
-    driven.undriven ??
-    (ptyWrites < (driven.ptyWritesNeeded ?? 0)
-      ? `${String(ptyWrites)} of ${String(driven.ptyWritesNeeded)} needed keys reached the terminal`
-      : null)
+  const undriven = driven.undriven ?? null
   const rendererForMetrics = storeMeasured
     ? rendererSnapshot
     : rendererSnapshot && {

@@ -5,10 +5,6 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { copyProfile } from './fleet-gate-copies.mjs'
-import { removeRunDir } from './fleet-gate-run-dirs.mjs'
-import { readFleetCensus } from './fleet-gate-synthetic-seed.mjs'
-
 export const BURST_CHATS = 25
 const OWNERSHIP_REFUSAL = /Cannot establish provider process ownership/i
 const LAUNCH_WAIT_MS = 120_000
@@ -213,97 +209,6 @@ export function countOwnershipRefusals(stderrText, userDataDir) {
     visit(userDataDir, 0)
   }
   return count
-}
-
-/** Quit with chats mid-turn, restart under load and continue them all, then a cold burst: every launch must start. */
-export async function burstOnce({
-  launchCopy,
-  liveCleanups,
-  recordHelper,
-  arm,
-  sha,
-  buildDir,
-  seedDir,
-  runDir,
-  outDir,
-  repoRoot,
-  minWorkspaces
-}) {
-  const userDataDir = path.join(runDir, 'user-data')
-  copyProfile(seedDir, userDataDir)
-  const stub = writeClaudeStub(path.join(runDir, 'stub'), repoRoot)
-  const extraEnv = {
-    PATH: [path.dirname(stub.command), process.env.PATH ?? ''].join(path.delimiter)
-  }
-  const label = `burst-${arm}-${sha.slice(0, 11)}`
-  const copy = (suffix) =>
-    launchCopy({ buildDir, runDir, userDataDir, label: `${label}-${suffix}`, outDir, extraEnv })
-  const result = { arm, sha, incomplete: [] }
-  let stderrOwnership = ''
-  const first = await copy('mid-turn')
-  try {
-    const { workspaces } = await readFleetCensus(first.page)
-    if (minWorkspaces && !(workspaces >= minWorkspaces)) {
-      result.incomplete.push(
-        `burst fleet loaded ${String(workspaces)} of ${String(minWorkspaces)} workspaces`
-      )
-    }
-    await pointClaudeAtStub(first.page, stub.command)
-    result.midTurn = await createChatBurst(first.page, BURST_CHATS, 0, 'slow fleet gate turn')
-    result.midTurnLaunched = await waitForLaunches(stub.launchLog, result.midTurn.sessionIds.length)
-    await new Promise((resolve) => setTimeout(resolve, 3_000))
-  } finally {
-    stderrOwnership += first.ownershipText()
-    await first.close()
-  }
-  const stopLoad = startCpuLoad(repoRoot, recordHelper())
-  liveCleanups.add(stopLoad)
-  try {
-    const second = await copy('restart')
-    try {
-      const before = countLaunches(stub.launchLog)
-      result.continuation = await continueAfterRestart(second.page, result.midTurn.sessionIds)
-      const expected = result.continuation.offered
-      result.continuationLaunched =
-        (await waitForLaunches(stub.launchLog, before + expected)) - before
-      const coldBefore = countLaunches(stub.launchLog)
-      result.cold = await createChatBurst(
-        second.page,
-        BURST_CHATS,
-        BURST_CHATS,
-        'fleet gate cold turn'
-      )
-      result.coldLaunched =
-        (await waitForLaunches(stub.launchLog, coldBefore + result.cold.sessionIds.length)) -
-        coldBefore
-    } finally {
-      stderrOwnership += second.ownershipText()
-      await second.close()
-    }
-  } finally {
-    const earlyExits = stopLoad()
-    liveCleanups.delete(stopLoad)
-    if (earlyExits > 0) {
-      result.incomplete.push(
-        `${String(earlyExits)} CPU-load worker(s) exited before the burst ended`
-      )
-    }
-  }
-  for (const [phase, batch] of [
-    ['mid-turn', result.midTurn],
-    ['cold', result.cold]
-  ]) {
-    if (batch?.requested !== BURST_CHATS) {
-      result.undersizedPhases = [...(result.undersizedPhases ?? []), phase]
-      result.incomplete.push(
-        `${phase} burst found ${String(batch?.requested)} of ${String(BURST_CHATS)} workspaces`
-      )
-    }
-  }
-  result.ownershipRefusals = countOwnershipRefusals(stderrOwnership, userDataDir)
-  removeRunDir(runDir)
-  console.log(`[fleet-gate] ${label}: ${JSON.stringify(result)}`)
-  return result
 }
 
 export { countLaunches, waitForLaunches }

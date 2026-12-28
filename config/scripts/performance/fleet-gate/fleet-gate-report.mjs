@@ -1,39 +1,7 @@
-// Turns per-run probe snapshots into the OLD vs NEW rate table and its verdict.
+import { createHash } from 'node:crypto'
+import os from 'node:os'
 import fs from 'node:fs'
-import path from 'node:path'
-import {
-  compareRunsPairs,
-  deriveFloors,
-  describeMachineClass,
-  extractSeedSize,
-  floorMetricKey,
-  floorsHash,
-  loadFloorsFile,
-  machineLoadSummary,
-  MAX_FLOOR_SHARE,
-  PAIR_METRICS,
-  precheckFloorsFile,
-  shortHash,
-  validateFloorsFile,
-  writeFloorsIfEligible
-} from './fleet-gate-pair-verdict.mjs'
-
-export {
-  compareRunsPairs,
-  deriveFloors,
-  describeMachineClass,
-  extractSeedSize,
-  floorMetricKey,
-  floorsHash,
-  loadFloorsFile,
-  machineLoadSummary,
-  MAX_FLOOR_SHARE,
-  PAIR_METRICS,
-  precheckFloorsFile,
-  shortHash,
-  validateFloorsFile,
-  writeFloorsIfEligible
-}
+// Turns per-run probe snapshots into the OLD vs NEW rate table and its verdict.
 
 // A metric regresses only when every NEW run is worse than every OLD run by more than rel × OLD + abs.
 export const METRICS = [
@@ -77,7 +45,7 @@ export const METRICS = [
 // An idle fleet has no reason to talk: above these NEW fails unless OLD (main) is already above them.
 export const IDLE_CEILINGS = { outPerSec: 10, noopOutPerSec: 2, pubsPerSec: 20, noopPubsPerSec: 5 }
 
-const round = (value) => (Math.abs(value) >= 100 ? Math.round(value) : Math.round(value * 10) / 10)
+const round = (value) => (value >= 100 ? Math.round(value) : Math.round(value * 10) / 10)
 
 export function windowMetrics(main, renderer, windowMs) {
   const seconds = windowMs / 1_000
@@ -98,13 +66,13 @@ export function windowMetrics(main, renderer, windowMs) {
     mainHeapMb: main.heapUsedMb,
     rendererHeapMb: renderer.heapUsedMb,
     mainBackendCpuPct: main.mainBackendCpuPct,
-    typingEchoP50Ms: renderer.typingEchoP50Ms ?? Number.NaN,
-    typingEchoP95Ms: renderer.typingEchoP95Ms ?? Number.NaN,
+    typingEchoP50Ms: renderer.typingEchoP50Ms,
+    typingEchoP95Ms: renderer.typingEchoP95Ms,
+    appPssMb: renderer.appPssMb,
+    appRssMb: renderer.appRssMb,
     typingEchoP99Ms: renderer.typingEchoP99Ms ?? Number.NaN,
     rendererBusyPct,
-    framesOver50: typeof renderer.framesOver50 === 'number' ? renderer.framesOver50 : Number.NaN,
-    appPssMb: typeof renderer.appPssMb === 'number' ? renderer.appPssMb : Number.NaN,
-    appRssMb: typeof renderer.appRssMb === 'number' ? renderer.appRssMb : Number.NaN
+    framesOver50: typeof renderer.framesOver50 === 'number' ? renderer.framesOver50 : Number.NaN
   }
 }
 
@@ -236,132 +204,139 @@ export function burstRows(bursts) {
   })
 }
 
-/** Formats the report header, notes, incomplete list and optional floors hashes for run-fleet-gate. */
-export function buildGateReport(args) {
-  const { oldSha, newSha, modes, hasModes, options, windowScenarios } = args
-  const { runs, bursts, chatMemory, soak, rows, seed, hot } = args
-  const census = runs.find((entry) => entry.census)?.census
-  const notes = [...new Set(runs.flatMap((entry) => entry.notes))]
-  const incomplete = [
-    ...new Set([
-      ...[...runs, ...bursts, ...chatMemory, ...soak].flatMap((entry) =>
-        entry.incomplete.map((reason) => `${String(entry.arm)} ${String(reason)}`)
-      ),
-      ...(args.extraIncomplete ?? [])
-    ])
-  ]
-  if (hasModes) {
-    const load = machineLoadSummary(runs)
-    if (load.incomplete) {
-      incomplete.push(load.incomplete)
-    } else if (load.warning) {
-      notes.push(load.warning)
-    }
-    if (args.wroteFloorsHash) {
-      notes.push(`wrote floors (${args.wroteFloorsHash})`)
-    }
+export const PAIR_METRICS = [
+  { key: 'mainBackendCpuPct', label: 'main+backend CPU %', scenarios: ['idle'] },
+  {
+    key: 'longTaskMsPerSec',
+    label: 'long tasks ms/s',
+    scenarios: ['idle', 'typing', 'streaming', 'switch']
+  },
+  { key: 'stallMaxMs', label: 'main stall max ms' },
+  {
+    key: 'typingEchoP50Ms',
+    label: 'typing echo median ms',
+    scenarios: ['combined-load'],
+    infoOnly: true
+  },
+  { key: 'typingEchoP95Ms', label: 'typing echo p95 ms', scenarios: ['combined-load'] },
+  { key: 'rendererBusyPct', label: 'renderer busy %', scenarios: ['combined-load'] },
+  { key: 'framesOver50', label: 'frames >50ms', scenarios: ['combined-load'] },
+  { key: 'appPssMb', label: 'app PSS MB', scenarios: ['combined-load'], linuxOnly: true },
+  {
+    key: 'appRssMb',
+    label: 'app RSS MB',
+    scenarios: ['combined-load'],
+    linuxOnly: true,
+    infoOnly: true
   }
-  for (const name of windowScenarios) {
-    const drivenNotes = [
-      ...new Set(runs.map((entry) => entry.windows[name]?.driven?.note).filter(Boolean))
-    ]
-    notes.push(`${name}: ${drivenNotes.join(' / ')}`)
-  }
-  const modeLabel = (arm) => (modes[arm] ? ` (${modes[arm]})` : '')
-  const proven = (arm) =>
-    [...new Set(runs.filter((r) => r.arm === arm).map((r) => r.mode ?? 'missing'))].join(',') ||
-    'n/a'
-  const seedLabel = seed.receipt
-    ? `synthetic, built by ${String(seed.receipt.builtBy).slice(0, 11)}`
-    : `custom (${shortHash(options.seed)})`
-  const header = [
-    `FLEET GATE  OLD ${oldSha.slice(0, 11)}${modeLabel('old')}  NEW ${newSha.slice(0, 11)}${modeLabel('new')}  ${windowScenarios.length > 0 ? `${String(options.runs)} ${options.runs === 1 ? 'pair' : 'runs each (alternating)'}` : 'NEW-only checks'}  ${args.machineClass} ${args.platform} ${args.virtualDisplay ? 'Xvfb' : 'hidden window, no paint'}`,
-    ...(hasModes
-      ? [
-          `proven modes: old=${proven('old')}, new=${proven('new')}${args.floorsId ? `; floors=${args.floorsId}` : ''}`
-        ]
-      : []),
-    `census (read back after settle): ${census ? `${String(census.workspaces)} workspaces, ${String(census.chatTabs)} chat tabs, ${String(census.terminalTabs)} terminal tabs, ${String(census.agentPanes)} agent panes` : 'n/a'}; seed ${seedLabel}`,
-    `hot-path files: ${hot.length}${options.force && hot.length === 0 ? ' (forced)' : ''}`
-  ].join('\n')
-  return { census, incomplete, ...formatTable({ rows, header, notes, incomplete }) }
-}
+]
 
-/** Scores runs, writes eligible floors, writes raw JSON + text report, and returns the verdict result. */
-export function writeGateArtifacts(args) {
-  const { hasModes, options, modes, runs, windowScenarios, floorsFile, machineClass } = args
-  const { bursts, chatMemory, soak, extraRows = [], oldSha, newSha, outDir } = args
-  const seedSize = hasModes ? extractSeedSize(runs) : null
-  const rows = [
-    ...(hasModes
-      ? compareRunsPairs(runs, windowScenarios, floorsFile, {
-          platform: args.platform,
-          machineClass,
-          seedSize
-        })
-      : compareRuns(runs, windowScenarios)),
-    ...burstRows(bursts),
-    ...extraRows
-  ]
-  const floorsWrite =
-    hasModes && options.writeFloors
-      ? writeFloorsIfEligible({
-          filePath: options.writeFloors,
-          modes,
-          runs,
-          scenarios: windowScenarios,
-          rows,
-          platform: args.platform,
-          machineClass
-        })
-      : { derivedFloors: null, wroteFloorsHash: null, reasons: [] }
-  const extraIncomplete =
-    floorsWrite.reasons.length > 0 ? [`floors not written: ${floorsWrite.reasons.join('; ')}`] : []
-  const floorsId = floorsFile ? floorsHash(floorsFile) : null
-  const report = buildGateReport({
-    ...args,
-    rows,
-    floorsId,
-    wroteFloorsHash: floorsWrite.wroteFloorsHash,
-    extraIncomplete
-  })
-  const stem = path.join(
-    outDir,
-    `fleet-gate-${oldSha.slice(0, 11)}-${newSha.slice(0, 11)}-${Date.now()}`
-  )
-  fs.writeFileSync(
-    `${stem}.json`,
-    `${JSON.stringify(
-      {
-        oldSha,
-        newSha,
-        machineClass,
-        ...(hasModes
-          ? {
-              modes,
-              floorsId,
-              floors: floorsFile,
-              wroteFloorsHash: floorsWrite.wroteFloorsHash,
-              derivedFloors: floorsWrite.derivedFloors,
-              open: report.open
-            }
-          : {}),
-        result: report.result,
-        hot: args.hot,
-        census: report.census,
-        incomplete: report.incomplete,
-        runs,
-        bursts,
-        chatMemory,
-        soak,
-        rows
-      },
-      null,
-      2
-    )}\n`
-  )
-  fs.writeFileSync(`${stem}.txt`, `${report.text}\n`)
-  return { ...report, stem }
+export function pairedRows(runs, scenarios, options, notes, incomplete) {
+  const cpus = os.cpus()
+  const sizes = new Set()
+  let busy = false
+  for (const { census, machine } of runs) {
+    const size = [census?.workspaces, census?.chatTabs, census?.terminalTabs]
+    if (!size.every((n) => Number.isInteger(n) && n >= 0)) {
+      incomplete.push('Missing seed size')
+    }
+    sizes.add(JSON.stringify(size))
+    busy ||= machine.busy
+    if (machine.heavy) {
+      incomplete.push('Heavy competing machine load')
+    }
+  }
+  if (sizes.size !== 1 || runs.length !== options.runs * 2) {
+    incomplete.push('Inconsistent seed or pair count')
+  }
+  if (busy) {
+    notes.push('Other jobs were active during measurement')
+  }
+  notes.push(`Proven modes OLD ${options.oldMode} NEW ${options.newMode}`)
+  // Only a complete, quiet main/main run can issue a calibration.
+  const fingerprint = createHash('sha256')
+    .update(
+      JSON.stringify([
+        'v1:main/main:complete:quiet',
+        process.platform,
+        process.arch,
+        cpus[0]?.model,
+        cpus.length,
+        Math.round(os.totalmem() / 1024 ** 3),
+        options.runs,
+        ...sizes
+      ])
+    )
+    .digest('hex')
+  const calibration = options.floors ? JSON.parse(fs.readFileSync(options.floors, 'utf8')) : null
+  if (options.floors && calibration?.fingerprint !== fingerprint) {
+    throw new Error('Incompatible calibration')
+  }
+  const floors = {}
+  const rows = []
+  // Each arm's nth entry belongs to the nth pair, even on reversed rounds.
+  const armValues = (arm, scenario, key) =>
+    runs.filter((run) => run.arm === arm).map((run) => run.windows[scenario]?.metrics?.[key])
+  for (const scenario of scenarios) {
+    for (const metric of PAIR_METRICS) {
+      if (metric.scenarios && !metric.scenarios.includes(scenario)) {
+        continue
+      }
+      if (metric.linuxOnly && process.platform !== 'linux') {
+        continue
+      }
+      const key = `${scenario}.${metric.key}`
+      const a = armValues('old', scenario, metric.key)
+      const b = armValues('new', scenario, metric.key)
+      const values = [...a, ...b]
+      if (
+        a.length !== options.runs ||
+        b.length !== options.runs ||
+        !values.every(Number.isFinite)
+      ) {
+        rows.push({ scenario, metric, verdict: 'n/a' })
+        continue
+      }
+      const deltas = b.map((value, i) => value - a[i])
+      const diff = median(deltas)
+      const baseline = median(a)
+      const row = {
+        scenario,
+        metric,
+        old: round(baseline),
+        new: round(median(b)),
+        diff: round(diff),
+        verdict: 'info'
+      }
+      rows.push(row)
+      if (metric.infoOnly) {
+        continue
+      }
+      floors[key] = { floor: median(deltas.map(Math.abs)), baseline: median(values) }
+      const { floor, baseline: normal } =
+        (options.writeFloors ? floors : calibration?.floors)?.[key] ?? {}
+      if (!Number.isFinite(floor) || floor < 0 || !Number.isFinite(normal) || normal < 0) {
+        row.verdict = 'not judged here (no floor)'
+        continue
+      }
+      row.floor = round(floor)
+      if (floor > Math.min(baseline, normal) * 0.1) {
+        row.verdict = 'not judged here (floor > 10%)'
+      } else if (diff <= floor) {
+        row.verdict = 'ok'
+      } else {
+        row.verdict = deltas.every((d) => d > 0) ? 'FAIL' : 'INCOMPLETE (too noisy)'
+      }
+    }
+  }
+  if (options.writeFloors) {
+    if (busy || incomplete.length || rows.some((row) => row.verdict === 'n/a')) {
+      incomplete.push('Calibration unavailable')
+    } else {
+      fs.writeFileSync(options.writeFloors, JSON.stringify({ fingerprint, floors }, null, 2))
+    }
+  }
+  return rows
 }
 
 /** result is PASS, FAIL, or INCOMPLETE when a requested workload or probe didn't run (never a silent PASS). */
@@ -392,33 +367,26 @@ export function formatTable({ rows, header, notes, incomplete = [] }) {
     lines.push(`incomplete: ${reason}`)
   }
   const failures = rows.filter((row) => row.verdict === 'FAIL')
-  const noisy = rows.filter((row) => row.verdict.startsWith('INCOMPLETE'))
   const missing = rows.filter((row) => row.verdict === 'n/a')
-  const noFloor = rows.filter((row) => row.verdict === 'not judged here (no floor)')
-  const open = rows.filter(
-    (row) => row.verdict.startsWith('not judged') && row.verdict !== 'not judged here (no floor)'
+  const gaps = rows.filter(
+    (row) => row.verdict.startsWith('INCOMPLETE') || row.verdict.includes('no floor')
   )
-  const judged = rows.filter(
-    (row) => row.verdict === 'ok' || row.verdict === 'FAIL' || row.verdict.startsWith('INCOMPLETE')
-  )
+  const open = rows.filter((row) => row.verdict.startsWith('not judged'))
   const result =
     failures.length > 0
       ? 'FAIL'
       : incomplete.length > 0 ||
           missing.length > 0 ||
-          noisy.length > 0 ||
-          noFloor.length > 0 ||
-          (open.length > 0 && judged.length === 0)
+          gaps.length > 0 ||
+          (open.length > 0 && !rows.some((row) => row.verdict === 'ok'))
         ? 'INCOMPLETE'
         : 'PASS'
-  const openList = [...open, ...noFloor]
-    .map((row) => `${row.scenario} ${row.metric.label}`)
-    .join(', ')
+  const openList = open.map((row) => `${row.scenario} ${row.metric.label}`).join(', ')
   let detail = ''
   if (result === 'FAIL') {
     detail = ` (${failures.map((row) => `${row.scenario} ${row.metric.label}`).join(', ')})`
   } else if (result === 'INCOMPLETE') {
-    const gapCount = incomplete.length + missing.length + noisy.length + noFloor.length
+    const gapCount = incomplete.length + missing.length + gaps.length
     detail =
       gapCount > 0
         ? ` (${String(gapCount)} workload, probe, noise or metric gap(s) above${openList ? `; open: ${openList}` : ''})`
@@ -430,6 +398,6 @@ export function formatTable({ rows, header, notes, incomplete = [] }) {
   return {
     text: lines.join('\n'),
     result,
-    open: [...open, ...noFloor].map((row) => floorMetricKey(row.scenario, row.metric.key))
+    open: open.map((row) => `${row.scenario}.${row.metric.key}`)
   }
 }

@@ -2,7 +2,7 @@
 
 import { locateStoreNotifications } from './fleet-gate-store-notify.mjs'
 
-function installPageCounters(rawMetrics) {
+function installPageCounters() {
   if (globalThis.__fleetGateRenderer) {
     return
   }
@@ -16,7 +16,6 @@ function installPageCounters(rawMetrics) {
     framesOver50: 0,
     frameCount: 0
   }
-  let loadProof = null
   let typingEcho = null
   const stripAnsi = (text) => {
     let out = ''
@@ -44,6 +43,20 @@ function installPageCounters(rawMetrics) {
     }
     return out
   }
+  const ptyFor = ({ worktreeId, tabId, ptyId }) => {
+    const state = window.__store.getState()
+    const layout = state.terminalLayoutsByTabId?.[tabId]
+    const tab = state.tabsByWorktree?.[worktreeId]?.find((t) => t.id === tabId)
+    return (
+      ptyId ??
+      layout?.ptyIdsByLeafId?.[layout.activeLeafId] ??
+      Object.values(layout?.ptyIdsByLeafId ?? {})[0] ??
+      state.ptyIdsByTabId?.[tabId]?.[0] ??
+      tab?.ptyId
+    )
+  }
+  let load
+  let stopLoad
   let frameRafId = null
   let trackingFrames = false
   let loafObserver = null
@@ -114,112 +127,63 @@ function installPageCounters(rawMetrics) {
       }
       return false
     },
-    async startLoadProof({ terminalPtyIds = [], chatSessionIds = [] } = {}) {
-      globalThis.__fleetGateRenderer.stopLoadProof()
-      const terminalSet = new Set(terminalPtyIds)
-      const chatSet = new Set(chatSessionIds)
-      const tracker = {
-        startedAt: performance.now(),
-        ptyEvents: [],
-        chatEvents: [],
-        ptySideEffectCounted: false,
-        chatStatusCounted: false,
-        ptyUnsub: null,
-        chatUnsub: null
+    ptyFor,
+    async watchLoad({ terminals, sessionIds }) {
+      const ids = new Set(terminals.map(ptyFor).filter(Boolean))
+      const chats = new Set(sessionIds)
+      if (ids.size !== terminals.length || chats.size !== sessionIds.length) {
+        throw new Error('Missing stream identities')
       }
-      if (typeof window.api?.pty?.onSideEffect === 'function') {
-        tracker.ptyUnsub = window.api.pty.onSideEffect((batch) => {
-          if (!batch?.replay && terminalSet.has(batch?.ptyId)) {
-            tracker.ptyEvents.push({ t: performance.now(), id: batch.ptyId })
+      const handle = await window.api.runtime.subscribe(
+        { method: 'agentSession.subscribeStatus', params: {} },
+        ({ ok, result }) => {
+          const id = result?.session?.sessionId
+          if (ok && result?.type === 'status' && chats.has(id)) {
+            load?.chats.push([performance.now(), id])
           }
-        })
-        tracker.ptySideEffectCounted = true
+        }
+      )
+      const off = window.api.pty.onSideEffect(({ ptyId, replay }) => {
+        if (!replay && ids.has(ptyId)) {
+          load?.terms.push([performance.now(), ptyId])
+        }
+      })
+      stopLoad = () => {
+        off()
+        handle.unsubscribe()
+        load = null
       }
-      const subscribe = window.api?.runtime?.subscribe
-      if (typeof subscribe === 'function') {
-        try {
-          const handle = await subscribe(
-            { method: 'agentSession.subscribeStatus', params: {} },
-            (response) => {
-              const result = response?.ok === true ? response.result : null
-              const sid = result?.session?.sessionId
-              if (result?.type === 'status' && typeof sid === 'string' && chatSet.has(sid)) {
-                tracker.chatEvents.push({ t: performance.now(), id: sid })
-              }
-            }
-          )
-          tracker.chatUnsub = () => handle?.unsubscribe?.()
-          tracker.chatStatusCounted = true
-        } catch {
-          tracker.chatStatusCounted = false
+    },
+    stopLoad() {
+      stopLoad?.()
+      stopLoad = null
+    },
+    resetLoad() {
+      load = { start: performance.now(), terms: [], chats: [] }
+    },
+    readLoad(parts) {
+      const elapsed = performance.now() - load.start
+      const slices = Array.from({ length: parts }, () => ({ terms: [], chats: [] }))
+      for (const key of ['terms', 'chats']) {
+        for (const [time, id] of load[key]) {
+          const index = Math.min(parts - 1, Math.floor((parts * (time - load.start)) / elapsed))
+          slices[index][key].push(id)
         }
       }
-      loadProof = tracker
+      const counts = ({ terms, chats }, seconds) => ({
+        seconds,
+        terms: terms.length,
+        terminals: new Set(terms).size,
+        updates: chats.length,
+        sessions: new Set(chats).size
+      })
       return {
-        ptySideEffectCounted: tracker.ptySideEffectCounted,
-        chatStatusCounted: tracker.chatStatusCounted
+        ...counts(
+          { terms: load.terms.map((e) => e[1]), chats: load.chats.map((e) => e[1]) },
+          elapsed / 1000
+        ),
+        parts: slices.map((slice) => counts(slice, elapsed / 1000 / parts))
       }
-    },
-    resetLoadProof() {
-      if (!loadProof) {
-        return
-      }
-      loadProof.startedAt = performance.now()
-      loadProof.ptyEvents = []
-      loadProof.chatEvents = []
-    },
-    snapshotLoadProof(parts = 5) {
-      if (!loadProof) {
-        return null
-      }
-      const endedAt = performance.now()
-      const durationMs = Math.max(1, endedAt - loadProof.startedAt)
-      const sliceCount = Math.max(1, Math.floor(parts))
-      const slices = Array.from({ length: sliceCount }, () => ({
-        ptySideEffects: 0,
-        chatStatusFrames: 0,
-        ptyIds: new Set(),
-        chatIds: new Set()
-      }))
-      const allPtyIds = new Set()
-      const allChatIds = new Set()
-      const bucketOf = (t) =>
-        Math.min(
-          sliceCount - 1,
-          Math.max(0, Math.floor(((t - loadProof.startedAt) / durationMs) * sliceCount))
-        )
-      for (const ev of loadProof.ptyEvents) {
-        allPtyIds.add(ev.id)
-        const slice = slices[bucketOf(ev.t)]
-        slice.ptySideEffects += 1
-        slice.ptyIds.add(ev.id)
-      }
-      for (const ev of loadProof.chatEvents) {
-        allChatIds.add(ev.id)
-        const slice = slices[bucketOf(ev.t)]
-        slice.chatStatusFrames += 1
-        slice.chatIds.add(ev.id)
-      }
-      return {
-        durationMs,
-        ptySideEffectCounted: loadProof.ptySideEffectCounted,
-        chatStatusCounted: loadProof.chatStatusCounted,
-        ptySideEffects: loadProof.ptyEvents.length,
-        activeTerminals: allPtyIds.size,
-        chatStatusFrames: loadProof.chatEvents.length,
-        activeChats: allChatIds.size,
-        parts: slices.map((slice) => ({
-          ptySideEffects: slice.ptySideEffects,
-          activeTerminals: slice.ptyIds.size,
-          chatStatusFrames: slice.chatStatusFrames,
-          activeChats: slice.chatIds.size
-        }))
-      }
-    },
-    stopLoadProof() {
-      loadProof?.ptyUnsub?.()
-      loadProof?.chatUnsub?.()
-      loadProof = null
     },
     startTypingEcho() {
       typingEcho?.dispose?.()
@@ -232,15 +196,10 @@ function installPageCounters(rawMetrics) {
       const tabs = wid ? (st.tabsByWorktree?.[wid] ?? []) : []
       const activeId = wid ? (st.activeTabIdByWorktree?.[wid] ?? tabs[0]?.id) : null
       const tab = tabs.find((entry) => entry.id === activeId) ?? tabs[0]
-      const layout = tab ? st.terminalLayoutsByTabId?.[tab.id] : null
-      const leafId = layout?.activeLeafId
-      const tabPtys = tab ? st.ptyIdsByTabId?.[tab.id] : null
-      const targetPtyId =
-        (leafId ? layout?.ptyIdsByLeafId?.[leafId] : null) ??
-        Object.values(layout?.ptyIdsByLeafId ?? {})[0] ??
-        (Array.isArray(tabPtys) ? tabPtys[0] : null) ??
-        tab?.ptyId ??
-        null
+      const targetPtyId = ptyFor({ worktreeId: wid, tabId: tab?.id })
+      if (!targetPtyId) {
+        throw new Error('No focused PTY')
+      }
       let echoed = 0
       const unsubscribe = window.api.pty.onData((payload) => {
         if ((targetPtyId && payload.id !== targetPtyId) || typeof payload.data !== 'string') {
@@ -271,28 +230,13 @@ function installPageCounters(rawMetrics) {
       for (const key of Object.keys(state)) {
         state[key] = 0
       }
-      if (loadProof) {
-        globalThis.__fleetGateRenderer.resetLoadProof()
-      }
       if (options?.trackFrames) {
         startFrames()
       }
     },
     snapshot() {
       stopFrames()
-      const proof = loadProof ? globalThis.__fleetGateRenderer.snapshotLoadProof(5) : null
-      return {
-        ...state,
-        ...(proof
-          ? {
-              ptySideEffects: proof.ptySideEffects,
-              chatStatusFrames: proof.chatStatusFrames,
-              loadProof: proof
-            }
-          : {}),
-        longMs: rawMetrics ? state.longMs : Math.round(state.longMs),
-        longMax: rawMetrics ? state.longMax : Math.round(state.longMax)
-      }
+      return { ...state }
     }
   }
 }
@@ -308,8 +252,8 @@ function offsetToLocation(source, offset) {
   return { lineNumber: line, columnNumber: offset - lineStart }
 }
 
-export async function installRendererProbe(page, { rawMetrics = false } = {}) {
-  await page.evaluate(installPageCounters, rawMetrics)
+export async function installRendererProbe(page) {
+  await page.evaluate(installPageCounters)
   const cdp = await page.context().newCDPSession(page)
   const scripts = []
   const onScriptParsed = (event) => scripts.push(event)
@@ -401,21 +345,6 @@ export async function installRendererProbe(page, { rawMetrics = false } = {}) {
   return {
     breakpoints,
     storeMeasured,
-    async startLoadProof(targets) {
-      return page.evaluate((opts) => globalThis.__fleetGateRenderer.startLoadProof(opts), targets)
-    },
-    async resetLoadProof() {
-      await page.evaluate(() => globalThis.__fleetGateRenderer.resetLoadProof())
-    },
-    async snapshotLoadProof(parts = 5) {
-      return page.evaluate(
-        (count) => globalThis.__fleetGateRenderer.snapshotLoadProof(count),
-        parts
-      )
-    },
-    async stopLoadProof() {
-      await page.evaluate(() => globalThis.__fleetGateRenderer.stopLoadProof()).catch(() => {})
-    },
     async reset(options = {}) {
       await page.evaluate((opts) => globalThis.__fleetGateRenderer.reset(opts), options)
       if (options?.trackFrames) {
