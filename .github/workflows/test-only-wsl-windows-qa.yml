@@ -156,6 +156,122 @@ jobs:
           name: rewind-big-round1
           path: qa-out/r1
           retention-days: 3
+  rewindmnt:
+    name: rewindmnt
+    if: contains(github.event.head_commit.message, '[rewind-mnt]')
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      QA_OUT: ${{ github.workspace }}\qa-out\r1
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: sha
+        run: foreach($b in 'main','pr'){ Add-Content $env:GITHUB_OUTPUT "$b=$((Get-Content qa/rewind/$b -Raw).Trim())" }
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ steps.sha.outputs.main }}
+          path: src-main
+          sparse-checkout: |
+            src
+            config
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ steps.sha.outputs.pr }}
+          path: src-pr
+          sparse-checkout: |
+            src
+            config
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: src-pr/config/.bun-version
+          no-cache: true
+      - id: build
+        name: Bundle the capture and restore code of both builds
+        run: |
+          foreach($b in 'main','pr'){ "$b $(git -C src-$b rev-parse HEAD)"; bun qa/rewind/build.ts src-$b out-$b; if($LASTEXITCODE){ throw $b }; node -e "if(!require('./out-$b/lib.cjs').RewindCheckpointService)process.exit(1)"; if($LASTEXITCODE){ throw $b } }
+      - id: distros
+        name: Runner facts and WSL2 distros
+        timeout-minutes: 12
+        run: ./qa/distros.ps1
+      - name: The drive through the share, and a second Linux mount
+        timeout-minutes: 25
+        run: ./qa/rewind/mnt.ps1
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: rewindmnt-round1
+          path: qa-out/r1
+          retention-days: 3
+  cleanup:
+    name: cleanup
+    if: contains(github.event.head_commit.message, '[cleanup]')
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      QA_OUT: ${{ github.workspace }}\qa-out\r1
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: sha
+        run: foreach($b in 'main','pr'){ Add-Content $env:GITHUB_OUTPUT "$b=$((Get-Content qa/cleanup/$b -Raw).Trim())" }
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ steps.sha.outputs.main }}
+          path: src-main
+          sparse-checkout: |
+            src
+            config
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ steps.sha.outputs.pr }}
+          path: src-pr
+          sparse-checkout: |
+            src
+            config
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: src-pr/config/.bun-version
+          no-cache: true
+      - id: build
+        name: Bundle the capture and restore code of both builds
+        run: |
+          foreach($b in 'main','pr'){ "$b $(git -C src-$b rev-parse HEAD)"; bun qa/rewind/build.ts src-$b out-$b; if($LASTEXITCODE){ throw $b }; node -e "if(!require('./out-$b/lib.cjs').RewindCheckpointService)process.exit(1)"; if($LASTEXITCODE){ throw $b } }
+      - id: distros
+        name: Runner facts and WSL2 distros
+        timeout-minutes: 12
+        run: ./qa/distros.ps1
+      - name: Clean-up with a stopped distro
+        timeout-minutes: 45
+        run: |
+          $t="$env:RUNNER_TEMP\wsl"; wsl --export qastop "$t\b.tar"; if($LASTEXITCODE){ throw 'export' }
+          foreach($b in 'main','pr'){ wsl --import "qab$b" "$t\qab$b" "$t\b.tar" --version 2; if($LASTEXITCODE){ throw 'import' }; node qa/cleanup/run.mjs $b "$pwd\out-$b\lib.cjs" "qab$b" }
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: cleanup-round1
+          path: qa-out/r1
+          retention-days: 3
   hungproc:
     name: hung-proc
     if: contains(github.event.head_commit.message, '[hung-proc]')

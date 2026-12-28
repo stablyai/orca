@@ -1,0 +1,74 @@
+// #90551: checkpoint clean-up and a stopped distro, with the real service, cleaner and row storage of one build, from Node on Windows.
+// node run.mjs <main|pr> <lib.cjs> <distro B>. A = qarun, kept running. The only state probe is `wsl -l --running -q`, which starts nothing (shown by the control).
+import { spawn, spawnSync } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+const [, , BUILD, LIB, B] = process.argv, out = process.env.QA_OUT, A = 'qarun', T0 = performance.now()
+mkdirSync(out, { recursive: true }); mkdirSync('C:\\qarw', { recursive: true })
+const log = (s) => { const l = `${new Date().toISOString().slice(11, 23)} [${BUILD}] ${s}`; console.log(l); appendFileSync(join(out, 'log.txt'), l + '\n') }
+const verdict = (what, ok, more) => log(`VERDICT ${ok === null ? 'NO RESULT' : ok === 'info' ? 'INFO' : ok ? 'PASS' : 'FAIL'} ${BUILD} ${what} | ${JSON.stringify(more)}`)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), q = (s) => `'${s.replaceAll("'", `'\\''`)}'`
+const env = Object.fromEntries(['SystemRoot', 'PATH', 'Path', 'SystemDrive', 'USERPROFILE'].filter((n) => process.env[n]).map((n) => [n, process.env[n]])); env.WSL_UTF8 = '1'
+function sh(d, script, { ok = true, user = 'u' } = {}) { const r = spawnSync('wsl.exe', ['-d', d, '-u', user, '--exec', 'bash', '-s'], { input: 'set -e\n' + script, encoding: 'utf8', timeout: 120000, env, windowsHide: true }); if (ok && r.status !== 0) throw new Error(`SETUP ${d} exit ${r.status}: ${r.stderr.slice(-400)}`); return r.stdout }
+const unc = (d, p) => `\\\\wsl.localhost\\${d}${p.replaceAll('/', '\\')}`
+/** Async, so the clean-up under test keeps running meanwhile. */
+const wsl = (...a) => new Promise((r) => { const p = spawn('wsl.exe', a, { env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); let o = ''; p.stdout.on('data', (x) => (o += x)); p.on('close', (code) => r({ code, lines: o.replaceAll('\0', '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean) })) })
+const isUp = async (d) => (await wsl('-l', '--running', '-q')).lines.includes(d)
+/** Looks every 0.4 s for `ms`; says when B was seen running first. */
+async function watch(ms = 15000) { const t = performance.now(); let looks = 0, up = 0, first = null; while (performance.now() - t < ms) { const at = Math.round(performance.now() - t); looks++; if (await isUp(B)) { up++; first ??= at } await sleep(400) } return { startedB: up > 0, firstSeenMs: first, looks, up } }
+/** Stops B and waits until Orca's remembered answers (15 s) are too old to be used. */
+async function stopB(wait = 25000) { await wsl('--terminate', B); await sleep(wait); if (await isUp(B)) throw new Error('SETUP: B does not stay stopped') }
+const hold = (d) => spawn('wsl.exe', ['-d', d, '-u', 'u', '--exec', 'sleep', '7000'], { stdio: 'ignore', env, windowsHide: true })
+const { RewindCheckpointService, sqliteCheckpointStorage } = createRequire(import.meta.url)(LIB)
+const { storage } = sqliteCheckpointStorage(); let warnings = []
+const w = (m, x) => warnings.push(`${m}: ${String(x?.error?.message ?? '').slice(0, 200)}`), service = new RewindCheckpointService(storage, { warn: w, error: w }), cleaner = service['cleaner']
+const rows = async (sessionId) => (await storage.read({ kind: 'list-session', sessionId })).map((r) => r.status)
+const make = (d, p) => sh(d, `rm -rf ${q(p)}; mkdir -p ${q(p)}; cd ${q(p)}; git init -q -b main; git config user.name qa; git config user.email qa@example.invalid; echo one > a.txt; git add .; git commit -qm one; echo edited > a.txt`)
+const capture = async (sessionId, itemId, cwd, wslDistro) => { await service.captureTurnBaseline({ sessionId, itemId, cwd, wslDistro }); const s = await rows(sessionId); if (!s.includes('ready')) throw new Error(`SETUP: capture of ${sessionId} is ${s} ${warnings}`) }
+const refsInB = (p) => sh(B, `git -C ${q(p)} for-each-ref --format='%(refname)' refs/orca/checkpoints/`).trim().split('\n').filter(Boolean).length
+let n = 0; const turnInA = async () => { warnings = []; await capture('chat-a', `turn-${++n}`, unc(A, '/home/u/qarw/a'), A) }
+const debt = (sessionId) => storage.write({ kind: 'mark-deleting', sessionId })
+const guarded = async (name, f) => { try { await f() } catch (e) { verdict(name, null, String(e?.stack ?? e).slice(0, 600)) } }
+const CALLS = 'C:\\qarw\\calls.txt', calls = () => (existsSync(CALLS) ? readFileSync(CALLS, 'utf8').split('\n').filter(Boolean) : [])
+
+const holdA = hold(A); await sleep(3000); make(A, '/home/u/qarw/a')
+// Warm-up: the first commands into a distro are slow.
+await turnInA(); log(`node ${process.version}, A=${A} B=${B}, ${sh(A, 'git --version').trim()}`)
+await guarded('control', async () => { sh(B, 'true'); await stopB(); const c = await watch(); verdict('control: B stopped, nothing done', !c.startedB, c) })
+
+for (const given of [B, null]) await guarded(`cases 1 to 3, distro ${given}`, async () => {
+  const kind = given ? 'chat names the distro' : 'moved project, wslDistro null', k = given ? 'named' : 'null', [one, two] = ['one', 'two'].map((x) => `/home/u/qarw/${x}-${k}`), [c1, c2] = [`chat-one-${k}`, `chat-two-${k}`]
+  const up = hold(B); await sleep(2000); make(B, one); make(B, two); await sleep(1000); await capture(c1, 'i', unc(B, one), given); await capture(c2, 'i', unc(B, two), given); await debt(c2); const had = [refsInB(one), refsInB(two)]; up.kill(); await stopB()
+  if (had.join() !== '1,1') throw new Error('SETUP: refs ' + had)
+  warnings = []; const t = performance.now(), del = cleaner.deleteSessionCheckpoints(c1).then(() => Math.round(performance.now() - t)), s1 = await watch()
+  verdict(`case 1 (${kind}): delete a chat of B while B is stopped`, !s1.startedB, { ...s1, deleteMs: await del, rowsLeft: await rows(c1), warnings })
+  await stopB(); await turnInA(); const s2 = await watch()
+  verdict(`case 2 (${kind}): a turn in A with leftover rows of B`, !s2.startedB, { ...s2, rowsLeft: [await rows(c1), await rows(c2)], warnings })
+  await stopB(); const again = hold(B); await sleep(20000); await turnInA(); await sleep(15000)
+  const left = { rows: [await rows(c1), await rows(c2)], refs: [refsInB(one), refsInB(two)] }
+  verdict(`case 3 (${kind}): B runs again, a turn in A`, left.rows.flat().length === 0 && left.refs.join() === '0,0', { ...left, warnings }); again.kill()
+})
+
+for (const nth of [1, 2]) await guarded(`case 6 call ${nth}`, async () => {
+  const p = `/home/u/qarw/six-${nth}`, c = `chat-six-${nth}`; const up = hold(B); await sleep(2000); make(B, p); await sleep(18000); await capture(c, 'i', unc(B, p), B)
+  // Every Git call in B says so on the C: drive, then takes 3 s more.
+  rmSync(CALLS, { force: true }); sh(B, `mv /usr/bin/git /usr/bin/git.real; printf '#!/bin/sh\\necho "$(date +%%T.%%3N) $*" >> /mnt/c/qarw/calls.txt\\nsleep 3\\nexec /usr/bin/git.real "$@"\\n' > /usr/bin/git; chmod 755 /usr/bin/git`, { user: 'root' })
+  warnings = []; const del = cleaner.deleteSessionCheckpoints(c); const t = performance.now(); while (calls().length < nth && performance.now() - t < 40000) await sleep(100)
+  const seen = calls().length; await sleep(700); await wsl('--terminate', B); const after = await watch(); await Promise.race([del, sleep(20000)]); const all = calls(), r = await rows(c)
+  if (seen < nth) verdict(`case 6: B ends during Git call ${nth}`, null, { why: 'that call never came', all, warnings }); else verdict(`case 6: B ends during Git call ${nth} of a clean-up`, !after.startedB && r.length > 0 && all.length === nth, { ...after, gitCalls: all, rowsLeft: r, warnings })
+  up.kill(); await wsl('--terminate', B); sh(B, 'mv -f /usr/bin/git.real /usr/bin/git', { user: 'root' })
+})
+
+await guarded('just stopped', async () => {
+  const p = '/home/u/qarw/just', c = 'chat-just', up = hold(B); await sleep(2000); make(B, p); await sleep(18000); await capture(c, 'i', unc(B, p), B); up.kill(); await wsl('--terminate', B); await sleep(1000)
+  warnings = []; const del = cleaner.deleteSessionCheckpoints(c), s = await watch(); await del; verdict('extra: the chat is deleted 1 s after B stopped outside Orca (a stated limit)', 'info', { ...s, rowsLeft: await rows(c), warnings })
+})
+
+await guarded('case 5', async () => {
+  const p = '/home/u/qarw/five', win = `/mnt/c/qarw/five-${BUILD}`, up = hold(B); await sleep(2000); make(B, p); make(B, win); await sleep(18000); await capture('chat-five', 'i', unc(B, p), B); await capture('chat-five-null', 'i', unc(B, p), null); await capture('chat-five-c', 'i', `C:\\qarw\\five-${BUILD}`, B)
+  for (const c of ['chat-five', 'chat-five-null', 'chat-five-c']) await debt(c); up.kill(); await wsl('--terminate', B); const u = await wsl('--unregister', B); await sleep(25000); log(`unregister ${B}: exit ${u.code}, now ${(await wsl('-l', '-q')).lines}`)
+  let threw = null; await turnInA().catch((e) => (threw = String(e))); await sleep(15000); const left = { distroFolder: await rows('chat-five'), distroFolderNull: await rows('chat-five-null'), driveFolder: await rows('chat-five-c') }
+  verdict('case 5: B is unregistered, a turn in A', !threw && !warnings.length && !left.distroFolder.length && !left.distroFolderNull.length && left.driveFolder.length === 1, { ...left, threw, warnings, distros: (await wsl('-l', '-q')).lines })
+})
+log(`done in ${Math.round((performance.now() - T0) / 1000)} s`); holdA.kill(); process.exit(0)

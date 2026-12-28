@@ -141,6 +141,15 @@ if (PHASE === 'rest') {
   })
 }
 
+// Is the drive reachable through the share, and what does a repo on another Linux mount do?
+if (PHASE === 'mnt') {
+  const LABEL = process.env.QA_LABEL ?? 'as is', say = async (p) => fsp.readdir(p).then((x) => `${x.length} names`, (e) => e.code), dev = (p) => fsp.stat(p, { bigint: true }).then((x) => String(x.dev), (e) => e.code), t = `/mnt/c/qarw/${BUILD}/m-${LABEL.replace(/\W/g, '')}`
+  make(t); const r = { mnt: await say(unc('/mnt')), 'mnt/c': await say(unc('/mnt/c')), repo: await say(unc(t)), repoDev: await dev(unc(t)), tmpDev: await dev(unc('/tmp')), write: await fsp.writeFile(unc(t + '/w.txt'), 'x').then(() => 'ok', (e) => e.code), byWslDollar: await say(unc('/mnt/c', 'wsl$')) }
+  sh(`rm -f ${q(t)}/w.txt`); verdict(`probe (${LABEL}): the drive through the share`, 'info', { ...r, shareUser: sh('id -un').trim(), defaultUser: spawnSync('wsl.exe', ['-d', D, '--exec', 'id', '-un'], { encoding: 'utf8', env }).stdout.trim(), admin: spawnSync('net.exe', ['session'], { env }).status === 0 })
+  if (r.repo !== 'EPERM' && r.repo !== 'EACCES') await guarded(`case 5 mnt-c ${LABEL}`, () => rewind(`case 5 mnt-c (${LABEL})`, t, t, unc(t)))
+  if (LABEL === 'as is') for (const m of ['tmpfs', 'ext4']) await guarded(`case 5 ${m}`, async () => { const at = `/srv/qa-${m}`, p = `${at}/${BUILD}`; spawnSync('wsl.exe', ['-d', D, '-u', 'root', '--exec', 'sh', '-c', `mountpoint -q ${at} || { mkdir -p ${at}; ${m === 'tmpfs' ? `mount -t tmpfs none ${at}` : `truncate -s 200M /srv/qa.img; mkfs.ext4 -q /srv/qa.img; mount -o loop /srv/qa.img ${at}`}; chown u:u ${at}; }`], { env }); if (!sh(`stat -f -c %T ${at}`).includes(m === 'ext4' ? 'ext' : m)) throw new Error('SETUP: not mounted'); make(p); log(`${m}: device over the share ${await dev(unc(p))}, in Linux ${sh(`stat -c %d /tmp ${p}`).trim().replace('\n', ' and ')}`); await rewind(`case 5 on a second Linux mount (${m})`, p, p, unc(p)) })
+}
+
 if (PHASE === 'more') {
   await guarded('warm-up', async () => { make('/home/u/qarw/warm'); sh('echo x > /home/u/qarw/warm/a.txt'); const cap = await chat(unc('/home/u/qarw/warm')).capture(); log(`warm-up capture ${cap.ms} ms`) })
   /** A Windows program that has the file open and lets others read it, but not write, rename or delete it. */
