@@ -4,6 +4,7 @@ import { useAppStore } from '@/store'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { textInputOwnsComposition } from '../../../../../../shared/keybindings/text-input-shortcut-policy'
 import { useSidebarWorkspaceDeleteKeyboard } from '../navigation/use-sidebar-workspace-delete-keyboard'
+import { useSidebarWorkspaceStatusKeyboard } from '../navigation/use-sidebar-workspace-status-keyboard'
 import { focusActiveWorkspaceSurfaceFromSidebar } from '../navigation/focus-workspace-surface'
 import { useWorktreeListShortcuts } from '../navigation/WorktreeListShortcutKeyboard'
 import { useWorkspaceNeighborPrewarm } from '../navigation/use-neighbor-prewarm'
@@ -36,6 +37,13 @@ export function useWorktreeViewportKeyboardNavigation(args: {
           repoMap: props.repoMap
         })
     })
+  const { handleStatusKeyDown, handleStatusKeyUp, resetStatusGesture, statusPicker } =
+    useSidebarWorkspaceStatusKeyboard({
+      keybindings,
+      selectedWorktrees: props.selectedWorktrees,
+      focusedWorktree: props.focusedWorktree,
+      onMoveWorktreesToStatus: props.onMoveWorktreesToStatus
+    })
   useLayoutEffect(() => {
     setViewport({
       rows: props.rows,
@@ -45,15 +53,17 @@ export function useWorktreeViewportKeyboardNavigation(args: {
       onKeyboardSelect: props.onKeyboardSelect,
       focusedWorktree: props.focusedWorktree,
       focusedWorkspaceExecutionHostId: props.focusedWorkspaceExecutionHostId,
-      resetDeleteGesture
+      resetDeleteGesture,
+      resetStatusGesture
     })
     return () => setViewport(null)
-  }, [setViewport, props, scrollRef, markDirectScrollInput, resetDeleteGesture])
+  }, [setViewport, props, scrollRef, markDirectScrollInput, resetDeleteGesture, resetStatusGesture])
 
   const handleContainerKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
       if (textInputOwnsComposition(e.nativeEvent)) {
         resetDeleteGesture()
+        resetStatusGesture()
         return
       }
       if (
@@ -65,6 +75,9 @@ export function useWorktreeViewportKeyboardNavigation(args: {
         return
       }
       if (handleDeleteKeyDown(e)) {
+        return
+      }
+      if (handleStatusKeyDown(e)) {
         return
       }
       const modified = e.altKey || e.ctrlKey || e.metaKey || e.shiftKey
@@ -85,31 +98,43 @@ export function useWorktreeViewportKeyboardNavigation(args: {
     [
       commitPreview,
       handleDeleteKeyDown,
+      handleStatusKeyDown,
       resetDeleteGesture,
+      resetStatusGesture,
       navigateWorktree,
       markDirectScrollInput
     ]
   )
 
+  const handleCombinedContainerKeyUp = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      handleContainerKeyUp(e)
+      handleStatusKeyUp(e)
+    },
+    [handleContainerKeyUp, handleStatusKeyUp]
+  )
+
   const handleContainerBlur = useCallback(
     (event: React.FocusEvent<HTMLDivElement>) => {
       resetDeleteGesture()
+      resetStatusGesture()
       handleSidebarListBlur(event)
     },
-    [resetDeleteGesture]
+    [resetDeleteGesture, resetStatusGesture]
   )
   const containerProps = useMemo(
     () => ({
       onKeyDown: handleContainerKeyDown,
-      onKeyUp: handleContainerKeyUp,
+      onKeyUp: handleCombinedContainerKeyUp,
       onFocus: handleSidebarListFocus,
       onBlur: handleContainerBlur,
       onPointerDownCapture: handleSidebarListPointerDownCapture
     }),
-    [handleContainerKeyDown, handleContainerKeyUp, handleContainerBlur]
+    [handleContainerKeyDown, handleCombinedContainerKeyUp, handleContainerBlur]
   )
   return {
     containerProps,
+    statusPicker,
     keyboardPreview: useSidebarKeyboardPreview({
       worktreeId: props.activeWorktreeId,
       executionHostId: props.activeWorkspaceExecutionHostId

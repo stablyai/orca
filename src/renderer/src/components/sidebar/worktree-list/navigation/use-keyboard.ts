@@ -83,6 +83,7 @@ export type KeyboardViewport = {
   focusedWorktree?: Worktree | null
   focusedWorkspaceExecutionHostId?: ExecutionHostId | null
   resetDeleteGesture: () => void
+  resetStatusGesture?: () => void
 }
 
 export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
@@ -243,12 +244,14 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
     const cancelNavigation = () => {
       endListNavigation()
       viewportRef.current?.resetDeleteGesture()
+      viewportRef.current?.resetStatusGesture?.()
       dropPreview()
     }
     const handleFocusOut = (event: FocusEvent) => {
       if (event.target === viewportRef.current?.scrollRef.current) {
         endListNavigation()
         viewportRef.current?.resetDeleteGesture()
+        viewportRef.current?.resetStatusGesture?.()
       }
     }
     const unregisterViewportHandler = registerWorktreeViewportKeyboardHandler()
@@ -265,6 +268,7 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
       removeAppKeyListener('keydown', handleKeyDown)
       controller.abort()
       viewportRef.current?.resetDeleteGesture()
+      viewportRef.current?.resetStatusGesture?.()
     }
   }, [commitPreview, dropPreview, navigateWorktree, onPendingFocus])
 
