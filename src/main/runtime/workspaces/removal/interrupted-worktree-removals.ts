@@ -97,7 +97,8 @@ export class InterruptedWorktreeRemovals {
           options.force,
           options.deleteBranch
         ),
-      options.force
+      options.force,
+      options.beforePtyStop
     )
   }
 

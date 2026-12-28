@@ -21,7 +21,7 @@ export class AcpTurnStepBoundaries {
   constructor(private readonly dialect: Pick<AcpDialect, 'usageEndsModelStep' | 'planEndsReply'>) {}
 
   /** Emit a stream close and reply-boundary marker when a new model step begins after a completed
-   *  visible reply with no following tool call. */
+   *  visible reply with no following tool call. Usage closes the reply itself: it proves the end. */
   events(input: {
     turn: string | undefined
     update: SessionUpdate
@@ -35,16 +35,23 @@ export class AcpTurnStepBoundaries {
     if (turn === undefined) {
       return []
     }
+    const before = this.turns.get(turn)?.phase
     const boundary = this.advance(turn, update, isProviderRetry)
-    if (boundary === null) {
+    const ended = before === 'replying' && this.turns.get(turn)?.phase === 'reply-ended'
+    if (boundary === null && !ended) {
       return []
     }
-    const closed = numbered ? messages.closeOpen(turn, running) : undefined
+    // Usage already closed a reply it ended.
+    const open = before !== 'reply-ended'
+    const closed = numbered && open ? messages.closeOpen(turn, running) : undefined
     const close: ProviderTimelineEvent[] = closed
       ? [{ type: 'text.close', item: { id: closed }, join }]
-      : numbered
+      : numbered || !open
         ? []
         : [{ type: 'text.close', item: { stream: ACP_ANONYMOUS_TEXT_STREAM }, join }]
+    if (boundary === null) {
+      return close
+    }
     return [
       ...close,
       {

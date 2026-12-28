@@ -42,7 +42,7 @@ export function buildMobileAgentHistoryCard(
   return {
     agent: session.agent,
     agentLabel: aiVaultAgentLabel(session.agent),
-    title: session.title || t('agentHistory.sessionCard.untitledSession', 'Untitled session'),
+    title: session.title || t('agentHistory.sessionCard.untitledSession', 'Untitled thread'),
     forked: session.forked === true,
     lastMessage: latestTurn?.text?.trim() ?? '',
     messageCount: aiVaultSessionMessageCountKnown(session) ? session.messageCount : null,

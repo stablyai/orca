@@ -30,6 +30,7 @@ export type ResolveContainedTargetParentOptions = {
 /**
  * Verifies every existing parent segment of `relativePath` resolves inside `canonicalRoot`,
  * allowing internal symlinks while blocking symlinks/junctions that escape the worktree or dangle.
+ * With `createMissing`, null still means blocked; a folder that can't be read or created throws.
  */
 export async function resolveContainedTargetParent(
   rootPath: string,
@@ -56,6 +57,9 @@ export async function resolveContainedTargetParent(
       if (isFileMissing(error)) {
         missingStartIndex = index
         break
+      }
+      if (options.createMissing) {
+        throw error
       }
       return null
     }
@@ -88,7 +92,7 @@ export async function resolveContainedTargetParent(
       await mkdir(windowsFsPath(next))
     } catch (error) {
       if (!hasErrorCode(error, 'EEXIST')) {
-        return null
+        throw error
       }
     }
     const verified = await isCanonicalDirectoryContained(next, canonicalRoot)

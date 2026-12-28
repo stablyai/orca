@@ -1,6 +1,8 @@
 // A create's tab, for the person its creator named before the chat existed.
 import type { NewChatTabPerson, TabPerson } from '../../../../../bots/team-share/teammate-rules'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
+import type { ChatTabsPart } from '../../../../session-tabs/chat/chat-tabs-part'
 import {
   stampHomeChatActsFor,
   type ChatAuthor
@@ -30,10 +32,12 @@ export function withCreateTabPerson(
   return { ...prepared, tab, attachParams }
 }
 
-type AttachPersonRuntime = Pick<
-  OrcaRuntimeService,
-  'teammateChatList' | 'bots' | 'getOrchestrationDb'
->
+type AttachPersonRuntime = Pick<OrcaRuntimeService, 'bots'> & {
+  parts: {
+    orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+    chats: Pick<ChatTabsPart, 'teammateChatList'>
+  }
+}
 
 /** A person's chat, made or attached at any location: stamped with whom it acts for when it is
  *  their own (`stampHomeChatActsFor`, a no-op on a chat that has its record), and founded with no
@@ -51,7 +55,7 @@ export function withAttachPerson(
   if (stampsActsFor && attachParams.envelope.expectedRuntimeFence === null) {
     stampHomeChatActsFor(runtime, workspaceId, attachParams.envelope.sessionId, person, author)
   }
-  return runtime.teammateChatList(person, workspaceId)
+  return runtime.parts.chats.teammateChatList(person, workspaceId)
     ? { ...attachParams, hostTab: false }
     : attachParams
 }

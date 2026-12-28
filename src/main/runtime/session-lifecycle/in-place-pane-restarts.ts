@@ -88,7 +88,7 @@ export class InPlacePaneRestarts {
       if (manual && !retainManualResume(resumeRecord, pty, attempt.paneKey, session)) {
         return attempt.refuse('resume_conflict')
       }
-      const history = await this.restartHistory(ptyId, !!manual)
+      const history = await this.restartHistory(ptyId, session)
       if (history.busy) {
         noteHold(session, 'history_timeout')
         return attempt.refuse(manual ? 'history_unavailable' : 'busy')
@@ -163,6 +163,7 @@ export class InPlacePaneRestarts {
             ok: true,
             ptyId: newPtyId,
             ...(stop.keptOldAccount && { keptOldAccount: true }),
+            ...(history.withoutScreen && { withoutScreen: true }),
             ...(followup && { followupAccepted: followup.accepted.promise })
           }
         }
@@ -202,18 +203,30 @@ export class InPlacePaneRestarts {
     }
   }
 
-  /** A manual move hears of an unreadable history as a refusal; other restarts fail on it. */
-  private restartHistory(
+  /** Manual moves and non-Windows pressed restarts turn a thrown history read into busy; the latter go on without a saved screen. */
+  private async restartHistory(
     ptyId: string,
-    manual: boolean
-  ): ReturnType<PaneRestartsDeps['screens']['captureAgentRestartHistorySeed']> {
+    session: PaneRestartSession
+  ): Promise<
+    | { busy: true }
+    | {
+        busy: false
+        historySeed?: Parameters<PaneRestartAttempt['createOptions']>[1]
+        withoutScreen: boolean
+      }
+  > {
+    const allowMissingScreen = Boolean(session.pinDestination && process.platform !== 'win32')
     const { screens } = this.deps
-    if (!manual) {
-      return screens.captureAgentRestartHistorySeed(ptyId)
+    const captured =
+      session.manualMove || allowMissingScreen
+        ? await Promise.resolve()
+            .then(() => screens.captureAgentRestartHistorySeed(ptyId))
+            .catch(() => ({ busy: true as const }))
+        : await screens.captureAgentRestartHistorySeed(ptyId)
+    if (captured.busy) {
+      return allowMissingScreen ? { busy: false, withoutScreen: true } : { busy: true }
     }
-    return Promise.resolve()
-      .then(() => screens.captureAgentRestartHistorySeed(ptyId))
-      .catch(() => ({ busy: true as const }))
+    return { busy: false, historySeed: captured.historySeed, withoutScreen: false }
   }
 }
 

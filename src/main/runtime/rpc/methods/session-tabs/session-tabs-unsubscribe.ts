@@ -17,7 +17,7 @@ export const SESSION_TABS_UNSUBSCRIBE_METHOD = defineMethod({
     const worktreeId =
       getExplicitWorktreeIdSelector(params.worktree) ??
       (
-        await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId, {
+        await runtime.parts.tabs.listMobileSessionTabs(params.worktree, pairedDeviceId, {
           includeAgentSenders: false
         })
       ).worktree

@@ -1,6 +1,7 @@
 import { botErrorText } from '../core/bot-presentation'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
+import { useNativeChatPickerFocusReturn } from '@/components/native-chat/composer/focus/native-chat-picker-focus-return'
 import { useState } from 'react'
 import { AtSign, ChevronDown, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -20,6 +21,8 @@ import type { BotGroup, BotGroupReplyMode } from '../../../../../shared/bots/gro
 import { toast } from 'sonner'
 import { BotAvatar } from '../avatars/BotAvatar'
 
+type GroupChoice = { replyMode: BotGroupReplyMode } | { briefHistory: boolean }
+
 function replyModeValue(mode: BotGroupReplyMode): string {
   return mode.kind === 'bot' ? `bot:${mode.botId}` : mode.kind
 }
@@ -28,19 +31,29 @@ export function BotGroupReplyPicker({
   group,
   bots,
   label,
-  onChange
+  onChange,
+  focusComposer
 }: {
   group: BotGroup
   bots: readonly Bot[]
   label: string
   onChange: (group: BotGroup) => void
+  /** Where focus lands after a pick; see `useNativeChatPickerFocusReturn`. */
+  focusComposer?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
+  const { triggerRef, notePick, onInteractOutside, onCloseAutoFocus } =
+    useNativeChatPickerFocusReturn(saving ? undefined : focusComposer)
   const mode = group.replyMode
-  const update = async (change: { replyMode?: BotGroupReplyMode; briefHistory?: boolean }) => {
-    if (saving || (change.replyMode && replyModeValue(change.replyMode) === replyModeValue(mode))) {
+  const update = async (change: GroupChoice) => {
+    if (saving) {
+      return
+    }
+    notePick()
+    if ('replyMode' in change && replyModeValue(change.replyMode) === replyModeValue(mode)) {
+      setOpen(false)
       return
     }
     setSaving(true)
@@ -52,7 +65,7 @@ export function BotGroupReplyPicker({
       })
       // The host's bots-changed refreshes the catalog; the room takes the result now so its next send carries the new revision.
       onChange(result.group)
-      if (change.briefHistory && !result.group.briefHistory) {
+      if ('briefHistory' in change && change.briefHistory && !result.group.briefHistory) {
         toast.error(
           t(
             'bots.groups.briefHistoryUnsupported',
@@ -64,11 +77,18 @@ export function BotGroupReplyPicker({
       toast.error(botErrorText(error))
     }
     setSaving(false)
+    // Only now does focus go to the message box: an earlier Enter would still send for the old choice.
+    setOpen(false)
+  }
+  const pick = (change: GroupChoice) => (event: Event) => {
+    event.preventDefault()
+    void update(change)
   }
   return (
     <DropdownMenu open={open} onOpenChange={(next) => setOpen(next && !saving)}>
       <DropdownMenuTrigger asChild>
         <Button
+          ref={triggerRef}
           variant="ghost"
           size="xs"
           aria-disabled={saving}
@@ -98,6 +118,8 @@ export function BotGroupReplyPicker({
         side="top"
         collisionPadding={8}
         className="w-64 max-w-[calc(100vw-1rem)]"
+        onInteractOutside={onInteractOutside}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <DropdownMenuLabel>
           {t('bots.groups.whoAnswers', 'Who replies by default')}
@@ -106,7 +128,7 @@ export function BotGroupReplyPicker({
           <DropdownMenuRadioItem
             value="all"
             indicator="check"
-            onSelect={() => void update({ replyMode: { kind: 'all' } })}
+            onSelect={pick({ replyMode: { kind: 'all' } })}
           >
             <Users className="size-5 p-0.5 text-muted-foreground" />
             {t('bots.groups.allBots', 'All bots')}
@@ -114,7 +136,7 @@ export function BotGroupReplyPicker({
           <DropdownMenuRadioItem
             value="mentions"
             indicator="check"
-            onSelect={() => void update({ replyMode: { kind: 'mentions' } })}
+            onSelect={pick({ replyMode: { kind: 'mentions' } })}
           >
             <AtSign className="size-5 p-0.5 text-muted-foreground" />
             {t('bots.groups.onlyWhenMentioned', 'Only when mentioned')}
@@ -126,7 +148,7 @@ export function BotGroupReplyPicker({
               value={`bot:${bot.id}`}
               textValue={bot.name}
               indicator="check"
-              onSelect={() => void update({ replyMode: { kind: 'bot', botId: bot.id } })}
+              onSelect={pick({ replyMode: { kind: 'bot', botId: bot.id } })}
             >
               <BotAvatar bot={bot} className="size-5" />
               <span className="truncate" title={bot.name}>
@@ -138,7 +160,7 @@ export function BotGroupReplyPicker({
         <DropdownMenuSeparator />
         <DropdownMenuCheckboxItem
           checked={group.briefHistory ?? false}
-          onCheckedChange={(checked) => void update({ briefHistory: checked === true })}
+          onSelect={pick({ briefHistory: !group.briefHistory })}
         >
           <span>
             {t('bots.groups.briefHistory', 'Limit unread history')}

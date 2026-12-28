@@ -60,5 +60,11 @@ export type AgentPaneRestartRefusal =
   | 'create_failed'
 
 export type AgentPaneRestartResult =
-  | { ok: true; ptyId: string; keptOldAccount?: true; followupAccepted?: Promise<boolean> }
+  | {
+      ok: true
+      ptyId: string
+      keptOldAccount?: true
+      withoutScreen?: true
+      followupAccepted?: Promise<boolean>
+    }
   | { ok: false; reason: AgentPaneRestartRefusal }

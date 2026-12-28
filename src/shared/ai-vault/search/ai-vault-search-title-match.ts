@@ -1,3 +1,4 @@
+import { foldFinalSigma } from '../../file-listing/file-name-filter-tokens'
 import { splitAiVaultSearchQuery } from './ai-vault-search-query-operators'
 
 const WORD_CHARACTER = /[\p{L}\p{N}\p{M}]/u
@@ -17,8 +18,12 @@ export function aiVaultTitleSearchTerms(query: string): string[] {
   return titleSearchTerms(splitAiVaultSearchQuery(query).terms)
 }
 
+function foldTitleText(text: string): string {
+  return foldFinalSigma(text.toLowerCase())
+}
+
 function titleSearchTerms(split: readonly string[]): string[] {
-  const terms = split.map((term) => term.replace(TERM_EDGES, '').toLowerCase())
+  const terms = split.map((term) => foldTitleText(term.replace(TERM_EDGES, '')))
   return [...new Set(terms.filter(Boolean))]
 }
 
@@ -48,7 +53,7 @@ export function aiVaultTitleQuery(query: string): AiVaultTitleQuery {
   const split = splitAiVaultSearchQuery(query).terms
   return {
     terms: titleSearchTerms(split),
-    typed: split.flatMap((term) => titleWords(term.toLowerCase()))
+    typed: split.flatMap((term) => titleWords(foldTitleText(term)))
   }
 }
 
@@ -60,7 +65,7 @@ export function aiVaultTitleFit(
   if (!aiVaultTitleMatchesTerms(title, terms)) {
     return AI_VAULT_TITLE_FIT.none
   }
-  const words = titleWords(title.toLowerCase())
+  const words = titleWords(foldTitleText(title))
   const last = typed.length - 1
   const starts =
     typed.length <= words.length &&
@@ -91,7 +96,7 @@ export function aiVaultTitleMatchesTerms(title: string, terms: readonly string[]
   if (terms.length === 0) {
     return false
   }
-  const folded = title.toLowerCase()
+  const folded = foldTitleText(title)
   return terms.every((term) => startsWordIn(folded, term))
 }
 

@@ -2,6 +2,7 @@ import { LINEAR_CLOSED_STATE_TYPES } from '../../../../src/shared/linear/issue-t
 import type { TaskItem, TaskListEntry } from '../mobile-tasks-project-workspace-types'
 import { taskTime } from '../item-detail/mobile-tasks-item-mapping'
 import { getHostedReviewSignalTone } from '../hosted-review/mobile-hosted-check-status'
+import { taskReviewAuthor } from './task-row-lines'
 import type { TaskSection } from './task-streams'
 import type { TaskStreamRows } from './use-task-streams'
 
@@ -70,8 +71,9 @@ const sectionOf = (stream: TaskStreamRows, item: TaskItem): TaskSection =>
   (item.provider === 'gitlabTodo' ? TODO_SECTIONS[item.source.actionName] : undefined) ??
   'assigned'
 
-const matches = (item: TaskItem, words: readonly string[]): boolean => {
-  const text = `${item.title} ${item.subtitle}`.toLowerCase()
+const matches = (item: TaskItem, section: TaskSection, words: readonly string[]): boolean => {
+  const author = (section === 'review' && taskReviewAuthor(item)) || ''
+  const text = `${item.title} ${item.subtitle} ${author}`.toLowerCase()
   return words.every((word) => text.includes(word))
 }
 
@@ -93,7 +95,7 @@ export function forYouSections(
             !(item.provider === 'linear' && LINEAR_CLOSED.has(item.source.state.type))
         )
       )
-      .filter((item) => matches(item, words))
+      .filter((item) => matches(item, section, words))
     for (const item of [...items.filter(reviewIsStuck), ...items]) {
       const key = targetKey(item)
       if (!seen.has(key)) {

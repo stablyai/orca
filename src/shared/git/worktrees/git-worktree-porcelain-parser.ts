@@ -90,10 +90,7 @@ export function parseWorktreeList(
 }
 
 function splitLineWorktreeList(output: string): string[][] {
-  return output
-    .trim()
-    .split(/\r?\n\r?\n/)
-    .map((block) => block.trim().split(/\r?\n/))
+  return output.split(/\r?\n\r?\n/).map((block) => block.split(/\r?\n/))
 }
 
 function splitNulWorktreeList(output: string): string[][] {

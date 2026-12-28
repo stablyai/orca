@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HERMES_ACP_DIALECT } from '../acp/acp-dialects/hermes-dialect'
 import { AcpTimelineTranslator } from '../acp/timeline/acp-timeline-translator'
+import { probeHermesSubagents } from '../foreign-sqlite-readers/foreign-sqlite-presence'
+import { parseHermesSubagentsReadResult } from '../foreign-sqlite-readers/hermes-subagents-result'
 import { readHermesSubagents } from '../foreign-sqlite-readers/readers/hermes-subagents'
 import SyncDatabase from '../sqlite/sync-database'
 import { createHermesChildSessionObserver } from './hermes-child-session-observer'
@@ -430,6 +432,313 @@ describe('Hermes state.db subagent reader and observer', () => {
       expect(suppressedPolls).toBe(0)
       expect(emittedWhenNative).toEqual([])
       nativeObserver.dispose()
+    } finally {
+      db.close()
+    }
+  })
+
+  it('keeps running nested subagents alive past the 64-child cap and does not settle truncated active rows as unknown', async () => {
+    vi.useFakeTimers()
+    const { dbPath, db } = createHermesStateDb()
+    try {
+      db.prepare(
+        `INSERT INTO sessions (id, source, started_at) VALUES ('root-64', 'acp', 1000)`
+      ).run()
+
+      // 1 running direct child with 1 running nested child started early, plus 62 newer finished direct children.
+      db.prepare(
+        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at)
+         VALUES ('direct-live-1', 'subagent', 'root-64', ?, 1001)`
+      ).run(JSON.stringify({ _delegate_from: 'root-64', _subagent_id: 'sa-direct-live-1' }))
+      db.prepare(
+        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at)
+         VALUES ('nested-live-1', 'subagent', 'direct-live-1', ?, 1002)`
+      ).run(JSON.stringify({ _delegate_from: 'direct-live-1', _subagent_id: 'sa-nested-live-1' }))
+
+      const insertFinished = db.prepare(
+        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at, ended_at, end_reason)
+         VALUES (?, 'subagent', 'root-64', ?, ?, ?, 'agent_close')`
+      )
+      for (let i = 1; i <= 62; i += 1) {
+        insertFinished.run(
+          `done-${i}`,
+          JSON.stringify({ _delegate_from: 'root-64', _subagent_id: `sa-done-${i}` }),
+          1100 + i,
+          1200 + i
+        )
+      }
+
+      const translator = new AcpTimelineTranslator({
+        sessionId: 'root-64',
+        dialect: HERMES_ACP_DIALECT
+      })
+      translator.openPrompt('msg-1', 2000)
+
+      const observer = createHermesChildSessionObserver(
+        {
+          launch: { args: ['acp'], env: {} },
+          providerSessionId: 'root-64',
+          isParentTurnOpen: () => true,
+          emit: (method, params) => {
+            translator.notification(method, params, 2100)
+          },
+          now: () => Date.now()
+        },
+        {
+          dbPath,
+          initialPollDelayMs: 250,
+          activePollMs: 1_000,
+          readSubagents: async (query) => {
+            const raw = readHermesSubagents(query)
+            const parsed = parseHermesSubagentsReadResult(raw)
+            expect(parsed).not.toBeNull()
+            return parsed!
+          }
+        }
+      )
+
+      observer.observeUpdate({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'del-1',
+        title: 'delegate_task',
+        status: 'in_progress'
+      })
+      await vi.advanceTimersByTimeAsync(300)
+      const initialEvidence = translator.subagents.drainEvidence()
+      expect(initialEvidence).toContainEqual(
+        expect.objectContaining({
+          type: 'live',
+          child: expect.objectContaining({
+            handle: expect.objectContaining({ idKind: 'task_id', id: 'sa-nested-live-1' }),
+            state: 'working'
+          })
+        })
+      )
+
+      // Adding a 64th direct subagent fills level 1 to 64, pushing total subagents to 65.
+      db.prepare(
+        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at)
+         VALUES ('direct-live-2', 'subagent', 'root-64', ?, 1500)`
+      ).run(JSON.stringify({ _delegate_from: 'root-64', _subagent_id: 'sa-direct-live-2' }))
+
+      await vi.advanceTimersByTimeAsync(1_000)
+      const after64thEvidence = translator.subagents.drainEvidence()
+      expect(
+        after64thEvidence.some((e) => e.type === 'ended' && e.handle.id === 'sa-nested-live-1')
+      ).toBe(false)
+
+      // Nested child keeps streaming and completes cleanly even though its started_at is older than done-1..62.
+      db.prepare(
+        `INSERT INTO messages (session_id, role, content, timestamp)
+         VALUES ('nested-live-1', 'assistant', 'Nested work finished.', 1600)`
+      ).run()
+      db.prepare(
+        `UPDATE sessions SET ended_at = 1601, end_reason = 'agent_close' WHERE id = 'nested-live-1'`
+      ).run()
+
+      await vi.advanceTimersByTimeAsync(1_000)
+      const completedNested = translator.subagents.drainEvidence()
+      expect(completedNested).toContainEqual(
+        expect.objectContaining({
+          type: 'ended',
+          handle: expect.objectContaining({ idKind: 'task_id', id: 'sa-nested-live-1' }),
+          outcome: 'succeeded',
+          lastMessage: 'Nested work finished.'
+        })
+      )
+
+      // History-only truncation (>64 total rows, <64 live) still settles a genuinely deleted active row on the next poll.
+      insertFinished.run(
+        'done-63',
+        JSON.stringify({ _delegate_from: 'root-64', _subagent_id: 'sa-done-63' }),
+        1163,
+        1263
+      )
+      insertFinished.run(
+        'done-64',
+        JSON.stringify({ _delegate_from: 'root-64', _subagent_id: 'sa-done-64' }),
+        1164,
+        1264
+      )
+      db.prepare(`DELETE FROM sessions WHERE id = 'direct-live-2'`).run()
+      const historyOnlySnap = parseHermesSubagentsReadResult(
+        readHermesSubagents({
+          dbPath,
+          parentSessionId: 'root-64',
+          messageCursors: {},
+          activeChildIds: ['sa-direct-live-1', 'sa-direct-live-2']
+        })
+      )
+      expect(historyOnlySnap?.children).toHaveLength(64)
+      expect(historyOnlySnap?.activeTruncated).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(1_000)
+      const deletedEvidence = translator.subagents.drainEvidence()
+      expect(deletedEvidence).toContainEqual(
+        expect.objectContaining({
+          type: 'ended',
+          handle: expect.objectContaining({ idKind: 'task_id', id: 'sa-direct-live-2' }),
+          outcome: 'unknown'
+        })
+      )
+
+      // A long (35-hop) compressed running subagent and its nested child stay visible on a fresh read
+      // with empty activeChildIds even behind 64 newer finished direct children.
+      db.prepare(
+        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at, ended_at, end_reason)
+         VALUES ('comp-live-seg-0', 'subagent', 'root-64', ?, 1005, 1006, 'compression')`
+      ).run(JSON.stringify({ _delegate_from: 'root-64', _subagent_id: 'sa-comp-live' }))
+      const insertCompHop = db.prepare(
+        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at, ended_at, end_reason)
+         VALUES (?, 'subagent', ?, ?, ?, ?, ?)`
+      )
+      for (let hop = 1; hop <= 34; hop += 1) {
+        insertCompHop.run(
+          `comp-live-seg-${hop}`,
+          `comp-live-seg-${hop - 1}`,
+          JSON.stringify({ _delegate_from: 'root-64', _subagent_id: 'sa-comp-live' }),
+          1006 + hop,
+          1007 + hop,
+          'compression'
+        )
+      }
+      db.prepare(
+        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at)
+         VALUES ('comp-live-seg-35', 'subagent', 'comp-live-seg-34', ?, 1042)`
+      ).run(JSON.stringify({ _delegate_from: 'root-64', _subagent_id: 'sa-comp-live' }))
+      db.prepare(
+        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at)
+         VALUES ('comp-nested-live', 'subagent', 'comp-live-seg-35', ?, 1043)`
+      ).run(JSON.stringify({ _delegate_from: 'comp-live-seg-35', _subagent_id: 'sa-comp-nested' }))
+
+      const compressedReopenSnap = parseHermesSubagentsReadResult(
+        readHermesSubagents({ dbPath, parentSessionId: 'root-64', messageCursors: {} })
+      )
+      expect(compressedReopenSnap?.activeTruncated).toBeUndefined()
+      expect(compressedReopenSnap?.children.map((child) => child.id)).toContain('sa-comp-live')
+      expect(compressedReopenSnap?.children.map((child) => child.id)).toContain('sa-comp-nested')
+      db.prepare(
+        `DELETE FROM sessions WHERE id LIKE 'comp-live-seg-%' OR id = 'comp-nested-live'`
+      ).run()
+
+      // Genuine >64 live overflow: 64 newer live children push direct-live-1 out of the 64-slot cap.
+      const insertLive = db.prepare(
+        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at)
+         VALUES (?, 'subagent', 'root-64', ?, ?)`
+      )
+      for (let i = 3; i <= 66; i += 1) {
+        insertLive.run(
+          `direct-live-${i}`,
+          JSON.stringify({ _delegate_from: 'root-64', _subagent_id: `sa-direct-live-${i}` }),
+          2000 + i
+        )
+      }
+
+      const overflowSnap = parseHermesSubagentsReadResult(
+        readHermesSubagents({ dbPath, parentSessionId: 'root-64', messageCursors: {} })
+      )
+      expect(overflowSnap?.children).toHaveLength(64)
+      expect(overflowSnap?.activeTruncated).toBe(true)
+
+      await vi.advanceTimersByTimeAsync(1_000)
+      const overflowEvidence = translator.subagents.drainEvidence()
+      expect(
+        overflowEvidence.some((e) => e.type === 'ended' && e.handle.id === 'sa-direct-live-1')
+      ).toBe(false)
+
+      // Poll 1 settles direct-live-66 (freeing slot 64); poll 2 pulls direct-live-1 back in via activeChildIds despite its older ended_at.
+      db.prepare(
+        `UPDATE sessions SET ended_at = 2500, end_reason = 'agent_close' WHERE id = 'direct-live-66'`
+      ).run()
+      db.prepare(
+        `UPDATE sessions SET ended_at = 2400, end_reason = 'agent_close' WHERE id = 'direct-live-1'`
+      ).run()
+
+      await vi.advanceTimersByTimeAsync(2_000)
+      const settledOverflow = translator.subagents.drainEvidence()
+      expect(settledOverflow).toContainEqual(
+        expect.objectContaining({
+          type: 'ended',
+          handle: expect.objectContaining({ idKind: 'task_id', id: 'sa-direct-live-1' }),
+          outcome: 'succeeded'
+        })
+      )
+      observer.dispose()
+    } finally {
+      db.close()
+    }
+  })
+
+  it('finds live descendants under an older finished parent on reopen and invalidates the settled stamp when activeChildIds changes', async () => {
+    vi.useFakeTimers()
+    const { dbPath, db } = createHermesStateDb()
+    try {
+      db.prepare(
+        `INSERT INTO sessions (id, source, started_at) VALUES ('root-reopen', 'acp', 1000)`
+      ).run()
+      // Older finished parent P with a running nested child, plus newer finished parent Q with 63 finished children.
+      db.prepare(
+        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at, ended_at, end_reason)
+         VALUES ('parent-p', 'subagent', 'root-reopen', ?, 100, 200, 'agent_close')`
+      ).run(JSON.stringify({ _delegate_from: 'root-reopen', _subagent_id: 'sa-parent-p' }))
+      db.prepare(
+        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at)
+         VALUES ('child-of-p', 'subagent', 'parent-p', ?, 150)`
+      ).run(JSON.stringify({ _delegate_from: 'parent-p', _subagent_id: 'sa-child-of-p' }))
+      db.prepare(
+        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at, ended_at, end_reason)
+         VALUES ('parent-q', 'subagent', 'root-reopen', ?, 90, 300, 'agent_close')`
+      ).run(JSON.stringify({ _delegate_from: 'root-reopen', _subagent_id: 'sa-parent-q' }))
+      const insertQChild = db.prepare(
+        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at, ended_at, end_reason)
+         VALUES (?, 'subagent', 'parent-q', ?, ?, ?, 'agent_close')`
+      )
+      for (let i = 0; i < 63; i += 1) {
+        insertQChild.run(
+          `q-child-${i}`,
+          JSON.stringify({ _delegate_from: 'parent-q', _subagent_id: `sa-q-child-${i}` }),
+          240 + i,
+          250 + i
+        )
+      }
+
+      const reopenSnap = parseHermesSubagentsReadResult(
+        readHermesSubagents({ dbPath, parentSessionId: 'root-reopen', messageCursors: {} })
+      )
+      expect(reopenSnap?.children).toHaveLength(64)
+      expect(reopenSnap?.activeTruncated).toBeUndefined()
+      expect(reopenSnap?.children.map((child) => child.id)).toContain('sa-parent-p')
+      expect(reopenSnap?.children.map((child) => child.id)).toContain('sa-child-of-p')
+
+      // Advance system time past STAMP_SETTLE_MS so the DB triplet stamp is settled.
+      vi.setSystemTime(Date.now() + 10_000)
+      const firstProbe = await probeHermesSubagents({
+        dbPath,
+        parentSessionId: 'root-reopen',
+        messageCursors: {},
+        activeChildIds: ['sa-child-of-p', 'sa-other']
+      })
+      expect(firstProbe && 'cache' in firstProbe && typeof firstProbe.cache === 'function').toBe(
+        true
+      )
+      if (firstProbe && 'cache' in firstProbe && firstProbe.cache) {
+        firstProbe.cache(reopenSnap!)
+      }
+
+      const sameActiveProbe = await probeHermesSubagents({
+        dbPath,
+        parentSessionId: 'root-reopen',
+        messageCursors: {},
+        activeChildIds: ['sa-child-of-p', 'sa-other']
+      })
+      expect(sameActiveProbe).toEqual({ value: { status: 'unchanged', children: [] } })
+
+      const shrunkActiveProbe = await probeHermesSubagents({
+        dbPath,
+        parentSessionId: 'root-reopen',
+        messageCursors: {},
+        activeChildIds: ['sa-child-of-p']
+      })
+      expect(shrunkActiveProbe && 'cache' in shrunkActiveProbe).toBe(true)
     } finally {
       db.close()
     }
