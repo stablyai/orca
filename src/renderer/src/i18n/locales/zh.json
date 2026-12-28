@@ -967,7 +967,7 @@
       "invalidSetup": "文件存在，但 Orca 找不到有效的设置脚本",
       "supportedKeys": "支持的顶层键包括 {{keys}}。请将 `setup` 放在 `scripts` 下。",
       "supportedArchiveKeys": "支持的顶层键包括 {{keys}}。请将 `setup` 和 `archive` 放在 `scripts` 下。",
-      "invalidArchive": "文件存在，但 Orca 找不到有效的设置或归档脚本"
+      "invalidArchive": "文件存在，但 Orca 找不到有效的设置脚本或归档脚本"
     },
     "uninstall": {
       "groupTitle": "卸载",
@@ -2317,7 +2317,7 @@
         "membersDesc": "本项目包含的 Git 仓库与非 Git 文件夹",
         "secretsDesc": "声明的密钥名称与主机本地凭据库绑定",
         "mcpDesc": "继承全局 MCP 服务器；可为此项目单独开关",
-        "hooksDesc": "初始化与归档脚本、orca.yaml 以及工作区清理",
+        "hooksDesc": "设置脚本、归档脚本、orca.yaml 以及工作区清理",
         "workspaceHostsGroup": "工作区与主机",
         "workspaceHostsGroupDesc": "各主机的检出位置、工作树默认值与本地偏好。",
         "worktreesDesc": "共享路径、稀疏检出预设与格式化工具",
@@ -8214,7 +8214,7 @@
         },
         "SetupScriptPromptCard": {
           "ff1e819a11": "添加设置脚本",
-          "70715947fb": "安装脚本不能为空",
+          "70715947fb": "设置脚本不能为空",
           "888b83bf78": "无法保存设置脚本",
           "a49196d538": "当 Orca 创建新工作树时运行",
           "savedSetupCommand": "已保存设置命令",
@@ -8230,9 +8230,9 @@
           "0155fb9ed3": "目前无法验证此仓库的设置脚本",
           "eefa756190": "手动配置",
           "ca4efcbc25": "保存",
-          "fdbc6cb064": "已检测的安装脚本",
+          "fdbc6cb064": "已检测的设置脚本",
           "822ff300ad": "关闭",
-          "5bfd5c8779": "关闭安装脚本",
+          "5bfd5c8779": "关闭设置脚本提示",
           "ignoresSharedSetup": "此仓库会忽略共享的 <yaml>orca.yaml</yaml> 设置脚本。请添加本地命令，或在“设置”中更改来源",
           "reviewSetupScript": "查看设置脚本",
           "7275f674cc": "已检测的设置",
@@ -9841,7 +9841,7 @@
           "removeFailed": "无法删除配置文件“{{value0}}”"
         },
         "BrowserUseComputerUseNotice": {
-          "79209b37b9": "电脑操控可控制本地应用并使用现有浏览器会话。请安装 Orca Computer Use 技能，并在 macOS 上授予隐私权限。",
+          "79209b37b9": "计算机控制功能可操作本地应用并使用现有浏览器会话。请安装 Orca Computer Use 技能，并在 macOS 上授予隐私权限。",
           "333984cf90": "使用现有的浏览器会话",
           "9895ed44de": "打开计算机控制"
         },
@@ -9948,13 +9948,13 @@
           "45f8e22c2e": "打开",
           "d95d1cfab8": "刷新",
           "0c29da5805": "就绪",
-          "3383ea1aab": "无法重置计算机使用权限",
-          "f189f448a3": "重置计算机使用访问权限",
-          "5c45349665": "无法打开计算机使用权限",
-          "7801ac08ec": "仅在 macOS 上需要计算机使用权限",
-          "740766c291": "计算机使用设置已完成",
+          "3383ea1aab": "无法重置计算机控制权限",
+          "f189f448a3": "已重置计算机控制访问权限",
+          "5c45349665": "无法打开计算机控制权限设置",
+          "7801ac08ec": "仅在 macOS 上需要计算机控制权限",
+          "740766c291": "计算机控制设置已完成",
           "697005758f": "已打开 macOS 隐私与安全性",
-          "2168fa5ab0": "无法加载计算机使用权限",
+          "2168fa5ab0": "无法加载计算机控制权限",
           "0c9a33f468": "捕获应用程序窗口，以便智能体可以检查视觉状态",
           "07bbe4c4cb": "截图",
           "4d03dec2d0": "读取应用程序界面树并执行请求的操作",
@@ -10597,7 +10597,7 @@
           "b91a0f297d": "在归档工作树之前运行的本地和共享脚本",
           "21fb607a87": "创建新工作树时的默认行为",
           "793dcee97d": "何时执行",
-          "63e1783173": "当安装脚本可用时选择默认行为",
+          "63e1783173": "当设置脚本可用时选择默认行为",
           "30d555acd2": "创建新工作树后运行的本地和共享脚本",
           "8567127a40": "创建或归档工作树时运行。本地脚本保留在此电脑上。团队共享 `orca.yaml`。",
           "5d940bde5c": "添加本地脚本",
@@ -10620,7 +10620,7 @@
           "8bfe65fc60": "使用本地命令",
           "8d6c56bff8": "运行两者",
           "0fa21e19ec": "工作区的名称，通常基于分支名称",
-          "54c73d88d0": "正在创建的工作树的路径，安装命令从此目录运行",
+          "54c73d88d0": "正在创建的工作树的路径，设置命令从此目录运行",
           "30952c4aa4": "主工作树的路径，可用于将 .env 等共享文件复制到工作树中",
           "9b821fa19d": "# e.g. echo \"Cleaning up $ORCA_WORKSPACE_NAME\"",
           "6f90ebe3fd": "在归档或删除工作树之前运行",
@@ -10631,11 +10631,11 @@
           "83dc78202a": "仅限本地",
           "29397e8bbc": "仅运行已提交的仓库命令，忽略本地命令",
           "d88b6ff88f": "仅 Orca.yaml",
-          "99e3264a49": "仅在选择时运行安装程序",
+          "99e3264a49": "仅在选择时运行设置脚本",
           "15debc1fd9": "默认跳过",
-          "022ba10cf2": "自动运行安装程序",
+          "022ba10cf2": "自动运行设置脚本",
           "d3ef1ab247": "默认运行",
-          "90b1f50137": "运行安装程序之前提示",
+          "90b1f50137": "运行设置脚本之前提示",
           "e03d9a8f38": "每次都问",
           "fac13f8c1e": "权威性",
           "0518758f38": "两个都",
@@ -10655,7 +10655,7 @@
           "commandSourceDescription": "当 <yaml>orca.yaml</yaml> 和本地命令同时存在时，选择要运行哪些命令",
           "issueCommandWslStopped": "WSL 发行版 {{distro}} 已停止。请在其中打开终端以查看或编辑此命令",
           "bfdb1266ce": "归档脚本",
-          "1c17e751c4": "何时运行安装程序",
+          "1c17e751c4": "何时运行设置脚本",
           "da00f141c2": "自定义 GitHub 议题命令",
           "88c6d1e54a": "命令源",
           "01bdba296f": "工作树挂钩",
@@ -10995,10 +10995,10 @@
         "ShortcutFilterRail": {
           "28b63545bf": "状态",
           "8a1e78c14b": "快捷键状态筛选条件",
-          "df8466f3fc": "清除快捷方式搜索",
+          "df8466f3fc": "清除快捷键搜索",
           "f733c4b89f": "搜索命令或按键",
           "02dc7d4251": "搜索快捷键",
-          "1d5634ba31": "{{value0}} 快捷方式",
+          "1d5634ba31": "{{value0}} 快捷键",
           "filterAll": "全部",
           "filterUnassigned": "未分配",
           "filterConflicts": "冲突"
@@ -11022,7 +11022,7 @@
           "2a0e8aeccf": "Orca 优先",
           "3c0fac059a": "当终端具有键盘焦点时仍然运行",
           "25b0004fbf": "终端活跃",
-          "781cb74d22": "从终端窗口运行",
+          "781cb74d22": "从终端窗格运行",
           "cb02e00202": "终端",
           "d8c988dab4": "~/.orca/keybindings.json",
           "shortcutUnavailable": "此快捷键已不再可用",
@@ -11064,8 +11064,8 @@
         "SparsePresetSettingsSection": {
           "6fa754d20f": "删除",
           "fe1f2c6572": "编辑 {{value0}}",
-          "88bfbf1a9c": "没有为此存储库保存部分检出预设",
-          "17f8c4ce10": "管理保存的目录集以创建部分检出工作树",
+          "88bfbf1a9c": "此仓库尚未保存稀疏检出预设",
+          "17f8c4ce10": "管理保存的目录集以创建稀疏检出工作树",
           "8b64731aaf": "还有 +{{value0}} 个",
           "755c6a1a0d": "确认",
           "a7bcf206b1": "正在删除",
@@ -11073,8 +11073,8 @@
           "568d7e1e49": "已更新 {{value0}}",
           "d7b3f0bdc3": "{{value0}} 目录",
           "9d3c087fc0": "1 个目录",
-          "8deb7024ab": "正在加载部分检出预设...",
-          "92c08ccae3": "无法加载部分检出预设",
+          "8deb7024ab": "正在加载稀疏检出预设...",
+          "92c08ccae3": "无法加载稀疏检出预设",
           "2ef2b2674b": "删除 {{value0}}",
           "124ff6ea6c": "稀疏检出预设",
           "683e781027": "新预设"
@@ -11295,15 +11295,15 @@
           "7eaccc1424": "始终尝试将 WebGL 用于终端窗格",
           "fe4acf36c6": "WebGL 已禁用，DOM 渲染器可实现最大兼容性",
           "f07dfb4466": "“自动”尝试使用 WebGL，并在 Linux 上 GPU 未知或采用软件渲染时回退到 DOM。",
-          "72bc9334a0": "实时窗格和新窗格的终端渲染器行为",
+          "72bc9334a0": "已打开窗格和新窗格的终端渲染器行为",
           "2fba319f21": "渲染",
           "b637dd57a7": "WSL",
           "f61ac77f16": "git bash",
           "0f1b8669e6": "命令提示符",
           "eb7fc4d98a": "PowerShell",
           "09bf02de9a": "适用于新终端窗格。",
-          "bd68f3170d": "为 Windows 上的新终端窗口选择默认 Shell",
-          "a55eee649f": "Windows 上新终端窗口的默认 Shell",
+          "bd68f3170d": "为 Windows 上的新终端窗格选择默认 Shell",
+          "a55eee649f": "Windows 上新终端窗格的默认 Shell",
           "16753eea48": "右键单击粘贴剪贴板，Ctrl+右键单击打开上下文菜单",
           "9c178cf8aa": "右键单击粘贴",
           "af0c3b6e39": "右键点击粘贴。Ctrl+右键点击打开菜单。",
@@ -12838,7 +12838,7 @@
             "a69c5cbe90": "默认运行",
             "80c490b012": "问",
             "f9d84b7971": "设置运行策略",
-            "c00a549e03": "当安装脚本可用时选择默认行为",
+            "c00a549e03": "当设置脚本可用时选择默认行为",
             "5e9445bbfd": "权威性",
             "f1e1bfa89f": "来源",
             "1d90a6cfbb": "两个都",
@@ -12957,7 +12957,7 @@
             "1617bc353d": "归档脚本",
             "6259586017": "Git AI 作者",
             "bbbe994528": "移除项目",
-            "cedbe6c02c": "何时运行安装程序",
+            "cedbe6c02c": "何时运行设置脚本",
             "eefc3e51ef": "GitHub 账户",
             "f94afd4078": "保持 Fork 最新"
           }
@@ -13097,7 +13097,7 @@
             "ea364ce6e4": "老鼠",
             "77201c0bb2": "在终端中输入时隐藏鼠标光标",
             "f25d948664": "利润",
-            "b2f52cb96c": "间距",
+            "b2f52cb96c": "间距 乘数",
             "e8baf0d12c": "填充",
             "4655567c37": "终端上下间距，单位为像素。",
             "75691e4911": "终端左右间距，单位为像素。",
@@ -13182,7 +13182,7 @@
             "eefd1d8332": "下划线光标",
             "015c82349f": "块状光标",
             "a6e9dcc829": "竖线光标",
-            "275a9d6395": "Orca 终端窗口的默认光标外观",
+            "275a9d6395": "Orca 终端窗格的默认光标外观",
             "1abcf4d7de": "操作系统",
             "7d924d870d": "图形",
             "bc7ae1f7c0": "渲染",
@@ -13202,7 +13202,7 @@
             "103cdb862f": "版式",
             "893aa92997": "在字体支持时将字符组合为连字。“自动”可识别 Fira Code 和 JetBrains Mono 等字体。",
             "7341e3d00e": "行高",
-            "36a1b38bc8": "控制终端线高度乘数",
+            "36a1b38bc8": "控制终端行高的倍数",
             "20ce287cc6": "重量",
             "98c18f2c77": "控制终端文本字体粗细",
             "b0bb76ae6b": "字体",
@@ -14378,7 +14378,7 @@
           "setupSkillTitle": "2. 安装智能体技能",
           "setupSkillBody": "智能体使用 /orca-linear 对议题进行分类、发布更新并关联拉取或合并请求。",
           "setupVisibleTitle": "3. 在任务中显示 Linear",
-          "setupVisibleBody": "在任务来源选择器和侧边栏快捷键中保留 Linear",
+          "setupVisibleBody": "在任务来源选择器和侧边栏快捷入口中保留 Linear",
           "setupTitle": "设置清单",
           "setupBody": "完成全部三个步骤，才能在“任务”中让智能体使用 Linear。",
           "setupReady": "全部就绪",
@@ -14386,7 +14386,7 @@
           "notesTitle": "使用须知",
           "notesIntro": "连接 Linear 并安装技能后的一些快速提示",
           "noteLinkedTitle": "从 Linear 议题开始",
-          "noteLinkedBody": "从任务创建的工作区会将议题保留为关联上下文，因此议题操作最顺畅",
+          "noteLinkedBody": "处理议题时，建议从“任务”创建工作树，这样关联的议题会保留在上下文中",
           "noteSlashTitle": "提及 /orca-linear",
           "noteSlashBody": "在聊天中使用 /orca-linear(或用自然语言提出请求)，智能体会在该轮加载此技能",
           "noteKeysTitle": "密钥按运行环境保存",
@@ -14408,7 +14408,7 @@
           "skillDescription": "允许智能体通过 /orca-linear 读取和更新工单，并关联拉取请求或合并请求。",
           "skillBlocked": "请先连接 Linear，然后为智能体安装技能",
           "skillPanelTitle": "Linear 技能",
-          "showDescription": "在任务来源选择器和侧边栏快捷键中显示 Linear"
+          "showDescription": "在任务来源选择器和侧边栏快捷入口中显示 Linear"
         },
         "TaskSourceProviderCard": {
           "statusChecking": "检查中…",
@@ -14430,7 +14430,7 @@
           "showProviderAction": "在任务中显示 {{provider}}",
           "lastProviderAction": "{{provider}} 已显示在任务中，必须至少保留一个可见提供商",
           "lastProviderHint": "任务中必须至少保留一个可见提供商",
-          "description": "在任务来源选择器和侧边栏快捷键中显示此提供商",
+          "description": "在任务来源选择器和侧边栏快捷入口中显示此提供商",
           "8f0bb9edf3": "在任务中显示"
         },
         "RuntimeHostAccessForm": {
@@ -14814,8 +14814,8 @@
           "usageDescription": "已关联 Coding Plan 的实时配额窗口，随状态栏用量周期刷新",
           "planLevel": "套餐：{{value0}}",
           "hostOnly": "请在运行 Orca 的电脑上的桌面应用中更改套餐站点和 API 密钥",
-          "detailsUnavailable": "计划凭据详细信息只能在运行 Orca 的计算机上读取",
-          "siteUnavailable": "主机计划网站不可用",
+          "detailsUnavailable": "套餐凭据详细信息只能在运行 Orca 的电脑上读取",
+          "siteUnavailable": "主机套餐站点不可用",
           "keyStoredOnHostHelp": "保存在 {{host}}，刷新用量时仅从那里发送到所选站点，它优先于 ZCode CLI 登录",
           "usingCliOnHostHelp": "Orca 从 {{host}} 上的 ZCode CLI 凭据存储读取所选的 Coding Plan，在下方保存 API 密钥即可在那里关联该套餐",
           "notConfiguredOnHostHelp": "在下方保存套餐 API 密钥，或在 {{host}} 上使用 ZCode CLI 登录",
@@ -16315,7 +16315,7 @@
             "31f6d46278": "未解决",
             "f3a8b2c1d0e5": "请输入 {{value0}} 标题",
             "e2b7a1c0d9f4": "创建 {{value0}} 失败",
-            "hugeRepoIgnorePrompt": "此存储库的活动更改过多，是否将“{{value0}}”添加到 .gitignore？",
+            "hugeRepoIgnorePrompt": "此仓库当前的更改过多，是否将“{{value0}}”添加到 .gitignore？",
             "hugeRepoIgnoreAction": "添加到 .gitignore",
             "tooManyChanges": "已检测过多更改，仅显示前 {{value0}} 项",
             "submoduleTruncated": "已省略更多子模块更改",
@@ -16477,7 +16477,7 @@
           "SourceControlAgentActionDialog": {
             "8e856842d1": "无法启动选定的智能体",
             "c075d00de1": "无法解析工作区连接",
-            "808cfe0a3b": "仅保存到此存储库",
+            "808cfe0a3b": "此仓库",
             "994cddd1f7": "不保存",
             "38b899cc02": "所有仓库",
             "agentNotEnabledOrDetected": "{{agent}} 未在此工作区主机上启用，或未检测到",
@@ -16506,7 +16506,7 @@
           "SourceControlTextGenerationDialog": {
             "c5b7fa7cb6": "保存为全局默认值",
             "7f1ec309a4": "保存为所有存储库的默认值",
-            "5959da1e4d": "仅保存到此存储库",
+            "5959da1e4d": "仅为此仓库保存",
             "d054d5e0a0": "设置未加载"
           },
           "SourceControlTextGenerationDialogForm": {
@@ -18180,7 +18180,7 @@
             "e638da007a": "智能体浏览器使用",
             "c61c91e642": "让智能体通过 Orca 进行协调，以确保大型、多步骤的任务顺利完成",
             "ac07f8887f": "智能体编排",
-            "e9eb197e12": "打开计算机使用权限",
+            "e9eb197e12": "已打开计算机控制权限设置",
             "c605f51f2b": "能力设置就绪",
             "1aa657d8f4": "一些能力设置需要注意",
             "installSkills": "安装技能",
@@ -18267,7 +18267,7 @@
             "13294d3405": "完成"
           },
           "FeatureWallSetupWorkflowActions": {
-            "486c2f4d8d": "首先添加 git 项目，然后配置该存储库的安装脚本",
+            "486c2f4d8d": "首先添加 git 项目，然后配置其设置脚本",
             "00078a6134": "在设置中查看",
             "14327073cc": "保存",
             "88469e926b": "设置脚本",
@@ -18695,7 +18695,7 @@
           },
           "MobileEmulatorAgentSetupGuideSteps": {
             "21f5687c07": "Orca CLI 技能",
-            "64fb057667": "教授智能体此工作区的 orca 模拟器命令"
+            "64fb057667": "向智能体介绍用于此工作树的 orca 模拟器命令"
           },
           "MobileEmulatorTabIntroCallout": {
             "1924982130": "关闭",
@@ -20451,12 +20451,12 @@
             "6023075b27": "每日变更回顾",
             "513401db93": "根据当前项目状态准备每周发布风险摘要",
             "39ed39280a": "发布准备情况",
-            "a7fbd32ddb": "每个工作日检查依赖关系、失败的测试和有风险的开放变更",
+            "a7fbd32ddb": "每个工作日检查依赖关系、失败的测试和有风险的待处理变更",
             "b84757677d": "工作日仓库审计",
             "repoHealth": {
               "category": "仓库健康",
               "name": "工作日仓库审计",
-              "prompt": "检查存储库的运行状况，检查依赖项更新、失败的测试、lint/类型检查状态以及有风险的开放更改，总结调查结果并建议下一步行动"
+              "prompt": "检查仓库的运行状况，检查依赖项更新、失败的测试、lint/类型检查状态以及有风险的待处理变更，总结调查结果并建议下一步行动"
             },
             "releasePrep": {
               "category": "发布准备",
@@ -24730,7 +24730,7 @@
           "showPaths": "显示仅本地路径",
           "morePaths_one": "以及另外 {{count}} 个仅本地路径",
           "morePaths_other": "以及另外 {{count}} 个仅本地路径",
-          "incompleteNotice": "检查提前终止；此工作区中可能还有更多仅本地文件会被删除。",
+          "incompleteNotice": "检查提前终止；此工作树中可能还有更多仅存在于本地的文件会被删除。",
           "listLabel": "将被删除的仅本地文件"
         },
         "lostTexts": {
@@ -28993,7 +28993,7 @@
   },
   "worktree": {
     "setupTrust": {
-      "createdBranchSkipped": "设置脚本未运行：此工作区分支中的 orca.yaml 配置命令与你批准的命令不同",
+      "createdBranchSkipped": "设置脚本未运行：此工作区分支中的 orca.yaml 设置命令与你批准的命令不同",
       "runFailed": "无法启动设置脚本",
       "changedAgain": "设置脚本未运行：在你审查之后，此工作区的 orca.yaml 再次发生了更改",
       "hostUnsupported": "已批准，请更新工作区主机上的 Orca，以便为现有工作区运行设置脚本",
@@ -29080,8 +29080,8 @@
       "notCheckedCount": "{{count}} 个未检查",
       "notDeletedChildrenChanged": "工作区未删除：打开此对话框期间其子工作区发生了变化。请重试。",
       "notDeletedChildrenUpdateFailed": "工作区未删除：无法更新其子工作区。请重试。",
-      "taskBatchDescription": "从 Orca 中移除这些工作区，并删除其 Git worktree（包括被忽略的文件）。原始仓库和关联文件夹将保留。",
-      "taskDescription": "从磁盘删除此工作区中的所有 worktree（包括被忽略的文件）。原始仓库和关联文件夹将保留。",
+      "taskBatchDescription": "从 Orca 中移除这些工作区，并删除其 Git 工作树（包括被忽略的文件）。原始仓库和关联文件夹将保留。",
+      "taskDescription": "从磁盘删除此工作区中的所有工作树（包括被忽略的文件）。原始仓库和关联文件夹将保留。",
       "taskChanges": "删除前请先提交或储藏（stash）每个仓库中的更改。",
       "taskUnavailable": "Orca 无法检查每个仓库。请将缺失的检出恢复到原始路径后重试。"
     },
