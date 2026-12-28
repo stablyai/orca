@@ -5,6 +5,15 @@ type Scroll = () => void
 type Handoff = { source: EventTarget | null; top: number; left: number; id: number }
 const owners = new WeakMap<HTMLElement, RichMarkdownViewport>()
 const views = new WeakMap<EditorView, RichMarkdownViewport>()
+const scrollGenerations = new WeakMap<HTMLElement, number>()
+
+export function richMarkdownScrollGeneration(container: HTMLElement): number {
+  return scrollGenerations.get(container) ?? 0
+}
+
+function noteRichMarkdownScroll(container: HTMLElement): void {
+  scrollGenerations.set(container, richMarkdownScrollGeneration(container) + 1)
+}
 
 export function richMarkdownViewport(container: HTMLElement) {
   const owner = owners.get(container)
@@ -22,6 +31,7 @@ export function richMarkdownViewport(container: HTMLElement) {
         owner.scroll(scroll)
       } else {
         scroll()
+        noteRichMarkdownScroll(container)
       }
     }
   }
@@ -150,6 +160,7 @@ class RichMarkdownViewport {
     }
     scroll()
     this.observeWrite()
+    noteRichMarkdownScroll(this.container)
   }
 
   private observeWrite = (): void => {

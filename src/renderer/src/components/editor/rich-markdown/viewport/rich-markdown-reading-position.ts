@@ -1,5 +1,8 @@
 import type { EditorView } from '@tiptap/pm/view'
 import type { Editor, EditorEvents } from '@tiptap/react'
+import { richMarkdownScrollGeneration } from './rich-markdown-viewport'
+
+const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown'])
 
 export function preserveRichMarkdownPositionOnResize(
   editor: Editor,
@@ -8,14 +11,31 @@ export function preserveRichMarkdownPositionOnResize(
 ): () => void {
   let width = layout.clientWidth
   let scrollTop = 0
+  let navigationGeneration = richMarkdownScrollGeneration(container)
+  let newerIntent = false
   let restore: (() => boolean) | null = null
 
   const remember = (): void => {
     scrollTop = container.scrollTop
+    navigationGeneration = richMarkdownScrollGeneration(container)
     restore =
       scrollTop > 0 ? captureRichMarkdownReadingPosition(editor.view, container, undefined) : null
   }
   remember()
+  const onIntent = (): void => {
+    if (layout.clientWidth !== width) {
+      newerIntent = true
+    }
+  }
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (
+      SCROLL_KEYS.has(event.key) &&
+      event.target instanceof Node &&
+      container.contains(event.target)
+    ) {
+      onIntent()
+    }
+  }
   // Not 'scroll': capturing hit-tests, which takes milliseconds in a document full of equations.
   const onScrollEnd = (): void => {
     // A width change can clamp scrollTop before ResizeObserver delivers it.
@@ -43,22 +63,38 @@ export function preserveRichMarkdownPositionOnResize(
     width = nextWidth
     const currentScrollTop = container.scrollTop
     const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight)
+    const navigationChanged = richMarkdownScrollGeneration(container) !== navigationGeneration
     // Keep the anchor through browser clamping, but don't undo a newer scroll or jump.
     const clamped = currentScrollTop < scrollTop && Math.abs(currentScrollTop - maxScrollTop) < 1
     const scrollChanged = currentScrollTop !== scrollTop && !clamped
-    if (width > 0 && wasVisible && !scrollChanged && restore?.()) {
+    if (
+      width > 0 &&
+      wasVisible &&
+      !newerIntent &&
+      !navigationChanged &&
+      !scrollChanged &&
+      restore?.()
+    ) {
       scrollTop = container.scrollTop
+      navigationGeneration = richMarkdownScrollGeneration(container)
     } else {
       remember()
     }
+    newerIntent = false
   })
   observer.observe(layout)
   observer.observe(editor.view.dom)
   container.addEventListener('scrollend', onScrollEnd)
+  container.addEventListener('wheel', onIntent, { passive: true })
+  container.addEventListener('touchstart', onIntent, { passive: true })
+  container.addEventListener('keydown', onKeyDown)
   editor.on('transaction', onTransaction)
   return () => {
     observer.disconnect()
     container.removeEventListener('scrollend', onScrollEnd)
+    container.removeEventListener('wheel', onIntent)
+    container.removeEventListener('touchstart', onIntent)
+    container.removeEventListener('keydown', onKeyDown)
     editor.off('transaction', onTransaction)
   }
 }
