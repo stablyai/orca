@@ -1,6 +1,18 @@
-// Where a checkpoint's drive letter led must survive the database and decide which snapshot is reused.
+// What a checkpoint records about its folder: where its drive letter led, its clock and its files.
 import { execFileSync } from 'node:child_process'
-import { cp, mkdir, mkdtemp, realpath, rename, rm, utimes, writeFile } from 'node:fs/promises'
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -19,8 +31,35 @@ vi.mock('./rewind-checkpoint-folder-target', async (importOriginal) => ({
   readRewindCheckpointFolderTarget: () => target.read()
 }))
 
+// A distro's /mnt/<drive>, whose device /tmp does not share, and a share that ignores new file times.
+const disk = vi.hoisted((): { otherDevice: string[]; ignoresIndexTime: boolean } => ({
+  otherDevice: [],
+  ignoresIndexTime: false
+}))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  const mocked = {
+    ...actual,
+    stat: async (file: string, options: { bigint: true }) => {
+      const stats = await actual.stat(file, options)
+      if (disk.otherDevice.includes(file)) {
+        stats.dev += 1n
+      }
+      return stats
+    },
+    utimes: async (...args: Parameters<typeof actual.utimes>) => {
+      if (!(disk.ignoresIndexTime && String(args[0]).includes('orca-checkpoint-index-'))) {
+        await actual.utimes(...args)
+      }
+    }
+  }
+  return { ...mocked, default: mocked }
+})
+
 const cleanups: (() => unknown)[] = []
 afterEach(async () => {
+  disk.otherDevice = []
+  disk.ignoresIndexTime = false
   await Promise.all(cleanups.splice(0).map((cleanup) => cleanup()))
 })
 
@@ -122,3 +161,80 @@ it('takes a new snapshot when the letter leads to a copy of the folder, instead 
 
   expect(await captured('two')).not.toBe(first)
 })
+
+function wslRepository(root: string) {
+  const repo = path.join(root, 'repo')
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
+      cwd: repo,
+      encoding: 'utf8'
+    })
+  const service = new RewindCheckpointService(openStorage().storage, {
+    warn: () => {},
+    error: () => {}
+  })
+  const chat = { sessionId: 'chat', itemId: 'one' }
+  return {
+    repo,
+    git,
+    capture: (cwd: string) => service.captureTurnBaseline({ ...chat, cwd, wslDistro: 'Ubuntu' }),
+    restore: () =>
+      service.restoreForRewind({ ...chat, operationId: 'op', isWorkspaceBusy: async () => false })
+  }
+}
+
+it.skipIf(process.platform === 'win32')(
+  "keeps the user's ignored file on a rewind in a distro folder that Git spells differently",
+  async () => {
+    const root = await realpath(await mkdtemp(path.join(tmpdir(), 'orca-wsl-clock-')))
+    cleanups.push(() => rm(root, { recursive: true, force: true }))
+    const { repo, git, capture, restore } = wslRepository(root)
+    const uploads = path.join(repo, 'app', 'uploads')
+    await mkdir(uploads, { recursive: true })
+    await writeFile(path.join(uploads, 'photo.txt'), 'photo\n')
+    await writeFile(path.join(repo, 'app', 'code.txt'), 'code\n')
+    await writeFile(path.join(repo, '.gitignore'), 'uploads/\n')
+    git('init', '-q')
+    git('add', '.')
+    git('commit', '-qm', 'initial')
+    await symlink(path.join(repo, 'app'), path.join(root, 'link'))
+    disk.otherDevice = ['/tmp', tmpdir()]
+
+    await capture(path.join(root, 'link'))
+    await rename(uploads, path.join(repo, 'app', 'storage'))
+    await writeFile(path.join(repo, 'app', 'code.txt'), 'agent\n')
+
+    await expect(restore()).resolves.toEqual({ ok: true })
+    await expect(readFile(path.join(repo, 'app', 'code.txt'), 'utf8')).resolves.toBe('code\n')
+    await expect(readFile(path.join(repo, 'app', 'storage', 'photo.txt'), 'utf8')).resolves.toBe(
+      'photo\n'
+    )
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  "captures a same-size edit from the index's second when the scratch index cannot keep its time",
+  async () => {
+    const root = await realpath(await mkdtemp(path.join(tmpdir(), 'orca-wsl-index-time-')))
+    cleanups.push(() => rm(root, { recursive: true, force: true }))
+    const { repo, git, capture } = wslRepository(root)
+    const file = path.join(repo, 'file.txt')
+    await mkdir(repo)
+    await writeFile(file, 'before\n')
+    await utimes(file, 1_700_000_000, 1_700_000_000)
+    git('init', '-q')
+    // Leaves only the time and size to tell the edit by.
+    git('config', 'core.checkStat', 'minimal')
+    git('config', 'core.trustctime', 'false')
+    git('add', '.')
+    git('commit', '-qm', 'initial')
+    await writeFile(file, 'edited\n')
+    await utimes(file, 1_700_000_000, 1_700_000_000)
+    await utimes(path.join(repo, '.git', 'index'), 1_700_000_000.5, 1_700_000_000.5)
+    disk.ignoresIndexTime = true
+
+    await capture(repo)
+
+    expect(git('show', `${turnCheckpointRef('chat', 'one')}:file.txt`)).toBe('edited\n')
+  }
+)
