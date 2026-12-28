@@ -12,6 +12,7 @@ import {
   MAX_PROMPT_BYTES,
   SendBodyStructure
 } from '../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { offsetSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import type { QueuedMessageRow } from './queued-message-table'
 import {
   QUEUE_BATCH_BLOCK_COPY,
@@ -54,7 +55,9 @@ export function combinedQueueBody(
       text = []
     }
   }
+  let imagesBefore = 0
   for (const [index, { body }] of cards.entries()) {
+    const imageCount = body.blocks.filter((block) => block.type === 'image-ref').length
     const typist = typistOtherThanViewer(personTypistOf(body.typedBy), undefined)?.name.replace(
       /[\r\n]+/g,
       ' '
@@ -69,7 +72,7 @@ export function combinedQueueBody(
           if (adjacentText) {
             appendText('\n')
           }
-          appendText(block.text)
+          appendText(offsetSentImagePromptMarkers(block.text, imageCount, imagesBefore))
           adjacentText = true
         }
       } else {
@@ -79,6 +82,7 @@ export function combinedQueueBody(
         adjacentText = false
       }
     }
+    imagesBefore += imageCount
     if (body.skills) {
       skills.push(...body.skills)
     }
