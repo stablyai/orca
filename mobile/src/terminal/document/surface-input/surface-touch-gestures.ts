@@ -102,6 +102,7 @@ export function attachSurfaceEventHandlers(
   attachSurfaceWheelHandler(scope, targetSurface)
   attachSurfaceMouseClickDragHandler(scope, targetSurface)
 
+  let lastInputLines = 0
   targetSurface.addEventListener(
     'touchstart',
     function (e) {
@@ -112,6 +113,7 @@ export function attachSurfaceEventHandlers(
       if (dispatcherShouldBlockSurface(scope)) {
         return
       }
+      lastInputLines = 0
       notify(scope, { type: 'terminal-interaction' })
       if (scope.touchGesture.momentumId) {
         cancelDocumentFrame(scope, scope.touchGesture.momentumId)
@@ -204,13 +206,30 @@ export function attachSurfaceEventHandlers(
         const deltaY = scope.touchGesture.lastY - y
         scope.touchGesture.lastTime = now
         if (shouldRouteScrollToTerminalInput(scope)) {
-          updateTouchVelocity(scope, deltaY, dt)
+          // A sub-row correction can stop queued reports before it produces a report of its own.
+          const brake = lastInputLines * deltaY < 0
+          if (brake) {
+            lastInputLines = 0
+            notify(scope, { type: 'terminal-interaction' })
+          }
+          const reversed = brake || scope.touchGesture.velY * deltaY < 0
+          if (reversed || dt > RELEASE_VELOCITY_MAX_AGE_MS) {
+            scope.touchGesture.velY = 0
+          }
+          if (scope.touchGesture.accumDelta * deltaY < 0) {
+            scope.touchGesture.accumDelta = 0
+          }
+          // A last-moment correction moves the requested rows without launching a second fling.
+          if (!reversed) {
+            updateTouchVelocity(scope, deltaY, dt)
+          }
           resetSmoothScrollOffset(scope)
           const effectiveCellH = getCellHeight(scope) * getTotalScale(scope)
           scope.touchGesture.accumDelta += deltaY
           const lines = Math.trunc(scope.touchGesture.accumDelta / effectiveCellH)
           if (lines !== 0) {
             scope.touchGesture.accumDelta -= lines * effectiveCellH
+            lastInputLines = lines
             routeScrollLines(scope, lines, x, y)
             // Moving a row counts as scroll even inside tap slop.
             scope.tapCandidate = null
@@ -314,6 +333,13 @@ export function attachSurfaceEventHandlers(
         return
       }
       endPageSwipe(scope, 'cancel')
+      if (
+        scope.touchGesture.active &&
+        scope.interactionActive &&
+        shouldRouteScrollToTerminalInput(scope)
+      ) {
+        notify(scope, { type: 'terminal-interaction' })
+      }
       stopSurfaceTouchGestures(scope)
       resetSmoothScrollOffset(scope)
     },
