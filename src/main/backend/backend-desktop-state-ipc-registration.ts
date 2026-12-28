@@ -1,3 +1,4 @@
+import { flushPluginSettings } from './backend-plugins-ipc-registration'
 import {
   isAgentStatusHooksEnabledForAgent,
   needsFullHookReconcile
@@ -149,7 +150,7 @@ export async function registerBackendDesktopStateIpcHandlers(
       applySideEffects: applyBackendSettingsSideEffects
     })
     if (args && Object.hasOwn(args, 'pluginSystemEnabled')) {
-      await store.flushPendingAsync()
+      await flushPluginSettings(store)
     }
     await deliverAgentHookSettingsEditNotice(store, event.sender, edit)
     return readSettledSettings()

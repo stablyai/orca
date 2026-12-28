@@ -1,3 +1,4 @@
+import type { BackendBootstrap } from '#shared/backend/backend-service-constants'
 import type { PluginStartupState } from '../startup/plugin-startup/plugin-startup-state'
 import type { MobileRelayStatusPublisher } from '#shared/remote-runtime/relay/mobile-relay-status'
 import type { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
@@ -45,6 +46,7 @@ export type BackendCoreHost = {
   /** The desktop's own profile, which keeps the desktop's defaults; a server's does not get them. */
   desktopProfile?: boolean
   windowRestoresTerminals?: boolean
+  pluginShortcuts?: BackendBootstrap['pluginShortcuts']
   installMobileListeners?(rpc: OrcaRuntimeRpcServer): void
   publishRelayStatus?: MobileRelayStatusPublisher
   relayNetwork?: () => RelayNetwork | undefined

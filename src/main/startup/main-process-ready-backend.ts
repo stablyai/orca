@@ -1,3 +1,4 @@
+import type { BackendBootstrap } from '#shared/backend/backend-service-constants'
 import { registerBackendNotifications } from '../ipc/notifications/backend-notification-bridge'
 import { app, powerMonitor, session, type BrowserWindow } from 'electron'
 import { registerLazyMobileHandlers } from '../ipc/register-lazy-mobile-handlers'
@@ -178,6 +179,7 @@ export async function initializeBackendOwnedMainProcessReady(
   let handleRuntimeControl:
     | ((method: string, params: unknown, signal?: AbortSignal) => Promise<unknown>)
     | undefined
+  let readPluginShortcuts: (() => BackendBootstrap['pluginShortcuts']) | undefined
   let readWindowRestore:
     | ReturnType<typeof createBackendWindowHostBridge>['readWindowRestore']
     | undefined
@@ -187,6 +189,7 @@ export async function initializeBackendOwnedMainProcessReady(
     deferRestart: recovery.deferRestart,
     role: 'runtime',
     readWindowRestore: () => readWindowRestore?.(),
+    readPluginShortcuts: () => readPluginShortcuts?.(),
     onRuntimeControl: (method, params, signal) =>
       handleRuntimeControl
         ? handleRuntimeControl(method, params, signal)
@@ -287,6 +290,9 @@ export async function initializeBackendOwnedMainProcessReady(
     canonicalUserDataPath,
     onQuit: () => app.quit(),
     onBeforeRelaunch: () => nativeUiWrites.preparePlainRestart(),
+    registerPluginShortcuts: (read) => {
+      readPluginShortcuts = read
+    },
     registerFirstSettingsSnapshot: (hydrateKeybindings) => {
       setDesktopSettingsSnapshotHandler((next, updateUi) => {
         nativeSettings.applySettings(next)

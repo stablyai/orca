@@ -212,6 +212,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       initializeHomeWorkspace: true,
       desktopProfile: true,
       windowRestoresTerminals: config.windowRestoresTerminals,
+      pluginShortcuts: config.pluginShortcuts,
       installMobileListeners(rpc) {
         rpc.setOnPairedDevicesChanged(() => void hostSend(null, 'mobile:devicesChanged', []))
         rpc.setOnDesktopPairingNotification(
