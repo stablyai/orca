@@ -1,12 +1,10 @@
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentDedicatedChoices } from '../../../../../../../shared/agent-launch/choices/agent-launch-choices'
-import {
-  codexLiveSwitchDefaults,
-  type AgentPickerDraft,
-  type AgentPickerEntry
+import type {
+  AgentPickerDraft,
+  AgentPickerEntry
 } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { agentPickerEffectiveChoices } from '#shared/agent-launch/picker/agent-launch-picker-effective-choices'
 import type { AgentSessionModelOption } from '../../../../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import {
   independentAgentModelCatalog,
@@ -59,7 +57,7 @@ export function switchModelLabel(
 }
 
 // What a pick carries; other live rows (permission, mode) keep their own controls.
-const PICKED_IDS = new Set(['model', 'effort', 'fastMode', 'serviceTier'])
+export const PICKED_IDS = new Set(['model', 'effort', 'fastMode', 'serviceTier'])
 
 const descriptorValue = (row: SessionOptionDescriptor): string | undefined =>
   row.kind.type === 'boolean'
@@ -89,8 +87,15 @@ export function harnessSwitcherValue(
   return { agent, surface: 'chat', choices: { ...(model ? { model } : {}), options } }
 }
 
+/** Unset only until the session answers; an agent-chosen (Auto) or signed-out row never settles. */
+const modelRowStillLoading = (row: SessionOptionDescriptor): boolean =>
+  row.kind.type === 'select' &&
+  !row.kind.placeholder &&
+  (row.disabledReason === 'available-after-session-start' ||
+    row.disabledReason === 'models-loading')
+
 /** Apply the running agent's picks model first so its levels apply to it. */
-function liveHarnessPick(
+export function liveHarnessPick(
   picked: Record<string, string> | undefined,
   live: readonly SessionOptionDescriptor[],
   entry: AgentPickerEntry | undefined,
@@ -106,27 +111,15 @@ function liveHarnessPick(
       if (!row || row.action || (descriptorValue(row) === value && !repick)) {
         return []
       }
-      if (!row.settable && !codexPickerOffersEffort(entry, live, picked, row)) {
+      if (
+        !row.settable &&
+        !(repick && modelRowStillLoading(row)) &&
+        !codexPickerOffersEffort(entry, live, picked, row)
+      ) {
         return []
       }
       return [[row, row.kind.type === 'boolean' ? value === 'true' : value]]
     })
-}
-
-/** The writes a pick of the running agent makes on its live rows. */
-export function runningAgentPickWrites(
-  chat: AgentPickerDraft | undefined,
-  entry: AgentPickerEntry | undefined,
-  model: SessionOptionDescriptor,
-  live: readonly SessionOptionDescriptor[],
-  modelPicked = false
-): [SessionOptionDescriptor, SessionOptionValue][] {
-  const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices
-  const defaults = chat && entry ? codexLiveSwitchDefaults(entry, chat, model, live) : {}
-  const picked = choices
-    ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...choices.options } })
-    : undefined
-  return liveHarnessPick(picked, live, entry, modelPicked)
 }
 
 function mergeLiveActiveCatalog(

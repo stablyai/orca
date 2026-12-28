@@ -18,6 +18,7 @@ import { agentPickerOpeningAgent } from '../../../../../../../shared/agent-launc
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   codexChatPickDefaults,
+  codexLiveSwitchDefaults,
   type AgentPickerEntry
 } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentPickerEffectiveChoices } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-effective-choices'
@@ -36,12 +37,11 @@ import {
   NativeChatModelCliUpdatePrompt,
   resolveModelCliUpdatePrompt
 } from './NativeChatModelCliUpdatePrompt'
-import { modelRowStillLoading, type HeldModelPick } from './native-chat-held-model-pick'
 import { useHarnessSwitcherEntries } from './use-harness-switcher-entries'
 import {
   buildHarnessSwitcherChatEntries,
   harnessSwitcherValue,
-  runningAgentPickWrites,
+  liveHarnessPick,
   switchModelLabel,
   switchOptionsFromChoices
 } from './native-chat-harness-switcher-options'
@@ -95,8 +95,6 @@ type NativeChatHarnessSwitcherPopoverProps = {
   cliUpdate?: SessionOptionsCliUpdate
   onActiveCliUpdated?: () => void
   onSetOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
-  /** Takes a model picked before the running agent's model row can be set. */
-  onHoldModel: (pick: HeldModelPick) => void
   onClose: () => void
   onNotePick: () => void
 }
@@ -110,7 +108,6 @@ function HarnessSwitcherBody({
   cliUpdate,
   onActiveCliUpdated,
   onSetOption,
-  onHoldModel,
   onClose,
   onNotePick,
   paneAgent,
@@ -288,21 +285,18 @@ function HarnessSwitcherBody({
       lastSwitch.current = harnessSwitch.switchTo(agent, picked, label)
       return
     }
-    const writes = runningAgentPickWrites(chat, entry, model, live, modelPicked)
-    const pickedModel = chat?.delegated?.includes('model') ? undefined : chat?.choices.model
-    const apply = () => {
-      if (modelPicked && chat && entry && pickedModel && modelRowStillLoading(model)) {
-        const label = switchModelLabel(entry, chat.choices) ?? pickedModel
-        onHoldModel({ entry, model: pickedModel, label })
-        return
-      }
-      writes.forEach(([row, next]) => onSetOption(row, next))
-    }
+    const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices
+    const defaults = chat && entry ? codexLiveSwitchDefaults(entry, chat, model, live) : {}
+    const picked = choices
+      ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...choices.options } })
+      : undefined
+    const writes = liveHarnessPick(picked, live, entry, modelPicked)
+    const apply = () => writes.forEach(([row, next]) => onSetOption(row, next))
     const switched = harnessSwitch.switchTo(agent)
-    // Nothing staged: apply now so the picker never shows a gap; the host clear still runs.
-    if (harnessSwitch.targetSelection && !harnessSwitch.pickedTargetSelection) {
+    // Nothing staged: apply now, even before the chat can switch agents; the host clear still runs.
+    if (!harnessSwitch.pickedTargetSelection) {
       apply()
-      lastSwitch.current = switched
+      lastSwitch.current = Promise.resolve(true)
       return
     }
     // Applied once the pick is saved, so a refused one changes nothing.
