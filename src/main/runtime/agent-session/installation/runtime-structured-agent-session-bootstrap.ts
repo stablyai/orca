@@ -126,6 +126,10 @@ export async function ensureRuntimeStructuredAgentSessionHost(
   await installStructuredAgentSessionHost(() => {
     installs = true
     const logger = createStructuredAgentSessionLogger()
+    const workerChatCheck =
+      (openDb: () => OrchestrationDb | null) =>
+      (record: Parameters<typeof isStructuredWorkerChat>[1]) =>
+        isStructuredWorkerChat(openDb(), record)
     const nameChat = createStructuredChatNamingHandler(
       structuredChatNamingDeps(
         () => context.requireStore(),
@@ -145,7 +149,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
               context.requireStore().getSettings()
             ),
           workerTaskTitle: (record) => structuredWorkerOpenTaskTitle(context.openedDb(), record),
-          isWorkerChat: (record) => isStructuredWorkerChat(context.openedDb(), record),
+          isWorkerChat: workerChatCheck(() => context.openedDb()),
           retitleOpenTab: (workspaceId, sessionId) =>
             context.refreshStructuredConversationTabTitle(workspaceId, sessionId)
         },
@@ -260,6 +264,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
           ...context.workerTurnStopReportDeps,
           openExistingDb: () => context.getExistingOrchestrationDb()
         }),
+      // Opens a saved database: after a restart a worker chat can be closed before anything else does.
+      isWorkerChat: workerChatCheck(() => context.getExistingOrchestrationDb()),
       // Re-read dispatch ownership each sweep; absence of a database cannot keep the worker alive.
       hasOpenDispatch: (record, settlement, pastDecidedRests) => {
         const db = context.openedDb()

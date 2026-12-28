@@ -55,11 +55,25 @@ export function emptiedWorktreeLandingPatch(current: LandingState, worktreeId: s
 
 type LandingSet = (update: (state: AppState) => Partial<AppState>) => void
 
-/** After main's frame dropped a closed tab: lands when that emptied the active worktree. */
-export function landOnEmptiedWorktree(
+/** Keeps the workspace selected on a waiting chooser, reusing the existing group owner. */
+export function keepWorkspaceLanding(
   set: LandingSet,
   get: () => AppState,
   worktreeId: string
+): void {
+  const groupId = get().ensureWorktreeRootGroup(worktreeId)
+  set((current) => ({
+    splitLandingGroupIds: { ...current.splitLandingGroupIds, [groupId]: worktreeId }
+  }))
+}
+
+/** After main's frame dropped a closed tab: lands when that emptied the active worktree, staying in
+ *  it when the close keeps its workspace. */
+export function landOnEmptiedWorktree(
+  set: LandingSet,
+  get: () => AppState,
+  worktreeId: string,
+  staysInWorkspace = false
 ): boolean {
   const state = get()
   if (
@@ -71,6 +85,10 @@ export function landOnEmptiedWorktree(
   ) {
     return false
   }
-  set((current) => emptiedWorktreeLandingPatch(current, worktreeId))
+  if (staysInWorkspace) {
+    keepWorkspaceLanding(set, get, worktreeId)
+  } else {
+    set((current) => emptiedWorktreeLandingPatch(current, worktreeId))
+  }
   return true
 }

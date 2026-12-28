@@ -26543,6 +26543,24 @@
         "filesStayLine": "Sus archivos se quedan en {{host}}.",
         "removing": "Quitando…",
         "wslOfflineLine": "{{name}} tiene archivos en {{distro}}, que Orca ya no abre desde Windows. Orca detiene sus terminales y lo olvida, dejando cada archivo donde está."
+      },
+      "closedChats": {
+        "count_one": "{{count}} cerrado",
+        "count_other": "{{count}} cerrados",
+        "count_many": "{{count}} cerrados",
+        "showFewer": "Mostrar menos",
+        "showMore_one": "Mostrar {{count}} chat cerrado más",
+        "showMore_other": "Mostrar {{count}} chats cerrados más",
+        "showMore_many": "Mostrar {{count}} chats cerrados más",
+        "delete": "Eliminar chat",
+        "open": "Abrir",
+        "remove": "Quitar de la lista",
+        "removeFailed": "No se pudo quitar el chat de la lista",
+        "rowLabel": "Chat cerrado: {{title}}, {{agent}}, {{time}}",
+        "closed": "Cerrado",
+        "doneRowLabel": "Chat completado: {{title}}, {{agent}}, {{time}}",
+        "moveOutOfDone": "Sacar de Completados",
+        "doneFailed": "No se pudo cambiar el estado de completado del chat"
       }
     },
     "terminal": {
@@ -37459,6 +37477,7 @@
     "collapse": "Contraer hilos",
     "reopen": "Volver a abrir el hilo",
     "moveToDone": "Mover a Completados",
+    "moveToDoneAndClose": "Mover a Completados y cerrar pestaña",
     "finished": "Agente terminado",
     "finishedUnread": "Agente terminado · No leído",
     "delete": "Eliminar hilo",
@@ -37490,6 +37509,7 @@
     "noAgent": "Para iniciar un hilo, elige un agente predeterminado disponible en Ajustes.",
     "moved": "El host del espacio de trabajo ha cambiado. Vuelve a intentarlo.",
     "display": "Visualización de hilos",
+    "autoDone": "Mover a Completados tras 7 días de inactividad",
     "projectBadge": "Insignia del proyecto",
     "workspaceName": "Nombre del espacio de trabajo",
     "projectName": "Nombre del proyecto",

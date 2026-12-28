@@ -28598,6 +28598,24 @@
         "filesStayLine": "Os arquivos continuam em {{host}}.",
         "removing": "Removendo…",
         "wslOfflineLine": "{{name}} tem arquivos em {{distro}}, que o Orca não abre mais pelo Windows. O Orca encerra os terminais dele e o esquece, deixando cada arquivo onde está."
+      },
+      "closedChats": {
+        "count_one": "{{count}} fechado",
+        "count_other": "{{count}} fechados",
+        "count_many": "{{count}} fechados",
+        "showFewer": "Mostrar menos",
+        "showMore_one": "Mostrar mais {{count}} chat fechado",
+        "showMore_other": "Mostrar mais {{count}} chats fechados",
+        "showMore_many": "Mostrar mais {{count}} chats fechados",
+        "delete": "Excluir chat",
+        "open": "Abrir",
+        "remove": "Remover da lista",
+        "removeFailed": "Não foi possível remover o chat da lista",
+        "rowLabel": "Chat fechado: {{title}}, {{agent}}, {{time}}",
+        "closed": "Fechado",
+        "doneRowLabel": "Chat concluído: {{title}}, {{agent}}, {{time}}",
+        "moveOutOfDone": "Tirar de Concluídas",
+        "doneFailed": "Não foi possível alterar o status de concluído do chat"
       }
     },
     "terminal": {
@@ -37469,6 +37487,7 @@
     "collapse": "Recolher threads",
     "reopen": "Reabrir thread",
     "moveToDone": "Mover para Concluídas",
+    "moveToDoneAndClose": "Mover para Concluídas e fechar aba",
     "finished": "Agente concluído",
     "finishedUnread": "Agente concluído · Não lido",
     "delete": "Excluir thread",
@@ -37500,6 +37519,7 @@
     "noAgent": "Para iniciar uma thread, escolha um agente padrão disponível nas Configurações.",
     "moved": "O host do espaço de trabalho mudou. Tente novamente.",
     "display": "Exibição de threads",
+    "autoDone": "Mover para Concluídas após 7 dias de inatividade",
     "projectBadge": "Emblema do projeto",
     "workspaceName": "Nome do espaço de trabalho",
     "projectName": "Nome do projeto",

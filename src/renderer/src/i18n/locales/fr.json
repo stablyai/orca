@@ -27203,6 +27203,24 @@
         "filesStayLine": "Ses fichiers restent sur {{host}}.",
         "removing": "Retrait…",
         "wslOfflineLine": "{{name}} a des fichiers dans {{distro}}, qu’Orca n’ouvre plus depuis Windows. Orca arrête ses terminaux et l’oublie, en laissant chaque fichier à sa place."
+      },
+      "closedChats": {
+        "count_one": "{{count}} fermé",
+        "count_other": "{{count}} fermés",
+        "count_many": "{{count}} fermés",
+        "showFewer": "Afficher moins",
+        "showMore_one": "Afficher {{count}} chat fermé de plus",
+        "showMore_other": "Afficher {{count}} chats fermés de plus",
+        "showMore_many": "Afficher {{count}} chats fermés de plus",
+        "delete": "Supprimer le chat",
+        "open": "Ouvrir",
+        "remove": "Retirer de la liste",
+        "removeFailed": "Impossible de retirer le chat de la liste",
+        "rowLabel": "Chat fermé : {{title}}, {{agent}}, {{time}}",
+        "closed": "Fermé",
+        "doneRowLabel": "Chat terminé : {{title}}, {{agent}}, {{time}}",
+        "moveOutOfDone": "Retirer de Terminés",
+        "doneFailed": "Impossible de modifier l’état « Terminé » du chat"
       }
     },
     "terminal": {
@@ -37459,6 +37477,7 @@
     "collapse": "Réduire les fils",
     "reopen": "Rouvrir le fil",
     "moveToDone": "Déplacer vers Terminés",
+    "moveToDoneAndClose": "Déplacer vers Terminés et fermer l’onglet",
     "finished": "Agent terminé",
     "finishedUnread": "Agent terminé · Non lu",
     "delete": "Supprimer le fil",
@@ -37490,6 +37509,7 @@
     "noAgent": "Pour démarrer un fil, choisissez un agent par défaut disponible dans les paramètres.",
     "moved": "L’hôte de l’espace de travail a changé. Réessayez.",
     "display": "Affichage des fils",
+    "autoDone": "Déplacer vers Terminés après 7 jours d’inactivité",
     "projectBadge": "Badge du projet",
     "workspaceName": "Nom de l’espace de travail",
     "projectName": "Nom du projet",

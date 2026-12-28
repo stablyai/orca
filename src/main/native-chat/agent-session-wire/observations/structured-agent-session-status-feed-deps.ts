@@ -20,6 +20,7 @@ import type { StructuredAgentSessionChildWorkProducer } from './structured-agent
 import type { StructuredAgentSessionStatusObserverOptions } from './structured-agent-session-status-observation'
 import type { StructuredAgentSessionStatusSink } from './structured-agent-session-status-ownership'
 import { structuredSummaryConversationNaming } from './structured-agent-session-status-summary'
+import type { StructuredClosedChatStore } from './structured-agent-session-closed-chats'
 
 export type StatusFeedSession = {
   lastPlanWrite?: JournalWriterCommit['planWrite']
@@ -44,6 +45,8 @@ export type StructuredAgentSessionStatusFeedDeps = {
   compacting?: (sessionId: string) => boolean
   getConversation: (sessionId: string) => AgentSessionConversationView | null
   listConversations?: () => AgentSessionConversationView[]
+  /** Absent: the feed lists no closed chats. */
+  closedChatStore?: () => StructuredClosedChatStore
   /** Reading a closed chat reopens it; true keeps its existing row updating but adds no new one. */
   rowRetired?: (sessionId: string) => boolean
   /** Absent means no replaced runtime. */

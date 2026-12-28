@@ -5,7 +5,10 @@ import type { TabReference } from '@/components/tab-bar/pane-actions/tab-referen
 import type { NativeChatTabSession } from '@/components/tab-bar/session-actions/tab-session-history-switch'
 import { getStructuredAgentSessionTabsByPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 
 /** The agent row a workspace card's menu opened on; the row reports it while its contextmenu bubbles. */
 export type AgentRowMenuTarget = {
@@ -44,6 +47,8 @@ export function useAgentRowMenuTrigger(
 
 export type AgentRowMenuTab = {
   reference: TabReference
+  /** The host a chat runs on; null for a terminal agent. */
+  chatHost: ExecutionHostId | null
   localChat: { tab: { id: string; worktreeId: string }; nativeChat: NativeChatTabSession } | null
 }
 
@@ -60,15 +65,17 @@ export function resolveAgentRowMenuTab(
     agent.paneKey
   )
   if (chat?.worktreeId === worktreeId) {
-    const local = structuredAgentSessionOwnerForTab(state, chat) === LOCAL_EXECUTION_HOST_ID
+    const chatHost = structuredAgentSessionOwnerForTab(state, chat)
     return {
       reference: { unifiedTabId: chat.id, kind: 'chat', orcaSessionId: chat.entityId },
-      localChat: local
-        ? {
-            tab: { id: chat.id, worktreeId },
-            nativeChat: { sessionId: chat.entityId, agent: chat.agentSessionAgent }
-          }
-        : null
+      chatHost,
+      localChat:
+        chatHost === LOCAL_EXECUTION_HOST_ID
+          ? {
+              tab: { id: chat.id, worktreeId },
+              nativeChat: { sessionId: chat.entityId, agent: chat.agentSessionAgent }
+            }
+          : null
     }
   }
   const terminal = state.unifiedTabsByWorktree[worktreeId]?.find(
@@ -77,6 +84,7 @@ export function resolveAgentRowMenuTab(
   return terminal
     ? {
         reference: { unifiedTabId: terminal.id, kind: 'terminal', terminalTabId: agent.tab.id },
+        chatHost: null,
         localChat: null
       }
     : null

@@ -3293,6 +3293,14 @@
         }
       }
     },
+    "sidebar": {
+      "closedChats": {
+        "count_one": "{{count}} closed",
+        "count_other": "{{count}} closed",
+        "showMore_one": "Show {{count}} more closed",
+        "showMore_other": "Show {{count}} more closed"
+      }
+    },
     "tab": {
       "bar": {
         "bulkClose": {

@@ -87,6 +87,8 @@ export const CARD_ACTIVITY_PARTS = {
       worktreeId={card.worktree.id}
       executionHostId={card.worktree.hostId}
       agents={card.inlineAgentRows}
+      closedCount={card.closedChatCount}
+      doneCount={card.doneChatCount}
       onHoverOpenChange={card.detailsHoverControl.handleHoverOpenChange}
       hasHoverDetails={props.hasHoverDetails === true}
     />

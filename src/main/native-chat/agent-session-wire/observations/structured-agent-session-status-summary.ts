@@ -136,6 +136,7 @@ export function structuredAgentSessionStatusSummary({
     ...structuredSummaryHostProgram(record),
     ...structuredSummaryConversationNaming(record, namingFailure),
     ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {}),
+    ...(record ? { createdAt: record.createdAt } : {}),
     updatedAt: lastActivityAt || now()
   }
 }

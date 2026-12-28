@@ -205,6 +205,8 @@ export async function killAllProcessesForWorktree(
   const structured = await structuredSweep
   await notebookSweep
   const structuredStopped = structured.closed
+  const retireChatTabs = (): Promise<void> =>
+    retireStructuredSessionTabsForWorktree(structured.retirable, deps.runtime, structured.members)
   let runtimeResult: { stopped: number }
   let providerStopped: number
   let registryStopped: number
@@ -218,7 +220,7 @@ export async function killAllProcessesForWorktree(
     if (forced.incomplete) {
       cancelNamingForRemoval(worktreeId, deps)
       // Force still removes chat tabs and reports structured closes even when skipping the PTY verdict.
-      await retireStructuredSessionTabsForWorktree(structured.retirable, deps.runtime)
+      await retireChatTabs()
       return { ...forced.stopped, ...(structuredStopped > 0 ? { structuredStopped } : {}) }
     }
     runtimeResult = { stopped: forced.stopped.runtimeStopped }
@@ -235,7 +237,7 @@ export async function killAllProcessesForWorktree(
     } catch (error) {
       // Best-effort callers may swallow teardown errors and forget metadata; retire chat tabs before rethrowing.
       if (!deps.requirePhysicalStop) {
-        await retireStructuredSessionTabsForWorktree(structured.retirable, deps.runtime)
+        await retireChatTabs()
       }
       throw deps.requirePhysicalStop ? toPtySweepRefusal(worktreeId, error) : error
     }
@@ -271,7 +273,7 @@ export async function killAllProcessesForWorktree(
 
   // Cancel naming and retire tabs only after all refusal points; a refused deletion must leave the workspace's naming and chats in place.
   cancelNamingForRemoval(worktreeId, deps)
-  await retireStructuredSessionTabsForWorktree(structured.retirable, deps.runtime)
+  await retireChatTabs()
   return {
     runtimeStopped: runtimeResult.stopped,
     providerStopped,
@@ -292,9 +294,11 @@ type StructuredSweepOutcome = {
   closed: number
   /** Retire detached/unclosed tabs only after removal passes every refusal; structured closure precedes the PTY verdict. */
   retirable: readonly StructuredSessionInWorkspace[]
+  /** Every chat the workspace holds: removal takes them all off the closed list. */
+  members: readonly StructuredSessionInWorkspace[]
 }
 
-const NO_STRUCTURED_SWEEP: StructuredSweepOutcome = { closed: 0, retirable: [] }
+const NO_STRUCTURED_SWEEP: StructuredSweepOutcome = { closed: 0, retirable: [], members: [] }
 
 /** Close this host's structured children, not merely attached leases. Proof-requiring removal refuses unconfirmed closes; folder removal shares its root and stays best-effort. Reconciliation must never close sessions. */
 async function sweepStructuredSessions(
@@ -318,7 +322,7 @@ async function sweepStructuredSessions(
   }
   if (live.length === 0) {
     await stopIndexPasses()
-    return { closed: 0, retirable }
+    return { closed: 0, retirable, members }
   }
   // Bound serial closes by the sweep deadline without a PTY timeout sentinel, which would misclassify session failures and defeat Force Delete.
   // Track abandoned work for force grace; read incremental progress so mid-loop timeouts retain confirmed closes.
@@ -338,7 +342,7 @@ async function sweepStructuredSessions(
   const unstopped = unclosedStructuredSessions(progress)
   if (unstopped.length === 0) {
     await stopIndexPasses()
-    return { closed, retirable }
+    return { closed, retirable, members }
   }
   // Folder removals share the root and ignore refusals; only proof-requiring removal can block deletion.
   if (deps.requirePhysicalStop && !deps.allowUnverifiedStop) {
@@ -354,5 +358,5 @@ async function sweepStructuredSessions(
   )
   await stopIndexPasses()
   // Force/best-effort removal forgets the workspace even if close is unproven; retire those tabs with detached members.
-  return { closed, retirable: [...retirable, ...unstopped] }
+  return { closed, retirable: [...retirable, ...unstopped], members }
 }

@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
+import { StructuredChatHostFollows } from '../worktree-list/listing/StructuredChatHostFollows'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { projectGroupIdFromRepoId } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
@@ -19,6 +20,8 @@ import { ThreadRow } from './ThreadRow'
 import { useBotWorkspaceCheck } from './use-bot-workspace-check'
 import { useDeleteThread } from './use-delete-thread'
 import { useFrontThreadKeys } from './use-front-thread-keys'
+import { findChatTab } from './use-settled-chat-stops'
+import { useThreadDone } from './use-thread-done'
 import { useThreadMoveFocus } from './use-thread-move-focus'
 import { useThreadOpening } from './use-thread-opening'
 
@@ -58,7 +61,12 @@ export default function SidebarThreads({
       ),
     [allThreads, storeData, names, t, isBotWorkspace]
   )
-  const history = useThreadHistory(live, storeData, isBotWorkspace, allThreads)
+  const autoDone = useAppStoreKey(
+    'settings',
+    // Off until settings load, or rows would move before the user's choice is known.
+    (settings) => settings !== null && settings.threadsAutoDone !== false
+  )
+  const history = useThreadHistory(live, storeData, isBotWorkspace, allThreads, autoDone)
   const { threads, doneThreads } = history
   const { listRef, restoreFocusAfterMove } = useThreadMoveFocus(threads, doneThreads)
   const toggleFold = useCallback(() => appStoreActions.toggleCollapsedGroup(FOLD_KEY), [])
@@ -71,7 +79,7 @@ export default function SidebarThreads({
     unacknowledgeAgents: storeData.unacknowledgeAgents
   })
   const { deleting, deleteThread } = useDeleteThread(history, cancelReopen)
-  const setDone = useLatestHandler(history.setDone)
+  const setDone = useThreadDone(history)
   const deleteRow = useLatestHandler(deleteThread)
   const selectedKey =
     frontKeys.launch && history.records.get(frontKeys.launch) ? frontKeys.launch : frontKeys.pane
@@ -123,6 +131,7 @@ export default function SidebarThreads({
           </>
         }
       />
+      <StructuredChatHostFollows />
       {!folded && history.ready && (
         <ThreadList
           listRef={listRef}
@@ -144,6 +153,7 @@ export default function SidebarThreads({
                 home={Boolean(home)}
                 selected={selectedKey === thread.paneKey}
                 done={Boolean(record?.done || record?.archived)}
+                hasChatTab={Boolean(record?.chat && findChatTab(record, storeData.structuredTabs))}
                 editable={editable}
                 canToggle={
                   editable && !record?.pendingClose && thread.paneKey !== `launch-${thread.tab.id}`

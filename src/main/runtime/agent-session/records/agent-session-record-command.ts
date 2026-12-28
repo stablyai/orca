@@ -62,6 +62,7 @@ import {
   applyAgentSessionProviderSwitchCommand,
   type AgentSessionProviderSwitchCommand
 } from './agent-session-record-provider-switch'
+import { endAgentSessionUserDone } from './agent-session-tab-change-stamps'
 
 type WithoutRecord<F extends (...args: never[]) => unknown> = Omit<Parameters<F>[0], 'record'>
 
@@ -116,7 +117,12 @@ export type AgentSessionRecordCommand =
   | { kind: 'cancel-continue'; cut: UsageLimitContinueIdentity }
   | { kind: 'clear-cancel-continue'; cut: UsageLimitContinueIdentity }
   | { kind: 'skip-async-questions'; itemId: string }
-  | { kind: 'last-turn'; lastTurn?: AgentSessionLastTurn }
+  | {
+      kind: 'last-turn'
+      lastTurn?: AgentSessionLastTurn
+      /** The turn runs a request, not only a conversation command such as /compact. */
+      request?: true
+    }
   | { kind: 'rewind'; fence: number; rewind: AgentSessionRewindRecord }
   | { kind: 'sleep'; now: number; fence: number }
   | {
@@ -240,7 +246,10 @@ export function applyAgentSessionRecordCommand(
       next = { ...record, asyncQuestionsSkippedThrough: command.itemId }
       break
     case 'last-turn': {
-      const { lastTurn: previous, ...rest } = record
+      const { lastTurn: previous, ...rest } =
+        command.request && command.lastTurn
+          ? endAgentSessionUserDone(record, command.lastTurn.at)
+          : record
       next = command.lastTurn ? { ...rest, lastTurn: command.lastTurn } : previous ? rest : record
       break
     }

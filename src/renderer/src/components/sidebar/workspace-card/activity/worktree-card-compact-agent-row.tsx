@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react'
+import { AgentRowDoneButton } from '@/components/dashboard/rows/ChatDoneButton'
 import { DashboardAgentChildDisclosure } from '@/components/dashboard/rows/DashboardAgentChildDisclosure'
 import { AGENT_ROW_TITLE_BESIDE_MODEL_CHIP } from '@/components/dashboard/rows/agent-row-title-floor'
 import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
@@ -128,6 +129,8 @@ type CompactAgentRowProps = {
   now?: number
   parentConversationDescription?: string
   onActivate: (tabId: string, paneKey: string) => void
+  /** Moves the row's chat to Done, where its host keeps that. */
+  onSetDone?: ((sessionId: string, done: boolean) => void) | undefined
   // Send-target mode temporarily turns compact rows into the picker, matching full agent rows.
   sendTargetStatus?: 'eligible' | 'disabled' | 'sending'
   sendTargetDisabledReason?: string
@@ -149,6 +152,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   now: fixedNow,
   parentConversationDescription,
   onActivate,
+  onSetDone,
   sendTargetStatus,
   sendTargetDisabledReason,
   onSendTargetClick,
@@ -329,6 +333,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
           )}
         </>
       )}
+      <AgentRowDoneButton agent={agent} onSetDone={onSetDone} />
       {hasChildDisclosure ? (
         <DashboardAgentChildDisclosure
           childAgentCount={childAgentCount}
@@ -346,7 +351,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     <div
       draggable={false}
       className={cn(
-        'compact-agent-row agent-disclosure-row group/compact-agent-row min-w-0 cursor-pointer rounded-sm px-1 text-[11px] leading-none',
+        'compact-agent-row agent-disclosure-row group/compact-agent-row group/done-row min-w-0 cursor-pointer rounded-sm px-1 text-[11px] leading-none',
         'text-muted-foreground worktree-agent-row-hover',
         hasChildDisclosure && 'worktree-agent-lineage-parent-row',
         isLineageChild && 'worktree-agent-lineage-child-row',

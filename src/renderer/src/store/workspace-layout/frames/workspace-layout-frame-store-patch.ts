@@ -73,6 +73,7 @@ export type LayoutFrameStoreState = Pick<
   | 'remoteBrowserPageHandlesByPageId'
 > &
   RuntimeEnvironmentCatalogState &
+  Partial<Pick<AppState, 'splitLandingGroupIds'>> &
   FrameEditorDraftStoreState
 
 /**

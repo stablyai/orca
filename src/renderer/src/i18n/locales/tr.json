@@ -27184,6 +27184,22 @@
         "filesStayLine": "Dosyalar {{host}} üzerinde kalır.",
         "removing": "Kaldırılıyor…",
         "wslOfflineLine": "{{name}}, Orca'nın artık Windows'tan açmadığı {{distro}} içinde dosyalar içeriyor. Orca terminallerini durdurur ve onu unutur; tüm dosyalar olduğu yerde kalır."
+      },
+      "closedChats": {
+        "count_one": "{{count}} kapalı",
+        "count_other": "{{count}} kapalı",
+        "showFewer": "Daha az göster",
+        "showMore_one": "{{count}} kapalı sohbet daha göster",
+        "showMore_other": "{{count}} kapalı sohbet daha göster",
+        "delete": "Sohbeti sil",
+        "open": "Aç",
+        "remove": "Listeden kaldır",
+        "removeFailed": "Sohbet listeden kaldırılamadı",
+        "rowLabel": "Kapalı sohbet: {{title}}, {{agent}}, {{time}}",
+        "closed": "Kapalı",
+        "doneRowLabel": "Tamamlanan sohbet: {{title}}, {{agent}}, {{time}}",
+        "moveOutOfDone": "Tamamlananlar'dan çıkar",
+        "doneFailed": "Sohbetin tamamlanma durumu değiştirilemedi"
       }
     },
     "terminal": {
@@ -36796,6 +36812,7 @@
     "collapse": "İleti dizilerini daralt",
     "reopen": "İleti dizisini yeniden aç",
     "moveToDone": "Tamamlananlar'a taşı",
+    "moveToDoneAndClose": "Tamamlananlar'a taşı ve sekmeyi kapat",
     "finished": "Ajan bitirdi",
     "finishedUnread": "Ajan bitirdi · Okunmadı",
     "delete": "İleti dizisini sil",
@@ -36827,6 +36844,7 @@
     "noAgent": "İleti dizisi başlatmak için Ayarlar’dan kullanılabilir bir varsayılan ajan seçin.",
     "moved": "Çalışma alanının sunucusu değişti. Tekrar deneyin.",
     "display": "İleti dizisi görünümü",
+    "autoDone": "7 gün boşta kalınca Tamamlananlar'a taşı",
     "projectBadge": "Proje rozeti",
     "workspaceName": "Çalışma alanı adı",
     "projectName": "Proje adı",

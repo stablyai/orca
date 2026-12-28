@@ -26116,6 +26116,22 @@
         "filesStayLine": "文件会保留在 {{host}} 上",
         "removing": "正在移除…",
         "wslOfflineLine": "{{name}} 有文件位于 {{distro}} 内，Orca 不再从 Windows 打开它。Orca 会停止其终端并忘记它，所有文件都保留在原处。"
+      },
+      "closedChats": {
+        "count_one": "{{count}} 个已关闭",
+        "count_other": "{{count}} 个已关闭",
+        "showFewer": "显示较少",
+        "showMore_one": "再显示 {{count}} 个已关闭",
+        "showMore_other": "再显示 {{count}} 个已关闭",
+        "delete": "删除聊天",
+        "open": "打开",
+        "remove": "从列表中移除",
+        "removeFailed": "无法从列表中移除聊天",
+        "rowLabel": "已关闭的聊天：{{title}}，{{agent}}，{{time}}",
+        "closed": "已关闭",
+        "doneRowLabel": "已完成的聊天：{{title}}，{{agent}}，{{time}}",
+        "moveOutOfDone": "移出“已完成”",
+        "doneFailed": "无法更改聊天的完成状态"
       }
     },
     "bots": {
@@ -36796,6 +36812,7 @@
     "collapse": "收起对话",
     "reopen": "重新打开对话",
     "moveToDone": "移至“已完成”",
+    "moveToDoneAndClose": "移至“已完成”并关闭标签页",
     "finished": "智能体已完成",
     "finishedUnread": "智能体已完成 · 未读",
     "delete": "删除对话",
@@ -36827,6 +36844,7 @@
     "noAgent": "请在设置中选择可用的默认智能体，然后创建对话。",
     "moved": "工作区的主机已更改，请重试。",
     "display": "对话显示选项",
+    "autoDone": "闲置 7 天后移至“已完成”",
     "projectBadge": "项目徽标",
     "workspaceName": "工作区名称",
     "projectName": "项目名称",

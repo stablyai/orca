@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo } from 'react'
-import { Activity, ChevronDown, MoreHorizontal } from 'lucide-react'
+import { Activity, ChevronDown, CircleCheck, CircleSlash, MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -269,12 +269,18 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
   worktreeId,
   executionHostId,
   agents,
+  closedCount = 0,
+  doneCount = 0,
   onHoverOpenChange,
   hasHoverDetails = false
 }: {
   worktreeId: string
   executionHostId?: ExecutionHostId
   agents: readonly DashboardAgentRow[]
+  /** Closed chats listed behind this chip; never drawn as agent marks. */
+  closedCount?: number
+  /** Chats behind this chip that the user moved to Done. */
+  doneCount?: number
   onHoverOpenChange?: (open: boolean) => void
   hasHoverDetails?: boolean
 }): React.JSX.Element | null {
@@ -342,9 +348,19 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
     }
   }, [])
 
-  if (totalCount === 0) {
+  if (totalCount === 0 && closedCount === 0 && doneCount === 0) {
     return null
   }
+  const closedLabel = closedCount
+    ? t('components.sidebar.closedChats.count', '{{count}} closed', {
+        count: closedCount,
+        defaultValue_one: '{{count}} closed'
+      })
+    : ''
+  const doneLabel = doneCount ? `${t('threads.done', 'Done')} ${doneCount}` : ''
+  const label = [accessibleSummary, closedLabel, doneLabel].filter(Boolean).join(' · ')
+  // Done chats are put away, so they stand for the workspace only once nothing else does.
+  const RestingIcon = closedCount ? CircleSlash : CircleCheck
 
   return (
     <Button
@@ -355,8 +371,8 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
       data-worktree-agent-mark-stack=""
       data-worktree-card-identity-indicator=""
       aria-expanded={compactRootListExpanded}
-      aria-label={accessibleSummary}
-      title={accessibleSummary}
+      aria-label={label}
+      title={label}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
       onPointerDown={handlePointerDown}
@@ -366,6 +382,12 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
       onKeyDown={handleKeyDown}
       className="group/agent-stack"
     >
+      {totalCount === 0 ? (
+        <span className="inline-flex items-center gap-1 text-3xs text-muted-foreground tabular-nums">
+          <RestingIcon aria-hidden="true" className="size-2.5 shrink-0" />
+          {closedCount || doneCount}
+        </span>
+      ) : null}
       <span className="inline-flex items-center gap-0.5">
         {marks.map(({ paneKey, kind, badge }) => (
           <span
@@ -397,7 +419,12 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
           'size-2.5 shrink-0 text-muted-foreground transition-[opacity,transform] motion-reduce:transition-none',
           compactRootListExpanded
             ? 'opacity-100'
-            : 'hidden -rotate-90 group-hover/agent-stack:block group-focus-visible/agent-stack:block'
+            : cn(
+                '-rotate-90',
+                // With no marks, the count alone would not read as something that opens.
+                totalCount > 0 &&
+                  'hidden group-hover/agent-stack:block group-focus-visible/agent-stack:block'
+              )
         )}
       />
     </Button>

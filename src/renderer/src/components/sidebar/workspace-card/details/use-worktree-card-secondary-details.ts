@@ -1,5 +1,5 @@
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import React, { useCallback } from 'react'
+import React, { useCallback, useMemo } from 'react'
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import type { WorkspaceAttachmentMutation } from '../../../../../../shared/workspace-attachments/workspace-attachment-mutation'
@@ -20,6 +20,9 @@ import { usePromptCacheCountdownStartedAt } from '../activity/CacheTimer'
 import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-send-targets'
 import { useWorktreeAgentExpansionState } from '../activity/worktree-card-agents-expansion-state'
 import { useWorktreeAgentRows } from '../activity/useWorktreeAgentRows'
+import { splitListedChats } from '../activity/worktree-card-closed-chat-list'
+import { NO_CLOSED_CHATS } from '@/runtime/native-chat/status/structured-agent-session-closed-chat-index'
+import { useStructuredClosedChats } from '@/runtime/native-chat/status/use-structured-closed-chats'
 import type { WorktreeCardSecondaryDetailsInputs } from './worktree-card-secondary-details-inputs'
 import { useWorktreeBot } from '@/components/bots/workspaces/use-worktree-bot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
@@ -89,11 +92,16 @@ export function useWorktreeCardSecondaryDetails({
     newCardStyle || showInlineAgentList,
     worktree.hostId
   )
+  const listedChats = useStructuredClosedChats(worktree.hostId, worktree.id)
+  const { closed, done } = useMemo(
+    () => splitListedChats(showInlineAgentList ? listedChats : NO_CLOSED_CHATS, inlineAgentRows),
+    [showInlineAgentList, listedChats, inlineAgentRows]
+  )
   const canFoldInV2 =
     newCardStyleV2 &&
     showInlineAgentList &&
     agentActivityDisplayMode === 'compact' &&
-    inlineAgentRows.length > 0
+    (inlineAgentRows.length > 0 || closed.length > 0 || done.length > 0)
   const { compactRootListExpanded } = useWorktreeAgentExpansionState(
     worktree.id,
     worktree.hostId,
@@ -270,6 +278,8 @@ export function useWorktreeCardSecondaryDetails({
     metaComment,
     showInlineAgentList,
     inlineAgentRows,
+    closedChatCount: closed.length,
+    doneChatCount: done.length,
     handleOpenGitHubIssueInOrca,
     handleOpenIssueInBrowser,
     handleOpenReviewInOrca,

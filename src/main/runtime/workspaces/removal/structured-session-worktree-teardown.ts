@@ -213,13 +213,29 @@ export async function stopCheckpointIndexPasses(
 
 const RETIRE_BATCH_SIZE = 64
 
-/** Retire detached tabs only once removal cannot refuse. */
+/** Retire detached tabs only once removal cannot refuse. `members`: every chat the workspace held,
+ *  whose closed rows must not return in one recreated on the same path. */
 export async function retireStructuredSessionTabsForWorktree(
   sessions: readonly StructuredSessionInWorkspace[],
-  runtime?: StructuredWorktreeSweepRuntime
+  runtime?: StructuredWorktreeSweepRuntime,
+  members: readonly StructuredSessionInWorkspace[] = sessions
 ): Promise<void> {
   const host = getStructuredAgentSessionHost()
-  if (!host || !sessions.length) {
+  if (!host) {
+    return
+  }
+  if (members.length) {
+    try {
+      await host.deps.store.unlistChats(members.map(({ sessionId }) => sessionId))
+    } catch (error) {
+      // Removal can no longer refuse, so a list left stale must not fail it.
+      host.deps.logger.warn('unlisting removed closed chats failed', {
+        scope: 'closed-chat-list',
+        error
+      })
+    }
+  }
+  if (!sessions.length) {
     return
   }
   if (sessions.length === 1) {
@@ -271,7 +287,9 @@ async function retireCapturedWorkspaceTabs(
     })
   } catch {
     for (const { sessionId, surface } of admitted) {
-      await retireCapturedStructuredSessionSurface(host, sessionId, surface, runtime, false, true)
+      await retireCapturedStructuredSessionSurface(host, sessionId, surface, runtime, {
+        requireInstalledHost: true
+      })
     }
     return
   }

@@ -9,6 +9,7 @@ import { shouldBootstrapInitialWebRuntimeTerminal } from '../tracking/tracking-d
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { SessionTabsStreamEvent } from '../state'
 import { hasSplitLandingGroup } from '../../../store/slices/tabs/split-landing-groups'
+import { keepWorkspaceLanding } from '../../../store/slices/tabs/tabs-empty-workspace'
 import { hasRecordIndependentRenderableTab } from '../../../store/slices/tabs/tabs-reconciliation'
 import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
 import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
@@ -31,6 +32,8 @@ export type InitialTerminalSeeder = {
   /** Records the latest applied frame's verdict; only an unselected worktree keeps it pending. */
   noteAppliedFrame: (seed: DeferredSeed | null, selected: boolean) => void
   seed: () => Promise<void>
+  /** The user emptied this workspace: shows its chooser, whose mark no restart keeps. */
+  restoreLanding: () => void
   /** The worktree was selected again on a warm stream that never re-sends its answer. */
   reconsiderSelected: (selected: boolean) => void
   dispose: () => void
@@ -43,6 +46,7 @@ export function createInitialTerminalSeeder(
   let requestedInitialTerminal = false
   let deferred: DeferredSeed | null = null
   let disposed = false
+  const isTeammateView = isTeammateViewOwner(environmentId)
 
   const decide = (event: SessionTabsStreamEvent, firstHostAnswer: boolean): boolean => {
     // A frame-drawn workspace's tabs are not the mirror's to create.
@@ -51,7 +55,7 @@ export function createInitialTerminalSeeder(
       return false
     }
     // Looking at a teammate's workspace is never its first open.
-    if (isTeammateViewOwner(environmentId)) {
+    if (isTeammateView) {
       return false
     }
     const state = useAppStore.getState()
@@ -69,7 +73,7 @@ export function createInitialTerminalSeeder(
     })
   }
 
-  const seed = async (): Promise<void> => {
+  const isUnfilled = (): boolean => {
     const state = useAppStore.getState()
     if (
       state.tabsByWorktree[worktreeId]?.length ||
@@ -80,10 +84,14 @@ export function createInitialTerminalSeeder(
       hasStructuredAgentLaunchInWorktree(worktreeId) ||
       awaitsWorktreeDeleteRetry(worktreeId)
     ) {
-      return
+      return false
     }
     // A local surface can precede its publication in the host's empty snapshot.
-    if (state.reconcileWorktreeTabModel(worktreeId).renderableTabCount !== 0) {
+    return state.reconcileWorktreeTabModel(worktreeId).renderableTabCount === 0
+  }
+
+  const seed = async (): Promise<void> => {
+    if (!isUnfilled()) {
       return
     }
     if (seedOnlyIfAgentLaunchFails(environmentId, worktreeId, seedAfterFailedLaunch)) {
@@ -103,12 +111,20 @@ export function createInitialTerminalSeeder(
     })
   }
 
+  const restoreLanding = (): void => {
+    // A teammate's emptied workspace offers this user nothing to start.
+    if (!isTeammateView && isUnfilled()) {
+      keepWorkspaceLanding(useAppStore.setState, useAppStore.getState, worktreeId)
+    }
+  }
+
   return {
     decide,
     noteAppliedFrame: (next, selected) => {
       deferred = next && !selected ? next : null
     },
     seed,
+    restoreLanding,
     reconsiderSelected: (selected) => {
       const pending = deferred
       if (disposed || !pending || !selected) {

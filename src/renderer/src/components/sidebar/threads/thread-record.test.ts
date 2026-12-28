@@ -2,6 +2,7 @@ import { rollbackReplacement } from './thread-history-writer'
 import { providerForSameTurn } from './thread-provider'
 import { expect, it } from 'vitest'
 import {
+  followHostDone,
   pendingLaunchForPane,
   mergeThread,
   migrateThreadKeys,
@@ -124,4 +125,25 @@ it('rolls back a failed close reservation after a title and provider update', ()
   })
   rows.set(session.key, { ...latest, pendingClose: { ...stop } })
   expect(rollbackReplacement(rows, before, marker)).toBeUndefined()
+})
+
+it('moves a chat in and out of Done only as its host does, never for a list it has yet to send', () => {
+  const chat: SavedThread = { ...session, chat: 'chat' }
+  const doneAt = 300
+  const done = followHostDone(chat, { closedAt: 290, doneAt }, null)
+  expect(done).toMatchObject({ done: true, completionAt: 300, hostDoneAt: 300 })
+  expect(followHostDone(done, undefined, null)).toBe(done)
+
+  // Reopened here since: the same mark must not move it back.
+  const reopened = { ...done, done: false, completionAt: 350, reopenedAt: 350 }
+  expect(followHostDone(reopened, { closedAt: 290, doneAt }, 400)).toBe(reopened)
+
+  expect(followHostDone(done, { closedAt: 360 }, null)).toMatchObject({
+    done: false,
+    reopenedAt: 360,
+    hostDoneAt: undefined
+  })
+  expect(followHostDone(done, null, 400)).toMatchObject({ done: false, reopenedAt: 400 })
+  // Removed from the workspace's list: put away for good, not taken up again.
+  expect(followHostDone(done, null, null)).toMatchObject({ done: true, hostDoneAt: undefined })
 })
