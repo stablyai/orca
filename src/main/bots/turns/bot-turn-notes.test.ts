@@ -89,11 +89,16 @@ const runtime = () =>
     botWork: { listActive: async () => [] }
   }) as never
 
-async function turnText(
+const HI: AgentJournalMessageItem = {
+  kind: 'message',
+  role: 'user',
+  blocks: [{ type: 'text', text: 'hi' }]
+}
+
+function launchedContext(
   sessionId: string,
-  typedBy?: AgentJournalMessageItem['typedBy'],
   { agent, recentTitle = 'Owner debugging chat' }: { agent?: BotAgent; recentTitle?: string } = {}
-): Promise<string> {
+) {
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
       getOrchestrationDb: () => db,
@@ -152,15 +157,52 @@ async function turnText(
     },
     false
   )
-  const hi: AgentJournalMessageItem = {
-    kind: 'message',
-    role: 'user',
-    blocks: [{ type: 'text', text: 'hi' }],
-    ...(typedBy ? { typedBy } : {})
-  }
-  const plan = await context.plan(sessionId, hi, undefined)
+  return context
+}
+
+async function turnText(
+  sessionId: string,
+  typedBy?: AgentJournalMessageItem['typedBy'],
+  options?: Parameters<typeof launchedContext>[1]
+): Promise<string> {
+  const plan = await launchedContext(sessionId, options).plan(
+    sessionId,
+    { ...HI, ...(typedBy ? { typedBy } : {}) },
+    undefined
+  )
   return plan?.text ?? ''
 }
+
+it("lists an open question for the owner's message even after a worker's mail listed it", async () => {
+  const [item] = items.list({
+    botId: BOT,
+    statuses: ['working'],
+    chatIds: [OWNER_CHAT],
+    limit: 1
+  }).items
+  items.set(
+    item.uid,
+    { status: 'needs_you', ask: { questions: [{ prompt: 'Send it today?', options: [] }] } },
+    { kind: 'bot', botId: BOT, chatId: OWNER_CHAT }
+  )
+  const context = launchedContext(OWNER_CHAT)
+  const mail: AgentJournalMessageItem = {
+    ...HI,
+    from: { kind: 'agent', senders: [], orchestration: null }
+  }
+  const listsQuestion = async (message: AgentJournalMessageItem) => {
+    const plan = message.from
+      ? await context.launchUpdate?.(OWNER_CHAT, message, undefined)
+      : await context.plan(OWNER_CHAT, message, undefined)
+    plan?.given({ instructionsRecorded: true })
+    return (plan?.text ?? '').includes('Needs you from this chat')
+  }
+  // The mail's own turn lists it too: an answer sent while it runs joins that turn without a note.
+  expect(await listsQuestion(mail)).toBe(true)
+  expect(await listsQuestion(mail)).toBe(false)
+  expect(await listsQuestion(HI)).toBe(true)
+  expect(await listsQuestion(HI)).toBe(false)
+})
 
 it('keeps a saved idle reminder through later comments, until the item goes In progress again', async () => {
   const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }

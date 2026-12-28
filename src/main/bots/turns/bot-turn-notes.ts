@@ -85,7 +85,9 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
     )
   const personTurns = new Map<string, number>()
   const idleSaid = new Map<string, Map<number, string>>()
-  const needsYouSaid = new Map<string, string>()
+  // Counted apart: a mail's turn never uses up the note a person's answer needs, yet still carries it,
+  // as an answer sent while that turn runs gets no note of its own.
+  const needsYouSaid = { person: new Map<string, string>(), other: new Map<string, string>() }
   return {
     // A stalled read never holds a message back: past the bound, this turn goes without it.
     recentChats: async (botId, sessionId) => {
@@ -129,7 +131,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       const needsYou =
         !automationRun && work?.needsYou && scope.ownerAsks
           ? botNeedsYouInChatNote(
-              needsYouSaid,
+              needsYouSaid[personTurn ? 'person' : 'other'],
               sessionId,
               work.needsYou,
               cliCommand,
