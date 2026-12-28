@@ -24,8 +24,10 @@ import {
   readStructuredMailAdmitFacts
 } from '../../mailbox/structured-pointer/structured-mailbox-pointer-host'
 
-const SESSION = testOrcaSessionId('6a7b8c9d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
-const MAILBOX = `orca_session_id:${SESSION}`
+// One chat per case: what waits for a distro outlives the case that left it.
+const RUNNING = testOrcaSessionId('6a7b8c9d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
+const RESTING = testOrcaSessionId('7a7b8c9d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
+const CUT = testOrcaSessionId('8a7b8c9d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
 
 const list = vi.hoisted(() => vi.fn(async (): Promise<string[]> => []))
 vi.mock('../../../../wsl/discovery/distro-catalog', async (importOriginal) => ({
@@ -54,32 +56,36 @@ async function nowRunning(distros: string[]) {
   })
 }
 
-async function chatIn(distro: string) {
+async function chatIn(distro: string, sessionId: typeof RUNNING) {
   const current = await createQueuedMessageTestRig({
-    sessionId: SESSION,
+    sessionId,
     restartable: true,
     recoveryCapsule: true,
     location: { ...HOST_TEST_LOCATION, wslDistro: distro }
   })
   rig = current
   setStructuredAgentSessionHost(current.host)
-  await current.store.setSessionTabVisibility(SESSION, true)
+  await current.store.setSessionTabVisibility(sessionId, true)
   await eventually(() =>
-    expect(current.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    expect(current.host.collaboratorsForTests().sessions.get(sessionId)?.child?.phase).toBe('ready')
   )
   return current
 }
 
-it.each(['agent running', 'agent at rest'])(
-  'keeps agent mail unread while the distro is stopped, then delivers it once (%s)',
-  async (agent) => {
-    const distro = agent.replaceAll(' ', '-')
-    const current = await chatIn(distro)
-    if (agent === 'agent at rest') {
-      await current.host.serialize(SESSION, () =>
+it.each([
+  { agent: 'running', sessionId: RUNNING },
+  { agent: 'resting', sessionId: RESTING }
+])(
+  'keeps agent mail unread while the distro is stopped, then delivers it once ($agent agent)',
+  async ({ agent, sessionId }) => {
+    const mailbox = `orca_session_id:${sessionId}`
+    const distro = `mail-${agent}`
+    const current = await chatIn(distro, sessionId)
+    if (agent === 'resting') {
+      await current.host.serialize(sessionId, () =>
         current.host
           .collaboratorsForTests()
-          .lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+          .lifetime.stopAgent(sessionId, { cause: 'evict', resting: true })
       )
     }
     const starts = current.starts.mock.calls.length
@@ -88,22 +94,22 @@ it.each(['agent running', 'agent at rest'])(
     const delivery = new OrchestrationStructuredMailboxPointerDelivery({
       getDb: () => database,
       getMessageWaiters: () => undefined,
-      resolveStructuredTarget: () => ({ sessionId: SESSION, dispatchId: null }),
+      resolveStructuredTarget: () => ({ sessionId, dispatchId: null }),
       getCliCommand: () => 'orca',
       senderSnapshot: () => ({ name: 'Other', agent: null }),
       host: createStructuredMailboxPointerHost()
     })
     const pass = () =>
-      new Promise<void>((resolve) => delivery.deliverForHandle(MAILBOX, undefined, resolve))
+      new Promise<void>((resolve) => delivery.deliverForHandle(mailbox, undefined, resolve))
     Object.defineProperty(process, 'platform', { value: 'win32' })
 
-    if (agent === 'agent running') {
+    if (agent === 'running') {
       // No answer about the distro counts as stopped.
       list.mockRejectedValueOnce(new Error('wsl.exe did not answer'))
     }
     database.messages.insertMessage({
       from: 'term_other',
-      to: MAILBOX,
+      to: mailbox,
       subject: 'Handoff',
       body: 'Please continue',
       type: 'handoff'
@@ -114,9 +120,9 @@ it.each(['agent running', 'agent at rest'])(
     expect(current.starts.mock.calls.length).toBe(starts)
     expect(current.dispatch).not.toHaveBeenCalled()
     expect(await current.drafts()).toEqual([])
-    expect(database.structuredMailSends.getStructuredMailSends(MAILBOX)).toEqual([])
+    expect(database.structuredMailSends.getStructuredMailSends(mailbox)).toEqual([])
 
-    const hold = chatMailHold((await readStructuredMailAdmitFacts(SESSION))!)
+    const hold = chatMailHold((await readStructuredMailAdmitFacts(sessionId))!)
     expect(hold && describeMailboxDeliveryHold('The worker', hold)).toContain(
       `runs in the WSL distro ${distro}, which is not running`
     )
@@ -132,7 +138,7 @@ it.each(['agent running', 'agent at rest'])(
 )
 
 it('leaves a chat the restart cut to a click while its distro is stopped', async () => {
-  const current = await chatIn('cut-by-restart')
+  const current = await chatIn('cut-by-restart', CUT)
   await current.workingSend()
   await current.host.flushAllStreamedEvents({ trigger: 'quit' })
   await current.crashRestartHostFromDisk()
@@ -152,7 +158,7 @@ it('leaves a chat the restart cut to a click while its distro is stopped', async
   expect(await current.restartOffers()).toHaveLength(1)
 
   const dispatches = current.dispatch.mock.calls.length
-  const clicked = current.host.restartResume.continueAfterRestart([SESSION], 'click')
+  const clicked = current.host.restartResume.continueAfterRestart([CUT], 'click')
   await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatches + 1))
   await current.settleAccepted(current.dispatch.mock.calls.at(-1)![0].clientMessageId, 'go-on')
   expect((await clicked).continued).toHaveLength(1)
