@@ -2,8 +2,8 @@ import { aiVaultScanIssueText } from '../../../shared/ai-vault/scanning/ai-vault
 import { AiVaultChatForkSourceSchema } from '../../../shared/ai-vault/contracts/ai-vault-chat-fork-contract'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { AiVaultAgentSchema } from '../../../shared/ai-vault/contracts/ai-vault-agent-schema'
 import {
-  AiVaultAgentSchema,
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
   boundedAiVaultScopeArgs,
   type AiVaultListArgs,

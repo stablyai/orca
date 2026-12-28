@@ -1,10 +1,8 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { parseExecutionHostId } from '../../execution-host/execution-host'
-import {
-  AiVaultAgentSchema,
-  boundedAiVaultScopeArgs
-} from '../../ai-vault/contracts/ai-vault-types'
+import { AiVaultAgentSchema } from '../../ai-vault/contracts/ai-vault-agent-schema'
+import { boundedAiVaultScopeArgs } from '../../ai-vault/contracts/ai-vault-types'
 import { OptionalBoolean } from '../rpc-param-primitives'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import {

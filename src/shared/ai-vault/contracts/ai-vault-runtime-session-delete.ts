@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { AiVaultAgentSchema } from './ai-vault-types'
+import { AiVaultAgentSchema } from './ai-vault-agent-schema'
 import {
   AI_VAULT_SESSION_DELETE_REJECTION_CODES,
   type AiVaultDeleteSessionArgs,

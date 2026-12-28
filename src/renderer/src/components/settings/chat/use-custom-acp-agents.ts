@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { AcpRegistryCatalogEntry } from '#shared/acp/acp-registry-types'
 import { CUSTOM_ACP_AGENT_LIMIT, type CustomAcpAgentConfig } from '#shared/acp/custom-acp-agents'
@@ -28,6 +28,8 @@ import {
   useHostSetting,
   useSettingsHostLabel
 } from '../host-scope/use-host-setting'
+
+const EMPTY_CUSTOM_ACP_AGENTS: CustomAcpAgentConfig[] = []
 
 export function useCustomAcpAgentsController({
   settings,
@@ -74,7 +76,11 @@ export function useCustomAcpAgentsController({
   const [registryById, setRegistryById] = useState<ReadonlyMap<string, AcpRegistryCatalogEntry>>(
     () => new Map()
   )
-  const agents = setting.state === 'ready' ? setting.value : []
+  const agents = setting.state === 'ready' ? setting.value : EMPTY_CUSTOM_ACP_AGENTS
+  const agentsRef = useRef(agents)
+  useEffect(() => {
+    agentsRef.current = agents
+  }, [agents])
   const hasRegistryAgents = agents.some((item) => Boolean(item.registry))
   const atLimit = agents.length >= CUSTOM_ACP_AGENT_LIMIT
 
@@ -96,7 +102,11 @@ export function useCustomAcpAgentsController({
   }, [hasRegistryAgents, hostScope.target])
 
   const saveAndRefresh = async (next: CustomAcpAgentConfig[]): Promise<void> => {
-    await update(next)
+    const saved = await update(next)
+    if (!saved) {
+      throw new Error(getHostSettingUpdateFailedMessage(hostLabel, t))
+    }
+    agentsRef.current = next
     if (!environmentId) {
       await refreshLocalHostStructuredAgents()
     } else if (runtimeId !== undefined) {
@@ -109,16 +119,17 @@ export function useCustomAcpAgentsController({
   }
 
   const saveAgent = async (saved: CustomAcpAgentConfig): Promise<void> => {
-    const exists = agents.some((item) => item.id === saved.id)
+    const current = agentsRef.current
+    const exists = current.some((item) => item.id === saved.id)
     const next = exists
-      ? agents.map((item) => (item.id === saved.id ? saved : item))
-      : [...agents, saved]
+      ? current.map((item) => (item.id === saved.id ? saved : item))
+      : [...current, saved]
     await saveAndRefresh(next)
   }
 
   const removeAgent = async (agent: CustomAcpAgentConfig): Promise<void> => {
-    await saveAndRefresh(agents.filter((item) => item.id !== agent.id))
-    if (agent.registry?.distribution === 'binary') {
+    await saveAndRefresh(agentsRef.current.filter((item) => item.id !== agent.id))
+    if (agent.registry) {
       void removeAcpRegistryRuntime(hostScope.target, agent.registry.id).catch(() => undefined)
     }
   }

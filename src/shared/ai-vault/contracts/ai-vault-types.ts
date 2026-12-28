@@ -1,11 +1,9 @@
-import * as z from 'zod'
 import type { AiVaultScanIssueText } from '../scanning/ai-vault-scan-issue-copy'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import type { AgentSessionAccountHome } from '../../agent-session/lifecycle/accounts/agent-session-account-home'
 import type { ExecutionHostId, ExecutionHostScope } from '../../execution-host/execution-host'
-import { isValidCustomAcpAgentId } from '../../acp/custom-acp-agents'
+import { isValidCustomAcpAgentId } from '../../acp/custom-acp-agent-id'
 import { formatAgentTypeLabel } from '../../agent-status/presentation/agent-type-label'
-import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const AI_VAULT_AGENTS = [
   'claude',
@@ -64,10 +62,6 @@ export function isAiVaultAgent(value: unknown): value is AiVaultAgent {
     typeof value === 'string' && (isBuiltInAiVaultAgent(value) || isValidCustomAcpAgentId(value))
   )
 }
-
-export const AiVaultAgentSchema = lazyZodSchema(() =>
-  z.string().refine(isAiVaultAgent, 'Invalid AI Vault agent')
-)
 
 /** The agents Session History may list `agent`'s sessions under. */
 export function aiVaultHistoryAgents(agent: AiVaultAgent): AiVaultAgent[] {

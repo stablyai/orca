@@ -1,31 +1,23 @@
 import * as z from 'zod'
-import { isTuiAgent } from '../agent-launch/catalog/tui-agent-config'
 import {
   AGENT_CHAT_PERMISSION_MODES,
   type AgentChatPermissionMode
 } from '../agent-launch/permissions/agent-chat-permission-mode'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { isValidCustomAcpHttpsUrl, isValidCustomAcpIconUrl } from './custom-acp-agent-icon'
+import { isReservedCustomAcpAgentId, isValidCustomAcpAgentId } from './custom-acp-agent-id'
+
+export { isReservedCustomAcpAgentId, isValidCustomAcpAgentId }
 
 export const CUSTOM_ACP_AGENT_LIMIT = 32
 
 const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/
-const CUSTOM_ACP_AGENT_ID_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/
 
 const singleLine = (max: number) =>
   z
     .string()
     .max(max)
     .refine((value) => !value.includes('\0') && !/[\r\n]/.test(value), 'must be one line')
-
-/** Built-in agent ids cannot be shadowed by user-defined custom ACP connectors. */
-export function isReservedCustomAcpAgentId(id: string): boolean {
-  return id === 'dsb' || isTuiAgent(id)
-}
-
-export function isValidCustomAcpAgentId(id: string): boolean {
-  return CUSTOM_ACP_AGENT_ID_PATTERN.test(id) && !isReservedCustomAcpAgentId(id)
-}
 
 const permissionModeValue = singleLine(128)
   .transform((value) => value.trim())
@@ -280,19 +272,19 @@ export function parseCustomAcpEnvText(input: string): {
   const env: Record<string, string> = {}
   const invalidLines: string[] = []
   for (const rawLine of input.split(/\r?\n/)) {
-    const line = rawLine.trim()
-    if (!line || line.startsWith('#')) {
+    const trimmedStart = rawLine.trimStart()
+    if (!trimmedStart || trimmedStart.startsWith('#')) {
       continue
     }
-    const eq = line.indexOf('=')
+    const eq = trimmedStart.indexOf('=')
     if (eq <= 0) {
-      invalidLines.push(line)
+      invalidLines.push(trimmedStart.trim())
       continue
     }
-    const key = line.slice(0, eq).trim()
-    const value = line.slice(eq + 1)
+    const key = trimmedStart.slice(0, eq).trim()
+    const value = trimmedStart.slice(eq + 1)
     if (!ENV_KEY_PATTERN.test(key)) {
-      invalidLines.push(line)
+      invalidLines.push(trimmedStart.trim())
       continue
     }
     env[key] = value

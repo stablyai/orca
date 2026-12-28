@@ -145,7 +145,16 @@ export const AutomationCreate = lazyZodSchema(() =>
       // What a CLI from before runsInDefault sends for a wait given no --runs-in.
       waitInCallerChat: z.literal(true).optional()
     })
-    .superRefine(refuseUnknownNamedZone)
+    .superRefine((value, ctx) => {
+      refuseUnknownNamedZone(value, ctx)
+      if (!value.bot && !isTuiAgent(value.agentId)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['agentId'],
+          message: `Custom ACP agent "${value.agentId}" is only supported on bot automations.`
+        })
+      }
+    })
 )
 
 export const AutomationUpdateFields = lazyZodSchema(() =>

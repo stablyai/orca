@@ -261,7 +261,10 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   'nestedWorkerMaxDepth',
   'orchestrationWorkerAutoReleaseEnabled',
   // Lets an agent allow a worker's permission prompt, so no agent, CLI, phone or browser may turn it on.
-  'orchestrationCoordinatorApprovalsEnabled'
+  'orchestrationCoordinatorApprovalsEnabled',
+  // Selects host executables and env vars, so only a person at a paired desktop app may change them.
+  'customAcpAgents',
+  'customCliAgents'
 ]
 
 /** `host` for every setting declared above. Host settings still on their own transports (agent launch,

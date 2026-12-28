@@ -49,7 +49,7 @@ function configuredCustomAcpModes(custom: {
   if (custom.permissionModes) {
     return AGENT_CHAT_PERMISSION_MODES.filter((mode) => Boolean(custom.permissionModes?.[mode]))
   }
-  return custom.fullAccessArgs && custom.fullAccessArgs.length > 0 ? ['ask', 'full-access'] : []
+  return ['ask', 'full-access']
 }
 
 export function newChatPermissionMode(

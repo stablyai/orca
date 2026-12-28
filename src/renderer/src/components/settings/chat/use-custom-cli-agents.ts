@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import {
   MAX_CUSTOM_CLI_AGENTS,
@@ -13,6 +14,8 @@ import {
   useHostSetting,
   useSettingsHostLabel
 } from '../host-scope/use-host-setting'
+
+const EMPTY_CUSTOM_CLI_AGENTS: CustomCliAgentConfig[] = []
 
 export function useCustomCliAgentsController({
   settings,
@@ -36,7 +39,11 @@ export function useCustomCliAgentsController({
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
   })
 
-  const agents = setting.state === 'ready' ? setting.value : []
+  const agents = setting.state === 'ready' ? setting.value : EMPTY_CUSTOM_CLI_AGENTS
+  const agentsRef = useRef(agents)
+  useEffect(() => {
+    agentsRef.current = agents
+  }, [agents])
   const atLimit = agents.length >= MAX_CUSTOM_CLI_AGENTS
 
   const refreshDetection = (): void => {
@@ -48,17 +55,27 @@ export function useCustomCliAgentsController({
   }
 
   const saveAgent = async (saved: CustomCliAgentConfig): Promise<void> => {
-    const exists = agents.some((item) => item.id === saved.id)
+    const current = agentsRef.current
+    const exists = current.some((item) => item.id === saved.id)
     const next = exists
-      ? agents.map((item) => (item.id === saved.id ? saved : item))
-      : [...agents, saved]
-    await update(next)
+      ? current.map((item) => (item.id === saved.id ? saved : item))
+      : [...current, saved]
+    const persisted = await update(next)
+    if (!persisted) {
+      throw new Error(getHostSettingUpdateFailedMessage(hostLabel, t))
+    }
+    agentsRef.current = next
     refreshDetection()
   }
 
   const removeAgent = async (agent: CustomCliAgentConfig): Promise<void> => {
     try {
-      await update(agents.filter((item) => item.id !== agent.id))
+      const next = agentsRef.current.filter((item) => item.id !== agent.id)
+      const persisted = await update(next)
+      if (!persisted) {
+        return
+      }
+      agentsRef.current = next
       refreshDetection()
       toast.success(t('settings.chat.customCli.removed', 'Removed {{name}}', { name: agent.name }))
     } catch (error) {

@@ -48,7 +48,23 @@ const written = {
   agentSkillSharingEnabled: true,
   nestedWorkerMaxDepth: 9,
   orchestrationWorkerAutoReleaseEnabled: false,
-  orchestrationCoordinatorApprovalsEnabled: true
+  orchestrationCoordinatorApprovalsEnabled: true,
+  customAcpAgents: [
+    {
+      id: 'my-acp',
+      name: 'My ACP',
+      command: 'my-acp',
+      args: ['--acp']
+    }
+  ],
+  customCliAgents: [
+    {
+      id: 'my-cli',
+      name: 'My CLI',
+      command: 'my-cli',
+      args: []
+    }
+  ]
 }
 
 /** The Windows desktop's sync list for one laptop, seen from a browser tab and from its app. */

@@ -181,7 +181,12 @@ export async function installManagedAcpRegistryPackage(input: {
       if (!raw) {
         return null
       }
-      const parsedJson: unknown = JSON.parse(raw)
+      let parsedJson: unknown
+      try {
+        parsedJson = JSON.parse(raw)
+      } catch {
+        return null
+      }
       if (!parsedJson || typeof parsedJson !== 'object') {
         return null
       }

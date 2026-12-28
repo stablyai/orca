@@ -230,8 +230,9 @@ export function useBotModelChoices(
             kind: {
               type: 'select',
               defaultValue: model?.defaultEffort ?? efforts[0]!.value,
-              options: efforts
-            }
+              choices: efforts
+            },
+            apply: {}
           }
         : undefined
     return {

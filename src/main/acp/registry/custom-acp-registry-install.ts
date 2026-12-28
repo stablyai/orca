@@ -1,6 +1,5 @@
 // Installs Official ACP Registry agents (verified binaries, pinned npx, or pinned uvx) as custom ACP connectors.
 
-import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   customAcpAgentConfigSchema,
@@ -136,15 +135,6 @@ export function buildCustomAcpRegistryConfig(args: {
   })
 }
 
-async function pruneOldVersions(root: string, keepVersion: string): Promise<void> {
-  const entries = await readdir(root).catch(() => [])
-  await Promise.all(
-    entries
-      .filter((entry) => entry !== keepVersion && !entry.startsWith('.'))
-      .map((entry) => removeTree(join(root, entry)).catch(() => undefined))
-  )
-}
-
 /** Downloads (for binary) or configures (for npx/uvx) an Official ACP Registry agent on this host. */
 export async function installCustomAcpRegistryAgent(input: {
   registryId: string
@@ -190,7 +180,6 @@ export async function installCustomAcpRegistryAgent(input: {
       }),
       fetchCachedRegistrySvgDataUrl(listing.icon, signal)
     ])
-    await pruneOldVersions(root, listing.version)
     const agent = buildCustomAcpRegistryConfig({
       listing,
       distribution,
@@ -239,7 +228,6 @@ export async function installCustomAcpRegistryAgent(input: {
     format,
     executables: [member]
   }
-  let committed = false
   await installRuntimeRelease({
     agent: `custom-acp:${listing.id}`,
     runtime: { label },
@@ -247,13 +235,8 @@ export async function installCustomAcpRegistryAgent(input: {
     pin,
     signal,
     publish: () => undefined,
-    commit: () => {
-      committed = true
-    }
+    commit: () => undefined
   })
-  if (committed) {
-    await pruneOldVersions(root, listing.version)
-  }
   const installedExecutable = join(root, listing.version, ...member.split('/'))
   const agent = buildCustomAcpRegistryConfig({
     listing,

@@ -55,7 +55,7 @@ function readAgents(flags: Map<string, string | boolean>): AiVaultAgent[] | unde
   if (agents.length === 0) {
     return undefined
   }
-  const unknown = agents.filter((agent) => !isAiVaultAgent(agent))
+  const unknown: string[] = agents.filter((agent) => !isAiVaultAgent(agent))
   if (unknown.length > 0) {
     throw new RuntimeClientError(
       'invalid_argument',

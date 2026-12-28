@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { AiVaultAgentSchema } from './ai-vault-types'
+import { AiVaultAgentSchema } from './ai-vault-agent-schema'
 
 export const AiVaultChatForkSourceSchema = lazyZodSchema(() =>
   z.object({

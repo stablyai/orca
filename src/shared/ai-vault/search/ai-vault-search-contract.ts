@@ -2,11 +2,8 @@ import { resolveSessionSearchLimit, SESSION_SEARCH_LIMIT_MAX } from './ai-vault-
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { AiVaultSessionAccountHomeSchema } from '../contracts/ai-vault-session-account-home'
-import {
-  AiVaultAgentSchema,
-  AI_VAULT_SCOPE_PATHS_MAX_COUNT,
-  AI_VAULT_SEARCH_SORTS
-} from '../contracts/ai-vault-types'
+import { AiVaultAgentSchema } from '../contracts/ai-vault-agent-schema'
+import { AI_VAULT_SCOPE_PATHS_MAX_COUNT, AI_VAULT_SEARCH_SORTS } from '../contracts/ai-vault-types'
 import { AiVaultSearchScopeIdentitySchema } from './ai-vault-search-scope'
 import {
   AI_VAULT_SEARCH_NAMED_SESSIONS_MAX,
