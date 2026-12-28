@@ -68,20 +68,23 @@ export async function loadChangedFileDiff(
   target: ChangedFilesTarget,
   file: ChangedFile,
   wakeWslDistro: boolean
-): Promise<ChangedFileDiff> {
+): Promise<ChangedFileDiff | { kind: 'waiting' }> {
   const { worktreeId, worktreePath, placement } = target
   const source = changedFilesSource(target)
+  if (source?.kind === 'loading') {
+    return { kind: 'waiting' }
+  }
   const entry = asBranchEntry(file)
   const githubFile = asGitHubFile(file)
   const state = useAppStore.getState()
   const owner = editorOpenOwner(state, worktreeId, placement)
   let diffSource: Pick<OpenFile, 'diffSource' | 'branchCompare' | 'pullRequestDiff'>
-  if (source && 'branchCompare' in source) {
+  if (source?.kind === 'branch') {
     diffSource = {
       diffSource: 'branch',
       branchCompare: toBranchCompareSnapshot(source.branchCompare)
     }
-  } else if (source && githubFile) {
+  } else if (source?.kind === 'pull-request' && githubFile) {
     const sourceContext = resolvePullRequestDiffSourceContext({
       pullRequest: source.pullRequest,
       owner: {

@@ -323,7 +323,8 @@ export function PullRequestInlineDiffBody({
 
   useEffect(() => {
     const element = body.current
-    if (!asked || !element) {
+    const readDiff = diffs.load
+    if (!asked || !element || !readDiff) {
       return undefined
     }
     let stopped = false
@@ -335,12 +336,12 @@ export function PullRequestInlineDiffBody({
       }
       started = true
       warmNativeChatDiffHighlighter(path)
-      const next = await diffs
-        .load(latestFile.current, wakeWslDistro)
-        .catch((error: unknown): BodyState => ({
+      const next = await readDiff(latestFile.current, wakeWslDistro).catch(
+        (error: unknown): BodyState => ({
           kind: 'failed',
           error: getDiffSectionLoadErrorMessage(error)
-        }))
+        })
+      )
       if (!stopped) {
         setState(next)
       }

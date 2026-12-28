@@ -1,6 +1,7 @@
-import { useId, useState } from 'react'
+import { type ReactNode, useCallback, useId, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Virtualizer } from '@pierre/diffs/react'
+import { Virtualizer as DiffVirtualizer } from '@pierre/diffs'
+import { VirtualizerContext } from '@pierre/diffs/react'
 import { isPRFileViewed } from '@/components/github/pr-file-content-size'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -90,6 +91,33 @@ function ChangesPaneLoading(): React.JSX.Element {
   )
 }
 
+function ChangesScroller({ children }: { children: ReactNode }): React.JSX.Element {
+  const [diffScroller] = useState(() =>
+    typeof window !== 'undefined' ? new DiffVirtualizer() : undefined
+  )
+  const setScroller = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (node) {
+        diffScroller?.setup(node)
+      } else {
+        diffScroller?.cleanUp()
+      }
+    },
+    [diffScroller]
+  )
+  return (
+    <VirtualizerContext value={diffScroller}>
+      <div
+        ref={setScroller}
+        data-slot="changes-scroller"
+        className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto scrollbar-sleek [overflow-anchor:auto]"
+      >
+        <div>{children}</div>
+      </div>
+    </VirtualizerContext>
+  )
+}
+
 function ChangedFiles({
   files,
   boundary,
@@ -172,7 +200,7 @@ function ChangedFiles({
         onJump={jumpTo}
         onFocusFile={focusFile}
       />
-      <Virtualizer className="changes-scroller relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto scrollbar-sleek [overflow-anchor:auto]">
+      <ChangesScroller>
         {files.map((file) => (
           <ChangesPaneFile
             key={file.path}
@@ -187,7 +215,7 @@ function ChangedFiles({
             diffs={diffs}
           />
         ))}
-      </Virtualizer>
+      </ChangesScroller>
     </>
   )
 }

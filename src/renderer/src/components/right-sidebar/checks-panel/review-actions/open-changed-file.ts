@@ -40,16 +40,20 @@ export function changedFilesSource({
   branchCompare,
   pullRequest
 }: Pick<ChangedFilesTarget, 'branchCompare' | 'pullRequest'>):
-  | { branchCompare: GitBranchCompareSummary }
-  | { pullRequest: PullRequestDiffContext }
+  | { kind: 'branch'; branchCompare: GitBranchCompareSummary }
+  | { kind: 'pull-request'; pullRequest: PullRequestDiffContext }
+  | { kind: 'loading' }
   | null {
   if (
     branchCompare?.status === 'ready' &&
     (!pullRequest || branchCompare.headOid === pullRequest.headSha)
   ) {
-    return { branchCompare }
+    return { kind: 'branch', branchCompare }
   }
-  return pullRequest && { pullRequest }
+  if (pullRequest) {
+    return { kind: 'pull-request', pullRequest }
+  }
+  return branchCompare?.status === 'loading' ? { kind: 'loading' } : null
 }
 
 export function openChangedFile(target: ChangedFilesTarget, file: ChangedFile): void {
@@ -57,7 +61,7 @@ export function openChangedFile(target: ChangedFilesTarget, file: ChangedFile): 
   const source = changedFilesSource(target)
   const githubFile = asGitHubFile(file)
   const language = detectLanguage(file.path)
-  if (source && 'branchCompare' in source) {
+  if (source?.kind === 'branch') {
     appStoreActions.openBranchDiff(
       worktreeId,
       worktreePath,
@@ -66,7 +70,7 @@ export function openChangedFile(target: ChangedFilesTarget, file: ChangedFile): 
       language,
       placement
     )
-  } else if (source && githubFile) {
+  } else if (source?.kind === 'pull-request' && githubFile) {
     appStoreActions.openPullRequestFileDiff(
       worktreeId,
       worktreePath,

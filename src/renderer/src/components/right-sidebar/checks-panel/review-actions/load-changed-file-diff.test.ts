@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { toChangedFileDiff } from './load-changed-file-diff'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { loadChangedFileDiff, toChangedFileDiff } from './load-changed-file-diff'
+import { changedFilesSource, type ChangedFilesTarget } from './open-changed-file'
 
 const text = (originalContent: string, modifiedContent: string) => ({
   kind: 'text' as const,
@@ -7,6 +8,10 @@ const text = (originalContent: string, modifiedContent: string) => ({
   modifiedContent,
   originalIsBinary: false as const,
   modifiedIsBinary: false as const
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 describe('toChangedFileDiff', () => {
@@ -26,5 +31,64 @@ describe('toChangedFileDiff', () => {
     const loaded = toChangedFileDiff(text(original, lines.join('\n')), { path: 'a.ts' }, 'k')
     expect(loaded.kind === 'diff' && loaded.diff.isPartial).toBe(false)
     expect(loaded.kind === 'diff' && loaded.diff.additionLines).toHaveLength(60)
+  })
+})
+
+describe('loadChangedFileDiff', () => {
+  it('keeps files waiting without starting reads while branch compare is loading, then loads once ready', async () => {
+    const branchDiff = vi.fn(async () => text('const a = 1\n', 'const a = 2\n'))
+    vi.stubGlobal('window', {
+      api: { git: { branchDiff } },
+      setTimeout: globalThis.setTimeout.bind(globalThis),
+      clearTimeout: globalThis.clearTimeout.bind(globalThis)
+    })
+
+    const entry = { path: 'src/a.ts', status: 'modified' as const, added: 1, removed: 1 }
+    const baseTarget: Omit<ChangedFilesTarget, 'branchCompare'> = {
+      worktreeId: 'wt-1',
+      worktreePath: '/repo',
+      pullRequest: null,
+      placement: { executionHostId: 'local' }
+    }
+    const loadingTarget: ChangedFilesTarget = {
+      ...baseTarget,
+      branchCompare: {
+        baseRef: 'main',
+        baseOid: null,
+        compareRef: 'HEAD',
+        headOid: null,
+        mergeBase: null,
+        changedFiles: 1,
+        status: 'loading'
+      }
+    }
+
+    expect(changedFilesSource(loadingTarget)).toEqual({ kind: 'loading' })
+    await expect(loadChangedFileDiff(loadingTarget, entry, false)).resolves.toEqual({
+      kind: 'waiting'
+    })
+    expect(branchDiff).not.toHaveBeenCalled()
+
+    const readyTarget: ChangedFilesTarget = {
+      ...baseTarget,
+      branchCompare: {
+        baseRef: 'main',
+        baseOid: '1111111111111111111111111111111111111111',
+        compareRef: 'HEAD',
+        headOid: '2222222222222222222222222222222222222222',
+        mergeBase: '1111111111111111111111111111111111111111',
+        changedFiles: 1,
+        status: 'ready'
+      }
+    }
+
+    expect(changedFilesSource(readyTarget)).toEqual({
+      kind: 'branch',
+      branchCompare: readyTarget.branchCompare
+    })
+    const loaded = await loadChangedFileDiff(readyTarget, entry, false)
+    expect(branchDiff).toHaveBeenCalledTimes(1)
+    expect(loaded.kind).toBe('diff')
+    expect(loaded.kind === 'diff' && loaded.diff.hunks).toHaveLength(1)
   })
 })
