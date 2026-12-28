@@ -1,7 +1,9 @@
+import type { RpcMethodName } from './rpc-params-catalog.generated'
 import type { RpcResultByMethod } from './rpc-result-by-method'
 import type { RpcSendParams } from './rpc-send-params'
 
-export type TypedReplyMethod = keyof RpcResultByMethod
+/** `orchestration.send` and `taskUpdate` have a reply here, but their params are checked in src/main. */
+export type TypedReplyMethod = Extract<keyof RpcResultByMethod, RpcMethodName>
 
 /** Params, which may be left out only when they can be undefined, then the caller's own arguments. */
 export type ParamsThen<Params, Tail extends unknown[] = []> = undefined extends Params
