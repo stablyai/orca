@@ -83,6 +83,18 @@ export type MobileNativeChatTopTrip = {
   cancel: () => void
 }
 
+const newTrip = (scope: string, back: Trip['back']): Trip => ({
+  scope,
+  back,
+  heading: 'top',
+  phase: 'drawing',
+  drawn: null,
+  halted: false,
+  holdsTop: true,
+  climbs: 0,
+  strayed: 0
+})
+
 const topOf = (s: Scroller): number => s.clientHeight - s.scrollHeight
 
 function createTopTrip(deps: () => Deps) {
@@ -223,17 +235,7 @@ function createTopTrip(deps: () => Deps) {
     }
     notePlace(s)
     const back = isFollowing() ? null : (savedMobileNativeChatPlace(rowKeys.scope) ?? null)
-    trip = {
-      scope: rowKeys.scope,
-      back,
-      heading: 'top',
-      phase: 'drawing',
-      drawn: null,
-      halted: false,
-      holdsTop: true,
-      climbs: 0,
-      strayed: 0
-    }
+    trip = newTrip(rowKeys.scope, back)
     goUp(trip)
   }
 
