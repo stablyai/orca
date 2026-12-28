@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { buildObservedSetupCommand } from '../../../../shared/agent-launch/startup/observed-setup-command'
+import { buildObservedSetupCommand } from '#shared/agent-launch/startup/observed-setup-command'
 import { createSequencedSetupAgentCommands } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import {
   buildSetupRunnerCommand,

@@ -1,6 +1,6 @@
-import { getSetupRunnerCommandPlatformForPath } from '../../../../../../shared/agent-launch/startup/setup-runner-command'
-import type { SetupRunnerShell } from '../../../../../../shared/agent-launch/startup/setup-runner-command'
-import { buildObservedSetupCommand } from '../../../../../../shared/agent-launch/startup/observed-setup-command'
+import { getSetupRunnerCommandPlatformForPath } from '#shared/agent-launch/startup/setup-runner-command'
+import type { SetupRunnerShell } from '#shared/agent-launch/startup/setup-runner-command'
+import { buildObservedSetupCommand } from '#shared/agent-launch/startup/observed-setup-command'
 
 /** The setup runner that prints its exit status under `completionToken` so main can see it finish. */
 export function buildObservedSetupRunnerCommand(

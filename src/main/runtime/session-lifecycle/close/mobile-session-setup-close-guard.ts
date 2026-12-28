@@ -1,5 +1,5 @@
-import { collectTerminalLayoutPaneLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { collectTerminalLayoutPaneLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { MobileSessionTabCloseOptions } from './mobile-session-tab-close-outcome'
 
 type SnapshotRow = {

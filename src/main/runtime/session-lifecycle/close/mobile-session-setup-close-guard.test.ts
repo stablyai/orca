@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { terminalSurfaceCloseMutation } from '../../terminal/surface/terminal-surface-close'
 import { assertSetupTabMayClose } from './mobile-session-setup-close-guard'
 

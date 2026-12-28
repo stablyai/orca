@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { WorktreeSetupLaunch } from '../../../../shared/worktree/creation/launch-types'
+import type { WorktreeSetupLaunch } from '#shared/worktree/creation/launch-types'
 
 type Ports = {
   autoCloses?: () => boolean

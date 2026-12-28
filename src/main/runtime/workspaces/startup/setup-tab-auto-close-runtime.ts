@@ -1,6 +1,6 @@
 import { closeInMainLayout } from '../../session-tabs/layout/main-layout-close-command'
 import { isTerminalTabPinnedInSession } from '../../session-tabs/terminal-retirement/paired-host-terminal-close'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { WorkspaceCreationsDeps } from '../creation/workspace-creations-contract'
 import { SetupTabAutoClose } from './setup-tab-auto-close'
 import { closeFinishedSetupTab } from './setup-tab-close'

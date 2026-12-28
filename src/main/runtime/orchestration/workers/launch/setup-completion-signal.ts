@@ -1,6 +1,6 @@
 import { setupCompletionMarkerPrefix } from '../../../../../shared/agent-launch/startup/setup-completion-marker'
 
-export { buildObservedSetupCommand } from '../../../../../shared/agent-launch/startup/observed-setup-command'
+export { buildObservedSetupCommand } from '#shared/agent-launch/startup/observed-setup-command'
 
 // Room for the prefix, a token and the status.
 const SETUP_COMPLETION_CARRY_LENGTH = setupCompletionMarkerPrefix('').length + 96
