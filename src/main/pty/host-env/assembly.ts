@@ -46,7 +46,7 @@ function ensureMuseManagedHooksForPty(
   museConfigHome: string | undefined,
   opts: Pick<
     BuildPtyHostEnvOptions & PtyHookSelection,
-    'isWsl' | 'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'allowLocalHook'
+    'isWsl' | 'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'allowLocalHook' | 'launchAgent'
   >
 ): void {
   if (
@@ -54,7 +54,8 @@ function ensureMuseManagedHooksForPty(
     !museConfigHome ||
     !opts.agentStatusHooksEnabled ||
     !isTuiAgentEnabled('muse', opts.disabledTuiAgents) ||
-    !opts.allowLocalHook?.('muse')
+    opts.launchAgent !== 'muse' ||
+    opts.allowLocalHook?.('muse') === false
   ) {
     return
   }

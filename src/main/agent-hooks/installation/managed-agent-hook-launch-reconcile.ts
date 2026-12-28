@@ -75,6 +75,8 @@ const NON_INTERACTIVE_COMMANDS: Partial<Record<TuiAgent, readonly string[]>> = {
       ' '
     ),
   droid: ['exec'],
+  muse: ['login', 'logout', 'serve', 'usage'],
+  zcode: ['app-server'],
   gemini: ['extensions', 'hooks', 'mcp', 'skills'],
   'qwen-code':
     'auth batch channel daemon extensions hooks mcp memory review sandbox serve sessions update'.split(
