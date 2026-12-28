@@ -22,6 +22,7 @@ import {
 } from './runtime-worktree-sidebar-status'
 import {
   connectionEvidenceHostId,
+  runtimeWorktreePsRowKey,
   type RuntimeWorktreePsSummaryLookup
 } from './runtime-worktree-summary-paths'
 import type { RuntimeTerminalTitleEvidence } from './runtime-worktree-ps-activity'
@@ -278,7 +279,7 @@ export function attachRuntimeWorktreeAgentRows(args: {
     if (!chatHost || !listedChats) {
       return
     }
-    const multipleAgents = new Map<RuntimeWorktreePsSummary, Set<string>>()
+    const byWorkspace = new Map<RuntimeWorktreePsSummary, Set<string>>()
     const empty = emptyChatTabs.get(chatHost)
     const { store } = chatHost.deps
     for (const id of empty?.keys() ?? store.listVisibleSessionIds()) {
@@ -295,18 +296,16 @@ export function attachRuntimeWorktreeAgentRows(args: {
       ) {
         continue
       }
-      const summary = args.getSummary(location.workspaceId, location.executionHostId, 'exact')
+      const { workspaceId: worktreeId, executionHostId: hostId } = location
+      const summary = args.summaries.get(runtimeWorktreePsRowKey({ worktreeId, hostId }))
       const owner = summary?.botOwner
       if (!summary || summary.bot || summary.botHome || (owner && !owner.released)) {
         continue
       }
-      const shown = (summary.emptyChatAgentTypes ??= [chat.agent])
-      if (shown[0] !== chat.agent) {
-        const kinds = multipleAgents.get(summary) ?? new Set(shown)
-        multipleAgents.set(summary, kinds.add(chat.agent))
-      }
+      const kinds = byWorkspace.get(summary) ?? new Set<string>()
+      byWorkspace.set(summary, kinds.add(chat.agent))
     }
-    for (const [summary, kinds] of multipleAgents) {
+    for (const [summary, kinds] of byWorkspace) {
       summary.emptyChatAgentTypes = [...kinds].sort()
     }
   }

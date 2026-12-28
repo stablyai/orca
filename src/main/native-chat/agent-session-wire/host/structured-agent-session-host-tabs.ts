@@ -120,11 +120,7 @@ export function createStructuredAgentSessionTabSurface(
       try {
         listener(sessionId)
       } catch (error) {
-        host.deps.logger.warn('chat tab listener failed', {
-          scope: 'tab-visibility',
-          sessionId,
-          error
-        })
+        host.deps.logger.warn('tab listener failed', { scope: 'tab-visibility', sessionId, error })
       }
     }
     delivery.publishStatus(sessionId)

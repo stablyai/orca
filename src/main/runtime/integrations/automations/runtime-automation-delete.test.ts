@@ -199,8 +199,12 @@ it("withdraws a reused chat's queued prompt, but not one a person has since edit
   const runtime = {
     openAgentSessionRecordStore: async () => current.store,
     ensureStructuredAgentSessionHost: async () => {},
-    chatTabPersonOf: () => undefined,
-    publishStructuredAgentSessionTab: async () => {}
+    parts: {
+      chats: {
+        chatTabPersonOf: () => undefined,
+        publishStructuredAgentSessionTab: async () => {}
+      }
+    }
   } as unknown as OrcaRuntimeService
   const launched = (at: number) => {
     const run = store.parts.automations.createAutomationRun(automation, at, 'scheduled')

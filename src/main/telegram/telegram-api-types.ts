@@ -72,7 +72,12 @@ export type TelegramMessage = {
   /** Set on a reply to another chat's message, which names none here. */
   external_reply?: unknown
   /** Set on a forwarded message, whose words are someone else's. */
-  forward_origin?: unknown
+  forward_origin?: {
+    sender_user?: TelegramUser
+    sender_user_name?: string
+    sender_chat?: TelegramChat
+    chat?: TelegramChat
+  }
   /** Set on a message the sender posted through an inline bot, which wrote its words. */
   via_bot?: TelegramUser
   text?: string
