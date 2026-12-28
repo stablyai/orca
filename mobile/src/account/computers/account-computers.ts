@@ -76,10 +76,19 @@ export type HomeComputer = HostCatalogEntry & { unopened?: ListedComputer }
 
 type Known = Pick<HostCatalogEntry, 'openedBy' | 'publicKeyB64'>
 type Read = { list: AccountList | null }
+type ReadBy = Read & { signedIn: boolean }
 
-/** On the account, however it was paired: it stays listed, so there is nothing to remove. */
-export function isAccountComputer({ openedBy, publicKeyB64 }: Known, { list }: Read): boolean {
-  return openedBy !== undefined || list?.keys.includes(publicKeyB64) === true
+/** Left the account, which only a list that was read completely can tell. */
+export function hasLeft({ publicKeyB64 }: Known, list: AccountList | null): boolean {
+  return list?.settled === true && !list.keys.includes(publicKeyB64)
+}
+
+/**
+ * Not one that is on the account, however it was paired, as it would stay listed; nor, while signed
+ * in, one that may turn out to be.
+ */
+export function canRemove(host: Known, { list, signedIn }: ReadBy): boolean {
+  return host.openedBy === undefined && (!signedIn || hasLeft(host, list))
 }
 
 /**
@@ -94,8 +103,8 @@ export function withAccountComputers(
   if (!list?.computers.length && !stored.some((host) => host.openedBy)) {
     return stored
   }
-  const isGone = ({ publicKeyB64: key }: Known) =>
-    list !== null && (list.unused.includes(key) || (list.settled && !list.keys.includes(key)))
+  const isGone = (host: Known) =>
+    list?.unused.includes(host.publicKeyB64) === true || hasLeft(host, list)
   const hosts = stored.filter(
     (host) => !host.openedBy || (!isLeftover(host, stored, signInKey) && !isGone(host))
   )
