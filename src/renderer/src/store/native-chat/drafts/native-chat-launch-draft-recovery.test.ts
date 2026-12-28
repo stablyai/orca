@@ -30,7 +30,10 @@ import {
   isNativeChatStagedFileInScope,
   stageNativeChatDraftFile
 } from './native-chat-draft-attachment-staging'
-import { recoverLoadedLaunchDrafts } from './native-chat-launch-draft-recovery'
+import {
+  preparePendingLaunchDraftMove,
+  recoverLoadedLaunchDrafts
+} from './native-chat-launch-draft-recovery'
 import { clearRestoredNativeChatPaths, restoredDraftPaths } from './native-chat-staged-upload-queue'
 
 const settled = persistence.nativeChatComposerDraftWritesSettled
@@ -158,6 +161,38 @@ it('keeps the destination audio pick when a launch appends the same path as text
   expect(isNativeChatStagedFileInScope(to, path)).toBe(true)
   expect(restoredDraftPaths.get(to)).toEqual(new Set([image.path, path]))
 })
+
+it.each(['checkpoint', 'journal'])(
+  'recovers a pending audio pick beside an identical typed path from the launch %s',
+  async (recovery) => {
+    const disk = memory()
+    await start(disk)
+    edit(to, { text: token }, 'immediate')
+    await settled()
+    stageNativeChatDraftFile(from, path)
+    edit(from, clip, 'deferred')
+    if (recovery === 'checkpoint') {
+      preparePendingLaunchDraftMove(from, to, owner)
+      await settled()
+    } else {
+      disk.refuseWrites = true
+      moveNativeChatComposerDraft(from, to, owner)
+      const pending = priorRun()
+      await settled()
+      disk.refuseWrites = false
+      localStorage.setItem(journal, pending)
+    }
+    detachNativeChatStagedFiles(from)
+    detachNativeChatStagedFiles(to)
+    await start(disk)
+    const draft = read(to)
+    expect(draft.text).toBe('@/client/clip.wav\n\n@/client/clip.wav')
+    expect(pickedAudioFiles(draft.document, draft.text).picked.map((p) => p.start)).toEqual([19])
+    expect(isNativeChatStagedFileInScope(to, path)).toBe(true)
+    expect(isNativeChatStagedFileInScope(from, path)).toBe(false)
+    expect(disk.drafts.get(to)?.stagedAudio).toEqual({ scope: to, paths: [path] })
+  }
+)
 
 it('keeps the source through a refused move without restoring a message sent before retry', async () => {
   const storage = memory()

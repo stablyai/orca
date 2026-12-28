@@ -9,6 +9,7 @@ import {
 } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { pendingLaunchReceipts } from '@/store/native-chat/drafts/native-chat-launch-draft-checkpoint'
 import { preparePendingLaunchDraftMove } from '@/store/native-chat/drafts/native-chat-launch-draft-recovery'
+import { withDraftAudio } from './native-chat-audio-references'
 import {
   terminalLeafMovePaneKeys,
   type TerminalLeafMoveRequest
@@ -265,16 +266,17 @@ export function moveNativeChatComposerDraft(
     owner ??= resolveNativeChatComposerDraftOwner(destinationScope) ?? source.owner
   }
   const checkpoint = launch && preparePendingLaunchDraftMove(sourceScope, destinationScope, owner)
+  const addition = checkpoint
+    ? {
+        ...withDraftAudio(sourceScope, source),
+        owner,
+        launchSource: sourceScope,
+        transferId: checkpoint.transferId
+      }
+    : source
   movePendingInput(sourceScope, destinationScope)
   if (nonempty) {
-    const durable = appendToNativeChatComposerDraft(
-      destinationScope,
-      checkpoint
-        ? { ...source, owner, launchSource: sourceScope, transferId: checkpoint.transferId }
-        : source,
-      owner,
-      position
-    )
+    const durable = appendToNativeChatComposerDraft(destinationScope, addition, owner, position)
     const destination = records.get(destinationScope)
     const waitForStorage = checkpoint
       ? !isNativeChatMemoryOnlyDraft(sourceScope) &&

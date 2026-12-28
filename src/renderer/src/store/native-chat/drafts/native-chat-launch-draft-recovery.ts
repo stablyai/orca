@@ -14,7 +14,11 @@ import {
   snapshotNativeChatComposerDraftJournal,
   type NativeChatComposerDraftJournalSnapshot
 } from './native-chat-composer-draft-journal'
-import { restoreDraftAttachments, withDraftAudio } from './native-chat-audio-references'
+import {
+  launchDraftAudio,
+  restoreDraftAttachments,
+  withDraftAudio
+} from './native-chat-audio-references'
 import {
   launchTransferId,
   pendingCreationId,
@@ -60,14 +64,19 @@ export function preparePendingLaunchDraftMove(
   return target
 }
 
-function merge(destination: Draft | null, source: Draft, target: LaunchMoveTarget): Draft {
+function merge(
+  from: string,
+  destination: Draft | null,
+  source: Draft,
+  target: LaunchMoveTarget
+): Draft {
   const { launchMoveTarget: _, ...merged } = joinPaneDrafts(destination, {
     ...source,
     launchMoveTarget: target
   })
   return {
     ...merged,
-    stagedAudio: destination?.stagedAudio,
+    stagedAudio: launchDraftAudio(from, source, target.destinationScope, destination),
     savedAt: memory.nextSavedAt(merged.savedAt),
     targetSelection: destination?.targetSelection ?? source.targetSelection,
     owner: destination?.owner ?? target.owner
@@ -103,7 +112,7 @@ async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): 
     owner,
     save(changes) {
       const edit = memory.records.get(to) ?? null
-      const merged = contribution && merge(edit, contribution, target)
+      const merged = contribution && merge(from, edit, contribution, target)
       const draft = merged ? { ...merged, launchReceipt: transferId } : edit
       changes.set(to, {
         draft: draft && savedForm(withDraftAudio(to, draft)),
@@ -137,7 +146,7 @@ async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): 
           if (!contribution) {
             return
           }
-          result = merge(latest, contribution, target)
+          result = merge(from, latest, contribution, target)
         }
         return result ? savedForm(withDraftAudio(to, result)) : null
       },
@@ -160,7 +169,7 @@ async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): 
       memory.dirtyScopes.delete(to)
     } else {
       const pending = memory.hasLocalChange(to) && contribution
-      result = pending ? merge(current ?? null, pending, target) : (current ?? null)
+      result = pending ? merge(from, current ?? null, pending, target) : (current ?? null)
     }
     if (!durable) {
       // The read proved ownership. Keep the unsaved merge visible and the source recoverable.

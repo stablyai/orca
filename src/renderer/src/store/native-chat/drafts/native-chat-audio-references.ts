@@ -18,7 +18,7 @@ import type { StructuredAgentSessionAttachmentPreparation } from '@/lib/agent-se
 import type { JSONContent } from '@tiptap/react'
 import { FILE_REFERENCE_NODE, promptLeafString } from './native-chat-prompt-document-text'
 import type { StoredNativeChatComposerDraft } from './native-chat-composer-draft-storage'
-import { structuredAgentSessionIdOfDraftScope } from './native-chat-draft-scope'
+import { pendingCreationId, structuredAgentSessionIdOfDraftScope } from './native-chat-draft-scope'
 import {
   CODEX_AUDIO_FILE,
   isAgentSessionAttachmentStorePath
@@ -125,11 +125,13 @@ export function pickedAudioFiles(
   return { picked: picked.toReversed(), restored: restored.toReversed() }
 }
 
+type AudioDraft = Pick<StoredNativeChatComposerDraft, 'text' | 'document' | 'stagedAudio'>
+
 // A saved document alone is not a file grant. Keep the original staging scope separately.
-function savedDraftAudio(scope: string, draft: StoredNativeChatComposerDraft) {
+function savedDraftAudio(scope: string, draft: AudioDraft) {
   const prior = draft.stagedAudio
   if (
-    !structuredAgentSessionIdOfDraftScope(scope) ||
+    (!structuredAgentSessionIdOfDraftScope(scope) && !pendingCreationId(scope)) ||
     !draft.document ||
     (!prior && !hasNativeChatStagedFiles(scope))
   ) {
@@ -189,10 +191,27 @@ export function checkDraftAudio(
     .catch(() => false)
 }
 
-export function withDraftAudio<T extends StoredNativeChatComposerDraft>(scope: string, record: T) {
+export function withDraftAudio<T extends AudioDraft>(scope: string, record: T) {
   const { stagedAudio: _previous, ...rest } = record
   const paths = savedDraftAudio(scope, record)
   return paths.length ? { ...rest, stagedAudio: { scope, paths } } : rest
+}
+
+// Check the two documents separately before the launch joins their file references.
+export function launchDraftAudio(
+  from: string,
+  source: AudioDraft,
+  to: string,
+  destination: AudioDraft | null
+) {
+  const paths = source.stagedAudio?.scope === from ? savedDraftAudio(from, source) : []
+  if (!paths.length) {
+    return destination?.stagedAudio
+  }
+  if (destination) {
+    paths.push(...savedDraftAudio(to, destination))
+  }
+  return { scope: to, paths }
 }
 
 export function captureComposerFiles(
