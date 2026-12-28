@@ -172,6 +172,23 @@ it('follows the server to the port it moved to over the same live SSH connection
   expect(startServer).not.toHaveBeenCalled()
 })
 
+it('reads the port for the first dial only when nothing answered as the paired server yet', async () => {
+  const proven = setup()
+  await proven.ensure()
+  await proven.rebuild()
+  expect(proven.readPublishedPort).not.toHaveBeenCalled()
+  proven.readPublishedPort.mockResolvedValue(6801)
+  await proven.rebuild()
+  expect(proven.opened).toEqual([6768, 6801])
+
+  const silent = setup()
+  silent.verifyIdentity.mockResolvedValue({ verdict: 'unreachable', detail: 'no answer' })
+  await silent.ensure()
+  silent.readPublishedPort.mockResolvedValue(6801)
+  await silent.rebuild()
+  expect(silent.opened).toEqual([6768, 6801])
+})
+
 it('reopens a tunnel that closed while the published port was being read', async () => {
   const { rebuild, opened, closeForwards, readPublishedPort } = setup()
   await rebuild()

@@ -35,6 +35,7 @@ import { UNBINDABLE_LOCAL_PORT_CODES } from './orcad-managed-tunnel-local-port'
 import {
   environmentForwardChecks,
   forwardToVerifiedOrcad,
+  readPublishedPortBeforeRedial,
   PERSISTED_PORT_TARGETING,
   type OrcadManagedTunnelTargeting,
   type OrcadTunnelStartChecks
@@ -362,13 +363,19 @@ export class OrcadManagedTunnelManager {
       target,
       deployment
     })
-    if (matching && !liveConnection) {
+    if (matching && (!liveConnection || active?.provenUndialed)) {
+      if (active && liveConnection) {
+        active.provenUndialed = false
+      }
       return
     }
     let publishedPort: number | null = null
     if (matching || refused) {
-      publishedPort =
-        (await this.targeting.readPublishedPort?.({ environment, target, connection })) ?? null
+      publishedPort = await readPublishedPortBeforeRedial(this.targeting, {
+        environment,
+        target,
+        connection
+      })
       if (!(await stillOwned())() || connection.getConnectGeneration() !== transportGeneration) {
         throw supersededTunnelError()
       }
@@ -390,6 +397,7 @@ export class OrcadManagedTunnelManager {
     if (!(await stillOwned())() || connection.getConnectGeneration() !== transportGeneration) {
       throw supersededTunnelError()
     }
+    let proven = false
     const forward = await forwardToVerifiedOrcad({
       targetId: target.id,
       connection,
@@ -398,6 +406,11 @@ export class OrcadManagedTunnelManager {
       label: `Orca on ${environment.name}`,
       ...checks,
       ...(publishedPort !== null ? { remotePort: publishedPort } : {}),
+      verify: async (localPort) => {
+        const identity = await checks.verify(localPort)
+        proven = identity.verdict === 'verified'
+        return identity
+      },
       stillCurrent: async () => {
         const owned = await stillOwned()
         return () => owned() && connection.getConnectGeneration() === transportGeneration
@@ -411,6 +424,7 @@ export class OrcadManagedTunnelManager {
       pairingRevision: environment.pairingRevision ?? environment.createdAt,
       connection,
       preferredPort: deployment.remotePort,
+      provenUndialed: proven && !liveConnection,
       sshTargetGeneration: deployment.sshTargetGeneration,
       targetId: target.id,
       transportGeneration
