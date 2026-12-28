@@ -1,6 +1,7 @@
 import {
   LARK_CONNECT_ERRORS,
   larkEndpoints,
+  type LarkGroupMsgStatus,
   type LarkRegion
 } from '../../shared/connector-bot-lark-contract'
 import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '../../shared/connectors/local-connector-host-contract'
@@ -8,12 +9,46 @@ import { startSpan } from '../observability/tracer'
 import { LarkEndpointOverrideError, resolveLarkEndpoints } from './lark-endpoint-overrides'
 import type { LarkAccessProbeResult, LarkBotInfo } from './lark-rest-client'
 import {
+  asLarkNumber,
+  asLarkRecord,
+  asLarkString,
   isLarkAuthError,
   isLarkPermissionPendingError,
   LarkApiError,
   type LarkRawRecord
 } from './lark-http-transport'
-import { checkLarkAppScopes, isLarkGroupMsgPermissionError } from './lark-send-permission'
+import { checkLarkSendAsBotPermission } from './lark-send-permission'
+
+// Sensitive tenant scope required by Feishu/Lark to receive all unmentioned group messages.
+const GROUP_MSG_SCOPE = 'im:message.group_msg'
+
+function isLarkGroupMsgPermissionError(error: unknown): boolean {
+  return (
+    error instanceof LarkApiError &&
+    error.code === 99991672 &&
+    error.apiMessage.toLowerCase().includes(GROUP_MSG_SCOPE)
+  )
+}
+
+function groupMsgStatusFromScopesResponse(raw: LarkRawRecord): LarkGroupMsgStatus {
+  const scopes = asLarkRecord(raw.data)?.scopes
+  if (!Array.isArray(scopes)) {
+    return 'unknown'
+  }
+  let hasMatchingScope = false
+  for (const entry of scopes) {
+    const rec = asLarkRecord(entry)
+    // Ignore user-only scopes so app tenant checks stay aligned with grantedLarkScopes.
+    if (!rec || rec.scope_type === 'user' || asLarkString(rec.scope_name) !== GROUP_MSG_SCOPE) {
+      continue
+    }
+    hasMatchingScope = true
+    if (asLarkNumber(rec.grant_status) === 1) {
+      return 'active'
+    }
+  }
+  return hasMatchingScope ? 'pending_admin' : 'missing'
+}
 
 const API_CODE_ERRORS: Record<number, string> = {
   21001: LARK_CONNECT_ERRORS.platformPolicy,
@@ -117,13 +152,15 @@ export async function probeLarkAccess(client: {
   let canSendReplies: boolean | undefined
   let scopeGroupMsgStatus: LarkAccessProbeResult['groupMsgStatus'] = 'unknown'
   try {
-    const scopeCheck = await checkLarkAppScopes(client)
-    canSendReplies = scopeCheck.canSendReplies
-    scopeGroupMsgStatus = scopeCheck.groupMsgStatus
+    const rawScopes = await client.authedGet('/open-apis/application/v6/scopes')
+    canSendReplies = await checkLarkSendAsBotPermission({ authedGet: async () => rawScopes })
+    scopeGroupMsgStatus = groupMsgStatusFromScopesResponse(rawScopes)
   } catch (error) {
-    const failed = classifyProbeError(error, id)
-    if (failed) {
-      return failed
+    if (isLarkAuthError(error)) {
+      const failed = classifyProbeError(error, id)
+      if (failed) {
+        return failed
+      }
     }
   }
   // Without a verified chat read, keep status='connected' (never block @mention setup) and never claim 'active'.
