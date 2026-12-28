@@ -76,7 +76,8 @@ export function MobileHomeDesktopRow(props: {
    *  same-named computers apart. */
   seenAgo?: string
   onPress: () => void
-  onLongPress: () => void
+  /** None when the row has no actions. */
+  onLongPress: (() => void) | undefined
 }) {
   const styles = useThemedStyles(stylesSheet)
   const ownStyles = useThemedStyles(ownStylesSheet)
@@ -178,10 +179,12 @@ export function MobileHomeDesktopRow(props: {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityActions={[{ name: 'longpress', label: optionsLabel }]}
+      accessibilityActions={
+        props.onLongPress ? [{ name: 'longpress', label: optionsLabel }] : undefined
+      }
       onAccessibilityAction={(event) => {
         if (event.nativeEvent.actionName === 'longpress') {
-          props.onLongPress()
+          props.onLongPress?.()
         }
       }}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}

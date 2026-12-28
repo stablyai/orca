@@ -124,7 +124,7 @@ function HostDetails({ host, retry }: { host: HostCatalogEntry; retry: () => voi
   const onAccount = useIsAccountComputer(host)
   const disconnected = state === 'disconnected' || state === 'auth-failed'
   async function remove() {
-    if (removing) {
+    if (removing || onAccount) {
       return
     }
     setRemoving(true)
@@ -151,7 +151,7 @@ function HostDetails({ host, retry }: { host: HostCatalogEntry; retry: () => voi
       onBack={() => router.back()}
       overlays={
         <ConfirmModal
-          visible={confirm}
+          visible={confirm && !onAccount}
           title={t('home.screen.removeComputerTitle', 'Remove computer')}
           message={t(
             'home.screen.removeComputerMessage',

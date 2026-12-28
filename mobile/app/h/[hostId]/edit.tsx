@@ -211,7 +211,7 @@ export default function EditHostScreen() {
   }
 
   async function handleRemove() {
-    if (!host) {
+    if (!host || onAccount) {
       return
     }
     try {
@@ -329,7 +329,7 @@ export default function EditHostScreen() {
       )}
       <TransientToast message={toastMessage} bottomInset={insets.bottom} />
       <ConfirmModal
-        visible={confirmRemove}
+        visible={confirmRemove && !onAccount}
         title={t('home.screen.removeComputerTitle', 'Remove computer')}
         message={t(
           'home.screen.removeComputerMessage',

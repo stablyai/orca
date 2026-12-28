@@ -1,21 +1,74 @@
-import type { ListedComputer } from '../../../../src/shared/connector-computer-contract'
+import type {
+  ComputersAnswer,
+  ListedComputer
+} from '../../../../src/shared/connector-computer-contract'
 import { isLeftover } from '../../host-catalog/host-metadata-store'
 import type { HostCatalogEntry } from '../../host-catalog/host-profile'
-import type { PhoneComputersState } from './phone-computers'
 
 const UNUSED_AFTER_MS = 30 * 24 * 60 * 60_000
+const MINUTE_MS = 60_000
+
+/** The account's computers as this sign-in last read them. */
+export type AccountList = {
+  /** To show and open: one per key, used in the last 30 days, their times on the phone's clock. */
+  computers: readonly ListedComputer[]
+  /** Every computer of the account, also those this phone can't show. */
+  keys: readonly string[]
+  /** Of `keys`, those not used for 30 days. */
+  unused: readonly string[]
+  /** False when there is one more, whose key can't be read. */
+  complete: boolean
+}
+
+/** False for rows of which none can be read, which never means that there are none. */
+export function isReadable({ computers, unreadableKeys, complete }: ComputersAnswer): boolean {
+  return computers.length > 0 || (complete && unreadableKeys.length === 0)
+}
+
+/** Ages by the service's clock, as the phone's can be wrong. */
+export function readAccountList(
+  answer: ComputersAnswer,
+  before: AccountList | null,
+  phoneNow = Date.now()
+): AccountList {
+  const { serverNow, computers, unreadableKeys, complete } = answer
+  if (!isReadable(answer)) {
+    const { keys, ...rest } = before ?? { computers: [], keys: [], unused: [] }
+    return { ...rest, keys: [...new Set([...keys, ...unreadableKeys])], complete: false }
+  }
+  // Whole minutes, or every answer would be a new list.
+  const ahead = Math.round((phoneNow - serverNow) / MINUTE_MS) * MINUTE_MS
+  const lastActive = (one: ListedComputer) =>
+    one.online ? Infinity : (one.lastActiveAt ?? serverNow)
+  const used = new Map(
+    computers
+      .filter((one) => serverNow - lastActive(one) < UNUSED_AFTER_MS)
+      // Of two with the same key, the one used last stays.
+      // Hermes has no toSorted; the filter made a new array.
+      .sort((a, b) => (lastActive(a) < lastActive(b) ? -1 : 1))
+      .map(({ lastActiveAt, ...one }) => [
+        one.publicKey,
+        lastActiveAt === undefined ? one : { ...one, lastActiveAt: lastActiveAt + ahead }
+      ])
+  )
+  const keys = [...new Set([...computers.map((one) => one.publicKey), ...unreadableKeys])]
+  return {
+    computers: [...used.values()],
+    keys,
+    unused: keys.filter((key) => !used.has(key) && !unreadableKeys.includes(key)),
+    complete
+  }
+}
 
 /** A computer as Home lists it. `unopened`: on the account, and not one of the phone's hosts yet. */
 export type HomeComputer = HostCatalogEntry & { unopened?: ListedComputer }
 
 type Known = Pick<HostCatalogEntry, 'openedBy' | 'publicKeyB64'>
+type Read = { list: AccountList | null }
 
 /** On the account, however it was paired: it stays listed, so there is nothing to remove. */
-export function isAccountComputer(
-  { openedBy, publicKeyB64 }: Known,
-  { computers }: PhoneComputersState
-): boolean {
-  return openedBy !== undefined || computers.some((one) => one.publicKey === publicKeyB64)
+export function isAccountComputer({ openedBy, publicKeyB64 }: Known, { list }: Read): boolean {
+  return openedBy !== undefined || list?.keys.includes(publicKeyB64) === true
 }
 
 /**
@@ -24,41 +77,26 @@ export function isAccountComputer(
  */
 export function withAccountComputers(
   stored: HostCatalogEntry[],
-  { computers, list }: PhoneComputersState,
-  signInKey: string | null | undefined,
-  now = Date.now()
+  { list }: Read,
+  signInKey: string | null | undefined
 ): HomeComputer[] {
-  if (computers.length === 0 && !stored.some((host) => host.openedBy)) {
+  if (!list?.computers.length && !stored.some((host) => host.openedBy)) {
     return stored
   }
-  const used = new Map(
-    computers
-      .filter(
-        ({ lastActiveAt }) => lastActiveAt === undefined || now - lastActiveAt < UNUSED_AFTER_MS
-      )
-      // The newest comes first, and is the one to keep of two with the same key.
-      .toReversed()
-      .map((one) => [one.publicKey, one])
-  )
+  const isGone = ({ publicKeyB64: key }: Known) =>
+    list !== null && (list.unused.includes(key) || (list.complete && !list.keys.includes(key)))
   const hosts = stored.filter(
-    (host) =>
-      !host.openedBy ||
-      (!isLeftover(host, stored, signInKey) &&
-        ((list !== 'listed' && computers.length === 0) || used.has(host.publicKeyB64)))
+    (host) => !host.openedBy || (!isLeftover(host, stored, signInKey) && !isGone(host))
   )
   const known = new Set(hosts.map((host) => host.publicKeyB64))
-  return [
-    ...hosts,
-    ...[...used.values()]
-      .filter((one) => !known.has(one.publicKey))
-      .map((one) => unopenedComputer(one, now))
-  ]
+  const others = list?.computers.filter((one) => !known.has(one.publicKey)) ?? []
+  return [...hosts, ...others.map(unopenedComputer)]
 }
 
-function unopenedComputer(computer: ListedComputer, now: number): HomeComputer {
-  const { computerId, name, publicKey, lastActiveAt = now } = computer
+function unopenedComputer(computer: ListedComputer): HomeComputer {
+  const { name, publicKey, lastActiveAt = Date.now() } = computer
   return {
-    id: `account:${computerId}`,
+    id: `account:${publicKey}`,
     name,
     lastKnownMachineName: name,
     endpoint: '',

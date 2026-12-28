@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { loadHostCatalog } from '../../host-catalog/host-store'
+import { useIsFocused } from 'expo-router'
 import { useRpcClientContext } from '../../transport/connection/client-context'
 
 /**
@@ -13,7 +14,11 @@ export function useRenewRefusedComputer(hostId: string): {
   const clients = useRpcClientContext()
   const [refused, setRefused] = useState<{ hostId: string; publicKey: string } | null>(null)
   const asked = useRef<string | null>(null)
+  const focused = useIsFocused()
   useEffect(() => {
+    if (!focused) {
+      return undefined
+    }
     let left = false
     // Over the relay one refusal is no proof yet; `isPairingRejected` counts those.
     const refuses = () =>
@@ -35,7 +40,7 @@ export function useRenewRefusedComputer(hostId: string): {
       left = true
       stop()
     }
-  }, [clients, hostId])
+  }, [clients, focused, hostId])
   return {
     refused: refused?.hostId === hostId ? refused.publicKey : null,
     renewed: useCallback(() => setRefused(null), [])

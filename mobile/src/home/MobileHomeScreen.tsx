@@ -76,7 +76,7 @@ export function MobileHomeScreen() {
   const queryClient = useQueryClient()
   const forceReconnectHost = useForceReconnect()
   const [actionTarget, setActionTarget] = useState<HostProfile | null>(null)
-  const [confirmRemove, setConfirmRemove] = useState<{ id: string; name: string } | null>(null)
+  const [confirmRemove, setConfirmRemove] = useState<HomeComputer | HostProfile | null>(null)
   const [automationsHostId, setAutomationsHostId] = useState<string | null>(null)
   const [newBotOpen, setNewBotOpen] = useState(false)
   const openBotHome = useOpenBotHome({ standalone: true })
@@ -153,21 +153,14 @@ export function MobileHomeScreen() {
   )
 
   const account = usePhoneComputersState()
-  const openHostActions = useCallback(
-    (host: HomeComputer) => {
-      const onAccount = isAccountComputer(host, account)
-      if (onAccount && !host.profile) {
-        return
-      }
-      triggerMediumImpact()
-      if (host.profile) {
-        setActionTarget(host.profile)
-      } else {
-        setConfirmRemove(host)
-      }
-    },
-    [account]
-  )
+  const openHostActions = useCallback((host: HomeComputer) => {
+    triggerMediumImpact()
+    if (host.profile) {
+      setActionTarget(host.profile)
+    } else {
+      setConfirmRemove(host)
+    }
+  }, [])
 
   const openAutomations = useCallback(
     (hostId: string) => openMobileAutomations(hostId),
@@ -179,6 +172,11 @@ export function MobileHomeScreen() {
       return
     }
     const host = confirmRemove
+    // It may have turned out to be on the account since the question.
+    if (isAccountComputer(host, account)) {
+      setConfirmRemove(null)
+      return
+    }
     try {
       await removeHostAndCloseClient(host.id, forgetHostClient, queryClient)
       setConfirmRemove(null)

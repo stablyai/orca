@@ -218,6 +218,7 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
   }
 
   async function signOut(gone = false): Promise<void> {
+    const told = signedOutByService
     signedOutByService = false
     const { session } = store.current
     if (session) {
@@ -225,6 +226,8 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
       const written = endSession(session, gone)
       show()
       await written
+    } else if (told) {
+      show()
     }
   }
 

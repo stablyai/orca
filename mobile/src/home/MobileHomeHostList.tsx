@@ -59,6 +59,9 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
   const styles = useThemedStyles(stylesSheet)
   const [awayOpen, setAwayOpen] = useState(false)
   const account = usePhoneComputersState()
+  const online = new Set(
+    account.list?.computers.filter((one) => one.online).map((one) => one.publicKey)
+  )
   const droppedAt = useDroppedAt(props.hostStates)
   // The stored times are when a connection began; one that just ended was seen now.
   const lastSeen = (host: HomeComputer) =>
@@ -66,7 +69,8 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
   const active: HomeComputer[] = []
   const away: HomeComputer[] = []
   for (const host of props.hosts) {
-    if (props.now - lastSeen(host) > AWAY_AFTER_MS && props.hostStates[host.id] !== 'connected') {
+    const on = props.hostStates[host.id] === 'connected' || online.has(host.publicKeyB64)
+    if (props.now - lastSeen(host) > AWAY_AFTER_MS && !on) {
       away.push(host)
     } else {
       active.push(host)
@@ -200,7 +204,7 @@ const MobileHomeHostRow = memo(function MobileHomeHostRow(props: MobileHomeHostR
       needsYou={props.needsYou}
       seenAgo={props.seenAgo}
       onPress={press}
-      onLongPress={openActions}
+      onLongPress={onRemove || item.profile ? openActions : undefined}
     />
   )
   if (props.seenAgo === undefined || !onRemove) {

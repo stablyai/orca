@@ -29,17 +29,17 @@ export function MobileHomeEmptyState(props: {
   const t = useMobileTranslation()
   const [pasting, setPasting] = useState(false)
   const account = usePhoneAccountOn()?.account
-  const { list } = usePhoneComputersState()
+  const { list, problem } = usePhoneComputersState()
   const wide = props.isWideLayout && {
     maxWidth: props.contentMaxWidth,
     width: '100%' as const,
     alignSelf: 'center' as const
   }
   if (account && props.hostsRead) {
-    if (list === 'unknown') {
+    if (!list && !problem) {
       return <MobileStateView loading title={t('common.loading', 'Loading…')} />
     }
-    if (list === 'unreachable') {
+    if (problem === 'unreachable' && !list?.complete) {
       return <AccountUnreachable onRetry={() => void phoneComputers.refresh()} />
     }
     return <AccountNoComputer email={account.email} onScanCode={props.onScanCode} />

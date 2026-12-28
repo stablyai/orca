@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { subscribeConnectionRevival } from '../../diagnostics/connection/connection-revival-signal'
 import type { HostCatalogEntry } from '../../host-catalog/host-profile'
-import { phoneAccount, usePhoneAccountOn } from '../phone-account'
+import { phoneAccount } from '../phone-account'
 import { isAccountComputer, withAccountComputers, type HomeComputer } from './account-computers'
 import { phoneComputers, type PhoneComputersState } from './phone-computers'
 
@@ -11,6 +11,10 @@ const REFRESH_MS = 60_000
 
 export function usePhoneComputersState(): PhoneComputersState {
   return useSyncExternalStore(phoneComputers.subscribe, phoneComputers.getState)
+}
+
+export function useSignInKey(): string | null | undefined {
+  return useSyncExternalStore(phoneAccount.subscribe, phoneAccount.signInKey)
 }
 
 export function useIsAccountComputer(
@@ -23,16 +27,15 @@ export function useIsAccountComputer(
 /** `stored` with the account's computers; `stored` itself while sign-in is off. */
 export function useHomeComputers(stored: HostCatalogEntry[]): HomeComputer[] {
   const state = usePhoneComputersState()
-  const signInKey = useSyncExternalStore(phoneAccount.subscribe, phoneAccount.signInKey)
+  const signInKey = useSignInKey()
   return useMemo(() => withAccountComputers(stored, state, signInKey), [stored, state, signInKey])
 }
 
 /** Keeps the account's list fresh while `shown`; asks nothing while signed out. */
 export function useAccountComputersRefresh(shown: boolean, none: boolean): void {
-  const signedIn = Boolean(usePhoneAccountOn()?.account)
-  const active = shown && signedIn
+  const signInKey = useSignInKey()
   useEffect(() => {
-    if (!active) {
+    if (!shown || !signInKey || phoneComputers.getState().problem === 'off') {
       return undefined
     }
     const refresh = () => void phoneComputers.refresh()
@@ -44,5 +47,5 @@ export function useAccountComputersRefresh(shown: boolean, none: boolean): void 
       clearInterval(timer)
       stopRevival()
     }
-  }, [active, none])
+  }, [shown, signInKey, none])
 }

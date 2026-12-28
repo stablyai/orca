@@ -6,8 +6,7 @@ import { PageRouteUnavailableScreen } from '../../../src/mobile-web-shell/presen
 import { useBotLinkNotice } from '../../../src/bots/links/use-bot-link-notice'
 import { useHostDocumentOpenTarget } from '../../../src/mobile-web-shell/routing/use-host-document-open-target'
 import { useHostOrcaRestartingTo } from '../../../src/host-screen/identity/updates/use-host-orca-update'
-import { OpenAccountComputer } from '../../../src/account/screens/OpenAccountComputer'
-import { useRenewRefusedComputer } from '../../../src/account/computers/use-renew-refused-computer'
+import { withRenewal } from '../../../src/account/screens/with-renewal'
 import { useMobileTranslation } from '../../../src/i18n/use-mobile-translation'
 
 // Encode decoded hostId so ?, # and whitespace cannot form a pathname the page refuses; shell gates unsupported bundles.
@@ -27,8 +26,6 @@ function HostListScreen() {
     : linkNotice
   const { routeParams, onRouteParamClear, onPageLocation } = useHostDocumentOpenTarget(hostId)
 
-  const { refused, renewed } = useRenewRefusedComputer(hostId)
-
   // Validate through bridge schema: encoding cannot make dot/dot-dot host ids valid.
   const route =
     hostId === ''
@@ -39,9 +36,6 @@ function HostListScreen() {
         })
   if (route === null) {
     return <PageRouteUnavailableScreen hostId={hostId} />
-  }
-  if (refused) {
-    return <OpenAccountComputer publicKey={refused} renew onOpened={renewed} />
   }
   return (
     <MobileWebShellScreen
@@ -57,4 +51,4 @@ function HostListScreen() {
 }
 
 // Wide: the session owns the whole host area when the page declares `canOwnHostArea`.
-export default HostListScreen
+export default withRenewal(HostListScreen)

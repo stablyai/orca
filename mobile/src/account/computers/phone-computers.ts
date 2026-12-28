@@ -7,16 +7,17 @@ import { loadHostCatalog } from '../../host-catalog/host-store'
 import { startPreProfilePairing } from '../../pairing/pre-profile-pairing-coordinator'
 import { isScanRunning, subscribeRunningScans } from '../../pairing/running-scans'
 import { phoneAccount, type PhoneAccount } from '../phone-account'
+import { isReadable, readAccountList, type AccountList } from './account-computers'
 import { computersServiceUrl } from '../sign-in-service-url'
 import { askForCode, listComputers, type OpenRefusal } from './computers-service'
 
 const PAIRING_TIMEOUT_MS = 25_000
 
 export type PhoneComputersState = {
-  /** The account's computers as this sign-in last had them. */
-  computers: readonly ListedComputer[]
-  /** Only `listed` with no computers means there are none. */
-  list: 'unknown' | 'listed' | 'unreachable'
+  /** The last list this sign-in read, whatever failed since; null until there is one. */
+  list: AccountList | null
+  /** `off`: this build lists none. `unreachable`: the newest try got no readable answer. */
+  problem: 'off' | 'unreachable' | null
 }
 
 export type OpenResult = { status: 'opened'; hostId: string } | { status: OpenRefusal }
@@ -37,10 +38,11 @@ export type PhoneComputers = {
   start: (removeHost: RemoveHost) => () => void
 }
 
-const UNKNOWN: PhoneComputersState = { computers: [], list: 'unknown' }
+const UNKNOWN: PhoneComputersState = { list: null, problem: null }
+const SWITCHED_OFF: PhoneComputersState = { list: null, problem: 'off' }
 
 const OFF: PhoneComputers = {
-  getState: () => UNKNOWN,
+  getState: () => SWITCHED_OFF,
   subscribe: () => () => {},
   refresh: async () => {},
   open: async () => ({ status: 'failed' }),
@@ -98,20 +100,23 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
   }
 
   function refresh(): Promise<void> {
-    const askedBy = signIn
-    refreshing ??= listComputers(serviceUrl, account)
-      .then((computers) => {
-        if (askedBy && askedBy === signIn) {
-          const next: PhoneComputersState = computers
-            ? { computers, list: 'listed' }
-            : { ...state, list: 'unreachable' }
-          show(replaceEqualDeep(state, next))
+    if (!signIn || refreshing) {
+      return refreshing ?? Promise.resolve()
+    }
+    const asked: Promise<void> = listComputers(serviceUrl, account)
+      .catch(() => null)
+      .then((answer) => {
+        // Another sign-in has its own, which this one must not touch.
+        if (refreshing !== asked) {
+          return
         }
-      })
-      .finally(() => {
         refreshing = null
+        const list = answer ? readAccountList(answer, state.list) : state.list
+        const problem = answer && isReadable(answer) ? null : 'unreachable'
+        show(replaceEqualDeep<PhoneComputersState>(state, { list, problem }))
       })
-    return refreshing
+    refreshing = asked
+    return asked
   }
 
   async function kept(publicKey: string): Promise<OpenResult | null> {

@@ -100,7 +100,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     [hostLastConnected]
   )
 
-  useHomeStoredCountsRestore(queryClient, hostCatalog)
+  useHomeStoredCountsRestore(queryClient, loadedHostCatalog ?? EMPTY_HOST_CATALOG)
 
   // A hidden Home reads nothing; coming back reads what went stale meanwhile.
   const worktreeInfo = useHomeWorktreeInfo(homeHosts, isLive, homeFocused, hostStates)
