@@ -44,7 +44,7 @@ it("stops routing a Run check's mail once another consumer takes the Run", async
       const page = route(...args)
       db.db
         .prepare('UPDATE runs SET consumer_generation = consumer_generation + 1 WHERE id = ?')
-        .run(activeRunId)
+        .run(activeRunId ?? null)
       return page
     }
   )
