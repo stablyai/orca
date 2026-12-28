@@ -4,7 +4,6 @@ import { translate } from '@/i18n/i18n'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { markGitHubHostedReviewDraft } from '@/runtime/source-control/reviews/hosted-review-properties-client'
-import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { githubProjectHost } from '#shared/github/projects/project-identity'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { Repo } from '#shared/repository/repo-types'
@@ -12,7 +11,10 @@ import {
   markGitHubHostedReviewReadyForReview,
   updateGitHubHostedReviewState
 } from './hosted-review-github-actions'
-import { markGitLabHostedReviewReadyForReview } from './hosted-review-gitlab-actions'
+import {
+  getGitLabHostedReviewRepoSelector,
+  markGitLabHostedReviewReadyForReview
+} from './hosted-review-gitlab-actions'
 import {
   runPullRequestStatusChange,
   type PullRequestStatusTarget
@@ -32,14 +34,11 @@ type StatusWriteArgs = {
 }
 
 function gitLabReviewTarget(repo: Repo, review: HostedReviewActionInfo) {
+  const selector = getGitLabHostedReviewRepoSelector(repo)
   return {
-    api: gitLabApiFor({
-      repoPath: repo.path,
-      repoOwnerExecutionHostId: getRepoExecutionHostId(repo)
-    }),
+    api: gitLabApiFor(selector),
     args: {
-      repoPath: repo.path,
-      repoId: repo.id,
+      ...selector,
       iid: review.number,
       projectRef: review.gitlabProject
     }

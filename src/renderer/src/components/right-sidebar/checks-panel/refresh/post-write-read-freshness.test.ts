@@ -12,7 +12,7 @@ const store = vi.hoisted<{
 
 vi.mock('@/store/index', () => ({ useAppStore: { getState: () => store } }))
 
-import { watchPostWriteReadFreshness } from './post-write-read-freshness'
+import { watchPostWriteCardFreshness, watchPostWritePrFreshness } from './post-write-read-freshness'
 
 const review: HostedReviewInfo = {
   provider: 'gitlab',
@@ -24,16 +24,19 @@ const review: HostedReviewInfo = {
   updatedAt: '2026-01-01T00:00:00Z',
   mergeable: 'MERGEABLE'
 }
-const card = (
-  extra: Partial<HostedReviewCacheEntry<HostedReviewInfo>>
-): HostedReviewCacheEntry<HostedReviewInfo> => ({ data: review, fetchedAt: 10, ...extra })
+const setCard = (extra: Partial<HostedReviewCacheEntry<HostedReviewInfo>>) => {
+  store.hostedReviewCache.c = { data: review, fetchedAt: 10, ...extra }
+}
+const setPr = (fetchedAt: number) => {
+  store.prCache.pr = { data: { number: 42 }, fetchedAt }
+}
 
 beforeEach(() => {
   store.prCache = {}
   store.hostedReviewCache = {}
 })
 
-describe('watchPostWriteReadFreshness', () => {
+describe('post-write read freshness', () => {
   it('classifies provider, cached, and legacy bare replies', () => {
     expect([
       hostedReviewForBranchOutcome({ review, readOutcome: 'provider' }).readOutcome,
@@ -44,39 +47,56 @@ describe('watchPostWriteReadFreshness', () => {
   })
 
   it('rejects cached/missing cards without prior generation and accepts fresh or newer legacy replies', () => {
-    store.hostedReviewCache.c = card({ readGeneration: 1, readOutcome: 'cached' })
-    const fresh = watchPostWriteReadFreshness('', 'c')
-    store.hostedReviewCache.c = card({ fetchedAt: 20, readGeneration: 2, readOutcome: 'cached' })
-    expect(fresh.card()).toBe(false)
+    setCard({ readGeneration: 1, readOutcome: 'cached' })
+    const isCardFresh = watchPostWriteCardFreshness('c')
+    setCard({ fetchedAt: 20, readGeneration: 2, readOutcome: 'cached' })
+    expect(isCardFresh()).toBe(false)
     delete store.hostedReviewCache.c
-    expect(fresh.card()).toBe(false)
-    store.hostedReviewCache.c = card({
+    expect(isCardFresh()).toBe(false)
+    setCard({ providerReadGeneration: 3, readGeneration: 3, readOutcome: 'provider' })
+    expect(isCardFresh()).toBe(true)
+
+    const isLegacyFresh = watchPostWriteCardFreshness('c')
+    expect(isLegacyFresh()).toBe(false)
+    setCard({ providerReadGeneration: 3, readGeneration: 4, readOutcome: 'legacy' })
+    expect(isLegacyFresh()).toBe(true)
+  })
+
+  it('requires a published newer PR entry and rejects missing or removed entries', () => {
+    const missing = watchPostWritePrFreshness('pr')
+    expect(missing()).toBe(false)
+    setPr(10)
+    expect(missing()).toBe(true)
+    const existing = watchPostWritePrFreshness('pr')
+    expect(existing()).toBe(false)
+    delete store.prCache.pr
+    expect(existing()).toBe(false)
+    setPr(20)
+    expect(existing()).toBe(true)
+  })
+
+  it('rejects pre-write provider completions during PR read and cached forced card replies carrying them', () => {
+    setPr(10)
+    setCard({ readGeneration: 1, readOutcome: 'cached' })
+    const isPrFresh = watchPostWritePrFreshness('pr')
+    const earlyCardWatch = watchPostWriteCardFreshness('c')
+    setCard({
+      fetchedAt: 15,
+      providerReadGeneration: 2,
+      readGeneration: 2,
+      readOutcome: 'provider'
+    })
+    setPr(20)
+    const isCardFresh = watchPostWriteCardFreshness('c')
+    expect(isPrFresh() && isCardFresh()).toBe(false)
+    setCard({ fetchedAt: 25, providerReadGeneration: 2, readGeneration: 3, readOutcome: 'cached' })
+    expect([isPrFresh() && isCardFresh(), earlyCardWatch()]).toEqual([false, false])
+    setCard({
+      fetchedAt: 25,
       providerReadGeneration: 3,
       readGeneration: 3,
       readOutcome: 'provider'
     })
-    expect(fresh.card()).toBe(true)
-
-    const legacy = watchPostWriteReadFreshness('', 'c')
-    expect(legacy.card()).toBe(false)
-    store.hostedReviewCache.c = card({
-      providerReadGeneration: 3,
-      readGeneration: 4,
-      readOutcome: 'legacy'
-    })
-    expect(legacy.card()).toBe(true)
-  })
-
-  it('requires a published newer PR entry and rejects missing or removed entries', () => {
-    const missing = watchPostWriteReadFreshness('pr', '')
-    expect(missing.pr()).toBe(false)
-    store.prCache.pr = { data: { number: 42 }, fetchedAt: 10 }
-    expect(missing.pr()).toBe(true)
-    const existing = watchPostWriteReadFreshness('pr', '')
-    expect(existing.pr()).toBe(false)
-    delete store.prCache.pr
-    expect(existing.pr()).toBe(false)
-    store.prCache.pr = { data: { number: 42 }, fetchedAt: 20 }
-    expect(existing.pr()).toBe(true)
+    expect(isPrFresh() && isCardFresh()).toBe(true)
   })
 })

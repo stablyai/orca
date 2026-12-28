@@ -3,11 +3,11 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { HostedReviewActionInfo } from './use-hosted-review-actions'
 
 const mocks = vi.hoisted(() => ({
-  markGitHubHostedReviewDraft: vi.fn(),
-  markGitHubHostedReviewReadyForReview: vi.fn(),
-  updateGitHubHostedReviewState: vi.fn(),
-  markGitLabHostedReviewReadyForReview: vi.fn(),
-  gitLabApiFor: vi.fn(),
+  draft: vi.fn(),
+  ready: vi.fn(),
+  state: vi.fn(),
+  glReady: vi.fn(),
+  glApi: vi.fn(),
   closeMR: vi.fn(),
   reopenMR: vi.fn(),
   updateMR: vi.fn(),
@@ -16,23 +16,18 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
-
 vi.mock('@/runtime/source-control/reviews/hosted-review-properties-client', () => ({
-  markGitHubHostedReviewDraft: mocks.markGitHubHostedReviewDraft
+  markGitHubHostedReviewDraft: mocks.draft
 }))
-
 vi.mock('./hosted-review-github-actions', () => ({
-  markGitHubHostedReviewReadyForReview: mocks.markGitHubHostedReviewReadyForReview,
-  updateGitHubHostedReviewState: mocks.updateGitHubHostedReviewState
+  markGitHubHostedReviewReadyForReview: mocks.ready,
+  updateGitHubHostedReviewState: mocks.state
 }))
-
-vi.mock('./hosted-review-gitlab-actions', () => ({
-  markGitLabHostedReviewReadyForReview: mocks.markGitLabHostedReviewReadyForReview
+vi.mock(import('./hosted-review-gitlab-actions'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  markGitLabHostedReviewReadyForReview: mocks.glReady
 }))
-
-vi.mock('@/runtime/repository-gitlab/gitlab-owner-api', () => ({
-  gitLabApiFor: mocks.gitLabApiFor
-}))
+vi.mock('@/runtime/repository-gitlab/gitlab-owner-api', () => ({ gitLabApiFor: mocks.glApi }))
 
 import {
   executeHostedReviewStatusAction,
@@ -50,22 +45,21 @@ const repo: Repo = {
 }
 const prRepo = { host: 'github.com', owner: 'stablyai', repo: 'orca' }
 const projectRef = { host: 'gitlab.example.com', path: 'group/orca' }
-const glArgs = { repoPath: '/repos/orca', repoId: 'repo-1', iid: 77, projectRef }
+const glSelector = {
+  repoPath: '/repos/orca',
+  repoId: 'repo-1',
+  repoOwnerExecutionHostId: 'runtime:env-9'
+}
+const glArgs = { ...glSelector, iid: 77, projectRef }
 const base = { status: 'success', mergeable: 'MERGEABLE' } as const
-const ghReview = (state: HostedReviewActionInfo['state']): HostedReviewActionInfo => ({
-  ...base,
-  provider: 'github',
-  number: 123,
-  state,
-  githubRepository: prRepo
-})
-const glReview = (state: HostedReviewActionInfo['state']): HostedReviewActionInfo => ({
-  ...base,
-  provider: 'gitlab',
-  number: 77,
-  state,
-  gitlabProject: projectRef
-})
+const ok = { ok: true } as const
+const reviewOf = (
+  provider: 'github' | 'gitlab',
+  state: HostedReviewActionInfo['state']
+): HostedReviewActionInfo =>
+  provider === 'github'
+    ? { ...base, provider, number: 123, state, githubRepository: prRepo }
+    : { ...base, provider, number: 77, state, gitlabProject: projectRef }
 const transitions = [
   ['open', 'draft'],
   ['draft', 'open'],
@@ -75,7 +69,18 @@ const transitions = [
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.gitLabApiFor.mockReturnValue({
+  for (const fn of [
+    mocks.draft,
+    mocks.ready,
+    mocks.state,
+    mocks.glReady,
+    mocks.closeMR,
+    mocks.reopenMR,
+    mocks.updateMR
+  ]) {
+    fn.mockResolvedValue(ok)
+  }
+  mocks.glApi.mockReturnValue({
     closeMR: mocks.closeMR,
     reopenMR: mocks.reopenMR,
     updateMR: mocks.updateMR
@@ -83,55 +88,41 @@ beforeEach(() => {
 })
 
 describe('writeHostedReviewStatus', () => {
+  const runWrite = (
+    provider: 'github' | 'gitlab',
+    state: HostedReviewActionInfo['state'],
+    target: (typeof transitions)[number][1],
+    extra?: Partial<HostedReviewActionInfo>
+  ) =>
+    writeHostedReviewStatus(
+      { review: { ...reviewOf(provider, state), ...extra }, repo, isGitLab: provider === 'gitlab' },
+      target
+    )
+
   it('routes GitHub convert-to-draft, ready, close, and reopen with exact repo targeting', async () => {
-    mocks.markGitHubHostedReviewDraft.mockResolvedValue({ ok: true })
-    mocks.markGitHubHostedReviewReadyForReview.mockResolvedValue({ ok: true })
-    mocks.updateGitHubHostedReviewState.mockResolvedValue({ ok: true })
     for (const [state, target] of transitions) {
-      await expect(
-        writeHostedReviewStatus({ review: ghReview(state), repo, isGitLab: false }, target)
-      ).resolves.toEqual({ ok: true })
+      await expect(runWrite('github', state, target)).resolves.toEqual(ok)
     }
-    expect(mocks.markGitHubHostedReviewDraft).toHaveBeenCalledWith(repo, {
-      provider: 'github',
-      number: 123,
-      prRepo
-    })
-    expect(mocks.markGitHubHostedReviewReadyForReview).toHaveBeenCalledWith({
-      repo,
-      prNumber: 123,
-      prRepo
-    })
-    expect(mocks.updateGitHubHostedReviewState).toHaveBeenNthCalledWith(1, {
-      repo,
-      prNumber: 123,
-      prRepo,
-      nextState: 'closed'
-    })
-    expect(mocks.updateGitHubHostedReviewState).toHaveBeenNthCalledWith(2, {
-      repo,
-      prNumber: 123,
-      prRepo,
-      nextState: 'open'
-    })
+    const ghTarget = { repo, prNumber: 123, prRepo }
+    expect(mocks.draft).toHaveBeenCalledWith(repo, { provider: 'github', number: 123, prRepo })
+    expect(mocks.ready).toHaveBeenCalledWith(ghTarget)
+    expect(mocks.state.mock.calls).toEqual([
+      [{ ...ghTarget, nextState: 'closed' }],
+      [{ ...ghTarget, nextState: 'open' }]
+    ])
   })
 
   it('refuses GitHub convert-to-draft without an exact repo and forwards errorCode', async () => {
     await expect(
-      writeHostedReviewStatus(
-        { review: { ...ghReview('open'), githubRepository: undefined }, repo, isGitLab: false },
-        'draft'
-      )
+      runWrite('github', 'open', 'draft', { githubRepository: undefined })
     ).resolves.toEqual({ ok: false, error: '' })
-    expect(mocks.markGitHubHostedReviewDraft).not.toHaveBeenCalled()
-    mocks.updateGitHubHostedReviewState.mockResolvedValue({
+    expect(mocks.draft).not.toHaveBeenCalled()
+    mocks.state.mockResolvedValue({
       ok: false,
       error: 'Denied',
       errorCode: 'github.pullRequestPermissionDenied'
     })
-    await expect(
-      writeHostedReviewStatus({ review: ghReview('open'), repo, isGitLab: false }, 'closed')
-    ).resolves.toEqual({
+    await expect(runWrite('github', 'open', 'closed')).resolves.toEqual({
       ok: false,
       error: "You don't have permission to edit this pull request. Check your GitHub token scopes.",
       errorCode: 'github.pullRequestPermissionDenied'
@@ -139,25 +130,12 @@ describe('writeHostedReviewStatus', () => {
   })
 
   it('routes GitLab draft, ready, close, and reopen through the repo execution host', async () => {
-    mocks.updateMR.mockResolvedValue({ ok: true })
-    mocks.markGitLabHostedReviewReadyForReview.mockResolvedValue({ ok: true })
-    mocks.closeMR.mockResolvedValue({ ok: true })
-    mocks.reopenMR.mockResolvedValue({ ok: true })
     for (const [state, target] of transitions) {
-      await expect(
-        writeHostedReviewStatus({ review: glReview(state), repo, isGitLab: true }, target)
-      ).resolves.toEqual({ ok: true })
+      await expect(runWrite('gitlab', state, target)).resolves.toEqual(ok)
     }
-    expect(mocks.gitLabApiFor).toHaveBeenCalledWith({
-      repoPath: '/repos/orca',
-      repoOwnerExecutionHostId: 'runtime:env-9'
-    })
+    expect(mocks.glApi).toHaveBeenCalledWith(glSelector)
     expect(mocks.updateMR).toHaveBeenCalledWith({ ...glArgs, updates: { draft: true } })
-    expect(mocks.markGitLabHostedReviewReadyForReview).toHaveBeenCalledWith({
-      repo,
-      mrNumber: 77,
-      projectRef
-    })
+    expect(mocks.glReady).toHaveBeenCalledWith({ repo, mrNumber: 77, projectRef })
     expect(mocks.closeMR).toHaveBeenCalledWith(glArgs)
     expect(mocks.reopenMR).toHaveBeenCalledWith(glArgs)
   })
@@ -180,7 +158,7 @@ describe('executeHostedReviewStatusAction retry and read recovery', () => {
         isSameReview: () => true,
         stillAllowed: () => true,
         retryAction: () => void run(),
-        write: async () => ({ ok: true as const }),
+        write: async () => ok,
         refresh: async () => true,
         setPending: () => {},
         setActionError: () => {},
@@ -196,13 +174,12 @@ describe('executeHostedReviewStatusAction retry and read recovery', () => {
     const write = vi
       .fn<() => Promise<{ ok: true } | { ok: false; error: string }>>()
       .mockResolvedValueOnce({ ok: false, error: 'ETIMEDOUT' })
-      .mockResolvedValueOnce({ ok: true })
+      .mockResolvedValueOnce(ok)
     const refresh = vi
       .fn<() => Promise<boolean>>()
       .mockImplementationOnce(() => new Promise<boolean>((r) => (releaseRead = r)))
       .mockResolvedValue(true)
-    let sameReview = true
-    let allowed = true
+    let [sameReview, allowed] = [true, true]
     const { store, run } = makeRunner({
       isSameReview: () => sameReview,
       stillAllowed: () => allowed,
@@ -227,7 +204,7 @@ describe('executeHostedReviewStatusAction retry and read recovery', () => {
   })
 
   it('reports repeated false or rejected read-only Retry failures without replaying the write', async () => {
-    const write = vi.fn(async () => ({ ok: true as const }))
+    const write = vi.fn(async () => ok)
     const refresh = vi
       .fn<() => Promise<boolean>>()
       .mockResolvedValueOnce(false)
