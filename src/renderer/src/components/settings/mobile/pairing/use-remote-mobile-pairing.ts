@@ -8,6 +8,7 @@ import { encodePairingQrDataUrl } from '@/lib/remote-pairing/pairing-qr-data-url
 import { useMobilePairingDevicePolling } from '../../../mobile/pairing/mobile-pairing-device-polling'
 import { usePairingOfferExpiry } from '../../../mobile/use-pairing-offer-expiry'
 import type { PairedMobileDevice } from '../../../mobile/paired-mobile-devices'
+import { toPairedMobileDevice } from './remote-paired-mobile-device'
 import {
   toastPhoneNotRemoved,
   toastPhoneRemoved,
@@ -106,14 +107,7 @@ export function useRemoteMobilePairing(args: {
         null
       )
       if (mountedRef.current) {
-        setDevices(
-          result.devices.map((d) => ({
-            deviceId: d.deviceId,
-            name: d.name,
-            pairedAt: d.pairedAt,
-            lastSeenAt: d.lastSeenAt ?? 0
-          }))
-        )
+        setDevices(result.devices.map(toPairedMobileDevice))
       }
     } catch {
       // Device-list failure must not block pairing.

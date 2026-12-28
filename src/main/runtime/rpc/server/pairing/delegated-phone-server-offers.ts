@@ -234,11 +234,12 @@ export function listPairedDesktopMobileDevices(
         isPairedDesktopOwnedMobile(device, callerDeviceId, byId, supersededAnchorIds)
       )
       .sort((a, b) => b.pairedAt - a.pairedAt)
-      .map(({ deviceId, name, pairedAt, lastSeenAt }) => ({
+      .map(({ deviceId, name, pairedAt, lastSeenAt, mobileIdentity }) => ({
         deviceId,
         name,
         pairedAt,
-        lastSeenAt: lastSeenAt > 0 ? lastSeenAt : null
+        lastSeenAt: lastSeenAt > 0 ? lastSeenAt : null,
+        ...(mobileIdentity ? { identity: mobileIdentity } : {})
       }))
   }
 }
