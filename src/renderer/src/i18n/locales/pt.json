@@ -624,7 +624,7 @@
     "worktreeCardsIntroNotice": {
       "dismiss": "Agora não",
       "switchLabel": "Estilo dos cartões",
-      "laterToast": "Experimente os cartões Minimal quando quiser em Opções do espaço de trabalho › Estilo dos cartões",
+      "laterToast": "Experimente os cartões minimalistas quando quiser em Opções do espaço de trabalho › Estilo dos cartões",
       "saveFailedToast": "Não foi possível salvar o estilo dos cartões. Tente novamente.",
       "classicTitle": "Experimente os cartões minimalistas",
       "v1Title": "Conheça os cartões minimalistas",
@@ -649,11 +649,11 @@
       "keepClassic": "Manter Clássico",
       "keepPrFocused": "Manter Foco em PR",
       "gotIt": "Entendi",
-      "minimalLaterToast": "Personalize os cartões quando quiser em Opções do espaço de trabalho › Exibição de cartões",
+      "minimalLaterToast": "Personalize os cartões quando quiser em Opções do espaço de trabalho › Exibição do cartão",
       "keptTitleMinimal": "Cartões minimalistas ativados",
       "keptTitleDisplay": "Personalize os cartões quando quiser",
-      "keptBodyWithStyle": "Altere o Estilo de cartão ou a Exibição de cartões aqui quando quiser.",
-      "keptBodyDisplayOnly": "Escolha aqui o que aparece em Exibição de cartões."
+      "keptBodyWithStyle": "Altere o Estilo dos cartões ou a Exibição do cartão aqui quando quiser.",
+      "keptBodyDisplayOnly": "Escolha aqui o que aparece em Exibição do cartão."
     },
     "revealFiltered": {
       "title": "Exibir espaço de trabalho oculto?",
@@ -678,7 +678,7 @@
     },
     "workspaceChangeNotSaved": "Não foi possível salvar a alteração. Tente novamente.",
     "startupWorktreeRefresh": {
-      "loading": "Descobrindo espaços de trabalho…"
+      "loading": "Carregando espaços de trabalho…"
     },
     "wslMoved": {
       "movedToHost": "Movido para o host {{distro}}",
@@ -6590,7 +6590,7 @@
           "WorkspaceSpaceCompactPanel": {
             "a471aa9c24": "Atualizado",
             "f4d2651498": "Verificado",
-            "6a5dc3c61a": "Revisão",
+            "6a5dc3c61a": "Revisar",
             "c361440dc0": "Beta",
             "8ff597593d": "Espaço",
             "0582df6d2e": "Verificar",
@@ -15238,7 +15238,7 @@
           "allHostsDetail": "Mostrar todos os hosts",
           "configuredSshHost": "SSH configurado",
           "projectSshHost": "SSH do projeto",
-          "activeRuntimeHost": "Servidor ativo",
+          "activeRuntimeHost": "Padrão para novos projetos",
           "projectRuntimeHost": "Servidor do projeto",
           "95c9754653": "Layout de atividade do agente",
           "3d4b9c4997": "Passar o mouse",
@@ -15247,7 +15247,7 @@
           "newCardDisplay": {
             "title": "Exibição do cartão"
           },
-          "09faabd875": "Ordem do projeto",
+          "09faabd875": "Ordem dos projetos",
           "7bada3b1ab": "Ordenar por",
           "dc0bb670bc": "Agrupar por",
           "9919ae1082": "Opções do espaço de trabalho",
@@ -16140,7 +16140,7 @@
           "8ce44af9a8": "Renomear {{value0}}",
           "395e541d5d": "Status",
           "34f03eb0de": "Configurações do quadro",
-          "26cbc92150": "Configurações do quadro do espaço de trabalho",
+          "26cbc92150": "Configurações do quadro de espaços de trabalho",
           "87d24a0c2f": "Sincronizar quadro e status da issue",
           "4c2eaa78cc": "Mover um espaço de trabalho vinculado atualiza o status da sua issue do Linear quando existe um estado de workflow correspondente.",
           "hostManagedStatuses": "Status gerenciados pelo host",
@@ -16345,9 +16345,9 @@
           "workspacesMatch_many": "Espaços de trabalho correspondentes: {{matchCount}} de {{count}}"
         },
         "SidebarToolbar": {
-          "87d0064026": "O quadro do espaço de trabalho foi movido para a barra inferior",
-          "a30e34eb5c": "Fechar o quadro do espaço de trabalho",
-          "49f62c5665": "Quadro do espaço de trabalho"
+          "87d0064026": "O quadro de espaços de trabalho foi movido para a barra inferior",
+          "a30e34eb5c": "Fechar o quadro de espaços de trabalho",
+          "49f62c5665": "Quadro de espaços de trabalho"
         },
         "WorkspaceStatusAppearancePopover": {
           "514be2f569": "Definir a cor de {{value0}} para {{value1}}",
@@ -16405,7 +16405,7 @@
         "WorkspaceKanbanDrawerHeader": {
           "f369f5c5a3": "Fechar",
           "e1a34450fc": "Organize os espaços de trabalho por status e abra os cartões de espaço de trabalho.",
-          "c6a77ab0f4": "Quadro do espaço de trabalho",
+          "c6a77ab0f4": "Quadro de espaços de trabalho",
           "selectedCount_one": "{{count}} selecionado",
           "selectedCount_other": "{{count}} selecionados",
           "selectedCount_many": "{{count}} selecionados"
@@ -16439,7 +16439,7 @@
         "WorkspaceKanbanStatusLane": {
           "hostManagedReadOnly": "Somente leitura aqui. Edite este status no host emparelhado.",
           "8ad104642b": "Vazio",
-          "3611d1ae7f": "Redimensionar colunas do quadro de espaço de trabalho",
+          "3611d1ae7f": "Redimensionar colunas do quadro de espaços de trabalho",
           "2df01a03ff": "Nenhuma correspondência",
           "newWorkspaceIn": "Novo espaço de trabalho em {{status}}"
         },
@@ -16481,7 +16481,7 @@
         },
         "SetupGuideSidebarEntry": {
           "b0a7bfc34c": "Ocultar da barra lateral",
-          "88d402b71d": "Lista de integração"
+          "88d402b71d": "Checklist de introdução"
         },
         "SetupScriptCodeBlock": {
           "showLess": "Mostrar menos",
@@ -22813,8 +22813,8 @@
         "34c8fbb46e": "SSH remoto",
         "63c2be1914": "SSH desconectado",
         "95be6587d3": "Criar worktree \"{{value0}}\"",
-        "worktreesHeader": "Worktrees",
-        "recentWorktreesHeader": "Worktrees Recentes",
+        "worktreesHeader": "Espaços de Trabalho",
+        "recentWorktreesHeader": "Espaços de Trabalho Recentes",
         "settingsBadge": "Configurações",
         "actionBadge": "Ação",
         "paletteHostBadge": "Host: {{value0}}",
@@ -22824,7 +22824,7 @@
         "repoGroupBadge": "Grupo de repositório",
         "pluginCommandFailed": "Não foi possível executar o comando do plugin.",
         "recentChatsTerminalsHeader": "Chats e Terminais Recentes",
-        "2770f02910": "Buscar chats, terminais, worktrees, configurações e ações",
+        "2770f02910": "Buscar chats, terminais, espaços de trabalho, tarefas, configurações e ações",
         "lastActiveTime": "Última atividade há {{value0}}",
         "resultsFound_one": "{{count}} resultado encontrado.",
         "resultsFound_other": "{{count}} resultados encontrados.",
@@ -30469,7 +30469,7 @@
       "2b20f1f14a": "Diminuir Zoom",
       "128cce6e6d": "Definir Título…",
       "e9da9f872a": "Enviar Notas de Revisão ao Agente",
-      "1524825c2c": "Alternar Quadro do Espaço de Trabalho",
+      "1524825c2c": "Alternar Quadro de Espaços de Trabalho",
       "d286d1ab85": "Limpar Título do Painel",
       "botItemPrevious": "Item anterior",
       "botItemNext": "Próximo item",
