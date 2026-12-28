@@ -227,6 +227,15 @@ function workItemIdentity(item: WorkspaceIntentWorkItem): string {
   return `Issue ${item.number}`
 }
 
+const LEADING_TITLE_LABELS =
+  /^(?:(?:\[[^\]]*\]|【[^】]*】|[\w-]+(?:\([^)]*\))?!?(?=[:：]))[:：]?\s*)+/
+
+// `[Bug]: 登录失败` would be named only `bug`.
+function onlyLabelSurvivesSlug(subject: string): boolean {
+  const text = subject.replace(LEADING_TITLE_LABELS, '')
+  return !/[a-z]/i.test(foldLatinAccents(text)) && /\p{L}/u.test(text)
+}
+
 export function getLinkedWorkItemWorkspaceName(
   item: WorkspaceIntentWorkItem,
   options: WorkspaceSeedNameOptions = {}
@@ -240,23 +249,25 @@ export function getLinkedWorkItemWorkspaceName(
   }
   const identity = workItemIdentity(item)
   const displayName = [identifier, subject].filter(Boolean).join(' ') || identity
-  const titleSlug = slugifyForWorkspaceName(displayName)
-  // The ASCII slug can keep only a label (`[Bug]: 登录失败` → `bug`), so the item leads the name.
-  const losesText = /[\p{L}\p{Nd}]/u.test(foldLatinAccents(displayName).replace(/[a-z0-9]/gi, ''))
-  const ownReference = new RegExp(
-    `(?<![^-])(?:(?:issue|gh|pr|pull-request|mr|merge-request)-)?${item.number}(?=-|$)`,
-    'g'
-  )
   const seedName = applyJiraIssueKeyCasing(
-    losesText && !identifier
-      ? slugifyForWorkspaceName(`${identity} ${titleSlug.replace(ownReference, '')}`)
-      : titleSlug,
+    slugifyForWorkspaceName(displayName),
     item.provider === 'jira' || (!item.provider && !item.linearIdentifier)
       ? item.jiraIdentifier
       : undefined,
     options.jiraIssueKeyCasing
   )
-  return { displayName, seedName: seedName || slugifyForWorkspaceName(identity) }
+  // Non-ASCII titles whose letters all drop out of the slug fall back to the item identity.
+  const lostLetters = !/[a-z]/i.test(seedName) && /\p{L}/u.test(displayName)
+  if (!seedName || lostLetters) {
+    return { displayName, seedName: slugifyForWorkspaceName(identity) }
+  }
+  return {
+    displayName,
+    seedName:
+      !identifier && onlyLabelSurvivesSlug(subject)
+        ? slugifyForWorkspaceName(`${identity} ${seedName}`)
+        : seedName
+  }
 }
 
 function defaultActionForWorkItem(item: WorkspaceIntentWorkItem): string | null {
