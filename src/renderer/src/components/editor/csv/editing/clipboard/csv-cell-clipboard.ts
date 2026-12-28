@@ -13,6 +13,8 @@ import type { CsvCellEdit } from '@/lib/editor/csv/csv-text-document'
 import { CsvPreviewError } from '@/lib/editor/csv/csv-preview-error'
 
 const CLIPBOARD_CELLS = 1024 * 1024
+// Paste reads a quote later in a cell as plain text, so `5" pipe` copies as it is.
+const CELL_NEEDS_QUOTES = /^["\ufeff]|[\t\r\n]/
 // Early stop sized to the largest TSV copy of a record that fits: copy can double quotes and add
 // two per field. editCsvTextCells still checks the destination record bytes.
 const CSV_PASTE_MAX_TSV_RECORD_LENGTH = 2 * CSV_RECORD_BYTES + 2 * CSV_MAX_COLUMNS
@@ -36,7 +38,8 @@ export function copyCsvSelection(
       if (++cells > CLIPBOARD_CELLS) {
         throw new CsvPreviewError('copy-too-many-cells')
       }
-      values.push(serializeCsvCell(source[column] ?? '', '\t'))
+      const cell = source[column] ?? ''
+      values.push(CELL_NEEDS_QUOTES.test(cell) ? serializeCsvCell(cell, '\t', true) : cell)
     }
     const fields = values.join('\t')
     // Paste would read a bare empty last line as the final newline and drop the row.
