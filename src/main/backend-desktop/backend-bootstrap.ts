@@ -1,3 +1,4 @@
+import type { BackendSupervisorOptions } from './backend-supervisor-state'
 import { randomUUID } from 'node:crypto'
 import { app, type MessagePortMain, type UtilityProcess } from 'electron'
 import {
@@ -49,44 +50,57 @@ export function sendBackendBootstrap(
   child: UtilityProcess,
   port: MessagePortMain,
   isCurrent: () => boolean,
-  role?: BackendSupervisorRole
+  role: BackendSupervisorRole,
+  readWindowRestore: BackendSupervisorOptions['readWindowRestore'],
+  onError: (error: unknown) => void
 ): () => void {
   let ownerWatch: DesktopOwnerWatchHandle | undefined
   let closed = false
   void Promise.all([
     readDesktopOwnerIdentity(),
     role === 'runtime' ? createDesktopOwnerWatchServer() : Promise.resolve(undefined)
-  ]).then(([desktopOwner, watchHandle]) => {
-    if (closed || !isCurrent()) {
-      watchHandle?.close()
+  ])
+    .then(([desktopOwner, watchHandle]) => {
+      if (closed || !isCurrent()) {
+        watchHandle?.close()
+        port.close()
+        return
+      }
+      ownerWatch = watchHandle
+      const owner =
+        desktopOwner && watchHandle
+          ? { ...desktopOwner, socketPath: watchHandle.socketPath }
+          : desktopOwner
+      const req = role ? backendBootstrapRequirements(role) : undefined
+      const preferredSystemLanguages =
+        role === 'runtime' && typeof app.getPreferredSystemLanguages === 'function'
+          ? app.getPreferredSystemLanguages().slice(0, 32)
+          : undefined
+      child.postMessage(
+        {
+          type: 'bootstrap',
+          config: capturedBootstrap && {
+            ...capturedBootstrap,
+            ...req,
+            desktopOwner: owner,
+            ...(role === 'runtime'
+              ? { desktopLaunchId, windowRestore: readWindowRestore?.() }
+              : {}),
+            ...(preferredSystemLanguages ? { preferredSystemLanguages } : {}),
+            // Resolved by now: main awaits the gate before it starts any backend.
+            ...(role === 'runtime' ? { wslHostsGate: resolvedWslHostsGate() } : {})
+          }
+        },
+        [port]
+      )
+    })
+    .catch((error) => {
+      ownerWatch?.close()
+      ownerWatch = undefined
       port.close()
-      return
-    }
-    ownerWatch = watchHandle
-    const owner =
-      desktopOwner && watchHandle
-        ? { ...desktopOwner, socketPath: watchHandle.socketPath }
-        : desktopOwner
-    const req = role ? backendBootstrapRequirements(role) : undefined
-    const preferredSystemLanguages =
-      role === 'runtime' && typeof app.getPreferredSystemLanguages === 'function'
-        ? app.getPreferredSystemLanguages().slice(0, 32)
-        : undefined
-    child.postMessage(
-      {
-        type: 'bootstrap',
-        config: capturedBootstrap && {
-          ...capturedBootstrap,
-          ...req,
-          desktopOwner: owner,
-          ...(role === 'runtime' ? { desktopLaunchId } : {}),
-          ...(preferredSystemLanguages ? { preferredSystemLanguages } : {}),
-          // Resolved by now: main awaits the gate before it starts any backend.
-          ...(role === 'runtime' ? { wslHostsGate: resolvedWslHostsGate() } : {})
-        }
-      },
-      [port]
-    )
-  })
+      if (!closed && isCurrent()) {
+        onError(error)
+      }
+    })
   return () => ((closed = true), ownerWatch?.close(), (ownerWatch = undefined))
 }

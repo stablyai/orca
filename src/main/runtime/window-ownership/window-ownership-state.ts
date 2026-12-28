@@ -48,6 +48,7 @@ export class WindowOwnershipState {
   claimsByWindow = new Map<string, WindowClaim[]>()
   claimByItem = new Map<ClaimItemIdentity, string>()
   claimByWorkspace = new Map<WorkspaceIdentity, ClaimItemIdentity>()
+  readonly reservedOwners = new Map<WorkspaceIdentity, string>()
   applied = new Map<WorkspaceIdentity, string>()
   /** Sparse group owners per workspace; empty while no tab window is open. */
   appliedGroups = new Map<WorkspaceIdentity, Map<string, string>>()

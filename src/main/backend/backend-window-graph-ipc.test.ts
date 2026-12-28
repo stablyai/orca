@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   MAIN_WINDOW_KEY,
   projectIdentityOf,
+  workspaceIdentityOf,
   WINDOW_OWNERSHIP_PAYLOAD_VERSION
 } from '#shared/window-ownership/window-claims'
 
@@ -79,6 +80,7 @@ import {
 } from '../runtime/terminal/layout/orca-runtime-layout-owner-start-fixture'
 import { reportProfileStateSaveDelay } from '../startup/profile-startup/profile-state-save-delay'
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../window/app-window-registry'
+import type { WindowOwnershipCatalogPort } from '../runtime/window-ownership/window-ownership-ports'
 import { createBackendWindowHostRestore } from '../window/ownership/backend-window-host-restore'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
@@ -91,6 +93,20 @@ const TAB_A = '11111111-1111-4111-8111-111111111111'
 const LEAF_A = '22222222-2222-4222-8222-222222222222'
 const TAB_B = '33333333-3333-4333-8333-333333333333'
 const LEAF_B = '44444444-4444-4444-8444-444444444444'
+
+function restartCatalog(): WindowOwnershipCatalogPort {
+  return {
+    getMembershipInput: () => ({ rows: [] }),
+    getRestoreCatalogSnapshot: () => ({
+      registeredProjects: new Set([projectIdentityOf('local', 'repo-1')]),
+      existingFolderWorkspaces: new Set()
+    }),
+    hasProject: () => true,
+    findWorkspaceRow: () => ({ exists: true, isArchived: false }),
+    getMainActiveWorkspace: () => null,
+    getMainActiveRepoId: () => null
+  }
+}
 
 function createRealRuntime() {
   const fixture = setupLayoutOwnerRuntime()
@@ -376,20 +392,69 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     }
   })
 
+  it('keeps the first project layout through a missed scan until a listing proves removal', async () => {
+    vi.useFakeTimers()
+    const runtime = createRealRuntime()
+    const own = runtime.windowOwnership
+    const identity = workspaceIdentityOf('local', WORKTREE_B)
+    let listed = false
+    own.setPorts({
+      catalog: {
+        ...restartCatalog(),
+        getMembershipInput: () => ({ rows: [], isListed: () => listed }),
+        waitForInitialRows: () => new Promise<void>(() => {}),
+        findWorkspaceRow: () => ({ exists: false, isArchived: false })
+      }
+    })
+    const core = createBackendCoreIpcHost()
+    const host = installBackendWindowHost({
+      runtime,
+      registrar: core.registrar,
+      callHost: async () => null,
+      windowRestore: {
+        owners: { [identity]: 'project' },
+        records: [
+          {
+            windowKey: 'project',
+            kind: 'project',
+            payload: {
+              v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+              claims: [{ kind: 'project', hostId: 'local', repoId: 'repo-1' }],
+              view: { activeWorkspace: null, activeRepoId: 'repo-1' }
+            }
+          }
+        ]
+      }
+    })
+    try {
+      await host.installed
+      const subscribe = async (key: string) => {
+        await own.ready
+        const { layout } = runtime.parts
+        const { snapshot, unsubscribe } = layout.subscribeWorkspaceLayoutsForWindow(key, () => {})
+        unsubscribe()
+        return snapshot.map((entry) => entry.key)
+      }
+      const first = Promise.all([subscribe(MAIN_WINDOW_KEY), subscribe('project')])
+      await vi.advanceTimersByTimeAsync(5001)
+      const [main, project] = await first
+      expect(project).toContain(WORKTREE_B)
+      expect(main).not.toContain(WORKTREE_B)
+      expect(own.claimsSnapshot().ownerByWorkspace[identity]).toBe('project')
+      listed = true
+      await own.reconcileMembershipNow()
+      expect(own.ownerOf(identity)).toBe(MAIN_WINDOW_KEY)
+    } finally {
+      host.dispose()
+      core.dispose()
+      vi.useRealTimers()
+    }
+  })
+
   it('after a restart, holds window notifier until finishRestore so a secondary workspace command never goes to main', async () => {
     const runtime = createRealRuntime()
     runtime.windowOwnership.setPorts({
-      catalog: {
-        getMembershipInput: () => ({ rows: [] }),
-        getRestoreCatalogSnapshot: () => ({
-          registeredProjects: new Set([projectIdentityOf('local', 'repo-1')]),
-          existingFolderWorkspaces: new Set()
-        }),
-        hasProject: () => true,
-        findWorkspaceRow: () => ({ exists: true, isArchived: false }),
-        getMainActiveWorkspace: () => null,
-        getMainActiveRepoId: () => null
-      }
+      catalog: restartCatalog()
     })
     publishHeadlessRuntimeGraph(runtime.parts.graph, { permanentHeadless: false })
     const coreHost = createBackendCoreIpcHost()

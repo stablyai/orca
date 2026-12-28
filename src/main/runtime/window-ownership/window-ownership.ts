@@ -181,7 +181,10 @@ export class WindowOwnershipService {
   syncWindowPtyHolders = (windowKey: string): void =>
     syncWindowPtyHolders(this.state, this.ports, windowKey)
 
-  beginRestore(loadRecordsPromise: PersistedRestoreSource): Promise<PrunedRestoreClaimsResult> {
+  beginRestore(
+    loadRecordsPromise: PersistedRestoreSource,
+    owners?: Readonly<Record<string, string>>
+  ): Promise<PrunedRestoreClaimsResult> {
     let resolveClaimsReady = (): void => {}
     this.claimsReadyPromise = new Promise<void>((resolve) => {
       resolveClaimsReady = resolve
@@ -195,7 +198,8 @@ export class WindowOwnershipService {
       (task) => this.enqueueMutation(task),
       (arrived) => {
         this.rowsArrivedForRestore = arrived
-      }
+      },
+      owners
     )
     this.readyPromise = run.then(resolveClaimsReady, resolveClaimsReady)
     return run

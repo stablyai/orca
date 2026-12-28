@@ -89,6 +89,11 @@ const persistedRecordZ = () =>
     parentWindowKey: z.string().optional(),
     payload: z.unknown().optional()
   })
+export const BackendWindowRestoreSchema = lazyZodSchema(() =>
+  z.object({ records: z.array(persistedRecordZ()), owners: z.record(z.string(), s()) })
+)
+export type BackendWindowRestore = z.infer<typeof BackendWindowRestoreSchema>
+
 const restoredRecordZ = () =>
   z.object({
     windowKey: s(),

@@ -1,5 +1,9 @@
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
-import { getExecutionHostIdFromWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity,
+  parseWorktreeHostIdentity
+} from '#shared/worktree/host-qualified-identity'
 import {
   dropAllBotClaims,
   dropClaimsForItemGone,
@@ -7,11 +11,16 @@ import {
   releaseWindowClaims,
   type ItemGoneEvent
 } from '#shared/window-ownership/window-claim-mutations'
-import type { RestoredWindowClaimRecord } from '#shared/window-ownership/window-claim-restore'
+import {
+  isWindowClaimRestorable,
+  type RestoreCatalogSnapshot,
+  type RestoredWindowClaimRecord
+} from '#shared/window-ownership/window-claim-restore'
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
   cloneWindowClaim,
+  workspaceIdentityOf,
   type WindowClaims,
   type WorkspaceIdentity
 } from '#shared/window-ownership/window-claims'
@@ -27,13 +36,16 @@ import type { WindowGroupOwnership } from './window-group-service'
 export function applyRestoreReserveToState(
   state: WindowOwnershipState,
   ports: WindowOwnershipPorts,
-  restorable: readonly RestoredWindowClaimRecord[]
+  restorable: readonly RestoredWindowClaimRecord[],
+  catalog: RestoreCatalogSnapshot,
+  owners?: Readonly<Record<string, string>>
 ): void {
   const windowClaims: WindowClaims[] = []
   state.claimsByWindow.clear()
   state.claimByItem.clear()
   state.viewsByWindow.clear()
   state.applied.clear()
+  state.reservedOwners.clear()
   state.claimByWorkspace.clear()
   state.appliedGroups.clear()
   state.windowNumberByKey.clear()
@@ -50,8 +62,27 @@ export function applyRestoreReserveToState(
     windowClaims.push({ windowKey: record.windowKey, claims })
   }
   if (windowClaims.length === 0) {
-    state.syncHasClaims()
+    if (owners) {
+      state.publishStateChanged(ports)
+    } else {
+      state.syncHasClaims()
+    }
     return
+  }
+  for (const [raw, key] of Object.entries(owners ?? {})) {
+    const identity = parseWorktreeHostIdentity(raw)
+    const hostId = getExecutionHostIdFromWorktreeHostIdentity(raw)
+    if (
+      identity &&
+      hostId &&
+      state.claimsByWindow.has(key) &&
+      isWindowClaimRestorable(
+        { kind: 'workspace', hostId, workspaceKey: getWorktreeIdFromHostIdentity(raw) },
+        catalog
+      )
+    ) {
+      state.reservedOwners.set(identity, key)
+    }
   }
   const { membershipInput } = normalizeMembershipInput(ports.catalog.getMembershipInput())
   const { roots, desired, claimByWorkspace } = planWindowMembership(
@@ -145,10 +176,10 @@ export async function runFinishRestore(params: {
   readonly groups?: WindowGroupOwnership
 }): Promise<void> {
   const { state, ports, quiesceTimeoutMs, registeredWindowKeys } = params
-  state.restoredRecordsByKey.clear()
   if (state.frozenForQuit) {
     return
   }
+  state.restoredRecordsByKey.clear()
   const registered = registeredWindowKeys ?? new Set(ports.windows.listRegisteredWindowKeys())
   const missingKeys: string[] = []
   for (const windowKey of state.claimsByWindow.keys()) {
@@ -196,6 +227,9 @@ export async function runItemGoneMutation(params: {
   readonly quiesceTimeoutMs: number
 }): Promise<void> {
   const { state, ports, item, quiesceTimeoutMs } = params
+  if (item.kind === 'workspace') {
+    state.reservedOwners.delete(workspaceIdentityOf(item.hostId, item.workspaceKey))
+  }
   if (state.claimsByWindow.size === 0) {
     return
   }

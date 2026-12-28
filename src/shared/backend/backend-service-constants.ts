@@ -1,3 +1,4 @@
+import type { BackendWindowRestore } from './backend-window-host-contract'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
 import { defaultBackendRpcChannel, type BackendChannelLimits } from './backend-port-rpc-limits'
 
@@ -80,6 +81,7 @@ export type BackendBootstrap = {
   appPath: string
   isPackaged: boolean
   agentHookEndpointNamespace?: string
+  windowRestore?: BackendWindowRestore
   desktopLaunchId?: string
   preferredSystemLanguages?: string[]
   wslHostsGate?: {

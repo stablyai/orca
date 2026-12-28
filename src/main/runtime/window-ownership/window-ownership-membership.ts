@@ -4,6 +4,7 @@ import {
 } from '../../../shared/window-ownership/project-membership-roots'
 import {
   hasMembershipClaim,
+  workspaceIdentityOf,
   claimItemIdentity,
   type ClaimItemIdentity,
   type WorkspaceIdentity,
@@ -17,7 +18,10 @@ import type { WindowOwnershipState } from './window-ownership-state'
 export function planWindowMembership(
   windows: readonly WindowClaims[],
   catalog: WindowMembershipInput,
-  state: Pick<WindowOwnershipState, 'applied' | 'claimByWorkspace' | 'claimByItem'>
+  state: Pick<
+    WindowOwnershipState,
+    'applied' | 'reservedOwners' | 'claimByWorkspace' | 'claimByItem'
+  >
 ) {
   const input = { ...catalog, rows: withServerProjectRows(windows, catalog, state.applied) }
   const roots = hasMembershipClaim(windows)
@@ -50,6 +54,37 @@ export function planWindowMembership(
     const key = ownerByClaim.get(item)
     if (key) {
       desired.set(identity, key)
+    }
+  }
+  if (state.reservedOwners.size) {
+    const seen = new Set(
+      Array.from(catalog.rows, (row) => workspaceIdentityOf(row.hostId ?? 'local', row.id))
+    )
+    const known = (ws: WorkspaceIdentity) => seen.has(ws) || catalog.isListed?.(ws)
+    const unresolvedByWindow = new Map(
+      windows
+        .filter((w) => w.claims.length)
+        .map((w) => [
+          w.windowKey,
+          w.claims.some((claim) => {
+            if (claim.kind !== 'workspace' && claim.kind !== 'bot') {
+              return false
+            }
+            return !known(
+              workspaceIdentityOf(
+                claim.hostId,
+                claim.kind === 'bot' ? claim.homeWorkspaceKey : claim.workspaceKey
+              )
+            )
+          })
+        ])
+    )
+    for (const [ws, key] of state.reservedOwners) {
+      if (!unresolvedByWindow.has(key) || (!unresolvedByWindow.get(key) && known(ws))) {
+        state.reservedOwners.delete(ws)
+      } else if (!desired.has(ws)) {
+        desired.set(ws, key)
+      }
     }
   }
   return { roots, desired, claimByWorkspace }

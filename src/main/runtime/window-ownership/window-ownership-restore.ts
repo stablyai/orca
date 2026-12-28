@@ -84,18 +84,20 @@ export async function runBeginRestore(
   loadRecordsPromise: Promise<readonly PersistedOwnershipWindowRecord[]>,
   onClaimsLoaded?: () => void,
   enqueueMutation?: (task: () => Promise<void>) => Promise<void>,
-  onRowsSettled?: (arrived: boolean) => void
+  onRowsSettled?: (arrived: boolean) => void,
+  owners?: Readonly<Record<string, string>>
 ): Promise<PrunedRestoreClaimsResult> {
   const records = await loadRecordsPromise.catch(
     (): readonly PersistedOwnershipWindowRecord[] => []
   )
-  const pruned = pruneRestoredWindowClaims(records, ports.catalog.getRestoreCatalogSnapshot())
+  const catalog = ports.catalog.getRestoreCatalogSnapshot()
+  const pruned = pruneRestoredWindowClaims(records, catalog)
   state.restoredRecordsByKey.clear()
   for (const record of pruned.restorable) {
     state.restoredRecordsByKey.set(record.windowKey, record)
   }
   // Apply restored claims immediately so `ownership:get` never blocks on a slow worktree scan.
-  applyRestoreReserveToState(state, ports, pruned.restorable)
+  applyRestoreReserveToState(state, ports, pruned.restorable, catalog, owners)
   onClaimsLoaded?.()
   // Hold main's first snapshot (`ready`) until initial worktree rows load when restoring a project or bot window.
   // Folder workspaces (such as a bot's home) are present synchronously before git worktrees scan, so always

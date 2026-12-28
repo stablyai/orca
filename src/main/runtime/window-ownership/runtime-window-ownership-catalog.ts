@@ -1,6 +1,13 @@
+import { getRepoHostIdentityForParts } from '#shared/repository/repo-host-identity'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity
+} from '#shared/worktree/host-qualified-identity'
+import { splitWorktreeId } from '#shared/worktree/id'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
+  parseExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import {
@@ -11,6 +18,7 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import {
   folderWorkspaceKey,
+  parseWorkspaceKey,
   getActiveSidebarWorkspaceId,
   workspaceKeyOfRow
 } from '../../../shared/workspace/identity/workspace-scope'
@@ -86,7 +94,42 @@ export function createRuntimeWindowOwnershipCatalog(
         },
         installationIdByStoreKey
       )
+      let registered: Set<ProjectIdentity> | undefined
       return {
+        isListed(identity) {
+          const hostId = getExecutionHostIdFromWorktreeHostIdentity(identity)
+          if (!hostId) {
+            return false
+          }
+          if (parseExecutionHostId(hostId)?.kind === 'runtime') {
+            return (
+              deps
+                .getPairedServerRows()
+                ?.peekSnapshot()
+                ?.servers.some(
+                  (server) => server.hostId === hostId && server.freshness === 'live'
+                ) ?? false
+            )
+          }
+          const key = getWorktreeIdFromHostIdentity(identity)
+          if (parseWorkspaceKey(key)?.type === 'folder') {
+            return true
+          }
+          const repoId = splitWorktreeId(key)?.repoId
+          if (!repoId || !store) {
+            return false
+          }
+          registered ??= new Set(
+            store.getRepos().map((repo) => projectIdentityOf(getRepoExecutionHostId(repo), repo.id))
+          )
+          return (
+            !registered.has(projectIdentityOf(hostId, repoId)) ||
+            deps
+              .getWorkspaceRows()
+              ?.scannedRepoKeys()
+              ?.has(getRepoHostIdentityForParts(repoId, hostId)) === true
+          )
+        },
         rows,
         unavailableWorktrees,
         listServerWorkspaces: () => deps.getRemoteServerLayouts?.()?.listWorkspaces() ?? [],
@@ -239,6 +282,9 @@ export function createRuntimeWindowOwnershipCatalog(
       if (producer) {
         if (producer.resolvedWorktrees() === null) {
           await producer.ready()
+          if (producer.resolvedWorktrees() === null) {
+            throw new Error('Initial workspace rows unavailable')
+          }
         }
       } else if (deps.getCachedResolvedWorktrees() === undefined) {
         await deps.refreshResolvedWorktrees?.()
