@@ -7,7 +7,10 @@ import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agen
 import { agentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
-import { ZcodeAppServerTimeoutError } from '../app-server/zcode-app-server-errors'
+import {
+  ZcodeAppServerRequestError,
+  ZcodeAppServerTimeoutError
+} from '../app-server/zcode-app-server-errors'
 import { asJsonRecord, readNonEmptyString } from '../app-server/zcode-json-record'
 import { ZCODE_STRUCTURED_AGENT } from './launch/zcode-structured-agent-definition'
 import { zcodeStructuredLaunchPart } from './launch/zcode-structured-launch-resolution'
@@ -18,7 +21,10 @@ import { ZcodeStructuredSession } from './session-lifecycle/zcode-structured-ses
 import { openZcodeProviderSession } from './session-lifecycle/zcode-structured-session-commands'
 import { createZcodeStructuredLane } from './timeline/zcode-structured-lane'
 import { dispatchZcodeTurn } from './turns/zcode-structured-turn-dispatch'
-import type { ZcodeAppServerConnection } from '../app-server/zcode-app-server-connection-types'
+import type {
+  ZcodeAppServerConnection,
+  ZcodeAppServerHandlers
+} from '../app-server/zcode-app-server-connection-types'
 import type { ZcodeStructuredResolvedLaunch } from './launch/zcode-structured-launch-resolution'
 
 const PNG_1X1 = Buffer.from(
@@ -505,7 +511,8 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
 
 const createTestSession = (
   launch: ZcodeStructuredResolvedLaunch,
-  connection: ZcodeAppServerConnection
+  connection: ZcodeAppServerConnection,
+  onHandlers?: (handlers: ZcodeAppServerHandlers) => void
 ) =>
   new ZcodeStructuredSession('orca-sess', 1, 'gen-1', launch, {
     sink: { tryAppendTransition: () => ({ accepted: true }) },
@@ -517,7 +524,22 @@ const createTestSession = (
     onLifecycle: () => {},
     onChildWorkEvidence: () => {},
     onDispatchSettledLate: () => {},
-    openConnection: () => connection
+    openConnection: (_launch, handlers = {}) => {
+      onHandlers?.(handlers)
+      return connection
+    }
+  })
+
+const openTestSession = (
+  session: ZcodeStructuredSession,
+  mode: 'ask' | 'accept-edits' | 'full-access'
+) =>
+  session.open({
+    sessionId: 'orca-sess',
+    fence: 1,
+    acquisitionGeneration: 'gen-1',
+    signal: new AbortController().signal,
+    permissionMode: () => mode
   })
 
 describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
@@ -554,13 +576,7 @@ describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
     })
 
     const session = createTestSession(fakeLaunch({ permissionMode: 'ask' }), connection)
-    const openResult = await session.open({
-      sessionId: 'orca-sess',
-      fence: 1,
-      acquisitionGeneration: 'gen-1',
-      signal: new AbortController().signal,
-      permissionMode: () => 'accept-edits'
-    })
+    const openResult = await openTestSession(session, 'accept-edits')
     expect(openResult.startupPermissionMode).toBe('accept-edits')
 
     const applying = session.applyPermissionMode('ask')
@@ -589,13 +605,7 @@ describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
       fakeLaunch({ resumeSessionId: 'sess_resumed', permissionMode: 'ask' }),
       resumedRpc.connection
     )
-    const resumedOpen = await resumed.open({
-      sessionId: 'orca-sess',
-      fence: 1,
-      acquisitionGeneration: 'gen-1',
-      signal: new AbortController().signal,
-      permissionMode: () => 'accept-edits'
-    })
+    const resumedOpen = await openTestSession(resumed, 'accept-edits')
     expect(resumedOpen.startupPermissionMode).toBe('accept-edits')
 
     // Plan mode v4/command waits for Ask picked during inline image upload so payload.mode is 'build'.
@@ -653,13 +663,7 @@ describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
       fakeLaunch({ initialInteractionMode: 'plan', permissionMode: 'ask' }),
       planRpc.connection
     )
-    const planOpen = await planSession.open({
-      sessionId: 'orca-sess',
-      fence: 1,
-      acquisitionGeneration: 'gen-1',
-      signal: new AbortController().signal,
-      permissionMode: () => 'accept-edits'
-    })
+    const planOpen = await openTestSession(planSession, 'accept-edits')
     expect(planOpen.startupPermissionMode).toBe('accept-edits')
 
     const planDispatched = planSession.dispatch(
@@ -689,7 +693,7 @@ describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
         return modeSnapshot('sess_fail', readModeParam(params) || 'build')
       }
       if (method === 'session/setMode') {
-        throw new Error('Mode switch rejected')
+        throw new ZcodeAppServerRequestError(method, -32000, 'Mode switch rejected')
       }
       return { ok: true }
     })
@@ -697,13 +701,7 @@ describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
       fakeLaunch({ permissionMode: 'ask' }),
       downgradeRpc.connection
     )
-    await downgrade.open({
-      sessionId: 'orca-sess',
-      fence: 1,
-      acquisitionGeneration: 'gen-1',
-      signal: new AbortController().signal,
-      permissionMode: () => 'accept-edits'
-    })
+    await openTestSession(downgrade, 'accept-edits')
     const failedDowngrade = downgrade.applyPermissionMode('ask').catch(() => {})
     const blocked = await downgrade.dispatch(
       userDispatch('c1', [{ type: 'text', text: 'Must not run under edit' }])
@@ -718,7 +716,7 @@ describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
         return modeSnapshot('sess_up', readModeParam(params) || 'build')
       }
       if (method === 'session/setMode') {
-        throw new Error('Full access disallowed by policy')
+        throw new ZcodeAppServerRequestError(method, -32000, 'Full access disallowed by policy')
       }
       if (method === 'session/send') {
         return { messageId: 'msg-safe' }
@@ -726,13 +724,7 @@ describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
       return { ok: true }
     })
     const upgrade = createTestSession(fakeLaunch({ permissionMode: 'ask' }), upgradeRpc.connection)
-    await upgrade.open({
-      sessionId: 'orca-sess',
-      fence: 1,
-      acquisitionGeneration: 'gen-1',
-      signal: new AbortController().signal,
-      permissionMode: () => 'ask'
-    })
+    await openTestSession(upgrade, 'ask')
     await expect(upgrade.applyPermissionMode('full-access')).rejects.toThrow(/disallowed/i)
     const allowed = await upgrade.dispatch(
       userDispatch('c2', [{ type: 'text', text: 'Safe under Ask' }])
@@ -771,13 +763,7 @@ describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
       fakeLaunch({ permissionMode: 'ask' }),
       abortRpc.connection
     )
-    await abortSession.open({
-      sessionId: 'orca-sess',
-      fence: 1,
-      acquisitionGeneration: 'gen-1',
-      signal: new AbortController().signal,
-      permissionMode: () => 'accept-edits'
-    })
+    await openTestSession(abortSession, 'accept-edits')
     await expect(abortSession.applyPermissionMode('ask')).rejects.toThrow(/transient timeout/i)
 
     const ac = new AbortController()
@@ -795,5 +781,81 @@ describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
     releaseRetrySetMode()
     expect(await concurrentTurn).toMatchObject({ state: 'accepted' })
     expect(abortSession.runningPermissionMode).toBe('ask')
+  })
+
+  it('fails closed after a timed-out upgrade to Full access when switching back to Ask fails (STA-37969)', async () => {
+    let failBuild = true
+    let handlers: ZcodeAppServerHandlers = {}
+    const rpc = fakeConnection((method, params) => {
+      if (method === 'session/create') {
+        return modeSnapshot('sess_timeout', readModeParam(params) || 'build')
+      }
+      if (method === 'session/setMode') {
+        const mode = readModeParam(params)
+        if (mode === 'yolo') {
+          throw new ZcodeAppServerTimeoutError(method, 15_000)
+        }
+        if (mode === 'build' && failBuild) {
+          throw new ZcodeAppServerRequestError(method, -32000, 'Temporarily unable to change mode')
+        }
+        return modeSnapshot('sess_timeout', mode)
+      }
+      if (method === 'session/send') {
+        return { messageId: 'msg-after-timeout' }
+      }
+      return { ok: true }
+    })
+
+    const session = createTestSession(
+      fakeLaunch({ permissionMode: 'ask' }),
+      rpc.connection,
+      (h) => {
+        handlers = h
+      }
+    )
+    await openTestSession(session, 'ask')
+    expect(session.runningPermissionMode).toBe('ask')
+
+    // 1. Ask -> Full access times out; ZCode may have applied Full access, so mode is now unknown.
+    await expect(session.applyPermissionMode('full-access')).rejects.toThrow(/timed out/i)
+    expect(session.runningPermissionMode).toBeUndefined()
+
+    // 2. Switching back to Ask fails; pre-send check must retry Ask and fail closed rather than sending.
+    await expect(session.applyPermissionMode('ask')).rejects.toThrow(/unable to change mode/i)
+    const blocked = await session.dispatch(
+      userDispatch('c-blocked', [{ type: 'text', text: 'Must not run under unknown Full access' }])
+    )
+    expect(blocked.state).toBe('rejected')
+    expect(rpc.calls.some((c) => c.method === 'session/send')).toBe(false)
+
+    // 3. A session.updated without a concrete permission mode (planEnabled-only or legacy plan)
+    //    must neither fabricate Ask nor let legacy-Plan short-circuit skip setMode(build).
+    handlers.onNotification?.('session/event', {
+      event: { type: 'session.updated', payload: { planEnabled: true } }
+    })
+    expect(session.runningPermissionMode).toBeUndefined()
+    handlers.onNotification?.('session/event', {
+      event: { type: 'session.updated', payload: { mode: 'plan' } }
+    })
+    await expect(session.applyPermissionMode('ask')).rejects.toThrow(/unable to change mode/i)
+    expect(
+      (await session.dispatch(userDispatch('c-plan-blocked', [{ type: 'text', text: 'Blocked' }])))
+        .state
+    ).toBe('rejected')
+    expect(rpc.calls.some((c) => c.method === 'session/send')).toBe(false)
+
+    // 4. Once ZCode confirms its real mode via state notification, runningPermissionMode recovers.
+    handlers.onNotification?.('session/stateUpdated', {
+      snapshot: { settings: { permission: { mode: 'yolo', planEnabled: false } } }
+    })
+    expect(session.runningPermissionMode).toBe('full-access')
+
+    // 5. Once Ask succeeds on the next dispatch retry, sending resumes safely under Ask.
+    failBuild = false
+    const allowed = await session.dispatch(
+      userDispatch('c-recovered', [{ type: 'text', text: 'Safe once Ask is confirmed' }])
+    )
+    expect(allowed).toMatchObject({ state: 'accepted' })
+    expect(session.runningPermissionMode).toBe('ask')
   })
 })
