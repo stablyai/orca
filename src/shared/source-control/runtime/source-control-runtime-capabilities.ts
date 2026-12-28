@@ -19,6 +19,8 @@ export const MOBILE_GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY =
 // Hosts with this capability let mobile call github.markPRDraft; older hosts hide Mark as draft.
 export const MOBILE_GITHUB_MARK_PR_DRAFT_RUNTIME_CAPABILITY =
   'mobile.github.markPRDraft.v1' as const
+export const GITHUB_MARK_PR_DRAFT_UPDATE_REQUIRED_MESSAGE =
+  'Converting a pull request to draft requires a newer Orca server. Update the server and try again.'
 export const GITHUB_MARK_PR_READY_UPDATE_REQUIRED_MESSAGE =
   'Marking a pull request ready requires a newer Orca server. Update the server and try again.'
 export const GITHUB_SUBMIT_PR_REVIEW_RUNTIME_CAPABILITY = 'github.submitPRReview.v1' as const

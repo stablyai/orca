@@ -260,3 +260,20 @@ export const ownPRReviewOpenWide = {
   ...at(900, scenarios.ownPR),
   interact: (frame: HTMLElement) => clickButton(frame, 'Submit a review')
 }
+
+async function openMoreActions(frame: HTMLElement): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  frame
+    .querySelector('button[aria-haspopup="menu"]')
+    ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+  await new Promise((resolve) => setTimeout(resolve, 300))
+}
+
+export const moreActionsOpenWide = {
+  ...at(900, scenarios.open),
+  interact: openMoreActions
+}
+export const moreActionsDraftWide = {
+  ...at(900, scenarios.draft),
+  interact: openMoreActions
+}

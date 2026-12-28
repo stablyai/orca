@@ -4,7 +4,7 @@ import { registerIpcHandlers, type IpcHandleRegistrar } from '../lazy-ipc-group'
 import type { GitHubPRMutationChannel } from '../../../shared/github/github-ipc-channels'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import type { GitHubPullRequestStateUpdate } from '../../../shared/work-items/issue-mutation-types'
-import { markPRReadyForReview } from '../../github/client/update/pr-ready'
+import { markPRDraft, markPRReadyForReview } from '../../github/client/update/pr-ready'
 import { mergePR } from '../../github/client/merge/merge-pr'
 import { normalizePRCheckHeadSha } from '../../../shared/github/checks/pr-check-head'
 import { removePRReviewers, requestPRReviewers } from '../../github/client/update/pr-reviewers'
@@ -147,6 +147,31 @@ export function registerGitHubPRMutationHandlers(
         return { ok: false, error: 'Invalid pull request number' }
       }
       const result = await markPRReadyForReview(
+        repo.path,
+        args.prNumber,
+        getGitHubRepoConnectionId(repo),
+        args.prRepo ?? null,
+        ...getGitHubLocalGitOptionArgs(store, repo)
+      )
+      broadcastSuccessfulPRMutation(result.ok, repo.path, repo.id, args.prNumber, event.sender.id)
+      return result
+    },
+    'gh:markPRDraft': async (
+      event,
+      args: GitHubRepoScopedArgs & {
+        prNumber: number
+        prRepo?: GitHubOwnerRepo | null
+      }
+    ) => {
+      const repo = assertRegisteredGitHubRepo(args, store)
+      if (
+        typeof args.prNumber !== 'number' ||
+        !Number.isInteger(args.prNumber) ||
+        args.prNumber < 1
+      ) {
+        return { ok: false, error: 'Invalid pull request number' }
+      }
+      const result = await markPRDraft(
         repo.path,
         args.prNumber,
         getGitHubRepoConnectionId(repo),
