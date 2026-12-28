@@ -242,3 +242,39 @@ it('invalidates cached open scan results for the repository', async () => {
     state: 'open'
   })
 })
+
+it('still finds an open PR outside the capped scan during creation lookup when a stale merged PR is inside it', async () => {
+  const staleMerged = makePr(12, UNICODE_BRANCH, { merged: true })
+  const openPr = makePr(99, UNICODE_BRANCH)
+  const closedPrs = [staleMerged, ...makeClosedPrs(320)]
+  readHead.mockResolvedValue('b'.repeat(40))
+  setMainHttpClient({
+    proxySession: () => null,
+    fetch: async (input) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith('/version')) {
+        return jsonResponse({ version: '1.25.1' })
+      }
+      if (url.pathname.endsWith('/pulls')) {
+        if (url.searchParams.get('limit') === '1') {
+          return jsonResponse([staleMerged])
+        }
+        const state = url.searchParams.get('state')
+        return pageResponse(state === 'open' ? [openPr] : closedPrs, url)
+      }
+      if (url.pathname.endsWith('/commits')) {
+        return jsonResponse([{ sha: HEAD_SHA }])
+      }
+      return jsonResponse({ state: 'success', statuses: [] })
+    }
+  })
+
+  expect(
+    await getGiteaPullRequestForBranchOrThrow('/repo', UNICODE_BRANCH, null, null, {
+      creationBaseBranch: 'main'
+    })
+  ).toMatchObject({
+    number: 99,
+    state: 'open'
+  })
+})

@@ -412,10 +412,12 @@ export async function getGiteaPullRequestForBranch(
       return normalizePullRequest(repo, linked)
     }
   }
-  if (scan?.status === 'capped' && raw === undefined) {
-    const beyondScan = await findByHeadFilter()
-    if (beyondScan !== undefined) {
-      return beyondScan ? resolveNormalizedPullRequest(repo, beyondScan, creationBase) : null
+  if (scan?.status === 'capped' && (raw === undefined || (creationBase && !raw))) {
+    if (raw === undefined) {
+      const beyondScan = await findByHeadFilter()
+      if (beyondScan !== undefined) {
+        return beyondScan ? resolveNormalizedPullRequest(repo, beyondScan, creationBase) : null
+      }
     }
     if (branchName) {
       return findCappedScanPullRequest({
