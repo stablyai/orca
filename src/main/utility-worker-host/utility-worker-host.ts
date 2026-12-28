@@ -4,14 +4,16 @@ import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-re
 import { RuntimeIpcLaunchError } from '../backend-desktop/runtime-ipc-host'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import {
-  slowProcessStartProgramForUtilityHost,
   trackSlowProcessStart,
-  type SlowProcessStartOutcome
+  type SlowProcessStartOutcome,
+  type SlowProcessStartProgram
 } from '../telemetry/slow-process-start-telemetry'
 import {
   UtilityWorkerHostCrashLoop,
   type UtilityWorkerHostCrashCap
 } from './utility-worker-host-crash-loop'
+import { HEAVY_WORKER_HOST_NAME } from './heavy-worker-host-name'
+import { JOURNAL_SQL_READER_HOST_NAME } from './journal-sql-reader-host-name'
 import { HostedWorker } from './hosted-worker'
 import {
   cancelHostIdleExit,
@@ -36,6 +38,14 @@ import {
   type UtilityWorkerSpawn
 } from './utility-worker-host-protocol'
 import { toError } from '#shared/errors/to-error'
+
+function slowProcessStartProgramForUtilityHost(serviceName: string): SlowProcessStartProgram {
+  return serviceName === JOURNAL_SQL_READER_HOST_NAME
+    ? 'chat_reader'
+    : serviceName === HEAVY_WORKER_HOST_NAME
+      ? 'heavy_worker'
+      : 'runtime_other'
+}
 
 /** A host that cannot start in time loses its workers to in-process threads. */
 const HOST_READY_TIMEOUT_MS = 4_000

@@ -12,7 +12,7 @@ import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
 } from '../worker-threads/worker-thread-entry-path'
-import { JOURNAL_SQL_READER_HOST_NAME } from '../native-chat/agent-session-journal/sql-reader/journal-sql-reader-host-name'
+import { JOURNAL_SQL_READER_HOST_NAME } from '../utility-worker-host/journal-sql-reader-host-name'
 import { setJournalSqlReaderSpawner } from '../native-chat/agent-session-journal/sql-reader/journal-sql-reader-spawn'
 import { JOURNAL_READER_REPLY_CREDIT_BYTES } from '../native-chat/agent-session-journal/sql-reader/journal-sql-reader-reply-credit'
 import {

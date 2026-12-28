@@ -1,26 +1,15 @@
 import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
-import { JOURNAL_SQL_READER_HOST_NAME } from '../native-chat/agent-session-journal/sql-reader/journal-sql-reader-host-name'
-import { HEAVY_WORKER_HOST_NAME } from '../utility-worker-host/heavy-worker-host-name'
 import { track } from './client'
 import { registerEventSamplingSessionReset } from './event-sampling'
 
 export const SLOW_PROCESS_START_THRESHOLD_MS = 4_000
 
 type SlowProcessStartProps = EventProps<'slow_process_start'>
+export type SlowProcessStartProgram = SlowProcessStartProps['program']
 export type SlowProcessStartOutcome = SlowProcessStartProps['outcome']
 
-const reportedPrograms = new Set<SlowProcessStartProps['program']>()
+const reportedPrograms = new Set<SlowProcessStartProgram>()
 registerEventSamplingSessionReset(() => reportedPrograms.clear())
-
-export function slowProcessStartProgramForUtilityHost(
-  serviceName: string
-): SlowProcessStartProps['program'] {
-  return serviceName === JOURNAL_SQL_READER_HOST_NAME
-    ? 'chat_reader'
-    : serviceName === HEAVY_WORKER_HOST_NAME
-      ? 'heavy_worker'
-      : 'runtime_other'
-}
 
 export function slowProcessStartDurationBucket(
   durationMs: number
@@ -35,7 +24,7 @@ export function slowProcessStartDurationBucket(
 }
 
 export function trackSlowProcessStart(args: {
-  program: SlowProcessStartProps['program']
+  program: SlowProcessStartProgram
   thread: SlowProcessStartProps['thread']
   outcome: SlowProcessStartOutcome
   durationMs: number
