@@ -1,3 +1,4 @@
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { normalizeAgentLaunchChoices } from '../../../../../shared/agent-launch/choices/agent-launch-choices'
 import {
   hasLegacyMatchTerminalSidebar,
@@ -67,8 +68,9 @@ export function stripRetiredWebChatSettings(
 }
 
 /** Browser-local keys that unrelated host settings.update replies must not overwrite. */
+/** A host's omitted keys here may have only some fields, and are still merged as if they had them all. */
 export function stripBrowserLocalRuntimeSettings(
-  settings: Partial<GlobalSettings>
+  settings: Omit<HostSettingsReply, 'sourceControlAi' | 'voice' | 'workspaceCleanupPolicy'>
 ): Partial<GlobalSettings> {
   const current = stripRetiredWebChatSettings(settings)
   for (const key of [
@@ -224,7 +226,7 @@ export function mergeSettings(
 
 /** The host's new-chat permission default (the host seeds from it), kept only when a known mode. */
 export function runtimeChatPermissionSetting(
-  settings: Partial<GlobalSettings>,
+  settings: Partial<Pick<GlobalSettings, 'nativeChatPermissionMode'>>,
   _includeAgentOverrides = true
 ): Pick<GlobalSettings, 'nativeChatPermissionMode'> {
   return isAgentChatPermissionMode(settings.nativeChatPermissionMode)
@@ -246,7 +248,7 @@ export function isStoredSettingsObject(raw: string | null): boolean {
 
 /** Workspace root and nesting settings owned by the paired serving host. */
 export function runtimeWorkspaceDirectorySettings(
-  settings: Partial<GlobalSettings>
+  settings: Partial<Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>>
 ): Partial<Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>> {
   return {
     ...(typeof settings.workspaceDir === 'string' ? { workspaceDir: settings.workspaceDir } : {}),
