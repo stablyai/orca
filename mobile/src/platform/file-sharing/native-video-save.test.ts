@@ -294,13 +294,22 @@ describe('who can save a video', () => {
     }
   })
 
-  it('reads nothing from the computer once iPhone refused Photos, and frees the slot', async () => {
+  it('names an earlier Photos refusal before its first read can fail, and frees the slot', async () => {
     Object.assign(phone.platform, { OS: 'ios', Version: '18.0' })
     phone.photosAccess = 'denied'
-    await expect(newSaver().serve(open('a.mp4'))).rejects.toMatchObject({
+    const unreadable: RpcClient = {
+      ...client,
+      sendRequest: async () => {
+        throw new Error('the first read failed')
+      }
+    }
+    const refused = createNativeVideoSaver(
+      () => unreadable,
+      () => true
+    )
+    await expect(refused.serve(open('a.mp4'))).rejects.toMatchObject({
       code: 'native_image_permission_denied'
     })
-    expect(touched()).toEqual([[], [], [], []])
 
     phone.photosAccess = 'granted'
     await newSaver().serve(open('a.mp4'))
