@@ -17,7 +17,9 @@ export function BotTreeFolderFaces({
   tree: BotSidebarTree
 }) {
   const t = useTranslate()
-  const bots = members.filter((entry) => entry.kind === 'bot')
+  const bots = members
+    .filter((entry) => entry.kind === 'bot')
+    .filter(({ id }) => tree.canRevealEntry(id, folderId))
   const active = bots.find(({ id }) => id === tree.activeEntryId)
   const faces = active
     ? [active, ...bots.filter(({ id }) => id !== active.id).slice(0, 2)]

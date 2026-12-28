@@ -130,5 +130,7 @@ export function useBotTreeAvatarReveal(
     unfoldBotFolder(entryId, isCurrent, { id: folderId, onFailure: cancel })
   }
 
-  return { focusRequest: targetFolded === false ? request : null, revealEntry }
+  const canRevealEntry = (entryId: string, folderId: string) =>
+    !list?.pinned || avatarPath(entryId)?.some(({ id }) => id === folderId) === true
+  return { focusRequest: targetFolded === false ? request : null, revealEntry, canRevealEntry }
 }
