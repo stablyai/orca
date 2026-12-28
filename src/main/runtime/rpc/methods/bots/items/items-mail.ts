@@ -279,7 +279,7 @@ export async function sendBotItemMail(
       orcaAuthored: 'item-mail'
     })
     noteQuestionEdge({ kind: 'mail', ids: [id] })
-    runtime.notifyMessageArrived(to, 'status')
+    runtime.parts.mail.notifyMessageArrived(to, 'status')
   }
   // Only mailed asks show in the chat; comments and status moves stay in the item's Activity, and
   // Orca's own automated mail (e.g. 3-day check-backs) wakes the bot without an extra chat note card.

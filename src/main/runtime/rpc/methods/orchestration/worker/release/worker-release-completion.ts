@@ -288,7 +288,7 @@ async function completeWorkerTerminalReleaseOnce(
     // A Keep open that won during the close, or another custody: no transition here, so nothing to announce.
     return receiptForUnchangedRelease(dispatchId, released, closed)
   }
-  runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
+  runtime.parts.mail.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
   return { dispatchId, state: 'released', processAction: closed, archive: archiveSummary(released) }
 }
 

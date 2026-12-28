@@ -135,9 +135,9 @@ beforeEach(async () => {
     getExistingOrchestrationDb: () => mail,
     parts: {
       chatHost: { ensureStructuredAgentSessionHost: async () => {} },
-      chats: { publishStructuredAgentSessionTab: async () => {}, chatTabPersonOf: () => 'owner' }
+      chats: { publishStructuredAgentSessionTab: async () => {}, chatTabPersonOf: () => 'owner' },
+      mail: { notifyMessageArrived: () => {} }
     },
-    notifyMessageArrived: () => {},
     lookAround: { botOfLook: (id: string) => looks.get(id) ?? null, botOfTidyUp: () => null },
     bots: {
       list: () => [MAKER, FIXER],

@@ -77,7 +77,7 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
       const requested = db.terminalReleases.requestWorkerTerminalRelease(params.dispatch)
       if (requested.disposition === 'released') {
         await closeWorkerBoundTerminals(runtime, db, params.dispatch)
-        runtime.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
+        runtime.parts.mail.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
         return {
           dispatchId: params.dispatch,
           state: 'released',

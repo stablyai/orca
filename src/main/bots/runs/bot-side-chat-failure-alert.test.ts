@@ -191,7 +191,6 @@ function runtime(options?: { botList?: () => ReturnType<typeof makeTestBot>[] })
     bots: { list: options?.botList ?? (() => [bot]), setHome: async () => bot },
     getOrchestrationDb: () => db,
     getExistingOrchestrationDb: () => db,
-    notifyMessageArrived: (to: string, type: string) => woke.push({ to, type }),
     lookAround: {
       botOfLook: (id: string) => (id === lookAroundSession ? bot.id : null),
       botOfTidyUp: () => null
@@ -208,7 +207,8 @@ function runtime(options?: { botList?: () => ReturnType<typeof makeTestBot>[] })
     },
     parts: {
       chatHost: { ensureStructuredAgentSessionHost: async () => {} },
-      chats: { hasPublishedStructuredAgentSessionTab: () => true }
+      chats: { hasPublishedStructuredAgentSessionTab: () => true },
+      mail: { notifyMessageArrived: (to: string, type: string) => woke.push({ to, type }) }
     }
   } as never
 }

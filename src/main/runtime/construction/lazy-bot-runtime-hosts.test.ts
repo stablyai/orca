@@ -115,7 +115,7 @@ it('keeps both recovery and live room mail unread during a quit, then resumes on
   await vi.advanceTimersByTimeAsync(0)
   expect(unread()).toEqual([stored.id])
   const live = mail()
-  runtime.notifyMessageArrived(address)
+  runtime.parts.mail.notifyMessageArrived(address)
   expect(unread()).toEqual([stored.id, live.id])
   quit.clearHostQuitPending()
   runtime.parts.window.windowOwnership.resumeAfterQuitAborted()
@@ -166,7 +166,7 @@ it('retains a saved room’s mail across a rejected import', async () => {
   vi.doMock('../../bots/core/bot-subsystems', () => {
     throw new Error('transient import failure')
   })
-  runtime.notifyMessageArrived(address)
+  runtime.parts.mail.notifyMessageArrived(address)
   await expect(slot.loadBotSubsystems()).rejects.toThrow()
   expect(unread()).toEqual([late.id])
   vi.doUnmock('../../bots/core/bot-subsystems')

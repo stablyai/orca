@@ -59,7 +59,7 @@ function applyAccess(
   }
   notifyPairedServerCardsChanged(runtime)
   // The loop runs so the server updates its bot roster, and answers go back when it can.
-  runtime.ensureOrchestrationPeerMailRelay(route.environmentId)
+  runtime.parts.mail.ensureOrchestrationPeerMailRelay(route.environmentId)
   if (allowed) {
     admitPairedServerAsksNow(runtime, route.environmentId)
   }
@@ -109,7 +109,7 @@ export async function decidePairedServerAsk(
     onceApproved.add(messageId)
     // The server's next waiting ask, if any, shows the prompt again.
     notifyPairedServerCardsChanged(runtime)
-    runtime.ensureOrchestrationPeerMailRelay(card.environment_id)
+    runtime.parts.mail.ensureOrchestrationPeerMailRelay(card.environment_id)
     admitPairedServerAsksNow(runtime, card.environment_id)
     return true
   }
@@ -127,7 +127,7 @@ export async function decidePairedServerAsk(
       return false
     }
     notifyPairedServerCardsChanged(runtime)
-    runtime.ensureOrchestrationPeerMailRelay(card.environment_id)
+    runtime.parts.mail.ensureOrchestrationPeerMailRelay(card.environment_id)
     return true
   }
   return applyAccess(
