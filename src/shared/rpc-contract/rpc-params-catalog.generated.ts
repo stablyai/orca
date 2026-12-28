@@ -828,7 +828,8 @@ import {
   FederationFleetSnapshotParams,
   FederationOutputReadParams,
   FederationReadParams,
-  FederationReleaseParams
+  FederationReleaseParams,
+  FederationStopParams
 } from './orchestration/orchestration-federation-control-params'
 import {
   FederationAckParams,
@@ -2364,7 +2365,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.federationRelease': FederationReleaseParams,
   'orchestration.federationRetain': FederationDispatchParams,
   'orchestration.federationShow': FederationDispatchParams,
-  'orchestration.federationStop': FederationDispatchParams,
+  'orchestration.federationStop': FederationStopParams,
   'orchestration.gateCreate': GateCreateParams,
   'orchestration.gateList': GateListParams,
   'orchestration.gateResolve': GateResolveParams,

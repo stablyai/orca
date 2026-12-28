@@ -71,6 +71,8 @@ export async function stopSingleWorker(
     const begun = db.workerStops.beginWorkerStop(dispatchId, runtime.getRuntimeId(), {
       retryUnproven: options.retryUnproven
     })
+    // An older host ignores the retry and refuses those helpers, as before.
+    const stopParams = { dispatchId, ...(options.retryUnproven ? { retryUnproven: true } : {}) }
     if (begun.disposition === 'already_settled') {
       // Its host may still run helpers an earlier, partial stop left; a capable host stops them.
       const settled = settledReceipt(dispatchId, begun.worker.state)
@@ -81,7 +83,7 @@ export async function stopSingleWorker(
         }
         const remote = await call(
           'orchestration.federationStop',
-          { dispatchId },
+          stopParams,
           orchestrationMutation.requestId
         )
         return {
@@ -109,7 +111,7 @@ export async function stopSingleWorker(
         )
       }
       const remote = RemoteStopReceipt.parse(
-        await call('orchestration.federationStop', { dispatchId }, orchestrationMutation.requestId)
+        await call('orchestration.federationStop', stopParams, orchestrationMutation.requestId)
       )
       if (remote.state === 'stopped') {
         const worker = db.workerStops.reconcileFederatedWorkerStop(dispatchId)

@@ -17,6 +17,7 @@ import { readRemoteAttachmentArchive } from './remote-attachment-archive-read'
 import { readWorkerModelWaitStall } from '../workers/turn-stops/worker-model-wait-stalls'
 import {
   FederationDispatchParams,
+  FederationStopParams,
   FederationFleetSnapshotParams,
   FederationOutputReadParams,
   FederationReadParams,
@@ -266,7 +267,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
-    params: FederationDispatchParams,
+    params: FederationStopParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint, orchestrationMutation }) => {
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)
       // Helpers this worker started on this host are only in this host's database.
@@ -274,7 +275,8 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
         runtime,
         params.dispatchId,
         orchestrationMutation,
-        await stopRemoteAttachment(runtime, params)
+        await stopRemoteAttachment(runtime, params),
+        { retryUnproven: params.retryUnproven }
       )
     }
   })
