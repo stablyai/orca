@@ -4021,6 +4021,7 @@
       "errors": {
         "authMethodsFailed": "All configured authentication methods failed",
         "badPassphrase": "Cannot parse privateKey: OpenSSH key integrity check failed -- bad passphrase?",
+        "connectionChanged": "SSH connection changed; refresh and try again",
         "connectionRefused": "Connection refused",
         "connectionTimedOut": "Connection timed out",
         "handshakeLost": "Connection lost before handshake",

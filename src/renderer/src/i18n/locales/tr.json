@@ -1991,6 +1991,7 @@
       "errors": {
         "authMethodsFailed": "Yapılandırılan kimlik doğrulama yöntemlerinin tümü başarısız oldu",
         "badPassphrase": "Özel anahtar okunamadı: OpenSSH anahtar bütünlüğü denetimi başarısız oldu. Anahtar parolası yanlış olabilir.",
+        "connectionChanged": "SSH bağlantısı değişti. Yenileyip tekrar deneyin.",
         "connectionRefused": "Bağlantı reddedildi",
         "connectionTimedOut": "Bağlantı zaman aşımına uğradı",
         "handshakeLost": "El sıkışma tamamlanmadan bağlantı kesildi",

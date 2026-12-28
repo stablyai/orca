@@ -767,6 +767,7 @@
       "errors": {
         "authMethodsFailed": "구성된 모든 인증 방법이 실패했습니다",
         "badPassphrase": "privateKey를 파싱할 수 없습니다: OpenSSH 키 무결성 검사에 실패했습니다 -- 암호가 잘못되었나요?",
+        "connectionChanged": "SSH 연결이 변경되었습니다. 새로고침한 후 다시 시도하세요.",
         "connectionRefused": "연결이 거부되었습니다",
         "connectionTimedOut": "연결 시간이 초과되었습니다",
         "handshakeLost": "핸드셰이크 전에 연결이 끊어졌습니다",

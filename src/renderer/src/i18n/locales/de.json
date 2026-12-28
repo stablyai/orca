@@ -2178,6 +2178,7 @@
       "errors": {
         "authMethodsFailed": "Alle konfigurierten Authentifizierungsmethoden sind fehlgeschlagen",
         "badPassphrase": "privateKey kann nicht gelesen werden: Integritätsprüfung des OpenSSH-Schlüssels fehlgeschlagen – falsche Passphrase?",
+        "connectionChanged": "Die SSH-Verbindung hat sich geändert. Aktualisiere die Ansicht und versuche es erneut.",
         "connectionRefused": "Verbindung abgelehnt",
         "connectionTimedOut": "Zeitüberschreitung der Verbindung",
         "handshakeLost": "Verbindung vor dem Handshake verloren",

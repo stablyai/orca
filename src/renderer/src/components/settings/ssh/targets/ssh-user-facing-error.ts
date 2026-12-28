@@ -50,6 +50,11 @@ const KNOWN_SSH_ERRORS: { test: RegExp; key: string; fallback: string }[] = [
     fallback: 'Host not found'
   },
   {
+    test: /^SSH connection changed; refresh and try again$/,
+    key: 'settings.ssh.errors.connectionChanged',
+    fallback: 'SSH connection changed; refresh and try again'
+  },
+  {
     test: /connect ECONNREFUSED/i,
     key: 'settings.ssh.errors.connectionRefused',
     fallback: 'Connection refused'

@@ -2985,6 +2985,7 @@
       "errors": {
         "authMethodsFailed": "Todos os métodos de autenticação configurados falharam",
         "badPassphrase": "Não foi possível analisar a chave privada: a verificação de integridade da chave OpenSSH falhou. A frase secreta está incorreta?",
+        "connectionChanged": "A conexão SSH mudou. Atualize a tela e tente novamente.",
         "connectionRefused": "Conexão recusada",
         "connectionTimedOut": "A conexão expirou",
         "handshakeLost": "Conexão perdida antes do handshake",

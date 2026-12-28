@@ -788,6 +788,7 @@
       "errors": {
         "authMethodsFailed": "所有已配置的身份验证方法均失败",
         "badPassphrase": "无法解析私钥：OpenSSH 密钥完整性检查失败——口令不正确？",
+        "connectionChanged": "SSH 连接已更改，请刷新后重试。",
         "connectionRefused": "连接被拒绝",
         "connectionTimedOut": "连接超时",
         "handshakeLost": "握手完成前连接已断开",

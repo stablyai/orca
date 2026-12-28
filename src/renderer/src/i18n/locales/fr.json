@@ -1456,6 +1456,7 @@
       "errors": {
         "authMethodsFailed": "Toutes les méthodes d'authentification configurées ont échoué",
         "badPassphrase": "Impossible d'analyser privateKey : échec du contrôle d'intégrité de la clé OpenSSH -- phrase secrète incorrecte ?",
+        "connectionChanged": "La connexion SSH a changé. Actualisez la vue et réessayez.",
         "connectionRefused": "Connexion refusée",
         "connectionTimedOut": "La connexion a expiré",
         "handshakeLost": "Connexion perdue avant la négociation",

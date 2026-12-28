@@ -1998,6 +1998,7 @@
       "errors": {
         "authMethodsFailed": "所有已設定的驗證方式都失敗",
         "badPassphrase": "無法解析私密金鑰：OpenSSH 金鑰完整性檢查失敗，可能是金鑰密碼錯誤？",
+        "connectionChanged": "SSH 連線已變更，請重新整理後再試一次。",
         "connectionRefused": "連線遭拒",
         "connectionTimedOut": "連線逾時",
         "handshakeLost": "交握前連線中斷",

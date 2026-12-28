@@ -796,6 +796,7 @@
       "errors": {
         "authMethodsFailed": "Fallaron todos los métodos de autenticación configurados",
         "badPassphrase": "No se puede analizar la clave privada: falló la comprobación de integridad de la clave OpenSSH. ¿Frase de contraseña incorrecta?",
+        "connectionChanged": "La conexión SSH ha cambiado. Actualiza la vista y vuelve a intentarlo.",
         "connectionRefused": "Conexión rechazada",
         "connectionTimedOut": "Se agotó el tiempo de espera de la conexión",
         "handshakeLost": "Se perdió la conexión antes del handshake",

@@ -788,6 +788,7 @@
       "errors": {
         "authMethodsFailed": "設定されたすべての認証方法が失敗しました",
         "badPassphrase": "privateKey を解析できません: OpenSSH キーの整合性チェックに失敗しました -- パスフレーズが間違っていませんか？",
+        "connectionChanged": "SSH 接続が変更されました。表示を更新してからもう一度お試しください。",
         "connectionRefused": "接続が拒否されました",
         "connectionTimedOut": "接続がタイムアウトしました",
         "handshakeLost": "ハンドシェイク前に接続が切断されました",
