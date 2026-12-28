@@ -5105,7 +5105,7 @@
         "04008e6c46": "Démarrer l'espace de travail",
         "a4fcc57522": "Aucun commentaire pour le moment.",
         "fde849b2b6": "Commentaires",
-        "9dc54172db": "Fermer · Esc",
+        "9dc54172db": "Fermer · Échap",
         "0190b760c1": "Ouvrir dans Linear",
         "04a442f796": "Prévisualisez et modifiez le ticket Linear sélectionné.",
         "d369841269": "Envoyer le commentaire",
@@ -5580,7 +5580,7 @@
         "d09b7631b7": "Échec du changement de site Jira.",
         "8029e2bd4d": "Sélectionnez une équipe Linear à ouvrir dans Linear",
         "609532fae7": "Échec de l'enregistrement de la source de tâches par défaut.",
-        "4826fd1ad8": "Fermer · Esc",
+        "4826fd1ad8": "Fermer · Échap",
         "1a06219d5c": "Fermer les tâches",
         "3f594861a5": "Échec de l'enregistrement de la sélection d'équipe.",
         "d0d570b306": "Échec du changement d'espace de travail Linear.",
@@ -8201,7 +8201,7 @@
           "allSources": "Tous",
           "clearFilters": "Réinitialiser les filtres",
           "closeSkills": "Fermer les skills",
-          "closeTooltip": "Fermer · Esc",
+          "closeTooltip": "Fermer · Échap",
           "moreActions": "Plus d'actions",
           "sharedLinks": "Liens partagés",
           "emptyCopy": "Les dossiers de skills analysés sont vides. Installez un bundle partagé, ou actualisez après avoir ajouté un skill.",
@@ -8548,7 +8548,7 @@
         },
         "SkillsSelectionHeader": {
           "exit": "Quitter la sélection",
-          "exitTooltip": "Quitter la sélection · Esc",
+          "exitTooltip": "Quitter la sélection · Échap",
           "title": "Sélectionner les skills à partager",
           "selectAll": "Sélectionner les {{count}} éligibles",
           "clear": "Effacer",
@@ -14825,7 +14825,7 @@
         },
         "MobilePairingSetupSection": {
           "title": "Jumeler un téléphone",
-          "overview": "Générez un QR code, puis scannez-le dans Orca Mobile sous Jumeler le bureau.",
+          "overview": "Générez un QR code, puis scannez-le dans Orca Mobile sous Appairer un ordinateur.",
           "step1Title": "Connexion",
           "step2Title": "Adresse de cet ordinateur",
           "step2LocalDescription": "Le téléphone doit pouvoir joindre cette adresse via Tailscale ou le Wi‑Fi.",
@@ -14929,8 +14929,8 @@
           "shortcutOther": "⇧+Ctrl+clic"
         },
         "BrowserLinkRoutingModifierSetting": {
-          "titleSystem": "Maintenez Shift pour ouvrir dans votre navigateur web",
-          "titleOrca": "Maintenez Shift pour ouvrir dans Orca",
+          "titleSystem": "Maintenez Maj pour ouvrir dans votre navigateur web",
+          "titleOrca": "Maintenez Maj pour ouvrir dans Orca",
           "descriptionSystem": "Utilisez {{chord}}+clic pour ouvrir un lien dans votre navigateur système.",
           "descriptionOrca": "Utilisez {{chord}}+clic pour ouvrir un lien dans Orca plutôt que dans votre navigateur système."
         },
@@ -15315,7 +15315,7 @@
           "saveFailedHelp": "L'hôte a été vérifié, mais Orca n'a pas pu l'enregistrer. Vérifiez le nom et le stockage local des paramètres, puis réessayez.",
           "differentServer": "Ce lien est pour un autre serveur",
           "differentServerHelp": "Ce lien d’appairage est destiné à un autre serveur. Créez le lien sur le serveur que vous souhaitez appairer à nouveau.",
-          "loopbackRecoveryTunnel": "Sur l’autre ordinateur, ouvrez « Partager cet ordinateur » et créez un lien pour « Un autre appareil » avec son adresse Tailscale ou LAN. Si vous y accédez via un tunnel SSH, activez l’option ci-dessous.",
+          "loopbackRecoveryTunnel": "Sur l’autre ordinateur, ouvrez « Partager cet ordinateur » et créez un lien pour « Autre appareil » avec son adresse Tailscale ou LAN. Si vous y accédez via un tunnel SSH, activez l’option ci-dessous.",
           "sshTunnelReach": "J’accède à cette adresse via un tunnel SSH",
           "addServerWithTunnel": "Ajouter via un tunnel",
           "addServer": "Ajouter un serveur",
@@ -15363,25 +15363,25 @@
           "signIn": "Se connecter à Orca",
           "title": "Artefacts",
           "description": "Partagez des fichiers HTML et Markdown avec votre équipe et gérez leurs liens publics.",
-          "howToTitle": "Comment utiliser Artifacts",
+          "howToTitle": "Comment utiliser Artefacts",
           "howToDescription": "Publiez des fichiers HTML ou Markdown sous forme de liens publics, puis partagez-les avec votre équipe.",
           "shareStepTitle": "Choisir un fichier à partager",
           "shareStepDescription": "Ouvrez un fichier HTML ou Markdown et sélectionnez Partager comme artifact, ou demandez à un agent de le partager.",
           "linkStepTitle": "Copier le lien public",
           "linkStepDescription": "Après publication, copiez le lien et envoyez-le à votre équipe.",
           "manageStepTitle": "Gérer dans Orca",
-          "manageStepDescription": "Ouvrez Artifacts depuis la barre latérale pour prévisualiser ou supprimer des liens.",
-          "showButtonDescription": "Afficher le raccourci Artifacts dans la barre latérale.",
+          "manageStepDescription": "Ouvrez Artefacts depuis la barre latérale pour prévisualiser ou supprimer des liens.",
+          "showButtonDescription": "Afficher le raccourci Artefacts dans la barre latérale.",
           "openArtifactsDescriptionV2": "Prévisualisez, copiez et gérez les liens partagés via votre compte.",
           "signInTitle": "Se connecter pour partager des artifacts",
           "signInDescription": "Utilisez votre compte Orca pour téléverser des artifacts et gérer leurs liens publics.",
           "signInAgain": "Se reconnecter",
           "enableStepTitle": "Activer le partage d'artifacts",
-          "enableStepWebDescription": "Ouvrez Paramètres → Artifacts dans l'app Orca de bureau sur l'appareil hôte et activez la publication.",
+          "enableStepWebDescription": "Ouvrez Paramètres → Artefacts dans l'app Orca de bureau sur l'appareil hôte et activez la publication.",
           "enableStepDescription": "Activez « Autoriser la publication de liens d'artifacts publics » ci-dessus.",
           "allowPublishing": "Autoriser la publication de liens d'artifacts publics",
-          "allowPublishingWebDescription": "Bureau uniquement. Ouvrez Paramètres → Artifacts sur l'appareil hôte pour modifier ce paramètre.",
-          "allowPublishingDescription": "Toute personne ayant le lien peut consulter le HTML ou Markdown publié. Les liens restent publics jusqu’à leur suppression dans Artifacts.",
+          "allowPublishingWebDescription": "Bureau uniquement. Ouvrez Paramètres → Artefacts sur l'appareil hôte pour modifier ce paramètre.",
+          "allowPublishingDescription": "Toute personne ayant le lien peut consulter le HTML ou Markdown publié. Les liens restent publics jusqu’à leur suppression dans Artefacts.",
           "howToDescriptionDisabled": "Activez le partage d'artifacts ci-dessus pour publier des fichiers HTML ou Markdown sous forme de liens publics.",
           "allowPublishingSearchDescription": "Autoriser Orca à publier des fichiers HTML et Markdown sous forme de liens publics.",
           "keywordArtifacts": "artefacts",
@@ -15392,14 +15392,14 @@
           "keywordHtml": "HTML",
           "keywordMarkdown": "Markdown",
           "keywordUpload": "télécharger",
-          "09f41ce46c": "Afficher le bouton Artifacts",
-          "7b2b114099": "Ouvrir Artifacts"
+          "09f41ce46c": "Afficher le bouton Artefacts",
+          "7b2b114099": "Ouvrir Artefacts"
         },
         "orcaAccount": {
           "connected": "Connecté",
           "reconnectRequired": "Votre session a expiré. Reconnectez-vous pour utiliser les fonctions cloud.",
           "unavailable": "La connexion Orca n'est pas disponible dans ce build.",
-          "signedOut": "Connectez-vous pour utiliser Artifacts, Orca Relay et les autres fonctionnalités cloud.",
+          "signedOut": "Connectez-vous pour utiliser Artefacts, Orca Relay et les autres fonctionnalités cloud.",
           "checking": "Vérification de l'état du compte…",
           "account": "Compte Orca",
           "signOut": "Se déconnecter",
@@ -15407,7 +15407,7 @@
           "signIn": "Se connecter à Orca",
           "title": "Compte Orca",
           "description": "Partagez instantanément votre travail et accédez à votre poste depuis Orca Mobile, où que vous soyez.",
-          "searchDescription": "Connectez-vous ou déconnectez-vous du compte utilisé par Artifacts et Orca Relay.",
+          "searchDescription": "Connectez-vous ou déconnectez-vous du compte utilisé par Artefacts et Orca Relay.",
           "managed": "Votre équipe gère certains paramètres d’Orca.",
           "deviceReportNamedViewers": "Les propriétaires et administrateurs de {{teams}} peuvent consulter les rapports de cet appareil.",
           "deviceReportViewers": "Les propriétaires et administrateurs de l’équipe peuvent consulter les rapports de cet appareil.",
@@ -15430,8 +15430,8 @@
           "mdmManaged": "Votre organisation exige la connexion sur cet appareil."
         },
         "automations": {
-          "showButtonDescription": "Afficher le raccourci Automations dans la barre latérale.",
-          "howItWorksTitle": "Fonctionnement des Automations",
+          "showButtonDescription": "Afficher le raccourci Automatisations dans la barre latérale.",
+          "howItWorksTitle": "Fonctionnement des automatisations",
           "howItWorksDescription": "Planifiez les exécutions d’agents et consultez leurs résultats ensemble.",
           "defineStepTitle": "Décrire le travail",
           "defineStepDescription": "Choisissez un projet, un agent, un prompt et une planification.",
@@ -15447,7 +15447,7 @@
           "keywordAgent": "agent",
           "keywordRuns": "exécutions",
           "d92f253d2d": "Afficher le bouton Automatisations",
-          "9cb6e73d53": "Ouvrir Automations"
+          "9cb6e73d53": "Ouvrir les automatisations"
         },
         "AgentAwakeSetting": {
           "on": "Activé",
@@ -16536,7 +16536,7 @@
             "shortcut": "raccourci"
           },
           "helpLabel": "À propos du plugin Claude",
-          "helpTooltip": "Orca charge un plugin local dans les nouveaux terminaux Claude CLI et ajoute un raccourci. Nécessite Claude 2.1.300+ et les hooks d’état des agents. Les raccourcis supprimés restent supprimés.",
+          "helpTooltip": "Orca charge un plugin local dans les nouveaux terminaux Claude CLI et ajoute un raccourci. Nécessite Claude 2.1.300+ et les hooks de statut des agents. Les raccourcis supprimés restent supprimés.",
           "policyTitle": "Ignoré automatiquement.",
           "policyBody": "La politique Claude de votre organisation bloque les plugins ; Claude CLI démarre donc normalement sans lui."
         },
@@ -16779,8 +16779,8 @@
           "primarySelectionMiddleClickPaste": "Collage par clic du milieu depuis la sélection",
           "terminalBackgroundOpacity": "Opacité de l'arrière-plan",
           "terminalBoldBrightColors": "Gras en couleurs vives",
-          "terminalColorOverrides": "Remplacements de couleurs",
-          "terminalColorOverridesLight": "Remplacements de couleurs (clair)",
+          "terminalColorOverrides": "Surcharges de couleurs",
+          "terminalColorOverridesLight": "Surcharges de couleurs (clair)",
           "terminalCursorBlink": "Clignotement du curseur",
           "terminalCursorOpacity": "Opacité du curseur",
           "terminalCursorStyle": "Style du curseur",
@@ -16792,7 +16792,7 @@
           "terminalFontFamily": "Famille de police",
           "terminalFontSize": "Taille de police",
           "terminalFontWeight": "Graisse de police",
-          "terminalInactivePaneOpacity": "Opacité des panneaux inactifs",
+          "terminalInactivePaneOpacity": "Opacité des volets inactifs",
           "terminalInlineImages": "Images intégrées",
           "terminalLineHeight": "Hauteur de ligne",
           "terminalMinimumContrastRatio": "Contraste des couleurs",
@@ -18690,7 +18690,7 @@
             "permission": {
               "card": {
                 "f696515944": "Cliquez sur Autoriser dans la boîte de dialogue macOS.",
-                "721d2bedb6": "Activez « Autoriser les notifications pour Orca » dans Réglages Système."
+                "721d2bedb6": "Activez « Autoriser les notifications » pour Orca dans Réglages Système."
               }
             }
           }
@@ -18863,7 +18863,7 @@
           "androidHelp": {
             "guide": "Guide d'installation"
           },
-          "openAppAndScan": "Ouvrez Orca Mobile, appuyez sur <strong>Appairer l'ordinateur</strong> et scannez le code."
+          "openAppAndScan": "Ouvrez Orca Mobile, appuyez sur <strong>Appairer un ordinateur</strong> et scannez le code."
         },
         "MobilePage": {
           "e17393c6a3": "Aperçu du téléphone",
@@ -18875,7 +18875,7 @@
           "diagnosticsCopyFailed": "Échec de la copie des diagnostics"
         },
         "MobilePageToolbar": {
-          "ad2284a9e2": "Fermer · Esc",
+          "ad2284a9e2": "Fermer · Échap",
           "9883b58693": "Fermer Orca Mobile",
           "fb5f28330e": "Afficher dans la barre latérale",
           "c669abcf8f": "Masquer de la barre latérale",
@@ -22282,7 +22282,7 @@
           "moreAvailableCopy": "Chargez la page suivante pour continuer.",
           "loadMoreFailed": "Impossible de charger davantage d'artifacts.",
           "publishingOff": "La publication est désactivée",
-          "publishingOffCopy": "Rien sur cet appareil ne peut encore créer de lien d'artifact public. Autorisez la publication dans Paramètres → Artifacts, puis partagez depuis un fichier HTML ou Markdown ouvert, ou demandez à votre agent.",
+          "publishingOffCopy": "Rien sur cet appareil ne peut encore créer de lien d'artifact public. Autorisez la publication dans Paramètres → Artefacts, puis partagez depuis un fichier HTML ou Markdown ouvert, ou demandez à votre agent.",
           "openArtifactsSettings": "Paramètres des artefacts",
           "retry": "Réessayer",
           "reconnectHeading": "Se reconnecter à Orca",
@@ -22335,7 +22335,7 @@
           "signIn": "Se connecter",
           "publishingOffTitle": "Le partage d'artifacts est désactivé",
           "publishingOffDescription": "Découvrez les liens publics et activez le partage dans les paramètres.",
-          "openSettings": "Ouvrir les paramètres Artifacts",
+          "openSettings": "Ouvrir les paramètres Artefacts",
           "sharing": "Partage…",
           "sharePublicLink": "Partager le lien public",
           "shareAnyway": "Partager quand même",
@@ -23259,7 +23259,7 @@
         "waitForWorkerTask": "Réessayez une fois cette tâche terminée."
       },
       "composer": {
-        "planMode": "Planifier",
+        "planMode": "Plan",
         "imageUnavailable": "Aperçu indisponible",
         "agents": "Agents",
         "recent": "Récents",
@@ -24877,9 +24877,9 @@
         "callerSent": "L’appelant a envoyé",
         "external": "Contenu externe · envoyé au bot comme information, pas comme instructions",
         "shortened": "Raccourci à 4 096 caractères, tel qu’envoyé au bot.",
-        "memberAccess": "{{name}} figurait dans « Qui peut demander » lors de cette exécution.",
-        "someMemberAccess": "Une personne figurant dans « Qui peut demander » a envoyé ceci lors de l’exécution.",
-        "otherAccess": "Ne figure pas dans « Qui peut demander », ou accès inconnu.",
+        "memberAccess": "{{name}} figurait dans « Qui peut solliciter le bot » lors de cette exécution.",
+        "someMemberAccess": "Une personne figurant dans « Qui peut solliciter le bot » a envoyé ceci lors de l’exécution.",
+        "otherAccess": "Ne figure pas dans « Qui peut solliciter le bot », ou accès inconnu.",
         "ownerAccess": "Du propriétaire du bot.",
         "sampleCall": "Appel d’exemple",
         "firstCall": "Premier appel",
@@ -25449,9 +25449,9 @@
         "preview": "Prévisualiser la pièce jointe"
       },
       "lookAround": {
-        "turnedOff_one": "Exploration désactivée : la dernière tentative ({{count}}) a échoué. Réactivez-la dans les Paramètres.",
-        "turnedOff_other": "Exploration désactivée : les {{count}} dernières tentatives ont échoué. Réactivez-la dans les Paramètres.",
-        "turnedOff_many": "Exploration désactivée : les {{count}} dernières tentatives ont échoué. Réactivez-la dans les Paramètres."
+        "turnedOff_one": "Tour d’horizon désactivé : la dernière tentative ({{count}}) a échoué. Réactivez-le dans les Paramètres.",
+        "turnedOff_other": "Tour d’horizon désactivé : les {{count}} dernières tentatives ont échoué. Réactivez-le dans les Paramètres.",
+        "turnedOff_many": "Tour d’horizon désactivé : les {{count}} dernières tentatives ont échoué. Réactivez-le dans les Paramètres."
       },
       "sharedHeld": {
         "waiting": "En attente de l’ordinateur de {{owner}}",
@@ -32537,7 +32537,7 @@
       "noMatchLine": "Créez un bot vierge et dites-lui à quoi il sert dans son premier chat.",
       "blankFor": "Bot vierge pour « {{query}} »",
       "clearSearch": "Effacer la recherche",
-      "closeTooltip": "Fermer · Esc",
+      "closeTooltip": "Fermer · Échap",
       "fromLink": "Depuis un lien",
       "search": "Rechercher des modèles",
       "aboutTemplate": "À propos de {{name}}",
