@@ -96,7 +96,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
             )?.repoId
       })
 
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       // Synchronous through the insert, so a racing start on the same terminal is refused before any wait.
       const releaseTerminalClaim = claimTerminalForRemoteAttach(db, params.terminal, runtime, {
         dispatchId: params.dispatchId,
@@ -179,7 +179,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
                 `Terminal ${terminalHandle} is not running a recognized agent.`
               )
             }
-            launch.receipt = reusedWorkerLaunchReceipt(runtime, launch.receipt, {
+            launch.receipt = reusedWorkerLaunchReceipt(runtime.parts.mail, launch.receipt, {
               address: terminalHandle,
               terminalHandle,
               orcaSessionId: null

@@ -69,7 +69,7 @@ export type WorkerSetupReceipt = {
 }
 
 export function requireWorkerAuthority(runtime: OrcaRuntimeService, terminalHandle: string) {
-  const authority = runtime.getOrchestrationDispatchAuthority(terminalHandle)
+  const authority = runtime.parts.orchestration.getOrchestrationDispatchAuthority(terminalHandle)
   const paneKey = authority?.paneKey ?? runtime.getTerminalPaneKey(terminalHandle)
   const processIncarnation =
     authority?.processIncarnation ?? runtime.getTerminalProcessIncarnation(terminalHandle)
@@ -254,7 +254,7 @@ export function monitorWorkerSetup(args: {
           terminalHandle: setupTerminal.id
         })
       })
-      args.runtime.notifyMessageArrived(message.to_handle, message.type)
+      args.runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
     })
     .catch(() => undefined)
 }

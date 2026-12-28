@@ -122,7 +122,7 @@ describe('worker archive execution boundaries (#88729)', () => {
     const { db, path } = openFileDb()
     f.db.close()
     f.db = db
-    vi.spyOn(f.runtime, 'getOrchestrationDb').mockReturnValue(db)
+    vi.spyOn(f.runtime.parts.orchestration, 'getOrchestrationDb').mockReturnValue(db)
 
     db.db
       .prepare(

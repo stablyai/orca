@@ -1,4 +1,3 @@
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { CrossStoreParentRef } from '../../shared/worktree/lineage-types'
 import type { WorkspaceBotOwner } from '../../shared/worktree/types'
@@ -154,7 +153,7 @@ async function inferCallerCrossStoreParent(
     return notNested("this machine's Orca didn't answer in time.")
   }
   try {
-    const status = (await client.call<RuntimeStatus>('status.get')).result
+    const status = (await client.call('status.get')).result
     if (!supportsCrossStoreLineage(status.capabilities)) {
       return notNested(`${serverLabel(client)} needs an Orca update to nest across machines.`)
     }
@@ -281,7 +280,7 @@ async function assertFolderParentSetSupportedBy(
   client: RuntimeClient,
   folderKey: string
 ): Promise<string> {
-  const status = (await client.call<RuntimeStatus>('status.get')).result
+  const status = (await client.call('status.get')).result
   assertFolderParentSetSupported(status.capabilities, client.environmentSelector ?? 'this machine')
   return folderKey
 }

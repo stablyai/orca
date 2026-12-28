@@ -43,7 +43,7 @@ async function locateParty(
     // Terminal routing remains usable when chat records cannot be installed.
   }
   const { runtime } = ctx
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const located = locateOrchestrationParty(
     params.address,
     {
@@ -152,9 +152,12 @@ export const ORCHESTRATION_CALLER_METHODS = [
       // An Orca-launched agent's own pane and launch secret prove it is one; no hook needs to have fired.
       terminal:
         !orchestrationCaller &&
-        runtime.verifyOrchestrationCompatibilityCaller(orchestrationCompatibilityEvidence, {
-          currentRuntimeLaunchSufficient: true
-        }) !== null
+        runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(
+          orchestrationCompatibilityEvidence,
+          {
+            currentRuntimeLaunchSufficient: true
+          }
+        ) !== null
     })
   }),
   defineOrchestrationMethod({
@@ -166,7 +169,7 @@ export const ORCHESTRATION_CALLER_METHODS = [
     params: SessionAddressParams,
     // Only host records know the chat's /clear root.
     handler: (params, { runtime }): OrchestrationSessionAddressResult => {
-      const party = sessionParty(params.sessionId, runtime.getOrchestrationDb())
+      const party = sessionParty(params.sessionId, runtime.parts.orchestration.getOrchestrationDb())
       return { orcaSessionId: formatOrcaSessionAddress(party.orcaSessionId) }
     }
   }),
@@ -178,7 +181,7 @@ export const ORCHESTRATION_CALLER_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: SessionAddressParams,
     handler: (params, { runtime }): OrchestrationSessionActiveRunsResult => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const bound = db.runs.runsBoundToCoordinator(sessionParty(params.sessionId, db))
       return {
         runIds: activeRunIds(
@@ -211,7 +214,7 @@ export const ORCHESTRATION_CALLER_METHODS = [
     // The lookup, except that a terminal worker Orca closed resumes its conversation in a new terminal.
     handler: async (params, ctx): Promise<OrchestrationPartyLocationResult> => {
       const located = await locateParty(params, ctx)
-      const db = ctx.runtime.getOrchestrationDb()
+      const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
       const handle = db && closedWorkerHandle(params.address, located, db)
       const reopened = handle ? await openClosedWorkerTerminal(ctx.runtime, db, handle) : null
       return reopened ? { location: reopened } : located

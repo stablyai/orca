@@ -80,7 +80,7 @@ async function readRemoteOwnedWorkerArchive(
   placed: BotChatTreeDispatch,
   params: BotWorkerArchiveReadParams
 ): Promise<BotWorkerArchiveReadResult> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const [remoteOwned] = await orchestrationReader().read(db, 'serverOwnedWorkerRows', {
     dispatchIds: [params.dispatchId]
   })
@@ -163,7 +163,7 @@ export async function readBotWorkerArchive(
     return unavailable(params.dispatchId, 'chat_deleted')
   }
 
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const dispatch = db.dispatches.getDispatchContextById(params.dispatchId)
   if (!dispatch) {
     return readRemoteOwnedWorkerArchive(runtime, placedResult.dispatch, params)

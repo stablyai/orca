@@ -1,17 +1,21 @@
-import type { WorkerTerminalReleaseRuntime } from '../terminal-authority/release/worker-terminal-release-runtime'
+import type { RuntimeOrchestrationPart } from '../runtime-orchestration-part'
 import { OrchestrationError } from '../orchestration-error'
 import type { FederatedDispatchRow } from '../db/orchestration-records'
 import { RuntimeEnvironmentStoreError } from '#shared/remote-runtime/host-store/runtime-environment-store-records'
 
+type PinnedServerRuntime = {
+  parts: { orchestration: Pick<RuntimeOrchestrationPart, 'resolveOrchestrationWorkerServer'> }
+}
+
 export async function resolvePinnedRemoteServer(
-  runtime: Pick<WorkerTerminalReleaseRuntime, 'resolveOrchestrationWorkerServer'>,
+  runtime: PinnedServerRuntime,
   environmentId: string,
   peerFingerprint: string,
   environmentName: string
 ) {
   let server
   try {
-    server = await runtime.resolveOrchestrationWorkerServer(environmentId)
+    server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId)
   } catch (error) {
     // Not found: removed, or re-paired, which adds the server as a new environment.
     if (error instanceof RuntimeEnvironmentStoreError && error.code === 'invalid_argument') {
@@ -32,7 +36,7 @@ export async function resolvePinnedRemoteServer(
 }
 
 export async function resolvePinnedFederatedServer(
-  runtime: Pick<WorkerTerminalReleaseRuntime, 'resolveOrchestrationWorkerServer'>,
+  runtime: PinnedServerRuntime,
   federated: FederatedDispatchRow
 ) {
   return resolvePinnedRemoteServer(

@@ -135,7 +135,7 @@ export function registerBackendCatalogIpcHandlers(options: {
     (channels, load) => registerLazyBackendIpcGroup(registrar, channels, load),
     async () => ({
       resolveSenderWindow: resolveBackendSenderWindow,
-      ownerOf: (workspace) => runtime.windowOwnership.ownerOf(workspace),
+      ownerOf: (workspace) => runtime.parts.window.windowOwnership.ownerOf(workspace),
       sendToSenderWindow(sender, channel, payload) {
         if (!sender.isDestroyed()) {
           sender.send(channel, payload)
@@ -154,7 +154,7 @@ export function registerBackendCatalogIpcHandlers(options: {
   )
   const disposeWorkspaceCleanup = registerWorkspaceCleanupHandlers(
     store,
-    () => runtime.getExistingOrchestrationDb(),
+    () => runtime.parts.orchestration.getExistingOrchestrationDb(),
     runtime,
     registrar
   )

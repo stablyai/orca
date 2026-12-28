@@ -43,11 +43,12 @@ import {
 } from './workspace-cleanup-bot-review-holds'
 import { readWorkspaceCleanupPRVerifiedAt } from './workspace-cleanup-pr-backfill'
 import { throwIfWorkspaceCleanupScanAborted } from './workspace-cleanup-scan-primitives'
+import type { RuntimeOrchestrationPart } from '../../../runtime/orchestration/runtime-orchestration-part'
 
 export type WorkspaceCleanupBotHoldsRuntime = HostPRCacheRuntime & {
   botItems?: OrcaRuntimeService['botItems']
   readStoreInstallationId?: OrcaRuntimeService['readStoreInstallationId']
-  getExistingOrchestrationDb?: OrcaRuntimeService['getExistingOrchestrationDb']
+  parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'> }
 }
 
 export type ManualScanBotHoldsSnapshot = {
@@ -152,7 +153,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
     (() => (localBotHomeKeys ??= readManualScanBotHomeKeys(store, runtime)))
   const orchestrationSnapshot = await readBotOrchestrationSnapshotOffThread({
     getOrchestrationDb:
-      args.getOrchestrationDb ?? (() => runtime.getExistingOrchestrationDb?.() ?? null),
+      args.getOrchestrationDb ?? (() => runtime.parts.orchestration.getExistingOrchestrationDb()),
     worktreeIds: localEntries.map(({ worktree }) => worktree.id),
     readBots: readBotHomeKeys,
     signal

@@ -13,7 +13,7 @@ export async function readRemoteAttachmentArchive(args: {
   liveness?: 'live' | 'unverifiable' | 'exited'
   prefetchedArchive?: WorkerTerminalArchiveRow | null
 }) {
-  const db = args.runtime.getOrchestrationDb()
+  const db = args.runtime.parts.orchestration.getOrchestrationDb()
   const archive =
     args.prefetchedArchive !== undefined
       ? args.prefetchedArchive

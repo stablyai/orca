@@ -25,7 +25,7 @@ export async function assertArchiveSessionsNotDeleted(
   candidateSessionIds: readonly string[]
 ): Promise<void> {
   if (!getStructuredAgentSessionHost()) {
-    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   }
   const deletedChats = getStructuredAgentSessionHost()?.deps.store.deletedChats
   if (!deletedChats) {

@@ -45,7 +45,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     params: FederationFleetSnapshotParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       const items = await mapWithConcurrency(params.dispatchIds, 16, async (dispatchId) => {
-        const attachment = runtime
+        const attachment = runtime.parts.orchestration
           .getOrchestrationDb()
           .remoteAttachments.getRemoteDispatchAttachment(dispatchId)
         // A Dispatch this home no longer holds here, such as one from an earlier pairing, must not hide the rest.
@@ -56,7 +56,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
           }
         }
         const observation = await observeRemoteAttachmentLiveness(runtime, dispatchId)
-        const db = runtime.getOrchestrationDb()
+        const db = runtime.parts.orchestration.getOrchestrationDb()
         const autoReleaseAt = db.terminalAutoRelease.getLiveWorkerTerminalAutoReleaseAt(dispatchId)
         const modelWait =
           params.includeModelWait && observation.status === 'live' && observation.exact
@@ -115,7 +115,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)
       return exposeWorkerRetainReceipt(
         params.dispatchId,
-        runtime
+        runtime.parts.orchestration
           .getOrchestrationDb()
           .terminalArchives.retainRemoteAttachmentTerminalResource(params.dispatchId)
       )
@@ -143,10 +143,13 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
         dispatchId: params.dispatchId,
         runtimeEpoch: runtime.getRuntimeId(),
         attachment: exposeRemoteAttachment(attachment),
-        autoReleaseAt: runtime
+        autoReleaseAt: runtime.parts.orchestration
           .getOrchestrationDb()
           .terminalAutoRelease.getLiveWorkerTerminalAutoReleaseAt(params.dispatchId),
-        keptOpen: isUserKeptWorkerTerminalOwner(runtime.getOrchestrationDb(), params.dispatchId),
+        keptOpen: isUserKeptWorkerTerminalOwner(
+          runtime.parts.orchestration.getOrchestrationDb(),
+          params.dispatchId
+        ),
         terminal: observation.exact ? observation.terminal : null,
         observation: {
           status: observation.status,
@@ -199,7 +202,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
           `Remote Dispatch ${params.dispatchId} was not found for this Run home.`
         )
       }
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const snapshot = await orchestrationReader().read(db, 'federationArchiveReadSnapshot', {
         dispatchId: params.dispatchId,
         callerFingerprint: authenticatedCallerFingerprint
@@ -257,7 +260,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
       let output = null
       if (resource && ['releasing', 'unknown', 'released'].includes(resource.release_state)) {
         if (isStructuredWorkerHandle(resource.terminal_handle)) {
-          await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+          await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
         }
         output = await readArchivedWorkerOutput({
           db,
@@ -268,7 +271,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
       } else if (
         resource &&
         WORKER_SETTLED_STATE_SET.has(workerState) &&
-        runtime.getLiveTerminalPaneKey(resource.terminal_handle) === null
+        runtime.parts.records.getLiveTerminalPaneKey(resource.terminal_handle) === null
       ) {
         output = await readSettledMissingWorkerOutput({ db, resource, ...readCommon })
       }
@@ -293,7 +296,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: FederationOutputReadParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const attachment = requireHomeAttachment(
         runtime,
         params.dispatchId,
