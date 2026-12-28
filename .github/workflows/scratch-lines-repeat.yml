@@ -1,0 +1,36 @@
+# SCRATCH, never merged: the one permitted repeat of part B, Linux x64 job 3. Same steps as scratch-lines-one.yml, with everything that measures taken from the commit of the measured run.
+name: scratch lines repeat
+on:
+  push:
+    branches: [nwparker/scratch-lines-repeat]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_TELEMETRY_DISABLED: '1'
+      DO_NOT_TRACK: '1'
+      GH_TOKEN: ${{ github.token }}
+      BENCH_RUN: '52187071118'
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v6
+        with:
+          {
+            persist-credentials: false,
+            sparse-checkout: lab/lines,
+            ref: 4745932494ba30d2fda2346f7e644d6ffcd94a39
+          }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24.22.3 }
+      - run: |
+          set -euo pipefail
+          gh run download "$BENCH_RUN" -n "bench-ubuntu-24.04" -D dl; tar -C ~ -xzf dl/w.tar.gz
+          cp lab/lines/{run.py,rounds.json} ~/w/; cd ~/w; P=$(command -v python3 || command -v python)
+          $P run.py "ubuntu-24.04" 1 "bench-ubuntu-24.04-3.json" base,same,fix
+      - uses: actions/upload-artifact@v7
+        with: { name: 'result-bench-ubuntu-24.04-3', path: '~/w/bench-*.json', retention-days: 14 }
