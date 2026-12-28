@@ -3,7 +3,7 @@ import * as z from 'zod'
 import { onPageAppInactive } from '../mobile-web-shell/bridge/page-lifecycle/bridge-app-inactive'
 import { readPageComputers } from '../mobile-web-shell/bridge/app-page/page-computers'
 import { LAUNCH_PICTURE_TARGETS_KEY } from '../mobile-web-shell/bridge/app-page/launch-picture-targets-key'
-import { HOME_SKELETON_TEST_ID } from './tabs/home-skeleton-test-id'
+import { HOME_SKELETON_TEST_ID, LAUNCH_TARGET_PREFIX } from './tabs/home-skeleton-test-id'
 
 const PRESSABLE = '[role="button"],[role="tab"],[role="link"],button,a[href],[tabindex="0"]'
 const MAX_TARGETS = 80
@@ -23,6 +23,10 @@ type Target = z.infer<typeof targetsSchema>[number]
  * while the app is closed.
  */
 function nameOf(element: Element): [name: string, rest: string] {
+  const id = element.getAttribute('data-testid')
+  if (id?.startsWith(LAUNCH_TARGET_PREFIX)) {
+    return [id, '']
+  }
   const parts: string[] = element.getAttribute('aria-label')?.split(/[,،、，]/) ?? []
   if (parts.length === 0) {
     const words = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
@@ -79,8 +83,12 @@ function pressSameTarget(tap: { x: number; y: number }, targets: readonly Target
     (element) => nameOf(element)[0] === seen[4]
   )
   const under = document.elementFromPoint(tap.x, tap.y)
+  const only =
+    sameNow.length === 1 && targets.filter((target) => target[4] === seen[4]).length === 1
   const target =
-    sameNow.find((element) => element.contains(under)) ??
+    sameNow.find(
+      (element) => element.contains(under) && (only || nameOf(element)[1] === seen[5])
+    ) ??
     // Elsewhere it may be another computer's of the same name, so all of it must match.
     (sameNow.length === 1 && nameOf(sameNow[0])[1] === seen[5] ? sameNow[0] : undefined)
   target?.click()
