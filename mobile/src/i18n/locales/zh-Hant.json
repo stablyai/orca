@@ -1667,9 +1667,9 @@
       "pasteHintCopyLink": "瀏覽器無法自動開啟。請點選「複製連結」，在瀏覽器中開啟，然後將最終網址貼回這裡。"
     },
     "lookAroundOff": {
-      "turnedOff_one": "已關閉「定期檢視」：最近 {{count}} 次檢視皆失敗。請在「設定」中重新開啟。",
-      "turnedOff_other": "已關閉「定期檢視」：最近 {{count}} 次檢視皆失敗。請在「設定」中重新開啟。",
-      "title": "「定期檢視」已關閉",
+      "turnedOff_one": "已關閉「四處檢視」：最近 {{count}} 次檢視皆失敗。請在「設定」中重新開啟。",
+      "turnedOff_other": "已關閉「四處檢視」：最近 {{count}} 次檢視皆失敗。請在「設定」中重新開啟。",
+      "title": "「四處檢視」已關閉",
       "meta_one": "上一次檢視失敗",
       "meta_other": "最近 {{count}} 次檢視皆失敗"
     },
@@ -7663,12 +7663,12 @@
       "title": "建議",
       "looked": "檢視於 {{time}}",
       "yesterdayAt": "昨天 {{time}}",
-      "looking": "正在檢視…",
+      "looking": "正在四處檢視…",
       "dismiss": "忽略",
       "dismissTitle": "忽略 {{title}}",
       "openSource": "開啟 {{source}}",
       "empty": "上次檢視沒有任何建議。",
-      "notYet": "{{name}} 還沒有檢視過。你可以在「設定」中點選「立即檢視」，它每天也會自行檢視幾次。",
+      "notYet": "{{name}} 還沒有四處檢視。你可以在「設定」中點選「立即檢視」，它每天也會自行檢視幾次。",
       "startFailed": "該建議已不在清單中。",
       "lookNowRunning": "已在檢視中。",
       "lookNowPaused": "開啟 bot 才能開始檢視。",
@@ -7676,7 +7676,7 @@
       "newInUpNext": "「建議」中有 {{count}} 則新內容"
     },
     "lookAround": {
-      "title": "定期檢視",
+      "title": "四處檢視",
       "on": "建議後續步驟",
       "every": "頻率",
       "weekdaysOnly": "僅限平日",
@@ -7690,7 +7690,7 @@
       "notYet": "尚未",
       "focusPlaceholder": "等我處理的 PR、#eng 中的問題、本週到期的議題",
       "focusDetail": "選填。留空則會檢視所有等你處理的事項。",
-      "backToLookAround": "返回定期檢視",
+      "backToLookAround": "返回四處檢視",
       "footer": "唯讀。每次檢視都會消耗你的代理程式方案額度。"
     },
     "connectorOffer": {
@@ -9152,7 +9152,7 @@
       "profile": "設定檔",
       "agent": "代理程式",
       "rowDetail": "{{app}} {{kind}}",
-      "bringOver": "匯入",
+      "bringOver": "遷移過來",
       "otherApp": "其他應用程式…",
       "noneFoundNote": "在 OpenClaw（~/.openclaw）、Hermes（~/.hermes）或 OpenBot 中沒有找到 bots。",
       "sendStep": "把這則訊息傳給舊 bot",
@@ -9166,7 +9166,7 @@
       "newBot": "新 bot",
       "nameAnother": "為新 bot 命名",
       "update": "更新 {{bot}}",
-      "updateDraft": "把 {{name}} 在 {{app}} 中的新內容都匯入。",
+      "updateDraft": "把 {{name}} 在 {{app}} 中的新內容都遷移過來。",
       "keysStay": "金鑰和登入資訊不會帶過來",
       "lookingOn": "正在 {{host}} 上查詢…",
       "foundOn": "在 {{host}} 上找到 {{count}} 個",

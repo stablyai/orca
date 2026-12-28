@@ -2270,7 +2270,7 @@
         "notArmed": "首次檢視會在你第一次對話後幾小時進行。",
         "took": "耗時 {{value}} 分鐘",
         "suggestions_other": "{{count}} 項建議",
-        "title": "定期檢視",
+        "title": "四處檢視",
         "onDescription": "讀取已連接的應用程式與專案，以建議後續步驟。不會發布內容或變更檔案。",
         "every": "頻率",
         "everyDescription": "每次檢視都會像一次簡短聊天一樣使用你的 {{agent}} 方案。",
@@ -12697,7 +12697,7 @@
           "ab40b8a5f1": "沒有符合項。繼續輸入以新增自訂路徑。",
           "4cd2a4c077": "輸入路徑（例如 .env 或 node_modules）…",
           "7ff265071d": "macOS 上，新工作樹會盡可能使用 APFS 複製這些路徑，否則會連結至主要簽出目錄。",
-          "b07ef5a8b6": "從主簽出目錄放入新建立的工作樹的路徑。",
+          "b07ef5a8b6": "從主簽出目錄放入新建工作樹的路徑。",
           "d72ba8dc68": "{{value0}} 路徑",
           "9ea912d811": "1 條路徑",
           "9a7cd44772": "新增路徑",
@@ -14077,7 +14077,7 @@
             "copy": "複製",
             "clone": "複製",
             "apfs": "apfs",
-            "ed885e589f": "從主簽出目錄放入新建立的工作樹的路徑。",
+            "ed885e589f": "從主簽出目錄放入新建工作樹的路徑。",
             "fff8834983": "提示詞",
             "fa3131f223": "模型",
             "130d76dc16": "重新命名",
@@ -25663,8 +25663,8 @@
         "preview": "預覽附件"
       },
       "lookAround": {
-        "turnedOff_one": "已關閉「定期檢視」：最近 {{count}} 次檢視皆失敗。請在「設定」中重新開啟。",
-        "turnedOff_other": "已關閉「定期檢視」：最近 {{count}} 次檢視皆失敗。請在「設定」中重新開啟。"
+        "turnedOff_one": "已關閉「四處檢視」：最近 {{count}} 次檢視皆失敗。請在「設定」中重新開啟。",
+        "turnedOff_other": "已關閉「四處檢視」：最近 {{count}} 次檢視皆失敗。請在「設定」中重新開啟。"
       },
       "sharedHeld": {
         "waiting": "正在等待 {{owner}} 的電腦",
@@ -31935,7 +31935,7 @@
       "tomorrow": "明天 {{time}}",
       "lastNeededSignIn": "上次執行因需要登入而停止",
       "stopped": "已停止",
-      "lookAroundSettings": "定期檢視設定",
+      "lookAroundSettings": "四處檢視設定",
       "dueNow": "已到執行時間",
       "runsEvery": "{{every}} 執行",
       "tidySettings": "整理記憶設定",
@@ -34186,10 +34186,10 @@
     "import": {
       "nudgeOne": "我們在 {{app}} 中找到了一個 bot。",
       "nudgeMany": "我們在 {{app}} 中找到了 {{count}} 個 bot。",
-      "nudgeActionOne": "匯入",
-      "nudgeActionMany": "匯入其中一個",
+      "nudgeActionOne": "遷移過來",
+      "nudgeActionMany": "遷移其中一個",
       "nudgeDismiss": "不再顯示",
-      "updateDraft": "把 {{name}} 在 {{app}} 中的新內容都匯入。",
+      "updateDraft": "把 {{name}} 在 {{app}} 中的新內容都遷移過來。",
       "title": "從其他應用程式匯入",
       "description": "你的新 bot 會讀取舊 bot，並自行完成設定。",
       "exportDescription": "請舊 bot 提供它自己的副本，再把副本交給新 bot。",
