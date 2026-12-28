@@ -84,7 +84,6 @@ function App(): React.JSX.Element {
           </div>
           <TaskPageJiraBoard
             columnOrderScopeKey="fixture-board"
-            formatUpdatedAt={(updatedAt) => updatedAt}
             getStatusTone={getJiraStatusTone}
             issues={issues}
             onMoveIssue={async () => {}}

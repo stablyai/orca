@@ -22694,6 +22694,7 @@
         "queueAfterStop": "중지 후에 실행할 메시지를 대기열에 추가",
         "sendAfterStop": "중지 후에 실행할 메시지 보내기",
         "thinking": "생각 중",
+        "thinkingFor": "{{duration}} 동안 생각 중",
         "workingFor": "{{value0}} 작업 중",
         "workedFor": "{{value0}} 작업 완료",
         "interruptedAfter": "{{value0}} 후 중단됨",
@@ -24977,6 +24978,14 @@
     },
     "settings": {
       "TerminalInteraction": {
+        "animateSplits": "터미널 분할 애니메이션",
+        "animateSplitsDescription": "터미널을 분할하거나 닫을 때 창 크기를 부드럽게 조정합니다.",
+        "equalizeSplits": "터미널 분할 균등화",
+        "equalizeSplitsDescription": "창을 분할하거나 닫을 때 행 또는 열의 공간을 균등하게 공유합니다.",
+        "balance": "균형",
+        "equalizeSplitsFailed": "터미널 분할 균등화를 끌 수 없습니다.",
+        "equalizeSplitsNotice": "이제 터미널 분할이 공간을 균등하게 공유합니다.",
+        "turnOff": "끄기",
         "copyTrimsGutterDescription": "선택한 모든 줄에 공통된 앞쪽 공백만 제거합니다.",
         "copyOnSelectDescription": "터미널과 채팅에서 선택한 텍스트를 자동으로 복사합니다.",
         "scrollOnUserInputDescription": "입력하거나 붙여넣으면 최신 출력으로 이동합니다.",

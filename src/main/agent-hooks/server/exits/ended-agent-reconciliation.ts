@@ -16,6 +16,7 @@ import { retainedProviderSessionRow } from '../rows/retained-provider-session-ro
 import type { StatusRowCommits } from '../rows/status-row-commits'
 import type { AgentEndings } from './agent-endings'
 import { endedPresenceOf } from './agent-exit-evidence'
+import type { AgentExits } from './agent-exits'
 
 export type EndedProcessReconciliation = {
   endedPresence?: AgentProcessPresence
@@ -39,6 +40,7 @@ export class EndedAgentReconciliation {
       aliases: Pick<PaneKeyAliases, 'resolve'>
       agents: Pick<PaneAgents, 'identityOf' | 'preservesStoppingAgent'>
       endings: Pick<AgentEndings, 'recordExit'>
+      exits: Pick<AgentExits, 'markProven'>
       teardown: Pick<PaneStatusTeardown, 'clear'>
       tmuxStatus: Pick<TmuxPaneStatus, 'selectedStatus'>
       terminals: Pick<TerminalPaneHost, 'lifecycle' | 'keepsRow'>
@@ -92,6 +94,8 @@ export class EndedAgentReconciliation {
         now.ended ||
         (ended?.process && isSameAgentProcess(now.process, ended.process))
       ) {
+        // Before its terminal is restored nobody hears this; the restart report reads the proof.
+        this.parts.exits.markProven(resolved)
         this.parts.terminals.lifecycle?.agentExited?.(
           resolved,
           local.has(paneKey) ? ended?.process : undefined

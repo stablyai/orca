@@ -263,7 +263,13 @@ export async function sendGroupMessage(args: {
     ? `${senderRecipient.runId ?? ''}\u0000${senderRecipient.to}`
     : undefined
   const uniqueRecipients = filterReadableGroupRecipients(
-    { runtime, db, senderMailboxKey, warnings: groupWarnings, messageType: params.type },
+    {
+      mail: runtime.parts.mail,
+      db,
+      senderMailboxKey,
+      warnings: groupWarnings,
+      messageType: params.type
+    },
     deliverableRecipients
   )
   if (uniqueRecipients.length === 0) {
@@ -319,7 +325,7 @@ export async function sendGroupMessage(args: {
   }
   return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () => {
     for (const message of messages) {
-      runtime.notifyMessageArrived(message.to_handle, message.type)
+      runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
     }
     armStrandedGroupMessages(runtime, db, messages)
   })
