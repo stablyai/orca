@@ -13438,7 +13438,7 @@
           }
         },
         "RepositoryRemoveProjectSection": {
-          "filesNoteVmRecipe": "As receitas de VM determinam se os ambientes e arquivos delas são excluídos.",
+          "filesNoteVmRecipe": "As receitas de VM determinam se seus ambientes e arquivos são excluídos.",
           "filesNote": "Os arquivos permanecem no disco, então você pode adicionar o projeto novamente mais tarde.",
           "hostCount_one": "{{count}} host",
           "hostCount_other": "{{count}} hosts",
