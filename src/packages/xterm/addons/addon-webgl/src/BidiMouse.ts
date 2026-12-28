@@ -47,7 +47,7 @@ export function installBidiMouse(core: ITerminal, service: IMouseCoordsService |
     // Dragging and Shift-click continue the selection there is, whatever keys are held now.
     const extending = event.type === 'mousemove' || (event.type === 'mousedown' && event.button === 0 && (event as MouseEvent).shiftKey && selection?._enabled);
     // A block selection is a rectangle on screen; its columns are mapped per row when drawn and copied.
-    if (extending ? selection?._activeSelectionMode === SelectionMode.COLUMN : event.detail !== 2 && selection?.shouldColumnSelect(event)) {
+    if (extending ? selection?._activeSelectionMode === SelectionMode.COLUMN : event.detail !== 2 && event.button !== 2 && selection?.shouldColumnSelect(event)) {
       return coords;
     }
     // Selecting a word needs the cell under the pointer, not its nearer edge.

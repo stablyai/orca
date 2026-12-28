@@ -236,8 +236,9 @@ export class SelectionService extends Disposable implements ISelectionService {
         const line = buffer.lines.get(i);
         const length = line?.getTrimmedLength() ?? 0;
         const lineText = this.blockColumns?.(i, startCol, endCol)
-          ?.filter(x => x < length && line?.getWidth(x) !== 0)
-          .map(x => buffer.translateBufferLineToString(i, false, x, x + 1)).join('')
+          // The second half of a wide character is a space, unless its first half is in the block too.
+          ?.filter((x, n, columns) => x < length && (line?.getWidth(x) !== 0 || columns[n - 1] !== x - 1))
+          .map(x => line?.getWidth(x) === 0 ? ' ' : buffer.translateBufferLineToString(i, false, x, x + 1)).join('')
           ?? buffer.translateBufferLineToString(i, true, startCol, endCol);
         result.push(lineText);
       }
@@ -395,6 +396,7 @@ export class SelectionService extends Disposable implements ISelectionService {
   public selectAll(): void {
     this._model.isRightClickWord = false;
     this._model.isSelectAllActive = true;
+    this._activeSelectionMode = SelectionMode.NORMAL;
     this.refresh();
     this._onSelectionChange.fire();
   }
