@@ -22,7 +22,6 @@ import {
 } from './pull-request-review-comment'
 import { ReviewCommentError, ReviewTextBox } from './pull-request-review-text-box'
 
-/** One review thread or comment, as a card. A resolved one is a single line until it is clicked. */
 export function PullRequestReviewThread({
   group,
   queue,
@@ -36,9 +35,7 @@ export function PullRequestReviewThread({
   Pick<PRCommentsListProps, 'imageUploadAddress' | 'onReply' | 'onResolve'> & {
     group: PRCommentGroup
     queue?: ReviewCommentQueue
-    /** The signed-in account, whose picture leads the reply box. */
     viewer?: { login: string; avatarUrl?: string }
-    /** Set when replies can't be sent; the box and the menu say why. */
     replyDisabledReason?: string
   }): React.JSX.Element {
   const t = useTranslate()
@@ -63,7 +60,6 @@ export function PullRequestReviewThread({
   const hasUnsentReply = useHasUnsentReviewText(replyKey)
   const busy = resolving || inFlight
   const isThread = group.kind === 'thread'
-
   const toggleResolved = async (): Promise<void> => {
     if (!threadId || !onResolve || busy) {
       return
@@ -96,7 +92,70 @@ export function PullRequestReviewThread({
       : t('components.native-chat.githubPeek.comments', '{{count}} comments', { count })
   const showReply = Boolean(onReply && (isThread || replying || hasUnsentReply))
   const showResolve = Boolean(threadId && onResolve && state !== 'conversation')
-
+  const resolvedBar = resolved ? (
+    <button
+      ref={foldRef}
+      type="button"
+      title={root.path}
+      aria-expanded={opened}
+      className="flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-3 text-[13px] whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+      onClick={() => setOpened(!opened)}
+    >
+      <ChevronRight className={cn('size-3.5 shrink-0', opened && 'rotate-90')} />
+      <span className={cn('min-w-0 flex-1 truncate text-left', root.path && 'font-mono text-xs')}>
+        {root.path ? basename(root.path) : root.author}
+      </span>
+      <span role="img" aria-label={countLabel} className="flex shrink-0 items-center gap-1">
+        <MessageSquare className="size-3.5 @min-[410px]/card:hidden" />
+        <span className="@min-[410px]/card:hidden">{count}</span>
+        <span className="hidden @min-[410px]/card:inline">{countLabel}</span>
+      </span>
+      <span className="flex shrink-0 items-center gap-1">
+        {busy ? spinner : <Check className="size-3.5" />}
+        {t('auto.components.right.sidebar.checks.panel.content.8987d5a3dd', 'Resolved')}
+      </span>
+    </button>
+  ) : null
+  const footer =
+    showReply || showResolve ? (
+      <div className="flex flex-col gap-3 border-t border-border p-3 dark:border-border/60">
+        {showReply && onReply ? (
+          <div className="flex items-start gap-2">
+            {viewer ? <GitHubUserAvatar {...viewer} className="mt-1.5 size-5" /> : null}
+            <ReviewTextBox
+              textareaRef={replyRef}
+              draftKey={replyKey}
+              imageUploadAddress={replyDisabledReason ? undefined : imageUploadAddress}
+              disabledReason={replyDisabledReason}
+              autoFocus={replying}
+              onSend={(body) => onReply(root, body)}
+              onClose={() => setReplying(false)}
+            />
+          </div>
+        ) : null}
+        {showResolve ? (
+          <div>
+            <Button
+              type="button"
+              variant="outline-clear"
+              size="sidebar-form"
+              aria-disabled={busy}
+              onClick={() => void toggleResolved()}
+            >
+              {busy ? spinner : null}
+              {resolved
+                ? t('pullRequestSidebar.unresolveConversation', 'Unresolve conversation')
+                : t('pullRequestSidebar.resolveConversation', 'Resolve conversation')}
+            </Button>
+            {resolveFailed ? (
+              <ReviewCommentError>
+                {t('pullRequestSidebar.couldNotUpdateConversation', "Couldn't update conversation")}
+              </ReviewCommentError>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    ) : null
   return (
     <HiddenCommentFold
       hiddenReason={root.hiddenReason}
@@ -109,32 +168,7 @@ export function PullRequestReviewThread({
           queue?.queued && 'ring-1 ring-ring/50'
         )}
       >
-        {resolved ? (
-          <button
-            ref={foldRef}
-            type="button"
-            title={root.path}
-            aria-expanded={opened}
-            className="flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-3 text-[13px] whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
-            onClick={() => setOpened(!opened)}
-          >
-            <ChevronRight className={cn('size-3.5 shrink-0', opened && 'rotate-90')} />
-            <span
-              className={cn('min-w-0 flex-1 truncate text-left', root.path && 'font-mono text-xs')}
-            >
-              {root.path ? basename(root.path) : root.author}
-            </span>
-            <span role="img" aria-label={countLabel} className="flex shrink-0 items-center gap-1">
-              <MessageSquare className="size-3.5 @min-[410px]/card:hidden" />
-              <span className="@min-[410px]/card:hidden">{count}</span>
-              <span className="hidden @min-[410px]/card:inline">{countLabel}</span>
-            </span>
-            <span className="flex shrink-0 items-center gap-1">
-              {busy ? spinner : <Check className="size-3.5" />}
-              {t('auto.components.right.sidebar.checks.panel.content.8987d5a3dd', 'Resolved')}
-            </span>
-          </button>
-        ) : null}
+        {resolvedBar}
         {!resolved || opened ? (
           <>
             {comments.map((comment, index) => (
@@ -148,48 +182,7 @@ export function PullRequestReviewThread({
                 onReply={onReply && !isThread ? startReply : undefined}
               />
             ))}
-            {showReply || showResolve ? (
-              <div className="flex flex-col gap-3 border-t border-border p-3 dark:border-border/60">
-                {showReply && onReply ? (
-                  <div className="flex items-start gap-2">
-                    {viewer ? <GitHubUserAvatar {...viewer} className="mt-1.5 size-5" /> : null}
-                    <ReviewTextBox
-                      textareaRef={replyRef}
-                      draftKey={replyKey}
-                      imageUploadAddress={replyDisabledReason ? undefined : imageUploadAddress}
-                      disabledReason={replyDisabledReason}
-                      autoFocus={replying}
-                      onSend={(body) => onReply(root, body)}
-                      onClose={() => setReplying(false)}
-                    />
-                  </div>
-                ) : null}
-                {showResolve ? (
-                  <div>
-                    <Button
-                      type="button"
-                      variant="outline-clear"
-                      size="sidebar-form"
-                      aria-disabled={busy}
-                      onClick={() => void toggleResolved()}
-                    >
-                      {busy ? spinner : null}
-                      {resolved
-                        ? t('pullRequestSidebar.unresolveConversation', 'Unresolve conversation')
-                        : t('pullRequestSidebar.resolveConversation', 'Resolve conversation')}
-                    </Button>
-                    {resolveFailed ? (
-                      <ReviewCommentError>
-                        {t(
-                          'pullRequestSidebar.couldNotUpdateConversation',
-                          "Couldn't update conversation"
-                        )}
-                      </ReviewCommentError>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
+            {footer}
           </>
         ) : null}
       </article>
