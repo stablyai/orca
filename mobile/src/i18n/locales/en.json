@@ -3527,7 +3527,8 @@
       "closeFailedPinned": "Unpin this tab on your computer before closing it here.",
       "chatNameEmpty": "A chat name can't be empty",
       "chatRenameChangedElsewhere": "The chat was renamed elsewhere.",
-      "chatRenameNotConfirmed": "Try again."
+      "chatRenameNotConfirmed": "Try again.",
+      "terminalRenameNotConfirmed": "Check the current terminal name before trying again."
     },
     "useContentCreateActions": {
       "noteCreateFailed": "Failed to create markdown note",
@@ -4838,6 +4839,7 @@
       "restoreFilesDescription": "Undoes both agent and manual file edits made since this turn.",
       "checkingSnapshot": "Checking file snapshot...",
       "filesRestoreFailedAfterRewind": "Chat was rewound, but workspace files could not be restored. File changes on disk were kept.",
+      "filesKeptAfterRewind": "Some files were kept because Orca couldn't tell whether they were there before this message.",
       "filesPartlyRestored": "Chat was rewound, but the files in {{folder}} may be only partly restored. A backup of your previous files was kept in {{backupDir}}.",
       "filesRestorePartialAfterRewind": "Chat was rewound, but workspace file restore and rollback did not finish cleanly. A backup of your previous files was kept on disk."
     },
@@ -6788,7 +6790,8 @@
       "closeIssueTitle": "Close Issue",
       "closeIssueConfirm": "Close Issue #{{number}}?",
       "reopenIssueTitle": "Reopen Issue",
-      "reopenIssueConfirm": "Reopen Issue #{{number}}?"
+      "reopenIssueConfirm": "Reopen Issue #{{number}}?",
+      "detailsNotLoaded": "Details haven't loaded yet."
     },
     "repositories": {
       "count_one": "{{count}} repository",
@@ -6949,6 +6952,11 @@
       "deleteTitle": "Delete {{name}}?",
       "deleteDetail": "Its folder stays at {{path}}, with its soul and memory.",
       "deleteConfirm": "Delete bot",
+      "useWorkers": "Use worker agents",
+      "trackTasks": "Track tasks and questions",
+      "onlyForBot": "Only for {{name}}",
+      "resetToDefault": "Reset to default",
+      "default": "Default",
       "staleTitle": "Mark items stale after",
       "staleDetail": "No activity for this long. Planned items get 3 times as long.",
       "staleNever": "Never",
@@ -7768,6 +7776,7 @@
       "kindGithub": "GitHub thread",
       "kindAutomation": "Automation run",
       "kindSide": "Side chat",
+      "personHome": "{{name}}’s Home",
       "replyingState": "Replying",
       "showMoreWorkers_one": "Show {{count}} more worker",
       "showMoreWorkers_other": "Show {{count}} more workers",
@@ -8077,7 +8086,8 @@
         "later": "Later today",
         "monday": "Monday",
         "week": "In a week",
-        "inHours": "In {{count}} hours"
+        "inHours_one": "In {{count}} hour",
+        "inHours_other": "In {{count}} hours"
       },
       "readFailedTitle": "Couldn’t load items",
       "ask": {
@@ -8660,6 +8670,15 @@
       "putBack": "{{reason}} {{name}} stayed where it was.",
       "movedSince": "{{reason}} {{name}} stays where you moved it.",
       "leftMoved": "{{reason}} {{name}} is under {{bot}} now; move it back from its menu."
+    },
+    "sendTask": {
+      "menu": "Send to bot…",
+      "title": "Send to bot in a new chat",
+      "note": "What should it do?",
+      "send": "Send",
+      "moreWorkspaceActions": "More workspace actions",
+      "notSent": "Couldn't send this to {{bot}}. Try again.",
+      "unavailable": "{{bot}} can't take this now. Pick another bot."
     },
     "import": {
       "oldBot": "Old bot",
@@ -9480,7 +9499,7 @@
       "toolNameTakenByCodexStdio": "Codex already has a tool named {{name}}. Rename this bot's {{name}} tool.",
       "toolNotUpdated": "The tool was not updated.",
       "toolSignInAddressIncomplete": "Paste the whole address the sign-in page ended on.",
-      "toolSignInAddressWrong": "That isn't the address this sign-in ends on. Start it again with Connect, sign in, then paste the address your browser shows.",
+      "toolSignInAddressWrong": "That address doesn’t match this sign-in. Paste the last address your browser showed after signing in, or start sign-in again.",
       "toolSignInEnded": "The sign-in had already ended or timed out. Start it again with Connect.",
       "toolNotFound": "This bot has no tool named {{name}}.",
       "toolNeedsNoSignIn": "{{name}} uses its saved values and needs no sign-in.",

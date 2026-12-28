@@ -94,6 +94,11 @@ const copy = {
       'chat.rewind.filesRestoreFailedAfterRewind',
       'Chat was rewound, but workspace files could not be restored. File changes on disk were kept.'
     ),
+  'files-kept-after-rewind': (t) =>
+    t(
+      'chat.rewind.filesKeptAfterRewind',
+      "Some files were kept because Orca couldn't tell whether they were there before this message."
+    ),
   'files-restore-partial-after-rewind': (t, left) =>
     left
       ? t(

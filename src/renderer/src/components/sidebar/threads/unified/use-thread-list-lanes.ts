@@ -1,0 +1,94 @@
+import { AppWindow, History } from 'lucide-react'
+import { useMemo } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+import type { Repo } from '#shared/repository/repo-types'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
+import {
+  AGENT_LIST_STATUS_RANK,
+  agentListStatusNeedsYou,
+  type AgentListStatus
+} from '#shared/agent-status/presentation/agent-list-status'
+import { activityStatusLabel } from '../../../activity/threads/activity-thread-presentation'
+import type { SidebarThread } from '../thread-record'
+import { threadAgentStatus } from './thread-mark'
+import { getPRLaneKey, PR_GROUP_ORDER } from '#shared/workspace-view/workspace-pr-groups'
+import { createThreadReviewSelector } from './thread-review-selector'
+import type { Worktree } from '#shared/worktree/types'
+import { getSidebarHeaderVisual } from '../../worktree-list/rows/header-visuals'
+import type { ThreadListHeading } from './thread-list-projects'
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the record's type lists exactly these keys.
+const AGENT_STATUSES = Object.keys(AGENT_LIST_STATUS_RANK) as AgentListStatus[]
+
+export type ThreadListLanes = {
+  headings: readonly ThreadListHeading[]
+  keyOf: (worktree: Worktree, thread?: SidebarThread) => string
+}
+
+/** Agent status or pull request lanes, or null while threads sit under neither. */
+export function useThreadListLanes(
+  groupBy: UnifiedSidebarView['threadGroupBy'],
+  repoMap: Map<string, Repo>,
+  active: readonly SidebarThread[],
+  currentWorkspace: Worktree | undefined
+): ThreadListLanes | null {
+  const t = useTranslate()
+  const byReview = groupBy === 'pr-status'
+  const selectReviews = useMemo(
+    () => (byReview ? createThreadReviewSelector(repoMap, active, currentWorkspace) : () => null),
+    [byReview, repoMap, active, currentWorkspace]
+  )
+  const reviews = useAppStoreKeyWhen(byReview, 'prCache', selectReviews, null)
+  return useMemo<ThreadListLanes | null>(() => {
+    if (groupBy === 'agent-status') {
+      const agentStatuses = AGENT_STATUSES.filter(
+        (status) => !agentListStatusNeedsYou(status) || status === 'waiting'
+      ).sort((a, b) => AGENT_LIST_STATUS_RANK[a] - AGENT_LIST_STATUS_RANK[b])
+      return {
+        headings: [
+          ...agentStatuses.map((status) => ({
+            key: `threads:agent:${status}`,
+            label:
+              status === 'waiting'
+                ? t('sidebar.cardSlot.needsYou', 'Needs you')
+                : activityStatusLabel(status, t),
+            depth: 0,
+            agentStatus: status
+          })),
+          {
+            key: 'threads:agent:open',
+            label: t('threads.open', 'Open'),
+            depth: 0,
+            visual: { icon: AppWindow, tone: 'text-muted-foreground' }
+          },
+          {
+            key: 'threads:agent:closed',
+            label: t('threads.closed', 'Closed'),
+            depth: 0,
+            visual: { icon: History, tone: 'text-muted-foreground' }
+          }
+        ],
+        keyOf: (_, thread) => {
+          const status = thread ? threadAgentStatus(thread) : 'open'
+          return `threads:agent:${status !== 'open' && status !== 'closed' && agentListStatusNeedsYou(status) ? 'waiting' : status}`
+        }
+      }
+    }
+    if (groupBy === 'pr-status' && reviews) {
+      return {
+        headings: PR_GROUP_ORDER.map((prGroup) => {
+          const visual = getSidebarHeaderVisual({ kind: groupBy, prGroup }, [], t)
+          return {
+            key: `threads:${getPRLaneKey(prGroup)}`,
+            label: visual.label ?? prGroup,
+            depth: 0,
+            visual
+          }
+        }),
+        keyOf: (worktree) => `threads:${getPRLaneKey(reviews.get(worktree) ?? 'in-progress')}`
+      }
+    }
+    return null
+  }, [groupBy, reviews, t])
+}
