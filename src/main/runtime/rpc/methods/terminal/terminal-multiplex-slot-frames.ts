@@ -294,6 +294,16 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         }
         stream.pendingOutputBytes = 0
         stream.pendingOutputOverflowed = false
+        if (!shouldFlushPendingOutput) {
+          // The program may never print again, so nothing later would reveal the dropped end.
+          if (stream.outputPaused) {
+            notePausedOutputDropped(state, stream)
+          } else {
+            stream.ackPendingOutputOverflowed = true
+            stream.ackRecoveryImageOutdated = true
+            state.flushAckPendingOutput(stream)
+          }
+        }
         stream.outputBatcher.flush()
         // Apply resize parked during buffering now or it waits until the viewer resizes again.
         if (
