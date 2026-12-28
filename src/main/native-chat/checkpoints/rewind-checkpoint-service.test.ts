@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import {
+  lstat,
   mkdir,
   mkdtemp,
   readdir,
@@ -7,6 +8,7 @@ import {
   rename,
   rm,
   stat,
+  symlink,
   utimes,
   writeFile
 } from 'node:fs/promises'
@@ -243,6 +245,43 @@ describe('RewindCheckpointService', () => {
       expect(await readdir(path.join(workspace, 'web'))).toEqual(['index.ts'])
       expect(await readFile(path.join(workspace, 'docs', 'guide.txt'), 'utf8')).toBe('guide\r\n')
       expect(await fileExists(path.join(workspace, manual))).toBe(false)
+    }
+  )
+
+  // Creating a symlink on Windows needs extra permissions.
+  it.skipIf(process.platform === 'win32')(
+    'rewinds a folder that was moved and replaced by a symlink to its new place',
+    async () => {
+      isolateProcessGitConfig()
+      const repo = await createRepo()
+      await mkdir(path.join(repo, 'docs'))
+      await writeFile(path.join(repo, 'docs', 'guide.txt'), 'guide\n', 'utf8')
+      await git(repo, ['add', '.'])
+      await git(repo, ['commit', '-m', 'docs'])
+      await writeFile(path.join(repo, 'docs', 'draft.txt'), 'never committed\n', 'utf8')
+      const { storage } = createSqliteStorage()
+      const service = new RewindCheckpointService(storage, silentLogger)
+      await service.captureTurnBaseline({
+        sessionId: 'sess-1',
+        itemId: 'orca:send:m1',
+        cwd: repo,
+        wslDistro: null
+      })
+
+      await rename(path.join(repo, 'docs'), path.join(repo, 'manual'))
+      await symlink('manual', path.join(repo, 'docs'))
+
+      const restored = await service.restoreForRewind({
+        sessionId: 'sess-1',
+        itemId: 'orca:send:m1',
+        operationId: 'op-1',
+        isWorkspaceBusy: notBusy
+      })
+      expect(await readFile(path.join(repo, 'docs', 'draft.txt'), 'utf8')).toBe('never committed\n')
+      expect(await readFile(path.join(repo, 'docs', 'guide.txt'), 'utf8')).toBe('guide\n')
+      expect(restored.ok).toBe(true)
+      expect((await lstat(path.join(repo, 'docs'))).isDirectory()).toBe(true)
+      expect(await fileExists(path.join(repo, 'manual'))).toBe(false)
     }
   )
 

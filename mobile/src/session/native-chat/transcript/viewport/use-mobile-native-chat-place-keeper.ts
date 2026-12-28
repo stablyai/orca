@@ -29,10 +29,16 @@ export type MobileNativeChatDrawn = {
   heights?: ReadonlyMap<string, MeasuredRowHeight>
 }
 
-type SavedPlace = Omit<MobileNativeChatDrawn, 'scope'> & { place: MobileNativeChatReadingUnit[] }
+export type MobileNativeChatSavedPlace = Omit<MobileNativeChatDrawn, 'scope'> & {
+  place: MobileNativeChatReadingUnit[]
+}
 
 // One chat view serves every tab, so each chat's place lives here, for the page's lifetime.
-const savedPlaces = new Map<string, SavedPlace>()
+const savedPlaces = new Map<string, MobileNativeChatSavedPlace>()
+
+/** Where the reader left this chat away from its tail; undefined while they follow it. */
+export const savedMobileNativeChatPlace = (scope: string): MobileNativeChatSavedPlace | undefined =>
+  savedPlaces.get(scope)
 
 /** The rows a chat drew when the reader left it away from its tail, so its place can be put back. */
 export function savedMobileNativeChatDrawn(scope: string): MobileNativeChatDrawn | null {
@@ -114,7 +120,7 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
       const tailKey = last < n ? { lastKey: keys[last - 1] ?? null } : {}
       // Share the height map reference (O(1) per scroll event) tagged with layoutKey so stale layouts ignore it.
       const savedHeights = last < n && heights && heights.size > 0 ? { layoutKey, heights } : {}
-      const saved: SavedPlace = {
+      const saved: MobileNativeChatSavedPlace = {
         firstKey: keys[from] ?? null,
         count: n - from,
         ...tailKey,

@@ -4,7 +4,11 @@
 import { randomUUID } from 'node:crypto'
 import { BOT_SLACK_DESKTOP_ERRORS, type BotSlackResult } from '#shared/connector-bot-slack-contract'
 import type { ConnectorConnectSource } from '#shared/connectors/connector-cloud-contract'
-import type { ConnectorConnectRedeem } from '../../../cloud/packages/connector-contract/src/connect-messages'
+import type {
+  ConnectorTripResult,
+  ConnectorTripStart,
+  ConnectorTripWait
+} from '#shared/connectors/connector-connect-result'
 import {
   type ClientLoopback,
   type ConnectAddAccess,
@@ -12,13 +16,9 @@ import {
   type ConnectReturnTo,
   type KeepConnectLogin
 } from './connector-connect'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
-/** A trip's end: the linked account, or null when it ends at "Open Orca" and its deep link redeems. */
-export type ConnectorTripResult = BotSlackResult<ConnectorConnectRedeem | null>
-
-export type ConnectorTripWait =
-  | { state: 'waiting' }
-  | { state: 'done'; result: ConnectorTripResult }
+type TripAdds<Field extends keyof ConnectorTripStart> = AddedReplyField<ConnectorTripStart, Field>
 
 type Trip = {
   source: ConnectorConnectSource
@@ -44,14 +44,7 @@ export async function startConnectorTrip(
     returnTo?: ConnectReturnTo
     clientLoopback?: ClientLoopback
   }
-): Promise<
-  BotSlackResult<{
-    tripId: string
-    authorizeUrl: string
-    addAccess?: true
-    clientLoopback?: true
-  }>
-> {
+): Promise<BotSlackResult<ConnectorTripStart>> {
   let opened: (url: string) => void = () => {}
   const page = new Promise<string>((resolve) => {
     opened = resolve
@@ -81,9 +74,11 @@ export async function startConnectorTrip(
       value: {
         tripId,
         authorizeUrl: first.authorizeUrl,
-        ...(options.addAccess ? { addAccess: true as const } : {}),
+        ...(options.addAccess
+          ? ({ addAccess: true as const } satisfies TripAdds<'addAccess'>)
+          : {}),
         ...(options.returnTo === 'client' && options.clientLoopback
-          ? { clientLoopback: true as const }
+          ? ({ clientLoopback: true as const } satisfies TripAdds<'clientLoopback'>)
           : {})
       }
     }
