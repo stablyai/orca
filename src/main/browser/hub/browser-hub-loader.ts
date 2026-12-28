@@ -5,6 +5,7 @@ import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-w
 import { getOrcaProfileBrowserDefaultPartition } from '#shared/orca-profiles/orca-profiles'
 import { hasPersistedBrowserExtensionFiles } from '../extensions/browser-extension-support'
 import type { SavedBrowserTabsSource } from '../extensions/tabs-and-windows/browser-extension-discarded-tabs'
+import { hasSavedBrowserTabs } from '../sessions/saved-browser-tab-sessions'
 
 export type BrowserHub = typeof BrowserHubModule
 
@@ -144,16 +145,6 @@ export function browserSessionProfilesBeforeHubLoad(): BrowserSessionProfile[] {
   ]
 }
 
-function hasSavedBrowserTabs(savedBrowserTabs: SavedBrowserTabsSource): boolean {
-  return savedBrowserTabs.getWorkspaceSessionHostIds().some((hostId) => {
-    const state = savedBrowserTabs.getWorkspaceSession(hostId)
-    return (
-      Object.values(state.browserTabsByWorktree ?? {}).some((tabs) => tabs.length > 0) ||
-      Object.values(state.browserPagesByWorkspace ?? {}).some((pages) => pages.length > 0)
-    )
-  })
-}
-
 async function fileExists(path: string): Promise<boolean> {
   try {
     await access(path)
@@ -178,14 +169,14 @@ export async function browserHubNeededFromLocalFiles(options: {
 }
 
 /** Saved tabs, profiles, extensions and outstanding route cleanup need the hub at startup. */
-export async function browserHubNeededAtStartup(options: {
+export function browserHubNeededAtStartup(options: {
   savedBrowserTabs: SavedBrowserTabsSource
   browserSessionMetaFile: string
   routeMaintenance: Promise<boolean>
   isServeMode: boolean
 }): Promise<boolean> {
   if (options.isServeMode || hasSavedBrowserTabs(options.savedBrowserTabs)) {
-    return true
+    return Promise.resolve(true)
   }
   return browserHubNeededFromLocalFiles(options)
 }

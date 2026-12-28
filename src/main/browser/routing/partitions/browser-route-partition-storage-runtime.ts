@@ -68,7 +68,9 @@ export async function collectOrphanedBrowserRoutePartitionStorage(
   if (!listLocalSshTargetIds) {
     return []
   }
-  for (const targetId of await listLocalSshTargetIds()) {
+  const targetIdsResult = listLocalSshTargetIds()
+  const targetIds = Array.isArray(targetIdsResult) ? targetIdsResult : await targetIdsResult
+  for (const targetId of targetIds) {
     liveStorageScopes.add(
       deriveLocalSshBrowserRoutePartitionStorageScope({ orcaProfileId, targetId })
     )

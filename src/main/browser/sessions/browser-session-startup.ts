@@ -2,8 +2,10 @@ import { ipcMain } from 'electron'
 import { browserSessionRegistry } from './profiles/browser-session-registry'
 import type { BrowserSessionRegistryProfileOptions } from './profiles/browser-session-registry'
 import type { SavedBrowserTabsSource } from '../extensions/tabs-and-windows/browser-extension-discarded-tabs'
-import type { BrowserPage } from '../../../shared/browser/workspaces/browser-workspace-types'
-import { isLocalExecutionHost } from '../../../shared/execution-host/execution-host'
+import {
+  collectRestoredLocalBrowserTabSessions,
+  type RestoredLocalBrowserTabSessionHint
+} from './saved-browser-tab-sessions'
 // Initialize route registries and ownership probes before profile startup.
 import { browserRouteSessionRegistry } from '../routing/sessions/browser-route-session-runtime'
 import { localSshBrowserPartitionForSession } from '../routing/local-host-partitions/local-ssh-browser-partitions'
@@ -96,21 +98,6 @@ export function browserSessionProfilesReadAtStartup(): boolean {
   return profilesRead
 }
 
-function isRestoredLocalProfilePage(page: BrowserPage): boolean {
-  return (
-    !page.docLocation &&
-    !page.browserRuntimeEnvironmentId &&
-    !page.remoteBrowserPageId &&
-    !page.remoteBrowserPageClientHosted &&
-    !page.remoteBrowserPagePlacedHere
-  )
-}
-
-export type RestoredLocalBrowserTabSessionHint = {
-  sessionPartition?: string | null
-  sessionProfileId?: string | null
-}
-
 function resolveRestoredLocalProfilePartition(
   hint: RestoredLocalBrowserTabSessionHint
 ): string | null {
@@ -124,39 +111,17 @@ function resolveRestoredLocalProfilePartition(
     : null
 }
 
-function restoredLocalProfilePartitions(
-  savedBrowserTabs: Pick<
-    SavedBrowserTabsSource,
-    'getWorkspaceSessionHostIds' | 'getWorkspaceSession'
-  >
-): Set<string> {
+function resolveRestoredLocalProfilePartitions(
+  hints: readonly RestoredLocalBrowserTabSessionHint[]
+): string[] {
   const partitions = new Set<string>()
-  for (const hostId of savedBrowserTabs.getWorkspaceSessionHostIds()) {
-    if (!isLocalExecutionHost(hostId)) {
-      continue
-    }
-    const state = savedBrowserTabs.getWorkspaceSession(hostId)
-    for (const tabs of Object.values(state.browserTabsByWorktree ?? {})) {
-      for (const tab of tabs) {
-        if (tab.clientHost) {
-          continue
-        }
-        const pages = state.browserPagesByWorkspace?.[tab.id] ?? []
-        const needsLocalBrowserSession =
-          pages.length === 0
-            ? !tab.docLocation
-            : pages.some((page) => isRestoredLocalProfilePage(page))
-        if (!needsLocalBrowserSession) {
-          continue
-        }
-        const partition = resolveRestoredLocalProfilePartition(tab)
-        if (partition) {
-          partitions.add(partition)
-        }
-      }
+  for (const hint of hints) {
+    const partition = resolveRestoredLocalProfilePartition(hint)
+    if (partition) {
+      partitions.add(partition)
     }
   }
-  return partitions
+  return [...partitions]
 }
 
 async function ensureRestoredBrowserPartitionsInitialized(
@@ -179,28 +144,23 @@ async function ensureRestoredBrowserPartitionsInitialized(
 }
 
 /** Restored tabs must load through their proxy and signed in. Unused profiles stay deferred until first use. */
-export async function whenBrowserSessionsReadyForRestoredTabs(
+export function whenBrowserSessionsReadyForRestoredTabs(
   savedBrowserTabs?: Pick<
     SavedBrowserTabsSource,
     'getWorkspaceSessionHostIds' | 'getWorkspaceSession'
   >
 ): Promise<void> {
   const partitions = savedBrowserTabs
-    ? [...restoredLocalProfilePartitions(savedBrowserTabs)]
+    ? resolveRestoredLocalProfilePartitions(
+        collectRestoredLocalBrowserTabSessions(savedBrowserTabs)
+      )
     : browserSessionRegistry.listProfiles().map((profile) => profile.partition)
-  await ensureRestoredBrowserPartitionsInitialized(partitions)
+  return ensureRestoredBrowserPartitionsInitialized(partitions)
 }
 
 /** Backend-mode counterpart: resolves restored local tab hints reported by the backend Store. */
-export async function whenBrowserSessionsReadyForRestoredTabsFromHints(
+export function whenBrowserSessionsReadyForRestoredTabsFromHints(
   hints: readonly RestoredLocalBrowserTabSessionHint[]
 ): Promise<void> {
-  const partitions = new Set<string>()
-  for (const hint of hints) {
-    const partition = resolveRestoredLocalProfilePartition(hint)
-    if (partition) {
-      partitions.add(partition)
-    }
-  }
-  await ensureRestoredBrowserPartitionsInitialized([...partitions])
+  return ensureRestoredBrowserPartitionsInitialized(resolveRestoredLocalProfilePartitions(hints))
 }

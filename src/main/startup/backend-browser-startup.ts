@@ -1,3 +1,4 @@
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { setAgentBrowserUseEnabledResolver } from '../browser/browser-team-policy'
 import {
   browserHubNeededFromLocalFiles,
@@ -12,6 +13,7 @@ import { createBackendDesktopCoreCalls } from '../ipc/runtime-client/backend-cor
 import type { BackendRuntimeControlClient } from '../ipc/runtime-client/backend-runtime-forwarding'
 import { getOrcaProfileBrowserSessionMetaFile } from '../orca-profiles/profile-storage-paths'
 import {
+  areBackendTeamCapabilitiesKnown,
   resetBackendTeamCapabilities,
   whenBackendTeamCapabilitiesReady
 } from './backend-team-capabilities'
@@ -26,7 +28,7 @@ export type BackendBrowserStartupOptions = {
 export type BackendBrowserStartupHandle = {
   /** Starts loading the hub before first window when local browser metadata already exists. */
   ensureLocalHubStartedBeforeWindow(): Promise<void>
-  onSettingsSnapshot(): void
+  onSettingsSnapshot(next?: Readonly<Partial<GlobalSettings>>): void
   onBackendConnectionChanged(connected: boolean): void
   dispose(): void
 }
@@ -46,12 +48,15 @@ export function startBackendBrowserStartup(
     routeMaintenance
   })
 
-  let settingsSnapshotReceived = false
+  let confirmedAgentBrowserUseEnabled: boolean | null = null
   let connectionGeneration = 0
   let disposed = false
 
   setAgentBrowserUseEnabledResolver(
-    () => settingsSnapshotReceived && nativeSettings.getSettings().agentBrowserUseEnabled !== false
+    () =>
+      areBackendTeamCapabilitiesKnown() &&
+      confirmedAgentBrowserUseEnabled === true &&
+      nativeSettings.getSettings().agentBrowserUseEnabled === true
   )
 
   configureBrowserHubStartup({
@@ -110,9 +115,13 @@ export function startBackendBrowserStartup(
       }
     },
 
-    onSettingsSnapshot() {
+    onSettingsSnapshot(next) {
       if (!disposed) {
-        settingsSnapshotReceived = true
+        const candidate = next ?? nativeSettings.getSettings()
+        confirmedAgentBrowserUseEnabled =
+          typeof candidate.agentBrowserUseEnabled === 'boolean'
+            ? candidate.agentBrowserUseEnabled
+            : null
       }
     },
 
@@ -122,7 +131,7 @@ export function startBackendBrowserStartup(
       }
       connectionGeneration += 1
       if (!connected) {
-        settingsSnapshotReceived = false
+        confirmedAgentBrowserUseEnabled = null
         return
       }
       void warmRestoredBrowserSessions(connectionGeneration)
@@ -134,7 +143,7 @@ export function startBackendBrowserStartup(
       }
       disposed = true
       connectionGeneration += 1
-      settingsSnapshotReceived = false
+      confirmedAgentBrowserUseEnabled = null
       setAgentBrowserUseEnabledResolver(null)
       resetBackendTeamCapabilities()
     }

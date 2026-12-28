@@ -38,7 +38,10 @@ export type BackendCoreHost = {
   ): void
   prepareCliLauncher(): Promise<void>
   prepareSecrets(userDataPath: string): Promise<void>
-  prepareFirstRunEducation?(store: Store): Promise<void> | void
+  prepareFirstRunEducation?(
+    store: Store,
+    startup: { teamCapabilitiesKnown: boolean }
+  ): Promise<void> | void
   startSkillTransactionRecovery?(): Promise<unknown>
   onPersistenceSaveDelayChanged?(delayed: boolean): void
   runQuitHandlers(): void

@@ -191,7 +191,7 @@ export async function initializeBackendOwnedMainProcessReady(
   const windowListReady = appWindowList.initialize(profile.profileDirectory)
   setDesktopSettingsSnapshotHandler((next) => {
     nativeSettings.applySettings(next)
-    backendBrowser.onSettingsSnapshot()
+    backendBrowser.onSettingsSnapshot(next)
   })
   const disposeSettingsGetSync = registerSettingsGetSyncHandler(() => nativeSettings.getSettings())
   const disposeShutdownCheckpoint = registerRendererShutdownCheckpointHandler(backendCheckpoints)
