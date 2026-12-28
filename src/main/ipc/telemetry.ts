@@ -1,9 +1,8 @@
 // Treat renderer payloads as untrusted; track validates event schemas, while consent handlers narrow inputs, cap writes and derive provenance.
 
-import { BrowserWindow, ipcMain } from 'electron'
+import type { IpcMainInvokeEvent } from 'electron'
 import { consumeConsentMutationToken } from '../telemetry/burst-cap'
-import type { BrowserExtensionsBannerAssignmentReply } from '../../shared/browser/extensions/browser-extensions-banner'
-import { isTrustedBrowserRenderer } from './browser/browser-renderer-trust'
+import type { BrowserExtensionsBannerAssignmentReply } from '#shared/browser/extensions/browser-extensions-banner'
 import { hasTrackedAgentDashboardActiveToday } from '../telemetry/agent-dashboard-active-days'
 import { persistBannerAcknowledgeWithoutEmitting, setOptIn, track } from '../telemetry/client'
 import { recordOpenPerformanceCount } from '../telemetry/open-performance-summary'
@@ -14,9 +13,10 @@ import type { Store } from '../persistence/loading-store/store'
 import {
   isCohortExtendedEvent,
   isOnboardingEvent
-} from '../../shared/telemetry/telemetry-event-classification'
-import type { EventName, EventProps } from '../../shared/telemetry/telemetry-event-classification'
-import type { OptInVia } from '../../shared/telemetry/schemas/telemetry-property-schemas'
+} from '#shared/telemetry/telemetry-event-classification'
+import type { EventName, EventProps } from '#shared/telemetry/telemetry-event-classification'
+import type { OptInVia } from '#shared/telemetry/schemas/telemetry-property-schemas'
+import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
 // Derive consent provenance synchronously from pre-mutation settings.
 let storeRef: Store | null = null
@@ -102,34 +102,61 @@ function deriveOptInVia(store: Store, incomingOptedIn: boolean): OptInVia {
   return 'settings'
 }
 
-export function registerTelemetryHandlers(store: Store): void {
+export type RegisterTelemetryHandlersOptions = {
+  registrar: IpcHandleRegistrar
+  /** Omitted in backend mode where main enforces full-trust renderer checks before forwarding. */
+  isTrustedRenderer?: (sender: IpcMainInvokeEvent['sender']) => boolean
+  /** Omitted in backend mode where main enforces visible window checks before forwarding. */
+  isSenderWindowVisible?: (sender: IpcMainInvokeEvent['sender']) => boolean
+  /** Backend mode queries main lazily only when a first assignment needs this fact. */
+  hasInstalledBrowserExtensions?: () => Promise<boolean> | boolean
+  /** Normal mode loads the install-store module before assignment so reading stays synchronous. */
+  loadHasInstalledBrowserExtensions?: () => Promise<() => boolean>
+}
+
+export function registerTelemetryHandlers(
+  store: Store,
+  options: RegisterTelemetryHandlersOptions
+): void {
+  const {
+    registrar,
+    isTrustedRenderer,
+    isSenderWindowVisible,
+    hasInstalledBrowserExtensions,
+    loadHasInstalledBrowserExtensions
+  } = options
   storeRef = store
   bannerInitializedStore = null
 
-  ipcMain.handle('telemetry:countOpen', (event, payload: unknown): void => {
-    if (!isTrustedBrowserRenderer(event.sender)) {
+  registrar.handle('telemetry:countOpen', (event, payload: unknown): void => {
+    if (isTrustedRenderer && !isTrustedRenderer(event.sender)) {
       return
     }
     recordOpenPerformanceCount(payload)
   })
 
-  ipcMain.handle(
+  registrar.handle(
     'telemetry:assignBrowserExtensionsBanner',
     async (event): Promise<BrowserExtensionsBannerAssignmentReply> => {
-      if (!isTrustedBrowserRenderer(event.sender) || !storeRef) {
+      if ((isTrustedRenderer && !isTrustedRenderer(event.sender)) || !storeRef) {
         return { status: 'not_ready' }
       }
-      const { assignBrowserExtensionsBanner, initBrowserExtensionsBanner } =
-        await import('../telemetry/browser-extensions-banner')
+      const needsInit = bannerInitializedStore !== storeRef
+      const [bannerMod, reader] = await Promise.all([
+        import('../telemetry/browser-extensions-banner'),
+        needsInit && loadHasInstalledBrowserExtensions
+          ? loadHasInstalledBrowserExtensions()
+          : hasInstalledBrowserExtensions
+      ])
       if (bannerInitializedStore !== storeRef) {
         bannerInitializedStore = storeRef
-        initBrowserExtensionsBanner(storeRef)
+        bannerMod.initBrowserExtensionsBanner(storeRef, reader)
       }
-      return assignBrowserExtensionsBanner()
+      return bannerMod.assignBrowserExtensionsBanner()
     }
   )
 
-  ipcMain.handle('telemetry:track', (event, name: unknown, props: unknown): boolean => {
+  registrar.handle('telemetry:track', (event, name: unknown, props: unknown): boolean => {
     if (typeof name !== 'string') {
       return false
     }
@@ -141,11 +168,12 @@ export function registerTelemetryHandlers(store: Store): void {
     if (MAIN_OWNED_TELEMETRY_EVENTS.has(eventName)) {
       return false
     }
-    if (eventName === 'agent_dashboard_active') {
-      const window = BrowserWindow.fromWebContents(event.sender)
-      if (!window || window.isDestroyed() || !window.isVisible() || window.isMinimized()) {
-        return false
-      }
+    if (
+      eventName === 'agent_dashboard_active' &&
+      isSenderWindowVisible &&
+      !isSenderWindowVisible(event.sender)
+    ) {
+      return false
     }
     // Inject cohort only where declared; strict event schemas reject extra fields.
     const baseProps = (props ?? {}) as Record<string, unknown>
@@ -162,7 +190,7 @@ export function registerTelemetryHandlers(store: Store): void {
     )
   })
 
-  ipcMain.handle('telemetry:setOptIn', (_event, optedIn: unknown): Promise<void> | void => {
+  registrar.handle('telemetry:setOptIn', (_event, optedIn: unknown): Promise<void> | void => {
     if (typeof optedIn !== 'boolean') {
       return
     }
@@ -184,7 +212,7 @@ export function registerTelemetryHandlers(store: Store): void {
   })
 
   // Privacy UI cannot directly read main's environment-based telemetry blocks.
-  ipcMain.handle('telemetry:getConsentState', (): ConsentState => {
+  registrar.handle('telemetry:getConsentState', (): ConsentState => {
     if (!storeRef) {
       // Missing settings cannot establish enabled consent.
       return { effective: 'pending_banner' }
@@ -192,7 +220,7 @@ export function registerTelemetryHandlers(store: Store): void {
     return resolveConsent(storeRef.getSettings())
   })
 
-  ipcMain.handle('telemetry:acknowledgeBanner', (_event): Promise<void> | void => {
+  registrar.handle('telemetry:acknowledgeBanner', (_event): Promise<void> | void => {
     // Silent banner acknowledgement must not emit telemetry_opted_in.
     if (!storeRef) {
       return

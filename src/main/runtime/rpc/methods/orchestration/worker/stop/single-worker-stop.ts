@@ -42,7 +42,7 @@ export async function stopSingleWorker(
   dispatchId: string,
   orchestrationMutation: StopMutation
 ): Promise<WorkerStopReceipt> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const federated = db.federatedDispatches.getFederatedDispatch(dispatchId)
   if (federated) {
     if (!orchestrationMutation) {
@@ -54,7 +54,7 @@ export async function stopSingleWorker(
     await refuseFederatedStopWhileKeptOpen(runtime, federated)
     const server = await resolvePinnedFederatedServer(runtime, federated)
     const call = (method: string, params?: unknown, requestId?: string) =>
-      runtime.callOrchestrationWorkerServer(
+      runtime.parts.orchestration.callOrchestrationWorkerServer(
         server.environmentId,
         method,
         params,
@@ -117,7 +117,7 @@ export async function stopSingleWorker(
       }
       if (remote.state === 'succeeded' || remote.state === 'failed') {
         db.workerStops.resumeFederatedWorkerForTerminalRelay(dispatchId)
-        await runtime
+        await runtime.parts.orchestration
           .syncOrchestrationFederatedDispatchAfterCurrent(dispatchId)
           .catch(() => undefined)
         return {
@@ -190,7 +190,7 @@ async function stopLocalWorker(
   }
   if (isStructuredWorkerHandle(handle)) {
     // Install the structured host after restart or observation/close stay unknown forever.
-    await runtime.ensureStructuredAgentSessionHost().catch((error: unknown) => {
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch((error: unknown) => {
       console.warn('[orchestration] structured host install failed before stop', handle, error)
     })
   }
@@ -238,7 +238,7 @@ async function closeWorkerTerminal(
   attachedAt: string,
   turn: HermesWorkerTurn | null
 ): Promise<WorkerStopReceipt> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (turn) {
     setWorkerStopTurnProven(db, dispatchId, false)
     if (await turn.stop()) {
