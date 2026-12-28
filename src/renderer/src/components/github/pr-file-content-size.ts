@@ -14,8 +14,3 @@ export function isPRFileViewed(file: GitHubPRFile): boolean {
 export function getPRFileContentsCacheByteCount(contents: GitHubPRFileContents): number {
   return getUtf8ByteLength(contents.original) + getUtf8ByteLength(contents.modified)
 }
-
-export function getRetainedPRFileContentsByteCount(contents: GitHubPRFileContents): number | null {
-  const byteCount = getPRFileContentsCacheByteCount(contents)
-  return byteCount <= PR_FILE_CONTENT_CACHE_MAX_BYTES ? byteCount : null
-}
