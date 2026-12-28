@@ -2081,7 +2081,7 @@
         "warning": "Importado com avisos",
         "error": "Falha"
       },
-      "cookiesHost": "Importados para {{host}}",
+      "cookiesHost": "Importa para {{host}}",
       "sites": {
         "label": "Sites",
         "all": "Todos os sites",
@@ -5235,17 +5235,17 @@
         }
       },
       "useGlobalFileDrop": {
-        "38c9f034ff": "Falha ao enviar os arquivos soltos.",
-        "d720e2f855": "Alguns arquivos soltos não puderam ser enviados.",
-        "245faa95b9": "Nenhum caminho de espaço de trabalho remoto está disponível para os arquivos soltos.",
+        "38c9f034ff": "Falha ao enviar os arquivos arrastados.",
+        "d720e2f855": "Alguns arquivos arrastados não puderam ser enviados.",
+        "245faa95b9": "Nenhum caminho de espaço de trabalho remoto está disponível para os arquivos arrastados.",
         "nativeDropTooManyPathsDescription": "Solte {{value0}} ou menos arquivos por vez.",
-        "nativeDropTooManyPaths": "A soltura contém muitos arquivos.",
+        "nativeDropTooManyPaths": "Você soltou arquivos demais.",
         "nativeDropPathsTooLargeDescription": "Solte menos arquivos ou use uma lista de caminhos mais curta.",
-        "nativeDropPathsTooLarge": "A lista de caminhos da soltura é muito grande.",
+        "nativeDropPathsTooLarge": "A lista de caminhos dos itens arrastados é muito grande.",
         "ownerChanged": "Não foi possível verificar qual host possui este espaço de trabalho. Tente novamente após ele se reconectar.",
         "osDropOpenFailed": "Não foi possível abrir {{fileName}}. Verifique se o arquivo ainda existe e se o host está conectado. Depois, solte o arquivo novamente.",
         "nativeDropUnresolvedPathsDescription": "Salve-os no disco primeiro e depois solte os arquivos salvos.",
-        "nativeDropUnresolvedPaths": "O Orca não conseguiu ler um caminho para os arquivos soltos.",
+        "nativeDropUnresolvedPaths": "O Orca não conseguiu ler um caminho para os arquivos arrastados.",
         "nativeDropTempCopyFailed_one": "O Orca não conseguiu copiar {{count}} arquivo arrastado.",
         "nativeDropTempCopyFailed_other": "O Orca não conseguiu copiar {{count}} arquivos arrastados.",
         "nativeDropTempCopyFailed_many": "O Orca não conseguiu copiar {{count}} arquivos arrastados.",
@@ -5367,7 +5367,7 @@
         "description": "Os terminais do Orca em execução são hospedados por um daemon iniciado por uma instalação anterior do Orca. O macOS pode não aplicar a eles as permissões de Acessibilidade, Automação ou arquivos protegidos do Orca. Reinicie o daemon em Gerenciar Sessões para restaurar o acesso. Isso encerrará todos os terminais do Orca em execução.",
         "openManageSessions": "Abrir Gerenciar Sessões",
         "dismiss": "Descartar",
-        "folderAccessTitle": "Os terminais não conseguem ler sua pasta {{folder}}",
+        "folderAccessTitle": "Os terminais não conseguem ler sua {{folder}}",
         "folderAccessDescription": "O macOS está bloqueando o acesso do serviço de terminal do Orca a esta pasta, então os comandos executados nela podem falhar até que isso seja corrigido.",
         "folderAccessFix": "Corrigir"
       },
@@ -5774,14 +5774,14 @@
         "cookie": {
           "import": {
             "toast": {
-              "undecryptableAppBound": "O Orca não consegue descriptografar {{value0}} dos cookies deste navegador porque eles usam criptografia vinculada ao app. Você pode importar cookies de um arquivo usando “De um Arquivo…”.",
-              "undecryptableAppBoundMixed": "O Orca não consegue descriptografar {{value0}} dos cookies deste navegador porque eles usam criptografia vinculada ao app; mais {{value1}} não puderam ser descriptografados por outro motivo. Você pode importar cookies de um arquivo usando “De um Arquivo…”.",
-              "undecryptableKeyring_one": "{{value0}} cookie não pôde ser descriptografado porque o keyring do sistema não estava disponível. Desbloqueie seu keyring de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
-              "undecryptableKeyring_other": "{{value0}} cookies não puderam ser descriptografados porque o keyring do sistema não estava disponível. Desbloqueie seu keyring de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
-              "undecryptableKeyring_many": "{{value0}} cookies não puderam ser descriptografados porque o keyring do sistema não estava disponível. Desbloqueie seu keyring de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
-              "undecryptableKeyringMixed_one": "{{value0}} cookie não pôde ser descriptografado porque o keyring do sistema não estava disponível; mais {{value1}} não puderam ser descriptografados por outro motivo. Desbloqueie seu keyring de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
-              "undecryptableKeyringMixed_other": "{{value0}} cookies não puderam ser descriptografados porque o keyring do sistema não estava disponível; mais {{value1}} não puderam ser descriptografados por outro motivo. Desbloqueie seu keyring de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
-              "undecryptableKeyringMixed_many": "{{value0}} cookies não puderam ser descriptografados porque o keyring do sistema não estava disponível; mais {{value1}} não puderam ser descriptografados por outro motivo. Desbloqueie seu keyring de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
+              "undecryptableAppBound": "O Orca não consegue descriptografar {{value0}} dos cookies deste navegador porque eles usam criptografia vinculada ao app. Você pode importar cookies de um arquivo usando “Arquivo de cookies…”.",
+              "undecryptableAppBoundMixed": "O Orca não consegue descriptografar {{value0}} dos cookies deste navegador porque eles usam criptografia vinculada ao app; não foi possível descriptografar mais {{value1}} por outro motivo. Você pode importar cookies de um arquivo usando “Arquivo de cookies…”.",
+              "undecryptableKeyring_one": "{{value0}} cookie não pôde ser descriptografado porque o chaveiro do sistema não estava disponível. Desbloqueie seu chaveiro de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
+              "undecryptableKeyring_other": "{{value0}} cookies não puderam ser descriptografados porque o chaveiro do sistema não estava disponível. Desbloqueie seu chaveiro de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
+              "undecryptableKeyring_many": "{{value0}} cookies não puderam ser descriptografados porque o chaveiro do sistema não estava disponível. Desbloqueie seu chaveiro de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
+              "undecryptableKeyringMixed_one": "{{value0}} cookie não pôde ser descriptografado porque o chaveiro do sistema não estava disponível; não foi possível descriptografar mais {{value1}} por outro motivo. Desbloqueie seu chaveiro de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
+              "undecryptableKeyringMixed_other": "{{value0}} cookies não puderam ser descriptografados porque o chaveiro do sistema não estava disponível; não foi possível descriptografar mais {{value1}} por outro motivo. Desbloqueie seu chaveiro de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
+              "undecryptableKeyringMixed_many": "{{value0}} cookies não puderam ser descriptografados porque o chaveiro do sistema não estava disponível; não foi possível descriptografar mais {{value1}} por outro motivo. Desbloqueie seu chaveiro de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
               "undecryptableUnknown_one": "{{value0}} cookie não pôde ser descriptografado e foi ignorado. Encerre completamente o navegador de origem e tente a importação novamente.",
               "undecryptableUnknown_other": "{{value0}} cookies não puderam ser descriptografados e foram ignorados. Encerre completamente o navegador de origem e tente a importação novamente.",
               "undecryptableUnknown_many": "{{value0}} cookies não puderam ser descriptografados e foram ignorados. Encerre completamente o navegador de origem e tente a importação novamente.",
@@ -5802,8 +5802,8 @@
               "cookiesSkipped_many": "{{value0}} cookies ignorados.",
               "partitionSkippedCounts": "Cookies com partições de site ilegíveis: {{value0}}. Cookies relacionados também ignorados: {{value1}}. Verifique esses sites neste perfil antes de entrar novamente.",
               "secretToolMissing": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque o secret-tool não está instalado. Instale o libsecret-tools (ou o equivalente da sua distribuição) e importe novamente.",
-              "cookieKeyLocked": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque o acesso ao keyring do sistema estava bloqueado ou foi negado. Desbloqueie seu keyring de login, permita o acesso se solicitado e importe novamente.",
-              "cookieKeyUnavailable": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque a chave de criptografia dos cookies não pôde ser lida. Tente importar novamente, importe os cookies usando “De um Arquivo…” ou faça login diretamente no Orca.",
+              "cookieKeyLocked": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque o acesso ao chaveiro do sistema estava bloqueado ou foi negado. Desbloqueie seu chaveiro de login, permita o acesso se solicitado e importe novamente.",
+              "cookieKeyUnavailable": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque a chave de criptografia dos cookies não pôde ser lida. Tente importar novamente, importe os cookies usando “Arquivo de cookies…” ou faça login diretamente no Orca.",
               "otherUndecryptableCookies_one": "Mais {{count}} cookie não pôde ser descriptografado por outro motivo.",
               "otherUndecryptableCookies_other": "Outros {{count}} cookies não puderam ser descriptografados por outro motivo.",
               "otherUndecryptableCookies_many": "Outros {{count}} cookies não puderam ser descriptografados por outro motivo."
@@ -5883,7 +5883,7 @@
         "storageUnavailable": "O Orca não conseguiu criar armazenamento para os arquivos arrastados.",
         "storageNotPrivate": "O armazenamento do Orca para arquivos arrastados pode ser lido por outros usuários, por isso nada foi copiado.",
         "timedOut": "A cópia demorou demais. Tente arrastar novamente.",
-        "busy": "Muitos arquivos arrastados ainda estão sendo copiados. Aguarde um momento e tente novamente.",
+        "busy": "Há cópias demais de itens arrastados em andamento. Aguarde um momento e tente novamente.",
         "tooLarge": "Grande demais para copiar, então o Orca não conseguiu entregá-lo ao agente.",
         "storageFull": "O armazenamento do Orca para arquivos arrastados está cheio, então o Orca não conseguiu entregá-lo ao agente.",
         "generic": "Tente arrastar novamente."
@@ -6408,7 +6408,7 @@
             "c22ea609fd": "Portas",
             "3a87d54dfb": "Nenhuma porta de espaço de trabalho detectada",
             "c174bbbfed": "Verificando portas do espaço de trabalho...",
-            "2b84c4d11f": "{{value0}} espaço de trabalho · {{value1}} externa(s)",
+            "2b84c4d11f": "{{value0}} do espaço de trabalho · {{value1}} externa(s)",
             "portsAria_one": "Portas, {{count}} porta do espaço de trabalho",
             "portsAria_other": "Portas, {{count}} portas do espaço de trabalho",
             "portsAria_many": "Portas, {{count}} portas do espaço de trabalho",
@@ -20504,10 +20504,10 @@
               "handler": {
                 "0c77693641": "Worktree não está pronta — tente novamente em um momento.",
                 "ce8248b835": "Caminho da worktree não disponível.",
-                "internalTooManyPaths": "O drop contém muitos caminhos para uma colagem segura no terminal.",
-                "internalPathsTooLarge": "A lista de caminhos do drop é muito grande para uma colagem segura no terminal.",
-                "writeTimeout": "Drop de arquivo cancelado: o terminal não aceitou o caminho antes do tempo limite de segurança.",
-                "writeRejected": "Drop de arquivo cancelado: o terminal não conseguiu aceitar o caminho.",
+                "internalTooManyPaths": "Os itens arrastados contêm caminhos demais para uma colagem segura no terminal.",
+                "internalPathsTooLarge": "A lista de caminhos dos itens arrastados é muito grande para uma colagem segura no terminal.",
+                "writeTimeout": "Inserção do caminho cancelada: o terminal não aceitou o caminho antes do tempo limite de segurança.",
+                "writeRejected": "Inserção do caminho cancelada: o terminal não conseguiu aceitar o caminho.",
                 "internalHostMismatch": "Arraste arquivos do mesmo host deste terminal.",
                 "skippedSymlinks_one": "{{count}} link simbólico ignorado.",
                 "skippedSymlinks_other": "{{count}} links simbólicos ignorados.",
@@ -20558,7 +20558,7 @@
           },
           "MobileDriverOverlay": {
             "c6460cf584": "Retomar",
-            "c44659e09f": "Dirigindo pelo celular",
+            "c44659e09f": "Celular no controle",
             "c7e4a2b8f1": "Seu celular está no controle",
             "4b7e1c9a20": "Ainda dimensionado para seu celular",
             "9d2f6a3e58": "Sua sessão no celular terminou. Restaure para ajustar a esta janela.",
@@ -21420,7 +21420,7 @@
             "d7d496a451": "A página do navegador não existe mais",
             "7726ce9970": "A aba do emulador móvel não existe mais",
             "chooseAction": "Escolha uma ação.",
-            "searchProvider": "Buscar {{value0}}",
+            "searchProvider": "Buscar no {{value0}}",
             "openPage": "Abrir página",
             "omniboxPlaceholderWithHistory": "Buscar abas abertas, histórico, arquivos, URLs, agentes…"
           },
@@ -21739,7 +21739,7 @@
                 "page": {
                   "navigation": {
                     "downloads": {
-                      "8683b84b9e": "A página do navegador não está pronta para drops de arquivos.",
+                      "8683b84b9e": "A página do navegador não está pronta para receber arquivos arrastados.",
                       "22272f2784": "Solte os arquivos sobre a página do navegador, não na barra de ferramentas."
                     }
                   }
@@ -21755,7 +21755,7 @@
             "address": {
               "bar": {
                 "suggestions": {
-                  "87fcdd0da9": "Buscar {{value0}}"
+                  "87fcdd0da9": "Buscar no {{value0}}"
                 },
                 "placeholder": "Pesquise ou digite uma URL"
               }
@@ -23138,13 +23138,13 @@
           "restarting": "Reiniciando…",
           "restart": "Reiniciar",
           "restartFailed": "Falha ao reiniciar. Tente novamente em Configurações → Terminal → Gerenciar sessões.",
-          "title": "Corrigir acesso a {{folder}}",
+          "title": "Corrigir acesso à sua {{folder}}",
           "lead": "O macOS está bloqueando o acesso do serviço de terminal do Orca a esta pasta.",
           "done": "Concluído",
           "cancel": "Cancelar",
           "stepAllowUnknown": "Não foi possível verificar. Pule se já estiver permitido.",
           "stepAllowDenied": "O Orca já tem permissão, mas o macOS não a está aplicando ao serviço de terminal. A redefinição pede a permissão novamente ao macOS. Clique em Permitir quando solicitado.",
-          "stepReallow": "Permita novamente o Orca para {{folder}}",
+          "stepReallow": "Conceda novamente ao Orca acesso à sua {{folder}}",
           "reset": "Redefinir permissão",
           "resetting": "Redefinindo…",
           "resetFailed": "Não foi possível redefinir a permissão. Use os Ajustes do Sistema.",
@@ -24700,7 +24700,7 @@
         "imagePreviewUnavailable": "Pré-visualização indisponível",
         "workspaceAttachmentMismatch": "Os arquivos só podem ser anexados ao seu espaço de trabalho de origem.",
         "attachmentOwnerChanged": "Este espaço de trabalho mudou de host durante o anexo — solte os arquivos novamente.",
-        "attachmentUnreadable": "Não foi possível ler os arquivos soltos.",
+        "attachmentUnreadable": "Não foi possível ler os arquivos arrastados.",
         "loadingFiles": "Carregando arquivos...",
         "noFiles": "Nenhum arquivo correspondente",
         "noBots": "Nenhum bot",
@@ -24818,7 +24818,7 @@
         "uploadHostUnreachable": "Não é possível acessar {{host}}.",
         "uploadIncomplete": "O upload de {{name}} não foi concluído. {{reason}}",
         "searchBotChats": "Buscar chats",
-        "preparingDrop": "Preparando os arquivos soltos…",
+        "preparingDrop": "Preparando os arquivos arrastados…",
         "imageReorderHint": "Arraste para reordenar ou pressione Shift com a seta para a esquerda ou para a direita.",
         "imageMoved": "Imagem movida para a posição {{position}} de {{total}}."
       },
@@ -28516,15 +28516,15 @@
       "baseBranchLookupFailedHelp": "Tente novamente ou selecione uma ramificação base em Criar a partir de.",
       "filesDropFailed": "Falha ao soltar os arquivos.",
       "filesUploadFailed": "Falha ao enviar os arquivos.",
-      "filesResolveDroppedFailed": "Falha ao resolver os arquivos soltos.",
+      "filesResolveDroppedFailed": "Falha ao resolver os arquivos arrastados.",
       "markdownOpenFailed": "Falha ao abrir o arquivo markdown.",
       "fileDuplicateFailed": "Falha ao duplicar '{{name}}'.",
       "fileCreateFailed": "Falha ao criar '{{name}}'.",
       "undoCreateKeptContent": "Ao desfazer, o item '{{name}}' foi mantido porque recebeu conteúdo após a criação.",
       "fileMoveFailed": "Falha ao mover '{{name}}'.",
       "fileRenameFailed": "Falha ao renomear '{{name}}'.",
-      "dropTooManyPaths": "Os itens soltos contêm caminhos demais.",
-      "dropPathsTooLarge": "A lista de caminhos soltos é grande demais.",
+      "dropTooManyPaths": "Os itens arrastados contêm caminhos demais.",
+      "dropPathsTooLarge": "A lista de caminhos dos itens arrastados é grande demais.",
       "fileOwnerResolveFailed": "Falha ao resolver o dono do arquivo.",
       "redoDeleteKeptChanges": "Ao refazer, '{{name}}' foi mantido porque foi alterado após ser restaurado ao desfazer."
     },
