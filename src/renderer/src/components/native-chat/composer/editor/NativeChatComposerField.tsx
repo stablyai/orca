@@ -4,7 +4,6 @@ import { notifyNativeChatComposerState } from '@/store/native-chat/mounted-compo
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { flushSync } from 'react-dom'
-import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
 import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
 import { NativeChatComposerActions } from '../controls/NativeChatComposerActions'
@@ -24,6 +23,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
 import { imeComposedSegment } from '@/lib/text-input/ime/ime-composed-segment'
+import { useMacHangulSendChord } from '@/lib/text-input/ime/mac-hangul-send-chord'
 import {
   acceptNativeChatPromptSuggestion,
   insertNativeChatPromptSuggestion
@@ -46,15 +46,20 @@ function ComposerAttachmentRow({
   const slot = hint?.kind === 'image' || hint?.kind === 'preparing' ? hint : null
   const visible = hasImages || slot !== null
   return (
-    <Collapse open={visible} keepMounted allowFocusRingOverflow>
-      <div
-        data-native-chat-composer-attachments={visible ? '' : undefined}
-        className="relative mb-2 flex w-full flex-wrap content-start gap-2 px-1 pt-1.5"
-      >
-        {children}
-        {slot && <NativeChatImageDropSlot hint={slot} compact={hasImages} />}
-      </div>
-    </Collapse>
+    <div
+      data-native-chat-composer-attachments={visible ? '' : undefined}
+      className={cn(
+        'relative flex w-full flex-wrap content-start gap-2 px-1',
+        visible && 'mb-2 pt-1.5',
+        !hasImages && [
+          'overflow-hidden motion-safe:transition-[height,margin,padding] motion-safe:duration-150 motion-safe:ease-out',
+          slot ? 'h-15.5' : 'h-0'
+        ]
+      )}
+    >
+      {children}
+      {slot && <NativeChatImageDropSlot hint={slot} compact={hasImages} />}
+    </div>
   )
 }
 
@@ -153,7 +158,10 @@ export function NativeChatComposerField({
   const settleImeValue = (element: NativeChatComposerInput): void => {
     if (droppedDraftClearRef.current) {
       droppedDraftClearRef.current = false
-      element.value = imeComposedSegment(compositionBaseRef.current, element.value)
+      const composed = imeComposedSegment(compositionBaseRef.current, element.value)
+      // Empty first: that is the dropped clear, so Undo forgets the sent text here too.
+      element.value = ''
+      element.value = composed
       editorDraftRef.current = element.value
     }
     onImeSettled(element)
@@ -182,8 +190,13 @@ export function NativeChatComposerField({
     placeholderHint == null &&
     suggestion == null
   const stepEffort = useRef<((direction: 1 | -1) => boolean) | null>(null)
+  const hangulChord = useMacHangulSendChord()
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     noteComposerKey(event)
+    if (hangulChord.ownsKeyDown(event.nativeEvent)) {
+      event.preventDefault()
+      return
+    }
     if (
       event.shiftKey &&
       (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
@@ -238,13 +251,21 @@ export function NativeChatComposerField({
     compositionBaseRef.current = textareaRef.current!.value
     imeEnterGesture.setComposing(true)
   })
-  const editorCompositionEnd = useLatestHandler(() => {
+  const editorCompositionEnd = useLatestHandler((event: React.CompositionEvent<HTMLDivElement>) => {
     const compositionWasActive = imeEnterGesture.isComposing()
     imeEnterGesture.setComposing(false)
     if (compositionWasActive) {
       settleImeValue(textareaRef.current!)
     }
     notifyNativeChatComposerState()
+    // A launch card takes the chord before this field, so a press delivered again would launch twice.
+    if (launchPrompt === undefined) {
+      hangulChord.replayAfterCommit(event.nativeEvent, () => {
+        if (textareaRef.current) {
+          flushSync(() => settleImeValue(textareaRef.current!))
+        }
+      })
+    }
   })
   const editorPaste = useLatestHandler(onPaste)
   const attach = useLatestHandler(onAttach)
@@ -284,9 +305,11 @@ export function NativeChatComposerField({
   // A queued-message edit sits inside its queue row, so it skips the dock's strip, gutter and column.
   const docked = !launch && !editSession
   const card = useRef<HTMLDivElement>(null)
-  const removeAttachment = useLatestHandler((id: string) =>
+  const removeAttachment = useLatestHandler((id: string) => {
     removeComposerAttachment(card.current, () => onRemoveImageAttachment(id))
-  )
+    // The remove button left with its tile, so Enter must send again.
+    focusComposer()
+  })
   const joined = useNativeChatDockJoinedCard('composer')
   const joinedCard = docked ? joined : null
 

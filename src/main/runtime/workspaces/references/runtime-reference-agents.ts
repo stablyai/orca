@@ -30,10 +30,11 @@ import {
 import { observeStructuredSession } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { structuredWorkerHostScope } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import type { ReferenceAgentCandidate, ReferenceAgentIndex } from './runtime-reference-find'
+import type { RuntimeOrchestrationPart } from '../../orchestration/runtime-orchestration-part'
 
 export type ReferenceAgentSource = {
-  getOrchestrationFleetAgentStatusSnapshot: () => readonly FleetAgentStatusEvidence[]
   parts: {
+    orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationFleetAgentStatusSnapshot'>
     agents: Pick<PaneAgentsPart, 'getAgentProviderSessionRows'>
     registry: Pick<PtyRegistryPart, 'getTerminalLivenessVerdict'>
   }
@@ -139,7 +140,7 @@ export function createReferenceAgentIndex(
     providerSessions.set(key, rows)
   }
   const latest = new Map<string, FleetAgentStatusEvidence>()
-  for (const evidence of runtime.getOrchestrationFleetAgentStatusSnapshot()) {
+  for (const evidence of runtime.parts.orchestration.getOrchestrationFleetAgentStatusSnapshot()) {
     const { binding, activity } = evidence
     const key = JSON.stringify([activity.connectionId, activity.worktreeId, activity.paneKey])
     const previous = latest.get(key)

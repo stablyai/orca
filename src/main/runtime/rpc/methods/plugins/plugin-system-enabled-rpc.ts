@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
 import type { PluginService } from '../../../../plugins/plugin-service'
 import { isPluginSystemBlockedByTeamPolicy } from '../../../../startup/plugin-startup/idle-plugin-inventory'
@@ -14,7 +15,7 @@ import {
 const POLICY_BLOCKED_ERROR = 'Plugins are disabled by your team policy'
 const SUPERSEDED_ERROR = 'Plugin system state changed while applying toggle'
 
-type ToggleResult = { enabled: boolean; plugins: PluginHostListEntry[] }
+type ToggleResult = RpcResultByMethod['plugins.setSystemEnabled']
 type PendingToggleOperation = {
   enabled: boolean
   owner: PluginSystemToggleForRpc['setEnabled']

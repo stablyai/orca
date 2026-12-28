@@ -227,7 +227,7 @@ export async function alertBotSideChatFailure(
   ) {
     return
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const id = sideChatFailureAlertId(root, failure)
   const host = getStructuredAgentSessionHost()
   if (
@@ -306,7 +306,7 @@ export async function alertBotSideChatFailure(
     }
     const notifiedTo = await runInHome(botHomeOfChat(runtime, latestBot, failure.sessionId))
     if (notifiedTo) {
-      runtime.notifyMessageArrived(notifiedTo, 'status')
+      runtime.parts.mail.notifyMessageArrived(notifiedTo, 'status')
     }
   } finally {
     inFlightAlerts.delete(id)

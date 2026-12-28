@@ -170,7 +170,10 @@ export function useNativeChatComposerMentions(
   const replies = room?.replies
   const label = useMemo(() => replies?.label(draft), [replies, draft])
   const replyControl = useMemo(
-    () => (label === undefined ? null : replies?.render(label)),
+    () =>
+      replies && label !== undefined
+        ? (focusComposer?: () => void) => replies.render(label, focusComposer)
+        : null,
     [replies, label]
   )
   const chats = useMemo(
