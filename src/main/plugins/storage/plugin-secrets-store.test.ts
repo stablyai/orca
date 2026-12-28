@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -59,25 +59,19 @@ afterEach(async () => {
 })
 
 describe('PluginSecretsStore', () => {
-  it('sets malformed vault bytes aside before storing a secret', async () => {
+  it('leaves a vault written by a newer Orca in place', async () => {
     const root = await tempRoot()
     const vaultDir = join(root, 'acme.demo')
     const vaultPath = join(vaultDir, 'secrets.json.enc')
-    const original = Buffer.from('{ malformed vault data', 'utf8')
+    const original = '{"version":2,"format":"next","entries":{"token":"sealed"}}'
     await mkdir(vaultDir, { recursive: true })
     await writeFile(vaultPath, original)
     const store = new PluginSecretsStore(root, 'acme.demo')
 
-    expect(store.set('token', 'replacement')).toEqual({ ok: true, value: true })
-    expect(JSON.parse(await readFile(vaultPath, 'utf8'))).toMatchObject({
-      version: 1,
-      format: 'electron-safe-storage-v1',
-      ciphertexts: { token: Buffer.from('encrypted:replacement').toString('base64') }
-    })
-    const siblings = await readdir(vaultDir)
-    const backup = siblings.find((name) => name.startsWith('secrets.json.enc.corrupt-'))
-    expect(backup).toBeDefined()
-    expect((await readFile(join(vaultDir, backup!))).equals(original)).toBe(true)
+    expect(store.set('token', 'replacement').ok).toBe(false)
+    store.delete('token')
+    expect(await readdir(vaultDir)).toEqual(['secrets.json.enc'])
+    expect(await readFile(vaultPath, 'utf8')).toBe(original)
   })
 
   it('fails closed without OS encryption and writes no plaintext file', async () => {
@@ -114,23 +108,6 @@ describe('PluginSecretsStore', () => {
 })
 
 describe('PluginKvStore', () => {
-  it('sets malformed bytes aside before writing a new key', async () => {
-    const root = await tempRoot()
-    const storeDir = join(root, 'acme.demo')
-    const storePath = join(storeDir, 'storage.json')
-    const original = Buffer.from('{ malformed plugin data', 'utf8')
-    await mkdir(storeDir, { recursive: true })
-    await writeFile(storePath, original)
-    const store = new PluginKvStore(root, 'acme.demo', 'storage.json')
-
-    expect(store.set('token', 'replacement')).toEqual({ ok: true })
-    expect(JSON.parse(await readFile(storePath, 'utf8'))).toEqual({ token: 'replacement' })
-    const siblings = await readdir(storeDir)
-    const backup = siblings.find((name) => name.startsWith('storage.json.corrupt-'))
-    expect(backup).toBeDefined()
-    expect((await readFile(join(storeDir, backup!))).equals(original)).toBe(true)
-  })
-
   it('refuses to overwrite an oversized store instead of treating it as empty', async () => {
     const root = await tempRoot()
     const storeDir = join(root, 'acme.demo')
@@ -147,4 +124,33 @@ describe('PluginKvStore', () => {
     store.delete('token')
     expect((await readFile(storePath)).equals(original)).toBe(true)
   })
+})
+
+describe.each([
+  ['storage.json', (root: string) => new PluginKvStore(root, 'acme.demo', 'storage.json')],
+  ['secrets.json.enc', (root: string) => new PluginSecretsStore(root, 'acme.demo')]
+] as const)('damaged %s', (fileName, openStore) => {
+  it.each(['{"saved":42,', '[1,2]', 'null', '"saved"'])(
+    'keeps %s aside before saving over it',
+    async (original) => {
+      const root = await tempRoot()
+      const storeDir = join(root, 'acme.demo')
+      const storePath = join(storeDir, fileName)
+      await mkdir(storeDir, { recursive: true })
+      await writeFile(storePath, original)
+      const store = openStore(root)
+
+      store.delete('token')
+      expect(await readFile(storePath, 'utf8')).toBe(original)
+
+      expect(store.set('token', 'replacement').ok).toBe(true)
+      expect(store.set('other', 'second').ok).toBe(true)
+      const aside = (await readdir(storeDir)).filter((name) => name !== fileName)
+      expect(aside).toEqual([expect.stringMatching(/\.corrupt-\d+$/)])
+      expect(await readFile(join(storeDir, aside[0]), 'utf8')).toBe(original)
+      expect(openStore(root).get('token')).toEqual(
+        fileName === 'storage.json' ? 'replacement' : { ok: true, value: 'replacement' }
+      )
+    }
+  )
 })
