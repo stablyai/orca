@@ -40,6 +40,7 @@
     "refreshingDetails": "Actualizando los detalles de la comprobación…"
   },
   "settings": {
+    "boldBotNames": "Nombres de bots en negrita",
     "sidebarSections": {
       "title": "Secciones de la barra lateral",
       "hide": "Ocultar esta sección",

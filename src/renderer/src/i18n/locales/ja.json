@@ -40,6 +40,7 @@
     "refreshingDetails": "チェックの詳細を更新中…"
   },
   "settings": {
+    "boldBotNames": "ボット名を太字で表示",
     "sidebarSections": {
       "title": "サイドバーのセクション",
       "hide": "このセクションを非表示",

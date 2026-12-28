@@ -35,6 +35,7 @@ export type BotSidebarRowProps = {
   /** The row's picture: a bot's avatar, or a group's member faces. */
   avatar: React.ReactNode
   name: string
+  boldName?: boolean
   /** A mark right after the name, such as a shared agent's people icon. */
   nameMark?: React.ReactNode
   /** A window ownership icon rendered in the timestamp slot on popped-out bot marker rows. */
@@ -121,6 +122,7 @@ export function BotSidebarRowPicture({
 export function BotSidebarRow({
   avatar,
   name,
+  boldName = false,
   nameMark = null,
   windowBadge = null,
   entryKey,
@@ -278,7 +280,10 @@ export function BotSidebarRow({
                     displayName={name}
                     showUnreadEmphasis={isUnread}
                     dimReadTitle={!isWindowMarker}
-                    className="text-[13px] leading-5"
+                    className={cn(
+                      'text-[13px] leading-5',
+                      boldName && (isUnread ? 'font-bold' : 'font-semibold')
+                    )}
                     editingClassName="flex-1"
                     editingPresentation="field"
                     inputClassName="h-5 focus-visible:ring-inset"

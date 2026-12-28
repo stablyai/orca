@@ -73,6 +73,7 @@ export type GlobalSettings = GlobalSettingsBase & {
   leftSidebarAppearanceMode: LeftSidebarAppearanceMode
   leftSidebarTintColor?: string
   leftSidebarTintOpacity?: number
+  boldBotNames?: boolean
   appIcon: AppIconId
   appFontFamily: string
   editorAutoSave: boolean

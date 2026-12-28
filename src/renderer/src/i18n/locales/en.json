@@ -1198,6 +1198,7 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "boldBotNames": "Bold bot names",
     "sidebarSections": {
       "title": "Sidebar sections",
       "hide": "Hide this section",

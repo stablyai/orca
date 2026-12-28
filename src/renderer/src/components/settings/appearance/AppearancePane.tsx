@@ -31,6 +31,7 @@ import {
 } from './appearance-search'
 import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
 import {
+  getBoldBotNamesEntry,
   getSidebarEntries,
   getLeftSidebarAppearanceEntry,
   getWorkspaceCardLayoutEntry
@@ -160,6 +161,7 @@ export function AppearancePane({
     ...getLayoutEntries(),
     ...(tilingWindowModeEntry ? [tilingWindowModeEntry] : []),
     ...(leftSidebarAppearanceEntry ? [leftSidebarAppearanceEntry] : []),
+    getBoldBotNamesEntry(),
     getAppRailSearchEntry(),
     ...(worktreeCardStyleEntry ? [worktreeCardStyleEntry] : []),
     ...(workspaceCardLayoutEntry ? [workspaceCardLayoutEntry] : [])

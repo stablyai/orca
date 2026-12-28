@@ -1184,6 +1184,7 @@
     "refreshingDetails": "Check-Details werden aktualisiert…"
   },
   "settings": {
+    "boldBotNames": "Bot-Namen fett anzeigen",
     "sidebarSections": {
       "title": "Bereiche der Seitenleiste",
       "hide": "Diesen Bereich ausblenden",

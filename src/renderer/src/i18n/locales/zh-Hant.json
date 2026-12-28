@@ -1183,6 +1183,7 @@
     "refreshingDetails": "正在重新整理檢查詳情…"
   },
   "settings": {
+    "boldBotNames": "加粗機器人名稱",
     "sidebarSections": {
       "title": "側邊欄區塊",
       "hide": "隱藏此區塊",

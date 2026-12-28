@@ -700,6 +700,7 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "boldBotNames": "Noms des bots en gras",
     "sidebarSections": {
       "title": "Sections de la barre latérale",
       "hide": "Masquer cette section",
