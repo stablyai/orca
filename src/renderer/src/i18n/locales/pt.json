@@ -9993,7 +9993,7 @@
           "reconsent": "Mudou desde que você aprovou",
           "instructionalWarning": "Os comandos podem agir por você ou seus agentes",
           "mcpServersWarning": "Dá aos seus agentes os servidores MCP dele, que podem iniciar programas e agir em nome deles",
-          "chatAppWarning": "Conecta um aplicativo de chat. Pode ler e guardar tudo o que sua conta vê nele, escrever como essa conta e dar ordens e aprovações aos seus bots em seu nome. Desativá-lo não encerra o login: cancele-o também no aplicativo de chat.",
+          "chatAppWarning": "Pode ler e escrever no seu aplicativo de chat como você e dar ordens e aprovações aos seus bots em seu nome",
           "declarativeWarning": "Somente conteúdo. Nenhum código é executado.",
           "enable": "Ativar plugin",
           "capability": {

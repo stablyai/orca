@@ -15247,7 +15247,7 @@
           "reconsent": "Seit deiner Genehmigung geändert",
           "instructionalWarning": "Die Plugin-Befehle können in deinem Namen oder dem deiner Agenten handeln",
           "mcpServersWarning": "Gibt deinen Agenten seine MCP-Server, die Programme starten und in ihrem Namen handeln können",
-          "chatAppWarning": "Verbindet eine Chat-App. Kann dort alles lesen und behalten, was dein Konto sieht, als dieses Konto schreiben und deinen Bots in deinem Namen Aufträge und Freigaben erteilen. Ausschalten beendet die Anmeldung nicht: Widerrufe sie auch in der Chat-App.",
+          "chatAppWarning": "Kann in deiner Chat-App als du lesen und schreiben und deinen Bots in deinem Namen Aufträge und Freigaben erteilen",
           "declarativeWarning": "Nur Inhalte. Es wird kein Code ausgeführt.",
           "enable": "Plugin aktivieren",
           "capability": {

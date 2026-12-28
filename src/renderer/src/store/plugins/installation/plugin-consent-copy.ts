@@ -30,7 +30,7 @@ export function pluginTrustLabel(trust: PluginTrust, t: Translate = translate): 
 export function pluginChatAppWarning(t: Translate = translate): string {
   return t(
     'auto.components.settings.PluginConsentDialog.chatAppWarning',
-    'Connects a chat app. It can read and keep everything your account can see there, write as that account, and give your bots orders and approvals in your name. Turning it off does not end the login: also cancel it in the chat app.'
+    'Can read and write in your chat app as you, and give your bots orders and approvals in your name'
   )
 }
 
