@@ -8,6 +8,7 @@ import type {
   RunApprovedWorktreeSetupResult
 } from '../../../../shared/worktree/create-types'
 import type { WorkspaceCreationsPart } from '../../../runtime/workspaces/creation/workspace-creations-part'
+import type { WorkspaceLookupsPart } from '../../../runtime/workspaces/catalog/workspace-lookups-part'
 import { runApprovedCreatedWorktreeSetup } from '../../../runtime/workspaces/creation/created-worktree-approved-setup'
 import {
   addWorktreeCreatePhaseAttributes,
@@ -53,7 +54,9 @@ type WorktreeCreateHost = {
 }
 
 export async function finalizeCreatedWorktreeOwnership(
-  runtime: Pick<WorktreeIpcContext['runtime'], 'resolveWorkspaceIdentity' | 'windowOwnership'>,
+  runtime: Pick<WorktreeIpcContext['runtime'], 'windowOwnership'> & {
+    parts: { catalog: Pick<WorkspaceLookupsPart, 'resolveWorkspaceIdentity'> }
+  },
   workspaceCreation: Pick<WorkspaceCreationsPart, 'noteWorkspaceCreated'>,
   host: Pick<WorktreeCreateHost, 'resolveSenderWindow' | 'ownerOf' | 'sendToSenderWindow'>,
   sender: Electron.WebContents,
@@ -65,7 +68,7 @@ export async function finalizeCreatedWorktreeOwnership(
     worktree.hostId === hostId ? worktree : { ...worktree, hostId }
   )
   runtime.windowOwnership.reconcileNewProjectWorkspacesIfDirty()
-  const createdWorkspace = runtime.resolveWorkspaceIdentity(worktree.id, hostId)
+  const createdWorkspace = runtime.parts.catalog.resolveWorkspaceIdentity(worktree.id, hostId)
   const senderWindow = host.resolveSenderWindow(sender)
   const creatorWindowKey = senderWindow?.windowKey ?? MAIN_WINDOW_KEY
   const isSecondarySidebar = senderWindow?.kind === 'workspace' || senderWindow?.kind === 'bot'
