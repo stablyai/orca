@@ -28,6 +28,7 @@ import {
   assertWorktreeDoesNotContainRegisteredWorktree,
   isWorktreePathMissing
 } from './worktree-removal-safety'
+import { inspectFinderCleanupRoot } from '../../filesystem/host-tree-removal'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { removeWorktreeTrashPath, renameDirectoryToWorktreeTrash } from './worktree-trash-rename'
 import { assertRemainingMarkerBelongsToRepoWorktree } from './local-worktree-leftover-marker-proof'
@@ -209,10 +210,19 @@ export async function recoverPartialLocalWorktreeRemoval(
 
   const recoverable = await isRecoverablePartialRemovalFailure(args)
   throwIfSignalAborted(args.signal)
+  if (
+    process.platform === 'darwin' &&
+    args.localWorktreeGitOptions.checkoutRootId &&
+    (recoverable || isOrphanedWorktreeError(args.error))
+  ) {
+    await inspectFinderCleanupRoot(
+      args.canonicalWorktreePath,
+      args.localWorktreeGitOptions.checkoutRootId
+    )
+  }
   if (!recoverable) {
     return undefined
   }
-
   // Watcher teardown awaits; pin the leftover first so a folder swapped in meanwhile is refused.
   const leftover = {
     root: await readCheckoutRootState(args.canonicalWorktreePath, args.localWorktreeGitOptions),
