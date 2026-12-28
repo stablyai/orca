@@ -45,10 +45,7 @@ import {
   type BotSidebarEntryActivity
 } from '../../../../../shared/bots/sidebar/bot-sidebar-view'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import {
-  folderWorkspaceRepoId,
-  getFolderWorkspaceHostIdentity
-} from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { getFolderWorkspaceHostIdentity } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -120,20 +117,6 @@ export function useBotPaletteSource({
     (worktree: Worktree) => homeIdentities.has(getWorktreeHostIdentity(worktree)),
     [homeIdentities]
   )
-  const homeOwnerName = useMemo(() => {
-    const names = new Map(
-      entries.map((entry) => [
-        getFolderWorkspaceHostIdentity(entry.home),
-        entry.kind === 'bot' ? entry.bot.name : entry.group.name
-      ])
-    )
-    // Homes share one project group, so one left behind by a deleted bot is still known as a home.
-    const homes = new Set(entries.map(({ home }) => folderWorkspaceRepoId(home.projectGroupId)))
-    return (worktree: Worktree) =>
-      homes.has(worktree.repoId)
-        ? (shown && names.get(getWorktreeHostIdentity(worktree))) || null
-        : undefined
-  }, [entries, shown])
   // Query-independent: order, match documents, and lazily built rows, rebuilt only when the catalog changes.
   const catalog = useMemo(() => {
     if (!shown) {
@@ -253,10 +236,9 @@ export function useBotPaletteSource({
       typedPlacement: 'before-workspaces',
       leadsOnTie: true,
       results,
-      hidesWorkspace,
-      homeOwnerName
+      hidesWorkspace
     }),
-    [catalog.length, hidesWorkspace, homeOwnerName, results]
+    [catalog.length, hidesWorkspace, results]
   )
 }
 

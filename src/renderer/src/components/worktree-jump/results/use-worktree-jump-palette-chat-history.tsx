@@ -2,7 +2,11 @@ import { MessageSquare } from 'lucide-react'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { botGroupSessionIds } from '#shared/bots/groups/bot-group'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
+import { getProjectGroupExecutionHostIdForRows } from '#shared/sidebar-list/hosts/host-filtering'
 import { encodePaletteIdentity } from '#shared/palette-match/palette-ranking'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { Worktree } from '#shared/worktree/types'
@@ -26,13 +30,17 @@ import {
   activateAiVaultStructuredSession,
   structuredSessionOpenFeedback
 } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import { useBotGroups } from '@/lib/bot-group-list'
+import { botGroupRoomOfRow } from '@/lib/bot-group-room-history'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import {
   getPaletteWorktreeExecutionHostId,
   resolvePaletteRepoForWorktree
 } from '@/lib/workspace/search/palette-repo-resolution'
+import { useAppStore } from '@/store'
 import { useShallow } from '@/store/shallow'
 import {
   PaletteHostBadgeChip,
@@ -59,16 +67,17 @@ type Input = WorktreeJumpPaletteStoreState &
   WorktreeJumpPaletteExtraResults &
   WorktreeJumpPaletteOpenTabs & { scoped: boolean }
 
-const chatIdOf = (chat: PaletteChat): string => paletteChatId(chat.hostId, chat.opensId)
 const chatIdOfTab = (item: OpenTabPaletteItem): string =>
   item.type === 'workspace-tab' && item.result.contentType === 'agent-session'
     ? paletteChatId(item.result.executionHostId ?? LOCAL_EXECUTION_HOST_ID, item.result.entityId)
     : ''
 
-/** Which computers, workspaces and group rooms may list chats; no search depends on their activity. */
+/** Which computers, workspaces and group rooms may list chats, and whose home a workspace is. */
 function usePaletteChatPlaces(input: Input, active: boolean) {
-  const { filterModel, filterPredicate, homeOwnerName, searchScopeWorktrees, workspaces } = input
-  const groups = useBotGroups(active)
+  const { filterModel, filterPredicate, projectGroups, searchScopeWorktrees, workspaces } = input
+  const botsEnabled = useBotsEnabled()
+  const bots = useBots(botsEnabled)
+  const groups = useBotGroups(botsEnabled)
   const hostOf = useMemo(() => {
     const { repoById, defaultHostId } = filterModel
     return (workspace: Worktree) =>
@@ -79,16 +88,45 @@ function usePaletteChatPlaces(input: Input, active: boolean) {
     const listed = filterPredicate ? workspaces.filter(filterPredicate.matchesWorktree) : workspaces
     return [...new Set(active ? listed.map(hostOf) : [])]
   }, [active, filterPredicate, hostOf, workspaces])
+  const homeNames = useMemo(() => {
+    const names = new Map<string, string>()
+    for (const { hostId, folderWorkspaceId, name } of [...bots, ...groups]) {
+      names.set(paletteChatId(hostId, folderWorkspaceKey(folderWorkspaceId)), name)
+    }
+    return names
+  }, [bots, groups])
   const scope = useMemo(() => {
-    const listed = searchScopeWorktrees.filter((workspace) => homeOwnerName?.(workspace) !== null)
-    return new Set(listed.map((workspace) => paletteChatId(hostOf(workspace), workspace.id)))
-  }, [homeOwnerName, hostOf, searchScopeWorktrees])
+    const listedGroups = new Set(
+      projectGroups.map((group) =>
+        paletteChatId(
+          getProjectGroupExecutionHostIdForRows(group, LOCAL_EXECUTION_HOST_ID),
+          group.id
+        )
+      )
+    )
+    // A computer keeps its bots' homes in one project group that it never lists, so a home is still
+    // known as one after its bot is gone.
+    const isBotHome = (workspace: Worktree): boolean => {
+      const groupId = projectGroupIdFromRepoId(workspace.repoId)
+      return (
+        !!groupId &&
+        !isThreadHomeRequestOrGroup(groupId) &&
+        !listedGroups.has(paletteChatId(hostOf(workspace), groupId))
+      )
+    }
+    return new Set(
+      searchScopeWorktrees.flatMap((workspace) => {
+        const id = paletteChatId(hostOf(workspace), workspace.id)
+        return homeNames.has(id) || !isBotHome(workspace) ? [id] : []
+      })
+    )
+  }, [homeNames, hostOf, projectGroups, searchScopeWorktrees])
   const rooms = useMemo(
     () =>
       groups.flatMap((group) =>
         [group, ...(group.threads ?? [])].map((room) => ({
+          id: paletteChatId(group.hostId, room.id),
           hostId: group.hostId,
-          roomId: room.id,
           sessionIds: botGroupSessionIds([room]),
           workspaceId: folderWorkspaceKey(group.folderWorkspaceId),
           name: botGroupRoomLabel(group, room === group ? undefined : room.id)
@@ -98,31 +136,48 @@ function usePaletteChatPlaces(input: Input, active: boolean) {
   )
   const sameHosts = useShallow((ids: typeof hostIds) => ids)
   const sameScope = useShallow((ids: typeof scope) => ids)
-  return { hostIds: sameHosts(hostIds), scope: sameScope(scope), rooms }
+  return { hostIds: sameHosts(hostIds), scope: sameScope(scope), rooms, homeNames }
+}
+
+/** The lists may have changed since the row was drawn, so choosing it asks the store itself. */
+function isOpenable({ id, hostId, sessionId, workspaceId }: PaletteChat): boolean {
+  const structuredSession = { sessionId, workspaceId }
+  const room = botGroupRoomOfRow(readBotGroupsOnHost(hostId) ?? [], { structuredSession })
+  const workspace = useAppStore.getState().getKnownWorktreeById(workspaceId, hostId)
+  const opens = paletteChatId(hostId, room?.roomId ?? sessionId)
+  return !!workspace && !workspace.isArchived && opens === id
 }
 
 /** Saved chats whose names match, as rows; one that another listed row opens is left to that row. */
 export function useWorktreeJumpPaletteChatHistory(input: Input) {
   const { openSession, openingKey, filter, expandedSectionCaps, extraSections } = input
   const { hostOptions, hostFilterActive, selectedItemId } = input
-  const { resolveWorktree, repoMap, repoByHostIdentity, homeOwnerName } = input
+  const { resolveWorktree, repoMap, repoByHostIdentity } = input
   const active = !!openSession && !input.scoped && !input.taskSourceUrl
   const query = active ? input.paletteSearchQuery : ''
-  const { hostIds, scope, rooms } = usePaletteChatPlaces(input, active)
-  // Each opening orders chats by their age then.
+  const { hostIds, scope, rooms, homeNames } = usePaletteChatPlaces(input, active)
   const opening = useMemo(() => ({ openingKey, ...createPaletteChatNames() }), [openingKey])
-  const names = useSyncExternalStore(opening.subscribe, opening.getNames)
-  useEffect(() => opening.follow(hostIds), [hostIds, opening])
-  useEffect(() => () => opening.follow([]), [opening])
+  // Until something is typed no row depends on the names.
+  const names = useSyncExternalStore(
+    query ? opening.subscribe : subscribeToNothing,
+    opening.getNames
+  )
+  useEffect(() => opening.followOnly(hostIds), [hostIds, opening])
+  useEffect(() => () => opening.followOnly([]), [opening])
   const search = useMemo(() => ({ openingKey, query, filter }), [openingKey, query, filter])
   const [paint] = useState(createChatHistoryPaint)
 
-  const tabsCap = PALETTE_SECTION_RENDER_CAP + (expandedSectionCaps['open-tabs'] ?? 0)
-  const botsCap =
-    PALETTE_SECTION_RENDER_CAP + (expandedSectionCaps[`extra:${BOT_PALETTE_SOURCE_ID}`] ?? 0)
+  const capOf = (key: string): number =>
+    PALETTE_SECTION_RENDER_CAP + (expandedSectionCaps[key] ?? 0)
+  const tabsCap = capOf('open-tabs')
+  const botsCap = capOf(`extra:${BOT_PALETTE_SOURCE_ID}`)
   const expanded = expandedSectionCaps[`extra:${CHAT_HISTORY_SECTION_ID}`] ?? 0
+  const tabIndexById = useMemo(
+    () => new Map(input.openTabItems.map((tab, index) => [tab.id, index])),
+    [input.openTabItems]
+  )
   // A selected tab past the cap stays listed; any other selection changes nothing here.
-  const keptTabId = input.openTabItems.slice(tabsCap).find((tab) => tab.id === selectedItemId)?.id
+  const keptTabId = (tabIndexById.get(selectedItemId) ?? 0) >= tabsCap ? selectedItemId : null
   const listedNow = useMemo(() => {
     const tabs = capPaletteSection(input.openTabItems, tabsCap, (tab) => tab.id === keptTabId)
     const bots = extraSections.flatMap(({ items }) => items.slice(0, botsCap))
@@ -133,31 +188,37 @@ export function useWorktreeJumpPaletteChatHistory(input: Input) {
 
   const { chats, count } = useMemo(() => {
     const painted = paint.read(search)
-    const held = [...(painted?.slot.visible ?? []), ...(painted?.end.visible ?? [])].flatMap(
-      (item) => {
-        const chat = item.type === 'extra' && names.find(item.result.id, rooms)
-        return chat && scope.has(paletteChatId(chat.hostId, chat.workspaceId)) ? [chat] : []
-      }
-    )
-    const from = { hostIds, rooms, scope, listed: new Set([...listed, ...held.map(chatIdOf)]) }
-    const found = names.search(query, from, CHATS_ALONE + expanded)
+    const rows = painted ? [...painted.slot.visible, ...painted.end.visible] : []
+    const held = rows.flatMap((item) => {
+      const chat = item.type === 'extra' && names.find(item.result.id, rooms)
+      return chat && scope.has(paletteChatId(chat.hostId, chat.workspaceId)) ? [chat] : []
+    })
+    const taken = new Set([...listed, ...held.map((chat) => chat.id)])
+    const free = Math.max(0, CHATS_ALONE + expanded - held.length)
+    const found = names.search(query, hostIds, rooms, scope, taken, free)
     return { chats: [...held, ...found.chats], count: held.length + found.count }
   }, [expanded, hostIds, listed, names, paint, query, rooms, scope, search])
-  // A tab that lists a chat already painted here would be its second row.
-  const openTabItems = useMemo(() => {
-    const shown = new Set(chats.map(chatIdOf))
-    const tabs = input.openTabItems.filter((item) => !shown.has(chatIdOfTab(item)))
-    return tabs.length === input.openTabItems.length ? input.openTabItems : tabs
-  }, [chats, input.openTabItems])
+  // A later row that opens a chat already painted here would be its second one.
+  const otherRows = useMemo(() => {
+    const shown = new Set(chats.map((chat) => chat.id))
+    const isNew = (id: string | null | undefined): boolean => !id || !shown.has(id)
+    return {
+      openTabItems: input.openTabItems.filter((item) => isNew(chatIdOfTab(item))),
+      extraSections: extraSections
+        .map((section) => ({
+          ...section,
+          items: section.items.filter((item) => isNew(item.result.opensChat?.()))
+        }))
+        .filter(({ items }) => items.length > 0)
+    }
+  }, [chats, extraSections, input.openTabItems])
 
   const items = useMemo(
     () =>
       chats.map((chat, order): ExtraPaletteItem => {
-        const { hostId, name: title } = chat
-        const agent = chat.note?.agent
-        const id = chatIdOf(chat)
+        const { id, hostId, agent, name: title } = chat
         const workspace = resolveWorktree(chat.workspaceId, hostId)
-        const owner = workspace && homeOwnerName?.(workspace)
+        const owner = homeNames.get(paletteChatId(hostId, chat.workspaceId))
         const repo =
           workspace && !owner
             ? resolvePaletteRepoForWorktree(workspace, repoMap, repoByHostIdentity)
@@ -167,7 +228,7 @@ export function useWorktreeJumpPaletteChatHistory(input: Input) {
         const badge = getPaletteHostBadge(hostId, hostOptions, hostFilterActive)
         const open = (): void => {
           const now = names.find(id, rooms)
-          if (!now || !scope.has(paletteChatId(hostId, now.workspaceId))) {
+          if (!now || !scope.has(paletteChatId(hostId, now.workspaceId)) || !isOpenable(now)) {
             structuredSessionOpenFeedback.gone(agent)
             return
           }
@@ -217,7 +278,7 @@ export function useWorktreeJumpPaletteChatHistory(input: Input) {
       }),
     [
       chats,
-      homeOwnerName,
+      homeNames,
       hostFilterActive,
       hostOptions,
       names,
@@ -244,5 +305,5 @@ export function useWorktreeJumpPaletteChatHistory(input: Input) {
     () => ({ search, paint, items, count, expanded }),
     [count, expanded, items, paint, search]
   )
-  return { openTabItems, chatHistory }
+  return { ...otherRows, chatHistory }
 }

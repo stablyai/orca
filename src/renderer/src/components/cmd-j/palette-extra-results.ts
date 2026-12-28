@@ -55,8 +55,6 @@ export type PaletteExtraSource = {
   results: readonly PaletteExtraResult[]
   /** Workspaces the source represents itself; their tabs stay in Open Tabs and recents. */
   hidesWorkspace?: (worktree: Worktree) => boolean
-  /** Who a hidden workspace belongs to: undefined for any other, null when nobody shown here. */
-  homeOwnerName?: (worktree: Worktree) => string | null | undefined
 }
 
 export type PaletteExtraMatch = {
