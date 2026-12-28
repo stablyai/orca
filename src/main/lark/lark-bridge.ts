@@ -302,8 +302,23 @@ export class LarkBridge {
       )
     })
 
-  cancelConversation(appId: string, extId: string, msgId?: string, turnId?: number) {
-    return cancelLarkConversation(this.deps, this.turnUi, appId, extId, this.now(), msgId, turnId)
+  cancelConversation(
+    appId: string,
+    extId: string,
+    msgId?: string,
+    turnId?: number,
+    validate?: () => boolean
+  ) {
+    return cancelLarkConversation(
+      this.deps,
+      this.turnUi,
+      appId,
+      extId,
+      this.now(),
+      msgId,
+      turnId,
+      validate
+    )
   }
 
   private outboundAllowed(externalId: string): boolean {

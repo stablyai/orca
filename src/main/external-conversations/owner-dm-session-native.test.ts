@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { stopChat } from './external-conversation-chat'
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { botConversations } from '../bots/chats/bot-conversations'
@@ -171,4 +172,28 @@ describe('existing-session ownership at real native admission', () => {
       expect(await s.rig.drafts(s.sessionId)).toHaveLength(0)
     }
   )
+  it('rechecks Stop authority after currentWork before invoking the native mutation', async () => {
+    const s = await setup()
+    const entered = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    let allowed = true
+    const currentWork = s.rig.host.currentWork.bind(s.rig.host)
+    vi.spyOn(s.rig.host, 'currentWork').mockImplementationOnce(async (...args) => {
+      const work = await currentWork(...args)
+      if (!work) {
+        throw new Error('native observed work unavailable')
+      }
+      vi.spyOn(work, 'working').mockReturnValue(true)
+      entered.resolve()
+      await release.promise
+      return work
+    })
+    const cancel = vi.spyOn(s.rig.host.mutations, 'cancel')
+    const result = stopChat(s.rig.host, { sessionId: s.sessionId }, undefined, () => allowed)
+    await entered.promise
+    allowed = false
+    release.resolve()
+    expect(await result).toMatchObject({ outcome: 'refused', reason: 'turn_not_running' })
+    expect(cancel).not.toHaveBeenCalled()
+  })
 })

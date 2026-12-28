@@ -305,11 +305,30 @@ export class LarkRouter {
         rawTurnId !== undefined && /^\d+$/.test(rawTurnId)
           ? Number(rawTurnId)
           : asLarkNumber(event.actionValue.turnId)
+      const {
+        botId: stopBotId,
+        installationId: stopInstallation,
+        ownerOpenId: stopOwner,
+        ownerDmBindingId: stopBinding
+      } = app
       const stopped = await this.deps.onStopRequested?.(
         app.appId,
         externalId,
         event.openMessageId,
-        turnId
+        turnId,
+        () => {
+          const live = this.deps.getApp(app.appId)
+          const liveBot = live && this.deps.getBot(live.botId)
+          return Boolean(
+            live &&
+            liveBot &&
+            live.botId === stopBotId &&
+            live.installationId === stopInstallation &&
+            (role !== 'owner' ||
+              (live.ownerOpenId === stopOwner && live.ownerDmBindingId === stopBinding)) &&
+            localSenderRole(liveBot, 'lark', live.appId, live.ownerOpenId, event.operatorOpenId)
+          )
+        }
       )
       return stopped ? toast('info', 'Stopping…') : toast('info', 'No active turn to stop.')
     }

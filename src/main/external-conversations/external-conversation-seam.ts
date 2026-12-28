@@ -149,14 +149,16 @@ export class ExternalConversationSeam {
     host: ExternalConversationHost,
     key: ConversationKey,
     id: string,
-    turnId?: number
+    turnId?: number,
+    validate: () => boolean = () => true
   ): Promise<Delivery> {
     const seam = { ...this.deps, chain: this.chain }
     const args = turnId === undefined ? [] : [turnId]
     // A Stop bound to a turn never lands on a later one.
     const turnIsCurrent = () =>
-      turnId === undefined ||
-      this.replyTarget(findLink(this.deps.store, key)?.link.paneKey ?? '')?.turnId === turnId
+      validate() &&
+      (turnId === undefined ||
+        this.replyTarget(findLink(this.deps.store, key)?.link.paneKey ?? '')?.turnId === turnId)
     return this.deps.receipts.run(key, id, 'connector.cancel', args, async () =>
       turnIsCurrent()
         ? cancelConversation(host, seam, key, this.abort.signal, turnIsCurrent)

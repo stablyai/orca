@@ -266,11 +266,15 @@ export function chatIsIdle(chat: ConversationChat | null, sessionId: string): bo
 export async function stopChat(
   chat: ConversationChat | null,
   link: Pick<ExternalConversationLink, 'sessionId'>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  validate: () => boolean = () => true
 ): Promise<Delivery> {
   const work = await chat?.currentWork(link.sessionId)
   if (!chat || !work || (!work.working() && !work.hasActionablePrompt())) {
     return { outcome: 'accepted' }
+  }
+  if (!validate()) {
+    return refused('turn_not_running')
   }
   const mutation = envelope(chat, link, 'agentSession.cancel', {})
   if (!mutation) {
