@@ -1,6 +1,6 @@
 // How a provider moves a running chat between permission modes.
 
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 
 export type StructuredAgentSessionAdapterPermission = {
   permissionModeRequiresAcquisition?(

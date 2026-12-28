@@ -1,15 +1,15 @@
-import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import { isResumableTuiAgent } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import { AGENT_SESSION_RESTART_CONTINUATION_MESSAGE } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
-import { hookLeadTurnState } from '../../../../shared/agent-status/lifecycle/hook-lead-turn-state'
-import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { isLocalExecutionHost } from '../../../../shared/execution-host/execution-host'
-import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../../shared/orchestration/orchestration-timing-budgets'
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
-import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { isLocalHookConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { isResumableTuiAgent } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { AGENT_SESSION_RESTART_CONTINUATION_MESSAGE } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { hookLeadTurnState } from '#shared/agent-status/lifecycle/hook-lead-turn-state'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { isLocalExecutionHost } from '#shared/execution-host/execution-host'
+import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '#shared/orchestration/orchestration-timing-budgets'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { resolveAgentWorkspaceExecutionHostId } from '../../../agent-hooks/observations/restored-status-dead-terminal-sweep'
 import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
 import { sendRestartContinuePrompt } from '../../orchestration/workers/restart-resume/restart-continue-prompt'
@@ -133,7 +133,7 @@ async function recoverTurn(
   }
   const { handle } = created
   // The prompt writer fences on the raw PTY incarnation. Orchestration prefixes it with the PTY id.
-  const expectedBinding = runtime.getTerminalPromptRequestBinding(handle)
+  const expectedBinding = runtime.parts.input.getTerminalPromptRequestBinding(handle)
   if (
     expectedBinding.ptyId !== started.id ||
     (created.incarnationId && created.incarnationId !== expectedBinding.processIncarnation)
@@ -166,7 +166,7 @@ async function recoverTurn(
     return
   }
   await sendRestartContinuePrompt(
-    runtime,
+    runtime.parts.input,
     handle,
     AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
     `reboot:${paneKey}:${row.receivedAt}`,

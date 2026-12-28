@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { BOT_ITEM_LIMITS, isOpenBotItemStatus } from '../../../shared/bots/items/bot-items'
 import { BotItemError } from './bot-item-error'
+import { botItemStillAsks } from './bot-item-still-asks'
 import {
   assertBotItemAddable,
   assertBotItemCloseForceArgs,
@@ -17,7 +18,6 @@ import {
   mailsItemChat,
   type BotItemAddInput,
   type BotItemBotActor,
-  type BotItemOwnerActor,
   type BotItemSetInput,
   type BotItemWriteOutcome
 } from './bot-items-input'
@@ -27,13 +27,6 @@ import type { BotItemSteps } from './bot-item-steps'
 import type { BotItemTransactions } from './bot-item-transactions'
 
 type TextField = 'title' | 'description' | 'doneMeans'
-
-export type BotItemOwnerEditInput = {
-  title: string
-  /** The owner bot that passed the caller's scope check; a move to another bot refuses the write. */
-  expectedOwnerBotId: string
-  expectedVersion?: number
-}
 
 const WAIT_WORDS = {
   missing: "--status waiting needs --note '<what it waits on>'.",
@@ -45,9 +38,12 @@ export class BotItemsEdits {
     private readonly db: SyncDatabase,
     private readonly tables: Pick<
       BotItemsTables,
-      'links' | 'requireItem' | 'requireOwnerWrite' | 'waitText'
+      'events' | 'links' | 'requireItem' | 'requireOwnerWrite' | 'waitText'
     >,
-    private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'run'>,
+    private readonly transactions: Pick<
+      BotItemTransactions,
+      'appendEvent' | 'openQuestions' | 'run'
+    >,
     private readonly steps: Pick<BotItemSteps, 'insertLinks' | 'moveToWait' | 'writeStatus'>
   ) {}
 
@@ -120,34 +116,6 @@ export class BotItemsEdits {
     return this.transactions.run(() => this.applySet(uid, changes, actor, now))
   }
 
-  /** The owner's rename: same field diff and `edited` event as `set`, with no status move. Closed items
-   *  are included: a rename changes no state. */
-  ownerEdit(
-    uid: string,
-    input: BotItemOwnerEditInput,
-    actor: BotItemOwnerActor,
-    now = Date.now()
-  ): BotItemWriteOutcome {
-    assertBotItemText('title', input.title)
-    if (!input.title.trim()) {
-      throw new BotItemError('invalid_argument', 'An item needs a title.')
-    }
-    return this.transactions.run(() => {
-      const item = this.tables.requireItem(uid)
-      if (item.ownerBotId !== input.expectedOwnerBotId) {
-        throw new BotItemError('not_found', `No item ${item.number}.`)
-      }
-      assertBotItemVersion(item, input.expectedVersion)
-      if (item.title === input.title) {
-        return { uid, eventId: null, unchanged: true }
-      }
-      const fields = { title: { from: item.title, to: input.title } }
-      this.writeFields(item, fields)
-      const eventId = this.transactions.appendEvent(uid, 'edited', actor, { fields }, true, now)
-      return { uid, eventId }
-    })
-  }
-
   private applySet(
     uid: string,
     changes: BotItemSetInput,
@@ -163,7 +131,7 @@ export class BotItemsEdits {
     if (waitNote !== undefined && item.status === 'needs_you') {
       throw new BotItemError(
         'invalid_argument',
-        `Item ${item.number} waits on your owner's answer. It stays Needs you; put the wait in a comment.`
+        botItemStillAsks(this.tables, item, this.transactions.openQuestions(item))
       )
     }
     const baseMail = mailsItemChat(item, actor)
@@ -256,7 +224,13 @@ export class BotItemsEdits {
       eventId = move(comment)
     }
     const asked = status === 'needs_you' && item.status !== 'needs_you'
-    return { uid, eventId, ...(asked ? { asked: true as const } : {}) }
+    const plain = changes.status === 'needs_you' && !changes.ask
+    const open = plain ? this.transactions.openQuestions(item) : []
+    const advice = open.length > 0 && {
+      codes: ['still_asks'],
+      tip: botItemStillAsks(this.tables, this.tables.requireItem(uid), open)
+    }
+    return { uid, eventId, ...(asked ? { asked: true as const } : {}), ...(advice && { advice }) }
   }
 
   private writeFields(

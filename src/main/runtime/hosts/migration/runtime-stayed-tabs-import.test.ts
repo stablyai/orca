@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   closeTrackedTopologyStores,
   emptyTerminalSessionProfile,

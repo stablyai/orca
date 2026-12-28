@@ -32,7 +32,12 @@ function botToolUrlAuthority(value: string): { userinfo: string; hostPort: strin
 export function botToolUrlOrigin(value: string): string {
   const scheme = /^https?:/i.exec(value)?.[0].toLowerCase() ?? ''
   const hostPort = (botToolUrlAuthority(value)?.hostPort ?? '').toLowerCase()
-  return `${scheme}//${hostPort.replace(scheme === 'https:' ? /:443$/ : /:80$/, '')}`
+  try {
+    // Normalize only the authority: a path `@` (server/@owner/mcp) stays out of the URL parser.
+    return new URL(`${scheme}//${hostPort}`).origin
+  } catch {
+    return `${scheme}//${hostPort.replace(scheme === 'https:' ? /:443$/ : /:80$/, '')}`
+  }
 }
 export const BotToolUrl = lazyZodSchema(() =>
   z
@@ -185,9 +190,24 @@ export function botToolProblemText(
     : problem?.detail
 }
 
+/** Changes with a tool's real settings, which `detail` redacts; comparable only within one host run. */
+export type BotToolRevision = { hostRun: string; digest: string }
+
+type ListedToolSettings = Pick<ListedBotOwnTool, 'detail' | 'remote' | 'revision'>
+
+/** Whether two listings show the same settings; an older or restarted host's compare as shown. */
+export function sameBotToolSettings(a: ListedToolSettings, b: ListedToolSettings): boolean {
+  const comparable = a.revision && a.revision.hostRun === b.revision?.hostRun
+  return (
+    a.detail === b.detail &&
+    a.remote === b.remote &&
+    (!comparable || a.revision?.digest === b.revision?.digest)
+  )
+}
+
 export type BotOwnTool = {
   name: string
-  /** The URL, or the command line that starts it. */
+  /** The URL, or the command line that starts it with its credentials redacted. */
   detail: string
   /** Signs in in a browser through its agent's CLI (a remote server); a command never does. */
   remote: boolean
@@ -197,12 +217,15 @@ export type BotOwnTool = {
   keyMissing?: true
 }
 
+/** A tool in a list, never in a saved chat card; no `revision` from an older host. */
+export type ListedBotOwnTool = BotOwnTool & { revision?: BotToolRevision }
+
 /** A tool the bot gets from its owner's own config; read-only here. */
 export type BotInheritedTool = { name: string; plugin?: true }
 
 export type BotTools = {
   agent: BotAgent
-  own: BotOwnTool[]
+  own: ListedBotOwnTool[]
   /** The enabled user servers in the owner's own agent config (and Claude Code's plugins). */
   inherited: BotInheritedTool[]
   /** Whether its sessions also take the host's MCP server list; absent from an older host. */

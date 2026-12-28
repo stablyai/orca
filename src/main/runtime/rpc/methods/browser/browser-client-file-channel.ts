@@ -7,7 +7,6 @@ import {
 } from '../../../../../shared/browser/client-hosting/browser-client-file-channel-protocol'
 import { BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { getBrowserClientDownloadTransferStore } from '../../../browser/downloads/browser-client-download-transfer-store'
-import { getBrowserHostLeaseRegistry } from '../../../browser-host/leases/browser-host-lease-registry-instance'
 import { getRuntimeBrowserPageRegistry } from '../../../browser/client-pages/runtime-browser-page-registry'
 import {
   abortClaimedClientDownload,
@@ -43,7 +42,7 @@ function requireFileChannelPage(
   if (params.authorityRuntimeId !== runtime.getRuntimeId()) {
     throw new Error('browser_client_host_authority_mismatch')
   }
-  const leases = getBrowserHostLeaseRegistry(runtime)
+  const leases = runtime.parts.browser.hostLeases
   const placement = {
     kind: 'client' as const,
     browserHostClientId: params.browserHostClientId,

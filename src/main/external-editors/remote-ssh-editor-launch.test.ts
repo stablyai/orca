@@ -2,8 +2,8 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SshTarget } from '../../shared/remote-runtime/ssh/ssh-types'
-import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { resolveRemoteSshEditorLaunchSpec } from './remote-ssh-editor-launch'
 
 const CODE = '/opt/editor/bin/code'
@@ -108,6 +108,20 @@ describe.skipIf(process.platform === 'win32')('manual SSH host off port 22 in VS
     const jumpHost = 'svc*@hop'
     expect(await open(`${DEV_BOX}  User alice\n  ProxyJump ${jumpHost}\n`, { jumpHost })).toEqual(
       REFUSED
+    )
+  })
+
+  it('never sends an edited port of 22 to another port from the config', async () => {
+    const edited = { port: 22, portPinned: true } as const
+    const anyHost = 'Host *\n  Port 2222\n'
+    expect(await open(anyHost, edited)).toEqual({ ...REFUSED, port: 22 })
+    expect(
+      await open(`Host dev-box\n  HostName 192.0.2.10\n  Port 22\n  User alice\n${anyHost}`, edited)
+    ).toEqual(OPENED)
+    expect(await open('', edited)).toEqual(
+      expect.objectContaining({
+        spawnArgs: ['--remote', 'ssh-remote+alice@192.0.2.10', '/srv/app']
+      })
     )
   })
 

@@ -303,11 +303,17 @@ export function MobileHomeBotsTab(props: {
     <>
       {header}
       {notice.kind === 'empty' ? (
-        <MobileHomeTabEmpty
-          icon={MobileBotFaceIcon}
-          title={notice.title}
-          message={notice.message}
-        />
+        <ScrollAnimated.ScrollView
+          key="bots-off"
+          {...tabTitle.scrollProps}
+          contentContainerStyle={listStyle}
+        >
+          <MobileHomeTabEmpty
+            icon={MobileBotFaceIcon}
+            title={notice.title}
+            message={notice.message}
+          />
+        </ScrollAnimated.ScrollView>
       ) : notice.kind === 'update' && notice.entries.length === 1 && notice.entries[0] ? (
         <HostUpdateNotice
           variant="screen"

@@ -1,8 +1,5 @@
 import type { BrowserWindow } from 'electron'
-import {
-  MAIN_WINDOW_KEY,
-  type WorkspaceIdentity
-} from '../../../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import { mainProcessState as state } from '../../../startup/main-process-state'
 import { workspaceIdentityFor } from '../../../runtime/window-ownership/workspace-identity-resolution'
 import { appWindowByKey } from '../../../window/app-window-registry'

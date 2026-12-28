@@ -160,7 +160,6 @@ export class BotItemsStore {
   // A bot's writes
   add: BotItemsEdits['add'] = (...args) => this.edits.add(...args)
   set: BotItemsEdits['set'] = (...args) => this.edits.set(...args)
-  ownerEdit: BotItemsEdits['ownerEdit'] = (...args) => this.edits.ownerEdit(...args)
   comment: BotItemsWrites['comment'] = (...args) => this.writes.comment(...args)
   close: BotItemsWrites['close'] = (...args) => this.writes.close(...args)
   link: BotItemsWrites['link'] = (...args) => this.writes.link(...args)

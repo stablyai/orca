@@ -127,6 +127,26 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'function f { b; }; function g; ( c; )'
   ],
   [
+    'blocks opened after a keyword or a function name',
+    'linux',
+    [
+      'function f {',
+      'if ! {',
+      'a',
+      '}; then (',
+      'b',
+      ')',
+      'fi',
+      '}',
+      'while',
+      'f',
+      'do',
+      'c',
+      'done'
+    ],
+    'function f { if ! { a; }; then ( b; ); fi; }; while f; do c; done'
+  ],
+  [
     'case block inside a substitution',
     'linux',
     ['x=$(case a in', 'a)', 'b', ';;', 'esac)', 'case a in a) c;; esac; echo come in', 'ls'],

@@ -50,7 +50,8 @@ export type MobileNativeChatOverlayProps = {
   connState: ConnectionState
   activeSessionTabId?: string | null
   /** `cwd` is the folder the chat runs in when its host pinned a workspace sub-folder. */
-  onOpenFile: (pathText: string, cwd?: string) => void
+  /** Absent where this chat can't open files, so nothing offers to. */
+  onOpenFile?: (pathText: string, cwd?: string) => void
   images: MobileNativeChatImageAttachments
   structuredComposer?: MobileNativeChatStructuredComposer | null
   onMicPress: (() => void) | undefined
@@ -281,6 +282,7 @@ export function MobileNativeChatOverlayContent({
                       workingStartedAt={controller.nativeChatWorkingStartedAt}
                       settledTurns={controller.nativeChatSettledTurns}
                       turnJournal={controller.nativeChatTurnJournal}
+                      showsTurnDiffs={controller.nativeChatShowsTurnDiffs}
                       transcriptLoading={session.transcriptLoading}
                       receipts={controller.nativeChatReceipts}
                       actionablePromptIds={controller.nativeChatActionablePromptIds}

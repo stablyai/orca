@@ -21,6 +21,7 @@ import {
   resolveRelayedWorktreesForPhone,
   type MobileRelayAsleepRuntimesLookup
 } from './asleep-recipe-worktree-rows'
+import type { FetchedServerWorktreeRows } from './server-worktree-fetch'
 import type { MobileDesktopRelayHostListing } from './mobile-desktop-relay-hosts'
 
 /** Only this desktop knows which workspaces live on VMs it created; the server's rows can't say. */
@@ -120,7 +121,7 @@ export async function finalizeRelayedWorktreesResult(
   args: {
     environment: MobileDesktopRelayHostListing
     hostId: ExecutionHostId
-    cached: readonly MobileRelayServerWorktreeRow[] | null
+    cached: FetchedServerWorktreeRows | null
     tooLarge: boolean
     availableCheckedAt: number | null
     coarseActivity: boolean
@@ -132,15 +133,19 @@ export async function finalizeRelayedWorktreesResult(
     (await Promise.resolve()
       .then(() => deps.asleepRuntimesFor?.(environment))
       .catch(() => [])) ?? []
-  const resolved = resolveRelayedWorktreesForPhone(cached, environment.id, asleepRuntimes, {
+  const resolved = resolveRelayedWorktreesForPhone(cached?.rows, environment.id, asleepRuntimes, {
     tooLarge,
     availableCheckedAt,
     repoNameFor: deps.repoNameFor
   })
+  const source =
+    args.coarseActivity && !resolved.asleep && cached?.runtimeId
+      ? { relayRuntimeId: cached.runtimeId }
+      : {}
   if (!resolved.worktrees?.length) {
     return resolved.tooLarge
       ? { worktrees: null, tooLarge: true }
-      : { worktrees: resolved.worktrees ? [] : null }
+      : { worktrees: resolved.worktrees ? [] : null, ...source }
   }
   const recipeEnvironments = await Promise.resolve()
     .then(() => deps.recipeEnvironmentsFor?.(hostId))
@@ -162,6 +167,7 @@ export async function finalizeRelayedWorktreesResult(
     worktrees: (args.coarseActivity ? coarsenRelayedWorktreePsRows(listed) : listed).map(
       relayRowStamper(environment.id, deviceIds, sessionActivity, recipeEnvironments)
     ),
+    ...source,
     ...(resolved.tooLarge ? { tooLarge: true as const } : {})
   }
 }

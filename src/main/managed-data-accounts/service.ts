@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
-import { join, resolve, sep } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import type {
@@ -37,16 +37,21 @@ export class ManagedDataAccountService {
       removeDirectory
     )
     if (existsSync(root)) {
-      for (const provider of ['opencode', 'devin'] as const) {
-        void this.mutate(async () => {
-          const registered = new Set(this.list(provider).accounts.map((account) => account.id))
-          await this.profileRemoval.retry(provider, registered)
-        }).catch(() => {
-          console.warn(
-            '[managed-data-accounts] Could not read accounts for private directory cleanup.'
-          )
+      void this.mutate(async () => {
+        const entries = (['opencode', 'devin', 'muse'] as const).flatMap((provider) => {
+          try {
+            return [[provider, new Set(this.list(provider).accounts.map((a) => a.id))] as const]
+          } catch {
+            console.warn(
+              '[managed-data-accounts] Could not read accounts for private directory cleanup.'
+            )
+            return []
+          }
         })
-      }
+        await Promise.all(
+          entries.map(([provider, registered]) => this.profileRemoval.retry(provider, registered))
+        )
+      })
     }
   }
 
@@ -61,7 +66,8 @@ export class ManagedDataAccountService {
   add(
     provider: ManagedDataAccountProvider,
     sourceDataHome: string,
-    label: string
+    label: string,
+    sourceConfigHome?: string
   ): Promise<ManagedDataAccountsState> {
     return this.mutate(async () => {
       const state = this.list(provider)
@@ -76,7 +82,13 @@ export class ManagedDataAccountService {
         const integrations = await captureDataAccountCredentials(
           provider,
           sourceDataHome,
-          join(directory, 'data')
+          join(directory, 'data'),
+          provider === 'muse'
+            ? {
+                sourceConfigHome: sourceConfigHome ?? join(dirname(sourceDataHome), 'config'),
+                destinationConfigHome: join(directory, 'config')
+              }
+            : undefined
         )
         return this.persist(provider, {
           accounts: [...state.accounts, { id, label, integrations, createdAt: Date.now() }],
@@ -169,13 +181,24 @@ export class ManagedDataAccountService {
     environment: Record<string, string>,
     selected: Record<string, string>
   ): void {
-    const value = environment.OPENCODE_AUTH_CONTENT
+    const isMuseOverride = selected.META_API_KEY === '' && Boolean(environment.META_API_KEY)
+    const isOpenCodeOverride =
+      selected.OPENCODE_AUTH_CONTENT === '' && Boolean(environment.OPENCODE_AUTH_CONTENT)
+    const value = isMuseOverride
+      ? environment.META_API_KEY
+      : isOpenCodeOverride
+        ? environment.OPENCODE_AUTH_CONTENT
+        : undefined
     let reference: string | undefined
-    if (value && selected.OPENCODE_AUTH_CONTENT === '') {
+    if (value) {
       if (Buffer.byteLength(value, 'utf8') > MAX_INLINE_AUTH_BYTES) {
         throw new Error('Inline authentication exceeds the managed launch limit.')
       }
-      const selection = JSON.stringify([selected.XDG_DATA_HOME, selected.XDG_STATE_HOME])
+      const selection = JSON.stringify(
+        isMuseOverride
+          ? [selected.XDG_DATA_HOME, selected.XDG_CONFIG_HOME]
+          : [selected.XDG_DATA_HOME, selected.XDG_STATE_HOME]
+      )
       const existing = [...this.inlineAuthBaselines].find(([, entry]) => entry.value === value)
       if (existing) {
         const [id, entry] = existing
@@ -200,16 +223,24 @@ export class ManagedDataAccountService {
 
   restoreOriginalEnvironment(environment: Record<string, string | undefined>): void {
     // Restoring copied references requires the original overlay captured by this service.
-    const selection = JSON.stringify([
-      environment.ORCA_DATA_ACCOUNT_DATA_HOME,
-      environment.ORCA_DATA_ACCOUNT_STATE_HOME
-    ])
-    const ownsSelection =
+    const ownsOpenCodeSelection =
       environment.ORCA_DATA_ACCOUNT_PROVIDER === 'opencode' &&
       environment.OPENCODE_AUTH_CONTENT === '' &&
       environment.OPENCODE_DB === 'opencode.db' &&
       environment.XDG_DATA_HOME === environment.ORCA_DATA_ACCOUNT_DATA_HOME &&
       environment.XDG_STATE_HOME === environment.ORCA_DATA_ACCOUNT_STATE_HOME
+    const ownsMuseSelection =
+      environment.ORCA_DATA_ACCOUNT_PROVIDER === 'muse' &&
+      environment.META_API_KEY === '' &&
+      environment.TBH_CREDENTIAL_BACKEND === 'file' &&
+      environment.XDG_DATA_HOME === environment.ORCA_DATA_ACCOUNT_DATA_HOME &&
+      environment.XDG_CONFIG_HOME === environment.ORCA_DATA_ACCOUNT_CONFIG_HOME
+    const selection = JSON.stringify(
+      ownsMuseSelection
+        ? [environment.ORCA_DATA_ACCOUNT_DATA_HOME, environment.ORCA_DATA_ACCOUNT_CONFIG_HOME]
+        : [environment.ORCA_DATA_ACCOUNT_DATA_HOME, environment.ORCA_DATA_ACCOUNT_STATE_HOME]
+    )
+    const ownsSelection = ownsOpenCodeSelection || ownsMuseSelection
     restoreManagedDataAccountEnvironment(environment, true, (reference) => {
       const baseline = this.inlineAuthBaselines.get(reference)
       return ownsSelection && baseline?.selections.has(selection) ? baseline.value : undefined
@@ -229,7 +260,14 @@ export class ManagedDataAccountService {
     return {
       XDG_DATA_HOME: join(directory, 'data'),
       XDG_STATE_HOME: join(directory, 'state'),
-      ...(provider === 'opencode' ? { OPENCODE_DB: 'opencode.db', OPENCODE_AUTH_CONTENT: '' } : {})
+      ...(provider === 'opencode' ? { OPENCODE_DB: 'opencode.db', OPENCODE_AUTH_CONTENT: '' } : {}),
+      ...(provider === 'muse'
+        ? {
+            XDG_CONFIG_HOME: join(directory, 'config'),
+            TBH_CREDENTIAL_BACKEND: 'file',
+            META_API_KEY: ''
+          }
+        : {})
     }
   }
 

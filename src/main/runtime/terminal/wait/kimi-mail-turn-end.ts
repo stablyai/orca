@@ -1,4 +1,4 @@
-import { readKimiComposerDraft } from '../../../../shared/terminal/input/kimi-composer'
+import { readKimiComposerDraft } from '#shared/terminal/input/kimi-composer'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { isShellInFront } from '../input/terminal-command-paint-record'
 import type { TuiIdleEvidenceSource } from './tui-idle-evidence-source'
@@ -10,7 +10,7 @@ export function hasKimiEndedTurn(
   source: Pick<TuiIdleEvidenceSource, 'getHookTurn'>
 ): boolean {
   const turn = source.getHookTurn?.(pty.ptyId, 'kimi')
-  return turn?.state === 'done' && turn.blockedReason === null && !isShellInFront(pty)
+  return turn?.state === 'done' && !isShellInFront(pty) && turn.readBlockedReason() === null
 }
 
 /** Ended its turn with its composer in front and empty; one that is covered or can't be read holds mail. */

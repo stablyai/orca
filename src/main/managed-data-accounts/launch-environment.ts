@@ -29,13 +29,22 @@ export function applyManagedDataAccountEnvironment(
   }
   const agent = options.launchAgent ?? getAgentLaunchExecutableName(options.launchCommand)
   const provider =
-    agent === 'opencode' || agent === 'opencode2' ? 'opencode' : agent === 'devin' ? 'devin' : null
+    agent === 'opencode' || agent === 'opencode2'
+      ? 'opencode'
+      : agent === 'devin'
+        ? 'devin'
+        : agent === 'muse'
+          ? 'muse'
+          : null
   if (!provider) {
     return
   }
   const selected = managedAccountLaunchEnvironment(service, provider, requestedAccountId)
   if (!selected.XDG_DATA_HOME) {
-    if (provider === 'opencode' && requestedAccountId === SYSTEM_DATA_ACCOUNT_RESUME_ID) {
+    if (
+      (provider === 'opencode' || provider === 'muse') &&
+      requestedAccountId === SYSTEM_DATA_ACCOUNT_RESUME_ID
+    ) {
       // Later launch checks can't see the consumed request; a bare marker means the System store.
       environment.ORCA_DATA_ACCOUNT_PROVIDER = provider
     }
@@ -45,11 +54,17 @@ export function applyManagedDataAccountEnvironment(
   Object.assign(environment, selected)
   environment.ORCA_DATA_ACCOUNT_DATA_HOME = selected.XDG_DATA_HOME
   environment.ORCA_DATA_ACCOUNT_STATE_HOME = selected.XDG_STATE_HOME
+  if (selected.XDG_CONFIG_HOME) {
+    environment.ORCA_DATA_ACCOUNT_CONFIG_HOME = selected.XDG_CONFIG_HOME
+  }
   environment.ORCA_DATA_ACCOUNT_PROVIDER = provider
   if (provider === 'opencode') {
     // Clear overrides that could bypass the selected profile's credentials.
     environment.OPENCODE_AUTH_CONTENT = ''
     environment.OPENCODE_DB = 'opencode.db'
+  } else if (provider === 'muse') {
+    environment.TBH_CREDENTIAL_BACKEND = 'file'
+    environment.META_API_KEY = ''
   }
 }
 

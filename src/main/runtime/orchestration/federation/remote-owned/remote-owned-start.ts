@@ -217,7 +217,7 @@ export async function startRemoteOwnedWorker(
     receipt = called.result
     retryWarning = called.droppedWarning ?? retryWarning
   } catch (error) {
-    settleUnansweredStart(
+    const neverSent = settleUnansweredStart(
       runtime,
       link.conversation_id,
       taskId,
@@ -227,7 +227,10 @@ export async function startRemoteOwnedWorker(
       nothingSent,
       sendAttempt
     )
-    throw nameRefusingComputer(inServerTerms(error, { server: server.name, forward }), server.name)
+    throw nameRefusingComputer(
+      inServerTerms(error, { server: server.name, forward, neverSent }),
+      server.name
+    )
   }
   const started = StartedOnServer.safeParse(receipt)
   if (started.success) {
@@ -281,7 +284,8 @@ export async function startRemoteOwnedWorker(
   return withCodeWorkTip(withQuestionLeftHere(attemptHere, params.forQuestion, placed))
 }
 
-/** What a start's failure says about its reservation: adopt the Dispatch it names, keep it for the server's queue to answer, or free it. */
+/** What a start's failure says about its reservation: adopt the Dispatch it names, keep it for the server's queue to answer, or free it.
+ *  Returns whether it is now recorded as never sent. */
 function settleUnansweredStart(
   runtime: OrcaRuntimeService,
   conversationId: string,
@@ -291,7 +295,7 @@ function settleUnansweredStart(
   createdByStart: boolean,
   nothingSent: boolean,
   sendAttempt: number
-): void {
+): boolean {
   const db = runtime.getOrchestrationDb()
   const data = errorData(error)
   const named = typeof data?.dispatchId === 'string' ? data.dispatchId : undefined
@@ -303,6 +307,7 @@ function settleUnansweredStart(
   } else if (!outcomeUnknown) {
     releaseRemotePlacement(db, taskId, key, { createdByStart })
   } else if (nothingSent && failedBeforeSending(error)) {
-    markRemotePlacementNeverSent(db, taskId, key, sendAttempt)
+    return markRemotePlacementNeverSent(db, taskId, key, sendAttempt)
   }
+  return false
 }

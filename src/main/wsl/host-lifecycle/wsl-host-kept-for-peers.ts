@@ -4,9 +4,9 @@
  */
 import { join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { writeSecureJsonFileWithinLimit } from '../../../shared/secure-storage/bounded-secure-json-file'
-import { readNodeFileSyncWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { writeSecureJsonFileWithinLimit } from '#shared/secure-storage/bounded-secure-json-file'
+import { readNodeFileSyncWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 const KEPT_FILE = 'orca-wsl-hosts-kept-for-peers.json'
 const MAX_KEPT_FILE_BYTES = 64 * 1024

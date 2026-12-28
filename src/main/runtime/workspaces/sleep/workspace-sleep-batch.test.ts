@@ -58,11 +58,15 @@ async function coordinator(opts: { ownsVm?: boolean; silentHost?: () => boolean 
       await lookup.promise
       return { id: selector.slice(3), repoId: 'repo-1' }
     },
-    listTerminals: async () => {
-      if (opts.silentHost?.()) {
-        throw new Error('terminal_liveness_unavailable')
+    parts: {
+      queries: {
+        listTerminals: async () => {
+          if (opts.silentHost?.()) {
+            throw new Error('terminal_liveness_unavailable')
+          }
+          return []
+        }
       }
-      return []
     },
     ensureStructuredAgentSessionHost: () => Promise.reject(new Error('no chat host')),
     notifyWorkspaceSleep: () => {}

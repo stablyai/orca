@@ -18,7 +18,7 @@ export async function restoreOrcadTerminalAuthority(
   // Off the critical path: it waits for chat continuations and reports what they left.
   void runtime.parts.recovery.reportWorkerStopsAcrossRestartOnce()
 
-  await placeUnshownLiveTerminalsBestEffort(runtime)
+  await placeUnshownLiveTerminalsBestEffort(runtime.parts.queries)
 
   readiness.open('unshownPlacement')
   runtime.agentTransitions.seedRestoredRows()

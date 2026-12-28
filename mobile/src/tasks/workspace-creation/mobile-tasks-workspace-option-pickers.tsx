@@ -1,5 +1,5 @@
 import { branchRefLabels, branchRefLabel } from '../../../../src/shared/git/refs/branch-ref-label'
-import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { WorkspaceCreationSheetsModel } from './workspace-creation-sheets'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { View, Text, Pressable, ActivityIndicator } from 'react-native'
 import { TextField } from '../../components/composer-input/TextField'
@@ -8,7 +8,7 @@ import { pressedStyle } from '../../theme/mobile-theme'
 import { TASK_SECONDARY_DRAWER_Z_INDEX } from '../task-list/mobile-tasks-options'
 import { ListGroup, ListRow } from '../../components/list/ListGroup'
 
-export function renderMobileTasksWorkspaceBaseBranchPicker(model: ConnectionPresentationModel) {
+export function renderMobileTasksWorkspaceBaseBranchPicker(model: WorkspaceCreationSheetsModel) {
   const {
     clearWorkspaceBaseBranch,
     colors,
@@ -104,7 +104,7 @@ export function renderMobileTasksWorkspaceBaseBranchPicker(model: ConnectionPres
   )
 }
 
-export function renderMobileTasksWorkspaceSparsePicker(model: ConnectionPresentationModel) {
+export function renderMobileTasksWorkspaceSparsePicker(model: WorkspaceCreationSheetsModel) {
   const {
     colors,
     setShowWorkspaceSparsePicker,

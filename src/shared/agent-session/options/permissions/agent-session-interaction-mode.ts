@@ -37,6 +37,18 @@ export function structuredAgentSessionInteractionDescriptor(
   }
 }
 
+/** Agents whose chat host takes Plan mode, known before its first options answer. */
+export const PLAN_MODE_AGENTS: ReadonlySet<string> = new Set([
+  'claude',
+  'codex',
+  'copilot',
+  'kilo',
+  'mimo-code',
+  'minimax-code',
+  'opencode',
+  'opencode2'
+])
+
 /** Agents whose chat classifies a typed /default as a host mode command. */
 export const INTERACTION_MODE_COMMAND_AGENTS: ReadonlySet<string> = new Set([
   'codex',

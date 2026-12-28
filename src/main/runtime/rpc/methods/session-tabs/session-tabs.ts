@@ -128,7 +128,14 @@ export const SESSION_TAB_METHODS = [
       const projectBase = (
         snapshot: NonNullable<typeof currentSnapshot>,
         capabilities = capabilitySource?.current ?? clientCapabilities
-      ) => projectSessionTabsForClient(snapshot, clientKind, capabilities, runtime, !!watching)
+      ) =>
+        projectSessionTabsForClient(
+          snapshot,
+          clientKind,
+          capabilities,
+          runtime.parts.browser,
+          !!watching
+        )
       const project = (
         snapshot: NonNullable<typeof currentSnapshot>,
         capabilities = capabilitySource?.current ?? clientCapabilities
@@ -177,7 +184,7 @@ export const SESSION_TAB_METHODS = [
       // Verdicts move on every agent step; project and re-send only when this workspace's unread tabs change.
       const stopObservingVerdicts =
         unreadClient === 'mobile'
-          ? runtime.agentList.subscribe((paneKeys) => {
+          ? runtime.parts.events.agentList.subscribe((paneKeys) => {
               if (
                 released ||
                 !currentSnapshot ||

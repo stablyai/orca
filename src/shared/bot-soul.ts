@@ -8,7 +8,7 @@ const STARTER_LINE = /^Describe .+ here: what it is for, how it talks, and what 
 
 /** SOUL.md is empty, only its heading, or still the starter: its heading and the starter line. */
 export function isStarterSoul(soul: string): boolean {
-  const [heading, line = '', ...rest] = soul.trim().split(/\r?\n\r?\n/, 3)
+  const [heading, line = '', ...rest] = soul.trim().split(/\r?\n\s*\r?\n/, 3)
   return (
     heading === '' ||
     (/^# .+$/.test(heading) && (line === '' || STARTER_LINE.test(line)) && rest.length === 0)
@@ -24,9 +24,10 @@ const paragraphsOf = (soul: string): string[] =>
     .map((paragraph) => paragraph.replace(/\s*\n\s*/g, ' ').trim())
     .filter(Boolean)
 
-/** The first paragraph that isn't a heading, or null while there is none or it is the starter line. */
+/** The first paragraph that isn't a heading or the starter line, or null when there is none. */
 export function soulDescription(soul: string): string | null {
   // The starter line keeps the name the bot was created with, so a renamed bot's is matched by shape.
-  const paragraph = paragraphsOf(soul).find((entry) => !entry.startsWith('#'))
-  return paragraph && !STARTER_LINE.test(paragraph) ? paragraph : null
+  return (
+    paragraphsOf(soul).find((entry) => !entry.startsWith('#') && !STARTER_LINE.test(entry)) ?? null
+  )
 }

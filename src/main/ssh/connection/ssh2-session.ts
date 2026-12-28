@@ -1,6 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
 import type { Client as SshClient, ConnectConfig } from 'ssh2'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { runSsh2Handshake } from '../authentication/ssh2-handshake'
 import type { SshSignIn } from '../authentication/ssh-sign-in'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'

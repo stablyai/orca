@@ -1,6 +1,7 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { TerminalOutputPart } from '../output/terminal-output-part'
 import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 
 const SHELL_RETURN_MARKERS = ['\x1b[?2004', '\x1b]133;'] as const
@@ -8,9 +9,10 @@ const MARKER_CARRY_CHARS = Math.max(...SHELL_RETURN_MARKERS.map((marker) => mark
 
 export type LaunchedAgentWriteGuardRuntime = Pick<
   OrcaRuntimeService,
-  'readLaunchedAgentForeground' | 'subscribeToTerminalData'
-> &
-  Partial<
+  'readLaunchedAgentForeground'
+> & {
+  parts: { output: Pick<TerminalOutputPart, 'subscribeToTerminalData'> }
+} & Partial<
     Pick<
       OrcaRuntimeService,
       | 'launchedAgentHostProvesAgent'
@@ -32,7 +34,15 @@ export type LaunchedAgentWriteGuard = {
 export function createLaunchedAgentWriteGuard(
   runtime: LaunchedAgentWriteGuardRuntime,
   agent: TuiAgent,
-  { unprovableHost = 'refuse' }: { unprovableHost?: UnprovableHostPolicy } = {}
+  {
+    unprovableHost = 'refuse',
+    onHold
+  }: {
+    unprovableHost?: UnprovableHostPolicy
+    onHold?: (
+      reason: 'launch_foreground_shell' | 'launch_foreground_unknown' | 'launch_binding'
+    ) => void
+  } = {}
 ): LaunchedAgentWriteGuard {
   let disposed = false
   let current: {
@@ -82,7 +92,7 @@ export function createLaunchedAgentWriteGuard(
     }
     current = watch
     // Subscribe before probing so shell return during the read cannot be missed.
-    watch.unsubscribe = runtime.subscribeToTerminalData(ptyId, (data) => {
+    watch.unsubscribe = runtime.parts.output.subscribeToTerminalData(ptyId, (data) => {
       const window = carry + data
       carry = window.slice(-MARKER_CARRY_CHARS)
       if (SHELL_RETURN_MARKERS.some((marker) => window.includes(marker))) {
@@ -103,6 +113,7 @@ export function createLaunchedAgentWriteGuard(
           'incarnationId' in identity &&
           identity.incarnationId !== incarnation)
       ) {
+        onHold?.('launch_binding')
         throw new Error('request_aborted')
       }
       if (foreground === 'agent') {
@@ -117,6 +128,7 @@ export function createLaunchedAgentWriteGuard(
         (unprovableHost === 'write-if-shell-provable' &&
           runtime.launchedAgentHostProvesShellAlone?.(ptyId) !== true)
       ) {
+        onHold?.(foreground === 'shell' ? 'launch_foreground_shell' : 'launch_foreground_unknown')
         throw new Error('agent_not_in_foreground')
       }
     } catch (error) {

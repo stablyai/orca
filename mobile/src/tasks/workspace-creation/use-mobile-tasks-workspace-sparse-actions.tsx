@@ -1,6 +1,6 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
-import type { WorkspaceCreateProjectionModel as WorkspaceSourceEffectsModel } from '../project-board/use-mobile-tasks-workspace-create-projection'
+import type { WorkspaceCreationForm } from './use-workspace-creation'
 import type { SparsePreset } from '../../../../src/shared/worktree/create-types'
 import { useCallback, useEffect } from 'react'
 import { sortSparsePresetsByName } from '../mobile-tasks-project-workspace-types'
@@ -9,7 +9,7 @@ import {
   sshRepoStateRead
 } from '../../new-workspace/creation/mobile-workspace-source-operations'
 
-export function useMobileTasksWorkspaceSparseActions(model: WorkspaceSourceEffectsModel) {
+export function useMobileTasksWorkspaceSparseActions(model: WorkspaceCreationForm) {
   const {
     canSaveWorkspaceSparseDraft,
     client,
@@ -179,11 +179,8 @@ export function useMobileTasksWorkspaceSparseActions(model: WorkspaceSourceEffec
     }
   }, [client, tasksSupported, workspaceCreateDraft, workspaceCreateTargetConnectionId])
   return {
-    ...model,
     startNewWorkspaceSparsePreset,
     startEditWorkspaceSparsePreset,
     saveWorkspaceSparsePreset
   }
 }
-
-export type WorkspaceSparseActionsModel = ReturnType<typeof useMobileTasksWorkspaceSparseActions>

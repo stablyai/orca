@@ -15,6 +15,10 @@ export async function failureLeftByGit(
   error: unknown
 ): Promise<WorktreeRemovalFailure | undefined> {
   const message = errorMessage(error)
+  // A retry targets the trash sibling. The original path may already hold another checkout.
+  if (record.trashPath) {
+    return { message, failedAt: Date.now() }
+  }
   const failure = {
     message: message.replace(
       /(?:, then| and) delete again\.$/,
@@ -22,9 +26,6 @@ export async function failureLeftByGit(
         `, then retry deletion. If you removed the folder at ${record.worktreePath} yourself, retry deletion to finish cleanup.`
     ),
     failedAt: Date.now()
-  }
-  if (record.trashPath) {
-    return failure
   }
   if (error instanceof CheckoutIdentityRefusal) {
     return undefined

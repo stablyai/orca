@@ -3,7 +3,7 @@ import {
   usageLimitResetsAt,
   type AgentSessionUsageLimit,
   type AgentSessionUsageLimitBlocker
-} from '../../../../shared/agent-session/failures/agent-session-usage-limit'
+} from '#shared/agent-session/failures/agent-session-usage-limit'
 
 // The CLI's own limit line when it sends no typed api_error: older builds' "Claude AI usage limit
 // reached|<epoch s>", and "You've hit your session limit · resets 3pm (America/New_York)", whose
@@ -221,6 +221,13 @@ export function unscopedLineLimit(
 // typed api_error comes with it.
 const POOLED_LIMIT = /all available accounts have exhausted a shared session or weekly usage limit/i
 const POOLED_RESET = /earliest reset at (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z)/i
+
+/** Progress snapshots repeat every failure. Recognize the limit without recalculating its reset. */
+export function isClaudeUsageLimitError(text: string): boolean {
+  const trimmed = text.trim()
+  const line = unwrapCli429LimitLine(trimmed) ?? trimmed
+  return LEGACY_LIMIT.test(line) || hitLimitMeter(line) !== null || POOLED_LIMIT.test(trimmed)
+}
 
 /** The limit a pooled-accounts 429 names, with its earliest reset when given; null for other text. */
 export function claudePooledUsageLimit(text: string, now: number): AgentSessionUsageLimit | null {

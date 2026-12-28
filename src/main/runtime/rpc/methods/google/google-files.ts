@@ -41,7 +41,7 @@ import {
   SheetsReadParams,
   SheetsUpsertParams,
   SheetsWriteParams
-} from '../../../../../shared/rpc-contract/google-files-params'
+} from '#shared/rpc-contract/google-files-params'
 import { defineMethod } from '../../core'
 import {
   attributedGoogleText,

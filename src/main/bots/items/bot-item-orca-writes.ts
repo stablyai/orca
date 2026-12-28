@@ -1,8 +1,8 @@
 // What Orca itself writes on items: a worker started for one, a usage-limit wait, a linked automation that
 // ended, a check-back on a long wait, and its own plain lines.
 import type SyncDatabase from '../../sqlite/sync-database'
-import { isOpenBotItemStatus, type BotItemActor } from '../../../shared/bots/items/bot-items'
-import type { ItemWaitEnded } from '../../../shared/automations/item-wait-events'
+import { isOpenBotItemStatus, type BotItemActor } from '#shared/bots/items/bot-items'
+import type { ItemWaitEnded } from '#shared/automations/item-wait-events'
 import { runWaitingCheckBacks } from './bot-item-waiting-check-back-sql'
 import { assertBotItemText, mailsItemChat, type BotItemWriteOutcome } from './bot-items-input'
 import type { BotItemsReads } from './bot-items-reads'

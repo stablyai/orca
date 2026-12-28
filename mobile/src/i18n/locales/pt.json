@@ -149,6 +149,7 @@
       "showDetails": "Mostrar detalhes",
       "loading": "Carregando sessões do agente…",
       "showAllAgents": "Mostrar todos os agentes",
+      "showAllSessions": "Mostrar todos os tipos de sessão",
       "needsNewerOrca": "O histórico de sessões de agente requer uma versão mais recente."
     },
     "resumeTarget": {
@@ -161,6 +162,8 @@
     },
     "sessionHistoryList": {
       "messages_many": "{{count}} mensagens",
+      "orcaWorker": "Worker do Orca",
+      "subagent": "Subagente",
       "messages_one": "{{count}} mensagem",
       "messages_other": "{{count}} mensagens",
       "resumeSession": "Retomar sessão de agente",
@@ -197,6 +200,10 @@
       "agents": "Agentes"
     },
     "filterSheet": {
+      "sessionType": "Tipo de sessão",
+      "allSessions": "Todas as sessões",
+      "mainSessions": "Somente sessões principais",
+      "subagents": "Somente subagentes",
       "title": "Filtrar e ordenar",
       "activeLabel": "Filtrar e ordenar, ativos: {{count}}",
       "reset": "Redefinir",
@@ -702,7 +709,7 @@
       "compactionTokensAfter": "agora {{after}} tokens",
       "idleCompaction": "Contexto compactado enquanto ocioso",
       "automaticSwitchMoved": "Alternado para {{account}}",
-      "automaticSwitchOnwardMoved": "{{from}} não está conectado. Alternado para {{to}}",
+      "automaticSwitchOnwardMoved": "{{from}} está desconectado. Alternado para {{to}}",
       "permissionNextMessage": "{{mode}} se aplica a partir da sua próxima mensagem. Interrompa esta resposta para aplicar agora.",
       "permissionOwnNextMessage": "As configurações de {{agent}} se aplicam a partir da sua próxima mensagem. Interrompa esta resposta para aplicá-las agora.",
       "codexModelRerouted": "O Codex trocou de modelo: {{from}} → {{to}}.",
@@ -711,7 +718,9 @@
       "harnessSwitched": "Mudou de {{from}} para {{to}}",
       "changedFromCli": "Alterado pela linha de comando · {{when}}",
       "changedInChat": "Alterado neste chat · {{when}}",
-      "changedAt": "Alterado · {{when}}"
+      "changedAt": "Alterado · {{when}}",
+      "botOfflineSkillsInWsl": "Skills não carregadas de projetos WSL offline: {{projects}}. Para usá-las, copie as pastas de skills para as skills próprias de {{bot}} nas configurações dele no computador.",
+      "botOfflineSkillsOnDrive": "Skills não carregadas de projetos offline em uma unidade do Windows: {{projects}}. Veja cada projeto na barra lateral do computador para saber como abri-lo e depois inicie um novo chat."
     },
     "ciResultLine": {
       "failingLead": "CI falhando em",
@@ -800,7 +809,11 @@
       "couldNotSend": "Não foi possível enviar",
       "couldNotSendRetryAfterTurn": "Não foi possível enviar · Tente novamente após este turno",
       "sendFailedWaitForAgent": "Não foi possível enviar — toque em Enviar para tentar novamente quando o agente terminar",
-      "stoppedBeforeSent": "Interrompida antes do envio"
+      "stoppedBeforeSent": "Interrompida antes do envio",
+      "stopCommands": "Parar todos os comandos para mudar para {{agent}}",
+      "stopCommandsTitle": "Parar todos os comandos em segundo plano de {{from}} para que este chat mude para {{agent}}?",
+      "stopCommandsWarning": "Isso inclui todos os comandos que estão em execução enquanto o Codex processa a solicitação, inclusive os que forem iniciados depois que você confirmar. Os servidores de desenvolvimento podem parar e não reiniciam sozinhos. Sua mensagem permanece na fila.",
+      "stopCommandsConfirm": "Parar todos os comandos"
     },
     "offlineQueue": {
       "failed": "Não foi possível enviar — toque em Enviar para tentar de novo",
@@ -2562,6 +2575,7 @@
         "permissionFullAccess": "Acesso total",
         "permissionAskDescription": "Pede aprovação antes de edições e comandos que suas configurações não permitem",
         "permissionAskSharedDescription": "Pede aprovação antes de edições ou comandos que ainda não tem permissão para realizar",
+        "permissionAskMiniMaxDescription": "Edita arquivos do projeto sem pedir aprovação; pede aprovação antes de outras edições e de comandos mais arriscados",
         "permissionAcceptEditsAntigravityDescription": "Aprova edições de arquivo; pede aprovação para o restante",
         "permissionAcceptEditsDescription": "Aprova edições e comandos de arquivo; pede aprovação para o restante",
         "permissionAutoDescription": "Analisa os pedidos de aprovação por você",
@@ -4499,8 +4513,13 @@
       "commandRefused": "Este comando não foi executado.",
       "commandRefusedTryAgain": "Este comando não foi executado. Tente novamente.",
       "commandUnavailable": "Este comando não está disponível em chats de {{agent}}, por isso não foi enviado.",
+      "contextFull": "O contexto está cheio.",
+      "contextFullNotFreed": "O contexto está cheio, e a compactação não conseguiu liberar espaço suficiente. Inicie um novo chat ou reduza arquivos de instruções grandes, como CLAUDE.md.",
       "compactionFailed": "Falha na compactação.",
       "compactionFailedQuoted": "Falha na compactação: {{detail}}.",
+      "compactionTooFewMessages": "Falha na compactação: há poucas mensagens anteriores para compactar.",
+      "compactionNotEnoughFreed": "Falha na compactação: não foi possível liberar espaço suficiente.",
+      "compactionMediaTooLarge": "Falha na compactação: as imagens ou os arquivos anexados são grandes demais.",
       "compactionUnconfirmed": "A conclusão da compactação não foi confirmada.",
       "conversationOpenInTerminal": "{{agent}} já está executando esta conversa em outro terminal. Saia do {{agent}} lá ou feche esse terminal para continuar aqui.",
       "couldNotRestart": "Não foi possível reiniciar {{agent}}.",
@@ -4885,6 +4904,7 @@
     "useCloseActions": {
       "closeFailed": "Não foi possível fechar a aba. Tente novamente.",
       "closeFailedDesktopNotReady": "Não foi possível fechar a aba. O Orca ainda está carregando no seu computador. Tente novamente em instantes.",
+      "closeFailedPinned": "Desafixe esta aba no computador antes de fechá-la aqui.",
       "chatNameEmpty": "O nome do chat não pode ficar vazio",
       "chatRenameChangedElsewhere": "O chat foi renomeado em outro lugar.",
       "chatRenameNotConfirmed": "Tente novamente."
@@ -7368,7 +7388,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Programação inválida",
-              "ba20c92073": "Programação personalizada",
               "a95afb7483": "De hora em hora aos :{{minute}}",
               "280ccd2701": "Diariamente às {{time}}",
               "3f1422adc1": "Dias de semana às {{time}}",
@@ -8803,6 +8822,7 @@
       "sent": "“{{answer}}” enviado",
       "answer": "Responder…",
       "changed": "Mudou antes de sua resposta ser enviada. Confira de novo.",
+      "outsideSandbox": "É executado fora do sandbox",
       "alreadySent": "Já foi enviado.",
       "questionWithCount": "{{question}} · {{count}} perguntas"
     },
@@ -9376,7 +9396,13 @@
       "githubFallback": "Em um evento do GitHub",
       "linearFallback": "Em um evento do Linear",
       "webhookFallback": "Quando seu webhook for chamado",
-      "anyFallback": "Em um evento"
+      "anyFallback": "Em um evento",
+      "lark": {
+        "message": "Em uma mensagem do Feishu / Lark"
+      },
+      "telegram": {
+        "message": "Em uma mensagem do Telegram"
+      }
     },
     "chatStartFailed": "Não foi possível iniciar o chat",
     "chats": {
@@ -9842,6 +9868,7 @@
     "whoCanAsk": {
       "cap": "{{count}} pessoas é o máximo aqui.",
       "addPeople": "Adicionar pessoas",
+      "ownerOnly": "Só o proprietário pode pedir",
       "addFailed": "Não foi possível adicionar {{names}}.",
       "fullBot": "Ninguém foi adicionado: com {{names}}, o limite de {{count}} pessoas por bot seria ultrapassado.",
       "fullWorkspace": "Ninguém foi adicionado: com {{names}}, o limite de {{count}} pessoas deste workspace seria ultrapassado.",
@@ -10262,7 +10289,9 @@
         "pushesOnHost": "{{name}} faz push de código a partir de {{host}} com o login git de lá."
       },
       "connection": {
+        "removeLastNote": "As pessoas não podem mais pedir nada a ele no GitHub, e a lista de pessoas do GitHub dele é limpa. Só o proprietário pode trazer o GitHub de volta.",
         "removeNote": "As pessoas não podem mais pedir nada a ele no GitHub, e a lista de pessoas do GitHub dele é limpa. O app Orca continua instalado.",
+        "removeOrgNote": "As pessoas em {{org}} não podem mais pedir nada a ele no GitHub, e a lista de pessoas do GitHub dele lá é limpa. O app Orca continua instalado lá.",
         "removeConfirm": "Remover",
         "finishSetup": "Concluir configuração",
         "refresh": "Atualizar",
@@ -10734,6 +10763,9 @@
     "antigravityMultipleSignInRequests": "O Antigravity iniciou mais de uma solicitação de login do Google.",
     "orcaAccountOrgPolicyInvalid": "Este dispositivo tem uma política de organização inválida ({{error}}). Entre em contato com seu administrador de TI.",
     "orcaAccountOrgNotApproved": "Este dispositivo é gerenciado pela sua organização. Entre com uma conta pertencente a uma organização aprovada.",
+    "claudeLoginAlreadyUsed": "Você entrou como {{login}}, que outra conta do Claude já usa. Entre novamente como {{account}}.",
+    "claudeLoginMismatch": "Você entrou como {{login}}, não como {{account}}. Entre novamente como {{account}} ou adicione-a como uma nova conta.",
+    "claudeAccountAlreadyAdded": "Esta conta do Claude já foi adicionada.",
     "gitAmInProgress": "Conclua ou aborte o git am em andamento antes de fazer commit.",
     "noMergeInProgress": "Não há nenhum merge em andamento.",
     "googleSignInNetwork": "O Orca não conseguiu contatar o Google a partir deste computador. Verifique sua VPN, proxy ou inspeção HTTPS e tente novamente.",

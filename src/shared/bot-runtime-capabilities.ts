@@ -140,6 +140,10 @@ export const BOTS_SHARE_OWNER_VIEW_CAPABILITY = 'bots.share-owner-view.v1' as co
 // older host refuses those calls, so a teammate's Orca shows its connectors read-only there.
 export const BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY = 'bots.share-connector-actions.v1' as const
 
+// Host has `bots.connection.set`: a teammate takes the shared agent off one Linear workspace, GitHub org or
+// Discord server, or puts it back in an org; on an older host a teammate sees no Remove or Add back.
+export const BOTS_SHARE_CONNECTION_SET_CAPABILITY = 'bots.share-connection-set.v1' as const
+
 // Host lets the owner's own paired device act in a teammate's workspace of a shared agent, as the
 // owner's window there does (`teammateView` with `botId` on its auth); an older host refuses that auth.
 export const BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY = 'bots.share-paired-owner-views.v1' as const
@@ -165,10 +169,6 @@ export const BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY = 'bots.remote-offer-ac
 
 // Host supports reassigning bot items to another bot or to the owner (bots.items.reassign / bots.items.owner.reassign).
 export const BOTS_ITEM_REASSIGN_CAPABILITY = 'bots.item-reassign.v1' as const
-
-// Host lets the owner rename items (bots.items.owner.edit); an older host refuses the method, so a
-// client offers inline rename only where this is advertised.
-export const BOTS_ITEM_EDIT_RUNTIME_CAPABILITY = 'bots.item-edit.v1' as const
 
 // Host takes `prune` on Activity's item marks (bots.items.owner.mark) and drops only what its own items say no
 // longer decides anything. An older host ignores the field, so a client sends it only where advertised.
@@ -214,7 +214,6 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_HOME_PIN_SIDE_CHATS_RUNTIME_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY,
   BOTS_ITEM_REASSIGN_CAPABILITY,
-  BOTS_ITEM_EDIT_RUNTIME_CAPABILITY,
   BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY,
   BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY,
   BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY,
@@ -223,6 +222,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_SHARE_OWNER_VIEW_CAPABILITY,
   BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY,
   BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY,
+  BOTS_SHARE_CONNECTION_SET_CAPABILITY,
   BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
   CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,

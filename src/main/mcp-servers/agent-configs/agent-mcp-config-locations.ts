@@ -24,7 +24,8 @@ export const MCP_CONFIG_AGENTS = [
   'cursor',
   'droid',
   'amp',
-  'antigravity'
+  'antigravity',
+  'muse'
 ] as const
 export type McpConfigAgent = (typeof MCP_CONFIG_AGENTS)[number]
 
@@ -112,6 +113,8 @@ async function userFiles(
       return [join(envDir(context, 'FACTORY_HOME_OVERRIDE') ?? homeDir, '.factory', 'mcp.json')]
     case 'amp':
       return [join(xdgConfigHome(context), 'amp', 'settings.json')]
+    case 'muse':
+      return [join(xdgConfigHome(context), 'muse', 'settings.json')]
     case 'antigravity': {
       // Only an Orca-owned chat home (`--gemini-dir`) relocates the file; agy ignores GEMINI_HOME.
       const geminiHome = context.forLaunch ? env.GEMINI_HOME?.trim() : undefined
@@ -127,6 +130,7 @@ async function userFiles(
 function projectFiles(agent: McpConfigAgent, projectPath: string): string[] {
   switch (agent) {
     case 'claude':
+    case 'muse':
       return [join(projectPath, '.mcp.json')]
     case 'codex':
       return [join(projectPath, '.codex', 'config.toml')]
@@ -279,6 +283,7 @@ export function agentMcpServerBlocks(
     case 'cursor':
     case 'droid':
     case 'antigravity':
+    case 'muse':
       return [{ path: ['mcpServers'], dialect: 'mcp-json' }]
   }
 }

@@ -1,4 +1,7 @@
-import type { BotGroupRoomRow } from '../../../src/shared/bots/groups/bot-group-room-order'
+import {
+  phoneRowHasPeerLine,
+  type BotGroupRoomRow
+} from '../../../src/shared/bots/groups/bot-group-room-order'
 // One post in a group room: the owner's message or a member's request line, the turns it started, and
 // its questions to bots on paired computers.
 import { useCallback, useMemo, useSyncExternalStore, type ComponentProps } from 'react'
@@ -14,6 +17,11 @@ import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
+import {
+  MobileBotGroupQuotedQuestion,
+  type MobileBotGroupFaces
+} from './MobileBotGroupQuotedQuestion'
+import type { MobileBotGroupQuestionJump } from './use-mobile-bot-group-question-jump'
 import { MobileBotGroupRemoteAsk } from './MobileBotGroupRemoteAsk'
 import { MobileBotGroupTurn } from './MobileBotGroupTurns'
 import type { RoomSessionUpdates } from './MobileBotGroupReader'
@@ -54,6 +62,8 @@ export function MobileBotGroupPost({
   botFolderById,
   updates,
   fontScale,
+  faces,
+  jump,
   onStop,
   onReply,
   onOpenFile
@@ -65,6 +75,8 @@ export function MobileBotGroupPost({
   botFolderById: ReadonlyMap<string, string | undefined>
   updates: RoomSessionUpdates
   fontScale: number
+  faces: MobileBotGroupFaces
+  jump: MobileBotGroupQuestionJump
   onStop: (botId: string) => void
   onReply: (botId: string) => void
   onOpenFile: (botId: string, path: string) => void
@@ -90,7 +102,7 @@ export function MobileBotGroupPost({
     }
   }, [message])
   return (
-    <View>
+    <View ref={(view) => (view ? jump.drawn(message.id, view) : undefined)}>
       {message.detached ? null : ownerMessage ? (
         <View style={styles.owner}>
           <MobileNativeChatMessage message={ownerMessage} fontScale={fontScale} withoutMeta />
@@ -99,9 +111,9 @@ export function MobileBotGroupPost({
             <MobileNativeChatMessageTime timestamp={message.createdAt} fontScale={fontScale} />
           </View>
         </View>
-      ) : message.fromItems && message.turns.length === 1 ? null : (
+      ) : phoneRowHasPeerLine(message) ? (
         <MobileBotGroupPeerRequestLine message={message} fontScale={fontScale} />
-      )}
+      ) : null}
       {message.turns.map((turn) => (
         <MobileBotGroupLiveTurn
           key={turn.operationId}
@@ -110,6 +122,9 @@ export function MobileBotGroupPost({
           turn={turn}
           line={message.fromItems && message.turns.length === 1 ? message : undefined}
           detached={message.detached}
+          question={message.question}
+          faces={faces}
+          jump={jump}
           client={client}
           hostKey={hostKey}
           visible={visible}
@@ -122,7 +137,16 @@ export function MobileBotGroupPost({
         />
       ))}
       {message.remoteAsks?.map((ask) => (
-        <MobileBotGroupRemoteAsk key={ask.requestId} ask={ask} fontScale={fontScale} />
+        <MobileBotGroupRemoteAsk key={ask.requestId} ask={ask} fontScale={fontScale}>
+          {message.question ? (
+            <MobileBotGroupQuotedQuestion
+              question={message.question}
+              faces={faces}
+              fontScale={fontScale}
+              onOpen={jump.open}
+            />
+          ) : null}
+        </MobileBotGroupRemoteAsk>
       ))}
     </View>
   )

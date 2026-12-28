@@ -1,5 +1,5 @@
 import { isUtf8 } from 'node:buffer'
-import { textDecoderForOemCodePage } from '../../shared/shell/launch/windows-oem-code-page'
+import { textDecoderForOemCodePage } from '#shared/shell/launch/windows-oem-code-page'
 import { loadWindowsNativeRegistry } from './windows-native-registry'
 
 export { textDecoderForOemCodePage }

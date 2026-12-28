@@ -92,6 +92,7 @@ function movesInArrangement(prior: DashboardAgentRow, row: DashboardAgentRow): b
   return (
     compareWorktreeAgentRows(prior, row) !== 0 ||
     before.orchestration?.parentPaneKey !== after.orchestration?.parentPaneKey ||
+    before.orchestration?.restoredParentPaneKey !== after.orchestration?.restoredParentPaneKey ||
     before.terminalHandle !== after.terminalHandle ||
     before.orchestration?.parentTerminalHandle !== after.orchestration?.parentTerminalHandle ||
     before.orchestration?.coordinatorHandle !== after.orchestration?.coordinatorHandle

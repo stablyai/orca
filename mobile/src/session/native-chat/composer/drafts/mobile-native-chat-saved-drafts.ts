@@ -2,6 +2,7 @@ import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-se
 import { isStructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import { isPlainRecord } from '../../../../../../src/shared/validation/plain-record'
+import { draftTextHash } from '../../../../drafts/durable-draft-rows'
 
 // The saved shape of a workspace's chat drafts, `{chatDrafts: {[tabId]: draft}}`, in either store.
 
@@ -57,8 +58,30 @@ export type MobileNativeChatSavedQueuedSend = {
 // A group post that failed and came back to the box; sent again unchanged, it keeps this id.
 export type MobileNativeChatUnconfirmedPost = {
   id: string
-  text: string
-  images: readonly MobileNativeChatSavedImage[]
+  textHash: string
+  textLength: number
+  imagesHash: string
+  restoredHash?: string
+}
+
+export function unconfirmedPostImagesHash(images: readonly MobileNativeChatSavedImage[]): string {
+  return draftTextHash(JSON.stringify(images.map(({ path }) => path)))
+}
+
+export function createUnconfirmedPost(
+  id: string,
+  text: string,
+  images: readonly MobileNativeChatSavedImage[],
+  restoredHash?: string
+): MobileNativeChatUnconfirmedPost {
+  const trimmed = text.trim()
+  return {
+    id,
+    textHash: draftTextHash(trimmed),
+    textLength: trimmed.length,
+    imagesHash: unconfirmedPostImagesHash(images),
+    ...(restoredHash ? { restoredHash } : {})
+  }
 }
 
 export type MobileNativeChatSavedDraft = {
@@ -182,10 +205,41 @@ function parseQueued(send: Record<string, unknown>): MobileNativeChatSavedQueued
   }
 }
 
-const parseUnconfirmedPost = (value: unknown): MobileNativeChatUnconfirmedPost | undefined =>
-  isPlainRecord(value) && typeof value.id === 'string' && typeof value.text === 'string'
-    ? { id: value.id, text: value.text, images: parseList(value.images, parseImage) }
-    : undefined
+const parseUnconfirmedPost = (value: unknown): MobileNativeChatUnconfirmedPost | undefined => {
+  if (!isPlainRecord(value) || typeof value.id !== 'string' || value.id === '') {
+    return undefined
+  }
+  const restoredHash =
+    typeof value.restoredHash === 'string' && value.restoredHash !== ''
+      ? value.restoredHash
+      : undefined
+  if (
+    typeof value.textHash === 'string' &&
+    value.textHash !== '' &&
+    typeof value.textLength === 'number' &&
+    Number.isSafeInteger(value.textLength) &&
+    value.textLength >= 0 &&
+    typeof value.imagesHash === 'string' &&
+    value.imagesHash !== ''
+  ) {
+    return {
+      id: value.id,
+      textHash: value.textHash,
+      textLength: value.textLength,
+      imagesHash: value.imagesHash,
+      ...(restoredHash ? { restoredHash } : {})
+    }
+  }
+  if (typeof value.text === 'string') {
+    return createUnconfirmedPost(
+      value.id,
+      value.text,
+      parseList(value.images, parseImage),
+      restoredHash
+    )
+  }
+  return undefined
+}
 
 // Anything else, including an older build's terminal drafts, reads as no drafts.
 export function parseSavedDrafts(value: unknown): Map<string, MobileNativeChatSavedDraft> {
@@ -247,14 +301,18 @@ export function fitSavedDrafts<Encoded>(
     return whole
   }
   const kept = new Map<string, MobileNativeChatSavedDraft>()
+  let fitted = encode(null)
   for (const [tabId, draft] of drafts) {
     kept.set(tabId, draft)
-    if (!fits(encode(savedDraftsValue(kept)))) {
+    const candidate = encode(savedDraftsValue(kept))
+    if (fits(candidate)) {
+      fitted = candidate
+    } else {
       kept.delete(tabId)
       if (draft.text) {
         omittedText.add(tabId)
       }
     }
   }
-  return encode(savedDraftsValue(kept))
+  return fitted
 }

@@ -108,9 +108,11 @@ export async function registeredRemovalCheckout(
   },
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo | undefined> {
-  return (await listVisibleWorktreeGraphSharedStrict(record.repoPath, options)).find((worktree) =>
-    areWorktreePathsEqual(worktree.path, record.worktreePath)
-  )
+  const worktrees = await listVisibleWorktreeGraphSharedStrict(record.repoPath, {
+    ...options,
+    keepDistrosStopped: true
+  })
+  return worktrees.find((worktree) => areWorktreePathsEqual(worktree.path, record.worktreePath))
 }
 
 export async function assertRetryableRegisteredCheckout(
@@ -270,7 +272,8 @@ export async function retryFailedRemovalUnlessRegistered(
   registeredWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[],
   localOptions: LocalProjectWorktreeGitOptions,
   retry: () => Promise<RemoveWorktreeResult> | undefined,
-  force?: boolean
+  force?: boolean,
+  beforeRetry?: () => Promise<void>
 ): Promise<boolean> {
   const isRegistered = registeredWorktrees.some((worktree) =>
     areWorktreePathsEqual(worktree.path, worktreePath)
@@ -305,6 +308,10 @@ export async function retryFailedRemovalUnlessRegistered(
     if (leftover && !(force ?? failed.force)) {
       throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
     }
+  }
+  // Once a retry is journaled, startup can resume it without the cleanup caller's veto.
+  if (failed && beforeRetry) {
+    await beforeRetry()
   }
   if (retry() === undefined) {
     return false

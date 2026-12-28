@@ -10,10 +10,10 @@ import type { RpcContext } from '../../core'
 import type { MobileSessionTabSubscription } from '../../../construction/mobile-session-tab-subscription'
 import { createSessionTabsRetirementProofDelta } from './session-tabs-retirement-proof-delta'
 import { createSessionTabsSenderDelta } from './session-tabs-sender-delta'
-import { MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES } from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
+import { MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES } from '#shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { prepareStructuredTabsIfSupported } from './structured-session-tab-restore'
 import { openTeammateTabStream } from '../../../../bots/team-share/teammate-workspace-view'
-import { createSessionTabsTabDeltaEncoder } from '../../../../../shared/remote-runtime/session-graph/session-tabs-tab-delta'
+import { createSessionTabsTabDeltaEncoder } from '#shared/remote-runtime/session-graph/session-tabs-tab-delta'
 import { createSessionTabsInventoryCoalescer } from './session-tabs-inventory-coalescer'
 import type { SessionTabsInventoryChange as SessionTabsChange } from './session-tabs-inventory-coalescer'
 import { createSessionTabsCensusBuffer } from './session-tabs-inventory-census-buffer'
@@ -70,7 +70,7 @@ export async function subscribeSessionTabsInventory(
       snapshot,
       context.clientKind,
       context.capabilitySource?.current ?? context.clientCapabilities,
-      context.runtime,
+      context.runtime.parts.browser,
       scope
     ) as SessionTabsChange
   const emitChange = (projected: SessionTabsChange): void => {

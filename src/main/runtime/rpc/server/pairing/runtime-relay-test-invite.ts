@@ -1,8 +1,5 @@
-import {
-  encodePairingOffer,
-  parsePairingCode
-} from '../../../../../shared/remote-runtime/pairing/pairing'
-import { runtimeRelayPairingTestSwitchOn } from '../../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
+import { encodePairingOffer, parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
+import { runtimeRelayPairingTestSwitchOn } from '#shared/remote-runtime/pairing/runtime-relay-endpoint'
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import {
   pairingUnavailable,

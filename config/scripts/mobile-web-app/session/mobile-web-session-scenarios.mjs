@@ -14,7 +14,6 @@ export const MOBILE_WEB_SESSION_WAIVERS = new Map([
   ['/h/[hostId]/automations', 'No dev mock RPC handler for automations yet'],
   ['/h/[hostId]/mcp', 'No dev mock RPC handler for MCP servers yet'],
   ['/h/[hostId]/review/[worktreeId]', 'No dev mock RPC handler for PR/MR review yet'],
-  ['/h/[hostId]/items/[worktreeId]', 'No dev mock RPC handler for bot items yet'],
   ['/h/[hostId]/group/[groupId]', 'No dev mock RPC handler for bot group rooms yet'],
   ['/h/[hostId]/shared/[environmentId]', 'No dev mock RPC handler for shared agents yet'],
   [
@@ -183,6 +182,218 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
         .click()
       await shown('manta-1').waitFor()
       await shown('narwhal-2').waitFor({ state: 'detached' })
+    }
+  },
+  {
+    // A chat or link opened from a chat replaces it in place, so only a saved step leads Back to it.
+    id: 'session-chat-to-chat-back',
+    routes: ['/h/[hostId]', '/h/[hostId]/session/[worktreeId]'],
+    initialRoute: { pathname: '/h/mock-host' },
+    mockOptions: { forkedChats: true },
+    allowedUnknownMethods: [
+      'agentSession.commands',
+      'agentSession.modelCatalog',
+      'agentSession.options',
+      'orchestration.workerDockRead'
+    ],
+    async run(ctx) {
+      const { page, post } = ctx
+      const visible = (locator) => locator.locator('visible=true').first()
+      const chat = (sessionId) => visible(page.getByText(`This is ${sessionId}`, { exact: true }))
+      const shows = async (sessionId, left) => {
+        await chat(sessionId).waitFor()
+        await chat(left).waitFor({ state: 'detached' })
+        await ctx.settle()
+      }
+      await visible(page.getByText('forks', { exact: true })).click()
+      await chat('chat-fork').waitFor()
+
+      await visible(page.getByRole('link', { name: 'Annotate capabilities' })).click()
+      await shows('chat-original', 'chat-fork')
+      // Either label: without the step the button still leaves, and the first chat never shows.
+      await visible(page.getByRole('button', { name: /^Back( to worktrees)?$/ })).click()
+      await shows('chat-fork', 'chat-original')
+
+      await visible(page.getByRole('button', { name: 'From Claude Chat' })).click()
+      await shows('chat-unnamed-fork', 'chat-fork')
+      // The app's edge swipe and Android Back both reach the page as this frame.
+      await post({ type: 'back' })
+      await shows('chat-fork', 'chat-unnamed-fork')
+
+      const linkTab = visible(page.getByText('Showing on Mock Laptop', { exact: true }))
+      const openLink = async () => {
+        await visible(page.getByText('Pull request 12', { exact: true })).click()
+        await linkTab.waitFor()
+        await chat('chat-fork').waitFor({ state: 'detached' })
+        await ctx.settle()
+      }
+      const showsChatAgain = async () => {
+        await chat('chat-fork').waitFor()
+        await linkTab.waitFor({ state: 'detached' })
+        await ctx.settle()
+      }
+      await openLink()
+      await visible(page.getByRole('button', { name: /^Back( to worktrees)?$/ })).click()
+      await showsChatAgain()
+      await openLink()
+      await post({ type: 'back' })
+      await showsChatAgain()
+
+      await post({ type: 'back' })
+      await visible(page.getByText('forks', { exact: true })).waitFor()
+      await chat('chat-fork').waitFor({ state: 'detached' })
+    }
+  },
+  {
+    // An item's chat replaces the bot's chat in place, so only a saved step leads Back to the item.
+    id: 'session-item-chat-back',
+    routes: ['/h/[hostId]', '/h/[hostId]/session/[worktreeId]', '/h/[hostId]/items/[worktreeId]'],
+    initialRoute: {
+      pathname: '/h/mock-host/session/folder%3Ascout',
+      params: { name: 'Scout' },
+      trail: ['/h/mock-host', '/h/mock-host/session/folder%3Ascout?name=Scout']
+    },
+    mockOptions: { forkedChats: true, botItems: true },
+    allowedUnknownMethods: [
+      'agentSession.commands',
+      'agentSession.modelCatalog',
+      'agentSession.options',
+      'bots.access.list',
+      'bots.activity',
+      'bots.chatTree',
+      'bots.composio.status',
+      'bots.tools.list',
+      'folderWorkspace.list',
+      'orchestration.workerDockRead',
+      'worktree.lineageList'
+    ],
+    async run(ctx) {
+      const { page, post } = ctx
+      const visible = (locator) => locator.locator('visible=true').first()
+      const button = (name) => visible(page.getByRole('button', { name }))
+      const botChat = visible(page.getByText('This is chat-fork', { exact: true }))
+      const itemChat = visible(page.getByText('This is chat-original', { exact: true }))
+      const row = button(/^#7 Fix the labels/)
+      const itemBack = button('Back to Items')
+      const comment = visible(page.getByText('Check the footer too', { exact: true }))
+      const shows = async (now, left) => {
+        await now.waitFor()
+        await left.waitFor({ state: 'detached' })
+        await ctx.settle()
+      }
+      const openItem = async () => {
+        await button(/^Items$/).click()
+        await shows(row, botChat)
+        await row.click()
+        await shows(itemBack, row)
+      }
+      const openItemChat = async () => {
+        await visible(page.getByText('Label review', { exact: true })).click()
+        await shows(itemChat, itemBack)
+      }
+      await botChat.waitFor()
+
+      await openItem()
+      await visible(page.getByRole('textbox', { name: 'Add a comment…' })).click()
+      await page.keyboard.type('Check the footer too')
+      await comment.waitFor()
+      await openItemChat()
+      // Either label: without the step the button still leaves, and the item never shows.
+      await button(/^Back( to worktrees)?$/).click()
+      await shows(itemBack, itemChat)
+      await comment.waitFor()
+      await itemBack.click()
+      await shows(row, itemBack)
+      await button(/^Back$/).click()
+      await shows(botChat, row)
+
+      // The app's edge swipe and Android Back both reach the page as this frame.
+      await openItem()
+      await openItemChat()
+      await post({ type: 'back' })
+      await shows(itemBack, itemChat)
+      await post({ type: 'back' })
+      await shows(row, itemBack)
+      await post({ type: 'back' })
+      await shows(botChat, row)
+      await post({ type: 'back' })
+      await shows(visible(page.getByText('forks', { exact: true })), botChat)
+    }
+  },
+  {
+    // A delete pressed while the computer is away must send nothing, then work on a deliberate retry.
+    id: 'workspace-delete',
+    routes: ['/h/[hostId]'],
+    initialRoute: { pathname: '/h/mock-host' },
+    // As a computer from before the ignored-files check answers.
+    allowedUnknownMethods: ['git.atRiskLocalFiles'],
+    async run(ctx) {
+      const { page, post, calls, connection } = ctx
+      const visible = (locator) => locator.locator('visible=true')
+      const row = visible(page.getByText('manta-1', { exact: true })).first()
+      const confirm = visible(page.getByText(/^Delete "manta-1" \(/))
+      const press = (name) =>
+        visible(page.getByText(name, { exact: true }))
+          .last()
+          .click()
+      const answered = []
+      calls.on('repo.hooks', () => answered.push('repo.hooks'))
+      calls.on('worktree.rm', () => answered.push('worktree.rm'))
+      const openConfirm = async () => {
+        const box = await row.boundingBox()
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await page.mouse.down()
+        await visible(page.getByText('Rename', { exact: true })).waitFor()
+        await page.mouse.up()
+        await ctx.settle()
+        await press('Delete')
+        await confirm.waitFor()
+        await ctx.settle()
+      }
+      const expectAnswered = (expected, when) => {
+        const got = answered.join()
+        if (got !== expected) {
+          throw new Error(`${when}: expected "${expected}", the computer answered "${got}"`)
+        }
+      }
+
+      await visible(page.getByText('narwhal-2', { exact: true }))
+        .first()
+        .waitFor()
+      await openConfirm()
+      await press('Cancel')
+      await confirm.waitFor({ state: 'detached' })
+      await press('Delete')
+      await confirm.waitFor()
+
+      await post({
+        type: 'state',
+        connection: { ...connection, state: 'reconnecting', reconnectAttempt: 1 }
+      })
+      await ctx.settle()
+      await press('Delete')
+      const unreachable = visible(page.getByText("Couldn't reach the desktop. Try again."))
+      await unreachable.waitFor()
+      await press('OK')
+      await unreachable.waitFor({ state: 'detached' })
+      await post({
+        type: 'state',
+        connection: { ...connection, generation: ctx.nextGeneration() }
+      })
+      await ctx.settle()
+      await row.waitFor()
+      expectAnswered('', 'after Cancel and an offline press')
+
+      await openConfirm()
+      const listed = once(calls, 'worktree.rm').then(() => once(calls, 'worktree.ps'))
+      await press('Delete')
+      await listed
+      await ctx.settle()
+      await row.waitFor({ state: 'detached' })
+      await visible(page.getByText('narwhal-2', { exact: true }))
+        .first()
+        .waitFor()
+      expectAnswered('repo.hooks,worktree.rm', 'after the retry')
     }
   },
   {

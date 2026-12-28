@@ -7,3 +7,10 @@ it('reads the workspace and repository from a cloned Bitbucket web page URL', ()
     repoSlug: 'aui'
   })
 })
+
+it.each(['https://www.bitbucket.org/atlassian/aui.git', 'git@www.bitbucket.org:atlassian/aui.git'])(
+  'resolves the public www.bitbucket.org remote alias %s',
+  (wwwRemote) => {
+    expect(parseBitbucketRepoRef(wwwRemote)).toEqual({ workspace: 'atlassian', repoSlug: 'aui' })
+  }
+)

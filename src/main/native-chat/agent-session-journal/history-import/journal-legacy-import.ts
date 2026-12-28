@@ -56,7 +56,14 @@ export type LegacyImportResult =
   | { ok: false; error: string }
 
 type PreparedLegacyImport =
-  | { ok: true; items: JournalReplacementItem[]; sourceEmpty: boolean; forkTipItemIds?: string[] }
+  | {
+      ok: true
+      items: JournalReplacementItem[]
+      sourceEmpty: boolean
+      forkTipItemIds?: string[]
+      /** The name saved in the transcript itself, never one derived from a prompt. */
+      conversationName?: string
+    }
   // cause keeps a typed adoption refusal for the caller.
   | { ok: false; error: string; cause?: unknown }
 
@@ -127,7 +134,7 @@ export async function prepareLegacyTranscriptImport(input: {
   }
 
   try {
-    const { items, sourceEmpty, forkTipItemIds } = await decodeJsonlReplacementItems({
+    const decoded = await decodeJsonlReplacementItems({
       filePath,
       transcriptAgent,
       agent: input.agent,
@@ -141,7 +148,7 @@ export async function prepareLegacyTranscriptImport(input: {
       limits,
       createCollector: input.agent === 'pi' ? createPiTranscriptCollector : undefined
     })
-    return { ok: true, items, sourceEmpty, forkTipItemIds }
+    return { ok: true, ...decoded }
   } catch (err) {
     return { ok: false, error: errorMessage(err), cause: err }
   }

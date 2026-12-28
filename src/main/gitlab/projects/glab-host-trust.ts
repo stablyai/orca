@@ -3,9 +3,13 @@ import {
   getGlabConfiguredHosts,
   getGlabHostWebLocations,
   getGlabKnownHosts,
+  glabRunKey,
+  knownHostsExecutionKey,
   refreshGlabKnownHosts,
   type LocalGitExecOptions
 } from './gitlab-known-host-probe'
+import { hasStoredGlabLogin } from './glab-remote-host-login'
+import { rememberAuthorizedGlabProject } from './ssh-aliased-glab-hosts'
 import { normalizeGitLabHost, type ProjectRef } from './project-ref-parser'
 
 const GLAB_DEFAULT_HOST_TIMEOUT_MS = 5_000
@@ -40,8 +44,11 @@ export function normalizeValidGitLabHost(rawHost: string): string | null {
     return null
   }
   try {
-    const parsed = new URL(`https://${normalized}`)
-    return parsed.host.toLowerCase() === normalized ? normalized : null
+    // URL drops a scheme's default port, so `host:443` only survives as http and `host:80` as https.
+    const isHost = ['https', 'http'].some(
+      (scheme) => new URL(`${scheme}://${normalized}`).host === normalized
+    )
+    return isHost ? normalized : null
   } catch {
     return null
   }
@@ -122,7 +129,7 @@ export async function resolveAuthorizedGlabHost(
   rawHost: string,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  options: { refreshOnMiss?: boolean } = {}
+  options: { refreshOnMiss?: boolean; repoPath?: string } = {}
 ): Promise<string | null> {
   const normalizedHost = normalizeValidGitLabHost(rawHost)
   if (!normalizedHost) {
@@ -140,6 +147,14 @@ export async function resolveAuthorizedGlabHost(
     return normalizedHost
   }
 
+  if (
+    await hasStoredGlabLogin(normalizedHost, options.repoPath, connectionId, localGitOptions, {
+      ignoreCachedMiss: options.refreshOnMiss
+    })
+  ) {
+    return normalizedHost
+  }
+
   if (options.refreshOnMiss) {
     await refreshGlabKnownHosts(connectionId, localGitOptions)
     return matchConfiguredHost(normalizedHost, connectionId, localGitOptions)
@@ -149,6 +164,7 @@ export async function resolveAuthorizedGlabHost(
 }
 
 export async function resolveAuthorizedGlabProjectRef(
+  repoPath: string,
   projectRef: ProjectRef,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
@@ -158,7 +174,16 @@ export async function resolveAuthorizedGlabProjectRef(
     projectRef.host,
     connectionId,
     localGitOptions,
-    options
+    { ...options, repoPath }
   )
-  return authorizedHost ? { ...projectRef, host: authorizedHost } : null
+  if (!authorizedHost) {
+    return null
+  }
+  const project = { ...projectRef, host: authorizedHost }
+  const runKey = glabRunKey(repoPath, connectionId, localGitOptions)
+  // A WSL path can run another glab than the one that authorized the host.
+  if (runKey === knownHostsExecutionKey(connectionId, localGitOptions)) {
+    rememberAuthorizedGlabProject(project, runKey)
+  }
+  return project
 }

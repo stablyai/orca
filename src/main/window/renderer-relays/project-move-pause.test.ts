@@ -1,8 +1,8 @@
 import { EventEmitter } from 'node:events'
 import type { BrowserWindow } from 'electron'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import type { ProjectMovePauseRequest } from '../../../shared/project/move/project-move-pause'
-import type { WorkspaceSleepRequest } from '../../../shared/workspace/lifecycle/workspace-sleep'
+import type { ProjectMovePauseRequest } from '#shared/project/move/project-move-pause'
+import type { WorkspaceSleepRequest } from '#shared/workspace/lifecycle/workspace-sleep'
 
 const { ipcMain } = await vi.hoisted(async () => ({
   ipcMain: new (await import('node:events')).EventEmitter()

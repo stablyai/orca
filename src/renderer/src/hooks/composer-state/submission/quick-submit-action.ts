@@ -77,7 +77,6 @@ export function useQuickSubmitAction(
 
       const workspaceNameSeed = getWorkspaceSeedName({
         explicitName: name,
-        prompt: '',
         linkedIssueNumber: parsedLinkedIssueNumber,
         linkedPR,
         linkedGitLabMR,

@@ -1,4 +1,3 @@
-import type { MobileRelayServerWorktreeRow } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type {
   MobileDesktopRelayHosts,
   MobileDesktopRelayListing
@@ -11,7 +10,7 @@ import {
 } from './mobile-relay-host-rows-announcer'
 import { withinFetchBound } from './mobile-relay-server-project-catalogs'
 import type { ServerReadsInParts } from './server-reads-in-parts'
-import { SERVER_FETCH_TIMEOUT_MS } from './server-worktree-fetch'
+import { SERVER_FETCH_TIMEOUT_MS, type FetchedServerWorktreeRows } from './server-worktree-fetch'
 
 /** Exact rows as the server lists them, or its coarse snapshot rows read as row deltas. */
 export type ServerRowsMode = 'exact' | 'coarse'
@@ -31,16 +30,12 @@ export type ServerWorktreeRows = {
   ) => Promise<RowsRefresh | undefined>
   /** The server's rows did not fit one reply in this listing's epoch of it. */
   tooLarge?: (environmentId: string, listing: MobileDesktopRelayListing) => boolean
-  /** Last-fetched rows under this pairing; null before a successful fetch. */
-  rows: (
+  /** The last successful reply under this pairing, with its own runtime identity and fetch times. */
+  cached: (
     environmentId: string,
     fence: string,
     mode?: ServerRowsMode
-  ) => readonly MobileRelayServerWorktreeRow[] | null
-  /** When the fetch behind rows() was sent (performance.now()); null when rows() is. */
-  sentAt: (environmentId: string, fence: string, mode?: ServerRowsMode) => number | null
-  /** When the fetch behind rows() landed (performance.now()); falls back to sentAt when absent. */
-  receivedAt?: (environmentId: string, fence: string, mode?: ServerRowsMode) => number | null
+  ) => FetchedServerWorktreeRows | null
   /** True when exact and coarse rows are separate slots, each with its own fetch. */
   readonly separateModeSlots?: boolean
   /** Floors and refusals of row reads in parts; absent where rows are never read in parts. */

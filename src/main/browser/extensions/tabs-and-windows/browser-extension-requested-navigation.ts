@@ -1,4 +1,4 @@
-import { resolveBrowserExtensionRequestedUrl } from '../../../../shared/browser/extensions/browser-extension-url'
+import { resolveBrowserExtensionRequestedUrl } from '#shared/browser/extensions/browser-extension-url'
 import {
   BrowserExtensionApiError,
   type BrowserExtensionCaller

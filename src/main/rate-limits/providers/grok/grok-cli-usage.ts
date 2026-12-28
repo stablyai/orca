@@ -9,7 +9,7 @@ import {
   runGrokSubprocess,
   type GrokCliCommandOptions
 } from './grok-cli-binary'
-import { parseGrokCliUsageStdout } from './grok-usage-result'
+import { grokRejectedUsageCommand, parseGrokCliUsageStdout } from './grok-usage-result'
 
 export type { GrokCliCommandOptions } from './grok-cli-binary'
 
@@ -120,11 +120,7 @@ export async function fetchGrokCliUsage(
           return { kind: 'error', message: 'Grok usage request timed out' }
         }
         if (proc.code !== 0) {
-          if (
-            /unknown (?:command|subcommand|flag)|unrecognized (?:command|subcommand|option|flag|argument)/i.test(
-              proc.stderr
-            )
-          ) {
+          if (grokRejectedUsageCommand(proc.stderr)) {
             markGrokUsageSubcommandUnsupported(resolved.program)
             return { kind: 'unsupported' }
           }

@@ -244,7 +244,8 @@ export class AgentModelCatalogStore {
     return entry
   }
 
-  private readonly lifetimeState = () => ({
+  private readonly lifetimeState = (startedAt?: number) => ({
+    startedAt,
     entries: this.entries,
     retiredObservations: this.retiredObservations,
     dueEntries: this.dueEntries,
@@ -280,6 +281,7 @@ export class AgentModelCatalogStore {
     selectedModel?: string
   ): Promise<AgentModelCatalogEntry | null> {
     this.isListing(fingerprint)
+    const startedAt = agent === 'dsh' ? this.now() : undefined
     return refreshAgentModelCatalogListing({
       fingerprint,
       agent,
@@ -294,7 +296,7 @@ export class AgentModelCatalogStore {
       hydrateStamp: (stamp) => this.inputs.hydrateStamp(fingerprint, stamp),
       failed: (error) =>
         recordAgentModelCatalogListingFailure(this.lifetimeState(), fingerprint, agent, error),
-      writeSuccess: (...args) => this.writeSuccess(...args)
+      writeSuccess: createAgentModelCatalogSuccessWriter(() => this.lifetimeState(startedAt))
     })
   }
 
@@ -330,7 +332,11 @@ export class AgentModelCatalogStore {
       return false
     }
     const entry = this.entries.get(fingerprint)
-    return !this.partialAttempts.has(fingerprint) && (!entry || this.isStale(entry))
+    const retryAt = entry?.startupFallback?.retryAt
+    return (
+      !this.partialAttempts.has(fingerprint) &&
+      (!entry || this.isStale(entry) || (retryAt !== undefined && this.now() >= retryAt))
+    )
   }
 
   /** Only probes can refresh expired unavailability, even beside a fresh live catalog. */

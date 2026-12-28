@@ -34,7 +34,7 @@ import { WindowAgentSenderDeltaEncoder } from '../../shared/orchestration/mailbo
 
 export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   warmBundledMobileWebBundle()
-  const terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime)
+  const terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime.parts.views)
   const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()
   const trackedSenderWindowIds = new Set<number>()
   const desktopSenders = new DesktopRuntimeSenderLifecycle(runtime)
@@ -94,7 +94,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
         publishMobileProjectSections(graph.projectSectionCatalog, window.id)
       ) {
         // Why: phones re-read on main's reposChanged before this publish landed (#37067); every client version handles reposChanged.
-        runtime.notifyReposChangedForRemoteClients()
+        runtime.parts.events.notifyReposChangedForRemoteClients()
       }
       return senderDeltaEncoder.encodeReply(
         window.id,
@@ -260,10 +260,14 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
     }))
   )
 
-  replaceHandler('runtime:getBrowserRemoteViewerPages', () => runtime.getBrowserRemoteViewerPages())
+  replaceHandler('runtime:getBrowserRemoteViewerPages', () =>
+    runtime.parts.browser.getBrowserRemoteViewerPages()
+  )
 
   // In-memory renderer rows need a main-owned source for reload restoration.
-  replaceHandler('runtime:getClientHostedBrowserRows', () => runtime.listClientHostedBrowserRows())
+  replaceHandler('runtime:getClientHostedBrowserRows', () =>
+    runtime.parts.browser.listClientHostedBrowserRows()
+  )
 
   // Restore desktop dimensions through the mobile display-mode path so subscribers receive resize events.
   replaceHandler('runtime:restoreTerminalFit', (_event, args: { ptyId: string }) =>

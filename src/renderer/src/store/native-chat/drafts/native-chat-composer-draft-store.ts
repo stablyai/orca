@@ -266,9 +266,14 @@ export function appendToNativeChatComposerDraft(
   if (after === before && !hasLocalChange(scopeKey) && !refusedScopes.has(scopeKey)) {
     return true
   }
-  return (
-    isNativeChatMemoryOnlyDraft(scopeKey) ||
-    journalNativeChatComposerDraftAddition(scopeKey, placed, after.savedAt)
+  if (isNativeChatMemoryOnlyDraft(scopeKey)) {
+    return true
+  }
+  return journalNativeChatComposerDraftAddition(
+    scopeKey,
+    placed,
+    after.savedAt,
+    independent ? current.text : undefined
   )
 }
 

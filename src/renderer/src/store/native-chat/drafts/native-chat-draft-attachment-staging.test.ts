@@ -6,9 +6,18 @@ import {
   noteRestoredNativeChatDraft,
   reconcileNativeChatStagedDraft,
   releaseNativeChatStagedFiles,
+  restoreUndoneNativeChatStagedFiles,
   stageNativeChatDraftFile,
   startNativeChatStagedUploads
 } from './native-chat-draft-attachment-staging'
+import {
+  addNativeChatPendingAttachment,
+  settleNativeChatPendingAttachmentReferences
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from './native-chat-composer-draft-store'
 import {
   getNativeChatStagedUploadState,
   retryNativeChatStagedUpload
@@ -130,6 +139,45 @@ describe('native-chat staged remote uploads', () => {
     retryNativeChatStagedUpload('/tmp/shot.png')
     await vi.waitFor(() => expect(getNativeChatStagedUploadState('/tmp/shot.png')).toBeUndefined())
     expect(uploadMocks.upload).toHaveBeenCalledTimes(2)
+  })
+
+  it('uploads a file whose reference had text typed against it or came back with undo', async () => {
+    uploadMocks.upload.mockImplementation(async ([sourcePath]: string[]) => ({
+      uploaded: [{ sourcePath, path: `/host${sourcePath}` }],
+      skipped: [],
+      failed: []
+    }))
+    const path = '/tmp/a.txt'
+    addNativeChatPendingAttachment(scope, { id: 'file-1', path: '', pending: true })
+    settleNativeChatPendingAttachmentReferences(scope, [{ id: 'file-1', path }], undefined, true)
+    stageNativeChatDraftFile(scope, path)
+    const reference = readNativeChatComposerDraft(scope).text.trim()
+    const write = (text: string): void => updateNativeChatComposerDraft(scope, { text }, 'deferred')
+    const send = async (text: string): Promise<string> => {
+      const captured = captureNativeChatStagedInput(scope, { text })
+      const target = { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' }
+      const sent = await captured.prepare({ text }, target)
+      captured.release()
+      return sent.text
+    }
+
+    write(`${reference} and`)
+    write(`${reference}and`)
+    expect(await send(`${reference}and`)).toBe('@"/host/tmp/a.txt"and')
+    write(`${reference} and`)
+    expect(await send(`${reference} and`)).toBe('@/host/tmp/a.txt and')
+
+    write('gone')
+    expect(isNativeChatStagedFileInScope(scope, path)).toBe(false)
+    restoreUndoneNativeChatStagedFiles(scope, { text: reference })
+    write(reference)
+    expect(await send(reference)).toBe('@/host/tmp/a.txt')
+
+    // Only undo brings a removed file back: the same path typed again can be the host's own file.
+    write('gone')
+    write(reference)
+    expect(isNativeChatStagedFileInScope(scope, path)).toBe(false)
+    write('')
   })
 
   it('stages restored files under the moved scope when the draft moves during restore resolution', async () => {

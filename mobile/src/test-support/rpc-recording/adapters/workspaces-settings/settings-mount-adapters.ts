@@ -193,8 +193,12 @@ export function settingsMountAdapters(
       // Hydration reads through the query cache; as in settings.repo-metadata, a fault schedule's last read must not leave a notify timer.
       notifyManager.setScheduler(queueMicrotask)
       const hook = hookMount(() => {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder supplies only the members the hook reads.
-        useHydration(model as unknown as Parameters<typeof useHydration>[0])
+        // oxlint-disable typescript/consistent-type-assertions -- SAFETY: the recorder supplies only the members the hook reads.
+        useHydration(
+          model as unknown as Parameters<typeof useHydration>[0],
+          model as unknown as Parameters<typeof useHydration>[1]
+        )
+        // oxlint-enable typescript/consistent-type-assertions
       })
       return {
         action(name) {

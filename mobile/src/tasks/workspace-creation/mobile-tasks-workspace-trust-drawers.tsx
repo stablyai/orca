@@ -1,4 +1,4 @@
-import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { WorkspaceCreationSheetsModel } from './workspace-creation-sheets'
 import type { CreatedWorkspaceWarning } from '../../host-new-worktree-session-route'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { View, Text } from 'react-native'
@@ -20,7 +20,7 @@ import {
 import type { OrcaYamlTrustPrompt } from '../mobile-tasks-project-workspace-types'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 
-export function renderMobileTasksWorkspaceSparseDrawer(model: ConnectionPresentationModel) {
+export function renderMobileTasksWorkspaceSparseDrawer(model: WorkspaceCreationSheetsModel) {
   const {
     canSaveWorkspaceSparseDraft,
     groupFieldStyles,
@@ -106,7 +106,7 @@ export function renderMobileTasksWorkspaceSparseDrawer(model: ConnectionPresenta
   )
 }
 
-export function renderMobileTasksSetupTrustDrawer(model: ConnectionPresentationModel) {
+export function renderMobileTasksSetupTrustDrawer(model: WorkspaceCreationSheetsModel) {
   const {
     colors,
     createWorkspace,
@@ -180,7 +180,7 @@ export function renderMobileTasksSetupTrustDrawer(model: ConnectionPresentationM
 // Prompts already acted on: callbacks delivered before the busy render must not act twice.
 const actedPrompts = new WeakSet<OrcaYamlTrustPrompt>()
 
-export function renderMobileTasksOrcaYamlTrustDrawer(model: ConnectionPresentationModel) {
+export function renderMobileTasksOrcaYamlTrustDrawer(model: WorkspaceCreationSheetsModel) {
   const {
     client,
     createWorkspace,

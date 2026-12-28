@@ -16,6 +16,7 @@ import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { withMainTabOrder } from '../layout/main-session-tab-order'
 import { mobileChatTabId } from './agent-session-tab-identity'
 import { resolveChatTabPlacement } from './agent-session-tab-layout'
+import type { ChatTabDestinations } from './chat-tab-controls'
 
 export type VisibleStructuredSessionRow = {
   sessionId: string
@@ -127,12 +128,8 @@ export function collectVisibleLocalStructuredSessions(
 
 /** Batch-project visible restored or crash-recovered chats per worktree without focus steals, duplicates, or per-chat layout reloads. */
 export function projectVisibleStructuredSessionTabsBatch(
-  runtime: Pick<
-    OrcaRuntimeService,
-    | 'mobileSessionTabsByWorktree'
-    | 'storeMobileSessionSnapshot'
-    | 'resolveLocalStructuredSessionSnapshotDestination'
-  >,
+  runtime: Pick<OrcaRuntimeService, 'mobileSessionTabsByWorktree' | 'storeMobileSessionSnapshot'> &
+    Pick<ChatTabDestinations, 'resolveLocalStructuredSessionSnapshotDestination'>,
   sessions: Iterable<VisibleStructuredSessionRow>,
   options: {
     getLocalSession: () => WorkspaceSessionState | null | undefined

@@ -13,24 +13,11 @@ import {
 } from '../../../../../shared/new-workspace/smart-workspace-source-results'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import {
-  filterEnabledTuiAgents,
-  isTuiAgentEnabled
-} from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useAgentMenuLaunchFacts } from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
 import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { appStoreActions } from '@/store/actions'
 import { useComposerBaseBranch } from '../workspace-start-point/parent-branch-start-point'
-
-/** Older drafts lack naming intent; restore baseBranch as the branch pick it represented when saved. */
-export function resolveDraftBaseBranchNamesWorkspace(args: {
-  persistDraft: boolean
-  draftValue: boolean | undefined
-}): boolean {
-  return args.persistDraft ? (args.draftValue ?? true) : true
-}
 
 export function useWorkspaceIdentityState(
   groups: Pick<
@@ -38,14 +25,8 @@ export function useWorkspaceIdentityState(
     'composerTargetStore' | 'initialTargetState' | 'runtimeTargetSelection' | 'sourceContextState'
   >
 ) {
-  const {
-    initialBaseBranchStartPoint,
-    initialParentWorktreeId,
-    initialLinkedWorkItem,
-    newWorkspaceDraft,
-    persistDraft,
-    settings
-  } = groups.composerTargetStore
+  const { initialBaseBranchStartPoint, initialParentWorktreeId, initialLinkedWorkItem, settings } =
+    groups.composerTargetStore
   const { selectedRepoConnectionId, selectedRepoRuntimeEnvironmentId } =
     groups.runtimeTargetSelection
   const { initialLinearBranchName, linkedWorkItem, linkedWorkItemSeedIdentity, name } =
@@ -54,9 +35,6 @@ export function useWorkspaceIdentityState(
   const [linkedIssue, setLinkedIssue] = useState<string>(() => {
     if (linkedWorkItemSeedIdentity?.type === 'issue') {
       return String(linkedWorkItemSeedIdentity.number)
-    }
-    if (persistDraft && newWorkspaceDraft?.linkedIssue) {
-      return newWorkspaceDraft.linkedIssue
     }
     if (
       initialLinkedWorkItem?.type === 'issue' &&
@@ -74,42 +52,26 @@ export function useWorkspaceIdentityState(
     if (linkedWorkItemSeedIdentity?.type === 'issue') {
       return null
     }
-    if (persistDraft && newWorkspaceDraft?.linkedPR !== undefined) {
-      return newWorkspaceDraft.linkedPR
-    }
     return initialLinkedWorkItem?.type === 'pr' ? initialLinkedWorkItem.number : null
   })
 
-  const [linkedGitLabIssue, setLinkedGitLabIssue] = useState<number | null>(() => {
-    if (persistDraft && newWorkspaceDraft?.linkedGitLabIssue !== undefined) {
-      return newWorkspaceDraft.linkedGitLabIssue
-    }
-    return initialLinkedWorkItem?.type === 'issue' && isGitLabIssueUrl(initialLinkedWorkItem.url)
+  const [linkedGitLabIssue, setLinkedGitLabIssue] = useState<number | null>(() =>
+    initialLinkedWorkItem?.type === 'issue' && isGitLabIssueUrl(initialLinkedWorkItem.url)
       ? initialLinkedWorkItem.number
       : null
-  })
+  )
 
-  const [linkedGitLabMR, setLinkedGitLabMR] = useState<number | null>(() => {
-    if (persistDraft && newWorkspaceDraft?.linkedGitLabMR !== undefined) {
-      return newWorkspaceDraft.linkedGitLabMR
-    }
-    return initialLinkedWorkItem?.type === 'mr' ? initialLinkedWorkItem.number : null
-  })
+  const [linkedGitLabMR, setLinkedGitLabMR] = useState<number | null>(() =>
+    initialLinkedWorkItem?.type === 'mr' ? initialLinkedWorkItem.number : null
+  )
 
   const { baseBranch, setBaseBranch, parentBranchPrefill } = useComposerBaseBranch(groups)
   // Branch-as-name selections get source pills; checkout-base picks must not hide the typed name.
   const [baseBranchNamesWorkspace, setBaseBranchNamesWorkspace] = useState(
-    () =>
-      !initialBaseBranchStartPoint &&
-      resolveDraftBaseBranchNamesWorkspace({
-        persistDraft,
-        draftValue: newWorkspaceDraft?.baseBranchNamesWorkspace
-      })
+    !initialBaseBranchStartPoint
   )
 
-  const [compareBaseRef, setCompareBaseRef] = useState<string | undefined>(
-    persistDraft ? newWorkspaceDraft?.compareBaseRef : undefined
-  )
+  const [compareBaseRef, setCompareBaseRef] = useState<string | undefined>()
 
   const [branchNameOverride, updateBranchNameOverride] = useState<string | undefined>(
     initialLinearBranchName
@@ -158,27 +120,6 @@ export function useWorkspaceIdentityState(
     // Why: settings IPC clones arrays, so key on the disabled-agent content, not the array ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [disabledTuiAgentKey]
-  )
-
-  // Long-form requires a real agent; blank is quick-create-only and falls back to Claude here.
-  const enabledCatalogAgents = useMemo(
-    () =>
-      filterEnabledTuiAgents(
-        getAgentCatalog().map((agent) => agent.id),
-        disabledTuiAgents
-      ),
-    [disabledTuiAgents]
-  )
-
-  const fallbackDefaultAgent: TuiAgent =
-    settings?.defaultTuiAgent &&
-    settings.defaultTuiAgent !== 'blank' &&
-    isTuiAgentEnabled(settings.defaultTuiAgent, disabledTuiAgents)
-      ? settings.defaultTuiAgent
-      : (enabledCatalogAgents[0] ?? 'claude')
-
-  const [tuiAgent, setTuiAgent] = useState<TuiAgent>(
-    persistDraft ? (newWorkspaceDraft?.agent ?? fallbackDefaultAgent) : fallbackDefaultAgent
   )
 
   // Host-owned repos must show their host’s installed agents rather than the client’s inventory.
@@ -252,9 +193,6 @@ export function useWorkspaceIdentityState(
     forkPushWarning,
     setForkPushWarning,
     disabledTuiAgents,
-    fallbackDefaultAgent,
-    tuiAgent,
-    setTuiAgent,
     connectionId,
     isRemote,
     runtimeEnvironmentId,

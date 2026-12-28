@@ -1,7 +1,7 @@
 // Every agent text a connector request carries, as it leaves this machine: the one place an agent's
 // `[words](item:<n>)` is decided, whichever command or outbox sent it.
-import { CONNECTOR_ACTIONS_PATH } from '../../shared/connector-action-contract'
-import { CONNECTOR_PATHS } from '../../shared/connectors/connector-cloud-paths'
+import { CONNECTOR_ACTIONS_PATH } from '#shared/connector-action-contract'
+import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-paths'
 import {
   ITEM_LINKS_FEATURE,
   mayHoldItemLinks,

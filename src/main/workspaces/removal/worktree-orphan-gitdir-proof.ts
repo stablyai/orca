@@ -1,5 +1,6 @@
 import type { posix } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
 import { resolveGitCommonDirectory } from '../../../shared/git/metadata/git-common-directory'
 import {
   areResolvedPathsEqual,
@@ -115,7 +116,7 @@ async function readProvenRepoWorktreesPath(
   return worktrees
 }
 
-function isDirectoryStat(entry: unknown): boolean {
+export function isDirectoryStat(entry: unknown): boolean {
   if (!entry || typeof entry !== 'object') {
     return false
   }
@@ -269,13 +270,11 @@ async function adminGitdirPointsAtCandidate(
 }
 
 function parseGitdirPath(contents: string): string | null {
-  const firstLine = contents.split(/\r?\n/, 1)[0]?.trim()
-  if (!firstLine) {
-    return null
-  }
-  const match = /^gitdir:\s*(.+)$/i.exec(firstLine)
-  const gitdirPath = match?.[1]?.trim()
-  return gitdirPath || null
+  const dir = parseGitdirMarkerPayload(contents.split('\n', 1)[0]!.trimStart())
+  // Trimming Unicode padding could prove ownership against a different directory.
+  return dir && dir === dir.trim() && !dir.includes('\0') && !/[\r\u2028\u2029]/.test(dir)
+    ? dir
+    : null
 }
 
 function parseFirstLinePath(contents: string): string | null {

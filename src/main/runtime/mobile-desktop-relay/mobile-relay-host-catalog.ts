@@ -146,7 +146,7 @@ export class MobileRelayHostCatalog {
     const fence = current ? relayHostFence(current) : null
     const { serverRows } = this.options
     // Path, branch and name are never coarsened, so either mode's rows answer; the newer fetch wins.
-    const rows = fence !== null ? newerServerRows(serverRows, environmentId, fence) : null
+    const rows = fence !== null ? newerServerRows(serverRows, environmentId, fence)?.rows : null
     if (!rows) {
       return undefined
     }
@@ -248,15 +248,12 @@ export class MobileRelayHostCatalog {
   private rowsStillCurrent(host: DescribedRelayHost, mode: ServerRowsMode): boolean {
     const quietSince = this.rowsAnnouncer?.quietSince(host) ?? null
     const fence = relayHostFence(host.identity)
-    const sentAt = this.options.serverRows.sentAt(host.environmentId, fence, mode)
-    const receivedAt =
-      this.options.serverRows.receivedAt?.(host.environmentId, fence, mode) ?? sentAt
+    const cached = this.options.serverRows.cached(host.environmentId, fence, mode)
     return (
       quietSince !== null &&
-      sentAt !== null &&
-      receivedAt !== null &&
-      sentAt > quietSince &&
-      performance.now() - receivedAt < RELAYED_ROWS_REUSE_MS
+      cached !== null &&
+      cached.sentAt > quietSince &&
+      performance.now() - cached.receivedAt < RELAYED_ROWS_REUSE_MS
     )
   }
 
@@ -313,7 +310,7 @@ export class MobileRelayHostCatalog {
       ? null
       : snapshotPoll
         ? newerServerRows(this.options.serverRows, host.environmentId, fence)
-        : this.options.serverRows.rows(host.environmentId, fence)
+        : this.options.serverRows.cached(host.environmentId, fence)
     const statusEntry = statusByEnvironmentId.get(host.environmentId)
     // Match applyEphemeralVmHostLifecycles: only a verified or blocked ready answer counts; failed probes do not.
     const availableCheckedAt =

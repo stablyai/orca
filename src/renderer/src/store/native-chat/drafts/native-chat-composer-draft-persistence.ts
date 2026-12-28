@@ -160,7 +160,7 @@ export function flushNativeChatComposerDrafts(): void {
 }
 
 /** Storage settles asynchronously; journal unconfirmed and refused writes synchronously before the window leaves. */
-function journalUnconfirmed(): void {
+export function journalUnconfirmed(): void {
   flushNativeChatComposerDrafts()
   const changes = new Map(unconfirmed)
   for (const scope of dirtyScopes) {

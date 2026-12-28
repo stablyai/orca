@@ -57,7 +57,6 @@ jobs:
       typecheck: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.typecheck }}
       xterm_build: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.xterm_build }}
       test: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.test }}
-      relay_integration: ${{ steps.filter.outputs.relay_integration }}
       cross-version-wire: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.cross-version-wire }}
       managed_hook_node18: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.managed_hook_node18 }}
       package: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.package }}
@@ -85,6 +84,8 @@ jobs:
             /README.md
             /docs/readme/
             /docs/ARCHITECTURE.md
+            /docs/GLOSSARY.md
+            /config/scripts/static-analysis/README.md
             /mobile/README.md
             /src/shared/settings/README.md
             /.github/CONTRIBUTING.md
@@ -97,6 +98,7 @@ jobs:
             /config/scripts/release/check-bun-aot-policy.mjs
             /src/shared/runtime/bun-aot-rollout-policy.ts
             /config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs
+            /config/scripts/static-analysis/ratchet-runner/ratchet-script-name.mjs
             /config/scripts/workflow/source-routing/pr-code-change-scope.mjs
             /config/scripts/workflow/source-routing/pr-added-package-imports.mjs
             /.oxfmtrc.json

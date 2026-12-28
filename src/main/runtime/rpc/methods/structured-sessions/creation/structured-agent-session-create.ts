@@ -221,7 +221,7 @@ export async function commitStructuredAgentSessionCreate(args: {
                 if (structuredAgentSessionClosedBeforeCreate(sessionId)) {
                   return Promise.resolve()
                 }
-                return args.runtime.publishStructuredAgentSessionTab({
+                return args.runtime.parts.chats.publishStructuredAgentSessionTab({
                   person: tab.person,
                   workspaceId: tab.workspaceId,
                   sessionId,
@@ -252,7 +252,7 @@ export async function commitStructuredAgentSessionCreate(args: {
     return result
   }
   try {
-    await args.runtime.publishStructuredAgentSessionTab({
+    await args.runtime.parts.chats.publishStructuredAgentSessionTab({
       person: prepared.tab.person,
       workspaceId: prepared.tab.workspaceId,
       sessionId: result.value.sessionId,

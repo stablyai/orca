@@ -2,7 +2,12 @@ import {
   normalizeAgentStatusPayload,
   type ParsedAgentStatusPayload
 } from '../../../agent-status/contracts/agent-status-types'
+import {
+  isSameAgentProcess,
+  type AgentProcessIdentity
+} from '../../../agent-status/process/agent-process-presence'
 import { readFirstString } from '../../interactive-tool'
+import type { AgentHookEventPayload } from '../../listener-event'
 import type { HookListenerState } from '../../listener-state'
 import type { AntigravityTranscriptOrigin } from '../../pane-provider-session'
 import { resolvePrompt, resolveToolState } from '../../prompt-fields'
@@ -35,19 +40,42 @@ import {
   trackAntigravityFeedbackTool
 } from './antigravity-event-rules'
 
+/** Whether a same-conversation TUI report changes nothing, so the pane's row stays as it is. */
+function keepsSameAntigravityConversation(
+  status: AgentHookEventPayload | undefined,
+  conversationId: string,
+  incomingProcess: AgentProcessIdentity | undefined
+): boolean {
+  if (status?.source !== 'antigravity' || status.providerSession?.id !== conversationId) {
+    return false
+  }
+  const owner = status.agentPresence
+  if (status.providerSessionOnly !== true && owner?.ended !== true) {
+    return true
+  }
+  // An ended or dismissed row returns only for a replacement process; without one, only if ended.
+  return incomingProcess
+    ? owner?.process !== undefined && isSameAgentProcess(owner.process, incomingProcess)
+    : owner?.ended !== true
+}
+
 /** The TUI opened another conversation at idle: a session boundary, not finished work. */
 function normalizeTuiConversationChange(
   state: HookListenerState,
   paneKey: string,
   hookPayload: Record<string, unknown>,
-  conversationId: string | undefined
+  conversationId: string | undefined,
+  options?: {
+    bindingStatusByPaneKey?: ReadonlyMap<string, AgentHookEventPayload>
+    incomingProcess?: AgentProcessIdentity
+  }
 ): ParsedAgentStatusPayload | null {
-  const lastStatus = state.lastStatusByPaneKey.get(paneKey)
+  const lastStatus = (options?.bindingStatusByPaneKey ?? state.lastStatusByPaneKey).get(paneKey)
   const agentState = readFirstString(hookPayload, ['agent_state', 'agentState'])
   if (
     agentState !== 'idle' ||
     !isAntigravityConversationUuid(conversationId) ||
-    (lastStatus?.source === 'antigravity' && lastStatus.providerSession?.id === conversationId)
+    keepsSameAntigravityConversation(lastStatus, conversationId, options?.incomingProcess)
   ) {
     return null
   }
@@ -161,12 +189,17 @@ export function normalizeAntigravityEvent(
   promptText: string,
   paneKey: string,
   hookPayload: Record<string, unknown>,
-  transcriptOrigin: AntigravityTranscriptOrigin = 'unknown'
+  options?: {
+    transcriptOrigin?: AntigravityTranscriptOrigin
+    bindingStatusByPaneKey?: ReadonlyMap<string, AgentHookEventPayload>
+    incomingProcess?: AgentProcessIdentity
+  }
 ): ParsedAgentStatusPayload | null {
+  const transcriptOrigin = options?.transcriptOrigin ?? 'unknown'
   const transcriptPath = readFirstString(hookPayload, ['transcriptPath', 'transcript_path'])
   const conversationId = readFirstString(hookPayload, ['conversationId', 'conversation_id'])
   if (eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT) {
-    return normalizeTuiConversationChange(state, paneKey, hookPayload, conversationId)
+    return normalizeTuiConversationChange(state, paneKey, hookPayload, conversationId, options)
   }
   const lastStatus = state.lastStatusByPaneKey.get(paneKey)
   const knownRootId = resolveAntigravityKnownRootId(state, paneKey)

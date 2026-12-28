@@ -253,6 +253,7 @@ describe('restoring the offline queue after a restart', () => {
           })
         )
       }
+      queueMobileNativeChatOfflineSend(scopeOf(TAB), queuedSend('later'))
       if (order.startsWith('listed')) {
         list()
       }
@@ -262,12 +263,15 @@ describe('restoring the offline queue after a restart', () => {
       }
 
       await vi.waitFor(() => expect(readMobileNativeChatDraftText(scopeOf(TAB))).toBe(text))
-      expect(queued(worktreeId)).toEqual([['waiting', paused]])
+      expect(queued(worktreeId)).toEqual([
+        ['waiting', paused],
+        ['later', undefined]
+      ])
       await vi.waitFor(async () => {
         const raw = await AsyncStorage.getItem(`orca:terminalDrafts:host:${worktreeId}`)
         expect([...parseSavedDrafts(JSON.parse(raw ?? 'null')).keys()]).toEqual([TAB])
       })
-      expect(await storedQueue(worktreeId)).toEqual(['waiting'])
+      expect(await storedQueue(worktreeId)).toEqual(['waiting', 'later'])
     }
   )
 })

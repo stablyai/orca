@@ -1,8 +1,8 @@
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { z } from 'zod'
-import { MOBILE_RELAY_STATUSES } from '../../shared/remote-runtime/relay/mobile-relay-status'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { MOBILE_RELAY_STATUSES } from '#shared/remote-runtime/relay/mobile-relay-status'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 // This computer's own view of its Relay link, for "the phone says my computer is not connected". The
 // trace bundle only looks back 30 minutes, and people report a drop hours later, often after a restart.
@@ -75,10 +75,18 @@ type RelayHistoryEntry = z.infer<typeof RelayHistoryEntrySchema>
 let entries: RelayHistoryEntry[] = []
 let filePath: string | null = null
 let saveTimer: ReturnType<typeof setTimeout> | null = null
+let opening: Promise<void> | null = null
 let saving = Promise.resolve()
 
 /** Loads what the last run saved, then starts saving. Never called where local diagnostics are off. */
-export async function openRelayHistory(path: string): Promise<void> {
+export function openRelayHistory(path: string): Promise<void> {
+  opening ??= loadRelayHistory(path).finally(() => {
+    opening = null
+  })
+  return opening
+}
+
+async function loadRelayHistory(path: string): Promise<void> {
   recordRelayHistory('app-started')
   let saved: (RelayHistoryEntry | null)[] = []
   try {
@@ -138,7 +146,10 @@ function scheduleSave(): void {
 }
 
 /** Saves what is waiting, one save at a time; quit calls it so the last second is usually kept. */
-export function flushRelayHistory(): Promise<void> {
+export async function flushRelayHistory(): Promise<void> {
+  if (opening) {
+    await opening
+  }
   if (filePath !== null && saveTimer !== null) {
     clearTimeout(saveTimer)
     saveTimer = null

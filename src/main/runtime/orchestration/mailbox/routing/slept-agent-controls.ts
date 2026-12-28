@@ -33,8 +33,7 @@ export function createSleptAgentControls(deps: AgentResumeDeps) {
     isGraphReady,
     processes: {
       readLaunchedAgentForeground: (...args) => agents.readLaunchedAgentForeground(...args),
-      subscribeToTerminalData: (...args) => output.subscribeToTerminalData(...args),
-      readRecentTerminalOutput: (...args) => output.readRecentTerminalOutput(...args),
+      parts: { output },
       launchedAgentHostProvesAgent: (ptyId) => agents.launchedAgentHostProvesAgent(ptyId),
       readStartedAt: (...process) => records.terminalRunFacts.readProcessStartedAt(...process)
     },

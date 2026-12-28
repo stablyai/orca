@@ -1,5 +1,5 @@
 import type { IBuffer, IBufferCell, IBufferLine, Terminal } from '@xterm/headless'
-import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
+import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
 
 type TerminalWithOscLinks = Terminal & {
   _core?: {
@@ -9,6 +9,11 @@ type TerminalWithOscLinks = Terminal & {
       _dataByLinkId?: { size?: number }
     }
   }
+}
+
+type LineWithOscLinks = IBufferLine & {
+  mayHaveExtendedAttrs?: () => boolean
+  getExtended?: (col: number) => { urlId?: number }
 }
 
 type CellWithOscLink = {
@@ -61,8 +66,8 @@ function collectOscLinkRangesInRows(
     // Reuse a cell to avoid allocating for every scrollback position.
     const scratchCell = buffer.getNullCell()
     for (let row = startRow; row < endRow; row += 1) {
-      const line = buffer.getLine(row)
-      if (!line) {
+      const line: LineWithOscLinks | undefined = buffer.getLine(row)
+      if (!line || line.mayHaveExtendedAttrs?.() === false) {
         continue
       }
       const lineLength = Math.min(terminal.cols, line.length)
@@ -100,7 +105,7 @@ function collectOscLinkRangesInRows(
       uri: link.uri
     })
   }
-  return dedupeOscLinkRanges(ranges)
+  return restoredLinks.length === 0 ? ranges : dedupeOscLinkRanges(ranges)
 }
 
 function dedupeOscLinkRanges(ranges: TerminalOscLinkRange[]): TerminalOscLinkRange[] {
@@ -115,7 +120,10 @@ function dedupeOscLinkRanges(ranges: TerminalOscLinkRange[]): TerminalOscLinkRan
   })
 }
 
-function getOscLinkIdAtCell(line: IBufferLine, col: number, scratchCell: IBufferCell): number {
+function getOscLinkIdAtCell(line: LineWithOscLinks, col: number, scratchCell: IBufferCell): number {
+  if (line.getExtended) {
+    return line.getExtended(col).urlId ?? 0
+  }
   const cell = line.getCell(col, scratchCell) as (IBufferCell & CellWithOscLink) | undefined
   return cell?.hasExtendedAttrs?.() && cell.extended?.urlId ? cell.extended.urlId : 0
 }

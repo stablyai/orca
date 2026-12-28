@@ -79,10 +79,13 @@ export async function saveNewSshHostFromForm<T extends SshTargetIdentity>({
   const jumpHost = form.jumpHost.trim() || undefined
   const systemSshConnectionReuse = form.systemSshConnectionReuse ? undefined : false
   const systemSshProxyConnectionReuse = form.systemSshProxyConnectionReuse ? true : undefined
-  const target = {
+  const hostChangedFromConfig =
+    form.configHostname !== undefined && host !== parseSshHostInput(form.configHostname)?.host
+  const target: SshTargetCreateInput = {
     label: form.label.trim() || getDefaultSshTargetLabel({ host, configHost, username, port }),
     configHost,
     host,
+    ...(hostChangedFromConfig ? { hostPinned: true } : {}),
     port,
     username,
     ...(form.gssapiAuthentication ? { gssapiAuthentication: true } : {}),

@@ -1,7 +1,7 @@
 import { createRemoteRefProbeCache } from '../git/remotes/remote-ref-probe-cache'
-import { isAzureDevOpsOrganizationName } from '../../shared/git/remotes/azure-devops-organization-name'
+import { isAzureDevOpsOrganizationName } from '#shared/git/remotes/azure-devops-organization-name'
 import { normalizeAzureDevOpsApiBaseUrl } from './azure-devops-api-request'
-import { decodeURIComponentOrOriginal } from '../../shared/text/lenient-uri-decoding'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
 export type AzureDevOpsRepoRef = {
   host: string

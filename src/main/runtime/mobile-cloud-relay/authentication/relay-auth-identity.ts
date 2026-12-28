@@ -1,7 +1,7 @@
 import {
   RELAY_HOST_CLOSE_REASON,
   type RelayHostCloseReason
-} from '../../../../shared/remote-runtime/relay/relay-host-close-reason'
+} from '#shared/remote-runtime/relay/relay-host-close-reason'
 import type {
   RelayAccessTokenRefresh,
   RelayIdentity

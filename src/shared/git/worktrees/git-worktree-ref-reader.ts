@@ -13,7 +13,7 @@ export const COMMIT_ID_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i
 export const UNRESOLVED_HEAD_REF = 'ref: refs/heads/.invalid'
 
 export type AdminRefReadResult =
-  | { kind: 'missing' }
+  | { kind: 'missing'; directory?: true }
   | { kind: 'value'; value: string }
   | { kind: 'unresolved' }
 
@@ -127,7 +127,7 @@ async function readBoundedRefContent(
   try {
     const info = await waitForPromiseWithSignal(handle.stat(), signal)
     if (info.isDirectory()) {
-      return { kind: 'missing' }
+      return { kind: 'missing', directory: true }
     }
     if (!info.isFile() || info.size > MAX_REF_FILE_BYTES) {
       return { kind: 'unresolved' }
@@ -203,7 +203,7 @@ export async function readAdminRefFile(
         return await readAdminRefLink(filePath, signal)
       }
       if (entry.isDirectory()) {
-        return { kind: 'missing' }
+        return { kind: 'missing', directory: true }
       }
       if (!entry.isFile()) {
         return { kind: 'unresolved' }
@@ -217,7 +217,10 @@ export async function readAdminRefFile(
     try {
       return await readBoundedRefContent(filePath, 0, signal)
     } catch (error) {
-      if (isDefinitiveAbsence(error) || getFsErrorCode(error) === 'EISDIR') {
+      if (getFsErrorCode(error) === 'EISDIR') {
+        return { kind: 'missing', directory: true }
+      }
+      if (isDefinitiveAbsence(error)) {
         return { kind: 'missing' }
       }
       throw error
@@ -230,7 +233,10 @@ export async function readAdminRefFile(
     if (code === 'ELOOP' || code === 'EMLINK') {
       return readAdminRefLink(filePath, signal)
     }
-    if (code === 'EISDIR' || isDefinitiveAbsence(error)) {
+    if (code === 'EISDIR') {
+      return { kind: 'missing', directory: true }
+    }
+    if (isDefinitiveAbsence(error)) {
       return { kind: 'missing' }
     }
     throw error

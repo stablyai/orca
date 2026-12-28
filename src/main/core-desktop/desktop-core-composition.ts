@@ -1,4 +1,5 @@
 import { registerAgentCliConsent } from '../runtime/host-runtime-capabilities'
+import { agentCliAutoUpdate } from '../runtime/construction/runtime-agent-cli-auto-update'
 import { randomUUID } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -125,14 +126,14 @@ function startBrowserAutomation(
   native: DesktopCoreNative,
   userDataPath: string
 ): void {
-  runtime.setAgentBrowserBridgeLoader(() =>
+  runtime.parts.browser.setAgentBrowserBridgeLoader(() =>
     native.createAgentBrowserBridge((worktreeId) =>
       runtime.notifyMobileSessionTabsChanged(worktreeId)
     )
   )
   // Reclaim browser daemons orphaned by prior crashes/SIGKILL without loading the bridge when empty.
   void sweepOrphanedAgentBrowserSessionsIfPresent(userDataPath, () =>
-    runtime.ensureAgentBrowserBridge()
+    runtime.parts.browser.ensureAgentBrowserBridge()
   )
   let dispatcherPromise: Promise<RpcDispatcher> | null = null
   const getDispatcher = (): Promise<RpcDispatcher> => {
@@ -186,7 +187,7 @@ function startBrowserAutomation(
     return response.result
   })
   // Only Orca-managed emulator helpers belong to workspaces; external serve-sim stays independent. macOS capability gates live in CLI/runtime.
-  runtime.setEmulatorBridgeLoader(async () => {
+  runtime.parts.browser.setEmulatorBridgeLoader(async () => {
     const { EmulatorBridge } = await import('../emulator/emulator-bridge')
     const bridge = new EmulatorBridge()
     core.emulatorBridge = bridge
@@ -298,6 +299,6 @@ export async function composeDesktopCore(
   // Await duplicate-pane repair behind queued writes; all later phases must read the repaired tree.
   await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime.parts)
   registerAgentCliConsent(runtime, store)
-  runtime.agentCliAutoUpdate().activate()
+  agentCliAutoUpdate(runtime).activate()
   logStartupMilestone('services-initialized')
 }

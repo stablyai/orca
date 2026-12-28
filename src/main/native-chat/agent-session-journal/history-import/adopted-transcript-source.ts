@@ -22,7 +22,9 @@ import {
   isClaudeProjectOwnBucketName
 } from '../../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import { grokEncodedCwdDirName } from '../../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { unwrapMuseLogRecords } from '#shared/agent-hook-listener/providers/muse/muse-session-log'
 import { resolveNativeChatTranscriptAgent } from '../../../../shared/native-chat/native-chat-agent-support'
+import { museSessionIdFromFilePath } from '../../../ai-vault/scanners/muse/session-scanner-muse-paths'
 import { decodeTranscriptStream } from '../../transcript-streaming/transcript-stream-lines'
 import {
   isZstdTranscriptPath,
@@ -82,11 +84,17 @@ export function adoptedTranscriptSourceObserver(input: {
   let sessionId: string | null =
     input.agent === 'claude' || input.agent === 'codex'
       ? sessionIdFromFileName(input.filePath)
-      : null
+      : input.agent === 'muse'
+        ? museSessionIdFromFilePath(input.filePath)
+        : null
   let cwd: string | null = null
   let sawCodexMetadata = false
+  let museSessionMismatch = false
   /** The conversation's recorded identity, read after every line is observed. */
   const identity = async (): Promise<AdoptedSourceIdentity> => {
+    if (museSessionMismatch) {
+      sessionId = null
+    }
     if (input.agent === 'grok') {
       const summaryPath = join(dirname(input.filePath), 'summary.json')
       if (!(await admitTranscriptPath(dirname(input.filePath), summaryPath))) {
@@ -134,6 +142,21 @@ export function adoptedTranscriptSourceObserver(input: {
       const copilot = extractCopilotSessionRecordIdentity(record)
       sessionId ??= copilot?.sessionId ?? null
       cwd ??= copilot?.cwd ?? null
+    } else if (input.agent === 'muse') {
+      for (const entry of unwrapMuseLogRecords(record)) {
+        const stream = asRecord(entry.stream)
+        const entrySessionId =
+          stream?.kind === 'session' ? extractString(stream.id) : extractString(entry.session_id)
+        if (entrySessionId && sessionId && entrySessionId !== sessionId) {
+          museSessionMismatch = true
+        }
+        const payloadRecord = asRecord(asRecord(entry.payload)?.record)
+        if (entry.payload_type === 'runtime.session.metadata') {
+          cwd ??= extractString(payloadRecord?.workspace_root)
+        } else if (entry.payload_type === 'runtime.session.route_facts') {
+          cwd ??= extractString(payloadRecord?.cwd)
+        }
+      }
     }
     return cwd !== null
   }

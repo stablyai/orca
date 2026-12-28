@@ -103,6 +103,8 @@ packageExtensions:
         optional: true
 
 overrides:
+  # 1.43 replaced native mouse selection and 1.44-1.45 still fix regressions from it; drop once that settles.
+  prosemirror-view: 1.42.9
   dompurify@<3.5.1: 3.5.1
   # Upstream markdown/math packages still require the vulnerable 0.16 line.
   katex@>=0.11.0 <0.18.2: 0.18.10

@@ -1,5 +1,5 @@
 import type SyncDatabase from '../../sqlite/sync-database'
-import { escapeRegex } from '../../../shared/text/regex-escaping'
+import { escapeRegex } from '#shared/text/regex-escaping'
 import { identifierShadowTerms } from '../storage/session-search-identifier-split'
 import type { SessionSearchScope } from './session-search-engine-types'
 import {

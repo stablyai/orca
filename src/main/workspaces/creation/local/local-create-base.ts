@@ -1,4 +1,4 @@
-import type { WorktreeCreateBaseFallback } from '../../../../shared/worktree/create-types'
+import type { WorktreeCreateBaseFallback } from '#shared/worktree/create-types'
 import { resolveLocalGitUsername } from '../../../git/repositories/git-username'
 import { readDefaultBaseRefWithLocalGit } from '../../../git/refs/resolution/repo-default-base-ref'
 import {

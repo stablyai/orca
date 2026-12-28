@@ -1,5 +1,5 @@
-import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
+import type { RateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { AccountUsageUpdate } from '#shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import { AccountUsagePublication } from './account-usage-publication'
 import type { InternalRateLimitState } from './service-types'
 import type { UsageWindow } from './usage-window'

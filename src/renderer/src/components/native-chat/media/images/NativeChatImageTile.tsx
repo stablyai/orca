@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Image as ImageIcon, ImageOff } from 'lucide-react'
 import { useNativeChatImageExport } from './native-chat-image-drag'
 import { cn } from '../../../../lib/class-names'
@@ -41,6 +41,8 @@ export function NativeChatImageTile({
   runtimeContext,
   stagedScope,
   onOpen,
+  unavailable,
+  viewed,
   preview,
   onRemoteImageLoaded,
   swapVersion,
@@ -52,6 +54,9 @@ export function NativeChatImageTile({
   runtimeContext: RuntimeFileOperationArgs | null | undefined
   stagedScope?: string | null
   onOpen: () => void
+  /** Drawn instead of the tile when the image has no preview. */
+  unavailable?: ReactNode
+  viewed?: boolean
   preview?: TilePreview
   onRemoteImageLoaded?: (url: string) => void
   swapVersion?: (block: ImageRef) => void
@@ -83,6 +88,8 @@ export function NativeChatImageTile({
             runtimeContext={runtimeContext}
             stagedScope={stagedScope}
             onOpen={onOpen}
+            unavailable={unavailable}
+            viewed={viewed}
             preview={preview}
             className={className}
             imageClassName={imageClassName}
@@ -97,6 +104,8 @@ export function NativeChatImageTile({
       runtimeContext={runtimeContext}
       stagedScope={stagedScope}
       onOpen={onOpen}
+      unavailable={unavailable}
+      viewed={viewed}
       preview={preview}
       swapVersion={swapVersion}
       className={className}
@@ -105,11 +114,27 @@ export function NativeChatImageTile({
   )
 }
 
+/** What to draw instead of the tile, or null. Kept until a preview shows, so scrolling away and back
+ *  never swaps it for a tile. */
+function useUnavailableFallback(
+  unavailable: ReactNode,
+  { hasSource, hasPreview, failed }: { hasSource: boolean; hasPreview: boolean; failed: boolean }
+): ReactNode {
+  const [fellBack, setFellBack] = useState(false)
+  const next = !hasPreview && (failed || fellBack)
+  if (next !== fellBack) {
+    setFellBack(next)
+  }
+  return !hasPreview && (!hasSource || next) ? unavailable : null
+}
+
 function NativeChatImageTileContent({
   block,
   runtimeContext,
   stagedScope,
   onOpen,
+  unavailable,
+  viewed,
   preview,
   swapVersion,
   className = 'size-20',
@@ -119,6 +144,9 @@ function NativeChatImageTileContent({
   runtimeContext: RuntimeFileOperationArgs | null | undefined
   stagedScope?: string | null
   onOpen: () => void
+  /** Drawn instead of the tile when the image has no preview. */
+  unavailable?: ReactNode
+  viewed?: boolean
   preview?: TilePreview
   swapVersion?: (block: ImageRef) => void
   className?: string
@@ -226,6 +254,29 @@ function NativeChatImageTileContent({
   // A failed read may just be cache pressure. The viewer gets its own attempt when selected.
   const rejected = thumbnail.blocked || displaySrc === thumbnailErrorSrc
   const verdict = rejected ? null : showPreview ? displaySrc : undefined
+  const fallback = useUnavailableFallback(
+    viewed ? (
+      <div
+        className="flex min-w-0 items-center gap-1.5 text-xs text-chat-foreground-faint"
+        title={block.path}
+      >
+        <ImageOff className="size-3.5 shrink-0" />
+        <span className="truncate">
+          {t('components.native-chat.transcript.viewedFile', 'Viewed {{name}}', { name: label })}
+        </span>
+        <span className="shrink-0">
+          · {t('components.native-chat.composer.imageUnavailable', 'Preview unavailable')}
+        </span>
+      </div>
+    ) : (
+      unavailable
+    ),
+    {
+      hasSource: Boolean(source),
+      hasPreview: Boolean(showPreview),
+      failed: failed || rejected
+    }
+  )
   useLayoutEffect(() => {
     if (register && key && verdict !== undefined) {
       return register(key, verdict)
@@ -233,6 +284,13 @@ function NativeChatImageTileContent({
     return undefined
   }, [key, register, verdict])
 
+  if (fallback) {
+    return (
+      <div ref={ref} className={cn('min-w-0 max-w-full', viewed && 'basis-full')}>
+        {fallback}
+      </div>
+    )
+  }
   if (!source) {
     return (
       <div ref={ref} className="min-w-0">
@@ -304,6 +362,11 @@ function NativeChatImageTileContent({
         />
         {imageExport.dragSource}
       </button>
+      {viewed ? (
+        <div className="mt-1 truncate text-xs text-chat-foreground-faint" title={label}>
+          {label}
+        </div>
+      ) : null}
       {uploadOverlay}
     </div>
   )

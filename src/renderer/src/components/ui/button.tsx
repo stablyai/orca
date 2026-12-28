@@ -128,10 +128,7 @@ const buttonVariants = cva(
         // Monochrome primary action inside the floating dock at rest (switches to `media-note` when active).
         'media-dock-cta':
           'bg-media-paper-foreground/10 text-media-paper-foreground hover:bg-media-paper-foreground/16 focus-visible:ring-media-note-ring aria-disabled:opacity-40',
-        // A secondary action on the viewer's notes panel.
-        'media-paper':
-          'border border-media-paper-border bg-media-paper text-media-paper-foreground hover:bg-media-paper-hover focus-visible:ring-media-note/50',
-        // A quiet action on the notes panel.
+        // A quiet action in a note's box.
         'media-paper-ghost':
           'text-media-paper-muted hover:bg-media-paper-hover hover:text-media-paper-foreground focus-visible:ring-media-note/50',
         // A pull request's Merge: the one solid green action, in both themes.

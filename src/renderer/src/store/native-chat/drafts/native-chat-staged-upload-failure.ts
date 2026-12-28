@@ -3,7 +3,10 @@ import type * as HostWait from './native-chat-staged-upload-host-wait'
 import type { NativeChatRuntimeSessionAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import type { NativeChatStagedUploadState } from './native-chat-staged-uploads'
 import type { AgentSessionAttachmentPathUploadResult as PathResult } from '../../../../../shared/agent-session/agent-session-attachments'
-import { formatNativeChatFileReference } from '../../../../../shared/native-chat/input/composer/agent-image-paste'
+import {
+  formatNativeChatFileReference,
+  quoteNativeChatFileReference
+} from '../../../../../shared/native-chat/input/composer/agent-image-paste'
 import { nativeChatTextAttachmentParts } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { describeDropSkipReason } from '@/lib/files/drop/drop-skip-reason-copy'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
@@ -96,7 +99,15 @@ export const rewriteUploadedStagedInput = <
 ): T => ({
   ...input,
   text: nativeChatTextAttachmentParts(input.text, true, (p) => uploaded.has(p))
-    .map((p) => (p.path ? formatNativeChatFileReference(uploaded.get(p.path)!) : p.text))
+    .map((p, i, parts) => {
+      if (!p.path) {
+        return p.text
+      }
+      const format = /^\S/.test(parts[i + 1]?.text ?? '')
+        ? quoteNativeChatFileReference
+        : formatNativeChatFileReference
+      return format(uploaded.get(p.path)!)
+    })
     .join(''),
   attachments: input.attachments?.map((i) => ({ ...i, path: uploaded.get(i.path) ?? i.path }))
 })

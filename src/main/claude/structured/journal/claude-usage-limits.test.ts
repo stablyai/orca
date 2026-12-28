@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { ClaudeUsageLimits } from './claude-usage-limits'
-import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 
 const NOW = Date.parse('2026-10-15T00:00:00.000Z')
 const POOLED_TEXT =

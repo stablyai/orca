@@ -5,7 +5,7 @@ import {
 } from './provider-relay-detach-policy-for'
 export { policyFor, type ProviderRelayOpenWork }
 import type { ProviderRelayWorkMarkers } from './provider-relay-agent-markers'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   RELAYED_CHILD_DAEMON_DETACHED,
   RELAYED_CHILD_HANDED_OFF,
@@ -23,7 +23,6 @@ import {
 } from './provider-relay-shared-agents'
 import {
   pooledProviderRelayChat,
-  pooledProviderRelayChatsPresent,
   providerRelayQuitWorkSettled,
   runProviderRelayQuitListeners
 } from './provider-relay-pooled-chats'
@@ -99,11 +98,8 @@ export function providerRelayRunOutlivesQuit(placement: 'direct' | 'relayed'): b
   return quitting && placement === 'relayed'
 }
 
-/** Resolves when chat shutdown finished its detaches, at once when no chat is relayed. */
+/** Resolves when chat shutdown finished its detaches; a chat still starting may attach after quit begins. */
 export function providerRelayDetachesSettled(shutdown: Promise<unknown>): Promise<void> {
-  if (attached.size === 0 && !pooledProviderRelayChatsPresent()) {
-    return Promise.resolve()
-  }
   return withTimeout(
     shutdown.then(providerRelayQuitWorkSettled, providerRelayQuitWorkSettled),
     QUIT_DETACH_WAIT_MS,

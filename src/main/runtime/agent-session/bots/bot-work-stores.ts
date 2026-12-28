@@ -67,7 +67,7 @@ export class BotWorkStores {
 }
 
 /** What the work record reads: orchestration, worktrees and the conversation store. */
-function botWorkRuntime({ host, orchestration, catalog, chatHost }: RuntimeBotsDeps) {
+function botWorkRuntime({ host, orchestration, catalog, agents, chatHost }: RuntimeBotsDeps) {
   return {
     getOrchestrationDb: () => orchestration.getOrchestrationDb(),
     resolveOrchestrationWorkerServer: (selector) =>
@@ -78,6 +78,7 @@ function botWorkRuntime({ host, orchestration, catalog, chatHost }: RuntimeBotsD
       orchestration.getOrchestrationFleetAgentStatusSnapshot(...args),
     ensureStructuredAgentSessionHost: () => chatHost().ensureStructuredAgentSessionHost(),
     getAgentStatusSnapshotFn: () => host.inputs.getAgentStatusSnapshot?.() ?? [],
+    checkTerminalAgentPresence: (...args) => agents.checkTerminalAgentPresence(...args),
     showManagedTerminalWorkspace: (...args) => catalog.showManagedTerminalWorkspace(...args),
     linkStore: () => host.store
   } satisfies BotWorkRuntime

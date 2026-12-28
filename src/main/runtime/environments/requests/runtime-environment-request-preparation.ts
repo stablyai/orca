@@ -1,11 +1,11 @@
-import type * as Rpc from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type * as Rpc from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   prepareManagedRuntimeRequest,
   type ManagedRuntimeCallPreparation
 } from '../managed-orcad/runtime-environment-managed-tunnel'
 import { runtimeEnvironmentRevisionFailure } from './runtime-environment-revision-guard'
-import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 
 type Expected = { pairingRevision: number | undefined; runtimeId: string | undefined }
 

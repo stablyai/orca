@@ -55,7 +55,6 @@ export const BOT_ITEMS_OPS = [
   'ownerCommentByRequest',
   'ownerStatus',
   'ownerSnooze',
-  'ownerEdit',
   'latestEventId',
   'owedMail',
   'owedCommentAttachmentUploads',

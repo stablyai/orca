@@ -288,7 +288,7 @@ function inlineCodeFileLink(
 function transformFileLinks(node: MarkdownNode, find: FindFileLink, windowsHost: boolean): void {
   if (node.type === 'link') {
     const route = routeNativeChatHref(node.url)
-    if (route.kind === 'file') {
+    if (route.kind === 'file' && route.pathKind !== 'literal') {
       // The location encoding is lossy (`a.png%3A3` reads back as line 3), so keep what was written.
       node.data = {
         ...linkData(node),

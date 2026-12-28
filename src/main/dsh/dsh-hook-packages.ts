@@ -1,8 +1,8 @@
 import { join, posix as pathPosix } from 'node:path'
 import semver from 'semver'
 import type { SFTPWrapper } from 'ssh2'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { openDirectory } from '../../shared/open-directory'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { openDirectory } from '#shared/open-directory'
 import {
   isNoEntryError,
   readdir as readdirRemote

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { requestEditorFileSave } from '@/lib/editor/autosave/editor-autosave'
+import { saveEditorsBeforeStage } from '@/components/right-sidebar/source-control/commit/git-path-mutation-editor-hold'
 import { attachEditorAutosaveController } from '../../autosave/editor-autosave-controller'
 import { __clearSelfWriteRegistryForTests } from '@/lib/editor/external-changes/editor-self-write-registry'
 import { createEditorStore } from '../../autosave/editor-autosave-controller-test-fixture'
@@ -31,6 +32,11 @@ vi.mock('@/runtime/files/reads/runtime-file-read-client', async (importOriginal)
 }))
 
 const PATH = GUARDED_PATH
+const STAGE_SCOPE = {
+  worktreeId: 'wt-1',
+  worktreePath: '/repo',
+  repoTarget: { kind: 'local' }
+} as const
 
 const openFile = openGuardedFile
 
@@ -107,6 +113,57 @@ describe('editor saves guarded by the disk precondition', () => {
 
       await requestEditorFileSave({ fileId: PATH })
       expect(disk.files.get(PATH)).toBe('user edit')
+    } finally {
+      cleanup()
+    }
+  })
+
+  it('does not let Stage recreate a file deleted since the last status read', async () => {
+    const disk = stubGuardedDisk({})
+    const store = createEditorStore()
+    storeRef.current = store
+    openFile(store, { baseline: 'original', draft: 'user edit' })
+    store.setState({
+      gitStatusByWorktree: { 'wt-1': [{ path: 'file.ts', status: 'modified', area: 'unstaged' }] }
+    })
+
+    const cleanup = attachEditorAutosaveController(store)
+    try {
+      await expect(saveEditorsBeforeStage(STAGE_SCOPE, ['file.ts'])).rejects.toThrow(
+        /changed on disk/
+      )
+      expect(disk.files.has(PATH)).toBe(false)
+      expect(store.getState().editorDrafts[PATH]).toBe('user edit')
+    } finally {
+      cleanup()
+    }
+  })
+
+  it('lets Stage All write only drafts of listed files that still exist', async () => {
+    const disk = stubGuardedDisk({ [PATH]: 'original', '/repo/ignored.ts': 'original' })
+    const store = createEditorStore()
+    storeRef.current = store
+    openFile(store, { baseline: 'original', draft: 'staged edit' })
+    for (const filePath of ['/repo/ignored.ts', '/repo/deleted.ts']) {
+      openFile(store, { baseline: 'original', draft: 'unrelated edit', filePath })
+    }
+    store.setState({
+      gitStatusByWorktree: {
+        'wt-1': [
+          { path: 'file.ts', status: 'modified', area: 'unstaged' },
+          { path: 'deleted.ts', status: 'deleted', area: 'unstaged' }
+        ]
+      }
+    })
+
+    const cleanup = attachEditorAutosaveController(store)
+    try {
+      await saveEditorsBeforeStage(STAGE_SCOPE, 'all')
+      expect(Object.fromEntries(disk.files)).toEqual({
+        [PATH]: 'staged edit',
+        '/repo/ignored.ts': 'original'
+      })
+      expect(store.getState().editorDrafts['/repo/deleted.ts']).toBe('unrelated edit')
     } finally {
       cleanup()
     }

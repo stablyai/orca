@@ -12,7 +12,10 @@ import { isBotHostAway } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type { GroupItemOwner } from '../groups/bot-group-items-scope'
 import { groupMemberKeys } from '../groups/bot-group-members-dialog-roster'
 import type { BotGroupItems } from '../groups/use-bot-group-items'
@@ -112,6 +115,50 @@ function readMissingColdHostResult(hostId: ExecutionHostId | null): BotItemResto
         : null
 }
 
+/** Whether the group's saved roster still names `ownerKey`, even while its computer is offline. Another
+ *  computer's group names remote members by its own pairings, so those match by bot id. */
+function isGroupOwnerStillInRoster(
+  group: BotGroup,
+  ownerKey: string | null,
+  resolvedMemberKeys: readonly string[]
+): boolean {
+  if (ownerKey === null) {
+    return false
+  }
+  if (resolvedMemberKeys.includes(ownerKey)) {
+    return true
+  }
+  const parsed = parseBotRefKey(ownerKey)
+  if (!parsed) {
+    return false
+  }
+  if (group.hostId === LOCAL_EXECUTION_HOST_ID) {
+    return groupMemberKeys(group).includes(ownerKey)
+  }
+  if (parsed.hostId === group.hostId) {
+    return group.members.some((member) => member.botId === parsed.botId)
+  }
+  return (group.remoteMembers ?? []).some((member) => member.botId === parsed.botId)
+}
+
+/** Whether `group` has any known member on `hostId` in this viewer's namespace. */
+function groupHasAnyMemberOnHost(
+  group: BotGroup,
+  hostId: ExecutionHostId | null,
+  resolvedMemberKeys: readonly string[]
+): boolean {
+  if (hostId === null) {
+    return false
+  }
+  if (resolvedMemberKeys.some((key) => parseBotRefKey(key)?.hostId === hostId)) {
+    return true
+  }
+  if (group.hostId === LOCAL_EXECUTION_HOST_ID) {
+    return groupMemberKeys(group).some((key) => parseBotRefKey(key)?.hostId === hostId)
+  }
+  return hostId === group.hostId && group.members.length > 0
+}
+
 /** Resolves a group panel's open item owner from list/walk state and settles missing cold owners. */
 export function useGroupOpenItemOwner(
   group: BotGroup,
@@ -127,15 +174,16 @@ export function useGroupOpenItemOwner(
   const owner = openOwner?.uid === openUid ? openOwner : null
   const rowBotKey = rowBot ? botRefKey(rowBot) : null
   const rawListed = rowBot && owner?.replaced !== rowBotKey ? rowBot : null
-  const memberKeys = coldPhase === 'cold_pending' ? groupMemberKeys(group) : null
+  const resolvedMemberKeys = members.map(botRefKey)
+  const ownerInRoster = isGroupOwnerStillInRoster(group, ownerKey, resolvedMemberKeys)
   const listed =
     rawListed &&
     rowBotKey !== null &&
-    (memberKeys === null ||
+    (coldPhase !== 'cold_pending' ||
       (ownerKey !== null &&
         rawListed.hostId === walkOwner?.hostId &&
-        memberKeys.includes(rowBotKey) &&
-        (rowBotKey === ownerKey || !memberKeys.includes(ownerKey))))
+        isGroupOwnerStillInRoster(group, rowBotKey, resolvedMemberKeys) &&
+        (rowBotKey === ownerKey || !ownerInRoster)))
       ? rawListed
       : null
   const effectiveOwner =
@@ -182,8 +230,8 @@ export function useGroupOpenItemOwner(
     (missingCold || walk.coldDeferredReason === 'offline') &&
     reads.some((read) => read.bot.hostId === walkOwner?.hostId && read.offline)
   let result = hostResult
-  if (missingCold && ownerKey && !memberKeys?.includes(ownerKey)) {
-    if (!memberKeys?.some((key) => parseBotRefKey(key)?.hostId === hostId)) {
+  if (missingCold && ownerKey && !ownerInRoster) {
+    if (!groupHasAnyMemberOnHost(group, hostId, resolvedMemberKeys)) {
       result = 'member_removed'
     } else if (hostResult === 'member_removed') {
       const rows = reads.filter((read) => read.bot.hostId === hostId)
@@ -209,7 +257,7 @@ export function useGroupOpenItemOwner(
   const failedHostRead =
     deferred &&
     ownerKey !== null &&
-    !groupMemberKeys(group).includes(ownerKey) &&
+    !ownerInRoster &&
     reads.some((read) => read.bot.hostId === walkOwner?.hostId && read.state === 'failed')
   const sawFailedHostRead = useRef(false)
   useEffect(() => {

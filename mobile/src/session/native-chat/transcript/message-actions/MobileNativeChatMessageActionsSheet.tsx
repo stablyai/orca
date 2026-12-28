@@ -21,6 +21,7 @@ import { useWindowSafeAreaInsets } from '../../../../layout/side-safe-area'
 import { spacing, typography, pressedStyle } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useBackClaim } from '../../../../navigation/use-back-claim'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
@@ -228,6 +229,11 @@ function SelectTextScreen({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useWindowSafeAreaInsets()
+  // In the web shell, system Back reaches the shell's claim stack, not this Modal: without a claim it closes the chat underneath.
+  useBackClaim(() => {
+    onClose()
+    return true
+  })
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <View

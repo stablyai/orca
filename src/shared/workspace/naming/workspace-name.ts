@@ -12,7 +12,7 @@ function normalizeApostrophes(input: string): string {
 }
 
 // Keep contractions/possessives from creating stray t/s words or branch segments.
-function removeIntraWordApostrophes(input: string): string {
+export function removeIntraWordApostrophes(input: string): string {
   return normalizeApostrophes(input).replace(/([\p{L}\p{N}])'(?=[\p{L}\p{N}])/gu, '$1')
 }
 

@@ -2,9 +2,9 @@ import { basename, join, resolve } from 'node:path'
 import { lstat } from '../../../filesystem/asar-transparent-fs'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { classifyImportSource } from './filesystem-import-source-stat'
-import { deconflictCopyName } from '../../../../shared/file-import/import-copy-name'
-import type { ImportItemResult } from '../../../../shared/file-import/filesystem-import-result'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { deconflictCopyName } from '#shared/file-import/import-copy-name'
+import type { ImportItemResult } from '#shared/file-import/filesystem-import-result'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   copyLocalFileNoFollow,
   preScanForSymlinks,

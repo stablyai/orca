@@ -72,7 +72,8 @@ export function readTrackedSourcesMatching(root, pathspecs, needles, include = (
   if (snapshot) {
     return snapshot.read(listTrackedFiles(root, pathspecs).filter(include), uniqueNeedles)
   }
-  const args = ['grep', '-l', '-F', '-z', '-a']
+  // A developer's color.grep=always would put colour codes in the paths, so none could be read.
+  const args = ['grep', '--no-color', '-l', '-F', '-z', '-a']
   for (const needle of uniqueNeedles) {
     args.push('-e', needle)
   }
@@ -96,13 +97,6 @@ export function readTrackedSourcesMatching(root, pathspecs, needles, include = (
     }
   }
   return sources
-}
-
-// Block and line comments; `://` inside a string (a URL) is not a line comment.
-const COMMENT = /\/\*[\s\S]*?\*\/|(?<![:'"`\\])\/\/.*$/gm
-
-export function stripComments(text) {
-  return text.replace(COMMENT, ' ')
 }
 
 /** TypeScript that ships: no tests, fixtures or test support. */

@@ -1,5 +1,5 @@
 import { translate } from '../../i18n/mobile-i18n'
-import type { WorkspaceSparseActionsModel } from './use-mobile-tasks-workspace-sparse-actions'
+import type { WorkspaceCreationForm } from './use-workspace-creation'
 import { taskRepoClient } from '../repositories/task-repo-host-routing'
 import { getDefaultSetupDecision } from '../../../../src/shared/workspace-setup/hooks/orca-hook-setup-config'
 import { readRepoHooksSetupCommand } from '../../new-workspace/creation/setup-hook-trust'
@@ -21,7 +21,7 @@ import {
   sshRepoStateRead
 } from '../../new-workspace/creation/mobile-workspace-source-operations'
 
-export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsModel) {
+export function useMobileTasksWorkspaceSshState(model: WorkspaceCreationForm) {
   const {
     client,
     runtimeTaskSettings,
@@ -223,14 +223,12 @@ export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsMod
     [client, tasksSupported]
   )
   return {
-    ...model,
     connectWorkspaceSshRepo,
     ensureWorkspaceSshReady,
-    workspaceAgentSelection,
     resolvedWorkspaceAgent,
     workspaceAgentDetectionPending,
     resolveCreateSetupDecision
   }
 }
 
-export type WorkspaceSshStateModel = ReturnType<typeof useMobileTasksWorkspaceSshState>
+export type WorkspaceSshActions = ReturnType<typeof useMobileTasksWorkspaceSshState>

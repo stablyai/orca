@@ -23,6 +23,7 @@ import {
   windowsFsPath
 } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { resolveProjectFolderLinkPath } from './project-folder-link-path'
+import { assertPassiveReadEntersNoStoppedDistro } from '../../wsl/filesystem/wsl-passive-link-read'
 
 const USER_FILE_NEEDS_ABSOLUTE_PATH_MESSAGE =
   'Access denied: a file opened by name needs an absolute path.'
@@ -77,6 +78,12 @@ export async function resolveUserNamedRegularFile(
   return filePath
 }
 
+/** Call only once the path's text was allowed: this touches the disk. */
+async function realpathForRead(resolvedPath: string): Promise<string> {
+  await assertPassiveReadEntersNoStoppedDistro(resolvedPath)
+  return resolve(await realpathAcrossWslDriveMount(resolvedPath))
+}
+
 // Resolve path text first because devices can hide behind dot and parent segments.
 function isRefusedAutomaticLoadPath(filePath: string): boolean {
   return isDeviceNamespacePath(filePath) || isWindowsReservedDeviceName(filePath)
@@ -106,8 +113,8 @@ async function resolveDocumentResourcePath(
   ) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
-  const realTarget = resolve(await realpathAcrossWslDriveMount(resolvedTarget))
-  const realFolder = resolve(await realpathAcrossWslDriveMount(documentFolder))
+  const realTarget = await realpathForRead(resolvedTarget)
+  const realFolder = await realpathForRead(documentFolder)
   if (
     !(await isDescendantOrEqualAsync(realTarget, realFolder)) ||
     isRefusedAutomaticLoadPath(realTarget)
@@ -129,7 +136,7 @@ async function resolveChatImagePath(targetPath: string, store: RuntimeStore): Pr
   if (isNetworkSharePath(resolvedTarget)) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
-  const realTarget = resolve(await realpathAcrossWslDriveMount(resolvedTarget))
+  const realTarget = await realpathForRead(resolvedTarget)
   if (isRefusedAutomaticLoadPath(realTarget)) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
@@ -165,8 +172,8 @@ async function resolveDocumentFolderPath(
   ) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
-  const realTarget = resolve(await realpathAcrossWslDriveMount(resolvedTarget))
-  const realFolder = resolve(await realpathAcrossWslDriveMount(documentFolder))
+  const realTarget = await realpathForRead(resolvedTarget)
+  const realFolder = await realpathForRead(documentFolder)
   if (
     isRefusedAutomaticLoadPath(realTarget) ||
     !(await isDescendantOrEqualAsync(realTarget, realFolder))
@@ -235,7 +242,11 @@ function declaredKindRule(
     case 'user-file':
       // Only the opened document itself receives rename access; listings need a project folder link.
       return operation !== 'import-into' && operation !== 'list'
-        ? async (targetPath) => resolveUserNamedLocalPath(targetPath, store)
+        ? async (targetPath) => {
+            const filePath = resolveUserNamedLocalPath(targetPath, store)
+            await assertPassiveReadEntersNoStoppedDistro(filePath)
+            return filePath
+          }
         : undefined
     case 'document-resource':
       return operation === 'read'

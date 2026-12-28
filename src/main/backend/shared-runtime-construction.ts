@@ -159,7 +159,7 @@ export function bindSharedRuntimeAgentHooks(
   const stopWorktreeChangeCheck = installWindowlessWorktreeChangeCheck({
     getRepos: () => runtime.listRepos(),
     repoScans: runtime.repoScans,
-    announce: (repoId) => runtime.workspaceChanges.notifyWorktreesChanged(repoId)
+    announce: (repoId) => runtime.parts.events.workspaceChanges.notifyWorktreesChanged(repoId)
   })
   return () => {
     stopAgentTurnActivity()
@@ -176,7 +176,7 @@ export function attachSharedRuntimeHostPorts(
   options: SharedRuntimeHostAttachmentOptions
 ): void {
   // Rehydrate before clients attach so restarted runtimes can return their owned pages.
-  runtime.rehydrateClientHostedBrowserPages()
+  runtime.parts.browser.rehydrateClientHostedBrowserPages()
   dropUnhostedClientBrowserTabs(runtime)
   options.desktopHost?.attachBrowserHost?.(runtime)
   if (options.desktopHost?.systemAppearance) {
@@ -193,7 +193,7 @@ export function configureSharedCloudServices(
   options: { userDataPath: string; isPackaged: boolean; getSettings: () => GlobalSettings }
 ): void {
   const { userDataPath, isPackaged, getSettings } = options
-  runtime.artifacts.setService(
+  runtime.parts.commands.artifacts.setService(
     new ArtifactCloudService(
       userDataPath,
       () => isArtifactSharingEnabled(getSettings()),

@@ -4,8 +4,8 @@ import {
   runtimeEnvironmentCallFailure
 } from '../requests/runtime-environment-call-failure'
 import { desktopChatCreationHistory } from '../../client/navigation/desktop-chat-creation-history'
-import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { isRuntimeEnvironmentManuallyDisconnected } from './runtime-environment-manual-disconnect'
 import {
   callPairedRuntimeEnvironment,
@@ -21,7 +21,7 @@ import type { RemoteServerPolicySettingsReader } from '../../../updater/releases
 import {
   BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
   BotSlackSetUpForAccount
-} from '../../../../shared/rpc-contract/bots-connector-setup-params'
+} from '#shared/rpc-contract/bots-connector-setup-params'
 import { getCompiledSchema } from '../../../schema-validation/zod-schema-compilation'
 import { guardPairedSlackSetupDispatch } from '../../../connector-cloud/connector-transport'
 
