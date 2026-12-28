@@ -2867,6 +2867,7 @@
       "retry": "Retry share",
       "savingVideo": "Saving video…",
       "saveVideoFailed": "Couldn't save video",
+      "videoSaveUnconfirmed": "Couldn’t confirm the save. Check your gallery before saving again.",
       "videoTooLarge": "Videos over 256 MB can’t be saved to the phone",
       "videoHostOutdated": "Update Orca where this workspace runs to save videos"
     },
@@ -4090,7 +4091,8 @@
       "sendQueueHint": "Runs after the current turn",
       "sendSteerHint": "Goes into what the agent is doing now",
       "promptSuggestionHint": "Swipe right to accept suggestion",
-      "acceptPromptSuggestion": "Accept suggestion"
+      "acceptPromptSuggestion": "Accept suggestion",
+      "draftNotSaved": "Draft couldn't be saved. It may be lost if you close the app."
     },
     "contextUsage": {
       "title": "Context",
@@ -10713,7 +10715,7 @@
       "unsureTitle": "Couldn’t confirm deletion",
       "unsureMessage": "Check your internet connection and try again, or email help@stably.ai.",
       "failedTitle": "Couldn’t delete your account",
-      "failedMessage": "Nothing was changed. Try again, or email help@stably.ai.",
+      "failedMessage": "Try again, or email help@stably.ai.",
       "failed": "Couldn’t delete your account. Nothing was changed. Try again, or email help@stably.ai."
     },
     "noComputer": {
