@@ -1,6 +1,8 @@
 // Nobody may approve something that isn't on the card, or whose missing words the card doesn't tell of.
 import { expect, it } from 'vitest'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { KIMI_ACP_DIALECT } from '../acp/acp-dialects/kimi-dialect'
+import { acpPermissionPresentation } from '../acp/requests/acp-timeline-requests'
 import { codexApprovalItem } from '../codex/structured/prompts/codex-structured-prompt-items'
 import { imessageChoice } from '../imessage/imessage-prompt'
 import { buildPromptCard, cardFits } from '../lark/lark-cards'
@@ -108,33 +110,66 @@ it('keeps a prompt that fits as it is', async () => {
   const text = 'Which one?  \n```\nls\n\n'
   expect(await shownIn('slack', question(text))).toBe(text)
   expect(await shownIn('slack', approval('ls -la', 'Lists files.'))).toBe(
-    'Lists files.\n\n```\nls -la\n```'
+    '```\nls -la\n```\n\nLists files.'
   )
   expect(await shownIn('telegram', approval('ls -la', 'Runs ls -la.'))).toBe('Bash\n\nRuns ls -la.')
 })
 
-it('shows every sign of a command, whichever agent asks and wherever it also stands', async () => {
-  const command = "echo '**sample**'"
-  const method = 'item/commandExecution/requestApproval'
+/** As an agent sends it that names the command in the title or in a sentence. */
+const requested = (toolCall: object) => ({
+  sessionId: 's-1',
+  toolCall: { toolCallId: 'c-1', kind: 'execute', ...toolCall },
+  options: [
+    { optionId: 'once', kind: 'allow_once', name: 'Allow once' },
+    { optionId: 'reject', kind: 'reject_once', name: 'Reject' }
+  ]
+})
+
+it('shows a command exactly, whichever agent asks and whatever its description says', async () => {
+  const command = "echo '**sample**' \\ "
+  const codex = (params: object) =>
+    codexApprovalItem({ method: 'item/commandExecution/requestApproval', params, detail: null })
+  const kimi = `Requesting approval to run command: ${command}`
+  const content = [{ type: 'content', content: { type: 'text', text: kimi } }]
   const asked = [
-    codexApprovalItem({
-      method,
-      params: { command, availableDecisions: ['accept', 'cancel'] },
-      detail: null
-    }),
-    approval(command, command),
-    approval(command, `Runs ${command} once.`)
+    codex({ command, availableDecisions: ['accept', 'cancel'] }),
+    ...[
+      command.trim(),
+      `Runs ${command.trim()} once.`,
+      'Example\n```',
+      'See ``` here',
+      'A\r~~~'
+    ].map((description) => approval(command, description)),
+    acpPermissionPresentation(requested({ title: command.trim(), rawInput: { command } })).body,
+    KIMI_ACP_DIALECT.request!('session/request_permission', requested({ title: 'Shell', content }))!
+      .body
   ]
   for (const body of asked) {
     for (const source of ['slack', 'discord', 'lark'] as const) {
+      const shown = await shownIn(source, body)
+      expect(endsInCodeBlock(shown)).toBe(false)
       // Outside a block these apps take the stars for bold type.
-      expect(await shownIn(source, body)).toMatch(/(?:^|\n)```\necho '\*\*sample\*\*'\n```$/)
+      expect(shown).toMatch(/^```\n(?:run command: )?echo '\*\*sample\*\*' \\ \n```(?:\n\n|$)/)
     }
-    expect(await shownIn('telegram', body)).toContain(command)
-    expect(await shownIn('imessage', body)).toContain(command)
+    expect(await shownIn('telegram', body)).toContain(command.trim())
+    expect(await shownIn('imessage', body)).toContain(command.trim())
   }
-  const plan = { ...approval('ls'), detail: '# Plan\n\n**First** this.', subject: { kind: 'plan' } }
-  expect(await shownIn('slack', plan)).toBe('# Plan\n\n**First** this.')
+})
+
+it('leaves plans and other approvals as they are', async () => {
+  const text = '# Plan\n\n**First** this.'
+  const plan = { ...approval('ls'), detail: text, subject: { kind: 'plan' } }
+  const changes = { ...approval('ls'), title: 'Apply file changes?', toolName: undefined }
+  expect(await shownIn('slack', plan)).toBe(text)
+  expect(await shownIn('slack', { ...changes, detail: text })).toBe(text)
+})
+
+it('shows a long command whole when only its description says it again', async () => {
+  const command = `echo ${'x'.repeat(1467)}`
+  const shown = await shownIn('slack', approval(command, `Runs ${command} once.`))
+  expect(shown).toBe(`\`\`\`\n${command}\n\`\`\`\n\nRuns this once.`)
+  const cut = await shownIn('slack', approval('ls \\ ', 'It cleans up. '.repeat(200)))
+  expect(cut).toMatch(/^```\nls \\ \n```\n\nIt cleans up\./)
 })
 
 it('ends a Lark card with the line once, under long choices that look alike', () => {

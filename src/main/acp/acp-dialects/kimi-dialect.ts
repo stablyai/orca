@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { isCommandToolName } from '../../../shared/native-chat/tools/native-chat-tool-activity'
+import { truncateToolDetail } from '../../../shared/native-chat/tools/native-chat-tool-summary'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
@@ -114,13 +116,20 @@ function approvalRequest(method: string, params: unknown): AcpRequestPresentatio
   const action = request?.toolCall.content
     ?.map((block) =>
       block.type === 'content' && block.content.type === 'text'
-        ? APPROVAL_ACTION.exec(block.content.text)?.[1]?.trim()
+        ? APPROVAL_ACTION.exec(block.content.text)?.[1]
         : undefined
     )
-    .find(Boolean)
-  return action
-    ? acpPermissionPresentation(params, sliceAtCodeUnitLimit(action, ACTION_MAX_CHARS))
-    : undefined
+    .find((text) => text?.trim())
+  if (!action) {
+    return undefined
+  }
+  if (isCommandToolName(request?.toolCall.title ?? '')) {
+    const { body, reply } = acpPermissionPresentation(params)
+    return body.kind === 'approval'
+      ? { body: { ...body, detail: truncateToolDetail(action) }, reply }
+      : undefined
+  }
+  return acpPermissionPresentation(params, sliceAtCodeUnitLimit(action.trim(), ACTION_MAX_CHARS))
 }
 
 export const KIMI_ACP_DIALECT: AcpDialect = {
