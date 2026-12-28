@@ -169,6 +169,7 @@ function selectDirectTests(root, related, mobileOnly) {
     'git',
     [
       'grep',
+      '--no-color',
       '-l',
       '-z',
       '-E',

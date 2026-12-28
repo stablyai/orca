@@ -1,5 +1,5 @@
-import type { GitRemoteIdentity } from '../../../shared/git/remotes/git-remote-identity'
-import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
+import type { GitRemoteIdentity } from '#shared/git/remotes/git-remote-identity'
+import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
 import {
   getGlabHostWebLocation,
   getGlabKnownHosts,

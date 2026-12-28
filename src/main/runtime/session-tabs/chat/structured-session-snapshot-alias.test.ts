@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PersistedMobileClientTabSelections } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { PersistedMobileClientTabSelections } from '#shared/orca-profiles/persisted-state-types'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { createSessionTabsCensusBuffer } from '../../rpc/methods/session-tabs/session-tabs-inventory-census-buffer'
 import { projectStructuredSessionTab } from './structured-session-tab-publication'
@@ -107,7 +107,7 @@ const chatSurfaces = (
   reopenClosedMobileSessionTab: (...tab) =>
     runtime.parts.tabEdits.reopenClosedMobileSessionTab(...tab),
   resolveLocalStructuredSessionSnapshotWorktreeId: (id) =>
-    runtime.resolveLocalStructuredSessionSnapshotWorktreeId(id),
+    runtime.parts.chats.resolveLocalStructuredSessionSnapshotWorktreeId(id),
   hydrateHeadlessMobileSessionTabsFromWorkspaceSession: (...list) =>
     runtime.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(...list)
 })

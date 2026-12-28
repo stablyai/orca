@@ -2,6 +2,7 @@
 
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
 import type { SlackPeople } from '#shared/connectors/slack-message-markup'
+import { remarkCodexFileCitations } from '#shared/markdown/remark-codex-file-citations'
 import { createNativeChatMentionExtension } from '../native-chat-markdown-mentions'
 import { createNativeChatConversationLinkExtension } from './native-chat-markdown-conversation-links'
 import {
@@ -37,6 +38,7 @@ export function withNativeChatMarkdownExtensions(
   return {
     remarkPlugins: [
       ...(visualExtension?.remarkPlugins ?? []),
+      remarkCodexFileCitations,
       remarkNativeChatFileDestinations,
       ...(mentions?.remarkPlugins ?? []),
       ...items.remarkPlugins,

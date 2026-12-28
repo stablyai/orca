@@ -52,9 +52,12 @@ import { releaseWslStoppedWorktreeRescan } from '../../../wsl/discovery/wsl-stop
 import { isUnavailableWorktreeCatalogRoot } from '../../../workspaces/catalog/worktree-catalog-scan-availability'
 import { WorktreeRecordsUnreadableError } from '../../../git/worktrees/catalog/worktree-list-from-records'
 import { listUnavailableLocalWorktrees } from './unavailable-local-worktree-listing'
+import { broadcastWhenRefusedWslDistroRuns } from '../../preflight/preflight-wsl-refusal-retry'
+import { wslDistrosInUseBy } from '../../filesystem/wsl-distro-still-used'
 import {
   captureWslRescanLifetime,
   overtakenWorktreeRelist,
+  rescanWorktreesWhenBridgeOnline,
   rescanWorktreesWhenWslDistroRuns,
   wslDistroNotRunningForScanFailure
 } from './wsl-stopped-worktree-listing'
@@ -281,11 +284,22 @@ export async function listDetectedWorktreesForCapturedRepo(
     const unavailableReason = describeWorktreeScanFailure(err)
     const failureKind = classifyWorktreeScanFailure(unavailableReason)
     // A distro the gate would not start, or an offline bridge, is expected: keep stored rows
-    // (so each can still be removed from Orca), and re-list once a stopped distro runs.
+    // (so each can still be removed from Orca), and re-list once the distro runs or the bridge is back.
     const wslDistroStopped = wslDistroNotRunningForScanFailure(err)
     if (wslDistroStopped || wslBridgeOfflineRefusalDistro(err) !== null) {
-      if (wslDistroStopped && rescanLive()) {
-        rescanWorktreesWhenWslDistroRuns(repo.id, wslDistroStopped.distro)
+      if (rescanLive()) {
+        if (wslDistroStopped) {
+          rescanWorktreesWhenWslDistroRuns(repo.id, wslDistroStopped.distro)
+        } else {
+          rescanWorktreesWhenBridgeOnline(repo.id)
+        }
+        if (wslDistroStopped?.state === 'unverifiable') {
+          // Its list failed and nothing else may ask again; this lists on a slow poll, which drains the re-scan.
+          void broadcastWhenRefusedWslDistroRuns(err, {
+            key: 'worktree-scan',
+            inUse: wslDistrosInUseBy(store)
+          })
+        }
       }
       return metaFallback(listUnavailableLocalWorktrees(store, repo, readRepoAllMeta()), {
         unavailableReason,

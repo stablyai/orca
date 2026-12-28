@@ -1,10 +1,10 @@
-import { isMissingRemoteRefGitError } from '../../../shared/git/refs/git-missing-remote-ref'
+import { isMissingRemoteRefGitError } from '#shared/git/refs/git-missing-remote-ref'
 import { isTransientReviewHeadFetchError } from './fetch-error-classification'
-import { isSafeGitRefName } from '../../../shared/git/status/git-status-upstream-ref'
-import { REVIEW_HEAD_FETCH_TIMEOUT_MS } from '../../../shared/worktree/hosted-review/review-head-tracking-ref'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { isSafeGitRefName } from '#shared/git/status/git-status-upstream-ref'
+import { REVIEW_HEAD_FETCH_TIMEOUT_MS } from '#shared/worktree/hosted-review/review-head-tracking-ref'
+import { errorMessage } from '#shared/errors/error-message'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
-import { fetchDespiteSubmoduleFailure } from '../../../shared/git/fetch/git-fetch-submodule-failure'
+import { fetchDespiteSubmoduleFailure } from '#shared/git/fetch/git-fetch-submodule-failure'
 
 type CompareBaseGitExec = (args: string[]) => Promise<{ stdout: string }>
 

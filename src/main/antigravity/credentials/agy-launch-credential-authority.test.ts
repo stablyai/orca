@@ -2,10 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import {
-  setAppEnvironment,
-  type AppEnvironment
-} from '../../../shared/app-lifecycle/app-environment'
+import { setAppEnvironment, type AppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   agyLaunchIsForeign,
   agySharesHostCredentialInputs

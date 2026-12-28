@@ -1,11 +1,8 @@
 import { z } from 'zod'
-import { isQualifiedPluginKey } from '../../../../shared/plugins/manifest/plugin-manifest'
-import type {
-  PluginHostCallOutcome,
-  PluginSurface
-} from '../../../../shared/plugins/frames/plugin-protocol'
+import { isQualifiedPluginKey } from '#shared/plugins/manifest/plugin-manifest'
+import type { PluginHostCallOutcome, PluginSurface } from '#shared/plugins/frames/plugin-protocol'
 import { executePluginHostCall, type ExecutePluginHostCallInput } from './plugin-host-methods'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const pluginHostCallRequestSchema = lazyZodSchema(() =>
   z
