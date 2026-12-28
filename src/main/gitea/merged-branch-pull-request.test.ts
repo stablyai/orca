@@ -104,11 +104,13 @@ function serveMergedPullRequest(number: number): string[] {
 }
 
 beforeEach(() => {
+  vi.stubEnv('ORCA_GITEA_API_BASE_URL', '')
   headIsEquivalent.mockResolvedValue(false)
 })
 
 afterEach(() => {
   setMainHttpClient(null)
+  vi.unstubAllEnvs()
   vi.clearAllMocks()
 })
 

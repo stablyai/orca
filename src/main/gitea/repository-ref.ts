@@ -36,18 +36,20 @@ const repoRefProbeCache = createRemoteRefProbeCache((remoteUrl) => {
   return ref && { ref, sshHost: sshHost ?? ref.host }
 })
 
-function parsePath(pathname: string): { owner: string; repo: string; basePath: string } | null {
+function parsePath(
+  pathname: string
+): { owner: string; repo: string; basePath: string; rawParts: string[] } | null {
   const withoutSuffix = pathname.replace(/\/+$/, '').replace(/\.git$/i, '')
-  const parts = withoutSuffix
+  const rawParts = withoutSuffix
     .split('/')
     .map((part) => part.trim())
     .filter(Boolean)
-  if (parts.length < 2) {
+  if (rawParts.length < 2) {
     return null
   }
 
-  const owner = decodeURIComponentOrOriginal(parts.at(-2) ?? '')
-  const repo = decodeURIComponentOrOriginal(parts.at(-1) ?? '')
+  const owner = decodeURIComponentOrOriginal(rawParts.at(-2) ?? '')
+  const repo = decodeURIComponentOrOriginal(rawParts.at(-1) ?? '')
   if (!owner || !repo) {
     return null
   }
@@ -55,7 +57,8 @@ function parsePath(pathname: string): { owner: string; repo: string; basePath: s
   return {
     owner,
     repo,
-    basePath: parts.slice(0, -2).join('/')
+    basePath: rawParts.slice(0, -2).join('/'),
+    rawParts
   }
 }
 
@@ -63,13 +66,23 @@ function apiBaseUrlFromWebBase(webBaseUrl: string): string {
   return `${webBaseUrl.replace(/\/+$/, '')}/api/v1`
 }
 
-// Mirror proxies embed a scheme or forge host inside the path (e.g. /https://github.com/org/repo).
-function isMirrorProxyBasePath(basePath: string): boolean {
-  return (
-    hasEmbeddedUrlScheme(basePath) ||
-    decodeURIComponentOrOriginal(basePath)
+// Decode each raw segment independently so a malformed escape in one segment cannot mask another.
+function decodePathSegments(rawParts: readonly string[]): string[] {
+  return rawParts.flatMap((part) =>
+    decodeURIComponentOrOriginal(part)
       .split('/')
-      .some((segment) => getPublicForgeProviderForHost(segment) !== null)
+      .map((segment) => segment.trim())
+      .filter(Boolean)
+  )
+}
+
+// Mirror proxies embed a scheme or forge host inside the path (e.g. /https://github.com/org/repo).
+function isMirrorProxyPath(rawParts: readonly string[]): boolean {
+  const decodedSegments = decodePathSegments(rawParts)
+  const embeddedBaseSegments = decodedSegments.slice(0, -2)
+  return (
+    decodedSegments.some((segment) => hasEmbeddedUrlScheme(segment)) ||
+    embeddedBaseSegments.some((segment) => getPublicForgeProviderForHost(segment) !== null)
   )
 }
 
@@ -86,7 +99,7 @@ function makeRepoRef(
   }
 
   const parsed = parsePath(path)
-  if (!parsed || isMirrorProxyBasePath(parsed.basePath)) {
+  if (!parsed || isMirrorProxyPath(parsed.rawParts)) {
     return null
   }
 

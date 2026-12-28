@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   giteaApiBaseUrlForRepo,
   giteaAuthHeadersForBaseUrl,
@@ -18,8 +18,13 @@ vi.mock('../github/repositories/github-ssh-host-alias-resolution', () => ({
   }
 }))
 
+beforeEach(() => {
+  vi.stubEnv('ORCA_GITEA_API_BASE_URL', '')
+})
+
 afterEach(() => {
   setGiteaApiBaseUrlResolver(null)
+  vi.unstubAllEnvs()
 })
 
 it('keeps explicit HTTP(S) remotes on their own instance despite a same-hostname Settings URL (STA-21868)', async () => {
@@ -158,11 +163,32 @@ it('rejects mirror-proxy remotes but keeps a Gitea served under a subpath', () =
     'https%3A%2F%2Fgithub.com',
     'ssh+git://github.com',
     'github.com',
-    'https://internal.example'
+    'https://internal.example',
+    '%FF/https%3A/internal.example',
+    '%FF/github%2Ecom'
   ]) {
     expect(parseGiteaRepoRef(`https://proxy.example/${path}/org/repo.git`), path).toBeNull()
+  }
+  for (const url of [
+    'https://proxy.example/https%3A%2F%2Finternal.example%2Forg/repo.git',
+    'https://proxy.example/%FF/https%3A%2F%2Finternal.example%2Forg/repo.git',
+    'https://proxy.example/github.com%2Forg/repo.git',
+    'https://proxy.example/org/https%3A%2F%2Finternal.example%2Fteam%2Frepo.git',
+    'ssh://git@proxy.example/https%3A%2F%2Finternal.example%2Forg/repo.git',
+    'git@proxy.example:%FF/https%3A/internal.example/org/repo.git'
+  ]) {
+    expect(parseGiteaRepoRef(url), url).toBeNull()
   }
   expect(parseGiteaRepoRef('https://gitea.example/gitea/team/repo.git')?.apiBaseUrl).toBe(
     'https://gitea.example/gitea/api/v1'
   )
+  expect(parseGiteaRepoRef('https://gitea.example/team/repo.git')?.apiBaseUrl).toBe(
+    'https://gitea.example/api/v1'
+  )
+  expect(parseGiteaRepoRef('https://gitea.example/github.com/repo.git')).toMatchObject({
+    host: 'gitea.example',
+    owner: 'github.com',
+    repo: 'repo',
+    apiBaseUrl: 'https://gitea.example/api/v1'
+  })
 })
