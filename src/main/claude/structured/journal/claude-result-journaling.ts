@@ -161,6 +161,7 @@ export function journalClaudeResult(
   }
   let contextFull: ReturnType<typeof claudeResultFailure> = null
   if (endsReply) {
+    assistantFailures.noteModelTried(message)
     const reclassifiedAuth = assistantFailures.reclassifyFromResult(message, ending.id)
     if (reclassifiedAuth) {
       sink.appendItem(reclassifiedAuth.identity, reclassifiedAuth.row, {

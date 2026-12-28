@@ -22,6 +22,10 @@ import {
   isFirstPartySignInApiError
 } from './claude-auth-error-classification'
 import { savedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
+import {
+  claudeModelAnswered,
+  trackAddedModelFirstUse
+} from '../../../telemetry/added-model-first-use'
 import { claudeGatewayModelUnavailableFrame } from './claude-gateway-model-unavailable'
 
 /** Claude refreshes a rejected login before its second attempt, and on a dead login it gives up
@@ -70,11 +74,30 @@ export class ClaudeAssistantFailures {
   } | null = null
   private readonly confirmedSignInRows = new WeakSet<object>()
   private initExternalAuth = false
+  private refusedModel: string | undefined
   constructor(
     private readonly account?: () => AgentSessionAccountKind | undefined,
     private readonly model?: () => string | undefined,
     private readonly externalAuth?: () => boolean
   ) {}
+
+  /** A stopped turn, or one another model answered, is no try of the picked one. */
+  noteModelTried(result: Record<string, unknown>): void {
+    const model = this.model?.()
+    const refused = model !== undefined && this.refusedModel === model
+    this.refusedModel = undefined
+    if (!model) {
+      return
+    }
+    if (refused) {
+      trackAddedModelFirstUse(model, 'refused')
+    } else if (isClaudeApiErrorResult(result)) {
+      const version = /claude code\b.*\d+\.\d+\.\d+/i.test(claudeResultErrorText(result))
+      trackAddedModelFirstUse(model, version ? 'version' : 'failed')
+    } else if (result.is_error !== true && claudeModelAnswered(model, result)) {
+      trackAddedModelFirstUse(model, 'worked')
+    }
+  }
 
   private isExternalAuth(): boolean {
     return this.externalAuth?.() === true || this.initExternalAuth
@@ -214,6 +237,7 @@ export class ClaudeAssistantFailures {
       const providerFrame = claudeGatewayModelUnavailableFrame(message)
       if (message.error === 'model_not_found' || providerFrame) {
         const model = this.model?.()
+        this.refusedModel = model
         const row = this.failureRow(
           'modelUnavailable',
           providerDiagnostic(model ? savedModelLabel('claude', model) : 'this model', 'log')

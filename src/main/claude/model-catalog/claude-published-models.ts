@@ -11,6 +11,7 @@ import {
   knownModelRequirements,
   type PublishedModel
 } from '../../agent-cli-update/agent-cli-model-requirements'
+import { noteAddedModel } from '../../telemetry/added-model-first-use'
 import { listedModels } from '../structured/launch/claude-structured-model-catalog'
 import { wireClaudeModels } from '../structured/launch/claude-structured-catalog-listing'
 
@@ -47,6 +48,7 @@ function withModels(listed: AgentSessionModelOption[], models: PublishedModel[])
     const release = [family, ...version].join(' ')
     return newer && !bare.has(family) && !taken.has(id) && !taken.has(release) && taken.add(release)
   })
+  added.forEach(({ id }) => noteAddedModel(id))
   const byFamily = Map.groupBy(added, ({ family }) => family)
   // Directly above the row they follow; a family the CLI lacks goes last.
   return [
