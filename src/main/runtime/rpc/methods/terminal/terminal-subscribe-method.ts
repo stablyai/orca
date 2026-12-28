@@ -123,7 +123,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
               {
                 surface: 'terminal',
                 viewKey: `terminal:${ptyId}`,
-                agent: () => runtime.getPaneTerminalAgent(ptyId)
+                agent: () => runtime.parts.agents.getPaneTerminalAgent(ptyId)
               }
             ),
           rendererMountRequestedBeforePty,

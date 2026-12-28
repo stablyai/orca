@@ -3,7 +3,7 @@ import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { WorktreeRemove } from '#shared/rpc-contract/workspaces/worktree-params'
 import { readTerminalStreamFrameId } from '#shared/terminal/stream/terminal-stream-protocol'
 import type { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-desktop-relay'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeWorkspacesPart } from '../../workspaces/runtime-workspaces-part'
 import type { RpcRequest } from '../core'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import type { BuildRpcError } from '../responses/rpc-response'
@@ -12,13 +12,13 @@ import { MOBILE_RPC_METHOD_ROUTES } from './runtime-rpc-mobile-method-routing'
 
 type PhoneRequestRelayDeps = {
   relay: Pick<MobileDesktopRelay, 'forward' | 'localRequestFor'> | null
-  runtime: Pick<OrcaRuntimeService, 'ownsRecipeWorkspaceRemoval'>
+  workspaces: Pick<RuntimeWorkspacesPart, 'ownsRecipeWorkspaceRemoval'>
   buildError: BuildRpcError
 }
 
 /** Relay only to configured execution hosts; unreachable targets fail, never run locally. Return null after relay/reply. */
 export function relayPhoneRequest(
-  { relay, runtime, buildError }: PhoneRequestRelayDeps,
+  { relay, workspaces, buildError }: PhoneRequestRelayDeps,
   request: RpcRequest,
   rawMessage: string,
   reply: (response: string, method?: string) => void,
@@ -43,7 +43,7 @@ export function relayPhoneRequest(
       hostId: target.id
     })
     try {
-      if (params.success && runtime.ownsRecipeWorkspaceRemoval?.(params.data)) {
+      if (params.success && workspaces.ownsRecipeWorkspaceRemoval(params.data)) {
         return { ...request, params: params.data }
       }
     } catch (error) {
