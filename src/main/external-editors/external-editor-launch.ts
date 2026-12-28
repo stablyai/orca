@@ -88,8 +88,7 @@ function resolveDirectExecutablePath(
   if (!/\s/.test(rawUnquoted) || hasMatchingOuterQuotes(command)) {
     return unquoted
   }
-  // An unquoted path with spaces is ambiguous with a compound shell command (e.g. `~/bin/code.cmd --wait C:\tmp\test.exe`);
-  // require fileExists for expanded tilde paths on all platforms so nonexistent compound commands stay on the shell path.
+  // An unquoted path with spaces may be a command with arguments (`~/bin/code.cmd --wait C:\tmp\test.exe`), so the file must exist.
   const expandedHome = unquoted !== rawUnquoted
   const isDirectPath =
     platform === 'win32' && !expandedHome ? isWindowsExecutablePath(unquoted) : fileExists(unquoted)
@@ -199,12 +198,19 @@ function buildExecutableLaunchSpec(
   return spec
 }
 
+/** Lets the shell expand a leading `~`: sh ignores a quoted one and cmd ignores every one. */
+function exposeLeadingHomeToShell(command: string, platform: NodeJS.Platform): string {
+  return platform === 'win32'
+    ? command.replace(/^~([\\/]\S*)/, '"~$1"').replace(/^"~(?=[\\/])/, '"%USERPROFILE%')
+    : command.replace(/^(["'])~\//, '~/$1')
+}
+
 function buildShellLaunchSpec(
   command: string,
   pathValue: string,
   platform: NodeJS.Platform
 ): ExternalEditorLaunchSpec {
-  const shellCommand = `${command} ${escapePathForShell(pathValue, platform)}`
+  const shellCommand = `${exposeLeadingHomeToShell(command, platform)} ${escapePathForShell(pathValue, platform)}`
   if (platform === 'win32') {
     // Do not wrap shell commands in start: it consumes quoted titles and can leave cmd /K running.
     return {

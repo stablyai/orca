@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isRemoteSshEditorCommand } from '../../shared/editor/launch/remote-ssh-editor-launcher'
+import { isRemoteSshEditorCommand } from '#shared/editor/launch/remote-ssh-editor-launcher'
 import {
   resolveExternalEditorExecutable,
   resolveExternalEditorLaunchSpec
@@ -81,7 +81,7 @@ describe('external editor tilde launcher paths', () => {
     ).toBe(`${SPACED_POSIX_HOME}/bin/cursor`)
   })
 
-  it('expands quoted ~/ launcher paths on Windows and keeps nonexistent compound ~/ commands on the shell path', () => {
+  it('expands quoted ~/ launcher paths on Windows and keeps ~/ commands with arguments on the shell path', () => {
     const winCode = `${WINDOWS_HOME}\\AppData\\Local\\Programs\\Microsoft VS Code\\bin\\code.cmd`
 
     expect(
@@ -128,7 +128,7 @@ describe('external editor tilde launcher paths', () => {
           '/v:off',
           '/s',
           '/c',
-          '"~/bin/code.cmd --wait C:\\tmp\\test.exe C:\\repo"'
+          '""%USERPROFILE%/bin/code.cmd" --wait C:\\tmp\\test.exe C:\\repo"'
         ]
       })
     )
@@ -145,6 +145,18 @@ describe('external editor tilde launcher paths', () => {
       spawnCmd: '/bin/sh',
       spawnArgs: ['-c', '~/bin/my-editor --wait /tmp/repo']
     })
+  })
+
+  it.each([
+    ['darwin', '"~/My App/code" --wait', '~/"My App/code" --wait /repo'],
+    ['darwin', "'~/My App/code' --wait", "~/'My App/code' --wait /repo"],
+    ['win32', '"~\\My App\\code.cmd" --wait', '""%USERPROFILE%\\My App\\code.cmd" --wait /repo"']
+  ] as const)('lets the %s shell expand ~ in %s', (platform, command, shellCommand) => {
+    const { spawnArgs } = resolveExternalEditorLaunchSpec(command, '/repo', {
+      platform,
+      fileExists: () => false
+    })
+    expect(spawnArgs.at(-1)).toBe(shellCommand)
   })
 
   it('recognizes quoted and spaced ~/ paths in the Remote SSH capability check', () => {
