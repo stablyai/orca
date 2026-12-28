@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { Collapsible, CollapsibleContent } from './collapsible'
 
@@ -16,32 +16,6 @@ function canAnimateCollapseElement(el: HTMLElement | null): boolean {
     return false
   }
   return getComputedStyle(el).display === 'grid'
-}
-
-// Only a committed open panel can have a CSS exit transition to wait for.
-function useGridExit(open: boolean) {
-  const rootRef = useRef<HTMLDivElement>(null)
-  const [phase, setPhase] = useState<'initial' | 'visible' | 'hidden'>(open ? 'initial' : 'hidden')
-  const closing = !open && phase !== 'hidden'
-  useLayoutEffect(() => {
-    if (open && phase === 'hidden') {
-      setPhase('visible')
-    } else if (closing) {
-      if (!canAnimateCollapseElement(rootRef.current)) {
-        setPhase('hidden')
-        return
-      }
-      const timer = window.setTimeout(() => setPhase('hidden'), 210)
-      return () => window.clearTimeout(timer)
-    }
-    return undefined
-  }, [open, closing, phase])
-  return {
-    rootRef,
-    closing,
-    animated: phase !== 'initial' || !open,
-    finish: () => setPhase('hidden')
-  }
 }
 
 type CollapseProps = {
@@ -77,7 +51,40 @@ function Collapse({
   allowFocusRingOverflow = true,
   children
 }: CollapseProps): React.JSX.Element {
-  const { rootRef, animated, closing, finish } = useGridExit(keepMounted && open)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const [prevOpen, setPrevOpen] = useState(open)
+  const [animated, setAnimated] = useState(false)
+  const [closing, setClosing] = useState(false)
+
+  if (open !== prevOpen) {
+    const wasOpen = prevOpen
+    setPrevOpen(open)
+    if (!animated) {
+      setAnimated(true)
+    }
+    if (keepMounted) {
+      if (wasOpen && !open) {
+        setClosing(true)
+      } else if (open && closing) {
+        setClosing(false)
+      }
+    }
+  }
+
+  useLayoutEffect(() => {
+    if (keepMounted && closing && !canAnimateCollapseElement(rootRef.current)) {
+      setClosing(false)
+    }
+  }, [keepMounted, closing])
+
+  useEffect(() => {
+    if (!keepMounted || !closing) {
+      return
+    }
+    const timer = window.setTimeout(() => setClosing(false), 210)
+    return () => window.clearTimeout(timer)
+  }, [keepMounted, closing])
+
   if (keepMounted) {
     const settledHidden = !open && !closing
     return (
@@ -97,7 +104,7 @@ function Collapse({
             event.target === event.currentTarget &&
             event.propertyName === 'grid-template-rows'
           ) {
-            finish()
+            setClosing(false)
           }
         }}
         className={cn('orca-collapse-mounted', className)}
@@ -149,8 +156,53 @@ function HorizontalCollapse({
   innerClassName,
   children
 }: HorizontalCollapseProps): React.JSX.Element | null {
-  const { rootRef, animated, closing, finish } = useGridExit(open)
-  if (!keepMounted && !open && !closing) {
+  const rootRef = useRef<HTMLDivElement>(null)
+  const [prevOpen, setPrevOpen] = useState(open)
+  const [animated, setAnimated] = useState(false)
+  const [closing, setClosing] = useState(false)
+  const [present, setPresent] = useState(open)
+
+  if (open !== prevOpen) {
+    const wasOpen = prevOpen
+    setPrevOpen(open)
+    if (!animated) {
+      setAnimated(true)
+    }
+    if (open) {
+      if (!present) {
+        setPresent(true)
+      }
+      if (closing) {
+        setClosing(false)
+      }
+    } else if (wasOpen) {
+      setClosing(true)
+    }
+  }
+
+  useLayoutEffect(() => {
+    if (closing && !canAnimateCollapseElement(rootRef.current)) {
+      setClosing(false)
+      if (!keepMounted) {
+        setPresent(false)
+      }
+    }
+  }, [closing, keepMounted])
+
+  useEffect(() => {
+    if (!closing) {
+      return
+    }
+    const timer = window.setTimeout(() => {
+      setClosing(false)
+      if (!keepMounted) {
+        setPresent(false)
+      }
+    }, 210)
+    return () => window.clearTimeout(timer)
+  }, [closing, keepMounted])
+
+  if (!keepMounted && !present) {
     return null
   }
 
@@ -171,7 +223,10 @@ function HorizontalCollapse({
           event.target === event.currentTarget &&
           event.propertyName === 'grid-template-columns'
         ) {
-          finish()
+          setClosing(false)
+          if (!keepMounted) {
+            setPresent(false)
+          }
         }
       }}
       className={cn('orca-collapse-x shrink-0', className)}
@@ -181,14 +236,17 @@ function HorizontalCollapse({
   )
 }
 
-type ExitContentProps = { content: React.ReactNode }
+type ExitContentProps = { active: boolean; content: React.ReactNode }
 
-// Radix owns the lifetime. Derivation schedules no updates, even for freshly allocated children.
-class ExitContent extends React.Component<ExitContentProps, ExitContentProps> {
+// Holds the last active content while Radix plays the exit. Schedules no updates, so fresh values cannot loop.
+class ExitContent extends React.Component<ExitContentProps, { content: React.ReactNode }> {
   state = { content: this.props.content }
 
-  static getDerivedStateFromProps({ content }: ExitContentProps): ExitContentProps | null {
-    return content === null ? null : { content }
+  static getDerivedStateFromProps({
+    active,
+    content
+  }: ExitContentProps): { content: React.ReactNode } | null {
+    return active ? { content } : null
   }
 
   render(): React.ReactNode {
@@ -196,17 +254,19 @@ class ExitContent extends React.Component<ExitContentProps, ExitContentProps> {
   }
 }
 
+/** `Collapse` for a nullable value: null closes it while the last content stays inert until the exit ends. */
 function CollapsePresence<T>({
   value,
   children,
   ...props
-}: Omit<CollapseProps, 'open' | 'keepMounted' | 'children'> & {
+}: Pick<CollapseProps, 'id' | 'role' | 'className'> & {
   value: T | null
   children: (value: T) => React.ReactNode
 }): React.JSX.Element {
+  const active = value !== null
   return (
-    <Collapse {...props} open={value !== null}>
-      <ExitContent content={value === null ? null : children(value)} />
+    <Collapse {...props} open={active}>
+      <ExitContent active={active} content={active ? children(value) : null} />
     </Collapse>
   )
 }
