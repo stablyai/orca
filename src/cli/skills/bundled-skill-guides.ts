@@ -4606,7 +4606,7 @@ const ORCA_PLUGIN_AUTHORING_TESTING_REFERENCE_MARKDOWN = [
   "- `type(target: Target, text: string, options?: { replace?: boolean; submit?: boolean })`: Types after what the field holds (`replace` clears it first); `submit` presses Enter.",
   "- `submit(target: Target)`",
   "- `toggle(target: Target)`: A Switch, Checkbox or Collapsible.",
-  "- `select(target: Target, value: string)`: A Select, Combobox or RadioGroup option, or a Tabs tab, by value.",
+  "- `select(target: Target, value: string)`: A Select, Combobox or RadioGroup option, or a Tabs tab, by value. Picking the value the control already shows does nothing.",
   "- `slide(target: Target, value: number)`",
   "- `sort(target: Target, column: string)`: Table: a header click (ascending first, then flipping).",
   "- `selectRows(target: Target, keys: readonly string[])`: Table: replaces the selection with exactly these rows.",

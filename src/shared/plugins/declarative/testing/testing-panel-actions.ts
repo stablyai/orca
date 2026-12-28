@@ -129,7 +129,10 @@ export function createPanelActions({
       dispatch(element.props.onChange, [edit.value], edit.id)
       await settled()
     },
-    /** A Select, Combobox or RadioGroup option, or a Tabs tab, by its value. */
+    /**
+     * A Select, Combobox or RadioGroup option, or a Tabs tab, by its value. Picking the value the
+     * control already shows does nothing.
+     */
     async select(target: Target, value: string): Promise<void> {
       const element = resolve(target, 'select')
       if (!['Select', 'Combobox', 'RadioGroup', 'Tabs'].includes(element.type)) {
@@ -140,6 +143,10 @@ export function createPanelActions({
       const option = optionsOf(element, elements()).find((entry) => entry.value === value)
       if (!option || option.disabled) {
         throw new Error(`select: the ${element.type} has no enabled option "${value}"`)
+      }
+      // A control reports only a change: picking the value it already shows fires no callback.
+      if (controls.valueOf(element) === value) {
+        return
       }
       await commit(element, element.props.onChange, value, value)
     },

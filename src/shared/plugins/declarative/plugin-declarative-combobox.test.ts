@@ -108,6 +108,7 @@ describe('Combobox (catalog 5)', () => {
 
   it('seeds an uncontrolled pick from defaultValue, refuses a disabled option and reports the next pick', async () => {
     const picked = atom('combobox-default-picked', '')
+    const calls: string[] = []
     function Panel() {
       return h(
         'Stack',
@@ -116,7 +117,10 @@ describe('Combobox (catalog 5)', () => {
           label: 'Model',
           options,
           defaultValue: 'anthropic/claude-sonnet-4',
-          onChange: (next: string) => set(picked, next)
+          onChange: (next: string) => {
+            calls.push(next)
+            set(picked, next)
+          }
         }),
         h('Text', {}, read(picked))
       )
@@ -126,11 +130,36 @@ describe('Combobox (catalog 5)', () => {
     await expect(view.select({ role: 'combobox' }, 'openai/gpt-5')).rejects.toThrow(
       'has no enabled option'
     )
+    await view.select({ role: 'combobox' }, 'anthropic/claude-sonnet-4')
+    expect(calls).toEqual([])
     await view.select({ role: 'combobox' }, 'google/gemini-2.5-pro')
     expect(read(picked)).toBe('google/gemini-2.5-pro')
+    expect(calls).toEqual(['google/gemini-2.5-pro'])
+    await view.select({ role: 'combobox' }, 'google/gemini-2.5-pro')
+    expect(calls).toEqual(['google/gemini-2.5-pro'])
     expect(view.valueOf({ role: 'combobox' })).toBe('google/gemini-2.5-pro')
     expect(view.find({ role: 'combobox' })?.props.value).toBeUndefined()
     expect(view.errors).toEqual([])
     await view.unmount()
+  })
+
+  it('rejects options whose values collide once trimmed, as cmdk trims item values', () => {
+    const parsed = parsePluginDeclarativeTree({
+      type: 'Combobox',
+      props: {
+        label: 'Model',
+        options: [
+          { value: 'claude', label: 'Claude' },
+          { value: ' claude ', label: 'Claude again' }
+        ]
+      },
+      children: []
+    })
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) {
+      return
+    }
+    expect(parsed.warnings).toContain('Combobox: ignored invalid options')
+    expect(parsed.tree).toEqual({ type: 'Unsupported', props: { name: 'Combobox' }, children: [] })
   })
 })

@@ -210,8 +210,8 @@ test('adds a task', async () => {
   any of `type`, `role`, `text`, `label` (a control's `label`, a list item's or card's `title`) and
   `testId` (the element's `key`); `text` and `label` match exactly or by RegExp.
 - Act with `press`, `type(el, text, { replace?, submit? })` (Input, Textarea), `submit`, `toggle`
-  (Switch, Checkbox, Collapsible), `select(el, value)` (Select, RadioGroup, Tabs) and `slide(el, n)`
-  (Slider), on an element or a query. Tables take `sort(el, column)`, `selectRows(el, keys)`,
+  (Switch, Checkbox, Collapsible), `select(el, value)` (Select, Combobox, RadioGroup, Tabs) and
+  `slide(el, n)` (Slider), on an element or a query. Tables take `sort(el, column)`, `selectRows(el, keys)`,
   `activateRow(el, key)` and `loadMore(el)`; Trees take `expand`/`collapse(el, key)`,
   `selectItem(el, key)` and `activateItem(el, key)`. Each act resolves once the panel has settled: its
   renders, its host calls and its persisted writes. `valueOf(el)` is what Orca shows in a value control,
@@ -579,11 +579,10 @@ last good render.
 ## Limits
 
 A render is refused, and the last good one kept, beyond 5000 nodes, depth 64, about 512 KiB of data,
-16 KiB per text, 1 KiB per label prop, 32 props per node or 500 `Select`/`Combobox` options. A
-component whose data is over its own cap is drawn as a placeholder instead (with a warning): 50
-`RadioGroup` options, 32 `Table` columns, 5000 rows, 2000 `Tree` items nested at most 16 deep, 200
-`KeyValue` items, and 64 KiB of `Markdown` or `CodeView` text. Row, column and item keys must be
-unique.
+16 KiB per text, 1 KiB per label prop or 32 props per node. A component whose data is over its own cap
+is drawn as a placeholder instead (with a warning): 500 `Select`/`Combobox` options, 50 `RadioGroup`
+options, 32 `Table` columns, 5000 rows, 2000 `Tree` items nested at most 16 deep, 200 `KeyValue`
+items, and 64 KiB of `Markdown` or `CodeView` text. Row, column and item keys must be unique.
 
 ## User gestures
 

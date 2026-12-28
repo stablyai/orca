@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,6 +16,36 @@ import type { PluginDeclarativeProps } from '#shared/plugins/declarative/plugin-
 import { usePluginDeclarativeHostValue } from './plugin-declarative-host-value'
 import { LabelledField, sendValue, type PluginDeclarativeEmit } from './PluginDeclarativeControls'
 
+/**
+ * Points the search input's active descendant at the highlighted option. Why: cmdk recomputes it
+ * only from its own value setter, so a value set from outside (a host ack, options arriving) would
+ * leave the input pointing at the previous option.
+ */
+function ActiveDescendantSync({
+  inputRef,
+  active
+}: {
+  inputRef: React.RefObject<HTMLInputElement | null>
+  active: string
+}): null {
+  useLayoutEffect(() => {
+    const input = inputRef.current
+    const root = input?.closest('[cmdk-root]')
+    if (!input || !root) {
+      return
+    }
+    const item = Array.from(root.querySelectorAll('[cmdk-item]')).find(
+      (element) => element.getAttribute('data-value') === active.trim()
+    )
+    if (item?.id) {
+      input.setAttribute('aria-activedescendant', item.id)
+    } else {
+      input.removeAttribute('aria-activedescendant')
+    }
+  })
+  return null
+}
+
 /** A searchable single choice: typing filters the options; cmdk owns the keyboard and aria. */
 export function PluginDeclarativeCombobox({
   props,
@@ -27,6 +57,7 @@ export function PluginDeclarativeCombobox({
   const id = useId()
   const contentId = useId()
   const t = useTranslate()
+  const inputRef = useRef<HTMLInputElement | null>(null)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const { value, change, readOnly } = usePluginDeclarativeHostValue({
@@ -97,7 +128,12 @@ export function PluginDeclarativeCombobox({
             onValueChange={setActive}
             label={searchLabel}
           >
-            <CommandInput value={query} onValueChange={setQuery} placeholder={searchLabel} />
+            <CommandInput
+              ref={inputRef}
+              value={query}
+              onValueChange={setQuery}
+              placeholder={searchLabel}
+            />
             <CommandList label={props.label}>
               <CommandEmpty>
                 {props.emptyText ??
@@ -105,7 +141,9 @@ export function PluginDeclarativeCombobox({
               </CommandEmpty>
               {props.options.map((option) => (
                 <CommandItem
-                  key={option.value}
+                  // Why: cmdk stores an item's search text only when its value changes, so a new
+                  // label or description needs the item to remount and register its keywords.
+                  key={`${option.value}\u0000${option.label}\u0000${option.description ?? ''}`}
                   value={option.value}
                   keywords={[option.label, ...(option.description ? [option.description] : [])]}
                   disabled={option.disabled}
@@ -129,6 +167,7 @@ export function PluginDeclarativeCombobox({
                 </CommandItem>
               ))}
             </CommandList>
+            <ActiveDescendantSync inputRef={inputRef} active={active} />
           </Command>
         </PopoverContent>
       </Popover>
