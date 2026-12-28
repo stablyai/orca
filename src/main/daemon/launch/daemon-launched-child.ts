@@ -10,12 +10,10 @@ import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import {
   daemonBunAotRole,
   resolveAotDaemonExecutablePath,
-  daemonRunsOnPlainNode,
   spawnDaemonChildProcess,
   type DaemonChildSpawnOptions
 } from './daemon-launched-child-spawn'
 import { nodeHostAfter } from '../executable-host/linux/orcad-bun-daemon'
-import { hostMallocTunablesDaemonEnv } from '../../memory/host-malloc-tunables'
 import { appImageLaunchRungs } from './daemon-appimage-launch-rungs'
 import { recordClassifiedDaemonBunAotFallback } from '../../bun-runtime/bun-aot-circuit-breaker'
 import { isJitDaemonStartupTimeout, resolveDaemonStartupTimeoutMs } from './daemon-startup-timeout'
@@ -179,13 +177,12 @@ async function launchDaemonChildAttempt(
   useDurableScope: boolean,
   signal?: AbortSignal
 ): Promise<LaunchedDaemonChild> {
-  const mallocEnv = await hostMallocTunablesDaemonEnv(daemonRunsOnPlainNode(options))
   signal?.throwIfAborted()
   options.beforeSpawn?.()
   const { pidPath, launchNonce } = options
   const bunRole = daemonBunAotRole(options)
   const healthProbe = startDaemonHealthProbe(options, bunRole)
-  const child = spawnDaemonChildProcess(options, useDurableScope, mallocEnv)
+  const child = spawnDaemonChildProcess(options, useDurableScope)
 
   // Bound startup stderr while retaining the crash tail.
   let startupStderr = ''

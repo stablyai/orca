@@ -20,6 +20,7 @@ import {
   resolveOrcaInternalChildName
 } from '../../../shared/runtime/orcad-internal-child'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
+import { hostMallocTunablesDaemonEnv } from '../../memory/host-malloc-tunables'
 import {
   appImageDaemonIdentityPath,
   buildAppImageDaemonCommand,
@@ -215,23 +216,10 @@ export function daemonBunAotRole(
     : 'daemon'
 }
 
-export function daemonRunsOnPlainNode(options: DaemonChildSpawnOptions): boolean {
-  return (
-    Boolean(options.nodePartnerExecPath) ||
-    !(
-      process.versions.electron ||
-      process.versions.bun ||
-      options.appImage ||
-      options.extractedGeneration
-    )
-  )
-}
-
 /** Wrappers inherit readiness IPC; use the daemon's self-reported identity, not the wrapper PID. */
 export function spawnDaemonChildProcess(
   options: DaemonChildSpawnOptions,
-  useDurableScope: boolean,
-  mallocEnv: Record<string, string> = {}
+  useDurableScope: boolean
 ): ChildProcess {
   const {
     forkEntryPath,
@@ -257,7 +245,7 @@ export function spawnDaemonChildProcess(
     ...(isBunCompiledExecutable() && !internalChild && !nodePartnerExecPath
       ? { BUN_BE_BUN: '1' }
       : {}),
-    ...mallocEnv,
+    ...hostMallocTunablesDaemonEnv(),
     // The detached daemon lacks AppEnvironment; rcfiles must stay outside swept temporary directories.
     ORCA_USER_DATA_PATH: userDataPath,
     ...(!extractedGeneration && resolveOrcaInternalChildName(forkEntryPath) === 'daemon-entry'
