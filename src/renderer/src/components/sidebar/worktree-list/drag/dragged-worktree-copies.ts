@@ -36,7 +36,7 @@ export function expandDraggedCopies(
     byKey.set(worktreeId, worktree)
     return { worktreeId, depth }
   })
-  // Selected folders are absent from Git lineage rows. Preserve every original target.
+  // Keep the picked instances even if a row was replaced or hidden after selection.
   for (const copy of copies) {
     byKey.set(getWorktreeHostIdentity(copy), copy)
   }

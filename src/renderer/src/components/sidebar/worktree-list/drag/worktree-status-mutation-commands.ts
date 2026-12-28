@@ -43,11 +43,12 @@ import {
   type DropWriteRows
 } from './dragged-worktree-copies'
 
-function readManualOrderCatalog(): WorktreeManualOrderCatalog {
+function readManualOrderCatalog(scope: 'status' | 'reorder'): WorktreeManualOrderCatalog {
   const state = useAppStore.getState()
   return buildWorktreeManualOrderCatalog({
     worktrees: getIndexedAllWorktrees(selectWorktreesByRepo(state)),
-    folderWorkspaces: selectFolderWorkspaces(state)
+    // Status drag groups only rank Git cards. A full reindex must not turn folder status writes into mixed edits.
+    folderWorkspaces: scope === 'status' ? [] : selectFolderWorkspaces(state)
   })
 }
 
@@ -144,7 +145,7 @@ export function moveWorktreesToStatusAtIndex(
   const dropArgs = { ...requestedDrop, worktreeIds }
   // Sidebar lanes key their cards by host identity: rank only the copies this drop writes.
   const draggedKeys = uniqueDraggedKeys(dropArgs.worktreeIds.flatMap(selection.rowsFor.status))
-  const manualOrderCatalog = readManualOrderCatalog()
+  const manualOrderCatalog = readManualOrderCatalog('status')
   const targetGroupKey = hostScopedDragGroupKey(
     getWorkspaceStatusGroupKey(dropArgs.status),
     dropArgs.sourceGroupKey ? getDragGroupHostHeaderKey(dropArgs.sourceGroupKey) : null
@@ -188,7 +189,7 @@ export function reorderWorktrees(
   { workspaceStatuses }: WorktreeStatusMutationContext,
   reorderArgs: WorktreeReorderArgs
 ): void {
-  const manualOrderCatalog = readManualOrderCatalog()
+  const manualOrderCatalog = readManualOrderCatalog('reorder')
   const result = buildManualOrderUpdatesForVisibleGroups({
     groups: reorderArgs.groups,
     sourceGroupKey: reorderArgs.sourceGroupKey,
@@ -240,7 +241,7 @@ export function dropWorktreesOnWorkspaceBoard(
   if (worktreeIds.length === 0) {
     return
   }
-  const manualOrderCatalog = readManualOrderCatalog()
+  const manualOrderCatalog = readManualOrderCatalog('status')
   const result = buildWorkspaceKanbanSidebarDropUpdates({
     ...dropArgs,
     worktreeIds,

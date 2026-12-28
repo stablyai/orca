@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef } from 'react'
 import type React from 'react'
 import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
-import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP } from '../viewport/virtual-rows'
 import { getWorkspaceStatusGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { expandDraggedWorktreeIdsForVisibleLineage } from './worktree-manual-order'
@@ -28,8 +28,7 @@ import {
   hostScopedDragGroupKey
 } from './groups'
 import type { WorktreeItemRow } from '../listing/renderable-rows'
-import { getNaturalWorktreeKeys } from '../listing/natural-worktree-keys'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { forEachRenderedWorkspaceRow } from '../navigation/worktree-sidebar-row-preference'
 import { expandDraggedCopies, type DraggedWorktreeCopies } from './dragged-worktree-copies'
 
 export type WorktreeStatusDropRequest = {
@@ -70,30 +69,21 @@ export function useWorktreeDragSession(args: {
 
   const getWorktreeDragGroupsCb = useCallback(() => getCachedWorktreeDragGroups(rows), [rows])
   const getWorktreeLineageDragRows = useCallback(() => {
-    let naturalDragWorktreeKeys: Set<string> | undefined
     const lineageRows: {
       worktreeId: string
       worktree: WorktreeItemRow['worktree']
       depth: number
     }[] = []
-    for (const row of rows) {
-      if (row.type !== 'item') {
-        continue
-      }
-      if (row.sectionKey === PINNED_GROUP_KEY) {
-        if (!naturalDragWorktreeKeys) {
-          naturalDragWorktreeKeys = getNaturalWorktreeKeys(rows)
-        }
-        if (naturalDragWorktreeKeys.has(getWorktreeHostIdentity(row.worktree))) {
-          continue
-        }
-      }
-      lineageRows.push({
-        worktreeId: row.worktree.id,
-        worktree: row.worktree,
-        depth: row.depth
-      })
+    const append = (worktree: WorktreeItemRow['worktree'], depth: number) => {
+      lineageRows.push({ worktreeId: worktree.id, worktree, depth })
     }
+    // Keep folder parents in the depth scan so their children cannot attach to a preceding Git row.
+    forEachRenderedWorkspaceRow(
+      rows,
+      'duplicate-in-groups',
+      (row) => append(row.worktree, row.depth),
+      (row) => append(getFolderWorkspaceWorktree(row.folderWorkspace), row.depth)
+    )
     return lineageRows
   }, [rows])
   const getReorderDraggedIds = useCallback(
