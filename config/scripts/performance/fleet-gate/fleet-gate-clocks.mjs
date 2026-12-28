@@ -108,7 +108,7 @@ export async function timeInput(page, target, send) {
   }
 }
 
-export async function startClocks(app, result, spawn) {
+export async function startClocks(app, result, spawn, closeStartupDialogs) {
   const page = await app.firstWindow({ timeout: 180000 })
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows().forEach((w) => w.webContents.setBackgroundThrottling(false))
@@ -131,7 +131,10 @@ export async function startClocks(app, result, spawn) {
     if (owner !== result.mode) {
       throw new Error(`Expected ${result.mode}, got ${String(owner)}`)
     }
-    await page.locator('button[aria-label^="Search "]:visible').first().click()
+    if (!(await page.locator('[cmdk-input]').count())) {
+      await closeStartupDialogs(page, result.incomplete)
+      await page.locator('button[aria-label^="Search "]:visible').first().click()
+    }
     await page.locator('[cmdk-input]').first().focus()
     const startMs = await timeInput(page, { kind: 'start', key: 'x', spawn }, () =>
       page.keyboard.type('x')
