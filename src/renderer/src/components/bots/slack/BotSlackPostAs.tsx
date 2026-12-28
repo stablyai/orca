@@ -66,6 +66,7 @@ export function BotSlackPostAs({
   // The setup dialog holds the bot as it was when setup opened, so the default is read from the
   // listed bot, which a toggle updates.
   const listed = useBots().find((entry) => entry.id === bot.id && entry.hostId === bot.hostId)
+  const mirror = useBotSlackMirrorSave(bot)
   if (!slack.postAs) {
     return null
   }
@@ -173,7 +174,7 @@ export function BotSlackPostAs({
           <Trans
             i18n={i18n}
             i18nKey="bots.slack.postAs.lineOff"
-            defaults="When you reply to a Slack thread from Orca, it stays <picker>only in Orca</picker>"
+            defaults="New Slack thread chats stay <picker>only in Orca</picker> by default"
             shouldUnescape
             components={{ picker: <PickerName /> }}
           />
@@ -193,7 +194,12 @@ export function BotSlackPostAs({
               />
             ))}
           </div>
-          <BotSlackMirrorToggle bot={bot} mirrorOn={mirrorOn} />
+          <BotSlackMirrorToggle
+            mirrorOn={mirrorOn}
+            shared={mirror.shared}
+            saving={mirror.saving}
+            onToggle={mirror.toggle}
+          />
         </PopoverContent>
       </Popover>
       {waiting ? (
@@ -233,16 +239,14 @@ export function BotSlackPostAs({
   )
 }
 
-/** The bot's default for whether new chats post back to their Slack thread; read-only on a shared host. */
-function BotSlackMirrorToggle({
-  bot,
-  mirrorOn
-}: {
-  bot: Bot
-  mirrorOn: boolean
-}): React.JSX.Element {
-  const t = useTranslate()
-  const shared = useSharedBotHostOf(bot.hostId) !== null
+/** Keeps the mirror toggle's saving state and shared-host guard mounted across popover close/reopen. */
+function useBotSlackMirrorSave(bot: Bot): {
+  shared: boolean
+  saving: boolean
+  toggle: (on: boolean) => void
+} {
+  const sharedHost = useSharedBotHostOf(bot.hostId) !== null
+  const shared = sharedHost || Boolean(bot.shareViewer)
   const [saving, setSaving] = useState(false)
   const toggle = (on: boolean): void => {
     if (saving || shared) {
@@ -252,6 +256,22 @@ function BotSlackMirrorToggle({
     // updateBotReporting reports a refusal in a toast and never rejects.
     void updateBotReporting(bot, { slackMirror: on }).finally(() => setSaving(false))
   }
+  return { shared, saving, toggle }
+}
+
+/** The bot's default for whether new chats post back to their Slack thread; read-only on a shared host or viewer copy. */
+function BotSlackMirrorToggle({
+  mirrorOn,
+  shared,
+  saving,
+  onToggle
+}: {
+  mirrorOn: boolean
+  shared: boolean
+  saving: boolean
+  onToggle: (on: boolean) => void
+}): React.JSX.Element {
+  const t = useTranslate()
   return (
     <div className="mt-1.5 border-t border-border py-2 px-3">
       <label
@@ -266,7 +286,7 @@ function BotSlackMirrorToggle({
           checked={mirrorOn}
           disabled={saving || shared}
           pending={saving ? 'saving' : undefined}
-          onCheckedChange={toggle}
+          onCheckedChange={onToggle}
         />
       </label>
     </div>

@@ -322,44 +322,84 @@ export async function createBot(
   return stampBotHost(listedHostId, bot)
 }
 
-/**
- * Undoes only the fields an optimistic `updateBot` changed that no later update has overwritten.
- * Returns null when nothing on `current` still matches the failed optimistic values.
- */
-export function revertFailedBotUpdate(current: Bot, previous: Bot, optimistic: Bot): Bot | null {
-  const prevRecord: Record<string, unknown> = { ...previous }
-  const optRecord: Record<string, unknown> = { ...optimistic }
-  const curRecord: Record<string, unknown> = { ...current }
-  const keys = new Set([...Object.keys(prevRecord), ...Object.keys(optRecord)])
-  let next: Record<string, unknown> | null = null
+type PendingBotWrite = {
+  token: symbol
+  updates: BotUpdateParams['updates']
+}
 
-  for (const key of keys) {
-    if (optRecord[key] === prevRecord[key] || curRecord[key] !== optRecord[key]) {
-      continue
-    }
-    if (!next) {
-      next = { ...curRecord }
-    }
-    if (Object.hasOwn(prevRecord, key)) {
-      next[key] = prevRecord[key]
-    } else {
-      delete next[key]
-    }
+type PendingBotWritesEntry = {
+  confirmed: Bot
+  pending: PendingBotWrite[]
+}
+
+const pendingBotWrites = new Map<string, PendingBotWritesEntry>()
+
+function pendingBotWriteKey(target: BotRef): string {
+  return `${target.hostId}\u0000${target.id}`
+}
+
+function replayPendingBotWrites(entry: PendingBotWritesEntry): Bot {
+  return entry.pending.reduce((bot, write) => applyBotUpdates(bot, write.updates), entry.confirmed)
+}
+
+function beginPendingBotWrite(
+  target: BotRef,
+  currentBot: Bot,
+  updates: BotUpdateParams['updates']
+): { token: symbol; optimistic: Bot } {
+  const key = pendingBotWriteKey(target)
+  const token = Symbol('bot-update')
+  let entry = pendingBotWrites.get(key)
+  if (!entry) {
+    entry = { confirmed: currentBot, pending: [] }
+    pendingBotWrites.set(key, entry)
   }
+  entry.pending.push({ token, updates })
+  return { token, optimistic: replayPendingBotWrites(entry) }
+}
 
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every copied or deleted key comes directly from `current` and `previous`, both valid `Bot` records.
-  return next as Bot | null
+function settlePendingBotWrite(target: BotRef, token: symbol, ok: boolean): Bot | null {
+  const key = pendingBotWriteKey(target)
+  const entry = pendingBotWrites.get(key)
+  if (!entry) {
+    return null
+  }
+  const index = entry.pending.findIndex((write) => write.token === token)
+  if (index === -1) {
+    return null
+  }
+  const [settled] = entry.pending.splice(index, 1)
+  if (ok) {
+    entry.confirmed = applyBotUpdates(entry.confirmed, settled.updates)
+  }
+  const next = replayPendingBotWrites(entry)
+  if (entry.pending.length === 0) {
+    pendingBotWrites.delete(key)
+  }
+  return next
+}
+
+function replaceBotInHost(hostId: ExecutionHostId, botId: string, next: Bot): void {
+  const currentList = readHostBots(hostId)
+  if (!currentList.some((entry) => entry.id === botId)) {
+    return
+  }
+  publish(
+    currentList.map((entry) => (entry.id === botId ? next : entry)),
+    undefined,
+    hostId
+  )
 }
 
 /** Shown at once, so a second change made before the first lands builds on it. */
 export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
   const { hostId } = target
   const listed = readHostBots(hostId)
-  const previous = listed.find((entry) => entry.id === target.id) ?? null
-  const optimistic = previous ? applyBotUpdates(previous, updates) : null
-  if (previous && optimistic) {
+  const existing = listed.find((entry) => entry.id === target.id)
+  const pending = existing ? beginPendingBotWrite(target, existing, updates) : null
+  if (pending) {
     publish(
-      listed.map((entry) => (entry.id === target.id ? optimistic : entry)),
+      listed.map((entry) => (entry.id === target.id ? pending.optimistic : entry)),
       undefined,
       hostId
     )
@@ -371,19 +411,16 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
       botId: target.id,
       updates
     })
+    if (pending) {
+      settlePendingBotWrite(target, pending.token, true)
+    }
     return stampBotHost(hostId, bot)
   } catch (error) {
     // The list isn't read again while its computer is away, so the refused answer would stay shown.
-    if (previous && optimistic) {
-      const currentList = readHostBots(hostId)
-      const current = currentList.find((entry) => entry.id === target.id)
-      const reverted = current ? revertFailedBotUpdate(current, previous, optimistic) : null
-      if (reverted) {
-        publish(
-          currentList.map((entry) => (entry.id === target.id ? reverted : entry)),
-          undefined,
-          hostId
-        )
+    if (pending) {
+      const next = settlePendingBotWrite(target, pending.token, false)
+      if (next) {
+        replaceBotInHost(hostId, target.id, next)
       }
     }
     throw error
