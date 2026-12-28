@@ -1,1 +1,1 @@
-{ "modes": ["bun-daemon-ab"], "parts": [1], "rounds": 1, "dry": false }
+{ "modes": ["bun-daemon-ab"], "parts": [1, 2, 3, 4], "rounds": 13, "dry": false }
