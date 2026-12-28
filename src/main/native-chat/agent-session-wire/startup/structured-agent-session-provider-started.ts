@@ -242,7 +242,8 @@ function settleReady(
           event.catalogListing,
           () =>
             context.sessions.get(event.sessionId)?.child === sourceChild &&
-            sourceChild?.catalogSource?.() !== false
+            sourceChild?.catalogSource?.() !== false,
+          sourceChild?.catalogSource
         )
       }
       context.publishStatus?.(event.sessionId)
