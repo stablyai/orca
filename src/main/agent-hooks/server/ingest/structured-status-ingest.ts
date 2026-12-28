@@ -1,4 +1,4 @@
-import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
+import type { StructuredAgentSessionSinkStatus } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
 import { structuredAgentSessionAgentStatus } from '#shared/agent-session/view/structured-agent-session-agent-status'
 import {
   chatPaneKey,
@@ -39,7 +39,10 @@ export class StructuredStatusIngest {
     }
   ) {}
 
-  ingest(summary: AgentSessionStatusSummary, subject: AgentStatusStructuredSessionSubject): void {
+  ingest(
+    summary: StructuredAgentSessionSinkStatus,
+    subject: AgentStatusStructuredSessionSubject
+  ): void {
     const parsed = parseAgentStatusSubject(subject)
     if (
       !parsed ||
@@ -76,6 +79,13 @@ export class StructuredStatusIngest {
         ? { attentionAsksOnlyQuestions: summary.attentionAsksOnlyQuestions }
         : {})
     })
+    const resetsAt = summary.turnUsageLimitResetsAt
+    if (agentStatus.mainAgent.outcome === 'failure' && resetsAt !== undefined) {
+      agentStatus.mainAgent.failure = {
+        error: 'usage_limit_exceeded',
+        usageLimit: resetsAt === null ? {} : { resetsAt }
+      }
+    }
     const { state, workingMode } = agentStatus
     // Journal dates preserve main-agent continuity across republishing after restart.
     const mainAgent = continueMainAgentStatus(

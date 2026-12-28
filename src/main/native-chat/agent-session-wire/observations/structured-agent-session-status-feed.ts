@@ -33,6 +33,7 @@ import {
 import type { StructuredAgentSessionChildWorkProducer } from './structured-agent-session-subagent-rows'
 import {
   StructuredAgentSessionStatusOwnership,
+  type StructuredAgentSessionSinkStatus,
   type StructuredAgentSessionStatusPublisher
 } from './structured-agent-session-status-ownership'
 import {
@@ -120,7 +121,8 @@ export class StructuredAgentSessionStatusFeed {
     }
     this.published.set(sessionId, {
       summary: retained,
-      firstInputSubmissionKey: publication?.firstInputSubmissionKey ?? null
+      turnUsageLimitResetsAt: publication.turnUsageLimitResetsAt,
+      firstInputSubmissionKey: publication.firstInputSubmissionKey
     })
     this.broadcast({ type: 'status', session: retained })
   }
@@ -135,9 +137,10 @@ export class StructuredAgentSessionStatusFeed {
     const retained = releasedStructuredStatusSummary(previous)
     this.published.set(sessionId, {
       summary: retained,
-      firstInputSubmissionKey: publication?.firstInputSubmissionKey ?? null
+      turnUsageLimitResetsAt: publication.turnUsageLimitResetsAt,
+      firstInputSubmissionKey: publication.firstInputSubmissionKey
     })
-    this.sink(retained)
+    this.sink({ ...retained, turnUsageLimitResetsAt: publication.turnUsageLimitResetsAt })
     this.broadcast({ type: 'status', session: retained })
   }
 
@@ -225,29 +228,44 @@ export class StructuredAgentSessionStatusFeed {
     notifyStructuredStatusPublication(this.deps, held)
     const publication = this.published.get(sessionId)
     const previous = publication?.summary
+    // The current journal failure is independent of a queued continuation or an earlier switch.
+    const limit = projection.usageLimitCut
+    const turnUsageLimitResetsAt =
+      held.turnOutcome === 'failure' && limit && !limit.switchOnly && !limit.signedOut
+        ? (limit.resetsAt ?? null)
+        : undefined
+    const limitChanged = publication?.turnUsageLimitResetsAt !== turnUsageLimitResetsAt
     const summaryChanged = !previous || !structuredStatusSummariesEqual(previous, summary)
     const inputChanged = publication?.firstInputSubmissionKey !== projection.firstInputSubmissionKey
     const reportOnly = !inputChanged && permissionReportOnly(previous, summary)
+    if (publication && !summaryChanged && !inputChanged) {
+      // Keep the journal clock current for explicit reads without broadcasting duplicate statuses.
+      publication.summary = summary
+      publication.turnUsageLimitResetsAt = turnUsageLimitResetsAt
+      publication.work = projection.work ?? publication.work
+    } else {
+      this.published.set(sessionId, {
+        summary,
+        turnUsageLimitResetsAt,
+        firstInputSubmissionKey: projection.firstInputSubmissionKey,
+        ...(projection.work ? { work: projection.work } : {})
+      })
+    }
+    if (
+      limitChanged ||
+      (summaryChanged && !reportOnly) ||
+      ((summaryChanged || !inputChanged) &&
+        !this.ownership.matchesLocation(sessionId, session.params.location))
+    ) {
+      this.sink(
+        turnUsageLimitResetsAt === undefined ? held : { ...held, turnUsageLimitResetsAt },
+        this.deps.rowRetired?.(sessionId) ? undefined : session.params.location
+      )
+    }
     if (!summaryChanged && !inputChanged) {
-      if (publication) {
-        // Keep the journal clock current for explicit reads without broadcasting duplicate statuses.
-        publication.summary = summary
-        publication.work = projection.work ?? publication.work
-      }
-      if (!this.ownership.matchesLocation(sessionId, session.params.location)) {
-        this.sink(held, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
-      }
       return
     }
-    this.published.set(sessionId, {
-      summary,
-      firstInputSubmissionKey: projection.firstInputSubmissionKey,
-      ...(projection.work ? { work: projection.work } : {})
-    })
     if (summaryChanged) {
-      if (!reportOnly || !this.ownership.matchesLocation(sessionId, session.params.location)) {
-        this.sink(held, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
-      }
       this.broadcast({ type: 'status', session: summary })
     }
     notifyStructuredStatusObservers(this.deps, held, withoutUsageLimitSwitch(previous), {
@@ -323,7 +341,7 @@ export class StructuredAgentSessionStatusFeed {
   readChildWorkRecords = (sessionId: string) => this.ownership.readChildWorkRecords(sessionId)
 
   private sink(
-    summary: AgentSessionStatusSummary,
+    summary: StructuredAgentSessionSinkStatus,
     location?: StatusFeedSession['params']['location'],
     publisher?: StructuredAgentSessionStatusPublisher
   ): void {

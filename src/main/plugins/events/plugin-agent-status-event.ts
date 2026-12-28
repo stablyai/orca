@@ -19,6 +19,7 @@ export function projectPluginAgentStatusChangedPayload(
     | 'receivedAt'
     | 'turnStartedAt'
     | 'turnEndedAt'
+    | 'turnEndDisposition'
     | 'restoredUnconfirmed'
     | 'payload'
     | 'providerSession'
@@ -47,7 +48,8 @@ export function projectPluginAgentStatusChangedPayload(
             agentType: enriched.payload.agentType,
             connectionId: enriched.connectionId,
             turnStartedAt: enriched.turnStartedAt,
-            turnEndedAt: enriched.turnEndedAt
+            turnEndedAt: enriched.turnEndedAt,
+            turnEndDisposition: enriched.turnEndDisposition
           })
         }
       : {}),

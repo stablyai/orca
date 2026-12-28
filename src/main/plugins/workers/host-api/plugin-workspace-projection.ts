@@ -1,3 +1,4 @@
+import { antigravityStopUsageLimit } from '../../../acp/acp-dialects/antigravity-quota-notice'
 import type { AgentMainAgentStatus } from '#shared/agent-status/lifecycle/main-agent-status'
 import {
   claudeTurnUsageLimit,
@@ -26,7 +27,10 @@ import {
   pluginWorkspaceId
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type {
+  AgentStatusState,
+  TurnEndDisposition
+} from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
 /** One terminal of a workspace, as main's runtime lists it. */
@@ -59,6 +63,7 @@ export function pluginWorkspaceTerminal(terminal: PluginListedTerminal): PluginW
 }
 
 type PluginAgentTurn = Turn & {
+  turnEndDisposition?: TurnEndDisposition
   /** Relayed hooks can come from a different time zone than the plugin host. */
   connectionId?: string | null
 }
@@ -180,11 +185,19 @@ function soleRecordedClaimant(
 // Never forward the provider's error code, message or individual account limits.
 export function projectPluginMainAgent(main: AgentMainAgentStatus, turn: PluginAgentTurn) {
   const failure = main.state === 'done' && main.outcome === 'failure' ? main.failure : undefined
-  const limit =
-    failure?.usageLimit ??
-    (turn.agentType === 'claude' && failure?.error === 'rate_limit'
-      ? claudeTurnUsageLimit(turn, failure, main.stateStartedAt, Boolean(turn.connectionId))
-      : null)
+  let limit = failure?.usageLimit ?? null
+  if (!limit && turn.agentType === 'claude' && failure?.error === 'rate_limit') {
+    limit = claudeTurnUsageLimit(turn, failure, main.stateStartedAt, Boolean(turn.connectionId))
+  }
+  if (
+    !limit &&
+    turn.agentType === 'antigravity' &&
+    turn.turnEndDisposition === 'identified' &&
+    failure?.error === 'error' &&
+    failure.message
+  ) {
+    limit = antigravityStopUsageLimit(failure.message, main.stateStartedAt)
+  }
   const limited = limit !== null || failure?.error === 'usage_limit_exceeded'
   // A partial reset is misleading if even one of several blockers has no reset time.
   const reset = limit?.blockers ? limit.resetsAt : (limit?.resetsAt ?? failure?.resetsAt)
