@@ -46,6 +46,7 @@ import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 import type { BackendExposedCoreServices } from './core-runtime'
 import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
+import { BackendDocumentSenderLifecycle } from './backend-document-sender-lifecycle'
 import { installBackendAgentStatusPublisher } from './backend-core-ipc-registration'
 import { registerBackendIpcRows } from './backend-ipc-rows'
 import { sendBackendHostPush } from './backend-window-broadcast'
@@ -173,6 +174,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   registerCleanup(() => previews.dispose())
   const onCoreIpcSenderCleanup = await registerBackendIpcRows({
     userDataPath: config.paths.userData,
+    desktopPid: config.desktopPid,
     coreIpcHost,
     runtime,
     store,
@@ -187,18 +189,34 @@ export async function startDesktopBackendRuntimeHost(args: {
     }
   })
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
+  const terminalDirect = previews.withPty(terminalIpcHost.direct)
+  const documentLifecycle = new BackendDocumentSenderLifecycle({
+    cleanupConnection: (connectionId) => runtime.cleanupSubscriptionsForConnection(connectionId),
+    cleanupSender: (senderId) => {
+      terminalIpcHost.cleanupSender(senderId)
+      coreIpcHost.cleanupSender(senderId)
+      onCoreIpcSenderCleanup(senderId)
+    }
+  })
+  registerCleanup(() => documentLifecycle.dispose())
 
   return {
-    terminal: previews.withPty(terminalIpcHost.direct),
+    terminal: {
+      ...terminalDirect,
+      onAdmit: (binding, send) => {
+        documentLifecycle.onAdmit(binding)
+        terminalDirect.onAdmit(binding, send)
+      },
+      onRetire: (binding, reason) => {
+        terminalDirect.onRetire(binding, reason)
+        documentLifecycle.onRetire(binding)
+      }
+    },
     async invokeControl(method, params, signal) {
       if (method === BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD) {
-        const { connectionId, senderId } = BackendRuntimeCleanupConnectionParamsSchema.parse(params)
-        runtime.cleanupSubscriptionsForConnection(connectionId)
-        if (senderId !== undefined) {
-          terminalIpcHost.cleanupSender(senderId)
-          coreIpcHost.cleanupSender(senderId)
-          onCoreIpcSenderCleanup(senderId)
-        }
+        documentLifecycle.onControlCleanup(
+          BackendRuntimeCleanupConnectionParamsSchema.parse(params)
+        )
         return null
       }
       if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {

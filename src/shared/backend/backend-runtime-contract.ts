@@ -215,7 +215,8 @@ export const BackendRuntimeCleanupConnectionParamsSchema = lazyZodSchema(() =>
   z
     .object({
       connectionId: z.string().min(1).max(256),
-      senderId: z.number().int().nonnegative().optional()
+      senderId: z.number().int().nonnegative().optional(),
+      documentId: z.string().uuid().optional()
     })
     .strip()
 )

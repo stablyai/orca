@@ -1,7 +1,13 @@
 import { BACKEND_DOCUMENT_RPC_LIMITS } from '#shared/backend/backend-runtime-contract'
 import { EventEmitter } from 'node:events'
+import { MessageChannel, type MessagePort as NodeMessagePort } from 'node:worker_threads'
 import { describe, expect, it, vi } from 'vitest'
 import { BackendDocumentPeers } from '../backend/backend-document-peers'
+import {
+  BackendDocumentSenderLifecycle,
+  backendDocumentConnectionId
+} from '../backend/backend-document-sender-lifecycle'
+import { DesktopRuntimeSenderLifecycle } from '../ipc/runtime-client/desktop-runtime-sender-lifecycle'
 import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_PORT_REQUEST,
@@ -249,6 +255,8 @@ describe('per-document MessagePort lifecycle', () => {
         sender: event.sender,
         senderFrame: event.senderFrame!,
         role: 'main',
+        kind: 'main',
+        windowId: event.sender.id,
         webContentsId: event.sender.id,
         windowKey: 'main',
         trust: 'full',
@@ -338,6 +346,8 @@ function openDocument(role: 'main' | 'popout' | 'space', runtime = true) {
     webContentsId: 1,
     windowKey: 'key',
     role,
+    kind: role === 'main' ? 'main' : role === 'space' ? 'space' : 'dashboard',
+    windowId: 10,
     trust: role === 'main' ? 'full' : 'companion'
   }
   expect(
@@ -454,4 +464,199 @@ it('refuses disconnected input and old delivery reports and probes only outstand
     pair.backendSide.close()
     vi.useRealTimers()
   }
+})
+
+function wrapNodePort(port: NodeMessagePort): BackendPort {
+  return {
+    postMessage: (message) => port.postMessage(message),
+    onMessage: (listener) => {
+      port.on('message', listener)
+      return () => port.off('message', listener)
+    },
+    onClose: (listener) => {
+      port.on('close', listener)
+      return () => port.off('close', listener)
+    },
+    close: () => port.close()
+  }
+}
+
+it('finishes a write posted before retirement once, waits on stop, and bounds missed closes', async () => {
+  const writes: { docId: string; kind: string; windowId: number; params: unknown }[] = []
+  const retired: [string, string][] = []
+  let releaseWrite!: () => void
+  const writeStarted = new Promise<void>((resolve) => {
+    releaseWrite = resolve
+  })
+  let finishWrite!: () => void
+  const writeGate = new Promise<void>((resolve) => {
+    finishWrite = resolve
+  })
+
+  const peers = new BackendDocumentPeers(
+    'inc-drain',
+    async (binding, method, params) => {
+      if (method === 'claudeUsage:setEnabled') {
+        writes.push({ docId: binding.id, kind: binding.kind, windowId: binding.windowId, params })
+        releaseWrite()
+        await writeGate
+      }
+      return true
+    },
+    undefined,
+    {
+      invoke: async (_binding, method) => method,
+      onRetire: (binding, reason) => retired.push([binding.id, reason]),
+      onStream: () => {}
+    },
+    5_000
+  )
+
+  // Reject mismatched role/kind identity before admitting a valid secondary window.
+  const badChannel = new MessageChannel()
+  expect(
+    peers.admit(
+      {
+        type: 'client',
+        incarnation: 'inc-drain',
+        document: {
+          id: crypto.randomUUID(),
+          role: 'main',
+          kind: 'dashboard',
+          windowId: 7,
+          webContentsId: 42,
+          windowKey: 'win-2',
+          trust: 'full'
+        }
+      },
+      wrapNodePort(badChannel.port1),
+      true
+    )
+  ).toBe(false)
+  badChannel.port2.close()
+
+  const channel = new MessageChannel()
+  const doc = {
+    id: crypto.randomUUID(),
+    role: 'main' as const,
+    kind: 'project' as const,
+    windowId: 7,
+    webContentsId: 42,
+    windowKey: 'win-2',
+    trust: 'full' as const
+  }
+  expect(
+    peers.admit(
+      { type: 'client', incarnation: 'inc-drain', document: doc },
+      wrapNodePort(channel.port1),
+      true
+    )
+  ).toBe(true)
+
+  // Post a write and retire before the backend reads it, then close the renderer side like a reload.
+  channel.port2.postMessage({
+    id: 'write-1',
+    method: 'claudeUsage:setEnabled',
+    params: { enabled: true }
+  })
+  peers.retire(doc.id, 'replaced')
+  expect(peers.size).toBe(0)
+  expect(peers.drainingSize).toBe(1)
+  expect(retired).toEqual([[doc.id, 'replaced']])
+  expect(
+    peers.sendStream({ ...doc, incarnation: 'inc-drain' }, { t: 'pty', c: 'pty:data', p: 'x' })
+  ).toBe(false)
+  channel.port2.close()
+
+  await writeStarted
+  let drainDone = false
+  const draining = peers.drainAll(1_000).then(() => {
+    drainDone = true
+  })
+  await Promise.resolve()
+  expect(drainDone).toBe(false)
+  finishWrite()
+  await draining
+  expect(drainDone).toBe(true)
+  expect(peers.drainingSize).toBe(0)
+  expect(writes).toEqual([
+    { docId: doc.id, kind: 'project', windowId: 7, params: { enabled: true } }
+  ])
+
+  // Missed close event: a remote port that never closes is force-closed within the stop deadline.
+  const stuck = new MessageChannel()
+  const stuckDoc = { ...doc, id: crypto.randomUUID() }
+  expect(
+    peers.admit(
+      { type: 'client', incarnation: 'inc-drain', document: stuckDoc },
+      wrapNodePort(stuck.port1),
+      true
+    )
+  ).toBe(true)
+  const stuckClosed = new Promise<void>((resolve) => stuck.port2.once('close', () => resolve()))
+  await peers.drainAll(40)
+  await stuckClosed
+  expect(peers.drainingSize).toBe(0)
+  stuck.port2.close()
+})
+
+it('cleans up each document sender once and blocks stale control cleanups from hurting a new page', () => {
+  const cleanedConnections: string[] = []
+  const cleanedSenders: number[] = []
+  const backendLifecycle = new BackendDocumentSenderLifecycle({
+    cleanupConnection: (connectionId) => cleanedConnections.push(connectionId),
+    cleanupSender: (senderId) => cleanedSenders.push(senderId)
+  })
+  const retiredControl: { connectionId: string; senderId: number; documentId?: string }[] = []
+  const docIds = new Map<number, string>()
+  const mainLifecycle = new DesktopRuntimeSenderLifecycle(
+    { cleanupSubscriptionsForConnection: () => {} },
+    (connectionId, senderId, documentId) =>
+      retiredControl.push({ connectionId, senderId, documentId }),
+    (senderId) => docIds.get(senderId)
+  )
+
+  const { contents } = createFakeContents(55, 'frame-1')
+  // Page 1 uses control IPC before its first port admission; admitting doc1 preserves its sender.
+  const page1Conn = mainLifecycle.connectionIdFor(contents)
+  const doc1 = {
+    id: crypto.randomUUID(),
+    role: 'main' as const,
+    kind: 'main' as const,
+    windowId: 1,
+    webContentsId: 55,
+    windowKey: 'main',
+    trust: 'full' as const,
+    incarnation: 'inc-1'
+  }
+  docIds.set(55, doc1.id)
+  mainLifecycle.noteDocument(55, doc1.id)
+  backendLifecycle.onAdmit(doc1)
+  expect(cleanedSenders).toEqual([])
+
+  // Reload: broker retires doc1 first, then mainLifecycle emits stamped control cleanup, then Page 2 admits doc2.
+  docIds.delete(55)
+  backendLifecycle.onRetire(doc1)
+  contents.emit('did-navigate')
+  const doc2 = { ...doc1, id: crypto.randomUUID() }
+  docIds.set(55, doc2.id)
+  mainLifecycle.noteDocument(55, doc2.id)
+  backendLifecycle.onAdmit(doc2)
+  expect(cleanedSenders).toEqual([55])
+  expect(retiredControl).toEqual([{ connectionId: page1Conn, senderId: 55, documentId: doc1.id }])
+
+  // Delayed control cleanup stamped with doc1 AND a delayed senderId-only cleanup both spare Page 2.
+  backendLifecycle.onControlCleanup(retiredControl[0]!)
+  backendLifecycle.onControlCleanup({ connectionId: 'desktop-renderer:55:0', senderId: 55 })
+  expect(cleanedSenders).toEqual([55])
+  expect(cleanedConnections).toEqual([
+    backendDocumentConnectionId(55, doc1.id),
+    page1Conn,
+    'desktop-renderer:55:0'
+  ])
+
+  // Retiring doc2 cleans Page 2's sender once.
+  backendLifecycle.onRetire(doc2)
+  backendLifecycle.onRetire(doc2)
+  expect(cleanedSenders).toEqual([55, 55])
 })

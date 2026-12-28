@@ -23,12 +23,22 @@ export type BackendStartupProgressMessage = {
   stage: string
 }
 export type BackendDocumentRole = 'main' | 'space' | 'popout'
+export type BackendDocumentWindowKind =
+  | 'main'
+  | 'project'
+  | 'bot'
+  | 'workspace'
+  | 'tab'
+  | 'dashboard'
+  | 'space'
 export type BackendDocumentAdmission = {
   type: 'client'
   incarnation: string
   document: {
     id: string
     role: BackendDocumentRole
+    kind: BackendDocumentWindowKind
+    windowId: number
     webContentsId: number
     windowKey: string
     trust: 'full' | 'companion'
@@ -79,6 +89,7 @@ export type BackendBootstrap = {
   }
   appPath: string
   isPackaged: boolean
+  desktopPid?: number
   agentHookEndpointNamespace?: string
   desktopLaunchId?: string
   preferredSystemLanguages?: string[]

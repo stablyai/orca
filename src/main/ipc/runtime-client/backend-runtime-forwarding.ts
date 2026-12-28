@@ -28,6 +28,8 @@ export type BackendRuntimeControlClient = {
     signal?: AbortSignal,
     options?: BackendPortRpcCallOptions
   ): Promise<unknown>
+  getDocumentIdForContents?(contentsId: number): string | undefined
+  onDocumentTracked?(listener: (contentsId: number, documentId: string) => void): () => void
 }
 
 export type BackendRuntimeForwarder = {
@@ -74,12 +76,20 @@ export function createBackendRuntimeForwarder(
   }
   const senders = new DesktopRuntimeSenderLifecycle(
     { cleanupSubscriptionsForConnection: () => {} },
-    (connectionId, senderId) => {
+    (connectionId, senderId, documentId) => {
       void backend
-        .callRuntimeControl(BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD, { connectionId, senderId })
+        .callRuntimeControl(BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD, {
+          connectionId,
+          senderId,
+          ...(documentId ? { documentId } : {})
+        })
         .catch(() => {})
-    }
+    },
+    (senderId) => backend.getDocumentIdForContents?.(senderId)
   )
+  const unsubscribeDocumentTracked = backend.onDocumentTracked?.((contentsId, documentId) => {
+    senders.noteDocument(contentsId, documentId)
+  })
 
   const releaseStream = (
     streamKey: string,
@@ -280,6 +290,7 @@ export function createBackendRuntimeForwarder(
     },
 
     dispose(): void {
+      unsubscribeDocumentTracked?.()
       for (const entry of Array.from(activeStreams.values())) {
         entry.controller.abort()
       }

@@ -50,6 +50,7 @@ export type BackendDocumentPortBrokerDeps = {
   isDesiredRunning: () => boolean
   tracksTerminalWindows?: boolean
   onActivity: () => void
+  onDocumentTracked?: (contentsId: number, documentId: string) => void
   onDocumentRetired: (documentId: string, reason: RetirementReason) => void
   acquireReady: (purpose: BackendConnectionPurpose) => {
     ready: Promise<void> | null
@@ -85,8 +86,17 @@ export class BackendDocumentPortBroker {
     return this.documents.has(contentsId)
   }
 
-  retireContents(contentsId: number): void {
-    this.documents.get(contentsId)?.retire()
+  getDocumentId(contentsId: number): string | undefined {
+    return this.documents.get(contentsId)?.id
+  }
+
+  retireContents(contentsId: number, reason?: RetirementReason): void {
+    const current = this.documents.get(contentsId)
+    if (current) {
+      current.retire(reason)
+    } else if (reason === 'closed') {
+      this.closeObservers.get(contentsId)?.(true)
+    }
   }
 
   retireAll(): void {
@@ -134,11 +144,11 @@ export class BackendDocumentPortBroker {
     purpose: unknown
   ): Promise<string> {
     const admitted = this.admitRequest(event, token, purpose)
-    const { sender, senderFrame, role, webContentsId, windowKey, trust } = admitted
+    const { sender, senderFrame, role, kind, windowId, webContentsId, windowKey, trust } = admitted
     this.deps.onActivity()
     const document = this.trackDocument(sender, senderFrame, {
       token: admitted.token,
-      identity: { role, webContentsId, windowKey, trust },
+      identity: { role, kind, windowId, webContentsId, windowKey, trust },
       isRegistered: admitted.isRegistered
     })
     if (!this.deps.isDesiredRunning()) {
@@ -231,6 +241,7 @@ export class BackendDocumentPortBroker {
     }
     document.retire = retire
     this.documents.set(contents.id, document)
+    this.deps.onDocumentTracked?.(contents.id, document.id)
     contents.on('did-frame-navigate', onFrameNavigate)
     contents.on('did-navigate', replaced)
     contents.on('did-fail-load', onReplacementCheck)

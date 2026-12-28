@@ -31,6 +31,7 @@ import { relayDesktopHttpFetch } from '../host/desktop-http-relay'
 import type {
   BackendConnectionPurpose,
   BackendDocumentRole,
+  BackendDocumentWindowKind,
   BackendStartupProgressMessage
 } from '../../shared/backend/backend-service-contract'
 
@@ -124,6 +125,8 @@ export function admitBackendPortRequest(
   sender: WebContents
   senderFrame: WebFrameMain
   role: BackendDocumentRole
+  kind: BackendDocumentWindowKind
+  windowId: number
   webContentsId: number
   windowKey: string
   trust: 'full' | 'companion'
@@ -141,26 +144,35 @@ export function admitBackendPortRequest(
   const { sender, senderFrame } = event
   const role = senderFrame && senderFrame === sender.mainFrame && backendDocumentRole(sender)
   const entry = role && windowOfSender(sender)
+  const windowId = entry ? entry.window.id : undefined
   if (
     !senderFrame ||
     !role ||
     !entry ||
     entry.window.webContents !== sender ||
+    typeof windowId !== 'number' ||
+    !Number.isInteger(windowId) ||
+    windowId <= 0 ||
     role !== (entry.trust === 'full' ? 'main' : entry.kind === 'space' ? 'space' : 'popout')
   ) {
     throw new Error('This document cannot connect to Orca.')
   }
-  const { webContentsId, windowKey, trust } = entry
+  const { kind, webContentsId, windowKey, trust } = entry
   return {
     sender,
     senderFrame,
     role,
+    kind,
+    windowId,
     token,
     purpose,
     webContentsId,
     windowKey,
     trust,
-    isRegistered: () => windowOfSender(sender) === entry && backendDocumentRole(sender) === role
+    isRegistered: () =>
+      windowOfSender(sender) === entry &&
+      entry.window.id === windowId &&
+      backendDocumentRole(sender) === role
   }
 }
 

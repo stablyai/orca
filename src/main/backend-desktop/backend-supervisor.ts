@@ -25,6 +25,7 @@ import {
   createConnectionStateTracker,
   type BackendSupervisorOptions
 } from './backend-supervisor-state'
+import { onAppWindowsChanged } from '../window/app-window-registry'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 
 export { captureBackendBootstrap } from './backend-bootstrap'
@@ -49,6 +50,10 @@ export class BackendSupervisor {
   private readonly connectionTracker: ReturnType<typeof createConnectionStateTracker>
   private readonly idleStop = new BackendIdleStopTimer()
   private readonly idleRetired = new WeakSet<UtilityProcess>()
+  private readonly documentTrackedListeners = new Set<
+    (contentsId: number, documentId: string) => void
+  >()
+  private unsubscribeWindowRegistry?: () => void
   private activeControlCalls = 0
   private stopping?: Promise<void>
 
@@ -73,6 +78,11 @@ export class BackendSupervisor {
       tracksTerminalWindows: this.role === 'runtime',
       isDesiredRunning: () => this.desiredRunning,
       onActivity: () => this.idleStop.clear(),
+      onDocumentTracked: (contentsId, documentId) => {
+        for (const listener of this.documentTrackedListeners) {
+          listener(contentsId, documentId)
+        }
+      },
       onDocumentRetired: (id, reason) => {
         this.child?.postMessage({ type: 'retire', document: id, reason })
         this.scheduleIdleStopIfUnused()
@@ -98,6 +108,11 @@ export class BackendSupervisor {
     )
     app.on('render-process-gone', this.retireRenderer)
     if (this.role === 'runtime') {
+      this.unsubscribeWindowRegistry = onAppWindowsChanged((event) => {
+        if (event.type === 'unregistered') {
+          this.documents.retireContents(event.entry.webContentsId, 'closed')
+        }
+      })
       ipcMain.on?.(BACKEND_STALL_REPORT, this.onStallReport)
     }
     ipcMain.handle(BACKEND_PORT_REQUEST, (event, token: unknown, purpose: unknown = 'demand') =>
@@ -111,6 +126,14 @@ export class BackendSupervisor {
   getConnectionState = (): BackendConnectionState => this.connectionTracker.current
   onConnectionStateChanged = (listener: (state: BackendConnectionState) => void): (() => void) =>
     this.connectionTracker.onChange(listener)
+  getDocumentIdForContents = (contentsId: number): string | undefined =>
+    this.documents.getDocumentId(contentsId)
+  onDocumentTracked = (
+    listener: (contentsId: number, documentId: string) => void
+  ): (() => void) => {
+    this.documentTrackedListeners.add(listener)
+    return () => this.documentTrackedListeners.delete(listener)
+  }
   restart = (): Promise<void> => this.ensureReady(true)
 
   automationClient(provider: 'claudeUsage' | 'codexUsage'): AutomationUsageClient {
@@ -192,6 +215,9 @@ export class BackendSupervisor {
       this.desiredRunning = false
       this.idleStop.clear()
       app.off('render-process-gone', this.retireRenderer)
+      this.unsubscribeWindowRegistry?.()
+      this.unsubscribeWindowRegistry = undefined
+      this.documentTrackedListeners.clear()
       clearTimeout(this.restartTimer)
       this.restartTimer = undefined
       const stopChild = this.stopChild
