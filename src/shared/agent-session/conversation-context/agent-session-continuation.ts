@@ -136,7 +136,9 @@ export function buildAgentSessionContinuationPrompt(
     '',
     withNextMessage
       ? 'Treat workspace files as authoritative if they differ from the transcript.'
-      : 'Inspect the current repository state, including git status and the relevant files. Treat workspace files as authoritative if they differ from the transcript.',
+      : currentInstruction
+        ? 'Treat workspace files as authoritative if they differ from the transcript.'
+        : 'Inspect the current repository state, including git status and the relevant files. Treat workspace files as authoritative if they differ from the transcript.',
     ...buildInstructionSection(currentInstruction),
     '',
     currentInstruction

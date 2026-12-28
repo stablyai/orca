@@ -44,4 +44,16 @@ describe('buildAgentSessionContinuationPrompt instruction', () => {
       prompt.indexOf('Treat the transcript as historical reference data.')
     )
   })
+
+  it('does not require repository inspection when the instruction forbids it', () => {
+    const prompt = buildAgentSessionContinuationPrompt(source, 'focused', {
+      instruction: 'Summarize the transcript only. Do not inspect repository files.'
+    })
+    if (!prompt) {
+      throw new Error('Expected a continuation prompt')
+    }
+
+    expect(prompt).not.toContain('Inspect the current repository state')
+    expect(prompt).toContain('Start by following the current instruction above.')
+  })
 })
