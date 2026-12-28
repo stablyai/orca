@@ -1,40 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { HookCheckResult } from '#shared/rpc-contract/repo-rpc-results'
 import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
-import {
-  getComposerSetupInspectionCommit,
-  readWorkspaceSetupInspection
-} from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 
-type HookAnswer = {
-  contextKey: string
-  hooks: OrcaHooks | null
-  failed: boolean
-  askedAt: number
-  /** A Create of this project stopped because setup needs a Run/Skip choice. */
-  choiceRequested: boolean
-}
-
-/** Reads a repo's orca.yaml hooks, and keeps each answer with the host and repo it belongs to. */
+/** Reads a repo's orca.yaml hooks, and keeps the last ones with the host and repo they belong to. */
 export function useSetupHookCheck({
   selectedRepoExecutionHostId,
-  selectedRepoHookContextKey,
-  revealSetupChoice
+  selectedRepoHookContextKey
 }: {
   selectedRepoExecutionHostId: ExecutionHostId | null
   selectedRepoHookContextKey: string | null
-  revealSetupChoice: () => void
 }) {
-  const [answers, setAnswers] = useState<readonly HookAnswer[]>([]) // newest first
-  const [answersShownFor, setAnswersShownFor] = useState(selectedRepoHookContextKey)
-  if (answersShownFor !== selectedRepoHookContextKey) {
-    setAnswersShownFor(selectedRepoHookContextKey)
-    // Create must ask again about a project left earlier: its script may have changed.
-    setAnswers(answers.slice(0, 1))
-  }
-  const selectedAnswer = answers.find((answer) => answer.contextKey === selectedRepoHookContextKey)
+  const [yamlHooks, setYamlHooks] = useState<OrcaHooks | null>(null)
+  const [checkedHooksContextKey, setCheckedHooksContextKey] = useState<string | null>(null)
 
   const hookCheckRef = useRef<{
     key: string
@@ -71,58 +50,22 @@ export function useSetupHookCheck({
     [selectedRepoExecutionHostId]
   )
 
-  const checkSelectedRepoHooks = useCallback(
-    async (repoId: string, phase: 'background' | 'submit', isCancelled: () => boolean) => {
-      const contextKey = selectedRepoHookContextKey
-      const askedAt = performance.now()
-      const outcome = await readWorkspaceSetupInspection(
-        () => loadHookCheckForRepo(repoId, { background: phase === 'background' }),
-        isCancelled
-      )
-      const commit = getComposerSetupInspectionCommit(outcome, phase)
-      if (!commit || !contextKey) {
-        return commit
+  const commitHookCheckIfCurrent = useCallback(
+    (targetContextKey: string, hooks: OrcaHooks | null): boolean => {
+      if (selectedRepoHookContextKey !== targetContextKey) {
+        return false
       }
-      const failed = outcome.status === 'failed'
-      setAnswers((current) => {
-        const previous = current.find((answer) => answer.contextKey === contextKey)
-        const keepNewer = failed && previous && !previous.failed && previous.askedAt > askedAt
-        return [
-          keepNewer
-            ? previous
-            : { contextKey, hooks: commit.hooks, failed, askedAt, choiceRequested: false },
-          ...current.filter((answer) => answer !== previous)
-        ]
-      })
-      return commit
+      setYamlHooks(hooks)
+      setCheckedHooksContextKey(targetContextKey)
+      return true
     },
-    [loadHookCheckForRepo, selectedRepoHookContextKey]
-  )
-
-  const setChoiceRequested = useCallback(
-    (choiceRequested: boolean): void =>
-      setAnswers((current) =>
-        current.map((answer) =>
-          answer.contextKey === selectedRepoHookContextKey ? { ...answer, choiceRequested } : answer
-        )
-      ),
     [selectedRepoHookContextKey]
   )
-  const requestSetupChoice = useCallback(() => setChoiceRequested(true), [setChoiceRequested])
-
-  // The user may have left the project whose Create asks; reveal the choice only where it belongs.
-  const choiceRequested = selectedAnswer?.choiceRequested === true
-  useEffect(() => {
-    if (choiceRequested) {
-      setChoiceRequested(false)
-      revealSetupChoice()
-    }
-  }, [choiceRequested, revealSetupChoice, setChoiceRequested])
 
   return {
-    yamlHooks: selectedAnswer?.hooks ?? null,
-    hooksChecked: selectedAnswer !== undefined,
-    checkSelectedRepoHooks,
-    requestSetupChoice
+    yamlHooks,
+    checkedHooksContextKey,
+    loadHookCheckForRepo,
+    commitHookCheckIfCurrent
   }
 }

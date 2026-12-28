@@ -2,6 +2,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import type { Repo } from '#shared/repository/repo-types'
+import { getRepoSetupAgentStartupPolicy } from '#shared/workspace-setup/repo-hook-settings-defaults'
 import { useAppStore } from '@/store/index'
 // updateRepo loads this on first use, which can outlast waitFor on a busy CI machine.
 import '@/store/repos/repo-deferred-actions'
@@ -40,37 +41,39 @@ it('ends on the last pick when the choice is flipped faster than it saves', asyn
   vi.unstubAllGlobals()
 })
 
-it("never writes another project's value when a slow Create saves after a switch", async () => {
-  const update = vi.fn(() => new Promise<Repo>(() => {}))
-  vi.stubGlobal('api', { repos: { update } })
+it("saves a slow Create's own Wait choice after a switch to another project", async () => {
   const base = { displayName: 'r', badgeColor: '#666', addedAt: 1 }
-  const quick: Repo = { ...base, id: 'quick', path: '/quick' }
-  const waiting: Repo = {
+  const a: Repo = { ...base, id: 'a', path: '/a' }
+  const b: Repo = {
     ...base,
-    id: 'waiting',
-    path: '/waiting',
+    id: 'b',
+    path: '/b',
     hookSettings: {
       mode: 'auto',
       setupAgentStartupPolicy: 'wait-for-setup',
       scripts: { setup: '', archive: '' }
     }
   }
-  useAppStore.setState({ repos: [quick, waiting] })
+  const saved = new Map([a, b].map((repo) => [repo.id, repo]))
+  vi.stubGlobal('api', {
+    repos: {
+      update: async ({ repoId, updates }: { repoId: string; updates: Partial<Repo> }) => {
+        const repo = { ...saved.get(repoId)!, ...updates }
+        saved.set(repoId, repo)
+        return repo
+      }
+    }
+  })
+  useAppStore.setState({ repos: [a, b] })
   const { result, rerender } = renderHook(
     ({ repo }) => useSetupAgentStartupPolicy({ repoId: repo.id, selectedRepo: repo }),
-    { initialProps: { repo: quick } }
+    { initialProps: { repo: a } }
   )
   const saveOfSlowCreate = result.current.savePolicy
-  rerender({ repo: waiting })
+  rerender({ repo: b })
 
-  // The old code starts a write here and waits for it.
-  const saved = await Promise.race([
-    saveOfSlowCreate(),
-    vi.waitFor(() => expect(update).toHaveBeenCalled()).catch(() => undefined)
-  ])
+  await act(async () => expect(await saveOfSlowCreate()).toBe(true))
 
-  expect(result.current.policy).toBe('wait-for-setup')
-  expect(update).not.toHaveBeenCalled()
-  expect(saved).toBe(true)
+  expect(getRepoSetupAgentStartupPolicy(saved.get('a'))).toBe('start-immediately')
   vi.unstubAllGlobals()
 })

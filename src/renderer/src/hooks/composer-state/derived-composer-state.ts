@@ -42,6 +42,7 @@ export function useDerivedComposerState(
     repoId,
     selectedRepo,
     selectedRepoExecutionHostId,
+    selectedRepoHookContextKey,
     selectedRepoIsGit
   } = groups.runtimeTargetSelection
   const { name } = groups.sourceContextState
@@ -49,7 +50,7 @@ export function useDerivedComposerState(
   const { setupDecision, sparseDirectories, sparseEnabled, sparseSelectedPresetId } =
     groups.asyncComposerState
   const { selectedRepoSlug } = groups
-  const { hooksChecked, yamlHooks } = groups.setupHookCheck
+  const { checkedHooksContextKey, yamlHooks } = groups.setupHookCheck
 
   const groupSetup = useProjectGroupSetup(isProjectGroupTarget ? selectedProjectGroup : null)
 
@@ -131,14 +132,20 @@ export function useDerivedComposerState(
     return null
   }, [linkedPR, name, selectedRepoSlug])
 
+  const currentYamlHooks = checkedHooksContextKey === selectedRepoHookContextKey ? yamlHooks : null
+
   const setupSupport = useFolderSetupSupport(selectedRepo)
   const setupSupported = setupSupport === 'supported'
   const setupConfig = useMemo(
-    () => (selectedRepo && setupSupported ? getSetupConfig(selectedRepo, yamlHooks) : null),
-    [yamlHooks, selectedRepo, setupSupported]
+    () => (selectedRepo && setupSupported ? getSetupConfig(selectedRepo, currentYamlHooks) : null),
+    [currentYamlHooks, selectedRepo, setupSupported]
   )
   const isSetupCheckPending =
-    setupSupport === 'pending' || (setupSupported && Boolean(selectedRepo) && !hooksChecked)
+    setupSupport === 'pending' ||
+    (setupSupported &&
+      Boolean(selectedRepo) &&
+      Boolean(selectedRepoHookContextKey) &&
+      checkedHooksContextKey !== selectedRepoHookContextKey)
   const {
     setupPolicy,
     requiresExplicitSetupChoice,

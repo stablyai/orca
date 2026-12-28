@@ -82,8 +82,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
   })
   const setupHookCheck = useSetupHookCheck({
     selectedRepoExecutionHostId: runtimeTargetSelection.selectedRepoExecutionHostId,
-    selectedRepoHookContextKey: runtimeTargetSelection.selectedRepoHookContextKey,
-    revealSetupChoice: asyncComposerState.revealSetupChoice
+    selectedRepoHookContextKey: runtimeTargetSelection.selectedRepoHookContextKey
   })
   const derivedComposerState = useDerivedComposerState({
     composerTargetStore,

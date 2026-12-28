@@ -4,7 +4,11 @@ import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-c
 import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
 import { canUseIssueCommandForLinkedItemProvider } from '@/lib/workspace/creation/new-workspace'
 import { getSetupConfig } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
-import { deriveWorkspaceSetupState } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
+import {
+  deriveWorkspaceSetupState,
+  readWorkspaceSetupInspection,
+  getComposerSetupInspectionCommit
+} from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import { resolveComposerBranchNameOverrideForCreate } from '../../../../../shared/new-workspace/composer-branch-selection'
@@ -40,8 +44,9 @@ export function useQuickSubmitPreparation(
   const { name, note } = groups.sourceContextState
   const { branchIntent, branchNameOverridePreservesNameEdits, parentBranchPrefill, smartNameMode } =
     groups.workspaceIdentityState
-  const { branchAutoNameRef, setupDecision } = groups.asyncComposerState
-  const { checkSelectedRepoHooks, hooksChecked, requestSetupChoice } = groups.setupHookCheck
+  const { branchAutoNameRef, revealSetupChoice, setupDecision } = groups.asyncComposerState
+  const { checkedHooksContextKey, commitHookCheckIfCurrent, loadHookCheckForRepo } =
+    groups.setupHookCheck
   const { resolvedSetupDecision, setupConfig, setupSupport, setupPolicy } =
     groups.derivedComposerState
   const { prepareQuickSubmitSource } = groups.quickSubmitSourcePreparation
@@ -100,10 +105,14 @@ export function useQuickSubmitPreparation(
         submitSetupSupported &&
         (setupSupport !== 'supported' || setupPolicy === 'ask') &&
         selectedRepoHookContextKey &&
-        (setupSupport !== 'supported' || !hooksChecked)
+        (setupSupport !== 'supported' || checkedHooksContextKey !== selectedRepoHookContextKey)
       ) {
-        const commit = await checkSelectedRepoHooks(repoId, 'submit', isSubmissionCancelled)
-        if (!commit) {
+        const outcome = await readWorkspaceSetupInspection(
+          () => loadHookCheckForRepo(repoId),
+          isSubmissionCancelled
+        )
+        const commit = getComposerSetupInspectionCommit(outcome, 'submit')
+        if (!commit || !commitHookCheckIfCurrent(selectedRepoHookContextKey, commit.hooks)) {
           return null
         }
         const submitSetup = deriveWorkspaceSetupState(
@@ -116,7 +125,7 @@ export function useQuickSubmitPreparation(
       }
 
       if (submitSetupConfig && setupPolicy === 'ask' && !setupDecision) {
-        requestSetupChoice()
+        revealSetupChoice()
         return null
       }
 
@@ -240,10 +249,11 @@ export function useQuickSubmitPreparation(
     [
       branchNameOverridePreservesNameEdits,
       branchIntent,
-      checkSelectedRepoHooks,
+      checkedHooksContextKey,
+      commitHookCheckIfCurrent,
       enableIssueAutomation,
       isSubmissionCancelled,
-      hooksChecked,
+      loadHookCheckForRepo,
       name,
       note,
       parentBranchPrefill,
@@ -254,7 +264,7 @@ export function useQuickSubmitPreparation(
       selectedRepoExecutionHostId,
       selectedRepoHookContextKey,
       selectedRepoIsGit,
-      requestSetupChoice,
+      revealSetupChoice,
       settings,
       setupConfig,
       setupSupport,
