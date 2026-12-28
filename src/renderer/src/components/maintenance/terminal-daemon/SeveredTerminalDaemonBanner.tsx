@@ -1,5 +1,5 @@
 import React from 'react'
-import { LoaderCircle, RotateCw, TriangleAlert, X } from 'lucide-react'
+import { LoaderCircle, RotateCw, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -12,6 +12,9 @@ import {
 } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { TerminalDaemonBannerFrame } from './TerminalDaemonBannerFrame'
 import type {
   PtyManagementSeveredDaemon,
   PtyManagementSeveredDaemonRestartResult
@@ -86,13 +89,15 @@ export function SeveredTerminalDaemonBanner(): React.JSX.Element | null {
     if (window.api?.platform?.get().platform !== 'linux') {
       return
     }
-    void refresh()
     const onFocus = (): void => void refresh()
     window.addEventListener('focus', onFocus)
-    const timer = window.setInterval(() => void refresh(), POLL_INTERVAL_MS)
+    const stopInterval = installWindowVisibilityInterval({
+      run: () => void refresh(),
+      intervalMs: POLL_INTERVAL_MS
+    })
     return () => {
       window.removeEventListener('focus', onFocus)
-      window.clearInterval(timer)
+      stopInterval()
     }
   }, [refresh])
 
@@ -116,7 +121,7 @@ export function SeveredTerminalDaemonBanner(): React.JSX.Element | null {
       }
     } catch (error) {
       toast.error(translate('terminal.severedDaemonBanner.failed', 'Restart failed.'), {
-        description: error instanceof Error ? error.message : undefined
+        description: readIpcErrorDetail(error)
       })
     } finally {
       setRestarting(false)
@@ -130,53 +135,44 @@ export function SeveredTerminalDaemonBanner(): React.JSX.Element | null {
   }
 
   return (
-    <section
-      role="alert"
-      className="mx-2 mb-2 shrink-0 rounded-md border border-destructive/50 bg-worktree-sidebar-accent/40 p-2.5 text-worktree-sidebar-foreground"
+    <TerminalDaemonBannerFrame
+      title={t(
+        'terminal.severedDaemonBanner.title',
+        'Terminal service is running without its program files'
+      )}
+      body={t(
+        'terminal.severedDaemonBanner.body',
+        'The terminal service on this computer started from an AppImage that is no longer mounted. It still runs {{sessions}}, but it can crash at any moment. Until you restart it, new terminals are not kept when Orca quits.',
+        { sessions: sessionsLabel(daemon.liveSessionCount, t) }
+      )}
+      actions={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            disabled={restarting}
+            onClick={() => setConfirming(true)}
+          >
+            <RotateCw aria-hidden="true" />
+            {t('terminal.severedDaemonBanner.restart', 'Restart terminal daemon')}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={() => {
+              const key = incarnationKey(daemon)
+              writeDismissed(key)
+              setDismissed(key)
+            }}
+          >
+            <X aria-hidden="true" />
+            {t('terminal.severedDaemonBanner.dismiss', 'Dismiss')}
+          </Button>
+        </>
+      }
     >
-      <div className="flex items-start gap-2">
-        <TriangleAlert className="mt-px size-3.5 shrink-0 text-destructive" aria-hidden="true" />
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <p className="text-xs font-semibold leading-snug">
-            {t(
-              'terminal.severedDaemonBanner.title',
-              'Terminal service is running without its program files'
-            )}
-          </p>
-          <p className="text-xs leading-snug text-muted-foreground">
-            {t(
-              'terminal.severedDaemonBanner.body',
-              'The terminal service on this computer started from an AppImage that is no longer mounted. It still runs {{sessions}}, but it can crash at any moment. Until you restart it, new terminals are not kept when Orca quits.',
-              { sessions: sessionsLabel(daemon.liveSessionCount, t) }
-            )}
-          </p>
-          <div className="flex items-center gap-1.5 pt-0.5">
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              disabled={restarting}
-              onClick={() => setConfirming(true)}
-            >
-              <RotateCw aria-hidden="true" />
-              {t('terminal.severedDaemonBanner.restart', 'Restart terminal daemon')}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={() => {
-                const key = incarnationKey(daemon)
-                writeDismissed(key)
-                setDismissed(key)
-              }}
-            >
-              <X aria-hidden="true" />
-              {t('terminal.severedDaemonBanner.dismiss', 'Dismiss')}
-            </Button>
-          </div>
-        </div>
-      </div>
       <Dialog
         open={confirming}
         onOpenChange={(open) => {
@@ -209,6 +205,6 @@ export function SeveredTerminalDaemonBanner(): React.JSX.Element | null {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </section>
+    </TerminalDaemonBannerFrame>
   )
 }

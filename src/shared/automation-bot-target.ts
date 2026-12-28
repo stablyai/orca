@@ -1,4 +1,4 @@
-import type { BotAgentSetup } from './bots/bot-agent-setup'
+import type { BotAgentSetup } from './bots/settings/bot-agent-setup'
 
 /** 'new': a new conversation in the bot's folder each run; 'chat': continue the bot's Chat, or the
  *  chat the target names. */
@@ -8,17 +8,24 @@ export type AutomationBotRunsIn = 'new' | 'chat'
  * linearIssue keep the id or key (C0123ABCD, ENG-123) older clients read and save back; where the
  * host's Orca Cloud takes refs, ref (slack:T1:C1, linear:<org>:<issueId>) is where it posts, and label
  * what people see. 'thread' answers in the Slack thread, pull request or issue the event happened on.
+ * 'owner' posts to the bot's paired owner DM on Feishu/Lark, Telegram or iMessage.
  */
 type ResultPlace = { ref?: string; label?: string }
 export type AutomationBotResultsTo =
   | 'chat'
   | ({ channel: string } & ResultPlace)
   | ({ linearIssue: string } & ResultPlace)
+  | 'owner'
   | 'none'
   | 'thread'
 
-/** The channel or Linear issue a result posts to, by its label where the host saved it as a ref. */
-export function botResultsPlace(resultsTo: Extract<AutomationBotResultsTo, object>): string {
+/** The channel, Linear issue, or owner DM a result posts to, by its label where saved as a ref. */
+export function botResultsPlace(
+  resultsTo: Extract<AutomationBotResultsTo, object> | 'owner'
+): string {
+  if (resultsTo === 'owner') {
+    return 'your DM'
+  }
   return resultsTo.label ?? ('channel' in resultsTo ? resultsTo.channel : resultsTo.linearIssue)
 }
 
@@ -38,4 +45,7 @@ export type AutomationBotTarget = {
   /** Its own agent and launch for runs in a new conversation; absent, the bot's. Kept when the bot
    *  switches agents, since a launch belongs to its agent. Older hosts drop it. */
   agentSetup?: BotAgentSetup
+  /** Whose Home Chat its "chat" runs and results use, and whom its runs act for: a teammate's account
+   *  id; absent is the owner. Host-set only. Older hosts drop it. */
+  home?: string
 }

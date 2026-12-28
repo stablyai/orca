@@ -2,18 +2,16 @@
 // shield, sentence with the tool as a chip, time on the right; the command and reason open under it.
 import { useState } from 'react'
 import { Trans } from 'react-i18next'
-import {
-  ChevronRight,
-  ShieldCheck,
-  ShieldMinus,
-  ShieldQuestion,
-  ShieldX,
-  SquareTerminal
-} from 'lucide-react'
+import { ShieldCheck, ShieldMinus, ShieldQuestion, ShieldX, SquareTerminal } from 'lucide-react'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { truncateToolDetail } from '../../../../../shared/native-chat/tools/native-chat-tool-summary'
 import { NativeChatMessageTimestamp } from '../messages/rows/NativeChatMessageTimestamp'
+import {
+  NATIVE_CHAT_TIMELINE_ICON_ONLY_CLASS,
+  NativeChatTimelineRightSlot
+} from '../messages/events/native-chat-timeline-row'
 import type {
   NativeChatApprovalRecordLine,
   NativeChatApprovalRecordTone
@@ -26,9 +24,18 @@ const TONE_ICON: Record<NativeChatApprovalRecordTone, typeof ShieldCheck> = {
   closed: ShieldMinus
 }
 
-function ToolChip({ children }: { children?: React.ReactNode }): React.JSX.Element {
+function ToolChip({
+  title,
+  children
+}: {
+  title: string
+  children?: React.ReactNode
+}): React.JSX.Element {
   return (
-    <span className="inline-flex max-w-[16rem] items-center gap-1 rounded-md bg-chat-foreground/5 px-1.5 align-middle text-xs leading-5 text-chat-foreground">
+    <span
+      title={title}
+      className="inline-flex max-w-[min(16rem,100%)] items-center gap-1 rounded-md bg-chat-foreground/5 px-1.5 align-middle text-xs leading-5 text-chat-foreground"
+    >
       <SquareTerminal className="size-3 shrink-0" aria-hidden />
       <span className="min-w-0 truncate">{children}</span>
     </span>
@@ -67,7 +74,7 @@ export function NativeChatApprovalRecord({
   const opens = Boolean(line.detail || line.reason)
   return (
     <div data-native-chat-approval-record={line.tone} className="flex flex-col gap-0.5">
-      <div className="@container flex min-h-6 items-start gap-1.5 font-sans text-sm leading-relaxed text-chat-foreground-faint">
+      <div className="@container group/timeline-row flex min-h-6 items-start gap-1.5 font-sans text-sm leading-relaxed text-chat-foreground-faint">
         <Icon className="mt-[5px] size-3.5 shrink-0" aria-hidden />
         <span className="line-clamp-2 min-w-0 flex-1">
           <Trans
@@ -75,7 +82,7 @@ export function NativeChatApprovalRecord({
             defaults={line.sentence}
             values={line.values}
             components={{
-              tool: <ToolChip />,
+              tool: <ToolChip title={truncateToolDetail(line.values.tool)} />,
               task: onOpenWorker ? <TaskButton onOpen={onOpenWorker} /> : <span />
             }}
           />
@@ -100,9 +107,10 @@ export function NativeChatApprovalRecord({
             onClick={() => setOpen(!open)}
             className="mt-[3px] rounded-sm hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <ChevronRight
-              aria-hidden
-              className={cn('size-3.5 transition-transform', open && 'rotate-90')}
+            <NativeChatTimelineRightSlot
+              kind="chevron"
+              open={open}
+              className={cn('ms-0 size-3.5', NATIVE_CHAT_TIMELINE_ICON_ONLY_CLASS)}
             />
           </button>
         ) : null}
@@ -110,6 +118,11 @@ export function NativeChatApprovalRecord({
           <NativeChatMessageTimestamp timestamp={line.at} />
         </span>
       </div>
+      {line.said ? (
+        <p className="scrollbar-sleek ml-5 max-h-40 overflow-auto whitespace-pre-wrap break-words border-l-2 border-chat-foreground/10 pl-2 text-sm text-chat-foreground">
+          {line.said}
+        </p>
+      ) : null}
       {open ? (
         <div className="flex flex-col gap-0.5 pl-5 text-xs text-chat-foreground-faint">
           {line.reason ? (

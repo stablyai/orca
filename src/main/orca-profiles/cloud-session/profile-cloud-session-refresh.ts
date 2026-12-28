@@ -17,6 +17,7 @@ import {
   wasRefreshTokenAmbiguouslyAttempted
 } from './profile-cloud-refresh-replay-guard'
 import { emitOrcaCloudSessionInvalidated } from './profile-cloud-session-invalidation'
+import { knownHostInstallationId } from '../../runtime/hosts/platform-probe/host-descriptor'
 import {
   commitCloudSessionRotation,
   readCloudSession,
@@ -45,16 +46,35 @@ function isAccessTokenRejected(error: unknown): boolean {
 
 // An operation that keeps answering 401 must not rotate the token on every call.
 const FORCED_REFRESH_BACKOFF_MS = 5 * 60_000
-const lastForcedRefreshAt = new Map<string, number>()
+// One without a usable answer proved nothing, so it may be tried sooner; doubles up to the backoff.
+const UNANSWERED_FORCED_REFRESH_BACKOFF_MS = 30_000
 
-function takeForcedRefreshSlot(key: string, now = Date.now()): boolean {
-  const last = lastForcedRefreshAt.get(key)
+type ForcedRefreshSlot = { at: number; backoffMs: number; unanswered: number }
+const forcedRefreshSlots = new Map<string, ForcedRefreshSlot>()
+
+function takeForcedRefreshSlot(key: string, now = Date.now()): ForcedRefreshSlot | null {
+  const last = forcedRefreshSlots.get(key)
   // A clock rollback must not stretch the backoff.
-  if (last !== undefined && now >= last && now - last < FORCED_REFRESH_BACKOFF_MS) {
-    return false
+  if (last && now >= last.at && now - last.at < last.backoffMs) {
+    return null
   }
-  lastForcedRefreshAt.set(key, now)
-  return true
+  const slot = {
+    at: now,
+    backoffMs: FORCED_REFRESH_BACKOFF_MS,
+    unanswered: last?.unanswered ?? 0
+  }
+  forcedRefreshSlots.set(key, slot)
+  return slot
+}
+
+function shortenUnansweredBackoff(slot: ForcedRefreshSlot, error: unknown): void {
+  const retryAfterMs = error instanceof OrcaCloudRequestError ? (error.retryAfterMs ?? 0) : 0
+  slot.at = Date.now()
+  slot.backoffMs = Math.min(
+    FORCED_REFRESH_BACKOFF_MS,
+    Math.max(UNANSWERED_FORCED_REFRESH_BACKOFF_MS * 2 ** slot.unanswered, retryAfterMs)
+  )
+  slot.unanswered++
 }
 
 // Only the auth server's own verdict may discard a sign-in; proxies, outages and limits never do.
@@ -117,9 +137,12 @@ async function attemptCloudSessionRefresh(
   userDataPath: string,
   session: OrcaCloudSession
 ): Promise<CloudSessionRefreshAttempt> {
+  // The per-install id the connector token is minted for, as this process last read it (share-list
+  // reads and sign-in load it first); without one there is no wake token.
+  const machineId = knownHostInstallationId(userDataPath)
   for (let attempt = 0; ; attempt++) {
     try {
-      const response = await refreshOrcaCloudSession(config, session)
+      const response = await refreshOrcaCloudSession(config, session, machineId)
       forgetAmbiguousRefreshAttempt(key)
       return { status: 'refreshed', response }
     } catch (error) {
@@ -189,6 +212,10 @@ async function refreshStoredCloudSession(
     )
     if (!saved) {
       throw new StaleCloudSessionMutationError()
+    }
+    const slot = forcedRefreshSlots.get(key)
+    if (slot) {
+      slot.unanswered = 0
     }
     return saved
   })()
@@ -298,8 +325,19 @@ export async function refreshAfterRejectedAccessToken(
   const stored = readCloudSession(active.profile.id, userDataPath)
   const rotatedSince =
     stored.status === 'found' && stored.session.refreshToken !== session.refreshToken
-  if (!rotatedSince && !inflightCloudSessionRefreshes.has(key) && !takeForcedRefreshSlot(key)) {
+  if (rotatedSince || inflightCloudSessionRefreshes.has(key)) {
+    return await forceRefreshOrcaCloudSession(config, active, userDataPath, session)
+  }
+  const slot = takeForcedRefreshSlot(key)
+  if (!slot) {
     return { status: 'skipped' }
   }
-  return await forceRefreshOrcaCloudSession(config, active, userDataPath, session)
+  try {
+    return await forceRefreshOrcaCloudSession(config, active, userDataPath, session)
+  } catch (error) {
+    if (isAmbiguousCloudRequestFailure(error) || isRetryableCloudRefreshRejection(error)) {
+      shortenUnansweredBackoff(slot, error)
+    }
+    throw error
+  }
 }

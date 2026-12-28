@@ -6,7 +6,7 @@ import type {
   WslMoveBlocker,
   WslMoveRowRef
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import { wslMoveBlockerHint, wslMoveBlockerTitle } from './wsl-move-copy'
+import { wslMoveBlockerHint, wslMoveBlockerTitle } from './wsl-move-blocker-copy'
 
 /** One blocker kind, with the projects it names that the user can leave out of the move. */
 export type WslMoveBlockerView = {
@@ -33,14 +33,12 @@ export function WslMoveBlockerList({
           const canSkip = onSkip && blocker.actions.includes('skip-project') && projects.length > 0
           return (
             <li
-              key={blocker.kind}
+              key={`${blocker.kind}:${blocker.chats ? 'chats' : ''}`}
               className="flex gap-2.5 rounded-md border border-border px-3 py-2"
             >
               <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" />
               <div className="min-w-0 flex-1 space-y-1">
-                <div className="font-medium">
-                  {wslMoveBlockerTitle(blocker.kind, blocker.ids.length, t)}
-                </div>
+                <div className="font-medium">{wslMoveBlockerTitle(blocker, t)}</div>
                 {projects.length > 0 ? (
                   <div className="text-xs text-muted-foreground">
                     {t('wslMove.blockers.inProjects', 'In {{names}}', {
@@ -49,7 +47,7 @@ export function WslMoveBlockerList({
                   </div>
                 ) : null}
                 <div className="text-xs text-muted-foreground">
-                  {wslMoveBlockerHint(blocker.kind, t)}
+                  {wslMoveBlockerHint(blocker, t)}
                 </div>
                 {canSkip ? (
                   <Button

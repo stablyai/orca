@@ -37,11 +37,5 @@ export function agentReferenceToken(reference: OrchestrationAgentReference): str
 
 /** The routing line a sent message ends with, one per mentioned agent. */
 export function agentReferenceNote(label: string, address: string): string {
-  return `[Orca agent "${label}": ${address} — message it with orca orchestration send --to ${address} --subject "<topic>" --body "<message>"]`
-}
-
-export function terminalAgentReference(reference: OrchestrationAgentReference): string | null {
-  return isPublicOrchestrationAddress(reference.address)
-    ? `${printableAgentLabel(reference.label)}${AGENT_REFERENCE_MARK}${reference.address}) `
-    : null
+  return `[Orca agent "${label}": ${address} — message it with orca orchestration send --to ${address} --subject '<topic>' --body '<message>']`
 }

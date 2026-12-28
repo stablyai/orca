@@ -1,4 +1,4 @@
-// Read frame view/facts directly from scoped store records instead of serializing the session (E2a); reuse save trimming for editor, group, browser and scrollback state.
+// Read frame view/facts directly from scoped store records instead of serializing the session; reuse save trimming for editor, group, browser and scrollback state.
 
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import {
@@ -99,7 +99,8 @@ export function layoutViewAndFactsOfStore(
     activeWorktreeId: state.activeWorktreeId,
     activeTabId: state.activeTabId,
     activeTabIdByWorktree: state.activeTabIdByWorktree,
-    activeGroupIdByWorktree: tabBar.activeGroupIdByWorktree,
+    // The window's own focus as-is: the slices check it against main's groups, empty ones included.
+    activeGroupIdByWorktree,
     activeFileIdByWorktree: editor.activeFileIdByWorktree,
     activeBrowserTabIdByWorktree: state.activeBrowserTabIdByWorktree,
     activeTabTypeByWorktree: editor.activeTabTypeByWorktree,

@@ -3,6 +3,7 @@ import { NativeChatMessageList } from '../NativeChatMessageList'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { NativeChatApprovalCard } from '../prompts/NativeChatApprovalCard'
+import { NativeChatWorkerDockFrame } from '../tools/tasks/dock/NativeChatWorkerDockFrame'
 import {
   NativeChatWorkerApprovalReceipt,
   NativeChatWorkerApprovalStack
@@ -196,7 +197,9 @@ function pane(
   height = 'h-[760px]'
 ): React.JSX.Element {
   return (
-    <div className={`native-chat-appearance flex ${height} flex-col bg-chat-pane pb-3`}>
+    <div
+      className={`native-chat-appearance flex ${height} flex-col bg-chat-pane pb-3 [container-type:size]`}
+    >
       <NativeChatMessageList
         session={transcript}
         isWorking={false}
@@ -209,7 +212,11 @@ function pane(
           }
         ]}
       />
-      <NativeChatWorkerApprovalStack approvals={stack} target={target} />
+      {stack.length ? (
+        <NativeChatWorkerDockFrame>
+          <NativeChatWorkerApprovalStack approvals={stack} target={target} />
+        </NativeChatWorkerDockFrame>
+      ) : null}
       {ownPrompt ? (
         <NativeChatApprovalCard
           approval={{
@@ -231,6 +238,26 @@ function pane(
 
 export const oneOpen = defineFixture({ width: 760, render: () => pane([openBash]) })
 
+export const oneOpenWithSessionAllow = defineFixture({
+  width: 760,
+  render: () =>
+    pane([
+      {
+        approval: approval(
+          'apr_cua',
+          {
+            title: 'Allow Computer Use to use "ExampleApp"?',
+            detail: '{"app":"com.example.desktop"}',
+            reason: null
+          },
+          { allowForSession: true }
+        ),
+        at,
+        worker: docs
+      }
+    ])
+})
+
 export const twoOpen = defineFixture({ width: 760, render: () => pane([openBash, openDocs]) })
 
 export const openWithOwnPrompt = defineFixture({
@@ -244,4 +271,24 @@ export const twoOpenWithOwnPromptShort = defineFixture({
   render: () => pane([openBash, openDocs], true, 'h-[520px]')
 })
 
+// A prompt only the worker's terminal can answer keeps its receipt inside the card.
+export const openWithTerminalReceipt = defineFixture({
+  width: 760,
+  render: () =>
+    pane([
+      openDocs,
+      closed('terminal', {
+        by: 'terminal-only',
+        decision: null,
+        reason: null,
+        reasonDelivered: false
+      })
+    ])
+})
+
 export const receiptInPlace = defineFixture({ width: 760, render: () => pane([]) })
+
+export const openWithOwnPromptNarrow = defineFixture({
+  width: 360,
+  render: () => pane([openBash], true, 'h-[1000px]')
+})

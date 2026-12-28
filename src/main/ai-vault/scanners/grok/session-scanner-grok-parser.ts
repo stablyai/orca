@@ -1,3 +1,4 @@
+import { readTranscriptLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
 import {
   throwIfAiVaultScanCancelled,
   waitForAiVaultScan
@@ -6,9 +7,8 @@ import {
   openTranscriptReadStream,
   wslGatedReadFile
 } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { dirname } from 'node:path'
-import { createInterface } from 'node:readline'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { grokTranscriptPathForMetadata } from '../../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import type { FileWithMtime, SessionAccumulator } from '../../session-scanner-types'
@@ -83,7 +83,7 @@ async function consumeGrokChatHistory(
   signal?: AbortSignal
 ): Promise<void> {
   const input = openTranscriptReadStream(transcriptPath, { encoding: 'utf-8' }, 'scan', signal)
-  const lines = createInterface({ input, crlfDelay: Infinity })
+  const lines = readTranscriptLines(input)
   try {
     for await (const line of lines) {
       await waitForAiVaultScan(accumulator.messages.drain?.() ?? Promise.resolve(), signal)
@@ -126,16 +126,12 @@ async function consumeGrokChatHistory(
     }
   } catch (error) {
     throwIfAiVaultScanCancelled(signal)
-    // Summary-only sessions can list; WSL refusal must propagate so incomplete history is not cached as current.
-    if (
-      error instanceof WslTranscriptFsError ||
-      (error instanceof Error && error.name === 'AbortError')
-    ) {
+    // Only a missing transcript lists summary-only; other failures propagate so the cache retries.
+    if (!isDefinitiveAbsence(error)) {
       throw error
     }
   } finally {
-    // readline.close() leaves its input open; destroy the gated stream after read failures too.
-    lines.close()
+    // Destroy the gated stream after read failures too.
     input.destroy()
   }
 }

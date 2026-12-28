@@ -17,11 +17,7 @@ import { LEGACY_OPENCODE_GO_API_KEY_SLOT } from '../profile-loading/legacy-openc
 import { omitDefaultWorktreeMetaFieldsInMap } from '../../../../shared/worktree/metadata/meta-persisted-defaults'
 import { projectWorktreeMetaByIdentityOntoLocators } from '../worktree-metadata/worktree-meta-alias-projection'
 import { withoutRedundantPartitionGlobals } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
-import {
-  isPatchedSaveDomain,
-  PATCHED_SAVE_DOMAINS,
-  WORKTREE_METADATA_DOMAINS
-} from '../../profile-save-domains'
+import { PATCHED_SAVE_DOMAINS, WORKTREE_METADATA_DOMAINS } from '../../profile-save-domains'
 
 import {
   applySecretSentinelSubstitutions,
@@ -33,6 +29,7 @@ import {
   WorkspaceSessionSaveBaseline,
   type WorkspaceSessionSaveCandidate
 } from './workspace-session-save-baseline'
+import { captureSelectiveDomainSave } from './worktree-meta-entry-serialization-cache'
 
 /** Domains whose saved form differs from state; whole saves keep this order after the durable spread. */
 const PROJECTED_SAVE_DOMAINS = [
@@ -72,7 +69,7 @@ function withDependentSaveDomains(domains: ReadonlySet<string>): ReadonlySet<str
 
 type StateSerializationSecretHandlingOperationsRuntime = Pick<
   StoreRuntimeState,
-  'protectedSecrets' | 'state' | 'originalExperimentalNativeChat'
+  'protectedSecrets' | 'state' | 'load'
 >
 
 export class StateSerializationSecretHandlingOperations {
@@ -119,18 +116,23 @@ export class StateSerializationSecretHandlingOperations {
     const patches: ProfileStateDomainPatch[] = []
     const sessionCandidates: WorkspaceSessionSaveCandidate[] = []
     for (const domain of saved) {
-      const value = this.projectDomainToSave(domain, encrypt)
-      if (sessionSaves && isPatchedSaveDomain(domain)) {
-        const { patch, candidate } = this.sessionSaveBaseline.capture(domain, value, sessionSaves)
+      const { patch, candidate, wholeValue } = captureSelectiveDomainSave({
+        baseline: this.sessionSaveBaseline,
+        domain,
+        sessionSaves,
+        state: this.runtime.state,
+        projectDomain: () => this.projectDomainToSave(domain, encrypt)
+      })
+      if (candidate) {
         sessionCandidates.push(candidate)
-        if (patch) {
-          if (patch.operations.length > 0) {
-            patches.push(patch)
-          }
-          continue
-        }
       }
-      stateToSave[domain] = value
+      if (patch) {
+        if (patch.operations.length > 0) {
+          patches.push(patch)
+        }
+        continue
+      }
+      stateToSave[domain] = wholeValue
       replaced.add(domain)
     }
     return {
@@ -145,7 +147,8 @@ export class StateSerializationSecretHandlingOperations {
    *  the writer already holds travel as changed entries and drop out of the payload and hash. */
   buildStateToSave(
     serializeDomains = false,
-    sessionSaves?: 'patch' | 'whole'
+    sessionSaves?: 'patch' | 'whole',
+    omitRuns = false
   ): {
     domains?: readonly ProfileStateDomainReplacement[]
     payload: Buffer
@@ -198,12 +201,12 @@ export class StateSerializationSecretHandlingOperations {
           hashPrefix += `patched:${domain}\0`
         }
       }
-      const serialized = serializeCompleteProfileStateDomains(stateToSave, secretSubs, hashPrefix)
+      const s = serializeCompleteProfileStateDomains(stateToSave, secretSubs, hashPrefix, omitRuns)
       return {
-        domains: serialized.domains,
-        stateHash: serialized.stateHash,
+        domains: s.domains,
+        stateHash: s.stateHash,
         get payload() {
-          return serialized.payload
+          return s.payload
         },
         protectedSecretUpdates,
         patches,
@@ -314,20 +317,21 @@ export class StateSerializationSecretHandlingOperations {
   }
 
   private buildSettingsToSave(encrypt: (slot: string, plaintext: string) => string) {
+    const { settings } = this.runtime.state
     return {
-      ...stripRetiredGlobalSettings(this.runtime.state.settings),
-      ...this.runtime.originalExperimentalNativeChat,
+      ...stripRetiredGlobalSettings(settings),
+      // Older builds change only the legacy flag. A stale false would mask their next opt-in.
+      showThreadsSection: settings.showThreadsSection || undefined,
+      experimentalThreadsView: settings.showThreadsSection === true,
+      ...this.runtime.load.originalExperimentalNativeChat,
       opencodeSessionCookie: encrypt(
         PROTECTED_SECRET_SLOT.opencodeSessionCookie,
-        this.runtime.state.settings.opencodeSessionCookie
+        settings.opencodeSessionCookie
       ),
       ...(this.runtime.protectedSecrets.sealedBlob(LEGACY_OPENCODE_GO_API_KEY_SLOT)
         ? { opencodeGoApiKey: encrypt(LEGACY_OPENCODE_GO_API_KEY_SLOT, '') }
         : {}),
-      httpProxyUrl: encrypt(
-        PROTECTED_SECRET_SLOT.httpProxyUrl,
-        this.runtime.state.settings.httpProxyUrl ?? ''
-      )
+      httpProxyUrl: encrypt(PROTECTED_SECRET_SLOT.httpProxyUrl, settings.httpProxyUrl ?? '')
     }
   }
 }

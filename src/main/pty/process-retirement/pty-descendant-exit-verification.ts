@@ -95,7 +95,8 @@ type VerificationDeps = TerminateDeps & {
   keepAlive?: boolean
   /** Revalidate identities before signaling; used by Claude's close proof. */
   requireIdentityBeforeSignal?: boolean
-  /** A lone idle interactive shell ignores SIGTERM, so it also gets the SIGHUP a closing terminal sends. */
+  /** An interactive shell ignores SIGTERM, so once nothing else from the snapshot lives it gets the SIGHUP a closing
+   * terminal sends. Needs requireIdentityBeforeSignal, which records the fresh absences that wait relies on. */
   shellPid?: number
 }
 
@@ -121,6 +122,7 @@ export async function terminateDescendantSnapshotWithVerdict(
   const deadline = Date.now() + verifyMs
   const forced = new Set<number>()
   const signalled = new Set<number>()
+  let shellHungUp = false
   const missingObservations = new Map(snapshot.descendants.map((row) => [row.pid, 0]))
   // Absence counts only from reads started after the last sighting; older in-flight scans can miss new forks.
   const lastSeenAtMs = new Map(
@@ -145,11 +147,18 @@ export async function terminateDescendantSnapshotWithVerdict(
       }
     }
   }
-  const provenExited = (matches: readonly ProcessTableRow[]): boolean => {
+  const exitedExcept = (
+    matches: readonly ProcessTableRow[],
+    freshAbsences: number,
+    exceptPid?: number
+  ): boolean => {
     // An identity-matched zombie has exited; its PID and group still need independent reaping.
     const zombies = new Set(matches.filter((row) => row.zombie).map((row) => row.pid))
     return snapshot.descendants.every(
-      (row) => zombies.has(row.pid) || (missingObservations.get(row.pid) ?? 0) >= 2
+      (row) =>
+        row.pid === exceptPid ||
+        zombies.has(row.pid) ||
+        (missingObservations.get(row.pid) ?? 0) >= freshAbsences
     )
   }
   if (!deps.requireIdentityBeforeSignal) {
@@ -177,7 +186,7 @@ export async function terminateDescendantSnapshotWithVerdict(
       }
       if (live.length === 0) {
         // Require two fresh absences per identity before declaring exit without signalling stale PIDs.
-        if (deps.requireIdentityBeforeSignal && !provenExited(matches)) {
+        if (deps.requireIdentityBeforeSignal && !exitedExcept(matches, 2)) {
           await waitForDelay(50, deps.keepAlive)
           continue
         }
@@ -186,11 +195,19 @@ export async function terminateDescendantSnapshotWithVerdict(
       for (const row of live) {
         if (!signalled.has(row.pid)) {
           sendSignal(row.pid, 'SIGTERM')
-          if (row.pid === deps.shellPid) {
-            sendSignal(row.pid, 'SIGHUP')
-          }
           signalled.add(row.pid)
         }
+      }
+      // The shell forwards SIGHUP to its jobs, so wait until a fresh read shows the rest gone; they keep their grace.
+      // One absence suffices: only macOS login(1) shells get a shellPid, and macOS ps reads one sysctl snapshot.
+      if (
+        !shellHungUp &&
+        live.length === 1 &&
+        live[0].pid === deps.shellPid &&
+        exitedExcept(matches, 1, deps.shellPid)
+      ) {
+        sendSignal(live[0].pid, 'SIGHUP')
+        shellHungUp = true
       }
       if (Date.now() >= deadline - verifyMs + graceMs) {
         const pending = live.filter((row) => !forced.has(row.pid))
@@ -245,7 +262,7 @@ export async function terminateDescendantSnapshotWithVerdict(
   }
   if (deps.requireIdentityBeforeSignal) {
     recordIdentityObservation(finalCapture, finalMatches)
-    return provenExited(finalMatches) ? 'exited' : 'unverifiable'
+    return exitedExcept(finalMatches, 2) ? 'exited' : 'unverifiable'
   }
   return 'exited'
 }

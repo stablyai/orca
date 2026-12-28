@@ -17,6 +17,7 @@ import { setStructuredAgentSessionHost } from '../../../src/main/native-chat/age
 import type { OrcaRuntimeService } from '../../../src/main/runtime/orca-runtime'
 import { RpcDispatcher } from '../../../src/main/runtime/rpc/dispatcher'
 import { CONNECTOR_METHODS } from '../../../src/main/runtime/rpc/methods/connectors/connector'
+import { noClientBrowserPages } from '../../../src/main/runtime/rpc/testing/no-client-browser-pages.test-fixtures'
 
 const SESSION = '55555555-5555-4555-8555-555555555555'
 const PRIVATE_PATH = ['', 'Users', 'example', 'project', 'file.ts'].join('/')
@@ -55,9 +56,15 @@ function slackThread({
   const bot = { id: 'report-bot', folderWorkspaceId: 'reports' }
   const worktreeId = `folder:${bot.folderWorkspaceId}`
   const host = {
-    deps: { store: { getConversation: () => ({ location: { workspaceId: worktreeId } }) } }
+    deps: {
+      store: {
+        getConversation: () => ({ location: { workspaceId: worktreeId } }),
+        connectorReplies: () => null
+      }
+    },
+    publishedWork: () => null
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bot membership only reads this store method.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bot membership and reply acknowledgement only read these.
   setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
   const inline: ConnectorReplyBody[] = []
   const formatted: ConnectorReplyBody[] = []
@@ -67,6 +74,7 @@ function slackThread({
   const posts: ConnectorActionArgs[] = []
   const runtime = {
     getRuntimeId: () => 'test-runtime',
+    parts: { browser: noClientBrowserPages },
     bots: { enabled: () => true, list: () => [bot] },
     getExternalConversationSeam: () => ({
       replyTarget: () => ({

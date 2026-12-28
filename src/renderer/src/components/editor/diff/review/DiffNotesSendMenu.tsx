@@ -1,3 +1,5 @@
+import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
+import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useAppStore } from '@/store'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
@@ -64,10 +66,16 @@ export function DiffNotesSendMenu({
     [openRequest]
   )
   const unsentNotes = useMemo(() => comments.filter((comment) => !comment.sentAt), [comments])
-  const fileNotes = useMemo(
-    () => (filePath ? comments.filter((comment) => comment.filePath === filePath) : []),
-    [comments, filePath]
-  )
+  const fileNotes = useMemo(() => {
+    if (!filePath) {
+      return []
+    }
+    const matchesPath = pathSpellingMatcher(
+      filePath,
+      lazyWorktreeHostFoldsUnicodeSpellings(worktreeId)
+    )
+    return comments.filter((comment) => matchesPath(comment.filePath))
+  }, [comments, filePath, worktreeId])
   const unsentFileNotes = useMemo(() => fileNotes.filter((comment) => !comment.sentAt), [fileNotes])
   const canSendFileScope = showFileScope && Boolean(filePath)
   const scopes = useMemo<NotesSendMenuScope<DiffComment>[]>(() => {

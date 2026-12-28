@@ -14,13 +14,11 @@ import type {
   PaletteDocumentRank
 } from '../../../../../../shared/palette-match/palette-document'
 import {
-  buildWorktreePaletteDocuments,
   WORKTREE_PALETTE_BRANCH_FIELD_ID,
   WORKTREE_PALETTE_HOST_FIELD_ID,
   WORKTREE_PALETTE_NAME_FIELD_ID,
   WORKTREE_PALETTE_REPO_FIELD_ID
 } from './worktree-palette-document'
-import type { WorktreePaletteDocumentSources } from './worktree-palette-document'
 import {
   applyWorktreeCommentSnippet,
   type PaletteSupportingKind
@@ -37,7 +35,7 @@ import {
 } from '../palette-repo-resolution'
 import {
   matchWorktreePaletteTaskUrl,
-  parseCmdJTaskSourceUrl
+  parseCmdJWorktreeSearchUrl
 } from './worktree-palette-task-url-match'
 import {
   createPaletteSearchContext,
@@ -229,7 +227,7 @@ export function searchWorktreeDocuments(args: WorktreePaletteSearchArgs): Palett
     )
   }
 
-  const taskSourceUrl = parseCmdJTaskSourceUrl(args.query.trim())
+  const taskSourceUrl = parseCmdJWorktreeSearchUrl(args.query)
   const compactQuery = prepareCompactPaletteQuery(prepared.normalized)
   const toResult = (worktree: Worktree, match: PaletteDocumentMatch): PaletteSearchResult =>
     toWorktreePaletteSearchResult(
@@ -286,22 +284,4 @@ export function searchWorktreeDocuments(args: WorktreePaletteSearchArgs): Palett
     }
   }
   return results
-}
-
-/** Convenience entry point that prepares documents inline. */
-export function searchWorktrees(
-  worktrees: readonly Worktree[],
-  query: string,
-  repoMap: ReadonlyMap<string, Repo>,
-  sources: Omit<WorktreePaletteDocumentSources, 'repoMap'> = {}
-): PaletteSearchResult[] {
-  const documentSources: WorktreePaletteDocumentSources = { ...sources, repoMap }
-  return searchWorktreeDocuments({
-    worktrees,
-    query,
-    documents: buildWorktreePaletteDocuments(worktrees, documentSources),
-    repoMap,
-    repoMapByHostIdentity: sources.repoMapByHostIdentity,
-    checksReviewByWorktree: sources.checksReviewByWorktree
-  })
 }

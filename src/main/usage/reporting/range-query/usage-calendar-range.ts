@@ -1,4 +1,4 @@
-type UsageCalendarRange = '7d' | '30d' | '90d' | 'all'
+export type UsageCalendarRange = '7d' | '30d' | '90d' | 'all'
 
 export function formatLocalDay(date: Date): string {
   const year = date.getFullYear()
@@ -28,4 +28,16 @@ export function getUsageRangeCutoff(range: UsageCalendarRange): string | null {
 export function getLocalUsageDay(timestamp: string): string | null {
   const parsed = new Date(timestamp)
   return Number.isNaN(parsed.getTime()) ? null : formatLocalDay(parsed)
+}
+
+/** Identifies the calendar rules saved local days were made with. */
+export function getUsageTimeZoneKey(): string {
+  const year = new Date().getFullYear()
+  // Intl cannot name every TZ setting that Date honors, so include the offsets.
+  return [
+    Intl.DateTimeFormat().resolvedOptions().timeZone,
+    process.env.TZ,
+    new Date(year, 0, 1).getTimezoneOffset(),
+    new Date(year, 6, 1).getTimezoneOffset()
+  ].join('|')
 }

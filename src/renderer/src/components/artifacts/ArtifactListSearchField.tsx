@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
 export function ArtifactListSearchField({
   inputRef,
@@ -28,7 +29,7 @@ export function ArtifactListSearchField({
       <Input
         ref={inputRef}
         type="text"
-        // Shell focus recovery lands here when the page opens without its own autofocus (D1 R7).
+        // Shell focus recovery lands here when the page opens without its own autofocus.
         data-rail-page-focus-target=""
         value={query}
         aria-label={t(
@@ -50,7 +51,7 @@ export function ArtifactListSearchField({
         onChange={(event) => onQueryChange(event.target.value)}
         onKeyDown={(event) => {
           setShowFocusRing(true)
-          if (event.key !== 'Escape' || event.nativeEvent.isComposing || !hasText) {
+          if (event.key !== 'Escape' || isImeOwnedKeyboardEvent(event) || !hasText) {
             return
           }
           event.preventDefault()

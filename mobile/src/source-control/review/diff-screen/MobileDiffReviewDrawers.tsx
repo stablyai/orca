@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
-import { KeyboardAvoidingView, Pressable, Text, View } from 'react-native'
+import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
+import { KeyboardAvoidingView, View } from 'react-native'
 import { Copy, Plus, Send } from 'lucide-react-native'
 import { getRuntimePathBasename } from '../../../../../src/shared/file-access/cross-platform-path'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { sendSheetMessage } from './mobile-diff-review-send-copy'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { ActionSheetAction } from '../../../components/sheets/ActionSheetModal'
@@ -16,6 +16,7 @@ import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
 import { TextField } from '../../../components/composer-input/TextField'
 import { ListGroup, ListRow } from '../../../components/list/ListGroup'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
+import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
 import { prSheetStylesSheet } from '../pull-request/pr-tab-styles'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { hostOs } from '../../../platform/host-os'
@@ -125,6 +126,8 @@ function useSendActions(
   only: readonly string[] | undefined
 ) {
   const t = useMobileTranslation()
+  // New Agent Session on a computer too old to start one from a phone says so as the shared line.
+  const hostUpdateLine = useHostUpdateToast().message
   return useMemo<ActionSheetAction[]>(() => {
     const comments = only
       ? controller.unsentComments.filter((comment) => only.includes(comment.id))
@@ -151,9 +154,7 @@ function useSendActions(
         icon: Plus,
         disabled: comments.length === 0 || controller.agentLaunchAvailability !== 'available',
         ...(controller.agentLaunchAvailability === 'update-required'
-          ? {
-              hint: t('components.diffReviewDrawers.updateRequired', 'Update Orca on this host')
-            }
+          ? { hint: hostUpdateLine }
           : controller.agentLaunchAvailability === 'unverified'
             ? {
                 hint: t(
@@ -167,7 +168,7 @@ function useSendActions(
       },
       {
         id: 'copyNotes',
-        label: t('components.diffReviewDrawers.copyNotes', 'Copy Notes'),
+        label: t('components.diffReviewDrawers.copyNotes', 'Copy notes'),
         icon: Copy,
         // A sheet for one new note copies that note, not every note in the workspace.
         disabled: only
@@ -176,7 +177,7 @@ function useSendActions(
         onPress: () => void controller.copyNotes(only ? comments : undefined)
       }
     ]
-  }, [controller, load, only, t])
+  }, [controller, hostUpdateLine, load, only, t])
 }
 
 function NoteComposerContent({ controller, composer }: Props & { composer: ComposerState }) {
@@ -237,7 +238,6 @@ function NoteComposerContent({ controller, composer }: Props & { composer: Compo
 
 function CompletionContent({ controller }: Props) {
   const styles = useThemedStyles(mobileDiffReviewStylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const fileCount = controller.filteredQueue.length
   const count = controller.screenState.kind === 'ready' ? controller.screenState.comments.length : 0
@@ -255,27 +255,22 @@ function CompletionContent({ controller }: Props) {
       : t('components.diffReviewDrawers.notes_other', '{{count}} notes', { count })
   return (
     <>
-      <Text style={styles.drawerTitle}>
-        {t('components.diffReviewDrawers.allViewedTitle', 'All files viewed')}
-      </Text>
-      <Text style={styles.drawerSubtitle}>{`${files} · ${notes}`}</Text>
+      <SheetHeader
+        title={t('components.diffReviewDrawers.allViewedTitle', 'All files viewed')}
+        subtitle={`${files} · ${notes}`}
+      />
       {/* With every note sent there is nothing to send, so no button. */}
       {controller.unsentComments.length > 0 ? (
         <View style={styles.drawerButtonRow}>
-          <Pressable
-            style={({ pressed }) => [styles.primaryButton, pressed && styles.buttonPressed]}
-            onPress={() => void controller.openSendSheet()}
-            accessibilityRole="button"
+          <SheetPrimaryButton
+            label={t('components.diffReviewDrawers.sendNotes', 'Send Notes')}
+            icon={Send}
             accessibilityLabel={t(
               'components.diffReviewDrawers.sendNotesLabel',
               'Send notes to agent'
             )}
-          >
-            <Send size={14} color={colors.bgBase} strokeWidth={2.2} />
-            <Text style={styles.primaryButtonText}>
-              {t('components.diffReviewDrawers.sendNotes', 'Send Notes')}
-            </Text>
-          </Pressable>
+            onPress={() => void controller.openSendSheet()}
+          />
         </View>
       ) : null}
     </>

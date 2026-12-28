@@ -1,7 +1,12 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { getRepoKind } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Worktree } from '../../../../shared/worktree/types'
 import {
   getRepoExecutionHostId,
+  getRepoSshConnectionId,
+  getSshTargetIdForExecutionHost,
+  toRuntimeExecutionHostId,
   getSettingsFocusedExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   normalizeHostPart,
@@ -27,12 +32,44 @@ export function isSameRepoRow(left: RepoIdentityParts, right: RepoIdentityParts)
   )
 }
 
+export function isSameRepoTarget(left: Repo, right: Repo): boolean {
+  return (
+    isSameRepoRow(left, right) &&
+    left.path === right.path &&
+    left.addedAt === right.addedAt &&
+    getRepoKind(left) === getRepoKind(right)
+  )
+}
+
 export function repoMatchesHostIdentity(
   repo: RepoIdentityParts,
   repoId: string,
   hostId: string
 ): boolean {
   return repo.id === repoId && getRepoExecutionHostId(repo) === hostId
+}
+
+export function repoOwnsWorktreeHost(
+  repo: RepoIdentityParts,
+  worktree: { hostId?: ExecutionHostId; runtimeOwnerEnvironmentId?: string }
+): boolean {
+  const owner = worktree.runtimeOwnerEnvironmentId?.trim()
+  const hostId = owner
+    ? toRuntimeExecutionHostId(owner)
+    : (worktree.hostId ?? LOCAL_EXECUTION_HOST_ID)
+  return (
+    getRepoExecutionHostId(repo) === hostId &&
+    (!hostId.startsWith('runtime:') ||
+      getRepoSshConnectionId(repo) === getSshTargetIdForExecutionHost(worktree.hostId))
+  )
+}
+
+/** The worktree's project on its own computer; another computer may register the same id. */
+export function findRepoOfWorktree(
+  repos: readonly Repo[],
+  worktree: Pick<Worktree, 'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId'>
+): Repo | undefined {
+  return repos.find((repo) => repo.id === worktree.repoId && repoOwnsWorktreeHost(repo, worktree))
 }
 
 export function findRepoForHost<T extends RepoIdentityParts>(

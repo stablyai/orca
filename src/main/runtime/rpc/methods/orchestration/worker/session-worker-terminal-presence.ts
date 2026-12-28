@@ -1,21 +1,26 @@
-import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
+import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
 // Whether an open terminal worker's host can find its terminal at all. A display fact, never a recorded exit.
 import type {
   FleetDurableWorker,
   OrchestrationFleetWorker
-} from '../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
-import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
+} from '#shared/orchestration/fleet/orchestration-fleet-projection'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { SessionTabListsPart } from '../../../../session-tabs/publication/session-tab-lists-part'
+import type { TerminalQueriesPart } from '../../../../terminal/query/terminal-queries-part'
 
 /** The terminal reads that tell a missing terminal from an unconfirmed one; a reader without them never says missing. */
 export type TerminalPresenceReads = Pick<
   OrcaRuntimeService,
-  | 'refreshAuthoritativeTerminalInventory'
   | 'getTerminalHandleForPaneKey'
   | 'resolveTerminalHandleByProcessIncarnation'
   | 'resolveTerminalIdentity'
-  | 'knowsNonLocalTerminalHost'
->
+> & {
+  parts: {
+    queries: Pick<TerminalQueriesPart, 'refreshAuthoritativeTerminalInventory'>
+    tabs: Pick<SessionTabListsPart, 'knowsNonLocalTerminalHost'>
+  }
+}
 
 export type TerminalPresenceCandidate = {
   worker: Pick<OrchestrationFleetWorker, 'liveness' | 'host'>
@@ -26,11 +31,10 @@ function readsTerminalPresence(
   runtime: Partial<TerminalPresenceReads>
 ): runtime is TerminalPresenceReads {
   return (
-    typeof runtime.refreshAuthoritativeTerminalInventory === 'function' &&
+    runtime.parts !== undefined &&
     typeof runtime.getTerminalHandleForPaneKey === 'function' &&
     typeof runtime.resolveTerminalHandleByProcessIncarnation === 'function' &&
-    typeof runtime.resolveTerminalIdentity === 'function' &&
-    typeof runtime.knowsNonLocalTerminalHost === 'function'
+    typeof runtime.resolveTerminalIdentity === 'function'
   )
 }
 
@@ -89,7 +93,7 @@ export async function terminalsProvenAbsent(
   // A legacy row with no host scope reads as local, but its terminal may sit on an SSH host the census never asks.
   const unscopedMayBeRemote =
     candidates.some((candidate) => !candidate.durable.resource?.hostScope) &&
-    runtime.knowsNonLocalTerminalHost()
+    runtime.parts.tabs.knowsNonLocalTerminalHost()
   const eligible = candidates.map(
     (candidate) =>
       mayBeAbsent(candidate) && (!!candidate.durable.resource?.hostScope || !unscopedMayBeRemote)
@@ -99,7 +103,7 @@ export async function terminalsProvenAbsent(
   }
   let isCensusCurrent: (() => boolean) | null
   try {
-    isCensusCurrent = await runtime.refreshAuthoritativeTerminalInventory()
+    isCensusCurrent = await runtime.parts.queries.refreshAuthoritativeTerminalInventory()
   } catch {
     return unconfirmed
   }

@@ -1,14 +1,25 @@
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { useEffect, useRef, useState } from 'react'
-import { CornerDownLeft, MessageSquarePlus } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  Copy,
+  CornerDownLeft,
+  MessageSquarePlus,
+  Plus,
+  Scissors,
+  X
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   getScreenSubmitModifierLabel,
   isScreenSubmitShortcut
 } from '@/lib/keyboard/screen-submit-shortcut'
+import type { BrowserDomNavDirection } from '../../../../../../shared/browser/element-grab/browser-dom-navigation'
 import {
   GRAB_BUDGET,
   type BrowserAnnotationIntent,
@@ -19,6 +30,7 @@ import {
   BROWSER_ANNOTATION_INTENT_OPTIONS,
   type BrowserOverlayAnchor
 } from '../../describe-page/browser-annotation-geometry'
+import { elementSelectionKey, selectedElementChipLabel } from '../grab/browser-multi-selection'
 import { useBrowserAnnotationImages } from './use-browser-annotation-images'
 import { BrowserAnnotationImageStrip } from './browser-annotation-image-strip'
 
@@ -26,22 +38,35 @@ export type BrowserAnnotationDraft = { comment: string; intent: BrowserAnnotatio
 
 export function PendingBrowserAnnotationCard({
   payload,
+  payloads,
   worktreeId,
   resolveAnchor,
   portalContainer,
   onAdd,
   onCancel,
+  onRemoveElement,
+  onPickMore,
+  onCopyElements,
+  onCutElements,
+  onNavigateElement,
   initialDraft,
   onDraftChange,
   onEscape
 }: {
   payload: BrowserGrabPayload
+  /** All peer targets selected for this annotation (defaults to `[payload]`). */
+  payloads?: readonly BrowserGrabPayload[]
   worktreeId: string
   /** Anchor for a card of the given measured height; null until the card has rendered once. */
   resolveAnchor: (cardHeight: number | null) => BrowserOverlayAnchor
   portalContainer: HTMLElement | null
   onAdd: (comment: string, intent: BrowserAnnotationIntent, imagePaths: string[]) => void
   onCancel: () => void
+  onRemoveElement?: (index: number) => void
+  onPickMore?: () => void
+  onCopyElements?: () => void
+  onCutElements?: () => void
+  onNavigateElement?: (direction: BrowserDomNavDirection) => void
   /** A comment typed earlier for this element and closed without adding. */
   initialDraft?: BrowserAnnotationDraft
   onDraftChange?: (draft: BrowserAnnotationDraft) => void
@@ -49,6 +74,8 @@ export function PendingBrowserAnnotationCard({
   onEscape?: () => boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const elements = payloads && payloads.length > 0 ? payloads : [payload]
+  const isMultiTarget = elements.length > 1
   const [card, setCard] = useState<HTMLDivElement | null>(null)
   const [cardHeight, setCardHeight] = useState<number | null>(null)
   useEffect(() => {
@@ -124,16 +151,126 @@ export function PendingBrowserAnnotationCard({
           handleEscape(event)
         }}
       >
-        {/* Selector lives in the tooltip: truncated to a popover width it reads as noise. */}
-        <div className="mb-2 flex min-w-0 items-center gap-1.5" title={payload.target.selector}>
-          <span className="shrink-0 rounded bg-muted px-1 py-0.5 font-mono text-[10px] leading-none text-muted-foreground">
-            {payload.target.tagName}
-          </span>
-          <span className="truncate text-xs font-medium text-foreground">
-            {payload.target.accessibility.accessibleName ||
-              payload.target.textSnippet ||
-              payload.target.selector}
-          </span>
+        {/* Selected element chips + DOM hierarchy stepping & clipboard actions. */}
+        <div className="mb-2 flex items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+            {elements.map((item, index) => (
+              <span
+                key={elementSelectionKey(item)}
+                title={item.target.selector}
+                className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-md border border-border bg-muted/60 px-1.5 py-0.5 text-2xs text-foreground"
+              >
+                {isMultiTarget ? (
+                  <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-primary text-3xs font-semibold text-primary-foreground">
+                    {index + 1}
+                  </span>
+                ) : null}
+                <span className="shrink-0 font-mono text-3xs leading-none text-muted-foreground">
+                  {item.target.tagName}
+                </span>
+                <span className="truncate font-medium">{selectedElementChipLabel(item)}</span>
+                {isMultiTarget && onRemoveElement ? (
+                  <button
+                    type="button"
+                    onClick={() => onRemoveElement(index)}
+                    aria-label={t('browser.annotateSelection.remove', 'Remove element {{index}}', {
+                      index: index + 1
+                    })}
+                    className="shrink-0 rounded-sm p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  >
+                    <X className="size-3" />
+                  </button>
+                ) : null}
+              </span>
+            ))}
+          </div>
+          <div className="flex shrink-0 items-center gap-0.5">
+            {onNavigateElement ? (
+              <>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      size="icon-xs"
+                      variant="ghost-muted"
+                      onClick={() => onNavigateElement('up')}
+                      aria-label={t('browser.annotateNav.parent', 'Select parent element')}
+                    >
+                      <ArrowUp className="size-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" sideOffset={4}>
+                    {t('browser.annotateNav.parent', 'Select parent element')}
+                  </TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      size="icon-xs"
+                      variant="ghost-muted"
+                      onClick={() => onNavigateElement('down')}
+                      aria-label={t('browser.annotateNav.child', 'Select child element')}
+                    >
+                      <ArrowDown className="size-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" sideOffset={4}>
+                    {t('browser.annotateNav.child', 'Select child element')}
+                  </TooltipContent>
+                </Tooltip>
+              </>
+            ) : null}
+            {onPickMore && elements.length < GRAB_BUDGET.maxSelectedElements ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    size="icon-xs"
+                    variant="ghost-muted"
+                    onClick={onPickMore}
+                    aria-label={t('browser.annotateSelection.addMore', 'Add another element')}
+                  >
+                    <Plus className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={4}>
+                  {t('browser.annotateSelection.addMore', 'Add another element')}
+                </TooltipContent>
+              </Tooltip>
+            ) : null}
+            {onCopyElements ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    size="icon-xs"
+                    variant="ghost-muted"
+                    onClick={onCopyElements}
+                    aria-label={t('browser.annotateSelection.copy', 'Copy selected elements')}
+                  >
+                    <Copy className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={4}>
+                  {t('browser.annotateSelection.copy', 'Copy selected elements')}
+                </TooltipContent>
+              </Tooltip>
+            ) : null}
+            {onCutElements ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    size="icon-xs"
+                    variant="ghost-muted"
+                    onClick={onCutElements}
+                    aria-label={t('browser.annotateSelection.cut', 'Cut selected elements')}
+                  >
+                    <Scissors className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={4}>
+                  {t('browser.annotateSelection.cut', 'Cut selected elements')}
+                </TooltipContent>
+              </Tooltip>
+            ) : null}
+          </div>
         </div>
         <Label htmlFor="browser-annotation-comment" className="sr-only">
           {t('auto.components.browser.pane.BrowserPane.d2a7092e6e', 'Annotation comment')}
@@ -143,10 +280,18 @@ export function PendingBrowserAnnotationCard({
           value={comment}
           onChange={(event) => setComment(event.target.value)}
           onPaste={handlePaste}
-          placeholder={t(
-            'auto.components.browser.pane.BrowserPane.532bac48c5',
-            'Describe what the agent should change here...'
-          )}
+          placeholder={
+            isMultiTarget
+              ? t(
+                  'browser.annotateSelection.multiPlaceholder',
+                  'Describe what the agent should change across these {{count}} elements...',
+                  { count: elements.length }
+                )
+              : t(
+                  'auto.components.browser.pane.BrowserPane.532bac48c5',
+                  'Describe what the agent should change here...'
+                )
+          }
           maxLength={GRAB_BUDGET.annotationCommentMaxLength}
           className="h-24 w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-sm outline-none ring-offset-background placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
           autoFocus

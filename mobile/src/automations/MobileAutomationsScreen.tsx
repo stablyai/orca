@@ -6,6 +6,7 @@ import { ChevronLeft } from 'lucide-react-native'
 import { normalizeExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { firstParam } from '../navigation/route-param-reader'
+import { HostUpdateServerContext } from '../host-update-notice/HostUpdateNotice'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { useHostClient } from '../transport/connection/host-client-hooks'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
@@ -93,61 +94,68 @@ export function MobileAutomationsScreen() {
       : hostOptions.find((option) => option.value === authority)?.label
   return (
     <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-      <AutomationManager
-        key={`${hostId}:${authority}`}
-        hostId={hostId}
-        client={selectedClient}
-        startInEditor={creating}
-        startOnAutomation={opening}
-        leaveGuard={leaveGuard}
-        executionHost={
-          authority === 'paired' ? undefined : (normalizeExecutionHostId(authority) ?? undefined)
-        }
-        renderHeader={(tabs, bar) =>
-          bar.page ? (
-            <NavBar
-              leading={
-                <NavBarButton
-                  icon={ChevronLeft}
-                  accessibilityLabel={t('automations.mobile.back', 'Back')}
-                  onPress={bar.page.onBack}
-                />
-              }
-              title={bar.page.title}
-              subtitle={bar.page.subtitle}
-              trailing={bar.trailing}
-            />
-          ) : (
-            <NavBar
-              leading={
-                <NavBarButton
-                  icon={ChevronLeft}
-                  accessibilityLabel={t('automations.mobile.back', 'Back')}
-                  onPress={() => router.back()}
-                />
-              }
-              title={title}
-              subtitle={hostLabel}
-              center={
-                hostOptions.length > 1 ? (
-                  <NavBarTitleButton
-                    title={title}
-                    subtitle={hostLabel}
-                    onPress={() => setPickingHost(true)}
-                    accessibilityLabel={t(
-                      'automations.mobile.chooseHost',
-                      'Automations on {{host}}, choose another host',
-                      { host: hostLabel }
-                    )}
+      {/* A selected server is named in its update notices; its computer updates it. */}
+      <HostUpdateServerContext.Provider
+        value={authority === 'paired' ? undefined : selected?.label}
+      >
+        <AutomationManager
+          key={`${hostId}:${authority}`}
+          hostId={hostId}
+          client={selectedClient}
+          startInEditor={creating}
+          startOnAutomation={opening}
+          leaveGuard={leaveGuard}
+          executionHost={
+            authority === 'paired' ? undefined : (normalizeExecutionHostId(authority) ?? undefined)
+          }
+          renderHeader={(tabs, bar) =>
+            bar.page ? (
+              <NavBar
+                grouped
+                leading={
+                  <NavBarButton
+                    icon={ChevronLeft}
+                    accessibilityLabel={t('automations.mobile.back', 'Back')}
+                    onPress={bar.page.onBack}
                   />
-                ) : undefined
-              }
-              trailing={bar.trailing}
-              accessory={tabs}
-            />
-          )
-        }
-      />
+                }
+                title={bar.page.title}
+                subtitle={bar.page.subtitle}
+                trailing={bar.trailing}
+              />
+            ) : (
+              <NavBar
+                grouped
+                leading={
+                  <NavBarButton
+                    icon={ChevronLeft}
+                    accessibilityLabel={t('automations.mobile.back', 'Back')}
+                    onPress={() => router.back()}
+                  />
+                }
+                title={title}
+                subtitle={hostLabel}
+                center={
+                  hostOptions.length > 1 ? (
+                    <NavBarTitleButton
+                      title={title}
+                      subtitle={hostLabel}
+                      onPress={() => setPickingHost(true)}
+                      accessibilityLabel={t(
+                        'automations.mobile.chooseHost',
+                        'Automations on {{host}}, choose another host',
+                        { host: hostLabel }
+                      )}
+                    />
+                  ) : undefined
+                }
+                trailing={bar.trailing}
+                accessory={tabs}
+              />
+            )
+          }
+        />
+      </HostUpdateServerContext.Provider>
       <PickerModal
         visible={pickingHost}
         title={t('automations.mobile.host', 'Host')}

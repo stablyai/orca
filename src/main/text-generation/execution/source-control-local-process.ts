@@ -1,4 +1,5 @@
 import { StringDecoder } from 'node:string_decoder'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { generationArgumentText } from '../../../shared/source-control/ai/generation/generation-argument'
 import { textGenerationFailure } from '../../../shared/text-generation/text-generation-failure-copy'
 import { killSourceControlAgentProcess } from './source-control-agent-termination'
@@ -82,7 +83,8 @@ export function runLocalSourceControlPlan(
         wslDistro: distro ?? input.wslDistro,
         ...(guest ? { preparation: guest.preparation } : {}),
         stdinMode: 'pipe',
-        useCwdForNative: true
+        useCwdForNative: true,
+        mayStartLastingProcess: input.mayStartLastingProcess
       })
     } catch (error) {
       markProcessClosed()
@@ -95,6 +97,16 @@ export function runLocalSourceControlPlan(
       }
       if (error instanceof WindowsCmdLineBreakError) {
         resolve({ success: false, ...userFacingUnsafeWindowsBatchArgs(plan.label) })
+        return
+      }
+      if (errnoCodeOrUnknown(error) === 'ENOENT') {
+        resolve({
+          success: false,
+          ...textGenerationFailure('agentBinaryNotFound', {
+            binary: plan.binary,
+            label: plan.label
+          })
+        })
         return
       }
       console.error('[commit-message] Failed to spawn local generator:', error)
@@ -113,7 +125,6 @@ export function runLocalSourceControlPlan(
     let stderrBytes = 0
     let outputLimitExceeded = false
     let settled = false
-    let canceledByUser = false
     const laneKey = localGenerationLaneKey(operation, cwd, laneId)
     let timer: ReturnType<typeof setTimeout> | null = null
     let terminal = false
@@ -148,7 +159,6 @@ export function runLocalSourceControlPlan(
       markClosedAfterTermination()
     }
     const cancel = (): void => {
-      canceledByUser = true
       startTermination()
       finalize({
         success: false,
@@ -212,12 +222,7 @@ export function runLocalSourceControlPlan(
       stop.abort()
       child.off?.('close', onClose)
       markClosedAfterTermination()
-      if (canceledByUser) {
-        finalize({
-          success: false,
-          error: 'Generation canceled.',
-          canceled: true
-        })
+      if (settled) {
         return
       }
       if (outputLimitExceeded) {
@@ -228,10 +233,11 @@ export function runLocalSourceControlPlan(
         finalize({ success: false, ...agentHostFailure(plan.label) })
         return
       }
-      stdout += stdoutDecoder.end()
-      stderr += stderrDecoder.end()
-      finalize(
-        finalizeFromAgentOutput({
+      let outputResult: InternalTextGenerationResult
+      try {
+        stdout += stdoutDecoder.end()
+        stderr += stderrDecoder.end()
+        outputResult = finalizeFromAgentOutput({
           code,
           stdout,
           stderr,
@@ -239,7 +245,14 @@ export function runLocalSourceControlPlan(
           outputFormat: plan.outputFormat,
           operation
         })
-      )
+      } catch (error) {
+        console.error('[commit-message] Failed to parse local generator output:', error)
+        outputResult = {
+          success: false,
+          ...textGenerationFailure('agentReportedError', labelValue)
+        }
+      }
+      finalize(outputResult)
     }
     child.stdin?.on?.('error', (error: Error) => {
       if (active()) {

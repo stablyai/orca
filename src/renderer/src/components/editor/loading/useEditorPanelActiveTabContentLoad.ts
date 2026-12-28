@@ -4,24 +4,33 @@ import {
   conflictOverviewViewsKey
 } from '@/store/slices/editor/buffers/editor-buffer-conflict-overview'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { joinPath } from '@/lib/path'
+import { joinGitFilePath } from '@/lib/path'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type {
   DiffContent,
   FileContent,
-  EditorPanelFileContentLoader
+  EditorPanelFileContentLoader,
+  OutstandingDiffRead
 } from './editor-panel-content-types'
+import { takeRecentFilePickWake } from '@/lib/workspace/activation/workspace-switch-user-act'
+import { hasLiveRead } from './live-content-read'
 import { isReloadableSingleFileDiffTab } from './editor-panel-diff-reload'
 import type { EditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
 import { useQuickOpenHistoryVisit } from '../panel/use-quick-open-history-visit'
+import {
+  getGitDiffEncodingOptions,
+  gitDiffEncodingKey
+} from '../../../../../shared/git/diff/git-diff-encoding'
 
-// Showing a tab is a user act: its first load may start a stopped WSL distro. Re-runs from
-// polls (git status, overview views) are not, so they read without waking.
+// Only a tab the user opened or picked may start a stopped WSL distro. A tab restored at start, after
+// a reload or by a reconnect, and re-runs from polls read without waking.
 const ACTIVE_TAB_LOAD = { wakeWslDistro: true }
 
 type GitStatusByWorktree = ReturnType<typeof useAppStore.getState>['gitStatusByWorktree']
 
 type UseEditorPanelActiveTabContentLoadParams = {
+  refusalsForgotten: number
   activeFile: OpenFile | null
   selectedConflictReviewFile: OpenFile | null
   isVisible: boolean
@@ -32,22 +41,13 @@ type UseEditorPanelActiveTabContentLoadParams = {
   fileReadGenerationRef: MutableRefObject<Record<string, number>>
   outstandingFileReadsRef: MutableRefObject<Record<string, number>>
   diffReadGenerationRef: MutableRefObject<Record<string, number>>
-  outstandingDiffReadsRef: MutableRefObject<Record<string, number>>
+  outstandingDiffReadsRef: MutableRefObject<Record<string, OutstandingDiffRead>>
   loadFileContent: EditorPanelFileContentLoader
   loadDiffContent: EditorPanelDiffContentLoader
 }
 
-// Reuse live reads across visibility changes; invalidation generations distinguish superseded reads.
-function hasLiveRead(
-  generationsById: Record<string, number>,
-  outstandingById: Record<string, number>,
-  id: string
-): boolean {
-  const generation = generationsById[id]
-  return generation !== undefined && outstandingById[id] === generation
-}
-
 export function useEditorPanelActiveTabContentLoad({
+  refusalsForgotten,
   activeFile,
   selectedConflictReviewFile,
   isVisible,
@@ -72,7 +72,7 @@ export function useEditorPanelActiveTabContentLoad({
     () =>
       activeFile?.mode === 'conflict-review' && !selectedConflictReviewFile
         ? (activeFile.conflictReview?.entries ?? []).map((entry) =>
-            joinPath(activeFile.filePath, entry.path)
+            joinGitFilePath(activeFile.filePath, entry.path)
           )
         : [],
     [activeFile, selectedConflictReviewFile]
@@ -83,6 +83,13 @@ export function useEditorPanelActiveTabContentLoad({
       ? ''
       : conflictOverviewViewsKey(state, overviewWorktreeId, overviewPaths)
   )
+  const encodingKey = useAppStoreFields(['settings'], ({ settings }) =>
+    gitDiffEncodingKey(
+      getGitDiffEncodingOptions(settings?.diffFileEncoding, settings?.diffGuessFileEncoding)
+    )
+  )
+  const selectedDiff = diffContents[selectedConflictReviewFile?.id ?? activeFile?.id ?? '']
+  const hasSelectedDiff = selectedDiff !== undefined
   const needsFileRead = (fileId: string): boolean => {
     const cached = fileContents[fileId]
     return (
@@ -90,11 +97,17 @@ export function useEditorPanelActiveTabContentLoad({
       !hasLiveRead(fileReadGenerationRef.current, outstandingFileReadsRef.current, fileId)
     )
   }
-  const needsDiffRead = (fileId: string): boolean => {
+  const needsDiffRead = (fileId: string, isDirty: boolean | undefined): boolean => {
     const cached = diffContents[fileId]
-    return (
-      (!cached || cached.isStale === true) &&
-      !hasLiveRead(diffReadGenerationRef.current, outstandingDiffReadsRef.current, fileId)
+    const needsEncodingReload =
+      cached && !isDirty && !cached.loadError && cached.encodingKey !== encodingKey
+    const pending = outstandingDiffReadsRef.current[fileId]
+    const pendingCurrentEncoding =
+      pending !== undefined &&
+      pending.generation === diffReadGenerationRef.current[fileId] &&
+      pending.encodingKey === encodingKey
+    return Boolean(
+      (!cached || cached.isStale === true || needsEncodingReload) && !pendingCurrentEncoding
     )
   }
 
@@ -104,7 +117,12 @@ export function useEditorPanelActiveTabContentLoad({
       return
     }
     const tabId = selectedConflictReviewFile?.id ?? activeFile?.id ?? null
-    const load = tabId !== wokenTabIdRef.current ? ACTIVE_TAB_LOAD : undefined
+    const shown = [selectedConflictReviewFile, activeFile].filter((file) => file !== null)
+    const load =
+      tabId !== wokenTabIdRef.current &&
+      shown.some((file) => takeRecentFilePickWake(file.id, file.worktreeId))
+        ? ACTIVE_TAB_LOAD
+        : undefined
     wokenTabIdRef.current = tabId
     if (activeFile?.mode === 'conflict-review' && !selectedConflictReviewFile) {
       const snapshotEntries = activeFile.conflictReview?.entries ?? []
@@ -124,7 +142,7 @@ export function useEditorPanelActiveTabContentLoad({
           continue
         }
 
-        const absolutePath = joinPath(activeFile.filePath, entry.path)
+        const absolutePath = joinGitFilePath(activeFile.filePath, entry.path)
         const view = conflictOverviewView(
           useAppStore.getState(),
           activeFile.worktreeId,
@@ -157,22 +175,30 @@ export function useEditorPanelActiveTabContentLoad({
           load
         )
       }
-      if (isChangesMode && needsDiffRead(fileToLoad.id)) {
+      if (isChangesMode && needsDiffRead(fileToLoad.id, fileToLoad.isDirty)) {
         void loadDiffContent(fileToLoad, load)
       }
-    } else if (isReloadableSingleFileDiffTab(fileToLoad) && needsDiffRead(fileToLoad.id)) {
+    } else if (
+      isReloadableSingleFileDiffTab(fileToLoad) &&
+      needsDiffRead(fileToLoad.id, fileToLoad.isDirty)
+    ) {
       void loadDiffContent(fileToLoad, load)
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [
     activeFile?.id,
     activeFile?.mode,
+    activeFile?.isDirty,
     activeFile?.conflictReview?.selectedFileId,
     activeFile?.conflictReview?.snapshotTimestamp,
     selectedConflictReviewFile?.id,
     isChangesMode,
     isVisible,
     gitStatusEntries,
-    overviewViewsKey
+    encodingKey,
+    overviewViewsKey,
+    selectedDiff?.encodingKey,
+    hasSelectedDiff,
+    refusalsForgotten
   ])
 }

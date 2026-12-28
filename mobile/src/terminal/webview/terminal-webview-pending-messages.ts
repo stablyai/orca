@@ -3,7 +3,9 @@ import type { TerminalWebViewCommand } from './terminal-webview-messages'
 const MAX_PENDING_WEB_WRITE_CODE_UNITS = 1_000_000
 const MAX_PENDING_WEB_WRITE_MESSAGES = 4096
 
-export function createTerminalWebViewPendingMessages() {
+export function createTerminalWebViewPendingMessages(
+  onDropWrite?: (msg: Extract<TerminalWebViewCommand, { type: 'write' }>) => void
+) {
   let pending: TerminalWebViewCommand[] = []
   let pendingWriteCodeUnits = 0
   let pendingWriteCount = 0
@@ -41,6 +43,7 @@ export function createTerminalWebViewPendingMessages() {
         pendingWriteCount = Math.max(0, pendingWriteCount - 1)
         // A write that will never be parsed still returns its output credit.
         dropped.onParsed?.()
+        onDropWrite?.(dropped)
       }
     }
   }

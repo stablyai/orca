@@ -52,7 +52,7 @@ export function SshTargetServerStatusLine({
         className={cn(
           'text-xs',
           line.tone === 'muted' && 'text-muted-foreground',
-          line.tone === 'warning' && 'text-status-warning',
+          line.tone === 'warning' && 'text-status-warning-text',
           line.tone === 'destructive' && 'text-destructive'
         )}
       >

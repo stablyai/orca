@@ -25,8 +25,9 @@ export function flushActiveProfileBeforeRelaunch(
   return withinProfilePersistenceDeadline((signal) => store.flushPendingOrThrowAsync({ signal }))
 }
 
-async function withinProfilePersistenceDeadline<T>(
-  operation: (signal: AbortSignal) => Promise<T>
+export async function withinProfilePersistenceDeadline<T>(
+  operation: (signal: AbortSignal) => Promise<T>,
+  timeoutMs = PROFILE_PERSISTENCE_TIMEOUT_MS
 ): Promise<T> {
   const controller = new AbortController()
   let timeout: ReturnType<typeof setTimeout> | null = null
@@ -34,7 +35,7 @@ async function withinProfilePersistenceDeadline<T>(
     timeout = setTimeout(() => {
       controller.abort()
       reject(new Error('orca_profile_persistence_timeout'))
-    }, PROFILE_PERSISTENCE_TIMEOUT_MS)
+    }, timeoutMs)
   })
   try {
     return await Promise.race([operation(controller.signal), deadline])

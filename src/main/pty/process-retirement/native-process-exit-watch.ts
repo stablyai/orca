@@ -24,6 +24,17 @@ function isProcessExitWatchNative(native: unknown): native is ProcessExitWatchNa
   )
 }
 
+/** This build's patched node-pty addon, or null. */
+export function loadPatchedNodePtyAddon(): unknown {
+  const utils: unknown = requireFromHere('node-pty/lib/utils')
+  return typeof utils === 'object' &&
+    utils !== null &&
+    'loadNativeModule' in utils &&
+    typeof utils.loadNativeModule === 'function'
+    ? utils.loadNativeModule(process.platform === 'win32' ? 'conpty' : 'pty')?.module
+    : null
+}
+
 function loadProcessExitWatchNative(): ProcessExitWatchNative | null {
   if (nativeOverride !== undefined) {
     return nativeOverride
@@ -36,14 +47,7 @@ function loadProcessExitWatchNative(): ProcessExitWatchNative | null {
     return null
   }
   try {
-    const utils: unknown = requireFromHere('node-pty/lib/utils')
-    const native: unknown =
-      typeof utils === 'object' &&
-      utils !== null &&
-      'loadNativeModule' in utils &&
-      typeof utils.loadNativeModule === 'function'
-        ? utils.loadNativeModule(process.platform === 'win32' ? 'conpty' : 'pty')?.module
-        : null
+    const native = loadPatchedNodePtyAddon()
     // An addon built before the patch lacks the watch; callers then keep their event-only behavior.
     cachedNative = isProcessExitWatchNative(native) ? native : null
   } catch {

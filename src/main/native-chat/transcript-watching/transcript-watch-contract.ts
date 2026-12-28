@@ -1,11 +1,11 @@
 export const DESKTOP_READ_WINDOW = 300
 export const UNFLUSHED_SETTLE_MS = 1_500
 
-import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type {
   NativeChatMessage,
   NativeChatTurnLifecycle
-} from '../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import type { ResolveSessionFileOptions } from '../session-file-resolver'
 
 export type SubscribeNativeChatTranscriptArgs = ResolveSessionFileOptions & {
@@ -27,6 +27,8 @@ export type SubscribeNativeChatTranscriptArgs = ResolveSessionFileOptions & {
     beforeOffset: number,
     lifecycle?: NativeChatTurnLifecycle
   ) => void
+  /** Already-published rows rewritten in place: same ids, offsets and order. Absent falls back to onReplace. */
+  onUpdate?: (messages: NativeChatMessage[]) => void
   initialLimit?: number
   sourceOrder?: boolean
   filePath?: string

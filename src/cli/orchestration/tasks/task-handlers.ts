@@ -7,13 +7,19 @@ import {
   type TaskListResult,
   type TaskReceiptResult
 } from './task-agent-views'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
+  getRequiredStringFlag
+} from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { abbreviateOrchestrationTasks } from '../../../shared/orchestration/orchestration-task-summary'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { readCallerPaneKey } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import {
@@ -38,20 +44,22 @@ function isTaskStatusValue(value: string): value is (typeof TASK_STATUS_VALUES)[
 
 export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
   'orchestration task-create': async ({ flags, client, cwd, json }) => {
-    const callerTerminalHandle = await resolveCoordinatorTerminalHandle(flags, cwd, client)
+    // Validate flags before the caller lookup so a bad flag fails without any RPC.
+    const params = {
+      spec: await readTextOrFileFlag(flags, cwd, 'spec', true),
+      taskTitle: getOptionalStringFlag(flags, 'task-title'),
+      displayName: getOptionalStringFlag(flags, 'display-name'),
+      deps: getPresentNonBlankStringFlag(flags, 'deps'),
+      // An empty --parent must fail: a dropped parent silently creates a root task.
+      parent: getPresentNonBlankStringFlag(flags, 'parent'),
+      run: getPresentNonBlankStringFlag(flags, 'run')
+    }
+    const callerTerminalHandle = await resolveCoordinatorTerminalHandle(flags, client)
     const result = await callOrchestrationMutation<TaskReceiptResult>(
       client,
       flags,
       'orchestration.taskCreate',
-      {
-        spec: await readTextOrFileFlag(flags, cwd, 'spec', true),
-        taskTitle: getOptionalStringFlag(flags, 'task-title'),
-        displayName: getOptionalStringFlag(flags, 'display-name'),
-        deps: getOptionalStringFlag(flags, 'deps'),
-        parent: getOptionalStringFlag(flags, 'parent'),
-        run: getOptionalStringFlag(flags, 'run'),
-        callerTerminalHandle
-      }
+      { ...params, callerTerminalHandle }
     )
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, TASK_RECEIPT_VIEW)
@@ -60,14 +68,15 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, (r) => `Created ${r.task.id} [${r.task.status}]`)
   },
 
-  'orchestration task-list': async ({ flags, client, cwd, json }) => {
+  'orchestration task-list': async ({ flags, client, json }) => {
     const brief = flags.has('brief')
-    const run = getOptionalStringFlag(flags, 'run')
+    const run = getPresentNonBlankStringFlag(flags, 'run')
+    const status = getPresentNonBlankStringFlag(flags, 'status')
     const callerTerminalHandle = run
       ? runScopedSessionCaller(flags)
-      : await resolveCoordinatorTerminalHandle(flags, cwd, client)
+      : await resolveCoordinatorTerminalHandle(flags, client)
     const result = await client.call<TaskListResult>('orchestration.taskList', {
-      status: getOptionalStringFlag(flags, 'status'),
+      status,
       ready: flags.has('ready') ? true : undefined,
       brief: brief ? true : undefined,
       run,
@@ -93,7 +102,7 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
       const tasks = r.tasks
         .map((task) => {
           const label = task.display_name ?? task.task_title ?? task.spec
-          const head = `${task.id} [${task.status}] ${label.slice(0, 60)}`
+          const head = `${task.id} [${task.status}] ${sliceAtCodeUnitLimit(label, 60)}`
           const assignment =
             task.status === 'dispatched' && task.assignee_handle
               ? ` -> ${task.assignee_handle} (${task.dispatch_id ?? '?'})`
@@ -134,6 +143,10 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
       }
       status = requested
     }
+    const id = hasStatus
+      ? getRequiredStringFlag(flags, 'id')
+      : getPresentNonBlankStringFlag(flags, 'id')
+    const run = getPresentNonBlankStringFlag(flags, 'run')
     if (hasNote) {
       const runtimeStatus = await client.call<RuntimeStatus>('status.get')
       if (
@@ -147,13 +160,12 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
         )
       }
     }
-    const id = hasStatus ? getRequiredStringFlag(flags, 'id') : getOptionalStringFlag(flags, 'id')
     const note = hasNote ? await readTextOrFileFlag(flags, cwd, 'note', true) : undefined
-    const callerTerminalHandle = await resolveCoordinatorTerminalHandle(flags, cwd, client)
+    const callerTerminalHandle = await resolveCoordinatorTerminalHandle(flags, client)
     const senderPaneKey =
       !hasNote || callerTerminalHandle === undefined || readInjectedAgentSessionId()
         ? undefined
-        : process.env.ORCA_PANE_KEY || undefined
+        : readCallerPaneKey(process.env)
     const dispatchCapability = getOptionalStringFlag(flags, 'dispatch-capability')
     const result = await callOrchestrationMutation<TaskReceiptResult>(
       client,
@@ -164,7 +176,7 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
         status,
         result: getOptionalStringFlag(flags, 'result'),
         note,
-        run: getOptionalStringFlag(flags, 'run'),
+        run,
         callerTerminalHandle,
         ...(senderPaneKey ? { senderPaneKey } : {})
       },

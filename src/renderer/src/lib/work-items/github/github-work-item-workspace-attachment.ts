@@ -1,7 +1,10 @@
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { normalizeGitRemoteUrl } from '../../../../../shared/git/remotes/git-remote-identity'
 import { getWorkspaceAttachmentUrlScope } from '../../../../../shared/workspace-attachments/workspace-attachment-normalization'
-import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
+import {
+  parseGitHubIssueOrPRLink,
+  parseSavedGitHubItemLink
+} from '#shared/github/repositories/links'
 import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { getWorkspaceAttachments } from '../../../../../shared/workspace-attachments/workspace-attachments'
@@ -9,6 +12,30 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 
 type GitHubWorkItemType = GitHubWorkItem['type']
+
+export function buildGithubWorkItemWorkspaceAttachmentIndex(
+  worktrees: readonly Worktree[]
+): ReadonlyMap<string, readonly Worktree[]> {
+  const index = new Map<string, Worktree[]>()
+  for (const worktree of worktrees) {
+    if (worktree.isArchived) {
+      continue
+    }
+    for (const item of getWorkspaceAttachments(worktree)) {
+      if (item.provider !== 'github' || item.number == null) {
+        continue
+      }
+      const key = `${item.type}:${item.number}`
+      const bucket = index.get(key)
+      if (!bucket) {
+        index.set(key, [worktree])
+      } else if (bucket.at(-1) !== worktree) {
+        bucket.push(worktree)
+      }
+    }
+  }
+  return index
+}
 
 export function findGithubWorkItemWorkspaceAttachment(
   worktrees: readonly Worktree[],
@@ -32,7 +59,7 @@ export function findGithubWorkItemWorkspaceAttachment(
         if (item.provider !== 'github' || item.type !== type || item.number !== number) {
           return false
         }
-        const linked = item.url ? parseGitHubIssueOrPRLink(item.url) : null
+        const linked = item.url ? parseSavedGitHubItemLink(item.url) : null
         if (source && linked) {
           return githubRepoIdentityKey(source.slug) === githubRepoIdentityKey(linked.slug)
         }

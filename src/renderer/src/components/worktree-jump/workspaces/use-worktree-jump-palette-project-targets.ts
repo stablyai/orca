@@ -1,5 +1,7 @@
 import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
+import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMemo } from 'react'
 import { buildImportedWorktreesCardCandidates } from '@/components/sidebar/worktree-list/listing/imported-worktrees-card-candidates'
 import {
@@ -11,6 +13,7 @@ import {
   buildCmdJSettingsResults
 } from '@/components/cmd-j/palette-results'
 import { getCmdJQuickActions } from '@/components/cmd-j/quick-actions'
+import { filterPaletteSettingsResults } from '@/components/cmd-j/palette-filter'
 import {
   buildPluginNewFileQuickActions,
   buildPluginQuickActions
@@ -43,13 +46,21 @@ export function useWorktreeJumpPaletteProjectTargets({
   hasQuery,
   deferredQuery,
   filterPredicate,
+  matchesProjectSettingsRepoId,
   groupHostIdByGroupId,
   defaultHostId
 }: WorktreeJumpPaletteProjectTargetsInput) {
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
-  const settingsResults = useMemo(
+  const groupingSettings = useAppStoreKey('settings', (settings) =>
+    getProjectGroupingSettings(settings)
+  )
+  const baseSettingsResults = useMemo(
     () => buildCmdJSettingsResults(settingsSections),
     [settingsSections]
+  )
+  const settingsResults = useMemo(
+    () => filterPaletteSettingsResults(baseSettingsResults, matchesProjectSettingsRepoId),
+    [baseSettingsResults, matchesProjectSettingsRepoId]
   )
   const actionResults = useMemo(
     () =>
@@ -73,12 +84,13 @@ export function useWorktreeJumpPaletteProjectTargets({
         ids.add(repo.id)
       }
     }
-    for (const repoId of buildImportedWorktreesCardCandidates({
+    for (const { repo } of buildImportedWorktreesCardCandidates({
       repos,
+      allRepos: repos,
       detectedWorktreesByRepo,
       visibilityDefaultsByHost: worktreeVisibilityDefaultsByHost
-    }).keys()) {
-      ids.add(repoId)
+    }).values()) {
+      ids.add(repo.id)
     }
     for (const creation of Object.values(pendingWorktreeCreations)) {
       ids.add(creation.request.repoId)
@@ -100,9 +112,10 @@ export function useWorktreeJumpPaletteProjectTargets({
         repos,
         projects,
         projectHostSetups,
+        groupingSettings,
         renderableRepoIds: renderableProjectRepoIds
       }),
-    [projectGroups, projectHostSetups, projects, renderableProjectRepoIds, repos]
+    [projectGroups, projectHostSetups, groupingSettings, projects, renderableProjectRepoIds, repos]
   )
   const projectTargetItems = useMemo<ProjectTargetPaletteItem[]>(
     () =>
@@ -113,6 +126,7 @@ export function useWorktreeJumpPaletteProjectTargets({
             repos,
             projects,
             projectHostSetups,
+            groupingSettings,
             renderableRepoIds: renderableProjectRepoIds
           })
             .filter((result) => {
@@ -136,6 +150,7 @@ export function useWorktreeJumpPaletteProjectTargets({
       hasQuery,
       projectGroups,
       projectHostSetups,
+      groupingSettings,
       projects,
       renderableProjectRepoIds,
       repos

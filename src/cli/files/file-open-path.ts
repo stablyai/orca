@@ -1,10 +1,10 @@
 import { resolve as resolvePath } from 'node:path'
-import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import {
   isRuntimePathAbsolute,
   relativePathInsideRoot
 } from '../../shared/file-access/cross-platform-path'
-import { isWslUncPath, parseWslUncPath, toWindowsWslPath } from '../../shared/file-access/wsl-paths'
+import { isWslUncPath, toWindowsWslPath } from '../../shared/file-access/wsl-paths'
+import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import { resolveRealPathSync } from '../../shared/file-access/real-path-sync'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { getCallerExecutionHostId } from '../workspace-selection/caller-host-worktree-selection'
@@ -13,8 +13,8 @@ import { RuntimeClientError } from '../runtime/connection/types'
 
 // Only UNC roots need Linux-path translation; backslash filenames have no equivalent Windows spelling.
 function toWorktreeRootPathFlavor(rootPath: string, cwd: string, path: string): string {
-  // Interop may omit WSL_DISTRO_NAME; the launcher's UNC cwd also identifies the caller's distro.
-  const distro = process.env.WSL_DISTRO_NAME || parseWslUncPath(cwd)?.distro
+  // The bridge keeps the caller's distro when /mnt/c makes cwd a drive path; interop may set WSL_DISTRO_NAME.
+  const distro = getWslCallerDistro(cwd) || process.env.WSL_DISTRO_NAME
   if (
     !distro ||
     !path.startsWith('/') ||
@@ -51,8 +51,8 @@ function relativePathInsideRealRoot(
     : null
 }
 
-// `./` and `.\` (PowerShell completion) are cwd-relative; the runtime rejects `.` segments.
-const CWD_RELATIVE_PREFIX = /^\.(?:[\\/]|$)/
+// `./`, `../` and `.\` (PowerShell completion) are cwd-relative; the runtime rejects `.` and `..` segments.
+const CWD_RELATIVE_PREFIX = /^\.\.?(?:[\\/]|$)/
 
 export async function resolveFilePath(
   ctx: HandlerContext,
@@ -73,11 +73,11 @@ export async function resolveFilePath(
     return path
   }
   // Relativize only paths inside the worktree; leave others for the runtime guard.
-  const result = await ctx.client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+  const result = await ctx.client.call('worktree.show', {
     worktree
   })
 
-  const rootPath = result.result.worktree.path
+  const rootPath = result.result.worktree.taskFolderRoot ?? result.result.worktree.path
   const relativePath =
     relativePathInsideRoot(rootPath, toWorktreeRootPathFlavor(rootPath, ctx.cwd, path)) ??
     (cwdRelative ? relativePathInsideRealRoot(rootPath, ctx.cwd, typedPath) : null)

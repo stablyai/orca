@@ -24,18 +24,23 @@ export function createWebWorktreeRemovalCalls(): Pick<
       force,
       approvedNestedWorktrees,
       allowUnverifiedPtyStop,
-      skipArchive
+      allowFailedArchiveHook,
+      skipArchive,
+      requireMissingCheckout
     }) => {
       invalidateRuntimeWorktreeCaches()
       return callRuntimeResult<RemoveWorktreeResult>(
         'worktree.rm',
         {
           worktree: toRuntimeWorktreeSelector(worktreeId),
+          supportsManualBranchRetry: true,
           ...(hostId ? { hostId } : {}),
           force,
           ...(approvedNestedWorktrees ? { approvedNestedWorktrees } : {}),
           // Forward Force Delete waiver or paired clients stay wedged (#11960).
           allowUnverifiedPtyStop,
+          ...(allowFailedArchiveHook === true ? { allowFailedArchiveHook: true } : {}),
+          ...(requireMissingCheckout === true ? { requireMissingCheckout: true } : {}),
           runHooks: skipArchive !== true
         },
         // Why: the host replies once Git has deleted the checkout, past the default 30 s budget.

@@ -1,5 +1,5 @@
-import { RuntimePtyExitWorkerObservation } from './pty-exit-worker-observation'
-import type { TerminalModelWait } from '../../../agent-hooks/server/server-model-wait'
+import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import type { TerminalModelWait } from '../../../agent-hooks/server/turns/terminal-model-waits'
 import {
   claudeCompactingOnScreen,
   claudeReplyScreen,
@@ -11,77 +11,171 @@ import {
   reportWorkerModelWait,
   WORKER_MODEL_WAIT_MS
 } from '../../orchestration/workers/turn-stops/worker-model-wait-report'
-import type { WorkerTurnStopDispatch } from '../../orchestration/workers/turn-stops/worker-turn-stop-report'
+import {
+  clearWorkerModelWaitStall,
+  readWorkerModelWaitStall
+} from '../../orchestration/workers/turn-stops/worker-model-wait-stalls'
+import {
+  workerTurnStopDispatchId,
+  type WorkerTurnStopDispatch,
+  type WorkerTurnStopReportDeps
+} from '../../orchestration/workers/turn-stops/worker-turn-stop-report'
 
 // Claude draws a streaming reply a line at a time: a slow stream (rig: about 3 tokens a second)
 // drew no new line within 4 s, so the second look waits long enough for one.
 const SCREEN_RECHECK_MS = 20_000
 
+export type TerminalWorkerModelWaitHost = {
+  getDb(): OrchestrationDb | null
+  getTerminalHandleForPaneKey(paneKey: string): string | null
+  resolvePtyId(handle: string): string | null | undefined
+  readLogicalScreenLines(ptyId: string): readonly string[] | null
+  reportDeps: WorkerTurnStopReportDeps
+}
+
 /** A terminal Claude worker whose hooks went quiet in model time: its screen says whether a reply is
- *  still arriving. True keeps the stopwatch running. */
-export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorkerObservation {
-  async observeWorkerModelWait(paneKey: string, wait: TerminalModelWait): Promise<boolean> {
-    const handle = this.getTerminalHandleForPaneKey(paneKey)
-    const ptyId = handle ? this.resolveLeafForHandle(handle)?.ptyId : undefined
+ *  still arriving. */
+export class TerminalWorkerModelWait {
+  private readonly stallScreenBaselines = new Map<string, string>()
+
+  constructor(private readonly host: TerminalWorkerModelWaitHost) {}
+
+  /** True keeps the stopwatch running. */
+  async observe(paneKey: string, wait: TerminalModelWait): Promise<boolean> {
+    const handle = this.host.getTerminalHandleForPaneKey(paneKey)
+    const ptyId = handle ? this.host.resolvePtyId(handle) : undefined
     if (!handle || !ptyId || !this.modelWaitTarget(handle, paneKey)) {
       return false
     }
     // Streaming only if both looks saw the reply grow: one redraw (Claude restarting a stalled
     // request redraws its status) changes the screen once, a reply keeps changing it.
-    const looks: (readonly string[] | null)[] = [this.readLiveTerminalScreenLines(ptyId)]
+    const looks: (readonly string[] | null)[] = [this.host.readLogicalScreenLines(ptyId)]
     for (let look = 1; look < 3; look++) {
       await new Promise((resolve) => setTimeout(resolve, SCREEN_RECHECK_MS))
-      looks.push(this.readLiveTerminalScreenLines(ptyId))
+      looks.push(this.host.readLogicalScreenLines(ptyId))
     }
     const [first, middle, after] = looks
     // An unreadable screen (a pending hydration) proves nothing either way: look again next time.
-    if (!first || !middle || !after || (grew(first, middle) && grew(middle, after))) {
+    if (!first || !middle || !after) {
+      return true
+    }
+    if (grew(first, middle) && grew(middle, after)) {
+      this.clearObservedTerminalStall(handle, paneKey, wait)
       return true
     }
     // A hook during the look (a tool call that just arrived) restarted the stopwatch, and a turn
     // Claude shows as done waits on nothing.
-    if (!wait.stillWaiting() || claudeTurnDoneOnScreen(after)) {
+    if (!wait.stillWaiting()) {
       return true
     }
-    if (wait.toolMaybeOpen && claudeToolRunsOnScreen(after)) {
-      wait.toolSeenRunning()
+    if (
+      claudeTurnDoneOnScreen(after, { logical: true }) ||
+      (wait.toolMaybeOpen && claudeToolRunsOnScreen(after))
+    ) {
+      this.clearObservedTerminalStall(handle, paneKey, wait)
+      return true
+    }
+    const currentTarget = this.modelWaitTarget(handle, paneKey)
+    if (!currentTarget) {
+      return true
+    }
+    const currentDispatchId = workerTurnStopDispatchId(currentTarget)
+    const baseline = this.stallScreenBaselines.get(currentDispatchId)
+    if (
+      baseline !== undefined &&
+      readWorkerModelWaitStall(currentDispatchId) !== undefined &&
+      changedFromBaseline(baseline, first, middle, after)
+    ) {
+      this.clearObservedTerminalStall(handle, paneKey, wait)
       return true
     }
     const toolReturnedAt = await toolReturnWithoutRequest(wait, after)
     // A hook during the read restarted the stopwatch: this stretch is over.
-    if (!wait.stillWaiting()) {
-      return true
-    }
-    // Re-read: the Dispatch may have settled while the screen and transcript were read.
-    const db = this._orchestrationDb
-    const target = this.modelWaitTarget(handle, paneKey)
-    if (db && target) {
-      // No screen text goes into the mail: any line picked from it can be the worker's own output.
-      reportWorkerModelWait(
-        db,
+    if (wait.stillWaiting()) {
+      const target = this.modelWaitTarget(handle, paneKey)
+      if (!target) {
+        return true
+      }
+      const dispatchId = workerTurnStopDispatchId(target)
+      const recordStall = readWorkerModelWaitStall(dispatchId) === undefined
+      this.reportTerminalModelWait(
+        handle,
         target,
-        {
-          from: handle,
-          kind: 'waiting',
-          stretchKey: `${wait.turnKey}:${wait.since}`,
-          waitedMs: Date.now() - wait.since,
-          ...(toolReturnedAt !== null ? { toolReturnedAt } : {})
-        },
-        this.workerTurnStopReportDeps
+        wait,
+        toolReturnedAt,
+        recordStall,
+        normalizedReplyContent(after)
       )
     }
     return true
   }
 
+  private clearObservedTerminalStall(
+    handle: string,
+    paneKey: string,
+    wait: TerminalModelWait
+  ): void {
+    wait.toolSeenRunning()
+    const target = this.modelWaitTarget(handle, paneKey)
+    if (target) {
+      const dispatchId = workerTurnStopDispatchId(target)
+      this.stallScreenBaselines.delete(dispatchId)
+      clearWorkerModelWaitStall(dispatchId)
+    }
+  }
+
+  private reportTerminalModelWait(
+    handle: string,
+    target: WorkerTurnStopDispatch,
+    wait: TerminalModelWait,
+    toolReturnedAt: number | null,
+    recordStall: boolean,
+    screenBaseline: string
+  ): void {
+    // Re-read: the Dispatch may have settled while the screen and transcript were read.
+    const db = this.host.getDb()
+    if (!db) {
+      return
+    }
+    const dispatchId = workerTurnStopDispatchId(target)
+    // No screen text goes into the mail: any line picked from it can be the worker's own output.
+    reportWorkerModelWait(
+      db,
+      target,
+      {
+        from: handle,
+        kind: 'waiting',
+        stretchKey: `${wait.turnKey}:${wait.since}`,
+        waitedMs: Date.now() - wait.since,
+        ...(toolReturnedAt !== null ? { toolReturnedAt } : {}),
+        ...(recordStall
+          ? {
+              onStallRecorded: (clear: () => void) => {
+                const baselines = this.stallScreenBaselines
+                baselines.set(dispatchId, screenBaseline)
+                wait.onCleared?.(() => {
+                  if (baselines.get(dispatchId) === screenBaseline) {
+                    baselines.delete(dispatchId)
+                  }
+                  clear()
+                })
+              }
+            }
+          : {})
+      },
+      this.host.reportDeps
+    )
+  }
+
   /** The pane's open Dispatch, local or at its Run home; a start still deciding reports itself. */
   private modelWaitTarget(handle: string, paneKey: string): WorkerTurnStopDispatch | null {
-    const db = this._orchestrationDb
-    const dispatch = db?.getActiveDispatchForTerminal(handle, paneKey)
+    const db = this.host.getDb()
+    const dispatch = db?.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey)
     if (db && dispatch) {
-      const state = db.getWorkerDispatch(dispatch.id)?.state
+      const state = db.workerDispatches.getWorkerDispatch(dispatch.id)?.state
       return state === 'starting' || state === 'start_unknown' ? null : { kind: 'local', dispatch }
     }
-    const attachment = db?.findActiveRemoteAttachmentForPane(paneKey)
+    const attachment = db?.remoteStops.findActiveRemoteAttachmentForPane(paneKey)
     return attachment && attachment.state !== 'starting' && attachment.state !== 'start_unknown'
       ? { kind: 'remote', attachment }
       : null
@@ -103,6 +197,32 @@ async function toolReturnWithoutRequest(
   })
 }
 
+function normalizedReplyContent(lines: readonly string[]): string {
+  return claudeReplyScreen(lines).replace(/\s+/g, '')
+}
+
+function sameReplyContent(a: string, b: string): boolean {
+  if (a === b) {
+    return true
+  }
+  // Narrowing a full pane can push older rows past the top of the window, leaving the exact same
+  // bottom suffix; genuine new output appends at the bottom and changes it.
+  return a.length > 0 && b.length > 0 && (a.endsWith(b) || b.endsWith(a))
+}
+
 function grew(before: readonly string[], after: readonly string[]): boolean {
-  return claudeReplyScreen(before) !== claudeReplyScreen(after)
+  return !sameReplyContent(normalizedReplyContent(before), normalizedReplyContent(after))
+}
+
+function changedFromBaseline(
+  baseline: string,
+  first: readonly string[],
+  middle: readonly string[],
+  after: readonly string[]
+): boolean {
+  return (
+    !sameReplyContent(baseline, normalizedReplyContent(first)) ||
+    !sameReplyContent(baseline, normalizedReplyContent(middle)) ||
+    !sameReplyContent(baseline, normalizedReplyContent(after))
+  )
 }

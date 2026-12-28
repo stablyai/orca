@@ -58,6 +58,20 @@ export type WorkspaceCleanupRunRow = WorkspaceCleanupWorkspaceRef &
     error?: string
   }
 
+export type WorkspaceCleanupCodexReconciliationReason =
+  | 'cli-unavailable'
+  | 'cli-unsupported'
+  | 'cli-failed'
+  | 'cli-timeout'
+  | 'state-db-unreadable'
+  | 'invalid-thread-id'
+
+export type WorkspaceCleanupCodexReconciliationSummary = {
+  skipped: number
+  failed: number
+  reasons: Partial<Record<WorkspaceCleanupCodexReconciliationReason, number>>
+}
+
 export type WorkspaceCleanupRun = {
   id: string
   trigger: WorkspaceCleanupRunTrigger
@@ -67,7 +81,12 @@ export type WorkspaceCleanupRun = {
   /** Sum of removed and archived rows' known sizes. */
   freedBytes: number
   /** Chat history of deleted workspaces this run deleted; absent when the setting was off or on older hosts. */
-  chatHistory?: { deleted: number; failed: number; freedBytes: number }
+  chatHistory?: {
+    deleted: number
+    failed: number
+    freedBytes: number
+    codexReconciliation?: WorkspaceCleanupCodexReconciliationSummary
+  }
   /** Removed, archived and failed rows, then kept ones, capped at WORKSPACE_CLEANUP_REPORT_ROW_LIMIT. */
   rows: WorkspaceCleanupRunRow[]
   /** Set when the run itself could not finish, in plain words. */
@@ -82,10 +101,18 @@ export type WorkspaceCleanupReport = {
   nextRunAt: number | null
 }
 
+export const WORKSPACE_CLEANUP_APPLY_TIMEOUT_MS = 10 * 60 * 1000
+
+export type WorkspaceCleanupApplyResult =
+  | { status: 'done'; deleted: number; freedBytes: number; kept: number; error?: string }
+  | { status: 'not-saved' }
+
 export type WorkspaceCleanupPreviewRow = WorkspaceCleanupWorkspaceRef &
   WorkspaceCleanupRowDetails & {
     evaluation: WorkspaceCleanupEvaluation
     sizeBytes?: number
+    /** Shared folder group key when pinning this workspace also holds sibling preview rows. */
+    folderKey?: string
   }
 
 export type WorkspaceCleanupPreview = {
