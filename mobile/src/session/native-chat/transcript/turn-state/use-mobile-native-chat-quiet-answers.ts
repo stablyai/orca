@@ -35,7 +35,7 @@ export function useMobileNativeChatQuietAnswers({
 }): {
   automationTurns: ReadonlySet<string>
   actingTurns: ReadonlySet<string>
-  answeredRows: ReadonlySet<number>
+  keptRows: ReadonlySet<number>
   /** Reply boundaries still separate the live line from the preceding run. */
   undrawnContent: ReadonlySet<number>
   undrawnRows: ReadonlySet<number>
@@ -49,7 +49,7 @@ export function useMobileNativeChatQuietAnswers({
     () => nativeChatQuietAnswers(rows, turnKeys, { changedTurns, botAnswers }),
     [botAnswers, changedTurns, rows, turnKeys]
   )
-  const { actingTurns, answeredRows } = quietAnswers
+  const { actingTurns, keptRows } = quietAnswers
   const isLatest = useMobileNativeChatLatestTask()
   const toldRows = useMemo(() => {
     if (!enabled || !isLatest || !stepTurn) {
@@ -74,9 +74,11 @@ export function useMobileNativeChatQuietAnswers({
       // An undrawn reply lists no steps.
       NO_ROWS,
       (_, index) => {
+        if (!stepTurn(index)) {
+          return false
+        }
         const row = rows[index]!
         return (
-          stepTurn(index) &&
           row.role === 'assistant' &&
           nativeChatWorkRunMember(row, receipts?.has(row.id) === true, false) !== null
         )
@@ -104,7 +106,7 @@ export function useMobileNativeChatQuietAnswers({
   }, [rows, undrawnContent])
   // One object across renders, so rows that read it keep their memoized props.
   return useMemo(
-    () => ({ automationTurns, actingTurns, answeredRows, undrawnContent, undrawnRows }),
-    [actingTurns, answeredRows, automationTurns, undrawnContent, undrawnRows]
+    () => ({ automationTurns, actingTurns, keptRows, undrawnContent, undrawnRows }),
+    [actingTurns, automationTurns, keptRows, undrawnContent, undrawnRows]
   )
 }

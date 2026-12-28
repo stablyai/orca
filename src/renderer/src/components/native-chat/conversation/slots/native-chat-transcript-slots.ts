@@ -183,7 +183,7 @@ export function buildNativeChatTranscript(
     // Find shows a bot's replies as stored, so only the exact marker is replaced.
     botAnswers: input.botAnswers && !input.unfoldBotUpdates
   })
-  const { actingTurns, markerTurns } = quietAnswers
+  const { actingTurns, keptRows } = quietAnswers
   const working = input.isWorking || input.lifecycleWorking
   const unsettledTurnKey = nativeChatUnsettledTurnKey(liveTurnKey, working, input.queueSendsNext)
   const workingRows = messages.map((message, index) =>
@@ -212,16 +212,11 @@ export function buildNativeChatTranscript(
     : frontier
   // Share row rendering facts with fold selection so answer detection agrees with visible prose.
   const foldRows = messages.map((message, index) =>
-    nativeChatTurnFoldRow(
-      message,
-      turnKeys[index],
-      receipts.get(message.id),
-      // The answer given before a quiet marker stays in view in any chat.
-      input.botAnswers || markerTurns.has(turnKeys[index] ?? '')
-    )
+    nativeChatTurnFoldRow(message, turnKeys[index], receipts.get(message.id), input.botAnswers)
   )
   const { foldedRows, foldableTurnKeys } = nativeChatTurnFold({
     rows: foldRows,
+    keptRows,
     settledTurnKeys,
     expandedTurnKeys
   })

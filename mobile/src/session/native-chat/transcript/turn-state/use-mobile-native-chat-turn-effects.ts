@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { mobileNativeChatEarlierSetupRows } from '../bot-cards/mobile-native-chat-setup-run'
 import { mobileNativeChatTurnEffects } from '../projection/mobile-native-chat-turn-effects'
+import { useMobileNativeChatBotAnswers } from '../../mobile-native-chat-bot-identity'
 import { mobileNativeChatSettledReplyActions } from './mobile-native-chat-reply-actions'
 import type { MobileNativeChatTurnRow } from '../projection/use-mobile-native-chat-row-props'
 
@@ -23,8 +24,6 @@ export function useMobileNativeChatTurnEffects(
     isWorking: boolean
   },
   undrawn: ReadonlySet<number>,
-  /** Quiet markers under an answer that stays in view. */
-  answeredRows: ReadonlySet<number>,
   /** Turns that said nothing worth a row, by their rows' ids. */
   quietIds: ReadonlySet<string> | undefined,
   /** Rows drawn as an answered prompt, without their Copy. */
@@ -43,6 +42,7 @@ export function useMobileNativeChatTurnEffects(
     messageId: string
   ) => Pick<MobileNativeChatTurnRow, 'turnEffects' | 'effectPlace'>
 } {
+  const botAnswers = useMobileNativeChatBotAnswers()
   // Copy and ⋯ mark the end of the agent's work: none on its newest reply while it still works.
   const replyActionIndices = useMemo(
     () =>
@@ -51,11 +51,10 @@ export function useMobileNativeChatTurnEffects(
         turnKeys,
         inLiveWorkingTurn,
         isWorking,
-        answeredRows.size === 0
-          ? undefined
-          : (index) => answeredRows.has(index) && undrawn.has(index)
+        // Outside a bot's chat a hidden marker leaves them to the reply above it.
+        botAnswers ? undefined : (index) => undrawn.has(index)
       ),
-    [answeredRows, undrawn, isWorking, rows, turnKeys, inLiveWorkingTurn]
+    [botAnswers, undrawn, isWorking, rows, turnKeys, inLiveWorkingTurn]
   )
   const effects = useMemo(
     () =>

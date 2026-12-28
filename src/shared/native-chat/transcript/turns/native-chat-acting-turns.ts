@@ -2,7 +2,7 @@ import type { NativeChatMessage } from '../../native-chat-types'
 import { isExactQuietMarker, isQuietBotResult } from '../../../bot-quiet-result'
 import { isAgentSessionReplyBoundary } from '../../../agent-session/journal/agent-session-reply-boundary'
 import { deriveNativeChatRowContent } from '../row-content/native-chat-row-content'
-import { nativeChatTurnHasReportBeforeMarker } from './native-chat-quiet-turns'
+import { nativeChatTurnReportBeforeMarker } from './native-chat-quiet-turns'
 import { nativeChatBotMessageCardOf } from '../../bot-cards/native-chat-bot-card-kind'
 
 // The orca and gh invocations that post where someone else reads them.
@@ -46,13 +46,14 @@ function rowActs(message: NativeChatMessage): boolean {
 export type NativeChatQuietAnswers = {
   /** The replies that hold the quiet marker, by row index. */
   markerRows: readonly number[]
-  markerTurns: ReadonlySet<string>
   /** The quiet turns where the agent said or showed something, or did something others see: changed
    *  a file or an item, started a worker, saved an automation or posted to a source. Its quiet
    *  result there is not "nothing to report". */
   actingTurns: ReadonlySet<string>
   /** Outside a bot's chat, the markers under an answer to the same message that stays in view. */
   answeredRows: ReadonlySet<number>
+  /** Those answers, which a closed turn keeps in view. */
+  keptRows: ReadonlySet<number>
   botAnswers: boolean
 }
 
@@ -79,12 +80,18 @@ export function nativeChatQuietAnswers(
   const markerTurns = new Set(markerRows.flatMap((index) => turnKeys[index] ?? []))
   const actingTurns = new Set<string>()
   const answeredRows = new Set<number>()
+  const keptRows = new Set<number>()
   /** Per turn, the rows from a marker back to the person's message before it. */
-  const steps = new Map<string, { markers: number[]; newestFirst: NativeChatMessage[] }>()
+  const steps = new Map<
+    string,
+    { markers: number[]; indices: number[]; newestFirst: NativeChatMessage[] }
+  >()
   const endStep = (key: string): void => {
     const step = steps.get(key)
     // Words that work followed fold away with it.
-    if (step && nativeChatTurnHasReportBeforeMarker(step.newestFirst, isMarker)) {
+    const report = step && nativeChatTurnReportBeforeMarker(step.newestFirst, isMarker)
+    if (step && report) {
+      keptRows.add(step.indices[step.newestFirst.indexOf(report)]!)
       step.markers.forEach((index) => answeredRows.add(index))
     }
     steps.delete(key)
@@ -105,15 +112,16 @@ export function nativeChatQuietAnswers(
     if (message.role === 'user' && message.from === undefined) {
       endStep(key)
     } else if (markers.has(index) && !steps.has(key)) {
-      steps.set(key, { markers: [index], newestFirst: [message] })
+      steps.set(key, { markers: [index], indices: [index], newestFirst: [message] })
     } else if (message.role === 'assistant' || isAgentSessionReplyBoundary(message)) {
       const step = steps.get(key)
       step?.newestFirst.push(message)
+      step?.indices.push(index)
       if (markers.has(index)) {
         step?.markers.push(index)
       }
     }
   }
   Array.from(steps.keys()).forEach(endStep)
-  return { markerRows, markerTurns, actingTurns, answeredRows, botAnswers }
+  return { markerRows, actingTurns, answeredRows, keptRows, botAnswers }
 }

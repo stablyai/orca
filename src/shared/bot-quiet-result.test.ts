@@ -3,6 +3,10 @@ import { isQuietBotResult, quietBotAnswer } from './bot-quiet-result'
 import type { NativeChatMessage } from './native-chat/native-chat-types'
 import { nativeChatQuietAnswers } from './native-chat/transcript/turns/native-chat-acting-turns'
 import {
+  nativeChatTurnFold,
+  nativeChatTurnFoldRow
+} from './native-chat/transcript/folding/native-chat-turn-fold'
+import {
   nativeChatQuietTurns,
   nativeChatUndrawnQuietAnswers
 } from './native-chat/transcript/turns/native-chat-quiet-turns'
@@ -221,6 +225,33 @@ describe('outside a bot chat', () => {
       () => false
     )
     expect(quiet.turns.size).toBe(0)
+  })
+
+  it('keeps the answer a closed turn gave before a hidden marker', () => {
+    const say = (id: string, ...blocks: NativeChatMessage['blocks']): NativeChatMessage => ({
+      id,
+      role: 'assistant',
+      blocks,
+      timestamp: 0,
+      source: 'transcript'
+    })
+    const stop = { type: 'tool-call', name: 'TaskStop', input: {}, state: 'completed' } as const
+    const shown = (...answer: NativeChatMessage['blocks']): string[] => {
+      const rows = [say('answer', ...answer), say('marker', { type: 'text', text: 'NO_REPLY' })]
+      const keys = rows.map(() => 't')
+      const quiet = nativeChatQuietAnswers(rows, keys, {})
+      const turns = { ...quiet, automationTurns: new Set<string>(), working: () => false }
+      const undrawn = nativeChatUndrawnQuietAnswers(rows, keys, turns)
+      const { foldedRows } = nativeChatTurnFold({
+        rows: rows.map((row) => nativeChatTurnFoldRow(row, 't', undefined)),
+        keptRows: quiet.keptRows,
+        settledTurnKeys: new Set(['t']),
+        expandedTurnKeys: new Set()
+      })
+      return rows.flatMap(({ id }, at) => (undrawn.has(at) || foldedRows.has(at) ? [] : [id]))
+    }
+    expect(shown({ type: 'text', text: 'NO_REPLY.md' }, stop)).toEqual(['answer'])
+    expect(shown({ type: 'image-ref', path: '/chart.png' })).toEqual(['answer'])
   })
 
   it('never drops an answer whose turn is unknown for a later one', () => {

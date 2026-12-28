@@ -208,7 +208,8 @@ export const NATIVE_CHAT_EMPTY_TURN_FOLD: NativeChatTurnFold = {
 
 /** Last assistant prose/system failure per turn, after each steer, before each steer or send-back, leading into each question, and before another reply; no answer means fold all work. */
 export function nativeChatTurnAnswerRows(
-  rows: readonly NativeChatTurnFoldRow[]
+  rows: readonly NativeChatTurnFoldRow[],
+  keptRows?: ReadonlySet<number>
 ): ReadonlySet<number> {
   const answers = new Set<number>()
   const latest = new Map<string, number>()
@@ -228,7 +229,7 @@ export function nativeChatTurnAnswerRows(
   const steerReplies = new Set<number>()
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index]!
-    if (row.goalCheckAnswer) {
+    if (row.goalCheckAnswer || keptRows?.has(index)) {
       answers.add(index)
     }
     if (row.turnKey === undefined) {
@@ -298,14 +299,17 @@ export function nativeChatTurnAnswerRows(
 /** Fold settled, unexpanded turns when they gain a duration/status row. Running turns stay open; newly settled turns start collapsed without separate disclosure cleanup. */
 export function nativeChatTurnFold({
   rows,
+  keptRows,
   settledTurnKeys,
   expandedTurnKeys
 }: {
   rows: readonly NativeChatTurnFoldRow[]
+  /** The answers given before a hidden quiet marker (`nativeChatQuietAnswers`). */
+  keptRows?: ReadonlySet<number>
   settledTurnKeys: ReadonlySet<string>
   expandedTurnKeys: ReadonlySet<string>
 }): NativeChatTurnFold {
-  const answers = nativeChatTurnAnswerRows(rows)
+  const answers = nativeChatTurnAnswerRows(rows, keptRows)
   const lastWorkByTurn = new Map<string, number>()
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index]!
