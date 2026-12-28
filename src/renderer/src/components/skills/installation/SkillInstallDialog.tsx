@@ -318,6 +318,7 @@ export function SkillInstallDialog({
             destinationPreview={destinationPreview}
             result={result}
             busy={busy}
+            hostBlocked={hostBlock !== null}
             riskSummary={installRisk!}
             onDiscard={() => void install(true)}
           >
