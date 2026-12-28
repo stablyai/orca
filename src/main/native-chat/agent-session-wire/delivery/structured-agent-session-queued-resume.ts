@@ -31,13 +31,21 @@ export function resumeStructuredAgentQueue(
       unwritten: () => ({ kind: 'no-op', outcome: { kind: 'queue-resume', resumed: false } })
     },
     // Resume lifts the whole queue's hold; Send is the way for another agent's message.
-    run: async (ctx) =>
-      (await usageLimitRefusal(context, ctx, context.deps.store.getRecord(ctx.sessionId))) ?? {
-        ok: true,
-        value: {
-          resumed: await resumeStructuredQueue(ctx.journal, ctx.fence, ctx.operationReceipt)
-        }
-      },
+    run: async (ctx) => {
+      const expected = await ctx.journal.queueResumeCauses()
+      const record = context.deps.store.getRecord(ctx.sessionId)
+      const refused = await usageLimitRefusal(context, ctx, record)
+      if (refused) {
+        return refused
+      }
+      const resumed = await resumeStructuredQueue(
+        ctx.journal,
+        ctx.fence,
+        expected,
+        ctx.operationReceipt
+      )
+      return { ok: true, value: { resumed } }
+    },
     // Replay must not lift a newer pause.
     replay: () => ({ resumed: false })
   }

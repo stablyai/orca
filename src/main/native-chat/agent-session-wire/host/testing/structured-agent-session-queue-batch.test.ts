@@ -10,6 +10,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { queueBatchAttempt } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { batchRequest, openBatchTurn } from './structured-agent-session-queue-batch.test-fixture'
+import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { withTestAgentSessionDatabase } from '../../../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
@@ -20,6 +23,8 @@ import {
 } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import {
   HOST_TEST_SESSION as SESSION,
+  HOST_TEST_THREAD,
+  HOST_TEST_NOW,
   hostTestMessage,
   hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
@@ -99,6 +104,162 @@ async function expectPreviousOrcaOpens(id: string) {
 async function liveBatch(liveTurnId = 'running-turn') {
   return { ...(await snapshot()), liveTurnId }
 }
+
+function beforeResumeWrite(change: () => Promise<unknown>) {
+  const j = journal()
+  const write = j.write.bind(j)
+  j.write = async (operation, prepare) => {
+    if (operation.kind === 'queue-resume' && !operation.onlyRestarted) {
+      j.write = write
+      await change()
+    }
+    return write(operation, prepare)
+  }
+}
+
+const superseded = {
+  ok: false,
+  refusal: { code: 'agent_session_operation_invalid', details: { reason: 'continuationSuperseded' } }
+}
+const resumed = { ok: true, value: { resumed: true } }
+
+it.each(['admitted', 'gate', 'write'])('keeps a failure ahead of Resume (%s)', async (when) => {
+  const finish = await seedQueue([hostTestMessage('keep me')])
+  const j = journal()
+  await j.appendQueueReopen(1, 'restart')
+  const [card] = await j.queuedMessages.list()
+  let failed: ReturnType<typeof j.cursor> | undefined
+  const fail = async () => {
+    failed = (await finish()).cursor
+  }
+  if (when === 'write') {
+    beforeResumeWrite(fail)
+  } else if (when === 'gate') {
+    const cut = j.reads.usageLimitCut
+    vi.spyOn(j.reads, 'usageLimitCut').mockImplementationOnce(async (options) => {
+      await fail()
+      return cut(options)
+    })
+  } else {
+    const read = j.queueResumeCauses.bind(j)
+    vi.spyOn(j, 'queueResumeCauses').mockImplementationOnce(async () => {
+      const release = Promise.withResolvers<void>()
+      const held = j.readInOrder(() => release.promise)
+      const failure = fail()
+      const baseline = await read().finally(release.resolve)
+      await Promise.all([held, failure])
+      return baseline
+    })
+  }
+  expect(await rig!.resume()).toMatchObject(superseded)
+  expect(j.cursor()).toEqual(failed)
+  expect(await j.queuedMessages.get(card!.messageId)).toMatchObject({ state: 'waiting' })
+  expect(await rig!.handoff(card!.messageId)).toBeUndefined()
+  expect(await rig!.resume()).toMatchObject(resumed)
+})
+
+it('leaves a failure committed after Resume in force', async () => {
+  const finish = await seedQueue([hostTestMessage('later')])
+  expect(await rig!.resume()).toMatchObject({ ok: true, value: { resumed: false } })
+  await journal().appendQueueReopen(1, 'restart')
+  expect(await rig!.resume()).toMatchObject(resumed)
+  await finish()
+  expect(await journal().queuedMessages.pauses()).toContainEqual(
+    expect.objectContaining({ reason: 'failed' })
+  )
+})
+
+it('allows edits, context usage and incoming mail while resuming', async () => {
+  const finish = await seedQueue([hostTestMessage('draft')])
+  const { itemId } = await finish()
+  const j = journal()
+  const [card] = await j.queuedMessages.list()
+  beforeResumeWrite(async () => {
+    const turn = await j.reads.item(itemId)
+    if (turn?.body.kind !== 'turn') {
+      throw new Error('missing turn')
+    }
+    await j.appendItem(
+      { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: 'running-turn', ordinal: 0 },
+      { ...turn.body, contextUsage: { window: { tokens: 8000, capturedAt: HOST_TEST_NOW } } },
+      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    expect(
+      await j.queuedMessages.update({
+        messageId: card!.messageId,
+        expectedBodyFingerprint: card!.fingerprint,
+        text: 'edited'
+      })
+    ).toMatchObject({ status: 'updated' })
+    await j.queuedMessages.insert({
+      messageId: hostTestOperationId(),
+      body: { ...hostTestMessage('mail'), from: { kind: 'agent', senders: [] } },
+      deliveryMode: 'queue',
+      unattended: true
+    })
+  })
+  expect(await rig!.resume()).toMatchObject(resumed)
+})
+
+it.each(['alpha', 'omega'])('compares the winner when %s joins a tied position', async (name) => {
+  const finish = await seedQueue([hostTestMessage('draft')])
+  await finish()
+  const j = journal()
+  await appendUsageLimitedTurn(j, { fence: 1, name, resetsAt: null })
+  await appendUsageLimitedTurn(j, { fence: 1, name: 'middle', resetsAt: null })
+  beforeResumeWrite(() =>
+    withTestAgentSessionDatabase(rig!.root, (db) => {
+      const position = 'sequence, sequence_index, queue_failed_at'
+      const tie = db.prepare(`UPDATE journal_items SET (${position})=(
+        SELECT ${position} FROM journal_items WHERE session_id=? AND item_id=?
+      ) WHERE session_id=? AND item_id=?`)
+      const middle = agentJournalSubmissionKey('middle')
+      expect(tie.run(SESSION, middle, SESSION, agentJournalSubmissionKey(name)).changes).toBe(1)
+    })
+  )
+  expect(await rig!.resume()).toMatchObject(name === 'omega' ? superseded : resumed)
+})
+
+it.each(['close', 'restart'] as const)('checks a backdated %s below restart', async (cause) => {
+  await seedQueue([hostTestMessage('held')])
+  const j = journal()
+  await j.appendQueueReopen(1, 'close')
+  const middle = await j.appendQueueReopen(1, 'restart')
+  await j.appendQueueReopen(1, 'restart')
+  beforeResumeWrite(() => j.appendQueueReopen(1, cause, middle.sequence))
+  expect(await rig!.resume()).toMatchObject(cause === 'close' ? superseded : resumed)
+})
+
+it('allows a pending input behind a usage-limited command', async () => {
+  const finish = await seedQueue([hostTestMessage('draft')])
+  await finish()
+  const j = journal()
+  await appendUsageLimitedTurn(j, { fence: 1, name: 'prior-limit', resetsAt: null })
+  await j.appendItem(
+    { provider: 'orca', clientMessageId: 'compact-entry' },
+    { ...hostTestMessage('/compact'), command: { name: 'compact' } },
+    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await appendUsageLimitedTurn(j, {
+    fence: 1,
+    name: 'compact:limited',
+    userItemId: agentJournalSubmissionKey('compact-entry'),
+    resetsAt: null
+  })
+  expect(await j.reads.usageLimitCut()).toMatchObject({
+    turnItemId: agentJournalSubmissionKey('prior-limit')
+  })
+  beforeResumeWrite(async () => {
+    await j.appendSubmission({
+      clientMessageId: hostTestOperationId(),
+      payloadFingerprint: 'pending',
+      body: hostTestMessage('pending'),
+      fence: 1
+    })
+    expect(await j.reads.usageLimitCut()).toBeNull()
+  })
+  expect(await rig!.resume()).toMatchObject(resumed)
+})
 
 it('admits all 51 published cards once and preserves byte-for-byte text order', async () => {
   const texts = Array.from({ length: 51 }, (_, index) => `line ${index + 1}`)

@@ -1,3 +1,4 @@
+import type { QueueResumeCauses } from '../../agent-session-journal/queued-messages/journal-domain-queue-reads'
 import type { JournalSubmissionSelector } from '../../agent-session-journal/submissions/journal-submission-selector'
 import type { JournalWriterSettled } from '../../agent-session-journal/journal-sql-failure'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
@@ -43,12 +44,13 @@ export async function markStructuredQueueReopen(
 export async function resumeStructuredQueue(
   journal: Pick<AgentSessionJournal, 'queuedMessages' | 'appendQueueResume'>,
   fence: number,
+  expected: QueueResumeCauses,
   receipt?: JournalOperationReceipt
 ): Promise<boolean> {
   if ((await structuredQueuePauses(journal)).length === 0) {
     return false
   }
-  await journal.appendQueueResume(fence, receipt)
+  await journal.appendQueueResume(fence, expected, receipt)
   return true
 }
 

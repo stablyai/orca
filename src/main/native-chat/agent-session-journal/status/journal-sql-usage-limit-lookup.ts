@@ -13,6 +13,7 @@ import {
 import { hasJournalLookupIndex } from '../database/journal-sql-index-presence'
 
 export * from '../continuation/journal-sql-continuation-boundary'
+export { earliestUsageLimitItem, smallUsageLimitItem }
 
 const POSITION = 'sequence,sequence_index,ordinal'
 const REVERSE_POSITION = 'sequence DESC,sequence_index DESC,ordinal DESC'

@@ -1,3 +1,6 @@
+import { isDeepStrictEqual } from 'node:util'
+import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { QueueResumeCauses } from '../queued-messages/journal-domain-queue-reads'
 import type {
   AgentJournalCursor,
   AgentJournalItemIdentity
@@ -300,8 +303,35 @@ export abstract class SqlJournalAppends {
     return this.reads.turnWasRemoved(turnId)
   }
 
-  appendQueueResume(fence: number, receipt?: JournalOperationReceipt): Promise<AgentJournalCursor> {
-    return this.answerOf(this.write({ kind: 'queue-resume', fence }, receipted(receipt)))
+  async queueResumeCauses(): Promise<QueueResumeCauses> {
+    const result = await this.reads.queue({
+      kind: 'resume-causes',
+      facts: { reopenFloor: this.reopenFloor() }
+    })
+    if (result.kind !== 'resume-causes') {
+      throw new Error('Expected queue resume causes')
+    }
+    return result.causes
+  }
+
+  appendQueueResume(
+    fence: number,
+    expected: QueueResumeCauses,
+    receipt?: JournalOperationReceipt
+  ): Promise<AgentJournalCursor> {
+    return this.answerOf(
+      this.write({ kind: 'queue-resume', fence }, async () => {
+        // This lane stays held through commit. A later failure will follow the lift.
+        if (!isDeepStrictEqual(expected, await this.queueResumeCauses())) {
+          throw agentSessionRefusalError(
+            'agent_session_operation_invalid',
+            { reason: 'continuationSuperseded' },
+            'This chat has moved on. Check the latest messages before continuing.'
+          )
+        }
+        return { receipt }
+      })
+    )
   }
 
   appendQueueReopen(
