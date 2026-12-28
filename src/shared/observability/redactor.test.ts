@@ -367,6 +367,9 @@ describe('redactor — URL userinfo', () => {
     ],
     ['https://alice@corp.com:s3cret@gitlab.com/org/repo', 'https://[redacted]@gitlab.com/org/repo'],
     ['HTTPS://alice:secret@example.com/repo', 'HTTPS://[redacted]@example.com/repo'],
+    ['https://user:pa#ss@host/r', 'https://[redacted]@host/r'],
+    ['https://user:pa?ss@host/r', 'https://[redacted]@host/r'],
+    ['https://user:pa"ss@host/r', 'https://[redacted]@host/r'],
     [
       'GET https://api.example.com?email=alice@example.com {"endpoint":"https://orca.dev","email":"alice@corp.com"} https://docs.example.com#section@v2',
       'GET https://api.example.com?email=alice@example.com {"endpoint":"https://orca.dev","email":"alice@corp.com"} https://docs.example.com#section@v2'
