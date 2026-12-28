@@ -1,6 +1,5 @@
 // Named for the Node test runtime, as in Electron main: Bun's built-in ws exposes no network socket.
 import { once } from 'node:events'
-import type { IncomingMessage } from 'node:http'
 import type { Socket } from 'node:net'
 import { expect, it, vi } from 'vitest'
 import { WebSocket, WebSocketServer } from 'ws'
@@ -10,7 +9,9 @@ it('counts only an arriving reply as progress, however pings and pongs split acr
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
   await once(server, 'listening')
   const address = server.address()
-  const accepted = once(server, 'connection') as Promise<[WebSocket, IncomingMessage]>
+  let host!: Socket
+  server.once('connection', (_, request) => (host = request.socket))
+  const accepted = once(server, 'connection')
   const ws = new WebSocket(
     `ws://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`,
     { perMessageDeflate: false }
@@ -18,7 +19,7 @@ it('counts only an arriving reply as progress, however pings and pongs split acr
   let network!: Socket
   ws.once('upgrade', (response) => (network = response.socket))
   await once(ws, 'open')
-  const host = (await accepted)[1].socket
+  await accepted
   const onReplyBytes = vi.fn()
   const stop = startRemoteRuntimeRequestSocketLiveness(ws, network, () => {}, onReplyBytes)
   const arrive = async (...bytes: number[]) => {

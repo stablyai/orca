@@ -37,8 +37,8 @@ import {
 } from '../connectivity/runtime-environment-manual-disconnect'
 import { traceTrackedRpcCall } from '../../../observability/slow-rpc-trace'
 import { sendDesktopOneShotRequest } from './desktop-staged-reply-policy'
-import { remoteRuntimeOneLinkFor } from '../../../../shared/remote-runtime/control/remote-runtime-one-link'
-import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { remoteRuntimeOneLinkFor } from '#shared/remote-runtime/control/remote-runtime-one-link'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { isRequestUnsent } from './runtime-environment-call-failure'
 import { recordRemoteOutcome } from '../../../telemetry/remote-outcome-rollup'
 
