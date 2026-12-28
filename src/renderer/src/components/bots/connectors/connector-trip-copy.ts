@@ -8,7 +8,7 @@ import { botGitHubErrorMessage } from '../github/bot-github-copy'
 import { botLinearErrorMessage } from '../linear/bot-linear-copy'
 import { botSlackErrorMessage } from '../slack/bot-slack-copy'
 
-// Teams has no screen yet.
+// Teams' sign-in ends in its own setup dialog.
 type CopiedSource = Exclude<ConnectorConnectSource, 'teams'>
 
 /** Sign in with Slack's own trip codes; the rest are Slack setup's. */

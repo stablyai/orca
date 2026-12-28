@@ -1,5 +1,6 @@
 import { BotIMessageSetup } from '#shared/rpc-contract/bots-connector-setup-params'
 import { defineMethod } from '../../../core'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const BOT_IMESSAGE_SETUP = defineMethod({
   name: 'bots.imessage.setup',
@@ -8,7 +9,7 @@ export const BOT_IMESSAGE_SETUP = defineMethod({
   // Gated on bots.chat-app-people.v1; older hosts refuse it here.
   callers: { phone: 'execution-host', teammate: 'accountWide' },
   params: BotIMessageSetup,
-  handler: async (action, ctx) => {
+  handler: async (action, ctx): Promise<RpcResultByMethod['bots.imessage.setup']> => {
     const host = ctx.runtime.imessageHost
     if (!host) {
       return { ok: false, error: 'unavailable' }

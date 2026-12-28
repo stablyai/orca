@@ -80,14 +80,14 @@ export async function readQuestionPartyFacts(
         ...runs,
         ...openDispatchMailboxes(db, 'assignee_orca_session_id', ids)
       ]
-      if (turn === 'awaits-person') {
-        awaitingPerson.set(party, new Set(ownedMailboxes))
-      }
       const all = new Set([
         ...(worker ? [worker.handle] : []),
         ...ids.map((id) => `${ORCA_SESSION_ADDRESS_PREFIX}${id}`),
         ...ownedMailboxes
       ])
+      if (turn === 'awaits-person') {
+        awaitingPerson.set(party, all)
+      }
       mailboxes.set(
         party,
         [...all].filter((mailbox) => reads.chatReceiving(mailbox) === live)

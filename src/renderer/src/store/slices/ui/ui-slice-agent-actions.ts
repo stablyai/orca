@@ -97,7 +97,11 @@ export function createUiAgentActions(
         targets.some((target) => target.status === 'eligible') &&
         (previousMode?.id !== args.id || previousMode.worktreeId !== args.worktreeId)
       ) {
-        get().revealWorktreeInSidebar(args.worktreeId, { behavior: 'auto', highlight: true })
+        get().revealWorktreeInSidebar(args.worktreeId, {
+          behavior: 'auto',
+          highlight: true,
+          unfoldSection: true
+        })
       }
     },
     diffNotesSendMenuOpenRequest: null,

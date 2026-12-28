@@ -60,9 +60,33 @@ export function botHomeAgent(
   return home && home.sessionId === share.homeSessionId ? home.agent : undefined
 }
 
-/** Every Home made so far: the owner's first, then each usable account share's. */
+/** Every Home made so far: the owner's first, then each usable account share's. A teammate's copy
+ *  reads the owner's and teammates' Homes from `shareViewer`, as `botHome` does. */
 export function botHomes(bot: HomeBot): { of: BotHomeOf; sessionId: string; name?: string }[] {
-  const owner = bot.chatSessionId ? [{ of: 'owner' as const, sessionId: bot.chatSessionId }] : []
+  const homes: { of: BotHomeOf; sessionId: string; name?: string }[] = bot.chatSessionId
+    ? [{ of: 'owner', sessionId: bot.chatSessionId }]
+    : []
+  const viewer = bot.shareViewer
+  if (viewer && !bot.shares) {
+    const seen = new Set(homes.map((home) => home.sessionId))
+    const others = [
+      ...(viewer.ownerHomeSessionId
+        ? [{ accountId: OWNER_VIEW_ACCOUNT, sessionId: viewer.ownerHomeSessionId }]
+        : []),
+      ...viewer.teammates.flatMap((person) =>
+        person.homeSessionId
+          ? [{ accountId: person.accountId, sessionId: person.homeSessionId }]
+          : []
+      )
+    ]
+    for (const { accountId, sessionId } of others) {
+      if (!seen.has(sessionId)) {
+        seen.add(sessionId)
+        homes.push({ of: { accountId }, sessionId, name: botSharePersonName(bot, accountId) })
+      }
+    }
+    return homes
+  }
   const teammates = (bot.shares ?? []).flatMap((share) =>
     share.kind === 'account' && botShareUsable(share) && share.homeSessionId
       ? [
@@ -74,7 +98,7 @@ export function botHomes(bot: HomeBot): { of: BotHomeOf; sessionId: string; name
         ]
       : []
   )
-  return [...owner, ...teammates]
+  return [...homes, ...teammates]
 }
 
 /** Whether that person may have a Home: the owner always; a teammate while their share is usable. */
