@@ -60,8 +60,6 @@ export async function forgetDeletedBot(
   await revokeDeletedBotShareDevices(host.botShareDevices, botId)
   void forgetOnTelegram(messaging, botId)?.catch(() => undefined)
   void messaging.larkHost?.forgetBot(botId).catch(() => undefined)
-  // Again: one may have been connected since the delete began.
-  void messaging.chatAppHostLifecycle?.forgetBot(botId).catch(() => undefined)
   void bots.slackIcons.forget(botId).catch(() => undefined)
 }
 

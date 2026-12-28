@@ -14,6 +14,7 @@ export function createBotRecords(
     written: BotControllerDependencies['notifyBotsWritten']
     leaveGroups: (botId: string) => Promise<void>
     forget: (botId: string) => Promise<void>
+    forgetLogins: (botId: string) => Promise<void>
     servedProfileId: () => string | null
   }
 ): BotController {
@@ -38,6 +39,7 @@ export function createBotRecords(
       ).catch((error: unknown) => {
         console.warn("[bots] could not move the bot's automations to its new agent", error)
       }),
+    forgetLogins: parts.forgetLogins,
     leaveBotGroups: parts.leaveGroups,
     botsRoot: () => botsRootFolder(),
     slackIconsRoot: () => join(getProfileUserDataPath(), 'bot-slack-icons'),

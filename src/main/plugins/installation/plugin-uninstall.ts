@@ -1,13 +1,7 @@
 import type { PluginLockfile } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import type { Store } from '../../persistence/loading-store/store'
 import { isBundledPluginKey } from '../bootstrap/plugin-bundled-bootstrap'
-import {
-  getPluginsDataDir,
-  getUserPluginsDir,
-  isInvalidDiscoveredPlugin
-} from '../discovery/plugin-discovery'
-import { pluginHoldsConnection } from '../workers/worker-admission/plugin-chat-app-connection'
-import { preparePluginRemoval } from './plugin-removal-events'
+import { getPluginsDataDir, getUserPluginsDir } from '../discovery/plugin-discovery'
 import { clearRemovedPluginSettings } from './plugin-removal-settings'
 import type { PluginService } from '../plugin-service'
 import { readPluginLockfile, removeInstalledPlugin } from './plugin-install'
@@ -57,13 +51,6 @@ export async function uninstallInstalledPlugin(input: {
   const { bundledPluginRoot } = pluginService.options
   const shipped =
     bundledPluginRoot !== undefined && (await isBundledPluginKey(bundledPluginRoot, pluginKey))
-  const installed = pluginService.getDiscovered().find((plugin) => plugin.pluginKey === pluginKey)
-  if (
-    installed &&
-    (isInvalidDiscoveredPlugin(installed) || pluginHoldsConnection(installed.manifest))
-  ) {
-    await preparePluginRemoval(pluginKey)
-  }
   await pluginService.removePlugin(pluginKey, () =>
     removeInstalledPlugin({
       pluginsDir,
