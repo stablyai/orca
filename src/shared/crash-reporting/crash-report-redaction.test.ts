@@ -202,7 +202,7 @@ it('redacts forward-slash Windows drive and home paths without touching tilde pr
     'C:/secret.txt and C:/Users/alice/My\\ Docs/b.log'
   ].join(' ')
   const winOut = sanitizeCrashReportString(winInput, 4_000)
-  expect(winOut).toBe('open [redacted-path], [redacted-path] and [redacted-path]')
+  expect(winOut).toBe('open "[redacted-path]", [redacted-path] and [redacted-path]')
   expect(sanitizeCrashReportString(winOut, 4_000)).toBe(winOut)
 
   const homeInput = [
@@ -213,7 +213,7 @@ it('redacts forward-slash Windows drive and home paths without touching tilde pr
   expect(homeOut).toBe(
     [
       'read [redacted-path] and [redacted-path] and',
-      '[redacted-path], [redacted-path], [redacted-path] and [redacted-path]'
+      '"[redacted-path]", \'[redacted-path]\', `[redacted-path]` and [redacted-path]'
     ].join(' ')
   )
   expect(sanitizeCrashReportString(homeOut, 4_000)).toBe(homeOut)
@@ -232,4 +232,17 @@ it('stops a path before the next word or secret', () => {
   expect(sanitizeCrashReportString('C:/app,password: hunter2 x')).toBe(
     '[redacted-path],password=[redacted] x'
   )
+  const token = 'a1b2c3d4e5f6g7h8i9j0k1l2'
+  for (const [input, expected] of [
+    ['"C:/app failed, password="hunter2 abc"', '"[redacted-path], password=[redacted]'],
+    ['"~/app failed, password="hunter2 abc"', '"[redacted-path], password=[redacted]'],
+    ["'C:/app, password=it'sME", "'[redacted-path], password=[redacted]"],
+    [`C:/app,Bearer ${token} x`, '[redacted-path],[redacted-secret] x'],
+    [`~/app,bearer ${token} x`, '[redacted-path],[redacted-secret] x'],
+    ['C:/Users/alice/a,password:hunt,er2 x', '[redacted-path] x'],
+    ['password="C:/a b token=x y z"', 'password=[redacted]'],
+    ['password: "a \\"C:/x\\" b"', 'password=[redacted]']
+  ]) {
+    expect(sanitizeCrashReportString(input)).toBe(expected)
+  }
 })

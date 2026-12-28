@@ -44,7 +44,14 @@ const SECRET_ASSIGNMENT_PATTERN = new RegExp(
   'gi'
 )
 
-const PATH_CHAR = String.raw`[^\s"'\x60<>)]`
+// `C:/` and `~` paths must not swallow part of a secret and leave the rest in plain text. They stop at its
+// marker, skip a path that is itself a secret's value, and keep quotes with the backslashes that escape them.
+const SECRET_MARKER = String.raw`(?:${NEXT_SECRET}|[\s,;&{]{0,8}\bBearer\s)`
+const NOT_SECRET_VALUE = String.raw`(?<!\b${SECRET_KEY}${SECRET_KEY_END}\s*(?:\\?["'\x60])?)`
+const ESCAPED_QUOTE = String.raw`\\{1,8}["'\x60]`
+const PATH_CHAR = String.raw`(?!${SECRET_MARKER}|${ESCAPED_QUOTE})[^\s"'\x60<>)]`
+const ESCAPED_SPACE = String.raw`(?!${SECRET_MARKER})(?<=\\) `
+const POSIX_PATH = String.raw`(?<![A-Za-z0-9./])\/[A-Za-z0-9._-]+\/[^\s"'\x60<>)]*`
 
 // Quoted paths retain spaces; unquoted paths stop at whitespace to preserve prose.
 const PATH_PATTERNS = [
@@ -53,16 +60,19 @@ const PATH_PATTERNS = [
   /\bfile:\/\/[^\s"'`<>)]+/gi,
   new RegExp(QUOTED_FORWARD_SLASH_WSL_PATH_SOURCE, 'gi'),
   new RegExp(UNQUOTED_FORWARD_SLASH_WSL_PATH_SOURCE, 'gi'),
-  /(["'`])(?:\/[A-Za-z0-9._-]+\/|~[\\/])(?:(?!\1)[^<>\n\r])+\1/gi,
-  /(["'`])[A-Za-z]:[\\/](?:(?!\1)[^<>\n\r])+\1/gi,
+  /(["'`])\/[A-Za-z0-9._-]+\/(?:(?!\1)[^<>\n\r])+\1/g,
+  /(["'`])[A-Za-z]:\\(?:(?!\1)[^<>\n\r])+\1/gi,
   /(["'`])\\\\[^\\\s"'`<>\n\r)]+\\(?:(?!\1)[^<>\n\r])+\1/gi,
-  // These stop before a `password:` key: a path that took the key would leave its value in plain text.
   new RegExp(
-    String.raw`(?<![A-Za-z0-9._/-])~(?:\/(?:${BEFORE_NEXT_SECRET}(?:\\ |${PATH_CHAR}))+|\\(?:${BEFORE_NEXT_SECRET}${PATH_CHAR})+)`,
+    String.raw`(?<=(["'\x60]))(?=~[\\/]|[A-Z]:\/)${NOT_SECRET_VALUE}(?:~|[A-Z]:)(?!.\1)(?=((?:${POSIX_PATH}|(?!\1|${SECRET_MARKER}|${ESCAPED_QUOTE})[^<>\n\r])*))\2(?=\\*\1|${SECRET_MARKER})`,
     'gi'
   ),
   new RegExp(
-    String.raw`(?<![A-Za-z0-9])[A-Z]:\/(?:${BEFORE_NEXT_SECRET}(?:\\ |${PATH_CHAR}))*`,
+    String.raw`(?<![A-Za-z0-9._/+~-])(?=~[\\/][^\s"'\x60<>)])${NOT_SECRET_VALUE}~(?:(?=\\)(?:${PATH_CHAR})+|(?:${POSIX_PATH}|${PATH_CHAR}|${ESCAPED_SPACE})+)`,
+    'gi'
+  ),
+  new RegExp(
+    String.raw`(?<![A-Za-z0-9])(?=[A-Z]:\/)${NOT_SECRET_VALUE}[A-Z]:(?:${POSIX_PATH}|${PATH_CHAR}|${ESCAPED_SPACE})+`,
     'gi'
   ),
   /(?<![A-Za-z0-9./])\/[A-Za-z0-9._-]+\/(?:\\ |[^\s"'`<>)]*)/g,
