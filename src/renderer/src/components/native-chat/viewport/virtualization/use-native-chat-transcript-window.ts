@@ -1,11 +1,12 @@
 // Virtualizer owns row anchoring (the fallback anchor covers rows it drops); scroll hook owns follow intent. Use container coordinates and never reattach a parked reader from geometry alone.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useVirtualizer } from '@tanstack/react-virtual'
+import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
 import {
   createLiveScrollToFn,
   isRowAboveReader,
   markLayoutCommitted,
+  noteReaderTravel,
   readerMovedBeforeCommit
 } from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
@@ -106,6 +107,13 @@ export function useNativeChatTranscriptWindow({
       }),
     [programmaticScrollMarks]
   )
+  const virtualizerRef = useRef<Virtualizer<HTMLDivElement, Element> | null>(null)
+  // Declared before the virtualizer's own layout effect, to run before it.
+  useLayoutEffect(() => {
+    if (virtualizerRef.current) {
+      noteReaderTravel(virtualizerRef.current)
+    }
+  })
   // Keep offscreen sizes as estimates through reflows; ResizeObserver refreshes mounted rows.
   const virtualizer = useVirtualizer({
     count: slots.length,
@@ -135,6 +143,7 @@ export function useNativeChatTranscriptWindow({
     isVisible && !unfoldedForFind && revealIndex < 0
   )
   useLayoutEffect(() => {
+    virtualizerRef.current = virtualizer
     virtualizerScrollOffset.current = () => virtualizer.scrollOffset
   }, [virtualizer])
   useNativeChatKeptRowSizesEffects({
