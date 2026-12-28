@@ -1,6 +1,8 @@
 import { defineMethod } from '../../core'
 import {
   ArtifactsDeleteParams,
+  ArtifactUpdateSourceParams,
+  ArtifactUpdateTargetParams,
   ListOptions,
   MobileArtifactListParams,
   SourceRequest,
@@ -8,6 +10,32 @@ import {
 } from '../../../../../shared/rpc-contract/artifacts/artifacts-params'
 
 export const ARTIFACT_METHODS = [
+  defineMethod({
+    name: 'artifacts.resolveUpdateSource',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ArtifactUpdateTargetParams,
+    handler: (params, { runtime, caller, plugin }) => {
+      if (caller?.kind !== 'desktop' || plugin !== undefined) {
+        throw new Error('Artifact source lookup requires the local desktop.')
+      }
+      return runtime.parts.commands.artifacts.resolveUpdateSource(params)
+    }
+  }),
+  defineMethod({
+    name: 'artifacts.updateSelected',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ArtifactUpdateSourceParams,
+    handler: (params, { runtime, caller, plugin }) => {
+      if (caller?.kind !== 'desktop' || plugin !== undefined) {
+        throw new Error('Artifact updates require the local desktop.')
+      }
+      return runtime.parts.commands.artifacts.updateSelected(params)
+    }
+  }),
   defineMethod({
     name: 'artifacts.mobileAvailability',
     permission: 'workspace',

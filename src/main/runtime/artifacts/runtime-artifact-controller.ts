@@ -6,6 +6,8 @@ import type {
   ArtifactListPage,
   ArtifactPublishedLink,
   ArtifactPublishResult,
+  ArtifactUpdateSource,
+  ArtifactUpdateTarget,
   ArtifactWriteRequest
 } from '../../../shared/artifacts/artifacts'
 import { isArtifactSharingEnabled } from '../../../shared/artifacts/artifact-sharing-gate'
@@ -43,6 +45,16 @@ export class RuntimeArtifactController {
     request: ArtifactCloudOptions & { sourceKey: string }
   ): Promise<ArtifactCloudOperation<ArtifactPublishedLink | null>> {
     return this.requireService().getPublishedLink(request)
+  }
+
+  resolveUpdateSource(
+    target: ArtifactUpdateTarget
+  ): Promise<ArtifactCloudOperation<ArtifactUpdateSource | null>> {
+    return this.requireService().resolveUpdateSource(target)
+  }
+
+  updateSelected(source: ArtifactUpdateSource): Promise<ArtifactCloudOperation<ArtifactListItem>> {
+    return this.requireService().updateSelected(source)
   }
 
   share(request: ArtifactWriteRequest): Promise<ArtifactCloudOperation<ArtifactListItem>> {

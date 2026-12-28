@@ -92,6 +92,16 @@ async function intentExists(path: string): Promise<boolean> {
   }
 }
 
+/** Row updates must not supersede an unfinished create owned by the workspace publisher. */
+export function hasArtifactCreateIntent(
+  profileId: string,
+  userDataPath: string,
+  sourceKey: string,
+  scope: ArtifactShareScope
+): Promise<boolean> {
+  return intentExists(intentPath(profileId, userDataPath, sourceKey, scope))
+}
+
 export async function getArtifactCreateIntent(
   profileId: string,
   userDataPath: string,

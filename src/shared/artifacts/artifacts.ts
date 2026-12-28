@@ -84,6 +84,15 @@ export type ArtifactPublishedLink = {
   shareUrl: string
 }
 
+export type ArtifactUpdateSource = {
+  slug: string
+  shareUrl: string
+  sourceKey: string
+  revision: string
+}
+
+export type ArtifactUpdateTarget = Pick<ArtifactUpdateSource, 'slug' | 'shareUrl'>
+
 export type ArtifactCloudOptions = {
   apiUrl?: string
   authToken?: string

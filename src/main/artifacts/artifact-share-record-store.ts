@@ -98,6 +98,37 @@ function matchesScopeIdentity(record: ArtifactShareRecord, scope: ArtifactShareS
   )
 }
 
+/** A list row identifies a destination, never a local file. Do not guess between matches. */
+export async function findArtifactUpdateSource(
+  profileId: string,
+  userDataPath: string,
+  scope: ArtifactShareScope,
+  target: { slug: string; shareUrl: string }
+): Promise<{ path: string; record: ArtifactShareRecord; lifecycle: string } | null> {
+  const { shares, lifecycleGeneration, lifecycleNonce } = await readRecordsAsync(
+    profileId,
+    userDataPath
+  )
+  let match: string | null = null
+  for (const key in shares) {
+    const record = shares[key]
+    if (record.slug !== target.slug || !matchesScope(record, scope)) {
+      continue
+    }
+    if (match !== null || record.shareUrl !== target.shareUrl) {
+      return null
+    }
+    match = key
+  }
+  return match === null
+    ? null
+    : {
+        path: match,
+        record: shares[match],
+        lifecycle: `${lifecycleGeneration}:${lifecycleNonce}`
+      }
+}
+
 export async function getArtifactShareRecord(
   profileId: string,
   userDataPath: string,

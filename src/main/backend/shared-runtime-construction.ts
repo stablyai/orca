@@ -202,14 +202,20 @@ export function attachSharedRuntimeHostPorts(
 /** Desktop and headless hosts publish artifacts, skills and bots under their own Orca account. */
 export function configureSharedCloudServices(
   runtime: OrcaRuntimeService,
-  options: { userDataPath: string; isPackaged: boolean; getSettings: () => GlobalSettings }
+  options: {
+    userDataPath: string
+    isPackaged: boolean
+    getSettings: () => GlobalSettings
+    authorizeArtifactSource?: (path: string) => Promise<string>
+  }
 ): void {
   const { userDataPath, isPackaged, getSettings } = options
   runtime.parts.commands.artifacts.setService(
     new ArtifactCloudService(
       userDataPath,
       () => isArtifactSharingEnabled(getSettings()),
-      () => runtime.publishingServerName()
+      () => runtime.publishingServerName(),
+      options.authorizeArtifactSource
     )
   )
   runtime.setSkillCloudService(

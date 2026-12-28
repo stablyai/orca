@@ -16,6 +16,7 @@ import {
 } from './ArtifactsPageStates'
 import { useArtifactPagination } from './useArtifactPagination'
 import { useArtifactDeletion } from './use-artifact-deletion'
+import { useArtifactUpdate } from './use-artifact-update'
 import { ArtifactLiveRegion } from './ArtifactLiveRegion'
 import { appStoreActions } from '@/store/actions'
 
@@ -68,6 +69,7 @@ export default function ArtifactsPage(): React.JSX.Element {
     nextCursor,
     loadArtifacts,
     loadMoreArtifacts,
+    replaceArtifact,
     removeArtifact,
     setError
   } = useArtifactPagination(authStatus, refreshAuth)
@@ -81,6 +83,17 @@ export default function ArtifactsPage(): React.JSX.Element {
   const filterButtonRef = useRef<HTMLButtonElement>(null)
   const pageId = useId()
   const restoreFocus = (): void => focusIfDropped(filterButtonRef, pageId)
+  const {
+    menu: updateMenu,
+    mutating,
+    deleteWithUpdateGuard
+  } = useArtifactUpdate({
+    accountIdentity,
+    blocked: publishingBlocked || publishingBlockedByTeam,
+    deleteArtifacts,
+    replaceArtifact,
+    restoreFocus
+  })
   const selectedArtifact =
     selectedSlug === null
       ? null
@@ -187,13 +200,14 @@ export default function ArtifactsPage(): React.JSX.Element {
       ) : (
         <ArtifactCollection
           artifacts={artifacts}
-          deleteBusy={deleteBusy}
+          deleteBusy={deleteBusy || mutating}
+          updateMenu={updateMenu}
           deletingSlugs={deletingSlugs}
           filterButtonRef={filterButtonRef}
           restoreFocus={restoreFocus}
           selectedSlug={selectedSlug}
           selectArtifact={setSelectedSlug}
-          deleteArtifacts={deleteArtifacts}
+          deleteArtifacts={deleteWithUpdateGuard}
           clearSelectionRef={clearSelectionRef}
           hasMore={Boolean(nextCursor)}
           loading={loading}
@@ -218,10 +232,10 @@ export default function ArtifactsPage(): React.JSX.Element {
       <ArtifactDetailDrawer
         item={selectedArtifact}
         deleting={selectedArtifact ? deletingSlugs.has(selectedArtifact.artifact.slug) : false}
-        deleteDisabled={deleteBusy}
+        deleteDisabled={deleteBusy || mutating}
         onClose={() => setSelectedSlug(null)}
         onClosed={restoreFocus}
-        onDelete={(target) => void deleteArtifacts([target])}
+        onDelete={(target) => void deleteWithUpdateGuard([target])}
       />
     </RailPage>
   )

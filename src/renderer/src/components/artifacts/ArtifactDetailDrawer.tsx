@@ -54,7 +54,7 @@ export function ArtifactDetailDrawer({
               onClose={onClose}
               onDelete={onDelete}
             />
-            <ArtifactPreview shareUrl={item.shareUrl} />
+            <ArtifactPreview key={item.artifact.updatedAt} shareUrl={item.shareUrl} />
           </div>
         ) : null}
       </SheetContent>

@@ -30,6 +30,23 @@ export const SourceRequest = lazyZodSchema(() =>
   })
 )
 
+const artifactUpdateTargetFields = () => ({
+  slug: z.string().min(1).max(512),
+  shareUrl: z.string().min(1).max(2_048)
+})
+
+export const ArtifactUpdateTargetParams = lazyZodSchema(() =>
+  z.strictObject(artifactUpdateTargetFields())
+)
+
+export const ArtifactUpdateSourceParams = lazyZodSchema(() =>
+  z.strictObject({
+    ...artifactUpdateTargetFields(),
+    sourceKey: z.string().min(1).max(32_768),
+    revision: z.string().min(1).max(2_048)
+  })
+)
+
 export const WriteRequest = lazyZodSchema(() =>
   z
     .object({

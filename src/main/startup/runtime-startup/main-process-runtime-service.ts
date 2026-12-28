@@ -2,6 +2,7 @@ import {
   desktopWorkspaceSleepPlatform,
   installDesktopWorkspaceVmWaker
 } from '../../runtime/construction/desktop-workspace-services'
+import { resolveAuthorizedPath } from '../../filesystem/access/filesystem-auth'
 import { forgetServersExcept } from '../../runtime/workspace-layout/remote-server-removed-servers'
 import {
   setAfterRuntimeEnvironmentRemoval,
@@ -248,6 +249,7 @@ export function configureRuntimeServices(
     throw new Error('Account services must be initialized before runtime wiring')
   }
   configureSharedCloudServices(runtime, {
+    authorizeArtifactSource: (path) => resolveAuthorizedPath(path, store),
     userDataPath,
     isPackaged,
     getSettings: () => store.getSettings()

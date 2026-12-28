@@ -6,6 +6,8 @@ import type {
   ArtifactListPage,
   ArtifactListItem,
   ArtifactPublishedLink,
+  ArtifactUpdateSource,
+  ArtifactUpdateTarget,
   ArtifactPublishResult,
   ArtifactWriteRequest
 } from '../../shared/artifacts/artifacts'
@@ -28,6 +30,8 @@ import {
 } from './artifact-share-record-store'
 import { artifactRequest, artifactWriteBody } from './artifact-cloud-request'
 import { ArtifactPublisher } from './artifact-publisher'
+import { inspectArtifactSource, readConfirmedArtifact } from './artifact-update-source'
+import type { ArtifactShareRecord } from './artifact-share-record-retention'
 import { OrcaCloudRequestError } from '../orca-profiles/cloud-auth/profile-cloud-client'
 import { isTeamFeatureBlocked } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
@@ -71,7 +75,8 @@ export class ArtifactCloudService {
     private readonly userDataPath: string,
     private readonly isSharingEnabled: () => boolean,
     /** Names a headless publishing server in refusals; null keeps a desktop's device wording. */
-    private readonly publishingServerName: () => string | null = () => null
+    private readonly publishingServerName: () => string | null = () => null,
+    private readonly authorizeArtifactSource?: (path: string) => Promise<string>
   ) {
     this.publisher = new ArtifactPublisher(userDataPath)
   }
@@ -131,32 +136,73 @@ export class ArtifactCloudService {
         if (!record) {
           throw new Error('This file has not been shared from the active Orca profile.')
         }
-        return this.publisher.runForSlug(record.slug, auth, async () => {
-          auth.assertCanSend()
-          const response = await artifactRequest<ArtifactListItem>(
-            apiUrl,
-            token,
-            `/${record.slug}`,
-            {
-              method: 'PUT',
-              editToken: record.editToken,
-              body: artifactWriteBody(request),
-              rateLimitReplay: auth.rateLimitReplay
-            }
-          )
-          await refreshArtifactShareRecordExpiration(
-            auth.profileId,
-            this.userDataPath,
-            request.sourceKey,
-            auth.scope,
-            record,
-            response.artifact.expiresAt,
-            auth.assertCurrent
-          )
-          return response
-        })
+        return this.publisher.runForSlug(record.slug, auth, () =>
+          this.putExisting(request, record, token, apiUrl, auth, auth.rateLimitReplay)
+        )
       })
     )
+  }
+
+  resolveUpdateSource(
+    target: ArtifactUpdateTarget
+  ): Promise<ArtifactCloudOperation<ArtifactUpdateSource | null>> {
+    return this.withSharingAuth({}, async (_token, _apiUrl, auth) => {
+      const source = await inspectArtifactSource(
+        target,
+        auth,
+        this.userDataPath,
+        this.authorizeArtifactSource
+      )
+      auth.assertCanSend()
+      return source?.source ?? null
+    })
+  }
+
+  updateSelected(source: ArtifactUpdateSource): Promise<ArtifactCloudOperation<ArtifactListItem>> {
+    return this.withSharingAuth({}, (token, apiUrl, auth) =>
+      this.publisher.runForSource(source.sourceKey, auth, () =>
+        // Deletion only takes the slug lock. Wait for both locks before resolving the file.
+        this.publisher.runForSlug(source.slug, auth, async () => {
+          auth.assertCanSend()
+          const { request, record } = await readConfirmedArtifact(
+            source,
+            auth,
+            this.userDataPath,
+            this.authorizeArtifactSource
+          )
+          this.assertSharingAllowed()
+          // A delayed replay would bypass file authorization and revision checks.
+          return this.putExisting(request, record, token, apiUrl, auth)
+        })
+      )
+    )
+  }
+
+  private async putExisting(
+    request: ArtifactWriteRequest,
+    record: ArtifactShareRecord,
+    token: string,
+    apiUrl: string,
+    auth: ArtifactAuthContext,
+    rateLimitReplay?: ArtifactAuthContext['rateLimitReplay']
+  ): Promise<ArtifactListItem> {
+    auth.assertCanSend()
+    const response = await artifactRequest<ArtifactListItem>(apiUrl, token, `/${record.slug}`, {
+      method: 'PUT',
+      editToken: record.editToken,
+      body: artifactWriteBody(request),
+      rateLimitReplay
+    })
+    await refreshArtifactShareRecordExpiration(
+      auth.profileId,
+      this.userDataPath,
+      request.sourceKey,
+      auth.scope,
+      record,
+      response.artifact.expiresAt,
+      auth.assertCurrent
+    )
+    return response
   }
 
   unshare(
@@ -205,19 +251,20 @@ export class ArtifactCloudService {
     )
   }
 
+  private assertSharingAllowed(): void {
+    if (isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)) {
+      throw new ArtifactSharingBlockedByTeamError()
+    }
+    assertArtifactSharingAllowed(this.isSharingEnabled, this.publishingServerName())
+  }
+
   private async withSharingAuth<T>(
     options: ArtifactCloudOptions,
     operation: (token: string, apiUrl: string, auth: ArtifactAuthContext) => Promise<T>
   ): Promise<ArtifactCloudOperation<T>> {
-    const assertAllowed = (): void => {
-      if (isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)) {
-        throw new ArtifactSharingBlockedByTeamError()
-      }
-      assertArtifactSharingAllowed(this.isSharingEnabled, this.publishingServerName())
-    }
-    assertAllowed()
+    this.assertSharingAllowed()
     return this.withAuth(options, (token, apiUrl, auth) => {
-      assertAllowed()
+      this.assertSharingAllowed()
       // A replay after a rate-limit wait is a new public write; the switch or team may have changed.
       const { assertCanReplay } = auth.rateLimitReplay
       return operation(token, apiUrl, {
@@ -226,7 +273,7 @@ export class ArtifactCloudService {
           ...auth.rateLimitReplay,
           assertCanReplay: () => {
             assertCanReplay()
-            assertAllowed()
+            this.assertSharingAllowed()
           }
         }
       })

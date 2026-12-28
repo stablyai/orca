@@ -164,6 +164,8 @@ import {
   AiVaultSessionTitlesParams
 } from './ai-vault/ai-vault-params'
 import {
+  ArtifactUpdateSourceParams,
+  ArtifactUpdateTargetParams,
   ArtifactsDeleteParams,
   ListOptions,
   MobileArtifactListParams,
@@ -1516,9 +1518,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'artifacts.mobileAvailability': null,
   'artifacts.mobileList': MobileArtifactListParams,
   'artifacts.publish': WriteRequest,
+  'artifacts.resolveUpdateSource': ArtifactUpdateTargetParams,
   'artifacts.share': WriteRequest,
   'artifacts.unshare': SourceRequest,
   'artifacts.update': WriteRequest,
+  'artifacts.updateSelected': ArtifactUpdateSourceParams,
   'automation.cancelRun': AutomationRunRef,
   'automation.create': AutomationCreate,
   'automation.delete': AutomationId,

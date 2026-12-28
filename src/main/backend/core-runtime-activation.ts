@@ -245,6 +245,7 @@ export async function activateBackendRuntime(
   const relay = await attachOrcadRuntimeServices({
     runtime,
     store: profileStore,
+    desktop: Boolean(host.desktopTerminal),
     userDataPath: runtimeUserDataPath,
     registerCleanup,
     attachAccounts: () => accountLaunch?.attachToRuntime(runtime)

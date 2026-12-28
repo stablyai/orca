@@ -7,6 +7,7 @@ import {
   Image as ImageIcon,
   Loader2,
   MoreHorizontal,
+  RefreshCw,
   Trash2
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -40,6 +41,7 @@ import {
   formatArtifactUpdatedCompact
 } from './artifact-display-labels'
 import { copyArtifactLink, openArtifactInBrowser } from './artifact-link-actions'
+import type { ArtifactUpdateMenu } from './use-artifact-update'
 import {
   ARTIFACTS_TABLE_GRID_CLASS,
   ARTIFACTS_TABLE_WIDE_ONLY_CLASS
@@ -58,6 +60,7 @@ type ArtifactRowAction = {
   /** Rendered after a separator, styled as destructive. */
   destructive?: boolean
   disabled?: boolean
+  disabledReason?: string
 }
 
 // Why: the row dropdown and the row context menu must offer the same actions; one source keeps them from drifting.
@@ -65,8 +68,10 @@ function artifactRowActions(
   item: ArtifactListItem,
   deleteDisabled: boolean,
   deleteArtifact: (item: ArtifactListItem) => void,
+  updateMenu: ArtifactUpdateMenu,
   t: Translate = translate
 ): readonly ArtifactRowAction[] {
+  const updateDisabledReason = updateMenu.disabledReason(item)
   return [
     {
       key: 'copy',
@@ -79,6 +84,14 @@ function artifactRowActions(
       label: t('auto.components.artifacts.openInBrowser', 'Open in browser'),
       icon: ExternalLink,
       onSelect: () => openArtifactInBrowser(item.shareUrl)
+    },
+    {
+      key: 'update',
+      label: t('auto.components.artifacts.updateSharedContent', 'Update shared content'),
+      icon: RefreshCw,
+      onSelect: () => updateMenu.select(item),
+      disabled: Boolean(updateDisabledReason),
+      disabledReason: updateDisabledReason
     },
     {
       key: 'delete',
@@ -95,6 +108,7 @@ export function ArtifactListRow({
   item,
   deleting,
   deleteDisabled,
+  updateMenu,
   isSelected,
   checked,
   selecting,
@@ -107,6 +121,7 @@ export function ArtifactListRow({
   /** This row is being deleted: its actions button shows a spinner until the row is removed. */
   deleting: boolean
   deleteDisabled: boolean
+  updateMenu: ArtifactUpdateMenu
   isSelected: boolean
   /** Checked for a bulk action; separate from `isSelected`, the row open in the drawer. */
   checked: boolean
@@ -128,7 +143,7 @@ export function ArtifactListRow({
   const updatedLabel = formatArtifactUpdatedCompact(item.artifact.updatedAt, t, intlLocale)
   const expiryLabel = formatArtifactExpiryCompact(item.artifact.expiresAt, t, intlLocale)
   const sizeLabel = formatBytesOneDecimal(item.artifact.byteSize)
-  const rowActions = artifactRowActions(item, deleteDisabled, deleteArtifact, t)
+  const rowActions = artifactRowActions(item, deleteDisabled, deleteArtifact, updateMenu, t)
   // Why: the checkbox shows on hover, focus-within or while selecting; it joins the tab order only
   // while shown from the keyboard, so Shift+Tab from the focused name reaches it and Tab skips it otherwise.
   const [focusWithin, setFocusWithin] = useState(false)
@@ -137,7 +152,7 @@ export function ArtifactListRow({
 
   return (
     // Non-modal, so scrolling is never blocked: windowing unmounting an open menu mid-scroll reads as dismissal.
-    <ContextMenu>
+    <ContextMenu onOpenChange={(open) => updateMenu.onOpenChange(item, open, 'context')}>
       <ContextMenuTrigger asChild>
         {/* Not itself a button: the checkbox, the name and the actions menu are sibling controls,
             so none is nested in another; a click anywhere on the row still opens it. */}
@@ -260,7 +275,7 @@ export function ArtifactListRow({
           >
             {expiryLabel}
           </span>
-          <DropdownMenu>
+          <DropdownMenu onOpenChange={(open) => updateMenu.onOpenChange(item, open, 'dropdown')}>
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
@@ -279,37 +294,51 @@ export function ArtifactListRow({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-              {rowActions.map(({ key, label, icon: Icon, onSelect, destructive, disabled }) => (
-                <Fragment key={key}>
-                  {destructive ? <DropdownMenuSeparator /> : null}
-                  <DropdownMenuItem
-                    variant={destructive ? 'destructive' : 'default'}
-                    disabled={disabled}
-                    onSelect={onSelect}
-                  >
-                    <Icon className="size-3.5" />
-                    {label}
-                  </DropdownMenuItem>
-                </Fragment>
-              ))}
+              {rowActions.map(
+                ({ key, label, icon: Icon, onSelect, destructive, disabled, disabledReason }) => (
+                  <Fragment key={key}>
+                    {destructive ? <DropdownMenuSeparator /> : null}
+                    <DropdownMenuItem
+                      variant={destructive ? 'destructive' : 'default'}
+                      disabled={disabled}
+                      onSelect={onSelect}
+                    >
+                      <Icon className="size-3.5" />
+                      {label}
+                    </DropdownMenuItem>
+                    {disabledReason ? (
+                      <div role="status" className="px-2 pb-1 text-xs text-muted-foreground">
+                        {disabledReason}
+                      </div>
+                    ) : null}
+                  </Fragment>
+                )
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-48">
-        {rowActions.map(({ key, label, icon: Icon, onSelect, destructive, disabled }) => (
-          <Fragment key={key}>
-            {destructive ? <ContextMenuSeparator /> : null}
-            <ContextMenuItem
-              variant={destructive ? 'destructive' : 'default'}
-              disabled={disabled}
-              onSelect={onSelect}
-            >
-              <Icon className="size-3.5" />
-              {label}
-            </ContextMenuItem>
-          </Fragment>
-        ))}
+        {rowActions.map(
+          ({ key, label, icon: Icon, onSelect, destructive, disabled, disabledReason }) => (
+            <Fragment key={key}>
+              {destructive ? <ContextMenuSeparator /> : null}
+              <ContextMenuItem
+                variant={destructive ? 'destructive' : 'default'}
+                disabled={disabled}
+                onSelect={onSelect}
+              >
+                <Icon className="size-3.5" />
+                {label}
+              </ContextMenuItem>
+              {disabledReason ? (
+                <div role="status" className="px-2 pb-1 text-xs text-muted-foreground">
+                  {disabledReason}
+                </div>
+              ) : null}
+            </Fragment>
+          )
+        )}
       </ContextMenuContent>
     </ContextMenu>
   )

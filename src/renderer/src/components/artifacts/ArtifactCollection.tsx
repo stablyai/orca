@@ -22,6 +22,7 @@ import { ArtifactListSelectionBar } from './ArtifactListSelectionBar'
 import { ArtifactListTableHeader } from './ArtifactListTableHeader'
 import { ArtifactListSearchField } from './ArtifactListSearchField'
 import { useArtifactListSelection } from './use-artifact-list-selection'
+import type { ArtifactUpdateMenu } from './use-artifact-update'
 import { RailPageBody, RailPageNotice, RailPageScroll } from '@/components/rail-page/RailPage'
 import { RailPageToolbar } from '@/components/rail-page/RailPageToolbar'
 import { RailPageSearch } from '@/components/rail-page/RailPageSearch'
@@ -34,6 +35,7 @@ function focusWithin(container: HTMLElement | null): boolean {
 export function ArtifactCollection({
   artifacts,
   deleteBusy,
+  updateMenu,
   deletingSlugs,
   filterButtonRef,
   restoreFocus,
@@ -50,6 +52,7 @@ export function ArtifactCollection({
   artifacts: readonly ArtifactListItem[]
   /** A delete is running: Delete is disabled everywhere until it settles, one operation at a time. */
   deleteBusy: boolean
+  updateMenu: ArtifactUpdateMenu
   /** Rows the running delete has not finished yet. */
   deletingSlugs: ReadonlySet<string>
   /** The page returns focus here when a pressed control (pill ×, Clear, Delete, a row) is removed. */
@@ -224,6 +227,7 @@ export function ArtifactCollection({
               artifacts={matches}
               deletingSlugs={deletingSlugs}
               deleteDisabled={deleteBusy}
+              updateMenu={updateMenu}
               selectedSlug={selectedSlug}
               checkedSlugs={selection.checkedSlugs}
               scrollElement={scrollElement}
