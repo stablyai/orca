@@ -20,7 +20,6 @@ import type {
 } from 'react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { MobileNativeChatRowKeys } from '../projection/mobile-native-chat-row-keys'
-import type { MobileNativeChatListItem } from '../projection/use-mobile-native-chat-row-renderer'
 import { MobileNativeChatPageScroll } from './MobileNativeChatPageScroll'
 import {
   mobileNativeChatRowBoxProps,
@@ -48,6 +47,7 @@ import { useMobileNativeChatScrollHold } from './use-mobile-native-chat-scroll-h
 import { useMobileNativeChatSendPin } from './use-mobile-native-chat-send-pin'
 import { useMobileNativeChatPageListHandle } from './use-mobile-native-chat-page-list-handle'
 
+type Row = { item: NativeChatMessage; index: number }
 type Scroller = MobileNativeChatScrollNode & MobileNativeChatScrollEventTarget
 // RN 0.88 types these handles as native tags; on web they are the DOM nodes this list observes.
 const isScroller = (node: unknown): node is Scroller =>
@@ -62,7 +62,7 @@ type Props = {
   onPlaceRestored: (scope: string) => void
   rows: readonly NativeChatMessage[]
   rowKeys: MobileNativeChatRowKeys
-  renderItem: (row: MobileNativeChatListItem) => ReactElement
+  renderItem: (row: Row) => ReactElement
   runs?: ReadonlyMap<number, readonly NativeChatMessage[]>
   resolveRow?: chatWindow.ResolveRowDisclosure
   // Regrouping changes layout, so preserve the reading place through the update.
@@ -174,7 +174,19 @@ export function MobileNativeChatPageList({
   const askToFill = useRef(onUnderfilled)
   // Read latest committed geometry from event handlers between renders.
   const { heights } = rowHeights
-  const commit = { first, last, opening, n, rows, keys, indexOf, layoutKey, rowKeys, heights }
+  const commit = {
+    first,
+    last,
+    opening,
+    n,
+    heldAt,
+    rows,
+    keys,
+    indexOf,
+    layoutKey,
+    rowKeys,
+    heights
+  }
   const latest = useRef({ ...commit, rowHeights, resolveRow: resolve })
   useLayoutEffect(() => {
     latest.current = { ...commit, rowHeights, resolveRow: resolve }
@@ -274,10 +286,13 @@ export function MobileNativeChatPageList({
   const drawnBounds = useRef<{ h?: string }>({})
   const committedListRef = useRef<MobileNativeChatCommitStamp<
     ReactElement | null,
-    Props['renderItem'] | null
+    ((row: Row) => ReactElement) | null
   > | null>(null)
   const activeFooter = held ? held.footer : liveFooter
-  const stamp: MobileNativeChatCommitStamp<ReactElement | null, Props['renderItem'] | null> = {
+  const stamp: MobileNativeChatCommitStamp<
+    ReactElement | null,
+    ((row: Row) => ReactElement) | null
+  > = {
     scope: rowKeys.scope,
     layoutKey,
     rows,
@@ -381,12 +396,6 @@ export function MobileNativeChatPageList({
     ]
   )
 
-  // Draw the gap with the new history so releasing the held content doesn't shift the text.
-  const boundary =
-    heldAt > 0 && heldAt === heldFrom && first <= heldAt && heldAt < last
-      ? liveRows[heldAt]
-      : undefined
-  const leadingGap = boundary && resolveRow?.(heldAt, boundary)?.rowGap
   const renderedRows = useMemo(
     () =>
       rows.slice(first, last).map((item, at) => {
@@ -394,16 +403,12 @@ export function MobileNativeChatPageList({
         return (
           <Fragment key={keys[index]}>
             {heldRenderItem && index >= heldFrom
-              ? heldRenderItem({
-                  item,
-                  index: index - heldAt,
-                  leadingGap: index === heldAt ? leadingGap : undefined
-                })
+              ? heldRenderItem({ item, index: index - heldAt })
               : liveRenderInWindow!({ item, index })}
           </Fragment>
         )
       }),
-    [rows, first, last, keys, heldRenderItem, heldFrom, heldAt, liveRenderInWindow, leadingGap]
+    [rows, first, last, keys, heldRenderItem, heldFrom, heldAt, liveRenderInWindow]
   )
 
   return (

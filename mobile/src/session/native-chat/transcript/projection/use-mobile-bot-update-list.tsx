@@ -7,10 +7,7 @@ import { View } from 'react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { MobileBotUpdateGroupRow } from '../messages/MobileBotUpdateGroupRow'
 import type { MobileNativeChatTurnDisclosureResult } from '../turn-state/mobile-native-chat-turn-disclosure-types'
-import type {
-  MobileNativeChatListItem,
-  useMobileNativeChatRowRenderer
-} from './use-mobile-native-chat-row-renderer'
+import type { useMobileNativeChatRowRenderer } from './use-mobile-native-chat-row-renderer'
 import { MOBILE_NATIVE_CHAT_GAP } from './mobile-native-chat-row-gaps'
 import { mobileBotUpdateStamps } from './mobile-bot-update-stamps'
 import {
@@ -90,16 +87,16 @@ export function useMobileBotUpdateList(
     [projection, resolveRow]
   )
   const renderRow = useCallback(
-    ({ item, index, leadingGap }: MobileNativeChatListItem) => {
+    ({ item, index }: { item: NativeChatMessage; index: number }) => {
       const group = groups?.get(item.id)
-      const original = { item, index: projection?.indices[index] ?? index, leadingGap }
+      const original = { item, index: projection?.indices[index] ?? index }
       if (!group) {
         return renderItem(original)
       }
       if (group === targetGroup) {
         return renderItem(original)
       }
-      const gap = leadingGap ?? resolveRow(original.index, item).rowGap ?? 0
+      const gap = resolveRow(original.index, item).rowGap ?? 0
       return (
         <View
           testID={mobileNativeChatRowId(keyOf(item))}
@@ -122,7 +119,7 @@ export function useMobileBotUpdateList(
     [groups, projection, renderItem, targetGroup, fontScale, keyOf, resolveRow]
   )
   const render = useCallback(
-    (row: MobileNativeChatListItem) => {
+    (row: { item: NativeChatMessage; index: number }) => {
       const drawn = renderRow(row)
       const stamp = stamps?.get(row.item.id)
       return stamp ? (

@@ -9,12 +9,6 @@ import { MobileNativeChatRow } from './MobileNativeChatRowItemSource'
 import { mobileNativeChatUnsentNotices } from '../../status/mobile-native-chat-unsent-notices'
 import type { useMobileNativeChatTurnDisclosure } from '../turn-state/use-mobile-native-chat-turn-disclosure'
 
-export type MobileNativeChatListItem = {
-  item: NativeChatMessage
-  index: number
-  leadingGap?: number
-}
-
 export function useMobileNativeChatRowRenderer({
   scope,
   rowKeyOf,
@@ -40,7 +34,7 @@ export function useMobileNativeChatRowRenderer({
   agent: string | null | undefined
   receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   actionablePromptIds: readonly string[] | undefined
-}): (row: MobileNativeChatListItem) => React.JSX.Element {
+}): ({ item, index }: { item: NativeChatMessage; index: number }) => React.JSX.Element {
   const t = useMobileTranslation()
   // Once per chat: a notice only a newer Orca fixes names the chat's computer.
   const hostUpdateLine = useHostUpdateToast().message
@@ -71,13 +65,12 @@ export function useMobileNativeChatRowRenderer({
     ]
   )
   return useCallback(
-    ({ item, index, leadingGap }) => (
+    ({ item, index }) => (
       <MobileNativeChatRow
         key={`${scope}\0${rowKeyOf(item)}`}
         message={item}
         index={index}
         lookups={lookups}
-        rowGap={leadingGap}
         {...{ scope, fontScale, structuredActivityUi, onToggleTurn }}
       />
     ),
