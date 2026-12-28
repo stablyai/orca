@@ -56,7 +56,6 @@ function utf16Text(data: Uint32Array, cols: number): string {
 // Repeated log formats share immutable style arrays. Bound the cache independently of the session count.
 const $indices = new Uint8Array(MAX_TEXT_COLS);
 let $styleHash = 0;
-let $paletteHash = 0;
 const indexCache: (Uint8Array | undefined)[] = [];
 const paletteCache: (Uint32Array | undefined)[] = [];
 const styleCache: (CompactStyle | undefined)[] = [];
@@ -96,7 +95,6 @@ export function compactPalette(palette: Uint32Array, count: number): Uint32Array
   for (let i = 0; i < length; i++) {
     hash = (hash * 31 + palette[i]) | 0;
   }
-  $paletteHash = hash;
   const slot = (hash ^ (hash >>> 16)) & 255;
   const cached = paletteCache[slot];
   if (cached && cached.length === length) {
@@ -119,7 +117,6 @@ export function compactStyle(cols: number, palette: Uint32Array, count: number):
   for (let i = 0; i < length; i++) {
     palHash = (palHash * 31 + palette[i]) | 0;
   }
-  $paletteHash = palHash;
   const hash = ($styleHash ^ (palHash * 31)) | 0;
   const slot = (hash ^ (hash >>> 16)) & 255;
   const cached = styleCache[slot];
