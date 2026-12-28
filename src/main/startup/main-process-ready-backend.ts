@@ -62,6 +62,7 @@ import { mainWindow } from '../window/app-window-registry'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { registerBackendNativeIpc } from './backend-native-ipc'
 import { startBackendBrowserStartup } from './backend-browser-startup'
+import { scheduleBackendUpdates } from './backend-updates'
 import { startBackendTeamCapabilities } from './backend-team-capabilities'
 import { installBackendTrayAndQuit } from './backend-tray-and-quit'
 import {
@@ -237,6 +238,7 @@ export async function initializeBackendOwnedMainProcessReady(
   readWindowRestore = windowHostBridge.readWindowRestore
   const windowListReady = appWindowList.initialize(profile.profileDirectory)
   const notifications = registerBackendNotifications(nativeSettings, backend)
+  const snapshot = Promise.withResolvers<void>()
   const backendTrayAndQuit = installBackendTrayAndQuit({ backend, nativeSettings, hangWatchdog })
   const disposeSettingsGetSync = registerSettingsGetSyncHandler(() => nativeSettings.getSettings())
   const disposeShutdownCheckpoint = registerRendererShutdownCheckpointHandler(backendCheckpoints)
@@ -263,8 +265,12 @@ export async function initializeBackendOwnedMainProcessReady(
     onQuit: () => app.quit(),
     onBeforeRelaunch: () => nativeUiWrites.preparePlainRestart(),
     registerFirstSettingsSnapshot: (hydrateKeybindings) => {
-      setDesktopSettingsSnapshotHandler((next) => {
+      setDesktopSettingsSnapshotHandler((next, updateUi) => {
         nativeSettings.applySettings(next)
+        if (updateUi) {
+          nativeUiWrites.applyIncomingUi({ ...nativeSettings.getUI(), ...updateUi })
+          snapshot.resolve()
+        }
         hydrateKeybindings(next)
         notifications.settingsReady()
         backendBrowser.onSettingsSnapshot(next)
@@ -426,7 +432,17 @@ export async function initializeBackendOwnedMainProcessReady(
     Promise.all([
       backendBrowser.ensureLocalHubStartedBeforeWindow(),
       nativeUiWrites.seedMainWindowPlace(windowListReady)
-    ]).then(() => options.openMainWindow())
+    ]).then(async () => {
+      const window = await options.openMainWindow()
+      scheduleBackendUpdates(window, {
+        backend,
+        nativeSettings,
+        nativeUiWrites,
+        backendCheckpoints,
+        snapshotReady: snapshot.promise
+      })
+      return window
+    })
   ])
   if (i18nResult.status === 'rejected') {
     throw i18nResult.reason

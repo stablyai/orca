@@ -23,7 +23,7 @@ type VerifiedUpdate = {
 type RestartPorts = {
   scope: () => TeamUpdateRestartScope | undefined
   deadlineHours: (version: string) => number | undefined
-  hasWorkingAgents: () => boolean
+  hasWorkingAgents: () => boolean | Promise<boolean>
   publish: (version: string, state: TeamUpdateRestart) => void
   install: (isCurrent: () => boolean) => void
 }
@@ -188,10 +188,17 @@ export class TeamUpdateRestartController {
       return
     }
     const agentCutoff = deadlineAt + AGENT_DEFERRAL_MS
-    if (now < agentCutoff && this.ports.hasWorkingAgents()) {
-      publish('waiting-for-agents')
-      this.wakeAt(update, Math.min(now + AGENT_RECHECK_MS, agentCutoff))
-      return
+    if (now < agentCutoff) {
+      const agents = this.ports.hasWorkingAgents()
+      const working = typeof agents === 'boolean' ? agents : await agents
+      if (this.deadline(update) !== deadlineAt || this.attempted.has(this.attemptKey(update))) {
+        return
+      }
+      if (working) {
+        publish('waiting-for-agents')
+        this.wakeAt(update, Math.min(now + AGENT_RECHECK_MS, agentCutoff))
+        return
+      }
     }
     this.ports.install(() => this.isCurrent(update))
   }

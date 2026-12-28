@@ -3,6 +3,8 @@ import {
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
 } from '#shared/backend/backend-control-lane'
 import {
+  UpdateBlockersSchema,
+  type UpdateBlockers,
   ApproveUncHostResultSchema,
   AuthorizeLocalPathResultSchema,
   BrowserStartupStateResultSchema,
@@ -33,6 +35,7 @@ export type BackendDesktopCoreClient = {
   saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
   prepareRestart(): Promise<void>
   restoreTerminals(step: TerminalRestoreStep, signal: AbortSignal): Promise<void>
+  getUpdateBlockers(): Promise<UpdateBlockers>
   permitShellNetworkPaths(paths: readonly string[]): Promise<PermitShellNetworkPathsResult>
   getSshTarget(connectionId: string): Promise<GetSshTargetResult>
   approveUncHost(host: string, persist: boolean): Promise<ApproveUncHostResult>
@@ -97,6 +100,9 @@ export function createBackendDesktopCoreCalls(
         // A replacement restores workers before it becomes ready, even without a window.
         console.warn('[orchestration] backend lost during terminal restoration', step, error)
       }
+    },
+    async getUpdateBlockers() {
+      return UpdateBlockersSchema.parse(await invoke({ call: 'getUpdateBlockers' }))
     },
 
     async prepareRestart() {

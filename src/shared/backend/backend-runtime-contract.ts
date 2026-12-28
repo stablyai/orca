@@ -2,6 +2,7 @@ import { BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL } from './backend-telemetry-ipc-ch
 import { NOTIFICATION_FACTS, NotificationEventSchema } from './backend-notifications'
 import { CATALOG_BROADCASTS } from './backend-worktree-ipc-channels'
 import { z } from 'zod'
+import { RELEASE_CHANNELS } from '../updater/release-channel'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { RuntimeRpcEnvelopeSchema } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import {
@@ -246,6 +247,14 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     }),
     z.object({
       op: z.literal('settingsSnapshot'),
+      updateUi: z
+        .object({
+          releaseChannelOverride: z.enum(RELEASE_CHANNELS).nullish(),
+          lastUpdateCheckAt: z.number().nullable(),
+          pendingUpdateNudgeId: z.string().nullish(),
+          dismissedUpdateNudgeId: z.string().nullish()
+        })
+        .optional(),
       settings: z.record(z.string(), z.unknown())
     }),
     z.object({ op: z.literal('clearSshBrowserStorage'), targetId: z.string().min(1) }),

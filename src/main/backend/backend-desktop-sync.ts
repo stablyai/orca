@@ -21,11 +21,21 @@ export function installBackendDesktopSync(
   notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
 ): () => void {
   const { store, runtime, registrar } = deps
-  const pushSettings = (): void => {
+  const pushSettings = (initialSnapshot = false): void => {
     const effective = windowSettings(store.getSettings())
-    void notifyHost({ op: 'settingsSnapshot', settings: { ...effective } })
+    const ui = initialSnapshot ? store.getUI() : undefined
+    void notifyHost({
+      op: 'settingsSnapshot',
+      settings: { ...effective },
+      updateUi: ui && {
+        releaseChannelOverride: ui.releaseChannelOverride,
+        lastUpdateCheckAt: ui.lastUpdateCheckAt,
+        pendingUpdateNudgeId: ui.pendingUpdateNudgeId,
+        dismissedUpdateNudgeId: ui.dismissedUpdateNudgeId
+      }
+    })
   }
-  pushSettings()
+  pushSettings(true)
   // Saved proxy settings sync starts at store load in backend-runtime-host so early traffic waits on it.
   const unsubscribeSettings = store.onSettingsChanged?.(() => {
     pushSettings()
