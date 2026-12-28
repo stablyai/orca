@@ -93,18 +93,15 @@ export function useWorktreeJumpPaletteSections({
     [openTabItems, worktreeItems]
   )
 
-  const { chatPlacement, entityExtraItems } = useMemo(() => {
-    const { search, paint, items } = chatHistory
-    const painted = paint.read(search)
-    const extraItems = extraSections.flatMap((section) => section.items)
-    return {
-      chatPlacement: placeChatHistory(chatHistory, painted, {
-        sections: Number(worktreeItems.length > 0) + Number(openTabItems.length > 0),
+  const liveSections = Number(worktreeItems.length > 0) + Number(openTabItems.length > 0)
+  const chatPlacement = useMemo(
+    () =>
+      placeChatHistory(chatHistory, {
+        sections: liveSections,
         bestQualityRank: bestWorkspaceOrTabQualityRank
       }),
-      entityExtraItems: painted?.late ? extraItems : [...extraItems, ...items]
-    }
-  }, [bestWorkspaceOrTabQualityRank, chatHistory, extraSections, openTabItems, worktreeItems])
+    [bestWorkspaceOrTabQualityRank, chatHistory, liveSections]
+  )
 
   const middleLeadsSections = useMemo(() => {
     if (!hasQuery) {
@@ -112,7 +109,10 @@ export function useWorktreeJumpPaletteSections({
     }
     const bestEntityQualityRank = Math.min(
       bestWorkspaceOrTabQualityRank,
-      bestPaletteQualityRank(entityExtraItems.map((item) => item.result.qualityClass))
+      chatPlacement.qualityRank,
+      bestPaletteQualityRank(
+        extraSections.flatMap((section) => section.items.map((item) => item.result.qualityClass))
+      )
     )
     return shouldIntentSectionLeadPaletteSections({
       bestEntityQualityRank,
@@ -121,7 +121,14 @@ export function useWorktreeJumpPaletteSections({
         bestCmdJPaletteSectionQualityClass(projectTargetItems.map((item) => item.result))
       ])
     })
-  }, [bestWorkspaceOrTabQualityRank, entityExtraItems, hasQuery, middleItems, projectTargetItems])
+  }, [
+    bestWorkspaceOrTabQualityRank,
+    chatPlacement,
+    extraSections,
+    hasQuery,
+    middleItems,
+    projectTargetItems
+  ])
 
   const handleExpandSection = useCallback(
     (sectionKey: string) => {
@@ -204,7 +211,10 @@ export function useWorktreeJumpPaletteSections({
       hasExactEntityDestination:
         worktreeItems.some((item) => (item.match.rank?.destination ?? 3) <= 1) ||
         openTabItems.some((item) => (item.result.rank?.destination ?? 3) <= 1) ||
-        entityExtraItems.some((item) => (item.result.rank?.destination ?? 3) <= 1),
+        extraSections.some((section) =>
+          section.items.some((item) => (item.result.rank?.destination ?? 3) <= 1)
+        ) ||
+        chatPlacement.hasExactName,
       visibleWorktreeItems: worktrees.visible as PaletteItem[],
       worktreeOverflowCount: worktrees.overflowCount,
       visibleProjectTargetItems: projectTargets.visible as PaletteItem[],
@@ -241,7 +251,6 @@ export function useWorktreeJumpPaletteSections({
   }, [
     bestWorkspaceOrTabQualityRank,
     chatPlacement,
-    entityExtraItems,
     expandedSectionCaps,
     extraSections,
     hasQuery,
