@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Repeat fresh Vitest caches in opposite orders around command edits
+run-name: Verify local manifest changes and full CI invalidation
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Measure two fresh caches per version after a script change
+    name: Measure two cold local caches per version and check CI identities
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -25,8 +25,8 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: dc66a24c7dd9921a4fc7d22126da496317052e99
-          fetch-depth: 3
+          ref: 09abbfc43816ec8a9dd154f872bdebb30479ec9a
+          fetch-depth: 4
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
@@ -38,8 +38,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = dc66a24c7dd9921a4fc7d22126da496317052e99
-          test "$(git rev-parse HEAD~2)" = 3cfe8aaefe2d9cd50ceaa44425fb0f54a966f75a
+          test "$(git rev-parse HEAD)" = 09abbfc43816ec8a9dd154f872bdebb30479ec9a
+          test "$(git rev-parse HEAD~3)" = 3cfe8aaefe2d9cd50ceaa44425fb0f54a966f75a
           export RUNDIR="$RUNNER_TEMP/test-scripts"
           export CANDIDATES="$RUNDIR" TMPDIR="$RUNNER_TEMP"
           mkdir -p "$RUNDIR"
@@ -61,7 +61,9 @@ jobs:
           write('package.json',body)
           write('src/packages/local/package.json',JSON.stringify({name:'local',exports:'./src.js'}))
           for (const source of sources)write(source,source.endsWith('/run-vitest.mjs')?"import '../module-cache/vitest-local-module-cache.mjs'\n":'export {}\n')
+          const local=()=>digest(root,{excludeRootScripts:true})
           const input=await digest(root)
+          const localInput=await local()
           const ci=(policyHash,shard='shared',extra={})=>identity({root,cacheRoot:root,policyHash,installedLockHash:'f'.repeat(64),versions:{node:'24.0.0',bun:'1.2.3',vitest:'5.1.2'},shard,...extra}).key
           let n=0
           async function verify(file,content,same=false){
@@ -71,8 +73,9 @@ jobs:
            write(file,content)
            try{
             const hash=await digest(root)
-            assert.equal(hash===input,same,file)
-            for(const shard of ['shared',{index:1,count:4}])assert.equal(ci(hash,shard)===ci(input,shard),same,file)
+            assert.notEqual(hash,input,file)
+            assert.equal(await local()===localInput,same,file)
+            for(const shard of ['shared',{index:1,count:4}])assert.equal(ci(hash,shard)===ci(input,shard),false,file)
             n++
            }finally{if(old===null)fs.unlinkSync(dest);else write(file,old)}
           }
@@ -83,9 +86,10 @@ jobs:
            for(const [value,next] of [['1e400','null'],['9007199254740992','9007199254740993'],['-0','0'],['1.00000000000000001','1']]) {
             const text=body.slice(0,-1)+',"custom":{"value":'
             write('package.json',text+value+'}}')
-            const first=await digest(root)
+            const first=await digest(root), other=await local()
             write('package.json',text+next+'}}')
             assert.notEqual(await digest(root),first,[value,next])
+            assert.notEqual(await local(),other,[value,next])
             write('package.json',body)
             n++
            }
@@ -98,6 +102,7 @@ jobs:
            await verify('pnpm-workspace.yaml',"packages:\n  - 'src/packages/*'\n\n")
            assert.notEqual(ci(input),ci(input,'shared',{installedLockHash:'c'.repeat(64)}))
            assert.equal(await digest(root),input)
+           assert.equal(await local(),localInput)
            console.log('PASS',process.argv[2],n,'key changes in local, shared and shard identities, installed lock and reset')
           }finally{await stop()}
           PROBE
@@ -129,7 +134,7 @@ jobs:
           rows=[json.loads(s)for s in (d/'metrics').read_text().splitlines()]
           assert len(rows)==12
           summary=['### Balanced Vitest script-edit comparison',
-          'Each block primes a fresh cache, edits the test:targets command, then repeats the same selected test. Blocks run parent, updated, updated, parent on the same two CPUs. Cache directories are private to each block and keyed by the actual CI shared identity. JSON imports, raw text and database schema must match each invocation. PSS includes anonymous, shared and swapped pages in the process tree.','',
+          'Each block primes a fresh cache, edits the test:targets command, then repeats the same selected test. Blocks run parent, updated, updated, parent on the same two CPUs. Use the normal local Vitest wrapper with a fresh per-clone transform cache in every block. Also require that the CI identity changes after each command edit. JSON imports, raw text and database schema must match each invocation. PSS includes anonymous, shared and swapped pages in the process tree.','',
           '| Phase | Version | n | Wall s | CPU s | Peak PSS MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
           for label in ('prime','script','control'):
            for v in ('before','after'):
@@ -193,12 +198,12 @@ jobs:
           set -euo pipefail
           f=config/scripts/ci/unit-cache/ci-unit-module-cache.mjs
           u=config/scripts/test-runtime/module-cache/vitest-local-module-cache.mjs
-          test "$(git diff --name-only HEAD~2 HEAD)" = "$(printf '%s\n' "$f" "$u"|sort)"
+          test "$(git diff --name-only HEAD~3 HEAD)" = "$(printf '%s\n' "$f" "$u"|sort)"
           export NO_COLOR=1
           if [ "$RUNNER_OS" = Windows ];then export RUNDIR="$(cygpath -a -m "$RUNDIR")";fi
           for variant in before after;do
             base=HEAD
-            if [ "$variant" = before ];then base=HEAD~2;fi
+            if [ "$variant" = before ];then base=HEAD~3;fi
             git restore --source="$base" --worktree -- "$f" "$u"
             node "$RUNDIR/inputs.mjs" "$variant"
           done
@@ -219,13 +224,16 @@ jobs:
            if ! [[ $value =~ ^unit-transforms-[a-f0-9]{64}$ ]];then tail -6 "$out.log" >&2;exit 1;fi
            echo "$value"
           }
-          timeout 100s pnpm run build:packages
+          timeout 90s pnpm run build:packages
+          runner=config/scripts/test-runtime/execution-policy/run-vitest.mjs
+          local_cache="$(git rev-parse --git-common-dir)/orca-cache/vitest-modules-v1"
           round=0
           for variant in before after after before;do
             round=$((round+1))
             base=HEAD
-            if [ "$variant" = before ];then base=HEAD~2;fi
+            if [ "$variant" = before ];then base=HEAD~3;fi
             git restore --source="$base" --worktree -- "$f" "$u"
+            if [ -d "$local_cache" ];then mv "$local_cache" "$RUNDIR/previous-$round";fi
             for mode in prime script control;do
               if [ "$mode" = script ];then cp "$RUNDIR/without" package.json;fi
               if [ "$mode" = prime ];then
@@ -235,20 +243,22 @@ jobs:
                 export PROBE_SCRIPT=unset ORCA_SIDEBAR_INPUTS=window
               fi
               key=$(resolve_policy)
-              if [ "$mode" = prime ];then first=$key;elif [ "$variant" = before ];then test "$first" != "$key";else test "$first" = "$key";fi
-              export ORCA_UNIT_MODULE_CACHE_PATH="$RUNDIR/round-$round-$key"
-              mkdir -p "$ORCA_UNIT_MODULE_CACHE_PATH"
-              log="$RUNDIR/$variant.$mode.log"
-              echo "Measuring $variant $mode cache ${key:16:12}"
-              timeout 135s python3 "$RUNDIR/meter.py" "$variant" "$mode" pnpm test "$probe" --maxWorkers=1 >"$log" 2>&1 || { tail -24 "$log"|cut -c1-197;exit 1; }
+              if [ "$mode" = prime ];then first=$key;else test "$first" != "$key";fi
+              log="$RUNDIR/$round.$variant.$mode.log"
+              echo "Measuring local $variant $mode with CI identity ${key:16:12}"
+              timeout 135s python3 "$RUNDIR/meter.py" "$variant" "$mode" env -u CI -u GITHUB_ACTIONS -u ORCA_UNIT_MODULE_CACHE_PATH ORCA_SHARED_MODULE_CACHE=1 node "$runner" run --config config/vitest.config.ts "$probe" --maxWorkers=1 >"$log" 2>&1 || { tail -24 "$log"|cut -c1-197;exit 1; }
               tail -7 "$log"
               grep -Eq 'Tests +1 passed' "$log"
-              node -e 'console.log("cache entries",require("node:fs").readdirSync(process.env.ORCA_UNIT_MODULE_CACHE_PATH).length)'
+              count=$(find "$local_cache" -mindepth 1 -maxdepth 1 -type d|wc -l)
+              echo "transform directories $count entries $(find "$local_cache" -type f|wc -l)"
+              if [ "$variant" = before ] && [ "$mode" != prime ];then test "$count" = 2;else test "$count" = 1;fi
             done
             cp "$RUNDIR/imports" package.json
             test "$first" != "$(resolve_policy)"
             git restore --source=HEAD --worktree -- package.json
           done
+          echo "PASS root command edits still change CI shared identity"
+          git restore --source=HEAD --worktree -- "$f" "$u" package.json
           mv "$probe" "$RUNDIR/finished.ts"
           git diff --exit-code -- "$f" "$u" package.json
           python3 "$RUNDIR/report.py"
@@ -256,3 +266,262 @@ jobs:
 
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
           timeout 860s taskset -c "$cpus" bash "$RUNDIR/bench.sh"
+  platform:
+    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
+    name: Verify cache policy inputs on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      RAYON_NUM_THREADS: '2'
+      GOMAXPROCS: '2'
+      UV_THREADPOOL_SIZE: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+          ref: 09abbfc43816ec8a9dd154f872bdebb30479ec9a
+          fetch-depth: 4
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+          native-runtime: none
+          defer-workspace-build: 'false'
+          node-version: '24'
+
+      - name: Verify policy inputs and run a cached test after editing a script
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 09abbfc43816ec8a9dd154f872bdebb30479ec9a
+          test "$(git rev-parse HEAD~3)" = 3cfe8aaefe2d9cd50ceaa44425fb0f54a966f75a
+          export RUNDIR="$RUNNER_TEMP/test-scripts"
+          export CANDIDATES="$RUNDIR" TMPDIR="$RUNNER_TEMP"
+          mkdir -p "$RUNDIR"
+
+          cat > "$CANDIDATES/inputs.mjs" <<'PROBE'
+          import {strict as assert} from 'node:assert'
+          import {join,dirname,resolve} from 'node:path'
+          import {mkdtempSync,writeFileSync,mkdirSync} from 'node:fs'
+          import {pathToFileURL} from 'node:url'
+          import {createRequire} from 'node:module'
+          const {stop}=createRequire(resolve('package.json'))('esbuild')
+          const {moduleCachePolicyHash:digest,moduleCacheIdentity:identity}=await import(pathToFileURL(resolve('config/scripts/ci/unit-cache/ci-unit-module-cache.mjs')))
+          const root=mkdtempSync(join(process.env.RUNDIR,'policy-'))
+          const write=(path,content)=>{const file=join(root,path);mkdirSync(dirname(file),{recursive:true});writeFileSync(file,content)}
+          const manifest={type:'module',imports:{'#files/*':'./src/*.js'},dependencies:{real:'1.0.0'},scripts:{test:'node runner.mjs','build:dev':'node dev.mjs',postinstall:'node ready.mjs'}}
+          const body=JSON.stringify(manifest)
+          const sources=['config/vitest.config.ts','config/scripts/test-runtime/execution-policy/run-vitest.mjs','config/scripts/ci/sharding/ci-unit-timing-reporter.mjs','config/scripts/test-runtime/module-cache/vitest-local-module-cache.mjs']
+          write('pnpm-workspace.yaml',"packages:\n  - 'src/packages/*'\n")
+          write('package.json',body)
+          write('src/packages/local/package.json',JSON.stringify({name:'local',exports:'./src.js'}))
+          for (const source of sources)write(source,source.endsWith('/run-vitest.mjs')?"import '../module-cache/vitest-local-module-cache.mjs'\n":'export {}\n')
+          const local=()=>digest(root,{excludeRootScripts:true})
+          const input=await digest(root)
+          const localInput=await local()
+          const ci=(policyHash,shard='shared',extra={})=>identity({root,cacheRoot:root,policyHash,installedLockHash:'f'.repeat(64),versions:{node:'24.0.0',bun:'1.2.3',vitest:'5.1.2'},shard,...extra}).key
+          let n=0
+          async function verify(file,content,same=false){
+           const dest=join(root,file)
+           const fs=await import('node:fs')
+           const old=fs.existsSync(dest)?fs.readFileSync(dest):null
+           write(file,content)
+           try{
+            const hash=await digest(root)
+            assert.notEqual(hash,input,file)
+            assert.equal(await local()===localInput,same,file)
+            for(const shard of ['shared',{index:1,count:4}])assert.equal(ci(hash,shard)===ci(input,shard),false,file)
+            n++
+           }finally{if(old===null)fs.unlinkSync(dest);else write(file,old)}
+          }
+          try {
+           for (const key of ['dependencies','devDependencies','imports','exports','type','name','version','main','packageManager','pnpm','browser','sideEffects','custom']) {
+            await verify('package.json',JSON.stringify({...manifest,[key]: key.endsWith('ependencies')?{real:'2.0.0'}:'changed'}))
+           }
+           for(const [value,next] of [['1e400','null'],['9007199254740992','9007199254740993'],['-0','0'],['1.00000000000000001','1']]) {
+            const text=body.slice(0,-1)+',"custom":{"value":'
+            write('package.json',text+value+'}}')
+            const first=await digest(root), other=await local()
+            write('package.json',text+next+'}}')
+            assert.notEqual(await digest(root),first,[value,next])
+            assert.notEqual(await local(),other,[value,next])
+            write('package.json',body)
+            n++
+           }
+           for(const scripts of [undefined,{}, {...manifest.scripts,'test:targets':'node preview.mjs'}, {...manifest.scripts,'build:dev':'node build.mjs'}, {...manifest.scripts,test:'node run.mjs'},{...manifest.scripts,postinstall:'node setup.mjs'}]){
+            await verify('package.json',JSON.stringify({...manifest,scripts}),process.argv[2]==='after')
+           }
+           for (const file of ['tsconfig.json','config/tsconfig.node.json','src/packages/local/package.json','config/dark-build-switches.cjs','pnpm-lock.yaml','.npmrc','config/.bun-version','config/pnpmfile.cjs','config/patches/lib.patch',...sources]){
+            await verify(file,file.endsWith('.json')?'{"type":"commonjs"}':'// revised\n')
+           }
+           await verify('pnpm-workspace.yaml',"packages:\n  - 'src/packages/*'\n\n")
+           assert.notEqual(ci(input),ci(input,'shared',{installedLockHash:'c'.repeat(64)}))
+           assert.equal(await digest(root),input)
+           assert.equal(await local(),localInput)
+           console.log('PASS',process.argv[2],n,'key changes in local, shared and shard identities, installed lock and reset')
+          }finally{await stop()}
+          PROBE
+          cat > "$CANDIDATES/probe.test.ts" <<'PROBE'
+          import {expect, test} from 'vitest'
+          import manifest from '../../../../package.json'
+          import {ORCA_SIDEBAR_INPUTS_IS_MAIN} from './sidebar-inputs-switch'
+          test('fresh data and selected define',()=>{
+            expect(manifest.scripts['test:targets']??'unset').toBe(process.env.PROBE_SCRIPT)
+            expect(ORCA_SIDEBAR_INPUTS_IS_MAIN).toBe(process.env.ORCA_SIDEBAR_INPUTS==='main')
+          })
+
+          import {OrchestrationDb} from '../../../main/runtime/orchestration/db/orchestration-db'
+          import data from '../../../../package.json?raw'
+          import {afterAll} from 'vitest'
+          const database = new OrchestrationDb(':memory:')
+          afterAll(()=>{
+           try{
+            expect(database.db.prepare('select count(*) as n from sqlite_master').get().n).toBeGreaterThan(100)
+            expect(JSON.parse(data).scripts['test:targets']??'unset').toBe(process.env.PROBE_SCRIPT)
+           }finally{database.close()}
+          })
+          PROBE
+          cat > "$CANDIDATES/report.py" <<'PROBE'
+          from pathlib import Path
+          from statistics import mean
+          import json,os
+          d=Path(os.environ['RUNDIR'])
+          rows=[json.loads(s)for s in (d/'metrics').read_text().splitlines()]
+          assert len(rows)==12
+          summary=['### Balanced Vitest script-edit comparison',
+          'Each block primes a fresh cache, edits the test:targets command, then repeats the same selected test. Blocks run parent, updated, updated, parent on the same two CPUs. Use the normal local Vitest wrapper with a fresh per-clone transform cache in every block. Also require that the CI identity changes after each command edit. JSON imports, raw text and database schema must match each invocation. PSS includes anonymous, shared and swapped pages in the process tree.','',
+          '| Phase | Version | n | Wall s | CPU s | Peak PSS MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
+          for label in ('prime','script','control'):
+           for v in ('before','after'):
+            rr=[r for r in rows if r['kind']==v and r['label']==label]
+            assert len(rr)==2
+            print('OBS',label,v,[(round(r['wall'],3),round(r['pss'],1))for r in rr])
+            summary.append(f'| {label} | {v} | {len(rr)} | '+' | '.join(f'{mean(r[k]for r in rr):.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
+          print(*summary,sep='\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
+          PROBE
+          cat > "$CANDIDATES/meter.py" <<'PROBE'
+          import json, os, resource, subprocess, sys, time
+          from pathlib import Path
+          def tree_pss(pid):
+              result=0
+              pending={pid}
+              seen=set()
+              while pending:
+                  pid=pending.pop()
+                  if pid in seen:continue
+                  seen.add(pid)
+                  p=Path('/proc',str(pid))
+                  try:
+                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
+                      result+=sum(int(l.split()[1]) for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
+                      for task in (p/'task').iterdir():
+                          try:pending.update(int(t) for t in (task/'children').read_text().split())
+                          except OSError:pass
+                  except OSError:pass
+              return result/1024
+
+          import ctypes
+          # Capture esbuild CPU even if the client exits before its service is reaped.
+          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
+          kind,label=sys.argv[1:3]
+          peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
+          t=time.monotonic()
+          proc=subprocess.Popen(sys.argv[3:])
+          while proc.poll() is None:
+              sample=tree_pss(proc.pid)
+              stamp=time.monotonic()-t
+              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
+              lastTime=stamp; lastPss=sample
+              peak=max(peak,sample)
+              try:
+                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
+              except (OSError,IndexError,ValueError):pass
+              time.sleep(.024)
+          while True:
+              try:os.wait()
+              except ChildProcessError:break
+          elapsed=time.monotonic()-t
+          if proc.returncode:sys.exit(proc.returncode)
+          r=resource.getrusage(resource.RUSAGE_CHILDREN)
+          assert peak>0
+          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
+          print(row,flush=True)
+          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
+          PROBE
+          cat > "$CANDIDATES/bench.sh" <<'PROBE'
+          set -euo pipefail
+          f=config/scripts/ci/unit-cache/ci-unit-module-cache.mjs
+          u=config/scripts/test-runtime/module-cache/vitest-local-module-cache.mjs
+          test "$(git diff --name-only HEAD~3 HEAD)" = "$(printf '%s\n' "$f" "$u"|sort)"
+          export NO_COLOR=1
+          if [ "$RUNNER_OS" = Windows ];then export RUNDIR="$(cygpath -a -m "$RUNDIR")";fi
+          for variant in before after;do
+            base=HEAD
+            if [ "$variant" = before ];then base=HEAD~3;fi
+            git restore --source="$base" --worktree -- "$f" "$u"
+            node "$RUNDIR/inputs.mjs" "$variant"
+          done
+          if [ "$RUNNER_OS" != Linux ];then exit 0;fi
+          probe=src/shared/sidebar-list/feed/cache-script.test.ts
+          test ! -e "$probe"
+          cp "$RUNDIR/probe.test.ts" "$probe"
+          original=$(node -p "require('./package.json').scripts['test:targets']")
+          node -e "const p=require('./package.json');delete p.scripts['test:targets'];console.log(JSON.stringify(p,null,2))" > "$RUNDIR/without"
+          node -e "const p=require('./package.json');p.imports['#package-check/*']='./src/shared/*.ts';console.log(JSON.stringify(p,null,2))" > "$RUNDIR/imports"
+          export PATH="$PWD/node_modules/.bin:$PATH"
+          function resolve_policy(){
+           local out="$RUNDIR/identity"
+           : >"$out"
+           GITHUB_OUTPUT="$out" GITHUB_ENV="$out.env" node "$f" shared-identity >"$out.log" 2>&1 || { tail -6 "$out.log" >&2;exit 1; }
+           local value
+           value=$(sed -n 's/^key=//p' "$out")
+           if ! [[ $value =~ ^unit-transforms-[a-f0-9]{64}$ ]];then tail -6 "$out.log" >&2;exit 1;fi
+           echo "$value"
+          }
+          timeout 90s pnpm run build:packages
+          runner=config/scripts/test-runtime/execution-policy/run-vitest.mjs
+          local_cache="$(git rev-parse --git-common-dir)/orca-cache/vitest-modules-v1"
+          round=0
+          for variant in before after after before;do
+            round=$((round+1))
+            base=HEAD
+            if [ "$variant" = before ];then base=HEAD~3;fi
+            git restore --source="$base" --worktree -- "$f" "$u"
+            if [ -d "$local_cache" ];then mv "$local_cache" "$RUNDIR/previous-$round";fi
+            for mode in prime script control;do
+              if [ "$mode" = script ];then cp "$RUNDIR/without" package.json;fi
+              if [ "$mode" = prime ];then
+                git restore --source=HEAD --worktree -- package.json
+                export PROBE_SCRIPT="$original" ORCA_SIDEBAR_INPUTS=window
+              else
+                export PROBE_SCRIPT=unset ORCA_SIDEBAR_INPUTS=window
+              fi
+              key=$(resolve_policy)
+              if [ "$mode" = prime ];then first=$key;else test "$first" != "$key";fi
+              log="$RUNDIR/$round.$variant.$mode.log"
+              echo "Measuring local $variant $mode with CI identity ${key:16:12}"
+              timeout 135s python3 "$RUNDIR/meter.py" "$variant" "$mode" env -u CI -u GITHUB_ACTIONS -u ORCA_UNIT_MODULE_CACHE_PATH ORCA_SHARED_MODULE_CACHE=1 node "$runner" run --config config/vitest.config.ts "$probe" --maxWorkers=1 >"$log" 2>&1 || { tail -24 "$log"|cut -c1-197;exit 1; }
+              tail -7 "$log"
+              grep -Eq 'Tests +1 passed' "$log"
+              count=$(find "$local_cache" -mindepth 1 -maxdepth 1 -type d|wc -l)
+              echo "transform directories $count entries $(find "$local_cache" -type f|wc -l)"
+              if [ "$variant" = before ] && [ "$mode" != prime ];then test "$count" = 2;else test "$count" = 1;fi
+            done
+            cp "$RUNDIR/imports" package.json
+            test "$first" != "$(resolve_policy)"
+            git restore --source=HEAD --worktree -- package.json
+          done
+          echo "PASS root command edits still change CI shared identity"
+          git restore --source=HEAD --worktree -- "$f" "$u" package.json
+          mv "$probe" "$RUNDIR/finished.ts"
+          git diff --exit-code -- "$f" "$u" package.json
+          python3 "$RUNDIR/report.py"
+          PROBE
+          bash "$RUNDIR/bench.sh"
