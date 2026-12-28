@@ -248,7 +248,13 @@ it.each([
   ['a command without a detail', { description: 'rm *.log *' }],
   ['a command inside the description', { description: 'Run rm *.log *', detail: 'rm *.log *' }]
 ])('shows every sign of %s', (_what, body) => {
-  const approval = { kind: 'approval' as const, title: 'Run a command?', options: [], ...body }
+  const approval = {
+    kind: 'approval' as const,
+    title: 'Run a command?',
+    options: [],
+    resolution: null,
+    ...body
+  }
   const options = { markdown: true, exact: true }
   // Outside a block an app would take the stars for italics and hide them.
   expect(formatConnectorApprovalSummary(approval, 'Run a command?', options)).toMatch(
