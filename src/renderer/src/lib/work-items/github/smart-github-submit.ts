@@ -7,7 +7,7 @@ import {
 
 import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
 import type { LinkedWorkItemSummary } from '../../workspace/creation/new-workspace'
-import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
+import { findGitHubIssueOrPRLinkInText } from '#shared/github/repositories/links'
 import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
 import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
 
@@ -66,9 +66,6 @@ export type SmartGitHubSubmitLookup = {
 
 const SMART_GITHUB_SUBMIT_LOOKUP_TTL_MS = 60_000
 const SMART_GITHUB_SUBMIT_LOOKUP_CACHE_MAX_ENTRIES = 128
-const GITHUB_ITEM_URL_RE =
-  /(?:https?:\/\/[^\s/<>()[\]"'`]+\/[^\s<>()[\]"'`]+|(?:^|(?<=[\s(<["'`]))(?:www\.)?github\.com\/[^\s<>()[\]"'`]+)/gi
-const TRAILING_GITHUB_ITEM_URL_PUNCTUATION_RE = /[),.;:!\]}>"'`]+$/
 
 type SmartGitHubSubmitLookupCacheEntry = {
   expiresAt: number
@@ -100,7 +97,7 @@ export function getSmartGitHubSubmitIntent(input: string): SmartGitHubSubmitInte
     return null
   }
 
-  const link = parseGitHubIssueOrPRLink(trimmed) ?? parseGitHubIssueOrPRLinkFromText(trimmed)
+  const link = findGitHubIssueOrPRLinkInText(trimmed)
   if (link) {
     return {
       kind: 'link',
@@ -122,19 +119,6 @@ export function getSmartGitHubSubmitIntent(input: string): SmartGitHubSubmitInte
     }
   }
 
-  return null
-}
-
-function parseGitHubIssueOrPRLinkFromText(
-  input: string
-): ReturnType<typeof parseGitHubIssueOrPRLink> {
-  for (const match of input.matchAll(GITHUB_ITEM_URL_RE)) {
-    const candidate = match[0].replace(TRAILING_GITHUB_ITEM_URL_PUNCTUATION_RE, '')
-    const parsed = parseGitHubIssueOrPRLink(candidate)
-    if (parsed) {
-      return parsed
-    }
-  }
   return null
 }
 
