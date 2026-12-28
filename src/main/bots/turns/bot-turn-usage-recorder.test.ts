@@ -49,7 +49,7 @@ describe('bot chat turn usage', () => {
     const runtime = {
       bots: { list: () => [] },
       listAutomationRuns: () => [],
-      getOrchestrationDb: () => db
+      parts: { orchestration: { getOrchestrationDb: () => db } }
     } as unknown as OrcaRuntimeService
     const link = {
       linkId: 'link-1',
@@ -95,7 +95,7 @@ describe('bot chat turn usage', () => {
     const runtime = {
       bots: { list: () => [] },
       listAutomationRuns: () => [],
-      getOrchestrationDb: () => db
+      parts: { orchestration: { getOrchestrationDb: () => db } }
     } as unknown as OrcaRuntimeService
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder reads only getRecord.
     vi.mocked(readAgentSessionRecordStore).mockReturnValue({
@@ -136,7 +136,7 @@ describe('bot chat turn usage', () => {
     const runtime = {
       bots: { list: () => [] },
       listAutomationRuns: () => [],
-      getOrchestrationDb: () => db
+      parts: { orchestration: { getOrchestrationDb: () => db } }
     } as unknown as OrcaRuntimeService
     const chatRecord = (provider: string, nativeId: string) => ({
       sessionId: 'chat-3',

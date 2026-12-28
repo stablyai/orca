@@ -14,7 +14,15 @@ describe('bot standing instructions as a prompt-cache prefix', () => {
   const render = (provider: string, sessionId: string, resumed: boolean) =>
     botSessionInstructions(
       { launched: () => {}, linkedSkillsLaunched: () => {} },
-      [{ id: 'bot-1', name: 'Scout', agent: 'claude', folderWorkspaceId: 'home' }],
+      [
+        {
+          id: 'bot-1',
+          name: 'Scout',
+          agent: 'claude',
+          folderWorkspaceId: 'home',
+          choices: { codeWork: 'workers', questions: 'needs-you' }
+        }
+      ],
       {
         sessionId,
         provider,

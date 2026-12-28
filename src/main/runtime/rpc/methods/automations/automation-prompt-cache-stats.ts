@@ -31,7 +31,7 @@ export const AUTOMATION_PROMPT_CACHE_STATS_METHOD = defineMethod({
     )
     const bots = new Map(runtime.parts.bots.records.list().map((bot) => [bot.id, bot.name]))
     const botName = (botId: string): string | null => bots.get(botId) ?? null
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const now = Date.now()
     const [workers, botTurns] = await Promise.all([
       recordAndReadWorkerUsage(runtime),

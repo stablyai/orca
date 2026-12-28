@@ -35,10 +35,14 @@ function readLastTurnEnd(
   sessionId: string,
   before: number
 ): Promise<number | null> {
-  return orchestrationReader().read(runtime.getOrchestrationDb(), 'botTurnLastEndedAt', {
-    sessionId,
-    before
-  })
+  return orchestrationReader().read(
+    runtime.parts.orchestration.getOrchestrationDb(),
+    'botTurnLastEndedAt',
+    {
+      sessionId,
+      before
+    }
+  )
 }
 
 /** The turn's window starts just after the chat's previous turn ended, so no response counts twice;
@@ -84,13 +88,13 @@ function writeTurn(
   turn: Parameters<typeof writeBotTurnUsage>[1]
 ): Promise<void> {
   try {
-    writeBotTurnUsage(runtime.getOrchestrationDb(), turn)
+    writeBotTurnUsage(runtime.parts.orchestration.getOrchestrationDb(), turn)
     return Promise.resolve()
   } catch {
     return new Promise((resolve) => {
       setTimeout(() => {
         try {
-          writeBotTurnUsage(runtime.getOrchestrationDb(), turn)
+          writeBotTurnUsage(runtime.parts.orchestration.getOrchestrationDb(), turn)
         } catch (error) {
           console.warn('[bots] could not record a bot turn usage', error)
         }
