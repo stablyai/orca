@@ -20,10 +20,7 @@ import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import type { BrowserHostSnapshot } from '../backend/backend-browser-host'
 
 import { getRuntimeBrowserExtensions } from '../runtime/browser/installation/runtime-browser-commands-factory'
-import {
-  getBrowserIdentityModeStatus,
-  setBrowserIdentityMode
-} from '../browser/identity/mode/browser-identity-mode-store'
+import { hostIdentity } from '../runtime/rpc/methods/browser/browser-identity-rpc'
 import { loadBrowserHub } from '../browser/hub/browser-hub-loader'
 
 async function runBrowserService(request: BrowserServiceRequest, signal: AbortSignal) {
@@ -37,9 +34,9 @@ async function runBrowserService(request: BrowserServiceRequest, signal: AbortSi
   assertTeamAllowsBrowserRpc(request.service, request.caller?.caller)
   switch (request.service) {
     case 'browser.identity.get':
-      return getBrowserIdentityModeStatus()
+      return hostIdentity().get()
     case 'browser.identity.set':
-      return setBrowserIdentityMode(...request.args)
+      return hostIdentity().set(...request.args)
     case 'browser.extensionList':
     case 'browser.extensionReload':
       await loadBrowserHub()
@@ -48,9 +45,8 @@ async function runBrowserService(request: BrowserServiceRequest, signal: AbortSi
       return request.service === 'browser.extensionList'
         ? getRuntimeBrowserExtensions().list(...request.args)
         : getRuntimeBrowserExtensions().reload(...request.args)
-    default:
-      throw new Error('Invalid browser service')
   }
+  throw new Error('Invalid browser service')
 }
 
 export const desktopBrowserCall = new AsyncLocalStorage<{
