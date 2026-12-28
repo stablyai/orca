@@ -128,7 +128,7 @@ export function registerWorktreeForgetHandlers(
           console.warn(`[worktree-teardown] forget-local failed for ${args.worktreeId}:`, err)
         })
 
-        runtime.clearOptimisticReconcileToken(args.worktreeId)
+        runtime.parts.workspaces.clearOptimisticReconcileToken(args.worktreeId)
         const forgottenMembers = repo
           ? readWorktreeMetaForRepo(store, args.worktreeId, repo)?.taskFolderMembers
           : undefined
