@@ -28831,6 +28831,7 @@
       "noOtherAccount": "Das Kontingent von {{agent}} ist erschöpft. Du hast nur ein {{agent}}-Konto gespeichert, daher gibt es keines zum Wechseln.",
       "noOtherCodexAccount": "Das Kontingent von {{agent}} ist erschöpft und es gibt kein anderes gespeichertes {{agent}}-Konto zum Wechseln. Der automatische Wechsel nutzt nur in Orca gespeicherte Konten als Ziel, nicht „Systemstandard“.",
       "allCoolingDown": "Alle gespeicherten {{agent}}-Konten sind erschöpft. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
+      "allCoolingDownTerminal": "Alle gespeicherten {{agent}}-Konten sind erschöpft.",
       "allCoolingDownModel": "Alle gespeicherten {{agent}}-Konten haben kein Kontingent mehr für {{model}}. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
       "allCoolingDownUnnamedModel": "Alle gespeicherten {{agent}}-Konten haben kein Kontingent mehr für dieses Modell. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
       "allPaused": "Das Kontingent von {{agent}} ist erschöpft und deine anderen Konten sind pausiert. Beziehe eines davon in den Einstellungen wieder ein, um zu wechseln.",

@@ -242,6 +242,7 @@ export function installMainWindowAgentStatusListeners(
     const runtime = state.core.runtime
     const orchestration = runtime?.getAgentStatusOrchestrationContextForPaneKey(paneKey)
     const terminalHandle = runtime?.getAgentStatusTerminalHandleForPaneKey(paneKey)
+    const limits = runtime?.parts.usageLimits.terminalUsageLimit
     const statusEvent = {
       ...(authorityRestartId && isReplay !== true ? { authorityRestartId } : {}),
       ...payload,
@@ -257,12 +258,7 @@ export function installMainWindowAgentStatusListeners(
       stateStartedAt,
       ...(turnStartedAt !== undefined ? { turnStartedAt } : {}),
       ...pickHostTurnEnd({ turnEndedAt, turnEndDisposition }),
-      ...(payload.mainAgent?.outcome === 'failure' && {
-        switchAlertAt: runtime?.parts.usageLimits.terminalUsageLimit.alertStamp(
-          paneKey,
-          turnEndedAt ?? payload.mainAgent.stateStartedAt
-        )
-      }),
+      switchAlertAt: limits?.alertStamp({ paneKey, turnEndedAt }, payload.mainAgent),
       ...(providerSession ? { providerSession } : {}),
       ...(publishedOrcaSessionId(agentIdentity) !== undefined
         ? { orcaSessionId: publishedOrcaSessionId(agentIdentity) }

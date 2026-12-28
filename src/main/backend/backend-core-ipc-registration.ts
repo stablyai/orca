@@ -124,12 +124,8 @@ export function installBackendAgentStatusPublisher(opts: {
     }
     const push = buildAgentStatusWindowPush(row, runtime)
     if (push) {
-      if (row.payload.mainAgent?.outcome === 'failure') {
-        push.statusEvent.switchAlertAt = runtime.parts.usageLimits.terminalUsageLimit.alertStamp(
-          row.paneKey,
-          row.turnEndedAt ?? row.payload.mainAgent.stateStartedAt
-        )
-      }
+      const limits = runtime.parts.usageLimits.terminalUsageLimit
+      push.statusEvent.switchAlertAt = limits.alertStamp(row, row.payload.mainAgent)
       enqueue('agentStatus:set', [push], row.paneKey)
     }
   })

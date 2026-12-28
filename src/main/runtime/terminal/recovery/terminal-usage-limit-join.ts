@@ -1,3 +1,8 @@
+import { translateAutomaticSwitchText as translate } from '../../../providers/accounts/automatic-switch-reason'
+import {
+  AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE as REFUSED,
+  AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE as UNCONFIRMED
+} from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { deriveAccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { PaneRestartWorker } from '../lifecycle/pane-restart-worker'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -264,7 +269,11 @@ export async function continueLimitedTerminal(
   ) {
     const result = switched.value
     if (result && 'reasons' in result && result.reasons[0]?.reason === 'all-cooling-down') {
-      args.alert.alertReason = 'All saved accounts are out of usage.'
+      args.alert.alertReason = translate(
+        'accounts.automaticSwitchReason.allCoolingDownTerminal',
+        'All saved {{agent}} accounts are out of usage.',
+        { agent: adapter.label }
+      )
     }
     return reason
   }
@@ -293,8 +302,8 @@ export async function continueLimitedTerminal(
   if (outcome.outcome === 'moved' && !outcome.continued) {
     args.alert.alertReason =
       outcome.reason === 'followup_timeout'
-        ? 'Orca switched accounts but timed out waiting for the conversation to continue.'
-        : 'Orca switched accounts but could not send the continuation prompt.'
+        ? translate('components.native-chat.notices.restartContinueUnconfirmed', UNCONFIRMED, {})
+        : translate('components.native-chat.notices.restartContinueRefused', REFUSED, {})
   }
   const { reason: _telemetry, ...result } = outcome
   return result

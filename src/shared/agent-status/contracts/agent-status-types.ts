@@ -279,11 +279,10 @@ const VALID_STATES: ReadonlySet<string> = new Set<string>(AGENT_STATUS_STATES)
 /** identified proves a new/continued/repeated turn; ambiguous cannot distinguish repeats from missed openings. Absence is legacy (older hosts, replays, unclassified agents). */
 export type TurnEndDisposition = 'identified' | 'ambiguous'
 
-export type HostTurnEndFacts = {
-  switchAlertAt?: number
-  turnEndedAt?: number
-  turnEndDisposition?: TurnEndDisposition
-}
+export type HostTurnEndFacts = Pick<
+  AgentStatusEntry,
+  'turnEndedAt' | 'turnEndDisposition' | 'switchAlertAt'
+>
 
 export function isTurnEndDisposition(value: unknown): value is TurnEndDisposition {
   return value === 'identified' || value === 'ambiguous'

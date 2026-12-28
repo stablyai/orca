@@ -234,27 +234,23 @@ describe('TerminalUsageLimit', () => {
   it('keeps one failed turn through replacement until the follow-up is accepted or refused', async () => {
     for (const accepted of [true, false]) {
       const followup = Promise.withResolvers<boolean>()
-      const started = Promise.withResolvers<void>()
       const launch = makeEarlyLimit().observation!
       const { trigger } = makeClaudeHarness({
         replacementRow: () => makeRow({ observation: { ...launch, origin: 'launch' } }),
-        followup: {
-          deliver: () => {
-            started.resolve()
-            return followup.promise
-          }
-        }
+        followup: { deliver: () => followup.promise }
       })
       const failures: number[] = []
       trigger.releaseAlert = (failure) => failures.push(failure.stateStartedAt)
       trigger.observe(movedToDone())
-      expect(trigger.alertStamp(PANE_KEY, NOW - 1000)).toBe(NOW - 1000)
-      expect(trigger.alertStamp(PANE_KEY, NOW)).toBeUndefined()
-      await started.promise
+      expect(trigger.alertStamp(makeRow())).toBe(NOW - 1000)
+      expect(trigger.alertStamp(makeRow({ turnEndedAt: NOW }))).toBeUndefined()
+      await new Promise<void>((resolve) => setImmediate(resolve))
       expect(failures).toEqual([])
       followup.resolve(accepted)
       await trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)
-      await new Promise<void>((resolve) => setImmediate(resolve))
+      if (!accepted) {
+        expect(trigger.alertStamp(makeRow())).toBeUndefined()
+      }
       trigger.observe(movedToDone())
       expect(failures).toEqual(accepted ? [] : [NOW - 1000])
     }
@@ -301,8 +297,12 @@ describe('TerminalUsageLimit', () => {
       },
       followup: { deliver: async (id) => delivered.push(id) === 1 }
     })
+    const failures: string[] = []
+    h.trigger.releaseAlert = (failure) => failures.push(failure.reason)
     h.trigger.observe(heldEnd)
     expect(await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({ outcome: 'unmoved' })
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(failures).toEqual([])
     expect(h.restarted).toHaveLength(0)
     h.setHostAccount('acc-b')
     const retry = endHeldCommand(h.trigger, row)
@@ -310,6 +310,7 @@ describe('TerminalUsageLimit', () => {
     expect(await retry).toEqual({ outcome: 'moved', continued: true })
     expect(h.restarted).toHaveLength(1)
     expect(delivered).toEqual(['pty-1-next'])
+    expect(failures).toEqual([])
   })
 
   it.each(['restore', 'drag'])('continues once on reattach after %s', async (scenario) => {

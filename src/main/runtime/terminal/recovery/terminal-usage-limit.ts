@@ -1,11 +1,12 @@
-import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
+import { formatUsageLimitResetClock } from '#shared/agent-session/failures/agent-session-usage-limit'
+import { translateAutomaticSwitchText as translate } from '../../../providers/accounts/automatic-switch-reason'
 import type { TerminalSwitchFailure } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { agentPaneWorkspace } from '../../../agent-hooks/observations/agent-transition-detector'
 import { pendingClaudeStop } from './claude-terminal-onward-gate'
 import { isPersonTypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
 import { paneIdentityKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { isHostShuttingDown } from '../../../host/host-shutdown-state'
+import { isHostShuttingDown, onHostShutdown } from '../../../host/host-shutdown-state'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type {
@@ -77,45 +78,55 @@ export class TerminalUsageLimit {
 
   releaseAlert?: (failure: TerminalSwitchFailure) => void
 
-  // Remember ownership through same-turn restatements, even after a quick switch settles.
-  alertStamp = (paneKey: string, at: number) =>
-    this.outcomeByPane.get(paneKey)?.alertAt === at ? at : undefined
+  alertStamp = (
+    row: Pick<AgentStatusIpcPayload, 'paneKey' | 'turnEndedAt' | 'mainAgent'>,
+    lead = row.mainAgent
+  ) => {
+    const at = lead?.outcome === 'failure' ? (row.turnEndedAt ?? lead.stateStartedAt) : undefined
+    return at !== undefined && this.outcomeByPane.get(row.paneKey)?.alertAt === at ? at : undefined
+  }
 
-  private async settleAlert(
+  private holdAlert(
     row: AgentStatusIpcPayload,
     worktreeId: string,
-    entry: outcomes.TerminalOutcomeEntry
+    entry: outcomes.TerminalOutcomeEntry,
+    agent: string,
+    resetsAt?: number
   ) {
-    const { paneKey, tabId, agentType, stateStartedAt, turnEndedAt, receivedAt } = row
-    const original = { paneKey, tabId, agentType, stateStartedAt, turnEndedAt, receivedAt }
-    entry.alertAt = turnEndedAt ?? row.mainAgent?.stateStartedAt ?? stateStartedAt
-    const settled = await withTimeoutResult(entry.promise, this.deps.attemptTimeoutMs ?? WAIT)
-    const result = settled.ok ? settled.value : undefined
-    if (
-      entry.superseded ||
-      this.outcomeByPane.get(paneKey) !== entry ||
-      (result && outcomes.isLimitSwitchContinued(result))
-    ) {
-      return
+    const { paneKey, tabId, agentType, stateStartedAt, receivedAt } = row
+    const turnEndedAt = row.turnEndedAt ?? entry.turnEndedAt
+    const original = { paneKey, tabId, agentType, stateStartedAt, receivedAt, turnEndedAt }
+    const working = row.state === 'working'
+    entry.alertAt = turnEndedAt
+    const release = (reasonText?: string) => {
+      if (entry.alertAt == null || entry.superseded || this.outcomeByPane.get(paneKey) !== entry) {
+        return
+      }
+      const current = this.deps.readHookRow(paneKey)
+      if (current && current.observation?.origin !== 'launch' && this.alertStamp(current) == null) {
+        return
+      }
+      entry.alertAt = null
+      const words = 'components.native-chat.failureWords.'
+      const fallback = () =>
+        translate(`${words}usageLimitReached`, '{{agent}} hit its usage limit.', { agent })
+      let reason = entry.alertReason || reasonText || fallback()
+      if (resetsAt) {
+        const when = formatUsageLimitResetClock(resetsAt, this.deps.now())
+        reason += ` ${translate(`${words}usageLimitResetsAt`, 'It resets at {{when}}.', { when })}`
+      }
+      this.releaseAlert?.({ ...original, worktreeId, reason })
     }
-    const current = this.deps.readHookRow(paneKey)
-    if (
-      current &&
-      current.observation?.origin !== 'launch' &&
-      ((current.turnEndedAt ?? current.mainAgent?.stateStartedAt ?? current.stateStartedAt) !==
-        entry.alertAt ||
-        (current.state === 'working' && current.mainAgent?.outcome !== 'failure'))
-    ) {
-      return
+    entry.cancelAlert = onHostShutdown(release)
+    entry.finishAlert = (result) => {
+      if (working && result.outcome === 'unmoved' && !entry.resolvedAccount) {
+        return
+      }
+      entry.cancelAlert?.()
+      if (!outcomes.isLimitSwitchContinued(result)) {
+        release(result.outcome === 'unmoved' ? result.reasonText : undefined)
+      }
     }
-    const reason =
-      entry.alertReason ||
-      (result?.outcome === 'unmoved' && result.reasonText) ||
-      (settled.ok
-        ? 'The terminal reached its usage limit and could not continue on another account.'
-        : 'Orca timed out waiting for the account switch to finish.')
-    entry.alertReleased = true
-    this.releaseAlert?.({ ...original, worktreeId, reason })
   }
 
   clearPendingOnward(): void {
@@ -285,11 +296,10 @@ export class TerminalUsageLimit {
             return UNMOVED
           }
           const live = !isRestored && this.releaseAlert && change.workspace
-          if (entry?.alertReleased && entry.turnEndedAt === next.turnEndedAt) {
-            next.alertReleased = true
-            next.alertAt = entry.alertAt
+          if (entry?.alertAt === null && entry.turnEndedAt === next.turnEndedAt) {
+            next.alertAt = null
           } else if (live && eligibleRow.mainAgent?.outcome === 'failure') {
-            void this.settleAlert(eligibleRow, live.worktreeId, next)
+            this.holdAlert(eligibleRow, live.worktreeId, next, adapter.label, limit?.resetsAt)
           }
           next.dispatchId =
             entry?.unhydrated &&

@@ -28133,6 +28133,7 @@
       "noOtherAccount": "{{agent}} alcanzó su límite de uso. Solo tienes una cuenta de {{agent}} guardada, así que no hay otra a la que cambiar.",
       "noOtherCodexAccount": "{{agent}} alcanzó su límite de uso y no hay otra cuenta de {{agent}} guardada a la que cambiar. El cambio automático solo pasa a cuentas guardadas en Orca, no a «Predeterminado del sistema».",
       "allCoolingDown": "Todas las cuentas guardadas de {{agent}} alcanzaron su límite de uso. Este chat continuará cuando se reinicie el límite de una de ellas.",
+      "allCoolingDownTerminal": "Todas las cuentas guardadas de {{agent}} alcanzaron su límite de uso.",
       "allCoolingDownModel": "Todas las cuentas guardadas de {{agent}} alcanzaron su límite de uso de {{model}}. Este chat continuará cuando se reinicie el límite de una de ellas.",
       "allCoolingDownUnnamedModel": "Todas las cuentas guardadas de {{agent}} alcanzaron su límite de uso de este modelo. Este chat continuará cuando se reinicie el límite de una de ellas.",
       "allPaused": "{{agent}} alcanzó su límite de uso y tus otras cuentas están en pausa. Reanuda una en Ajustes para cambiar.",

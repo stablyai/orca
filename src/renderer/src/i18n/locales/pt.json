@@ -29371,6 +29371,7 @@
       "noOtherAccount": "{{agent}} ficou sem uso disponível. Você só tem uma conta {{agent}} salva, portanto não há outra conta para alternar.",
       "noOtherCodexAccount": "{{agent}} ficou sem uso disponível e não há outra conta {{agent}} salva para alternar. A troca automática só muda para contas salvas no Orca, não para “Padrão do sistema”.",
       "allCoolingDown": "Todas as contas {{agent}} salvas ficaram sem uso disponível. Este chat continuará assim que uma delas for redefinida.",
+      "allCoolingDownTerminal": "Todas as contas {{agent}} salvas ficaram sem uso disponível.",
       "allCoolingDownModel": "Todas as contas {{agent}} salvas ficaram sem uso disponível do {{model}}. Este chat continuará assim que uma delas for redefinida.",
       "allCoolingDownUnnamedModel": "Todas as contas {{agent}} salvas ficaram sem uso disponível deste modelo. Este chat continuará assim que uma delas for redefinida.",
       "allPaused": "{{agent}} ficou sem uso disponível e suas outras contas estão pausadas. Retome uma em Configurações para alternar.",

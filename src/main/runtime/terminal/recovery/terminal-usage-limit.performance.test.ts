@@ -107,9 +107,7 @@ it('saves one Antigravity cooldown for 300 terminals on the same limit', () => {
   expect(saves).toBe(1)
 })
 
-// PR #87595: repeated failed-turn notices must not scan other panes or restart a switch.
-it.each([300, 3000])('checks only the failed terminal among %i panes', async (count) => {
-  const row = heldLimit()
+function alertHarness(count: number, row: ReturnType<typeof makeRow>) {
   const panes = new Map<string, AccountPane>()
   for (let i = 0; i < count; i++) {
     const key = i ? `pane-${i}` : PANE_KEY
@@ -148,15 +146,34 @@ it.each([300, 3000])('checks only the failed terminal among %i panes', async (co
       reads++
       return row
     },
-    phaseOf: () => 'working',
+    phaseOf: () => (row.state === 'working' ? 'working' : 'done'),
     readCooldowns: () => undefined,
     now: () => NOW
   })
+  return { limits, counts: () => ({ reads, scans, attempts }) }
+}
+
+// PR #87595: repeated failed-turn notices must not scan other panes or restart a switch.
+it.each([300, 3000])('checks only the failed terminal among %i panes', async (count) => {
+  const row = heldLimit()
+  const { limits, counts } = alertHarness(count, row)
   limits.observe(heldEnd, row)
   await limits.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)
-  reads = 0
+  const before = counts().reads
   for (let i = 0; i < 100; i++) {
     limits.observe(heldEnd)
   }
-  expect({ reads, scans, attempts }).toEqual({ reads: 100, scans: 0, attempts: 1 })
+  expect(counts()).toEqual({ reads: before + 100, scans: 0, attempts: 1 })
+})
+
+it.each([10, 100])('releases one alert without scanning %i panes', async (count) => {
+  const row = makeRow()
+  const { limits, counts } = alertHarness(count, row)
+  const alerts: string[] = []
+  limits.releaseAlert = (failure) => alerts.push(failure.reason)
+  limits.observe(movedToDone(), row)
+  expect(limits.alertStamp(row)).toBe(row.stateStartedAt)
+  await limits.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)
+  expect(alerts).toHaveLength(1)
+  expect(counts()).toEqual({ reads: 4, scans: 0, attempts: 1 })
 })

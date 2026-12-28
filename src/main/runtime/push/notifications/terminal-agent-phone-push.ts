@@ -61,7 +61,7 @@ type TurnNews = PaneNews & {
 }
 
 export type TerminalAgentPhonePushDeps = {
-  switchAlertStamp?: (paneKey: string, at: number) => number | undefined
+  switchAlertStamp?: (row: AgentStatusIpcPayload) => number | undefined
   /** A desktop window owns this host and pushes its phones itself. */
   hasWindow: () => boolean
   readNotificationSettings: () => NotificationSettings | undefined
@@ -106,10 +106,7 @@ export class TerminalAgentPhonePush {
           : null,
         labels: this.readLabels(worktreeId, paneKey),
         row,
-        held:
-          row.mainAgent?.outcome === 'failure'
-            ? deps.switchAlertStamp?.(paneKey, row.turnEndedAt ?? row.mainAgent.stateStartedAt)
-            : undefined,
+        held: deps.switchAlertStamp?.(row),
         windowOwned: deps.hasWindow()
       }),
       deliver: (news, row) => {

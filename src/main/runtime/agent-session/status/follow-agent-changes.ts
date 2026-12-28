@@ -20,11 +20,10 @@ export function followAgentChanges(parts: RuntimeParts): void {
   limits.releaseAlert = (switchFailure) => {
     const { paneKey, worktreeId } = switchFailure
     const pane = parts.records.getPtyRecordForPaneKey(paneKey)
-    if (
-      pane &&
-      worktreeIdsEqual(pane.worktreeId, worktreeId) &&
-      agentTransitions.isHostListPane(paneKey, worktreeId)
-    ) {
+    if (!pane || !worktreeIdsEqual(pane.worktreeId, worktreeId)) {
+      return
+    }
+    if (agentTransitions.isHostListPane(paneKey, worktreeId)) {
       events.emitClientEvent({ type: 'terminalAgentAttention', worktreeId, switchFailure })
     }
   }

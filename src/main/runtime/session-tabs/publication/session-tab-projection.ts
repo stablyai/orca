@@ -156,11 +156,8 @@ export class SessionTabProjection {
       buildPtyStatus: (...status) => {
         const result = this.agentStatus.build(...status)
         const row = result.agentStatus
-        if (row?.mainAgent?.outcome === 'failure') {
-          row.switchAlertAt = this.deps.agents.agentTransitions.switchAlertStamp?.(
-            row.paneKey,
-            row.turnEndedAt ?? row.mainAgent.stateStartedAt
-          )
+        if (row) {
+          row.switchAlertAt = this.deps.agents.agentTransitions.switchAlertStamp?.(row)
         }
         return result
       }

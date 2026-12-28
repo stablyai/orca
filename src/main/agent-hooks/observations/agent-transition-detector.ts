@@ -84,7 +84,9 @@ export class AgentTransitionDetector {
   /** In subscription order; `true` for a host-lists-only listener. */
   private readonly listeners = new Map<Listener, boolean>()
   private store: AgentTransitionStore | null = null
-  switchAlertStamp?: (paneKey: string, at: number) => number | undefined
+  switchAlertStamp?: (
+    row: Pick<AgentStatusIpcPayload, 'paneKey' | 'turnEndedAt' | 'mainAgent'>
+  ) => number | undefined
   isOwnerWorkPane?: (paneKey: string, worktreeId: string | null | undefined) => boolean
 
   constructor(

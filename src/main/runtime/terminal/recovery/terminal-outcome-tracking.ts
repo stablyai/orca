@@ -80,8 +80,9 @@ export const isManagedQuota = (pending: ActiveTerminalOnward) =>
   pending.cause === 'quota' && pending.provider !== 'antigravity'
 
 export type TerminalOutcomeEntry = {
-  alertAt?: number
-  alertReleased?: true
+  alertAt?: number | null
+  cancelAlert?: () => void
+  finishAlert?: (result: TerminalLimitSwitchOutcome) => void
   alertReason?: string
   // Retry an unopened database (undefined) on hydration. Keep a confirmed absence (null).
   dispatchId?: string | null
@@ -231,6 +232,7 @@ export function settleTerminalOutcomeKey(
   if (settledOutcomeKeys.size > 64) {
     const oldest = settledOutcomeKeys.values().next().value!
     settledOutcomeKeys.delete(oldest)
+    outcomeByPane.get(oldest)?.cancelAlert?.()
     outcomeByPane.delete(oldest)
   }
 }
@@ -254,6 +256,7 @@ export function trackTerminalOutcome(
   }
   if (register) {
     settledOutcomeKeys.delete(paneKey)
+    outcomeByPane.get(paneKey)?.cancelAlert?.()
     outcomeByPane.set(paneKey, entry)
   }
   bind(
@@ -262,10 +265,12 @@ export function trackTerminalOutcome(
         console.warn('[runtime] terminal usage-limit handling failed', { paneKey, error })
         return { outcome: 'unmoved' as const }
       })
-      .finally(() => {
+      .then((result) => {
+        entry.finishAlert?.(result)
         if (register) {
           settleTerminalOutcomeKey(outcomeByPane, settledOutcomeKeys, paneKey, entry.promise)
         }
+        return result
       })
   )
 }
