@@ -11,6 +11,8 @@ KIND = {'base': 'base', 'same': 'base', 'fix': 'fix'}
 
 
 WARM, PASSES = 10, 20
+LOGS = os.path.join(HERE, 'logs')
+os.makedirs(LOGS, exist_ok=True)
 
 
 def command(runtime, arm, mode, kind, folder):
@@ -51,7 +53,10 @@ def turns(runtime, arms):
                     os.mkdir(folder)
                     cmd, env = command(runtime, arm, 'cpu', 'seq', folder)
                     env['BENCH_PORT'] = str(server.getsockname()[1])
-                    P[arm] = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    # Outside the temporary folder, so a failed job still has it.
+                    log = open(os.path.join(LOGS, f'{runtime}-{arm}.log'), 'wb')
+                    P[arm] = subprocess.Popen(cmd, env=env, stdout=log, stderr=log)
+                    log.close()
                     S[arm] = server.accept()[0]
                     S[arm].settimeout(120)
             got = {arm: [] for arm in arms}

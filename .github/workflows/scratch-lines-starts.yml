@@ -1,0 +1,44 @@
+# SCRATCH, never merged: does a bench program of #87558 ever hang while it starts? Outside lab/lines/RULE.md, measures no speed.
+name: scratch lines starts
+on:
+  push:
+    branches: [nwparker/scratch-lines-starts]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  starts:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_TELEMETRY_DISABLED: '1'
+      DO_NOT_TRACK: '1'
+      GH_TOKEN: ${{ github.token }}
+      JOB_N: '${{ matrix.n }}'
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/lines }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24.22.3 }
+      - run: |
+          set -euo pipefail
+          gh run download 52187071118 -n bench-ubuntu-24.04 -D dl; tar -C ~ -xzf dl/w.tar.gz
+          cp lab/lines/{run.py,starts.py} ~/w/; cd ~/w; python3 starts.py 1000 "starts-$JOB_N.jsonl"
+          python3 - <<'P'
+          import collections, glob, json
+          rows = [json.loads(l) for l in open(glob.glob('starts-*.jsonl')[0])]
+          print(sorted(collections.Counter((x['runtime'], x['arm'], x['state']) for x in rows if 'runtime' in x).items()))
+          P
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'starts-${{ matrix.n }}',
+            path: "~/w/starts-*.jsonl\n~/w/hangs",
+            retention-days: 14
+          }
