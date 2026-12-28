@@ -186,7 +186,7 @@ export async function sendBotItemMail(
   // await falls between the recipient check and the insert.
   for (const question of answeredChatQuestions(owed.changes)) {
     try {
-      await runtime.ensureStructuredAgentSessionHost()
+      await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
       await getStructuredAgentSessionHost()?.mutations.skipAsyncQuestions(
         question.sessionId,
         question.itemId

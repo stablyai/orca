@@ -196,8 +196,8 @@ async function createRig() {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exercises sendBotItemMail against real item, orchestration, and journal SQLite stores.
     ({
       getOrchestrationDb: () => mail,
-      ensureStructuredAgentSessionHost: async () => {},
       parts: {
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} },
         mail: {
           notifyMessageArrived: (to: string, type: string) => {
             wakes.push({ to, type })

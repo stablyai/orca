@@ -88,8 +88,10 @@ class Harness {
       getOrchestrationDb: () => this.db,
       bots: { list: () => [] },
       getLiveTerminalPaneKey: () => null,
-      ensureStructuredAgentSessionHost: async () => {},
-      parts: { mail: { notifyMessageArrived: () => {} } }
+      parts: {
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+        mail: { notifyMessageArrived: () => {} }
+      }
     } as never
   }
 
