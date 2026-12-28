@@ -120,7 +120,7 @@ export function useRuntimeEnvironmentConnectionActions({
         return false
       }
       await refreshRuntimeSidebar(environment.id)
-      if (mountedRef.current) {
+      if (mountedRef.current && !disconnectRequestedRef.current.has(environment.id)) {
         toast.success(
           t(
             'auto.components.settings.RuntimeEnvironmentsPane.runtimeReachable',
