@@ -8,7 +8,7 @@ const read = (label, n) => {
   hx('h1', 'sync', { user: 'root' })
   const r = spawnSync('docker', ['exec', '-u', 'root', 'h1', 'python3', '/tmp/smaps.py', 'tester|orca'], { encoding: 'utf8', maxBuffer: 1 << 27 })
   const v = JSON.parse(r.stdout); fs.writeFileSync(`${OUT}/smaps-${label}.json`, r.stdout)
-  const s = hostState('h1'); n[label] = { server: [s.server, s.serverPid, s.serverMb], daemon: [s.daemon, s.daemonPid, s.daemonMb], cgMb: Math.round(v.cg['memory.current'] / 1048576), procs: v.procs.length }
+  const s = hostState('h1'); n[label] = { server: [s.server, s.serverPid, s.serverMb], daemon: [s.daemon, s.daemonPid, s.daemonMb], cgMb: Math.round(v.cg['memory.current'] / 1048576), procs: v.procs.length, env: v.procs.map((p) => [p.pid, p.ppid, p.exe.split('/').pop(), p.env]) }
 }
 const starts = {}
 const cache = () => { const s = hostState('h1'); const r = { server: s.server, serverPid: s.serverPid }
@@ -17,6 +17,8 @@ const cache = () => { const s = hostState('h1'); const r = { server: s.server, s
   return r }
 await serveRelease(); hostUp('h1'); await until('ssh', () => sshWorks('h1'), 30000)
 hx('h1', "sed -i '/ORCA_BROWSER/d' /etc/environment; rm -rf /usr/bin/chromium /usr/lib/chromium", { user: 'root' })
+// A value the user set wins, so Orca then leaves its own memory setting (#85833) out.
+if (process.env.MODE === 'node-plain') hx('h1', 'echo GLIBC_TUNABLES=glibc.malloc.perturb=0 >> /etc/environment', { user: 'root' })
 execFileSync('docker', ['cp', '../mem/smaps.py', 'h1:/tmp/smaps.py'])
 policy({ ...(bunMode ? { [process.arch === 'arm64' ? 'linux-server-arm64' : 'linux-server']: ON } : {}), ...(daemonMode ? { 'linux-server-daemon': ON } : {}) })
 const off = { contextualToursAutoEligible: false, contextualToursSeenIds: ['workspace-board', 'browser', 'browser-extensions', 'tasks', 'automations', 'workspace-creation'], browserImportHintHidden: true, worktreeCardsIntroNoticeSeen: true }

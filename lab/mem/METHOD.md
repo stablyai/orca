@@ -36,3 +36,6 @@ Every reading notes how often this copy was started (distinct server processes) 
 only medians. No saving is claimed for a start kind if its Node values fall into two levels.
 A flood that stops without memory pressure (no kill, < 100 MB re-read, same processes) is the frozen flood of lab/stall. It is counted and reported, and that limit is tried once more in a new terminal.
 WORTH IT is judged on the first start, and the later start is given beside it.
+
+LAUNCH   Every server is started by the released app over SSH; no script starts one. Each reading now stores GLIBC_TUNABLES / ORCA_HOST_MALLOC_TUNABLES from /proc/<pid>/environ of every process (setting of #85833, in both builds: c6a75664edf is an ancestor of df685fdae38 and 5abb14c862d). A Node server without it does not count as Node.
+         Round 0 also runs `node-plain`: the host's user sets GLIBC_TUNABLES to a harmless value, so Orca leaves its setting out. It only shows how large that effect is; it is no baseline.

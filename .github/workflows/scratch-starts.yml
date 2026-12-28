@@ -17,7 +17,7 @@ jobs:
         run: echo "j=$(jq -c . lab/starts/run.json)" >> "$GITHUB_OUTPUT"
   server:
     needs: plan
-    if: fromJSON(needs.plan.outputs.j).server[0]
+    if: toJSON(fromJSON(needs.plan.outputs.j).server) != '[]'
     strategy: { fail-fast: false, matrix: { arch: '${{ fromJSON(needs.plan.outputs.j).arch }}', round: '${{ fromJSON(needs.plan.outputs.j).server }}' } }
     name: starts ${{ matrix.arch }} ${{ matrix.round }}
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
@@ -38,9 +38,9 @@ jobs:
           cd lab/ui; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
           (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
       - run: |
-          cd lab/ui; all=(node bun node2 bun-daemon); red=0; free -m; swapon --show || true
-          for i in 0 1 2 3; do
-            m=${all[$(( (i + ROUND) % 4 ))]}; L=$HOME/lab-$m; mkdir -p $L/run $L/.config/orca $HOME/out/$((i+1))-$m; chmod 700 $L/run; ssh-keygen -q -t ed25519 -N '' -f $L/key; echo "=== $m"
+          cd lab/ui; all=(node bun node2 bun-daemon); [ $ROUND = 0 ] && all+=(node-plain); N=${#all[@]}; red=0; free -m; swapon --show || true
+          for i in $(seq 0 $((N-1))); do
+            m=${all[$(( (i + ROUND) % N ))]}; L=$HOME/lab-$m; mkdir -p $L/run $L/.config/orca $HOME/out/$((i+1))-$m; chmod 700 $L/run; ssh-keygen -q -t ed25519 -N '' -f $L/key; echo "=== $m"
             MODE=$m PW_TEST_SCREENSHOT_NO_FONTS_READY=1 DISPLAY=:99 LABHOME=$L OUT=$HOME/out/$((i+1))-$m REL=$HOME/rel APPBIN=/opt/Orca/orca-ide timeout 3000 node starts.mjs || red=1
             pkill -9 -x orca-ide || true; pkill -9 -f orca-terminal-host || true; docker rm -f h1 || true; sudo iptables -D OUTPUT -d 172.30.0.11 -j DROP 2>/dev/null || true; sudo iptables -D INPUT -s 172.30.0.11 -j DROP 2>/dev/null || true; sleep 3
           done; exit $red

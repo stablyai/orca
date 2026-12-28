@@ -13,7 +13,8 @@ for p in filter(str.isdigit, os.listdir('/proc')):
             if m: c = g['program' if m[3] == exe else 'files' if m[2] != '0' else 'own']; continue
             k, _, v = l.partition(':')
             if k in F: c[k] += int(v.split()[0])
-        out.append(dict(pid=int(p), ppid=int(open(f'/proc/{p}/stat').read().rsplit(') ', 1)[1].split()[1]), exe=exe, cmd=cmd[:200], file=sorted(ids), **g))
+        env = [e.decode(errors='replace') for e in open(f'/proc/{p}/environ', 'rb').read().split(b'\0') if re.match(rb'GLIBC_TUNABLES|ORCA_HOST_MALLOC|MALLOC_|NODE_OPTIONS|NODE_COMPILE|BUN_', e)]
+        out.append(dict(env=env, pid=int(p), ppid=int(open(f'/proc/{p}/stat').read().rsplit(') ', 1)[1].split()[1]), exe=exe, cmd=cmd[:200], file=sorted(ids), **g))
     except (OSError, ProcessLookupError): pass
 cg = {}
 for n in ('memory.current', 'memory.swap.current', 'memory.stat', 'memory.events', 'memory.pressure'):
