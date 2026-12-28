@@ -121,15 +121,23 @@ function mergeNonClobberingMainOwnedState(
     workspaceKeys.flatMap((ws) => (session.browserTabsByWorktree?.[ws] ?? []).map((t) => t.id))
   )
   let nextBrowserPages: AppState['browserPagesByWorkspace'] | null = null
+  const savedNotes: AppState['browserAnnotationsByPageId'] = {}
   for (const bwId of bwIds) {
     const savedPages = session.browserPagesByWorkspace?.[bwId]
     if (savedPages && savedPages.length > 0 && !(bwId in fresh.browserPagesByWorkspace)) {
       nextBrowserPages ??= { ...fresh.browserPagesByWorkspace }
-      nextBrowserPages[bwId] = savedPages
+      // The store keeps a page's notes beside its record.
+      nextBrowserPages[bwId] = savedPages.map(({ annotations, ...page }) => {
+        if (annotations?.length) {
+          savedNotes[page.id] = annotations
+        }
+        return page
+      })
     }
   }
   if (nextBrowserPages) {
     patch.browserPagesByWorkspace = nextBrowserPages
+    patch.browserAnnotationsByPageId = { ...fresh.browserAnnotationsByPageId, ...savedNotes }
   }
   let nextFrontmatter: AppState['markdownFrontmatterVisible'] | null = null
   for (const [fileId, visible] of Object.entries(session.markdownFrontmatterVisible ?? {})) {
