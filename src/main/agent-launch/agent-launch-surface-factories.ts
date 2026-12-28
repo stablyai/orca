@@ -141,7 +141,13 @@ export type AgentLaunchWorkspaceFactory = {
 }
 
 /** The options a terminal leg starts with: a caller's saved chat choice applies to it too. */
-function terminalLaunchOptions(intent: Pick<AgentLaunchIntent, 'sessionOptions' | 'chatOptions'>) {
+function terminalLaunchOptions(
+  intent: Pick<AgentLaunchIntent, 'agent' | 'sessionOptions' | 'chatOptions'>
+) {
+  if (intent.agent === 'hermes' && !intent.sessionOptions && intent.chatOptions?.effort) {
+    const { effort: _effort, ...supported } = intent.chatOptions
+    return supported
+  }
   return intent.sessionOptions ?? intent.chatOptions
 }
 
@@ -161,8 +167,7 @@ export function assertTerminalLaunchAdmissible(
   mode: AgentLaunchMode
 ): void {
   const options = mode === 'terminal' ? terminalLaunchOptions(intent) : intent.sessionOptions
-  // Mobile PR actions can supply the requested Hermes effort through chatOptions alone.
-  const explicit = intent.agent === 'hermes' ? options : intent.sessionOptions
+  const explicit = intent.sessionOptions
   if (mode === 'terminal' && hasExplicitModelOrEffortOption(explicit)) {
     const message = terminalModelLaunchRefusal(intent.agent, explicit?.effort)
     if (message) {

@@ -79,15 +79,19 @@ export async function launchAgentWithPrompt(args: {
       )
     }
   }
+  // Without a CLI only a chat can run, so ask for one explicitly.
+  const surface = resolved.chatOnly ? 'chat' : projection.requestedSurface
   const launched = await launchAgentInExistingWorkspace({
     client: args.client,
     hostCapabilities: args.hostCapabilities,
     worktreeId: args.worktreeId,
     agent: resolved.agent,
     ...(projection.sessionOptions ? { chatOptions: projection.sessionOptions } : {}),
+    ...(resolved.agent === 'hermes' && surface === 'terminal' && projection.sessionOptions?.effort
+      ? { sessionOptions: projection.sessionOptions }
+      : {}),
     agentArgs: projection.agentArgs,
-    // Without a CLI only a chat can run, so ask for one: the host refuses it rather than start a terminal.
-    surface: resolved.chatOnly ? 'chat' : projection.requestedSurface,
+    surface,
     // A saved Chat is a preference: the host opens a chat where one can run, as desktop does.
     ...(!resolved.chatOnly && projection.preferredSurface === 'chat'
       ? { nativeChatDefault: true }
