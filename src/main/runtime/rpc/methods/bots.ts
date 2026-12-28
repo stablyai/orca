@@ -153,7 +153,7 @@ export const BOT_METHODS = [
     handler: async (_params, { runtime }) => {
       const { answer, rosters } = await readPairedServerBots(
         runtime.parts.orchestration,
-        runtime.getRuntimeId()
+        runtime.parts.host.getRuntimeId()
       )
       runtime.pairedBotRosters.remember(rosters, { complete: true })
       return answer
