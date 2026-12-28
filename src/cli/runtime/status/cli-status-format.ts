@@ -23,12 +23,14 @@ export function formatCliStatus(status: CliStatusResult): string {
 }
 
 function formatHostCapacity(capacity: RuntimeHostCapacity): string {
-  const { cpuCores, loadAvg, memoryFreeBytes, memoryTotalBytes, activeAgentCount } = capacity
+  const { cpuCores, loadAvg, memoryFreeBytes, memoryTotalBytes, activeAgentCount, sampledAt } =
+    capacity
   return `capacity: ${[
     `${cpuCores} ${cpuCores === 1 ? 'core' : 'cores'}`,
     `${gigabytes(memoryFreeBytes)} / ${gigabytes(memoryTotalBytes)} GB free`,
-    ...(loadAvg ? [`load ${loadAvg[0].toFixed(2)}`] : []),
-    `${activeAgentCount} active ${activeAgentCount === 1 ? 'agent' : 'agents'}`
+    ...(loadAvg ? [`load ${loadAvg.map((load) => load.toFixed(2)).join(' / ')}`] : []),
+    `${activeAgentCount} active ${activeAgentCount === 1 ? 'agent' : 'agents'}`,
+    `sampled ${new Date(sampledAt).toISOString()}`
   ].join(', ')}`
 }
 
