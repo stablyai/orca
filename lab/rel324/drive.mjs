@@ -8,7 +8,9 @@ const { chromium } = createRequire(process.env.PW ?? import.meta.url)('playwrigh
 export const { ARM, OUT, LABHOME: HOME, DISPLAY } = process.env
 export let APP = process.env.APPBIN
 export const setApp = (a) => (APP = a)
-export const UD = `${HOME}/.config/orca`,
+const MAC = process.platform === 'darwin'
+if (MAC && process.env.GITHUB_ACTIONS !== 'true') throw new Error('Macs only on CI')
+export const UD = MAC ? `${HOME}/Library/Application Support/orca` : `${HOME}/.config/orca`,
   HERE = import.meta.dirname
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const T0 = Date.now()
@@ -95,13 +97,14 @@ export function profile({ optIn = true } = {}) {
   fs.mkdirSync(UD, { recursive: true })
   fs.writeFileSync(`${HOME}/proj/readme.txt`, 'made up\n')
   fs.writeFileSync(`${HOME}/.bashrc`, "PS1='$ '\nHISTFILE=\n")
+  if (MAC) fs.writeFileSync(`${HOME}/.bash_profile`, 'export BASH_SILENCE_DEPRECATION_WARNING=1\n. ~/.bashrc\n')
   fs.writeFileSync(
     `${UD}/orca-data.json`,
     JSON.stringify({
       settings: {
         uiLanguage: 'en',
         defaultTuiAgent: 'blank',
-        terminalGpuAcceleration: process.env.GPU === '1' ? 'on' : 'off',
+        terminalGpuAcceleration: process.env.GPU === '1' ? 'on' : process.env.GPU === 'auto' ? 'auto' : 'off',
         sidebarSectionsIntro: 'dismissed',
         experimentalBunAotRuntime: optIn,
         telemetry: {
@@ -241,10 +244,11 @@ export const daemonLines = () =>
 export const app = { n: 0 }
 const env = () => ({
   HOME,
-  PATH: '/usr/local/bin:/usr/bin:/bin',
+  PATH: '/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin',
   LANG: 'en_US.UTF-8',
   SHELL: '/bin/bash',
   USER: process.env.USER || 'tester',
+  ...(MAC ? { LOGNAME: process.env.USER, TMPDIR: process.env.TMPDIR } : {}),
   DISPLAY,
   XDG_RUNTIME_DIR: process.env.LAB_XDG || `${HOME}/run`,
   ...(process.env.DBUS_SESSION_BUS_ADDRESS
@@ -255,7 +259,7 @@ const env = () => ({
   DO_NOT_TRACK: '1',
   ...(process.env.LAB_SLOW ? { LAB_SLOW: process.env.LAB_SLOW } : {})
 })
-const FLAGS = [
+const FLAGS = MAC ? ['--remote-debugging-port=0', '--password-store=basic', '--use-mock-keychain', '-ApplePersistenceIgnoreState', 'YES'] : [
   '--ozone-platform=x11',
   ...(process.env.GPU === '1'
     ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
@@ -444,7 +448,7 @@ export async function openProject() {
 export const term = () => p().locator('.terminal-pane-root:visible .xterm:visible').first()
 export async function newTerminal(wait = 1200) {
   const n = await tabs().count()
-  await p().keyboard.press('Control+t')
+  await p().keyboard.press(MAC ? 'Meta+t' : 'Control+t')
   await until('new tab', async () => (await tabs().count()) > n)
   await term().waitFor()
   await sleep(wait)
@@ -475,7 +479,7 @@ let seq = 0
 export async function run(cmd, ms = 30000) {
   const n = `m${Date.now().toString(36)}${seq++}`
   await type(`${cmd}; echo "$$:$KEEP:$(tty)" > /tmp/${n}; echo done-${n}-$((40+2))`)
-  if (process.env.GPU === '1') {
+  if (process.env.GPU === '1' || process.env.GPU === 'auto') {
     await until('the end of the command', () => fs.existsSync(`/tmp/${n}`), ms, 50)
     await sleep(2000)
   } else await see(new RegExp(`done-${n}-42`), ms)

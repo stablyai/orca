@@ -1,0 +1,46 @@
+# SCRATCH, never merged: lab/hold/METHOD.md, Mac part
+name: scratch machold
+on:
+  push:
+    branches: [nwparker/scratch-adhoc-release]
+    paths: [lab/hold/mac.json]
+permissions: { contents: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', GH_TOKEN: '${{ github.token }}' }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { j: '${{ steps.m.outputs.j }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: echo "j=$(jq -c . lab/hold/mac.json)" >> "$GITHUB_OUTPUT"
+  mac:
+    needs: plan
+    strategy: { fail-fast: false, matrix: { n: '${{ fromJSON(needs.plan.outputs.j).macs }}' } }
+    name: machold ${{ matrix.n }}
+    runs-on: macos-15
+    timeout-minutes: 240
+    env: { ROUND: '${{ matrix.n }}', PLAN: '${{ needs.plan.outputs.j }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - run: |
+          set -euo pipefail
+          mkdir -p ~/out /tmp/pkg; sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize hw.ncpu; system_profiler SPDisplaysDataType | tee ~/out/display.txt
+          for v in 324 325; do gh release download v1.4.$v -R stablyai/orca -p "Orca-1.4.$v-arm64-mac.zip" -D /tmp/dl; mkdir -p /tmp/pkg/r$v; ditto -x -k /tmp/dl/Orca-1.4.$v-arm64-mac.zip /tmp/pkg/r$v; codesign --verify --strict /tmp/pkg/r$v/Orca.app; done
+          (cd lab/rel324; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1)
+          # After the downloads: neither version may update itself or fetch the live switches.
+          printf '127.0.0.1 raw.githubusercontent.com github.com objects.githubusercontent.com release-assets.githubusercontent.com\n' | sudo tee -a /etc/hosts; sudo dscacheutil -flushcache
+          export LABHOME=$HOME ARM=node GPU=auto APPBIN=/Applications/Orca.app/Contents/MacOS/Orca PW_TEST_SCREENSHOT_NO_FONTS_READY=1 SHOTS=1 TRIAL=$(jq -r '.trial // ""' <<<"$PLAN") LONG=0
+          all=(); while IFS= read -r l; do all+=("$l"); done < <(jq -r '.arms[]' <<<"$PLAN"); N=${#all[@]}; red=0
+          for i in $(seq 0 $((N-1))); do
+            a=${all[$(( (i + ROUND) % N ))]}; v=${a%[+~]}; export NORMAL=0 LONG=0; case $a in *+) LONG=1;; *~) NORMAL=1;; esac
+            sudo rm -rf /Applications/Orca.app; ditto /tmp/pkg/$v/Orca.app /Applications/Orca.app; rm -rf ~/Library/Application\ Support/orca ~/.orca ~/proj
+            export OUT=$HOME/out/$((i+1))-$v-$NORMAL; mkdir -p "$OUT"; echo "=== $a"
+            node lab/rel324/hold.mjs < /dev/null || red=1
+            pkill -9 -f /Applications/Orca.app/ || true; pkill -9 -f daemon-entry || true; pkill -9 -x orca-terminal-host || true; sleep 5
+          done; exit $red
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'machold-${{ matrix.n }}', path: ~/out, retention-days: 14 }
