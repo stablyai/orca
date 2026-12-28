@@ -13,6 +13,7 @@ import type { WorkspaceDocHistoryEntry } from '../../../../../../shared/workspac
 import {
   formatBrowserHistoryUrl,
   historyHost,
+  isVisitedBrowserUrl,
   matchBrowserHistory,
   prepareBrowserHistoryEntries,
   type PreparedBrowserHistoryEntry
@@ -220,7 +221,12 @@ function buildSuggestionRows({
   // Row zero follows Enter: use a valid inline completion, otherwise the typed action.
   const completion =
     inline === true ? findInlineCompletion(value, historySuggestions) : shownCompletion(inline)
-  if (completion) {
+  // Like Chrome, a visited address typed in full opens as typed, not a deeper page under it.
+  const typedInFull =
+    inline === true &&
+    target?.isSearch === false &&
+    isVisitedBrowserUrl(browserUrlHistory, target.url)
+  if (completion && !typedInFull) {
     const { text, url } = completion
     const completedRow: BrowserAddressBarSuggestion = {
       ...(historySuggestions.find((row) => row.url === url) ?? {

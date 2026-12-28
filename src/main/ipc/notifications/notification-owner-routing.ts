@@ -74,7 +74,7 @@ export function scopeNotificationRequestToOwner(
     return request
   }
   const senderWindow = windowOfSender(sender)
-  // R4: in a split workspace the active-tab check belongs to the window drawing the notified pane.
+  // In a split workspace the active-tab check belongs to the window drawing the notified pane.
   const tabId = request.paneKey ? parsePaneKey(request.paneKey)?.tabId : undefined
   const senderOwnsWorkspace = senderWindow
     ? senderWindow.windowKey === ownerOfTab(ws, tabId)

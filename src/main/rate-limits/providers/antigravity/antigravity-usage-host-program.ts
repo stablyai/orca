@@ -8,9 +8,9 @@ import {
   hasReachedAppVersion,
   parseCliVersion
 } from '../../../../shared/app-lifecycle/identity/app-version'
-import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import { windowsLocalAppDataBinDirectories } from '../../../acp/launch/acp-windows-install-directories'
-import { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-path-resolver'
+import { resolveCommandOnLocalPath } from '../../../command-path/command-path-resolver'
 import {
   resolveHiddenProbeCwdAsync,
   withHiddenProbeCwdRecovery
@@ -41,6 +41,10 @@ import {
 } from './antigravity-usage-error'
 import { parseAntigravityUsageStdout, stdoutShowsModelTurn } from './antigravity-usage-response'
 import { runWindowsAntigravityProbe } from './antigravity-usage-windows'
+import {
+  resolveAntigravityAgentProxyEnv,
+  type AntigravityUsageProxySettings
+} from './antigravity-usage-proxy-env'
 
 const MAX_CACHED_HOST_VERSIONS = 16
 // Warm agy /usage reads take ~2.1–2.6s; skip failover spawns that cannot finish before the deadline.
@@ -227,7 +231,7 @@ export async function prepareHostAntigravityRunner(
     resolveEnvironment?: () => Promise<NodeJS.ProcessEnv>
     resolveCommand?: typeof resolveCommandOnLocalPath
     runCommand?: typeof runProcess
-    networkProxySettings?: NetworkProxySettings
+    networkProxySettings?: AntigravityUsageProxySettings
     signal?: AbortSignal
     now?: () => number
   }
@@ -235,10 +239,14 @@ export async function prepareHostAntigravityRunner(
   const platform = options.platform ?? process.platform
   const now = options.now ?? Date.now
   // Why the env agent launches use: agy lives on the login-shell or saved Windows PATH, not Electron's.
-  const env = buildAntigravityHostProbeEnv(
-    await (options.resolveEnvironment ?? hostShellEnvironment)(),
+  const shellEnv = await (options.resolveEnvironment ?? hostShellEnvironment)()
+  const baseEnv = overlayEnvironmentVariables(
+    shellEnv,
+    resolveAntigravityAgentProxyEnv(options.networkProxySettings, platform),
     platform
   )
+  inheritWindowsDiscoveryPath(shellEnv, baseEnv, platform)
+  const env = buildAntigravityHostProbeEnv(baseEnv, platform)
   const program = await resolveAntigravityHostProgram(command, {
     platform,
     env,

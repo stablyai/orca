@@ -6,6 +6,7 @@ import type { Automation } from '../../../shared/automations/automation-definiti
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import { didAutomationPrecheckPass } from '../../../shared/automations/launch/automation-precheck'
 import { runAutomationArtifactCheck } from './automation-artifact-check'
+import type { AutomationRunTargetResult } from '../ownership/run-target-resolution'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -19,7 +20,7 @@ function fixture(
   artifactCheck: Automation['artifactCheck']
 ): {
   store: Parameters<typeof runAutomationArtifactCheck>[0]
-  resolveTarget: () => { ok: true; cwd: string }
+  resolveTarget: () => AutomationRunTargetResult
 } {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
   const automation = {
@@ -35,7 +36,8 @@ function fixture(
       listAutomations: () => [automation],
       listAutomationRuns: () => [run]
     },
-    resolveTarget: () => ({ ok: true, cwd })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only cwd.
+    resolveTarget: () => ({ ok: true, cwd }) as AutomationRunTargetResult
   }
 }
 

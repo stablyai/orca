@@ -34,6 +34,10 @@ function readCommandCheckFlags(
   names: CommandCheckFlagNames
 ): CommandCheckFlags {
   const timeoutSeconds = getOptionalPositiveIntegerFlag(flags, names.timeout)
+  // An explicit empty value is not "omitted": create would default to 60s and edit would keep the saved timeout.
+  if (flags.has(names.timeout) && timeoutSeconds === undefined) {
+    throw new RuntimeClientError('invalid_argument', `Invalid numeric value for --${names.timeout}`)
+  }
   if (timeoutSeconds !== undefined && timeoutSeconds > MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS) {
     throw new RuntimeClientError(
       'invalid_argument',

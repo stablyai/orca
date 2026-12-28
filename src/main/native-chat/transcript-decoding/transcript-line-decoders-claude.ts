@@ -2,17 +2,17 @@ import {
   NATIVE_CHAT_INTERRUPTED_STATUS_TEXT,
   type NativeChatBlock,
   type NativeChatEditPatch,
-  type NativeChatEditPatchHunk,
   type NativeChatMessage
 } from '../../../shared/native-chat/native-chat-types'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
-import { imageSourcePathFromText } from '../../../shared/native-chat/transcript/images/native-chat-image-transcript-markers'
-import { claudeContentBlocks } from './transcript-record-blocks'
+import { claudeEditPatch } from './claude-edit-patch'
+import { claudeContentBlocks, isImageSourceRecord } from './transcript-record-blocks'
 import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 import { isKnownRasterImageMimeType } from '../../../shared/file-preview/raster-image-preview-limits'
+import { dropClaudeLeadingSystemReminders } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-leading-system-reminder'
 import { unwrapClaudePastedContentBlock } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-pasted-content'
 import { unwrapClaudeBashInputBlock } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-bash-input'
 import { claudeInterruptedMessageId } from './transcript-turn-markers'
@@ -25,45 +25,10 @@ import {
   isClaudeTaskNotificationTurnStart
 } from '../../claude/structured/journal/claude-internal-message-content'
 import { NATIVE_CHAT_PROVIDER_TURN_START_PRESENTATION } from '../../../shared/native-chat/transcript/turns/native-chat-provider-turn-start'
+import { NATIVE_CHAT_NARRATION_PRESENTATION } from '#shared/native-chat/transcript/row-content/native-chat-narration'
+import { isClaudeNarration } from '../../claude/transcripts/claude-narration'
+import { isClaudeDeliveredTurnStart } from '../../claude/transcripts/claude-delivered-message'
 import { claudeLocalCommandReplyText } from '../../claude/transcripts/claude-local-command-reply'
-
-const MAX_EDIT_PATCH_HUNKS = 40
-const MAX_EDIT_PATCH_HUNK_LINES = 400
-
-/** Render resolved result hunks; call-side snippet pairs cannot supply real file line numbers. */
-function claudeEditPatch(record: Record<string, unknown>): NativeChatEditPatch | null {
-  const result = asRecord(record.toolUseResult)
-  const raw = result?.structuredPatch
-  if (!Array.isArray(raw) || raw.length === 0) {
-    return null
-  }
-  const hunks: NativeChatEditPatchHunk[] = []
-  for (const entry of raw.slice(0, MAX_EDIT_PATCH_HUNKS)) {
-    const hunk = asRecord(entry)
-    const lines = hunk?.lines
-    if (
-      typeof hunk?.oldStart !== 'number' ||
-      typeof hunk.newStart !== 'number' ||
-      !Array.isArray(lines)
-    ) {
-      continue
-    }
-    hunks.push({
-      oldStart: hunk.oldStart,
-      oldLines: typeof hunk.oldLines === 'number' ? hunk.oldLines : 0,
-      newStart: hunk.newStart,
-      newLines: typeof hunk.newLines === 'number' ? hunk.newLines : 0,
-      lines: lines
-        .slice(0, MAX_EDIT_PATCH_HUNK_LINES)
-        .flatMap((line) => (typeof line === 'string' ? [line] : []))
-    })
-  }
-  if (hunks.length === 0) {
-    return null
-  }
-  const filePath = extractString(result?.filePath)
-  return { ...(filePath ? { filePath } : {}), hunks }
-}
 
 function withEditPatch(blocks: NativeChatBlock[], patch: NativeChatEditPatch): NativeChatBlock[] {
   let attached = false
@@ -136,7 +101,7 @@ function decodeClaudeTranscriptRecord(
     }
   }
   const message = asRecord(record.message)
-  const editPatch = claudeEditPatch(record)
+  const editPatch = claudeEditPatch(record.toolUseResult)
   const contentBlocks = claudeContentBlocks(message?.content)
   const decodedBlocks = editPatch ? withEditPatch(contentBlocks, editPatch) : contentBlocks
   if (decodedBlocks.length === 0) {
@@ -164,8 +129,16 @@ function decodeClaudeTranscriptRecord(
     // Decode ! command echoes so harness filtering cannot hide them and strand the local echo.
     blocks:
       role === 'user'
-        ? blocks.map((block) => unwrapClaudeBashInputBlock(unwrapClaudePastedContentBlock(block)))
-        : blocks,
+        ? dropClaudeLeadingSystemReminders(blocks).map((block) =>
+            unwrapClaudeBashInputBlock(unwrapClaudePastedContentBlock(block))
+          )
+        : isClaudeNarration(message?.content)
+          ? blocks.map((block) =>
+              block.type === 'text'
+                ? { ...block, presentation: NATIVE_CHAT_NARRATION_PRESENTATION }
+                : block
+            )
+          : blocks,
     timestamp,
     source: 'transcript',
     ...parent
@@ -177,15 +150,17 @@ export function decodeClaudeChatTranscriptLine(
   line: string,
   fallbackId: string
 ): NativeChatMessage | null {
-  const record = line.includes('task-notification') ? parseJsonObject(line) : null
-  const content = asRecord(record?.message)?.content
+  const record = parseJsonObject(line)
+  if (!record) {
+    return null
+  }
+  const content = asRecord(record.message)?.content
   // One row per record: a notification that also settles a waiting call keeps its results instead.
-  if (
-    !record ||
-    !isClaudeTaskNotificationTurnStart(record) ||
-    (Array.isArray(content) && content.some(isClaudeToolResultContent))
-  ) {
-    return decodeClaudeTranscriptLine(line, fallbackId)
+  const resumesClaude = isClaudeTaskNotificationTurnStart(record)
+    ? !(Array.isArray(content) && content.some(isClaudeToolResultContent))
+    : isClaudeDeliveredTurnStart(record)
+  if (!resumesClaude) {
+    return decodeClaudeTranscriptRecord(record, fallbackId)
   }
   return {
     id: extractString(record.uuid) ?? fallbackId,
@@ -251,14 +226,6 @@ function claudeStopHookFeedbackMessage(
   const row =
     blocks.length === 1 && block?.type === 'text' ? claudeStopHookFeedbackRow(block.text) : null
   return row ? { role: 'system', blocks: [structuredAgentSessionStatusBlock(row)] } : null
-}
-
-// Mixed prose/markers are injected turns, never image-source companions.
-function isImageSourceRecord(blocks: NativeChatBlock[]): boolean {
-  return (
-    blocks.length > 0 &&
-    blocks.every((block) => block.type === 'text' && imageSourcePathFromText(block.text) !== null)
-  )
 }
 
 function claudeMessageRole(

@@ -1,4 +1,5 @@
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
+import type { ManagedPaneInternal } from '@/lib/pane-manager/pane-manager-types'
 import type { ScrollState } from '@/lib/pane-manager/terminal-scroll/pane-scroll-snapshot'
 import { resetAndRefreshAllTerminalWebglAtlases } from '@/lib/pane-manager/pane-manager-registry'
 import {
@@ -7,19 +8,22 @@ import {
 } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import {
   enforceTerminalCurrentScrollIntent,
+  getTerminalScrollIntentKind,
   syncTerminalScrollIntentFromViewport
 } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent'
+import { getActiveDomRenderer } from '@/lib/pane-manager/terminal-rendering/terminal-hidden-dom-renderer'
+import { shouldUseTerminalWebgl } from '@/lib/pane-manager/terminal-rendering/pane-webgl-renderer'
 import {
   isTerminalLinkifierHoverActive,
   resetTerminalLinkifierHoverState
 } from '@/lib/pane-manager/terminal-input/terminal-linkifier-hover-reset'
 import { focusActivePane } from '../../input/focus/mounted-pane-focus'
 import { useAppStore } from '@/store/index'
-import { auditPaneWeightParity } from '../../render-health/terminal-render-desync-weight-probe'
+import { auditPaneWeightParity } from '@/lib/pane-manager/render-health/terminal-render-desync-weight-probe'
 import { flushDeferredPaneMetricOptionsIfMeasurable } from '@/lib/pane-manager/terminal-fit/pane-fit-measurability'
 import { repairPaneWebglCanvasDpr } from '@/lib/pane-manager/terminal-rendering/terminal-canvas-dpr-repair'
 import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
-import { getWindowVisibilityState } from './stale-document-visibility-state'
+import { getWindowVisibilityState } from '@/lib/window-activity/stale-document-visibility-state'
 
 const VISIBLE_RESUME_FLUSH_CHARS = 256 * 1024
 const WINDOW_WAKE_FLUSH_CHARS = 64 * 1024
@@ -30,6 +34,7 @@ type ResumeTerminalVisibilityArgs = {
   manager: PaneManager
   isActive: boolean
   isChatViewMode: boolean
+  chatViewChanged: boolean
   wasVisible: boolean
   shouldUseLightTabResume: boolean
   captureViewportPositions: (useRememberedSnapshots: boolean) => Map<number, ScrollState>
@@ -56,10 +61,27 @@ type RecoverVisibleTerminalWindowWakeArgs = {
   phase: 'immediate' | 'settled'
 }
 
+function needsChatRevealRefresh(pane: ManagedPaneInternal): boolean {
+  const { terminal } = pane
+  // A temporary DOM fallback still needs the settled WebGL reattachment.
+  if (
+    !getActiveDomRenderer(terminal) ||
+    pane.webglDisabledAfterContextLoss ||
+    (pane.gpuRenderingEnabled && shouldUseTerminalWebgl(pane))
+  ) {
+    return true
+  }
+  const buffer = terminal.buffer.active
+  return (
+    buffer.viewportY !== buffer.baseY || getTerminalScrollIntentKind(terminal) !== 'followOutput'
+  )
+}
+
 export function resumeTerminalVisibility({
   manager,
   isActive,
   isChatViewMode,
+  chatViewChanged,
   wasVisible,
   shouldUseLightTabResume,
   captureViewportPositions,
@@ -95,6 +117,15 @@ export function resumeTerminalVisibility({
       }
       if (isActive && !isChatViewMode) {
         focusActivePane(manager)
+      }
+      // A chat toggle leaves these panes visible. A zero-distance scroll and a settled reveal each repaint every row.
+      if (
+        wasVisible &&
+        chatViewChanged &&
+        !cellMetricsChanged &&
+        !manager.forEachInternalPane(needsChatRevealRefresh)
+      ) {
+        return
       }
     } else {
       // Flush after WebGL attachment to avoid a redundant suspended-DOM refresh while preserving first paint.

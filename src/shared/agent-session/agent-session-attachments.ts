@@ -42,7 +42,10 @@ export function* agentSessionAttachmentAppends(
   } while (charOffset < contentBase64.length)
 }
 
-export type AgentSessionAttachmentUploadStartResult = { uploadId: string }
+export type AgentSessionAttachmentUploadStartResult = {
+  uploadId: string
+  committed?: AgentSessionAttachmentUploadCommitResult
+}
 export type AgentSessionAttachmentUploadCommitResult = {
   path: string
   name: string
@@ -154,7 +157,7 @@ export function agentSessionAttachmentUploadDestination(
 export type AgentSessionAttachmentPathUploadResult = {
   /** Input order; `path` is where the server stored the file. */
   uploaded: { sourcePath: string; path: string; sourceIndex?: number }[]
-  skipped: { sourcePath: string; reason: ImportSkipReason; sourceIndex?: number }[]
+  skipped: { sourcePath: string; reason: ImportSkipReason | 'folder'; sourceIndex?: number }[]
   failed: { sourcePath: string; reason: string; sourceIndex?: number }[]
 }
 

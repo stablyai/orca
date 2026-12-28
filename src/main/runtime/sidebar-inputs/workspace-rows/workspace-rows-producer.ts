@@ -31,7 +31,7 @@ const VISIBILITY_SETTINGS = [
 const SCAN_SETTINGS = ['localWindowsRuntimeDefault'] as const
 
 function settingsKey(store: RuntimeStore, keys: readonly (keyof GlobalSettings)[]): string {
-  const settings = store.getSettings()
+  const settings: Partial<Record<keyof GlobalSettings, unknown>> = store.getSettings()
   return JSON.stringify(keys.map((key) => settings[key] ?? null))
 }
 
@@ -179,9 +179,9 @@ export class WorkspaceRowsProducer {
       worktrees,
       folderWorkspaces: runtimeVisibleFolderWorkspaces(store),
       repos: store.getRepos(),
-      lineageById: store.getAllWorktreeLineage?.() ?? {},
-      crossStoreLineageByChildKey: store.getAllCrossStoreWorkspaceLineage?.(),
-      workspaceLineageByChildKey: store.getAllWorkspaceLineage?.()
+      lineageById: store.getAllWorktreeLineage(),
+      crossStoreLineageByChildKey: store.getAllCrossStoreWorkspaceLineage(),
+      workspaceLineageByChildKey: store.getAllWorkspaceLineage()
     })
     for (const row of rows.values()) {
       const terminalPlatform = row.kind === 'git' ? platformByRepoId.get(row.repoId) : undefined

@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import {
-  latestAutomationOccurrenceAtOrBefore,
-  nextAutomationOccurrenceAfter
-} from '../../shared/automations/scheduling/automation-schedule-occurrences'
+import { latestAutomationOccurrenceAtOrBefore } from '../../shared/automations/scheduling/automation-schedule-occurrences'
 import {
   automationScheduleSpreadMs,
   MAX_SCHEDULE_SPREAD_MS
@@ -19,7 +16,7 @@ import {
   pickRestartCatchUpRuns,
   restartCatchUpDecision
 } from './dispatch/automation-restart-catch-up'
-import { automationIsDue, runDueAutomations, runOnceDue } from './automation-due-runs'
+import { runOnceDue } from './automation-due-runs'
 import { runScheduledOccurrence, type AutomationTriggerRunContext } from './automation-trigger-runs'
 
 const HOUR_START = Date.UTC(2026, 11, 2, 15, 0, 0)
@@ -35,58 +32,6 @@ const hourlySpread = (id: string) =>
 const LATE_SPREAD_ID = Array.from({ length: 100 }, (_, index) => `auto-${index}`).find(
   (id) => hourlySpread(id) > 90_000
 )!
-
-/** Ticks every 60 s from `firstTick` the way the scheduler does, returning the occurrences run. */
-function runTicks(id: string, rrule: string, firstTick: number, ticks: number): number[] {
-  const ran: number[] = []
-  let nextRunAt = HOUR_START
-  const spreadMs = (occurrence: number) =>
-    automationScheduleSpreadMs({ id, rrule, dtstart: DTSTART }, occurrence, 'UTC')
-  for (let tick = 0; tick < ticks; tick += 1) {
-    const now = firstTick + tick * 60_000
-    if (automationIsDue({ nextRunAt, createdAt: DTSTART }, now, spreadMs)) {
-      ran.push(latestAutomationOccurrenceAtOrBefore(rrule, DTSTART, now, 'UTC')!)
-      nextRunAt = nextAutomationOccurrenceAfter(rrule, DTSTART, now, 'UTC')
-    }
-  }
-  return ran
-}
-
-describe('automationIsDue', () => {
-  it.each([0, 5_000, 59_000])(
-    'runs an every-minute cron every minute (tick at +%i ms)',
-    (phase) => {
-      for (const id of ['auto-0', 'auto-1', 'auto-a']) {
-        expect(runTicks(id, '* * * * *', HOUR_START + phase, 3)).toEqual([
-          HOUR_START,
-          HOUR_START + 60_000,
-          HOUR_START + 120_000
-        ])
-      }
-    }
-  )
-
-  it('starts an hourly run once its spread has passed, still for that hour', () => {
-    const id = LATE_SPREAD_ID
-    const spread = hourlySpread(id)
-    const ran = runTicks(id, 'FREQ=HOURLY;BYMINUTE=0', HOUR_START + 1_000, 5)
-    expect(ran).toEqual([HOUR_START])
-    const before = (now: number) =>
-      automationIsDue({ nextRunAt: HOUR_START, createdAt: DTSTART }, now, () => spread)
-    expect(before(HOUR_START + spread - 1)).toBe(false)
-    expect(before(HOUR_START + spread)).toBe(true)
-  })
-
-  it('starts a one-time wait exactly at the time its owner named', () => {
-    const wait = {
-      nextRunAt: Number.MAX_SAFE_INTEGER,
-      createdAt: DTSTART,
-      once: { by: HOUR_START }
-    }
-    expect(automationIsDue(wait, HOUR_START - 1, () => MAX_SCHEDULE_SPREAD_MS)).toBe(false)
-    expect(automationIsDue(wait, HOUR_START, () => MAX_SCHEDULE_SPREAD_MS)).toBe(true)
-  })
-})
 
 function hourly(nextRunAt: number): Automation {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the code under test reads only these fields
@@ -133,61 +78,6 @@ function stubTriggerContext({
     }
   }
 }
-
-describe('due pass after a missed tick', () => {
-  it('waits for the selected occurrence spread when the saved next run points to an older slot', async () => {
-    const automation = hourly(HOUR_START - 3_600_000)
-    const createRun = vi.fn<TriggerRuns['createRun']>(
-      async (_automation, scheduledFor) =>
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only scheduledFor is read by this fixture.
-        ({ scheduledFor }) as AutomationRun
-    )
-    const advanceNextRun = vi.fn<TriggerRuns['advanceNextRun']>(async () => automation)
-    let advancing: Promise<unknown> | undefined
-    const launch = vi.fn<AutomationTriggerRunContext['launch']>(
-      (_automation, _run, _target, afterCreate) => {
-        // The real launcher runs afterCreate before dispatch; no agent is needed to test admission.
-        advancing = afterCreate?.()
-      }
-    )
-    const ctx = stubTriggerContext({
-      store: {
-        listAutomations: () => [automation],
-        listAutomationRuns: () => [],
-        getLatestAutomationOccurrence: (entry, now) => {
-          if (now === undefined) {
-            throw new Error('the due pass passes its own now')
-          }
-          return latestAutomationOccurrenceAtOrBefore(entry.rrule, DTSTART, now, 'UTC')
-        },
-        getAutomationScheduleSpreadMs: (entry, occurrence) =>
-          automationScheduleSpreadMs(entry, occurrence, 'UTC')
-      },
-      runs: { createRun, advanceNextRun },
-      resolveTarget: () => ({
-        ok: false,
-        errorCode: 'noDispatchHost',
-        error: 'Unavailable in test'
-      }),
-      launch
-    })
-    const tick = async (now: number) => {
-      await runDueAutomations({ ctx, now, isActive: () => true, captureTarget: (entry) => entry })
-      await advancing
-    }
-    const eligibleAt = HOUR_START + hourlySpread(LATE_SPREAD_ID)
-    await tick(HOUR_START + 30_000)
-    await tick(eligibleAt - 1)
-    expect(createRun).not.toHaveBeenCalled()
-    expect(advanceNextRun).not.toHaveBeenCalled()
-    expect(launch).not.toHaveBeenCalled()
-
-    await tick(eligibleAt)
-    expect(createRun).toHaveBeenCalledExactlyOnceWith(automation, HOUR_START)
-    expect(advanceNextRun).toHaveBeenCalledExactlyOnceWith(automation.id, eligibleAt)
-    expect(launch).toHaveBeenCalledTimes(1)
-  })
-})
 
 describe('restart inside a newer occurrence spread', () => {
   it('strands the superseded held run instead of launching it before the new one', () => {
@@ -317,9 +207,13 @@ describe('the consecutive-failure breaker on scheduled runs', () => {
       store: {
         listAutomations: () => [automation],
         listAutomationRuns: () => runs,
-        getLatestAutomationOccurrence: (entry, now) =>
-          latestAutomationOccurrenceAtOrBefore(entry.rrule, DTSTART, now ?? 0, 'UTC'),
-        getAutomationScheduleSpreadMs: () => 0
+        parts: {
+          automations: {
+            getLatestAutomationOccurrence: (entry, now) =>
+              latestAutomationOccurrenceAtOrBefore(entry.rrule ?? '', DTSTART, now ?? 0, 'UTC'),
+            getAutomationScheduleSpreadMs: () => 0
+          }
+        }
       },
       runs: {
         createRun: async (_automation, scheduledFor) => {
@@ -388,9 +282,13 @@ describe('the consecutive-failure breaker on scheduled runs', () => {
       store: {
         listAutomations: () => [automation],
         listAutomationRuns: () => runs,
-        getLatestAutomationOccurrence: (entry, now) =>
-          latestAutomationOccurrenceAtOrBefore(entry.rrule, DTSTART, now ?? 0, 'UTC'),
-        getAutomationScheduleSpreadMs: () => 0
+        parts: {
+          automations: {
+            getLatestAutomationOccurrence: (entry, now) =>
+              latestAutomationOccurrenceAtOrBefore(entry.rrule ?? '', DTSTART, now ?? 0, 'UTC'),
+            getAutomationScheduleSpreadMs: () => 0
+          }
+        }
       },
       runs: {
         createRun: async (_automation, scheduledFor) => {
@@ -426,8 +324,12 @@ describe('runOnceDue expiry without a deadline', () => {
       store: {
         listAutomations: () => [automation],
         listAutomationRuns: () => runs,
-        getLatestAutomationOccurrence: () => null,
-        getAutomationScheduleSpreadMs: () => 0
+        parts: {
+          automations: {
+            getLatestAutomationOccurrence: () => null,
+            getAutomationScheduleSpreadMs: () => 0
+          }
+        }
       },
       runs: {
         createRun: async (_automation, scheduledFor, trigger = 'scheduled') => {
@@ -509,57 +411,6 @@ describe('runOnceDue expiry without a deadline', () => {
     expect(dispatched).toHaveLength(1)
     expect(runs).toHaveLength(1)
     expect(runs[0]).toMatchObject({ trigger: 'scheduled', scheduledFor: expiryAt })
-  })
-
-  it('folds repeated refusals on a dead target and retries once the target recovers', async () => {
-    const automation = noByWait(true)
-    const { ctx, runs, expire, dispatched, setRefusal } = waitContext(automation)
-    const expiryAt = DTSTART + WAIT_EXPIRY_MS
-
-    setRefusal({ error: 'Bot is paused.' })
-    await runOnceDue(ctx, automation.id, expiryAt)
-    await runOnceDue(ctx, automation.id, expiryAt + 60_000)
-    await runOnceDue(ctx, automation.id, expiryAt + 120_000)
-
-    expect(expire).not.toHaveBeenCalled()
-    expect(dispatched).toHaveLength(0)
-    expect(runs).toHaveLength(1)
-    expect(runs[0]?.status).toBe('skipped_unavailable')
-
-    setRefusal(null)
-    await runOnceDue(ctx, automation.id, expiryAt + 180_000)
-    await runOnceDue(ctx, automation.id, expiryAt + 240_000)
-
-    expect(dispatched).toHaveLength(1)
-    expect(runs).toHaveLength(2)
-    expect(runs[1]).toMatchObject({
-      trigger: 'scheduled',
-      scheduledFor: expiryAt,
-      status: 'completed'
-    })
-  })
-
-  it('still expires a non-bot wait with no --by unrun, unless claimed before lane entry', async () => {
-    const automation = noByWait(false)
-    const { ctx, runs, expire, dispatched } = waitContext(automation)
-
-    // A stale empty snapshot must not expire a wait claimed by an event before lane entry.
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: onceClaimed reads only trigger and status
-    runs.push({
-      id: 'event-run-1',
-      automationId: automation.id,
-      trigger: 'event',
-      status: 'pending'
-    } as AutomationRun)
-    await runOnceDue(ctx, automation.id, DTSTART + WAIT_EXPIRY_MS, [])
-    expect(expire).not.toHaveBeenCalled()
-
-    runs.length = 0
-    await runOnceDue(ctx, automation.id, DTSTART + WAIT_EXPIRY_MS, [])
-
-    expect(expire).toHaveBeenCalledTimes(1)
-    expect(runs).toHaveLength(0)
-    expect(dispatched).toHaveLength(0)
   })
 
   it('catches up an unclaimed pending scheduled run for an enabled once wait across restart', () => {

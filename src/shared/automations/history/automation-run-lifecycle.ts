@@ -170,13 +170,19 @@ export function isAutomationRunFailuresMutedSkip(
 
 /** Newest-first run list → how many dispatch_failed runs sit on top of the last success. Only a
  *  completed run resets the streak: skips (precheck, unavailable, missed, muted) neither extend
- *  nor clear it, so a muted automation stays muted until a run actually succeeds. */
+ *  nor clear it, so a muted automation stays muted until a run actually succeeds. A retryable
+ *  start failure is transparent too: the bounded start retry owns it, so it neither mutes the
+ *  schedule early nor counts toward the streak. */
 export function consecutiveAutomationRunFailures(
-  runs: readonly Pick<AutomationRun, 'status' | 'errorCode'>[]
+  runs: readonly Pick<AutomationRun, 'status' | 'errorCode' | 'retryableStartFailure'>[]
 ): number {
   let count = 0
   for (const run of runs) {
-    if (isAutomationRunFailuresMutedSkip(run) || run.status === 'completed') {
+    if (
+      isAutomationRunFailuresMutedSkip(run) ||
+      run.status === 'completed' ||
+      run.retryableStartFailure === true
+    ) {
       if (run.status === 'completed') {
         break
       }

@@ -3,7 +3,7 @@ import type { Automation } from '../../../shared/automations/automation-definiti
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { AutomationService } from '../automation-service'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { makeTestBot } from '../../bots/bot.test-fixture'
+import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import {
   AutomationRunRedeliveryError,
   automationRunRedeliveryEligible,

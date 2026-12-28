@@ -9,8 +9,8 @@ import type {
 import type { Bot } from '../../../shared/bot-types'
 import type { AutomationService } from '../automation-service'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { runtimeBotRunDeliveryDeps } from '../../bots/bot-run-results'
-import { redeliverBotRunResult } from '../../bots/bot-run-result-redeliver'
+import { runtimeBotRunDeliveryDeps } from '../../bots/runs/bot-run-results'
+import { redeliverBotRunResult } from '../../bots/runs/bot-run-result-redeliver'
 
 export class AutomationRunRedeliveryError extends Error {}
 

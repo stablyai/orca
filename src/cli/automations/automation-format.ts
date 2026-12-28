@@ -13,7 +13,7 @@ import {
   formatAutomationEventTrigger
 } from './automation-event-trigger-spec'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
-import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
+import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/chats/bot-chat-row'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { printResult } from '../output/command-result-output'
 import { formatLocalTime } from '../output/local-time'
@@ -24,7 +24,7 @@ import {
   columnField,
   formatAutomationRunPrecheck,
   formatAutomationRunStageLines
-} from './automation-run-stage-format'
+} from './automation-runs-format'
 
 export type AutomationListPayload = RuleWarnings & {
   automations: Automation[]
@@ -109,7 +109,7 @@ function formatOnce(automation: Automation): string {
   // A reminder: no event, so only its time starts it.
   return (automation.on ?? []).length === 0
     ? `runs once at ${formatLocalTime(by, true)}`
-    : `runs once, on an event or at ${new Date(by).toISOString()}, whichever comes first`
+    : `runs once, on an event or at ${formatLocalTime(by, true)}, whichever comes first`
 }
 
 /** A bot automation that runs in a chosen chat, as --runs-in takes it, with that chat's saved title. */
@@ -295,13 +295,11 @@ export function formatAutomationRun(
     ...(result.run.terminalSessionId ? [`terminalSessionId: ${result.run.terminalSessionId}`] : []),
     ...(result.run.terminalPaneKey ? [`terminalPaneKey: ${result.run.terminalPaneKey}`] : []),
     ...(result.run.terminalPtyId ? [`terminalPtyId: ${result.run.terminalPtyId}`] : []),
-    ...(result.run.precheckResult
-      ? [`precheck: ${formatAutomationRunPrecheck(result.run.precheckResult)}`]
-      : []),
+    ...(result.run.precheckResult ? [`precheck: ${formatAutomationRunPrecheck(result.run)}`] : []),
     ...formatAutomationRunStageLines(result.run),
     ...(result.run.error ? [`error: ${result.run.error}`] : []),
     formatAutomationRunFollowUp(result.run.automationId, target)
   ].join('\n')
 }
 
-export { formatAutomationRuns, formatAutomationRunsPage } from './automation-run-stage-format'
+export { formatAutomationRuns, formatAutomationRunsPage } from './automation-runs-format'

@@ -1,6 +1,8 @@
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { isStructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import { isPlainRecord } from '../../../../../../src/shared/validation/plain-record'
+import { draftTextHash } from '../../../../drafts/durable-draft-rows'
 
 // The saved shape of a workspace's chat drafts, `{chatDrafts: {[tabId]: draft}}`, in either store.
 
@@ -53,7 +55,38 @@ export type MobileNativeChatSavedQueuedSend = {
   targetSelection?: StructuredAgentSessionTargetSelection
 }
 
+// A group post that failed and came back to the box; sent again unchanged, it keeps this id.
+export type MobileNativeChatUnconfirmedPost = {
+  id: string
+  textHash: string
+  textLength: number
+  imagesHash: string
+  restoredHash?: string
+}
+
+export function unconfirmedPostImagesHash(images: readonly MobileNativeChatSavedImage[]): string {
+  return draftTextHash(JSON.stringify(images.map(({ path }) => path)))
+}
+
+export function createUnconfirmedPost(
+  id: string,
+  text: string,
+  images: readonly MobileNativeChatSavedImage[],
+  restoredHash?: string
+): MobileNativeChatUnconfirmedPost {
+  const trimmed = text.trim()
+  return {
+    id,
+    textHash: draftTextHash(trimmed),
+    textLength: trimmed.length,
+    imagesHash: unconfirmedPostImagesHash(images),
+    ...(restoredHash ? { restoredHash } : {})
+  }
+}
+
 export type MobileNativeChatSavedDraft = {
+  // Finds the chat again when it was reopened under a new tab id.
+  sessionId?: string
   text: string
   skills: readonly AgentJournalSkillRef[]
   skillOrigin?: string
@@ -62,16 +95,13 @@ export type MobileNativeChatSavedDraft = {
   inFlight: readonly MobileNativeChatInFlightSend[]
   queued?: readonly MobileNativeChatSavedQueuedSend[]
   targetSelection?: MobileNativeChatSavedTargetSelection
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+  unconfirmedPost?: MobileNativeChatUnconfirmedPost
 }
 
 function parseList<T>(value: unknown, parse: (item: Record<string, unknown>) => T | null): T[] {
   return Array.isArray(value)
     ? value.flatMap((item) => {
-        const parsed = isRecord(item) ? parse(item) : null
+        const parsed = isPlainRecord(item) ? parse(item) : null
         return parsed === null ? [] : [parsed]
       })
     : []
@@ -141,7 +171,11 @@ const parseTarget = (value: unknown): StructuredAgentSessionTargetSelection | un
     : undefined
 
 const parseSavedTarget = (value: unknown): MobileNativeChatSavedTargetSelection | undefined => {
-  if (!isRecord(value) || typeof value.pickedFromAgent !== 'string' || !value.pickedFromAgent) {
+  if (
+    !isPlainRecord(value) ||
+    typeof value.pickedFromAgent !== 'string' ||
+    !value.pickedFromAgent
+  ) {
     return undefined
   }
   const target = parseTarget(value)
@@ -171,18 +205,56 @@ function parseQueued(send: Record<string, unknown>): MobileNativeChatSavedQueued
   }
 }
 
+const parseUnconfirmedPost = (value: unknown): MobileNativeChatUnconfirmedPost | undefined => {
+  if (!isPlainRecord(value) || typeof value.id !== 'string' || value.id === '') {
+    return undefined
+  }
+  const restoredHash =
+    typeof value.restoredHash === 'string' && value.restoredHash !== ''
+      ? value.restoredHash
+      : undefined
+  if (
+    typeof value.textHash === 'string' &&
+    value.textHash !== '' &&
+    typeof value.textLength === 'number' &&
+    Number.isSafeInteger(value.textLength) &&
+    value.textLength >= 0 &&
+    typeof value.imagesHash === 'string' &&
+    value.imagesHash !== ''
+  ) {
+    return {
+      id: value.id,
+      textHash: value.textHash,
+      textLength: value.textLength,
+      imagesHash: value.imagesHash,
+      ...(restoredHash ? { restoredHash } : {})
+    }
+  }
+  if (typeof value.text === 'string') {
+    return createUnconfirmedPost(
+      value.id,
+      value.text,
+      parseList(value.images, parseImage),
+      restoredHash
+    )
+  }
+  return undefined
+}
+
 // Anything else, including an older build's terminal drafts, reads as no drafts.
 export function parseSavedDrafts(value: unknown): Map<string, MobileNativeChatSavedDraft> {
   const saved = new Map<string, MobileNativeChatSavedDraft>()
-  if (!isRecord(value) || !isRecord(value.chatDrafts)) {
+  if (!isPlainRecord(value) || !isPlainRecord(value.chatDrafts)) {
     return saved
   }
   for (const [tabId, draft] of Object.entries(value.chatDrafts)) {
-    if (!isRecord(draft) || typeof draft.text !== 'string') {
+    if (!isPlainRecord(draft) || typeof draft.text !== 'string') {
       continue
     }
     const targetSelection = parseSavedTarget(draft.targetSelection)
+    const unconfirmedPost = parseUnconfirmedPost(draft.unconfirmedPost)
     const parsed: MobileNativeChatSavedDraft = {
+      ...(typeof draft.sessionId === 'string' ? { sessionId: draft.sessionId } : {}),
       text: draft.text,
       skills: parseList(draft.skills, parseSkill),
       skillOrigin: typeof draft.skillOrigin === 'string' ? draft.skillOrigin : undefined,
@@ -190,7 +262,8 @@ export function parseSavedDrafts(value: unknown): Map<string, MobileNativeChatSa
       files: parseList(draft.files, parseFile),
       inFlight: parseList(draft.inFlight, parseInFlight),
       queued: parseList(draft.queued, parseQueued),
-      ...(targetSelection ? { targetSelection } : {})
+      ...(targetSelection ? { targetSelection } : {}),
+      ...(unconfirmedPost ? { unconfirmedPost } : {})
     }
     if (isSavedDraftKept(parsed)) {
       saved.set(tabId, parsed)
@@ -214,23 +287,205 @@ export function savedDraftsValue(drafts: ReadonlyMap<string, MobileNativeChatSav
   return drafts.size === 0 ? null : { chatDrafts: Object.fromEntries(drafts) }
 }
 
+const draftContentKey = ({ sessionId: _sessionId, ...rest }: MobileNativeChatSavedDraft): string =>
+  JSON.stringify(rest)
+
+function resolveMovedTab(
+  movedTabs: ReadonlyMap<string, string>,
+  tabId: string
+): { target: string; hops: number } {
+  let current = tabId
+  let hops = 0
+  const seen = new Set<string>()
+  while (movedTabs.has(current) && !seen.has(current)) {
+    seen.add(current)
+    current = movedTabs.get(current)!
+    hops += 1
+  }
+  return { target: current, hops }
+}
+
+function rekeyMovedDrafts(
+  movedTabs: ReadonlyMap<string, string>,
+  drafts: ReadonlyMap<string, MobileNativeChatSavedDraft>
+): Map<string, MobileNativeChatSavedDraft> {
+  if (movedTabs.size === 0) {
+    return new Map(drafts)
+  }
+  const rekeyed = new Map<string, MobileNativeChatSavedDraft>()
+  const bestHops = new Map<string, number>()
+  for (const [tabId, draft] of drafts) {
+    const { target, hops } = resolveMovedTab(movedTabs, tabId)
+    if (hops < (bestHops.get(target) ?? Infinity)) {
+      bestHops.set(target, hops)
+      rekeyed.set(target, draft)
+    }
+  }
+  return rekeyed
+}
+
+export type PersistedDraftTracker = {
+  current: () => ReadonlyMap<string, MobileNativeChatSavedDraft>
+  movedTabs: () => ReadonlyMap<string, string>
+  rekey: (
+    drafts: ReadonlyMap<string, MobileNativeChatSavedDraft>
+  ) => Map<string, MobileNativeChatSavedDraft>
+  writeSeq: () => number
+  hasUnconfirmedWrite: () => boolean
+  isCurrentCommit: (seq: number) => boolean
+  beginWrite: () => number
+  commit: (seq: number, kept: ReadonlyMap<string, MobileNativeChatSavedDraft>) => boolean
+  markAmbiguous: (seq: number) => void
+  resetFromRead: (drafts: ReadonlyMap<string, MobileNativeChatSavedDraft>) => void
+  reconcile: (readAtSeq: number, live: ReadonlyMap<string, MobileNativeChatSavedDraft>) => void
+  moveTabs: (moved: ReadonlyMap<string, string>) => void
+}
+
+export function createPersistedDraftTracker(): PersistedDraftTracker {
+  let persisted: ReadonlyMap<string, MobileNativeChatSavedDraft> = new Map()
+  const movedTabs = new Map<string, string>()
+  let writeSeq = 0
+  let persistedWriteSeq = 0
+  let ambiguousWriteSeq = 0
+  return {
+    current: () => persisted,
+    movedTabs: () => movedTabs,
+    rekey: (drafts) => rekeyMovedDrafts(movedTabs, drafts),
+    writeSeq: () => writeSeq,
+    hasUnconfirmedWrite: () => writeSeq > persistedWriteSeq,
+    isCurrentCommit: (seq) => seq === persistedWriteSeq && ambiguousWriteSeq <= persistedWriteSeq,
+    beginWrite: () => ++writeSeq,
+    commit: (seq, kept) => {
+      if (seq > persistedWriteSeq && seq >= ambiguousWriteSeq) {
+        persistedWriteSeq = seq
+        persisted = rekeyMovedDrafts(movedTabs, kept)
+        return true
+      }
+      return false
+    },
+    markAmbiguous: (seq) => {
+      if (seq > ambiguousWriteSeq) {
+        ambiguousWriteSeq = seq
+      }
+    },
+    resetFromRead: (drafts) => {
+      persisted = rekeyMovedDrafts(movedTabs, drafts)
+      persistedWriteSeq = writeSeq
+      ambiguousWriteSeq = writeSeq
+    },
+    reconcile: (readAtSeq, live) => {
+      if (persistedWriteSeq <= readAtSeq && ambiguousWriteSeq <= readAtSeq) {
+        persisted = rekeyMovedDrafts(movedTabs, live)
+        persistedWriteSeq = Math.max(persistedWriteSeq, readAtSeq)
+      }
+    },
+    moveTabs: (moved) => {
+      if (moved.size === 0) {
+        return
+      }
+      for (const [from, to] of moved) {
+        movedTabs.delete(to)
+        movedTabs.set(from, to)
+      }
+      persisted = rekeyMovedDrafts(movedTabs, persisted)
+    }
+  }
+}
+
+export function remainingUnmigratedLegacyDrafts(
+  unmigratedLegacy: ReadonlyMap<string, MobileNativeChatSavedDraft>,
+  movedTabs: ReadonlyMap<string, string>,
+  value: unknown,
+  kept: ReadonlyMap<string, MobileNativeChatSavedDraft>
+): Map<string, MobileNativeChatSavedDraft> {
+  const liveDrafts = rekeyMovedDrafts(movedTabs, parseSavedDrafts(value))
+  const keptDrafts = rekeyMovedDrafts(movedTabs, kept)
+  const remaining = new Map<string, MobileNativeChatSavedDraft>()
+  for (const [tabId, legacyDraft] of unmigratedLegacy) {
+    const { target } = resolveMovedTab(movedTabs, tabId)
+    const current = liveDrafts.get(target)
+    if (
+      current !== undefined &&
+      !keptDrafts.has(target) &&
+      legacyDraft.text === current.text &&
+      draftContentKey(legacyDraft) === draftContentKey(current)
+    ) {
+      remaining.set(target, legacyDraft)
+    }
+  }
+  return remaining
+}
+
+// Fit untouched saved drafts first, then unmigrated legacy drafts, then modified (smallest first), then added.
+function orderDraftsForFit(
+  drafts: ReadonlyMap<string, MobileNativeChatSavedDraft>,
+  persisted?: ReadonlyMap<string, MobileNativeChatSavedDraft>,
+  unmigratedLegacy?: ReadonlyMap<string, MobileNativeChatSavedDraft>
+): [string, MobileNativeChatSavedDraft][] {
+  const untouched: [string, MobileNativeChatSavedDraft][] = []
+  const untouchedLegacy: [string, MobileNativeChatSavedDraft][] = []
+  const modified: { tabId: string; draft: MobileNativeChatSavedDraft; size: number }[] = []
+  const added: { tabId: string; draft: MobileNativeChatSavedDraft; size: number }[] = []
+  for (const [tabId, draft] of drafts) {
+    const serialized = draftContentKey(draft)
+    const previous = persisted?.get(tabId)
+    const legacy = previous === undefined ? unmigratedLegacy?.get(tabId) : undefined
+    if (
+      previous !== undefined &&
+      previous.text === draft.text &&
+      draftContentKey(previous) === serialized
+    ) {
+      untouched.push([tabId, draft])
+    } else if (
+      legacy !== undefined &&
+      legacy.text === draft.text &&
+      draftContentKey(legacy) === serialized
+    ) {
+      untouchedLegacy.push([tabId, draft])
+    } else if (previous !== undefined || legacy !== undefined) {
+      modified.push({ tabId, draft, size: serialized.length })
+    } else {
+      added.push({ tabId, draft, size: serialized.length })
+    }
+  }
+  modified.sort((a, b) => a.size - b.size)
+  added.sort((a, b) => a.size - b.size)
+  return [
+    ...untouched,
+    ...untouchedLegacy,
+    ...modified.map(({ tabId, draft }): [string, MobileNativeChatSavedDraft] => [tabId, draft]),
+    ...added.map(({ tabId, draft }): [string, MobileNativeChatSavedDraft] => [tabId, draft])
+  ]
+}
+
 // Drafts that would push the value past its cap stay in memory, so a refused write never leaves sent text stored.
 export function fitSavedDrafts<Encoded>(
   value: unknown,
   encode: (value: unknown) => Encoded,
-  fits: (encoded: Encoded) => boolean
-): Encoded {
+  fits: (encoded: Encoded) => boolean,
+  omittedText: Set<string>,
+  persisted?: ReadonlyMap<string, MobileNativeChatSavedDraft>,
+  unmigratedLegacy?: ReadonlyMap<string, MobileNativeChatSavedDraft>
+): { encoded: Encoded; kept: Map<string, MobileNativeChatSavedDraft> } {
+  omittedText.clear()
   const drafts = parseSavedDrafts(value)
   const whole = encode(savedDraftsValue(drafts))
   if (drafts.size === 0 || fits(whole)) {
-    return whole
+    return { encoded: whole, kept: drafts }
   }
   const kept = new Map<string, MobileNativeChatSavedDraft>()
-  for (const [tabId, draft] of drafts) {
+  let fitted = encode(null)
+  for (const [tabId, draft] of orderDraftsForFit(drafts, persisted, unmigratedLegacy)) {
     kept.set(tabId, draft)
-    if (!fits(encode(savedDraftsValue(kept)))) {
+    const candidate = encode(savedDraftsValue(kept))
+    if (fits(candidate)) {
+      fitted = candidate
+    } else {
       kept.delete(tabId)
+      if (draft.text) {
+        omittedText.add(tabId)
+      }
     }
   }
-  return encode(savedDraftsValue(kept))
+  return { encoded: fitted, kept }
 }

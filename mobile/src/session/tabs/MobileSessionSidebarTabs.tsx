@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../mobile-session-groups'
 import {
   Fragment,
   memo,
@@ -23,6 +24,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import {
   buildMobileSessionTabRow,
   groupMobileSessionSplitTabs,
+  mobileSessionSplitDefaultPane,
   type MobileSessionTabEntry,
   type MobileSessionTabGroup,
   type MobileSessionTabRow,
@@ -38,7 +40,6 @@ import {
   type MobileSessionTabStop
 } from './MobileSessionTabStopConfirm'
 import { SidebarLabel, sidebarRowStylesSheet } from './MobileSessionSidebarRow'
-import type { MobileSessionController } from '../use-mobile-session-controller'
 
 const GROUP_ORDER: readonly MobileSessionTabGroup[] = ['needs-you', 'working', 'other']
 
@@ -57,8 +58,8 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   keepsRunningOnClose,
   onCurrentLayout
 }: {
-  activeSessionTabId: MobileSessionController['activeSessionTabId']
-  handleCloseSessionTab: MobileSessionController['handleCloseSessionTab']
+  activeSessionTabId: MobileSessionGroups['tabState']['activeSessionTabId']
+  handleCloseSessionTab: MobileSessionGroups['closeActions']['handleCloseSessionTab']
   tabs: readonly MobileSessionTabSummary[]
   now: number
   /** Rows keep their places while the sidebar is open over the session; a docked column stays live. */
@@ -178,8 +179,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
     const { panes } = entry
     const target =
       panes.find((pane) => pane.tab.id === activeSessionTabId) ??
-      panes.find((pane) => pane.tab.isActive) ??
-      panes[0]
+      mobileSessionSplitDefaultPane(panes)
     const splitKey = `split:${entry.key}`
     return [
       ...present(splitKey, (key) => (
