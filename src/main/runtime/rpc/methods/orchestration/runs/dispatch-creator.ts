@@ -67,7 +67,7 @@ export function resolveDispatchCreator(
     paneKey:
       authority?.paneKey ??
       caller.paneKey ??
-      runtime.getTerminalPaneKey(caller.terminalHandle) ??
+      runtime.parts.records.getTerminalPaneKey(caller.terminalHandle) ??
       undefined,
     processIncarnation: authority?.processIncarnation ?? undefined,
     ...(caller.orcaSessionId ? { orcaSessionId: caller.orcaSessionId } : {}),
