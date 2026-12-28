@@ -310,7 +310,8 @@ export function agentSessionFailureSentence(
   say: AgentSessionFailureSay = sayAgentSessionFailureEnglish
 ): string {
   const sentence: Sentence = FAILURE_SENTENCES[fact.kind]
-  return sentence(context, fact, surface, say)
+  const text = sentence(context, fact, surface, say)
+  return fact.failedModel ? `${fact.failedModel} · ${text}` : text
 }
 
 /** Preserve markers released clients hide. A write failure keeps the bare marker; its error stays in the log. */

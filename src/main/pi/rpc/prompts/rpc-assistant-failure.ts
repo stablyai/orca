@@ -1,4 +1,7 @@
-import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import {
+  agentSessionFailureFact,
+  type AgentSessionFailureFact
+} from '#shared/agent-session/failures/agent-session-failure'
 import type { JsonlRpcRecord } from '../../../jsonl-rpc/peer'
 import { piStoredCredentialProviders } from '../../pi-stored-credential-providers'
 import type { PiRpcMessage } from '../rpc-protocol'
@@ -13,16 +16,19 @@ export function piAssistantFailure(
   error: string,
   provider: string | undefined,
   accountDir: string | undefined,
-  relativeFrom?: number | null
+  relativeFrom?: number | null,
+  failedModel?: string
 ): { failure: AgentSessionFailureFact; checked?: Promise<AgentSessionFailureFact> } {
-  const failure = piRpcFailureFact(error, 'providerResponseFailed', false, relativeFrom)
+  function classify(externalCredential: boolean) {
+    const fact = piRpcFailureFact(error, 'providerResponseFailed', externalCredential, relativeFrom)
+    return failedModel ? agentSessionFailureFact(fact.kind, { ...fact, failedModel }) : fact
+  }
+  const failure = classify(false)
   if (!provider || !accountDir || !isPiProviderUnauthorized(error)) {
     return { failure }
   }
   const checked = piStoredCredentialProviders(accountDir).then((providers) =>
-    providers.includes(provider)
-      ? failure
-      : piRpcFailureFact(error, 'providerResponseFailed', true, relativeFrom)
+    providers.includes(provider) ? failure : classify(true)
   )
   return { failure, checked }
 }
@@ -64,15 +70,19 @@ export class PiRpcTurnFailure {
   }
 
   fromAssistant(
-    { stopReason, errorMessage, provider, timestamp }: PiRpcMessage,
+    { stopReason, errorMessage, provider, model, timestamp }: PiRpcMessage,
     accountDir: string | undefined,
     replaying: boolean
   ): void {
     const occurredAt = validTimestamp(timestamp)
     const relativeFrom = replaying ? (occurredAt ?? null) : undefined
     const message = stopReason === 'error' ? errorMessage || 'Pi request failed' : undefined
+    const failedModel =
+      message && provider && !provider.includes('/') && typeof model === 'string'
+        ? `${provider}/${model}`
+        : undefined
     const failed = message
-      ? piAssistantFailure(message, provider, accountDir, relativeFrom)
+      ? piAssistantFailure(message, provider, accountDir, relativeFrom, failedModel)
       : undefined
     this.occurredAt = message ? occurredAt : undefined
     this.errorMessage = message
@@ -95,7 +105,11 @@ export class PiRpcTurnFailure {
       if (this.pending && frame.finalError === errorMessage) {
         return
       }
-      this.assign(piAssistantFailure(frame.finalError, provider, accountDir, relativeFrom))
+      // A different retry error has no model evidence of its own.
+      const failedModel = frame.finalError === errorMessage ? this.current?.failedModel : undefined
+      this.assign(
+        piAssistantFailure(frame.finalError, provider, accountDir, relativeFrom, failedModel)
+      )
       return
     }
     this.current ??= piRpcFailureFact('Pi auto-retry failed', 'providerResponseFailed')

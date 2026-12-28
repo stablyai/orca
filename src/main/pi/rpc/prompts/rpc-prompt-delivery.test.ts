@@ -128,7 +128,8 @@ it('preserves external-credential 401 classification and pending lookup across a
       content: [],
       stopReason: 'error',
       errorMessage: gateway401,
-      provider: 'cc-switch-scnet-api'
+      provider: 'cc-switch-scnet-api',
+      model: 'org/flash'
     },
     accountDir,
     false
@@ -140,6 +141,7 @@ it('preserves external-credential 401 classification and pending lookup across a
   await external.pending
   expect(external.current).toEqual({
     kind: 'providerResponseFailed',
+    failedModel: 'cc-switch-scnet-api/org/flash',
     detail: { text: gateway401, audience: 'person' }
   })
 
