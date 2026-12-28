@@ -54,6 +54,8 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
   } = model
   // Each pick bumps this, so a late views reply for an earlier pick cannot overwrite a newer one.
   const projectSelectionRef = useRef(0)
+  const projectPickRef = useRef(0)
+  const projectAddRef = useRef(0)
   // The same for table loads: only the latest load writes the table, search, views, error and spinner.
   const projectTableLoadRef = useRef(0)
   const loadGitHubProjects = useCallback(async (): Promise<void> => {
@@ -204,9 +206,15 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
   )
 
   const selectGitHubProject = useCallback(
-    async (project: GitHubProjectRef, options: { viewNumber?: number } = {}): Promise<void> => {
+    async (
+      project: GitHubProjectRef,
+      options: { viewNumber?: number; reload?: boolean } = {}
+    ): Promise<void> => {
       if (!tasksSupported || !taskStateHydrated) {
         return
+      }
+      if (!options.reload) {
+        projectPickRef.current += 1
       }
       const selection = ++projectSelectionRef.current
       setGithubProjectLoading(true)
@@ -286,6 +294,8 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
       )
       return
     }
+    const pick = projectPickRef.current
+    const add = ++projectAddRef.current
     setGithubProjectPasteBusy(true)
     setGithubProjectPasteError('')
     setGithubProjectError('')
@@ -297,6 +307,10 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
       const result = githubProjectRefResolve.interpret(reply)
       if (!result.ok) {
         setGithubProjectPasteError(result.error.message)
+        return
+      }
+      // A project picked or submitted while this one was looked up is the newer choice.
+      if (pick !== projectPickRef.current || add !== projectAddRef.current) {
         return
       }
       setGithubProjectPasteInput('')
@@ -318,7 +332,9 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
           : translate('tasks.projectBoard.addProjectFailed', 'Failed to add project.')
       )
     } finally {
-      setGithubProjectPasteBusy(false)
+      if (add === projectAddRef.current) {
+        setGithubProjectPasteBusy(false)
+      }
     }
   }, [
     client,

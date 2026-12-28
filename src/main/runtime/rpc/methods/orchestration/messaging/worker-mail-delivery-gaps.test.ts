@@ -100,7 +100,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     )
     const toNotRead = `dispatch:${notRead.id}`
     const holdSpy = vi
-      .spyOn(s.runtime, 'readTerminalMailHold')
+      .spyOn(s.runtime.parts.mail, 'readTerminalMailHold')
       .mockImplementation((mailbox) =>
         mailbox === toNotRead
           ? { kind: 'not-read', terminal: 'term_coord', reads: `run:${s.activeRunId}` }
@@ -147,7 +147,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
   })
   it('Gaps 2 & 4: bounces unread queued mail once on stop, unexpected exit, or failed start without duplicating', () => {
     const s = harness.setup()
-    const notify = (h: string, t: string) => s.runtime.notifyMessageArrived(h, t)
+    const notify = (h: string, t: string) => s.runtime.parts.mail.notifyMessageArrived(h, t)
     const stopped = makeWorker(s, 'stopped worker')
     queueMail(s, stopped.id, 'Urgent redirect')
     s.db.workerStops.beginWorkerStop(stopped.id, s.runtime.getRuntimeId())
@@ -197,7 +197,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     vi.useFakeTimers()
     const s = harness.setup()
     const monitor = new StrandedWorkerMailMonitor(1000)
-    const notify = (h: string, t: string) => s.runtime.notifyMessageArrived(h, t)
+    const notify = (h: string, t: string) => s.runtime.parts.mail.notifyMessageArrived(h, t)
     const mk = (
       dispatchId: string,
       readHold: (db: typeof s.db, signal: AbortSignal) => Promise<{ description: string } | null>,
@@ -281,7 +281,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     const s = harness.setup()
     const unreadable = makeWorker(s, 'unreadable worker in run')
     const holdSpy = vi
-      .spyOn(s.runtime, 'readTerminalMailHold')
+      .spyOn(s.runtime.parts.mail, 'readTerminalMailHold')
       .mockImplementation((mailbox) =>
         mailbox === `dispatch:${unreadable.id}`
           ? { kind: 'not-read', terminal: 'term_w', reads: `run:${s.activeRunId}` }
@@ -319,7 +319,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       return origPrepare(sql)
     })
     const getUnreadSpy = vi.spyOn(s.db.inbox, 'getUnreadMessages')
-    const notify = (h: string, t: string) => s.runtime.notifyMessageArrived(h, t)
+    const notify = (h: string, t: string) => s.runtime.parts.mail.notifyMessageArrived(h, t)
     expect(listActiveDispatchesWithUnreadMail(s.db)).toEqual([
       { dispatchId: mixed.id, messageId: oldest.id }
     ])
@@ -362,7 +362,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       'term_worker'
     )
     const workerMailbox = `dispatch:${worker.id}`
-    vi.spyOn(s.runtime, 'readTerminalMailHold').mockImplementation((mailbox, o) =>
+    vi.spyOn(s.runtime.parts.mail, 'readTerminalMailHold').mockImplementation((mailbox, o) =>
       !o?.ownershipOnly && mailbox === workerMailbox
         ? { kind: 'unverified', terminal: 'term_worker' }
         : null
