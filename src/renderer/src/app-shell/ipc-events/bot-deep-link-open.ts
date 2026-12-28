@@ -19,7 +19,8 @@ import {
   connectorConnectedMessage,
   connectorTripErrorMessage
 } from '@/components/bots/connectors/connector-trip-copy'
-import { redeemConnectorLink } from '@/lib/connector-connect-state'
+import { openTeamsSetup } from '@/components/bots/teams/teams-setup-request'
+import { redeemConnectorLink, redeemTeamsLink } from '@/lib/connector-connect-state'
 import { isConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -73,8 +74,18 @@ export function openBotLink(outcome: BotDeepLinkOutcome): void {
       return
     }
     if (source === 'teams') {
-      // Teams has no screen yet, so even a link clicked by hand shows nothing.
-      void redeemConnectorLink(source, token)
+      // An open setup carries on by itself.
+      const wasOpen = isConnectorSetupOpen()
+      void redeemTeamsLink(token).then((ended) => {
+        const setup = ended?.link.teamsSetup
+        const bot =
+          setup &&
+          readBots().find((entry) => entry.id === setup.botId && entry.hostId === ended.hostId)
+        // Open before means closed meanwhile, and it stays closed.
+        if (bot && !wasOpen && !isConnectorSetupOpen()) {
+          openTeamsSetup(bot, setup.company.companyId)
+        }
+      })
       return
     }
     void redeemConnectorLink(source, token).then((result) => {

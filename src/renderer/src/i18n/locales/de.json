@@ -24316,6 +24316,7 @@
         "unavailableFolderChanged": "Orca kann nicht bestätigen, dass dieser Laufwerksbuchstabe noch auf den Ordner verweist, in dem der Snapshot erstellt wurde.",
         "unavailableExpired": "Der Datei-Snapshot für diese Nachricht ist nicht mehr verfügbar.",
         "filesRestoreFailedAfterRewind": "Der Chat wurde zurückgesetzt, aber die Arbeitsbereichsdateien konnten nicht wiederhergestellt werden. Dateiänderungen auf dem Datenträger wurden behalten.",
+        "filesKeptAfterRewind": "Einige Dateien wurden behalten, weil Orca nicht feststellen konnte, ob sie schon vor dieser Nachricht vorhanden waren.",
         "filesPartlyRestored": "Der Chat wurde zurückgesetzt, aber die Dateien in {{folder}} wurden möglicherweise nur teilweise wiederhergestellt. Eine Sicherung deiner vorherigen Dateien blieb in {{backupDir}} erhalten.",
         "filesRestorePartialAfterRewind": "Der Chat wurde zurückgesetzt, aber Wiederherstellung und Rollback der Arbeitsbereichsdateien wurden nicht sauber abgeschlossen. Eine Sicherung deiner vorherigen Dateien blieb auf dem Datenträger erhalten."
       },
@@ -32763,7 +32764,8 @@
         "intercom": "Unterhaltungen, Kontakte und Artikel durchsuchen",
         "discord": "Kanäle, Threads und Direktnachrichten",
         "telegram": "Gruppen, Themen und Direktnachrichten",
-        "lark": "Gruppen, Threads und Direktnachrichten"
+        "lark": "Gruppen, Threads und Direktnachrichten",
+        "teams": "Kanäle, Threads und Direktnachrichten"
       },
       "composioLine": {
         "outlook": "E-Mail, Kalender und Kontakte",
@@ -34636,7 +34638,8 @@
       "webhooksHostChat": "Für Webhooks muss {{host}} bei Orca Cloud angemeldet sein. Ich erstelle den Webhook, sobald das der Fall ist.",
       "eventsHostChat": "Für {{source}}-Ereignisse muss {{host}} bei Orca Cloud angemeldet sein. Ich speichere diese Regel, sobald das der Fall ist.",
       "webhooksNotReaching": "Orca Cloud erreicht {{name}} nicht. Deshalb lassen sich noch keine Webhooks erstellen.",
-      "discord": "Discord wird über Orca Cloud verbunden. Melde dich bei Orca an, um fortzufahren."
+      "discord": "Discord wird über Orca Cloud verbunden. Melde dich bei Orca an, um fortzufahren.",
+      "teams": "Microsoft Teams wird über Orca Cloud verbunden. Melde dich bei Orca an, um fortzufahren."
     },
     "tabs": {
       "homeDetail": "Home: der Hauptchat des Bots. Hier findest du sein Gedächtnis, seine Automatisierungen und die Anfragen anderer.",
@@ -34744,7 +34747,7 @@
       "toolNameTakenByCodexStdio": "Codex hat bereits ein Tool namens {{name}}. Benenne das Tool {{name}} dieses Bots um.",
       "toolNotUpdated": "Das Tool wurde nicht aktualisiert.",
       "toolSignInAddressIncomplete": "Füge die vollständige Adresse ein, auf der die Anmeldeseite geendet hat.",
-      "toolSignInAddressWrong": "Das ist nicht die Adresse, auf der diese Anmeldung endet. Öffne die Anmeldeseite erneut, melde dich an und füge dann die Adresse aus deinem Browser ein.",
+      "toolSignInAddressWrong": "Diese Adresse passt nicht zu dieser Anmeldung. Füge die letzte Adresse ein, die dein Browser nach der Anmeldung angezeigt hat, oder starte die Anmeldung erneut.",
       "toolSignInEnded": "Die Anmeldung war bereits beendet oder abgelaufen. Beginne mit „Anmelden“ noch einmal.",
       "toolNotFound": "Dieser Bot hat kein Tool namens {{name}}.",
       "toolNeedsNoSignIn": "{{name}} verwendet seine gespeicherten Werte und braucht keine Anmeldung.",
@@ -35745,6 +35748,41 @@
     "chatAgentSwitch": {
       "thisChatOnly": "Nur dieser Chat",
       "defaultStays": "Der Standard von {{name}} bleibt {{agent}}. Wechsle im Home-Chat, um ihn zu ändern."
+    },
+    "teams": {
+      "setup": {
+        "checking": "Teams wird geprüft…",
+        "continue": "Weiter mit Microsoft",
+        "signedInAt": "angemeldet bei {{company}}",
+        "title": "Microsoft Teams verbinden",
+        "close": "Schließen",
+        "retry": "Erneut versuchen",
+        "details": "Details",
+        "waiting": "Schließe die Anmeldung bei Microsoft in deinem Browser ab…",
+        "nothingNew": "Noch nichts Neues von Teams."
+      },
+      "problem": {
+        "signInNext": "Verwende dein Geschäftskonto. Falls du das getan hast, hat dein Admin Orca vielleicht auf bestimmte Personen beschränkt: Bitte darum, hinzugefügt zu werden.",
+        "notTheMaker": "Jemand anderes hat bei {{company}} begonnen, {{name}} einzurichten.",
+        "notTheMakerUnnamed": "Jemand anderes in deiner Firma hat begonnen, {{name}} einzurichten.",
+        "notTheMakerNext": "Microsoft lässt nur diese Person weitermachen. Frag sie, oder melde dich mit dem Konto an, mit dem du begonnen hast.",
+        "anotherAccount": "Anderes Konto verwenden",
+        "signIn": "Die Anmeldung bei Microsoft wurde nicht abgeschlossen."
+      },
+      "prepare": {
+        "seen": "So sehen ihn andere in Teams.",
+        "check": "Prüfe zuerst Name und Bild. Spätere Änderungen brauchen wieder deinen Teams-Admin."
+      },
+      "unknown": "Orca kann {{name}} in Teams nicht prüfen.",
+      "errors": {
+        "off": "Microsoft Teams ist für dieses Orca-Konto nicht verfügbar.",
+        "unanswered": "Microsoft hat nicht geantwortet. Versuche es erneut.",
+        "rateLimited": "Zu viele Versuche. Warte eine Minute und versuche es dann erneut.",
+        "signedOut": "Melde dich bei Orca Cloud an, um Microsoft Teams zu verbinden.",
+        "unreachable": "Orca Cloud war nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
+        "unknownBot": "Orca Cloud kennt diesen Assistenten nicht. Versuche es in einer Minute noch einmal.",
+        "otherHost": "Dieser Assistent gehört zu einem anderen Computer. Verbinde ihn dort."
+      }
     }
   },
   "plugins": {
