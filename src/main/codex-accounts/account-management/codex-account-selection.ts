@@ -92,25 +92,29 @@ export class CodexAccountSelection {
   async remove(accountId: string): Promise<CodexRateLimitAccountsState> {
     const account = this.requireAccount(accountId)
     const settings = this.dependencies.store.getSettings()
-    const nextAccounts = settings.codexManagedAccounts.filter((entry) => entry.id !== accountId)
     const previousSelection = normalizeCodexRuntimeSelection(settings)
     const nextSelection = removeCodexAccountIdFromSelection(previousSelection, accountId)
     const nextActiveId =
       settings.activeCodexManagedAccountId === accountId ? null : nextSelection.host
-    const names = withManagedAccountDisplayName(
-      settings.managedAccountDisplayNames,
-      'codex',
-      accountId,
-      null
-    )
 
+    // Saved before the home is deleted, so a stop cannot bring back a row without its login.
+    await this.dependencies.store.updateSettingsAndFlush(
+      {
+        activeCodexManagedAccountId: nextActiveId,
+        activeCodexManagedAccountIdsByRuntime: nextSelection
+      },
+      {
+        notifyListeners: true,
+        deriveUpdates: ({ codexManagedAccounts, managedAccountDisplayNames: display }) => {
+          const names = withManagedAccountDisplayName(display, 'codex', accountId, null)
+          return {
+            codexManagedAccounts: codexManagedAccounts.filter((entry) => entry.id !== accountId),
+            ...(names ? { managedAccountDisplayNames: names } : {})
+          }
+        }
+      }
+    )
     this.dependencies.rateLimits.deleteAccountReadings?.('codex', accountId)
-    this.saveSettings({
-      codexManagedAccounts: nextAccounts,
-      activeCodexManagedAccountId: nextActiveId,
-      activeCodexManagedAccountIdsByRuntime: nextSelection,
-      ...(names ? { managedAccountDisplayNames: names } : {})
-    })
     this.dependencies.runtimeHome.syncForCurrentSelection()
     // Why: refresh blanks active usage bars, so run it only if a lane's selection changed (#24942).
     const selectionChanged = !isDeepStrictEqual(
