@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure the shell backend test fixture on Linux and verify state isolation on Windows and macOS
+run-name: Compare Vitest project routing on Linux, Windows and macOS
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare cold and warm shell tests and standalone CI
+    name: Measure Vitest transform reuse and compare file assignments
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -25,18 +25,18 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 06b2133dd293096de61831292fba071801098f63
+          ref: f8a415308fbf96bd8d5304a8eecf45f561c04b64
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Measure startup, peak memory and total memory for five backend instances
+      - name: Verify routing and measure mixed projects and small runs
         shell: bash
         run: |
           set -euo pipefail
-          export RUNDIR="$RUNNER_TEMP/shell"
+          export RUNDIR="$RUNNER_TEMP/routing"
           export CANDIDATES="$RUNDIR"
           mkdir -p "$RUNDIR"
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
@@ -99,54 +99,91 @@ jobs:
           cat > "$CANDIDATES/compare.py" <<'PROBE'
           from pathlib import Path
           from statistics import mean
+          from collections import Counter
           import os,sys,subprocess as sp,json,re
           d=Path(os.environ['CANDIDATES'])
-          f=Path('src/main/ipc/shell/shell-core-port.test.ts')
+          f=Path('config/vitest.config.ts')
           def git(*args):
-           return sp.check_output(['git',*args],timeout=16)
-          assert git('rev-parse','HEAD').strip()==b'06b2133dd293096de61831292fba071801098f63'
-          assert git('rev-parse','HEAD^').strip()==b'2bad40e9abb97a9fe02395b2da613b1dbb8acd08'
-          assert git('diff','--name-only','HEAD^','HEAD').decode().splitlines()==[str(f)]
-          versions={'before':git('show',f'HEAD^:{f}'),'after':f.read_bytes()}
-          def run(name,mode):
+           return sp.check_output(['git',*args],timeout=20)
+          assert git('rev-parse','HEAD').strip()==b'f8a415308fbf96bd8d5304a8eecf45f561c04b64'
+          assert git('rev-parse','HEAD^').strip()==b'2aa47faabbdb3769774b6cdf22e6ef9df3d7b9c2'
+          assert git('diff','--name-only','HEAD^','HEAD').decode().splitlines()==[f.as_posix()]
+          versions={'before':git('show',f'HEAD^:{f.as_posix()}'),'after':f.read_bytes()}
+          launcher=['node','config/scripts/test-runtime/execution-policy/run-vitest.mjs']
+          options=['--config',f.as_posix(),'--maxWorkers=2']
+          small=['config/scripts/preflight/changed-checks/check-moved-file-ci-jobs.test.mjs']
+          mixed=['src/main/ipc/pty/provider/liveness.test.ts','src/main/ipc/pty/spawn/pty-start-during-wsl-move.test.ts','src/main/ipc/shell/shell-core-port.test.ts','src/main/persistence/moving-wsl-projects/terminal-state/wsl-move-typed-text.test.ts']
+          linux=sys.platform.startswith('linux')
+          def prepare(name,ci=False):
            f.write_bytes(versions[name])
-           env={**os.environ,'NO_COLOR':'1'}
+           env={**os.environ,'NO_COLOR':'1','PYTHONUTF8':'1'}
            env.pop('FORCE_COLOR',None)
-           if mode!='ci':
-            cache=d/('cache-'+name)
+           cache=d/('cache-'+name)
+           if not ci:
             cache.mkdir(exist_ok=True)
             env.pop('CI',None)
             env.pop('GITHUB_ACTIONS',None)
             env.update(ORCA_UNIT_MODULE_CACHE_PATH=str(cache),ORCA_UNIT_MODULE_CACHE_SHARED='1')
-           cmd=['node','config/scripts/test-runtime/execution-policy/run-vitest.mjs','run','--config','config/vitest.config.ts',str(f),'--maxWorkers=2','--reporter=verbose']
-           print(name,mode,flush=True)
-           p=sp.run([sys.executable,str(d/'meter.py'),name,mode,*cmd],timeout=164,env=env,stdout=sp.PIPE,stderr=sp.STDOUT,text=True)
-           print(p.stdout[-2500:],flush=True)
+           return env,cache
+          def listed(name,flags=(),isolated=False):
+           env,_=prepare(name)
+           if isolated:env['ORCA_VITEST_ISOLATE_EVERY_FILE']='1'
+           out=d/(name+'-files.json')
+           sp.run([*launcher,'list','--filesOnly','--json='+str(out),*options,*flags],timeout=80,check=True,env=env)
+           rows=sorted((r['projectName'],r['file']) for r in json.loads(out.read_text(encoding='utf-8')))
+           print(name,flags,isolated,len(rows),Counter(k for k,v in rows),flush=True)
+           assert len(rows)==len(set(f for _,f in rows)) and len(rows)>400
+           return rows
+          known={}
+          def run(name,mode,files,expected,flags=(),isolated=False):
+           env,cache=prepare(name,mode=='ci')
+           if isolated:env['ORCA_VITEST_ISOLATE_EVERY_FILE']='1'
+           cmd=[*launcher,'run',*options,*files,'--reporter=verbose',*flags]
+           if linux:cmd=[sys.executable,str(d/'meter.py'),name,mode,*cmd]
+           p=sp.run(cmd,timeout=166,env=env,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf-8',errors='replace')
+           print(name,mode,p.stdout[-1650:],flush=True)
            p.check_returncode()
            output=re.sub(r'\x1b\[[0-9;]*m','',p.stdout)
-           assert re.search(r'\bTests\s+4 passed\b',output),output[-1000:]
-           cases=sorted(re.sub(r'\s+\d+(?:\.\d+)?m?s\s*$','',line.split('shell backend desktop actions > ',1)[1]).strip()for line in output.splitlines()if 'shell backend desktop actions > ' in line)
-           assert len(cases)==4,cases
-           if mode!='ci':
-            print('CACHE',mode,name, sum(p.stat().st_size for p in cache.iterdir() if p.is_file())//1024, 'KiB',flush=True)
-           return cases
+           assert re.search(r'\bTests\s+'+str(expected)+r' passed\b',output),output[-800:]
+           cases=sorted(re.sub(r'\s+\d+(?:\.\d+)?m?s\s*$','',x).strip() for x in re.findall(r'\|(?:node-runtime|bun|bun-shared)\| [^\n]* > [^\n]*',output))
+           assert len(cases)==expected,(len(cases),expected)
+           key=tuple(files),isolated
+           assert known.setdefault(key,cases)==cases
+           entries={p.name for p in cache.iterdir()if p.is_file() and re.fullmatch('[0-9a-f]{40}',p.name)}
+           print('MATCH',name,mode,expected,'cases','CACHE KEYS',len(entries),flush=True)
+           return entries
           try:
-           expected=run('after','cold')
-           assert run('before','cold')==expected
-           for name in ['before','after','after','before']:
-            assert run(name,'warm')==expected
-           for name in ['before','after']:
-            assert run(name,'ci')==expected
+           for flags,iso in [((),False),((),True),(('--shard=1/3',),False)]:
+            assert listed('before',flags,iso)==listed('after',flags,iso)
+           for name in ('after','before'):
+            run(name,'cold',mixed,19)
+           if linux:
+            for name in ('before','after','after','before'):
+             run(name,'warm',mixed,19)
+            for name in ('before','after'):
+             run(name,'ci',mixed,19)
+           for name in ('before','after'):
+            a=run(name,'targeted',small,4)
+            b=run(name,'wide',small,4,('--sequence.seed=1',))
+            print(name,'extra keys',len(b-a))
+            if name=='after':assert a and a==b
+            run(name,'isolate',small,4,isolated=True)
+            run(name,'project',small,4,('--project='+('bun' if os.name=='nt' else 'bun-shared'),))
+            run(name,'fallback',small,4,('--no-sharedViteServer',))
+           if linux:
+            for name in ('after','before','before','after'):
+             run(name,'small-warm',small,4)
           finally:
            f.write_bytes(versions['after'])
-          git('diff','--exit-code','--',str(f))
+          git('diff','--exit-code','--',f.as_posix())
+          if not linux:sys.exit(0)
           rows=[json.loads(r)for r in (d/'metrics').read_text().splitlines()]
-          summary=['### Shell backend fixture','', 'Each invocation passed the same four shell tests with five fresh backend instances. Timings use the production test wrapper on two CPUs. Cold and CI use one pair each. Warm uses two pairs in opposite order with independent caches. Memory covers the full process tree including shared and swapped pages proportionally.','','| Run | Revision | n | Wall s | CPU s | Peak MiB | MiB s | esbuild MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|---:|']
-          for label in ['cold','warm','ci']:
+          summary=['### Vitest project comparison','', 'All 19 mixed cases and 4 small cases matched across revisions. File-to-project assignments also matched for the full inventory, forced isolation and a shard. Timings include the test wrapper on two CPUs. Each revision has a private cache. Warm pairs run in opposite orders. Peak and cumulative memory include all processes and account for shared and swapped memory proportionally.','','| Mode | Revision | n | Wall s | CPU s | Peak MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
+          for label in ['cold','warm','ci','small-warm','wide','isolate','project','fallback']:
            for name in ['before','after']:
             sel=[r for r in rows if r['label']==label and r['kind']==name]
-            assert len(sel)==(2 if label=='warm'else 1)
-            summary.append(f'| {label} | {name} | {len(sel)} | '+' | '.join(f'{mean(r[k]for r in sel):.3f}'for k in ('wall','cpu','pss','memorySeconds','compilerMemory','writes'))+' |')
+            assert len(sel)==(2 if label in ('warm','small-warm')else 1)
+            summary.append(f'| {label} | {name} | {len(sel)} | '+' | '.join(f'{mean(r[k]for r in sel):.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
           print(*summary,sep='\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
           PROBE
@@ -156,7 +193,7 @@ jobs:
 
   platform:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Verify fresh backend state on ${{ matrix.os }}
+    name: Compare Vitest routing on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 16
     strategy:
@@ -174,42 +211,112 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: 06b2133dd293096de61831292fba071801098f63
+          ref: f8a415308fbf96bd8d5304a8eecf45f561c04b64
+          fetch-depth: 2
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Run shell fixture then verify five sets of fresh exports
+
+      - name: Check Vitest mapping, setup modes and cache reuse
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 06b2133dd293096de61831292fba071801098f63
-          file=src/main/ipc/shell/shell-core-port.test.ts
+          export PYTHONUTF8=1
+          export CANDIDATES="$RUNNER_TEMP/routing"
+          mkdir -p "$CANDIDATES"
           pnpm run build:packages
-          node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts "$file" --maxWorkers=2
-          cat > "$RUNNER_TEMP/identity.py" <<'IDENTITY'
+          cat > "$CANDIDATES/compare.py" <<'PROBE'
           from pathlib import Path
-          import sys
-          f=Path('src/main/ipc/shell/shell-core-port.test.ts')
-          text=f.read_text()
-          entry='  const mod = loadBackend()'
-          assert text.count(entry)==1
-          text=text.replace('const cleanups:','const previous = new Set<unknown>()\nlet starts = 0\nconst cleanups:')
-          text=text.replace(entry,entry+"""
-            for (const key of ['Store', 'createBackendCoreIpcHost', 'registerBackendDesktopCoreCalls', 'isApprovedUncHost', 'resolveLocalFileRequestPath'] as const) {
-              if (previous.has(mod[key])) throw new Error('backend reused '+key)
-              previous.add(mod[key])
-            }
-            starts++
-          """).replace("afterAll(() => {","""afterAll(() => {
-            if (starts !== 5 || previous.size !== 25) throw new Error('unexpected identity count '+starts)
-            console.log('PASS 25 unique exports over 5 backend starts')
-          """)
-          Path(sys.argv[1]).write_text(text)
-          IDENTITY
-          python "$RUNNER_TEMP/identity.py" "$file"
-          node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts "$file" --maxWorkers=2 --silent=false
-          git restore --worktree -- "$file"
-          git diff --exit-code -- "$file"
+          from statistics import mean
+          from collections import Counter
+          import os,sys,subprocess as sp,json,re
+          d=Path(os.environ['CANDIDATES'])
+          f=Path('config/vitest.config.ts')
+          def git(*args):
+           return sp.check_output(['git',*args],timeout=20)
+          assert git('rev-parse','HEAD').strip()==b'f8a415308fbf96bd8d5304a8eecf45f561c04b64'
+          assert git('rev-parse','HEAD^').strip()==b'2aa47faabbdb3769774b6cdf22e6ef9df3d7b9c2'
+          assert git('diff','--name-only','HEAD^','HEAD').decode().splitlines()==[f.as_posix()]
+          versions={'before':git('show',f'HEAD^:{f.as_posix()}'),'after':f.read_bytes()}
+          launcher=['node','config/scripts/test-runtime/execution-policy/run-vitest.mjs']
+          options=['--config',f.as_posix(),'--maxWorkers=2']
+          small=['config/scripts/preflight/changed-checks/check-moved-file-ci-jobs.test.mjs']
+          mixed=['src/main/ipc/pty/provider/liveness.test.ts','src/main/ipc/pty/spawn/pty-start-during-wsl-move.test.ts','src/main/ipc/shell/shell-core-port.test.ts','src/main/persistence/moving-wsl-projects/terminal-state/wsl-move-typed-text.test.ts']
+          linux=sys.platform.startswith('linux')
+          def prepare(name,ci=False):
+           f.write_bytes(versions[name])
+           env={**os.environ,'NO_COLOR':'1','PYTHONUTF8':'1'}
+           env.pop('FORCE_COLOR',None)
+           cache=d/('cache-'+name)
+           if not ci:
+            cache.mkdir(exist_ok=True)
+            env.pop('CI',None)
+            env.pop('GITHUB_ACTIONS',None)
+            env.update(ORCA_UNIT_MODULE_CACHE_PATH=str(cache),ORCA_UNIT_MODULE_CACHE_SHARED='1')
+           return env,cache
+          def listed(name,flags=(),isolated=False):
+           env,_=prepare(name)
+           if isolated:env['ORCA_VITEST_ISOLATE_EVERY_FILE']='1'
+           out=d/(name+'-files.json')
+           sp.run([*launcher,'list','--filesOnly','--json='+str(out),*options,*flags],timeout=80,check=True,env=env)
+           rows=sorted((r['projectName'],r['file']) for r in json.loads(out.read_text(encoding='utf-8')))
+           print(name,flags,isolated,len(rows),Counter(k for k,v in rows),flush=True)
+           assert len(rows)==len(set(f for _,f in rows)) and len(rows)>400
+           return rows
+          known={}
+          def run(name,mode,files,expected,flags=(),isolated=False):
+           env,cache=prepare(name,mode=='ci')
+           if isolated:env['ORCA_VITEST_ISOLATE_EVERY_FILE']='1'
+           cmd=[*launcher,'run',*options,*files,'--reporter=verbose',*flags]
+           if linux:cmd=[sys.executable,str(d/'meter.py'),name,mode,*cmd]
+           p=sp.run(cmd,timeout=166,env=env,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf-8',errors='replace')
+           print(name,mode,p.stdout[-1650:],flush=True)
+           p.check_returncode()
+           output=re.sub(r'\x1b\[[0-9;]*m','',p.stdout)
+           assert re.search(r'\bTests\s+'+str(expected)+r' passed\b',output),output[-800:]
+           cases=sorted(re.sub(r'\s+\d+(?:\.\d+)?m?s\s*$','',x).strip() for x in re.findall(r'\|(?:node-runtime|bun|bun-shared)\| [^\n]* > [^\n]*',output))
+           assert len(cases)==expected,(len(cases),expected)
+           key=tuple(files),isolated
+           assert known.setdefault(key,cases)==cases
+           entries={p.name for p in cache.iterdir()if p.is_file() and re.fullmatch('[0-9a-f]{40}',p.name)}
+           print('MATCH',name,mode,expected,'cases','CACHE KEYS',len(entries),flush=True)
+           return entries
+          try:
+           for flags,iso in [((),False),((),True),(('--shard=1/3',),False)]:
+            assert listed('before',flags,iso)==listed('after',flags,iso)
+           for name in ('after','before'):
+            run(name,'cold',mixed,19)
+           if linux:
+            for name in ('before','after','after','before'):
+             run(name,'warm',mixed,19)
+            for name in ('before','after'):
+             run(name,'ci',mixed,19)
+           for name in ('before','after'):
+            a=run(name,'targeted',small,4)
+            b=run(name,'wide',small,4,('--sequence.seed=1',))
+            print(name,'extra keys',len(b-a))
+            if name=='after':assert a and a==b
+            run(name,'isolate',small,4,isolated=True)
+            run(name,'project',small,4,('--project='+('bun' if os.name=='nt' else 'bun-shared'),))
+            run(name,'fallback',small,4,('--no-sharedViteServer',))
+           if linux:
+            for name in ('after','before','before','after'):
+             run(name,'small-warm',small,4)
+          finally:
+           f.write_bytes(versions['after'])
+          git('diff','--exit-code','--',f.as_posix())
+          if not linux:sys.exit(0)
+          rows=[json.loads(r)for r in (d/'metrics').read_text().splitlines()]
+          summary=['### Vitest project comparison','', 'All 19 mixed cases and 4 small cases matched across revisions. File-to-project assignments also matched for the full inventory, forced isolation and a shard. Timings include the test wrapper on two CPUs. Each revision has a private cache. Warm pairs run in opposite orders. Peak and cumulative memory include all processes and account for shared and swapped memory proportionally.','','| Mode | Revision | n | Wall s | CPU s | Peak MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
+          for label in ['cold','warm','ci','small-warm','wide','isolate','project','fallback']:
+           for name in ['before','after']:
+            sel=[r for r in rows if r['label']==label and r['kind']==name]
+            assert len(sel)==(2 if label in ('warm','small-warm')else 1)
+            summary.append(f'| {label} | {name} | {len(sel)} | '+' | '.join(f'{mean(r[k]for r in sel):.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
+          print(*summary,sep='\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
+          PROBE
+          python "$CANDIDATES/compare.py"
