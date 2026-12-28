@@ -12,7 +12,7 @@ import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import { SignedOutLine } from '../account/screens/SignedOutLine'
-import { isAccountComputer, type HomeComputer } from '../account/computers/account-computers'
+import { canRemove, type HomeComputer } from '../account/computers/account-computers'
 import { usePhoneComputersState } from '../account/computers/use-account-computers'
 import type { HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
 import {
@@ -93,7 +93,7 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
       seenAgo={folded ? formatTimeAgo(lastSeen(host), props.now, t) : undefined}
       onOpen={props.onOpen}
       onOpenActions={props.onOpenActions}
-      onRemove={isAccountComputer(host, account) ? undefined : props.onRemove}
+      onRemove={canRemove(host, account) ? props.onRemove : undefined}
     />
   )
   return (
@@ -177,7 +177,7 @@ type MobileHomeHostRowProps = Pick<
   item: HomeComputer
   needsYou: number
   seenAgo: string | undefined
-  /** None for one that is on the account. */
+  /** None for one that is, or may be, on the account. */
   onRemove: MobileHomeHostListProps['onRemove'] | undefined
 }
 
