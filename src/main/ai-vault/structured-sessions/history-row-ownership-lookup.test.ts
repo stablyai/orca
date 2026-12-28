@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { buildAgentResumeStartupPlan } from '#shared/agent-launch/startup/tui-agent-resume-startup'
 import { buildAgentStartupPlan } from '../../../shared/agent-launch/startup/tui-agent-startup'
 import { parseResumeInvocations } from './resume-invocations'
 
@@ -175,5 +176,24 @@ describe('parseResumeInvocations through shell grouping, negation, and sudo flag
     expect(parseResumeInvocations('claude --append-system-prompt $(cat p.md) --continue')).toEqual([
       expect.objectContaining({ commandIndex: 0 })
     ])
+  })
+})
+
+describe('parseResumeInvocations for an Orca-launched Muse resume', () => {
+  it.each([null, '--yolo'])('finds the session behind launch flags (%s)', (agentArgs) => {
+    const id = '019a1b2c-1111-7222-8333-444455556666'
+    for (const platform of ['linux', 'win32'] as const) {
+      const plan = buildAgentResumeStartupPlan({
+        agent: 'muse',
+        providerSession: { key: 'session_id', id },
+        cmdOverrides: {},
+        agentArgs,
+        platform
+      })
+      if (!plan) {
+        throw new Error(`no resume plan for muse on ${platform}`)
+      }
+      expect(targets(plan.launchCommand)).toEqual([{ provider: 'muse', target: id }])
+    }
   })
 })
