@@ -223,7 +223,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       if (!leaf?.ptyId) {
         throw new Error('no_connected_pty')
       }
-      const result = await runtime.resizeForClient(
+      const result = await runtime.parts.views.resizeForClient(
         leaf.ptyId,
         params.mode,
         pairedDeviceId ?? params.clientId,
