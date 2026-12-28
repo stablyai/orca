@@ -1,5 +1,8 @@
 import { getRelativePathInsideRoot, joinPath } from '@/lib/path'
-import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
+import {
+  isDotfileRelativePath,
+  normalizeRelativePath
+} from '#shared/file-access/cross-platform-path'
 import { compareFileNames } from '../../../../../../shared/file-listing/file-name-sort'
 import {
   createFileNameFilterMatcher,
@@ -18,7 +21,6 @@ import {
   composeQuickOpenText,
   NON_ASCII
 } from '../../../../../../shared/quick-open/quick-open-path-search'
-import { isDotfileRelativePath } from '../tree/file-explorer-entries'
 
 export const NAME_MATCH_PREVIEW_LIMIT = 5
 

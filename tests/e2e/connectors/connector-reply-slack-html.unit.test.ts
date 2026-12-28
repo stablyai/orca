@@ -73,8 +73,12 @@ function slackThread({
   const bytes: Buffer[] = []
   const posts: ConnectorActionArgs[] = []
   const runtime = {
-    getRuntimeId: () => 'test-runtime',
-    parts: { browser: noClientBrowserPages },
+    parts: {
+      host: {
+        getRuntimeId: () => 'test-runtime'
+      },
+      browser: noClientBrowserPages
+    },
     bots: { enabled: () => true, list: () => [bot] },
     getExternalConversationSeam: () => ({
       replyTarget: () => ({
