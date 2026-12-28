@@ -17,7 +17,8 @@ import { buildSetupAgentStartupHookSettings } from '../../../../../shared/worksp
 export function useProjectGroupSetup(
   group: ProjectGroup | null | undefined,
   /** Stands until the user chooses. */
-  initialDecision?: 'run' | 'skip'
+  initialDecision?: 'run' | 'skip',
+  inspect = true
 ) {
   const t = useTranslate()
   const owner = group ? projectGroupHookOwner(group) : null
@@ -41,7 +42,7 @@ export function useProjectGroupSetup(
   const groupId = group?.id
   const hostId = group ? getRepoExecutionHostId(group) : null
   useEffect(() => {
-    if (!context || !groupId || !hostId || support !== 'supported') {
+    if (!inspect || !context || !groupId || !hostId || support !== 'supported') {
       return
     }
     let cancelled = false
@@ -55,7 +56,7 @@ export function useProjectGroupSetup(
     return () => {
       cancelled = true
     }
-  }, [context, groupId, hostId, support])
+  }, [context, groupId, hostId, support, inspect])
   const ready = inspection?.context === context
   const inspectedGroup =
     group && ready ? { ...group, hookSettings: inspection.result.hookSettings } : group

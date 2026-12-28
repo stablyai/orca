@@ -229,7 +229,7 @@ const LinearIssueCardContent = memo(function LinearIssueCardContent({
               {hasOpened ? (
                 <TooltipContent side="bottom" sideOffset={6}>
                   {attached
-                    ? t('auto.components.TaskPage.606a85c774', 'Open')
+                    ? t('auto.components.TaskPage.openAction', 'Open')
                     : t('auto.components.TaskPage.7d08e8be0f', 'Start')}
                 </TooltipContent>
               ) : null}
