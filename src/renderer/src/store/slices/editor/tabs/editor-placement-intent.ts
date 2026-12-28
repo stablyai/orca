@@ -21,9 +21,14 @@ export function editorPlacementIntent(
 ) {
   let settle: ((outcome: string | null) => void) | undefined
   let entityId = ''
+  let proposedTabId: string | null = null
   const requestId = createBrowserUuid()
   const onSettled = (outcome: string | null) => {
-    const isElsewhere = outcome !== null && isTabShownElsewhere(get(), workspaceId, outcome)
+    // Main answers with this window's own id when only its frame is late.
+    const isElsewhere =
+      outcome !== null &&
+      outcome !== proposedTabId &&
+      isTabShownElsewhere(get(), workspaceId, outcome)
     const isUnused = outcome === null || (isElsewhere && !(entityId in get().editorDrafts))
     if (isUnused && entityId && !editorContentIsReferenced(get(), entityId)) {
       get().closeFile(entityId, {
@@ -54,19 +59,18 @@ export function editorPlacementIntent(
       if (!isPendingTab(requestId)) {
         return
       }
-      let tabId: string | null
       try {
-        tabId = open?.() ?? null
+        proposedTabId = open?.() ?? null
       } catch (error) {
         settle?.(null)
         throw error
       }
-      if (tabId === null) {
+      if (proposedTabId === null) {
         settle?.(null)
       } else {
-        afterPendingTab(tabId, (outcome) => settle?.(outcome))
+        afterPendingTab(proposedTabId, (outcome) => settle?.(outcome))
       }
-      return tabId
+      return proposedTabId
     }
   }
 }

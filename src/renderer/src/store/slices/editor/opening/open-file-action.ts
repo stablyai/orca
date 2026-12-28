@@ -145,7 +145,10 @@ export function createOpenFileAction(
       settled.result = view
         ? { fileId: scratch.editorItemFileId, viewStateId: view.id, groupId: view.groupId }
         : null
-      const isElsewhere = !view && isTabShownElsewhere(get(), editorItemWorktreeId, shownId)
+      const isElsewhere =
+        !view &&
+        shownId !== editorItemViewStateId &&
+        isTabShownElsewhere(get(), editorItemWorktreeId, shownId)
       onShown?.(settled.result, isElsewhere ? scratch.editorItemFileId : undefined)
     })
     // A tab main has yet to draw: the view the window proposed, shown once its frame is in.
