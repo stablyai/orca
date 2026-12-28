@@ -35378,7 +35378,8 @@
       "signedOut": "{{app}} 已让 {{name}} 退出登录。请重新连接以继续。",
       "blocked": "{{app}} 不允许 {{name}} 访问。",
       "loginLost": "保存的登录信息已不存在。请重新连接以继续。",
-      "credentialsUnreadable": "无法读取 {{host}} 上保存的插件聊天应用登录信息。它们可能由另一个 Orca 副本保存。重新设置会替换此处所有智能体的登录信息。"
+      "credentialsUnreadable": "无法读取 {{host}} 上保存的插件聊天应用登录信息。它们可能由另一个 Orca 副本保存。重新设置会替换此处所有智能体的登录信息。",
+      "howToAsk": "直接私信 <code>{{handle}}</code>，或在群组中提及它。回复其消息即可继续对话。"
     },
     "lark": {
       "setup": {

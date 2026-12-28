@@ -36112,7 +36112,8 @@
       "signedOut": "{{app}} cerró la sesión de {{name}}. Vuelve a conectar para continuar.",
       "blocked": "{{app}} no permite el acceso a {{name}}.",
       "loginLost": "El inicio de sesión guardado ya no está. Vuelve a conectar para continuar.",
-      "credentialsUnreadable": "No se pudieron leer los inicios de sesión guardados de las apps de chat de plugins en {{host}}. Puede que los haya guardado otra copia de Orca. Volver a configurarlo los reemplaza para todos los agentes de aquí."
+      "credentialsUnreadable": "No se pudieron leer los inicios de sesión guardados de las apps de chat de plugins en {{host}}. Puede que los haya guardado otra copia de Orca. Volver a configurarlo los reemplaza para todos los agentes de aquí.",
+      "howToAsk": "Envía un mensaje directo a <code>{{handle}}</code> o menciónalo en un grupo. Responde a sus mensajes para continuar."
     },
     "lark": {
       "setup": {

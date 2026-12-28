@@ -149,8 +149,8 @@ export function BotPluginChatCard({
   }
   const notice = notices[kind]
   const howToAsk = t(
-    'bots.telegram.card.howToAsk',
-    'Direct message <code>{{handle}}</code>, or mention it in a group or forum topic. Reply to its messages to continue.',
+    'bots.pluginChat.howToAsk',
+    'Direct message <code>{{handle}}</code>, or mention it in a group. Reply to its messages to continue.',
     { handle: name ?? appName, ...HOW_TO_ASK_ESCAPED }
   )
   return (
