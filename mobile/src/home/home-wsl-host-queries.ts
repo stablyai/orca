@@ -4,14 +4,23 @@ import {
   MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY
 } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
-import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
 import { defineHostQuery } from '../query/host-query'
-import { decodeHostStatusReply, readHostStatusReply } from '../query/host-status-query'
+import { ReadCrossedReconnectError } from '../query/host-query-errors'
+import {
+  decodeHostStatusReply,
+  hostConnectionEpoch,
+  readHostStatusReply
+} from '../query/host-status-query'
 import { relaysToServers } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { relayHostsFeed } from '../worktree/execution-hosts/relay-hosts-feed'
 import { ServerRowSnapshots } from '../worktree/execution-hosts/server-workspaces'
-import { HOME_ROWS_TOO_LARGE, homeWslHosts, type HomeWslHostRows } from './home-wsl-host-agents'
+import {
+  HOME_ROWS_TOO_LARGE,
+  homeWslHosts,
+  type HomeWslHostList,
+  type HomeWslHostRows
+} from './home-wsl-host-agents'
 
 // Same pace as the workspace list's poll; a busy agent's notices can arrive many times a second.
 export const HOME_WSL_REFRESH_FLOOR_MS = 3000
@@ -20,12 +29,10 @@ export const HOME_WSL_REFRESH_FLOOR_MS = 3000
 const homeWslRowSnapshots = new ServerRowSnapshots(true)
 
 /** A desktop's relayed hosts for Home, only from a desktop that announces their rows and sends deltas. */
-export const homeWslHostsQuery = defineHostQuery<
-  typeof NO_HOST_LIST_INPUT,
-  readonly MobileRelayHost[]
->({
+export const homeWslHostsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, HomeWslHostList>({
   family: 'relayHosts.homeWslHosts',
   fetch: async (client, _target, _input, previous) => {
+    const epoch = hostConnectionEpoch(client)
     const status = await readHostStatusReply(client)
       .then((reply) => decodeHostStatusReply(reply)?.status ?? null)
       .catch(() => null)
@@ -34,19 +41,50 @@ export const homeWslHostsQuery = defineHostQuery<
       relaysToServers(client, capabilities) &&
       capabilities.includes(MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY) &&
       capabilities.includes(MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY)
-    // Only a page's list leaves out servers this phone pairs with directly; withWslHostAgents does for Home.
-    const listed = cheap ? await relayHostsFeed(client).read() : []
-    if (listed === null) {
-      return previous ?? []
+    const feed = cheap ? relayHostsFeed(client) : undefined
+    let listed = feed ? await feed.read() : []
+    // An idle desktop may never send another notice after a lost reply.
+    if (
+      feed &&
+      listed === null &&
+      client.getState() === 'connected' &&
+      epoch === hostConnectionEpoch(client)
+    ) {
+      listed = await feed.read()
+    }
+    if (epoch !== hostConnectionEpoch(client)) {
+      throw new ReadCrossedReconnectError()
+    }
+    const ownInstallationId = status?.hostDescriptor?.installationId
+    if (
+      listed === null &&
+      ownInstallationId &&
+      previous?.stores.ownInstallationId === ownInstallationId
+    ) {
+      return { ...previous, hasRoster: false }
+    }
+    // Without an installation ID only this connection’s snapshot is safe. The feed clears it on disconnect.
+    const available = listed ?? (!ownInstallationId ? feed?.getSnapshot() : null)
+    if (!available) {
+      return { hasRoster: false, available: [], stores: { ownInstallationId, servers: [] } }
     }
     // An older desktop re-reads a paired server's whole list per notice, or one too large for a reply,
     // so only its WSL hosts list.
     const servers =
       capabilities.includes(MOBILE_RELAY_HOST_ROWS_SERVER_DELTA_RUNTIME_CAPABILITY) &&
       capabilities.includes(MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY)
-    const hosts = homeWslHosts(listed, servers)
+    const hosts = homeWslHosts(available, servers)
     homeWslRowSnapshots.retain(client, hosts)
-    return hosts
+    // Even a hidden or empty copy makes a parent installation ambiguous.
+    const allHosts = listed && feed?.getAllSnapshot()
+    return {
+      hasRoster: allHosts != null,
+      available: hosts,
+      stores: {
+        ownInstallationId,
+        servers: allHosts?.map(({ hostId, installationId }) => ({ hostId, installationId })) ?? []
+      }
+    }
   },
   staleTime: HOME_WSL_REFRESH_FLOOR_MS,
   gcTime: Infinity,
