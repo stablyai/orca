@@ -7,6 +7,7 @@ import {
   type ClaudeUsageAccount
 } from './claude-usage-account'
 import type { CredentialChangeWatcher } from './credential-change-fingerprint'
+import type { ExternalUsageService } from './external-usage-service'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { shouldSkipAutomatedFetch, type FailureBackoff } from './failure-backoff'
 import type { ProviderUsageGate } from './provider-usage-gate'
@@ -22,6 +23,7 @@ export class ClaudeUsageCycle {
       readings: ActiveReadings
       backoff: FailureBackoff
       credentialWatcher: CredentialChangeWatcher
+      externalUsage?: ExternalUsageService
       claude: ClaudeUsageAccount
       networkProxySettings: () => ClaudeUsageProxySettings | undefined
     }
@@ -59,6 +61,22 @@ export class ClaudeUsageCycle {
       return
     }
     this.deps.claude.rememberLogin(claudeAuthPreparation, claudeGeneration, claudeTarget)
+    const selectedAccountId = claudeAuthPreparation?.readingAccount?.accountId ?? null
+    if (this.deps.externalUsage?.isExternal('claude', selectedAccountId)) {
+      const next = await this.deps.externalUsage.readClaude(
+        claudeAuthPreparation,
+        claudeTarget,
+        this.deps.claude.usageWithoutOAuth(),
+        this.deps.claude.liveUsage,
+        claudeSignal,
+        options?.force
+      )
+      if (!isAborted() && claudeGeneration === this.deps.claude.generation) {
+        this.deps.claude.recordCheck(next)
+        readings.set('claude', next)
+      }
+      return
+    }
     // After the snapshot: statusLine posts are dropped until one names the selected account.
     if (!oauthEnabled || !this.deps.claude.isOAuthEnabled()) {
       readings.set('claude', this.deps.claude.usageWithoutOAuth())

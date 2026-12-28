@@ -3,6 +3,7 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import { isRetryAfterActive } from './failure-backoff'
 import type { FetchCycles } from './fetch-cycles'
+import type { ExternalUsageService } from './external-usage-service'
 import { pruneInactiveUsage } from './inactive-account-readings'
 import type { ProviderUsageGate } from './provider-usage-gate'
 import { applyStalePolicy } from './service-result-policy'
@@ -30,6 +31,7 @@ export class InactiveCodexUsage {
     private readonly deps: {
       gate: ProviderUsageGate
       cycles: FetchCycles
+      externalUsage?: ExternalUsageService
       history: UsageReadingHistory
       isStopped: () => boolean
       push: () => void
@@ -82,7 +84,7 @@ export class InactiveCodexUsage {
       }
       return
     }
-    const accounts = (this.accountsResolver?.() ?? []).filter(
+    let accounts = (this.accountsResolver?.() ?? []).filter(
       (account) =>
         !isRetryAfterActive(this.cache.get(account.id) ?? null) &&
         (!only ||
@@ -103,6 +105,44 @@ export class InactiveCodexUsage {
     let staggerNextProbe = false
     const concurrentReads: Promise<unknown>[] = []
     try {
+      const externalUsage = this.deps.externalUsage
+      if (externalUsage?.hasAnyExternal('codex')) {
+        const remaining: InactiveCodexAccountInfo[] = []
+        let changed = false
+        await Promise.all(
+          accounts.map(async (account, index) => {
+            const readingAccount = account.readingAccount
+            const accountId = readingAccount?.accountId ?? account.id
+            const runtime = readingAccount?.runtime ?? 'host'
+            const wslDistro = runtime === 'wsl' ? (readingAccount?.wslDistro ?? null) : null
+            const provenance =
+              runtime === 'wsl' && wslDistro
+                ? `profile:${accountId}:wsl:${wslDistro}`
+                : `profile:${accountId}`
+            const outcome = await externalUsage.readCodex(
+              { runtime, wslDistro },
+              readingAccount ?? { accountId, runtime, wslDistro },
+              provenance,
+              signal,
+              force && index === 0
+            )
+            if (isCancelled() || !this.isCurrent(account.id)) {
+              return
+            }
+            if (outcome.handled) {
+              this.cache.set(account.id, outcome.reading)
+              this.deps.history.record(outcome.reading, account.id)
+              changed = true
+            } else {
+              remaining.push(account)
+            }
+          })
+        )
+        if (changed) {
+          push()
+        }
+        accounts = remaining
+      }
       for (const account of accounts) {
         if (isCancelled()) {
           break

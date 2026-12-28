@@ -6,6 +6,7 @@ import type { ActiveReadings } from './active-readings'
 import { allowsClaudeUsagePanelSupplement, type ClaudeUsageAccount } from './claude-usage-account'
 import { isRetryAfterActive } from './failure-backoff'
 import type { FetchCycles } from './fetch-cycles'
+import type { ExternalUsageService } from './external-usage-service'
 import { pruneInactiveUsage } from './inactive-account-readings'
 import type { ProviderUsageGate } from './provider-usage-gate'
 import type { InactiveClaudeCoordinatorState } from './service-inactive-claude-coordination'
@@ -31,6 +32,7 @@ export class InactiveClaudeUsage {
       readings: ActiveReadings
       claude: ClaudeUsageAccount
       cycles: FetchCycles
+      externalUsage?: ExternalUsageService
       history: UsageReadingHistory
       coord: InactiveClaudeCoordinatorState
       isSharedLaneFetching: () => boolean
@@ -51,7 +53,59 @@ export class InactiveClaudeUsage {
   }
 
   async fetch(nativeChatPreview = false, force = false, only?: ReadonlySet<string>): Promise<void> {
-    const { claude, gate, cycles, history, push } = this.deps
+    const { claude, gate, cycles, history, push, externalUsage } = this.deps
+    const enabled = nativeChatPreview
+      ? gate.isEnabledForPreview('claude')
+      : gate.isEnabled('claude')
+    const allAccounts = this.accountsResolver?.() ?? []
+    const externalAccounts = allAccounts.filter((account) =>
+      externalUsage?.isExternal('claude', account.id)
+    )
+    if (enabled && !this.deps.isStopped() && externalUsage && externalAccounts.length > 0) {
+      this.prune()
+      const gen = this.generation
+      let changed = false
+      await Promise.all(
+        externalAccounts
+          .filter((a) => !only || only.has(a.id))
+          .map(async (account, index) => {
+            const runtime = account.managedAuthRuntime ?? 'host'
+            const wslDistro = runtime === 'wsl' ? (account.wslDistro ?? null) : null
+            const provenance =
+              runtime === 'wsl' && wslDistro
+                ? `profile:${account.id}:wsl:${wslDistro}`
+                : `profile:${account.id}`
+            const hit = await externalUsage.readClaudeAccount(
+              account.id,
+              runtime,
+              wslDistro,
+              provenance,
+              force && index === 0
+            )
+            if (hit && !this.deps.isStopped() && gen === this.generation) {
+              this.cache.set(account.id, hit)
+              history.record(hit, account.id)
+              changed = true
+            }
+          })
+      )
+      if (changed) {
+        push()
+      }
+    }
+    const nativeOnlyIds =
+      externalAccounts.length > 0
+        ? new Set(
+            allAccounts
+              .filter(
+                (a) => !externalUsage?.isExternal('claude', a.id) && (!only || only.has(a.id))
+              )
+              .map((a) => a.id)
+          )
+        : only
+    if (externalAccounts.length > 0 && (!nativeOnlyIds || nativeOnlyIds.size === 0)) {
+      return
+    }
     await runInactiveClaudeAccountsCoordinator(
       {
         coord: this.deps.coord,
@@ -85,7 +139,7 @@ export class InactiveClaudeUsage {
       },
       nativeChatPreview,
       force,
-      only
+      nativeOnlyIds
     )
   }
 

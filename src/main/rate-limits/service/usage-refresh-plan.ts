@@ -46,7 +46,7 @@ export class UsageRefreshPlan {
     return collectActiveProviderStates(
       state,
       (provider) => this.deps.gate.isActiveForPolling(provider),
-      this.deps.claude.isOAuthEnabled()
+      this.deps.claude.isActivePollingEnabled()
     )
   }
 

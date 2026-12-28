@@ -9,6 +9,11 @@ import type {
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { CodexAccountService } from '../codex-accounts/service'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import type {
+  ExternalUsageAccountLookupHint,
+  ExternalUsageCommandConfig,
+  ExternalUsageProvider
+} from '#shared/agent-usage/rate-limits/external-usage-source-types'
 import { getSelectedClaudeAccountIdForTarget } from '../claude-accounts/selection/runtime-selection'
 import { getSelectedCodexAccountIdForTarget } from '../codex-accounts/account-management/runtime-selection'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
@@ -105,5 +110,14 @@ export function registerRateLimitHandlers(
     'rateLimits:readAntigravityUsageForTarget',
     (_event, target: RateLimitRuntimeTarget, explicit?: boolean) =>
       rateLimits.readAntigravityUsageForTarget(target, explicit === true)
+  )
+  ipc.handle(
+    'rateLimits:testExternalUsageSource',
+    (
+      _event,
+      provider: ExternalUsageProvider,
+      commandConfig: ExternalUsageCommandConfig,
+      hint?: ExternalUsageAccountLookupHint
+    ) => rateLimits.testExternalUsageSource(provider, commandConfig, hint)
   )
 }

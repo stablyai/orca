@@ -7,6 +7,7 @@ import { AntigravityTargetUsage } from './antigravity-target-usage'
 import { AntigravityUsageAccounts } from './antigravity-usage-accounts'
 import { AntigravityUsageCycle } from './antigravity-usage-cycle'
 import type { FailureBackoff } from './failure-backoff'
+import type { ExternalUsageService } from './external-usage-service'
 import type { FetchCycles } from './fetch-cycles'
 import { InactiveAntigravityUsage } from './inactive-antigravity-usage'
 import type { ProviderUsageGate } from './provider-usage-gate'
@@ -24,6 +25,7 @@ export class AntigravityUsage {
     gate: ProviderUsageGate
     readings: ActiveReadings
     backoff: FailureBackoff
+    externalUsage?: ExternalUsageService
     history: UsageReadingHistory
     cycles: FetchCycles
     isStopped: () => boolean

@@ -9,6 +9,7 @@ import type { ActiveReadings } from './active-readings'
 import type { AntigravityFetchLane } from './antigravity-fetch-lane'
 import * as readingFetch from './antigravity-reading-fetch'
 import type { AntigravityUsageAccounts } from './antigravity-usage-accounts'
+import type { ExternalUsageService } from './external-usage-service'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { shouldSkipAutomatedFetch, type FailureBackoff } from './failure-backoff'
 import type { ProviderUsageGate } from './provider-usage-gate'
@@ -27,6 +28,7 @@ export class AntigravityUsageCycle {
       backoff: FailureBackoff
       lane: AntigravityFetchLane
       accounts: AntigravityUsageAccounts
+      externalUsage?: ExternalUsageService
       networkProxySettings: () => ClaudeUsageProxySettings | undefined
     }
   ) {}
@@ -59,6 +61,23 @@ export class AntigravityUsageCycle {
       (allowDisabled || gate.isEnabled('antigravity')) &&
       accounts.ownsTarget(generation, targetKey)
     lane.startedAt = Date.now()
+    const external = this.deps.externalUsage
+    if (external?.hasAnyExternal('antigravity')) {
+      const entries = await external.refreshAntigravityEntries(antigravitySignal, options?.force)
+      if (entries && isStillValid()) {
+        accounts.publish(accounts.list, targetKey)
+        const matched = external.matchActiveAntigravity(accounts.list)
+        if (!external.antigravityFallbackToNative() || matched?.status === 'ok') {
+          if (matched) {
+            backoff.track('antigravity', matched)
+            readings.set('antigravity', matched)
+          }
+          return
+        }
+      } else if (external && !external.antigravityFallbackToNative() && isStillValid()) {
+        return
+      }
+    }
     const read = await this.beginAccountRead(target, antigravitySignal, isStillValid)
     if (!isStillValid() || read === 'unconfirmed') {
       return

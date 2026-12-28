@@ -9,6 +9,7 @@ import { CodexResetCreditUse } from './codex-reset-credit-use'
 import { CodexUsageAccount } from './codex-usage-account'
 import { CodexUsageCycle } from './codex-usage-cycle'
 import { CredentialChangeWatcher } from './credential-change-fingerprint'
+import { ExternalUsageService } from './external-usage-service'
 import { FailureBackoff } from './failure-backoff'
 import { FetchCycles } from './fetch-cycles'
 import { InactiveClaudeUsage } from './inactive-claude-usage'
@@ -46,6 +47,7 @@ export function createRateLimitServiceParts(host: {
 
   const gate = new ProviderUsageGate()
   const credentialWatcher = new CredentialChangeWatcher()
+  const externalUsage = new ExternalUsageService()
   const coord = createInactiveClaudeCoord()
   const cycles = new FetchCycles()
   const window = new UsageWindow()
@@ -77,10 +79,11 @@ export function createRateLimitServiceParts(host: {
     readState
   })
   const push = (): void => publisher.push()
-  const claude = new ClaudeUsageAccount({ gate, readings, credentialWatcher, coord })
+  const claude = new ClaudeUsageAccount({ gate, readings, credentialWatcher, coord, externalUsage })
   const shared = {
     gate,
     credentialWatcher,
+    externalUsage,
     coord,
     cycles,
     window,

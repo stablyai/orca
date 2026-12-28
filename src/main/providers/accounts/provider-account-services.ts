@@ -21,6 +21,7 @@ import { resolveCodexRateLimitHomeUnlessStopped } from '../../rate-limits/provid
 import { createAccountRuntimeTargetSettingsSync } from '../../rate-limits/service/account-runtime-target-sync'
 import { resolveInactiveCodexAccounts } from '../../rate-limits/inactive-codex-accounts'
 import { resolveInactiveClaudeAccounts } from '../../rate-limits/inactive-claude-accounts'
+import { registerExternalUsageResolvers } from './external-usage-wiring'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
@@ -176,6 +177,9 @@ export function createProviderAccountServices(
     ) {
       rateLimits.reconcileProviderUsage()
     }
+    if (updates.externalUsageSources !== undefined) {
+      rateLimits.onExternalUsageConfigChanged()
+    }
     if (updates.claudeOAuthUsageEnabled === false) {
       rateLimits.discardClaudeOAuthUsage()
     } else if (updates.claudeOAuthUsageEnabled === true) {
@@ -286,6 +290,7 @@ export function createProviderAccountServices(
   })
   rateLimits.setGeminiCliOAuthEnabledResolver(() => store.getSettings().geminiCliOAuthEnabled)
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
+  registerExternalUsageResolvers(store, rateLimits)
   installStatusBarUsagePolicySync(store, rateLimits, options.statusBarVisibility)
   rateLimits.setNetworkProxySettingsResolver(() => store.getSettings())
   rateLimits.setInactiveClaudeAccountsResolver((shown) =>

@@ -1,4 +1,5 @@
 import type { ThreadRowDisplay } from './thread-row-display'
+import type { ExternalUsageSourcesSettings } from '../agent-usage/rate-limits/external-usage-source-types'
 import type { AgentLaunchChoices } from '../agent-launch/choices/agent-launch-choices'
 import type { TelemetrySettings } from '../telemetry/telemetry-settings-types'
 import type { BrowserProfileScope } from '../browser/profiles/browser-profile-scope'
@@ -379,6 +380,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   zcodePlanSite?: ZcodePlanSite
   /** Poll Claude usage with existing CLI credentials. Off uses live terminal readings only. */
   claudeOAuthUsageEnabled: boolean
+  /** Optional non-Orca usage CLI overrides configured per provider or account (desktop-only). */
+  externalUsageSources?: ExternalUsageSourcesSettings
   /** Per-agent CLI command overrides. A missing key means use the catalog default binary name. */
   agentCmdOverrides: Partial<Record<TuiAgent, string>>
   /** Off keeps each Codex home's history to itself: Orca links no sessions between accounts or

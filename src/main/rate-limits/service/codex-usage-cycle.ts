@@ -8,6 +8,7 @@ import {
   type CodexUsageAccount
 } from './codex-usage-account'
 import type { CredentialChangeWatcher } from './credential-change-fingerprint'
+import type { ExternalUsageService } from './external-usage-service'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type { FailureBackoff } from './failure-backoff'
 import type { ProviderUsageGate } from './provider-usage-gate'
@@ -21,6 +22,7 @@ export class CodexUsageCycle {
       readings: ActiveReadings
       backoff: FailureBackoff
       credentialWatcher: CredentialChangeWatcher
+      externalUsage?: ExternalUsageService
       codex: CodexUsageAccount
       networkProxySettings: () => ClaudeUsageProxySettings | undefined
     }
@@ -74,27 +76,37 @@ export class CodexUsageCycle {
       return
     }
     const missingWslCodexHome = codexHomePath ? null : missingWslCodexHomeReading(codexTarget)
-    const fresh = await (
-      missingWslCodexHome
-        ? Promise.resolve(missingWslCodexHome)
-        : import('../providers/codex/codex-fetcher').then(({ fetchCodexRateLimits }) =>
-            codexSignal.aborted
-              ? providerDisabledUsageSnapshot('codex')
-              : fetchCodexRateLimits({
-                  codexHomePath,
-                  readingAccount: codexHome.readingAccount,
-                  networkProxySettings: this.deps.networkProxySettings(),
-                  signal: codexSignal
-                })
-          )
-    ).catch((err): ProviderRateLimits => ({
-      provider: 'codex',
-      session: null,
-      weekly: null,
-      updatedAt: Date.now(),
-      error: err instanceof Error ? err.message : 'Unknown error',
-      status: 'error'
-    }))
+    const externalOutcome = this.deps.externalUsage
+      ? await this.deps.externalUsage.readCodex(
+          codexTarget,
+          codexHome.readingAccount,
+          codexProvenance,
+          codexSignal
+        )
+      : { handled: false as const }
+    const fresh = externalOutcome.handled
+      ? externalOutcome.reading
+      : await (
+          missingWslCodexHome
+            ? Promise.resolve(missingWslCodexHome)
+            : import('../providers/codex/codex-fetcher').then(({ fetchCodexRateLimits }) =>
+                codexSignal.aborted
+                  ? providerDisabledUsageSnapshot('codex')
+                  : fetchCodexRateLimits({
+                      codexHomePath,
+                      readingAccount: codexHome.readingAccount,
+                      networkProxySettings: this.deps.networkProxySettings(),
+                      signal: codexSignal
+                    })
+              )
+        ).catch((err): ProviderRateLimits => ({
+          provider: 'codex',
+          session: null,
+          weekly: null,
+          updatedAt: Date.now(),
+          error: err instanceof Error ? err.message : 'Unknown error',
+          status: 'error'
+        }))
 
     if (
       signal.aborted ||

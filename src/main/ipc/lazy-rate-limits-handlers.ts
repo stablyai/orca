@@ -23,7 +23,8 @@ const RATE_LIMIT_IPC_CHANNELS = [
   'rateLimits:refreshDeepSeek',
   'rateLimits:refreshAntigravity',
   'rateLimits:readUsageForRuntimeTarget',
-  'rateLimits:readAntigravityUsageForTarget'
+  'rateLimits:readAntigravityUsageForTarget',
+  'rateLimits:testExternalUsageSource'
 ] as const
 
 export function registerLazyRateLimitHandlers(

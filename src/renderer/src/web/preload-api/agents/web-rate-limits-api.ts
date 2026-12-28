@@ -331,6 +331,14 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
     // Why: the server's snapshot is its own fetch target, never a WSL distro's, so fail closed (#42644).
     readUsageForRuntimeTarget: async () => null,
     readAntigravityUsageForTarget: async () => null,
+    testExternalUsageSource: async () => ({
+      ok: false,
+      error: null,
+      durationMs: 0,
+      entryCount: 0,
+      matchedReading: null,
+      accountsPreview: []
+    }),
     onUpdate: (callback) => {
       listeners.add(callback)
       startStream()

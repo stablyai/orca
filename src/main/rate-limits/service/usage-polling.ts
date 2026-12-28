@@ -272,7 +272,7 @@ export class UsagePolling {
       isEligible: (p) =>
         canContinue() &&
         gate.isActiveForPolling(p) &&
-        (p !== 'claude' || this.deps.claude.isOAuthEnabled()) &&
+        (p !== 'claude' || this.deps.claude.isActivePollingEnabled()) &&
         !isRetryAfterActive(readings.current[p]) &&
         !shouldSkipAutomatedFetch(p, readings.current[p]),
       resetBackoff: (p, now) => {

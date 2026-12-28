@@ -16,6 +16,7 @@ import {
 } from '../providers/claude/claude-usage-result'
 import type { ActiveReadings } from './active-readings'
 import type { CredentialChangeWatcher } from './credential-change-fingerprint'
+import type { ExternalUsageService } from './external-usage-service'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type { ProviderUsageGate } from './provider-usage-gate'
 import {
@@ -95,6 +96,7 @@ export class ClaudeUsageAccount {
       readings: ActiveReadings
       credentialWatcher: CredentialChangeWatcher
       coord: InactiveClaudeCoordinatorState
+      externalUsage?: ExternalUsageService
     }
   ) {
     // Why now: a reading that waits for Claude is not polled again until its login changes.
@@ -144,6 +146,16 @@ export class ClaudeUsageAccount {
     return this.oauthEnabledResolver?.() ?? true
   }
 
+  isActivePollingEnabled(): boolean {
+    return this.isOAuthEnabled() || (this.deps.externalUsage?.hasAnyExternal('claude') ?? false)
+  }
+
+  isExternalSelected(
+    accountId: string | null = this.login?.readingAccount?.accountId ?? null
+  ): boolean {
+    return this.deps.externalUsage?.isExternal('claude', accountId) ?? false
+  }
+
   fetchSignal(signal: AbortSignal): AbortSignal {
     return AbortSignal.any([signal, this.abortController.signal, this.deps.gate.signal('claude')])
   }
@@ -164,6 +176,10 @@ export class ClaudeUsageAccount {
     fresh: ProviderRateLimits,
     previous: ProviderRateLimits | null
   ): ProviderRateLimits {
+    if (this.isExternalSelected()) {
+      this.recordCheck(fresh)
+      return fresh
+    }
     if (!this.isOAuthEnabled()) {
       return this.usageWithoutOAuth()
     }

@@ -1,7 +1,9 @@
+import { localAccountRuntimeTargetKey } from '#shared/agent-accounts/local-account-runtime'
 import type { InactiveAntigravityRead } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import type { AntigravityFetchLane } from './antigravity-fetch-lane'
 import type { AntigravityUsageAccounts } from './antigravity-usage-accounts'
+import type { ExternalUsageService } from './external-usage-service'
 import type { FetchCycles } from './fetch-cycles'
 import { publishedInactiveAntigravityReads } from './inactive-antigravity-read-status'
 import type { ProviderUsageGate } from './provider-usage-gate'
@@ -27,6 +29,7 @@ export class InactiveAntigravityUsage {
       cycles: FetchCycles
       lane: AntigravityFetchLane
       accounts: AntigravityUsageAccounts
+      externalUsage?: ExternalUsageService
       isStopped: () => boolean
       push: () => void
       networkProxySettings: () => ClaudeUsageProxySettings | undefined
@@ -37,8 +40,18 @@ export class InactiveAntigravityUsage {
     return this.state.inFlight
   }
 
-  fetch(force: boolean): Promise<void> {
-    return startInactiveAntigravityFetch(this.host(), force)
+  async fetch(force: boolean): Promise<void> {
+    const { externalUsage, gate, accounts, isStopped } = this.deps
+    const native = startInactiveAntigravityFetch(this.host(), force)
+    const external =
+      externalUsage?.hasAnyExternal('antigravity') && gate.isEnabled('antigravity')
+        ? externalUsage.refreshAntigravityEntries(undefined, force).then((entries) => {
+            if (entries && !isStopped()) {
+              accounts.publish(accounts.list, localAccountRuntimeTargetKey(accounts.target))
+            }
+          })
+        : Promise.resolve()
+    await Promise.all([native, external])
   }
 
   publishedReads(): InactiveAntigravityRead[] {

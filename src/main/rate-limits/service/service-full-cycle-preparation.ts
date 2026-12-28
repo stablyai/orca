@@ -13,6 +13,7 @@ import {
   type CodexUsageAccount
 } from './codex-usage-account'
 import type { CredentialChangeWatcher } from './credential-change-fingerprint'
+import type { ExternalUsageService } from './external-usage-service'
 import { shouldSkipAutomatedFetch, type FailureBackoff } from './failure-backoff'
 import type { FetchAllCyclePrepared } from './full-cycle-prepared'
 import { buildFullCycleStartState, resolveZcodePlanCredential } from './full-cycle-start-state'
@@ -34,6 +35,7 @@ export type FullCycleDeps = {
   readings: ActiveReadings
   backoff: FailureBackoff
   credentialWatcher: CredentialChangeWatcher
+  externalUsage?: ExternalUsageService
   claude: ClaudeUsageAccount
   codex: CodexUsageAccount
   muse: MuseUsageAccount
@@ -185,7 +187,7 @@ export class FullCyclePreparation {
       options,
       { k: this.deps.claude.targetKey(claudeTarget), g: claudeGeneration },
       claudeDisabled,
-      this.deps.claude.isOAuthEnabled(),
+      this.deps.claude.isActivePollingEnabled(),
       claudeFreshSkipped ||
         claudeGeneration !== this.deps.claude.generation ||
         (!force && shouldSkipAutomatedFetch('claude', previousState.claude))
@@ -252,6 +254,17 @@ export class FullCyclePreparation {
       claudeFetchGated,
       claudeAuthPreparation,
       allowClaudePtyFallback: allowsClaudePtyFallback(claudeAuthPreparation),
+      ...this.deps.externalUsage?.cycleOverrides({
+        claudeAuth: claudeAuthPreparation,
+        claudeTarget,
+        claudeFallback: () => this.deps.claude.usageWithoutOAuth(),
+        claudeLiveUsage: this.deps.claude.liveUsage,
+        codexHome,
+        codexTarget,
+        codexProvenance,
+        networkProxySettings: this.deps.networkProxySettings,
+        force
+      }),
       allowClaudeUsagePanelSupplement: allowsClaudeUsagePanelSupplement(),
       bindClaudeOutcome: () =>
         this.deps.claude.bindOutcome(cp.explicit, claudeTarget, claudeGeneration),

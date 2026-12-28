@@ -12,6 +12,12 @@ import type {
   RuntimeTargetUsageRead
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
+import type {
+  ExternalUsageAccountLookupHint,
+  ExternalUsageCommandConfig,
+  ExternalUsageProvider,
+  ExternalUsageTestResult
+} from '#shared/agent-usage/rate-limits/external-usage-source-types'
 import type { PreloadApi } from '../../api-types'
 
 export const rateLimitsApi = {
@@ -61,6 +67,12 @@ export const rateLimitsApi = {
     explicit?: boolean
   ): Promise<AntigravityTargetUsageRead | null> =>
     ipcRenderer.invoke('rateLimits:readAntigravityUsageForTarget', target, explicit),
+  testExternalUsageSource: (
+    provider: ExternalUsageProvider,
+    commandConfig: ExternalUsageCommandConfig,
+    hint?: ExternalUsageAccountLookupHint
+  ): Promise<ExternalUsageTestResult> =>
+    ipcRenderer.invoke('rateLimits:testExternalUsageSource', provider, commandConfig, hint),
   onUpdate: (callback: (state: RateLimitState) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: RateLimitState) => callback(state)
     return subscribeToIpc('rateLimits:update', listener)

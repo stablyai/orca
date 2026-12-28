@@ -102,6 +102,8 @@ export type StartFullCycleProviderFetchesArgs = {
   allowClaudePtyFallback: boolean
   allowClaudeUsagePanelSupplement: boolean
   bindClaudeOutcome?: () => ActiveClaudeOutcomeHooks
+  fetchClaudeOverride?: (signal: AbortSignal) => Promise<ProviderRateLimits>
+  fetchCodexOverride?: (signal: AbortSignal) => Promise<ProviderRateLimits>
   codexDisabled: boolean
   codexFetchGated: boolean
   codexHomePath: string | null
@@ -224,21 +226,23 @@ export function startFullCycleProviderFetches(
             : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: gated slot preserves prior reading without applying it.
               (previousState.claude as ProviderRateLimits)
         )
-      : import('../providers/claude/claude-active-usage-fetch').then(
-          ({ fetchActiveClaudeRateLimits }) =>
-            args.claudeFetchSignal.aborted
-              ? providerDisabledUsageSnapshot('claude')
-              : fetchActiveClaudeRateLimits({
-                  authPreparation: args.claudeAuthPreparation,
-                  allowPtyFallback: args.allowClaudePtyFallback,
-                  allowUsagePanelSupplement: args.allowClaudeUsagePanelSupplement,
-                  networkProxySettings: args.networkProxySettings,
-                  explicit: args.explicit === true,
-                  requestedAt: args.requestedAt,
-                  ...args.bindClaudeOutcome?.(),
-                  signal: args.claudeFetchSignal
-                })
-        ),
+      : args.fetchClaudeOverride
+        ? args.fetchClaudeOverride(args.claudeFetchSignal)
+        : import('../providers/claude/claude-active-usage-fetch').then(
+            ({ fetchActiveClaudeRateLimits }) =>
+              args.claudeFetchSignal.aborted
+                ? providerDisabledUsageSnapshot('claude')
+                : fetchActiveClaudeRateLimits({
+                    authPreparation: args.claudeAuthPreparation,
+                    allowPtyFallback: args.allowClaudePtyFallback,
+                    allowUsagePanelSupplement: args.allowClaudeUsagePanelSupplement,
+                    networkProxySettings: args.networkProxySettings,
+                    explicit: args.explicit === true,
+                    requestedAt: args.requestedAt,
+                    ...args.bindClaudeOutcome?.(),
+                    signal: args.claudeFetchSignal
+                  })
+          ),
     args.codexFetchGated
       ? Promise.resolve(
           args.codexDisabled
@@ -247,16 +251,18 @@ export function startFullCycleProviderFetches(
               (previousState.codex as ProviderRateLimits)
         )
       : (args.missingWslCodexHome ??
-        import('../providers/codex/codex-fetcher').then(({ fetchCodexRateLimits }) =>
-          codexSignal.aborted
-            ? providerDisabledUsageSnapshot('codex')
-            : fetchCodexRateLimits({
-                codexHomePath: args.codexHomePath,
-                readingAccount: args.codexReadingAccount,
-                networkProxySettings: args.networkProxySettings,
-                signal: codexSignal
-              })
-        )),
+        (args.fetchCodexOverride
+          ? args.fetchCodexOverride(codexSignal)
+          : import('../providers/codex/codex-fetcher').then(({ fetchCodexRateLimits }) =>
+              codexSignal.aborted
+                ? providerDisabledUsageSnapshot('codex')
+                : fetchCodexRateLimits({
+                    codexHomePath: args.codexHomePath,
+                    readingAccount: args.codexReadingAccount,
+                    networkProxySettings: args.networkProxySettings,
+                    signal: codexSignal
+                  })
+            ))),
     args.opencodeSkipped
       ? Promise.resolve(providerDisabledUsageSnapshot('opencode-go'))
       : import('../providers/opencode-go/opencode-go-usage-source-selection').then(
