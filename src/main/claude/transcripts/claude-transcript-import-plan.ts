@@ -32,6 +32,7 @@ import {
   claudeTranscriptAssistantIdentities,
   createClaudeReusedMessageIdObserver
 } from './claude-reused-message-ids'
+import { isClaudePeerMessageTurnStart } from '../structured/journal/claude-internal-message-content'
 import { createClaudeJournalTranslator } from '../structured/journal/claude-structured-journal-translation'
 import { claudeCompactionIdentity } from '../structured/journal/claude-journal-compactions'
 import type { ClaudeTranscriptItemReader } from './claude-transcript-item-reader'
@@ -218,7 +219,8 @@ export function createClaudeTranscriptImportPlan(input: {
         const prompt = claudeTranscriptPrompt(row, envelope, input.providerSessionId)
         // One that arrives while Claude waits on a call joins the turn under way.
         const delivered = openCalls.size === 0 && isClaudeDeliveredTurnStart(row)
-        const internalTurnStart = delivered || prompt.internalTurnStart
+        const internalTurnStart =
+          delivered || (prompt.internalTurnStart && !isClaudePeerMessageTurnStart(row))
         const decoded = delivered ? null : prompt.decoded
         const ignored = !delivered && prompt.ignored
         const { hasWork } = prompt

@@ -561,6 +561,33 @@ it('keeps a tool result and its answer on the calling turn when a delivery carri
   expect([turnOf('toolu_1'), turnOf('Answer after tool')]).toEqual([turns[0], turns[0]])
 })
 
+it('keeps a tool result and its answer on the calling turn across a separate peer delivery', async () => {
+  const { texts, turns, turnOf } = await importRows([
+    claudePrompt('u1', 'd0', 10, 'Question'),
+    claudeRow('a1', 'u1', 11, {
+      type: 'assistant',
+      message: {
+        id: 'msg-a1',
+        role: 'assistant',
+        content: [{ type: 'tool_use', id: 'toolu_1', name: 'Read', input: { file_path: 'a.ts' } }],
+        stop_reason: 'tool_use'
+      }
+    }),
+    delivered(claudePrompt('x', 'a1', 12, 'hidden'), 'peer'),
+    claudeRow('r1', 'x', 13, {
+      type: 'user',
+      message: {
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'ok' }]
+      }
+    }),
+    claudeReply('a2', 'r1', 14, 'Answer after tool')
+  ])
+  expect(texts).not.toContain('hidden')
+  expect(turns).toHaveLength(1)
+  expect([turnOf('toolu_1'), turnOf('Answer after tool')]).toEqual([turns[0], turns[0]])
+})
+
 it('imports the answer to a delivery that follows a usage limit as its own turn', async () => {
   const { turns, turnOf } = await importRows([
     claudePrompt('u1', 'd0', 10, 'Question'),
