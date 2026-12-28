@@ -169,7 +169,7 @@ export type BrowserScreencastResult =
   | BrowserScreencastViewportUpdateFailedResult
   | BrowserScreencastErrorResult
 
-export type BrowserEvalResult = { result: string; origin: string }
+export type BrowserEvalResult = { result: unknown; origin: string }
 
 export type BrowserTabInfo = {
   generation?: number

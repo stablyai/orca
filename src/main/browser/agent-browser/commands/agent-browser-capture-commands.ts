@@ -14,6 +14,7 @@ import type {
   BrowserPdfResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { captureFullPageScreenshot } from '../../cdp/commands/cdp-full-page-screenshot'
+import { browserEvalValue } from '../../../../shared/browser/runtime/browser-eval-value'
 import {
   agentBrowserScreenshotArgs,
   readAgentBrowserScreenshot
@@ -134,12 +135,7 @@ export class AgentBrowserCaptureCommands {
             )
           }
           return {
-            result:
-              result.value !== undefined
-                ? typeof result.value === 'object' && result.value !== null
-                  ? JSON.stringify(result.value)
-                  : String(result.value)
-                : (result.description ?? ''),
+            result: browserEvalValue(result),
             origin: redactKagiSessionToken(wc.getURL())
           }
         } catch (error) {
