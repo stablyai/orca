@@ -1,7 +1,7 @@
 // Where a message came from: the computer its workspace is on, and the place's name, led by its project.
 import type { AppState } from '@/store/types'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
-import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import {
   getConnectionIdForWorktreeCopy,
   getConnectionIdFromState
