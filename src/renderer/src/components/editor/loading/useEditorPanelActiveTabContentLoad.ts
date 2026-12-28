@@ -15,6 +15,7 @@ import type {
 } from './editor-panel-content-types'
 import { takeRecentFilePickWake } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { hasLiveRead } from './live-content-read'
+import { stampCleanTabDiskBaseline } from '../external-changes/editor-clean-tab-disk-baseline'
 import { isReloadableSingleFileDiffTab } from './editor-panel-diff-reload'
 import type { EditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
 import { useQuickOpenHistoryVisit } from '../panel/use-quick-open-history-visit'
@@ -124,6 +125,14 @@ export function useEditorPanelActiveTabContentLoad({
         ? ACTIVE_TAB_LOAD
         : undefined
     wokenTabIdRef.current = tabId
+    const readTab = (tab: OpenFile): void => {
+      const shown = fileContents[tab.id]
+      if (shown && tab.lastKnownDiskSignature === undefined) {
+        // Shown text read before the tab existed can be edited at once, so its own version is the baseline.
+        stampCleanTabDiskBaseline(tab.id, shown, shown.diskSignature)
+      }
+      void loadFileContent(tab.filePath, tab.id, tab.worktreeId, tab.relativePath, load)
+    }
     if (activeFile?.mode === 'conflict-review' && !selectedConflictReviewFile) {
       const snapshotEntries = activeFile.conflictReview?.entries ?? []
       if (snapshotEntries.length === 0) {
@@ -153,9 +162,17 @@ export function useEditorPanelActiveTabContentLoad({
         if (
           view ? needsFileRead(view.id) : !fileContents[absolutePath] && needsFileRead(absolutePath)
         ) {
-          void (view
-            ? loadFileContent(view.filePath, view.id, view.worktreeId, view.relativePath, load)
-            : loadFileContent(absolutePath, absolutePath, activeFile.worktreeId, entry.path, load))
+          if (view) {
+            readTab(view)
+          } else {
+            void loadFileContent(
+              absolutePath,
+              absolutePath,
+              activeFile.worktreeId,
+              entry.path,
+              load
+            )
+          }
         }
       }
       return
@@ -170,13 +187,7 @@ export function useEditorPanelActiveTabContentLoad({
         return
       }
       if (needsFileRead(fileToLoad.id)) {
-        void loadFileContent(
-          fileToLoad.filePath,
-          fileToLoad.id,
-          fileToLoad.worktreeId,
-          fileToLoad.relativePath,
-          load
-        )
+        readTab(fileToLoad)
       }
       if (isChangesMode && needsDiffRead(fileToLoad.id, fileToLoad.isDirty)) {
         void loadDiffContent(fileToLoad, load)
