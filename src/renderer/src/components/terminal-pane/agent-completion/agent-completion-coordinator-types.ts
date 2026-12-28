@@ -7,6 +7,7 @@ import type { RecognizedAgentProcess } from '../../../../../shared/agent-status/
 import type { TerminalProcessInspection as RuntimeTerminalProcessInspection } from '../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 
 export type AgentCompletionStatusSnapshot = ParsedAgentStatusPayload & {
+  switchFailure?: true
   programStatus?: ProgramStatusFacet | null
   stateStartedAt?: number
   /** The host's stamp for the turn end this `done` reports; restatements keep it. */

@@ -23,13 +23,19 @@ export type TerminalSwitchFailure = Pick<
   'paneKey' | 'tabId' | 'stateStartedAt' | 'turnEndedAt' | 'agentType' | 'receivedAt'
 > & { worktreeId: string; reason: string; ownerWindowClosed?: true }
 
-export function failedTerminalTurn(failure: TerminalSwitchFailure): AgentStatusIpcPayload {
+export function failedTerminalTurn(
+  failure: TerminalSwitchFailure
+): AgentStatusIpcPayload & { switchFailure: true } {
+  const stateStartedAt = failure.turnEndedAt ?? failure.stateStartedAt
   return {
     ...failure,
+    switchFailure: true,
+    stateStartedAt,
+    turnCompletedAt: stateStartedAt,
     connectionId: null,
     state: 'done',
     prompt: '',
-    mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: failure.stateStartedAt },
+    mainAgent: { state: 'done', outcome: 'failure', stateStartedAt },
     lastAssistantMessage: failure.reason
   }
 }
