@@ -175,8 +175,12 @@ export type RuntimeNotifier = {
   /** Raises the window onto a pane it shows; resolves false when the window does not know the worktree. */
   revealTerminalPane?(target: TerminalPaneRevealTarget): Promise<boolean>
   /** `userInitiated` lets a chat tab move the window to another worktree; `inPlace` selects it in its own
-   *  worktree without showing that worktree. */
-  focusEditorTab?(tabId: string, worktreeId: string, options?: FocusEditorTabOptions): void
+   *  worktree without showing that worktree. True when a window took the send. */
+  focusEditorTab?(
+    tabId: string,
+    worktreeId: string,
+    options?: FocusEditorTabOptions
+  ): boolean | void
   closeSessionTab?(
     tabId: string,
     worktreeId: string,

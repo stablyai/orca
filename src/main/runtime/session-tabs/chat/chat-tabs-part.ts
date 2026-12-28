@@ -23,6 +23,7 @@ import type { MobileChatForkCreation } from '../../terminal/launch/mobile-termin
 import type { PersonChatTabs } from '../person/person-chat-tabs'
 import { resolveRuntimeLocalStructuredSessionSnapshotDestination } from '../restoration/mobile-session-structured-alias-merge'
 import { createChatLaunchControls } from './chat-launch-controls'
+import { focusOpenChatTab } from './open-chat-tab-focus'
 import { createChatTabControls } from './chat-tab-controls'
 import { holdChatTabPlace } from './chat-tab-place-hold'
 import type { ChatTabPublisher } from './chat-tab-publisher'
@@ -214,22 +215,39 @@ export class ChatTabsPart implements ChatTabs {
   }
 
   /** The window follows a listed active chat only on its own intent (#5435), so a focused launch names it.
-   *  `inPlace` selects it in its own workspace while the window stays where it is. */
+   *  `inPlace` selects it in its own workspace while the window stays where it is. True when a window
+   *  took the request. */
   focusLaunchedChatInHostWindow(
     worktreeId: string,
     sessionId: string,
     options: FocusEditorTabOptions = { userInitiated: true }
-  ): void {
+  ): boolean {
     const { window, catalog } = this.deps
     const tabId = structuredAgentSessionHostTabId(sessionId)
     const notifier = window.windowNotifierFor(worktreeId)
-    notifier?.focusEditorTab?.(tabId, worktreeId, options)
+    const sent = notifier?.focusEditorTab?.(tabId, worktreeId, options) === true
     if (notifier && 'userInitiated' in options) {
       window.windowOwnership.focusSecondaryTabOwner(
         catalog.resolveWorkspaceIdentity(worktreeId),
         tabId
       )
     }
+    return sent
+  }
+
+  /** Shows an open chat's workspace and selects its tab, as `terminalFocus` reveals a pane: false when
+   *  the tab is not open, no window took it, or a newer focus request won. */
+  focusStructuredAgentSessionTab(
+    workspaceId: string,
+    sessionId: string,
+    assertCallerActive?: () => void
+  ): Promise<boolean> {
+    return focusOpenChatTab(this.deps.queries.terminalFocus.navigations, {
+      sessionId,
+      isOpen: () => this.hasPublishedStructuredAgentSessionTab(workspaceId, sessionId),
+      show: () => this.focusLaunchedChatInHostWindow(workspaceId, sessionId),
+      assertCallerActive
+    })
   }
 
   resolveLocalStructuredSessionSnapshotWorktreeId(worktreeId: string): string {

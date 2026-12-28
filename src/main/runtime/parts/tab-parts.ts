@@ -142,6 +142,7 @@ export function createTabParts(
     sessions,
     agents,
     tabs,
+    queries,
     tabEdits,
     chatHost,
     launches: later.launches,

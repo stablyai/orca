@@ -28,8 +28,8 @@ export type TerminalFocusHost = {
 
 /** Moves the host's window to a terminal, or says where it is when nothing moves. */
 export class TerminalFocus {
-  // Concurrent focus requests share one host reveal; the latest pane wins.
-  private readonly navigations = new TerminalFocusNavigationCoalescer<RuntimeTerminalFocus>()
+  // Concurrent focus requests share one host reveal; the latest pane or chat wins.
+  readonly navigations = new TerminalFocusNavigationCoalescer()
 
   constructor(private readonly host: TerminalFocusHost) {}
 

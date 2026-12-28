@@ -10,6 +10,7 @@ import type { MobileChatForkCreation } from '../../terminal/launch/mobile-termin
 import type { MobileTerminals } from '../../terminal/launch/mobile-terminals-contract'
 import type { TerminalLaunches } from '../../terminal/launch/terminal-launches-contract'
 import type { PtyHost } from '../../terminal/lifecycle/pty-host-contract'
+import type { TerminalQueries } from '../../terminal/query/terminal-queries-contract'
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
 import type { MainSurfaces } from '../../terminal/surface/main-surfaces-contract'
 import type { RuntimeWindow } from '../../window-ownership/runtime-window-contract'
@@ -33,6 +34,11 @@ export type ChatTabs = {
 
   chatTabPerson(sessionId: string): TabPerson
   teammateListsChat(sessionId: string, workspaceId: string): boolean
+  focusStructuredAgentSessionTab(
+    workspaceId: string,
+    sessionId: string,
+    assertCallerActive?: () => void
+  ): Promise<boolean>
   prepareStructuredAgentSessionStartupRestoration(): Promise<void>
   projectVisibleStructuredAgentSessionTabs(sessionIds: Iterable<string>): void
   refreshStructuredConversationTabTitle(
@@ -51,6 +57,7 @@ export type ChatTabsDeps = {
   sessions: SavedSessions
   agents: PaneAgents
   tabs: SessionTabLists
+  queries: TerminalQueries
   tabEdits: SessionTabEdits
   chatHost: StructuredChatHost
 

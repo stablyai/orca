@@ -180,6 +180,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     teammate: { class: 'scoped', hostWindow: 'none' }
   },
   'agentSession.find': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'agentSession.focus': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
   'agentSession.handoffStatus': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
