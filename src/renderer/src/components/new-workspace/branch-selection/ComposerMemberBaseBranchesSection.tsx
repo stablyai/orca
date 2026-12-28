@@ -28,6 +28,7 @@ type ComposerMemberBaseBranchesSectionProps = {
   repoId: string
   executionHostId?: string | null
   isVm: boolean
+  onRepoSelectionRestored?: () => void
 }
 
 function defaultPlaceholderForMember(member: ProjectMember, defaultLabel: string): string {
@@ -43,7 +44,8 @@ export function ComposerMemberBaseBranchesSection({
   projectId,
   repoId,
   executionHostId,
-  isVm
+  isVm,
+  onRepoSelectionRestored
 }: ComposerMemberBaseBranchesSectionProps): React.JSX.Element | null {
   const t = useTranslate()
   const projects = useAppStoreKey('projects')
@@ -107,7 +109,9 @@ export function ComposerMemberBaseBranchesSection({
   useEffect(() => () => clearComposerMemberBaseBranches(activeProjectId), [activeProjectId])
 
   const host = anchorRepo ? parseRoutableExecutionHostId(getRepoExecutionHostId(anchorRepo)) : null
-  const offersSelection = !isVm && !isWebClientLocation() && gitMembers.length > 1
+  const requiredMemberIds = anchor ? [anchor.id] : []
+  const offersSelection =
+    !isVm && !isWebClientLocation() && gitMembers.length > requiredMemberIds.length
   const runtimeSelectable = useRuntimeEnvironmentCapability(
     offersSelection && host?.kind === 'runtime' ? host.environmentId : null,
     WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY
@@ -120,9 +124,8 @@ export function ComposerMemberBaseBranchesSection({
   const selectable = offersSelection && (host?.kind === 'local' || runtimeSelectable)
   const selected = new Set(drafts.selectedGitMemberIds ?? gitMembers.map((member) => member.id))
   const included = gitMembers.filter((member) => selected.has(member.id))
-  const requiredMemberIds = new Set(anchor ? [anchor.id] : [])
   const canSelectAll = selectable && included.length < gitMembers.length
-  const canClearAll = selectable && included.length > requiredMemberIds.size
+  const canClearAll = selectable && included.length > requiredMemberIds.length
   const overrideCount = included.filter((member) => drafts.memberBaseBranches?.[member.id]).length
   const count = included.length
   const normalizedQuery = repoQuery.trim().toLowerCase()
@@ -131,6 +134,13 @@ export function ComposerMemberBaseBranchesSection({
       ? gitMembers.filter((member) => member.displayName.toLowerCase().includes(normalizedQuery))
       : gitMembers
   const searchLabel = t('newWorkspace.memberBaseBranches.search', 'Search repos')
+  const updateSelection = (memberIds: string[]): void => {
+    setComposerGitMembers(activeProjectId, memberIds)
+    if (memberIds.length > 0) {
+      onRepoSelectionRestored?.()
+    }
+  }
+
   return (
     <div className="rounded-lg border border-border bg-muted/20">
       <Button
@@ -216,12 +226,7 @@ export function ComposerMemberBaseBranchesSection({
                 variant="ghost"
                 size="xs"
                 disabled={!canSelectAll}
-                onClick={() =>
-                  setComposerGitMembers(
-                    activeProjectId,
-                    gitMembers.map((member) => member.id)
-                  )
-                }
+                onClick={() => updateSelection(gitMembers.map((member) => member.id))}
               >
                 {t('newWorkspace.memberBaseBranches.selectAll', 'Select all')}
               </Button>
@@ -230,14 +235,7 @@ export function ComposerMemberBaseBranchesSection({
                 variant="ghost"
                 size="xs"
                 disabled={!canClearAll}
-                onClick={() =>
-                  setComposerGitMembers(
-                    activeProjectId,
-                    gitMembers
-                      .filter((member) => requiredMemberIds.has(member.id))
-                      .map((member) => member.id)
-                  )
-                }
+                onClick={() => updateSelection(requiredMemberIds)}
               >
                 {t('newWorkspace.memberBaseBranches.clearAll', 'Clear all')}
               </Button>
@@ -268,8 +266,7 @@ export function ComposerMemberBaseBranchesSection({
                         } else {
                           next.delete(member.id)
                         }
-                        setComposerGitMembers(
-                          activeProjectId,
+                        updateSelection(
                           gitMembers.filter((entry) => next.has(entry.id)).map((entry) => entry.id)
                         )
                       }}

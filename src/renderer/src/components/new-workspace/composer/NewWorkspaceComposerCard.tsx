@@ -309,6 +309,7 @@ export default function NewWorkspaceComposerCard(
           projectId={selectedProjectId ?? selectedRepoProjectId}
           repoId={repoId}
           executionHostId={selectedRepoExecutionHostId}
+          onRepoSelectionRestored={props.onRepoSelectionRestored}
         />
         <NewWorkspaceComposerAgentSection
           {...props}

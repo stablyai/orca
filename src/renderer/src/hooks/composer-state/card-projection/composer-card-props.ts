@@ -71,7 +71,8 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     createMultiple,
     creating,
     setAdvancedOpen,
-    setCreateMultiple
+    setCreateMultiple,
+    setCreateError
   } = groups.asyncComposerState
   const { workspaceSeedName, groupSetup } = groups.derivedComposerState
   const { detectedAgentIds, sparseCheckout } = groups
@@ -216,6 +217,8 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     onNoteChange: setNote,
     ...composerSetupCardProps(groups),
     createError,
+    onRepoSelectionRestored: () =>
+      setCreateError((error) => (error?.kind === 'empty-repo-selection' ? null : error)),
     canUseSparseCheckout: isProjectGroupTarget
       ? false
       : selectedRepoIsGit && !selectedRepo?.connectionId,

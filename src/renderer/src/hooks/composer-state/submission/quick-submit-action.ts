@@ -114,6 +114,26 @@ export function useQuickSubmitAction(
 
       const liveStore = useAppStore.getState()
 
+      // Snapshot per-member base-branch overrides synchronously before scheduling the 1.5s handoff,
+      // which can close & unmount the composer while resolvePendingSmartGitHubSubmit() is still in flight.
+      const activeProjectId =
+        workspaceRunContext?.projectId ??
+        liveStore.projectHostSetups.find((entry) => entry.repoId === repoId)?.projectId ??
+        null
+      const memberDraft = getComposerMemberDraft(activeProjectId)
+      if (
+        Array.isArray(memberDraft.selectedGitMemberIds) &&
+        memberDraft.selectedGitMemberIds.length === 0
+      ) {
+        const message = translate(
+          'auto.hooks.useComposerState.submitQuick.selectAtLeastOneRepo',
+          'Select at least one repository for this workspace.'
+        )
+        setCreateError({ kind: 'empty-repo-selection', title: message, message })
+        toast.error(message)
+        return
+      }
+
       const pendingCreationId = findPendingLinkedWorkItemCreationId(
         liveStore.pendingWorktreeCreations,
         {
@@ -140,30 +160,6 @@ export function useQuickSubmitAction(
       }
 
       setCreateError(null)
-
-      // Snapshot per-member base-branch overrides synchronously before scheduling the 1.5s handoff,
-      // which can close & unmount the composer while resolvePendingSmartGitHubSubmit() is still in flight.
-      const activeProjectId =
-        workspaceRunContext?.projectId ??
-        (selectedWorkspaceTarget.status === 'ready'
-          ? selectedWorkspaceTarget.target.projectId
-          : null) ??
-        useAppStore.getState().projectHostSetups.find((entry) => entry.repoId === repoId)
-          ?.projectId ??
-        null
-      const memberDraft = getComposerMemberDraft(activeProjectId)
-      if (
-        Array.isArray(memberDraft.selectedGitMemberIds) &&
-        memberDraft.selectedGitMemberIds.length === 0
-      ) {
-        const message = translate(
-          'auto.hooks.useComposerState.submitQuick.selectAtLeastOneRepo',
-          'Select at least one repository for this workspace.'
-        )
-        setCreateError({ title: message, message })
-        toast.error(message)
-        return
-      }
 
       setCreating(true)
       const handoff = scheduleComposerCreateHandoff({

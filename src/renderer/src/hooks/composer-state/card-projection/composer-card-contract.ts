@@ -80,6 +80,7 @@ export type ComposerCardActionProps = {
   canReuseSelectedBranch: boolean
   onOpenSelectedBranchWorkspace?: () => void
   onReuseSelectedBranchChange: ComposerGroups['workItemSourceActions']['handleReuseSelectedBranchChange']
+  onRepoSelectionRestored: () => void
   showCreateMultiple: boolean
   onCreateMultipleChange: ComposerGroups['asyncComposerState']['setCreateMultiple']
   onToggleAdvanced: () => void
