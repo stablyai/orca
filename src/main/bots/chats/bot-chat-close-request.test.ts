@@ -1,271 +1,41 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Automation } from '#shared/automations/automation-definition'
-import type { Bot } from '#shared/bot-types'
-import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
-import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
-import {
-  formatOrcaSessionAddress,
-  type OrcaSessionId
-} from '#shared/agent-session/identity/orca-session-address'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/codex-async-question-input'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import {
-  chatPaneKey,
-  type ConversationChat
-} from '../../external-conversations/external-conversation-chat'
-import { DeliveryReceipts } from '../../external-conversations/external-conversation-delivery-receipts'
-import type { ExternalConversationHost } from '../../external-conversations/external-conversation-host'
-import type { ExternalConversationLinkStore } from '../../external-conversations/external-conversation-link-index'
-import { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
-import type { ConversationKey } from '../../external-conversations/external-conversation-types'
-import { runtimeBotConversations } from './bot-conversations'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import {
-  createQueuedMessageTestRig,
-  type QueuedMessageTestRig
-} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
-import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { sessionTabPlaceCheck } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
-import type { RpcContext } from '../../runtime/rpc/core'
-import { BOT_CHATS_CLOSE_METHOD } from '../../runtime/rpc/methods/bots/chats/chats-close'
-import { BotItemWriteRevisions } from '../items/bot-item-write-revisions'
-import { BotItemsStore } from '../items/bot-items-store'
-import type { TabPerson } from '../team-share/teammate-rules'
 import {
   addOpenItem,
-  asRuntime,
-  asStub,
-  asyncItemsRemote,
   attachChat,
   BOT_ACTOR,
-  botLoc,
   HOME,
   HOME_FOLDER_ID,
   makeAuto,
-  makeBot,
-  TASK_CHAT,
-  testChatId
+  TASK_CHAT
 } from './bot-finished-chat-close.test-fixture'
-
-const OTHER_HOME = testChatId(50)
-const MATE_CHAT = testChatId(51)
-const SLACK_KEY: ConversationKey = {
-  source: 'slack',
-  externalId: 'T_CLOSE:C_CLOSE:1700000001.000100:U_BOT'
-}
-const SLACK_LINK: ExternalConversationLink = {
-  ...SLACK_KEY,
-  sessionId: TASK_CHAT,
-  paneKey: chatPaneKey(TASK_CHAT),
-  agent: 'codex',
-  bot: { kind: 'bot', botId: 'bot-2100' },
-  title: 'Release audit',
-  createdAt: 1_700_000_000_000
-}
-const MATE_SHARE = {
-  kind: 'account' as const,
-  shareId: 'share-mate',
-  accountId: 'acct-mate',
-  name: 'Mate',
-  email: 'mate@example.com',
-  addedAt: 1,
-  acceptedAt: 2
-}
-const MATE: BotRequestAsker = {
-  kind: 'person',
-  source: 'orca',
-  userId: 'acct-mate',
-  name: 'Mate',
-  workspaceId: null,
-  role: 'member'
-}
+import {
+  journalMessageTexts,
+  MATE,
+  MATE_CHAT,
+  MATE_SHARE,
+  OTHER_HOME,
+  setupBotChatCloseFixture,
+  SLACK_KEY,
+  SLACK_LINK
+} from './bot-chat-close-request.test-fixture'
 
 describe('orca bot chats close', () => {
-  let rig: QueuedMessageTestRig | undefined
-  let db: OrchestrationDb | undefined
-  let itemsStore: BotItemsStore | undefined
-  let tmpDir: string | undefined
+  let fixture: Awaited<ReturnType<typeof setupBotChatCloseFixture>> | undefined
 
   afterEach(async () => {
-    setStructuredAgentSessionHost(null)
-    await rig?.dispose()
-    db?.close()
-    itemsStore?.dispose()
-    void (tmpDir && rmSync(tmpDir, { recursive: true, force: true }))
-    rig = db = itemsStore = tmpDir = undefined
+    await fixture?.dispose()
+    fixture = undefined
   })
 
   async function setup() {
-    tmpDir = mkdtempSync(join(tmpdir(), 'orca-close-chat-'))
-    const d = (db = new OrchestrationDb(join(tmpDir, 'orchestration.db')))
-    const store = (itemsStore = BotItemsStore.open(join(tmpDir, 'bot-items.sqlite')))
-    const r = (rig = await createQueuedMessageTestRig({
-      sessionId: TASK_CHAT,
-      location: botLoc(),
-      restartable: true,
-      recoveryCapsule: true
-    }))
-    setStructuredAgentSessionHost(r.host)
-    await eventually(() =>
-      expect(r.host.collaboratorsForTests().sessions.get(TASK_CHAT)?.child?.phase).toBe('ready')
-    )
-    await r.host.tabs.setSessionTabVisibility(TASK_CHAT, true)
-    const other: Bot = {
-      ...makeBot(OTHER_HOME),
-      id: 'bot-other',
-      name: 'Other Bot',
-      folderWorkspaceId: 'fw-other'
-    }
-    const bots = [makeBot(HOME), other]
-    for (const [id, location] of [
-      [HOME, botLoc()],
-      [OTHER_HOME, botLoc(folderWorkspaceKey('fw-other'))]
-    ] as const) {
-      expect(await attachChat(r.host, id, `thread-${id}`, location)).toMatchObject({ ok: true })
-      await r.host.tabs.setSessionTabVisibility(id, true)
-    }
-    const automations: Automation[] = []
-    const linked = new Set<string>()
-    let folderRecord: { id: string; externalConversations?: ExternalConversationLink[] } = {
-      id: HOME_FOLDER_ID,
-      externalConversations: []
-    }
-    const linkStore: ExternalConversationLinkStore & { getSettings: () => Record<string, never> } =
-      {
-        getSettings: () => ({}),
-        getWorktreeMeta: () => undefined,
-        setWorktreeMeta: () => {},
-        getRepos: () => [],
-        getAllWorktreeMeta: () => ({}),
-        getFolderWorkspaces: () => [folderRecord],
-        getFolderWorkspace: (id) => (id === HOME_FOLDER_ID ? folderRecord : undefined),
-        updateFolderWorkspace: (id, patch) => {
-          if (id === HOME_FOLDER_ID) {
-            folderRecord = { ...folderRecord, ...patch }
-          }
-        }
-      }
-    let seam: ExternalConversationSeam | null = null
-    const makeSeam = () => {
-      seam?.dispose('connectors_disabled')
-      seam = new ExternalConversationSeam({
-        store: linkStore,
-        receipts: new DeliveryReceipts(() => d),
-        onWorkspaceRemoved: () => () => {},
-        readHookRow: () => null,
-        onAgentPaneChange: () => () => {},
-        chatHost: () => asStub<ConversationChat>(r.host)
-      })
-      return seam
-    }
-    const tabPeople = new Map<string, TabPerson[]>()
-    const itemWrites = new BotItemWriteRevisions()
-    const publishedTabs: { person: string; sessionId: string; activate: boolean }[] = []
-    const beforeTabGoes: { run?: () => Promise<unknown> } = {}
-    const runtime = asRuntime({
-      ensureStructuredAgentSessionHost: async () => {},
-      requireStore: () => linkStore,
-      bots: {
-        enabled: () => true,
-        list: () => bots,
-        assertEnabled: () => {},
-        setHome: async () => bots[0]!
-      },
-      botWork: { pullRequests: async () => [] },
-      parts: {
-        chats: {
-          chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
-          chatTabPersonOf: () => 'owner' as const,
-          publishStructuredAgentSessionTab: async (input: {
-            person: string
-            sessionId: string
-            activate: boolean
-          }) => {
-            publishedTabs.push(input)
-            await r.host.tabs.setSessionTabVisibility(input.sessionId, true)
-          },
-          captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
-          currentLocalStructuredSessionPresentation: () => null,
-          retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
-          removeCapturedStructuredSessionSavedTabs: vi.fn()
-        },
-        tabClose: {
-          closeChatTabs: async () => {
-            await beforeTabGoes.run?.()
-            return { hostList: true }
-          }
-        }
-      },
-      getExistingOrchestrationDb: () => d,
-      getOrchestrationDb: () => d,
-      teammateOfTerminalHandle: (handle: string) =>
-        handle === 'mate-terminal' ? { botId: 'bot-2100', accountId: 'acct-mate' } : null,
-      listAutomations: () => automations,
-      listAutomationRuns: () => [],
-      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-      getExternalConversationSeam: () =>
-        seam ?? {
-          linkForSession: (id: string) => (linked.has(id) ? { sessionId: id } : undefined)
-        },
-      botItems: { itemWrites, existingStore: async () => asyncItemsRemote(store) }
-    })
-    const close = async (
-      chatIds: string[],
-      from?: OrcaSessionId,
-      terminalHandle?: string,
-      options?: { allowConnector?: boolean }
-    ) => {
-      const { chats } = await BOT_CHATS_CLOSE_METHOD.handler(
-        {
-          bot: 'Finish Bot',
-          chatIds,
-          ...(from ? { callerSessionId: from } : {}),
-          ...(options?.allowConnector ? { allowConnector: true } : {})
-        },
-        asStub<RpcContext>({
-          runtime,
-          caller: { kind: 'local-cli' },
-          callerScope: { kind: 'host' },
-          ...(terminalHandle ? { orchestrationCompatibilityEvidence: { terminalHandle } } : {})
-        })
-      )
-      return chats.map((chat) => (chat.status === 'refused' ? chat.reason : chat.status))
-    }
-    const place = (id: string) => sessionTabPlaceCheck(readAgentSessionRecordStore()!)(id)
-    const setLinks = (next: ExternalConversationLink[]) => {
-      folderRecord = { ...folderRecord, externalConversations: next }
-    }
-    const getLinks = () => folderRecord.externalConversations ?? []
-    const makeConnectorHost = (): ExternalConversationHost => ({
-      chat: {
-        current: () => asStub<ConversationChat>(r.host),
-        ensure: async () => asStub<ConversationChat>(r.host),
-        onChanged: () => () => {}
-      },
-      bots: runtimeBotConversations(runtime)
-    })
-    return {
-      r,
-      d,
-      store,
-      bots,
-      automations,
-      linked,
-      tabPeople,
-      itemWrites,
-      beforeTabGoes,
-      publishedTabs,
-      makeSeam,
-      setLinks,
-      getLinks,
-      makeConnectorHost,
-      close,
-      place
-    }
+    fixture = await setupBotChatCloseFixture()
+    return fixture
   }
 
   it('leaves every chat that is still needed open, and says why', async () => {
@@ -359,7 +129,7 @@ describe('orca bot chats close', () => {
   })
 
   it('closes an idle owner connector side chat only with --allow-connector, preserves link/history, and reopens its tab once on a cold inbound delivery', async () => {
-    const { r, publishedTabs, makeSeam, setLinks, getLinks, makeConnectorHost, close, place } =
+    const { r, d, publishedTabs, makeSeam, setLinks, getLinks, makeConnectorHost, close, place } =
       await setup()
     await r.store.backfillBackgroundSessions(() => false)
     setLinks([SLACK_LINK])
@@ -367,8 +137,8 @@ describe('orca bot chats close', () => {
 
     const first = r.send('Prior audit question.')
     await first.result
-    await eventually(() =>
-      expect(r.dispatch.mock.calls.some(([c]) => c.clientMessageId === first.id)).toBe(true)
+    await eventually(async () =>
+      expect(await journalMessageTexts(r.host, TASK_CHAT)).toContain('Prior audit question.')
     )
     await r.settleAccepted(first.id, 'turn-prior')
 
@@ -382,19 +152,25 @@ describe('orca bot chats close', () => {
     expect(getLinks()).toMatchObject([{ externalId: SLACK_KEY.externalId, sessionId: TASK_CHAT }])
     expect(await close([TASK_CHAT], undefined, undefined, allow)).toEqual(['already-closed'])
 
-    // Cold restart from disk + fresh seam + receipted inbound delivery reopens history and owner tab once without focus.
+    // Cold restart from disk preserves explicit closure without re-backfilling, then reopens once.
     seam1.dispose('connectors_disabled')
     await r.crashRestartHostFromDisk()
     setStructuredAgentSessionHost(r.host)
-    await r.store.backfillBackgroundSessions(() => false)
+    expect(r.store.isSessionExplicitlyClosed(TASK_CHAT)).toBe(true)
     const seam2 = makeSeam()
     const connectorHost = makeConnectorHost()
-    const dispatchesBefore = r.dispatch.mock.calls.length
+    const deliveryId = 'reopen-delivery-1'
     const sendFollowUp = () =>
-      seam2.send(connectorHost, SLACK_KEY, 'reopen-delivery-1', { text: 'Follow-up after close' })
+      seam2.send(connectorHost, SLACK_KEY, deliveryId, { text: 'Follow-up after close' })
 
     expect(await sendFollowUp()).toEqual({ outcome: 'accepted' })
-    await eventually(() => expect(r.dispatch.mock.calls).toHaveLength(dispatchesBefore + 1))
+    await eventually(async () =>
+      expect(
+        (await journalMessageTexts(r.host, TASK_CHAT)).some((text) =>
+          text.includes('Follow-up after close')
+        )
+      ).toBe(true)
+    )
 
     expect(publishedTabs).toEqual([
       {
@@ -407,54 +183,181 @@ describe('orca bot chats close', () => {
     ])
     expect(place(TASK_CHAT)).toBe('tab')
     expect(getLinks()).toMatchObject([{ externalId: SLACK_KEY.externalId, sessionId: TASK_CHAT }])
+    expect(
+      d.mutationReceipts.getMutationReceipt(
+        'connector:slack',
+        JSON.stringify([SLACK_KEY.externalId, deliveryId])
+      )?.state
+    ).toBe('completed')
 
-    const history = await r.host.history({ sessionId: TASK_CHAT, direction: 'tail' })
-    expect(history.ok).toBe(true)
-    if (history.ok) {
-      const texts = history.page.items.flatMap((item) =>
-        item.body.kind === 'message'
-          ? item.body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
-          : []
-      )
-      expect(texts.some((text) => text.includes('Prior audit question.'))).toBe(true)
-      expect(texts.some((text) => text.includes('Follow-up after close'))).toBe(true)
-    }
+    const texts = await journalMessageTexts(r.host, TASK_CHAT)
+    expect(texts.filter((text) => text.includes('Prior audit question.'))).toHaveLength(1)
+    expect(texts.filter((text) => text.includes('Follow-up after close'))).toHaveLength(1)
 
-    // Replaying the same receipt must not dispatch again or publish another tab.
+    // Replaying the same receipt must neither duplicate the durable inbound message nor republish.
     expect(await sendFollowUp()).toEqual({ outcome: 'accepted' })
-    expect(r.dispatch.mock.calls).toHaveLength(dispatchesBefore + 1)
+    expect(
+      (await journalMessageTexts(r.host, TASK_CHAT)).filter((text) =>
+        text.includes('Follow-up after close')
+      )
+    ).toHaveLength(1)
     expect(publishedTabs).toHaveLength(1)
     seam2.dispose('connectors_disabled')
   })
 
-  it('refuses connector close on pending reply outbox rows, link/item races, and teammate chats in a mixed batch', async () => {
-    const { r, d, store, bots, itemWrites, makeSeam, setLinks, close, place } = await setup()
+  it('refuses connector close when a reply row is enqueued after the empty outbox read, without blocking unrelated sessions', async () => {
+    const { r, makeSeam, setLinks, close, place } = await setup()
     await r.store.backfillBackgroundSessions(() => false)
     setLinks([SLACK_LINK])
     const seam = makeSeam()
     const allow = { allowConnector: true }
-    const replies = r.store.connectorReplies()
-    const baseReply = { account: 'acct-1', prose: 'Pending answer', filledAt: 1_700_000_000_100 }
-    expect(
-      await replies.enqueueFilled({
-        ...baseReply,
-        deliveryId: 'other-reply-1',
-        conversation: { source: 'slack', externalId: 'T_OTHER:C_OTHER:1:U_BOT' },
-        sessionId: OTHER_HOME
+    const baseReply = { account: 'acct-1', prose: 'Late answer', filledAt: 1_700_000_000_200 }
+
+    const interceptOutboxReadOnce = (onEmptyRead: () => Promise<void>) => {
+      const origFactory = r.store.connectorReplies.bind(r.store)
+      let armed = true
+      vi.spyOn(r.store, 'connectorReplies').mockImplementation(() => {
+        const replies = origFactory()
+        if (!armed) {
+          return replies
+        }
+        const origRead = replies.read.bind(replies)
+        vi.spyOn(replies, 'read').mockImplementation(async (sessionId?: string) => {
+          const rows = await origRead(sessionId)
+          if (armed && sessionId === TASK_CHAT && rows.length === 0) {
+            armed = false
+            await onEmptyRead()
+          }
+          return rows
+        })
+        return replies
       })
-    ).toBe(true)
+    }
+
+    // 1) Enqueue into TASK_CHAT after the empty outbox read and before admitClose -> refused!
+    interceptOutboxReadOnce(async () => {
+      expect(
+        await r.store.connectorReplies().enqueueFilled({
+          ...baseReply,
+          deliveryId: 'raced-own-reply',
+          conversation: SLACK_KEY,
+          sessionId: TASK_CHAT
+        })
+      ).toBe(true)
+    })
+    expect(await close([TASK_CHAT], undefined, undefined, allow)).toEqual([
+      'It changed while it was being closed. Try again.'
+    ])
+    expect(place(TASK_CHAT)).toBe('tab')
+    await r.store.connectorReplies().sent([{ account: 'acct-1', deliveryId: 'raced-own-reply' }])
+    vi.restoreAllMocks()
+
+    // 2) Enqueue into an unrelated session at the same barrier -> TASK_CHAT still closes cleanly.
+    interceptOutboxReadOnce(async () => {
+      expect(
+        await r.store.connectorReplies().enqueueFilled({
+          ...baseReply,
+          deliveryId: 'raced-other-reply',
+          conversation: { source: 'slack', externalId: 'T_OTHER:C_OTHER:2:U_BOT' },
+          sessionId: OTHER_HOME
+        })
+      ).toBe(true)
+    })
+    expect(await close([TASK_CHAT], undefined, undefined, allow)).toEqual(['closed'])
+    expect(place(TASK_CHAT)).toBe('closed')
+    seam.dispose('connectors_disabled')
+  })
+
+  it('refuses cold connector close on an unskipped multi-question async prompt without mutating claims, and allows close after skip', async () => {
+    const { r, makeSeam, setLinks, close, place } = await setup()
+    await r.store.backfillBackgroundSessions(() => false)
+    setLinks([SLACK_LINK])
+    const seam = makeSeam()
+    const allow = { allowConnector: true }
+
+    const turn = await r.workingSend()
+    await r.host
+      .collaboratorsForTests()
+      .sessions.get(TASK_CHAT)!
+      .journal.appendItem(
+        { provider: 'orca', clientMessageId: 'multi-ask-1' },
+        {
+          kind: 'message',
+          role: 'assistant',
+          blocks: [
+            { type: 'text', text: 'Pick env and region' },
+            {
+              type: 'tool-call',
+              name: CODEX_ASYNC_QUESTION_TOOL,
+              callId: 'call-multi-ask-1',
+              input: {
+                questions: [
+                  { title: 'Pick env', options: ['staging', 'prod'] },
+                  { title: 'Pick region', options: ['us', 'eu'] }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          fence: r.store.getConversation(TASK_CHAT)!.currentFence,
+          turnScope: AGENT_JOURNAL_THREAD_SCOPE
+        }
+      )
+    await r.settleAccepted(turn, 'turn-multi-ask')
+
+    const point = await r.host.deps.journalDatabase!.readers.point({
+      sessionId: TASK_CHAT,
+      operation: {
+        kind: 'status-state',
+        currentFence: r.store.getConversation(TASK_CHAT)!.currentFence
+      }
+    })
+    expect(point.kind).toBe('status-state')
+    const askItemId =
+      point.kind === 'status-state' ? point.status.summary.openAsyncQuestion?.itemId : undefined
+    expect(askItemId).toBeTruthy()
     expect(
-      await replies.enqueueFilled({
-        ...baseReply,
-        deliveryId: 'own-reply-1',
-        conversation: SLACK_KEY,
-        sessionId: TASK_CHAT
-      })
-    ).toBe(true)
+      point.kind === 'status-state' ? point.status.summary.openAsyncQuestion?.singlePick : true
+    ).toBeUndefined()
+
+    // Evict and cold-restart so the session is unloaded on disk.
+    await r.host.close(TASK_CHAT, 'evict')
+    await r.crashRestartHostFromDisk()
+    setStructuredAgentSessionHost(r.host)
+    expect(r.host.hasSession(TASK_CHAT)).toBe(false)
+    const claimBefore = r.store.getConversation(TASK_CHAT)?.ownerObservation.claimStatus
+
     expect(await close([TASK_CHAT], undefined, undefined, allow)).toEqual([
       'It is working, has a message waiting, or waits for an answer.'
     ])
-    await replies.sent([{ account: 'acct-1', deliveryId: 'own-reply-1' }])
+    expect(r.store.getConversation(TASK_CHAT)?.ownerObservation.claimStatus).toBe(claimBefore)
+    expect(place(TASK_CHAT)).toBe('tab')
+
+    // Skipping the prompt clears the unanswered guard and allows opt-in close.
+    await r.store.skipAsyncQuestions(TASK_CHAT, askItemId!)
+    expect(await close([TASK_CHAT], undefined, undefined, allow)).toEqual(['closed'])
+    expect(place(TASK_CHAT)).toBe('closed')
+    seam.dispose('connectors_disabled')
+  })
+
+  it('refuses connector close on duplicate/malformed links, link/item races, and teammate chats in a mixed batch', async () => {
+    const { r, d, store, bots, itemWrites, makeSeam, setLinks, setRawLinks, close, place } =
+      await setup()
+    await r.store.backfillBackgroundSessions(() => false)
+    const seam = makeSeam()
+    const allow = { allowConnector: true }
+
+    // Malformed link array fails closed; duplicate physical rows are refused as ambiguous.
+    setRawLinks('corrupted')
+    expect(await close([TASK_CHAT], undefined, undefined, allow)).toEqual([
+      'Orca cannot tell yet whether it is working. Try again.'
+    ])
+    setLinks([SLACK_LINK, { ...SLACK_LINK }])
+    expect(await close([TASK_CHAT], undefined, undefined, allow)).toEqual([
+      'It is linked to more than one external conversation.'
+    ])
+    setLinks([SLACK_LINK])
 
     const { reads } = r.host.collaboratorsForTests().sessions.get(TASK_CHAT)!.journal
     const readInput = reads.input
@@ -464,9 +367,7 @@ describe('orca bot chats close', () => {
         act()
         return answer
       })
-    raceDuringRead(() =>
-      setLinks([{ ...SLACK_LINK, externalId: 'T_CLOSE:C_CLOSE:1700000009.000900:U_BOT' }])
-    )
+    raceDuringRead(() => setLinks([{ ...SLACK_LINK, account: 'acct-relabeled' }]))
     expect(await close([TASK_CHAT], undefined, undefined, allow)).toEqual([
       'It changed while it was being closed. Try again.'
     ])

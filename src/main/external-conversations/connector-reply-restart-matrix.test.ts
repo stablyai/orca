@@ -11,6 +11,7 @@ import {
   installReplyMatrix,
   admit,
   asked,
+  stampOf,
   start,
   submissionOf
 } from './connector-reply-matrix.test-fixture'
@@ -188,5 +189,49 @@ describe('a question a bot asked without waiting, before a tool', () => {
       d1,
       d2: { outcome: 'answered', prose: 'Used blue.', head: 'd2' }
     })
+  })
+})
+
+describe('usage-limit pause cleared on terminal unwatch', () => {
+  it('clears paused state once the unfilled row is filled and drained in the same lifetime', async () => {
+    let disposition: 'pending' | 'none' = 'pending'
+    const p = start({
+      continuationsSettled: Promise.resolve(),
+      usageLimitDisposition: async () => disposition
+    })
+    admit(p.db, 'm1', asked('d1'))
+    p.show([p.message('m1'), ...p.turn('item:t1', 'm1', 'failed')])
+    await p.limited('item:t1', 'm1', [stampOf('d1')])
+    await p.recovery.boot()
+    expect(p.recovery.hasPending('chat-1')).toBe(true)
+
+    // Continuation claims the usage-limit cut, live fill resolves it, and journal publication unwatches.
+    const claim = await p.recovery.claimFor('chat-1', {
+      turnId: 'item:t1',
+      kind: 'usage_limit'
+    })
+    expect(claim?.origin.map((stamp) => stamp.deliveryId)).toEqual(['d1'])
+    admit(p.db, 'c1', {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'Continue.' }],
+      connectorClaim: claim!
+    })
+    disposition = 'none'
+    await p.fillTurn({
+      sessionId: 'chat-1',
+      turnItemId: 'item:t2',
+      stamps: claim!.origin,
+      openerItemId: agentJournalSubmissionKey('c1'),
+      outcome: 'success',
+      prose: 'Recovered after pause.',
+      bot: false,
+      links: []
+    })
+    await p.publish()
+    expect(p.outcomes()).toEqual({
+      d1: { outcome: 'answered', prose: 'Recovered after pause.', head: 'd1' }
+    })
+    expect(p.recovery.hasPending('chat-1')).toBe(false)
   })
 })

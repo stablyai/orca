@@ -116,6 +116,17 @@ const LOCAL_REPLY_ACCOUNTS: Record<string, (externalId: string) => string | null
 // Replies being written, by pane and reply id.
 const queueing = new Map<string, Promise<void>>()
 
+/** Read-only: whether `queueLocalReply` currently has an in-flight write for `paneKey`. */
+export function hasPendingLocalReplyQueueing(paneKey: string): boolean {
+  const prefix = `${paneKey}\0`
+  for (const key of queueing.keys()) {
+    if (key.startsWith(prefix)) {
+      return true
+    }
+  }
+  return false
+}
+
 export function localReplyAccount(key: ConversationKey): string | null {
   return Object.hasOwn(LOCAL_REPLY_ACCOUNTS, key.source)
     ? LOCAL_REPLY_ACCOUNTS[key.source](key.externalId)

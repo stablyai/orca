@@ -305,14 +305,26 @@ describe('LocalTurnReplyQueue', () => {
       retryBaseMs: 50
     })
 
-    // 1) Queued iMessage reply blocks only its own session/conversation while in flight.
+    // 1) Queued iMessage reply matches by session OR full conversation key (not source mismatch).
     expect(queue.enqueue(reportEvent('Pending iMessage report', 1_000))).toBe(true)
     expect(
       queue.hasPendingFor({
         sessionId: SESSION_ID,
+        conversation: otherConversation
+      })
+    ).toBe(true)
+    expect(
+      queue.hasPendingFor({
+        sessionId: otherSession,
         conversation: { source: 'imessage', externalId: IMESSAGE_LINK.externalId }
       })
     ).toBe(true)
+    expect(
+      queue.hasPendingFor({
+        sessionId: otherSession,
+        conversation: { source: 'slack', externalId: IMESSAGE_LINK.externalId }
+      })
+    ).toBe(false)
     expect(queue.hasPendingFor({ sessionId: otherSession, conversation: otherConversation })).toBe(
       false
     )

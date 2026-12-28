@@ -16,6 +16,22 @@ import type { JournalSqlMaintenance } from '../journal-sql-maintenance'
 // Writes share one lane of their own on the writer worker; reads use the reader pool.
 const LANE = 'journal.connector-replies'
 
+type OutboxWriteTracker = {
+  inFlightBySession: Map<string, number>
+  revisionBySession: Map<string, number>
+}
+
+const outboxTrackers = new WeakMap<object, OutboxWriteTracker>()
+
+function trackerFor(db: object): OutboxWriteTracker {
+  let tracker = outboxTrackers.get(db)
+  if (!tracker) {
+    tracker = { inFlightBySession: new Map(), revisionBySession: new Map() }
+    outboxTrackers.set(db, tracker)
+  }
+  return tracker
+}
+
 /** The reply outbox's rows outside any chat's lane: never SQL on Electron main. */
 export class JournalSqlConnectorReplies {
   constructor(
@@ -24,6 +40,33 @@ export class JournalSqlConnectorReplies {
 
   get readOnly(): boolean {
     return this.db.readOnly
+  }
+
+  /** Monotonic per-session write revision covering enqueueFilled and acknowledge writes on this DB. */
+  sessionWriteRevision(sessionId: string): number {
+    return trackerFor(this.db).revisionBySession.get(sessionId) ?? 0
+  }
+
+  /** Read-only: whether an outbox write targeting `sessionId` is currently in flight on this DB. */
+  hasInFlightWrite(sessionId: string): boolean {
+    return (trackerFor(this.db).inFlightBySession.get(sessionId) ?? 0) > 0
+  }
+
+  private async trackSessionWrite<T>(sessionId: string, run: () => Promise<T>): Promise<T> {
+    const tracker = trackerFor(this.db)
+    tracker.inFlightBySession.set(sessionId, (tracker.inFlightBySession.get(sessionId) ?? 0) + 1)
+    tracker.revisionBySession.set(sessionId, (tracker.revisionBySession.get(sessionId) ?? 0) + 1)
+    try {
+      return await run()
+    } finally {
+      const remaining = (tracker.inFlightBySession.get(sessionId) ?? 1) - 1
+      if (remaining > 0) {
+        tracker.inFlightBySession.set(sessionId, remaining)
+      } else {
+        tracker.inFlightBySession.delete(sessionId)
+      }
+      tracker.revisionBySession.set(sessionId, (tracker.revisionBySession.get(sessionId) ?? 0) + 1)
+    }
   }
 
   /** Rows not yet accepted: one chat's, specific keys, unfilled only, or all of them. */
@@ -97,7 +140,12 @@ export class JournalSqlConnectorReplies {
 
   /** Ensures a pre-filled outbox row exists (idempotent per account + deliveryId); false if read-only. */
   async enqueueFilled(row: JournalConnectorFilledReply): Promise<boolean> {
-    return await this.maintain({ kind: 'connector-replies-enqueue-filled', row })
+    if (this.db.readOnly) {
+      return false
+    }
+    return await this.trackSessionWrite(row.sessionId, () =>
+      this.maintain({ kind: 'connector-replies-enqueue-filled', row })
+    )
   }
 
   /** Open rows a cut now owes a continuation; whether any changed. */
@@ -128,15 +176,17 @@ export class JournalSqlConnectorReplies {
     if (this.db.readOnly) {
       return []
     }
-    const result = await this.db.serialize(LANE, (writer) =>
-      writer.maintain({ kind: 'connector-replies-acknowledge', acknowledgement })
-    )
-    return typeof result === 'object' &&
-      result !== null &&
-      'kind' in result &&
-      result.kind === 'connector-reply-acknowledgements'
-      ? result.keys
-      : []
+    return await this.trackSessionWrite(acknowledgement.sessionId, async () => {
+      const result = await this.db.serialize(LANE, (writer) =>
+        writer.maintain({ kind: 'connector-replies-acknowledge', acknowledgement })
+      )
+      return typeof result === 'object' &&
+        result !== null &&
+        'kind' in result &&
+        result.kind === 'connector-reply-acknowledgements'
+        ? result.keys
+        : []
+    })
   }
 
   /** The claiming message never became the continuation: its rows are their cut's again. */

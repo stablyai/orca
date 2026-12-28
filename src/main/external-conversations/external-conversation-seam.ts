@@ -9,7 +9,12 @@ import { isBotAgent } from '../../shared/bot-types'
 import * as chatHost from './external-conversation-chat'
 import { answerConversation, type AnswerMeta } from './external-conversation-answer'
 import * as aq from './external-conversation-async-questions'
-import { botChatFor } from './external-conversation-bots'
+import {
+  botChatFor,
+  disposeClosedBotTabReopenSafely,
+  prepareExistingBotClosedTabReopen,
+  reopenClosedBotTabSafely
+} from './external-conversation-bots'
 import {
   ChatDeliveries,
   linkedChat,
@@ -20,6 +25,7 @@ import { resumeRefusal } from './external-conversation-resume'
 import {
   ConversationChain,
   refusalOf,
+  type ConversationChainPin,
   type QueuedWork,
   type ReadyAsker
 } from './external-conversation-chain'
@@ -169,10 +175,13 @@ export class ExternalConversationSeam {
     const turnIsCurrent = () =>
       turnId === undefined ||
       this.replyTarget(findLink(this.deps.store, key)?.link.paneKey ?? '')?.turnId === turnId
-    return this.deps.receipts.run(key, id, 'connector.cancel', args, async () =>
-      turnIsCurrent()
-        ? cancelConversation(host, seam, key, this.abort.signal, turnIsCurrent)
-        : refused('turn_not_running')
+    return this.deps.receipts.run(key, id, 'connector.cancel', args, () =>
+      this.chain.trackActivity(
+        conversationId(key),
+        turnIsCurrent()
+          ? cancelConversation(host, seam, key, this.abort.signal, turnIsCurrent)
+          : Promise.resolve(refused('turn_not_running'))
+      )
     )
   }
 
@@ -197,6 +206,10 @@ export class ExternalConversationSeam {
     this.events?.replyTarget(paneKey) ?? null
   turnBusy = (paneKey: string): boolean => this.events?.turnBusy(paneKey) ?? false
 
+  /** Pins an exact activity counter for `key` during a close check without bounded eviction. */
+  pinCloseActivity = (key: ConversationKey): ConversationChainPin =>
+    this.chain.pinActivity(conversationId(key))
+
   /** Read-only snapshot of scoped seam activity and generation tokens for close admission. */
   captureCloseSnapshot(
     key: ConversationKey,
@@ -206,7 +219,6 @@ export class ExternalConversationSeam {
   ): {
     ready: boolean
     idle: boolean
-    chainToken: number
     deliveryGeneration: object | undefined
     deliveryClearCount: number
   } {
@@ -228,7 +240,6 @@ export class ExternalConversationSeam {
     return {
       ready,
       idle,
-      chainToken: this.chain.activityToken(id),
       deliveryGeneration: this.chatDeliveries.generationOf(sessionId),
       deliveryClearCount: this.chatDeliveries.clearCount
     }
@@ -385,38 +396,39 @@ export class ExternalConversationSeam {
     signal: AbortSignal
   ): Promise<Delivery> {
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
-    // A bot's request (and any carried follow-ups) may list images; they go with its words.
-    const agent = chatHost.sessionProviderOf(host.chat, chat.sessionId)
-    const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal, agent)
-    const payload = { ...message, signal, ...(images.length > 0 ? { images } : {}) }
-    const linked = findLink(this.deps.store, key)
-    // Before the send: the turn it starts may begin, and is told, before it returns.
-    if (host.account && linked && linked.link.account !== host.account) {
-      labelLink(this.deps.store, linked, host.account)
+    // Capture closed-tab baseline before slow preparation (image downloads) and ensure host once.
+    const prepared = await prepareExistingBotClosedTabReopen({
+      store: this.deps.store,
+      bots: host.bots,
+      chatHost: host.chat,
+      key,
+      chat,
+      signal
+    })
+    if (prepared.aborted) {
+      return refused(refusalOf(signal))
     }
-    const existingBotSideChat =
-      chat.bot?.kind === 'bot' &&
-      linked?.link.bot?.kind === 'bot' &&
-      linked.link.bot.botId === chat.bot.botId &&
-      linked.link.sessionId === chat.sessionId
-    if (existingBotSideChat && host.bots?.prepareClosedTabReopen) {
-      await host.chat?.ensure()
-      if (signal.aborted) {
-        return refused(refusalOf(signal))
-      }
-    }
-    const reopenClosedTab =
-      existingBotSideChat && chat.bot
-        ? (host.bots?.prepareClosedTabReopen?.({
-            key,
-            botId: chat.bot.botId,
-            sessionId: chat.sessionId
-          }) ?? null)
-        : null
+    const { chatHost: chatHostForDelivery, reopen } = prepared
     let delivered: Delivery
     try {
+      // A bot's request (and any carried follow-ups) may list images; they go with its words.
+      const agent = chatHost.sessionProviderOf(chatHostForDelivery, chat.sessionId)
+      const images = await fetchAskerImages(
+        this.deps.askerImages,
+        chat,
+        key,
+        message,
+        signal,
+        agent
+      )
+      const payload = { ...message, signal, ...(images.length > 0 ? { images } : {}) }
+      const latestLink = findLink(this.deps.store, key)
+      // Before the send: the turn it starts may begin, and is told, before it returns.
+      if (host.account && latestLink && latestLink.link.account !== host.account) {
+        labelLink(this.deps.store, latestLink, host.account)
+      }
       delivered = await this.chatDeliveries.deliver(
-        host.chat,
+        chatHostForDelivery,
         key,
         { ...chat, account: host.account },
         payload
@@ -429,10 +441,10 @@ export class ExternalConversationSeam {
         recordLastTurn(this.deps, key, 'conversation', loc)
       }
       if (delivered.outcome === 'accepted') {
-        await reopenClosedTab?.reopen()
+        await reopenClosedBotTabSafely(reopen, chat.sessionId)
       }
     } finally {
-      reopenClosedTab?.dispose()
+      disposeClosedBotTabReopenSafely(reopen, chat.sessionId)
     }
     return delivered
   }

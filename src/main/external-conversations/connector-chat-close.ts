@@ -2,21 +2,25 @@
 import type { OrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import type { Bot } from '#shared/bot-types'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
-import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { structuredAgentSessionAwaitsAnswer } from '#shared/agent-session/view/structured-agent-session-async-questions'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { readStructuredAgentSessionDetachedJobs } from '../native-chat/agent-session-wire/termination/structured-agent-session-detached-jobs'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { readOpenAsyncQuestion } from './external-conversation-async-questions'
-import { chatPaneKey, type ConversationChat } from './external-conversation-chat'
 import {
-  findLink,
-  findLinkForPane,
-  findLinksForSession,
-  type ExternalConversationLinkStore,
-  type LinkedConversation
+  inspectPhysicalLinksForClose,
+  isSameBotSideThreadLink,
+  type PhysicalLinkMatch
+} from './connector-chat-close-links'
+import type { ConversationChat } from './external-conversation-chat'
+import type { ConversationChainPin } from './external-conversation-chain'
+import {
+  conversationLinkWriteRevision,
+  type ExternalConversationLinkStore
 } from './external-conversation-links'
 import { readChatResumeStateForClose } from './external-conversation-resume'
 import type { ExternalConversationSeam } from './external-conversation-seam'
+import { hasPendingLocalReplyQueueing } from './local-connector-replies'
 
 export type ConnectorCloseReasons = {
   working: string
@@ -27,21 +31,27 @@ export type ConnectorCloseReasons = {
 }
 
 type CapturedConnectorSnapshot = {
-  linked: LinkedConversation
+  seam: ExternalConversationSeam
+  linkStore: ExternalConversationLinkStore
+  match: PhysicalLinkMatch
   botId: string
   worktreeId: string
   agent: ExternalConversationLink['agent']
   agentSwitchFence: number | undefined
+  account: string | undefined
   createdAt: number
+  linkWriteRev: number
   admittedSendCount: number
   lineageRev: object
   currentFence: number
   provider: string
   providerSwitchedAtFence: number | undefined
   reopenedAt: number | undefined
-  chainToken: number
+  chainPin: ConversationChainPin
+  chainRevision: number
   deliveryGeneration: object | undefined
   deliveryClearCount: number
+  outboxWriteRev: number
 }
 
 export type ConnectorChatCloseGuard = {
@@ -51,34 +61,8 @@ export type ConnectorChatCloseGuard = {
   isLinked: () => boolean
   /** Durable async checks (detached jobs, restart recovery, reply outbox rows, resume/pause/stop-cut, async questions). */
   checkDurable: () => Promise<string | null>
-}
-
-function linkIdentityKey({ workspace, link }: LinkedConversation): string {
-  return JSON.stringify([
-    workspace.sshHostId,
-    workspace.worktreeId,
-    link.source,
-    link.externalId,
-    link.sessionId,
-    link.paneKey
-  ])
-}
-
-function collectAuthoritativeLinks(
-  store: ExternalConversationLinkStore,
-  chatIds: readonly string[]
-): LinkedConversation[] {
-  const unique = new Map<string, LinkedConversation>()
-  for (const id of chatIds) {
-    for (const linked of findLinksForSession(store, id)) {
-      unique.set(linkIdentityKey(linked), linked)
-    }
-    const byPane = findLinkForPane(store, chatPaneKey(id))
-    if (byPane) {
-      unique.set(linkIdentityKey(byPane), byPane)
-    }
-  }
-  return [...unique.values()]
+  /** Releases pinned chain activity tracking once the close attempt finishes. */
+  dispose: () => void
 }
 
 function hasPendingLinkFacts(link: ExternalConversationLink): boolean {
@@ -104,68 +88,47 @@ function isLinkStore(value: unknown): value is ExternalConversationLinkStore {
 
 function readLinkStoreStrict(
   runtime: Pick<OrcaRuntimeService, 'requireStore'>
-): { ok: true; store: ExternalConversationLinkStore | null } | { ok: false } {
+): ExternalConversationLinkStore | null {
   if (typeof runtime.requireStore !== 'function') {
-    return { ok: true, store: null }
+    return null
   }
   try {
     const store: unknown = runtime.requireStore()
-    return { ok: true, store: isLinkStore(store) ? store : null }
+    return isLinkStore(store) ? store : null
   } catch {
-    return { ok: false }
+    return null
   }
 }
 
-function sameSnapshot(a: CapturedConnectorSnapshot, b: CapturedConnectorSnapshot): boolean {
+function sameSnapshot(
+  a: CapturedConnectorSnapshot,
+  b: Omit<CapturedConnectorSnapshot, 'chainPin'>
+): boolean {
   return (
-    a.linked.link.source === b.linked.link.source &&
-    a.linked.link.externalId === b.linked.link.externalId &&
-    a.linked.link.sessionId === b.linked.link.sessionId &&
-    a.linked.link.paneKey === b.linked.link.paneKey &&
+    a.seam === b.seam &&
+    a.linkStore === b.linkStore &&
+    a.match.rawRef === b.match.rawRef &&
+    a.match.link.source === b.match.link.source &&
+    a.match.link.externalId === b.match.link.externalId &&
+    a.match.link.sessionId === b.match.link.sessionId &&
+    a.match.link.paneKey === b.match.link.paneKey &&
     a.botId === b.botId &&
     a.worktreeId === b.worktreeId &&
     a.agent === b.agent &&
     a.agentSwitchFence === b.agentSwitchFence &&
+    a.account === b.account &&
     a.createdAt === b.createdAt &&
+    a.linkWriteRev === b.linkWriteRev &&
     a.admittedSendCount === b.admittedSendCount &&
     a.lineageRev === b.lineageRev &&
     a.currentFence === b.currentFence &&
     a.provider === b.provider &&
     a.providerSwitchedAtFence === b.providerSwitchedAtFence &&
     a.reopenedAt === b.reopenedAt &&
-    a.chainToken === b.chainToken &&
+    a.chainRevision === b.chainRevision &&
     a.deliveryGeneration === b.deliveryGeneration &&
-    a.deliveryClearCount === b.deliveryClearCount
-  )
-}
-
-function sameBotThreadLink(
-  store: ExternalConversationLinkStore,
-  candidate: LinkedConversation,
-  liveBot: Bot,
-  sessionId: OrcaSessionId
-): boolean {
-  const { workspace, link } = candidate
-  const expectedWorkspaceId = folderWorkspaceKey(liveBot.folderWorkspaceId)
-  if (
-    workspace.sshHostId !== null ||
-    workspace.worktreeId !== expectedWorkspaceId ||
-    link.sessionId !== sessionId ||
-    link.paneKey !== chatPaneKey(sessionId) ||
-    link.bot?.kind !== 'bot' ||
-    link.bot.botId !== liveBot.id
-  ) {
-    return false
-  }
-  const reverse = findLink(store, { source: link.source, externalId: link.externalId })
-  return (
-    reverse !== null &&
-    reverse.workspace.sshHostId === null &&
-    reverse.workspace.worktreeId === expectedWorkspaceId &&
-    reverse.link.sessionId === sessionId &&
-    reverse.link.paneKey === link.paneKey &&
-    reverse.link.bot?.kind === 'bot' &&
-    reverse.link.bot.botId === liveBot.id
+    a.deliveryClearCount === b.deliveryClearCount &&
+    a.outboxWriteRev === b.outboxWriteRev
   )
 }
 
@@ -180,50 +143,97 @@ function isReadySeam(
   seam: Partial<ExternalConversationSeam> | null | undefined
 ): seam is ExternalConversationSeam {
   return Boolean(
-    seam && typeof seam.captureCloseSnapshot === 'function' && seam.signal && !seam.signal.aborted
+    seam &&
+    typeof seam.captureCloseSnapshot === 'function' &&
+    typeof seam.pinCloseActivity === 'function' &&
+    seam.signal &&
+    !seam.signal.aborted
   )
 }
 
-/** Creates a revisioned, read-only guard for closing an optional connector-bound bot side chat. */
+/** Strict read-only check for unanswered async questions (including multi-select/multi-question) without mutating claims. */
+async function readUnansweredAsyncQuestionForClose(
+  host: StructuredAgentSessionHost,
+  sessionId: OrcaSessionId
+): Promise<'none' | 'open' | 'unreadable'> {
+  if (host.readStatusSummary(sessionId)?.awaitsAnswer) {
+    return 'open'
+  }
+  const conv = host.deps.store.getConversation(sessionId)
+  const db = host.deps.journalDatabase
+  if (!conv || !db || db.isClosed) {
+    return 'unreadable'
+  }
+  try {
+    const point = await db.readers.point({
+      sessionId,
+      operation: { kind: 'status-state', currentFence: conv.currentFence }
+    })
+    if (point.kind !== 'status-state') {
+      return 'unreadable'
+    }
+    return structuredAgentSessionAwaitsAnswer(
+      point.status.summary.openAsyncQuestion,
+      conv.asyncQuestionsSkippedThrough
+    )
+      ? 'open'
+      : 'none'
+  } catch {
+    return 'unreadable'
+  }
+}
+
+/** Creates a revisioned, read-only guard for opt-in closing of a connector-bound bot side chat. */
 export function createConnectorChatCloseGuard(input: {
   runtime: OrcaRuntimeService
   host: StructuredAgentSessionHost
   sessionId: OrcaSessionId
   chatIds: readonly string[]
-  allowConnector: boolean
   reasons: ConnectorCloseReasons
 }): ConnectorChatCloseGuard {
-  const { runtime, host, sessionId, chatIds, allowConnector, reasons } = input
+  const { runtime, host, sessionId, chatIds, reasons } = input
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: StructuredAgentSessionHost implements ConversationChat in runtimeChatHost.
   const chat = host as unknown as ConversationChat
   let snapshot: CapturedConnectorSnapshot | null = null
   let initialUnlinked = false
 
-  const checkSync = (liveBot: Bot): string | null => {
-    const seam = runtime.getExternalConversationSeam?.()
-    if (!allowConnector) {
-      if (seamHasLinkedSession(seam, chatIds)) {
-        return reasons.linked
-      }
-      const storeRead = readLinkStoreStrict(runtime)
-      if (
-        storeRead.ok &&
-        storeRead.store &&
-        collectAuthoritativeLinks(storeRead.store, chatIds).length > 0
-      ) {
-        return reasons.linked
-      }
-      return null
+  const checkLiveHostAndOutbox = (paneKey: string): string | null => {
+    if (getStructuredAgentSessionHost() !== host) {
+      return reasons.changed
     }
-    const storeRead = readLinkStoreStrict(runtime)
-    if (!storeRead.ok) {
+    const conv = host.deps.store.getConversation(sessionId)
+    if (!conv || conv.ownerObservation.claimStatus === 'conflicted') {
       return reasons.unknown
     }
-    const linkStore = storeRead.store
-    const links = linkStore ? collectAuthoritativeLinks(linkStore, chatIds) : []
-    const seamLinked = seamHasLinkedSession(seam, chatIds)
-    if (links.length === 0) {
-      if (seamLinked) {
+    if (
+      host.reads.agentStarting(sessionId) ||
+      host.reads.startWindingDown(sessionId) ||
+      hasPendingLocalReplyQueueing(paneKey) ||
+      host.deps.store.connectorReplies().hasInFlightWrite(sessionId)
+    ) {
+      return reasons.working
+    }
+    return null
+  }
+
+  const checkSync = (liveBot: Bot): string | null => {
+    if (getStructuredAgentSessionHost() !== host) {
+      return reasons.changed
+    }
+    const linkStore = readLinkStoreStrict(runtime)
+    if (!linkStore) {
+      return reasons.unknown
+    }
+    const seam = runtime.getExternalConversationSeam?.()
+    const inspected = inspectPhysicalLinksForClose(linkStore, liveBot, chatIds)
+    if (inspected.kind === 'malformed') {
+      return reasons.unknown
+    }
+    if (inspected.kind === 'ambiguous') {
+      return snapshot ? reasons.changed : reasons.ambiguous
+    }
+    if (inspected.kind === 'none') {
+      if (seamHasLinkedSession(seam, chatIds)) {
         return reasons.unknown
       }
       if (snapshot !== null) {
@@ -235,74 +245,78 @@ export function createConnectorChatCloseGuard(input: {
     if (initialUnlinked) {
       return reasons.changed
     }
-    if (!linkStore) {
-      return reasons.unknown
-    }
-    if (links.length > 1) {
-      return snapshot ? reasons.changed : reasons.ambiguous
-    }
-    const candidate = links[0]!
-    if (!sameBotThreadLink(linkStore, candidate, liveBot, sessionId)) {
+    const match = inspected.match
+    if (!isSameBotSideThreadLink(match, liveBot, sessionId)) {
       return snapshot ? reasons.changed : reasons.linked
     }
     if (!isReadySeam(seam)) {
       return reasons.unknown
     }
-    const { link, workspace } = candidate
+    if (snapshot && (snapshot.seam !== seam || snapshot.linkStore !== linkStore)) {
+      return reasons.changed
+    }
+    const { link, workspace } = match
     if (hasPendingLinkFacts(link)) {
       return reasons.working
     }
-    const conv = host.deps.store.getConversation(sessionId)
-    if (!conv || conv.ownerObservation.claimStatus === 'conflicted') {
-      return reasons.unknown
+    const hostReason = checkLiveHostAndOutbox(link.paneKey)
+    if (hostReason) {
+      return hostReason
     }
-    if (host.reads.agentStarting(sessionId) || host.reads.startWindingDown(sessionId)) {
-      return reasons.working
-    }
-    const seamSnap = seam.captureCloseSnapshot(
-      { source: link.source, externalId: link.externalId },
-      sessionId,
-      link.paneKey
-    )
+    const key = { source: link.source, externalId: link.externalId }
+    const seamSnap = seam.captureCloseSnapshot(key, sessionId, link.paneKey)
     if (!seamSnap.ready) {
       return reasons.unknown
     }
     if (!seamSnap.idle) {
       return reasons.working
     }
-    const current: CapturedConnectorSnapshot = {
-      linked: candidate,
+    const conv = host.deps.store.getConversation(sessionId)!
+    const replyJournal = host.deps.store.connectorReplies()
+    const baseState = {
+      seam,
+      linkStore,
+      match,
       botId: liveBot.id,
       worktreeId: workspace.worktreeId,
       agent: link.agent,
       agentSwitchFence: link.agentSwitchFence,
+      account: link.account,
       createdAt: link.createdAt,
+      linkWriteRev: conversationLinkWriteRevision(linkStore, key),
       admittedSendCount: host.deps.store.admittedSendCount(sessionId),
       lineageRev: host.deps.store.lineageRevision(),
       currentFence: conv.currentFence,
       provider: conv.provider,
       providerSwitchedAtFence: host.deps.store.getRecord(sessionId)?.providerSwitchedAtFence,
       reopenedAt: conv.reopenedAt,
-      chainToken: seamSnap.chainToken,
       deliveryGeneration: seamSnap.deliveryGeneration,
-      deliveryClearCount: seamSnap.deliveryClearCount
+      deliveryClearCount: seamSnap.deliveryClearCount,
+      outboxWriteRev: replyJournal.sessionWriteRevision(sessionId)
     }
     if (!snapshot) {
-      snapshot = current
+      const chainPin = seam.pinCloseActivity(key)
+      snapshot = { ...baseState, chainPin, chainRevision: chainPin.revision() }
       return null
     }
-    return sameSnapshot(snapshot, current) ? null : reasons.changed
+    return sameSnapshot(snapshot, { ...baseState, chainRevision: snapshot.chainPin.revision() })
+      ? null
+      : reasons.changed
   }
 
   const checkDurable = async (): Promise<string | null> => {
     if (!snapshot) {
       return null
     }
-    const detached = await readStructuredAgentSessionDetachedJobs(host.deps, sessionId)
-    if (detached === 'running') {
-      return reasons.working
-    }
-    if (detached !== 'none') {
+    try {
+      const detached = await readStructuredAgentSessionDetachedJobs(host.deps, sessionId)
+      if (detached === 'running') {
+        return reasons.working
+      }
+      if (detached !== 'none') {
+        return reasons.unknown
+      }
+    } catch {
       return reasons.unknown
     }
     try {
@@ -324,7 +338,7 @@ export function createConnectorChatCloseGuard(input: {
     } catch {
       return reasons.unknown
     }
-    const resumeState = await readChatResumeStateForClose(chat, sessionId, snapshot.linked, {
+    const resumeState = await readChatResumeStateForClose(chat, sessionId, snapshot.match, {
       loaded: host.hasSession(sessionId)
     })
     if (resumeState === 'busy' || resumeState === 'awaits_resume') {
@@ -333,15 +347,12 @@ export function createConnectorChatCloseGuard(input: {
     if (resumeState === 'unreadable') {
       return reasons.unknown
     }
-    let asyncReadFailed = false
-    const openAsync = await readOpenAsyncQuestion(chat, sessionId, undefined, () => {
-      asyncReadFailed = true
-    })
-    if (asyncReadFailed) {
-      return reasons.unknown
-    }
-    if (openAsync !== null) {
+    const asyncQuestion = await readUnansweredAsyncQuestionForClose(host, sessionId)
+    if (asyncQuestion === 'open') {
       return reasons.working
+    }
+    if (asyncQuestion === 'unreadable') {
+      return reasons.unknown
     }
     return null
   }
@@ -349,6 +360,9 @@ export function createConnectorChatCloseGuard(input: {
   return {
     checkSync,
     isLinked: () => snapshot !== null,
-    checkDurable
+    checkDurable,
+    dispose: () => {
+      snapshot?.chainPin.release()
+    }
   }
 }

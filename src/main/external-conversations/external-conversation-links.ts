@@ -38,6 +38,33 @@ export function sameConversation(
   return link.source === key.source && link.externalId === key.externalId
 }
 
+const linkWriteRevisions = new WeakMap<ExternalConversationLinkStore, Map<string, number>>()
+
+function linkWriteKey(key: { source: string; externalId: string }): string {
+  return JSON.stringify([key.source, key.externalId])
+}
+
+function bumpLinkWriteRevision(
+  store: ExternalConversationLinkStore,
+  key: { source: string; externalId: string }
+): void {
+  let byConversation = linkWriteRevisions.get(store)
+  if (!byConversation) {
+    byConversation = new Map()
+    linkWriteRevisions.set(store, byConversation)
+  }
+  const k = linkWriteKey(key)
+  byConversation.set(k, (byConversation.get(k) ?? 0) + 1)
+}
+
+/** Monotonic write revision for a conversation's link mutations on `store`. */
+export function conversationLinkWriteRevision(
+  store: ExternalConversationLinkStore,
+  key: { source: string; externalId: string }
+): number {
+  return linkWriteRevisions.get(store)?.get(linkWriteKey(key)) ?? 0
+}
+
 /** A pane answers one conversation, so linking it takes it from any earlier one (e.g. a bot's Chat). */
 export function writeLink(
   store: ExternalConversationLinkStore,
@@ -69,6 +96,12 @@ export function writeLink(
   if (!readLinks(store, workspace).some((current) => current.paneKey === link.paneKey)) {
     throw new Error('external_conversation_link_unwritten')
   }
+  bumpLinkWriteRevision(store, validated)
+  for (const old of replaced) {
+    if (!sameConversation(old, validated)) {
+      bumpLinkWriteRevision(store, old)
+    }
+  }
 }
 
 /** Drops a conversation's link, as when its chat is gone; null when there was none. */
@@ -83,6 +116,7 @@ export function removeLink(
     ])
     const kept = readLinks(store, linked.workspace).filter((link) => !sameConversation(link, key))
     writeWorkspaceRecord(store, linked.workspace, { externalConversations: kept })
+    bumpLinkWriteRevision(store, key)
   }
   return linked
 }

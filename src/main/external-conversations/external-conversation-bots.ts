@@ -11,6 +11,7 @@ import type {
 import { isNativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { linkedChat, type LinkableChat } from './external-conversation-chat-delivery'
+import type { ConversationChatHost } from './external-conversation-chat'
 import { findLink, type ExternalConversationLinkStore } from './external-conversation-links'
 import { writeLinkFact } from './external-conversation-link-writes'
 import type { Bot } from '../../shared/bot-types'
@@ -176,4 +177,93 @@ export function botReplyRefusal(
   return bot && folderWorkspaceKey(bot.folderWorkspaceId) === worktreeId
     ? null
     : 'not_this_bots_conversation'
+}
+
+/** Ensures host once and captures a defensive reopen handle for an existing linked bot side chat. */
+export async function prepareExistingBotClosedTabReopen(input: {
+  store: ExternalConversationLinkStore
+  bots: ConversationBots | undefined
+  chatHost: ConversationChatHost | undefined
+  key: ConversationKey
+  chat: LinkableChat
+  signal: AbortSignal
+}): Promise<
+  | { aborted: true }
+  | {
+      aborted: false
+      chatHost: ConversationChatHost | undefined
+      reopen: ClosedTabReopenHandle | null
+    }
+> {
+  const { store, bots, chatHost, key, chat, signal } = input
+  const linked = findLink(store, key)
+  const existingBotSideChat =
+    chat.bot?.kind === 'bot' &&
+    linked?.link.bot?.kind === 'bot' &&
+    linked.link.bot.botId === chat.bot.botId &&
+    linked.link.sessionId === chat.sessionId
+  if (!existingBotSideChat || !chat.bot || !bots?.prepareClosedTabReopen) {
+    return { aborted: false, chatHost, reopen: null }
+  }
+  let resolvedChatHost = chatHost
+  if (chatHost) {
+    const ensured = await chatHost.ensure()
+    if (signal.aborted) {
+      return { aborted: true }
+    }
+    resolvedChatHost = {
+      current: () => ensured ?? chatHost.current(),
+      ensure: async () => ensured,
+      onChanged: chatHost.onChanged
+    }
+  }
+  try {
+    const reopen =
+      bots.prepareClosedTabReopen({
+        key,
+        botId: chat.bot.botId,
+        sessionId: chat.sessionId
+      }) ?? null
+    return { aborted: false, chatHost: resolvedChatHost, reopen }
+  } catch (error) {
+    console.warn('[connectors] preparing closed bot tab reopen failed', {
+      sessionId: chat.sessionId,
+      error
+    })
+    return { aborted: false, chatHost: resolvedChatHost, reopen: null }
+  }
+}
+
+export async function reopenClosedBotTabSafely(
+  handle: ClosedTabReopenHandle | null,
+  sessionId: string
+): Promise<void> {
+  if (!handle) {
+    return
+  }
+  try {
+    await handle.reopen()
+  } catch (error) {
+    console.warn(
+      '[connectors] reopening closed bot tab after accepted delivery failed; use `orca bot chats open` to restore it',
+      { sessionId, error }
+    )
+  }
+}
+
+export function disposeClosedBotTabReopenSafely(
+  handle: ClosedTabReopenHandle | null,
+  sessionId: string
+): void {
+  if (!handle) {
+    return
+  }
+  try {
+    handle.dispose()
+  } catch (error) {
+    console.warn('[connectors] cleaning up closed bot tab reopen handle failed', {
+      sessionId,
+      error
+    })
+  }
 }

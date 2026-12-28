@@ -73,6 +73,8 @@ export class ConversationWorkers {
   // Read before, or being read now.
   private readonly known = new Set<string>()
   private pending = new Map<string, PendingCheck>()
+  // Panes whose worker check moved out of `pending` into an awaited read for this generation.
+  private inFlight = new Set<string>()
   // A read is queued or in flight; checks made meanwhile join the next one.
   private reading = false
   private poll: { cancel: () => void } | null = null
@@ -102,9 +104,9 @@ export class ConversationWorkers {
     return (this.tracked.get(paneKey)?.tasks ?? 0) > 0
   }
 
-  /** Read-only: whether this pane has a pending worker read or tracked open/running/unverified workers or tasks. */
+  /** Read-only: whether this pane has a pending/in-flight worker read or tracked open/running/unverified workers or tasks. */
   hasPendingActivity(paneKey: string): boolean {
-    if (this.pending.has(paneKey)) {
+    if (this.pending.has(paneKey) || this.inFlight.has(paneKey)) {
       return true
     }
     const tracked = this.tracked.get(paneKey)
@@ -143,6 +145,10 @@ export class ConversationWorkers {
     while (this.pending.size > 0) {
       const batch = this.pending
       this.pending = new Map()
+      const flight = this.inFlight
+      for (const paneKey of batch.keys()) {
+        flight.add(paneKey)
+      }
       try {
         await this.read(batch)
       } catch (error) {
@@ -152,6 +158,10 @@ export class ConversationWorkers {
           settle(entry)
         }
         this.schedule()
+      } finally {
+        for (const paneKey of batch.keys()) {
+          flight.delete(paneKey)
+        }
       }
     }
     this.reading = false
@@ -323,6 +333,7 @@ export class ConversationWorkers {
     this.poll = null
     this.tracked.clear()
     this.known.clear()
+    this.inFlight = new Set()
     for (const entry of this.pending.values()) {
       settle(entry)
     }
@@ -343,7 +354,9 @@ export class ConversationWorkers {
   }
 
   private openPanes(): string[] {
-    return [...this.tracked].flatMap(([k, t]) => (t.open > 0 || t.tasks > 0 ? [k] : []))
+    return [...this.tracked].flatMap(([k, t]) =>
+      t.open > 0 || t.tasks > 0 || t.workersUnverified ? [k] : []
+    )
   }
 }
 

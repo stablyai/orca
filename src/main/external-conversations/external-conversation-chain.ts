@@ -44,32 +44,68 @@ async function unlessStopped<T>(signal: AbortSignal, work: Promise<T>): Promise<
 /** Work run in a conversation's queue, told by `signal` when a Stop ends its wait. */
 export type QueuedWork = (signal: AbortSignal) => Promise<unknown>
 
+export type ConversationChainPin = {
+  /** Monotonic count of enqueues, cancels, and tracked activity on this conversation since pinning. */
+  revision: () => number
+  /** Releases this pin so idle conversations retain no memory. */
+  release: () => void
+}
+
 /** Serialize each conversation; cancellation aborts its head and settles queued work without undoing prior writes. */
 export class ConversationChain {
   private readonly lanes = new Map<string, Lane>()
-  private readonly recentActivity = new Map<string, number>()
-  private activitySeq = 0
+  private readonly unsettled = new Map<string, number>()
+  private readonly pinned = new Map<string, { refs: number; revision: number }>()
 
   constructor(private readonly signal: AbortSignal) {}
 
-  /** Read-only: whether this conversation currently has queued, preparing, or running lane work. */
+  /** Read-only: whether this conversation currently has queued, preparing, running, or unsettled work. */
   hasPending(id: string): boolean {
-    return this.lanes.has(id)
+    return this.lanes.has(id) || (this.unsettled.get(id) ?? 0) > 0
   }
 
-  /** Read-only monotonic token bumped on each enqueue or cancel for this conversation. */
-  activityToken(id: string): number {
-    return this.recentActivity.get(id) ?? 0
+  /** Pins an exact activity counter for the duration of a close check without bounded eviction. */
+  pinActivity(id: string): ConversationChainPin {
+    const entry = this.pinned.get(id) ?? { refs: 0, revision: 0 }
+    entry.refs += 1
+    this.pinned.set(id, entry)
+    let released = false
+    return {
+      revision: () => entry.revision,
+      release: () => {
+        if (released) {
+          return
+        }
+        released = true
+        entry.refs -= 1
+        if (entry.refs <= 0 && this.pinned.get(id) === entry) {
+          this.pinned.delete(id)
+        }
+      }
+    }
+  }
+
+  /** Tracks out-of-lane work (e.g., an aborted callback or Stop request) through settlement. */
+  trackActivity<T>(id: string, work: Promise<T>): Promise<T> {
+    this.noteActivity(id)
+    this.unsettled.set(id, (this.unsettled.get(id) ?? 0) + 1)
+    const done = () => {
+      const next = (this.unsettled.get(id) ?? 1) - 1
+      if (next > 0) {
+        this.unsettled.set(id, next)
+      } else {
+        this.unsettled.delete(id)
+      }
+      this.noteActivity(id)
+    }
+    void work.then(done, done)
+    return work
   }
 
   private noteActivity(id: string): void {
-    this.recentActivity.delete(id)
-    this.recentActivity.set(id, ++this.activitySeq)
-    if (this.recentActivity.size > 512) {
-      const oldest = this.recentActivity.keys().next().value
-      if (oldest !== undefined) {
-        this.recentActivity.delete(oldest)
-      }
+    const pin = this.pinned.get(id)
+    if (pin) {
+      pin.revision += 1
     }
   }
 
@@ -122,7 +158,7 @@ export class ConversationChain {
       if (!prepare) {
         return run(message, signal)
       }
-      const asker = await unlessStopped(signal, prepare())
+      const asker = await unlessStopped(signal, this.trackActivity(id, prepare()))
       return 'outcome' in asker ? asker : run({ ...message, asker }, signal)
     })
   }
@@ -131,9 +167,12 @@ export class ConversationChain {
    *  at once (the work goes on alone, told by `signal`) and it comes back refused. */
   after(id: string, work?: QueuedWork): Promise<Delivery> {
     return this.enqueue(id, async (signal) => {
-      const done = (work?.(signal) ?? Promise.resolve()).then(
-        () => null,
-        () => null
+      const done = this.trackActivity(
+        id,
+        (work?.(signal) ?? Promise.resolve()).then(
+          () => null,
+          () => null
+        )
       )
       return (await unlessStopped(signal, done)) ?? { outcome: 'accepted' }
     })
@@ -141,11 +180,11 @@ export class ConversationChain {
 
   /** Resolves true if no running work could publish; laneSignal protects a replacement lane. */
   cancel(id: string, reason: ConnectorRefusal, laneSignal?: AbortSignal): Promise<boolean> | null {
+    this.noteActivity(id)
     const lane = this.lanes.get(id)
     if (!lane || (laneSignal && lane.signal !== laneSignal)) {
       return null
     }
-    this.noteActivity(id)
     lane.controller.abort(reason)
     if (!lane.running) {
       this.lanes.delete(id)

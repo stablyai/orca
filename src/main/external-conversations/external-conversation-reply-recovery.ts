@@ -176,16 +176,23 @@ export class ConnectorReplyRecovery {
       return
     }
     const sending = this.deps.retrySending ?? (() => false)
-    const unfilled = (await journal.read(sessionId, { unfilledOnly: true })).filter(
-      (r) => !r.fill && !sending(r)
+    const allUnfilled = (await journal.read(sessionId, { unfilledOnly: true })).filter(
+      (r) => !r.fill
     )
+    const unfilled = allUnfilled.filter((r) => !sending(r))
     if (unfilled.length === 0) {
+      if (allUnfilled.length === 0) {
+        this.paused.delete(sessionId)
+      }
       this.unwatch(sessionId)
       this.deps.filled()
       return
     }
     if (!this.deps.hasSession(sessionId)) {
       await this.fillEach(journal, unfilled, 'not_found')
+      if (allUnfilled.length === unfilled.length) {
+        this.paused.delete(sessionId)
+      }
       this.unwatch(sessionId)
       this.deps.filled()
       return

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { chatPaneKey } from './external-conversation-chat'
+import type { LinkedConversation } from './external-conversation-links'
 import { chatTurnFor } from './external-conversation-turn-state'
+import { ConversationWorkers } from './external-conversation-workers'
 
 const opener = (typedBy?: unknown) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a journal row with only the fields the reader reads.
@@ -49,5 +52,79 @@ describe('whom an ended Orca-opened turn of the owner’s thread acts for', () =
         typedByAnother: true
       }).turnFor
     ).toBe('someone_else')
+  })
+})
+
+describe('ConversationWorkers scoped pending activity and unverified retry', () => {
+  const linkedOf = (sessionId: string): LinkedConversation => ({
+    workspace: { worktreeId: 'folder:fw-1', sshHostId: null },
+    link: {
+      source: 'slack',
+      externalId: `T1:C1:${sessionId}`,
+      sessionId,
+      paneKey: chatPaneKey(sessionId),
+      agent: 'codex',
+      bot: { kind: 'bot', botId: 'bot-1' },
+      createdAt: 1_000
+    }
+  })
+
+  it('tracks in-flight reads per pane without blocking unrelated panes, and retries zero-count workersUnverified panes', async () => {
+    const paneA = chatPaneKey('sess-a')
+    const paneB = chatPaneKey('sess-b')
+    const links = new Map([
+      [paneA, linkedOf('sess-a')],
+      [paneB, linkedOf('sess-b')]
+    ])
+    const firstReadEntered = Promise.withResolvers<void>()
+    const firstReadRelease = Promise.withResolvers<void>()
+    let pollCallback: (() => void) | null = null
+    let attempt = 0
+    const workers = new ConversationWorkers({
+      now: () => 1_000,
+      setTimer: (fn) => {
+        pollCallback = fn
+        return {
+          cancel: () => {
+            pollCallback = null
+          }
+        }
+      },
+      linkedFor: (paneKey) => links.get(paneKey) ?? null,
+      emit: () => {},
+      workerActivities: async (requested) => {
+        attempt += 1
+        if (attempt === 1) {
+          firstReadEntered.resolve()
+          await firstReadRelease.promise
+          return new Map(requested.map((link) => [link.sessionId, 'unread' as const]))
+        }
+        return new Map(
+          requested.map((link) => [
+            link.sessionId,
+            { activity: 'none' as const, open: 0, active: 0, tasks: 0 }
+          ])
+        )
+      }
+    })
+
+    const firstCheck = workers.check(paneA, 'watch')
+    await firstReadEntered.promise
+    // While paneA's worker read is in flight, paneA is pending and unrelated paneB is not.
+    expect(workers.hasPendingActivity(paneA)).toBe(true)
+    expect(workers.hasPendingActivity(paneB)).toBe(false)
+
+    // Unreadable first read leaves paneA unverified with a scheduled poll refresh.
+    firstReadRelease.resolve()
+    await firstCheck
+    expect(workers.hasPendingActivity(paneA)).toBe(true)
+    expect(workers.hasPendingActivity(paneB)).toBe(false)
+    expect(pollCallback).not.toBeNull()
+
+    // Running the poll refreshes paneA and clears workersUnverified once the read succeeds.
+    pollCallback!()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(workers.hasPendingActivity(paneA)).toBe(false)
+    workers.clear()
   })
 })

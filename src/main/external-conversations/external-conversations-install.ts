@@ -5,7 +5,8 @@ import {
   type LeaveLinesCloud
 } from './external-conversation-leave-lines'
 import { leaveLineReplyId } from './external-conversation-leave-line-rows'
-import { localLeaveLineJournalDeps } from './local-connector-replies'
+import { hasPendingLocalReplyQueueing, localLeaveLineJournalDeps } from './local-connector-replies'
+import { chatPaneKey, runtimeChatHost } from './external-conversation-chat'
 import { setConnectorClaimSource } from '../native-chat/agent-session-wire/recovery/structured-agent-session-connector-claims'
 import type { AgentTransitionDetector } from '../agent-hooks/observations/agent-transition-detector'
 import type { RuntimeEvents } from '../runtime/events/runtime-events-contract'
@@ -49,7 +50,6 @@ import {
 } from '../../shared/connector-cloud-features'
 import { ownsHostReadMarks } from '../bots/team-share/teammate-rules'
 import type { RpcCallerScope } from '../runtime/rpc/callers/rpc-caller-scope'
-import { runtimeChatHost } from './external-conversation-chat'
 import { wakeReplyDrainers } from './connector-replies-filled'
 import { LocalTurnReplyQueue, type EnqueueLocalTurnReply } from './local-turn-reply-queue'
 
@@ -311,6 +311,7 @@ function connectorReplyOutbox(
       conversation: { source: string; externalId: string }
     }) =>
       localTurnReplies.hasPendingFor(scope) ||
+      hasPendingLocalReplyQueueing(chatPaneKey(scope.sessionId)) ||
       recovery.hasPending(scope.sessionId) ||
       retry.sendingSession?.(scope.sessionId) === true
   }

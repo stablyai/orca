@@ -112,95 +112,156 @@ function prepareClosedBotTabReopen(
   runtime: OrcaRuntimeService,
   { key, botId, sessionId }: { key: ConversationKey; botId: string; sessionId: string }
 ): ClosedTabReopenHandle | null {
-  const chats = runtime.parts?.chats
-  if (!chats || typeof runtime.getExistingOrchestrationDb !== 'function') {
-    return null
-  }
-  const host = getStructuredAgentSessionHost()
-  const store = host?.deps.store
-  if (!host || !store || store.readOnly) {
-    return null
-  }
-  const eligibleOwnerBot = (): Bot | null => {
-    const bots = runtime.bots.list()
-    const bot = bots.find((entry) => entry.id === botId)
-    const conv = store.getConversation(sessionId)
-    if (!bot || !conv || !botOfHomeWorkspace([bot], conv.location.workspaceId)) {
+  try {
+    const chats = runtime.parts?.chats
+    if (!chats || typeof runtime.getExistingOrchestrationDb !== 'function') {
       return null
     }
-    const recordReader = readAgentSessionRecordStore()
-    const resolveRoot = createChatOrcaSessionIdResolver(recordReader)
-    const rootId = resolveRoot(sessionId)
-    if (
-      botHomeOfSession(bot, rootId, resolveRoot) !== null ||
-      isBotGroupMemberSession(sessionId) ||
-      isBotGroupMemberSession(rootId)
-    ) {
+    const host = getStructuredAgentSessionHost()
+    const store = host?.deps.store
+    // Check cheap in-memory closure state first so visible and background threads skip SQL reads.
+    if (!host || !store || store.readOnly || !store.isSessionExplicitlyClosed(sessionId)) {
       return null
     }
-    const linkStore = readLinkStore(runtime)
-    const linked = linkStore ? findLink(linkStore, key) : null
-    if (
-      !linked ||
-      linked.workspace.sshHostId !== null ||
-      linked.workspace.worktreeId !== folderWorkspaceKey(bot.folderWorkspaceId) ||
-      linked.link.bot?.kind !== 'bot' ||
-      linked.link.bot.botId !== bot.id ||
-      linked.link.sessionId !== sessionId
-    ) {
-      return null
-    }
-    const { starter, tab } = chatPersonOf(runtime, bots, sessionId)
-    if (starter !== 'owner' || tab !== 'owner') {
-      return null
-    }
-    if (chats.chatTabPeople(sessionId).some((person) => person !== 'owner')) {
-      return null
-    }
-    return store.isSessionExplicitlyClosed(sessionId) ? bot : null
-  }
-  if (!eligibleOwnerBot()) {
-    return null
-  }
-  const initialReopenedAt = store.getRecord(sessionId)?.reopenedAt
-  let tabGenerationChanged = false
-  const stopWatching = store.onRecordsChanged?.((ids, tabsChanged) => {
-    if (tabsChanged && (ids.length === 0 || ids.includes(sessionId))) {
-      tabGenerationChanged = true
-    }
-  })
-  let disposed = false
-  const dispose = (): void => {
-    if (!disposed) {
-      disposed = true
-      stopWatching?.()
-    }
-  }
-  return {
-    dispose,
-    reopen: async () => {
-      dispose()
+    const eligibleOwnerBot = (requireExplicitlyClosed: boolean): Bot | null => {
+      if (requireExplicitlyClosed && !store.isSessionExplicitlyClosed(sessionId)) {
+        return null
+      }
+      const bots = runtime.bots.list()
+      const bot = bots.find((entry) => entry.id === botId)
+      const conv = store.getConversation(sessionId)
+      if (!bot || !conv || !botOfHomeWorkspace([bot], conv.location.workspaceId)) {
+        return null
+      }
+      const recordReader = readAgentSessionRecordStore()
+      const resolveRoot = createChatOrcaSessionIdResolver(recordReader)
+      const rootId = resolveRoot(sessionId)
       if (
-        tabGenerationChanged ||
-        getStructuredAgentSessionHost() !== host ||
-        store.readOnly ||
-        store.getRecord(sessionId)?.reopenedAt !== initialReopenedAt
+        botHomeOfSession(bot, rootId, resolveRoot) !== null ||
+        isBotGroupMemberSession(sessionId) ||
+        isBotGroupMemberSession(rootId)
       ) {
+        return null
+      }
+      const linkStore = readLinkStore(runtime)
+      const linked = linkStore ? findLink(linkStore, key) : null
+      if (
+        !linked ||
+        linked.workspace.sshHostId !== null ||
+        linked.workspace.worktreeId !== folderWorkspaceKey(bot.folderWorkspaceId) ||
+        linked.link.bot?.kind !== 'bot' ||
+        linked.link.bot.botId !== bot.id ||
+        linked.link.sessionId !== sessionId
+      ) {
+        return null
+      }
+      const { starter, tab } = chatPersonOf(runtime, bots, sessionId)
+      if (starter !== 'owner' || tab !== 'owner') {
+        return null
+      }
+      if (chats.chatTabPeople(sessionId).some((person) => person !== 'owner')) {
+        return null
+      }
+      return bot
+    }
+    if (!eligibleOwnerBot(true)) {
+      return null
+    }
+    const initialReopenedAt = store.getRecord(sessionId)?.reopenedAt
+    let openCount = 0
+    let reclosedAfterOpen = false
+    let movedToBackground = false
+    let wasVisible = false
+    const stopWatching = store.onRecordsChanged?.((_ids, tabsChanged) => {
+      if (!tabsChanged) {
         return
       }
-      const liveBot = eligibleOwnerBot()
-      if (!liveBot) {
-        return
+      if (store.isSessionInBackground(sessionId)) {
+        movedToBackground = true
       }
-      try {
-        await showBotSessionTab(chats, liveBot, sessionId, { activate: false })
-      } catch (error) {
-        console.warn(
-          '[connectors] could not reopen closed bot chat tab after accepted delivery; use `orca bot chats open` to restore it',
-          { sessionId, botId, error }
-        )
+      const visible = store.isSessionTabVisible(sessionId)
+      if (visible && !wasVisible) {
+        openCount += 1
+      } else if (!visible && wasVisible) {
+        reclosedAfterOpen = true
+      }
+      wasVisible = visible
+    })
+    let disposed = false
+    const dispose = (): void => {
+      if (!disposed) {
+        disposed = true
+        try {
+          stopWatching?.()
+        } catch (error) {
+          console.warn('[connectors] releasing closed bot tab observer failed', {
+            sessionId,
+            botId,
+            error
+          })
+        }
       }
     }
+    return {
+      dispose,
+      reopen: async () => {
+        let committed = false
+        const stillEligible = (requireStillClosed: boolean): Bot | null => {
+          if (
+            movedToBackground ||
+            reclosedAfterOpen ||
+            getStructuredAgentSessionHost() !== host ||
+            store.readOnly
+          ) {
+            return null
+          }
+          if (requireStillClosed) {
+            if (openCount !== 0 || store.getRecord(sessionId)?.reopenedAt !== initialReopenedAt) {
+              return null
+            }
+          } else if (openCount > 1 || !store.isSessionTabVisible(sessionId)) {
+            return null
+          }
+          return eligibleOwnerBot(requireStillClosed)
+        }
+        try {
+          const liveBot = stillEligible(true)
+          if (!liveBot) {
+            return
+          }
+          const check = (): void => {
+            if (!stillEligible(!committed)) {
+              throw new Error('Closed bot chat tab reopen was superseded')
+            }
+          }
+          await showBotSessionTab(chats, liveBot, sessionId, {
+            activate: false,
+            workspaceAuthority: {
+              check,
+              current: () => stillEligible(!committed) !== null,
+              committed: () => {
+                committed = true
+              },
+              saving: () => {}
+            }
+          })
+        } catch (error) {
+          console.warn(
+            '[connectors] could not reopen closed bot chat tab after accepted delivery; use `orca bot chats open` to restore it',
+            { sessionId, botId, error }
+          )
+        } finally {
+          dispose()
+        }
+      }
+    }
+  } catch (error) {
+    console.warn('[connectors] could not inspect closed bot chat tab before delivery', {
+      sessionId,
+      botId,
+      error
+    })
+    return null
   }
 }
 
