@@ -80,7 +80,7 @@ export function useSetupHookCheck({
         isCancelled
       )
       const commit = getComposerSetupInspectionCommit(outcome, phase)
-      if (!commit || !contextKey || isCancelled()) {
+      if (!commit || !contextKey) {
         return commit
       }
       const failed = outcome.status === 'failed'
