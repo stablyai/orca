@@ -1,3 +1,4 @@
+import type { NativeChatStagedVimRegister } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import type { AttachmentPoint } from './native-chat-prompt-text-position'
 import type { ComposerVimMode } from './native-chat-composer-vim'
 import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
@@ -50,7 +51,7 @@ export type NativeChatComposerInput = Pick<
   clearValueAndResetUndoHistory?: () => void
   handleVimKey?: (event: KeyboardEvent) => boolean
   readonly vimRevision?: number
-  readonly vimRegister?: { text: string; pastedTextFiles?: Readonly<Record<string, string>> }
+  readonly vimRegister?: NativeChatStagedVimRegister
   acceptVimSend?: (revision?: number) => void
   insertText?: (text: string) => void
   insertSkill?: (from: number, to: number, token: string, path?: string) => void

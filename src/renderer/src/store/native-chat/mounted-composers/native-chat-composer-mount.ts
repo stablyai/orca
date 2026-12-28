@@ -1,3 +1,4 @@
+import type { NativeChatStagedVimRegister } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { useLayoutEffect } from 'react'
 import { noteComposerLeavingWithDraft } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
 
@@ -7,7 +8,7 @@ type MountedComposerInput = Pick<
 > & {
   contains?: (node: Node | null) => boolean
   readonly vimRevision?: number
-  readonly vimRegister?: { text: string; pastedTextFiles?: Readonly<Record<string, string>> }
+  readonly vimRegister?: NativeChatStagedVimRegister
   acceptVimSend?: (revision?: number) => void
 }
 

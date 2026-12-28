@@ -1,3 +1,4 @@
+import { enterNativeChatComposerVimInsertAfterSend } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import {
@@ -100,6 +101,7 @@ export function useNativeChatPickerCommandDispatch(args: {
         runtime: nativeChatComposerTargetIsRemote(target.ptyId) ? 'remote' : 'local'
       })
       onSubmitted?.()
+      enterNativeChatComposerVimInsertAfterSend(draftScopeKey)
       setDraft('')
       setCaret(0)
       setActiveSuggestion(0)

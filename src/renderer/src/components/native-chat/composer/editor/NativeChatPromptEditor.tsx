@@ -170,7 +170,8 @@ function NativePromptEditor({
       }
       textPositions.apply([transaction, ...appendedTransactions])
       const historyChange = isHistoryTransaction(transaction)
-      const restoresReferences = historyChange || transaction.getMeta(nativeChatVimPutMeta) === true
+      const putRegister: object | undefined = transaction.getMeta(nativeChatVimPutMeta)
+      const restoresReferences = historyChange || putRegister !== undefined
       if (scopeKey && restoresReferences) {
         // A separate, unrecorded transaction maps both history branches past the removed chips.
         const cleanup = discardRemovedImageReferences(current.state, transaction.before, scopeKey)
@@ -198,7 +199,8 @@ function NativePromptEditor({
           promptText(current.state.doc),
           withSideChatPillsAsText(current.getJSON()),
           pastedTextFiles,
-          restoresReferences
+          restoresReferences,
+          putRegister
         )
       }
     },

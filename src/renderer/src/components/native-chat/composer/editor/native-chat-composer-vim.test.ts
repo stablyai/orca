@@ -44,6 +44,29 @@ vi.mock('../../session/terminal/send/native-chat-runtime-send', async (load) => 
   sendNativeChatMessage: () => ({ outcome: Promise.resolve('submitted') })
 }))
 
+vi.mock('@/store/native-chat/attachments/native-chat-attachment-owner', async (load) => ({
+  ...(await load<object>()),
+  resolveNativeChatRuntimeSessionAttachmentOwner: () => ({
+    kind: 'runtime-session',
+    sessionId: 'vim-remote',
+    environmentId: 'env-1',
+    pairingRevision: 1
+  })
+}))
+
+vi.mock('@/store/native-chat/attachments/native-chat-session-attachment-upload', async (load) => ({
+  ...(await load<object>()),
+  prepareNativeChatSessionAttachmentUpload: async () => ({
+    ok: true,
+    target: { environmentId: 'env-1', sessionId: 'vim-remote' }
+  }),
+  uploadNativeChatSessionAttachmentPaths: async ([sourcePath]: string[]) => ({
+    uploaded: [{ sourcePath, path: '/host/uploads/vim-attachment.txt' }],
+    skipped: [],
+    failed: []
+  })
+}))
+
 function composer(text: string, scopeKey?: string) {
   const editor = new Editor({
     extensions: nativeChatPromptExtensions(),
@@ -102,7 +125,7 @@ function mountedComposer(scopeKey: string) {
   return { input, keys }
 }
 
-it.each(['deleted file', 'sent file', 'deleted paste'] as const)(
+it.each(['deleted file', 'sent file', 'sent then retyped file', 'deleted paste'] as const)(
   'restages the Vim register after a remote send (%s)',
   async (source) => {
     const remoteScope = 'agent-session:vim-remote'
@@ -124,7 +147,7 @@ it.each(['deleted file', 'sent file', 'deleted paste'] as const)(
       }
     })
     expect(getNativeChatStagedFilePaths(remoteScope)).toEqual([path])
-    if (source === 'sent file') {
+    if (source === 'sent file' || source === 'sent then retyped file') {
       keys('Escape', 'y', 'y')
     } else {
       keys('Escape', 'd', 'd')
@@ -134,6 +157,7 @@ it.each(['deleted file', 'sent file', 'deleted paste'] as const)(
       act(() => input.insertText!('send this'))
     }
     let settle: (() => void) | undefined
+    let deliveredText = ''
     const hook = renderHook(() =>
       useNativeChatStructuredComposerSend({
         agent: 'codex',
@@ -142,9 +166,14 @@ it.each(['deleted file', 'sent file', 'deleted paste'] as const)(
         structuredTransport: {
           capturePresentation: () => () => true,
           dispatchCommand: async () => ({ handled: false, accepted: false, error: null }),
-          send: async (_text, _attachments, intent) => {
+          send: async (text, _attachments, intent) => {
             if (intent?.onSettled) {
               settle = () => intent.onSettled?.('recorded')
+            }
+            if (source === 'sent then retyped file') {
+              const input = { text }
+              deliveredText = ((await intent?.prepareAttachments?.(input, () => true)) ?? input)
+                .text
             }
             return true
           },
@@ -172,13 +201,27 @@ it.each(['deleted file', 'sent file', 'deleted paste'] as const)(
     )
     onTestFinished(hook.unmount)
     await act(async () => expect(await hook.result.current(input.value)).toBe(true))
-    if (source === 'sent file') {
+    if (source === 'sent file' || source === 'sent then retyped file') {
       expect(getNativeChatStagedFilePaths(remoteScope)).toEqual([path])
       act(() => settle!())
       expect(getNativeChatStagedFilePaths(remoteScope)).toEqual([])
     }
+    if (source === 'sent then retyped file') {
+      act(() => input.insertFileReferences!([path]))
+      expect(getNativeChatStagedFilePaths(remoteScope)).toEqual([])
+      act(() => {
+        input.setSelectionRange(0, input.value.length)
+        input.insertText!('next')
+      })
+    }
     keys('Escape', 'p')
     expect(getNativeChatStagedFilePaths(remoteScope)).toEqual([path])
+    if (source === 'sent then retyped file') {
+      await act(async () => expect(await hook.result.current(input.value)).toBe(true))
+      expect(deliveredText).toContain('/host/uploads/vim-attachment.txt')
+      expect(deliveredText).not.toContain('/tmp/vim-attachment.txt')
+      act(() => settle!())
+    }
     if (source === 'deleted paste') {
       expect(readNativeChatComposerDraft(remoteScope).pastedTextFiles).toEqual({ [pasteId]: path })
     }
@@ -216,23 +259,24 @@ it('drops a removed image when putting a yanked line that still contains an atta
   expect(document.match(/"attachmentId":"kept"/g)).toHaveLength(2)
 })
 
-it.each(['send', 'local typed', 'local picker'] as const)(
+it.each(['send', 'local typed', 'local picker', 'remote picker'] as const)(
   'keeps the register after PTY draft clear (%s)',
   (route) => {
-    const local = route !== 'send'
+    const local = route === 'local typed' || route === 'local picker'
+    const picker = route === 'local picker' || route === 'remote picker'
     const ptyScope = 'pane:vim'
     const text = local ? '/context' : 'send'
     const { input, keys, mode } = composer(`keep\n${text}`, ptyScope)
     keys('Escape', '0', 'd', 'd')
     expect(input.value).toBe(text)
-    if (route === 'local picker') {
+    if (picker) {
       keys('i')
     }
     let draft = input.value
     const hook = renderHook(() => {
       useNativeChatComposerMount(ptyScope, input, () => false, false)
       const routing: Parameters<typeof useNativeChatPtyComposerSend>[0] = {
-        agent: local ? 'omp' : 'codex',
+        agent: local ? 'omp' : picker ? 'claude' : 'codex',
         draft,
         draftScopeKey: ptyScope,
         imageAttachments: [],
@@ -267,12 +311,13 @@ it.each(['send', 'local typed', 'local picker'] as const)(
       return { send, pick }
     })
     onTestFinished(hook.unmount)
-    if (route === 'local picker') {
+    if (picker) {
+      const name = local ? 'context' : 'compact'
       hook.result.current.pick({
         kind: 'command',
-        id: 'command:context',
-        name: 'context',
-        token: '/context',
+        id: `command:${name}`,
+        name,
+        token: `/${name}`,
         skillCollision: false
       })
     } else {

@@ -122,11 +122,12 @@ export function createNativeChatPromptInput({
       return vim?.revision
     },
     get vimRegister() {
-      const content = vim?.registerContent
+      const snapshot = vim?.registerSnapshot
       return (
-        content && {
-          text: content.textBetween(0, content.size, '\n', promptLeafText),
-          pastedTextFiles: historyPaths?.(content)
+        snapshot && {
+          id: snapshot.id,
+          text: snapshot.content.textBetween(0, snapshot.content.size, '\n', promptLeafText),
+          pastedTextFiles: historyPaths?.(snapshot.content)
         }
       )
     },

@@ -175,9 +175,14 @@ export class NativeChatComposerVim {
     return this.stateRevision
   }
 
-  get registerContent(): Fragment | undefined {
+  get registerSnapshot(): { id: object; content: Fragment } | undefined {
     const register = this.register
-    return register && ('line' in register ? register.line.content : register.text.content)
+    return (
+      register && {
+        id: register,
+        content: 'line' in register ? register.line.content : register.text.content
+      }
+    )
   }
 
   reset(): void {
@@ -286,8 +291,8 @@ export class NativeChatComposerVim {
       this.pending = key
     } else if (key === 'p' && this.register) {
       this.change('NORMAL')
-      tr.setMeta(nativeChatVimPutMeta, true)
       const register = this.register
+      tr.setMeta(nativeChatVimPutMeta, register)
       const from = visual ? Math.max(1, selection.from) : line.after
       const to = visual ? Math.min(doc.content.size - 1, selection.to) : from
       if (visual) {
