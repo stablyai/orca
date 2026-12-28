@@ -49,6 +49,10 @@ export function nativeChatLiveTail(
   const thoughts: number[] = []
   let opener: number | undefined
   let parted = false
+  const openerStep = (): typeof lastStep => {
+    const first = rows[opener ?? -1]
+    return first && { id: first.id, startedAt: first.timestamp ?? undefined }
+  }
   let newest = true
   // Only a call with no state of its own runs until its result arrives, here or in a later row.
   const unresolved: (readonly NativeChatBlock[])[] = []
@@ -76,6 +80,8 @@ export function nativeChatLiveTail(
     if (row.role === 'user') {
       newest = false
       parted = true
+      // The thought that answers it counts for itself, even if the one before was never ended.
+      lastStep ??= openerStep()
       continue
     }
     if (!inLiveTurn(index)) {
@@ -133,8 +139,7 @@ export function nativeChatLiveTail(
   if (open) {
     return { kind: 'running', id: open.callId ?? lastStep!.id, call: open, agentId }
   }
-  const first = rows[opener ?? -1]
-  lastStep ??= first && { id: first.id, startedAt: first.timestamp ?? undefined }
+  lastStep ??= openerStep()
   return { kind: 'quiet', ...lastStep, thoughts: thoughts.toReversed() }
 }
 
