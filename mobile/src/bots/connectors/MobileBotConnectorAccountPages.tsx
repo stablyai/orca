@@ -1,5 +1,5 @@
 // Connectors' Linear, GitHub, Google and Composio pages and their setups, as the list opens them.
-import { useEffect, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { useContext, useEffect, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { botLinearWorkspaces, type BotMember } from '../../../../src/shared/bot-types'
 import { composioAppName } from '../../../../src/shared/composio/composio-curated-apps'
 import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
@@ -22,6 +22,7 @@ import { MobileBotLinearPage } from './MobileBotLinearPage'
 import { MobileBotLinearSetup } from './MobileBotLinearSetup'
 import type { useConnectorPeople } from './MobileConnectorAccountParts'
 import type { PhoneGoogle } from './phone-google-accounts'
+import { PhoneConnectTripContext } from './use-phone-connect-trip'
 import type { PhoneGitHubView, PhoneLinearView } from './use-phone-connector-account'
 import type { TeammateConnection } from './use-teammate-connection'
 
@@ -54,6 +55,7 @@ export function MobileBotConnectorAccountPage(
 ) {
   const t = useMobileTranslation()
   const { page, setPage, bot } = props
+  const trips = useContext(PhoneConnectTripContext)
   const list = () => setPage({ kind: 'list' })
   // A setup opens only from the page still showing: Reconnect's unlink may answer after Back.
   const openFromHere = (next: ConnectorPage) =>
@@ -141,9 +143,13 @@ export function MobileBotConnectorAccountPage(
           installation={shown.find((entry) => entry.installationId === page.installationId) ?? null}
           github={props.github}
           onBack={list}
-          onSetUp={(signIn) =>
+          onSetUp={(signIn) => {
+            // Started by the tap, not by the page: that one also reopens on a sign-in still running.
+            if (signIn) {
+              trips?.start({ source: 'github', switchAccount: true })
+            }
             openFromHere({ kind: 'github-setup', from: page, ...(signIn ? { signIn: true } : {}) })
-          }
+          }}
         />
       )
     case 'github-setup':

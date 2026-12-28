@@ -31,14 +31,14 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
       if (ORCA_SIDEBAR_INPUTS_IS_MAIN) {
         return {
           catalog: readSidebarProjectCatalog(
-            runtime.requireStore(),
+            runtime.parts.host.requireStore(),
             requireSwitchedOn(runtime.parts.sidebar.pairedServerRows).catalogs()
           )
         }
       }
       const isLiveSnapshot = (snapshot: ReturnType<typeof readMobileProjectSectionsWithWindow>) =>
         snapshot.catalog !== null &&
-        runtime.isAuthoritativeWindowLive?.(snapshot.windowId) !== false
+        runtime.parts.window.isAuthoritativeWindowLive(snapshot.windowId) !== false
       const snapshot = readMobileProjectSectionsWithWindow()
       // Prefer the authoritative desktop renderer snapshot while its publishing window is still live.
       if (isLiveSnapshot(snapshot)) {
@@ -46,7 +46,7 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
         return { catalog: snapshot.catalog }
       }
       // Without a live renderer snapshot (startup, closed windows, or headless orca serve), read own store + paired servers.
-      const store = runtime.peekStore()
+      const store = runtime.parts.host.peekStore()
       if (!store) {
         return { catalog: retainedCatalog(snapshot.catalog) }
       }

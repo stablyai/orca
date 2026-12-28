@@ -83,7 +83,7 @@ export function agentLaunchSurfaceFactory(
           ? supportedStructuredSeedOptions(
               agent,
               structuredLaunchModelSeedOptions(
-                context.runtime.requireStore().getSettings(),
+                context.runtime.parts.host.requireStore().getSettings(),
                 agent,
                 { ...supported, model: supported.model }
               )
@@ -100,7 +100,7 @@ export function agentLaunchSurfaceFactory(
       const created = await createStructuredAgentSessionForWorktree({
         runtime: context.runtime,
         ensureHost: async () => {
-          await context.runtime.ensureStructuredAgentSessionHost()
+          await context.runtime.parts.chatHost.ensureStructuredAgentSessionHost()
           const host = requireInstalledHost()
           // An older client's create starts the agent itself, with no step between admission and launch.
           if (!atRest && isPersonRpcCaller(context)) {

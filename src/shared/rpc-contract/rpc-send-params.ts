@@ -47,8 +47,24 @@ export type RpcSendInput<Schema> =
                   ? z.output<Schema>
                   : never
 
+/** The host reads missing params as `{}`, which their schema's type cannot say. */
+type ParamsMayBeMissing =
+  | 'agentSession.restartResumable'
+  | 'automation.list'
+  | 'project.list'
+  | 'repo.list'
+  | 'status.get'
+
 /** The params a client may send for `Method`; `void` for the methods that take none. */
 export type RpcSendParams<Method extends RpcMethodName> =
-  (typeof RPC_PARAMS_BY_METHOD)[Method] extends z.ZodType
-    ? RpcSendInput<(typeof RPC_PARAMS_BY_METHOD)[Method]>
-    : void
+  | ((typeof RPC_PARAMS_BY_METHOD)[Method] extends z.ZodType
+      ? RpcSendInput<(typeof RPC_PARAMS_BY_METHOD)[Method]>
+      : void)
+  | (Method extends ParamsMayBeMissing ? undefined : never)
+
+/** `satisfies` this where the client holds `Field` as looser than its schema, and only the host checks it. */
+export type RpcSendParamsExcept<Method extends RpcMethodName, Field extends PropertyKey> = Omit<
+  RpcSendParams<Method>,
+  Field
+> &
+  Partial<Record<Field, unknown>>

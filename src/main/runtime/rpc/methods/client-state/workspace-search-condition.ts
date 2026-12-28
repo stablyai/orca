@@ -45,7 +45,7 @@ function liveWindowCatalog({ runtime }: RpcContext) {
     return null
   }
   const { catalog, windowId } = readMobileProjectSectionsWithWindow()
-  return runtime.isAuthoritativeWindowLive?.(windowId) === true ? catalog : null
+  return runtime.parts.window.isAuthoritativeWindowLive(windowId) ? catalog : null
 }
 
 function publishedServerCatalog(
@@ -119,7 +119,7 @@ function projectsStillVisible(
   }
   return projects.every(({ repoId, hostId, displayName, groups, direct }) => {
     const groupById = (id: string) =>
-      runtime.requireStore().getProjectGroup(id) ??
+      runtime.parts.host.requireStore().getProjectGroup(id) ??
       (hostId.startsWith('runtime:')
         ? published?.projectGroups?.find((group) => group.id === id)
         : undefined)
@@ -168,7 +168,7 @@ function activityReader({ runtime }: RpcContext, { worktrees }: WorkspaceSearchS
     pairedServerRows &&
     worktrees.some((row) => row.active !== undefined && row.key.startsWith('runtime:'))
       ? buildPairedServerActivityFacts(pairedServerRows.workspaceSearchFeedRows(), (host) =>
-          runtime.requireStore().getWorkspaceSession(host)
+          runtime.parts.host.requireStore().getWorkspaceSession(host)
         )
       : null
   return (key: string) => {
@@ -369,7 +369,7 @@ export function workspaceMatchesStillPresent(
           folder.isArchived ||
           getFolderWorkspaceHostIdentity(folder) !== key ||
           folderWorkspaceRepoId(folder.projectGroupId) !== repoId ||
-          !runtime.requireStore().getProjectGroup(folder.projectGroupId)
+          !runtime.parts.host.requireStore().getProjectGroup(folder.projectGroupId)
         ) {
           return false
         }

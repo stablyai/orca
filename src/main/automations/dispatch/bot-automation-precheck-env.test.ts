@@ -36,21 +36,29 @@ function precheckSession(
   target: Pick<AutomationBotTarget, 'chat' | 'home'>,
   { bot = BOT, actsFor }: { bot?: typeof BOT; actsFor?: BotRequestAsker[] } = {}
 ): string | undefined {
-  const db = new OrchestrationDb(':memory:')
-  if (actsFor) {
-    db.botConversationActsFor.recordBotConversationActsFor('named-chat', { actsFor })
-  }
-  const sources = {
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDb: () => db,
-    listAutomationRuns: () => [],
-    showAutomation: () => {
-      throw new Error('gone')
+  return botAutomationPrecheckEnv(bot, target, (owner, of) => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      if (actsFor) {
+        db.botConversationActsFor.recordBotConversationActsFor('named-chat', { actsFor })
+      }
+      const sources = {
+        parts: {
+          orchestration: {
+            getOrchestrationDb: () => db,
+            getExistingOrchestrationDb: () => db
+          }
+        },
+        listAutomationRuns: () => [],
+        showAutomation: () => {
+          throw new Error('gone')
+        }
+      }
+      return recordedAutomationHome(sources, owner, of)
+    } finally {
+      db.close()
     }
-  }
-  return botAutomationPrecheckEnv(bot, target, (owner, of) =>
-    recordedAutomationHome(sources, owner, of)
-  )?.ORCA_AGENT_SESSION_ID
+  })?.ORCA_AGENT_SESSION_ID
 }
 
 function hostWithNamedChatIn(folderId: string | null): void {

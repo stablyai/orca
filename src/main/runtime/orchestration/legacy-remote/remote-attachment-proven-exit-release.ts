@@ -32,7 +32,7 @@ export async function settleProvenExitedRemoteAttachmentRelease(args: {
   settleActiveAttachmentTo?: 'abandoned' | 'stopped'
 }): Promise<RemoteReleaseReceipt | null> {
   const { runtime, attachment, resource } = args
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const dispatchId = attachment.dispatch_id
   if (resource) {
     const incarnation = resource.process_incarnation
@@ -123,7 +123,7 @@ export async function trySettleHomeSettledExitedRemoteAttachment(args: {
   if (attachment.state !== 'ready' && attachment.state !== 'stop_unknown') {
     return null
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const resource =
     db.workerTerminals.getWorkerTerminalResourceByOwner(attachment.dispatch_id) ?? null
   const expectedAttempt = resource ? readWorkerTerminalReleaseAttempt(db, resource.id) : undefined
@@ -145,7 +145,7 @@ export function buildRetainedRemoteReleaseReceipt(args: {
   seenAttempt?: number
 }): RemoteReleaseReceipt {
   const current = readRetainedWorkerReleaseState(
-    args.runtime.getOrchestrationDb(),
+    args.runtime.parts.orchestration.getOrchestrationDb(),
     args.dispatchId,
     args.resource,
     args.seenReason,
@@ -213,7 +213,7 @@ export function remoteAttachmentLeaseIsCurrent(
   observation: { exact: boolean; terminal: { handle: string } | null },
   resource: WorkerTerminalResourceRow
 ): boolean {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   return Boolean(
     observation.exact &&
     observation.terminal?.handle === resource.terminal_handle &&
