@@ -13,6 +13,7 @@ import {
 } from './branch-pull-request-visibility'
 import { getGiteaRepoRef, type GiteaRepoRef } from './repository-ref'
 import { invalidateGiteaPullRequestScan, scanGiteaPullRequests } from './pull-request-scan-cache'
+import { getRepoDefaultBranchName } from '../source-control/repo-default-branch'
 import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
@@ -232,46 +233,44 @@ export async function getGiteaPullRequestForBranch(
       linkedPRNumber,
       findVisible
     )
+  const isInspected = options.active || options.userRefresh
   let direct: RawGiteaPullRequest | null | undefined
   if (branchName && creationBase) {
     const byHead = await findPullRequestByHead(apiBase, pullsPath, branchName)
     // A stranger's fork PR can hide this branch's own one behind the one-item limit.
     direct = byHead ? await findVisible([byHead]) : byHead
-  } else if (branchName && (options.active || options.userRefresh)) {
+  } else if (branchName && isInspected) {
     // Background cards share the one bounded scan instead of sending a request per branch.
     direct = await findByHeadFilter()
   }
-  const scan =
-    branchName && direct === undefined
-      ? await scanGiteaPullRequests(
-          // Strict scans must not inherit an empty result produced by a failed lenient scan.
-          throwOnFailure ? `${scanKey}::strict` : scanKey,
-          (page) =>
-            requestJsonPageAtBase<RawGiteaPullRequest>(
-              apiBase,
-              pullsPath,
-              {
-                searchParams: {
-                  state: 'all',
-                  sort: 'recentupdate',
-                  page,
-                  limit: PULL_REQUEST_PAGE_LIMIT
-                },
-                timeoutMs: PULL_REQUEST_LIST_TIMEOUT_MS
-              },
-              throwOnFailure
-            ),
-          PULL_REQUEST_PAGE_LIMIT,
-          MAX_PULL_REQUEST_PAGES
-        )
-      : null
+  const scanPulls = (state: 'all' | 'open') =>
+    scanGiteaPullRequests(
+      // Strict scans must not inherit an empty result produced by a failed lenient scan.
+      `${scanKey}::${state}${throwOnFailure ? '::strict' : ''}`,
+      (page) =>
+        requestJsonPageAtBase<RawGiteaPullRequest>(
+          apiBase,
+          pullsPath,
+          {
+            searchParams: { state, sort: 'recentupdate', page, limit: PULL_REQUEST_PAGE_LIMIT },
+            timeoutMs: PULL_REQUEST_LIST_TIMEOUT_MS
+          },
+          throwOnFailure
+        ),
+      PULL_REQUEST_PAGE_LIMIT,
+      MAX_PULL_REQUEST_PAGES
+    )
+  const scan = branchName && direct === undefined ? await scanPulls('all') : null
   const raw = direct === undefined ? await findVisible(scan?.pullRequests ?? []) : direct
-  if (raw) {
-    const review = await normalizePullRequest(repo, raw)
+  const normalizeFound = async (found: RawGiteaPullRequest) => {
+    const review = await normalizePullRequest(repo, found)
     if (!review && creationBase) {
       throw new Error('Gitea returned an invalid pull request')
     }
     return review
+  }
+  if (raw) {
+    return normalizeFound(raw)
   }
 
   if (typeof linkedPRNumber === 'number') {
@@ -285,30 +284,53 @@ export async function getGiteaPullRequestForBranch(
       return normalizePullRequest(repo, linked)
     }
   }
-  if (scan?.status === 'capped' && creationBase && !raw) {
-    // Qualify the source to use the exact route even for branches named `files` or `reviews`.
-    const head = encodeURIComponent(`${repo.owner}:${branchName}`)
-    const exact = await requestJsonAtBase<RawGiteaPullRequest>(
-      apiBase,
-      `${pullsPath}/${encodeURIComponent(creationBase)}/${head}`,
-      { allowNotFound: 'api' },
-      true
-    )
-    if (exact === null) {
-      // The server can mask a permissions failure as a 404. Recheck access to the same pulls API.
-      await readPullRequests(apiBase, pullsPath, { limit: 1 })
-      return null
-    }
-    const review = await normalizePullRequest(repo, exact)
-    if (!review || !matchesBranch(exact, branchName)) {
-      throw new Error('Gitea returned an invalid pull request')
-    }
-    return (await findVisible([exact])) ? review : null
-  }
-  if (scan?.status === 'capped' && raw === undefined) {
-    const beyondScan = await findByHeadFilter()
+  if (scan?.status === 'capped' && (creationBase || raw === undefined)) {
+    const beyondScan = creationBase ? undefined : await findByHeadFilter()
     if (beyondScan !== undefined) {
       return beyondScan && normalizePullRequest(repo, beyondScan)
+    }
+    // Recently updated closed PRs can push an older open PR out of the capped scan.
+    const openScan = await scanPulls('open')
+    const open = await findVisible(openScan.pullRequests)
+    if (open) {
+      return normalizeFound(open)
+    }
+    // The exact route can name an old closed PR, so every open PR must have been ruled out first.
+    const canProveAbsence = isInspected && openScan.status === 'complete'
+    const exactBase =
+      creationBase ??
+      (canProveAbsence
+        ? await getRepoDefaultBranchName(
+            repoPath,
+            connectionId,
+            getHostedReviewLocalGitOptions(options)
+          )
+        : null)
+    // Qualify the source to use the exact route even for branches named `files` or `reviews`.
+    const head = encodeURIComponent(`${repo.owner}:${branchName}`)
+    const exact = exactBase
+      ? await requestJsonAtBase<RawGiteaPullRequest>(
+          apiBase,
+          `${pullsPath}/${encodeURIComponent(exactBase)}/${head}`,
+          { allowNotFound: 'api' },
+          true
+        )
+      : null
+    if (exact) {
+      const review = await normalizePullRequest(repo, exact)
+      if (!review || !matchesBranch(exact, branchName)) {
+        throw new Error('Gitea returned an invalid pull request')
+      }
+      if (await findVisible([exact])) {
+        return review
+      }
+    } else if (creationBase) {
+      // The server can mask a permissions failure as a 404. Recheck access to the same pulls API.
+      await readPullRequests(apiBase, pullsPath, { limit: 1 })
+    }
+    // Creation needs only its own base checked.
+    if (creationBase || canProveAbsence) {
+      return null
     }
   }
   if (throwOnFailure && raw === undefined && scan && scan.status !== 'complete') {
