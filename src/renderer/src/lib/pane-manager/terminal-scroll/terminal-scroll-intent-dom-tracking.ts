@@ -5,7 +5,7 @@ import {
   getTerminalScrollIntentKind,
   isTerminalScrollIntentKeyBindingCurrent,
   markTerminalPinnedViewport,
-  resetTerminalAlternateScreenUse,
+  syncTerminalScrollIntentAfterAlternateScreen,
   syncTerminalScrollIntentFromViewport
 } from './terminal-scroll-intent'
 import { syncTerminalScrollIntentSoon } from './terminal-scroll-intent-settle'
@@ -186,8 +186,8 @@ export function attachTerminalScrollIntentTracking(
   )
 
   const bufferChangeSubscription = terminal.buffer?.onBufferChange?.((buffer) => {
-    if (buffer.type === 'alternate') {
-      resetTerminalAlternateScreenUse(terminal)
+    if (buffer.type === 'normal') {
+      syncTerminalScrollIntentAfterAlternateScreen(terminal)
     }
   })
 

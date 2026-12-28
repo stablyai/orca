@@ -72,15 +72,6 @@ export function onTerminalScrollIntentFollowOutput(
   return addTerminalFollowOutputWaiter(terminal, listener)
 }
 
-/** A newly opened full-screen app holds repaints for the pin until the reader uses it. */
-export function resetTerminalAlternateScreenUse(terminal: TerminalScrollIntentTarget): void {
-  const existing = readStoredIntent(terminal)
-  // A replay re-enters the alternate screen of the app the reader is already using.
-  if (existing && !isTerminalScrollIntentRebuildInFlight(terminal)) {
-    existing.usedInAlternateScreen = false
-  }
-}
-
 function writeIntent(
   terminal: TerminalScrollIntentTarget,
   kind: TerminalScrollIntentKind
@@ -222,6 +213,21 @@ export function syncTerminalScrollIntentFromViewport(
     return
   }
   writeIntent(terminal, kind)
+}
+
+/** A replay inside the app may have rebuilt the history under the pin, leaving the view at the bottom. */
+export function syncTerminalScrollIntentAfterAlternateScreen(
+  terminal: TerminalScrollIntentTarget
+): void {
+  const snapshot = readTerminalScrollBufferSnapshot(terminal)
+  if (
+    snapshot?.bufferType === 'normal' &&
+    isTerminalViewportAtBottom(snapshot.viewportY, snapshot.baseY) &&
+    readStoredIntent(terminal)?.usedInAlternateScreen &&
+    !isTerminalScrollIntentRebuildInFlight(terminal)
+  ) {
+    markTerminalFollowOutput(terminal)
+  }
 }
 
 export function getTerminalScrollIntentKind(

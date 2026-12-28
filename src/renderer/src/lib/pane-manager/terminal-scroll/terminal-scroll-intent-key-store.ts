@@ -9,7 +9,7 @@ export type TerminalScrollIntent = {
   viewportY: number
   baseY: number
   revision: number
-  /** The reader has used the full-screen app that covers this normal-buffer pin. */
+  /** The reader has used a full-screen app since this normal-buffer pin was made. */
   usedInAlternateScreen?: boolean
 }
 
