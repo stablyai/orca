@@ -2,7 +2,7 @@ import {
   localAccountRuntimeTargetKey,
   type LocalAccountRuntimeTarget
 } from '../../../shared/agent-accounts/local-account-runtime'
-import { isUnattributedAntigravityReading } from '../../../shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
+import { isUnattributedAntigravityReading } from '#shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import { AntigravityDisplayNameTracker } from '../../../shared/agent-usage/rate-limits/antigravity-account-usage-name'
 import type {
   AntigravityAccountUsage,

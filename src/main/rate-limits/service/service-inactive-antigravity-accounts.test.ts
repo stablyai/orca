@@ -14,12 +14,9 @@ import {
   type StoredAntigravityAccount
 } from '../../antigravity/accounts/native-account-store'
 import { parseAntigravityNativeCredential } from '../../antigravity/credentials/native-credential-codec'
-import {
-  _resetSecretStoreForTests,
-  setSecretStore
-} from '../../../shared/secure-storage/secret-store'
+import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 import { earliestOtherCoolingDownAccountResetAt } from '../../runtime/agent-session/installation/usage-limit-account-usage'
-import { eventSchemas } from '../../../shared/telemetry/telemetry-event-registry'
+import { eventSchemas } from '#shared/telemetry/telemetry-event-registry'
 import { track } from '../../telemetry/client'
 import { UsageReadingsStore } from '../readings/usage-readings-store'
 import { sealOrcadSecret, openOrcadSecret } from '../../orcad/credentials/orcad-secret-sealing'
