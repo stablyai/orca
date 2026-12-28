@@ -1,6 +1,9 @@
 import {
   credentialAssignments,
-  redactCredentialAssignments
+  isCredentialName,
+  isShortPasswordName,
+  redactCredentialAssignments,
+  redactShortPasswordAssignments
 } from './credential-assignment-redaction'
 import { environmentLines, redactEnvironmentLines } from './env-line-redaction'
 import { jwtSpans, replaceJwts } from './jwt-redaction'
@@ -33,7 +36,10 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
   { tag: 'openai-key', re: /sk-(?:proj-)?[a-zA-Z0-9_-]{32,}/g },
   { tag: 'github-token', re: /gh[pousr]_[A-Za-z0-9]{36,}/g },
   { tag: 'github-token', re: /github_pat_[A-Za-z0-9_]{22,}/g },
-  { tag: 'aws-access-key-id', re: /AKIA[0-9A-Z]{16}/g },
+  {
+    tag: 'aws-access-key-id',
+    re: /AKIA[0-9A-Z]{16}|(?<![A-Za-z0-9])ASIA[0-9A-Z]{16}(?![A-Za-z0-9])/g
+  },
   {
     tag: 'aws-secret-access-key',
     re: /aws_secret_access_key\s*[:=]\s*[A-Za-z0-9/+=]{40}/gi
@@ -42,6 +48,7 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
   // rescan of a long run from every "eyJ" inside it.
   { tag: 'jwt', replace: replaceJwts, find: jwtSpans },
   { tag: 'slack-token', re: /xox[baprsoe]-[A-Za-z0-9-]{10,}/g },
+  { tag: 'slack-token', re: /(?<![A-Za-z0-9])xapp-\d-[A-Za-z0-9-]{10,}/g },
   {
     tag: 'pem',
     // Keep complete blocks independent and remove unfinished secret suffixes.
@@ -50,7 +57,8 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
 ]
 
 // Strip both user:pass@ and token@ while retaining host/path diagnostics.
-const URL_USERINFO = /(https?:\/\/)([^/@\s]+)@/g
+// After user: a raw delimiter still belongs to the password; before it, it ends the authority.
+const URL_USERINFO = /(https?:\/\/)(?:[^\s/?#"<>]+|[^\s/@:?#"<>]*:[^\s/@]+)@/gi
 
 // Case-insensitive because HTTP header casing varies.
 const CLIENT_ATTR_BLOCKLIST = new Set([
@@ -89,6 +97,7 @@ function shouldDropAttributeKey(key: string, mode: RedactorMode): boolean {
   }
   // Drop secret-key families whose unlabeled values cannot be classified by string rules.
   if (
+    isShortPasswordName(key) ||
     /\b(api[-_]?key|token|secret|password|bearer|authorization|private[-_]?key)\b/i.test(key) ||
     /(apikey|token|secret|password|authorization|bearer|privkey|privatekey)/.test(normalized)
   ) {
@@ -138,7 +147,7 @@ export function redactString(input: string, mode: RedactorMode = 'client'): stri
   out = out.replace(URL_USERINFO, '$1[redacted]@')
 
   // Labeled redaction wins over coincidental .env-shaped substrings.
-  out = redactEnvironmentLines(out)
+  out = redactShortPasswordAssignments(redactEnvironmentLines(out))
 
   out = out.replaceAll(KNOWN_VALUE_MARK, '[redacted]')
   return mode === 'server' ? redactServerPaths(out) : out
@@ -165,16 +174,26 @@ function* credentialsAroundKnownValues(text: string): Generator<FoundCredential>
   for (const match of text.matchAll(URL_USERINFO)) {
     const start = match.index + match[1]!.length
     const { reach } = whole(match, '')
-    yield { reach, span: { start, end: start + match[2]!.length, tag: null } }
+    // Up to the `@`, which stays.
+    yield { reach, span: { start, end: reach.end - 1, tag: null } }
   }
-  for (const { match, start, span } of credentialAssignments(text)) {
+  yield* assignmentsAround(text, isCredentialName)
+  for (const line of environmentLines(text)) {
+    yield { reach: line, span: { start: line.valueStart, end: line.end, tag: 'env-value' } }
+  }
+  // Short password names go last, as in `redactString`.
+  yield* assignmentsAround(text, isShortPasswordName)
+}
+
+function* assignmentsAround(
+  text: string,
+  isCredential: (name: string) => boolean
+): Generator<FoundCredential> {
+  for (const { match, start, span } of credentialAssignments(text, isCredential)) {
     // Inside the quotes, so the assignment pass still reads a quoted value after the mark.
     const end = span.closed ? span.end - span.quoteSize : span.end
     const value = { start: start + span.quoteSize, end, tag: 'labeled-kv' }
     yield { reach: { start: match.index, end: span.end }, span: value }
-  }
-  for (const line of environmentLines(text)) {
-    yield { reach: line, span: { start: line.valueStart, end: line.end, tag: 'env-value' } }
   }
 }
 

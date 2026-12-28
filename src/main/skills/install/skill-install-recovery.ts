@@ -1,7 +1,7 @@
 import { lstat, rm } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
-import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
-import { SkillBundleEntrySchema } from '../../../shared/skills/packages/skill-bundle-manifest'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { SkillBundleEntrySchema } from '#shared/skills/packages/skill-bundle-manifest'
 import { isSkillExtractionRootName } from '../transaction-state/skill-extraction-recovery'
 import {
   skillInstallStateKey,

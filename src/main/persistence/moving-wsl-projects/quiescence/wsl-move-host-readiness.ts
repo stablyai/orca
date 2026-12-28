@@ -86,7 +86,10 @@ export async function prepareWslMoveHost(
       !stillWanted() || (await deps.removalPending(distro)) || (await deps.keptDisconnected(distro))
     return leftAlone ? 'failed' : setupReadiness(wslHostFailureReason(error), errorMessage(error))
   }
-  return deps.isHostReady(distro) ? 'ready' : { failed: 'no_answer' }
+  // Tried again and counted like a failed set-up: nothing else wakes the move.
+  return deps.isHostReady(distro)
+    ? 'ready'
+    : { failed: 'no_answer', setupError: 'The WSL host connected but did not become ready.' }
 }
 
 /** Ended by the user or a quit, or only a change by the user can help. */

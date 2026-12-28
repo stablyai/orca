@@ -41,6 +41,14 @@ export function writerForProfile(profile: string) {
 function createHistoryWriter(profile: string) {
   const pending = new Map<string, SavedThread | null>()
   const choices = new Map<string, SavedThread>()
+  const retryListeners = new Set<() => void>()
+  let retry = false
+  function setRetry(value: boolean): void {
+    if (retry !== value) {
+      retry = value
+      retryListeners.forEach((listener) => listener())
+    }
+  }
   let tail = Promise.resolve()
   let queued: Promise<void> | undefined
   async function commit() {
@@ -70,11 +78,24 @@ function createHistoryWriter(profile: string) {
       return queued ?? tail
     }
     queued = tail.then(commit)
-    tail = queued.catch((error) => console.warn('Could not save thread history', error))
+    tail = queued.then(
+      () => setRetry(false),
+      (error) => {
+        setRetry(true)
+        console.warn('Could not save thread history', error)
+      }
+    )
     return queued
   }
   return {
     flush,
+    needsRetry: () => retry,
+    subscribeRetry(listener: () => void) {
+      retryListeners.add(listener)
+      return () => {
+        retryListeners.delete(listener)
+      }
+    },
     async load() {
       await tail
       const rows = new Map((await readHistory(profile)).map((row) => [row.key, row]))

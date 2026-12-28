@@ -130,6 +130,7 @@ export class SshConnectionStore {
     const nextUpdates = {
       ...updates,
       ...(changed('host') ? { hostPinned: true as const } : {}),
+      ...(changed('port') ? { portPinned: true as const } : {}),
       ...(resetsRuntime ? { remoteRuntimeResolution: undefined } : {}),
       ...(clearsIdentityFileNone ? { identityFileNone: undefined } : {}),
       ...(changed('identityFile') ? { identityFiles: undefined } : {})

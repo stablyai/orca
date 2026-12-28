@@ -6,7 +6,11 @@ import {
   type BotItem,
   type BotItemEvent
 } from '../../../shared/bots/items/bot-items'
+import type { BotItemCommentMail } from '#shared/bots/items/bot-item-comment-wait'
 import { botItemQuestionView } from '../../../shared/bots/items/bot-item-question-view'
+import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import type { OrchestrationReaderClient } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
+import { readBotItemCommentMail } from './bot-item-comment-mail'
 import type { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemOwnerShowQuery } from './bot-items-reads'
@@ -17,6 +21,12 @@ export type BotItemViewDeps = {
   join: BotItemLinkJoin
   bots: () => readonly Bot[]
   owningChat: (item: Pick<BotItemRecord, 'chatId' | 'ownerBotId' | 'source'>) => BotItem['chat']
+}
+
+export type OwnerShowBotItemOptions = {
+  orchestrationDb: () => string | OrchestrationDb | null
+  commentMailDeadlineMs?: number
+  orchestrationReader?: Pick<OrchestrationReaderClient, 'readFile'>
 }
 
 export async function botItemViewsFromRows(
@@ -96,30 +106,42 @@ export async function botItemViewsFromRows(
 export async function ownerShowBotItem(
   deps: BotItemViewDeps,
   store: BotItemsRemote,
-  query: BotItemOwnerShowQuery
+  query: BotItemOwnerShowQuery,
+  options?: OwnerShowBotItemOptions
 ): Promise<{
   record: BotItemRecord
   item: BotItem | null
   events: BotItemEvent[]
   recent: BotItemEvent[]
+  commentMail?: BotItemCommentMail
   workersTimedOut?: true
 }> {
   const { record, rows, events, recent } = await store.ownerShowRows(query)
   if (!rows) {
     return { record, item: null, events: events.map(eventViewOf), recent: [] }
   }
+  const recentViews = recent.map(eventViewOf)
   let workersTimedOut = false
-  const [view] = await botItemViewsFromRows(deps, [record], rows, false, false, {
-    ownerDetail: true,
-    onDeadlineExpired: () => {
-      workersTimedOut = true
-    }
-  })
+  const [[view], commentMail] = await Promise.all([
+    botItemViewsFromRows(deps, [record], rows, false, false, {
+      ownerDetail: true,
+      onDeadlineExpired: () => {
+        workersTimedOut = true
+      }
+    }),
+    readBotItemCommentMail(
+      recentViews,
+      options?.orchestrationDb,
+      options?.commentMailDeadlineMs,
+      options?.orchestrationReader
+    )
+  ])
   return {
     record,
     item: view!,
     events: events.map(eventViewOf),
-    recent: recent.map(eventViewOf),
+    recent: recentViews,
+    ...(commentMail ? { commentMail } : {}),
     ...(workersTimedOut ? { workersTimedOut: true as const } : {})
   }
 }

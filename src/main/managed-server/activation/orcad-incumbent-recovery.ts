@@ -4,7 +4,7 @@ import { orcadRemoteBaseDir } from '../install/orcad-remote-windows-node'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
 import { ORCAD_STATE_SNAPSHOT_DIR, type OrcadActivationRecord } from './orcad-activation-record'
-import type { OrcadSnapshotVerdict } from './orcad-activation-transaction'
+import type { OrcadActivateTransaction, OrcadSnapshotVerdict } from './orcad-activation-transaction'
 import type {
   OrcadCandidateProcess,
   OrcadCandidateStop
@@ -40,6 +40,8 @@ export type OrcadIncumbentRecoveryOptions = OrcadSlotOptions & {
   stopForegroundCandidate?: (candidate: OrcadCandidateProcess) => Promise<OrcadCandidateStop>
   /** True only while that journaled foreground candidate is the last owner the state had: nothing but its start can have changed it. */
   changedOnlyByCandidate?: (candidate: OrcadCandidateProcess) => Promise<boolean>
+  /** Told of an undone activation while its journal still exists, so a crash repeats the report instead of losing it. */
+  onActivationUndone?: (transaction: OrcadActivateTransaction) => Promise<void>
   /** Excludes every other reader and writer of the state while it is checked and replaced. */
   holdExclusiveState?: <T>(run: () => Promise<T>) => Promise<T>
 }

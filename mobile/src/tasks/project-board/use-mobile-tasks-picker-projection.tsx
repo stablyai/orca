@@ -79,8 +79,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     streamRows,
     taskSort,
     taskState,
-    tasksView,
-    workspaceRepos
+    tasksView
   } = model
   const createTargetOptions = useMemo<PickerOption<string>[]>(
     () =>
@@ -167,18 +166,6 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
       : effectiveRepoIds.size === 1 && selectedHostedRepos[0]
         ? selectedHostedRepos[0].displayName
         : repoCountLabel(effectiveRepoIds.size, t)
-  const workspaceRepoOptions = useMemo<PickerOption<string>[]>(
-    () =>
-      workspaceRepos.map((repo) => ({
-        value: repo.id,
-        label: repo.displayName,
-        subtitle: getTaskRepoDetail(repo, repoHostLabels),
-        renderIcon: () => (
-          <View style={[styles.pickerRepoDot, { backgroundColor: getRepoBadgeColor(repo) }]} />
-        )
-      })),
-    [repoHostLabels, workspaceRepos, styles]
-  )
   const displayedEntries = useMemo<TaskListEntry[]>(() => {
     if (tasksView === 'board') {
       return []
@@ -209,12 +196,15 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
       const ordered = [...orderGitHubTasksByRepo(githubItems).flat(), ...newestFirst(others)]
       return projectEntries(ordered, (item) => taskProject(item, reposById))
     }
-    const github = orderGitHubTasks(githubItems, {
+    // A named item's age says nothing about how far the pages have reached.
+    const named = githubItems.filter((item) => item.source.namedBySearch)
+    const unnamed = githubItems.filter((item) => !item.source.namedBySearch)
+    const github = orderGitHubTasks(unnamed, {
       lastPage: githubPages.at(-1) ?? [],
       perRepoLimit: githubPerRepoLimit,
       more: githubHasMorePages
     })
-    return itemEntries(mergeWithGitHub(github, others, githubHasMorePages))
+    return itemEntries([...named, ...mergeWithGitHub(github, others, githubHasMorePages)])
   }, [
     githubHasMorePages,
     githubPages,
@@ -301,7 +291,6 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     githubIssueSourceRows,
     githubIssueSourceLabel,
     repoPickerLabel,
-    workspaceRepoOptions,
     displayedEntries,
     sortLabel,
     githubProjectFields,
