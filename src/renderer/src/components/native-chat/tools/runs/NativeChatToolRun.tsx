@@ -1,4 +1,4 @@
-import { useContext, useMemo } from 'react'
+import { useCallback, useContext, useMemo, useRef } from 'react'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
@@ -102,7 +102,22 @@ export function NativeChatToolRun({
     runKey,
     revealedDiff ? true : expandSignal
   )
+  const headerButtonRef = useRef<HTMLButtonElement | null>(null)
   const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
+  const handleCollapseFromBottom = useCallback(
+    (restoreFocus: boolean) => {
+      setOpen(false)
+      const header = headerButtonRef.current
+      if (!header) {
+        return
+      }
+      if (restoreFocus) {
+        header.focus({ preventScroll: true })
+      }
+      header.scrollIntoView?.({ block: 'nearest' })
+    },
+    [setOpen]
+  )
 
   // Share the renderability predicate with slot selection so childless groups cannot create empty margin wrappers.
   const subagentRows = subagentGroups
@@ -190,6 +205,7 @@ export function NativeChatToolRun({
         <div className="flex items-start gap-1">
           {/* Keep one header across live/settled states; summary line-height aligns marks and wrapped text. */}
           <button
+            ref={headerButtonRef}
             type="button"
             onClick={() => {
               if (!open && !live) {
@@ -271,6 +287,8 @@ export function NativeChatToolRun({
           revealedDiff={revealedDiff}
           onRevealDiff={onRevealDiff}
           disclosureId={disclosureId}
+          open={open}
+          onCollapse={handleCollapseFromBottom}
         />
       </NativeChatExpandable>
     </div>

@@ -1,4 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
+import { ChevronUp } from 'lucide-react'
+import { useTranslate } from '@/i18n/use-translate'
 import type {
   NativeChatBlock,
   NativeChatToolCallBlock
@@ -11,6 +13,9 @@ import type { NativeChatToolRunAsides } from './NativeChatToolRun'
 import { buildNativeChatToolRunRows, type NativeChatToolRunRow } from './native-chat-tool-run-rows'
 import { NativeChatToolRunMembers } from './NativeChatToolRunMembers'
 
+// Only long enough runs need a second collapse trigger at the bottom; short runs keep their top toggle nearby.
+const BOTTOM_COLLAPSE_MIN_ROWS = 4
+
 /** Mount only while expanded so collapsed runs avoid member pairing and diff work. */
 export function NativeChatToolRunMemberList({
   blocks,
@@ -21,7 +26,9 @@ export function NativeChatToolRunMemberList({
   revealedDiff,
   onRevealDiff,
   disclosureId,
-  asides
+  asides,
+  open = true,
+  onCollapse
 }: {
   /** Every tool block of the run; `headerBlocks` is those minus its asks. */
   blocks: NativeChatBlock[]
@@ -35,7 +42,10 @@ export function NativeChatToolRunMemberList({
   revealedDiff?: NativeChatDiffReveal
   onRevealDiff?: (element: HTMLElement) => void
   disclosureId?: string
+  open?: boolean
+  onCollapse?: (restoreFocus: boolean) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   // One flat keyed row list with or without asides, so a row gaining its first never remounts a line.
   const rows = useMemo(
     () =>
@@ -103,11 +113,27 @@ export function NativeChatToolRunMemberList({
   )
 
   return (
-    <NativeChatToolRunMembers
-      rows={rows}
-      renderRow={renderRow}
-      measurementKey={disclosureId}
-      revealRowKey={revealedDiff ? `edit:${revealedDiff.editKey}` : undefined}
-    />
+    <>
+      <NativeChatToolRunMembers
+        rows={rows}
+        renderRow={renderRow}
+        measurementKey={disclosureId}
+        revealRowKey={revealedDiff ? `edit:${revealedDiff.editKey}` : undefined}
+      />
+      {onCollapse && rows.length >= BOTTOM_COLLAPSE_MIN_ROWS ? (
+        <div className="ml-1.75 mt-1 pl-3.25">
+          <button
+            type="button"
+            onClick={(event) => onCollapse(event.detail === 0)}
+            aria-expanded={open}
+            data-native-chat-tool-run-bottom-collapse=""
+            className="inline-flex min-h-6 items-center gap-1 rounded-md py-0.5 text-xs leading-relaxed text-chat-foreground-faint transition-colors hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <ChevronUp className="size-3.5 shrink-0" aria-hidden />
+            <span>{t('components.native-chat.prompt.collapse', 'Collapse')}</span>
+          </button>
+        </div>
+      ) : null}
+    </>
   )
 }
