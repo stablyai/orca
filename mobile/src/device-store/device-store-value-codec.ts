@@ -31,12 +31,12 @@ function readGzipIsize(bytes: Uint8Array): number | null {
 }
 
 /** Undefined when the gzipped JSON fails to inflate or parse; such a value is never shown. */
-export function decodeGzipJsonBytes(bytes: Uint8Array): unknown {
+export function decodeGzipJsonBytes(bytes: Uint8Array, maxInflatedBytes?: number): unknown {
   try {
     const native = pairedE2EENativeCodec()
     const isize = readGzipIsize(bytes)
     let output: Uint8Array | null = null
-    if (isize !== null) {
+    if (isize !== null && (maxInflatedBytes === undefined || isize <= maxInflatedBytes)) {
       const candidate = native
         ? native.gunzip(bytes, isize + 1)
         : gunzipSync(bytes, { out: new Uint8Array(isize + 1) })
@@ -44,8 +44,20 @@ export function decodeGzipJsonBytes(bytes: Uint8Array): unknown {
         output = candidate
       }
     }
-    // Fall back to unbounded inflate when ISIZE exceeds the fast-path cap or under-reports actual length.
-    output ??= gunzipSync(bytes)
+    if (output === null) {
+      if (maxInflatedBytes !== undefined) {
+        const candidate = native
+          ? native.gunzip(bytes, maxInflatedBytes + 1)
+          : gunzipSync(bytes, { out: new Uint8Array(maxInflatedBytes + 1) })
+        if (candidate.byteLength > maxInflatedBytes) {
+          return undefined
+        }
+        output = candidate
+      } else {
+        // Fall back to unbounded inflate when ISIZE exceeds the fast-path cap or under-reports actual length.
+        output = gunzipSync(bytes)
+      }
+    }
     const json = native?.decodeUtf8(output) ?? strFromU8(output)
     return JSON.parse(json)
   } catch {

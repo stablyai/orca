@@ -41,6 +41,7 @@ const LEGACY_COMPRESSED_PREFIX = 'gz14:'
 const PACK14_BASE = 0x4e00
 const PACK14_MASK = 0x3fff
 const LEGACY_MAX_PACKED_BYTES = Math.floor((PAGE_STORAGE_MAX_VALUE_CHARS * 14) / 8)
+const LEGACY_MAX_INFLATED_BYTES = 512 * 1024
 
 export type MobileNativeChatDraftSource = {
   // Every scope's saveable draft; only tab scopes are kept.
@@ -151,7 +152,9 @@ async function readLegacySlot(key: string): Promise<Map<string, MobileNativeChat
       return new Map()
     }
     const bytes = decodeBytes14(raw.slice(sep + 1), Number(lengthText))
-    return bytes ? parseSavedDrafts(decodeGzipJsonBytes(bytes)) : new Map()
+    return bytes
+      ? parseSavedDrafts(decodeGzipJsonBytes(bytes, LEGACY_MAX_INFLATED_BYTES))
+      : new Map()
   }
   try {
     return parseSavedDrafts(JSON.parse(raw))

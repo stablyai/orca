@@ -3,6 +3,7 @@ import type { ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { BotGroup, BotGroupMessage } from '../../../src/shared/bots/groups/bot-group'
 import { BotGroupSend } from '../../../src/shared/bots/groups/bot-group-command-schemas'
+import { PAGE_STORAGE_MAX_VALUE_CHARS } from '../mobile-web-shell/page-storage/page-storage-keys'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { PendingNativeChatImage } from '../session/native-chat/composer/attachments/mobile-native-chat-image-attachment'
 import './use-mobile-bot-group-send'
@@ -231,6 +232,8 @@ it('keeps a failed long post and its retry id across restart in fallback storage
   room = await openRoom(posts)
   expect(room.box()).toBe(longPost)
   await room.post(longPost)
+  expect(room.error()).toBeNull()
+  expect(room.box()).toBe('')
   expect(posts.size).toBe(1)
 })
 
@@ -253,6 +256,8 @@ it('keeps an earlier room retry id and a sibling thread draft in fallback storag
   mainRoom = await openRoom(posts)
   expect(mainRoom.box()).toBe(mainDraft)
   await mainRoom.post(mainDraft)
+  expect(mainRoom.error()).toBeNull()
+  expect(mainRoom.box()).toBe('')
   expect(posts.size).toBe(1)
   mainRoom.unmount()
   threadRoom = await openRoom(posts, 'thread-1')
@@ -285,11 +290,17 @@ it('keeps a restored 9,000-character failed post and an 8,000-character thread d
   await vi.waitFor(async () =>
     expect(await AsyncStorage.getItem(STORAGE_KEY)).not.toBe(beforeThreadSave)
   )
+  const stored = await AsyncStorage.getItem(STORAGE_KEY)
+  expect(stored).not.toBeNull()
+  expect(stored!.startsWith('gz14:')).toBe(true)
+  expect(stored!.length).toBeLessThanOrEqual(PAGE_STORAGE_MAX_VALUE_CHARS)
   threadRoom.unmount()
 
   mainRoom = await openRoom(posts)
   expect(mainRoom.box()).toBe(mainDraft)
   await mainRoom.post(mainDraft)
+  expect(mainRoom.error()).toBeNull()
+  expect(mainRoom.box()).toBe('')
   expect(posts.size).toBe(1)
   mainRoom.unmount()
 
@@ -298,11 +309,12 @@ it('keeps a restored 9,000-character failed post and an 8,000-character thread d
 })
 
 it('reuses a legacy persisted unconfirmedPost retry id without double-posting', async () => {
+  const legacyPostId = '550e8400-e29b-41d4-a716-446655440000'
   const posts = new Map<string, BotGroupMessage>([
     [
-      'legacy-post-id',
+      legacyPostId,
       {
-        id: 'legacy-post-id',
+        id: legacyPostId,
         groupId: group.id,
         sequence: 1,
         author: { kind: 'owner' },
@@ -323,7 +335,7 @@ it('reuses a legacy persisted unconfirmedPost retry id without double-posting', 
           files: [],
           inFlight: [],
           unconfirmedPost: {
-            id: 'legacy-post-id',
+            id: legacyPostId,
             text: 'legacy failed post',
             images: [{ path: '/tmp/legacy.png' }]
           }
@@ -336,6 +348,8 @@ it('reuses a legacy persisted unconfirmedPost retry id without double-posting', 
   expect(room.box()).toBe('legacy failed post')
   expect(room.photos()).toEqual(['/tmp/legacy.png'])
   await room.post('legacy failed post')
+  expect(room.error()).toBeNull()
+  expect(room.box()).toBe('')
   expect(posts.size).toBe(1)
 })
 
