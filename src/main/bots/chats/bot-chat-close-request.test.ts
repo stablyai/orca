@@ -102,6 +102,10 @@ describe('orca bot chats close', () => {
     const runtime = asRuntime({
       bots: { list: () => bots, assertEnabled: () => {} },
       parts: {
+        records: {
+          teammateOfTerminalHandle: (handle: string) =>
+            handle === 'mate-terminal' ? { botId: 'bot-2100', accountId: 'acct-mate' } : null
+        },
         host: {
           requireStore: () => {
             throw new Error('runtime_unavailable')
@@ -127,8 +131,6 @@ describe('orca bot chats close', () => {
           }
         }
       },
-      teammateOfTerminalHandle: (handle: string) =>
-        handle === 'mate-terminal' ? { botId: 'bot-2100', accountId: 'acct-mate' } : null,
       listAutomations: () => automations,
       listAutomationRuns: () => [],
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },

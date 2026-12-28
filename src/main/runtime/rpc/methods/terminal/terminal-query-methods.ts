@@ -151,7 +151,7 @@ export const TERMINAL_QUERY_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalHandle,
     handler: async (params, { runtime }) => ({
-      identity: runtime.resolveTerminalIdentity(params.terminal)
+      identity: runtime.parts.records.resolveTerminalIdentity(params.terminal)
     })
   }),
   defineMethod({
