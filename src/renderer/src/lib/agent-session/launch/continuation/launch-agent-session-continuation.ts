@@ -32,6 +32,9 @@ import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { isInheritedAgentLaunchPreferences } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
+import type { AgentSessionContinuationRequest } from '#shared/agent-session/conversation-context/agent-session-continuation'
+import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 
 type LaunchAgentSessionContinuationArgs = {
   agent: TuiAgent
@@ -48,6 +51,7 @@ type LaunchAgentSessionContinuationArgs = {
   /** Leaves the prompt in the new session's composer for you to edit and send. */
   keepPromptUnsent?: boolean
   replacedSessionId?: string
+  cancelUsageLimitContinue?: AgentSessionContinuationRequest['cancelUsageLimitContinue']
 }
 
 /** Detected agents, then those that open as a chat on the workspace's host without their CLI. */
@@ -147,7 +151,8 @@ export async function launchAgentSessionContinuation({
   chatSessionOptions,
   agentArgs,
   keepPromptUnsent,
-  replacedSessionId
+  replacedSessionId,
+  cancelUsageLimitContinue
 }: LaunchAgentSessionContinuationArgs): Promise<boolean> {
   const label = getAgentLabel(agent)
   // Blind PTY writes do not prove prompt delivery; claiming success can hide a lost handoff (#22479).
@@ -228,6 +233,43 @@ export async function launchAgentSessionContinuation({
   if (!result || 'refused' in result) {
     return false
   }
+  let cancelledSourceUsageLimit = false
+  const cancelSourceUsageLimitContinue = (): void => {
+    if (!cancelUsageLimitContinue || cancelledSourceUsageLimit) {
+      return
+    }
+    cancelledSourceUsageLimit = true
+    const { target, sessionId, turnItemId, resetsAt: fallbackResetsAt } = cancelUsageLimitContinue
+    const published = getStructuredAgentSessionStatusFeed(target)
+      .getSnapshot()
+      .get(sessionId)?.usageLimitContinue
+    const publishedForTurn = published?.turnItemId === turnItemId ? published : undefined
+    // Never overwrite a terminal failed state (which would re-expose re-arm) or re-send an already cancelled one.
+    if (publishedForTurn?.state === 'failed' || publishedForTurn?.state === 'cancelled') {
+      return
+    }
+    const resetsAt = publishedForTurn?.resetsAt ?? fallbackResetsAt ?? 0
+    void callStructuredAgentSession(target, 'agentSession.cancelUsageLimitContinue', {
+      sessionId,
+      turnItemId,
+      resetsAt
+    }).catch((error) => {
+      console.warn('[native-chat] Failed to cancel usage-limit auto-continue after handoff:', error)
+    })
+  }
+  const cancelSourceAfterDelivery = (): void => {
+    if (result.promptDeliveryResult) {
+      void result.promptDeliveryResult
+        .then((delivered) => {
+          if (delivered.delivered || delivered.unconfirmed) {
+            cancelSourceUsageLimitContinue()
+          }
+        })
+        .catch(() => undefined)
+    } else {
+      cancelSourceUsageLimitContinue()
+    }
+  }
   const adoptContinuedHome = (nextSessionId: string): void => {
     if (!replacedSessionId) {
       return
@@ -252,19 +294,37 @@ export async function launchAgentSessionContinuation({
       return false
     }
     if (settled.kind === 'structured') {
+      cancelSourceAfterDelivery()
       adoptContinuedHome(settled.sessionId)
+    } else if (settled.kind === 'terminal') {
+      cancelSourceAfterDelivery()
     }
-  } else if (replacedSessionId && result.structuredSettlement) {
-    // Local chat tabs open synchronously; adopt the bot's Home Chat once the session id settles.
+  } else if (result.structuredSettlement) {
+    // Local chat tabs open synchronously; settle bot Home adoption and source cancel once the host confirms.
     void result.structuredSettlement
       .then((settled) => {
         if (settled.kind === 'structured') {
+          cancelSourceAfterDelivery()
           adoptContinuedHome(settled.sessionId)
+        } else if (settled.kind === 'terminal') {
+          cancelSourceAfterDelivery()
         }
       })
       .catch((error) => {
-        console.warn('[bots] Failed to settle continued Home Chat:', error)
+        console.warn('[native-chat] Failed to settle continued session:', error)
       })
+  } else if (result.terminalCompletion) {
+    void result.terminalCompletion
+      .then((completed) => {
+        if (completed.outcome.status === 'created') {
+          cancelSourceAfterDelivery()
+        }
+      })
+      .catch((error) => {
+        console.warn('[native-chat] Failed to settle continued terminal session:', error)
+      })
+  } else if (result.surface.kind === 'local-terminal') {
+    cancelSourceAfterDelivery()
   }
 
   if (result.promptDeliveryResult) {
