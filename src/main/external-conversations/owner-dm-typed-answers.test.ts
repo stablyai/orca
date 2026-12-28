@@ -396,12 +396,21 @@ describe('Lark owner DM typed answers', () => {
     const selectedId = t.h.seam.linkForSession(selected)!.externalId
     t.raisePrompt(selected, makeFreeTextQuestion('selected_question', 'Selected question'))
     await vi.waitFor(() => expect(t.svc.router.promptCards.awaitingWords(selectedId)).toBeDefined())
+    const selectedCard = t.server.ops.find(
+      (op) => op.kind === 'send' && op.content?.includes('Selected question')
+    )!
     const topic = { thread_id: 'omt_owner_topic', root_id: 'om_topic_root' }
     await t.pushOwnerDm('om_topic_open', 'Start topic', topic)
     const topicSession = testOrcaSessionId('00000001')
     await vi.waitFor(() => expect(t.sessionDeliveries(topicSession)).toHaveLength(1))
     const topicId = t.h.seam.linkForSession(topicSession)!.externalId
     expect(topicId).toBe(`${APP_ID}:omt_owner_topic`)
+    await t.pushOwnerDm('om_topic_quote', 'An ordinary topic quote', {
+      ...topic,
+      parent_id: selectedCard.messageId
+    })
+    await vi.waitFor(() => expect(t.sessionDeliveries(topicSession)).toHaveLength(2))
+    expect(t.promptResponses).toEqual([])
     t.raisePrompt(topicSession, makeFreeTextQuestion('topic_question', 'Topic question'))
     await vi.waitFor(() => expect(t.svc.router.promptCards.awaitingWords(topicId)).toBeDefined())
     await t.pushOwnerDm('om_topic_answer', 'Purple', { ...topic, parent_id: topic.root_id })
@@ -412,7 +421,7 @@ describe('Lark owner DM typed answers', () => {
       answers: [{ questionId: 'q_free_1', optionIds: [], other: 'Purple' }]
     })
     expect(t.answerCalls[0]).toMatchObject({ externalId: topicId, replyAccount: `lark:${APP_ID}` })
-    expect(t.sessionDeliveries(topicSession)).toHaveLength(1)
+    expect(t.sessionDeliveries(topicSession)).toHaveLength(2)
     expect(t.svc.router.promptCards.awaitingWords(selectedId)).toBeDefined()
   })
 

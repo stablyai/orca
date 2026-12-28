@@ -43,6 +43,9 @@ export async function answerLarkByTyping(input: {
   const quoted = event.parentId && router.promptCards.find(`${app.appId}:${event.parentId}`)
   const quotedRoute = quoted && parseLarkConversationExternalId(quoted.externalId)
   if (
+    !routed.isGroup &&
+    !event.threadId &&
+    !routed.via &&
     quoted &&
     (ownerDm?.target || (quotedRoute && readLarkOwnerDmContainer(quotedRoute.containerId))) &&
     quoted.externalId !== externalId &&
