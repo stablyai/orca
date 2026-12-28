@@ -7,7 +7,10 @@ import {
   useRef,
   useState
 } from 'react'
-import type { BotGroupRoomRow } from '../../../src/shared/bots/groups/bot-group-room-order'
+import {
+  botGroupRowHolds,
+  type BotGroupRoomRow
+} from '../../../src/shared/bots/groups/bot-group-room-order'
 
 export type MobileBotGroupPostTarget = { postId: string }
 
@@ -23,7 +26,7 @@ export type MobileBotGroupRowPlaces = {
 export const MobileBotGroupRowPlacesContext = createContext<MobileBotGroupRowPlaces | null>(null)
 
 function rowOf(rows: readonly BotGroupRoomRow[], postId: string): BotGroupRoomRow | undefined {
-  const answers = (row: BotGroupRoomRow) => row.turns.some((turn) => turn.operationId === postId)
+  const answers = (row: BotGroupRoomRow) => botGroupRowHolds(row, postId)
   return (
     rows.find((row) => !row.detached && row.id === postId) ??
     rows.find((row) => row.detached && answers(row)) ??

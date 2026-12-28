@@ -118,7 +118,10 @@ export class BotGroupMarkStore {
         `SELECT coalesce(sum(
          (json_extract(record, '$.author.kind') = 'owner' OR json_extract(record, '$.posted') IS 1) +
          (SELECT count(*) FROM json_each(record, '$.turns') t
-          WHERE instr(json_extract(t.value, '$.reply'), '${BOT_QUIET_MARKER}') = 0)
+          WHERE instr(json_extract(t.value, '$.reply'), '${BOT_QUIET_MARKER}') = 0) +
+         (SELECT count(*) FROM json_each(record, '$.remoteAsks') a
+          WHERE json_extract(a.value, '$.reply.text') <> ''
+            AND instr(json_extract(a.value, '$.reply.text'), '${BOT_QUIET_MARKER}') = 0)
        ), 0) AS n ${ofThread}`
       )
       .get(groupId, threadId)
@@ -290,7 +293,15 @@ export class BotGroupMarkStore {
              json_extract(m.record, '$.createdAt'),
              coalesce(e.text, json_extract(t.value, '$.reply'))
            FROM m, json_each(m.record, '$.turns') t
-             LEFT JOIN bot_group_edits e ON e.post_id = json_extract(t.value, '$.operationId'))
+             LEFT JOIN bot_group_edits e ON e.post_id = json_extract(t.value, '$.operationId')
+           UNION ALL
+           SELECT json_extract(a.value, '$.requestId'), m.sequence, 1,
+             json_extract(m.record, '$.threadId'),
+             'remote:' || json_extract(a.value, '$.environmentId') || ':' || json_extract(a.value, '$.botId'),
+             json_extract(a.value, '$.name') || ' (' || json_extract(a.value, '$.computer') || ')',
+             json_extract(m.record, '$.createdAt'),
+             nullif(json_extract(a.value, '$.reply.text'), '')
+           FROM m, json_each(m.record, '$.remoteAsks') a)
          SELECT * FROM posts WHERE text IS NOT NULL${holds}
          ORDER BY sequence DESC, reply DESC`
       )

@@ -86,7 +86,8 @@ function remoteQuestionBody(
 }
 
 /** The room history a remote member may be sent: what was there when it joined, and posts made
- *  where it could be asked (with the members' follow-ups to them). */
+ *  where it could be asked (with the members' follow-ups to them). A bot's own post, or the reply a
+ *  thread was opened from, comes only from a build that can ask it. */
 export function remoteVisibleHistory(
   history: readonly BotGroupMessage[],
   member: Pick<BotGroupRemoteMember, 'joinedAfter'>,
@@ -94,6 +95,7 @@ export function remoteVisibleHistory(
 ): BotGroupMessage[] {
   const asked = (message: BotGroupMessage) =>
     message.sequence <= member.joinedAfter ||
+    message.posted === true ||
     (message.author.kind === 'owner' && message.remoteAsks !== undefined)
   const posts = new Map(history.map((message) => [message.id, message]))
   return history.filter((message) => {

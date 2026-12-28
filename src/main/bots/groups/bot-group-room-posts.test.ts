@@ -12,7 +12,10 @@ import {
   groupMarksPage,
   postAsGroupBot,
   reactToGroupPost,
-  searchGroupPosts
+  messageShowing,
+  newestWithinReply,
+  searchGroupPosts,
+  viewGroupPosts
 } from './bot-group-room-posts'
 import { readBotGroupMarks } from '#shared/bots/groups/bot-group-room-marks'
 import { groupCanvasFile } from './bot-group-canvas'
@@ -21,7 +24,8 @@ import { armGroupScheduledPosts } from './bot-group-scheduled-posts'
 import { createBotGroupThread } from './bot-group-thread-create'
 import { assertGroupPostRequest, groupPostRequest } from './bot-group-post-request'
 import { isGroupTurnStopped } from './bot-group-stopped-turn'
-import { requireGroupThreadRoot } from './bot-group-thread-root'
+import { requireGroupThreadRoot, withGroupThreadRoot } from './bot-group-thread-root'
+import { remoteVisibleHistory } from './bot-group-remote-question'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { presentBotGroupPageMessage } from './bot-group-turn-rows'
 import { updateBotGroup } from './bot-group-membership'
@@ -302,6 +306,79 @@ it('sends a correction to a member that already read the post, once', async () =
     turns: [{ ...post.turns[0]!, operationId: 'reply-2' }]
   })
   expect(await read()).toEqual([[]])
+})
+
+it('sends a member on another computer the reply its thread was opened from', () => {
+  const { groups, store, append } = setup()
+  const post = append(room('release'), 'reply-1')
+  store.update({ ...post, turns: post.turns.map((turn) => ({ ...turn, reply: 'Looks fine' })) })
+  const thread = { id: 'thread', rootPostId: 'reply-1', members: [], createdAt: 1 }
+  const history = withGroupThreadRoot(groups, { id: 'release', threads: [thread] }, 'thread', [])
+  expect(remoteVisibleHistory(history, { joinedAfter: 0 }, () => null)).toMatchObject([
+    { text: 'Looks fine' }
+  ])
+})
+
+it('finds and shows an answer from another computer, under its question or on its own line', () => {
+  const { groups, store } = setup()
+  store.put(room('release'))
+  const ask = {
+    environmentId: 'env',
+    botId: 'atlas',
+    chatSessionId: '55555555-5555-4555-8555-555555555555',
+    computer: 'Build Box',
+    joinedAfter: 0,
+    name: 'Atlas',
+    avatar: null,
+    agent: 'claude' as const,
+    requestId: 'ask-1',
+    state: 'sent' as const
+  }
+  const answered = (text: string) => [{ ...ask, reply: { kind: 'answer' as const, text } }]
+  const found = () => [
+    searchGroupPosts(groups, 'release', 'noon').map(({ postId, author }) => [postId, author.name]),
+    viewGroupPosts(groups, { groupId: 'release' }, [messageShowing(groups, 'release', 'ask-1')])
+      .flatMap(({ posts }) => posts)
+      .filter(({ postId }) => postId === 'ask-1')
+      .map(({ text }) => text)
+  ]
+  const post = store.append({
+    id: 'release',
+    groupId: 'release',
+    author: { kind: 'owner' },
+    text: '@Atlas status?',
+    createdAt: 1,
+    turns: [],
+    remoteAsks: [ask]
+  })
+  store.update({ ...post, remoteAsks: answered('Green since noon') })
+  const shown = [[['ask-1', 'Atlas (Build Box)']], ['Green since noon']]
+  expect(found()).toEqual(shown)
+
+  store.update({ ...post, remoteAsks: answered('') })
+  store.append({
+    id: 'reply:ask-1',
+    groupId: 'release',
+    author: { kind: 'bot', id: 'remote:env:atlas', name: 'Atlas' },
+    text: '',
+    createdAt: 2,
+    turns: [],
+    remoteAsks: answered('Green since noon')
+  })
+  expect(found()).toEqual(shown)
+})
+
+it('shows a message whose edited replies outgrow one reply, each cut', () => {
+  const posts = Array.from({ length: 33 }, (_, index) => ({
+    postId: `reply-${index}`,
+    author: SCOUT,
+    text: '界'.repeat(100_000),
+    at: 1
+  }))
+  const [view] = newestWithinReply([{ sequence: 1, posts }])
+  expect(view?.posts).toHaveLength(33)
+  expect(view?.posts.every(({ shortened }) => shortened)).toBe(true)
+  expect(Buffer.byteLength(JSON.stringify(view))).toBeLessThan(4 * 1024 * 1024)
 })
 
 it('opens a thread from a reply a bot gave after its turn', () => {

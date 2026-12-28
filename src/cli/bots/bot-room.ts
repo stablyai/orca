@@ -50,6 +50,7 @@ function formatRoom(view: BotGroupRoomView): string {
     [
       `[${post.postId}] ${nameOf(post.author)} · ${new Date(post.at).toISOString()}${post.edited ? ' · edited' : ''}`,
       post.text,
+      ...(post.shortened ? [`Shortened. All of it: --post ${post.postId}`] : []),
       ...(post.reactions?.length
         ? [post.reactions.map(({ emoji, by }) => `${emoji} ${by.join(', ')}`).join('  ')]
         : []),

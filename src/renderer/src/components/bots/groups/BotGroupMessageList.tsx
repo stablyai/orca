@@ -382,7 +382,11 @@ export function BotGroupMessageList({
                   />
                 ))}
                 {message.remoteAsks?.map((ask) => (
-                  <BotGroupRemoteAsk key={ask.requestId} ask={ask}>
+                  <BotGroupRemoteAsk
+                    key={ask.requestId}
+                    ask={ask}
+                    landed={landedId === ask.requestId}
+                  >
                     {message.question && roomLinks.openQuestion ? (
                       <BotGroupQuotedQuestion
                         question={message.question}

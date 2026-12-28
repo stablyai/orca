@@ -7,14 +7,17 @@ import { quietBotAnswer } from '../../../../../shared/bot-quiet-result'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { NativeChatMarkdown } from '../../native-chat/markdown/NativeChatMarkdown'
 import { BotAvatar } from '../avatars/BotAvatar'
+import { botGroupPostLandedProps } from './use-bot-group-post-landing'
 
 /** A bot on another computer, asked by mail: its answer as text when it arrives, else where the
  *  question stands. No live work, tools or approvals show here; they stay on that computer. */
 export function BotGroupRemoteAsk({
   ask,
+  landed,
   children
 }: {
   ask: RemoteAsk
+  landed?: boolean
   /** What it replies to, over its name. */
   children?: React.ReactNode
 }): React.JSX.Element {
@@ -35,7 +38,7 @@ export function BotGroupRemoteAsk({
     <section
       data-group-remote-ask={ask.requestId}
       data-group-bot={`${ask.environmentId}:${ask.botId}`}
-      className="space-y-2"
+      {...botGroupPostLandedProps(landed, 'space-y-2')}
     >
       {children}
       <div className="flex min-w-0 items-center gap-2">

@@ -97,11 +97,11 @@ export const BOT_GROUP_ROOM_METHODS = [
     params: BotGroupView,
     handler: async (params, context) => {
       const { groups, groupId, threadId } = await roomCaller(params, context)
-      const { findGroupPost, groupThreads, viewGroupPosts } = await loadPosts()
+      const { groupThreads, messageShowing, newestWithinReply, viewGroupPosts } = await loadPosts()
       const group = groups.store.get(groupId)
       const room = { groupId, groupName: group.name, threads: groupThreads(group) }
       if (params.postId) {
-        const { message } = findGroupPost(groups, groupId, params.postId)
+        const message = messageShowing(groups, groupId, params.postId)
         const place = { groupId, threadId: message.threadId }
         return {
           ...room,
@@ -112,10 +112,7 @@ export const BOT_GROUP_ROOM_METHODS = [
         }
       }
       const messages = groups.store.roomMessages(groupId, threadId, 40, params.beforeSequence)
-      const { leadingWithinReply } = await loadBudget()
-      const shown = leadingWithinReply(
-        viewGroupPosts(groups, { groupId, threadId }, messages).toReversed()
-      ).toReversed()
+      const shown = newestWithinReply(viewGroupPosts(groups, { groupId, threadId }, messages))
       const first = shown[0]?.sequence
       const earlier =
         first !== undefined && groups.store.roomMessages(groupId, threadId, 1, first).length > 0

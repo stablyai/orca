@@ -93,6 +93,8 @@ export type BotGroupPostView = {
   at: number
   images?: { path: string; name: string }[]
   edited?: true
+  /** Cut to fit; reading the post by its id gives all of it. */
+  shortened?: true
   reactions?: { emoji: string; by: string[] }[]
 }
 

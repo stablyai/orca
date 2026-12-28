@@ -97,9 +97,14 @@ export const phoneRowHasPeerLine = (row: BotGroupRoomRow): boolean =>
   !(row.question && !row.answeredBy) &&
   !row.remoteAsks?.length
 
-/** Whether a row is this post, or draws this turn. */
-export const botGroupRowHolds = ({ id, turns }: BotGroupMessage, wanted: string): boolean =>
-  id === wanted || turns.some(({ operationId }) => operationId === wanted)
+/** Whether a row is this post, or draws this turn or answer from another computer. */
+export const botGroupRowHolds = (
+  { id, turns, remoteAsks }: BotGroupMessage,
+  wanted: string
+): boolean =>
+  id === wanted ||
+  turns.some(({ operationId }) => operationId === wanted) ||
+  (remoteAsks?.some(({ requestId }) => requestId === wanted) ?? false)
 
 // A late answer's row stays the same object while its line does.
 const withQuestion = new WeakMap<BotGroupMessage, BotGroupRoomRow>()

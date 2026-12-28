@@ -1,7 +1,13 @@
 // What the owner and a room's members do with its posts beyond sending and answering: a bot's own
 // posts and threads, edits, reactions and search.
 import { isQuietBotResult, stripQuietBotMarker } from '#shared/bot-quiet-result'
-import type { BotGroup, BotGroupMessage, BotGroupTurn } from '#shared/bots/groups/bot-group'
+import {
+  botGroupRemoteKey,
+  type BotGroup,
+  type BotGroupMessage,
+  type BotGroupRemoteAsk,
+  type BotGroupTurn
+} from '#shared/bots/groups/bot-group'
 import { botGroupReplyMentions } from '#shared/bots/groups/bot-group-mentions'
 import {
   BOT_GROUP_ROOM_LIMITS,
@@ -16,7 +22,7 @@ import { blankMarkdown } from '#shared/markdown/blank-markdown'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
 import { botGroupMessageSummary } from './bot-group-attachments'
-import { BOT_GROUP_REPLY_BUDGET, leadingWithinReply } from './bot-group-reply-budget'
+import { BOT_GROUP_REPLY_BUDGET, leadingWithinReply, replyBytes } from './bot-group-reply-budget'
 import { deliverTurn, GroupPostUnscheduledError } from './bot-group-delivery'
 import { botGroupRoomTitle } from './bot-group-member-chat-names'
 import { assertGroupPostRequest, type BotGroupPostRequest } from './bot-group-post-request'
@@ -297,12 +303,51 @@ export function groupMarksPage(
   return { marks, ...(marks.length < postIds.length ? { next: marks.at(-1)?.postId } : {}) }
 }
 
+const SHORTENED = 8_000
+
+/** The newest messages that fit one reply. One too long by itself keeps the start of each post. */
+export function newestWithinReply(views: readonly BotGroupMessageView[]): BotGroupMessageView[] {
+  const shown = leadingWithinReply(views.toReversed()).toReversed()
+  return shown.length === 1 && replyBytes(shown[0]) > BOT_GROUP_REPLY_BUDGET
+    ? shown.map((view) => ({
+        ...view,
+        posts: view.posts.map((post) =>
+          post.text.length > SHORTENED
+            ? {
+                ...post,
+                text: sliceAtCodeUnitLimit(post.text, SHORTENED),
+                shortened: true as const
+              }
+            : post
+        )
+      }))
+    : shown
+}
+
+/** The message that shows a post, a reply or an answer from another computer. */
+export function messageShowing(
+  groups: BotGroupRuntime,
+  groupId: string,
+  postId: string
+): BotGroupMessage {
+  // A late answer is on a line of its own; its question's post keeps only a mark of it.
+  const answered = groups.store.message(`reply:${postId}`) ?? groups.store.remoteAskMessage(postId)
+  return answered?.groupId === groupId &&
+    answered.remoteAsks?.some((ask) => ask.requestId === postId && answerText(ask))
+    ? answered
+    : findGroupPost(groups, groupId, postId).message
+}
+
+const answerText = ({ reply }: BotGroupRemoteAsk) => (reply?.kind === 'answer' ? reply.text : '')
+
+export type BotGroupMessageView = { sequence: number; posts: BotGroupPostView[] }
+
 /** What each message shows, by its place in the room. */
 export function viewGroupPosts(
   groups: BotGroupRuntime,
   place: BotGroupPlace,
   messages: readonly BotGroupMessage[]
-): { sequence: number; posts: BotGroupPostView[] }[] {
+): BotGroupMessageView[] {
   const { marks } = groups.db.botGroups
   const reactions = marks.listBotGroupReactions(place.groupId, place.threadId)
   const edits = marks.readBotGroupEdits(
@@ -356,7 +401,14 @@ export function viewGroupPosts(
             )
           ]
         : []
-    )
+    ),
+    ...(message.remoteAsks ?? []).flatMap((ask) => {
+      const text = answerText(ask)
+      const author = { id: botGroupRemoteKey(ask), name: `${ask.name} (${ask.computer})` }
+      return text && !isQuietBotResult(text)
+        ? [view(ask.requestId, author, stripQuietBotMarker(text), message.createdAt)]
+        : []
+    })
   ]
   return messages.map((message) => ({ sequence: message.sequence, posts: postsOf(message) }))
 }

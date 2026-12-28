@@ -4,6 +4,7 @@ import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { consumeBotGroupPostTarget, useBotGroupPostTarget } from '@/lib/bot-group-post-target'
 import type { BotGroupMessage } from '#shared/bots/groups/bot-group'
+import { botGroupRowHolds } from '#shared/bots/groups/bot-group-room-order'
 
 const LANDED_MS = 2_000
 const SETTLE_MS = 150
@@ -47,11 +48,7 @@ export function useBotGroupPostLanding({
   // An object per landing, so opening the same post again scrolls and marks it again.
   const [landed, setLanded] = useState<{ postId: string } | null>(null)
   const land = useEffectEvent((wanted: NonNullable<typeof target>) => {
-    const index = messages.findIndex(
-      (message) =>
-        message.id === wanted.postId ||
-        message.turns.some((turn) => turn.operationId === wanted.postId)
-    )
+    const index = messages.findIndex((message) => botGroupRowHolds(message, wanted.postId))
     const found = messages[index]
     if (found) {
       consumeBotGroupPostTarget(wanted)
