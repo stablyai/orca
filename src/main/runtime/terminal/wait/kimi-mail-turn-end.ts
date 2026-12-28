@@ -1,4 +1,4 @@
-import { readKimiComposerDraft } from '../../../../shared/terminal/input/kimi-composer'
+import { readKimiComposerDraft } from '#shared/terminal/input/kimi-composer'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { isShellInFront } from '../input/terminal-command-paint-record'
 import type { TuiIdleEvidenceSource } from './tui-idle-evidence-source'

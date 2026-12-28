@@ -12,6 +12,7 @@ import {
 } from './comment-markdown-sanitize-schema'
 import { remarkChatMath } from './chat-markdown-math'
 import { remarkSpacedFileDestinations } from './remark-spaced-file-destinations'
+import { remarkCodexFileCitations } from './remark-codex-file-citations'
 import { remarkWindowsPaths } from './remark-windows-paths'
 
 // The one plugin list chat prose renders through, so Find on the host matches what the transcript draws.
@@ -28,6 +29,7 @@ export const chatMarkdownRemarkPlugins = [
   doubleTildeStrikethrough,
   remarkSpacedFileDestinations,
   remarkWindowsPaths,
+  remarkCodexFileCitations,
   remarkChatMath
 ] satisfies PluggableList
 

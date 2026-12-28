@@ -1,4 +1,4 @@
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import type { MailboxDeliveryHold } from '../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { mailVerdictAtComposer } from './command-code-mail-composer'

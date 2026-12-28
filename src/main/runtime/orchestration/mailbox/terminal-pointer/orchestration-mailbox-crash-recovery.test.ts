@@ -54,7 +54,7 @@ describe('orchestration mailbox crash recovery', () => {
     const db = new OrchestrationDb(':memory:')
     const { runtime } = await createRuntime(db)
     await registerSecondPane(runtime)
-    await runtime.listTerminals()
+    await runtime.parts.queries.listTerminals()
     const run = createBoundRun(db, 'Update during a dispatch')
     const task = db.tasks.createTask({ spec: 'work', runId: run.id })
     vi.spyOn(runtime.parts.agents, 'isTerminalRunningAgent').mockImplementationOnce(async () => {
@@ -94,7 +94,7 @@ describe('orchestration mailbox crash recovery', () => {
       subject: 'Finished while unbound',
       deliveryContract: 'current_delivery'
     })
-    runtime.notifyMessageArrived(report.to_handle, report.type)
+    runtime.parts.mail.notifyMessageArrived(report.to_handle, report.type)
     await vi.advanceTimersByTimeAsync(90 * 60_000)
     expect(pointerCount(write)).toBe(0)
     expect(db.inbox.getMessageById(report.id)?.delivered_at).toBeNull()
@@ -137,7 +137,7 @@ describe('orchestration mailbox crash recovery', () => {
       }
       return true
     })
-    first.runtime.setPtyController({
+    first.runtime.parts.ptyHost.setPtyController({
       write,
       writeWithSettlement: settledWriteStub(write),
       kill: vi.fn(),

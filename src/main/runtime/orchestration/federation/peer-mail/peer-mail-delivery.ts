@@ -17,6 +17,7 @@ import type { BotRequestAsker } from '../../../../../shared/bots/access/bot-acts
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { AgentMailPart } from '../../mailbox/agent-mail-part'
 import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { PeerMailConversationRow } from '../../db/federation/peer-mail-store'
@@ -30,12 +31,10 @@ export type PeerMailRuntime = Pick<
   | 'getOrchestrationDb'
   | 'resolveOrchestrationWorkerServer'
   | 'callOrchestrationWorkerServer'
-  | 'notifyMessageArrived'
   | 'readMachineName'
   | 'getTerminalHandleForPaneKey'
-  | 'orchestrationSenderNames'
   | 'bots'
->
+> & { parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived' | 'orchestrationSenderNames'> } }
 
 const NOTHING_SENT = { effectsApplied: false } as const
 const RuntimeStatusCapabilities = lazyZodSchema(() =>
@@ -61,7 +60,7 @@ export function peerMailSenderLabel(runtime: PeerMailRuntime, sender: string): s
 
 /** Who is sending, from this Orca's own records, for the receiving card; it grants nothing there. */
 export function peerMailSender(runtime: PeerMailRuntime, address: string): PeerMailSender {
-  const named = runtime.orchestrationSenderNames.sender(address)
+  const named = runtime.parts.mail.orchestrationSenderNames.sender(address)
   const sessionId = named.party.orcaSessionId ?? parseOrcaSessionAddress(address)
   const bot = sessionId ? botOfSession(runtime.bots, sessionId) : null
   const runtimeId = typeof runtime.getRuntimeId === 'function' ? runtime.getRuntimeId() : undefined

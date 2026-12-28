@@ -110,8 +110,10 @@ function useTaskPageGroups(): TaskPageGroups {
     ...source,
     codeHostDetail
   })
+  const { linearTeams, jiraProjectList } = useTaskPageProviderMetadata(source)
   const {
     linearAttachments,
+    linearTeamChoice,
     linearIssueList,
     linearFilterState,
     linearProjectList,
@@ -120,7 +122,7 @@ function useTaskPageGroups(): TaskPageGroups {
     linearBoardDrag,
     linearRequests,
     linearCustomViews
-  } = useTaskPageLinearViewState(source)
+  } = useTaskPageLinearViewState({ ...source, linearTeams })
   const linearNavigation = useTaskPageLinearContextActions({
     linearDetail,
     linearView,
@@ -147,10 +149,10 @@ function useTaskPageGroups(): TaskPageGroups {
     linearCustomViews,
     jiraSearch
   })
-  const { linearTeams, jiraProjectList } = useTaskPageProviderMetadata(source)
   const gitlabList = useTaskPageGitLabLoading({ ...source, gitlabFetch, githubLoad })
   const { linearTeamPicker, activeLinearList } = useTaskPageLinearListSelection({
     ...source,
+    linearTeamChoice,
     linearIssueList,
     linearProject,
     linearCustomViews,
@@ -334,6 +336,7 @@ function useTaskPageGroups(): TaskPageGroups {
     detailPage,
     linearDetail,
     linearAttachments,
+    linearTeamChoice,
     linearIssueList,
     linearFilterState,
     linearProjectList,

@@ -21,7 +21,7 @@ import {
 import {
   isSettledWrite,
   type WriteSettlement
-} from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+} from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 
 const DEFAULT_POINTER_ENTER_DELAY_MS = 500
 

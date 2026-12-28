@@ -26,6 +26,8 @@ export type ArchivedCheckout = {
   archivedAt: number
   /** isArchived before the archive, so a refused archive puts it back. */
   wasArchived?: boolean
+  /** After an unconfirmed archive, resume only a checkout this restore created. */
+  restoreGuard?: 'vacant' | { root: string; gitdir: string }
 }
 
 export type WorktreeMeta = {

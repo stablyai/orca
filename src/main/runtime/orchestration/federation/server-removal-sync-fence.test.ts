@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { OrchestrationDb } from '../db/orchestration-db'
 import type { OrchestrationEnvironmentTransport } from './environment-transport'
 import type { FederationRuntime } from './federation-runtime'
@@ -99,7 +99,7 @@ it('drops only the removed server’s in-flight sync, not another server’s ack
     },
     resolveOrchestrationWorkerServer: (selector) => federation.resolveWorkerServer(selector),
     callOrchestrationWorkerServer: (...args) => federation.callWorkerServer(...args),
-    notifyMessageArrived: () => {}
+    parts: { mail: { notifyMessageArrived: () => {} } }
   }
   federation = new RuntimeOrchestrationFederation(runtime, transport)
 

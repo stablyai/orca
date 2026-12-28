@@ -7,9 +7,10 @@ export function resolveQuickCreatePromptForAgent(
   linkedWorkItem: Parameters<typeof resolveQuickCreateLinkedWorkItemPrompt>[0],
   note: string,
   agent: TuiAgent | null,
-  pluginTask: Pick<QuickSubmitOptions, 'agentDraft'> | undefined
+  pluginTask: Pick<QuickSubmitOptions, 'agentDraft'> | undefined,
+  typedPrompt = ''
 ): ReturnType<typeof resolveQuickCreateLinkedWorkItemPrompt> {
   // Why: without an agent there is nothing to type a plugin task's prompt into.
   const agentDraft = agent ? pluginTask?.agentDraft : null
-  return resolveQuickCreateLinkedWorkItemPrompt(linkedWorkItem, note, agentDraft)
+  return resolveQuickCreateLinkedWorkItemPrompt(linkedWorkItem, note, typedPrompt, agentDraft)
 }

@@ -135,6 +135,7 @@ export async function prepareQuickComposerStartup(
     executionHostId: ComposerGroups['runtimeTargetSelection']['selectedRepoExecutionHostId']
     linkedWorkItem: Parameters<typeof resolveQuickCreateLinkedWorkItemPrompt>[0]
     note: string
+    typedPrompt?: string
     legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']
     ephemeralVm?: boolean
     /** A plugin task's start prompt (appended after the linked-item draft) and model/effort. */
@@ -152,7 +153,8 @@ export async function prepareQuickComposerStartup(
     input.agent ? input.linkedWorkItem : null,
     input.note,
     input.agent,
-    input.pluginTask
+    input.pluginTask,
+    input.agent ? input.typedPrompt : ''
   )
   const settings = input.settings
     ? {

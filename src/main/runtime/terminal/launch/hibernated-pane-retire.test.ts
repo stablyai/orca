@@ -14,7 +14,7 @@ describe('startPane on a hibernated pane whose terminal printed nothing yet', ()
   it('starts a pane whose previous PTY was stop-requested by sleep before session-killed lands (#73893)', async () => {
     const fixture = await setupMainOwnedWorkspace()
     const { runtime } = fixture
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       spawn: async () => {
         fixture.bindPane(TAB, LEAF, 'pty-woken')
         return { id: 'pty-woken' }
@@ -66,7 +66,7 @@ describe('startPane on a hibernated pane whose terminal printed nothing yet', ()
     const { runtime } = fixture
     const ptyId = `${WORKTREE_ID}@@aaaaaaaa`
     const spawnedSessionIds: (string | undefined)[] = []
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       spawn: async ({ sessionId }) => {
         spawnedSessionIds.push(sessionId)
         const id = sessionId ?? 'pty-fresh'
@@ -94,7 +94,7 @@ describe('startPane on a hibernated pane whose terminal printed nothing yet', ()
     runtime.parts.registry.registerPty(ptyId, WORKTREE_ID, null, { tabId: TAB, leafId: LEAF })
 
     const settleStop = runtime.intentionalPtyStops.mark(ptyId, 'reversible', null)
-    runtime.markPtyStopRequested(ptyId)
+    runtime.parts.ptyHost.markPtyStopRequested(ptyId)
     await runtime.parts.exits.onPtyExit(ptyId, 0)
     settleStop(true)
     await runtime.parts.layout.applyLayoutCommand({

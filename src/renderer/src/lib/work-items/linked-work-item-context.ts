@@ -197,6 +197,7 @@ export function resolveQuickCreateLinkedWorkItemPrompt(
     | null
     | undefined,
   note: string,
+  typedPrompt = '',
   /** Appended after the linked-item draft, e.g. a plugin task's start prompt. */
   agentDraft?: string | null
 ): { prompt: string; draftPrompt: string | null } {
@@ -211,6 +212,14 @@ export function resolveQuickCreateLinkedWorkItemPrompt(
     : null
   const linearDraft = linearBlock ? formatDraftContextBlock(linearBlock) : null
   const linkedUrl = linkedWorkItem?.url?.trim() || null
+  const task = typedPrompt.trim()
+  if (task) {
+    // Sent without review, so the item goes along as identity and link, never as provider prose.
+    return {
+      prompt: [task, linearBlock ?? linkedUrl].filter(Boolean).join('\n\n'),
+      draftPrompt: null
+    }
+  }
   const draftPrompt = linearDraft
     ? [trimmedNote, linearDraft].filter(Boolean).join('\n\n')
     : linkedUrl
