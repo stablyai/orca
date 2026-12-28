@@ -24,14 +24,16 @@ export function useSourcePrefetchEffects(
     selectedRepoSshStatus
   } = groups.runtimeTargetSelection
   const { baseBranch, parentBranchPrefill } = groups.workspaceIdentityState
-  const { setSetupDecision } = groups.asyncComposerState
+  const { keptSetupChoice, setSetupDecision } = groups.asyncComposerState
   const { setupConfig, setupPolicy, shouldWaitForSetupCheck } = groups.derivedComposerState
 
   // Warm PR cache before Start-from opens to avoid its initial loading frame.
-  const canPrefetchSelectedRepoWorkItems = canUseRepoBackedComposerSources({
-    connectionId: selectedRepoConnectionId,
-    status: selectedRepoSshStatus
-  })
+  const canPrefetchSelectedRepoWorkItems =
+    groups.composerTargetStore.preparingWorkspace &&
+    canUseRepoBackedComposerSources({
+      connectionId: selectedRepoConnectionId,
+      status: selectedRepoSshStatus
+    })
 
   const prefetchSshConnectedGeneration =
     selectedRepoConnectionId && selectedRepoSshStatus === 'connected' ? sshConnectedGeneration : 0
@@ -68,9 +70,13 @@ export function useSourcePrefetchEffects(
     selectedRepoIsGit
   ])
 
+  const keptDecision = keptSetupChoice?.repoId === repoId ? keptSetupChoice.decision : undefined
   useEffect(() => {
     setSetupDecision(
-      shouldWaitForSetupCheck ? null : getDefaultSetupDecision(Boolean(setupConfig), setupPolicy)
+      keptDecision ??
+        (shouldWaitForSetupCheck
+          ? null
+          : getDefaultSetupDecision(Boolean(setupConfig), setupPolicy))
     )
-  }, [setupConfig, setupPolicy, shouldWaitForSetupCheck, setSetupDecision])
+  }, [keptDecision, setupConfig, setupPolicy, shouldWaitForSetupCheck, setSetupDecision])
 }

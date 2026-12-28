@@ -16,7 +16,6 @@ import { TaskPageJiraBoard, jiraBoardIssueRefKey } from './task-page-jira-board'
 import type { TaskPageJiraBoardSection } from './task-page-jira-board-sections'
 import { JiraBoardMoveDialog, type JiraBoardMovePrompt } from './task-page-jira-board-move-dialog'
 import { applyJiraBoardMove, getJiraBoardMoveTransitions } from './task-page-jira-board-move'
-import { formatRelativeTime } from '../../task-page-source-context'
 import {
   enqueueJiraIssueMutation,
   jiraIssueRequestScope
@@ -228,7 +227,6 @@ export function TaskPageJiraBoardView({
         showSiteContext={showSiteContext}
         onOpenIssue={onOpenIssue}
         onStartWorkspace={onStartWorkspace}
-        formatUpdatedAt={formatRelativeTime}
         updatingIssueKeys={
           new Set(
             loading || !target
