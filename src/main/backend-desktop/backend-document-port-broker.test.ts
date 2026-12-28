@@ -6,6 +6,7 @@ import { EventEmitter } from 'node:events'
 import { MessageChannel, type MessagePort as NodeMessagePort } from 'node:worker_threads'
 import { describe, expect, it, vi } from 'vitest'
 import { BackendDocumentPeers } from '../backend/backend-document-peers'
+import { WslHostVisibleWorkByWindow } from '../ipc/wsl/wsl-host-visible-work-windows'
 import { BackendDocumentSenderLifecycle } from '../backend/backend-document-sender-lifecycle'
 import { requestTerminalTabCloseFromRenderer } from '../window/renderer-relays/terminal-tab-close-request-relay'
 import {
@@ -746,6 +747,24 @@ it('preserves a page across port loss and releases its sender in either close or
   expect(pages.admit(last)).toBe(false)
   expect(pages.current(1)).toBeUndefined()
   expect(senders.count()).toBe(0)
+})
+
+it('keeps the replacement document’s WSL work when the old document closes late', () => {
+  let visible: string[] = []
+  const work = new WslHostVisibleWorkByWindow((ids) => {
+    visible = ids
+  })
+  const senders = createBackendSyntheticSenderRegistry()
+  const old = senders.get(1)
+  const replacement = createBackendSyntheticSenderRegistry()
+  const current = replacement.get(1)
+  work.report(old, ['first'])
+  work.report(current, ['busy'])
+  senders.cleanup(1)
+  expect(visible).toEqual(['busy'])
+  work.report(old, ['late'])
+  replacement.cleanup(1)
+  expect(visible).toEqual([])
 })
 
 it('retires server output and keeps the replacement page out of the old stream', () => {

@@ -1,4 +1,10 @@
+export { forwardWslSignalsToBackend } from './backend-wsl-signals'
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
+import { WSL_HOST_PUSH_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
+import {
+  oncePerDistro,
+  WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL
+} from '#shared/remote-runtime/wsl-hosts/wsl-orcad-account-notice'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
 import { app, BrowserWindow, powerMonitor, session, shell, webContents } from 'electron'
 import { CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL } from '#shared/agent-accounts/codex/codex-auth-errors'
@@ -19,9 +25,7 @@ import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
   BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL,
-  BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL,
-  BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
-  BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL
+  BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL
 } from '../../../shared/backend/backend-control-lane'
 import { BACKEND_FILESYSTEM_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
 import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-notebook-ipc-channels'
@@ -62,7 +66,6 @@ import {
   sendToMainWindow,
   sendToSenderWindow
 } from '../../window/app-window-routing'
-import { onWslDistroLaunchSignal } from '../../wsl/discovery/wsl-distro-launch-signal'
 import { openAccountSignInLink } from '../accounts/account-sign-in-link-opener'
 import {
   broadcastGitHubWorkItemMutation,
@@ -84,6 +87,10 @@ export type DesktopUiStateChangedHandler = (ui: unknown) => void
 let windowHostActionHandler: DesktopWindowHostActionHandler | null = null
 let settingsSnapshotHandler: DesktopSettingsSnapshotHandler | null = null
 let uiStateChangedHandler: DesktopUiStateChangedHandler | null = null
+
+const notifyAccountNotApplied = oncePerDistro((distro) =>
+  sendToAllFullWindows(WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL, { distro })
+)
 
 const SENDER_ONLY_HOST_SEND_CHANNELS = new Set<string>([
   'ownership:createdElsewhere',
@@ -135,42 +142,6 @@ export function setDesktopUiStateChangedHandler(
   handler: DesktopUiStateChangedHandler | null
 ): void {
   uiStateChangedHandler = handler
-}
-
-/** Windows only: forwards window focus and main-side WSL launch signals to the backend. */
-export function forwardWslSignalsToBackend(
-  backend: Pick<BackendRuntimeControlClient, 'callRuntimeControl'>,
-  isQuitting: () => boolean
-): () => void {
-  if (process.platform !== 'win32') {
-    return () => {}
-  }
-  const notify = (
-    channel:
-      | typeof BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL
-      | typeof BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
-    args: unknown[]
-  ): void => {
-    if (isQuitting()) {
-      return
-    }
-    void backend
-      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
-        channel,
-        senderId: 0,
-        args
-      })
-      .catch(() => {})
-  }
-  const onFocus = (): void => notify(BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL, [])
-  app.on('browser-window-focus', onFocus)
-  const stopLaunch = onWslDistroLaunchSignal((distro) =>
-    notify(BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL, [distro])
-  )
-  return () => {
-    app.off('browser-window-focus', onFocus)
-    stopLaunch()
-  }
 }
 
 /** Forwards OS sleep and wake lifecycle transitions from Electron main to the desktop backend. */
@@ -376,6 +347,31 @@ export async function handleDesktopHostAction(
   return applySavedProxySettings(parsed)
 }
 
+function routeWslHostSend(
+  parsed: Extract<BackendRuntimeCoreIpcHostParams, { op: 'send' }>
+): boolean {
+  if (parsed.channel === WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL) {
+    const event = parsed.args[0]
+    if (
+      event &&
+      typeof event === 'object' &&
+      'distro' in event &&
+      typeof event.distro === 'string'
+    ) {
+      notifyAccountNotApplied(event.distro)
+    }
+    return true
+  }
+  if (parsed.channel === 'wslHosts:awake') {
+    const [id, statuses] = parsed.args
+    if (typeof id === 'string' && Array.isArray(statuses)) {
+      state.agentAwakeService?.setWslHostStatuses(id, statuses)
+    }
+    return true
+  }
+  return false
+}
+
 /** Routes backend `runtime-ipc.host` `op: 'send'` pushes to main-owned windows. */
 export function routeBackendHostSend(
   parsed: Extract<BackendRuntimeCoreIpcHostParams, { op: 'send' }>,
@@ -423,6 +419,9 @@ export function routeBackendHostSend(
     }
     return
   }
+  if (routeWslHostSend(parsed)) {
+    return
+  }
   if (
     parsed.channel === CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL ||
     parsed.channel === RATE_LIMIT_UPDATE_CHANNEL
@@ -435,6 +434,7 @@ export function routeBackendHostSend(
     return
   }
   if (
+    WSL_HOST_PUSH_CHANNELS.some((channel) => channel === parsed.channel) ||
     isCatalogBroadcast(parsed.channel) ||
     BACKEND_SSH_HOST_SEND_CHANNELS.some((channel) => channel === parsed.channel)
   ) {
