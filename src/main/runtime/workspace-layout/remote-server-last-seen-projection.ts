@@ -3,6 +3,7 @@
 
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { editorTabFile } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import {
   FACT_SESSION_FIELDS,
   VIEW_SESSION_FIELDS,
@@ -163,11 +164,7 @@ export function projectLastSeenWorkspaceSessionResult(
           const record = layout.browserTabs.find((b) => b.id === tab.entityId)
           labels[tab.id] = tab.customTitle?.trim() || record?.label?.trim() || 'Browser'
         } else if (tab.kind === 'editor' || tab.kind === 'diff') {
-          const file =
-            tab.editorView?.file ??
-            layout.editorFiles.find(
-              (f) => f.filePath === tab.entityId || tab.entityId.endsWith(`:${f.filePath}`)
-            )
+          const file = tab.editorView?.file ?? editorTabFile(layout, tab.entityId)
           const path = file?.relativePath || file?.filePath
           labels[tab.id] = tab.customTitle?.trim() || (path ? fileBaseName(path) : 'Editor')
         }

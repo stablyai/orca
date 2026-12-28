@@ -11,7 +11,7 @@ import { botAgentLabel } from '../core/bot-presentation'
 import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/tools/bot-tool-labels'
 import { botToolErrorMessage, removeBotTool } from '../tools/bot-tools-client'
 import { useBotToolSignInAction } from '../tools/bot-tool-sign-in-action'
-import { retryBotToolCheck } from '@/lib/bots/settings/bot-tools-revision'
+import { retryToolsFor } from '../tools/bot-tool-reads'
 import {
   BotConnectorDetails,
   BotConnectorRowFrame,
@@ -79,14 +79,16 @@ export function BotToolAppRow({
   }
   const checkAgain: BotConnectorFix = {
     label: t('bots.toolApp.checkAgain', 'Check again'),
-    onClick: retryBotToolCheck,
+    onClick: () => retryToolsFor(bot),
     disabled: busy
   }
   const owned = tool.signIn
   const signsIn = botToolAppSignsIn(entry)
   const signInAction = useBotToolSignInAction(bot, tool, problem)
   const { started } = signInAction
-  const keyFix = useBotToolKeyFix(tool, busy)
+  const isTeammate = Boolean(bot.shareViewer)
+  const rawKeyFix = useBotToolKeyFix(tool, busy)
+  const keyFix = isTeammate ? null : rawKeyFix
   const problemText = botToolProblemText(problem, t)
   // Orca's own sentence is the row's line; the mono body is for host text only.
   const reasonLine =
@@ -143,15 +145,19 @@ export function BotToolAppRow({
       wrapDescription={face.line === reasonLine}
       defaultOpen={defaultOpen === true || started}
       actions={{
-        extra: [
-          {
-            key: 'edit',
-            label: t('settings.bots.edit', 'Edit'),
-            icon: <Pencil />,
-            onClick: () => setEditing(true),
-            disabled: busy
-          }
-        ],
+        ...(isTeammate
+          ? {}
+          : {
+              extra: [
+                {
+                  key: 'edit',
+                  label: t('settings.bots.edit', 'Edit'),
+                  icon: <Pencil />,
+                  onClick: () => setEditing(true),
+                  disabled: busy
+                }
+              ]
+            }),
         link:
           (owned ? owned.state !== 'signed-in' : problem?.kind === 'sign-in') || !signsIn
             ? null
@@ -210,7 +216,7 @@ export function BotToolAppRow({
               ])
         ]}
       />
-      {keyFix?.entering ? (
+      {!isTeammate && keyFix?.entering ? (
         <BotToolKeyEntry bot={bot} name={tool.name} onClose={keyFix.close} />
       ) : null}
       {signInAction.pasteBack ? <BotToolFinishSignIn bot={bot} name={tool.name} openAgain /> : null}

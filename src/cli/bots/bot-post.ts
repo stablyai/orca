@@ -8,12 +8,6 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { readMessageText } from '../slack/slack-action-args'
 import { findBot } from './bot'
 
-export type BotPostResult = {
-  status: 'queued'
-  source: 'lark' | 'telegram' | 'imessage'
-  place: string
-}
-
 export const BOT_POST_HANDLERS: Record<string, CommandHandler> = {
   'bot post': async ({ flags, client, json, cwd }) => {
     if (getRequiredStringFlag(flags, 'to').trim().toLowerCase() !== 'owner') {
@@ -22,7 +16,7 @@ export const BOT_POST_HANDLERS: Record<string, CommandHandler> = {
     const text = await readMessageText(flags, cwd, true)
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
-    const result = await client.call<BotPostResult>('connector.postOwner', {
+    const result = await client.call('connector.postOwner', {
       ...callerChat(),
       ...(botId ? { botId } : {}),
       postId: randomUUID(),

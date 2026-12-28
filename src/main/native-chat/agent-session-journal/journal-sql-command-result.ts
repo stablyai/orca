@@ -1,3 +1,4 @@
+import { journalTaskCall } from '#shared/agent-session/journal/agent-session-journal-task-list'
 import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
 import { nativeChatTaskListTool } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import { readAntigravityPlanFrame } from '../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
@@ -74,7 +75,9 @@ export function finishJournalSqlCommand(
   const historyCatchUp = isHistoryCatchUp(command)
   let planWrite: JournalWriterCommit['planWrite']
   const boundedItems = result.items.map((item) => {
-    const write = item.body.kind === 'tool-call' && nativeChatTaskListTool(item.body.name)
+    const write =
+      item.body.kind === 'tool-call' &&
+      nativeChatTaskListTool(journalTaskCall(item.itemId, item.body).name)
     const removal =
       !planWrite &&
       item.body.kind === 'status' &&

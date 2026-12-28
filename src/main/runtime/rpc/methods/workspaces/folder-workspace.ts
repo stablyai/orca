@@ -2,6 +2,7 @@ import { isConsentDesktop } from '../host-management/agent-cli-consent-desktop'
 import { isThreadHomeRequestOrGroup } from '../../../../../shared/folder-workspaces/thread-home'
 import { resolveWorkspaceStatusInput } from '#shared/workspace/status/workspace-status-warning'
 import { defineMethod, type RpcContext } from '../../core'
+import { rememberClientWrite } from '../client-writes/client-write-answers'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { assertNotBotGroupHomeFolderWorkspace } from '../../../../bots/groups/bot-group-runtime'
@@ -55,17 +56,21 @@ export const FOLDER_WORKSPACE_METHODS = [
     // Also admits agent.launch's create-folder-workspace target; the host checks the group's setup trust itself.
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: FolderWorkspaceCreate,
-    handler: async (params, context) => {
+    handler: async ({ clientWriteId, ...params }, context) => {
       if (isThreadHomeRequestOrGroup(params.projectGroupId) && !isConsentDesktop(context)) {
         throw new Error('folder_workspace_project_group_not_found')
       }
       const viewerSupported = terminalImageViewerSupported(context)
-      return context.runtime.createFolderWorkspace({
-        ...params,
-        signal: context.signal,
-        creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context),
-        ...(viewerSupported !== undefined ? { terminalImageViewerSupported: viewerSupported } : {})
-      })
+      return rememberClientWrite('folderWorkspace.create', clientWriteId, context, () =>
+        context.runtime.createFolderWorkspace({
+          ...params,
+          signal: context.signal,
+          creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context),
+          ...(viewerSupported !== undefined
+            ? { terminalImageViewerSupported: viewerSupported }
+            : {})
+        })
+      )
     }
   }),
   defineMethod({
@@ -106,7 +111,7 @@ export const FOLDER_WORKSPACE_METHODS = [
     handler: async (params, context) => {
       const { runtime } = context
       assertMobileCanChangeFolder(context, params.folderWorkspaceId)
-      assertNotBotGroupHomeFolderWorkspace(runtime, params.folderWorkspaceId)
+      assertNotBotGroupHomeFolderWorkspace(runtime.parts.orchestration, params.folderWorkspaceId)
       const remove = (beforeCallerStop?: BeforeCallerStop) =>
         runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
           requireUniqueId: params.requireUniqueId,

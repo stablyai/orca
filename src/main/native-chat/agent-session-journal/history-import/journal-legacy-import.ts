@@ -162,49 +162,50 @@ async function prepareOpenCodeImport(input: {
   limits: JournalPayloadLimits
 }): Promise<PreparedLegacyImport> {
   const dbPath = input.options?.filePath
+  const zcodeAgent = input.agent === 'zcode' ? ('zcode' as const) : undefined
   if (input.options?.source) {
     if (!dbPath) {
       return { ok: false, error: 'The conversation database is unavailable.' }
     }
     try {
-      await validateAdoptedOpenCodeSource(dbPath, input.options.source, input.options.signal)
+      await validateAdoptedOpenCodeSource(
+        dbPath,
+        input.options.source,
+        input.options.signal,
+        zcodeAgent
+      )
     } catch (err) {
       return { ok: false, error: errorMessage(err), cause: err }
     }
   }
   const read = await readOpenCodeNativeChatTranscriptFull(
     input.sessionId,
-    dbPath ? { resolveDbPath: async () => dbPath } : {}
+    dbPath ? { resolveDbPath: async () => dbPath } : {},
+    input.options?.signal,
+    zcodeAgent
   )
   if ('error' in read) {
     return { ok: false, error: read.error }
   }
   const retained = createNewestItemWindow(MAX_LEGACY_IMPORT_RETAINED_BYTES)
-  for (const message of read.messages) {
-    retained.push(
-      replacementItem(
-        message,
-        {
+  const itemIdentity = (recordId: string): ids.AgentJournalItemIdentity =>
+    zcodeAgent
+      ? { provider: 'zcode', sessionId: input.sessionId, uuid: recordId }
+      : {
           provider: 'legacy',
           agent: input.agent,
           sessionId: input.sessionId,
-          recordId: message.id
-        },
-        input.limits
-      )
-    )
+          recordId
+        }
+  for (const message of read.messages) {
+    retained.push(replacementItem(message, itemIdentity(message.id), input.limits))
   }
   return {
     ok: true,
     items: retained.items(),
     sourceEmpty: read.sourceEmpty === true,
     forkTipItemIds: read.forkTipItemIds?.map((recordId) =>
-      agentJournalItemKey({
-        provider: 'legacy',
-        agent: input.agent,
-        sessionId: input.sessionId,
-        recordId
-      })
+      agentJournalItemKey(itemIdentity(recordId))
     )
   }
 }
