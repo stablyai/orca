@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check Electron mocks without a downloaded binary
+run-name: Compare SQL test worker builds, publication and cleanup
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Measure Electron install avoided by nine mocked test suites
+    name: Compare eight journal test suites on one Linux runner
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -25,18 +25,18 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: a54ffc46207bd8117460ed51d1911385893deaba
-          fetch-depth: 2
+          ref: 44212a3180c3d235818f7a48aa3b632b9af0ca4a
+          fetch-depth: 5
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Verify case parity and measure first and installed runs
+      - name: Verify worker bundle contents and measure time and memory
         shell: bash
         run: |
           set -euo pipefail
-          export RUNDIR="$RUNNER_TEMP/mocks"
+          export RUNDIR="$RUNNER_TEMP/journal"
           export CANDIDATES="$RUNDIR"
           mkdir -p "$RUNDIR"
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
@@ -98,87 +98,194 @@ jobs:
           PROBE
           cat > "$CANDIDATES/compare.py" <<'PROBE'
           from pathlib import Path
-          from statistics import mean
-          import json,os,re,subprocess as sp,sys
+          import os,sys,subprocess as sp,json,re,statistics
+          from proof import instrumented,check
           d=Path(os.environ['CANDIDATES'])
           def git(*args):
            return sp.check_output(['git',*args],timeout=25)
-          assert git('rev-parse','HEAD').strip()==b'a54ffc46207bd8117460ed51d1911385893deaba'
-          assert git('rev-parse','HEAD^').strip()==b'dfa9ba55dd1c70726749c03ad5053b7655df745a'
-          files=['src/main/ipc/runtime-environments/shared-host-session-retention.test.ts', 'src/main/ipc/runtime-environments/teammate-view/teammate-view-channel.test.ts', 'src/main/persistence/loading-store/workspace-sessions/teammate-homes-session-partition.test.ts', 'src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-late-rewrite.test.ts', 'src/main/persistence/moving-wsl-projects/terminal-state/wsl-move-typed-text.test.ts', 'src/main/persistence/window-session-write.test.ts', 'src/main/runtime/window-ownership/window-ownership-local-project-rehydration.test.ts', 'src/main/runtime/window-ownership/window-ownership-move-back-rehydration.test.ts', 'src/main/runtime/window-ownership/window-ownership-write-gate.test.ts']
-          assert sorted(git('diff','--name-only','HEAD^','HEAD').decode().splitlines())==sorted(files)
-          versions={'before':{p:git('show',f'HEAD^:{p}')for p in files},'after':{p:Path(p).read_bytes()for p in files}}
+          assert git('rev-parse','HEAD').strip()==b'44212a3180c3d235818f7a48aa3b632b9af0ca4a'
+          assert git('rev-parse','HEAD~4').strip()==b'ec49fff901c603f1f9ab6c7c3ee77ac8e5c00509'
+          fixture='src/main/native-chat/agent-session-journal/sql-writer/journal-sql-worker-bundle.test-fixture.ts'
           wrapper='config/scripts/test-runtime/execution-policy/run-vitest.mjs'
-          single=[next(p for p in files if p.endswith('wsl-move-typed-text.test.ts'))]
-          electron=Path('node_modules/electron')
-          assert (electron/'index.js').is_file()
-          archive=d/'downloads'
+          parser='config/scripts/test-runtime/execution-policy/vitest-changed-precheck.mjs'
+          runtemp='config/scripts/test-runtime/execution-policy/vitest-run-temp-directory.mjs'
+          paths=[wrapper,parser,fixture,runtemp]
+          assert sorted(git('diff','--name-only','HEAD~4','HEAD').decode().splitlines())==sorted(paths)
+          versions={'before':{p:git('show',f'HEAD~4:{p}')for p in paths},'after':{p:Path(p).read_bytes()for p in paths}}
+          testfiles=['src/main/acp/timeline/acp-tool-images.test.ts', 'src/main/codex/structured/threads/codex-thread-catch-up-retry.test.ts', 'src/main/github/pr-watch/pr-event-delivery.test.ts', 'src/main/native-chat/agent-session-attachments/agent-session-attachment-store.test.ts', 'src/main/native-chat/agent-session-attachments/agent-session-attachment-sweep.test.ts', 'src/main/native-chat/agent-session-journal/database/journal-legacy-custody.performance.test.ts', 'src/main/native-chat/agent-session-journal/sql-writer/journal-sql-owner-reopen.test.ts', 'src/main/pi/rpc/history/rpc-history-catch-up.test.ts']
           linux=sys.platform.startswith('linux')
-          def status():
-           dist=electron/'dist'
-           marker=electron/'path.txt'
-           return (marker.is_file(),dist.is_dir(),sum(p.stat().st_size for p in dist.rglob('*') if p.is_file()),sum(p.stat().st_size for p in archive.rglob('*') if p.is_file()))
-          original=status()
-          print('Electron marker, dist, extracted bytes and archive bytes on entry',original,flush=True)
-          assert original==(False,False,0,0),original
-          cases_by_size={1:set(),9:set()}
-          def run(name,label):
+          allcases=set()
+          def run(name,mode,proof=False):
            for p,b in versions[name].items():Path(p).write_bytes(b)
-           subset=single if label=='first' else files
-           cache=d/('cache-'+name+('-single' if label=='first' else '-all'))
+           trace=d/(name+'-'+mode+'.jsonl')
+           cache=d/('cache-'+name)
            cache.mkdir(exist_ok=True)
-           env={**os.environ,'NO_COLOR':'1','ORCA_UNIT_MODULE_CACHE_PATH':str(cache),'ORCA_UNIT_MODULE_CACHE_SHARED':'1','electron_config_cache':str(archive)}
-           for var in ['CI','GITHUB_ACTIONS','FORCE_COLOR','ELECTRON_OVERRIDE_DIST_PATH']:env.pop(var,None)
-           if not linux and name=='before':
-            env['ELECTRON_OVERRIDE_DIST_PATH']=str(d/'unused')
-           args=['node',wrapper,'run','--config','config/vitest.config.ts',*subset,'--maxWorkers=2','--reporter=verbose']
-           if linux:args=[sys.executable,str(d/'meter.py'),name,label,*args]
-           p=sp.run(args,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf-8',errors='replace',env=env,timeout=220)
-           print(name,label,p.stdout[-(960 if p.returncode==0 else 5000):],flush=True)
+           env={**os.environ,'NO_COLOR':'1','JLOG':str(trace),'ORCA_UNIT_MODULE_CACHE_PATH':str(cache),'ORCA_UNIT_MODULE_CACHE_SHARED':'1'}
+           for var in ['CI','GITHUB_ACTIONS','FORCE_COLOR']:env.pop(var,None)
+           if proof:
+            Path(fixture).write_text(instrumented(Path(fixture).read_text(encoding='utf-8'),name=='before'),encoding='utf-8')
+           args=['node',wrapper,('--run' if mode=='fallback' else 'run'),'--config','config/vitest.config.ts',*testfiles,'--maxWorkers=2','--reporter=verbose']
+           if linux and not proof:args=[sys.executable,str(d/'meter.py'),name,mode,*args]
+           p=sp.run(args,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf-8',errors='replace',env=env,timeout=182)
+           print(name,mode,p.stdout[-1850:],flush=True)
            p.check_returncode()
            out=re.sub(r'\x1b\[[0-9;]*m','',p.stdout)
-           assert re.search(r'\bTest Files\s+'+str(len(subset))+' passed',out)
-           cases=sorted(re.sub(r'\s+\d+(?:\.\d+)?m?s\s*$','',x).strip()for x in re.findall(r'\|(?:node-runtime|bun|bun-shared)\| [^\n]* > [^\n]*',out))
-           assert len(cases)==(7 if len(subset)==1 else 48),len(cases)
-           caseSet=cases_by_size[len(subset)]
-           caseSet.add(tuple(cases))
-           assert len(caseSet)==1
-           print('CHECK',name,label,len(cases),'cases. Electron:',status(),'installer messages',out.count('Downloading Electron binary...'),'teardown warnings',out.count('[active-view] Failed to persist preference'),flush=True)
-           assert '[active-view] Failed to persist preference' not in out
-           return status()
+           assert re.search(r'\bTest Files\s+8 passed',out)
+           cases=sorted(re.sub(r'\s+\d+(?:\.\d+)?m?s\s*$','',x).strip() for x in re.findall(r'\|(?:node-runtime|bun|bun-shared)\| [^\n]* > [^\n]*',out))
+           assert len(cases)==21,len(cases)
+           allcases.add(tuple(cases))
+           assert len(allcases)==1
+           if proof:
+            return check(trace,len(testfiles),sys.platform=='win32' or name=='before' or mode=='fallback')
           try:
-           if linux:assert run('after','first')==original
-           assert run('after','nine')==original
            if linux:
-            downloaded=run('before','first')
-            assert downloaded[:2]==(True,True) and min(downloaded[2:])>10000000
-           else:downloaded=original
-           assert run('before','nine')==downloaded
-           if linux:
-            for name in ('before','after','after','before'):
-             assert run(name,'warm')==downloaded
-           print('MATCH: 48 cases in nine files. All nine run before the Electron binary is present.',flush=True)
+            for name in ('before','after'):run(name,'cold')
+            for name in ('after','before','before','after'):run(name,'warm')
+           before=run('before','probe',True)
+           after=run('after','probe',True)
+           fallback=run('after','fallback',True)
+           assert before==after==fallback
+           print('Windows suite-local fallback'if sys.platform=='win32'else'Private POSIX run directory')
+           print('MATCH: 21 cases, 8 files. Writer and reader SHA-256 match for private, shared and fallback builds. Directories cleaned.',flush=True)
           finally:
            for p,b in versions['after'].items():Path(p).write_bytes(b)
-          git('diff','--exit-code','--',*files)
+          git('diff','--exit-code','--',*paths)
           if not linux:sys.exit(0)
           rows=[json.loads(r)for r in (d/'metrics').read_text().splitlines()]
-          summary=['### Electron mock comparison','', 'First = one seven-case file on fresh transforms and no installed Electron. The candidate ran first. Nine = all nine files on separate cold transforms. The original started with the binary installed. Warm = opposite orders on the same runner. Identical test names per input. No app launch.','',f'Original download {downloaded[3]/1048576:.1f} MiB, extracted files {downloaded[2]/1048576:.1f} MiB. Candidate required neither.','','| Run | Version | n | Wall s | CPU s | Peak MiB | MiB seconds | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
-          for label in ['first','nine','warm']:
+          summary=['### Run-scoped SQLite test workers','', 'Both versions ran the same 21 test cases in 8 files on two cores. The measured commands use the standard launcher with separate caches. Warm pairs ran in opposite orders. Separate unmeasured probes compare both worker files by SHA-256 and verify directory cleanup.','','| Run | Version | n | Wall s | CPU s | Peak MiB | MiB seconds | esbuild MiB seconds | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|---:|']
+          for label in ['cold','warm']:
            for name in ['before','after']:
             sel=[r for r in rows if r['kind']==name and r['label']==label]
             assert len(sel)==(2 if label=='warm'else 1)
-            summary.append(f'| {label} | {name} | {len(sel)} | '+' | '.join(f'{mean(r[k]for r in sel):.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
+            summary.append(f'| {label} | {name} | {len(sel)} | '+' | '.join(f'{statistics.mean(r[k]for r in sel):.3f}'for k in ('wall','cpu','pss','memorySeconds','compilerMemory','writes'))+' |')
           print(*summary,sep='\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
           PROBE
+          cat > "$CANDIDATES/proof.py" <<'PROBE'
+          from pathlib import Path
+          import os,sys,re,collections
+          instrument="""import { appendFileSync, readFileSync } from 'node:fs'
+          import { createHash } from 'node:crypto'
+          function record(name:string, path:string) {
+            const hashes=['journal-sql-worker-entry.js','journal-sql-reader-entry.js'].map(f=>createHash('sha256').update(readFileSync(join(path,f))).digest('hex'))
+            appendFileSync(process.env.JLOG!,JSON.stringify({name,path,hashes,runtime:process.versions.bun?'bun':'node'})+'\\n')
+          }
+          """
+          def instrumented(t,old):
+           out=instrument+t.replace('  } finally {',"""    record('built', """+('bundleRoot' if old else 'staging')+""")
+            } finally {""")
+           if not old:
+            out=out.replace('existsSync(sharedRoot)) {\n    return','existsSync(sharedRoot)) {\n    record("read",sharedRoot)\n    return')
+           return out.replace('\n})\nafterAll',"\n  record('ready',"+('bundleRoot' if old else 'sharedRoot || staging')+')\n})\nafterAll')
+          def check(path,n,solo):
+           import json
+           rows=[json.loads(x)for x in Path(path).read_text(encoding='utf-8').splitlines()]
+           builds=[x for x in rows if x['name']=='built']
+           ready=[x for x in rows if x['name']!='built']
+           assert len(ready)==n,(len(ready),n)
+           assert all(not Path(r['path']).exists() for r in rows)
+           paths={r['path']for r in ready}
+           print('PROOF',len(ready),'suites,',len(builds),'builds,',len(paths),'roots,',collections.Counter(r['runtime'] for r in ready),flush=True)
+           assert (len(paths)==n and len(builds)==n) if solo else len(paths)==1 and 1<=len(builds)<=2
+           hashes={tuple(r['hashes'])for r in rows}
+           assert len(hashes)==1,hashes
+           return hashes.pop()
+          if __name__=='__main__':
+           d=Path(__file__).parent
+           for n in ('old','candidate','fallback'):
+            if n=='fallback':
+             text=(d/'candidate.mjs').read_text().replace('runTemp = createRunTempDirectory()', 'runTemp = null')
+             (d/'fallbackproof.mjs').write_text(text)
+            else:(d/(n+'proof.mjs')).write_bytes((d/(n+'.mjs')).read_bytes())
+            (d/(n+'proof.ts')).write_text(instrumented((d/('candidate.ts' if n=='fallback' else n+'.ts')).read_text(),n=='old'))
+          PROBE
+          cat > "$CANDIDATES/flags.mjs" <<'PROBE'
+          import {parseCLI} from 'vitest/node'
+          import {isOneShotRun,parseChangedArg} from './config/scripts/test-runtime/execution-policy/vitest-changed-precheck.mjs'
+          import assert from 'node:assert/strict'
+          let watch=0, oneShot=0, fallback=0, rejected=0
+          const variants = ['--watch','-w','--w','--watch=1','--watch=true','--w=true','-tw','-uw','-wu','-wt','--watch.x','--watch=false','--no-watch','--silent=true','--disableConsoleIntercept','--maxWorkers=2','--run','--passWithNoTests','--reporter=verbose','-u','-t=basic','--sequence.seed=1']
+          for(const flag of variants){
+           for(const opts of [[flag],['--changed',flag],[flag,'--changed=HEAD']]) {
+            const args=['run',...opts,'some.test.ts']
+            let parsed
+            try {parsed=parseCLI(['vitest',...args])} catch(error) {console.log('Rejected by installed CLI',flag,error.message.slice(0,85));rejected++;continue}
+            const {options}=parsed
+            const one=isOneShotRun(args)
+            if (options.watch || !options.run) {
+             assert.equal(one,false,flag)
+             assert.equal(parseChangedArg(args),undefined,flag)
+             watch++
+            } else if (one) oneShot++
+            else fallback++
+           }
+          }
+          assert.ok(watch>=25)
+          assert.ok(oneShot>=21)
+          for (const op of ['related','watch','dev','list','']) assert.equal(isOneShotRun([op,'some.test.ts']),false)
+          assert.equal(parseChangedArg(['run','--changed','--maxWorkers=2']),true)
+          assert.equal(parseChangedArg(['run','--changed=main']),'main')
+          console.log('CLI checked', {watch,oneShot,fallback,rejected})
 
-          timeout 125s taskset -c "$cpus" pnpm run build:packages
+          import { statSync, existsSync } from 'node:fs'
+          import { createRunTempDirectory } from './config/scripts/test-runtime/execution-policy/vitest-run-temp-directory.mjs'
+          if(process.platform!=='win32'){
+            const prev=process.umask(0)
+            try {
+              for(const mask of [0,0o002,0o022,0o077]){
+                process.umask(mask)
+                const run=createRunTempDirectory()
+                assert.ok(run)
+                try {
+                  assert.equal(statSync(run.path).mode&0o777,0o700)
+                } finally {
+                  run.remove()
+                }
+                assert.equal(existsSync(run.path),false)
+              }
+              console.log('PRIVATE: mode 0700 under umasks 000, 002, 022 and 077. Cleaned.')
+            } finally {process.umask(prev)}
+          }
+
+          import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
+          import { join } from 'node:path'
+          function verify(base,expected) {
+           const temp=createRunTempDirectory({base})
+           assert.ok(temp)
+           try {
+            assert.equal(temp.canShareBundles,expected)
+           } finally {temp.remove()}
+          }
+          if(process.platform==='win32') {
+           verify(undefined,false)
+          } else {
+           const parent=process.env.VERIFY_BASE||realpathSync('/tmp')
+           const probe=mkdtempSync(join(parent,'j'))
+           try{
+            const sub=join(probe,'a')
+            mkdirSync(sub,{mode:0o700})
+            const link=join(probe,'l')
+            symlinkSync(sub,link)
+            assert.ok(sub.length+14<=50, sub)
+            verify(sub,true)
+            verify(link,false)
+            chmodSync(probe,0o770)
+            verify(probe,false)
+            verify(sub,false)
+            chmodSync(probe,0o1777)
+            verify(sub,true)
+            chmodSync(probe,0o700)
+            console.log('Verified private, symlink, group-writable, inherited and sticky temporary directories')
+           } finally {rmSync(probe,{force:true,recursive:true})}
+          }
+          PROBE
+
+          timeout 18s taskset -c "$cpus" node --input-type=module <"$CANDIDATES/flags.mjs"
           timeout 940s taskset -c "$cpus" python3 "$CANDIDATES/compare.py"
 
   platform:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare nine Electron mocks on ${{ matrix.os }}
+    name: Compare journal worker files on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 16
     strategy:
@@ -196,8 +303,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: a54ffc46207bd8117460ed51d1911385893deaba
-          fetch-depth: 2
+          ref: 44212a3180c3d235818f7a48aa3b632b9af0ca4a
+          fetch-depth: 5
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
         with:
@@ -205,88 +312,195 @@ jobs:
           native-runtime: node
           node-version: '24'
 
-      - name: Run with Electron missing and compare cases
+      - name: Verify shared publication and cleanup
         shell: bash
         run: |
           set -euo pipefail
           export PYTHONUTF8=1
-          export CANDIDATES="$RUNNER_TEMP/mocks"
+          export CANDIDATES="$RUNNER_TEMP/journal"
           mkdir -p "$CANDIDATES"
-          pnpm run build:packages
           cat > "$CANDIDATES/compare.py" <<'PROBE'
           from pathlib import Path
-          from statistics import mean
-          import json,os,re,subprocess as sp,sys
+          import os,sys,subprocess as sp,json,re,statistics
+          from proof import instrumented,check
           d=Path(os.environ['CANDIDATES'])
           def git(*args):
            return sp.check_output(['git',*args],timeout=25)
-          assert git('rev-parse','HEAD').strip()==b'a54ffc46207bd8117460ed51d1911385893deaba'
-          assert git('rev-parse','HEAD^').strip()==b'dfa9ba55dd1c70726749c03ad5053b7655df745a'
-          files=['src/main/ipc/runtime-environments/shared-host-session-retention.test.ts', 'src/main/ipc/runtime-environments/teammate-view/teammate-view-channel.test.ts', 'src/main/persistence/loading-store/workspace-sessions/teammate-homes-session-partition.test.ts', 'src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-late-rewrite.test.ts', 'src/main/persistence/moving-wsl-projects/terminal-state/wsl-move-typed-text.test.ts', 'src/main/persistence/window-session-write.test.ts', 'src/main/runtime/window-ownership/window-ownership-local-project-rehydration.test.ts', 'src/main/runtime/window-ownership/window-ownership-move-back-rehydration.test.ts', 'src/main/runtime/window-ownership/window-ownership-write-gate.test.ts']
-          assert sorted(git('diff','--name-only','HEAD^','HEAD').decode().splitlines())==sorted(files)
-          versions={'before':{p:git('show',f'HEAD^:{p}')for p in files},'after':{p:Path(p).read_bytes()for p in files}}
+          assert git('rev-parse','HEAD').strip()==b'44212a3180c3d235818f7a48aa3b632b9af0ca4a'
+          assert git('rev-parse','HEAD~4').strip()==b'ec49fff901c603f1f9ab6c7c3ee77ac8e5c00509'
+          fixture='src/main/native-chat/agent-session-journal/sql-writer/journal-sql-worker-bundle.test-fixture.ts'
           wrapper='config/scripts/test-runtime/execution-policy/run-vitest.mjs'
-          single=[next(p for p in files if p.endswith('wsl-move-typed-text.test.ts'))]
-          electron=Path('node_modules/electron')
-          assert (electron/'index.js').is_file()
-          archive=d/'downloads'
+          parser='config/scripts/test-runtime/execution-policy/vitest-changed-precheck.mjs'
+          runtemp='config/scripts/test-runtime/execution-policy/vitest-run-temp-directory.mjs'
+          paths=[wrapper,parser,fixture,runtemp]
+          assert sorted(git('diff','--name-only','HEAD~4','HEAD').decode().splitlines())==sorted(paths)
+          versions={'before':{p:git('show',f'HEAD~4:{p}')for p in paths},'after':{p:Path(p).read_bytes()for p in paths}}
+          testfiles=['src/main/acp/timeline/acp-tool-images.test.ts', 'src/main/codex/structured/threads/codex-thread-catch-up-retry.test.ts', 'src/main/github/pr-watch/pr-event-delivery.test.ts', 'src/main/native-chat/agent-session-attachments/agent-session-attachment-store.test.ts', 'src/main/native-chat/agent-session-attachments/agent-session-attachment-sweep.test.ts', 'src/main/native-chat/agent-session-journal/database/journal-legacy-custody.performance.test.ts', 'src/main/native-chat/agent-session-journal/sql-writer/journal-sql-owner-reopen.test.ts', 'src/main/pi/rpc/history/rpc-history-catch-up.test.ts']
           linux=sys.platform.startswith('linux')
-          def status():
-           dist=electron/'dist'
-           marker=electron/'path.txt'
-           return (marker.is_file(),dist.is_dir(),sum(p.stat().st_size for p in dist.rglob('*') if p.is_file()),sum(p.stat().st_size for p in archive.rglob('*') if p.is_file()))
-          original=status()
-          print('Electron marker, dist, extracted bytes and archive bytes on entry',original,flush=True)
-          assert original==(False,False,0,0),original
-          cases_by_size={1:set(),9:set()}
-          def run(name,label):
+          allcases=set()
+          def run(name,mode,proof=False):
            for p,b in versions[name].items():Path(p).write_bytes(b)
-           subset=single if label=='first' else files
-           cache=d/('cache-'+name+('-single' if label=='first' else '-all'))
+           trace=d/(name+'-'+mode+'.jsonl')
+           cache=d/('cache-'+name)
            cache.mkdir(exist_ok=True)
-           env={**os.environ,'NO_COLOR':'1','ORCA_UNIT_MODULE_CACHE_PATH':str(cache),'ORCA_UNIT_MODULE_CACHE_SHARED':'1','electron_config_cache':str(archive)}
-           for var in ['CI','GITHUB_ACTIONS','FORCE_COLOR','ELECTRON_OVERRIDE_DIST_PATH']:env.pop(var,None)
-           if not linux and name=='before':
-            env['ELECTRON_OVERRIDE_DIST_PATH']=str(d/'unused')
-           args=['node',wrapper,'run','--config','config/vitest.config.ts',*subset,'--maxWorkers=2','--reporter=verbose']
-           if linux:args=[sys.executable,str(d/'meter.py'),name,label,*args]
-           p=sp.run(args,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf-8',errors='replace',env=env,timeout=220)
-           print(name,label,p.stdout[-(960 if p.returncode==0 else 5000):],flush=True)
+           env={**os.environ,'NO_COLOR':'1','JLOG':str(trace),'ORCA_UNIT_MODULE_CACHE_PATH':str(cache),'ORCA_UNIT_MODULE_CACHE_SHARED':'1'}
+           for var in ['CI','GITHUB_ACTIONS','FORCE_COLOR']:env.pop(var,None)
+           if proof:
+            Path(fixture).write_text(instrumented(Path(fixture).read_text(encoding='utf-8'),name=='before'),encoding='utf-8')
+           args=['node',wrapper,('--run' if mode=='fallback' else 'run'),'--config','config/vitest.config.ts',*testfiles,'--maxWorkers=2','--reporter=verbose']
+           if linux and not proof:args=[sys.executable,str(d/'meter.py'),name,mode,*args]
+           p=sp.run(args,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf-8',errors='replace',env=env,timeout=182)
+           print(name,mode,p.stdout[-1850:],flush=True)
            p.check_returncode()
            out=re.sub(r'\x1b\[[0-9;]*m','',p.stdout)
-           assert re.search(r'\bTest Files\s+'+str(len(subset))+' passed',out)
-           cases=sorted(re.sub(r'\s+\d+(?:\.\d+)?m?s\s*$','',x).strip()for x in re.findall(r'\|(?:node-runtime|bun|bun-shared)\| [^\n]* > [^\n]*',out))
-           assert len(cases)==(7 if len(subset)==1 else 48),len(cases)
-           caseSet=cases_by_size[len(subset)]
-           caseSet.add(tuple(cases))
-           assert len(caseSet)==1
-           print('CHECK',name,label,len(cases),'cases. Electron:',status(),'installer messages',out.count('Downloading Electron binary...'),'teardown warnings',out.count('[active-view] Failed to persist preference'),flush=True)
-           assert '[active-view] Failed to persist preference' not in out
-           return status()
+           assert re.search(r'\bTest Files\s+8 passed',out)
+           cases=sorted(re.sub(r'\s+\d+(?:\.\d+)?m?s\s*$','',x).strip() for x in re.findall(r'\|(?:node-runtime|bun|bun-shared)\| [^\n]* > [^\n]*',out))
+           assert len(cases)==21,len(cases)
+           allcases.add(tuple(cases))
+           assert len(allcases)==1
+           if proof:
+            return check(trace,len(testfiles),sys.platform=='win32' or name=='before' or mode=='fallback')
           try:
-           if linux:assert run('after','first')==original
-           assert run('after','nine')==original
            if linux:
-            downloaded=run('before','first')
-            assert downloaded[:2]==(True,True) and min(downloaded[2:])>10000000
-           else:downloaded=original
-           assert run('before','nine')==downloaded
-           if linux:
-            for name in ('before','after','after','before'):
-             assert run(name,'warm')==downloaded
-           print('MATCH: 48 cases in nine files. All nine run before the Electron binary is present.',flush=True)
+            for name in ('before','after'):run(name,'cold')
+            for name in ('after','before','before','after'):run(name,'warm')
+           before=run('before','probe',True)
+           after=run('after','probe',True)
+           fallback=run('after','fallback',True)
+           assert before==after==fallback
+           print('Windows suite-local fallback'if sys.platform=='win32'else'Private POSIX run directory')
+           print('MATCH: 21 cases, 8 files. Writer and reader SHA-256 match for private, shared and fallback builds. Directories cleaned.',flush=True)
           finally:
            for p,b in versions['after'].items():Path(p).write_bytes(b)
-          git('diff','--exit-code','--',*files)
+          git('diff','--exit-code','--',*paths)
           if not linux:sys.exit(0)
           rows=[json.loads(r)for r in (d/'metrics').read_text().splitlines()]
-          summary=['### Electron mock comparison','', 'First = one seven-case file on fresh transforms and no installed Electron. The candidate ran first. Nine = all nine files on separate cold transforms. The original started with the binary installed. Warm = opposite orders on the same runner. Identical test names per input. No app launch.','',f'Original download {downloaded[3]/1048576:.1f} MiB, extracted files {downloaded[2]/1048576:.1f} MiB. Candidate required neither.','','| Run | Version | n | Wall s | CPU s | Peak MiB | MiB seconds | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
-          for label in ['first','nine','warm']:
+          summary=['### Run-scoped SQLite test workers','', 'Both versions ran the same 21 test cases in 8 files on two cores. The measured commands use the standard launcher with separate caches. Warm pairs ran in opposite orders. Separate unmeasured probes compare both worker files by SHA-256 and verify directory cleanup.','','| Run | Version | n | Wall s | CPU s | Peak MiB | MiB seconds | esbuild MiB seconds | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|---:|']
+          for label in ['cold','warm']:
            for name in ['before','after']:
             sel=[r for r in rows if r['kind']==name and r['label']==label]
             assert len(sel)==(2 if label=='warm'else 1)
-            summary.append(f'| {label} | {name} | {len(sel)} | '+' | '.join(f'{mean(r[k]for r in sel):.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
+            summary.append(f'| {label} | {name} | {len(sel)} | '+' | '.join(f'{statistics.mean(r[k]for r in sel):.3f}'for k in ('wall','cpu','pss','memorySeconds','compilerMemory','writes'))+' |')
           print(*summary,sep='\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
           PROBE
+          cat > "$CANDIDATES/proof.py" <<'PROBE'
+          from pathlib import Path
+          import os,sys,re,collections
+          instrument="""import { appendFileSync, readFileSync } from 'node:fs'
+          import { createHash } from 'node:crypto'
+          function record(name:string, path:string) {
+            const hashes=['journal-sql-worker-entry.js','journal-sql-reader-entry.js'].map(f=>createHash('sha256').update(readFileSync(join(path,f))).digest('hex'))
+            appendFileSync(process.env.JLOG!,JSON.stringify({name,path,hashes,runtime:process.versions.bun?'bun':'node'})+'\\n')
+          }
+          """
+          def instrumented(t,old):
+           out=instrument+t.replace('  } finally {',"""    record('built', """+('bundleRoot' if old else 'staging')+""")
+            } finally {""")
+           if not old:
+            out=out.replace('existsSync(sharedRoot)) {\n    return','existsSync(sharedRoot)) {\n    record("read",sharedRoot)\n    return')
+           return out.replace('\n})\nafterAll',"\n  record('ready',"+('bundleRoot' if old else 'sharedRoot || staging')+')\n})\nafterAll')
+          def check(path,n,solo):
+           import json
+           rows=[json.loads(x)for x in Path(path).read_text(encoding='utf-8').splitlines()]
+           builds=[x for x in rows if x['name']=='built']
+           ready=[x for x in rows if x['name']!='built']
+           assert len(ready)==n,(len(ready),n)
+           assert all(not Path(r['path']).exists() for r in rows)
+           paths={r['path']for r in ready}
+           print('PROOF',len(ready),'suites,',len(builds),'builds,',len(paths),'roots,',collections.Counter(r['runtime'] for r in ready),flush=True)
+           assert (len(paths)==n and len(builds)==n) if solo else len(paths)==1 and 1<=len(builds)<=2
+           hashes={tuple(r['hashes'])for r in rows}
+           assert len(hashes)==1,hashes
+           return hashes.pop()
+          if __name__=='__main__':
+           d=Path(__file__).parent
+           for n in ('old','candidate','fallback'):
+            if n=='fallback':
+             text=(d/'candidate.mjs').read_text().replace('runTemp = createRunTempDirectory()', 'runTemp = null')
+             (d/'fallbackproof.mjs').write_text(text)
+            else:(d/(n+'proof.mjs')).write_bytes((d/(n+'.mjs')).read_bytes())
+            (d/(n+'proof.ts')).write_text(instrumented((d/('candidate.ts' if n=='fallback' else n+'.ts')).read_text(),n=='old'))
+          PROBE
+          cat > "$CANDIDATES/flags.mjs" <<'PROBE'
+          import {parseCLI} from 'vitest/node'
+          import {isOneShotRun,parseChangedArg} from './config/scripts/test-runtime/execution-policy/vitest-changed-precheck.mjs'
+          import assert from 'node:assert/strict'
+          let watch=0, oneShot=0, fallback=0, rejected=0
+          const variants = ['--watch','-w','--w','--watch=1','--watch=true','--w=true','-tw','-uw','-wu','-wt','--watch.x','--watch=false','--no-watch','--silent=true','--disableConsoleIntercept','--maxWorkers=2','--run','--passWithNoTests','--reporter=verbose','-u','-t=basic','--sequence.seed=1']
+          for(const flag of variants){
+           for(const opts of [[flag],['--changed',flag],[flag,'--changed=HEAD']]) {
+            const args=['run',...opts,'some.test.ts']
+            let parsed
+            try {parsed=parseCLI(['vitest',...args])} catch(error) {console.log('Rejected by installed CLI',flag,error.message.slice(0,85));rejected++;continue}
+            const {options}=parsed
+            const one=isOneShotRun(args)
+            if (options.watch || !options.run) {
+             assert.equal(one,false,flag)
+             assert.equal(parseChangedArg(args),undefined,flag)
+             watch++
+            } else if (one) oneShot++
+            else fallback++
+           }
+          }
+          assert.ok(watch>=25)
+          assert.ok(oneShot>=21)
+          for (const op of ['related','watch','dev','list','']) assert.equal(isOneShotRun([op,'some.test.ts']),false)
+          assert.equal(parseChangedArg(['run','--changed','--maxWorkers=2']),true)
+          assert.equal(parseChangedArg(['run','--changed=main']),'main')
+          console.log('CLI checked', {watch,oneShot,fallback,rejected})
+
+          import { statSync, existsSync } from 'node:fs'
+          import { createRunTempDirectory } from './config/scripts/test-runtime/execution-policy/vitest-run-temp-directory.mjs'
+          if(process.platform!=='win32'){
+            const prev=process.umask(0)
+            try {
+              for(const mask of [0,0o002,0o022,0o077]){
+                process.umask(mask)
+                const run=createRunTempDirectory()
+                assert.ok(run)
+                try {
+                  assert.equal(statSync(run.path).mode&0o777,0o700)
+                } finally {
+                  run.remove()
+                }
+                assert.equal(existsSync(run.path),false)
+              }
+              console.log('PRIVATE: mode 0700 under umasks 000, 002, 022 and 077. Cleaned.')
+            } finally {process.umask(prev)}
+          }
+
+          import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
+          import { join } from 'node:path'
+          function verify(base,expected) {
+           const temp=createRunTempDirectory({base})
+           assert.ok(temp)
+           try {
+            assert.equal(temp.canShareBundles,expected)
+           } finally {temp.remove()}
+          }
+          if(process.platform==='win32') {
+           verify(undefined,false)
+          } else {
+           const parent=process.env.VERIFY_BASE||realpathSync('/tmp')
+           const probe=mkdtempSync(join(parent,'j'))
+           try{
+            const sub=join(probe,'a')
+            mkdirSync(sub,{mode:0o700})
+            const link=join(probe,'l')
+            symlinkSync(sub,link)
+            assert.ok(sub.length+14<=50, sub)
+            verify(sub,true)
+            verify(link,false)
+            chmodSync(probe,0o770)
+            verify(probe,false)
+            verify(sub,false)
+            chmodSync(probe,0o1777)
+            verify(sub,true)
+            chmodSync(probe,0o700)
+            console.log('Verified private, symlink, group-writable, inherited and sticky temporary directories')
+           } finally {rmSync(probe,{force:true,recursive:true})}
+          }
+          PROBE
+          node --input-type=module <"$CANDIDATES/flags.mjs"
           python "$CANDIDATES/compare.py"
