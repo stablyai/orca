@@ -13,7 +13,7 @@ import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import type { WorkspaceCreation } from '../workspace-creation/use-workspace-creation'
-import type { ProjectRowActions } from './project-row-sheet-model'
+import type { ProjectRowOwner } from './project-row-sheet-model'
 import { hostRepoId } from '../repositories/twin-repo-ids'
 
 const NO_SERVERS: ReadonlyMap<ExecutionHostId, RpcClient> = new Map()
@@ -44,7 +44,7 @@ export function useMobileTasksAddProject(
     | 'repos'
     | 'githubProjectRepoSlugReady'
   > &
-    Pick<ProjectRowActions, 'createWorkspaceFromProjectRow'>,
+    Pick<ProjectRowOwner, 'createWorkspaceFromProjectRow'>,
   workspaceFormTarget: WorkspaceCreation['form']['target']
 ) {
   const {

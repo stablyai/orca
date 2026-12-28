@@ -2,13 +2,13 @@ import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tas
 import type { CreateWorkspaceFromProjectRow } from './use-create-workspace-from-project-row'
 import type { ProjectRowEditors } from './use-project-row-editors'
 
-/** What the open board row can do: edit itself, and start a workspace. */
-export type ProjectRowActions = ProjectRowEditors & {
+/** The open board row for its sheets: drafts, choices and edits, and starting a workspace. */
+export type ProjectRowOwner = ProjectRowEditors & {
   createWorkspaceFromProjectRow: CreateWorkspaceFromProjectRow
 }
 
-/** What the sheets of a board row read: the row's own actions, and these fields of the Tasks screen. */
-export type ProjectRowSheetModel = ProjectRowActions &
+/** What the sheets of a board row read: the row's owner, and these fields of the Tasks screen. */
+export type ProjectRowSheetModel = ProjectRowOwner &
   Pick<
     ConnectionPresentationModel,
     | 'activeProjectLabel'

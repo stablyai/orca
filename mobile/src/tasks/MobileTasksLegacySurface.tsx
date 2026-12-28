@@ -45,7 +45,7 @@ import {
 } from './workspace-creation/mobile-tasks-create-drawers'
 import type { WorkspaceCreation } from './workspace-creation/use-workspace-creation'
 import { WorkspaceCreationSheets } from './workspace-creation/workspace-creation-sheets'
-import type { ProjectRowActions } from './project-board/project-row-sheet-model'
+import type { ProjectRowOwner } from './project-board/project-row-sheet-model'
 import { renderMobileTasksProjectDetailDrawer } from './project-board/mobile-tasks-project-detail-drawer'
 import { renderMobileTasksProjectMissingRepoDrawer } from './project-board/mobile-tasks-missing-repo-drawer'
 import { MobileTasksItemDetailPush } from './item-detail/mobile-tasks-item-detail-push'
@@ -58,17 +58,17 @@ export function MobileTasksLegacySurface({
   workspaceCreation
 }: {
   screen: ConnectionPresentationModel
-  projectRow: ProjectRowActions
+  projectRow: ProjectRowOwner
   workspaceCreation: WorkspaceCreation
 }) {
-  const model = { ...screen, ...projectRow }
+  const projectRowSheet = { ...screen, ...projectRow }
   const colorScheme = useMobileColorScheme()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
-  const addProject = useMobileTasksAddProject(model, workspaceCreation.form.target)
-  const sendToBot = useSendTaskToBot(model)
+  const addProject = useMobileTasksAddProject(projectRowSheet, workspaceCreation.form.target)
+  const sendToBot = useSendTaskToBot(screen)
   const {
     error,
     githubMode,
@@ -80,8 +80,6 @@ export function MobileTasksLegacySurface({
     mergeHostedReview,
     mergeMethodProjectRow,
     mergeMethodTaskItem,
-    mergeProjectGitHubPullRequest,
-    mutateProjectRowIssueOrPr,
     pendingHostedMerge,
     pendingHostedStateChange,
     pendingProjectGitHubMerge,
@@ -97,20 +95,21 @@ export function MobileTasksLegacySurface({
     tasksView,
     toggleGitHubStatus,
     toggleGitLabStatus
-  } = model
+  } = screen
+  const { mergeProjectGitHubPullRequest, mutateProjectRowIssueOrPr } = projectRow
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <MobileTasksItemDetailPush
-        model={model}
+        model={screen}
         workspaceCreation={workspaceCreation}
         sendToBot={sendToBot}
       >
         <View style={styles.container}>
-          {renderMobileTasksChrome(model)}
+          {renderMobileTasksChrome(screen)}
 
-          {error && !mobileTasksListShowsError(model) && isTasksGitHubUpdateRefusal(error) ? (
-            <TasksGitHubUpdateNotice message={error} model={model} />
-          ) : error && !mobileTasksListShowsError(model) ? (
+          {error && !mobileTasksListShowsError(screen) && isTasksGitHubUpdateRefusal(error) ? (
+            <TasksGitHubUpdateNotice message={error} model={screen} />
+          ) : error && !mobileTasksListShowsError(screen) ? (
             <View style={styles.errorBanner}>
               <Text style={styles.errorText}>{describeLoadError(error, t).message}</Text>
             </View>
@@ -195,41 +194,45 @@ export function MobileTasksLegacySurface({
             </View>
           ) : null}
 
-          <MobileTasksOfflineBanner model={model} />
+          <MobileTasksOfflineBanner model={screen} />
 
-          {renderMobileTasksListSurface(model, colorScheme, bottomBarHeight)}
+          {renderMobileTasksListSurface(screen, colorScheme, bottomBarHeight)}
 
-          {renderMobileTasksSearchControl(model, setBottomBarHeight)}
+          {renderMobileTasksSearchControl(screen, setBottomBarHeight)}
         </View>
       </MobileTasksItemDetailPush>
 
       {/* iOS refuses stacked sibling native modals; layer Tasks sheets in one Modal by zIndex. */}
       <BottomDrawerModalHost>
-        {renderMobileTasksGitHubProjectPicker(model)}
+        {renderMobileTasksGitHubProjectPicker(screen)}
 
-        {renderMobileTasksGitHubProjectViewPicker(model)}
+        {renderMobileTasksGitHubProjectViewPicker(screen)}
 
-        {renderMobileTasksLinearStatusPicker(model)}
+        {renderMobileTasksLinearStatusPicker(screen)}
 
-        <MobileTasksFilterSheet model={model} />
+        <MobileTasksFilterSheet model={screen} />
 
-        {renderMobileTasksCreateDrawer(model)}
+        {renderMobileTasksCreateDrawer(screen)}
 
-        {renderMobileTasksCreateTargetPicker(model)}
+        {renderMobileTasksCreateTargetPicker(screen)}
 
-        {renderMobileTasksLinearConnectDrawer(model)}
+        {renderMobileTasksLinearConnectDrawer(screen)}
 
-        {renderMobileTasksJiraConnectDrawer(model)}
+        {renderMobileTasksJiraConnectDrawer(screen)}
 
         <WorkspaceCreationSheets
-          screen={model}
+          screen={screen}
           workspaceCreation={workspaceCreation}
           colorScheme={colorScheme}
         />
 
-        {renderMobileTasksProjectMissingRepoDrawer(model, addProject)}
+        {renderMobileTasksProjectMissingRepoDrawer(screen, addProject)}
 
-        {renderMobileTasksProjectDetailDrawer(model, workspaceCreation.creatingKey, sendToBot)}
+        {renderMobileTasksProjectDetailDrawer(
+          projectRowSheet,
+          workspaceCreation.creatingKey,
+          sendToBot
+        )}
 
         {sendToBot.drawer}
 

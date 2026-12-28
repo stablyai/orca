@@ -71,4 +71,21 @@ export function useProjectRowEditors(
   }
 }
 
-export type ProjectRowEditors = ReturnType<typeof useProjectRowEditors>
+/** What only this owner uses: loading the choices, the busy mark and the draft reset. */
+type OwnerOnly =
+  | 'projectIssueTypeRepository'
+  | 'projectMetadataRepository'
+  | 'projectMetadataSeedLogins'
+  | 'resetProjectRowDrafts'
+  | 'setProjectAssignableUsers'
+  | 'setProjectAssignableUsersError'
+  | 'setProjectAssignableUsersLoading'
+  | 'setProjectAvailableLabels'
+  | 'setProjectIssueTypes'
+  | 'setProjectIssueTypesError'
+  | 'setProjectIssueTypesLoading'
+  | 'setProjectLabelsError'
+  | 'setProjectLabelsLoading'
+  | 'setProjectMutating'
+
+export type ProjectRowEditors = Omit<ReturnType<typeof useProjectRowEditors>, OwnerOnly>
