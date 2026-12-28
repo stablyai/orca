@@ -156,6 +156,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     experimentalAnimationOffload?: boolean
     /** Experimental: bots post Slack question cards for qualifying Needs you items. Host-owned; default off. */
     experimentalSlackQuestionCards?: boolean
+    /** Experimental: combine pack files in shallow clones too. Host-owned; default off. */
+    experimentalShallowCloneRepack?: boolean
   } & WslDriveRuntimeAskSetting &
   WslBridgeRemovalNoticeSetting &
   WslRuntimeRetiredNoticeSetting &
@@ -176,8 +178,6 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     sidebarSectionsIntro?: SidebarSectionsIntro
     providerAccountOrder?: ProviderAccountOrder
     pausedAccounts?: PausedAccounts
-    /** Why: a Claude rate-limit reset spends a saved reset grant on the live account; applies only when one kind fits. */
-    skipClaudeRateLimitResetConfirm: boolean
     /** When true, Orca requests local awake assertions while hook-reported agents are working. */
     keepComputerAwakeWhileAgentsRun: boolean
     /** Optional for mixed-version compatibility; the legacy boolean maps true to Auto. */

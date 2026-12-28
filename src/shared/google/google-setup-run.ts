@@ -34,10 +34,10 @@ export type GoogleSetupMode = (typeof GOOGLE_SETUP_MODES)[number]
 
 /** A run's path: one of the modes, or `unchosen` from an owner's start until the path card is
  *  answered. `unchosen` counts as the person clicking. */
-export const GOOGLE_SETUP_RUN_MODES = [...GOOGLE_SETUP_MODES, 'unchosen'] as const
+const GOOGLE_SETUP_RUN_MODES = [...GOOGLE_SETUP_MODES, 'unchosen'] as const
 export type GoogleSetupRunMode = (typeof GOOGLE_SETUP_RUN_MODES)[number]
 
-export const GOOGLE_SETUP_STEP_STATUSES = [
+const GOOGLE_SETUP_STEP_STATUSES = [
   'pending',
   'active',
   // Waiting on the person: a box only they may tick, or a step handed to them.
@@ -62,7 +62,7 @@ export const GoogleSetupStepStateSchema = lazyZodSchema(() =>
   })
 )
 /** An owner's answer to one card, recorded so the card locks to it on every client. */
-export const GoogleSetupAnswerSchema = lazyZodSchema(() =>
+const GoogleSetupAnswerSchema = lazyZodSchema(() =>
   z.object({
     /** The choice ids, in the card's own words ("gmail", "do-it-for-me", "dana@acme.com"). */
     values: z.array(Text(320)).max(20),
@@ -71,7 +71,6 @@ export const GoogleSetupAnswerSchema = lazyZodSchema(() =>
     typed: z.literal(true).optional()
   })
 )
-export type GoogleSetupAnswer = z.infer<typeof GoogleSetupAnswerSchema>
 
 /** Card ids answers are recorded under: `google-setup/<card>`. */
 export const GOOGLE_SETUP_CARDS = ['path', 'account', 'kind', 'services', 'step'] as const

@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it } from 'vitest'
 import { emitBotsChangedWindowEvent, onBotsChanged } from './bots-changed-window-event'
-import { botGroupRoomConcerned, type BotChangeScope } from '../../../shared/bots/bot-change-scope'
+import {
+  botGroupRoomConcerned,
+  type BotChangeScope
+} from '../../../shared/bots/core/bot-change-scope'
 
 // A room-scoped groups notice (#47523) reaches every bot view in the window. Guards that the notice is
 // read once and shared, not copied per listener, and that only the named rooms' views re-read.

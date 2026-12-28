@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { CSV_RECORD_BYTES } from '../../document/csv-byte-index'
-import { mutateCsvTextDocument, parseCsvTextDocument } from '../../document/csv-text-document'
+import { CSV_RECORD_BYTES } from '@/lib/editor/csv/csv-byte-index'
+import { mutateCsvTextDocument, parseCsvTextDocument } from '@/lib/editor/csv/csv-text-document'
 import { copyCsvSelection, pasteCsvSelection } from './csv-cell-clipboard'
 
 const rows = [['name'], ['Smith, John'], ['']]
@@ -15,6 +15,16 @@ it.each([
   const pasted = pasteCsvSelection(copied, selection, rows, 1, null)
   expect(pasted.map(({ row, column, value }) => [row, column, value])).toEqual(
     rows.slice(anchor.row, focus.row + 1).map(([value], index) => [anchor.row + index, 0, value])
+  )
+})
+
+it('preserves cells omitted from a short pasted row but clears an explicit empty field', () => {
+  const doc = parseCsvTextDocument('Item,Stock\nTea,10\nCoffee,25\nCocoa,14', ',')
+  const anchor = { row: 1, column: 0 }
+  const selection = { anchor, focus: anchor }
+  const edits = pasteCsvSelection('Tea\t12\nDecaf\nCacao\t', selection, doc.rows, 2, null)
+  expect(mutateCsvTextDocument(doc, { kind: 'cells', edits })).toBe(
+    'Item,Stock\nTea,12\nDecaf,25\nCacao,'
   )
 })
 

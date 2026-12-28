@@ -1,11 +1,18 @@
-import type { OrcaRuntimeWithCloseMobileSessionTab as CloseMethods } from '../../session-lifecycle/close/close-mobile-session-tab'
-import type { Bot } from '#shared/bots/bot-record-schemas'
+import type {
+  MobileSessionTabCloseOptions,
+  MobileSessionTabCloseOutcome
+} from '../../session-lifecycle/close/mobile-session-tab-close-outcome'
+import type { Bot } from '#shared/bots/core/bot-record-schemas'
 import type { PersonChatTabs } from './person-chat-tabs'
 import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { holderOfTabList, personTabListOf } from './person-workspace-target'
 import { findAddressedSessionTab } from '../layout/addressed-session-tab'
 
-type CloseTab = CloseMethods['closeTabInList']
+type CloseTab = (
+  worktreeSelector: string,
+  tabId: string,
+  options: MobileSessionTabCloseOptions
+) => Promise<MobileSessionTabCloseOutcome>
 
 export type PersonTabListCloseHost = {
   getBots(): readonly Bot[]

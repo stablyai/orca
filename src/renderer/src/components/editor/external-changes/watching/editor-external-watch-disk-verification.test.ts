@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
+import type { EditorExternalWatchTarget } from '@/lib/editor/external-changes/watching/editor-external-watch-targets'
 
 const mocks = vi.hoisted(() => {
   const openFiles: OpenFile[] = []
@@ -23,7 +23,7 @@ vi.mock('@/store', () => ({
 }))
 
 vi.mock('@/runtime/files/reads/runtime-file-read-client', () => ({
-  readRuntimeFileContent: (...args: unknown[]) => mocks.readRuntimeFileContent(...args)
+  readEditorRuntimeFileContent: (...args: unknown[]) => mocks.readRuntimeFileContent(...args)
 }))
 
 vi.mock('@/components/editor/external-changes/editor-changed-on-disk-mark', () => ({

@@ -3,6 +3,7 @@
 import { hostname } from 'node:os'
 import type { BotOwnTool, BotToolServer } from '../../../shared/bot-tools'
 import {
+  BotToolAddressError,
   botToolSignInFailureWords,
   type BotToolSignInFailed,
   type BotToolSignInProgress
@@ -10,7 +11,7 @@ import {
 import { newBotToolCredentialId } from '../tools/bot-tool-credentials'
 import { readBotToolCredentialsReader } from '../tools/bot-tool-credentials-async'
 import { botOwnTool, readBotToolServers, type BotToolNewCredential } from '../tools/bot-tools-file'
-import type { BotToolsHome } from '../bot-tools-host'
+import type { BotToolsHome } from '../tools/bot-tools-host'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { adoptLostBotToolSignIn, lostBotToolLogin } from './bot-tool-lost-login'
@@ -32,9 +33,7 @@ export async function classifyAddedBotTool(
 ): Promise<{ server: BotToolServer; signIn?: ReadonlyMap<string, BotToolNewCredential> }> {
   const sorted = await sortAddedBotTool(server, signal)
   if ('failure' in sorted) {
-    throw new Error(
-      botToolSignInMessage({ code: sorted.failure, privateOrigin: sorted.privateOrigin })
-    )
+    throw new BotToolAddressError({ code: sorted.failure, privateOrigin: sorted.privateOrigin })
   }
   return sorted
 }
@@ -75,7 +74,7 @@ export async function addSortedBotTool(
 ): Promise<BotOwnTool> {
   const { server, signIn } = await classifyAddedBotTool(given, signal)
   // The host reaches Claude's stream client; boot MCP list paths only classify.
-  const { addBotTool } = await import('../bot-tools-host')
+  const { addBotTool } = await import('../tools/bot-tools-host')
   await addBotTool(cli, server, signIn)
   return botOwnTool(server, cli.folder)
 }

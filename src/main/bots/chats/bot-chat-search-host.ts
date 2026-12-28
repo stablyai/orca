@@ -1,7 +1,10 @@
 // `bots.chats.search`: every chat and worker of a bot, matched on its host. Names come from one chats-tree
 // read; conversation text comes from the host's session search index when the owner turned it on.
-import type { BotChatTreeChat, BotChatTreeWorker } from '../../../shared/bots/bot-chat-tree'
-import { orderBotChats } from '../../../shared/bots/bot-chat-tree'
+import type {
+  BotChatTreeChat,
+  BotChatTreeWorker
+} from '../../../shared/bots/chat-tree/bot-chat-tree'
+import { orderBotChats } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import {
   botChatTreeForViewer,
   viewerChatId,
@@ -17,6 +20,7 @@ import {
   type BotChatSearchResult,
   type BotChatSearchWorker
 } from '../../../shared/bots/chats/bot-chat-search'
+import type { BotSearchFolds } from '#shared/bots/sidebar/bot-sidebar-search'
 import type { Bot } from '../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { OrchestrationSessionWorker } from '../../../shared/orchestration-session-workers'
@@ -79,6 +83,7 @@ type BotChatSearchIndex = {
   workers: BotChatSearchWorker[]
   placedByKey: ReadonlyMap<string, BotChatTreePlaced>
   rootOf: (sessionId: string) => string
+  folds: BotSearchFolds
 }
 
 const indexes = new WeakMap<BotChatTreeParts, Map<string, BotChatSearchIndex>>()
@@ -152,13 +157,14 @@ function searchIndexOf(parts: BotChatTreeParts, viewer: BotChatTreeViewer): BotC
         .map((worker) => ({ key: worker.key, chatId: chat.chatId, title: worker.title }))
     )
   ]
-  const index = {
+  const index: BotChatSearchIndex = {
     chats,
     byId,
     shown,
     workers,
     placedByKey: new Map(placed.map((entry) => [`worker:${entry.dispatch.id}`, entry])),
-    rootOf
+    rootOf,
+    folds: new Map()
   }
   byViewer.set(viewerKey, index)
   return index
@@ -179,13 +185,14 @@ export async function searchBotChats(
     host.treeParts(bot.id),
     host.contentMatches(bot, params.query).catch(() => [])
   ])
-  const { chats, byId, shown, workers, placedByKey, rootOf } = searchIndexOf(parts, {
+  const { chats, byId, shown, workers, placedByKey, rootOf, folds } = searchIndexOf(parts, {
     ...viewer,
     bot
   })
-  const { matches, more } = matchBotChats(keep(chats), workers, params.query, {
+  const { matches, more } = await matchBotChats(keep(chats), workers, params.query, {
     limit: params.limit ?? BOT_CHAT_SEARCH_LIMIT,
-    contentChatIds: new Set(content.map(rootOf))
+    contentChatIds: new Set(content.map(rootOf)),
+    folds
   })
 
   // Matching workers the tree didn't draw (older finished ones) are read here, and only those.

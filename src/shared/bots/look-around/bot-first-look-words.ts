@@ -1,6 +1,6 @@
 // The words for what a new bot finds as it first looks around, in each client's language.
 import type { FirstLookRow } from './bot-first-look'
-import type { BotChatTranslate } from '../bot-chat-tree'
+import type { BotChatTranslate } from '../chat-tree/bot-chat-tree'
 
 /** Shown by name; more are counted. */
 const NAMES_SHOWN = 3

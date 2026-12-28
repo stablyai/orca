@@ -26,7 +26,7 @@ import { botLinearWorkspaces, type Bot } from '../../../../../shared/bot-types'
 import type { ConnectorLinearWorkspace } from '../../../../../shared/connector-bot-linear-contract'
 import { signedOutHere } from '@/lib/host-copy/bot-host-copy'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import {
   ConnectWaiting,
   ConnectorMoreLink,

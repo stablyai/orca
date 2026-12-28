@@ -7,11 +7,19 @@ import type {
   RuntimeTerminalAgentStatus,
   RuntimeTerminalClose,
   RuntimeTerminalFocus,
+  RuntimeTerminalListResult,
   RuntimeTerminalListResultWithoutPreview,
+  RuntimeTerminalRead,
+  RuntimeTerminalRename,
   RuntimeTerminalResolvePane,
-  RuntimeTerminalWait
+  RuntimeTerminalSetPaneTitle,
+  RuntimeTerminalShow,
+  RuntimeTerminalSplit,
+  RuntimeTerminalWait,
+  RuntimeWorktreeTerminalCloseResult
 } from '../../terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalSend } from '../../terminal/runtime/runtime-terminal-send-contract'
+import type { RuntimeTerminalReveal } from '../../workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import type { WindowTabCreateReply } from './window-tab-start-params'
 
 export type ExactTerminalStopResult = {
@@ -25,18 +33,33 @@ export type TerminalRpcResults = {
   'terminal.agentId': { orcaSessionId: OrcaSessionAddress | null }
   'terminal.agentStatus': { agentStatus: RuntimeTerminalAgentStatus }
   'terminal.close': { close: RuntimeTerminalClose }
+  'terminal.closeAll': RuntimeWorktreeTerminalCloseResult
+  'terminal.closeTab': { close: RuntimeTerminalClose }
   'terminal.create': WindowTabCreateReply & { frameSeq?: number }
   'terminal.createAgentSession': RuntimeCreateAgentSessionResult
   'terminal.focus': { focus: RuntimeTerminalFocus }
   'terminal.inferCodexQuestionSkip': { applied: boolean }
   'terminal.inspectProcess': { process: TerminalProcessInspection }
   'terminal.isRunningAgent': { isRunningAgent: boolean }
-  'terminal.list': RuntimeTerminalListResultWithoutPreview
+  'terminal.list': RuntimeTerminalListResult | RuntimeTerminalListResultWithoutPreview
+  'terminal.read': { terminal: RuntimeTerminalRead }
   'terminal.readKittyFile': TerminalKittyFileResult
-  'terminal.resolvePane': { terminal: RuntimeTerminalResolvePane }
+  'terminal.rename': { rename: RuntimeTerminalRename }
+  'terminal.resolveActive': { handle: string }
+  'terminal.resolveIdentity': { identity: { handle: string; live: boolean } }
+  'terminal.resolvePane': {
+    terminal: RuntimeTerminalResolvePane
+    /** Only when asked with a `conversationId`; older hosts never send it. */
+    conversationCameFromPane?: boolean
+  }
   'terminal.restoreFit': { restored: boolean }
+  'terminal.reveal': { reveal: RuntimeTerminalReveal }
   'terminal.send': { send: RuntimeTerminalSend }
+  'terminal.setPaneTitle': { paneTitle: RuntimeTerminalSetPaneTitle }
+  'terminal.show': { terminal: RuntimeTerminalShow }
+  'terminal.split': { split: RuntimeTerminalSplit }
   'terminal.stopExact': ExactTerminalStopResult
+  'terminal.submitInput': { input: string }
   'terminal.viewClaudeAgent': { view: ClaudeAgentViewResult }
   'terminal.wait': { wait: RuntimeTerminalWait }
 }

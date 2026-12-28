@@ -50,7 +50,7 @@ async function deliverToCodex(options: {
   runtime.terminalRunFacts.recordSpawnCommit({ id: PTY_ID, incarnationId: 'mailbox-incarnation' })
   let sequence = 10
   const paint = (draft: string) =>
-    runtime.onPtyData(
+    runtime.parts.ingestion.onPtyData(
       PTY_ID,
       `\x1b[H\x1b[2J\x1b[1m›\x1b[0m ${draft}\x1b7\r\n\r\n  gpt-5.4 high · ~/repo\x1b8`,
       sequence++
@@ -68,9 +68,8 @@ async function deliverToCodex(options: {
   try {
     await driveToLiveIdle(runtime)
     if (options.unreadable) {
-      // The prototype method every composer read goes through.
       unreadable = vi
-        .spyOn(Object.getPrototypeOf(runtime), 'readCurrentTerminalWaitScreen')
+        .spyOn(runtime.parts.screens.terminalScreens, 'readForWait')
         .mockResolvedValue(null)
     }
     const run = createBoundRun(db, 'Notice submit')

@@ -1,18 +1,18 @@
 // Coalesce partial partition reloads and defer large partition map copies until `loaded` is read.
 
-import type { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
+import type { ReverseIndexedMap } from '#shared/collections/reverse-indexed-map'
 import type {
   DesktopLayoutView,
   LayoutContentFacts
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import {
   sharedLeafOf,
   sharedRowOf
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-slice'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   collectSubsumed,
   mergePartitionSlice,

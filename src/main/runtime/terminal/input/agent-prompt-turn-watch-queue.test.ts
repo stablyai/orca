@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { AgentPromptActivities } from './agent-prompt-activities'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import type { AgentPromptActivity } from './agent-prompt-submission-verification'
 
@@ -33,21 +34,13 @@ async function twoWatchedPrompts({
     getForegroundProcess: async () => agent,
     getSize: () => ({ cols: 100, rows: 30 })
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the protected registration a terminal goes through, plus the activity reader the turn watch polls; no public seam exists.
-  const internals = runtime as unknown as {
-    registerPty: (ptyId: string, worktreeId: string) => void
-    issuePtyHandle: (pty: unknown) => void
-    ptysById: Map<string, { foregroundAgent: string | null }>
-    handles: Map<string, unknown>
-    getAgentPromptActivity: () => AgentPromptActivity
-    heldPromptDrafts: { read: () => Promise<string | undefined> }
-  }
-  internals.registerPty('pty-1', 'wt-1')
-  runtime.onPtyData('pty-1', COMPOSER, 1)
-  const pty = internals.ptysById.get('pty-1')!
+  const { records } = runtime.parts
+  runtime.parts.registry.registerPty('pty-1', 'wt-1')
+  runtime.parts.ingestion.onPtyData('pty-1', COMPOSER, 1)
+  const pty = records.ptysById.get('pty-1')!
   pty.foregroundAgent = agent
-  internals.issuePtyHandle(pty)
-  const [handle] = internals.handles.keys()
+  records.issuePtyHandle(pty)
+  const [handle] = records.handles.keys()
   let activity: AgentPromptActivity = {
     generation: 0,
     permissionSequence: 0,
@@ -57,11 +50,13 @@ async function twoWatchedPrompts({
     outputSequence: 0,
     status: 'idle'
   }
-  vi.spyOn(internals, 'getAgentPromptActivity').mockImplementation(() => activity)
-  vi.spyOn(internals.heldPromptDrafts, 'read').mockImplementation(async () => readDraft(writes))
+  vi.spyOn(AgentPromptActivities.prototype, 'read').mockImplementation(() => activity)
+  vi.spyOn(runtime.parts.input.heldPromptDrafts, 'read').mockImplementation(async () =>
+    readDraft(writes)
+  )
   const send = (text: string, watchesTurn = true) => {
     const settled: { accepted?: boolean; stages?: string[] } = {}
-    void runtime
+    void runtime.parts.input
       .sendTerminalAgentPrompt(handle!, text, {
         inputKind: 'driving',
         ...(watchesTurn
@@ -93,7 +88,7 @@ it('writes a later prompt while an earlier one still watches for its turn', asyn
 
   expect(writes).toEqual(['\x1b[200~first\x1b[201~', '\r', '\x1b[200~second\x1b[201~', '\r'])
   expect([first.stages, second.stages]).toEqual([undefined, undefined])
-  await runtime.onPtyExit('pty-1', 0)
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
 })
 
 const TITLE = { workingSequence: 1 }
@@ -121,7 +116,7 @@ it.each([
     // The agent takes the queued prompt without going idle, so only its hook marks the new turn.
     await report({ explicitWorkingStartedAt: 2_000 })
     expect(second.stages).toEqual(STARTED)
-    await runtime.onPtyExit('pty-1', 0)
+    await runtime.parts.exits.onPtyExit('pty-1', 0)
   }
 )
 
@@ -141,7 +136,7 @@ it('credits each later prompt whose turn shows only a hook start after one with 
   await vi.advanceTimersByTimeAsync(10_000)
   await report({ explicitWorkingStartedAt: 3_000, explicitRestedAt: null })
   expect(third.stages).toEqual(STARTED)
-  await runtime.onPtyExit('pty-1', 0)
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
 })
 
 it('credits a prompt written after the last turn was credited, though no hook reported its end', async () => {
@@ -155,7 +150,7 @@ it('credits a prompt written after the last turn was credited, though no hook re
   await vi.advanceTimersByTimeAsync(10_000)
   await report({ explicitWorkingStartedAt: 3_000 })
   expect(third.stages).toEqual(STARTED)
-  await runtime.onPtyExit('pty-1', 0)
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
 })
 
 it('credits a new title edge between turns to the later prompt', async () => {
@@ -165,7 +160,7 @@ it('credits a new title edge between turns to the later prompt', async () => {
   await report({ explicitWorkingStartedAt: null, explicitRestedAt: 1_500, status: 'idle' })
   await report({ workingSequence: 1, explicitWorkingStartedAt: null, status: 'working' })
   expect(second.stages).toEqual(STARTED)
-  await runtime.onPtyExit('pty-1', 0)
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
 })
 
 it("keeps pressing Enter for a held second draft while the first prompt's turn starts", async () => {
@@ -179,7 +174,7 @@ it("keeps pressing Enter for a held second draft while the first prompt's turn s
 
   expect(first.stages).toEqual(STARTED)
   expect(writes.length).toBeGreaterThan(written)
-  await runtime.onPtyExit('pty-1', 0)
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
 })
 
 it("does not take the first prompt's turn as a plain send's own", async () => {
@@ -193,5 +188,5 @@ it("does not take the first prompt's turn as a plain send's own", async () => {
   // Sent behind a running turn, its delivery shows as output, as a send to a busy agent's does.
   await report({ outputSequence: 1 })
   expect(second.accepted).toBe(true)
-  await runtime.onPtyExit('pty-1', 0)
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
 })

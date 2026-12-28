@@ -9,7 +9,7 @@ import {
   type BotChatTranslate,
   type BotChatTreeChat,
   type ChatFoldCounts
-} from '../bot-chat-tree'
+} from '../chat-tree/bot-chat-tree'
 import {
   botLiveWorkspaceIds,
   botSidebarLineNotes,
@@ -55,8 +55,9 @@ export type BotSidebarChatView<T> = {
 
 export type BotSidebarTree<T> = {
   chats: BotSidebarChatView<T>[]
-  /** The open workspace when no listed chat has it, or when it moved under a folded Home Chat, so the
-   *  sidebar still shows where you are. A worker left out here stays in the Chats tab. */
+  /** The open workspace when no listed chat has it, or when a folded Home Chat it moved under or a
+   *  folded side chat listed only for its live worker (no tab) hides it, so the sidebar still shows
+   *  where you are. A worker left out here stays in the Chats tab. */
   stray: T[]
   /** Each workspace's note: handed over, or from a closed chat. */
   notes: ReadonlyMap<string, BotSidebarLineNote>
@@ -68,11 +69,12 @@ export function botListsUnderRow(row: { folded: boolean; hostDown: boolean }): b
   return !row.folded && !row.hostDown
 }
 
-/** A bot's sidebar chats from the host's read: the chats with an open tab, each with its workspaces. */
+/** A bot's sidebar chats from the host's read: the listed chats, each with its workspaces. */
 export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
   input: {
     /** In `orderBotChats` order. */
     chats: readonly BotChatTreeChat[]
+    listedChats?: readonly BotChatTreeChat[]
     /** The bot's workspaces in the list's order, hidden ones already left out. */
     workspaces: readonly T[]
     workspaceChats: Readonly<Record<string, string>>
@@ -94,7 +96,8 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     input.workspaceChats,
     lineLive,
     input.workspaceChatsByHost,
-    input.botHostId
+    input.botHostId,
+    input.listedChats
   )
   const liveIds = botLiveWorkspaceIds(input.chats, lineLive)
   // Lines under Home Chat whose own chat is not listed (closed, or no tab here).
@@ -139,6 +142,9 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
   })
   const listed = new Set(groups.flatMap((group) => group.workspaces.map((line) => line.id)))
   const homeOpen = chats.some((view) => view.chat.origin === 'home' && view.open)
+  const foldedWithoutTab = chats.filter(
+    ({ chat, open }) => chat.origin === 'side' && chat.tab === false && !open
+  )
   const notes = botSidebarLineNotes(input.chats)
   for (const line of input.workspaces) {
     if (listed.has(line.id) && moved(line) && !notes.has(line.id)) {
@@ -148,7 +154,11 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
   return {
     chats,
     stray: input.workspaces.filter(
-      (line) => isActiveLine(line) && (!listed.has(line.id) || (moved(line) && !homeOpen))
+      (line) =>
+        isActiveLine(line) &&
+        (!listed.has(line.id) ||
+          (moved(line) && !homeOpen) ||
+          foldedWithoutTab.some((view) => view.lines.includes(line)))
     ),
     notes
   }

@@ -44,7 +44,10 @@ const PREVIEW_LEAVING_TWO: WslMovePreview = {
 
 export const longPathRefusal = defineFixture({
   width: DIALOG_CONTENT_WIDTH,
-  store: { settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'en' } },
+  store: {
+    settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'en' },
+    wslBridgeOffline: true
+  },
   render: () => (
     <WslMovePreviewBody
       distro="Ubuntu"
@@ -123,6 +126,16 @@ export const projectsLeftForSavedState = defineFixture({
   render: () => <PreviewLeavingProjects preview={PREVIEW_LEAVING_TWO} />
 })
 
+export const relayedPhonesLoseProjects = defineFixture({
+  width: DIALOG_CONTENT_WIDTH,
+  store: LEFT_OUT_STORE,
+  render: () => (
+    <PreviewLeavingProjects
+      preview={{ ...PREVIEW_LEAVING_TWO, refused: [], relayedPhonesLoseProjects: true }}
+    />
+  )
+})
+
 const PREVIEW_WITH_OUTSIDE_FOLDERS: WslMovePreview = {
   ...PREVIEW_LEAVING_TWO,
   refused: [
@@ -149,4 +162,29 @@ export const projectsWithOutsideFolders = defineFixture({
   width: DIALOG_CONTENT_WIDTH,
   store: LEFT_OUT_STORE,
   render: () => <PreviewLeavingProjects preview={PREVIEW_WITH_OUTSIDE_FOLDERS} />
+})
+
+export const projectWithWorktreesOnDrive = defineFixture({
+  width: DIALOG_CONTENT_WIDTH,
+  store: LEFT_OUT_STORE,
+  render: () => (
+    <PreviewLeavingProjects
+      preview={{
+        ...PREVIEW_WITH_OUTSIDE_FOLDERS,
+        refused: [
+          {
+            kind: 'repo',
+            id: 'docs',
+            reason: 'mixed-locations',
+            outsideFolders: {
+              folders: ['login', 'search', 'billing', 'emails', 'imports'].map(
+                (name) => `C:\\work\\docs-${name}`
+              )
+            },
+            hostPath: '/home/dev/docs'
+          }
+        ]
+      }}
+    />
+  )
 })

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { BOT_WORK_KINDS } from '../../../../../shared/bots/bot-change-scope'
+import { BOT_WORK_KINDS } from '../../../../../shared/bots/core/bot-change-scope'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
@@ -12,7 +12,7 @@ import {
   orderBotChats,
   type BotChatTreeRead,
   type BotChatTreeWorker
-} from '../../../../../shared/bots/bot-chat-tree'
+} from '../../../../../shared/bots/chat-tree/bot-chat-tree'
 import {
   botChatTreeCursor,
   mergeShownFinished

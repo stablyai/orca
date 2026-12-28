@@ -38,8 +38,8 @@ import {
 } from './bot-automation-row-membership'
 import { openBotAutomation } from './bot-automation-open'
 import { botAutomationWhen } from './bot-automation-when'
-import { botErrorMessage } from '../bot-presentation'
-import { openBotSettings } from '../bot-settings-open'
+import { botErrorMessage } from '../core/bot-presentation'
+import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { ranText, upcomingAt } from './bot-upcoming-copy'
 import { waitRowDetail } from './bot-wait-copy'
 import {
@@ -88,7 +88,7 @@ function TidyUpRow({ bot, folded }: { bot: Bot; folded: boolean }): React.JSX.El
           }
         ]
       }}
-      onOpen={() => openBotSettings(bot.id, 'tidy-up')}
+      onOpen={() => openBotSettings(bot, 'tidy-up')}
       actions={
         <>
           <PauseResumeButton item={toggle} />
@@ -99,7 +99,7 @@ function TidyUpRow({ bot, folded }: { bot: Bot; folded: boolean }): React.JSX.El
                 {
                   icon: <Settings />,
                   label: t('bots.upcoming.tidySettings', 'Tidy memory settings'),
-                  onSelect: () => openBotSettings(bot.id, 'tidy-up')
+                  onSelect: () => openBotSettings(bot, 'tidy-up')
                 }
               ]
             ]}

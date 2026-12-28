@@ -1,8 +1,9 @@
+import { batchPendingChatMessages } from './worktree-creation-queued-chat-messages'
 import {
   detachNativeChatStagedFiles,
   getNativeChatStagedFilePaths
-} from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
-import { stagedInputPaths } from '@/components/native-chat/drafts/native-chat-staged-upload-queue'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { stagedInputPaths } from '@/store/native-chat/drafts/native-chat-staged-upload-queue'
 import {
   pendingCreationChatDraftScopeKey,
   pendingCreationHeldChatMessage,
@@ -133,7 +134,8 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
   // In one synchronous turn: capture the single authoritative snapshot (options, held message, queue, draft)
   // and retire the pending pane so no late change can diverge from what the owner creates.
   const state = useAppStore.getState()
-  const pending = state.pendingWorktreeCreations[creationId]
+  const frozen = state.pendingWorktreeCreations[creationId]
+  const pending = usesPendingNativeChat ? batchPendingChatMessages(frozen) : frozen
   if (usesPendingNativeChat && !pending) {
     return
   }
