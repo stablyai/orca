@@ -149,6 +149,10 @@ export async function gmailBodyText(
   const texts: string[] = []
   for (const part of bodyParts(message.payload)) {
     const { data, attachmentId } = part.body ?? {}
+    // An empty related root keeps resources out of the body but adds no separator.
+    if (part.mimeType === 'text/plain' && !data && !attachmentId) {
+      continue
+    }
     const stored =
       !data && attachmentId ? await gmailAttachmentData(api, message.id, attachmentId) : data
     texts.push(await partText(part, stored))

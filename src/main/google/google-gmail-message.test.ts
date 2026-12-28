@@ -30,6 +30,12 @@ const related = (contentType: string, ...parts: Part[]): Part => ({
 const version = group('alternative', plain('first'), html('first-html'))
 
 describe('bodyParts', () => {
+  it.each([{ size: 0 }, { data: '' }])('keeps a named empty plain root with %j', (body) => {
+    const root = { ...plain('root', '<empty@x>'), body }
+    const message = related('multipart/related; start="<empty@x>"', html('resource'), root)
+    expect(bodyParts(message)).toEqual([root])
+  })
+
   it.each<[string, Part, string[]]>([
     [
       'keeps an HTML-only section after an alternative',
@@ -130,14 +136,6 @@ describe('bodyParts', () => {
       'keeps an empty HTML root named by start',
       related('multipart/related; start="<empty@x>"', html('resource'), emptyHtml),
       ['empty-html']
-    ],
-    [
-      'keeps an empty plain root named by start instead of reading an HTML resource',
-      related('multipart/related; start="<empty@x>"', html('resource'), {
-        ...plain('root', '<empty@x>'),
-        body: { size: 0, data: '' }
-      }),
-      ['root']
     ],
     [
       'leaves out an unnamed attachment',

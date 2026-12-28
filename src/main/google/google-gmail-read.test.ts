@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GoogleApi } from './google-api-client'
-import { readGmail, searchGmail } from './google-gmail-read'
+import { gmailBodyText, readGmail, searchGmail } from './google-gmail-read'
 import type { Message } from './google-gmail-message'
 
 const threadId = 'abc123'
@@ -85,6 +85,27 @@ describe('readGmail', () => {
 })
 
 describe('readGmail on drafts', () => {
+  it('adds no separator for an empty related root beside a plain section', async () => {
+    const message = textMessage('d1', 'hello')
+    const root = {
+      mimeType: 'text/plain',
+      headers: [{ name: 'Content-ID', value: '<root@x>' }],
+      body: { size: 0 }
+    }
+    const related = {
+      mimeType: 'multipart/related',
+      headers: [{ name: 'Content-Type', value: 'multipart/related; start="<root@x>"' }],
+      parts: [root]
+    }
+    const payload = { mimeType: 'multipart/mixed', parts: [related, message.payload!] }
+    const body = await gmailBodyText(
+      threadApi([]),
+      { ...message, payload },
+      { preserveWhitespace: true }
+    )
+    expect(body).toBe('hello')
+  })
+
   const draft: Message = { ...textMessage('d1', 'See you Thursday'), labelIds: ['DRAFT'] }
 
   it('gives a draft its ref from any page of the drafts list', async () => {
