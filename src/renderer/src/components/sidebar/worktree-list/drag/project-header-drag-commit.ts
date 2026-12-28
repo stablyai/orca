@@ -22,19 +22,41 @@ export function planGroupedInsertion(
   dropIndex: number,
   repoOrderRankById: ReadonlyMap<string, number>,
   dragged: Repo,
-  groupId: string | null
+  groupId: string | null,
+  members: Iterable<Repo>
 ) {
   const order = getProjectGroupOrderForSidebarDrop({ siblings, dropIndex, repoOrderRankById })
   if (order !== null || !groupId) {
     return { order: order ?? dropIndex }
   }
+  // Only the insertion anchor comes from the filtered list. Preserve every
+  // other member's position, including hidden rows with the same manual rank.
+  const byId = new Map<string, Repo>()
+  for (const repo of members) {
+    if (repo.id !== dragged.id) {
+      byId.set(repo.id, repo)
+    }
+  }
+  const rank = (repo: Repo) => getEffectiveProjectGroupManualRank(repo, repoOrderRankById)
+  const ordered = [...byId.values()].sort(
+    (a, b) =>
+      rank(a) - rank(b) ||
+      (repoOrderRankById.get(a.id) ?? Infinity) - (repoOrderRankById.get(b.id) ?? Infinity)
+  )
+  const visible = [...new Set(siblings.map((repo) => repo.id))].filter((id) => byId.has(id))
+  const visibleIds = new Set(visible)
+  let cursor = 0
+  const keys = ordered.map((repo) => (visibleIds.has(repo.id) ? visible[cursor++] : repo.id))
+  const anchor = siblings[dropIndex]?.id
+  const index = keys.indexOf(anchor)
+  const insertion = index === -1 ? keys.length : index
   return {
-    order: dropIndex,
+    order: insertion,
     rebalance: {
       destinationGroupId: groupId,
-      visibleKeys: siblings.map((repo) => repo.id),
+      visibleKeys: keys,
       draggedKey: dragged.id,
-      dropIndex
+      dropIndex: insertion
     }
   }
 }
@@ -96,7 +118,8 @@ export function commitProjectHeaderDragDrop(
       Math.max(0, Math.min(args.sidebarDropIndex, siblings.length)),
       repoOrderRankById,
       draggedRepo,
-      targetGroupId
+      targetGroupId,
+      members
     )
     args.onCommitProjectGroupOrder(draggedRepo, targetGroupId, plan.order, plan.rebalance)
     return
@@ -147,7 +170,8 @@ export function commitProjectHeaderDragDrop(
       siblingDropIndex,
       repoOrderRankById,
       draggedRepo,
-      draggedRepo.projectGroupId ?? null
+      draggedRepo.projectGroupId ?? null,
+      inGroup.values()
     )
     args.onCommitProjectGroupOrder(
       draggedRepo,

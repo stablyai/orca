@@ -87,7 +87,11 @@ export async function saveRootProjectOrderForSidebarDrop(
     const members = new Set(
       repos.filter((repo) => repo.projectGroupId === args.destinationGroupId).map((repo) => repo.id)
     )
-    if (!members.has(args.draggedKey) || args.visibleKeys.some((id) => !members.has(id))) {
+    if (
+      members.size !== args.visibleKeys.length + 1 ||
+      !members.has(args.draggedKey) ||
+      args.visibleKeys.some((id) => !members.has(id))
+    ) {
       return false
     }
   }
