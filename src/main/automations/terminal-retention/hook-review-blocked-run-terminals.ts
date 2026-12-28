@@ -3,17 +3,21 @@ import type {
   AutomationRun
 } from '../../../shared/automations/history/automation-run'
 import { automationRunRecency } from '../../../shared/automations/history/automation-session-reuse'
+import type { SessionTabClosingPart } from '../../runtime/session-lifecycle/close/session-tab-closing-part'
+import type { TerminalViewsPart } from '../../runtime/terminal/view/terminal-views-part'
 import type { Store } from '../../persistence/loading-store/store'
-import { runOwnHandle, type RunOwnHandleRuntime } from '../launch/automation-terminal-launch'
+import { runOwnHandle, type RunOwnHandleRuntime } from './runtime-run-terminal-retention'
 import {
   AGENT_HOOKS_REVIEW_BLOCKED_ERROR,
   type AutomationRunTerminalHost
 } from '../observation/runtime-terminal-run-observer'
 
-type HookReviewTerminalHost = Pick<AutomationRunTerminalHost, 'waitForTerminal'> &
+type HookReviewTerminalHost = Pick<AutomationRunTerminalHost, 'parts'> &
   RunOwnHandleRuntime & {
-    readTerminalClientUse(ptyId: string): 'used' | 'unused' | 'unknown'
-    closeTerminal(handle: string): Promise<unknown>
+    parts: {
+      tabClose: Pick<SessionTabClosingPart, 'closeTerminal'>
+      views: Pick<TerminalViewsPart, 'readTerminalClientUse'>
+    }
   }
 
 async function isStillOnHookReview(
@@ -21,7 +25,10 @@ async function isStillOnHookReview(
   handle: string
 ): Promise<boolean> {
   try {
-    const wait = await runtime.waitForTerminal(handle, { condition: 'tui-idle', timeoutMs: 250 })
+    const wait = await runtime.parts.input.waitForTerminal(handle, {
+      condition: 'tui-idle',
+      timeoutMs: 250
+    })
     return wait.blockedReason === 'agent-hooks-review-prompt'
   } catch {
     return false
@@ -51,13 +58,13 @@ export async function closeEarlierHookReviewRunTerminals(
     if (
       !handle ||
       !run.terminalPtyId ||
-      runtime.readTerminalClientUse(run.terminalPtyId) !== 'unused' ||
+      runtime.parts.views.readTerminalClientUse(run.terminalPtyId) !== 'unused' ||
       !(await isStillOnHookReview(runtime, handle))
     ) {
       continue
     }
     try {
-      await runtime.closeTerminal(handle)
+      await runtime.parts.tabClose.closeTerminal(handle)
       await deps.markDispatchResult({
         runId: run.id,
         status: run.status,

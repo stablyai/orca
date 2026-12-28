@@ -1,5 +1,6 @@
 import type { TerminalLayoutSnapshot } from '../../../shared/workspace-layout/terminal-tab-types'
 import type { TabGroup } from '../../../shared/workspace-layout/tab-groups/tab-types'
+import { pickStoredFields } from '../../../shared/workspace-layout/persistence/stored-record-fields'
 import type { PersistedOpenFile } from '../../../shared/workspace-session/workspace-session-state-types'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 
@@ -80,6 +81,19 @@ export function mergeProtectedTabGroups(
   return mergeProtectedByIdArray(stored, mergedIncoming)
 }
 
+const UNSAVED_TEXT_FIELDS = ['dirtyDraftContent', 'strandedDrafts'] as const
+
+/** An unhydrated window never saw the stored texts, so omitting one is not a discard. */
+export function keepStoredUnsavedText<
+  T extends Pick<PersistedOpenFile, (typeof UNSAVED_TEXT_FIELDS)[number]>
+>(stored: T, sent: T): T {
+  const kept = pickStoredFields(
+    stored,
+    UNSAVED_TEXT_FIELDS.filter((field) => sent[field] === undefined)
+  )
+  return Object.keys(kept).length > 0 ? { ...sent, ...kept } : sent
+}
+
 export function mergeProtectedOpenFiles(
   stored: readonly PersistedOpenFile[],
   incoming: readonly PersistedOpenFile[]
@@ -89,10 +103,7 @@ export function mergeProtectedOpenFiles(
   const merged = incoming.map((file) => {
     incomingPaths.add(file.filePath)
     const prev = storedByPath.get(file.filePath)
-    if (prev && file.dirtyDraftContent === undefined && prev.dirtyDraftContent !== undefined) {
-      return { ...file, dirtyDraftContent: prev.dirtyDraftContent }
-    }
-    return file
+    return prev ? keepStoredUnsavedText(prev, file) : file
   })
   for (const file of stored) {
     if (!incomingPaths.has(file.filePath)) {

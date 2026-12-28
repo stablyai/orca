@@ -11,6 +11,7 @@ import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-def
 import { resolveTerminalDisplayLabel } from '../../../../../../shared/workspace-layout/tab-groups/terminal-display-label'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { appStoreActions } from '@/store/actions'
+import { useLiveTabLabel } from '@/store/keyed-subscriptions/use-keyed-store-hooks'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 
 function CloseTarget({
@@ -32,8 +33,13 @@ function CloseTarget({
   const tab = tabs?.find(
     (tab) => tab.contentType === 'terminal' && tab.entityId === request.terminalTabId
   )
+  const liveLabel = useLiveTabLabel(tab?.id, tab?.label ?? '')
   const tabLabel = tab
-    ? resolveTerminalDisplayLabel({ tab, worktreeTerminalTabs, generatedTitlesEnabled })
+    ? resolveTerminalDisplayLabel({
+        tab: { ...tab, label: liveLabel },
+        worktreeTerminalTabs,
+        generatedTitlesEnabled
+      })
     : chat?.label
   const workspace = useWorktreeById(worktreeId ?? null, chat?.owner ?? tab?.executionHostId)
   const isChat = request.copyKind === 'chat-agent'

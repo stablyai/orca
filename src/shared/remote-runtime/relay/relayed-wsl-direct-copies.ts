@@ -1,9 +1,9 @@
 // A paired machine's WSL host that this client is also paired with directly: one server, two
 // routes. The direct pairing stands for it; the relayed copy folds into it as an alias, so the
 // host and its agents are listed once while anything opened through the relay still routes there.
-// Matched on what both routes already report (no read of its own, E9): the server's store
-// identity (installationId) and, when both name one, the process serving it (runtimeId), which
-// keeps two copies of one store apart. Never on a name.
+// Matched on what both routes already report (no read of its own, which could wake a host): the
+// server's store identity (installationId) and, when both name one, the process serving it
+// (runtimeId), which keeps two copies of one store apart. Never on a name.
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,

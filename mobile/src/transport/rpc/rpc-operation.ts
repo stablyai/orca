@@ -168,11 +168,10 @@ export async function captureRpcOperationSettlement<
   Method extends RpcMethodName,
   Acceptance extends RpcAcceptanceName,
   Variant extends string,
-  Value,
-  Barrier extends Exclude<RpcInterpretationBarrier, 'after-caller-barrier'>
+  Value
 >(
   client: UnvalidatedRpcRequestPort,
-  operation: RpcOperation<Method, Acceptance, Variant, Value, Barrier>,
+  operation: RpcOperation<Method, Acceptance, Variant, Value, 'on-settle'>,
   params: RpcSendParams<Method>,
   options?: SendRequestOptions
 ): Promise<RpcOperationSettlement<Variant, Value>> {
@@ -181,29 +180,6 @@ export async function captureRpcOperationSettlement<
     return { status: 'fulfilled', outcome: outcome as RpcRequestOutcome<Variant, Value> }
   } catch (error) {
     return { status: 'rejected', error }
-  }
-}
-
-export type PendingRpcOperation<Op extends AnyRpcOperation> = {
-  readonly operation: Op
-  readonly settlement: Promise<RpcOperationSettlement<string, unknown>>
-}
-
-/** Starts a request whose interpretation is deferred to the barrier it declared. */
-export function startRpcOperation<
-  Method extends RpcMethodName,
-  Acceptance extends RpcAcceptanceName,
-  Variant extends string,
-  Value
->(
-  client: UnvalidatedRpcRequestPort,
-  operation: RpcOperation<Method, Acceptance, Variant, Value, 'after-all-requests'>,
-  params: RpcSendParams<Method>,
-  options?: SendRequestOptions
-): PendingRpcOperation<RpcOperation<Method, Acceptance, Variant, Value, 'after-all-requests'>> {
-  return {
-    operation,
-    settlement: captureRpcOperationSettlement(client, operation, params, options)
   }
 }
 

@@ -1,12 +1,11 @@
-import { Buffer } from 'node:buffer'
 import { execFileSync } from 'node:child_process'
+import { hash } from 'node:crypto'
 import fs from 'node:fs'
 import { availableParallelism } from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
-import { transformSync } from 'oxc-transform-react'
+import { Worker } from 'node:worker_threads'
 import {
   diffCounts,
   formatCountBaseline,
@@ -16,19 +15,7 @@ import {
   readTrackedSources,
   totalCount
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
-import {
-  HAZARD_FIXES,
-  LIVE_MODULE_READERS,
-  VIRTUALIZER_HOOKS,
-  findLiveReadWrappers,
-  findMemoizedCalls,
-  findSourceHazards,
-  findVirtualizerMemoFlows,
-  findVirtualizerWrappers,
-  hookCallLines,
-  renderLiveReadLines,
-  renderStoreReadLines
-} from './react-compiler-hazards.mjs'
+import { openFactsCache } from './react-compiler-facts-cache.mjs'
 import {
   UNCOMPILED_LIST,
   reactCompilerExcludedFiles
@@ -42,13 +29,29 @@ const BAILOUT_BASELINE = 'config/react-compiler-bailout-baseline.txt'
 const COMMAND = 'pnpm check:react-compiler-compat-ratchet'
 const NOT_SHIPPED =
   /(?:^|\/)__(?:mocks|fixtures|tests)__\/|\.(?:test|spec|bench)\.[cm]?tsx?$|[.-]test-|[.-]fixtures?\.tsx?$/
-const COMPILER_OPTIONS = {
-  jsx: 'preserve',
-  reactCompiler: { target: '19', reportDiagnostics: true },
-  sourcemap: false
-}
-const WORKER_MIN_FILES = 256
-const MAX_WORKERS = 12
+const FACTS_MODULE = new URL('./react-compiler-file-facts.mjs', import.meta.url)
+const FILES_PER_WORKER = 256
+// A cold local run shares the machine with other worktrees' checks; CI has it to itself.
+const MAX_WORKERS = process.env.CI ? 12 : 4
+
+// Reads of module-level state that changes without a React update; a cache keyed on props keeps the old value.
+// Plain functions only: the per-file facts drop calls to component and hook names.
+const LIVE_MODULE_READERS = [
+  // Both fold in providerRuntimeSessionGeneration (lib/provider-runtime-context.ts).
+  'getProviderRuntimeContextKey',
+  'getEnvironmentRuntimeContextKey',
+  // Both read the selection lifetime registry in structured-agent-session-selection-controller.ts.
+  'structuredSessionSelectionAuthority',
+  'structuredSessionSelectionController',
+  // Reads the module-level Slack state map outside useSyncExternalStore.
+  'readBotSlack'
+]
+
+// A TanStack virtualizer is one object mutated in place, so a cache keyed on it never refreshes.
+const VIRTUALIZER_HOOKS = new Map([
+  ['useVirtualizer', 'direct'],
+  ['useWindowVirtualizer', 'direct']
+])
 const BAILOUT_HEADER = [
   '# React Compiler diagnostics (functions it skips) per renderer file. Generated; never hand-edit.',
   `# Lower after a fix: ${COMMAND} --prune. Regenerate (compiler bump, reviewed exception): --update`
@@ -82,19 +85,6 @@ export function isScannedPath(rel) {
     !rel.endsWith('.d.ts') &&
     !NOT_SHIPPED.test(rel.slice(SCAN_ROOT.length))
   )
-}
-
-// Diagnostic spans are UTF-8 byte offsets.
-function lineAt(bytes, offset) {
-  let line = 1
-  for (
-    let index = bytes.indexOf(10);
-    index !== -1 && index < offset;
-    index = bytes.indexOf(10, index + 1)
-  ) {
-    line += 1
-  }
-  return line
 }
 
 function addTo(map, key, value) {
@@ -131,8 +121,22 @@ export function findStaleUncompiledFiles(uncompiled, exists) {
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const frontierRegex = (names) => new RegExp(`\\b(?:${[...names].map(escapeRegex).join('|')})\\b`)
 
+/** The hooks that can affect `text`'s facts, so a new hook re-analyzes only files that name it. */
+export function relevantHooks(text, hooks) {
+  // An escaped identifier hides its name from a text search, so assume every hook.
+  const escaped = /\\[ux]/.test(text)
+  return new Map(
+    // The compiler renames a shadowed `x` to `x_0`.
+    [...hooks].filter(([name]) => escaped || text.includes(name.replace(/_\d+$/, ''))).sort()
+  )
+}
+
+function factsKey(kind, rel, text, hooks) {
+  return hash('sha256', `${JSON.stringify([kind, rel, [...hooks]])}\n${text}`, 'base64url')
+}
+
 /** Virtualizer hooks plus every hook that returns one, followed through wrappers of wrappers. */
-function collectVirtualizerHooks(sources) {
+async function collectVirtualizerHooks(sources, cache) {
   const hooks = new Map(VIRTUALIZER_HOOKS)
   let frontier = new Set(hooks.keys())
   while (frontier.size > 0) {
@@ -142,7 +146,14 @@ function collectVirtualizerHooks(sources) {
       if (!pattern.test(text)) {
         continue
       }
-      for (const { name, shape } of findVirtualizerWrappers(rel, text, hooks)) {
+      const key = factsKey('virtualizer-wrappers', rel, text, relevantHooks(text, hooks))
+      let wrappers = cache.get(key)
+      if (!wrappers) {
+        const { findVirtualizerWrappers } = await import('./react-compiler-hazards.mjs')
+        wrappers = findVirtualizerWrappers(rel, text, hooks)
+        cache.set(key, wrappers)
+      }
+      for (const { name, shape } of wrappers) {
         if (!hooks.has(name)) {
           hooks.set(name, shape)
           next.add(name)
@@ -155,121 +166,34 @@ function collectVirtualizerHooks(sources) {
 }
 
 /** Live module-state readers plus every plain function that calls one, followed through wrappers. */
-function collectLiveReaders(sources) {
-  const readers = new Set(LIVE_MODULE_READERS)
-  let frontier = new Set(readers)
-  while (frontier.size > 0) {
-    const pattern = frontierRegex(frontier)
-    const next = new Set()
-    for (const [rel, text] of sources) {
-      if (!pattern.test(text)) {
-        continue
-      }
-      for (const name of findLiveReadWrappers(rel, text, readers)) {
-        if (!readers.has(name)) {
-          readers.add(name)
-          next.add(name)
+function collectLiveReaders(facts) {
+  const callersOf = new Map()
+  for (const { functionCalls } of facts) {
+    for (const [name, callees] of functionCalls) {
+      for (const callee of callees) {
+        const callers = callersOf.get(callee)
+        if (callers) {
+          callers.push(name)
+        } else {
+          callersOf.set(callee, [name])
         }
       }
     }
-    frontier = next
+  }
+  const readers = new Set(LIVE_MODULE_READERS)
+  for (const reader of readers) {
+    for (const caller of callersOf.get(reader) ?? []) {
+      readers.add(caller)
+    }
   }
   return readers
 }
 
-function sourceLineOf(text, snippet) {
-  const index = text.split('\n').findIndex((line) => line.includes(snippet.split('(')[0]))
-  return index === -1 ? '?' : index + 1
-}
-
-function scanFile(rel, text, result) {
-  const output = transformSync(rel, text, COMPILER_OPTIONS)
-  if (output.fatal) {
-    addTo(result.diagnostics, rel, { line: 0, message: output.errors[0]?.message ?? 'fatal' })
-    return
-  }
-  result.compiled += output.code.match(/= _c\d*\(\d+\)/g)?.length ?? 0
-  const bytes = Buffer.from(text)
-  for (const error of output.errors) {
-    const message = error.message.split('\n')[0]
-    addTo(result.diagnostics, rel, { line: lineAt(bytes, error.labels[0]?.start ?? 0), message })
-  }
-  if (result.uncompiled.has(rel)) {
-    return
-  }
-  for (const { fn, text: snippet } of findVirtualizerMemoFlows(
-    rel,
-    text,
-    output.code,
-    result.virtualizerHooks
-  )) {
-    addTo(
-      result.hazards,
-      `${rel}#${fn}:virtualizer-in-memo-block`,
-      `${sourceLineOf(text, snippet)}: ${snippet}`
-    )
-  }
-  for (const hazard of findSourceHazards(rel, text)) {
-    addTo(result.hazards, `${rel}#${hazard.fn}:${hazard.kind}`, `${hazard.line}: ${hazard.text}`)
-  }
-  const storeReadFns = new Set()
-  for (const { fn, kind, name } of findMemoizedCalls(rel, output.code, result.liveReaders)) {
-    if (kind === 'store-read') {
-      storeReadFns.add(fn)
-      continue
-    }
-    if (kind === 'live-read') {
-      // A call inside the source's own useMemo or a closure keeps its written behavior.
-      for (const line of renderLiveReadLines(rel, text, fn, name)) {
-        addTo(result.hazards, `${rel}#${fn}:live-read-in-memo-block`, `${line}: ${name}()`)
-      }
-      continue
-    }
-    const lines = hookCallLines(rel, text, fn, name)
-    addTo(result.hazards, `${rel}#${fn}:hook-in-memo-block`, `${lines.join(', ')}: ${name}()`)
-  }
-  for (const fn of storeReadFns) {
-    // A read inside the source's own useMemo keeps its written deps, so only render-level ones count.
-    for (const line of renderStoreReadLines(rel, text, fn)) {
-      addTo(result.hazards, `${rel}#${fn}:store-read-in-memo-block`, `${line}: getState()`)
-    }
-  }
-}
-
-function scanSlice(slice, state) {
-  const part = {
-    compiled: 0,
-    diagnostics: new Map(),
-    hazards: new Map(),
-    uncompiled: state.uncompiled,
-    virtualizerHooks: state.virtualizerHooks,
-    liveReaders: state.liveReaders
-  }
-  for (const [rel, text] of slice) {
-    scanFile(rel, text, part)
-  }
-  return { compiled: part.compiled, diagnostics: part.diagnostics, hazards: part.hazards }
-}
-
-function mergeScanPart(target, part) {
-  target.compiled += part.compiled
-  for (const [key, values] of part.diagnostics) {
-    for (const value of values) {
-      addTo(target.diagnostics, key, value)
-    }
-  }
-  for (const [key, values] of part.hazards) {
-    for (const value of values) {
-      addTo(target.hazards, key, value)
-    }
-  }
-}
-
-function runWorkerSlice(slice, shared) {
+function runWorker(files) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL(import.meta.url), {
+    const worker = new Worker(FACTS_MODULE, {
       execArgv: [],
-      workerData: { reactCompilerCompatWorker: true, slice, ...shared }
+      workerData: { reactCompilerFacts: files }
     })
     worker.once('message', resolve)
     worker.once('error', reject)
@@ -281,41 +205,76 @@ function runWorkerSlice(slice, shared) {
   })
 }
 
+async function computeFacts(files) {
+  const workerCount = Math.min(
+    MAX_WORKERS,
+    availableParallelism(),
+    Math.floor(files.length / FILES_PER_WORKER)
+  )
+  if (workerCount <= 1) {
+    const { collectFileFacts } = await import(FACTS_MODULE)
+    return files.map(({ rel, text, hooks }) => collectFileFacts(rel, text, hooks))
+  }
+  const slices = Array.from({ length: workerCount }, (_, worker) =>
+    files.filter((_file, index) => index % workerCount === worker)
+  )
+  const parts = await Promise.all(slices.map(runWorker))
+  return files.map((_file, index) => parts[index % workerCount][Math.floor(index / workerCount)])
+}
+
+/** Every file's facts in source order, computing only those the cache lacks. */
+async function collectFacts(sources, virtualizerHooks, cache) {
+  const files = sources.map(([rel, text]) => {
+    const hooks = relevantHooks(text, virtualizerHooks)
+    return { rel, text, hooks, key: factsKey('file', rel, text, hooks) }
+  })
+  const missing = files.filter(({ key }) => !cache.get(key))
+  if (missing.length > 0) {
+    const computed = await computeFacts(missing)
+    missing.forEach(({ key }, index) => cache.set(key, computed[index]))
+  }
+  return files.map(({ key }) => cache.get(key))
+}
+
 export async function scanRenderer(root = process.cwd()) {
   const sources = [...readTrackedSources(root, [SCAN_ROOT], isScannedPath)]
   const uncompiled = readUncompiledFiles(root)
-  const result = {
+  const cache = openFactsCache(root)
+  const virtualizerHooks = await collectVirtualizerHooks(sources, cache)
+  const facts = await collectFacts(sources, virtualizerHooks, cache)
+  cache.save()
+  const liveReaders = collectLiveReaders(facts)
+  const diagnostics = new Map()
+  const hazards = new Map()
+  let compiled = 0
+  sources.forEach(([rel], index) => {
+    const file = facts[index]
+    compiled += file.compiled
+    if (file.diagnostics.length > 0) {
+      diagnostics.set(rel, file.diagnostics)
+    }
+    if (uncompiled.has(rel)) {
+      return
+    }
+    for (const [key, detail] of file.hazards) {
+      addTo(hazards, `${rel}#${key}`, detail)
+    }
+    for (const [fn, name, lines] of file.memoizedReads) {
+      for (const line of liveReaders.has(name) ? lines : []) {
+        addTo(hazards, `${rel}#${fn}:live-read-in-memo-block`, `${line}: ${name}()`)
+      }
+    }
+  })
+  return {
     files: sources.length,
-    compiled: 0,
-    diagnostics: new Map(),
-    hazards: new Map(),
+    compiled,
+    diagnostics,
+    hazards,
     uncompiled,
     staleUncompiled: findStaleUncompiledFiles(uncompiled, (rel) => isCanonicalFile(root, rel)),
-    virtualizerHooks: collectVirtualizerHooks(sources),
-    liveReaders: collectLiveReaders(sources)
+    virtualizerHooks,
+    liveReaders
   }
-  const workerCount =
-    sources.length >= WORKER_MIN_FILES
-      ? Math.min(MAX_WORKERS, Math.max(1, availableParallelism()))
-      : 1
-  if (workerCount <= 1) {
-    mergeScanPart(result, scanSlice(sources, result))
-    return result
-  }
-  const buckets = Array.from({ length: workerCount }, () => [])
-  for (let i = 0; i < sources.length; i += 1) {
-    buckets[i % workerCount].push(sources[i])
-  }
-  const shared = {
-    uncompiled,
-    virtualizerHooks: result.virtualizerHooks,
-    liveReaders: result.liveReaders
-  }
-  const parts = await Promise.all(buckets.map((slice) => runWorkerSlice(slice, shared)))
-  for (const part of parts) {
-    mergeScanPart(result, part)
-  }
-  return result
 }
 
 const countsOf = (details) =>
@@ -345,7 +304,11 @@ function reportGrowth(grown, details) {
 }
 
 /** Hazards are never grandfathered; UNCOMPILED_LIST is the only way to keep one. */
-function reportHazards(hazards) {
+async function reportHazards(hazards) {
+  if (hazards.size === 0) {
+    return true
+  }
+  const { HAZARD_FIXES } = await import('./react-compiler-hazards.mjs')
   for (const [key, lines] of [...hazards].sort(([a], [b]) => (a < b ? -1 : 1))) {
     console.error(`::error::${key}: ${lines.length} hazard(s).`)
     for (const line of lines) {
@@ -353,7 +316,7 @@ function reportHazards(hazards) {
     }
     console.error(`  ${HAZARD_FIXES[key.slice(key.lastIndexOf(':') + 1)].join('\n  ')}`)
   }
-  return hazards.size === 0
+  return false
 }
 
 // Under check:changed (ORCA_CODE_QUALITY_BASE set) a shrink fails only in files the change touches;
@@ -431,7 +394,7 @@ export async function main(root = process.cwd(), arg = undefined) {
   const ok = [
     scan.staleUncompiled.length === 0,
     checkBailouts(root, bailouts, scan.diagnostics, touched),
-    reportHazards(scan.hazards)
+    await reportHazards(scan.hazards)
   ].every(Boolean)
   const seconds = ((performance.now() - startedAt) / 1000).toFixed(1)
   if (!ok) {
@@ -445,9 +408,6 @@ export async function main(root = process.cwd(), arg = undefined) {
   return 0
 }
 
-if (!isMainThread && workerData?.reactCompilerCompatWorker) {
-  const { slice, uncompiled, virtualizerHooks, liveReaders } = workerData
-  parentPort.postMessage(scanSlice(slice, { uncompiled, virtualizerHooks, liveReaders }))
-} else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   process.exit(await main(process.cwd(), process.argv[2]))
 }

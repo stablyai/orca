@@ -2,6 +2,7 @@ import type { AppState } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
+  parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
@@ -12,7 +13,10 @@ import {
 } from '../workspaces/catalog/workspace-record-fields'
 
 type HostedRow = { hostId?: ExecutionHostId; runtimeOwnerEnvironmentId?: string }
-type RowState = Pick<AppState, 'worktreesByRepo' | 'detectedWorktreesByRepo' | 'sortEpoch'>
+type RowState = Pick<
+  AppState,
+  'worktreesByRepo' | 'detectedWorktreesByRepo' | 'sortEpoch' | 'contestedPrimaryHostBySessionKey'
+>
 
 function droppedHostsByRepo(
   previousRepos: readonly Repo[],
@@ -53,6 +57,29 @@ function dropHostRows<T extends HostedRow>(
   return next ?? rowsByRepo
 }
 
+/** Without its rows, a runtime workspace's session would be saved under this computer and purged as stale. */
+function pinDroppedRuntimeSessions(
+  pins: RowState['contestedPrimaryHostBySessionKey'],
+  previousRows: RowState['worktreesByRepo'],
+  nextRows: RowState['worktreesByRepo'],
+  dropped: ReadonlyMap<string, readonly ExecutionHostId[]>
+): RowState['contestedPrimaryHostBySessionKey'] {
+  const added: Record<string, ExecutionHostId> = {}
+  for (const [repoId, hostIds] of dropped) {
+    const runtimeHostIds = hostIds.filter((id) => parseExecutionHostId(id)?.kind === 'runtime')
+    const keptIds = new Set(nextRows[repoId]?.map((row) => row.id))
+    for (const row of previousRows[repoId] ?? []) {
+      const hostId = runtimeHostIds.find((id) =>
+        worktreeMatchesHost(row, id, { unhostedWorktreesMatchHost: true })
+      )
+      if (hostId && !keptIds.has(row.id) && pins[row.id] !== hostId) {
+        added[row.id] = hostId
+      }
+    }
+  }
+  return Object.keys(added).length > 0 ? { ...pins, ...added } : pins
+}
+
 /** Relisted checkouts under new project IDs must not leave orphan rows beside their replacements.
  * Keep tabs and selection so returning registrations can relist into them. */
 export function dropWorktreeRowsOfDroppedRepos(
@@ -89,6 +116,12 @@ export function dropWorktreeRowsOfDroppedRepos(
   return {
     worktreesByRepo,
     detectedWorktreesByRepo,
+    contestedPrimaryHostBySessionKey: pinDroppedRuntimeSessions(
+      state.contestedPrimaryHostBySessionKey,
+      previousWorktrees,
+      worktreesByRepo,
+      dropped
+    ),
     sortEpoch: changed ? state.sortEpoch + 1 : state.sortEpoch
   }
 }

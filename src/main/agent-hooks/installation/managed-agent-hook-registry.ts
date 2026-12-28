@@ -1,4 +1,7 @@
+import { isAgentHookInstallFailure } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { reportAgentHookFailure } from './agent-hook-failure-sink'
 import { errorStatus } from './managed-agent-hook-status-report'
+import { placeWindowsHookPostProgram } from './scripts/windows-hook-post-program'
 import { codebuddyHookService } from '../../codebuddy/hook-service'
 import { qwenCodeHookService } from '../../qwen-code/hook-service'
 import { qoderCnHookService, qoderHookService } from '../../qoder/hook-service'
@@ -6,11 +9,15 @@ import type {
   AgentHookInstallStatus,
   AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { HookInstallAgent } from '../../../shared/telemetry/schemas/telemetry-daemon-event-schemas'
 import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { ampHookService } from '../../amp/hook-service'
-import { antigravityHookService } from '../../antigravity/hook-service'
+import { antigravityHookService } from '../../antigravity/hooks/hook-service'
 import { claudeHookService } from '../../claude/hook-service'
+import { claudeHasPermissionGuardSkip } from '../../claude/cli-capabilities/claude-hook-event-versions'
+import { hostSkipsClaudePermissionGuard } from '../../claude/hooks/claude-permission-hook-placement'
+import { setClaudeApprovalHookRetired } from '../server/program-status/claude-approval-hook-state'
 import { codexHookService } from '../../codex/hooks/installation/hook-service'
 import { commandCodeHookService } from '../../command-code/hook-service'
 import { copilotHookService } from '../../copilot/hook-service'
@@ -34,7 +41,7 @@ export type ManagedAgentHookInstallOptions = {
   /** Re-checked by installers that await before writing, so a mid-install disable wins. */
   shouldContinue?: () => boolean
   /** The agents' launch settings, for an agent whose Arguments pick where it runs. */
-  launchSettings?: AgentLaunchProfileSettings
+  launchSettings?: AgentLaunchProfileSettings & Partial<Pick<GlobalSettings, 'agentCmdOverrides'>>
 }
 export type ManagedAgentHookInstaller = readonly [
   HookInstallAgent,
@@ -66,7 +73,22 @@ export type ManagedAgentHookStatusReader = readonly [
 ]
 
 export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] = [
-  ['claude', (options) => claudeHookService.install({ claudeVersion: options?.cliVersion })],
+  [
+    'claude',
+    async (options) => {
+      const skipsPermissionGuard = await hostSkipsClaudePermissionGuard(options?.launchSettings)
+      // An unknown version leaves settings as they are, so an earlier install may have dropped the hook.
+      setClaudeApprovalHookRetired(
+        skipsPermissionGuard &&
+          (!options?.cliVersion || claudeHasPermissionGuardSkip(options.cliVersion))
+      )
+      return claudeHookService.install({
+        claudeVersion: options?.cliVersion,
+        shouldContinue: options?.shouldContinue,
+        skipsPermissionGuard
+      })
+    }
+  ],
   ['openclaude', () => openClaudeHookService.install()],
   ['codex', () => codexHookService.reconcileHooks()],
   ['gemini', () => geminiHookService.install()],
@@ -86,7 +108,7 @@ export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[]
   ['kimi', () => kimiHookService.install()],
   ['muse', () => museHookService.install()],
   ['zcode', () => zcodeHookService.install()],
-  ['dsh', () => dshHookService.install()],
+  ['dsh', (options) => dshHookService.install(options)],
   ['jcode', () => jcodeHookService.install()],
   ['kiro', () => kiroHookService.install()]
 ]
@@ -172,6 +194,10 @@ export const MANAGED_AGENT_HOOK_STATUS_READERS: readonly ManagedAgentHookStatusR
   ['kiro', () => kiroHookService.getStatus()]
 ]
 
+export function ensureMuseManagedHooksForConfigHome(configHome: string): AgentHookInstallStatus {
+  return museHookService.ensureInstalledForConfigHome(configHome)
+}
+
 export function selectedInstallers(options: {
   agents?: readonly AgentHookTarget[]
 }): readonly ManagedAgentHookInstaller[] {
@@ -182,6 +208,8 @@ export function selectedInstallers(options: {
   return MANAGED_AGENT_HOOK_INSTALLERS.filter(([agent]) => allowed.has(agent))
 }
 
+const SCRIPT_HOOK_AGENTS = new Set(MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS.map(([agent]) => agent))
+
 export async function runInstaller(
   entry: ManagedAgentHookInstaller,
   onInstallError: ((agent: AgentHookTarget, error: unknown) => void) | undefined,
@@ -189,7 +217,14 @@ export async function runInstaller(
 ): Promise<AgentHookInstallStatus> {
   const [agent, install] = entry
   try {
-    return await install(options)
+    const status = await install(options)
+    const enabled = options.shouldContinue?.() !== false
+    if (isAgentHookInstallFailure(status) && status.failureKind !== 'version' && enabled) {
+      reportAgentHookFailure('setup', agent, status)
+    } else if (status.state === 'installed' && SCRIPT_HOOK_AGENTS.has(agent) && enabled) {
+      void placeWindowsHookPostProgram(() => options.shouldContinue?.() !== false)
+    }
+    return status
   } catch (error) {
     console.error(`[agent-hooks] Failed to install ${agent} managed hooks:`, error)
     try {

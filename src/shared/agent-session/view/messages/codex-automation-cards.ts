@@ -11,12 +11,15 @@ import { isRootAgentJournalItem } from '../../journal/agent-session-journal-prod
 import type { AgentJournalRenderItem } from '../../journal/agent-session-journal-types'
 import { isCodexJournalItemId, trimBlankLines } from './codex-heartbeat-display-text'
 
-const CARD_OPEN = '\uE200genui\uE202'
-const CARD_CLOSE = '\uE201'
-const PENDING_CARD = `${CARD_OPEN}{"display_automation"`
+const CONTROL_OPEN = '\uE200'
+const CONTROL_CLOSE = '\uE201'
+const PENDING_CARD = '\uE200genui\uE202{"display_automation"'
 const PENDING_CARD_HEAD_LENGTH = 64
 // Matched, not parsed: a JSON.parse throw per malformed control stalls the main process.
-const CARD_PAYLOAD = /^\s*\{\s*"display_automation"\s*:\s*\{[^]*?"automation_id"\s*:\s*"[^"]/
+const CARD_PAYLOAD = /^\s*\{\s*"display_automation"\s*:\s*\{[^]*?"(?:automation_id|id)"\s*:\s*"[^"]/
+// Web-search refs such as `turn3search0`; hidden, as the journal doesn't keep which URL each names.
+const CITATION_PAYLOAD = /^turn\d+[a-z]+\d+(?:\uE202turn\d+[a-z]+\d+)*$/
+const PENDING_CITATION = /^\uE200(?:c|ci|cit|cite(?:\uE202[a-z\d]*)*)$/
 
 function isLineStart(text: string, offset: number): boolean {
   return offset === 0 || text[offset - 1] === '\n' || text[offset - 1] === '\r'
@@ -43,15 +46,17 @@ function createCodeOffsetCheck(text: string): (offset: number) => boolean {
   }
 }
 
-/** Drop the whole line for standalone cards, but only the control for inline cards. */
-function withoutCodexAutomationCards(text: string): string {
-  if (!text.includes(CARD_OPEN) || !text.includes(CARD_CLOSE)) {
+/** Drop the whole line for a standalone card or citation, but only the control for an inline one. */
+function withoutCodexControls(text: string): string {
+  if (!text.includes(CONTROL_OPEN) || !text.includes(CONTROL_CLOSE)) {
     return text
   }
   const inCode = createCodeOffsetCheck(text)
-  const cards = /(^[ \t]+)?\uE200genui\uE202([^\uE200\uE201]*)\uE201([ \t]*(?:\r\n?|\n|$))?/gm
-  return text.replace(cards, (raw, indent, payload, lineEnd, offset) => {
-    if ((indent && /\t| {4}/.test(indent)) || inCode(offset) || !CARD_PAYLOAD.test(payload)) {
+  const controls =
+    /(^[ \t]+)?\uE200(genui|cite)\uE202([^\uE200\uE201]*)\uE201([ \t]*(?:\r\n?|\n|$))?/gm
+  return text.replace(controls, (raw, indent, kind, payload, lineEnd, offset) => {
+    const hidden = kind === 'cite' ? CITATION_PAYLOAD : CARD_PAYLOAD
+    if ((indent && /\t| {4}/.test(indent)) || inCode(offset) || !hidden.test(payload)) {
       return raw
     }
     const endsLine = lineEnd !== undefined || offset + raw.length === text.length
@@ -59,21 +64,22 @@ function withoutCodexAutomationCards(text: string): string {
   })
 }
 
-/** Holds a card still being typed at the tail; only for streaming text, as a finished reply shows it. */
+/** Holds a card or citation still being typed at the tail; only for streaming text, as a finished reply shows it. */
 export function withoutPendingCodexAutomationCard(text: string): string {
-  // A held card has no line break, so earlier lines need no search.
-  if (!text.includes('\uE200', text.lastIndexOf('\n') + 1)) {
+  // A held control has no line break, so earlier lines need no search.
+  if (!text.includes(CONTROL_OPEN, text.lastIndexOf('\n') + 1)) {
     return text
   }
-  const start = text.lastIndexOf('\uE200')
+  const start = text.lastIndexOf(CONTROL_OPEN)
   const tail = text.slice(start)
   const head = tail.slice(0, PENDING_CARD_HEAD_LENGTH).replaceAll(' ', '')
   const pending =
-    !/[\r\n\uE201]/.test(tail) && (head.startsWith(PENDING_CARD) || PENDING_CARD.startsWith(head))
+    !/[\r\n\uE201]/.test(tail) &&
+    (head.startsWith(PENDING_CARD) || PENDING_CARD.startsWith(head) || PENDING_CITATION.test(tail))
   return pending && !createCodeOffsetCheck(text)(start) ? text.slice(0, start) : text
 }
 
-/** A root Codex reply without its automation cards; null when they were all it said. */
+/** A root Codex reply without its automation cards and web-search citations; null when they were all it said. */
 export function withoutCodexAutomationCardBlocks(
   item: AgentJournalRenderItem
 ): AgentJournalRenderItem | null {
@@ -81,7 +87,7 @@ export function withoutCodexAutomationCardBlocks(
   if (
     body.kind !== 'message' ||
     body.role !== 'assistant' ||
-    !body.blocks.some((block) => block.type === 'text' && block.text.includes(CARD_OPEN)) ||
+    !body.blocks.some((block) => block.type === 'text' && block.text.includes(CONTROL_OPEN)) ||
     !isRootAgentJournalItem(item) ||
     !isCodexJournalItemId(item.itemId)
   ) {
@@ -92,7 +98,7 @@ export function withoutCodexAutomationCardBlocks(
     if (block.type !== 'text' || block.presentation !== undefined) {
       return [block]
     }
-    const shown = withoutCodexAutomationCards(block.text)
+    const shown = withoutCodexControls(block.text)
     if (shown === block.text) {
       return [block]
     }

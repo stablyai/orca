@@ -1,4 +1,4 @@
-import { recordEnvironmentStoreRead } from '../../../shared/remote-runtime/host-store/runtime-environment-store-read-observation'
+import { recordEnvironmentStoreRead } from '#shared/remote-runtime/host-store/runtime-environment-store-read-observation'
 import { RuntimeAgentSenderAssociations } from '../agent-senders/runtime-agent-sender-associations'
 import type { TerminalHandleAccess } from '../agent-senders/runtime-agent-sender-dependencies'
 import { fingerprintOrchestrationPeer } from '../orchestration/federation/environment-transport'
@@ -8,12 +8,12 @@ import {
   RuntimeAgentOrchestrationProjection,
   type RuntimeAgentOrchestrationDependencies
 } from '../orchestration/crew/runtime-agent-orchestration-projection'
-import type { RuntimeConstructionServices } from './runtime-construction-services'
-import { environmentStoreWriteCount } from '../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
+import type { RuntimeOrchestration } from '../orchestration/runtime-orchestration-contract'
+import { environmentStoreWriteCount } from '#shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import type { AgentSenderPrincipal } from '../agent-senders/agent-sender-principals'
 
 type SenderHost = Pick<
-  RuntimeConstructionServices,
+  RuntimeOrchestration,
   'getExistingOrchestrationDb' | 'resolveOrchestrationWorkerServer'
 >
 

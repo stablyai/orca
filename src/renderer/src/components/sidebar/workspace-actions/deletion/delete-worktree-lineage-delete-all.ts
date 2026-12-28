@@ -2,7 +2,6 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
 import type { HostScopedWorktreeKey } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { WorktreeDeleteIdentity } from './worktree-delete-request'
-import './delete-worktree-flow'
 import { runWorktreeDeletesInParallel } from './worktree-delete-execution'
 import type { ConfirmedUnsavedDiscards } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 

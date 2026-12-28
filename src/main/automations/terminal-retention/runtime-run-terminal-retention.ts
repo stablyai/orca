@@ -1,15 +1,21 @@
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { PtyHostPart } from '../../runtime/terminal/lifecycle/pty-host-part'
 import type { AutomationService } from '../automation-service'
-import { createRunTerminalRetention, type RunTerminalRetention } from './run-terminal-retention'
+import {
+  createRunTerminalRetention,
+  type RunTerminalRetention,
+  type RunTerminalRetentionDeps
+} from './run-terminal-retention'
 import { runPaneKeepsRunPty, runTabWasFocused } from './run-terminal-workspace-session'
 
 export type RunOwnHandleRuntime = Pick<
   OrcaRuntimeService,
-  'getTerminalHandleForPaneKey' | 'getTerminalPtyIdForHandle' | 'getPtyLivenessVerdict'
->
+  'getTerminalHandleForPaneKey' | 'getTerminalPtyIdForHandle'
+> & { parts: { ptyHost: Pick<PtyHostPart, 'getPtyLivenessVerdict'> } }
 
+/** Reject reused pane handles whose PTY no longer belongs to this run, or has exited. */
 export function runOwnHandle(runtime: RunOwnHandleRuntime, run: AutomationRun): string | null {
   const handle = run.terminalPaneKey
     ? runtime.getTerminalHandleForPaneKey(run.terminalPaneKey)
@@ -18,7 +24,7 @@ export function runOwnHandle(runtime: RunOwnHandleRuntime, run: AutomationRun): 
   return handle &&
     run.terminalPtyId &&
     runtime.getTerminalPtyIdForHandle(handle) === run.terminalPtyId &&
-    runtime.getPtyLivenessVerdict(run.terminalPtyId)?.status !== 'exited'
+    runtime.parts.ptyHost.getPtyLivenessVerdict(run.terminalPtyId)?.status !== 'exited'
     ? handle
     : null
 }
@@ -28,24 +34,29 @@ export function createRuntimeRunTerminalRetention(
   store: Store,
   runtime: OrcaRuntimeService
 ): RunTerminalRetention {
+  const terminalClientUse: RunTerminalRetentionDeps['terminalClientUse'] = (run) => {
+    if (runTabWasFocused(runtime.parts.sessions, run)) {
+      return 'used'
+    }
+    return run.terminalPtyId
+      ? runtime.parts.views.readTerminalClientUse(run.terminalPtyId)
+      : 'unknown'
+  }
+  const runPaneHoldsLiveWork = (run: AutomationRun): boolean =>
+    !!run.terminalPaneKey &&
+    runtime.parts.agents
+      .getAgentStatusRowsForPane(run.terminalPaneKey)
+      .some((row) => !row.providerSessionOnly && row.state !== 'done')
+
   return createRunTerminalRetention({
     listRuns: (automationId) => store.listAutomationRuns(automationId),
-    terminalClientUse: (run) => {
-      if (runTabWasFocused(runtime, run)) {
-        return 'used'
-      }
-      return run.terminalPtyId ? runtime.readTerminalClientUse(run.terminalPtyId) : 'unknown'
-    },
+    terminalClientUse,
     runTerminalAlive: (run) => runOwnHandle(runtime, run) !== null,
-    runPaneKept: (run) => runPaneKeepsRunPty(runtime, run),
-    runPaneHoldsLiveWork: (run) =>
-      !!run.terminalPaneKey &&
-      runtime
-        .getAgentStatusRowsForPane(run.terminalPaneKey)
-        .some((row) => !row.providerSessionOnly && row.state !== 'done'),
+    runPaneKept: (run) => runPaneKeepsRunPty(runtime.parts.sessions, run),
+    runPaneHoldsLiveWork,
     shellAloneAtPrompt: (run) =>
       run.terminalPtyId
-        ? runtime.confirmTerminalShellAlone(run.terminalPtyId)
+        ? runtime.parts.agents.confirmTerminalShellAlone(run.terminalPtyId)
         : Promise.resolve(false),
     closeRunTerminal: async (run) => {
       const handle = runOwnHandle(runtime, run)
@@ -53,7 +64,7 @@ export function createRuntimeRunTerminalRetention(
         return false
       }
       // Preserve user-created splits in the same tab.
-      await runtime.closeTerminal(handle)
+      await runtime.parts.tabClose.closeTerminal(handle)
       return true
     },
     // Shared workspaces must close run panes rather than accumulate sleeping tabs.
@@ -70,14 +81,22 @@ export function createRuntimeRunTerminalRetention(
         return false
       }
       try {
-        // Sleep only this PTY, preserving other live terminals and the agent resume state.
-        const sleep = await runtime.sleepTerminalsForWorktree(`id:${run.workspaceId}`, {
+        const worktree = `id:${run.workspaceId}`
+        const sleep = await runtime.parts.stops.sleepTerminalsForWorktree(worktree, {
           soleLivePtyId: ptyId
         })
         // A retry may find no live PTYs if an earlier sleep stopped the process before failing.
         const slept =
           sleep.livePtyIds.length === 0 ||
-          (sleep.stoppedPtyIds.includes(ptyId) && !sleep.remainingLivePtyIds?.includes(ptyId))
+          (sleep.stoppedPtyIds.includes(ptyId) && !sleep.remainingLivePtyIds?.includes(ptyId)) ||
+          // Another live terminal keeps the workspace awake: only the run's own terminal sleeps.
+          (sleep.stoppedPtyIds.length === 0 &&
+            sleep.livePtyIds.includes(ptyId) &&
+            (await runtime.parts.stops.sleepTerminalBesideOthers(
+              worktree,
+              ptyId,
+              () => terminalClientUse(run) === 'unused' && !runPaneHoldsLiveWork(run)
+            )))
         if (!slept) {
           return false
         }

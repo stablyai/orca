@@ -104,6 +104,16 @@ export function nativeChatDockFits(dock: HTMLElement, tokens: string): boolean {
       return false
     }
   }
+  // Before level "card", or while a clip stays overflow-hidden, overflowing content must step up.
+  for (const clip of Array.from(dock.querySelectorAll<HTMLElement>(CLIP_SELECTOR))) {
+    if (
+      isRendered(clip) &&
+      clip.scrollHeight > clip.clientHeight + 1 &&
+      (!allowCardScroll || clipsPinnedContent(clip))
+    ) {
+      return false
+    }
+  }
   // A scroller with a line floor keeps that many lines in view, or all of a shorter text.
   for (const scroller of Array.from(dock.querySelectorAll<HTMLElement>(FLOOR_SELECTOR))) {
     if (!isRendered(scroller)) {

@@ -67,6 +67,21 @@ async function stageWindowCloseCheckpoint(): Promise<boolean> {
   }
 }
 
+const closeCancelledListeners = new Set<() => void>()
+
+/** The user, or a save that failed, kept the window open: a restart that asked for the close is off. */
+export function onWindowCloseCancelled(listener: () => void): () => void {
+  closeCancelledListeners.add(listener)
+  return () => {
+    closeCancelledListeners.delete(listener)
+  }
+}
+
+export function cancelWindowClose(): void {
+  window.api.ui.cancelWindowClose()
+  closeCancelledListeners.forEach((listener) => listener())
+}
+
 const closeGuards = new Set<WindowCloseGuard>()
 // Ignore repeated close requests while a guard’s dialog is pending.
 let closeInFlight = false
@@ -100,7 +115,7 @@ export async function dispatchWindowCloseRequest(data: { isQuitting: boolean }):
   closeInFlight = true
   try {
     if (!(await runWindowCloseGuards())) {
-      window.api.ui.cancelWindowClose()
+      cancelWindowClose()
       return
     }
     if (activeHandler) {
@@ -116,7 +131,7 @@ export async function dispatchWindowCloseRequest(data: { isQuitting: boolean }):
       return
     }
     showShutdownCheckpointFailureToast()
-    window.api.ui.cancelWindowClose()
+    cancelWindowClose()
   } finally {
     closeInFlight = false
   }

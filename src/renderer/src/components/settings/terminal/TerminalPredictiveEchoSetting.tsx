@@ -2,20 +2,12 @@ import React, { useId, useMemo, useRef, useState } from 'react'
 import { Label } from '../../ui/label'
 import { RotateCcw } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  isOwnedSshTargetId,
-  toRuntimeExecutionHostId,
-  toSshExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { getManagedOrcadSshTargetId } from '../../../../../shared/execution-host/managed-orcad-execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   clearHostSettingOverride,
-  getHostDisplayLabelOverrides,
   getHostSettingOverride,
   setHostSettingOverride
 } from '../../../../../shared/execution-host/host-setting-overrides'
-import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type {
   PredictiveEchoMode,
@@ -36,18 +28,14 @@ import {
   isHostScope,
   type HostSettingScope
 } from '../workspaces/directory/host-scoped-setting-scope'
+import { PredictedTextStyleSetting } from './PredictedTextStyleSetting'
+import { predictiveEchoHostChoices } from './predictive-echo-host-choices'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
 type TerminalPredictiveEchoSettingProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
-}
-
-type RemoteHostChoice = {
-  id: HostSettingScope
-  label: string
-  aliasHostIds: readonly ExecutionHostId[]
 }
 
 export function TerminalPredictiveEchoSetting({
@@ -67,65 +55,16 @@ export function TerminalPredictiveEchoSetting({
     'All remote hosts'
   )
   const hostOverrides = settings.hostSettingOverrides
-  const choices = useMemo<RemoteHostChoice[]>(() => {
-    const labelOverrides = getHostDisplayLabelOverrides({ hostSettingOverrides: hostOverrides })
-    const next: RemoteHostChoice[] = [
-      { id: CLIENT_DEFAULT_SCOPE, label: defaultScopeLabel, aliasHostIds: [] }
-    ]
-    const managedBySshTarget = new Map<string, { id: string; name: string }>()
-    for (const env of runtimeEnvironments) {
-      if (isWslHostRuntimeEnvironment(env)) {
-        continue
-      }
-      const managedSshTargetId = getManagedOrcadSshTargetId(env)
-      if (managedSshTargetId) {
-        managedBySshTarget.set(managedSshTargetId, { id: env.id, name: env.name })
-      }
-    }
-    const emittedRuntimeIds = new Set<string>()
-    for (const [targetId, fallbackLabel] of sshTargetLabels) {
-      if (isOwnedSshTargetId(targetId)) {
-        continue
-      }
-      const sshHostId = toSshExecutionHostId(targetId)
-      const managed = managedBySshTarget.get(targetId)
-      if (managed) {
-        emittedRuntimeIds.add(managed.id)
-        const runtimeHostId = toRuntimeExecutionHostId(managed.id)
-        next.push({
-          id: runtimeHostId,
-          aliasHostIds: [sshHostId],
-          label:
-            labelOverrides.get(runtimeHostId) ??
-            labelOverrides.get(sshHostId) ??
-            (fallbackLabel || managed.name || targetId)
-        })
-      } else {
-        next.push({
-          id: sshHostId,
-          aliasHostIds: [],
-          label: labelOverrides.get(sshHostId) ?? (fallbackLabel || targetId)
-        })
-      }
-    }
-    for (const env of runtimeEnvironments) {
-      if (isWslHostRuntimeEnvironment(env) || emittedRuntimeIds.has(env.id)) {
-        continue
-      }
-      const runtimeHostId = toRuntimeExecutionHostId(env.id)
-      const managedSshTargetId = getManagedOrcadSshTargetId(env)
-      const aliasSshHostId = managedSshTargetId ? toSshExecutionHostId(managedSshTargetId) : null
-      next.push({
-        id: runtimeHostId,
-        aliasHostIds: aliasSshHostId ? [aliasSshHostId] : [],
-        label:
-          labelOverrides.get(runtimeHostId) ??
-          (aliasSshHostId ? labelOverrides.get(aliasSshHostId) : undefined) ??
-          (env.name || env.id)
-      })
-    }
-    return next
-  }, [defaultScopeLabel, hostOverrides, runtimeEnvironments, sshTargetLabels])
+  const choices = useMemo(
+    () =>
+      predictiveEchoHostChoices({
+        defaultScopeLabel,
+        hostOverrides,
+        runtimeEnvironments,
+        sshTargetLabels
+      }),
+    [defaultScopeLabel, hostOverrides, runtimeEnvironments, sshTargetLabels]
+  )
 
   const activeChoice = choices.find((candidate) => candidate.id === scope) ?? choices[0]
   const activeScope = activeChoice.id
@@ -310,59 +249,12 @@ export function TerminalPredictiveEchoSetting({
         </div>
       </SearchableSetting>
 
-      <SearchableSetting
-        title={t('components.settings.TerminalPredictiveEcho.styleTitle', 'Predicted text style')}
-        description={t(
-          'components.settings.TerminalPredictiveEcho.styleDescription',
-          'Style typed text until the remote host confirms it.'
-        )}
-        keywords={searchKeywords(
-          [
-            ['components.settings.terminal.search.predictive', 'predictive'],
-            ['components.settings.terminal.search.echo', 'echo'],
-            ['components.settings.terminal.search.underline', 'underline'],
-            ['components.settings.terminal.search.dim', 'dim'],
-            ['components.settings.terminal.search.style', 'style'],
-            ['components.settings.terminal.search.remote', 'remote'],
-            ['auto.components.settings.terminal.search.39ea7c0d28', 'terminal']
-          ],
-          t
-        )}
-      >
-        <SettingsRow
-          label={t('components.settings.TerminalPredictiveEcho.styleTitle', 'Predicted text style')}
-          description={t(
-            'components.settings.TerminalPredictiveEcho.styleDescription',
-            'Style typed text until the remote host confirms it.'
-          )}
-          control={
-            <SettingsSegmentedControl
-              ariaLabel={t(
-                'components.settings.TerminalPredictiveEcho.styleTitle',
-                'Predicted text style'
-              )}
-              value={style}
-              onChange={(nextStyle) =>
-                updateSettings({ terminalRemotePredictiveEchoStyle: nextStyle })
-              }
-              options={[
-                {
-                  value: 'underline',
-                  label: t('components.settings.TerminalPredictiveEcho.styleUnderline', 'Underline')
-                },
-                {
-                  value: 'dim',
-                  label: t('components.settings.TerminalPredictiveEcho.styleDim', 'Dim')
-                },
-                {
-                  value: 'none',
-                  label: t('components.settings.TerminalPredictiveEcho.styleNone', 'None')
-                }
-              ]}
-            />
-          }
-        />
-      </SearchableSetting>
+      <PredictedTextStyleSetting
+        style={style}
+        onStyleChange={(nextStyle) =>
+          updateSettings({ terminalRemotePredictiveEchoStyle: nextStyle })
+        }
+      />
     </>
   )
 }

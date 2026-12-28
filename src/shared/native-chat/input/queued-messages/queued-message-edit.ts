@@ -13,11 +13,9 @@ import {
   MAX_BLOCKS,
   MAX_PROMPT_BYTES
 } from '../../../rpc-contract/structured-agent-session/structured-agent-session-message-params'
-import { withoutImageReference } from '../../attachments/native-chat-image-reference'
-import {
-  imageReferencesToPromptMarkers,
-  promptMarkersToImageReferences
-} from '../../transcript/images/native-chat-sent-image-prompt-markers'
+import { readAutomationRunMessage } from '../../../automations/automation-run-message'
+import { readTookOverNotice } from '../../took-over-notice'
+import { sentImagePromptMarkers } from '../../transcript/images/native-chat-sent-image-prompt-markers'
 
 export type QueuedMessageImageBlock = Extract<
   AgentJournalMessageItem['blocks'][number],
@@ -36,13 +34,38 @@ export type QueuedMessageEditResult =
   | { ok: true; body: AgentJournalMessageItem }
   | { ok: false; reason: 'not-editable' | 'empty' | 'too-large' | 'too-many-blocks' }
 
+export const ORCA_SENDER = 'Orca'
+export const ORCA_SENDS: ReadonlySet<unknown> = new Set([
+  'bot-created',
+  'card-answer',
+  'took-over',
+  'automation-run'
+])
+
+/** What a card shows for a send of Orca's, never its internal text; undefined for any other. */
+export function orcaSendText(body: AgentJournalMessageItem): string | undefined {
+  if (!ORCA_SENDS.has(body.origin)) {
+    return undefined
+  }
+  if (body.origin === 'automation-run') {
+    return readAutomationRunMessage(body.automationRun)?.automation.name ?? ''
+  }
+  return (body.origin === 'took-over' && readTookOverNotice(body.tookOver)?.workspace) || ''
+}
+
+/** Clear all takes the person's cards and automation runs, never another agent's or Orca's own. */
+export function clearAllTakes(card: { hold: string; from?: unknown; orca?: unknown }): boolean {
+  const orcas = card.orca !== undefined && card.orca !== 'automation-run'
+  return card.hold !== 'sending' && !card.from && !orcas
+}
+
 /** The text an in-place edit starts from, or null when the card is not editable: a command is
  *  not a draft, and a block this edit cannot carry over unchanged refuses rather than drops. */
 export function queuedMessageEditableText(body: AgentJournalMessageItem): string | null {
-  // An automation's run is its saved prompt and Orca's record of the event, not the person's words.
+  // Orca's sends, an automation's run included, are not the person's words.
   if (
     body.command ||
-    body.origin === 'automation-run' ||
+    ORCA_SENDS.has(body.origin) ||
     body.blocks.some((b) => b.type !== 'text' && b.type !== 'image-ref')
   ) {
     return null
@@ -77,18 +100,53 @@ export function queuedEditKeptImages(
   )
 }
 
+/** Each reference in `text` to an image of `from`, with what it reads as once only `to` is left. */
+function keptImageMarkers(
+  text: string,
+  from: readonly string[],
+  to: readonly string[]
+): { start: number; end: number; written: string }[] {
+  return sentImagePromptMarkers(text).flatMap(({ number, start, end }) => {
+    if (number < 1 || number > from.length) {
+      return []
+    }
+    const at = to.indexOf(from[number - 1])
+    return at === -1
+      ? // A removed reference takes the space after it along.
+        [{ start, end: text[end] === ' ' ? end + 1 : end, written: '' }]
+      : [{ start, end, written: `[Image #${at + 1}]` }]
+  })
+}
+
 /** Markers follow the complete image order; references to removed images go with their chips. */
 export function queuedEditTextForKeptImages(
   text: string,
   from: readonly string[],
   to: readonly string[]
 ): string {
-  let chips = promptMarkersToImageReferences(text, from)
-  const staying = new Set(to)
-  for (const id of from.filter((entry) => !staying.has(entry))) {
-    chips = withoutImageReference(chips, id)
+  let out = ''
+  let last = 0
+  for (const { start, end, written } of keptImageMarkers(text, from, to)) {
+    out += text.slice(last, start) + written
+    last = end
   }
-  return imageReferencesToPromptMarkers(chips, to)
+  return out + text.slice(last)
+}
+
+/** Where `offset` in `text` lands in `queuedEditTextForKeptImages`'s result. */
+export function queuedEditOffsetForKeptImages(
+  text: string,
+  offset: number,
+  from: readonly string[],
+  to: readonly string[]
+): number {
+  let moved = offset
+  for (const { start, end, written } of keptImageMarkers(text, from, to)) {
+    if (start < offset) {
+      moved += Math.min(written.length, offset - start) - (Math.min(end, offset) - start)
+    }
+  }
+  return moved
 }
 
 /** The edited body; sender, kind and send mode stay. Without `images` the text replaces the

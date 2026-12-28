@@ -17,8 +17,11 @@ function diffTabKeyPathPieces(key: string): string[] {
   if (diffMarker === -1) {
     return fileId.split(':')
   }
-  // `<worktree>::diff::<source>::<path>`
-  return fileId.slice(diffMarker).split(':')
+  // `<worktree>::diff::<source>::<path>`; a branch diff's source also names its base ref, which can end like a file name.
+  return fileId
+    .slice(diffMarker)
+    .replace(/^::diff::branch::.*?::/, '')
+    .split(':')
 }
 
 function isJsoncModel(uri: string): boolean {
@@ -27,7 +30,7 @@ function isJsoncModel(uri: string): boolean {
   }
   const pieces = decodeURIComponentOrOriginal(uri).split(':')
   if (uri.startsWith('diff-section:')) {
-    // `diff-section:<worktree>:<area>:<path>:<generation>:<side>`; Monaco unescapes the worktree's colons, so read the path from the end.
+    // `diff-section:<worktree>:<scope>:<area>:<path>:<generation>:<side>`; Monaco unescapes their colons, so read the path from the end.
     return JSONC_MODEL_PATH.test(pieces.at(-3) ?? '')
   }
   // `diff:<side>:<owner key>:<model key>`, with each key's `%` escapes written as `~`.

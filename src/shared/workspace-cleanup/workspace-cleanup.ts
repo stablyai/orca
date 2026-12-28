@@ -69,7 +69,7 @@ export type WorkspaceCleanupBlocker =
   | 'bot-storage-unverified'
   | 'open-pr'
   | 'ssh-disconnected'
-  /** A refused repo's last-known row: its distro is stopped, so its Git state is unverified (E9). */
+  /** A refused repo's last-known row: its distro is stopped, so its Git state is unverified. */
   | 'wsl-stopped'
   | 'git-status-error'
   | 'dirty-files'
@@ -127,6 +127,8 @@ export type WorkspaceCleanupCandidate = {
     atRiskLocalFiles?: WorktreeAtRiskLocalFiles | null
     /** Verified absent unlocked prunable checkout directory on the owning host; absent from older hosts. */
     missingCheckout?: boolean
+    /** With 'wsl-stopped': the distro WSL said is not running; absent when unconfirmed or from older hosts. */
+    stoppedWslDistro?: string
     /** Multi-repo workspaces only, keyed by repo folder: approving one repo's risk does not cover another's. */
     blockersByRepo?: Record<string, WorkspaceCleanupBlocker[]>
   }

@@ -8,6 +8,7 @@ import type {
   AgentSessionAcquisition,
   StructuredAgentSessionAcquireInput
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { claudeBackgroundUsageRecorder } from '../../../usage/background-run-usage'
 import { claudeProviderHandleLink } from '../lifecycle/claude-structured-owner-identity'
 import { claudeProviderHandleLeafUuid } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { ClaudePromptRegistry } from '../permissions/claude-prompt-registry'
@@ -119,6 +120,7 @@ export function createClaudeSessionPublication(input: {
   >
 }): { acquisition: AgentSessionAcquisition; session: ClaudeSession } {
   const acquisitionGeneration = mintClaudeAcquisitionGeneration(input.deps)
+  const childWork = new ClaudeChildWorkDecoder(input.translator?.taskInvocations)
   const linkId = input.deps.mintLinkId?.()
   const link = claudeProviderHandleLink({
     sessionId: input.launch.providerSessionId,
@@ -183,9 +185,11 @@ export function createClaudeSessionPublication(input: {
       dispatchWaiters: [],
       retiredDispatchWaiters: [],
       replayContentFallbackBlocked: false,
-      backgroundTasks: new ClaudeBackgroundTaskTracker(),
-      childWork: new ClaudeChildWorkDecoder(input.translator?.taskInvocations),
-      schedules: new ClaudeLiveSchedules(),
+      backgroundTasks: new ClaudeBackgroundTaskTracker(undefined, (id) =>
+        childWork.workflowMembers.has(id)
+      ),
+      childWork,
+      schedules: new ClaudeLiveSchedules(kept !== null || !!input.launch.options?.resume),
       // An unread catalog is unavailable, not empty.
       commands: new ClaudeSlashCommandCatalog(),
       dispatchSequence: 0,
@@ -203,7 +207,9 @@ export function createClaudeSessionPublication(input: {
         )
       ),
       fastModeAtStart: false,
-      ...(input.launch.readOnly ? { readOnly: true } : {}),
+      ...(input.launch.readOnly
+        ? { readOnly: true, recordUsage: claudeBackgroundUsageRecorder(input.launch.cwd) }
+        : {}),
       translator: input.translator,
       delivery: input.delivery,
       events: input.request.events,

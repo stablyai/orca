@@ -7,7 +7,7 @@ import { ConnectorAckReactions } from '../external-conversations/connector-ack-r
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { dispatchLarkActivityPatch } from './lark-activity-patch'
-import { notifyLarkDispatchFailed } from './lark-bridge-delivery'
+import { addLarkPickupReaction, notifyLarkDispatchFailed } from './lark-bridge-delivery'
 import type { LarkBridgeDeps } from './lark-bridge-types'
 import { LarkConversationTurns, type LarkRun } from './lark-conversation-turns'
 import { isLarkQuotaExceededError } from './lark-http-transport'
@@ -27,7 +27,6 @@ import {
   bindStatusCardDrainerCallbacks,
   createLarkTurnUi,
   openLarkMessageTurn,
-  releaseLarkTurn,
   type LarkTurnUi
 } from './lark-status-cards'
 import {
@@ -35,9 +34,9 @@ import {
   deliverLarkTopicTurn,
   openOrReuseLarkContainer
 } from './lark-topic-turn'
+import { answerLarkByTyping } from './lark-typed-answer'
 
 const DEFAULT_PATCH_THROTTLE_MS = 3_000
-const ACK_REACTION_EMOJI = 'OnIt'
 
 export class LarkBridge {
   private readonly deps: LarkBridgeDeps
@@ -105,6 +104,7 @@ export class LarkBridge {
     this.turnUi.clearAccount()
     this.turns.clear()
     clearLarkTopicState()
+    this.deps.getRouter().promptCards.clear()
     this.ackReactions.forget()
     this.drainer.stop()
   }
@@ -137,17 +137,27 @@ export class LarkBridge {
     asLarkAsker(event, this.deps.getClient(event.appId))
 
   /** The message is already marked seen, so a redelivery is ignored: a failure is said, not silent. */
-  dispatchInbound(routed: LarkRoutedMessage): Promise<void> {
-    return this.dispatch(routed).catch(async (error: unknown) => {
-      const { appId } = routed.app
-      if (isLarkSendPermissionError(error)) {
-        this.deps.onSendOutcome?.(appId, 'missing_permission')
-      } else {
-        await notifyLarkDispatchFailed(this.deps.getClient(appId), routed.event.messageId)
-      }
-      await this.ackReactions.clear(appId, [routed.event.messageId])
-      throw error
-    })
+  dispatchInbound = (routed: LarkRoutedMessage): Promise<void> =>
+    this.dispatch(routed).catch((error: unknown) => this.failed(routed, error))
+
+  answeredByTyping = (routed: LarkRoutedMessage): Promise<boolean> =>
+    answerLarkByTyping({
+      routed,
+      client: this.deps.getClient(routed.app.appId),
+      seam: this.deps.seam(),
+      host: this.deps.host(),
+      router: this.deps.getRouter()
+    }).catch((error: unknown) => this.failed(routed, error))
+
+  private async failed(routed: LarkRoutedMessage, error: unknown): Promise<never> {
+    const { appId } = routed.app
+    if (isLarkSendPermissionError(error)) {
+      this.deps.onSendOutcome?.(appId, 'missing_permission')
+    } else {
+      await notifyLarkDispatchFailed(this.deps.getClient(appId), routed.event.messageId)
+    }
+    await this.ackReactions.clear(appId, [routed.event.messageId])
+    throw error
   }
 
   private async dispatch(routed: LarkRoutedMessage): Promise<void> {
@@ -168,8 +178,7 @@ export class LarkBridge {
     const { appId } = routed.app
     const { messageId } = routed.event
     this.startWatching()
-    const ack = client.addReaction(messageId, ACK_REACTION_EMOJI).then((r) => r.reactionId || null)
-    this.ackReactions.track(appId, messageId, ack)
+    this.ackReactions.track(appId, messageId, addLarkPickupReaction(client, appId, messageId))
 
     const { containerId, statusMessageId, replyToMessageId, existingThread } =
       await openOrReuseLarkContainer({
@@ -224,7 +233,7 @@ export class LarkBridge {
       if (card && !turn) {
         void ((await this.turns.joined(card, messageId)) || (await openTurn()))
       } else if (turn && delivery.inTurn) {
-        await releaseLarkTurn(this.turnUi, externalId, turn, true)
+        await this.turns.releaseInTurn(turn)
       }
       return
     }

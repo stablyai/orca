@@ -2,6 +2,7 @@ export const WSL_TRANSCRIPT_FS_STRUCTURED_IPC_ENV = 'ORCA_WSL_TRANSCRIPT_FS_STRU
 
 export type WslTranscriptFsProcessCall =
   | { operation: 'access'; path: string }
+  | { operation: 'drive-root'; path: string }
   | { operation: 'stat' | 'lstat' | 'readdir'; path: string }
   // Keep open separate so Exclude removes its whole union member.
   | { operation: 'open'; path: string }

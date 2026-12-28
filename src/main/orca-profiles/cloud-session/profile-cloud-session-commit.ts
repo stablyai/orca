@@ -4,6 +4,7 @@ import type {
 } from '../../../shared/orca-profiles/orca-profiles'
 import { hasAllowedOrgMembership } from '../../../shared/orca-profiles/orca-managed-auth-gate'
 import { hostCopyEnglish, type HostCopyCode } from '../../../shared/host-copy/host-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
 import { leaveAccount } from '../../phone-account-access/leave-account'
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
@@ -212,8 +213,4 @@ function revokeInBackground(
   void Promise.resolve(first)
     .then(() => revokeOrcaCloudSession(config, session))
     .catch(() => console.warn('[orca-account] Could not revoke an unused sign-in'))
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

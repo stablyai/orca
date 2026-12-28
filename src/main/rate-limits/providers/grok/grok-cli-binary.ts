@@ -52,11 +52,6 @@ export type ResolvedGrokBinary =
 let cachedBinary: CachedGrokBinary | null = null
 let missingCliUntil = 0
 
-export function resetGrokBinaryCacheForTests(): void {
-  cachedBinary = null
-  missingCliUntil = 0
-}
-
 export function markGrokUsageSubcommandUnsupported(program: string): void {
   if (cachedBinary && cachedBinary.program === program) {
     cachedBinary.capabilities.usage = false

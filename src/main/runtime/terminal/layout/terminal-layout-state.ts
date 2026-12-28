@@ -32,6 +32,8 @@ export type LayoutQueueEntry = {
   }[]
 }
 
+export type PendingRestoreTimer = { timer: ReturnType<typeof setTimeout>; clientId: string }
+
 export type PendingSoftLeaverEntry = {
   reportFocusLost?: () => void
   clientId: string

@@ -1,5 +1,6 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { isEquivalentPaneKey } from '../../db/pane-key-match'
+import { dispatchReadsMail } from '../../db/dispatch-mailbox-selection'
 import { liveDispatchMailboxes } from '../routing/live-dispatch-mailboxes'
 import type { OrchestrationMailboxTerminal } from '../routing/mailbox-owner'
 import type { MailboxDeliveryHold } from './mailbox-delivery-hold'
@@ -19,7 +20,7 @@ export function receiptMailboxOwnershipHold(
     reads
   })
   if (mailbox.startsWith('run:')) {
-    const run = db.getRun(mailbox.slice('run:'.length))
+    const run = db.runs.getRun(mailbox.slice('run:'.length))
     const runPane = run && !run.legacy ? run.coordinator_pane_key : null
     const bound = !!runPane && paneKeys.some((paneKey) => isEquivalentPaneKey(runPane, paneKey))
     return bound ? null : notRead(currentMailbox(db, terminal))
@@ -30,29 +31,31 @@ export function receiptMailboxOwnershipHold(
   }
   // Send routing moved direct mail for a pane with a local Run or Dispatch to that mailbox; a
   // remote-attached pane reads only its Task's mail, so direct mail stays unread there.
-  return paneKeys.some((paneKey) => db.findActiveRemoteAttachmentForPane(paneKey))
+  return paneKeys.some((paneKey) => db.remoteStops.findActiveRemoteAttachmentForPane(paneKey))
     ? { kind: 'unreachable', terminal: handle }
     : null
 }
 
-/** The mailbox a terminal's own check reads now, which mail to its handle reaches; null when it is
- *  remote-attached, whose Task mailbox only its home writes. */
+/** The mailbox a terminal's own check reads now, which mail to its handle reaches; null when
+ *  worker-stop fenced its Dispatch, or it is remote-attached, whose Task mailbox only its home writes. */
 function currentMailbox(
   db: OrchestrationDb,
   terminal: Pick<OrchestrationMailboxTerminal, 'handle' | 'paneKeys'>
 ): string | null {
   const { handle, paneKeys } = terminal
   for (const paneKey of paneKeys) {
-    const run = db.getCurrentRunForPane(paneKey)
+    const run = db.runs.getCurrentRunForPane(paneKey)
     if (run) {
       return `run:${run.id}`
     }
   }
   for (const paneKey of paneKeys) {
-    const dispatch = db.getActiveDispatchForIdentity(handle, paneKey)
+    const dispatch = db.dispatchLookup.getActiveDispatchForIdentity(handle, paneKey)
     if (dispatch) {
-      return `dispatch:${dispatch.id}`
+      return dispatchReadsMail(dispatch) ? `dispatch:${dispatch.id}` : null
     }
   }
-  return paneKeys.some((paneKey) => db.findActiveRemoteAttachmentForPane(paneKey)) ? null : handle
+  return paneKeys.some((paneKey) => db.remoteStops.findActiveRemoteAttachmentForPane(paneKey))
+    ? null
+    : handle
 }

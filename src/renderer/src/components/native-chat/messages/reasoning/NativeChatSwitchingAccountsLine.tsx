@@ -14,9 +14,10 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionLatestTurn } from '#shared/agent-session/agent-session-wire'
 import type { NativeChatSettledTurns } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import { structuredAgentTurnAnchors } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
-import { sayAgentSessionFailureTranslated } from '../notices/agent-session-failure-words-text'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { useNativeChatOrcaStopView } from '../notices/native-chat-orca-stop-context'
 
 /** While another saved account may take a usage-limit turn over, a divider under it says so, where
@@ -78,17 +79,19 @@ export function NativeChatSwitchingAccountsLine({ agent }: { agent: string }) {
 export function useNativeChatHeldSettledTurns(
   settledTurns: NativeChatSettledTurns | undefined,
   items: readonly AgentJournalRenderItem[] | undefined,
-  submissions: readonly AgentJournalSubmission[] | undefined
+  submissions: readonly AgentJournalSubmission[] | undefined,
+  latestTurn: AgentSessionLatestTurn | null | undefined
 ): NativeChatSettledTurns | undefined {
   const held = useNativeChatOrcaStopView().usageLimitSwitchHold?.turnItemId
   // Anchors never read reply text, so a streaming reply keeps the memo.
   const rows = items ? rowsBesideStreamedText(items) : undefined
   return useMemo(() => {
-    const anchor = held && rows ? structuredAgentTurnAnchors(rows, submissions).get(held) : null
+    const anchor =
+      held && rows ? structuredAgentTurnAnchors(rows, submissions, latestTurn).get(held) : null
     return anchor && settledTurns?.get(anchor)
       ? new Map(settledTurns).set(anchor, null)
       : settledTurns
-  }, [held, rows, submissions, settledTurns])
+  }, [held, rows, submissions, latestTurn, settledTurns])
 }
 
 /** An automatic account switch across the transcript: shimmering while Orca switches, then where
@@ -131,7 +134,7 @@ export function NativeChatAutomaticSwitchRow({
         })
       : t(
           'components.native-chat.notices.automaticSwitchOnwardMoved',
-          "{{from}} isn't signed in. Switched to {{to}}",
+          '{{from}} is signed out. Switched to {{to}}',
           { from: look.from, to: look.to }
         )
   return <NativeChatAutomaticSwitchDivider label={label} />

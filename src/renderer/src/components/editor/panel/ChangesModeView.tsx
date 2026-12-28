@@ -7,8 +7,11 @@ import { ConflictBanner } from '../conflict-review/ConflictComponents'
 import { getDiffContentSignature } from '../diff/sections/diff-content-signature'
 import { getChangesModeModifiedSide } from './changes-mode-modified-side'
 import { useTranslate } from '@/i18n/use-translate'
+import { loadAfterMonacoUiLocale } from '@/lib/editor/monaco/monaco-ui-locale'
 
-const DiffViewer = lazy(() => import('../diff/monaco-view/DiffViewer'))
+const DiffViewer = lazy(() =>
+  loadAfterMonacoUiLocale(() => import('../diff/monaco-view/DiffViewer'))
+)
 
 // Render HEAD against the live edit draft so existing dirty tracking, autosave and close prompts keep working without a separate diff tab.
 export function ChangesModeView({
@@ -75,7 +78,7 @@ export function ChangesModeView({
   const originalModelKey = `${diffViewStateKey}:original:${headContentSignature}`
   return (
     <div className="flex flex-1 min-h-0 flex-col">
-      {activeFile.conflict && <ConflictBanner file={activeFile} entry={activeConflictEntry} />}
+      <ConflictBanner file={activeFile} entry={activeConflictEntry} />
       {isIdentical && (
         <div className="border-b border-border/60 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
           {t('auto.components.editor.ChangesModeView.ef25ae2d09', 'No uncommitted changes.')}

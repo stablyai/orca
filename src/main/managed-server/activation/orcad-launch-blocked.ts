@@ -103,11 +103,6 @@ const streaks = new Map<string, { count: number; firstAt: number; lastAt: number
 // Monotonic, so a wall-clock jump can neither end a streak early nor stretch it.
 let streakClock = (): number => performance.now()
 
-/** Test seam: the clock the streak's time floor reads; null restores the monotonic clock. */
-export function setOrcadLaunchBlockClockForTests(clock: (() => number) | null): void {
-  streakClock = clock ?? ((): number => performance.now())
-}
-
 /** One streak per host and activation root, shared by every launch and recovery there. */
 export function orcadLaunchBlockStreakKey(
   conn: { getTarget?: () => { id: string } | { id: string; kind: string } },

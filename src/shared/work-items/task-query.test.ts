@@ -62,6 +62,13 @@ it.each([
   expect(parseTaskQuery(stripRepoQualifiers(`repo:o/p ${query}`))).toMatchObject(expected)
 })
 
+it('round-trips a label list with a quoted name', () => {
+  // GitHub matches either label; quoting the whole list would name one label that doesn't exist.
+  const query = 'is:issue label:"help wanted",bug -label:bug,"needs triage" zebra'
+  expect(serializeTaskQuery(parseTaskQuery(stripRepoQualifiers(`repo:o/p ${query}`)))).toBe(query)
+  expect(parseTaskQuery('label:"p1","p2"').labels).toEqual(['p1,p2'])
+})
+
 it('removes repo filters without turning quoted search text into filters', () => {
   const query = stripRepoQualifiers(
     'repo:owner/project "repo:literal/name" "is:closed" label:"help wanted" REPO:"other/project"'
@@ -76,4 +83,19 @@ it('removes repo filters without turning quoted search text into filters', () =>
   const mixedQuery = stripRepoQualifiers(`repo:o/p ${mixedQuotes}`)
   expect(mixedQuery).toBe(mixedQuotes)
   expect(parseTaskQuery(mixedQuery)).toMatchObject({ state: null, labels: ['x" is:merged "y'] })
+})
+
+it('keeps an explicit closed state on a draft PR search', () => {
+  expect(parseTaskQuery('is:pr is:draft is:closed')).toMatchObject({
+    scope: 'pr',
+    state: 'closed',
+    draft: true
+  })
+  expect(parseTaskQuery('is:pr is:closed is:draft').state).toBe('closed')
+  // Toggling an unrelated filter must not rewrite closed drafts as open.
+  expect(withQualifier('is:pr is:draft is:closed', 'labels', ['bug'])).toBe(
+    'is:pr is:closed is:draft label:bug'
+  )
+  // With no explicit state, draft still implies open.
+  expect(parseTaskQuery('is:draft').state).toBe('open')
 })

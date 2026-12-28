@@ -1,23 +1,23 @@
-import { JournalSqlForkCopy } from '../journal-sql-fork-copy'
-import type { JournalForkPreparationInput } from '../journal-fork-preparation'
+import { JournalSqlForkCopy } from '../forks/journal-sql-fork-copy'
+import type { JournalForkPreparationInput } from '../forks/journal-fork-preparation'
 import { randomUUID } from 'node:crypto'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { LoadedAgentSessionStoreState } from '../../../runtime/agent-session/records/agent-session-store-state'
 import { JournalSqlOwner } from '../journal-sql-owner'
 import { JournalSqlReaderPool } from '../journal-sql-reader-pool'
-import { JournalSqlConversions } from '../journal-sql-conversions'
-import { JournalSqlActivity, JournalSqlSendingChats } from '../journal-sql-activity'
-import { createJournalSqlMaintenance } from '../journal-sql-maintenance-owner'
-import type { JournalSqlBackgroundMaintenance } from '../journal-sql-background-maintenance'
-import type { JournalOpenRecovery, JournalWriterCommand } from '../journal-writer-command'
-import type { JournalWriterCommit } from '../journal-writer-changes'
+import { JournalSqlConversions } from '../conversion/journal-sql-conversions'
+import { JournalSqlActivity, JournalSqlSendingChats } from '../maintenance/journal-sql-activity'
+import { createJournalSqlMaintenance } from '../maintenance/journal-sql-maintenance-owner'
+import type { JournalSqlBackgroundMaintenance } from '../maintenance/journal-sql-background-maintenance'
+import type { JournalOpenRecovery, JournalWriterCommand } from '../writing/journal-writer-command'
+import type { JournalWriterCommit } from '../writing/journal-writer-changes'
 import type { JournalWriterEffect, JournalWriterEffectResult } from '../journal-writer-effects'
 import type { CommandReceiptScope } from '../writing/command-receipt-schema'
 import { AgentSessionJournalError } from '../writing/journal-write-guards'
 import { assertJournalChatReadable } from '../replay/journal-open-failure'
 import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-database'
 import { agentSessionTabTableFromStored } from '../../../runtime/agent-session/records/agent-session-tab-table'
-import type { JournalSqlStoredRecords } from '../journal-sql-database-read'
+import type { JournalSqlStoredRecords } from '../chat-reads/journal-sql-database-read'
 
 type InstalledRecords = LoadedAgentSessionStoreState &
   Pick<JournalSqlStoredRecords, 'deletedChats' | 'hasSavedChats'>
@@ -220,7 +220,7 @@ export class JournalSqlDatabase {
   }
 
   openSession(
-    { sessionId, workspaceId }: AgentSessionJournalIdentity,
+    { sessionId, workspaceId, agent }: AgentSessionJournalIdentity,
     savedAt = Date.now(),
     recover?: JournalOpenRecovery,
     signal?: AbortSignal
@@ -259,7 +259,7 @@ export class JournalSqlDatabase {
       signal?.throwIfAborted()
       const target = { sessionId, epoch, ownerToken: randomUUID() }
       try {
-        const operation = { kind: 'open' as const, recover }
+        const operation = { kind: 'open' as const, recover, agent }
         return { target, commit: await this.writer.write({ target, operation, savedAt }) }
       } catch (error) {
         if (!this.writer.recordsPending) {

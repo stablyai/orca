@@ -1,9 +1,9 @@
-import type { JournalQueuePicks } from './journal-domain-submission-consume'
+import type { JournalQueuePicks } from './submissions/journal-domain-submission-consume'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredMessageSteeringInputs } from '../../../shared/agent-session/options/codex-message-compiler'
 import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { JournalCurrentWorkAuthority } from './journal-observer-read'
+import type { JournalCurrentWorkAuthority } from './status/journal-observer-read'
 import type { JournalSqlFailure } from './journal-sql-failure'
 
 /** Only external owner observations cross the port; SQL derives work and card eligibility. */
@@ -26,10 +26,6 @@ export type JournalAutomaticSelection = {
   /** Model-step queue boundary while background work keeps the running prompt open: `'drain'`
    *  drains non-command follow-ups now; `'hold'` keeps later mail behind them until the step ends. */
   queueBoundary?: 'drain' | 'hold'
-  /** The chat's current provider; cards whose saved `optionsAgent` differs drop stale options. */
-  provider?: string
-  /** Runtime fence of the most recent switch; legacy untagged cards drop stale options once set. */
-  providerSwitchedAtFence?: number
   /** Switching is released, so a card's own pick decides its options; unreleased, picks are ignored. */
   cardPicksApply?: true
   /** Switching is released: the chat's agent, and once asked, whether it owes work. */

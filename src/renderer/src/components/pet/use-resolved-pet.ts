@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CustomPet } from '../../../../shared/pets/pet-types'
 import { applyCodexSpriteTimingDefaults } from '../../../../shared/pets/codex-pet-sprite-defaults'
-import { DEFAULT_PET_ID, isBundledPetId } from './pet-model-ids'
+import { DEFAULT_PET_ID, isBundledPetId } from '@/store/slices/ui/pet-model-ids'
 import { BUNDLED_PET_URLS, bundledPetUrl } from './pet-model-urls'
 import {
   detectedSpriteCache,
@@ -10,7 +10,7 @@ import {
   readCustomPetBlobUrl,
   retainCustomPetBlobCacheEntry,
   type DetectedSpriteCacheEntry
-} from './pet-blob-cache'
+} from '@/store/slices/ui/pet-blob-cache'
 
 export type ResolvedPet =
   | { url: string; ready: boolean; sprite: null; detected: null }
