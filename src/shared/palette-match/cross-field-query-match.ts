@@ -3,6 +3,7 @@ import type { PaletteDocument, PaletteDocumentMatch } from './palette-document'
 import {
   compactField,
   findApproximateSubstring,
+  nextWordAfter,
   searchableFields,
   toCompactMatch,
   type CompactMatchPart,
@@ -70,9 +71,10 @@ function matchCrossFieldWordChain(
             continue
           }
           const whole = length === word.text.length
-          const rest = visit(queryIndex + length, next, w + 1, entered | (1 << next), whole)
+          const span = { start: word.start, end: word.start + length }
+          const nextWord = nextWordAfter(words, w + 1, span.end)
+          const rest = visit(queryIndex + length, next, nextWord, entered | (1 << next), whole)
           if (rest) {
-            const span = { start: word.start, end: word.start + length }
             return [{ fieldIndex: next, span }, ...rest]
           }
         }
