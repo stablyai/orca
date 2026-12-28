@@ -67,8 +67,8 @@ export type OrchestrationCheckOutput = {
 
 const WAIT_INTERRUPTED_TEXT = {
   consumer_fenced:
-    'Wait ended because this mailbox consumer was replaced; no messages were consumed.',
-  outcome_unknown: 'Wait ended with an unknown outcome; messages may have been consumed.',
+    'Wait ended because this caller no longer controls the mailbox; it returned no new messages.',
+  outcome_unknown: 'The result of the wait after this acknowledgement is not available.',
   waiter_exists:
     'Wait ended because another check was already waiting on this mailbox; no messages were consumed.'
 }

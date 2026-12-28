@@ -4,34 +4,40 @@ import { ORCHESTRATION_HANDLERS } from '../orchestration-handlers'
 
 afterEach(() => vi.restoreAllMocks())
 
-const NEXT = 'Docs already has this request, so no second message was sent.'
-const ACCEPTED =
-  'The same request was already accepted, so nothing new was sent. Its message is not available; it may still be on its way.'
+const NEXT = 'Orca cannot confirm that Docs received this request. Run the same send again.'
+const OLD_NEXT = 'Docs already has this request, so no second message was sent.'
+const UNCONFIRMED =
+  'An identical request was already made, so nothing new was sent. Orca has no message to show for it and cannot confirm the bot received it.'
 
-// The host omits the message while the first send still opens its chat; a crash here exits 1 and invites a resend.
+// The host omits the message while the first send still opens its chat, which can fail: a crash invites a resend, and a claim of receipt leaves the sender waiting forever.
 it.each([
-  [[], false, `${ACCEPTED}\nduplicate=true\nNext: ${NEXT}`],
-  [['full'], false, `${ACCEPTED}\nNext: ${NEXT}`],
-  [[], true, `{"ok":true,"result":{"duplicate":true,"next":"${NEXT}"}}`]
-])('prints a duplicate send that has no message: %j json=%s', async (view, json, expected) => {
-  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-  const client = { call: async () => ({ result: { duplicate: true, next: NEXT } }) }
-  const flags = new Map<string, string | boolean>([
-    ['from', 'term_worker'],
-    ['to', 'bot:Docs'],
-    ['type', 'question'],
-    ['subject', 'Ready?'],
-    ...view.map((flag): [string, boolean] => [flag, true])
-  ])
+  [[], false, NEXT, `${UNCONFIRMED}\nduplicate=true\nNext: ${NEXT}`],
+  [['full'], false, NEXT, `${UNCONFIRMED}\nNext: ${NEXT}`],
+  [[], false, OLD_NEXT, `${UNCONFIRMED}\nduplicate=true`],
+  [['full'], false, OLD_NEXT, UNCONFIRMED],
+  [[], true, OLD_NEXT, `{"ok":true,"result":{"duplicate":true,"next":"${OLD_NEXT}"}}`]
+])(
+  'prints a duplicate send that has no message: %j json=%s next=%s',
+  async (view, json, next, expected) => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const client = { call: async () => ({ result: { duplicate: true, next } }) }
+    const flags = new Map<string, string | boolean>([
+      ['from', 'term_worker'],
+      ['to', 'bot:Docs'],
+      ['type', 'question'],
+      ['subject', 'Ready?'],
+      ...view.map((flag): [string, boolean] => [flag, true])
+    ])
 
-  await ORCHESTRATION_HANDLERS['orchestration send']({
-    flags,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a send with these flags only uses call.
-    client: client as unknown as RuntimeClient,
-    cwd: '/tmp',
-    json
-  })
+    await ORCHESTRATION_HANDLERS['orchestration send']({
+      flags,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a send with these flags only uses call.
+      client: client as unknown as RuntimeClient,
+      cwd: '/tmp',
+      json
+    })
 
-  expect(log.mock.calls).toEqual([[expected]])
-  expect(process.exitCode).toBeUndefined()
-})
+    expect(log.mock.calls).toEqual([[expected]])
+    expect(process.exitCode).toBeUndefined()
+  }
+)

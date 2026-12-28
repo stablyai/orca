@@ -48,8 +48,10 @@ import {
 } from './send-interrupt-options'
 
 const WORKER_DONE_RETRY_MS = 120_000
-const ALREADY_ACCEPTED_TEXT =
-  'The same request was already accepted, so nothing new was sent. Its message is not available; it may still be on its way.'
+const DUPLICATE_WITHOUT_MESSAGE_TEXT =
+  'An identical request was already made, so nothing new was sent. Orca has no message to show for it and cannot confirm the bot received it.'
+// Older hosts say this even when no message was stored.
+const UNCONFIRMED_RECEIPT_NEXT = /already has this request, so no second message was sent\.$/
 
 function getLifecycleGroupRecipientError(type: 'worker_done' | 'heartbeat'): string {
   return `${type} messages belong to one exact Dispatch and cannot target a group address.`
@@ -204,7 +206,9 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
         printOrchestrationResult({ ...result, result: result.result }, json, {
           fields: sendFields,
           text: (fields) =>
-            `${fields.duplicate ? `${ALREADY_ACCEPTED_TEXT}\n` : ''}${formatSendAgentReceipt(fields)}`
+            fields.duplicate
+              ? `${DUPLICATE_WITHOUT_MESSAGE_TEXT}\n${formatSendAgentReceipt({ ...fields, next: confirmedNext(fields.next) })}`
+              : formatSendAgentReceipt(fields)
         })
       }
       return
@@ -219,7 +223,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     printResult(rendered, json, (value) => {
       const warnings = 'warnings' in value ? (value.warnings ?? []) : []
       const unlinked = formatUnlinkedQuestion(value)
-      const withWarnings = (line: string): string =>
+      const withWarnings = (line: string, receipt: { next?: string } = value): string =>
         withReceiptNext(
           [
             line,
@@ -229,7 +233,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
               ? [`interrupt: ${escapeTerminalControlCharacters(value.interrupt, true)}`]
               : [])
           ].join('\n'),
-          value
+          receipt
         )
       if ('message' in value) {
         const lifecycle = 'lifecycle' in value ? value.lifecycle : undefined
@@ -262,7 +266,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
         return withWarnings(`Queued ${value.relay.messageId} for ${target}`)
       }
       if (!('messages' in value)) {
-        return withWarnings(ALREADY_ACCEPTED_TEXT)
+        return withWarnings(DUPLICATE_WITHOUT_MESSAGE_TEXT, { next: confirmedNext(value.next) })
       }
       return withWarnings(
         `Sent ${value.messages.length} message${value.messages.length === 1 ? '' : 's'} to ${value.recipients} recipient${value.recipients === 1 ? '' : 's'}`
@@ -286,6 +290,10 @@ type SendFields = {
   warnings?: string[]
   interrupt?: SendInterruptStatus
   next?: string
+}
+
+function confirmedNext(next: string | undefined): string | undefined {
+  return next && !UNCONFIRMED_RECEIPT_NEXT.test(next) ? next : undefined
 }
 
 function formatUnlinkedQuestion(value: OrchestrationSendResult): string | undefined {

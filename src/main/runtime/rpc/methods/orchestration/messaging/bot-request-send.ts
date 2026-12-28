@@ -212,7 +212,9 @@ async function admitBotRequestMail(
       receipt: {
         ...(earlier ? { message: exposeMessage(earlier) } : {}),
         duplicate: true,
-        next: `${target.name} already has this request, so no second message was sent.`
+        next: earlier
+          ? `${target.name} already has this request, so no second message was sent.`
+          : `Orca cannot confirm that ${target.name} received this request. In a moment, run the same send again: it shows the first request's message if that is stored by then, or sends the request if the first try failed. If there is still no message, send it with different wording.`
       }
     }
   }

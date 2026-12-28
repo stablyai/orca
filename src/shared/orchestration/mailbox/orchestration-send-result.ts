@@ -53,7 +53,7 @@ export type OrchestrationSendResult = {
         progressUpdatedAt?: string
       }
     }
-  /** A repeated bot request whose first message is not stored: it is still being sent, or is gone. */
+  /** A repeated bot request whose first message is not stored: its chat is still opening (and can fail), or it is gone. */
   | { duplicate: true }
 )
 
