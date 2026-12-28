@@ -67,7 +67,10 @@ function reopenPickedClosedChat(worktreeId: string, sessionId: string): void {
     const chat = state.recentlyClosedChatTabsByWorktree[worktreeId]?.find(
       (entry) => entry.sessionId === sessionId
     )
-    if (!chat) {
+    const isOpen = state.unifiedTabsByWorktree[worktreeId]?.some(
+      (tab) => tab.contentType === 'agent-session' && tab.entityId === sessionId
+    )
+    if (!chat || isOpen) {
       return
     }
     const { reopenClosedChatTab } = await import('./reopen-closed-chat-tab')
