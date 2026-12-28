@@ -230,9 +230,9 @@ export class ChatAppInbox {
     if (isNew && (await questions.answered(seam, key, delivery, input, message, mayAnswer))) {
       return
     }
-    const taken = isNew
-      ? working.begin(account.id, key.externalId, delivery, message.id)
-      : undefined
+    const { chat, thread, id } = message
+    const question = { chat: chat.id, ...(thread ? { thread } : {}), message: id }
+    const taken = isNew ? working.begin(account.id, key.externalId, delivery, question) : undefined
     try {
       await this.deliver(seam, key, bot.id, delivery, input)
     } finally {
