@@ -176,6 +176,15 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     turnStart.queued === true &&
     db.workerTerminals.getWorkerTerminalResourceByOwner(args.dispatchId)?.ownership_state ===
       'owned'
+  if (structuredSession && turnStart.pendingMessageId) {
+    void confirmHeldBrief(
+      db,
+      args.dispatchId,
+      structuredSession,
+      turnStart.pendingMessageId,
+      args.launchReceipt
+    )
+  }
   if (turnStart.agentStarting && !alreadySettled) {
     // Its agent has not attached yet: the host hands the held brief over when it does.
     const worker = db.workerDispatches.markWorkerStartUnknown(
@@ -184,15 +193,6 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
       turnStart.reason ?? describeUnobservedWorkerTurnStart(args.agent),
       effects
     )
-    if (structuredSession) {
-      void confirmHeldBrief(
-        db,
-        args.dispatchId,
-        structuredSession,
-        turnStart.agentStarting.clientMessageId,
-        args.launchReceipt
-      )
-    }
     return {
       runId: run.id,
       taskId: task.id,
@@ -357,7 +357,6 @@ async function confirmHeldBrief(
       submission?.dispatchState === 'accepted' &&
       submission.clientMessageId === clientMessageId &&
       dispatch?.assignee_handle === identity.handle &&
-      !dispatch.capability_revoked_at &&
       db.workerStops.isDispatchProcessCurrent({
         dispatchId,
         paneKey: identity.paneKey,
@@ -365,9 +364,20 @@ async function confirmHeldBrief(
       })
     ) {
       const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
-      if (worker?.stage === WORKER_AGENT_STARTING_STAGE) {
+      // A report revokes authority, but the accepted message still proves what ran.
+      if (reportedWorkerOutcome(worker)) {
+        observedWorkerLaunch(db, dispatchId, session, clientMessageId, receipt)
+        return
+      }
+      if (dispatch.capability_revoked_at || !worker) {
+        return
+      }
+      if (
+        worker.state === 'start_unknown' &&
+        (worker.stage === WORKER_AGENT_STARTING_STAGE || worker.stage === 'turn_start_unobserved')
+      ) {
         confirmUnknownWorkerStart(db, dispatchId)
-      } else if (worker?.state !== 'ready') {
+      } else if (worker.state !== 'ready') {
         return
       }
       observedWorkerLaunch(db, dispatchId, session, clientMessageId, receipt)

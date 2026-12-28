@@ -132,17 +132,18 @@ export async function deliverWorkerDispatchPreamble(args: {
       from: workerTaskSource(args),
       ...(args.readinessTimeoutMs === undefined ? {} : { budgetMs: args.readinessTimeoutMs })
     })
-    if (delivery !== 'pending' && delivery.state === 'accepted') {
+    if (delivery.state === 'accepted') {
       return {
         structuredTurnStart: { verdict: 'observed', acceptedMessageId: delivery.clientMessageId }
       }
     }
     return {
       structuredTurnStart:
-        delivery !== 'pending'
+        delivery.state === 'starting'
           ? {
               verdict: 'unobserved',
-              agentStarting: delivery,
+              pendingMessageId: delivery.clientMessageId,
+              agentStarting: true,
               reason:
                 "The worker's agent hasn't finished starting. Orca holds the task and hands it " +
                 `over once the agent is up. If the start fails, or the agent isn't up within ${agentStartCeilingText()}, ` +
@@ -150,6 +151,7 @@ export async function deliverWorkerDispatchPreamble(args: {
             }
           : {
               verdict: 'unobserved',
+              pendingMessageId: delivery.clientMessageId,
               reason:
                 'The dispatch preamble was accepted, but the agent had not started to take it. It ' +
                 'is delivered when the agent starts; if the worker then reports, this Dispatch ' +

@@ -127,7 +127,7 @@ describe('a structured worker whose agent is slow to start', () => {
 
 // #83924: seen working before its start was marked unknown, a slow worker ran its task while Orca kept the
 // Task blocked and refused its progress notes until the turn ended.
-it('counts a slow worker as started once its agent takes the brief', async () => {
+it.each(['ready', 'succeeded'] as const)('keeps a slow worker’s receipt (%s)', async (outcome) => {
   const { current, release } = await workerWithHeldStart()
   const db = new OrchestrationDb(':memory:')
   try {
@@ -143,13 +143,13 @@ it('counts a slow worker as started once its agent takes the brief', async () =>
       maxDepth: 4,
       taskSpec: 'the brief',
       taskRunId: run.id,
-      startOptions: { agent: 'codex' },
+      startOptions: { agent: 'hermes' },
       runtimeEpoch: 'epoch_1'
     })
     const identity = {
       handle: 'structworker_slow',
       sessionId: SESSION,
-      agent: 'codex',
+      agent: 'hermes',
       paneKey: 'tab_w:leaf_w',
       processIncarnation: `structured:${SESSION}`,
       worktreeId: 'repo::worker',
@@ -181,10 +181,10 @@ it('counts a slow worker as started once its agent takes the brief', async () =>
       coordinatorHandle: 'term_coord',
       devMode: false,
       requestId: 'req_slow',
-      agent: 'codex',
-      launchedAgent: 'codex',
+      agent: 'hermes',
+      launchedAgent: 'hermes',
       setupReceipt: EXISTING_WORKTREE_SETUP,
-      launchReceipt: createWorkerLaunchReceipt({ agent: 'codex' }),
+      launchReceipt: createWorkerLaunchReceipt({ agent: 'hermes', model: 'gpt-5' }),
       mode: { mode: 'structured', preferred: 'structured', reason: 'requested', detail: '' },
       timeoutMs: 250,
       // ast-grep-ignore: test-no-wall-clock -- the start under test measures this deadline against the real clock
@@ -201,11 +201,32 @@ it('counts a slow worker as started once its agent takes the brief', async () =>
 
     release()
     await eventually(() => expect(briefSends(current)).toBe(1))
-    await current.settleAccepted(current.dispatch.mock.calls[0][0].clientMessageId, 'brief')
-    await eventually(() =>
-      expect(db.workerDispatches.getWorkerDispatch(dispatch.id)?.state).toBe('ready')
-    )
-    expect(db.tasks.getTask(task.id)?.status).toBe('dispatched')
+    const { clientMessageId } = current.dispatch.mock.calls[0][0]
+    current.host.deps.adapter.readTaskOptions = (input) =>
+      input.sessionId === SESSION &&
+      input.dispatchId === dispatch.id &&
+      input.clientMessageId === clientMessageId
+        ? { model: 'openai:gpt-5' }
+        : undefined
+    if (outcome === 'succeeded') {
+      db.workerReports.settleWorkerReport({
+        taskId: task.id,
+        dispatchId: dispatch.id,
+        outcome,
+        result: 'done'
+      })
+    }
+    await current.settleAccepted(clientMessageId, 'brief')
+    await eventually(() => {
+      const worker = db.workerDispatches.getWorkerDispatch(dispatch.id)
+      expect(worker?.state).toBe(outcome)
+      expect(JSON.parse(worker?.start_options ?? '{}').launch?.effective).toEqual({
+        agent: 'hermes',
+        model: 'openai:gpt-5',
+        effort: null
+      })
+    })
+    expect(db.tasks.getTask(task.id)?.status).toBe(outcome === 'ready' ? 'dispatched' : 'completed')
     expect(briefSends(current)).toBe(1)
   } finally {
     release()

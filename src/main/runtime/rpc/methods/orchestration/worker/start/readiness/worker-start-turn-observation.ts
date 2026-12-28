@@ -17,7 +17,8 @@ export type WorkerTurnStartObservation = {
   /** The structured worker's accepted brief. */
   acceptedMessageId?: string
   /** Held by a structured worker whose agent is still starting; handed over when it attaches. */
-  agentStarting?: { clientMessageId: string }
+  agentStarting?: boolean
+  pendingMessageId?: string
 }
 
 function classifyPromptDelivery(prompt: RuntimeTerminalPromptDelivery): WorkerTurnStartVerdict {

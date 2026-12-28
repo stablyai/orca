@@ -269,7 +269,7 @@ export async function sendStructuredWorkerPreamble(args: {
   from: AgentMessageSource
   /** The worker start's readiness budget, which the agent's start counts against. */
   budgetMs?: number
-}): Promise<'pending' | { state: 'accepted' | 'starting'; clientMessageId: string }> {
+}): Promise<{ state: 'pending' | 'accepted' | 'starting'; clientMessageId: string }> {
   if (args.host.deps.store.selectWritableRecord(args.sessionId).kind === 'missing') {
     throw new Error('The structured worker session has no durable record to dispatch into.')
   }
@@ -303,7 +303,7 @@ export async function sendStructuredWorkerPreamble(args: {
   }
   return args.host.reads.agentStarting(args.sessionId)
     ? { state: 'starting', clientMessageId }
-    : 'pending'
+    : { state: 'pending', clientMessageId }
 }
 
 /** A sent preamble's verdict: acknowledged, or held for its agent; anything else throws. */
