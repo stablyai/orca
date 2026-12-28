@@ -70,7 +70,7 @@ export function HostScreenOverlays({
   const trustRow = actions.archiveTrustRequest?.item
   // One sheet at a time, so a failure never rises over the confirm's Delete. A prompt goes first: its row is hidden.
   const waiting = [trustRow, actionTarget && 'menu', actions.deleteFailure].filter(Boolean)
-  const turn = useSheetTurn(controller.hidden ? [] : waiting)
+  const turn = useSheetTurn(controller.hidden ? [] : waiting, 'menu')
   const repoLookById = useRepoLookById(controller.sectionsResult.repoById)
   // Tied to the menu's row, so a menu closed elsewhere never reopens on the rename sheet.
   const [renameTarget, setRenameTarget] = useState<Worktree | null>(null)

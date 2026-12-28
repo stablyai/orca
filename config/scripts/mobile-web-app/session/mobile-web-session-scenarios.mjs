@@ -372,7 +372,10 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       })
       await ctx.settle()
       await press('Delete')
-      const unreachable = visible(page.getByText("Couldn't reach the desktop. Try again."))
+      // Exact: the hidden screen reader text also contains it.
+      const unreachable = visible(
+        page.getByText("Couldn't reach the desktop. Try again.", { exact: true })
+      )
       await unreachable.waitFor()
       await press('OK')
       await unreachable.waitFor({ state: 'detached' })

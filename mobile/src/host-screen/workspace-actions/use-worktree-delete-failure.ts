@@ -17,7 +17,7 @@ const scriptFailureSchema = z.object({
 })
 
 export type WorktreeDeleteFailure = {
-  id: number
+  id: string
   desktopClient: RpcClient
   item: Worktree
   /** Its archive script stopped the delete, so Delete can go on despite it. */
@@ -67,7 +67,8 @@ let lastId = 0
 export function useWorktreeDeleteFailure(client: RpcClient | null) {
   const [failures, setFailures] = useState<readonly WorktreeDeleteFailure[]>([])
   const add = useCallback((failure: Omit<WorktreeDeleteFailure, 'id'>) => {
-    const id = ++lastId
+    // An update notice names no workspace, so one closes all for its server.
+    const id = failure.hostUpdate ? `update ${failure.item.hostId}` : String(++lastId)
     setFailures((all) => [...all, { id, ...failure }])
   }, [])
   const reportDeleteFailure = useCallback(
@@ -105,7 +106,8 @@ export function useWorktreeDeleteFailure(client: RpcClient | null) {
     [add]
   )
   const dismissDeleteFailure = useCallback(
-    ({ id }: WorktreeDeleteFailure) => setFailures((all) => all.filter((each) => each.id !== id)),
+    ({ id, desktopClient }: WorktreeDeleteFailure) =>
+      setFailures((all) => all.filter((it) => it.id !== id || it.desktopClient !== desktopClient)),
     []
   )
   const here = failures.filter((failure) => failure.desktopClient === client)

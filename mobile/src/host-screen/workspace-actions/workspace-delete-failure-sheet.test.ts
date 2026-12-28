@@ -165,6 +165,7 @@ const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
 const texts = (): unknown[] =>
   screen.root.findAll(({ type }) => String(type) === 'Text').map(({ props }) => props.children)
 const titles = () => texts().filter((text) => String(text).startsWith('Failed to delete'))
+const menus = () => screen.root.findAll(({ type }) => String(type) === 'RowMenu')
 // Closing by the backdrop first slides away, then hides.
 const finishAnimations = () => {
   for (let step = 0; step < 2; step++) {
@@ -234,10 +235,52 @@ it('shows and speaks the path wherever Delete overrides a script', () => {
   ])
 })
 
+it('speaks no empty part when the computer gives no reason', () => {
+  act(() => failures.reportDeleteFailure(client, row('one', '/w/one'), { message: '' }))
+  expect(phone.spoken).toEqual(['Failed to delete "one". Studio · acme · main'])
+})
+
+it('opens a menu at once after a message, but never over one that is up', () => {
+  scriptFails(row('one', '/w/one'))
+  scriptFails(row('two', '/w/two'))
+  showMenu(row('three', '/w/three'))
+  expect(menus()).toHaveLength(0)
+  act(() => pressOf('Cancel')())
+  expect(menus()).toHaveLength(1)
+  finishAnimations()
+  wait(PAUSE_MS)
+  expect(titles()).toEqual([])
+  showMenu(null)
+  finishAnimations()
+  wait(PAUSE_MS)
+  expect(titles()).toEqual(['Failed to delete "two"'])
+})
+
+it('closes the update notices of one server together, and keeps those of another', () => {
+  const tooOld = { code: 'method_not_found', message: '' }
+  const onServer: Worktree = { ...row('three', '/w/three'), hostId: 'runtime:server' }
+  const closeNotice = () =>
+    act(() => {
+      if (failures.hostUpdateFailure) {
+        failures.dismissDeleteFailure(failures.hostUpdateFailure)
+      }
+    })
+  act(() => {
+    failures.reportDeleteFailure(client, row('one', '/w/one'), tooOld)
+    failures.reportDeleteFailure(client, onServer, tooOld)
+    failures.reportDeleteFailure(client, row('two', '/w/two'), tooOld)
+  })
+  expect(failures.hostUpdateFailure?.item.displayName).toBe('one')
+  closeNotice()
+  expect(failures.hostUpdateFailure?.item.displayName).toBe('three')
+  closeNotice()
+  expect(failures.hostUpdateFailure).toBeNull()
+})
+
 it('keeps a failure from rising over an open menu or confirm', () => {
   showMenu(row('one', '/w/one'))
   scriptFails(row('two', '/w/two'))
-  expect(screen.root.findAll(({ type }) => String(type) === 'RowMenu')).toHaveLength(1)
+  expect(menus()).toHaveLength(1)
   expect(titles()).toEqual([])
   showMenu(null)
   finishAnimations()

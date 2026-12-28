@@ -184,7 +184,13 @@ it('does not delete when the connection was replaced during Delete Anyway', asyn
   )
   const failure = deletes.deleteFailure
   expect(failure?.message).toBe('exited 1')
-  await settle(() => failure && deletes.deleteDespiteArchiveHookFailure(failure))
+  await settle(() => {
+    if (failure) {
+      deletes.deleteDespiteArchiveHookFailure(failure)
+      // As the sheet's Delete does.
+      deletes.dismissDeleteFailure(failure)
+    }
+  })
   connectedAt = 2
   await reply(2, { archiveTrust: null })
   expect(sent()).toEqual(['repo.hooks', 'worktree.rm', 'repo.hooks'])

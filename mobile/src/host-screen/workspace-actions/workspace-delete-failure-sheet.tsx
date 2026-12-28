@@ -4,7 +4,7 @@ import { KeyedBottomDrawer } from '../../components/bottom-drawer/keyed-bottom-d
 import { SheetAnnouncement } from '../../components/hook-trust/OrcaHookTrustDrawer'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { radii, spacing, type, typography } from '../../theme/mobile-theme'
+import { pressedStyle, radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { WorktreeDeleteFailure } from './use-worktree-delete-failure'
 
@@ -21,7 +21,7 @@ export function WorkspaceDeleteFailureSheet({
   ...acts
 }: Omit<Props, 'failure'> & { failure: Props['failure'] | null }) {
   return (
-    <KeyedBottomDrawer sheet={shown} sheetKey={({ id }) => String(id)} onClose={acts.onDismiss}>
+    <KeyedBottomDrawer sheet={shown} sheetKey={({ id }) => id} onClose={acts.onDismiss}>
       {(failure) => <FailureContent {...acts} failure={failure} />}
     </KeyedBottomDrawer>
   )
@@ -55,7 +55,7 @@ function FailureContent({ failure, subjectOf, onDismiss, onDeleteAnyway }: Props
   }
   return (
     <>
-      <SheetAnnouncement title={[title, subject, message].join('. ')} />
+      <SheetAnnouncement title={[title, subject, message].filter(Boolean).join('. ')} />
       <ConfirmContent
         title={title}
         message={[subject, message]}
@@ -66,7 +66,7 @@ function FailureContent({ failure, subjectOf, onDismiss, onDeleteAnyway }: Props
             </View>
           ) : (
             <Pressable
-              style={styles.showDetails}
+              style={({ pressed }) => [styles.showDetails, pressed && pressedStyle]}
               accessibilityRole="button"
               onPress={() => setDetailsShown(true)}
             >
@@ -87,7 +87,7 @@ function FailureContent({ failure, subjectOf, onDismiss, onDeleteAnyway }: Props
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  showDetails: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
+  showDetails: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.lg },
   showDetailsText: { ...type.footnote, color: colors.textPrimary },
   output: {
     backgroundColor: colors.sheetGroup,
