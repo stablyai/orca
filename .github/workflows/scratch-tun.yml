@@ -1,0 +1,81 @@
+# SCRATCH, never merged: lab/tun/RULE.md, and what loading the desktop's files leaves in memory on each system.
+name: scratch tun
+on:
+  push:
+    branches: [nwparker/scratch-tun-trial, nwparker/scratch-tun-go]
+permissions:
+  contents: read
+  actions: read
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  servers:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+        n: ${{ fromJSON(github.ref_name == 'nwparker/scratch-tun-go' && '[1,2,3,4,5,6]' || '[0]') }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24.22.3 }
+      - run: |
+          set -euo pipefail
+          gh run download 52178204402 -n "server-${{ matrix.arch }}" -D ~/dl; tar -C ~ --zstd -xf ~/dl/lab.tar.zst; rm -r ~/dl
+          cp lab/tun/{tun.mjs,judge.py} ~/lab/; cd ~/lab; mv slots packed; mkdir slots
+          for s in plain same tun; do cp -r --reflink=never packed/base slots/$s; done; rm -r packed
+          sudo sync; find slots -type f -exec cat {} + > /dev/null
+          N=${{ github.ref_name == 'nwparker/scratch-tun-go' && '16' || '2' }}
+          JOB_N='${{ matrix.arch }}-${{ matrix.n }}' ARMS=n-plain,n-same,n-tun,b-plain,b-same,b-tun ROWS=output50,typingFlood taskset -c 3 node tun.mjs $N "tun-${{ matrix.arch }}-${{ matrix.n }}.jsonl" 2>&1 | tee harness.log
+          python3 -I judge.py --shape 1 $N tun-*.jsonl
+          grep '"op":"up"' tun-*.jsonl | cut -c1-20,60-900 | grep -o '"r":[0-9]*\|"v":"[^"]*"\|"cached":[0-9]*' | paste -sd' ' | cut -c1-1500; grep roundDone tun-*.jsonl | grep -o '"ms":[0-9]*' | paste -sd' '
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'tun-${{ matrix.arch }}-${{ matrix.n }}',
+            path: "~/lab/tun-*.jsonl\n~/lab/harness.log",
+            retention-days: 14
+          }
+  main-bundle:
+    if: github.ref_name == 'nwparker/scratch-tun-trial'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, ref: d8f38ced90fac2c55af6ff963c508f3089d3099d }
+      - uses: ./.github/actions/install-node-dependencies
+      - run: |
+          set -euo pipefail
+          pnpm build:packages; node config/scripts/development/launch/run-electron-vite-targets-in-parallel.mjs --targets=main
+          ls -laS out/main/*.js | head -30; ls -laS out/main/chunks | head -15; du -sh out/main
+          mkdir ~/files; for f in main-runtime backend-entry daemon-entry; do (printf 'return;'; cat out/main/$f.js) > ~/files/$f.cjs; done
+          gh run download 52178204402 -R "$GITHUB_REPOSITORY" -n server-x64 -D ~/dl; tar -C ~ --zstd -xf ~/dl/lab.tar.zst --wildcards 'lab/slots/base/*/orcad-server.js'
+          (printf 'return;'; cat ~/lab/slots/base/*/orcad-server.js) > ~/files/orcad-server.cjs; ls -la ~/files
+      - uses: actions/upload-artifact@v7
+        with: { name: main-files, path: ~/files, retention-days: 14 }
+  desktop:
+    needs: main-bundle
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24.22.3 }
+      - run: |
+          set -euo pipefail
+          gh run download 52187071118 -n "bench-${{ matrix.runner }}" -D dl; tar -xzf dl/w.tar.gz; gh run download "$GITHUB_RUN_ID" -n main-files -D files
+          case "$RUNNER_OS" in Linux) E=w/electron/electron;; macOS) E=w/electron/Electron.app/Contents/MacOS/Electron;; *) E=w/electron/electron.exe;; esac
+          P=$(command -v python3 || command -v python); $P lab/tun/desktop.py files $E "$(node -p process.execPath)"
