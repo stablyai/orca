@@ -85,7 +85,7 @@ export function detailsBodyHtmlToMarkdown(body: string): string {
   }
   let markdown = ''
   let copied = 0
-  for (const tag of maskMarkdownCodeTags(body).matchAll(PARAGRAPH_OR_BREAK_TAG)) {
+  for (const tag of maskDetailsCodeTags(body).matchAll(PARAGRAPH_OR_BREAK_TAG)) {
     markdown += body.slice(copied, tag.index)
     markdown += /^<p/i.test(tag[0]) ? '' : tag[0].startsWith('</') ? '\n\n' : '\n'
     copied = tag.index + tag[0].length
@@ -120,9 +120,7 @@ export function createDetailsMatcher(content: string): (start: number) => Detail
       : null
 }
 
-// A title and its body are parsed separately. If a literal backtick in a title
-// paired past its end, redo the mask with a boundary there, including for nested
-// titles. Look for openers in the mask so examples inside code stay examples.
+// Titles are parsed apart from their body, so a code span must not cross a title's end.
 function maskDetailsCodeTags(source: string, inlineOnly = false): string {
   const masked = maskMarkdownCodeTags(source, inlineOnly)
   if (masked === source) {
