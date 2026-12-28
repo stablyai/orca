@@ -23,6 +23,14 @@ describe('stripCredentialsFromMessage', () => {
       'https://:pa@ss@host/repo ssh://:secret@host/repo ssh://alice@corp.com:s3cret@host/repo ssh://git@host:22/repo',
       'https://host/repo ssh://host/repo ssh://host/repo ssh://git@host:22/repo'
     ],
+    [
+      'https://user:p"ass@host/repo https://user:p<ass>@host/repo https://tok<en>@host/repo',
+      'https://host/repo https://host/repo https://host/repo'
+    ],
+    [
+      'fail {"url":"https://host:8443","email":"a@b"} <https://host:8443>,<a@b> ok',
+      'fail {"url":"https://host:8443","email":"a@b"} <https://host:8443>,<a@b> ok'
+    ],
     ['custom+git.1://user:sec:ret@host/repo', 'custom+git.1://host/repo'],
     ['SSH://git:secret@host/repo', 'SSH://host/repo'],
     ['HTTPS://token@host/repo', 'HTTPS://host/repo'],

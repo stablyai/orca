@@ -9,8 +9,7 @@ import { iterateLinesFromEnd } from '../../text/line-iteration'
 
 // Why: strip `user:password@` (including empty user/password or email usernames) on any scheme,
 // but a lone `token@` only on HTTP(S) — SSH's git@host user-info is required, so stripping breaks the URL.
-const URL_USERPASS_PATTERN = /[^\s/?#:"<>]*:[^\s/?#"<>]*@/y
-const HTTPS_TOKEN_URL_PATTERN = /(https?:\/\/)[^\s/?#"<>]+@/gi
+const WHITESPACE_CHAR = /\s/
 const SUBMODULE_PUSH_FAILURE_PATTERN = /Unable to push submodule ['"](.+?)['"]/i
 const SUBMODULE_PUSH_FAILURE_SENTINEL_PATTERN =
   /failed to push all needed submodules|Unable to push submodule/i
@@ -34,32 +33,111 @@ export function stripCredentialsFromMessage(message: string): string {
   for (
     let separator = message.indexOf('://');
     separator !== -1;
-    separator = message.indexOf('://', separator + 3)
+    separator = message.indexOf('://', Math.max(separator + 3, retainedStart))
   ) {
-    if (!hasUrlSchemeBefore(message, separator)) {
+    const schemeStart = findUrlSchemeStart(message, separator)
+    if (schemeStart === -1) {
       continue
     }
     const authorityStart = separator + 3
-    URL_USERPASS_PATTERN.lastIndex = authorityStart
-    const credentials = URL_USERPASS_PATTERN.exec(message)
-    if (credentials) {
-      spans.push(message.slice(retainedStart, authorityStart))
-      retainedStart = authorityStart + credentials[0].length
+    const authorityEnd = findUrlAuthorityEnd(message, authorityStart, schemeStart)
+    const lastAt = findLastAtInRange(message, authorityStart, authorityEnd)
+    if (lastAt === -1) {
+      continue
     }
+    const hasPasswordColon = hasColonInRange(message, authorityStart, lastAt)
+    if (
+      !hasPasswordColon &&
+      (lastAt === authorityStart || !isHttpScheme(message, schemeStart, separator))
+    ) {
+      continue
+    }
+    spans.push(message.slice(retainedStart, authorityStart))
+    retainedStart = lastAt + 1
   }
-  const withoutPasswords =
-    retainedStart === 0 ? message : spans.join('') + message.slice(retainedStart)
-  return withoutPasswords.replace(HTTPS_TOKEN_URL_PATTERN, '$1')
+  return retainedStart === 0 ? message : spans.join('') + message.slice(retainedStart)
 }
 
-function hasUrlSchemeBefore(message: string, separator: number): boolean {
+function findUrlSchemeStart(message: string, separator: number): number {
+  let start = separator
+  let hasLetter = false
   for (let index = separator - 1; index >= 0; index--) {
     const code = message.charCodeAt(index)
     if ((code >= 65 && code <= 90) || (code >= 97 && code <= 122)) {
-      return true
+      hasLetter = true
+      start = index
+      continue
     }
-    if ((code < 48 || code > 57) && code !== 43 && code !== 45 && code !== 46) {
-      return false
+    if ((code >= 48 && code <= 57) || code === 43 || code === 45 || code === 46) {
+      start = index
+      continue
+    }
+    break
+  }
+  return hasLetter ? start : -1
+}
+
+function isHttpScheme(message: string, schemeStart: number, separator: number): boolean {
+  const scheme = message.slice(schemeStart, separator).toLowerCase()
+  return (
+    scheme === 'http' || scheme === 'https' || scheme.endsWith('+http') || scheme.endsWith('+https')
+  )
+}
+
+function findUrlAuthorityEnd(message: string, authorityStart: number, schemeStart: number): number {
+  const opener = schemeStart > 0 ? message.charCodeAt(schemeStart - 1) : 0
+  // Why: stop at the matching wrapper when a URL is quoted or angle-bracketed (e.g. JSON fields),
+  // without breaking passwords that contain literal `"`, `<`, or `>` in unquoted URLs.
+  const closer = opener === 34 ? 34 : opener === 39 ? 39 : opener === 60 ? 62 : 0
+  const openerEscaped =
+    (opener === 34 || opener === 39) &&
+    schemeStart >= 2 &&
+    message.charCodeAt(schemeStart - 2) === 92
+
+  for (let index = authorityStart; index < message.length; index++) {
+    const code = message.charCodeAt(index)
+    if (
+      code === 47 || // /
+      code === 63 || // ?
+      code === 35 || // #
+      code === 32 ||
+      (code >= 9 && code <= 13) ||
+      (code >= 127 && WHITESPACE_CHAR.test(message[index]))
+    ) {
+      return index
+    }
+    if (
+      closer !== 0 &&
+      code === closer &&
+      (closer === 62 || openerEscaped || !isBackslashEscaped(message, index, authorityStart))
+    ) {
+      return index
+    }
+  }
+  return message.length
+}
+
+function isBackslashEscaped(message: string, index: number, floor: number): boolean {
+  let slashes = 0
+  for (let i = index - 1; i >= floor && message.charCodeAt(i) === 92; i--) {
+    slashes++
+  }
+  return slashes % 2 === 1
+}
+
+function findLastAtInRange(message: string, start: number, end: number): number {
+  for (let index = end - 1; index >= start; index--) {
+    if (message.charCodeAt(index) === 64) {
+      return index
+    }
+  }
+  return -1
+}
+
+function hasColonInRange(message: string, start: number, end: number): boolean {
+  for (let index = start; index < end; index++) {
+    if (message.charCodeAt(index) === 58) {
+      return true
     }
   }
   return false
