@@ -340,6 +340,13 @@ export class SelectionService extends Disposable implements ISelectionService {
       return false;
     }
 
+    // Orca: the pointer is on a buffer column, a block selection has screen columns.
+    if (this._activeSelectionMode === SelectionMode.COLUMN && coords[1] >= start[1] && coords[1] <= end[1]) {
+      const columns = this.blockColumns?.(coords[1], Math.min(start[0], end[0]), Math.max(start[0], end[0]));
+      if (columns) {
+        return columns.includes(coords[0]);
+      }
+    }
     return this._areCoordsInSelection(coords, start, end);
   }
 
