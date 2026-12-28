@@ -60,7 +60,11 @@ export async function exchangeWithAccessTokenRetry(
       throw error
     }
     const { accessToken } = await refreshAccessToken(input.accessToken)
-    if (accessToken === null || accessToken === input.accessToken) {
+    if (
+      accessToken === null ||
+      accessToken === input.accessToken ||
+      isBackgroundRefreshSuspended()
+    ) {
       throw error
     }
     return await exchangeRelayAuthorization({ ...input, accessToken })
@@ -120,6 +124,7 @@ export async function renewRelayAuthorization(
       throw error
     }
   }
+  let refusal: RelayRenewal | null = null
   const refreshRejected = async (rejected?: string): Promise<RelayAccessTokenRefresh> => {
     if (liveUntil !== undefined) {
       const now = (options.now ?? Date.now)()
@@ -129,7 +134,11 @@ export async function renewRelayAuthorization(
         return { accessToken: null }
       }
     }
-    return await options.refreshAccessToken(rejected)
+    const newer = await options.refreshAccessToken(rejected)
+    if (newer.accessToken === null) {
+      refusal = { kind: 'refused', hostCloseReason: newer.hostCloseReason }
+    }
+    return newer
   }
   try {
     const authorization = await exchangeWithAccessTokenRetry(
@@ -145,6 +154,9 @@ export async function renewRelayAuthorization(
     )
     return { kind: 'renewed', authorization }
   } catch (error) {
+    if (refusal) {
+      return refusal
+    }
     throw unanswered ? new RelayTokenUnansweredError(error) : error
   }
 }

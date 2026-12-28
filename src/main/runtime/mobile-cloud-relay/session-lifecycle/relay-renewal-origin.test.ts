@@ -1,6 +1,7 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { OrcaCloudAuthConfig } from '../../../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import { OrcaCloudRequestError } from '../../../orca-profiles/cloud-auth/profile-cloud-client'
+import { RELAY_HOST_CLOSE_REASON } from '#shared/remote-runtime/relay/relay-host-close-reason'
 import type { E2EEKeypair } from '../../rpc/server/pairing/e2ee-keypair'
 import type { RelayAccessTokenRefresh } from './relay-session-broker-contract'
 import {
@@ -193,5 +194,28 @@ describe('a relay-token 401 on renewal', () => {
     await vi.advanceTimersByTimeAsync(30_000)
     await expect(renewal).resolves.toMatchObject({ kind: 'renewed' })
     expect(refreshedAt).toEqual([row.refreshAfterMs])
+  })
+
+  // Phones must hear "signed out" now, not "offline" until the next renewal.
+  it('refuses the renewal when the refresh finds the sign-in revoked', async () => {
+    const auth = fakeAuth({ relayToken: [401] })
+    const renewal = await renewRelayAuthorization(
+      {
+        authConfig,
+        refreshAccessToken: async (rejected) =>
+          rejected === undefined
+            ? { accessToken: 'stale' }
+            : { accessToken: null, hostCloseReason: RELAY_HOST_CLOSE_REASON.SIGNED_OUT },
+        keypair,
+        fetch: auth.fetch,
+        isCurrent: () => true
+      },
+      undefined,
+      undefined
+    )
+    expect(renewal).toEqual({
+      kind: 'refused',
+      hostCloseReason: RELAY_HOST_CLOSE_REASON.SIGNED_OUT
+    })
   })
 })

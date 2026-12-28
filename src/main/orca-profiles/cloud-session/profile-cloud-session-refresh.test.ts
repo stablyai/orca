@@ -282,6 +282,14 @@ describe('operations wrapped in a fresh session', () => {
     // Two requests each at 0, 30, 90, 210 and 450 s.
     expect(refreshCalls).toBe(10)
 
+    const askedToWait = signedIn(false)
+    answerRefresh = async () =>
+      new Response('{}', { status: 503, headers: { 'retry-after': '120' } })
+    await call(askedToWait)
+    await vi.advanceTimersByTimeAsync(119_000)
+    await call(askedToWait)
+    expect(refreshCalls).toBe(12)
+
     const recovers = signedIn(false)
     // A second outage after a recovery starts from the short wait again.
     for (const next of ['refresh-1', 'refresh-2']) {

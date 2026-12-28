@@ -46,7 +46,7 @@ function isAccessTokenRejected(error: unknown): boolean {
 
 // An operation that keeps answering 401 must not rotate the token on every call.
 const FORCED_REFRESH_BACKOFF_MS = 5 * 60_000
-// One the server never answered proved nothing, so it may be tried sooner; doubles up to the backoff.
+// One without a usable answer proved nothing, so it may be tried sooner; doubles up to the backoff.
 const UNANSWERED_FORCED_REFRESH_BACKOFF_MS = 30_000
 
 type ForcedRefreshSlot = { at: number; backoffMs: number; unanswered: number }
@@ -67,11 +67,12 @@ function takeForcedRefreshSlot(key: string, now = Date.now()): ForcedRefreshSlot
   return slot
 }
 
-function shortenUnansweredBackoff(slot: ForcedRefreshSlot): void {
+function shortenUnansweredBackoff(slot: ForcedRefreshSlot, error: unknown): void {
+  const retryAfterMs = error instanceof OrcaCloudRequestError ? (error.retryAfterMs ?? 0) : 0
   slot.at = Date.now()
   slot.backoffMs = Math.min(
     FORCED_REFRESH_BACKOFF_MS,
-    UNANSWERED_FORCED_REFRESH_BACKOFF_MS * 2 ** slot.unanswered
+    Math.max(UNANSWERED_FORCED_REFRESH_BACKOFF_MS * 2 ** slot.unanswered, retryAfterMs)
   )
   slot.unanswered++
 }
@@ -212,6 +213,10 @@ async function refreshStoredCloudSession(
     if (!saved) {
       throw new StaleCloudSessionMutationError()
     }
+    const slot = forcedRefreshSlots.get(key)
+    if (slot) {
+      slot.unanswered = 0
+    }
     return saved
   })()
   inflightCloudSessionRefreshes.set(key, task)
@@ -328,12 +333,10 @@ export async function refreshAfterRejectedAccessToken(
     return { status: 'skipped' }
   }
   try {
-    const refreshed = await forceRefreshOrcaCloudSession(config, active, userDataPath, session)
-    slot.unanswered = 0
-    return refreshed
+    return await forceRefreshOrcaCloudSession(config, active, userDataPath, session)
   } catch (error) {
     if (isAmbiguousCloudRequestFailure(error) || isRetryableCloudRefreshRejection(error)) {
-      shortenUnansweredBackoff(slot)
+      shortenUnansweredBackoff(slot, error)
     }
     throw error
   }
