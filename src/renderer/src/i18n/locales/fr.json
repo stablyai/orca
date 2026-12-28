@@ -1828,7 +1828,7 @@
         "owner": "Vous, dans les paramètres",
         "cli": "Depuis la CLI d’Orca",
         "bot": "Oubli, depuis {{chat}}",
-        "undo": "Annuler",
+        "undo": "Annulation",
         "tidyUp": "Rangement · Annuler remet MEMORY.md dans son état d’avant le rangement",
         "tidied_one": "{{count}} ligne rangée",
         "tidied_other": "{{count}} lignes rangées",
@@ -2143,7 +2143,7 @@
       "noTelegramBots": "Aucun bot sur Telegram pour le moment",
       "noLarkBots": "Aucun bot sur Feishu / Lark pour le moment",
       "queueFollowUps": "Mettre les messages en attente pendant le travail du bot",
-      "queueFollowUpsDescription": "Attendez que le bot ait terminé. Sinon, il lit les messages suivants à sa prochaine étape. Slack n’est pas concerné.",
+      "queueFollowUpsDescription": "Les messages suivants restent en file d’attente jusqu’à ce que le bot ait terminé. Si cette option est désactivée, le bot les lit à sa prochaine étape. Slack n’est pas concerné.",
       "askAgentSwitch": "Demander avant de changer l’agent d’un bot",
       "askAgentSwitchDescription": "Changer d’agent dans Home Chat modifie aussi l’agent par défaut du bot."
     },
@@ -33631,9 +33631,9 @@
         "until": "Reporté · reprise prévue : {{when}}",
         "unsnooze": "Annuler le report",
         "rowUntil": "jusqu’à {{when}}",
-        "menu": "Mettre en attente",
+        "menu": "Reporter",
         "pick": "Choisir une heure…",
-        "pickTitle": "Mettre en attente jusqu’à",
+        "pickTitle": "Reporter jusqu’à",
         "time": "Heure",
         "back": "Retour",
         "later": "Plus tard aujourd’hui",
@@ -33666,7 +33666,7 @@
         "answered": "Répondue",
         "answeredCount": "Réponses : {{count}} sur {{total}}",
         "change": "Modifier",
-        "answeredSkippedCount": "Réponses : {{count}}, ignorées : {{skipped}}",
+        "answeredSkippedCount": "Réponses : {{count}} · Questions ignorées : {{skipped}}",
         "skip": "Ignorer",
         "skipQuestion": "Ignorer cette question"
       },
@@ -33675,7 +33675,7 @@
         "fileIsFolder": "{{path}} est un dossier",
         "fileOutside": "{{path}} n’est pas dans le dossier de ce bot",
         "issue": "Issue #{{number}}",
-        "notRead": "Pas encore lu",
+        "notRead": "Pas encore lue",
         "pr": "PR #{{number}}",
         "serverPr": "PR pas encore affichée pour le travail sur serveur",
         "automation": "Automatisation",
@@ -33887,8 +33887,8 @@
       "contextSkillsLinked": "Associées",
       "contextInstructions": "Instructions",
       "contextMcp": "Serveurs MCP du projet",
-      "contextEnabled": "Activé",
-      "manageInBotSettings": "Gérer dans les paramètres des bots",
+      "contextEnabled": "Activés",
+      "manageInBotSettings": "Gérer dans les paramètres du bot",
       "openProjectSettings": "Ouvrir les paramètres du projet",
       "projectSection": "Projet"
     },
@@ -34359,9 +34359,9 @@
     "lookSteps": {
       "slackThread": "un fil Slack",
       "slackChannel": "un canal Slack",
-      "reading": "Lecture de {{place}}",
+      "reading": "Lecture : {{place}}",
       "read": "Lecture effectuée : {{place}}",
-      "checking": "Vérification de {{place}}",
+      "checking": "Vérification : {{place}}",
       "checked": "Vérifié : {{place}}",
       "lookingUp": "Recherche de {{query}}",
       "lookedUp": "Recherché : {{query}}",
@@ -36268,8 +36268,8 @@
       "resumeCount_one": "Reprendre {{count}} bot",
       "resumeCount_many": "Reprendre {{count}} bots",
       "resumeCount_other": "Reprendre {{count}} bots",
-      "markCountRead": "Marquer {{count}} comme lu",
-      "markCountUnread": "Marquer {{count}} comme non lu",
+      "markCountRead": "Marquer comme lu ({{count}})",
+      "markCountUnread": "Marquer comme non lu ({{count}})",
       "deleteDisabled": "Supprimer les bots…",
       "deleteCount_one": "Supprimer {{count}} bot…",
       "deleteCount_many": "Supprimer {{count}} bots…",
@@ -36368,7 +36368,7 @@
       "body": "Le Home Chat, les nouveaux chats et les automatisations utiliseront {{agent}}. Les groupes changent aussi. Les autres chats et fils Slack ne changeront pas."
     },
     "followUpsChangeNotice": {
-      "title": "Nouveau : les bots lisent plus tôt",
+      "title": "Nouveau : les bots lisent les messages suivants plus tôt",
       "details": "Détails"
     },
     "followUpsChangeDialog": {
@@ -37127,7 +37127,7 @@
   "orchestration": {
     "progressNote": {
       "earlierSuffix": "(note précédente)",
-      "fromSuffix": "(note de {{clock}})"
+      "fromSuffix": "(note du {{clock}})"
     }
   },
   "hosts": {
