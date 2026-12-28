@@ -34351,7 +34351,9 @@
       "updateHostShort": "Update Orca on {{host}}",
       "updateServerShort": "Update Orca on the server",
       "keyMissing": "Saved key is missing",
-      "enterKey": "Enter key"
+      "enterKey": "Enter key",
+      "checking": "Checking…",
+      "working": "{{name}} is working"
     },
     "handToBot": {
       "cantMove": "{{name}} can't move under {{bot}} from here.",

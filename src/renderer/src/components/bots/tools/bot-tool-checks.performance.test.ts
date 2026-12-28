@@ -8,7 +8,7 @@ import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import type { BotChangeScope } from '../../../../../shared/bots/core/bot-change-scope'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { retryBotToolCheck } from '@/lib/bots/settings/bot-tools-revision'
-import { readFinishedTools, useBotTools } from './bot-tool-checks'
+import { readFinishedTools, useBotToolRecheck, useBotTools } from './bot-tool-checks'
 import { retryToolsFor, toolRevisionFor } from './bot-tool-reads'
 
 let lists = 0
@@ -34,6 +34,10 @@ vi.mock('@/lib/bot-hosts', async () => {
         }
         if (method === 'bots.tools.list') {
           lists += 1
+        }
+        if (bot.id === 'signed-in') {
+          const signIn = { state: 'signed-in', limited: false }
+          return { own: [{ name: 'app', detail: 'https://app', remote: false, signIn }] }
         }
         return {
           own: bot.id.startsWith('checked')
@@ -158,6 +162,26 @@ it('retries both scopes once and keeps other bots and hosts running', async () =
   lists = 0
   await act(async () => retryBotToolCheck())
   expect(lists).toBe(3)
+})
+
+// Its list shows no problem for a tool Orca signs in to mid-check, just like a passed check.
+it('keeps a signed-in tool checking through a list reread until the check settles', async () => {
+  const bot = { hostId: 'local', id: 'signed-in', agent: 'codex' } as const
+  const row = renderHook(() => {
+    const { view } = useBotTools(bot)
+    const ready = view.status === 'ready' ? view : undefined
+    return useBotToolRecheck(bot, ready?.problems.app, ready?.checking === true)
+  })
+  await act(async () => {})
+  const held = Promise.withResolvers<unknown>()
+  delayed = held.promise
+  await act(async () => row.result.current.run())
+  expect(row.result.current.busy).toBe(true)
+  await act(async () => emitBotsChangedWindowEvent('local'))
+  expect(row.result.current.busy).toBe(true)
+  await act(async () => held.resolve({ problems: {} }))
+  delayed = undefined
+  expect(row.result.current.busy).toBe(false)
 })
 
 it('keeps the requested revision through mixed cleanup at capacity and forgets evicted reads', async () => {

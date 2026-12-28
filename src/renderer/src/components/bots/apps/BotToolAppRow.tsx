@@ -11,7 +11,7 @@ import { botAgentLabel } from '../core/bot-presentation'
 import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/tools/bot-tool-labels'
 import { botToolErrorMessage, removeBotTool } from '../tools/bot-tools-client'
 import { useBotToolSignInAction } from '../tools/bot-tool-sign-in-action'
-import { retryToolsFor } from '../tools/bot-tool-reads'
+import { useBotToolRecheck } from '../tools/bot-tool-checks'
 import {
   BotConnectorDetails,
   BotConnectorRowFrame,
@@ -77,17 +77,20 @@ export function BotToolAppRow({
       run(() => removeBotTool(bot, tool.name))
     }
   }
-  const checkAgain: BotConnectorFix = {
-    label: t('bots.toolApp.checkAgain', 'Check again'),
-    onClick: () => retryToolsFor(bot),
-    disabled: busy
-  }
   const owned = tool.signIn
   const signsIn = botToolAppSignsIn(entry)
   const signInAction = useBotToolSignInAction(bot, tool, problem)
   const { started } = signInAction
   const keyFix = useBotToolKeyFix(tool, busy)
-  const problemText = botToolProblemText(problem, t)
+  const checking = !owned && !keyFix && problem?.kind === 'unconfirmed' && !problem.detail
+  const recheck = useBotToolRecheck(bot, problem, checking)
+  const checkAgain: BotConnectorFix = {
+    label: t('bots.toolApp.checkAgain', 'Check again'),
+    onClick: recheck.run,
+    disabled: busy,
+    busy: recheck.busy
+  }
+  const problemText = recheck.busy ? undefined : botToolProblemText(problem, t)
   // Orca's own sentence is the row's line; the mono body is for host text only.
   const reasonLine =
     problem?.kind === 'failed' && botToolProblemOwnWords(problem) ? problemText : undefined
@@ -119,17 +122,19 @@ export function BotToolAppRow({
                 }
               : null
         }
-      : problem?.kind === 'failed'
+      : !recheck.busy && problem?.kind === 'failed'
         ? { line: reasonLine || t('bots.toolApp.wontStart', 'Won’t start'), fix: checkAgain }
-        : problem?.kind === 'unconfirmed' && problem.detail
+        : !recheck.busy && problem?.kind === 'unconfirmed' && problem.detail
           ? { line: t('bots.toolApp.unconfirmed', 'Not confirmed'), fix: checkAgain }
           : {
               line:
                 !problem && signsIn && app?.signIn === 'browser'
                   ? t('bots.toolApp.signedIn', 'Signed in')
                   : line,
-              fix: null
+              fix: recheck.busy ? checkAgain : null
             }
+  const needsOwner = keyFix || signInAction.line || face.fix
+  const recheckStatus = recheck.status(t, name, needsOwner ? face.line : null, face.line)
   return (
     <BotConnectorRowFrame
       icon={null}
@@ -137,9 +142,18 @@ export function BotToolAppRow({
       name={title ?? name}
       description={face.line}
       status={null}
-      checking={!owned && !keyFix && problem?.kind === 'unconfirmed' && !problem.detail}
+      checking={checking}
       fix={face.fix}
-      trailing={signInPicker}
+      trailing={
+        <>
+          {signInPicker}
+          {face.fix === checkAgain || recheckStatus ? (
+            <span role="status" className="sr-only">
+              {recheckStatus}
+            </span>
+          ) : null}
+        </>
+      }
       wrapDescription={face.line === reasonLine}
       defaultOpen={defaultOpen === true || started}
       actions={{

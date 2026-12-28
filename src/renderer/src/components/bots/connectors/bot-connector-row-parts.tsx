@@ -20,6 +20,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { ConnectorPageBrowserMenuEntry } from './ConnectorPageBrowserPicker'
 import { botConnectorTitleSeparator, type BotConnectorTitle } from './bot-connector-titles'
@@ -29,6 +30,8 @@ export type BotConnectorFix = {
   label: string
   onClick: () => void
   disabled?: boolean
+  /** Under way: the button does nothing but stays focusable. */
+  busy?: boolean
   /** Also opens the row, when the fix continues in its panel. */
   opensRow?: boolean
   /** Shown only on the Connectors list row, while its inline form is open on the page. */
@@ -330,15 +333,26 @@ export function RowFixOrStatus({
           ref={fixButtonRef}
           variant={actions ? 'outline' : 'link'}
           size="xs"
-          disabled={fix.disabled}
+          className="relative"
+          disabled={fix.disabled && !fix.busy}
+          aria-disabled={fix.busy || undefined}
           onClick={() => {
+            if (fix.busy) {
+              return
+            }
             if (fix.opensRow) {
               onOpen()
             }
             fix.onClick()
           }}
         >
-          {fix.label}
+          {/* The label keeps its width and accessible name under the spinner. */}
+          <span className={fix.busy ? 'opacity-0' : undefined}>{fix.label}</span>
+          {fix.busy ? (
+            <span className="absolute inset-0 flex items-center justify-center">
+              <LoadingSpinner className="size-3" />
+            </span>
+          ) : null}
         </Button>
       </span>
     )

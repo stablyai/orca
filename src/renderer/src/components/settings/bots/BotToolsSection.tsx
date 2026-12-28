@@ -12,8 +12,7 @@ import { BotToolKeyEntry, useBotToolKeyFix } from '@/components/bots/tools/BotTo
 import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/tools/bot-tool-labels'
 import { botToolErrorMessage, removeBotTool } from '@/components/bots/tools/bot-tools-client'
 import { useBotToolSignInAction } from '@/components/bots/tools/bot-tool-sign-in-action'
-import { useBotTools } from '@/components/bots/tools/bot-tool-checks'
-import { retryToolsFor } from '@/components/bots/tools/bot-tool-reads'
+import { useBotToolRecheck, useBotTools } from '@/components/bots/tools/bot-tool-checks'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { toolsLine } from '@/components/bots/settings-view/bot-settings-row-states'
@@ -38,6 +37,8 @@ function OwnToolRow(props: {
   bot: Bot
   tool: BotOwnTool
   problem: BotToolProblem | undefined
+  /** The bot's check is under way. */
+  checkPending: boolean
   onEdit: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -51,13 +52,15 @@ function OwnToolRow(props: {
       .catch((error: unknown) => toast.error(botToolErrorMessage(error)))
       .finally(() => setBusy(false))
   }
-  const checking = !tool.signIn && !keyFix && problem?.kind === 'unconfirmed' && !problem.detail
+  const recheck = useBotToolRecheck(bot, problem, props.checkPending)
+  const unchecked = !tool.signIn && !keyFix && problem?.kind === 'unconfirmed' && !problem.detail
+  const checking = recheck.busy || unchecked
   // A problem the sign-in doesn't explain: the server won't start, or the check didn't finish.
   const other = !checking && problem && problem.kind !== 'sign-in' && !keyFix ? problem : undefined
   const otherText = botToolProblemText(other, t)
   const editButtonRef = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(false)
-  const hasCheckAgain = Boolean(other)
+  const hasCheckAgain = Boolean(other) || recheck.busy
   // Ref cleanup runs before React removes the button from the DOM, so activeElement is still accurate even if Chrome fires blur during removal.
   const checkAgainRef = useCallback((node: HTMLButtonElement | null) => {
     if (!node) {
@@ -76,6 +79,17 @@ function OwnToolRow(props: {
       }
     }
   }, [hasCheckAgain])
+  const otherLabel = !other
+    ? null
+    : other.kind === 'unconfirmed'
+      ? t('settings.bots.tools.details.unconfirmed', 'Not confirmed')
+      : t('settings.bots.tools.wontStart', 'Won’t start')
+  const recheckStatus = recheck.status(
+    t,
+    botToolTitle(tool.name),
+    keyFix?.line ?? otherLabel ?? signIn.line,
+    botToolSubtitle(tool)
+  )
   const signInPicker =
     !keyFix && signIn.action?.choices ? (
       <ConnectorPageBrowserPicker
@@ -95,17 +109,7 @@ function OwnToolRow(props: {
       logo={<BotToolLogo name={tool.name} detail={tool.detail} />}
       name={botToolTitle(tool.name)}
       description={botToolSubtitle(tool)}
-      status={
-        other
-          ? {
-              label:
-                other.kind === 'unconfirmed'
-                  ? t('settings.bots.tools.details.unconfirmed', 'Not confirmed')
-                  : t('settings.bots.tools.wontStart', 'Won’t start'),
-              tone: 'attention'
-            }
-          : null
-      }
+      status={otherLabel ? { label: otherLabel, tone: 'attention' } : null}
       checking={checking}
       notice={
         keyFix ? (
@@ -126,20 +130,34 @@ function OwnToolRow(props: {
               }
             : null
       }
-      trailing={signInPicker}
+      trailing={
+        <>
+          {signInPicker}
+          {hasCheckAgain || recheckStatus ? (
+            <span role="status" className="sr-only">
+              {recheckStatus}
+            </span>
+          ) : null}
+        </>
+      }
       defaultOpen={signIn.started}
     >
       <div className="flex items-center gap-2 pt-4">
         <p className="min-w-0 flex-1 truncate font-mono text-xs leading-5 text-muted-foreground">
           {tool.detail}
         </p>
-        {other ? (
+        {hasCheckAgain ? (
           <Button
             ref={checkAgainRef}
             variant="ghost"
             size="xs"
-            disabled={busy}
-            onClick={() => retryToolsFor(bot)}
+            disabled={busy && !recheck.busy}
+            aria-disabled={recheck.busy || undefined}
+            onClick={() => {
+              if (!recheck.busy) {
+                recheck.run()
+              }
+            }}
           >
             {t('settings.bots.tools.details.checkAgain', 'Check again')}
           </Button>
@@ -338,6 +356,7 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
               bot={bot}
               tool={tool}
               problem={view.status === 'ready' ? view.problems[tool.name] : undefined}
+              checkPending={view.status === 'ready' && view.checking === true}
               onEdit={() => setEditor({ name: tool.name, open: true })}
             />
           ))}

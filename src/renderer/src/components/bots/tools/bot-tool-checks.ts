@@ -6,6 +6,8 @@ import { readBots } from '@/lib/bot-catalog-snapshot'
 import { useBots } from '@/lib/bot-catalog'
 import { botRefKey, isSameBot, type BotRef } from '@/lib/bot-hosts'
 import type { BotToolProblem, BotTools, ListedBotOwnTool } from '#shared/bot-tools'
+import type { BotAgent } from '#shared/bot-types'
+import type { Translate } from '@/i18n/use-translate'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { subscribe } from '@/lib/bots/settings/bot-tools-revision'
 import {
@@ -14,6 +16,7 @@ import {
   holdCheck,
   onToolList,
   readsFor,
+  retryToolsFor,
   toolRevisionFor,
   toolsChangedSince,
   toolsToCheck,
@@ -45,7 +48,13 @@ const finishedProblems = (problems: Problems): Problems =>
 export type BotToolsView =
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; tools: BotTools; problems: Record<string, BotToolProblem> }
+  | {
+      status: 'ready'
+      tools: BotTools
+      problems: Record<string, BotToolProblem>
+      /** A check this reader started is under way, also for tools it lists no problem for. */
+      checking?: boolean
+    }
 
 const LOADING: BotToolsView = { status: 'loading' }
 
@@ -125,6 +134,7 @@ export function useBotTools(
     let release: (() => void) | null = null
     const scope: CheckScope | null = check === 'check' ? 'all' : check === 'apps' ? 'remote' : null
     let answer: CheckAnswer = { own: [], problems: {} }
+    let checking = false
     const ref = { hostId, id: botId }
     const read = readsFor(ref, agent, current)
     let view: BotToolsView = LOADING
@@ -139,7 +149,8 @@ export function useBotTools(
       setView({
         status: 'ready',
         tools,
-        problems: { ...unconfirmed(missed, notChecked()), ...currentProblems(answer, own) }
+        problems: { ...unconfirmed(missed, notChecked()), ...currentProblems(answer, own) },
+        checking
       })
     }
     const watch = (list: ToolList): void => {
@@ -163,19 +174,21 @@ export function useBotTools(
           }
           const [held, letGo] = holdCheck(read, scope, own)
           release = letGo
-          const checking = toolsToCheck(held.own, 'all')
-          answer = { own: held.own, problems: unconfirmed(checking) }
+          const toCheck = toolsToCheck(held.own, 'all')
+          answer = { own: held.own, problems: unconfirmed(toCheck) }
+          checking = true
           show(tools)
           // A check settles only the problems: the tools may have been read again since it started.
           const settle = (problems: Problems): void => {
             if (live && view.status === 'ready') {
               answer = { own: held.own, problems }
+              checking = false
               show(view.tools)
             }
           }
           void held.problems.then(
             (problems) => settle(finishedProblems(problems)),
-            () => settle(unconfirmed(checking, checkUnfinished()))
+            () => settle(unconfirmed(toCheck, checkUnfinished()))
           )
         },
         (error: unknown) =>
@@ -208,6 +221,45 @@ export function useBotTools(
   const view = passive ? passiveView : result?.request === request ? result.view : LOADING
   const shown = useKeptWhileLoading(view, JSON.stringify([hostId, botId, agent, check]))
   return { view: shown, refreshing: shown !== view }
+}
+
+type RecheckPress = { problem: BotToolProblem | undefined; settled: boolean }
+
+/** A row's own Check again, from the press to its result; checks started elsewhere stay silent. */
+export function useBotToolRecheck(
+  bot: BotRef & { agent: BotAgent },
+  problem: BotToolProblem | undefined,
+  checking: boolean
+) {
+  const [press, setPress] = useState<RecheckPress | null>(null)
+  // The kept list shows the pressed problem itself until the new list replaces it.
+  const busy = press !== null && !press.settled && (checking || press.problem === problem)
+  if (press && !busy && (!press.settled || press.problem !== problem)) {
+    setPress(press.settled ? null : { problem, settled: true })
+  }
+  return {
+    busy,
+    run: () => {
+      setPress({ problem, settled: false })
+      retryToolsFor(bot)
+    },
+    /** What the row's hidden status says; `line` is what it shows needing the owner or signed in. */
+    status: (t: Translate, name: string, line: string | null, description: string): string => {
+      if (busy) {
+        return t('bots.toolApp.checking', 'Checking…')
+      }
+      if (!press) {
+        return ''
+      }
+      if (line) {
+        return line
+      }
+      // Only these agents' tools are really checked, so others don't claim to work.
+      return bot.agent === 'claude' || bot.agent === 'codex'
+        ? t('bots.toolApp.working', '{{name}} is working', { name })
+        : description
+    }
+  }
 }
 
 export function readFinishedTools(bot: BotRef): BotToolsView {
