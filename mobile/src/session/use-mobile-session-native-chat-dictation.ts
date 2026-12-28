@@ -124,9 +124,12 @@ export function useMobileSessionNativeChatDictation(
     agent: baseNativeChatController.nativeChatAgent,
     terminal: activeSessionTab?.type === 'terminal' ? activeHandle : null,
     pane:
-      activeSessionTab?.type === 'terminal'
-        ? `${activeSessionTab.parentTabId}:${activeSessionTab.leafId}`
-        : null,
+      activeSessionTab?.type !== 'terminal'
+        ? null
+        : activeSessionTab.parentTabId && activeSessionTab.leafId
+          ? `${activeSessionTab.parentTabId}:${activeSessionTab.leafId}`
+          : // Older hosts name no pane: each tab stays its own chat.
+            `tab:${activeSessionTab.id}`,
     active: showNativeChat && connState === 'connected',
     statusKey: `${agentStatus?.state ?? ''}:${agentStatus?.providerSession?.id ?? ''}`,
     sessionId: resolveMobileNativeChatSessionId(activeSessionTab)
