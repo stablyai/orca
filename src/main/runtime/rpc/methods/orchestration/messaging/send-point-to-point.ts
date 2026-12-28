@@ -163,7 +163,7 @@ export function sendPointToPointMessage(args: {
           return { receipt, nudge: () => undefined }
         }
         return recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
-          runtime.notifyMessageArrived(rejection.to_handle, rejection.type)
+          runtime.parts.mail.notifyMessageArrived(rejection.to_handle, rejection.type)
         )
       }
     }
@@ -185,7 +185,7 @@ export function sendPointToPointMessage(args: {
           lifecycle: reconciled
         })
         return recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
-          runtime.notifyMessageArrived(rejection.to_handle, rejection.type)
+          runtime.parts.mail.notifyMessageArrived(rejection.to_handle, rejection.type)
         )
       }
       const receipt = withReportWarnings(
@@ -200,13 +200,13 @@ export function sendPointToPointMessage(args: {
           : { message: exposeMessage(msg) }
       )
       return recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
-        runtime.notifyMessageArrived(msg.to_handle, msg.type)
+        runtime.parts.mail.notifyMessageArrived(msg.to_handle, msg.type)
       )
     }
     const receipt = withReportWarnings({ message: exposeMessage(msg) })
     const publication = prepareSentSessionRequest(runtime, msg.to_handle, sentSessionRequest, msg)
     const staged = stageSentSessionRequest(db, mutationReceiptKey, publication)
-    const notify = () => runtime.notifyMessageArrived(msg.to_handle, msg.type)
+    const notify = () => runtime.parts.mail.notifyMessageArrived(msg.to_handle, msg.type)
     return {
       ...recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
         staged ? staged.notify(notify) : notify()

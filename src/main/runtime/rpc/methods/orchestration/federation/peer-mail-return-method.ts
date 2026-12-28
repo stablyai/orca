@@ -50,7 +50,7 @@ export const ORCHESTRATION_PEER_MAIL_RETURN_METHOD = defineOrchestrationMethod({
         })
         if (stored) {
           returned = true
-          runtime.notifyMessageArrived(stored.to_handle, stored.type)
+          runtime.parts.mail.notifyMessageArrived(stored.to_handle, stored.type)
         }
       } else {
         console.warn(
@@ -63,7 +63,7 @@ export const ORCHESTRATION_PEER_MAIL_RETURN_METHOD = defineOrchestrationMethod({
       )
     }
     if (returned) {
-      runtime.notifyPeerMailReturned()
+      runtime.parts.mail.notifyPeerMailReturned()
     }
     return {
       acknowledgments: [...through].map(([conversationId, throughSequence]) => ({

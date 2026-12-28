@@ -1,6 +1,10 @@
-import { isViewEntry } from '@/store/slices/ui/workspace-navigation-history'
+import {
+  findLastVisitedLiveWorkspaceId,
+  isViewEntry
+} from '@/store/slices/ui/workspace-navigation-history'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { structuredSessionOpenFeedbackText } from '@/lib/agent-session/open/structured-session-open-feedback-text'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
@@ -18,10 +22,7 @@ let reopening: Promise<void> | undefined
 
 export function reopenClosedWorkspaceTab(activeWorktreeId: string | null): void {
   const state = useAppStore.getState()
-  // Closing the last tab lands on welcome without discarding the workspace navigation entry.
-  const previous = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
-  const worktreeId =
-    activeWorktreeId ?? (typeof previous === 'string' && !isViewEntry(previous) ? previous : null)
+  const worktreeId = activeWorktreeId ?? lastWorkspaceInHistory(state)
   if (!worktreeId) {
     return
   }
@@ -29,7 +30,10 @@ export function reopenClosedWorkspaceTab(activeWorktreeId: string | null): void 
   const inWindow = !activeWorktreeId || activeWorktreeId === state.activeWorktreeId
   const reveal = (): void => {
     // Read now: a close this press waited for may have emptied the workspace since.
-    if (inWindow && !useAppStore.getState().activeWorktreeId) {
+    const current = useAppStore.getState()
+    // A workspace the user began creating during the wait keeps the window.
+    const startedCreation = current.activePendingCreationId !== state.activePendingCreationId
+    if (inWindow && !current.activeWorktreeId && !startedCreation) {
       // Same activation as history replay: entries may be folder workspace keys, and this is a user open.
       activateAndRevealWorkspace(worktreeId, { navigationIntent: 'user-open' })
     }
@@ -59,9 +63,10 @@ function reopenPickedClosedChat(worktreeId: string, sessionId: string): void {
   takeReopenTurn(async () => {
     await pendingAsks(worktreeId, 'open')
     // Read now: it may have been reopened, or closed again from another place, since the pick.
-    const chat = useAppStore
-      .getState()
-      .recentlyClosedChatTabsByWorktree[worktreeId]?.find((entry) => entry.sessionId === sessionId)
+    const state = useAppStore.getState()
+    const chat = state.recentlyClosedChatTabsByWorktree[worktreeId]?.find(
+      (entry) => entry.sessionId === sessionId
+    )
     if (!chat) {
       return
     }
@@ -91,6 +96,17 @@ function takeReopenTurn(reopen: () => Promise<void> | void): void {
     }
   })
   reopening = settled
+}
+
+/** Closing the last tab lands on welcome or the start page, and keeps the workspace's navigation entry. */
+function lastWorkspaceInHistory(state: AppState): string | null {
+  const { worktreeNavHistory: history, worktreeNavHistoryIndex: index } = state
+  const current = history[index]
+  // The start page records its own visit on top of the workspace that was left.
+  if (typeof current === 'object' && current.kind === 'start-page') {
+    return findLastVisitedLiveWorkspaceId(history, index, state)
+  }
+  return typeof current === 'string' && !isViewEntry(current) ? current : null
 }
 
 /** Undefined when main has nothing left to answer, so the press can act at once. */
