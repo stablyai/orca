@@ -357,6 +357,7 @@ export function RemoteBrowserPagePane({
         remotePageId={remotePageId}
         addressBarValue={addressBarValue}
         onAddressBarChange={setAddressBarValue}
+        addressRejected={paneNotice?.addressRejected === true}
         onSubmitAddressBar={submitAddressBar}
         onNavigateToUrl={navigateToUrl}
         onOpenWorkspaceDoc={(docLocation) =>

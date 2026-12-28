@@ -47,6 +47,7 @@ export function RemoteBrowserPageToolbar({
   remotePageId,
   addressBarValue,
   onAddressBarChange,
+  addressRejected,
   onSubmitAddressBar,
   onNavigateToUrl,
   onOpenWorkspaceDoc,
@@ -73,6 +74,7 @@ export function RemoteBrowserPageToolbar({
   remotePageId: string | null
   addressBarValue: string
   onAddressBarChange: (value: string) => void
+  addressRejected: boolean
   onSubmitAddressBar: () => boolean
   onNavigateToUrl: (url: string) => void
   /** A previewed-document suggestion opens on a fresh grant instead of navigating the remote guest. */
@@ -167,7 +169,7 @@ export function RemoteBrowserPageToolbar({
           }
           loading={busy || loading}
           navigationPending={loading}
-          loadFailed={loadErrorCode !== null}
+          loadFailed={addressRejected || loadErrorCode !== null}
         />
       }
       reloadLabel={stopHardReloadSupported ? reloadLabels.reloadButtonLabel : undefined}

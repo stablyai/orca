@@ -179,6 +179,7 @@ export async function runRemoteBrowserNavigationCommand(
         } else {
           setPaneNotice({
             kind: 'consequence',
+            addressRejected: method === 'browser.goto',
             text:
               commandError instanceof Error
                 ? commandError.message
