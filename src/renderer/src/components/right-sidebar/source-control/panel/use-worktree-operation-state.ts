@@ -5,12 +5,14 @@ import {
 } from './worktree-scope'
 import { useCallback, useEffect } from 'react'
 import { useStore } from 'zustand'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { worktreeGitCopyHostId } from '@/lib/workspace/ownership/worktree-git-copy'
 import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
 import { remoteActionErrorSettledByConflictOperation } from '../sync/remote-refresh'
 import {
   clearLandedBranchSwitchError,
   getWorktreeOperationStore,
+  syncPreparedCommitMessage,
   writeWorktreeCommitDraft
 } from './worktree-operation-store'
 
@@ -35,6 +37,9 @@ export function useSourceControlWorktreeOperationState({
     activeWorktreeInstanceId
   )
   const operationView = useSourceControlStoreView(operationStore)
+  const preparedCommitMessage = useAppStoreKey('gitPreparedCommitMessageByWorktree', (messages) =>
+    activeWorktreeId ? (messages[activeWorktreeId] ?? null) : null
+  )
   // Subscribe to boolean emptiness at the panel root so typing in the commit box does not re-render the full panel.
   const hasCommitMessage = useStore(operationView, (s) => s.draft.trim().length > 0)
   const commitErrorDraft = useStore(operationView, (s) => (s.commitError ? s.draft : ''))
@@ -66,6 +71,12 @@ export function useSourceControlWorktreeOperationState({
     },
     [operationStore]
   )
+
+  useEffect(() => {
+    if (activeWorktreeId) {
+      syncPreparedCommitMessage(operationStore, preparedCommitMessage)
+    }
+  }, [activeWorktreeId, operationStore, preparedCommitMessage])
 
   useEffect(() => {
     // Terminal conflict resolution must clear stale failure banners once status observes the operation ending.

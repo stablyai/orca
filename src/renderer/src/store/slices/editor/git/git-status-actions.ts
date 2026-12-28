@@ -30,6 +30,7 @@ export function createGitStatusActions(
   | 'gitStatusIgnoreCaseByWorktree'
   | 'gitRebaseIndexObservationByWorktree'
   | 'gitOperationRunIdentityByWorktree'
+  | 'gitPreparedCommitMessageByWorktree'
   | 'gitStatusHugeByWorktree'
   | 'gitStatusReadErrorByWorktree'
   | 'gitBranchLineTotalByWorktree'
@@ -47,6 +48,7 @@ export function createGitStatusActions(
     gitStatusIgnoreCaseByWorktree: {},
     gitRebaseIndexObservationByWorktree: {},
     gitOperationRunIdentityByWorktree: {},
+    gitPreparedCommitMessageByWorktree: {},
     gitStatusHugeByWorktree: {},
     gitStatusReadErrorByWorktree: {},
     gitBranchLineTotalByWorktree: {},

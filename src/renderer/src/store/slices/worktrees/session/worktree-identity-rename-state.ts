@@ -35,6 +35,7 @@ const WORKTREE_ID_KEYED_MAP_KEYS = [
   'gitStatusIgnoreCaseByWorktree',
   'gitRebaseIndexObservationByWorktree',
   'gitOperationRunIdentityByWorktree',
+  'gitPreparedCommitMessageByWorktree',
   'gitStatusReadErrorByWorktree',
   'gitBranchLineTotalByWorktree',
   'gitIgnoredPathsByWorktree',

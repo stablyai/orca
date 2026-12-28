@@ -81,6 +81,8 @@ export type WorktreeOperationRecord = {
   readonly draftKey: string
   draft: string
   createReviewDraft: CreateReviewDraft | null
+  // The .git/MERGE_MSG text last synced into the draft; the draft follows it until the user edits.
+  preparedMessage: string | null
   commitError: string | null
   // The last commit sent from here; status shows when a failed one was finished elsewhere.
   sentCommit: SentCommit | null
@@ -138,6 +140,7 @@ function createRecord(draftKey: string): WorktreeOperationRecord {
     draftKey,
     draft: readCommitDraft(draftKey),
     createReviewDraft: null,
+    preparedMessage: null,
     commitError: null,
     sentCommit: null,
     isCommitting: false,
@@ -317,6 +320,21 @@ export function keepCreateReviewFields(
 export function forgetCreateReviewDraft(store: WorktreeOperationStore, branch: string): void {
   if (readCreateReviewDraft(store, branch)) {
     store.setState({ createReviewDraft: null })
+  }
+}
+
+/** Seeds the draft from .git/MERGE_MSG; text the user typed or edited is never replaced. */
+export function syncPreparedCommitMessage(
+  store: WorktreeOperationStore,
+  next: string | null
+): void {
+  const { draft, preparedMessage } = store.getState()
+  if (next === preparedMessage) {
+    return
+  }
+  store.setState({ preparedMessage: next })
+  if (draft.trim() === '' || draft === preparedMessage) {
+    writeWorktreeCommitDraft(store, next ?? '')
   }
 }
 

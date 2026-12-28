@@ -148,6 +148,8 @@ export type GitStatusResult = {
   readError?: string
   // Commit-range rows of a submodule are missing, but its working rows in entries are complete. Older hosts omit it.
   submoduleRangeReadError?: string
+  // .git/MERGE_MSG (e.g. written by an agent) without Git's conflict list; seeds the commit box. Absent when none.
+  preparedCommitMessage?: string
 }
 
 // Without hasUpstream, ahead/behind 0/0 are placeholders, not proof of sync. Explicit upstream refreshes can fail independently of worktree status.

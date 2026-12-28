@@ -47,6 +47,7 @@ import {
 import { reconcileDriveCheckoutSuspects } from '../drive-checkout/drive-checkout-suspect-status'
 import { markRecursiveSubmoduleRestores } from '../submodules/submodule-restore-recurse'
 import { withRepositoryGitCause } from '../../repository-git-cause'
+import { readPreparedCommitMessage } from '../mutations/prepared-commit-message'
 
 export async function getStatus(
   worktreePath: string,
@@ -298,10 +299,12 @@ async function runGetStatus(
   const operationRunIdentity = await readStableRunIdentity(identityBeforeSnapshot, () =>
     readOperationRunIdentity(worktreePath, conflictOperation, options)
   )
-  const indexObservation =
+  const [indexObservation, preparedCommitMessage] = await Promise.all([
     statusSucceeded && conflictOperation === 'rebase'
-      ? await readRebaseIndexObservation(worktreePath, options)
-      : null
+      ? readRebaseIndexObservation(worktreePath, options)
+      : null,
+    readPreparedCommitMessage(worktreePath, conflictOperation, options)
+  ])
   const fallbackUpstreamStatus =
     effectiveUpstreamStatus ??
     (upstreamName && upstreamAheadBehind
@@ -333,6 +336,7 @@ async function runGetStatus(
     head,
     branch,
     ...(ignoreCase ? { ignoreCase: true } : {}),
+    ...(preparedCommitMessage !== undefined ? { preparedCommitMessage } : {}),
     ...(readError !== undefined ? { readError } : {}),
     ...(options.includeIgnored ? { ignoredPaths: parser.ignoredPaths } : {}),
     ...(branchLineTotal ? { branchLineTotal } : {}),
