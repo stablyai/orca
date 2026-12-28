@@ -125,6 +125,39 @@ describe('telegram-format', () => {
     )
   })
 
+  it('keeps four-space-indented code fences literal without turning list fences or nested lists into code', () => {
+    expect(markdownToTelegramHtml('    ```ts\n    const x = 1\n    ```')).toBe(
+      '<pre><code>```ts\nconst x = 1\n```</code></pre>'
+    )
+    expect(markdownToTelegramHtml('Intro\n\n    ```ts\n    const x = 1\n    ```')).toBe(
+      'Intro\n\n<pre><code>```ts\nconst x = 1\n```</code></pre>'
+    )
+    expect(markdownToTelegramHtml('    ```ts\n    const x = 1\n    ```\n\nAfter prose')).toBe(
+      '<pre><code>```ts\nconst x = 1\n```</code></pre>\n\nAfter prose'
+    )
+    expect(markdownToTelegramHtml('    ```ts\n    const x = 1\n\nAfter prose')).toBe(
+      '<pre><code>```ts\nconst x = 1</code></pre>\n\nAfter prose'
+    )
+    expect(markdownToTelegramHtml('1. One\n    - nested')).toBe('1. One\n    • nested')
+    expect(markdownToTelegramHtml('- Parent\n    - **child**\n- Next')).toBe(
+      '• Parent\n    • <b>child</b>\n• Next'
+    )
+    for (const md of [
+      '- item\n\n  ```ts\n  const x = 1\n  ```',
+      '1. One\n\n   ```ts\n   const x = 1\n   ```',
+      '1. One\n\n    ```ts\n    const x = 1\n    ```',
+      '- item\n\n    ```ts\n    const x = 1\n    ```'
+    ]) {
+      expect(markdownToTelegramHtml(md)).toContain(
+        '<pre><code class="language-ts">const x = 1</code></pre>'
+      )
+      expect(markdownToTelegramHtml(md)).not.toContain('<code>```')
+    }
+    expect(markdownToTelegramHtml('   ```ts\n   const x = 1\n   ```')).toBe(
+      '<pre><code class="language-ts">const x = 1</code></pre>'
+    )
+  })
+
   it('parses multi-backtick inline code spans per CommonMark rules', () => {
     expect(markdownToTelegramHtml('Use `` `foo` `` or ``a`b`` here')).toBe(
       'Use <code>`foo`</code> or <code>a`b</code> here'
