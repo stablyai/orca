@@ -248,6 +248,9 @@ export async function stageBotLaunchTargets(
     const o = { publish: () => ctx.publishRecordNotes(e.sessionId), botSync: true as const }
     await ctx
       .serialize(e.sessionId, async () => {
+        if (ctx.deps.store.getRecord(e.sessionId)?.confirmedHomeKey !== e.expectedHomeKey) {
+          return
+        }
         const res = await stageTargetOnRecord(ctx, e.sessionId, e.targetSelection, changedBy, o)
         if (!res.ok) {
           warn('staging bot target refused', e.sessionId, res.refusal)

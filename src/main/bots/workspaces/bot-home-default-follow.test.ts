@@ -98,14 +98,22 @@ it('keeps the confirmed Home setup for fresh runs until the saved default catche
       stageTarget(rig, { ...pick, confirmedHomeSwitch: true })
     )
     expect(fresh()).toMatchObject(setup)
-    // A newer Settings save can reach the scheduler before it reaches Home.
-    const changed = { ...bot, launch: { model: 'claude-sonnet-4-6' } }
-    expect(fresh(changed)).toMatchObject({ agent: 'claude', launch: changed.launch })
+    // Both Settings saves can reach the scheduler before either reaches Home.
+    const launch = { model: 'claude-sonnet-4-6' }
+    await env.bots.update(bot.id, { launch })
+    expect(fresh(env.bot())).toMatchObject({ agent: 'claude', launch })
+    await env.bots.update(bot.id, { launch: null })
+    expect(fresh(env.bot()).agent).toBe('claude')
+    await runWithActiveRpcCaller({ kind: 'desktop' }, () =>
+      stageTarget(rig, { ...pick, confirmedHomeSwitch: true })
+    )
+    const confirmed = env.bot()
+    expect(fresh(confirmed)).toMatchObject(setup)
     await rig.send('Use this agent', undefined, { targetSelection: pick }).result
     await eventually(() => expect(env.bot().chatAgent).toBe('codex'))
     await rig.crashRestartHostFromDisk()
     // A restart can recover Home's commit with only the old bot snapshot.
-    expect(fresh()).toMatchObject(setup)
+    expect(fresh(confirmed)).toMatchObject(setup)
     await env.bots.update(bot.id, { agent: 'claude' })
     expect(fresh(env.bot()).agent).toBe('claude')
   } finally {

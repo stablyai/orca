@@ -20,8 +20,11 @@ function launchKey(setup: BotAgentSetup | undefined): string {
 }
 
 // A later Settings save supersedes the confirmation even if it cannot sync to Home.
-export function botHomeSwitchKey(bot: BotAgentSetup, agent: string): string {
-  return `${agent}/${launchKey(bot)}`
+export function botHomeSwitchKey(
+  bot: Pick<Bot, 'agent' | 'launch' | 'launchRevision'>,
+  agent: string
+): string {
+  return `${agent}/${bot.launchRevision ?? 0}/${launchKey(bot)}`
 }
 
 export function sameBotAgentSetup(
