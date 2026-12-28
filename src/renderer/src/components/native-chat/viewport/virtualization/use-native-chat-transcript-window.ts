@@ -272,7 +272,10 @@ export function useNativeChatTranscriptWindow({
         return
       }
       endAlign()
-      virtualizer.scrollToOffset(container.scrollTop, { behavior: 'auto' })
+      const offset = container.scrollTop
+      virtualizer.scrollToOffset(offset, { behavior: 'auto' })
+      // Read already: a command waiting for its scroll event would lose the shift of older rows landing now.
+      virtualizer.scrollOffset = offset
       if (readerTakeoverFrameRef.current !== null) {
         return
       }
