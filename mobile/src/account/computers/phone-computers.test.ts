@@ -605,6 +605,24 @@ it('keeps a scanned computer when an older opening of it is finished later', asy
   expect(await app.hosts()).toEqual([STUDIO.publicKey])
 })
 
+it('does not finish an opening whose sign-in is over', async () => {
+  const app = await signedInApp()
+  const leave = new AbortController()
+  computer.beforeAnswer = async (method) => {
+    if (method === 'pairing.getEndpoints') {
+      computer.beforeAnswer = async () => {}
+      leave.abort()
+    }
+  }
+  expect(await app.open(STUDIO, leave.signal)).toEqual({ status: 'cancelled' })
+  await app.phoneAccount.signOut()
+  const asked = vi.fn(async () => {})
+  computer.beforeAnswer = asked
+  expect(await recover()).toBe('abandoned')
+  expect(await recover()).toBe('none')
+  expect(asked).not.toHaveBeenCalled()
+})
+
 it('takes along a computer whose QR code was scanned in vain', async () => {
   const app = await signedInApp()
   await app.open(STUDIO)

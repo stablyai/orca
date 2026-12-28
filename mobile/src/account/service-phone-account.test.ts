@@ -532,6 +532,15 @@ it.each([
   expect(await next.result).toBe(end)
 })
 
+it('counts a team as a reason to stop, whatever else the service says', async () => {
+  const account = await signedInApp()
+  service.deletionAnswer = async () =>
+    Response.json({ email: 'alex@example.com', blocked: false, teams: [{ name: ' ' }] })
+  expect(await account.previewDeletion()).toMatchObject({
+    preview: { blocked: true, teams: [{ name: null, role: 'member' }] }
+  })
+})
+
 it('sends one deletion for a double tap', async () => {
   const account = await signedInApp()
   const { sent, answers } = heldDeletions()

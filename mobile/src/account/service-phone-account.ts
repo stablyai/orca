@@ -158,11 +158,17 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
   }
 
   /** Settles once stored, or once that failed. `gone`: the service has ended it, so it needs no word of it. */
-  function endSession(session: PhoneSession, gone = false): Promise<void> {
+  function endSession(
+    session: PhoneSession,
+    gone = false,
+    also: { attempt?: null } = {}
+  ): Promise<void> {
     const { current } = store
     const ended = gone ? current.ended : [...current.ended, session.refreshToken]
     const isCurrent = current.session === session
-    const written = store.change({ ended, ...(isCurrent ? { session: null } : {}) }).catch(() => {})
+    const written = store
+      .change({ ...also, ended, ...(isCurrent ? { session: null } : {}) })
+      .catch(() => {})
     void written.then(reportEnded)
     return written
   }
@@ -217,13 +223,13 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     return { status: 'ok', userId, accessToken, phoneKey, phonePass }
   }
 
-  async function signOut(gone = false): Promise<void> {
+  async function signOut(gone = false, also?: { attempt: null }): Promise<void> {
     const told = signedOutByService
     signedOutByService = false
     const { session } = store.current
     if (session) {
       open = true
-      const written = endSession(session, gone)
+      const written = endSession(session, gone, also)
       show()
       await written
     } else if (told) {
@@ -288,7 +294,10 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     signOut: async () => {
       if (await store.load()) {
         // Only the person's own sign-out also gives up a sign-in that is under way.
-        await Promise.all([store.change({ attempt: null }).catch(() => {}), signOut()])
+        await signOut(false, { attempt: null })
+        if (store.current.attempt) {
+          await store.change({ attempt: null }).catch(() => {})
+        }
       }
     },
     signInKey: () => store.signInKey(),

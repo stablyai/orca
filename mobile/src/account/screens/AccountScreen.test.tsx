@@ -13,12 +13,14 @@ const shown = vi.hoisted((): Shown => ({
 }))
 type StandIn = {
   email: string | null
+  signIn: string | null
   left: boolean
   check: () => Promise<unknown>
-  start: () => Promise<unknown>
+  start: (onStarted: () => void) => Promise<unknown>
 }
 const account = vi.hoisted((): StandIn => ({
   email: 'alex@example.com',
+  signIn: 'first',
   left: false,
   check: async () => ({ status: 'failed', error: 'reconnect_required' }),
   start: async () => ({ status: 'deleting' })
@@ -62,10 +64,11 @@ vi.mock('../phone-account', () => {
     phoneAccount: {
       getState: state,
       previewDeletion: () => account.check(),
-      startDeletion: () => account.start()
+      startDeletion: (_email: string, onStarted: () => void) => account.start(onStarted)
     }
   }
 })
+vi.mock('../computers/use-account-computers', () => ({ useSignInKey: () => account.signIn }))
 
 const sheet = () => shown.sheet.step
 
@@ -75,7 +78,7 @@ async function openAccount(): Promise<void> {
 }
 
 beforeEach(() => {
-  account.email = 'alex@example.com'
+  Object.assign(account, { email: 'alex@example.com', signIn: 'first', left: false })
 })
 
 const refused = { status: 'failed', error: 'reconnect_required', errorCode: 'reconnect_required' }
@@ -98,8 +101,8 @@ it('asks nothing of a person who was signed out during the check', async () => {
   expect(account.left).toBe(true)
 })
 
-it('drops the question once another account is signed in', async () => {
-  account.start = async () => ((account.email = 'sam@example.com'), refused)
+it('drops the question once the same account is signed in again', async () => {
+  account.start = async () => ((account.signIn = 'second'), refused)
   await openAccount()
   await act(async () => shown.sheet.onDelete('alex@example.com'))
   expect(account.left).toBe(false)
@@ -107,20 +110,33 @@ it('drops the question once another account is signed in', async () => {
 })
 
 it('still says that a started deletion hit a problem, although that signs the phone out', async () => {
-  account.start = async () => ((account.email = null), { status: 'started_with_problem' })
+  account.start = async (onStarted) => {
+    onStarted()
+    account.email = account.signIn = null
+    return { status: 'started_with_problem' }
+  }
   await openAccount()
   await act(async () => shown.sheet.onDelete('alex@example.com'))
   expect(account.left).toBe(false)
   expect(sheet()?.notice?.title).toBe('Deletion started, but hit a problem')
 })
 
-it('says nothing was changed only when the service refused', async () => {
+it('never says nothing was changed when it could not check, as an earlier try may have deleted it', async () => {
   account.check = async () => refused
   await openAccount()
   await act(async () => shown.rows.get('Delete account')?.())
-  expect(sheet()?.notice?.message).toContain('Nothing was changed')
+  expect(sheet()?.notice?.message).toBe('Try again, or email help@stably.ai.')
 
   account.check = async () => ({ status: 'failed', error: 'no_answer' })
   await act(async () => shown.rows.get('Delete account')?.())
   expect(sheet()?.notice?.title).toBe('Couldn’t confirm deletion')
+})
+
+it('closes at once for a person who is signed out while the deletion is out', async () => {
+  account.start = () => new Promise(() => {})
+  await openAccount()
+  await act(async () => shown.sheet.onDelete('alex@example.com'))
+  Object.assign(account, { email: null, signIn: null })
+  await act(async () => shown.sheet.onClose())
+  expect(account.left).toBe(true)
 })

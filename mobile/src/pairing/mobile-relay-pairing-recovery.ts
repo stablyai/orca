@@ -111,6 +111,10 @@ async function runRecovery(
   if (!journal) {
     return 'none'
   }
+  if (await isOfEndedSignIn(journal.metadata.host)) {
+    await dependencies.clearJournal(journal.metadata.journalId).catch(() => {})
+    return 'abandoned'
+  }
   const bundle = await dependencies.readCredentialBundle(journal.metadata.host.id).catch(() => null)
   const hosts = await dependencies.loadHosts().catch(() => [])
   const existing = hosts.find(({ id }) => id === journal!.metadata.host.id)
@@ -178,6 +182,17 @@ async function runRecovery(
     return 'abandoned'
   }
   return 'deferred'
+}
+
+/** False while the phone can't tell who is signed in. */
+async function isOfEndedSignIn({ openedBy }: { openedBy?: string }): Promise<boolean> {
+  if (openedBy === undefined) {
+    return false
+  }
+  const { phoneAccount } = await import('../account/phone-account')
+  await phoneAccount.load()
+  const current = phoneAccount.signInKey()
+  return current !== undefined && current !== openedBy
 }
 
 function recoveryCredentials(
