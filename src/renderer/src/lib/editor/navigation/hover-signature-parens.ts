@@ -185,7 +185,12 @@ function withReturnGeneric(
     return { genericListEnd, parameterListEnd }
   }
   const closeEnd = findBalancedAngleClose(code, openIndex)
-  if (closeEnd <= lineEnd || code[closeEnd - 2] === '/') {
+  // `<<` is a shift (`Buffer<(1 << 2)>`), so the angle count cannot be trusted.
+  if (
+    closeEnd <= lineEnd ||
+    code[closeEnd - 2] === '/' ||
+    code.slice(openIndex, closeEnd).includes('<<')
+  ) {
     return { genericListEnd, parameterListEnd }
   }
   return {
