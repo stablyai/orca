@@ -9,7 +9,7 @@ const PAGE_SIZE = 100
 // Bound guessed pages when a proxy strips, garbles or stalls next-page headers.
 const MAX_PROBED_PAGES = 50
 
-type PageOptions = { pinHost?: boolean }
+type PageOptions = { maxPages?: number }
 
 /** A page after the first failed, so the rows read so far are not the whole list. */
 export class GitLabIncompletePaginationError extends Error {}
@@ -51,10 +51,8 @@ export async function consumeGitLabPages<T>(
   signal?: AbortSignal,
   options?: PageOptions
 ): Promise<void> {
-  // An exact review project names its host; a local cwd remote may point elsewhere.
-  const hostArgs = options?.pinHost
-    ? ['--hostname', projectRef.host]
-    : glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions)
+  const maxPages = options?.maxPages
+  const hostArgs = glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions)
   let probedPages = 0
   let page: number | undefined = 1
   while (page !== undefined) {
@@ -82,14 +80,15 @@ export async function consumeGitLabPages<T>(
     }
     consume(pageItems)
     // Follow only a header naming the next page after a non-empty one; a skip would hide rows.
-    if (pageItems.length > 0 && nextPageHeader?.trim() === String(page + 1)) {
-      page += 1
-    } else if (
-      // GitLab ends with an empty header; otherwise probe after full pages.
-      nextPageHeader === '' ||
-      pageItems.length < PAGE_SIZE
-    ) {
+    const hasNextPageHeader = pageItems.length > 0 && nextPageHeader?.trim() === String(page + 1)
+    const shouldProbeNextPage =
+      !hasNextPageHeader && nextPageHeader !== '' && pageItems.length >= PAGE_SIZE
+    if (!hasNextPageHeader && !shouldProbeNextPage) {
       page = undefined
+    } else if (maxPages !== undefined && page >= maxPages) {
+      throw new GitLabIncompletePaginationError(`GitLab list exceeded ${maxPages} pages`)
+    } else if (hasNextPageHeader) {
+      page += 1
     } else if (probedPages >= MAX_PROBED_PAGES) {
       throw new GitLabIncompletePaginationError(
         `GitLab list still full after ${page} guessed pages`

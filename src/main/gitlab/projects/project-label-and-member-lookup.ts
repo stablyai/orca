@@ -6,11 +6,30 @@ import { mapGitLabUser, type GitLabRawUser } from './gitlab-assignable-user-mapp
 import { acquire, release } from '../requests/glab-request-admission'
 import { getGlabKnownHosts, type LocalGitExecOptions } from './gitlab-known-host-probe'
 import { resolveIssueSource } from '../issues/gitlab-issue-source-resolution'
-import { fetchAllGitLabPages } from '../requests/gitlab-paginated-list'
+import { consumeGitLabPages, fetchAllGitLabPages } from '../requests/gitlab-paginated-list'
 import { encodedProject } from './project-path-encoding'
 import type { ProjectRef } from './project-ref-parser'
 
-type GitLabRawLabel = { name?: string | null; color?: string | null } | null
+type GitLabRawLabel = { name?: string | null } | null
+
+// Cap candidate pagination at 2,000 labels (20 * 100) so sequential next-page headers cannot spin.
+const LABEL_CANDIDATES_MAX_PAGES = 20
+
+function parseGitLabLabelCandidate(row: unknown): HostedReviewLabel {
+  if (typeof row !== 'object' || row === null || Array.isArray(row)) {
+    throw new Error('Could not read the GitLab project labels.')
+  }
+  const name = Reflect.get(row, 'name')
+  const color = Reflect.get(row, 'color')
+  if (
+    typeof name !== 'string' ||
+    !name ||
+    (color !== undefined && color !== null && typeof color !== 'string')
+  ) {
+    throw new Error('Could not read the GitLab project labels.')
+  }
+  return { name, color: color ?? '' }
+}
 
 export async function listLabels(
   repoPath: string,
@@ -31,35 +50,19 @@ export async function listLabels(
   }
   await acquire()
   try {
-    return (await fetchProjectLabels(repoPath, projectRef, connectionId, localGitOptions)).map(
-      (label) => label.name
+    const labels = await fetchAllGitLabPages<GitLabRawLabel>(
+      repoPath,
+      projectRef,
+      `projects/${encodedProject(projectRef.path)}/labels`,
+      connectionId,
+      localGitOptions
     )
+    return labels.flatMap((label) => (label?.name ? [label.name] : []))
   } catch (error) {
     throw new Error('Failed to load labels', { cause: error })
   } finally {
     release()
   }
-}
-
-async function fetchProjectLabels(
-  repoPath: string,
-  projectRef: ProjectRef,
-  connectionId: string | null | undefined,
-  localGitOptions: LocalGitExecOptions,
-  pinHost = false
-): Promise<HostedReviewLabel[]> {
-  const labels = await fetchAllGitLabPages<GitLabRawLabel>(
-    repoPath,
-    projectRef,
-    `projects/${encodedProject(projectRef.path)}/labels`,
-    connectionId,
-    localGitOptions,
-    undefined,
-    { pinHost }
-  )
-  return labels.flatMap((label) =>
-    label?.name ? [{ name: label.name, color: label.color ?? '' }] : []
-  )
 }
 
 /** Label choices for one exact merge request's project, including inherited group labels. */
@@ -80,7 +83,22 @@ export async function readGitLabLabelCandidates(
   }
   await acquire()
   try {
-    return await fetchProjectLabels(repoPath, project, connectionId, localGitOptions, true)
+    const labels: HostedReviewLabel[] = []
+    await consumeGitLabPages<unknown>(
+      repoPath,
+      project,
+      `projects/${encodedProject(project.path)}/labels`,
+      connectionId,
+      localGitOptions,
+      (page) => {
+        for (const row of page) {
+          labels.push(parseGitLabLabelCandidate(row))
+        }
+      },
+      undefined,
+      { maxPages: LABEL_CANDIDATES_MAX_PAGES }
+    )
+    return labels
   } finally {
     release()
   }
