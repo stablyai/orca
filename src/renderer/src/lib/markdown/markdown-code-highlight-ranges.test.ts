@@ -200,6 +200,27 @@ describe('markdown-code-highlight-ranges', () => {
       .map((range) => sliceStaticRange(range, splitCode))
 
     expect(splitSlices).toEqual(singleSlices)
+
+    // Replacing a descendant text node with identical text invalidates cached StaticRanges.
+    const replacedTail = document.createTextNode(code.slice(splitAt))
+    splitCode.replaceChild(replacedTail, splitCode.lastChild!)
+    const afterReplace = resolveVisibleCodeBlockWindow({
+      element: splitCode,
+      language: 'typescript',
+      code,
+      index: index!,
+      rect: makeRect(0, 60),
+      viewTop: 0,
+      viewBottom: 600,
+      cached: splitWindow,
+      sameSource: true
+    })
+    expect(afterReplace.reused).toBe(false)
+    expect(
+      Array.from(afterReplace.entry.ranges.values())
+        .flat()
+        .map((range) => sliceStaticRange(range, splitCode))
+    ).toEqual(singleSlices)
   })
 
   it('windows tall code blocks to visible lines and reuses cached windows within hysteresis', () => {
@@ -350,6 +371,21 @@ describe('markdown-code-highlight-ranges', () => {
     expect(bottomSlices).toContain('denseRow_125')
     expect(bottomSlices).toContain('denseRow_139')
     expect(bottomWindow.entry.startLine).toBeGreaterThan(0)
+
+    // Re-evaluating the same budget-limited viewport reuses cached ranges instead of rebuilding.
+    const sameBottomWindow = resolveVisibleCodeBlockWindow({
+      element: codeEl,
+      language: 'typescript',
+      code,
+      index,
+      rect: makeRect(-2400, 2800),
+      viewTop: 0,
+      viewBottom: 400,
+      cached: bottomWindow.entry,
+      sameSource: true
+    })
+    expect(sameBottomWindow.reused).toBe(true)
+    expect(sameBottomWindow.entry).toBe(bottomWindow.entry)
 
     // Scrolling back to the top invalidates the cache because startLine reflects actual built lines.
     const topWindow = resolveVisibleCodeBlockWindow({

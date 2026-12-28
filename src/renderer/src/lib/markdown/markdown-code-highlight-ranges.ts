@@ -241,10 +241,10 @@ function findVisibleLineBounds(
 ): { visibleStart: number; visibleEnd: number } {
   const { lineCount, lineRunOffsets } = index
   if (
-    (lineCount <= FULL_BLOCK_MAX_LINES &&
-      lineRunOffsets[lineCount]! <= MAX_VISIBLE_RANGES_PER_BLOCK) ||
-    (blockRect.top >= viewTop - CODE_VIEWPORT_OVERSCAN_PX &&
-      blockRect.bottom <= viewBottom + CODE_VIEWPORT_OVERSCAN_PX)
+    lineRunOffsets[lineCount]! <= MAX_VISIBLE_RANGES_PER_BLOCK &&
+    (lineCount <= FULL_BLOCK_MAX_LINES ||
+      (blockRect.top >= viewTop - CODE_VIEWPORT_OVERSCAN_PX &&
+        blockRect.bottom <= viewBottom + CODE_VIEWPORT_OVERSCAN_PX))
   ) {
     return { visibleStart: 0, visibleEnd: lineCount }
   }
@@ -350,12 +350,23 @@ function buildRangesForWindow(
   return result
 }
 
+function textNodesMatch(a: readonly Text[], b: readonly Text[]): boolean {
+  if (a.length !== b.length) {
+    return false
+  }
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) {
+      return false
+    }
+  }
+  return true
+}
+
 export type CachedCodeBlockWindow = {
   language: string
   code: string
   index: HighlightedMarkdownCodeIndex
-  firstChild: ChildNode | null
-  childCount: number
+  textNodes: readonly Text[]
   startLine: number
   endLine: number
   ranges: Map<number, StaticRange[]>
@@ -434,7 +445,9 @@ export function resolveVisibleCodeBlockWindow({
     viewBottom
   )
 
-  if (sameSource && cached) {
+  const canReuseRanges =
+    sameSource && cached !== undefined && textNodesMatch(cached.textNodes, textMap.nodes)
+  if (canReuseRanges) {
     const coveredStart = Math.max(0, visibleStart - LINE_WINDOW_HYSTERESIS)
     const coveredEnd = Math.min(index.lineCount, visibleEnd + LINE_WINDOW_HYSTERESIS)
     if (cached.startLine <= coveredStart && cached.endLine >= coveredEnd) {
@@ -456,14 +469,16 @@ export function resolveVisibleCodeBlockWindow({
     desiredStart,
     desiredEnd
   )
+  if (canReuseRanges && cached.startLine === startLine && cached.endLine === endLine) {
+    return { entry: cached, reused: true }
+  }
   return {
     reused: false,
     entry: {
       language,
       code,
       index,
-      firstChild: element.firstChild,
-      childCount: element.childNodes.length,
+      textNodes: textMap.nodes,
       startLine,
       endLine,
       ranges: buildRangesForWindow(textMap, index, startLine, endLine)

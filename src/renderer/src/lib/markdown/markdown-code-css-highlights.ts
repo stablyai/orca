@@ -144,12 +144,7 @@ function collectVisibleBlockWindows({
     activeElements.add(target.element)
     const cached = blockCache.get(target.element)
     const sameSource =
-      !force &&
-      cached !== undefined &&
-      cached.language === lang &&
-      cached.code === code &&
-      cached.firstChild === target.element.firstChild &&
-      cached.childCount === target.element.childNodes.length
+      !force && cached !== undefined && cached.language === lang && cached.code === code
 
     // Reuse the cached index on scroll without re-hashing the code string into the LRU map.
     const index = sameSource ? cached.index : highlightMarkdownCodeIndex(lang, code)
@@ -195,6 +190,7 @@ function createMarkdownCodeCssHighlightController({
   let attachedScrollRoot: HTMLElement | null = null
   let attachedObservedEl: HTMLElement | null = null
   let resizeObserver: ResizeObserver | null = null
+  let intersectionObserver: IntersectionObserver | null = null
   let wasmUnsubscribe: (() => void) | null = null
 
   const onViewportChange = (): void => {
@@ -209,6 +205,8 @@ function createMarkdownCodeCssHighlightController({
     attachedObservedEl = null
     resizeObserver?.disconnect()
     resizeObserver = null
+    intersectionObserver?.disconnect()
+    intersectionObserver = null
   }
 
   const attachViewportListeners = (): void => {
@@ -232,6 +230,14 @@ function createMarkdownCodeCssHighlightController({
       if (nextObserved && nextObserved !== nextRoot) {
         resizeObserver.observe(nextObserved)
       }
+    }
+    // Catch offscreen bodies moving into view without scroll (e.g. sibling notebook output collapsed).
+    if (typeof IntersectionObserver === 'function' && nextObserved) {
+      intersectionObserver = new IntersectionObserver(onViewportChange, {
+        root: nextRoot,
+        rootMargin: `${CODE_VIEWPORT_OVERSCAN_PX}px 0px`
+      })
+      intersectionObserver.observe(nextObserved)
     }
   }
 
