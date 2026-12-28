@@ -16,6 +16,7 @@ import {
   armStrandedDispatchMail,
   listActiveDispatchesWithUnreadMail
 } from '../../../../orchestration/workers/reports/unread-worker-mail-bounce'
+import { agentOrcaCli } from '../../../../orchestration/workers/launch/orchestration-cli-command'
 import type { SendRecipientWarning } from './recipient-routing'
 
 const isScheduledUsageLimit = (hold: MailboxDeliveryHold | undefined) =>
@@ -88,7 +89,7 @@ async function readDeliveryHoldWithWarning(
           hold,
           // The receiver runs the command, so name the CLI its own terminal resolves.
           hold.kind === 'unverified'
-            ? runtime.getTerminalOrchestrationCliTarget(hold.terminal).cliCommand
+            ? agentOrcaCli(runtime.getTerminalOrchestrationCliTarget(hold.terminal))
             : undefined
         )
       }
