@@ -42,15 +42,21 @@ function latestAiReviewSettings(): AiReviewSettingsValue {
   return acknowledged && stored === acknowledged.stored ? acknowledged.value : (stored ?? {})
 }
 
+// AiReviewCustomReviewerSchema's limits: the host drops a longer entry that Settings would still list.
+const REVIEWER_ID_MAX = 64
+const REVIEWER_LABEL_MAX = 64
+const REVIEWER_COMMAND_MAX = 4_000
+
 function reviewerId(label: string, taken: readonly AiReviewCustomReviewer[]): string {
   const base =
     label
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '') || 'reviewer'
-  let id = base
+  let id = base.slice(0, REVIEWER_ID_MAX)
   for (let n = 2; taken.some((entry) => entry.id === id); n++) {
-    id = `${base}-${n}`
+    const suffix = `-${n}`
+    id = `${base.slice(0, REVIEWER_ID_MAX - suffix.length)}${suffix}`
   }
   return id
 }
@@ -173,6 +179,7 @@ function AiReviewSettings({ settings }: Props): React.JSX.Element {
         <div className="flex items-center gap-2">
           <Input
             className="h-7 w-28"
+            maxLength={REVIEWER_LABEL_MAX}
             value={draft.label}
             aria-label={t('aiReview.settings.namePlaceholder', 'Name')}
             placeholder={t('aiReview.settings.namePlaceholder', 'Name')}
@@ -184,6 +191,7 @@ function AiReviewSettings({ settings }: Props): React.JSX.Element {
           <Input
             className="h-7 min-w-0 flex-1"
             variant="code"
+            maxLength={REVIEWER_COMMAND_MAX}
             value={draft.command}
             aria-label={t('aiReview.settings.commandLabel', 'Command')}
             placeholder={CUSTOM_COMMAND_EXAMPLE}
