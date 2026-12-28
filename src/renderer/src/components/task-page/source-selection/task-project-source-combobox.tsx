@@ -116,6 +116,7 @@ export default function TaskProjectSourceCombobox({
     row: boolean
     content: boolean
   }>({ projectKey: null, row: false, content: false })
+  const enteredProjectKeyRef = useRef<string | null>(null)
 
   const filteredGroups = useMemo(() => {
     if (isRepoSearchQueryTooLarge(query)) {
@@ -296,11 +297,16 @@ export default function TaskProjectSourceCombobox({
               return (
                 <div
                   key={group.projectKey}
+                  // Arrow-key scrolling under a resting pointer fires mouseenter, so wait for a move.
                   onMouseEnter={() => {
+                    enteredProjectKeyRef.current = group.projectKey
+                  }}
+                  onMouseMove={() => {
                     setCommandValue(group.repo.id)
-                    if (hasSourceMenu) {
+                    if (hasSourceMenu && enteredProjectKeyRef.current === group.projectKey) {
                       setSourceMenuHover(group.projectKey, 'row', true)
                     }
+                    enteredProjectKeyRef.current = null
                   }}
                   onMouseLeave={() => {
                     if (hasSourceMenu) {
@@ -308,7 +314,7 @@ export default function TaskProjectSourceCombobox({
                     }
                   }}
                   className={cn(
-                    'group/source-row flex items-stretch transition-colors hover:bg-accent hover:text-accent-foreground',
+                    'group/source-row flex items-stretch transition-colors',
                     commandValue === group.repo.id && 'bg-accent text-accent-foreground'
                   )}
                 >
