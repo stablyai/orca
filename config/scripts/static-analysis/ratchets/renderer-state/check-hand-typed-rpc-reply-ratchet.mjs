@@ -20,6 +20,7 @@ const CLI_DOMAINS = new Set([
   'bots',
   'browser',
   'computer',
+  'connector',
   'files',
   'folderWorkspace',
   'git',
@@ -40,6 +41,8 @@ const CLI_DOMAINS = new Set([
   'worktree'
 ])
 const CLI_UNMAPPED_METHODS = new Set([
+  // The host passes on Orca Cloud's `result` without reading it.
+  'connector.act',
   // Its row type requires fields that hosts before v1.4.96 omit.
   'worktree.ps'
 ])
