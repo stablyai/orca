@@ -41,7 +41,9 @@ const enum Constants {
 // every match after it off the buffer columns. Folding it to i keeps the lowercase line as long.
 function toLowerCaseSameLength(text: string): string {
   const lower = text.toLowerCase();
-  return lower.length === text.length ? lower : text.replace(/\u0130/g, 'i').toLowerCase();
+  const folded = lower.length === text.length ? lower : text.replace(/\u0130/g, 'i').toLowerCase();
+  // Orca: the Σ in ΚΟΣ lowercases to ς on its own but σ in ΚΟΣΜΟΣ.
+  return folded.includes('\u03c2') ? folded.replace(/\u03c2/g, '\u03c3') : folded;
 }
 
 /**
