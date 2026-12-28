@@ -65,7 +65,9 @@ export function nativeChatSkillsForAgent(
     }
     const ids = (skill.skillFolders ?? [])
       .filter(
-        ({ rootPath, name }) => isTokenSafe(name) && readsRoot(profile, rootPath, skill, result)
+        ({ rootPath, name }) =>
+          isTokenSafe(`${profile.skillNamePrefix ?? ''}${name}`) &&
+          readsRoot(profile, rootPath, skill, result)
       )
       .map(({ name }) => name)
     if (usesFolder && ids.length === 0) {
