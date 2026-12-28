@@ -46,6 +46,7 @@ export function StatusBarUsageMenuPanel({
         remoteOwner.wslDistro !== undefined
       }
       providers={answeredUsageProviders}
+      traeUsage={controller.traeUsage}
       loading={loading}
       display={usagePercentageDisplay}
       machine={usageMachine}

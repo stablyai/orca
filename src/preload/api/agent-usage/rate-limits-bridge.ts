@@ -1,3 +1,4 @@
+import type { TraeUsage } from '#shared/agent-usage/trae-usage'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
@@ -39,6 +40,7 @@ export const rateLimitsApi = {
   refreshCopilot: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshCopilot'),
   refreshOpenCodeGo: (): Promise<RateLimitState> =>
     ipcRenderer.invoke('rateLimits:refreshOpenCodeGo'),
+  readTraeUsage: (): Promise<TraeUsage> => ipcRenderer.invoke('rateLimits:readTraeUsage'),
   refreshZcode: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshZcode'),
   refreshDeepSeek: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshDeepSeek'),
   refreshAntigravity: (): Promise<RateLimitState> =>

@@ -1,3 +1,7 @@
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { useTraeUsage } from '../usage/use-trae-usage'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useEffect, useRef, useState } from 'react'
 import { useFloatingWorkspaceShortcutLabel } from '@/lib/keyboard/with-shortcut-hint'
@@ -102,6 +106,15 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       refreshLocal: refreshProviderUsage
     })
 
+  const trae = useTraeUsage(
+    statusBarVisible &&
+      !isWebClientLocation() &&
+      !remoteOwned &&
+      usageMachine.shownHostId === LOCAL_EXECUTION_HOST_ID &&
+      settings != null &&
+      isTuiAgentEnabled('trae', settings.disabledTuiAgents)
+  )
+
   if (!statusBarVisible) {
     return null
   }
@@ -161,7 +174,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const rosterProviders = sortUsageRosterProviders(
     availableUsageProviders.filter((p) => statusBarItems.includes(p.provider))
   )
-  const hasVisibleUsageMeters = rosterProviders.length > 0
+  const hasVisibleUsageMeters = rosterProviders.length > 0 || Boolean(trae.usage)
   // Why not a closed local bar: starting up on this computer shows no loading state.
   const awaitsReadings = remoteOwned || usageMachine.pickedHostId !== null || usageMenuOpen
   // Shown meters whose machine has not answered; hidden ones never count as loading.
@@ -180,7 +193,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const usageLoading = pendingUsageProviders.length > 0
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,
-    empty: isUsageEmptyState(rateLimits, usageSettings),
+    empty: !trae.usage && isUsageEmptyState(rateLimits, usageSettings),
     hasMeters: hasVisibleUsageMeters,
     menuOpen: usageMenuOpen,
     loading: usageLoading
@@ -210,6 +223,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     await runWithFinally(
       () =>
         Promise.all([
+          trae.refresh(),
           (refreshRemote ?? refreshRateLimits)(displayedAccounts),
           refreshDetectedAgents(undefined, { wakeWslDistro: true, userInitiated: true })
         ]),
@@ -257,6 +271,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   }
 
   return {
+    traeUsage: trae.usage,
     answeredUsageProviders,
     anyFetching,
     anyVisible,

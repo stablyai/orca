@@ -1,3 +1,4 @@
+import { readTraeUsage } from '../rate-limits/providers/trae-usage'
 import { ipcMain } from 'electron'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type {
@@ -35,6 +36,7 @@ export function registerRateLimitHandlers(
   getSettings: () => GlobalSettings,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
+  ipc.handle('rateLimits:readTraeUsage', () => readTraeUsage(getSettings))
   ipc.handle('rateLimits:get', () => rateLimits.getState())
   ipc.handle('rateLimits:getReadings', (_event, hostId?: string) =>
     rateLimits.getUsageReadings(typeof hostId === 'string' ? hostId : undefined)

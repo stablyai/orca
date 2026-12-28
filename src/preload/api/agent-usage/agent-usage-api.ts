@@ -1,3 +1,4 @@
+import type { TraeUsage } from '#shared/agent-usage/trae-usage'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type {
@@ -89,6 +90,7 @@ export type RateLimitsApi = {
   refreshCursor: () => Promise<RateLimitState>
   refreshCopilot: () => Promise<RateLimitState>
   refreshOpenCodeGo: () => Promise<RateLimitState>
+  readTraeUsage: () => Promise<TraeUsage>
   refreshZcode: () => Promise<RateLimitState>
   refreshDeepSeek: () => Promise<RateLimitState>
   refreshAntigravity: () => Promise<RateLimitState>
