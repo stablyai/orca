@@ -81,17 +81,16 @@ export function replyAccess({
     return { kind: 'message', original }
   }
   if (params.run === undefined || params.run === question.run_id) {
-    const replier = {
+    const answerer = helperQuestionAnswerer(runtime, {
       question: original,
       from: caller,
       session: ctx.orchestrationCaller,
       evidence: ctx.orchestrationCompatibilityEvidence
+    })
+    if (answerer) {
+      return { kind: 'helper', original, question, answerer }
     }
-    const helper = helperQuestionAnswerer(runtime, replier)
-    if (helper) {
-      return { kind: 'helper', original, question, answerer: helper }
-    }
-    const addressee = questionAddressee(runtime, replier)
+    const addressee = questionAddressee(original, ctx.orchestrationCaller)
     if (addressee) {
       return { kind: 'addressee', original, question, addressee }
     }

@@ -190,6 +190,7 @@ export const ORCHESTRATION_ASK_METHODS = [
           !workingDispatch && !params.to && session && reportTo === `run:${run.id}`
             ? await newWorkSenderMailbox(runtime, db, {
                 sessionId: session.sessionId,
+                orcaSessionId: session.orcaSessionId,
                 runId: run.id
               })
             : null
