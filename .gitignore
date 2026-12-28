@@ -75,6 +75,7 @@ desktop.ini
 /.cache/typecheck/
 /cloud/.cache/typecheck/
 /.cache/fixtures/
+/.cache/e2e-electron/
 /.cache/check-changed.json
 
 *.log

@@ -6,6 +6,7 @@ import type { BrowserAddressBarEditSessionBinding } from './use-browser-address-
 export function useBrowserAddressBarEditHandoff({
   editSession,
   inputRef,
+  addressAtFocusRef,
   prePreviewValueRef,
   openedAtRef,
   setSelectedValueOverride,
@@ -14,6 +15,7 @@ export function useBrowserAddressBarEditHandoff({
 }: {
   editSession: BrowserAddressBarEditSessionBinding | null | undefined
   inputRef: RefObject<HTMLInputElement | null>
+  addressAtFocusRef: MutableRefObject<string | null | undefined>
   /** The typed text while the bar shows a previewed or inline-completed suggestion. */
   prePreviewValueRef: MutableRefObject<string | null>
   openedAtRef: MutableRefObject<number>
@@ -33,13 +35,21 @@ export function useBrowserAddressBarEditHandoff({
       return
     }
     // Restore after the pane’s layout resume reopens suggestions through focus; rearm blur grace to preserve the saved chrome state.
+    addressAtFocusRef.current = resumedChrome.addressAtFocus
     if (resumedChrome.preview) {
       prePreviewValueRef.current = resumedChrome.preview.typedQuery
       setSelectedValueOverride(resumedChrome.preview.previewedUrl)
     }
     openedAtRef.current = Date.now()
     setOpen(resumedChrome.suggestionsOpen)
-  }, [openedAtRef, prePreviewValueRef, resumedChrome, setOpen, setSelectedValueOverride])
+  }, [
+    addressAtFocusRef,
+    openedAtRef,
+    prePreviewValueRef,
+    resumedChrome,
+    setOpen,
+    setSelectedValueOverride
+  ])
 
   // Save in layout cleanup before DOM removal; passive cleanup would see body focus and lose the edit.
   useLayoutEffect(() => {
@@ -56,6 +66,7 @@ export function useBrowserAddressBarEditHandoff({
       // Why: an inline completion is not kept across a remount, so hand on what was typed.
       const inlineTyped = liveEditRef.current.inlineShown ? typedQuery : null
       saveBrowserAddressBarEditSession(editSessionPageId, {
+        addressAtFocus: addressAtFocusRef.current,
         draft: inlineTyped ?? liveEditRef.current.value,
         selection:
           inlineTyped !== null
@@ -73,5 +84,5 @@ export function useBrowserAddressBarEditHandoff({
             : { typedQuery, previewedUrl: liveEditRef.current.value }
       })
     }
-  }, [editSessionPageId, inputRef, prePreviewValueRef])
+  }, [addressAtFocusRef, editSessionPageId, inputRef, prePreviewValueRef])
 }

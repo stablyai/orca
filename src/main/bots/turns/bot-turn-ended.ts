@@ -68,7 +68,7 @@ function botTurnReplied(
     void retryBotGroupWrite(
       groups,
       async (retry) => {
-        const store = delayed || retry ? runtime.requireStore?.() : undefined
+        const store = delayed || retry ? runtime.parts.host.requireStore() : undefined
         const workspace = store?.getFolderWorkspace(id)
         if (
           ((delayed || retry) && views?.seen(key)) ||
@@ -132,8 +132,12 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
   const routeIdleItem = createBotIdleItemChatRouter()
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
-      getOrchestrationDb: () => runtime.getOrchestrationDb(),
-      getExistingOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
+      parts: {
+        orchestration: {
+          getOrchestrationDb: () => runtime.parts.orchestration.getOrchestrationDb(),
+          getExistingOrchestrationDb: () => runtime.parts.orchestration.getExistingOrchestrationDb()
+        }
+      },
       listAutomationRuns: () => runtime.listAutomationRuns(),
       showAutomation: (id) => runtime.showAutomation(id),
       lookAround: {
@@ -156,6 +160,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         readBotActiveWork(runtime, botId, scope, turn)
       ),
     bot: (botId) => runtime.bots.list().find((bot) => bot.id === botId) ?? null,
+    choices: (botId) => runtime.bots.workChoices(bots.byId(botId) ?? null),
     routeIdleItems: (botId, sessionId, candidates) => {
       const bot = bots.byId(botId)
       const records = bot ? readAgentSessionRecordStore() : null
@@ -163,7 +168,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         ? routeIdleItem(bot, records, sessionId, candidates, runtime.bots.list())
         : undefined
     },
-    mailItemUids: (from) => mailItemUids(runtime.getOrchestrationDb(), from),
+    mailItemUids: (from) => mailItemUids(runtime.parts.orchestration.getOrchestrationDb(), from),
     isLookOpening: (botId, sessionId, clientMessageId) =>
       isRegisteredLookOpening(runtime, botId, sessionId, clientMessageId)
   })

@@ -10,13 +10,11 @@ import { AcpListingRefused } from './acp-listing-refused'
 
 export { AcpListingRefused }
 
-/** Resolves a model listing's invocation with saved-environment fallback for non-recovery lookups. */
+/** Only recovery may refresh a missing command's environment. */
 export function resolveAcpListingInvocation(
   accountSpec: AcpLaunchSpec,
   accountHome: AgentSessionAccountHome,
-  deps: AcpLaunchInvocationDeps & {
-    resolveSavedEnvironment?: () => Promise<Record<string, string>>
-  },
+  deps: AcpLaunchInvocationDeps,
   options: {
     lookup: AgentModelCatalogLookup
     cwd: string
@@ -25,12 +23,7 @@ export function resolveAcpListingInvocation(
 ): Promise<AcpLaunchInvocation> {
   return resolveAcpLaunchInvocation(accountSpec, accountHome, {
     ...deps,
-    ...(options.lookup !== 'recover'
-      ? {
-          resolveEnvironment: deps.resolveSavedEnvironment ?? deps.resolveEnvironment,
-          refreshEnvironmentAfterMiss: undefined
-        }
-      : {}),
+    ...(options.lookup !== 'recover' && { refreshEnvironmentAfterMiss: undefined }),
     operation: options.operation,
     resolveWorkingDirectory: () => options.cwd
   })
