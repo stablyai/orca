@@ -34,6 +34,11 @@ Locally, `react-compiler-compat` caches per-file results in the clone's Git dire
 `ORCA_REACT_COMPILER_RATCHET_CACHE=0` to turn it off. `lint:ast-grep-gates` does the same under
 `orca-cache/ast-grep-v1/`; `ORCA_AST_GREP_CACHE=0` turns that off.
 
+The local unused-export check shares file facts under `orca-cache/module-export-facts-v4-shards/`.
+Set `ORCA_MODULE_EXPORT_FACTS_CACHE=0` to bypass it. CI always reads the sources directly.
+Once no worktree uses the previous format, you can remove the old `orca-cache/module-export-facts-v4/`
+directory under `git rev-parse --git-common-dir`. Older versions rebuild it on demand.
+
 `older-host-reply` reuses a pass in the same checkout when the compiler still sees the same
 files, contents and resolution results for both versions. Set `ORCA_OLDER_HOST_REPLY_CACHE=0` to
 force a fresh comparison. CI always runs the comparison.

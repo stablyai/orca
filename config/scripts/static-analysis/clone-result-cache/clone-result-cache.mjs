@@ -48,18 +48,36 @@ function readEntries(file, maxBytes) {
   }
 }
 
-function writeEntries(file, entries, maxBytes) {
+function encodeEntries(entries, maxBytes) {
   // Joining the checksum to a large Unicode string can create a second UTF-16 copy.
   const body = Buffer.from(JSON.stringify(entries))
-  if (body.length + 65 > maxBytes) {
-    return false
+  if (body.length <= maxBytes) {
+    return body
+  }
+  // Current entries come first. Skip oversized values without losing smaller ones that follow.
+  const kept = []
+  let bytes = 2
+  for (const entry of entries) {
+    const text = JSON.stringify(entry)
+    const next = bytes + (kept.length ? 1 : 0) + Buffer.byteLength(text)
+    if (next <= maxBytes) {
+      kept.push(text)
+      bytes = next
+    }
+  }
+  return kept.length ? Buffer.from(`[${kept.join(',')}]`) : null
+}
+
+function writeEntries(file, entries, maxBytes) {
+  const body = encodeEntries(entries, maxBytes - 65)
+  if (!body) {
+    return
   }
   const header = Buffer.from(`${hash('sha256', body)}\n`)
   const staging = `${file}.${randomUUID()}`
   try {
     fs.writeFileSync(staging, Buffer.concat([header, body]), { flag: 'wx', mode: 0o600 })
     fs.renameSync(staging, file)
-    return true
   } finally {
     fs.rmSync(staging, { force: true })
   }
@@ -123,11 +141,7 @@ function openCacheFile(file, prefix, maxEntries, maxBytes) {
           ([key, [day]]) => !used.has(key) && today - day < MAX_AGE_DAYS
         )
         merged.sort(([, [a]], [, [b]]) => b - a)
-        const entriesToSave = [...used, ...merged].slice(0, maxEntries)
-        if (!writeEntries(file, entriesToSave, maxBytes) && used.size < entriesToSave.length) {
-          // Prefer the current tree when older checkouts fill this file's byte budget.
-          writeEntries(file, [...used], maxBytes)
-        }
+        writeEntries(file, [...used, ...merged].slice(0, maxEntries), maxBytes)
         removeOldFiles(path.dirname(file), path.basename(file), prefix)
       } catch {
         // Another process may hold or have removed the file.
