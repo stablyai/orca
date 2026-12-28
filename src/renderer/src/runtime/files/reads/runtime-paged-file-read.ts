@@ -232,7 +232,7 @@ export async function readRemoteFilePreview(
     pageOversized: boolean
     preferBinaryBytes?: boolean
     maxPagedBytes?: number
-    chatImage?: boolean
+    responseTimeoutMs?: number
   }
 ): Promise<RendererRuntimeFilePreviewResult> {
   const remote = pinRemoteFileAddress(address)
@@ -240,7 +240,9 @@ export async function readRemoteFilePreview(
     const { method, params } = remoteFileRequest(remote.worktree, remote, 'preview')
     return await callRuntimeRpc<RuntimeFilePreviewResult>(remote.target, method, params, {
       timeoutMs: 15_000,
-      chatImage: options.chatImage,
+      ...(options.responseTimeoutMs !== undefined
+        ? { responseTimeoutMs: options.responseTimeoutMs }
+        : {}),
       expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
     })
   } catch (error) {

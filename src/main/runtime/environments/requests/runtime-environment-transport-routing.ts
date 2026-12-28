@@ -37,10 +37,6 @@ import {
 } from '../connectivity/runtime-environment-manual-disconnect'
 import { traceTrackedRpcCall } from '../../../observability/slow-rpc-trace'
 import { sendDesktopOneShotRequest } from './desktop-staged-reply-policy'
-import { remoteRuntimeOneLinkFor } from '../../../../shared/remote-runtime/control/remote-runtime-one-link'
-import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import { isRequestUnsent } from './runtime-environment-call-failure'
-import { recordRemoteOutcome } from '../../../telemetry/remote-outcome-rollup'
 
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
 const ENVIRONMENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -53,8 +49,6 @@ export type CallOptions = {
   preparation?: ManagedRuntimeCallPreparation
   /** Support-routed reply budget once the host is reachable; timeoutMs still bounds connect and handshake. */
   responseTimeoutMs?: number
-  /** Yields to other reads; on a socket of its own the reply may take as long as it keeps arriving. */
-  chatImage?: boolean
   /** A preflight read that must not leave a control connection or status retries behind. */
   observeOnly?: true
   /** A poll, not the user: it is no use of an idle host. */
@@ -234,16 +228,13 @@ async function callPairedRuntimeEnvironmentInner(
             params: rawParams,
             timeoutMs: effectiveTimeoutMs,
             responseTimeoutMs: options?.responseTimeoutMs,
-            chatImage: options?.chatImage,
             signal: options?.signal,
             prepareGuard: options?.prepareGuard,
             prepareRequest: options?.prepareRequest,
             onDispatched: options?.onDispatched,
             idlePassive: options?.background
           }
-          // A picture's bytes can be told apart only on a socket of its own; one-link hosts have none.
-          const ownSocketPicture = options?.chatImage && !remoteRuntimeOneLinkFor(pairedConnection)
-          if (ownSocketPicture || (envelope && !sharedControlEnvelope)) {
+          if (envelope && !sharedControlEnvelope) {
             const response = await sendEnvelopedOneShotCall(
               { environment: currentEnvironment, connection: pairedConnection },
               { ...call, envelope },
@@ -310,14 +301,9 @@ async function callPairedRuntimeEnvironmentInner(
           return response
         }, options?.wake === true),
       options?.signal,
-      rawParams,
-      options?.chatImage
+      rawParams
     )
   } catch (error) {
-    const expired = hasRuntimeRpcErrorCode(error, 'runtime_timeout') && !isRequestUnsent(error)
-    if (options?.chatImage && expired) {
-      recordRemoteOutcome('chat_image_reply_expired')
-    }
     if (error instanceof Error && error.name !== 'AbortError') {
       error.message = withRuntimeUnreachableHint(environment, error.message, endpoint)
     }

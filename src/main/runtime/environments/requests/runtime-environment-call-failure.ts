@@ -21,7 +21,7 @@ export function manuallyDisconnectedResponse(
   }
 }
 
-export function isRequestUnsent(error: unknown): boolean {
+function isRequestUnsent(error: Error): boolean {
   const data = error instanceof RemoteRuntimeClientError ? error.data : undefined
   return (
     typeof data === 'object' && data !== null && 'requestSent' in data && data.requestSent === false

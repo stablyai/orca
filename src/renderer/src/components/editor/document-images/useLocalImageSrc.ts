@@ -11,7 +11,6 @@ import {
   getLocalImageCacheGeneration,
   getLocalImageRetryRevision,
   inFlightBlobUrlLoads,
-  isLocalImageInUse,
   isPendingLocalImageRevocation,
   retryLocalImage,
   touchLocalImageCache,
@@ -19,7 +18,16 @@ import {
   subscribeToLocalImageCacheInvalidation as onImageCacheInvalidated,
   subscribeToLocalImageCacheKey
 } from './local-image-src-cache'
-import { pinLocalImageCacheKey as pinLocalImageCache } from './local-image-cache-pinning'
+import {
+  isLocalImageCacheKeyPinned,
+  pinLocalImageCacheKey as pinLocalImageCache
+} from './local-image-cache-pinning'
+import { hasLocalImageCacheKeyListeners } from './local-image-cache-key-listeners'
+import {
+  classifyChatImageReadError,
+  observeRemoteOutcome,
+  type ChatImageOutcomeKey
+} from '@/diagnostics/telemetry/remote-outcome-telemetry'
 import { findMatchingLocalImageUrl, reclaimLocalImageUrl } from './local-image-blob-revocation'
 import { decodeLocalImageForCache } from './local-image-blob-decode'
 import { enqueueLocalImageLoad } from './local-image-load-queue'
@@ -94,7 +102,9 @@ export function useLocalImageSrcResult(
     !externalSrc && cacheKey ? blobUrlCache.get(cacheKey) : undefined
   )
   const readImage = useEffectEvent(async (): Promise<string | null> =>
-    rawSrc ? loadLocalImageSrc(rawSrc, filePath, connectionId, runtimeContext, access, true) : null
+    rawSrc
+      ? loadLocalImageSrcInternal(rawSrc, filePath, connectionId, runtimeContext, access, true)
+      : null
   )
 
   useEffect(() => {
@@ -174,8 +184,8 @@ export function useLocalImageSrcResult(
   return { src: externalSrc ?? cachedSrc ?? retainedSrc, status, cacheKey, retry }
 }
 
-// Chat reads only tiles asked for: one nobody shows by its turn in the queue is skipped.
-const tileOnlyReads = new WeakSet<Promise<string | null>>()
+// Tile-initiated chat reads can skip queued work if unmounted before dispatch; imperative callers clear this.
+const abandonableQueuedLoads = new WeakSet<Promise<string | null>>()
 
 /** Load through the same IPC/blob cache outside React, including ProseMirror node views. */
 export async function loadLocalImageSrc(
@@ -183,8 +193,18 @@ export async function loadLocalImageSrc(
   filePath: string,
   connectionId?: string | null,
   runtimeContext?: LocalImageRuntimeContext | null,
-  access?: LocalFileAccess,
-  forTile = false
+  access?: LocalFileAccess
+): Promise<string | null> {
+  return loadLocalImageSrcInternal(rawSrc, filePath, connectionId, runtimeContext, access, false)
+}
+
+async function loadLocalImageSrcInternal(
+  rawSrc: string,
+  filePath: string,
+  connectionId: string | null | undefined,
+  runtimeContext: LocalImageRuntimeContext | null | undefined,
+  access: LocalFileAccess | undefined,
+  abandonWhenUnused: boolean
 ): Promise<string | null> {
   if (readBrowserAttachmentFile(rawSrc)) {
     return loadLocalImageAbsolutePath(rawSrc)
@@ -200,13 +220,13 @@ export async function loadLocalImageSrc(
   if (!paths) {
     return null
   }
-  return loadLocalImageAbsolutePath(
+  return loadLocalImageAbsolutePathInternal(
     paths.absolutePath,
     connectionId,
     runtimeContext,
     access,
     paths.rootPath,
-    forTile
+    abandonWhenUnused
   )
 }
 
@@ -215,8 +235,25 @@ export function loadLocalImageAbsolutePath(
   connectionId?: string | null,
   runtimeContext?: LocalImageRuntimeContext | null,
   access?: LocalFileAccess,
-  rootPath?: string | null,
-  forTile = false
+  rootPath?: string | null
+): Promise<string | null> {
+  return loadLocalImageAbsolutePathInternal(
+    absolutePath,
+    connectionId,
+    runtimeContext,
+    access,
+    rootPath,
+    false
+  )
+}
+
+function loadLocalImageAbsolutePathInternal(
+  absolutePath: string,
+  connectionId: string | null | undefined,
+  runtimeContext: LocalImageRuntimeContext | null | undefined,
+  access: LocalFileAccess | undefined,
+  rootPath: string | null | undefined,
+  abandonWhenUnused: boolean
 ): Promise<string | null> {
   if (runtimeContext === null) {
     return Promise.resolve(null)
@@ -241,19 +278,32 @@ export function loadLocalImageAbsolutePath(
 
   const inFlight = inFlightBlobUrlLoads.get(cacheKey)
   if (inFlight) {
-    if (!forTile) {
-      tileOnlyReads.delete(inFlight)
+    if (!abandonWhenUnused) {
+      abandonableQueuedLoads.delete(inFlight)
     }
     return inFlight
+  }
+
+  const trackRemoteChatRead =
+    access?.kind === 'chat-image' &&
+    (runtimeContext?.target.kind === 'environment' ||
+      Boolean(runtimeContext?.connectionId ?? connectionId))
+  const recordOutcome = (key: ChatImageOutcomeKey): void => {
+    if (trackRemoteChatRead && typeof window !== 'undefined') {
+      observeRemoteOutcome(key)
+    }
   }
 
   // Every invalidation drops the reads it makes stale; the queue may ask before this one is stored.
   let loadPromise: Promise<string | null> | undefined = undefined
   const superseded = () =>
     loadPromise !== undefined && inFlightBlobUrlLoads.get(cacheKey) !== loadPromise
-  const unwanted = () =>
+  const skippedAtDispatch = () =>
     superseded() ||
-    (loadPromise !== undefined && tileOnlyReads.has(loadPromise) && !isLocalImageInUse(cacheKey))
+    (loadPromise !== undefined &&
+      abandonableQueuedLoads.has(loadPromise) &&
+      !hasLocalImageCacheKeyListeners(cacheKey) &&
+      !isLocalImageCacheKeyPinned(cacheKey))
   loadPromise = enqueueLocalImageLoad(() => {
     beginLocalImageRead(cacheKey)
     return readLocalImagePreview(absolutePath, connectionId, runtimeContext, access, rootPath).then(
@@ -264,10 +314,14 @@ export function loadLocalImageAbsolutePath(
         const hasBinaryBytes = Boolean(result.binaryBytes && result.binaryBytes.byteLength > 0)
         if (!result.isBinary || (!result.content && !hasBinaryBytes)) {
           logLocalImageReadFailure(cacheKey, absolutePath, 'not-an-image')
+          recordOutcome('chat_image_failed_not_an_image')
           return null
         }
         const blob = await decodeLocalImageForCache(cacheKey, result, superseded)
         if (!blob) {
+          if (!superseded()) {
+            recordOutcome('chat_image_failed_too_large')
+          }
           return null
         }
         const cachedUrl = blobUrlCache.get(cacheKey)
@@ -286,12 +340,20 @@ export function loadLocalImageAbsolutePath(
           match && (match === blobUrlCache.get(cacheKey) || reclaimLocalImageUrl(cacheKey, match))
             ? match
             : URL.createObjectURL(blob)
-        return cacheLocalImageBlob(cacheKey, url, blob.size) ? url : null
+        if (cacheLocalImageBlob(cacheKey, url, blob.size)) {
+          recordOutcome('chat_image_loaded')
+          return url
+        }
+        recordOutcome('chat_image_failed_too_large')
+        return null
       }
     )
-  }, unwanted)
+  }, skippedAtDispatch)
     .catch((error: unknown) => {
       logLocalImageReadFailure(cacheKey, absolutePath, 'read-error', error)
+      if (!superseded()) {
+        recordOutcome(classifyChatImageReadError(error))
+      }
       return null
     })
     .then((url) => {
@@ -300,8 +362,8 @@ export function loadLocalImageAbsolutePath(
       }
       return url
     })
-  if (forTile && access?.kind === 'chat-image') {
-    tileOnlyReads.add(loadPromise)
+  if (abandonWhenUnused && access?.kind === 'chat-image') {
+    abandonableQueuedLoads.add(loadPromise)
   }
   inFlightBlobUrlLoads.set(cacheKey, loadPromise)
   return loadPromise

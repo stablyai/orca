@@ -37,7 +37,6 @@ export type WindowCallArgs = {
   params?: unknown
   timeoutMs?: number
   responseTimeoutMs?: number
-  chatImage?: boolean
   expectedEnvironmentPairingRevision?: number
   expectedEnvironmentRuntimeId?: string
   background?: boolean
@@ -146,7 +145,6 @@ export async function callFromWindow(
           : undefined,
         expectedEnvironmentRuntimeId: expectedRuntimeId,
         responseTimeoutMs: args.responseTimeoutMs,
-        chatImage: args.chatImage === true,
         background: args.background === true,
         wake: args.wake === true,
         personAsked: args.personAsked === true,

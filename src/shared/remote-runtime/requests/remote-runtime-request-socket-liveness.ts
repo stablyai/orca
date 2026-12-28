@@ -6,8 +6,7 @@ import { startRemoteRuntimeSocketLiveness } from '../remote-runtime-socket-liven
 export function startRemoteRuntimeRequestSocketLiveness(
   ws: WebSocket,
   network: Socket | undefined,
-  onDead: () => void,
-  onReplyBytes: () => void
+  onDead: () => void
 ): () => void {
   const { noteActivity, stop } = startRemoteRuntimeSocketLiveness({
     ping: () => {
@@ -22,26 +21,12 @@ export function startRemoteRuntimeRequestSocketLiveness(
     onDead
   })
   const inbound = ['message', 'ping', 'pong'] as const
-  // ws reports a finished frame before this socket's own data listener runs, so what is left is the
-  // frame still arriving; past the 127 bytes a control frame can take, it is the reply.
-  let unfinished = 0
-  const onFrame = (data: Buffer): void => {
-    noteActivity()
-    unfinished -= data.length + (data.length < 126 ? 2 : data.length < 65_536 ? 4 : 10)
-  }
+  inbound.forEach((event) => ws.on(event, noteActivity))
   // A large reply is one frame, and the host's pongs queue behind it.
-  const onData = (chunk: Buffer): void => {
-    noteActivity()
-    unfinished += chunk.length
-    if (unfinished > 127) {
-      onReplyBytes()
-    }
-  }
-  inbound.forEach((event) => ws.on(event, onFrame))
-  network?.on('data', onData)
+  network?.on('data', noteActivity)
   return () => {
     stop()
-    inbound.forEach((event) => ws.off(event, onFrame))
-    network?.off('data', onData)
+    inbound.forEach((event) => ws.off(event, noteActivity))
+    network?.off('data', noteActivity)
   }
 }

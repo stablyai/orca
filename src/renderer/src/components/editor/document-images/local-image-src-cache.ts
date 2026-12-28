@@ -212,16 +212,17 @@ export function retryLocalImage(key: string, url: string | undefined): void {
 }
 
 /** Drops cached images and running reads, keeping dropped URLs displayable for the grace period. */
-function dropLocalImages(shouldDrop: (key: string) => boolean, keepFirstReads = false): string[] {
-  // Before the cached pixels go: a read without any is the image's first, and restarting it wastes it.
-  for (const key of inFlightBlobUrlLoads.keys()) {
-    if (shouldDrop(key) && !(keepFirstReads && !blobUrlCache.has(key))) {
-      inFlightBlobUrlLoads.delete(key)
-    }
-  }
-  for (const key of changedImageKeys) {
-    if (shouldDrop(key) && !inFlightBlobUrlLoads.has(key)) {
-      changedImageKeys.delete(key)
+function dropLocalImages(
+  shouldDrop: (key: string) => boolean,
+  options?: { keepInFlightWithoutCached?: boolean }
+): string[] {
+  // Decide before deleting cached entries so focus keeps only first reads without pixels on screen.
+  const keptInFlight = new Set<string>()
+  if (options?.keepInFlightWithoutCached) {
+    for (const key of inFlightBlobUrlLoads.keys()) {
+      if (!blobUrlCache.has(key)) {
+        keptInFlight.add(key)
+      }
     }
   }
   const staleEntries: [string, string, number][] = []
@@ -233,14 +234,26 @@ function dropLocalImages(shouldDrop: (key: string) => boolean, keepFirstReads = 
       clearLocalImageGrace(key)
     }
   }
+  for (const key of inFlightBlobUrlLoads.keys()) {
+    if (shouldDrop(key) && !keptInFlight.has(key)) {
+      inFlightBlobUrlLoads.delete(key)
+    }
+  }
+  for (const key of changedImageKeys) {
+    if (shouldDrop(key) && !keptInFlight.has(key)) {
+      changedImageKeys.delete(key)
+    }
+  }
   if (staleEntries.length > 0) {
     scheduleBlobUrlRevocation(staleEntries)
   }
   return staleEntries.map(([key]) => key)
 }
 
-export function invalidateLocalImageCache(keepFirstReads = false): void {
-  const staleKeys = dropLocalImages((key) => !isImmutableLocalImageCacheKey(key), keepFirstReads)
+function invalidateMutableLocalImages(keepInFlightWithoutCached: boolean): void {
+  const staleKeys = dropLocalImages((key) => !isImmutableLocalImageCacheKey(key), {
+    keepInFlightWithoutCached
+  })
   cacheGeneration += 1
   for (const listener of cacheListeners) {
     listener()
@@ -248,20 +261,22 @@ export function invalidateLocalImageCache(keepFirstReads = false): void {
   notifyKeysListeners(staleKeys)
 }
 
-function refreshLocalImagesOnFocus(): void {
-  invalidateLocalImageCache(true)
+export function invalidateLocalImageCache(): void {
+  invalidateMutableLocalImages(false)
 }
 
-/** An export pins the image it is reading without listening to it. */
-export function isLocalImageInUse(key: string): boolean {
-  return hasLocalImageCacheKeyListeners(key) || isLocalImageCacheKeyPinned(key)
+function refreshLocalImageCacheOnFocus(): void {
+  invalidateMutableLocalImages(true)
 }
 
 /** One read at a time per image: a running read is followed by the next one when it ends. */
 function rereadChangedImages(keys: Set<string>): void {
-  dropLocalImages((key) => keys.has(key) && !isLocalImageInUse(key))
+  // An export pins the image it is reading without listening to it.
+  const isInUse = (key: string): boolean =>
+    hasLocalImageCacheKeyListeners(key) || isLocalImageCacheKeyPinned(key)
+  dropLocalImages((key) => keys.has(key) && !isInUse(key))
   for (const key of keys) {
-    if (isLocalImageInUse(key)) {
+    if (isInUse(key)) {
       changedImageKeys.add(key)
       // A hidden window reads nothing: `refreshWhenShown` picks these up.
       if (!inFlightBlobUrlLoads.has(key) && document.visibilityState !== 'hidden') {
@@ -317,7 +332,7 @@ function refreshWhenShown(): void {
   if (document.hasFocus()) {
     rereadChangedImages(new Set(changedImageKeys))
   } else {
-    refreshLocalImagesOnFocus()
+    refreshLocalImageCacheOnFocus()
   }
 }
 
@@ -349,7 +364,7 @@ function handleWorktreeFileChange({
 
 export function disposeLocalImageCacheState(): void {
   if (typeof window !== 'undefined') {
-    window.removeEventListener('focus', refreshLocalImagesOnFocus)
+    window.removeEventListener('focus', refreshLocalImageCacheOnFocus)
     window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleWorktreeFileChange)
     document.removeEventListener('visibilitychange', refreshWhenShown)
   }
@@ -359,7 +374,7 @@ export function disposeLocalImageCacheState(): void {
 // Every shown image, including one whose read failed, reads again when the window comes back.
 // Why both: a test that stubs only `window` leaves no `document` in the shared worker.
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  window.addEventListener('focus', refreshLocalImagesOnFocus)
+  window.addEventListener('focus', refreshLocalImageCacheOnFocus)
   window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleWorktreeFileChange)
   document.addEventListener('visibilitychange', refreshWhenShown)
 }

@@ -51,8 +51,7 @@ export async function sendDesktopOneShotRequest(
     signal,
     prepareRequest,
     prepareGuard,
-    responseTimeoutMs,
-    chatImage
+    responseTimeoutMs
   } = call
   // One-link already reads the parts and records the outcome on shared control.
   const link = METHODS.has(method) && remoteRuntimeOneLinkFor(conn)
@@ -77,8 +76,7 @@ export async function sendDesktopOneShotRequest(
     responseTimeoutMs,
     (responseDeadline) => {
       deadline = responseDeadline
-    },
-    chatImage
+    }
   )
   return METHODS.has(method)
     ? readStagedReplyWithBudget(

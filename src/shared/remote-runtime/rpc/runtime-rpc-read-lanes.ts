@@ -26,9 +26,9 @@ export function isBotItemShowRuntimeMethod(method: string): boolean {
   return method === 'bots.items.owner.show'
 }
 
-export type LimitedRead = 'preview' | 'picture' | 'cloud' | undefined
+export type LimitedRead = 'preview' | 'cloud' | undefined
 
-export function limitedRead(method: string, chatImage = false): LimitedRead {
+export function limitedRead(method: string): LimitedRead {
   switch (method) {
     case 'bots.github.state':
     case 'bots.slack.state':
@@ -36,11 +36,10 @@ export function limitedRead(method: string, chatImage = false): LimitedRead {
     case 'bots.linear.state':
       return 'cloud'
     case 'files.readPreview':
-    case 'files.readTerminalArtifactPreview':
-    case 'agentSessionAttachment.read':
-      return chatImage ? 'picture' : 'preview'
     case 'files.readDocPreview':
     case 'files.readTerminalArtifact':
+    case 'files.readTerminalArtifactPreview':
+    case 'agentSessionAttachment.read':
       return 'preview'
     default:
       return undefined
@@ -48,11 +47,10 @@ export function limitedRead(method: string, chatImage = false): LimitedRead {
 }
 
 // Keep half the slots for interactive requests. Previews also serve editor opens and
-// pre-save checks, so neither cloud polls nor chat pictures may occupy the entire read allowance.
+// pre-save checks, so cloud polls must not occupy the entire read allowance.
 export class RuntimeReadBudget {
   private active = 0
   private cloud = 0
-  private pictures = 0
   private readonly limit: number
 
   constructor(concurrency: number) {
@@ -60,12 +58,7 @@ export class RuntimeReadBudget {
   }
 
   allows(read: LimitedRead): boolean {
-    return (
-      !read ||
-      (this.active < this.limit &&
-        (read !== 'cloud' || this.cloud < 2) &&
-        (read !== 'picture' || this.pictures < Math.max(1, this.limit - 1)))
-    )
+    return !read || (this.active < this.limit && (read !== 'cloud' || this.cloud < 2))
   }
 
   count(read: LimitedRead, delta: 1 | -1): void {
@@ -73,8 +66,6 @@ export class RuntimeReadBudget {
       this.active += delta
       if (read === 'cloud') {
         this.cloud += delta
-      } else if (read === 'picture') {
-        this.pictures += delta
       }
     }
   }
