@@ -103,7 +103,7 @@ it('merges persisted Windows user and machine PATH into system SSH child environ
   expect(probeEnv).not.toBe(process.env)
 
   spawnMock.mockReturnValue(createFakeChildProcess())
-  spawnSystemSshCommand(target, 'echo ok', {
+  await spawnSystemSshCommand(target, 'echo ok', {
     sshPath,
     env: { SSH_ASKPASS: 'C:\\askpass.cmd' }
   })
@@ -131,7 +131,7 @@ it('supplies the persisted PATH through reg.exe when the native registry reader 
 
   await runSshG(['-G', '--', 'example.test'])
   spawnMock.mockReturnValue(createFakeChildProcess())
-  spawnSystemSshCommand(target, 'echo ok', { sshPath })
+  await spawnSystemSshCommand(target, 'echo ok', { sshPath })
 
   const expectedPath = 'C:\\Inherited\\bin;C:\\Python312'
   expect(runProcessMock.mock.lastCall?.[0]?.env.Path).toBe(expectedPath)

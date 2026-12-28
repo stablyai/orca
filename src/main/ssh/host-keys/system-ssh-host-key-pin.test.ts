@@ -1,15 +1,19 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as ssh2 from 'ssh2'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import * as durable from '../../filesystem/durable-file-write'
 import { createOpenSshPrivateKeyFixture } from '../authentication/testing/ssh-security-key-identity.test-fixture'
 import { parseSshGOutput } from '../config/ssh-g-config-resolution'
 import { SshConnection } from '../connection/ssh-connection'
 import { findSystemSsh } from '../system-transport/system-ssh-binary'
+import { startSystemSshPortForwardProcess } from '../system-transport/forwarding/system-ssh-forward-process'
+import { waitForChannelClose } from '../system-transport/system-ssh-operation-lifecycle'
 import { initSshHostKeyStoreFile, loadTrustedHostKeys, trustHostKey } from './ssh-host-key-store'
 import { hostKeyFingerprintOf } from './ssh-host-key-verifier'
 import * as knownHosts from './ssh-known-hosts-source'
@@ -71,6 +75,41 @@ it('does not store a session key that differs from the approved fingerprint', as
 
 type TestKey = 'server-key' | 'other-key'
 
+it('requires independent known_hosts trust when pin publication times out', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-pins-'))
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+  initSshHostKeyStoreFile(join(dir, 'data.json'))
+  const endpoint = { host: 'fixture', port: 22 }
+  const pin = ssh2.utils.generateKeyPairSync('ecdsa', { bits: 256 }).public
+  await trustHostKey({
+    ...endpoint,
+    keyType: 'ecdsa-sha2-nistp256',
+    key: Buffer.from(pin.split(' ')[1]!, 'base64')
+  })
+  const known = join(dir, 'known_hosts')
+  writeFileSync(known, `fixture ${ssh2.utils.generateKeyPairSync('ecdsa', { bits: 384 }).public}\n`)
+  const resolved = parseSshGOutput(`userknownhostsfile ${known}\nglobalknownhostsfile none`)
+  const deadline = new AbortController()
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
+  const blocked = Promise.withResolvers<void>()
+  vi.spyOn(durable, 'writeFileDurable').mockImplementation(async () => {
+    deadline.abort()
+    await blocked.promise
+  })
+  try {
+    const policy = await pinSystemSshHostKey(
+      endpoint,
+      resolved,
+      'ssh',
+      new AbortController().signal
+    )
+    expect(policy.strict).toBe(true)
+    expect(policy.globalFiles).toBeUndefined()
+  } finally {
+    blocked.resolve()
+  }
+})
+
 async function connectPinnedTo(
   trusted: TestKey | null,
   options: {
@@ -90,6 +129,10 @@ async function connectPinnedTo(
     readOnlyStore?: boolean
     rejectLogin?: boolean
     jumpApproval?: boolean
+    updateTrust?: 'command' | 'transfer' | 'forward' | 'master' | 'alternate'
+    forwardAgent?: 'socket' | 'yes'
+    strict?: 'ask' | 'yes'
+    cancelPassword?: boolean
   } = {}
 ): Promise<string> {
   // The space covers macOS's "Application Support".
@@ -121,13 +164,27 @@ async function connectPinnedTo(
       mode: 0o600
     })
   }
+  let forwarded = false
+  let logins = 0
   const server = new ssh2.Server({ hostKeys: [keys['server-key'].private] }, (client) => {
     client.on('error', () => {})
-    client.on('authentication', (ctx) =>
-      ctx.method === 'publickey' && !options.rejectLogin ? ctx.accept() : ctx.reject(['publickey'])
-    )
+    client.on('authentication', (ctx) => {
+      if (options.cancelPassword) {
+        ctx.reject(['password'])
+      } else if (ctx.method === 'publickey' && !options.rejectLogin) {
+        ctx.accept()
+      } else {
+        ctx.reject(['publickey'])
+      }
+    })
+    client.on('ready', () => logins++)
     client.on('session', (accept) => {
-      accept().on('exec', (acceptExec) => {
+      const session = accept()
+      session.on('auth-agent', (allow) => {
+        forwarded = true
+        allow?.()
+      })
+      session.on('exec', (acceptExec) => {
         const stream = acceptExec()
         stream.write('ORCA-SYSTEM-SSH-OK\n')
         stream.exit(0)
@@ -189,6 +246,15 @@ async function connectPinnedTo(
   cleanups.push(() => rmSync(runtime, { recursive: true, force: true }))
   vi.stubEnv('XDG_RUNTIME_DIR', runtime)
   const socket = join(runtime, 'user')
+  const agentSocket = join(runtime, 'agent')
+  if (options.forwardAgent) {
+    // Only the forwarding request matters. The fixture agent has no identities.
+    const agent = createServer((socket) => socket.end())
+    agent.listen(agentSocket)
+    await once(agent, 'listening')
+    cleanups.push(() => agent.close())
+    vi.stubEnv('SSH_AUTH_SOCK', agentSocket)
+  }
   const config = join(dir, 'ssh_config')
   const userFiles =
     options.disabledUserFile === 'disabled-first'
@@ -204,8 +270,9 @@ async function connectPinnedTo(
   ${options.fidoFallback ? `IdentityFile "${fidoKey}"` : ''}
   IdentityFile "${join(dir, 'client-key')}"
   IdentitiesOnly yes
-  IdentityAgent none
-  StrictHostKeyChecking ${options.confirm ? 'ask' : 'no'}
+  IdentityAgent ${options.forwardAgent ? agentSocket : 'none'}
+  ForwardAgent ${options.forwardAgent === 'socket' ? agentSocket : (options.forwardAgent ?? 'no')}
+  StrictHostKeyChecking ${options.strict ?? (options.confirm ? 'ask' : 'no')}
   FingerprintHash ${options.fingerprintMd5 ? 'md5' : 'sha256'}
   UserKnownHostsFile ${userFiles}
   HashKnownHosts yes
@@ -298,13 +365,18 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
     configHost: 'pinned',
     source: 'ssh-config',
     identityFile: postQuantumKey,
-    systemSshConnectionReuse: Boolean(options.userMaster)
+    systemSshConnectionReuse: Boolean(options.userMaster || options.updateTrust === 'master')
   }
+  let cancelledPassword = false
   const connection = new SshConnection(target, {
     onStateChange: () => {},
     onCredentialRequest: options.confirm
-      ? async (_, kind, detail, echo) =>
-          kind === 'keyboard-interactive' && echo ? options.confirm!(detail) : null
+      ? async (_, kind, detail, echo) => {
+          if (kind === 'password') {
+            cancelledPassword = true
+          }
+          return kind === 'keyboard-interactive' && echo ? options.confirm!(detail) : null
+        }
       : undefined
   })
   cleanups.push(() => void connection.disconnect())
@@ -315,7 +387,59 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
   if (options.userMaster) {
     execFileSync(realSsh!, ['-F', config, '-O', 'check', 'pinned'], { stdio: 'ignore' })
   }
-  if (options.ephemeral) {
+  if (options.forwardAgent) {
+    expect(forwarded).toBe(options.forwardAgent === 'yes')
+  }
+  if (options.updateTrust && result === 'system ssh connected') {
+    // The existing master stays authenticated. Any new handshake must see the new key.
+    writeFileSync(
+      knownHosts,
+      options.updateTrust === 'alternate'
+        ? `${host} ${ssh2.utils.generateKeyPairSync('ecdsa', { bits: 384 }).public}\n`
+        : keyLine('other-key')
+    )
+    const run = async (): Promise<void> => {
+      if (options.updateTrust === 'transfer') {
+        return connection.writeBuffer('/fixture', Buffer.from('fixture'))
+      }
+      if (options.updateTrust === 'forward') {
+        const forward = await startSystemSshPortForwardProcess(
+          target,
+          0,
+          '127.0.0.1',
+          port,
+          connection.getSystemSshBuildArgsOptions()
+        )
+        try {
+          await forward.waitForStartup()
+        } finally {
+          await forward.close()
+        }
+        return
+      }
+      const channel = await connection.execWithClosedStdin('echo ok')
+      await waitForChannelClose(channel, 'fixture')
+    }
+    if (options.updateTrust === 'master') {
+      const master = connection.sharedLoginSocketPath()!
+      cleanups.push(() => {
+        if (existsSync(master)) {
+          execFileSync(realSsh!, ['-F', config, '-S', master, '-O', 'exit', 'pinned'], {
+            stdio: 'ignore'
+          })
+        }
+      })
+      await run()
+    } else if (options.updateTrust === 'alternate') {
+      await run()
+      expect(logins).toBe(2)
+      return result
+    } else {
+      await expect(run()).rejects.toThrow('Host key verification failed')
+    }
+    expect(logins).toBe(1)
+  }
+  if (options.ephemeral && !options.known) {
     expect(existsSync(knownHosts)).toBe(false)
   }
   if ((options.disabledUserFile || options.ephemeral) && result === 'system ssh connected') {
@@ -326,7 +450,12 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
     })
     await once(channel, 'close')
     expect(output).toContain('ORCA-SYSTEM-SSH-OK')
+    const file = connection.getSystemSshBuildArgsOptions().hostKeyPolicy?.sessionFile
     await connection.disconnect()
+    if (options.ephemeral && !options.confirm) {
+      expect(file).toBeDefined()
+      await vi.waitFor(() => expect(existsSync(file!)).toBe(false))
+    }
     if (options.ephemeral || options.readOnlyStore || options.jumpApproval) {
       expect((await loadTrustedHostKeys()).records).toEqual([])
     } else {
@@ -336,7 +465,8 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
       await next.connect()
       expect(next.usesSystemSshTransport()).toBe(true)
     }
-  } else if (options.rejectLogin) {
+  } else if (options.rejectLogin || options.cancelPassword) {
+    expect(cancelledPassword).toBe(Boolean(options.cancelPassword))
     expect((await loadTrustedHostKeys()).records.map((record) => record.key)).toEqual([
       publicKey('server-key')
     ])
@@ -351,6 +481,65 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
   () => {
     it('connects through system ssh when the server still has that key', async () => {
       expect(await connectPinnedTo('server-key')).toBe('system ssh connected')
+    })
+
+    it.each(['command', 'transfer', 'forward', 'master'] as const)(
+      'honors live known_hosts changes for a %s',
+      async (updateTrust) => {
+        expect(await connectPinnedTo('server-key', { updateTrust })).toBe('system ssh connected')
+      }
+    )
+
+    it('keeps a valid pin when only another key type was added during the session', async () => {
+      expect(await connectPinnedTo('server-key', { updateTrust: 'alternate' })).toBe(
+        'system ssh connected'
+      )
+    })
+
+    it('rejects a live known_hosts change after unpinned first contact under no', async () => {
+      expect(await connectPinnedTo(null, { updateTrust: 'command' })).toBe('system ssh connected')
+    })
+
+    it.each(['socket', 'yes'] as const)(
+      'keeps the existing agent forwarding grant for ForwardAgent %s',
+      async (forwardAgent) => {
+        expect(await connectPinnedTo('server-key', { forwardAgent })).toBe('system ssh connected')
+      }
+    )
+
+    it('accepts unattended first contact only for an ephemeral runtime', async () => {
+      expect(await connectPinnedTo(null, { strict: 'ask' })).toContain(
+        'Host key verification failed'
+      )
+      expect(await connectPinnedTo(null, { strict: 'ask', ephemeral: true })).toBe(
+        'system ssh connected'
+      )
+    })
+
+    it('keeps strict policy, changed keys and revocations binding on ephemeral runtimes', async () => {
+      const ephemeral = { ephemeral: true, strict: 'ask' } as const
+      expect(await connectPinnedTo(null, { ...ephemeral, strict: 'yes' })).toContain(
+        'Host key verification failed'
+      )
+      expect(await connectPinnedTo(null, { ...ephemeral, known: 'other-key' })).toContain(
+        'Host key verification failed'
+      )
+      expect(await connectPinnedTo('other-key', ephemeral)).toContain(
+        'Host key verification failed'
+      )
+      expect(await connectPinnedTo(null, { ...ephemeral, revoked: 'configured' })).toContain(
+        'Host key verification failed'
+      )
+    })
+
+    it('keeps an approved key when the later password prompt is cancelled', async () => {
+      expect(
+        await connectPinnedTo(null, {
+          disabledUserFile: 'none',
+          cancelPassword: true,
+          confirm: () => 'yes'
+        })
+      ).toMatch(/cancel/i)
     })
 
     it('honors a matching pin alongside a different known key type', async () => {

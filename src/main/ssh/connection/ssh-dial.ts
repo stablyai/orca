@@ -6,6 +6,7 @@ import {
 } from '../system-transport/system-ssh-args'
 import { buildConnectConfig, resolveEffectiveSshEndpoint } from './ssh-connect-config'
 import {
+  resolveAgentSocket,
   withSkippedIdentityFileDetail,
   type SkippedIdentityFiles
 } from '../authentication/ssh-auth-resolution'
@@ -102,6 +103,10 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
     const selected = await runSshG(args, signal, postQuantumSshPath)
     attempts.assertCurrent(connectGeneration)
     const effective = selected ?? resolved
+    // ssh2 forwards only the configured login agent under an explicit boolean grant.
+    // A ForwardAgent socket path is a separate native OpenSSH grant.
+    const agent =
+      resolved?.forwardAgent && selected?.forwardAgent && resolveAgentSocket(target, resolved)
     const hostKeyPolicy = await pinSystemSshHostKey(
       selected?.hostname
         ? { host: selected.hostname, port: selected.port }
@@ -119,6 +124,7 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
     attempts.assertCurrent(connectGeneration)
     await systemSsh.connect(connectGeneration, effective, false, postQuantumSshPath, {
       ...hostKeyPolicy,
+      forwardAgent: Boolean(agent && agent === resolveAgentSocket(target, selected)),
       configFile,
       aliasClaimedByConfig
     })

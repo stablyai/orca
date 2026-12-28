@@ -11,6 +11,7 @@ import { findSystemSsh } from '../system-ssh-binary'
 import { createSystemSshEnv } from '../system-ssh-env'
 import {
   buildSshArgs,
+  refreshSystemSshTrust,
   getSystemSshBuildArgsFromOperationOptions,
   type SystemSshBuildArgsOptions
 } from '../system-ssh-args'
@@ -66,6 +67,7 @@ export async function uploadDirectoryViaSystemSsh(
   }
 
   const tarProgram = process.platform === 'win32' ? await getWindowsLocalTarProgram() : 'tar'
+  const login = await refreshSystemSshTrust(options, options?.signal)
   throwIfAborted(options?.signal)
   // Why: Windows bsdtar reads argv in the ANSI code page, so a non-ASCII localDir would turn into
   // '?'. Node passes cwd through CreateProcessW, which keeps the path intact.
@@ -79,7 +81,7 @@ export async function uploadDirectoryViaSystemSsh(
   const remoteCommand = `mkdir -p ${quotePosixShell(remoteDir)} && tar -xzf - -C ${quotePosixShell(remoteDir)}`
   const sshExtract = spawn(
     sshPath,
-    [...buildSshArgs(target, options), wrapRemoteCommandForPosixShell(remoteCommand)],
+    [...buildSshArgs(target, login), wrapRemoteCommandForPosixShell(remoteCommand)],
     {
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
@@ -267,7 +269,8 @@ async function createWindowsUploadDirectoriesViaPowerShell(
   payload: string,
   options: SystemSshOperationOptions
 ): Promise<void> {
-  const channel = spawnSystemSshCommand(target, makeWindowsCreateDirectoriesCommand(), {
+  const channel = await spawnSystemSshCommand(target, makeWindowsCreateDirectoriesCommand(), {
+    signal: options.signal,
     wrapCommand: false,
     ...getSystemSshBuildArgsFromOperationOptions(options)
   })

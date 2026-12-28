@@ -145,14 +145,15 @@ function stopLoopbackForward(
   void signalProcessTree(forwardProcess).catch(killForward)
 }
 
-function probeLoopbackRoute(
+async function probeLoopbackRoute(
   target: SshTarget,
   options: SystemSshBuildArgsOptions,
   signal?: AbortSignal
 ): Promise<void> {
   signal?.throwIfAborted()
-  const channel = spawnSystemSshCommand(target, `echo ${LOOPBACK_ROUTE_PROBE_MARKER}`, {
+  const channel = await spawnSystemSshCommand(target, `echo ${LOOPBACK_ROUTE_PROBE_MARKER}`, {
     ...options,
+    signal,
     nonInteractive: true,
     wrapCommand: false,
     closeStdin: true

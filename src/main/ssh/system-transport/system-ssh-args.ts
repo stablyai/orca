@@ -23,6 +23,8 @@ export type SystemSshBuildArgsOptions = {
   sshPath?: string
   /** Only for targets that would otherwise have gone through ssh2's host verifier. */
   hostKeyPolicy?: SystemSshHostKeyPolicy
+  /** A fresh login must not use the session's earlier projection after trust has changed. */
+  currentKnownHosts?: readonly string[]
   /** Environment overrides merged onto process.env for interactive system SSH spawns (e.g. SSH_ASKPASS). */
   env?: NodeJS.ProcessEnv
 }
@@ -30,6 +32,16 @@ export type SystemSshBuildArgsOptions = {
 export type SystemSshLoopbackRouteArgs = {
   localPort: number
   hostKeyAlias: string
+}
+
+/** Only check actual logins. Config lookups and control socket queries do not authenticate. */
+export async function refreshSystemSshTrust(
+  options?: SystemSshBuildArgsOptions,
+  signal?: AbortSignal
+): Promise<SystemSshBuildArgsOptions | undefined> {
+  const currentKnownHosts = await options?.hostKeyPolicy?.refreshTrust?.(signal)
+  signal?.throwIfAborted()
+  return currentKnownHosts ? { ...options, currentKnownHosts } : options
 }
 
 export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOptions): string[] {
@@ -52,17 +64,25 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
     args.push('-o', 'GSSAPIAuthentication=yes')
     args.push('-o', 'PreferredAuthentications=gssapi-with-mic')
   }
-  if (options?.hostKeyPolicy?.strict) {
+  if (options?.hostKeyPolicy) {
+    args.push('-o', `ForwardAgent=${options.hostKeyPolicy.forwardAgent ? 'yes' : 'no'}`)
+  }
+  if (options?.currentKnownHosts || options?.hostKeyPolicy?.strict) {
     // First contact is over for a pinned host, so a lax StrictHostKeyChecking must not accept a new key.
     args.push('-o', 'StrictHostKeyChecking=yes')
   } else if (options?.hostKeyPolicy) {
-    if (options.hostKeyPolicy.ask) {
+    if (options.hostKeyPolicy.acceptNew && options.hostKeyPolicy.sessionFile) {
+      args.push('-o', 'StrictHostKeyChecking=accept-new')
+    } else if (options.hostKeyPolicy.ask) {
       args.push('-o', 'StrictHostKeyChecking=ask')
     }
     // Askpass returns the exact SHA256 fingerprint the user confirmed.
     args.push('-o', 'FingerprintHash=sha256')
   }
-  if (options?.hostKeyPolicy?.sessionFile || options?.hostKeyPolicy?.ephemeral) {
+  if (options?.currentKnownHosts) {
+    // Use current sources read-only, without either a projected pin or a session copy.
+    args.push('-o', 'UserKnownHostsFile=none', '-o', 'UpdateHostKeys=no')
+  } else if (options?.hostKeyPolicy?.sessionFile || options?.hostKeyPolicy?.ephemeral) {
     const { sessionFile, enrollment } = options.hostKeyPolicy
     const files = [...(sessionFile ? [sessionFile] : []), ...(enrollment?.secondaryFiles ?? [])]
     args.push(
@@ -72,11 +92,12 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
       'UpdateHostKeys=no'
     )
   }
-  if (options?.hostKeyPolicy?.globalFiles) {
+  const globalFiles = options?.currentKnownHosts ?? options?.hostKeyPolicy?.globalFiles
+  if (globalFiles) {
     // OpenSSH may write to the user list, so the pin goes in the global one.
     args.push(
       '-o',
-      `GlobalKnownHostsFile=${options.hostKeyPolicy.globalFiles.map(quoteSshConfigPath).join(' ')}`
+      `GlobalKnownHostsFile=${globalFiles.map(quoteSshConfigPath).join(' ') || 'none'}`
     )
   }
   args.push('-T')
@@ -91,10 +112,12 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
     // Mux forwards outlive their client; also honor the target opt-out over broad Host * multiplexing.
     args.push('-S', 'none')
   } else if (controlPath) {
-    args.push('-o', 'ControlMaster=auto')
+    // An already authenticated master may finish its work. Never start a replacement
+    // under its old trust identity if OpenSSH has to fall back to a fresh handshake.
+    args.push('-o', options?.currentKnownHosts ? 'ControlMaster=no' : 'ControlMaster=auto')
     args.push('-o', `ControlPath=${controlPath}`)
     // Retain the idle master for reconnects without keeping a client process open.
-    args.push('-o', 'ControlPersist=300')
+    args.push('-o', options?.currentKnownHosts ? 'ControlPersist=no' : 'ControlPersist=300')
   }
   if (options?.keepAlive || (!forceDisableControlMaster && controlPath)) {
     args.push('-o', 'ServerAliveInterval=15')

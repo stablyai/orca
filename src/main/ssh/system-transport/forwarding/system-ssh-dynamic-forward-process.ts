@@ -2,7 +2,11 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
 import { StringDecoder } from 'node:string_decoder'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
-import { buildForwardProcessSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
+import {
+  buildForwardProcessSshArgs,
+  refreshSystemSshTrust,
+  type SystemSshBuildArgsOptions
+} from '../system-ssh-args'
 import { findSystemSsh } from '../system-ssh-binary'
 import { createSystemSshEnv } from '../system-ssh-env'
 import { signalSystemSsh } from '../system-ssh-termination'
@@ -30,10 +34,11 @@ export async function startSystemSshDynamicForwardProcess(
     throw new Error('No system ssh binary found. Install OpenSSH to use browser tunneling.')
   }
   const localPort = await allocateLoopbackPort()
+  const login = await refreshSystemSshTrust(options, signal)
   if (signal?.aborted) {
     throw new Error('system_ssh_dynamic_forward_aborted')
   }
-  const args = buildForwardProcessSshArgs(target, { ...options, nonInteractive: true })
+  const args = buildForwardProcessSshArgs(target, { ...login, nonInteractive: true })
   const destinationIndex = args.lastIndexOf('--')
   // Configured forwards may already be held by the main login; probe our -D listener instead of exiting on their collisions.
   const dynamicArgs = ['-N', '-o', 'ExitOnForwardFailure=no', '-D', `127.0.0.1:${localPort}`]

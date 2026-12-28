@@ -3,6 +3,7 @@ import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { mayUserSshConfigClaimAlias } from '../config/ssh-config-alias-claim'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import {
+  createEphemeralHostKeyFile,
   rememberApprovedHostKey,
   type SystemSshHostKeyPolicy
 } from '../host-keys/system-ssh-host-key-pin'
@@ -58,7 +59,14 @@ export class SystemSshSession {
   private gssapiOnly = false
   private sshPath: string | null = null
   private hostKeyPolicy: SystemSshHostKeyPolicy | null = null
-  private askpassBridge: SystemSshAskpassBridge | null = null
+  private sessionFiles:
+    | SystemSshAskpassBridge
+    | Awaited<ReturnType<typeof createEphemeralHostKeyFile>>
+    | null = null
+
+  private get askpassBridge(): SystemSshAskpassBridge | null {
+    return this.sessionFiles && 'env' in this.sessionFiles ? this.sessionFiles : null
+  }
 
   constructor(private readonly host: SystemSshSessionHost) {
     this.loopback = new SystemSshLoopback({
@@ -68,6 +76,7 @@ export class SystemSshSession {
     this.commandHost = {
       target: host.target,
       isDisposed: () => host.attempts.isDisposed,
+      systemOperationSignal: () => this.operationSignal,
       systemSshBuildArgsOptions: () => this.buildArgsOptions(),
       systemCommandChannels: this.commandChannels
     }
@@ -101,7 +110,10 @@ export class SystemSshSession {
   /** `attemptConfig` answers for a session that has not kept its own resolved config. */
   hasPersistentAgentForwarding(attemptConfig: SshResolvedConfig | null): boolean {
     const resolved = this.resolvedConfig ?? attemptConfig
-    if (!resolved?.forwardAgent && !resolved?.forwardAgentSocket) {
+    if (
+      this.hostKeyPolicy?.forwardAgent === false ||
+      (!resolved?.forwardAgent && !resolved?.forwardAgentSocket)
+    ) {
       return false
     }
     return (
@@ -159,8 +171,8 @@ export class SystemSshSession {
   ): Promise<void> {
     const { target, attempts, signIn } = this.host
     attempts.assertCurrent(connectGeneration)
-    void this.askpassBridge?.dispose()
-    this.askpassBridge = null
+    void this.sessionFiles?.dispose()
+    this.sessionFiles = null
     this.resolvedConfig = cloneResolvedConfig(resolved)
     this.controlMasterDisabled = false
     this.gssapiOnly = gssapiOnly
@@ -179,38 +191,44 @@ export class SystemSshSession {
             return null
           })
         : null
+    const files =
+      askpassBridge ?? (hostKeyPolicy?.acceptNew ? await createEphemeralHostKeyFile() : null)
     if (!attempts.isCurrent(connectGeneration)) {
-      void askpassBridge?.dispose()
+      void files?.dispose()
       throw createCancelledConnectAttemptError()
     }
-    this.askpassBridge = askpassBridge
+    this.sessionFiles = files
     // Let OpenSSH retain exactly the approved key across independent execs and forwards
     // without enabling writes to a user trust file the user explicitly disabled.
-    if (hostKeyPolicy?.enrollment && askpassBridge) {
-      this.hostKeyPolicy = { ...hostKeyPolicy, sessionFile: askpassBridge.sessionKnownHostsFile }
+    if (hostKeyPolicy?.enrollment && files) {
+      this.hostKeyPolicy = {
+        ...hostKeyPolicy,
+        sessionFile: files.sessionKnownHostsFile,
+        acceptNew: hostKeyPolicy.acceptNew && (!askpassBridge || !hostKeyPolicy.ask)
+      }
     }
 
     const controlPath = this.orcaControlSocketPath()
     const reusedLogin = controlPath !== null && (await controlSocketExists(controlPath))
-    const clearFailedAskpass = (): void => {
-      if (this.askpassBridge === askpassBridge) {
-        this.askpassBridge = null
+    const clearFailedSessionFiles = (): void => {
+      if (this.sessionFiles === files) {
+        this.sessionFiles = null
       }
-      void askpassBridge?.dispose()
+      void files?.dispose()
     }
     const isCurrent = (): boolean => attempts.isCurrent(connectGeneration)
     try {
       await this.probe(connectGeneration)
     } catch (err) {
       if (!controlPath || !isCurrent()) {
-        clearFailedAskpass()
+        clearFailedSessionFiles()
         throw err
       }
       // The master creates its socket after authentication.
       const loggedIn = !reusedLogin && (await controlSocketExists(controlPath))
       await releaseControlSocketPath(controlPath, sshPath, isCurrent)
       if (!isCurrent()) {
-        clearFailedAskpass()
+        clearFailedSessionFiles()
         throw createCancelledConnectAttemptError()
       }
       // A stuck master can cause the first timeout; give it one retry before doubling ladder backoff.
@@ -219,7 +237,7 @@ export class SystemSshSession {
         isClosedProxyProbeError(err) ||
         (err instanceof Error && (isAuthError(err) || isPassphraseError(err)))
       ) {
-        clearFailedAskpass()
+        clearFailedSessionFiles()
         throw err
       }
       this.resolvedConfig = cloneResolvedConfig(resolved)
@@ -239,7 +257,7 @@ export class SystemSshSession {
           this.controlMasterDisabled = false
           this.sshPath = null
         }
-        clearFailedAskpass()
+        clearFailedSessionFiles()
         if (keepsReuse) {
           // The next attempt would take this login for an old one and never turn reuse off.
           await releaseControlSocketPath(controlPath, sshPath, isCurrent)
@@ -257,8 +275,8 @@ export class SystemSshSession {
     this.gssapiOnly = false
     this.sshPath = null
     this.hostKeyPolicy = null
-    void this.askpassBridge?.dispose()
-    this.askpassBridge = null
+    void this.sessionFiles?.dispose()
+    this.sessionFiles = null
     this.inUse = false
   }
 
@@ -309,10 +327,14 @@ export class SystemSshSession {
 
     try {
       // Probe before platform detection: raw echo works in POSIX, cmd and PowerShell; /bin/sh wrapping does not.
-      const channel = spawnTrackedSystemSshChannel(this.commandHost, 'echo ORCA-SYSTEM-SSH-OK', {
-        wrapCommand: false,
-        closeStdin: true
-      })
+      const channel = await spawnTrackedSystemSshChannel(
+        this.commandHost,
+        'echo ORCA-SYSTEM-SSH-OK',
+        {
+          wrapCommand: false,
+          closeStdin: true
+        }
+      )
       await waitForSystemSshProbe(channel, {
         target,
         resolvedConfig: () => this.resolvedConfig,
@@ -330,12 +352,7 @@ export class SystemSshSession {
         // Host verification precedes login. A rejected credential does not undo a confirmed key.
         attempts.assertCurrent(connectGeneration)
         const policy = this.hostKeyPolicy
-        if (
-          !policy?.enrollment ||
-          policy.ephemeral ||
-          !askpassBridge ||
-          askpassBridge.wasCancelled()
-        ) {
+        if (!policy?.enrollment || policy.ephemeral || !askpassBridge) {
           return
         }
         const approved = askpassBridge.approvedFingerprintForHost(policy.enrollment.candidate)

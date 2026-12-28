@@ -3,7 +3,11 @@ import { spawnProcess } from '@orca/process-host'
 import { connect } from 'node:net'
 import { StringDecoder } from 'node:string_decoder'
 import { createSshOperationAbortError } from '../../connection/ssh-exec-options'
-import { buildForwardProcessSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
+import {
+  buildForwardProcessSshArgs,
+  refreshSystemSshTrust,
+  type SystemSshBuildArgsOptions
+} from '../system-ssh-args'
 import { findSystemSsh } from '../system-ssh-binary'
 import { createSystemSshEnv } from '../system-ssh-env'
 import { signalSystemSsh } from '../system-ssh-termination'
@@ -89,9 +93,10 @@ export function startSystemSshPortForwardProcess(
     localPort === 0
       ? undefined
       : buildSystemSshPortForwardArgs(target, localPort, remoteHost, remotePort, options)
-  return reserveLocalForwardPort(localPort, orphanArgs).then((boundPort) => {
+  return reserveLocalForwardPort(localPort, orphanArgs).then(async (boundPort) => {
+    const login = await refreshSystemSshTrust(options, signal)
     signal?.throwIfAborted()
-    const process = spawnSystemSshPortForward(target, boundPort, remoteHost, remotePort, options)
+    const process = spawnSystemSshPortForward(target, boundPort, remoteHost, remotePort, login)
     stopOnOwnListenFailure(process, boundPort)
     return {
       process,

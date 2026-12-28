@@ -2,7 +2,11 @@ import { accessSync, constants, existsSync, statSync } from 'node:fs'
 import { posix, win32 } from 'node:path'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { errorMessage } from '#shared/errors/error-message'
-import { buildSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
+import {
+  buildSshArgs,
+  refreshSystemSshTrust,
+  type SystemSshBuildArgsOptions
+} from '../system-ssh-args'
 import { findSystemSsh } from '../system-ssh-binary'
 import { createSystemSshEnv } from '../system-ssh-env'
 import {
@@ -116,7 +120,8 @@ export async function runSftpBatch(
   if (!sftpPath) {
     throw new SftpSubsystemUnavailableError('no sftp client binary found alongside ssh')
   }
-  const args = withSftpKeepalive(translateSshArgsToSftpArgs(buildSshArgs(target, options)))
+  const login = await refreshSystemSshTrust(options, options?.signal)
+  const args = withSftpKeepalive(translateSshArgsToSftpArgs(buildSshArgs(target, login)))
   // Even a sibling sftp can be compiled to launch a different ssh.
   if (options?.sshPath) {
     args.unshift('-S', options.sshPath)

@@ -4,7 +4,11 @@ import type { ClientChannel } from 'ssh2'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { prepareRemoteCommandForPosixShell } from '../remote-exec/ssh-posix-command-wrapper'
 import type { SshExecOptions } from '../connection/ssh-exec-options'
-import { buildSshArgs, type SystemSshBuildArgsOptions } from './system-ssh-args'
+import {
+  buildSshArgs,
+  refreshSystemSshTrust,
+  type SystemSshBuildArgsOptions
+} from './system-ssh-args'
 import { findSystemSsh } from './system-ssh-binary'
 import { createSystemSshEnv } from './system-ssh-env'
 import { terminateSystemSsh } from './system-ssh-termination'
@@ -20,11 +24,11 @@ export type SystemSshCommandOptions = SshExecOptions &
     closeStdin?: boolean
   }
 
-export function spawnSystemSshCommand(
+export async function spawnSystemSshCommand(
   target: SshTarget,
   command: string,
   options?: SystemSshCommandOptions
-): SystemSshCommandChannel {
+): Promise<SystemSshCommandChannel> {
   const sshPath = options?.sshPath ?? findSystemSsh()
   if (!sshPath) {
     throw new Error(
@@ -33,7 +37,9 @@ export function spawnSystemSshCommand(
   }
 
   const prepared = prepareRemoteCommandForPosixShell(command, options)
-  const proc = spawn(sshPath, [...buildSshArgs(target, options), prepared.remoteCommand], {
+  const login = await refreshSystemSshTrust(options, options?.signal)
+  options?.signal?.throwIfAborted()
+  const proc = spawn(sshPath, [...buildSshArgs(target, login), prepared.remoteCommand], {
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
     env: createSystemSshEnv(options?.env)
