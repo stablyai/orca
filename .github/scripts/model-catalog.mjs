@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { build } from 'esbuild'
+import { isModelListDate } from '../../config/scripts/preflight/changed-checks/check-changed-code-quality.mjs'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const LIST = 'src/main/agent-cli-update/agent-cli-model-requirements'
@@ -264,8 +265,8 @@ const format = (doc) => `${JSON.stringify(doc, null, 2).replace(/\[\s+"[^\]]*\]/
 /** The new list as text, once the readers of this checkout and of the released app accept it. */
 async function buildList(baseText, changes, readers, memory) {
   const doc = JSON.parse(baseText)
-  const date = Date.parse(doc.updatedAt)
-  need(date <= Date.now() + 86_400_000, 'it has no valid date')
+  const date = doc.updatedAt
+  need(isModelListDate(date), 'it has no valid date')
   need(date >= memory.listDate, 'its date is older than the one published before')
   memory.listDate = date
   need(format(doc) === baseText, 'the list file is not in its usual form')
@@ -282,8 +283,9 @@ async function buildList(baseText, changes, readers, memory) {
     const shown = memory.batches.find(
       ({ base, next }) => base === sha(baseText) && next !== baseText
     )
-    const now = new Date(Math.max(Date.now(), date + 1000)).toISOString()
+    const now = new Date(Math.max(Date.now(), Date.parse(date) + 1)).toISOString()
     doc.updatedAt = shown ? JSON.parse(shown.next).updatedAt : now
+    need(isModelListDate(doc.updatedAt), 'its date is too far ahead')
   }
   const text = format(doc)
   const ids = (list) =>
@@ -308,7 +310,7 @@ async function readMemory(path) {
   const [seal, text] = file.split('\n')
   return text && seal === sha(text)
     ? JSON.parse(text)
-    : { version: 0, listDate: 0, seen: {}, keys: [], failing: {}, batches: [] }
+    : { version: 0, listDate: '', seen: {}, keys: [], failing: {}, batches: [] }
 }
 
 async function replaceFile(path, text, mode) {
