@@ -31,6 +31,8 @@ import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 
+const CHECK_SIZE = 18
+
 export function MobileBotItemRow({
   item,
   stale,
@@ -89,7 +91,11 @@ export function MobileBotItemRow({
   const Check = checked ? CircleCheck : Circle
   const check =
     checked === null ? undefined : (
-      <Check size={18} color={checked ? colors.textPrimary : colors.textMuted} strokeWidth={2} />
+      <Check
+        size={CHECK_SIZE}
+        color={checked ? colors.textPrimary : colors.textMuted}
+        strokeWidth={2}
+      />
     )
   const age = (
     <View style={styles.trailing}>
@@ -134,7 +140,12 @@ export function MobileBotItemRow({
         }
         disabled={disabled && checked === null}
         checked={checked}
-        links={<MobileBotItemWorkLinks links={item.links} style={styles.workLinks} />}
+        links={
+          <MobileBotItemWorkLinks
+            links={item.links}
+            style={[styles.workLinks, checked !== null && styles.workLinksSelecting]}
+          />
+        }
         accessibilityLabel={question ? `${accessibilityLabel}, ${question}` : accessibilityLabel}
         onPress={onPress}
         onLongPress={() => onLongPress(anchor)}
@@ -287,6 +298,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: LIST_ROW_PADDING,
     paddingBottom: spacing.sm
   },
+  // Selecting, the tick takes the card's edge and the question moves in past it and the head's gap.
+  workLinksSelecting: { paddingLeft: LIST_ROW_PADDING + CHECK_SIZE + spacing.md },
   owner: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm },
   ownerText: { ...type.rowSubtitle, flexShrink: 1, color: colors.textSecondary },
   ownerSource: { color: colors.textPrimary, fontWeight: '500' },
