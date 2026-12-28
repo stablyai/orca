@@ -62,18 +62,15 @@ function resolveLocal(fromFile, specifier, aliases) {
 export function filesSafeToShareWorker(root, files, aliases = []) {
   // A file ignored as an import may still need isolation when selected as a test.
   const nonTestSupport = new Set()
-  const memo = new Map()
-  const requiresIsolation = (file, pending, imported = false) => {
+  const importers = new Map()
+  const isolated = new Set()
+  const scan = (file, imported = false) => {
     if (imported && nonTestSupport.has(file)) {
-      return false
-    }
-    const known = memo.get(file)
-    if (known !== undefined) {
-      return known
-    }
-    // A cycle has no safe answer until all its outgoing imports have been checked.
-    if (pending.has(file)) {
       return null
+    }
+    const known = importers.get(file)
+    if (known) {
+      return known
     }
     const source = readFileSync(file, 'utf8')
     const isTestSupport =
@@ -82,45 +79,42 @@ export function filesSafeToShareWorker(root, files, aliases = []) {
     if (!isTestSupport) {
       nonTestSupport.add(file)
       if (imported) {
-        return false
+        return null
       }
     }
-    pending.add(file)
-    let result = ISOLATION_REQUIRING_API.test(source)
-    for (const match of result ? [] : source.matchAll(IMPORT_SPECIFIER)) {
+
+    const parents = []
+    importers.set(file, parents)
+    if (ISOLATION_REQUIRING_API.test(source)) {
+      isolated.add(file)
+      return parents
+    }
+    for (const match of source.matchAll(IMPORT_SPECIFIER)) {
       const target = resolveLocal(file, match[1], aliases)
-      if (!target) {
+      const targetImporters = target && scan(target, true)
+      if (!targetImporters) {
         continue
       }
-      const dependency = requiresIsolation(target, pending, true)
-      if (dependency) {
-        result = true
+      if (isolated.has(target)) {
+        isolated.add(file)
         break
       }
-      if (dependency === null) {
-        result = null
-      }
+      targetImporters.push(file)
     }
-    if (result !== null) {
-      pending.delete(file)
-      memo.set(file, result)
-    }
-    return result
+    return parents
   }
-  const safeToShare = (file) => {
-    const pending = new Set()
-    if (requiresIsolation(file, pending)) {
-      return false
-    }
-    // Only cycles remain pending after a successful walk.
-    for (const path of pending) {
-      memo.set(path, false)
-    }
-    return true
+  const tests = files.map((file) => resolve(root, file)).filter(isFile)
+  for (const file of tests) {
+    scan(file)
   }
-  return files
-    .map((file) => resolve(root, file))
-    .filter((file) => isFile(file) && safeToShare(file))
+  // A cycle may be visited before a later import requires isolation. Propagate back to every importer.
+  for (const file of isolated) {
+    for (const importer of importers.get(file)) {
+      isolated.add(importer)
+    }
+  }
+  return tests
+    .filter((file) => !isolated.has(file))
     .map((file) => relative(root, file).replaceAll('\\', '/'))
 }
 
