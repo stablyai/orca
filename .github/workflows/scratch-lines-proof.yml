@@ -15,44 +15,44 @@ jobs:
           - {
               runner: ubuntu-24.04,
               state: alone,
-              new: e64dfe43f05ba6a9e949a418eb837b635fc4c1ff,
+              new: 95be9ba7519d6db88f79d14526a91f4b7e2ded13,
               base: d8f38ced90fac2c55af6ff963c508f3089d3099d
             }
           - {
               runner: ubuntu-24.04-arm,
               state: alone,
-              new: e64dfe43f05ba6a9e949a418eb837b635fc4c1ff,
+              new: 95be9ba7519d6db88f79d14526a91f4b7e2ded13,
               base: d8f38ced90fac2c55af6ff963c508f3089d3099d
             }
           - {
               runner: ubuntu-24.04,
               state: merged,
-              new: dae6dd0ae76ab8717c911a41ad69736d4721f0e1,
-              base: 5de2033b97b5f8a793b968ac229c4af045694e51
+              new: d6d32b876cce0e2444742314c738f1fe172ff306,
+              base: 243245b3ce44fe12ce0f840ecc741b76fb945942
             }
           - {
               runner: ubuntu-24.04-arm,
               state: merged,
-              new: dae6dd0ae76ab8717c911a41ad69736d4721f0e1,
-              base: 5de2033b97b5f8a793b968ac229c4af045694e51
+              new: d6d32b876cce0e2444742314c738f1fe172ff306,
+              base: 243245b3ce44fe12ce0f840ecc741b76fb945942
             }
           - {
               runner: macos-15,
               state: merged,
-              new: dae6dd0ae76ab8717c911a41ad69736d4721f0e1,
-              base: 5de2033b97b5f8a793b968ac229c4af045694e51
+              new: d6d32b876cce0e2444742314c738f1fe172ff306,
+              base: 243245b3ce44fe12ce0f840ecc741b76fb945942
             }
           - {
               runner: macos-15-intel,
               state: merged,
-              new: dae6dd0ae76ab8717c911a41ad69736d4721f0e1,
-              base: 5de2033b97b5f8a793b968ac229c4af045694e51
+              new: d6d32b876cce0e2444742314c738f1fe172ff306,
+              base: 243245b3ce44fe12ce0f840ecc741b76fb945942
             }
           - {
               runner: windows-2025,
               state: merged,
-              new: dae6dd0ae76ab8717c911a41ad69736d4721f0e1,
-              base: 5de2033b97b5f8a793b968ac229c4af045694e51
+              new: d6d32b876cce0e2444742314c738f1fe172ff306,
+              base: 243245b3ce44fe12ce0f840ecc741b76fb945942
             }
     name: proof (${{ matrix.runner }}, ${{ matrix.state }})
     runs-on: ${{ matrix.runner }}
