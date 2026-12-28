@@ -1,10 +1,9 @@
 // The Items tab's Needs you group on the phone: approvals, then questions (chats, workers, the items
-// the bot set to Needs you), then access requests, then one row for every connector sign-in. Each row
-// is a glyph, a title, one line, its age and the answers the phone can give. Five rows, then Show N more;
+// the bot set to Needs you), then access requests, then one row for every connector sign-in. Each is
+// a card: what it is about, what it asks, its age and the answers the phone can give. Five rows, then Show N more;
 // approvals never fold. A tap opens where the ask was made; a row the phone can't reach is dimmed.
 import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { KeyRound, Shield, UserPlus } from 'lucide-react-native'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
 import { accessRequestPerson } from '../../../../src/shared/bots/access/bot-access-request'
 import { needsYouFold } from '../../../../src/shared/bots/needs-you/needs-you-fold'
@@ -13,11 +12,16 @@ import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
 import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { needsYouAskKey, needsYouItemKey, type PhoneAsk } from './phone-needs-you-asks'
 import type { ToastContent } from '../../components/feedback/toast-content'
 import { useNeedsYouUnanswered } from './needs-you-held-answers'
-import { AccessAnswers, ItemAskAnswers, useNeedsYouAnswer } from './MobileBotNeedsYouAnswers'
+import {
+  AccessAnswers,
+  ItemAskAnswers,
+  useItemTakesAnswers,
+  useNeedsYouAnswer
+} from './MobileBotNeedsYouAnswers'
+import { MobileBotNeedsYouCard } from './MobileBotNeedsYouCard'
 import { MobileBotNeedsYouAskRow, type PhoneAskOwner } from './MobileBotNeedsYouAskRow'
 import type { WorkerApprovalScope } from './worker-approval-stream-store'
 import { VisibleWorkerApprovals } from './MobileBotWorkerApprovalAnswers'
@@ -29,8 +33,6 @@ import { pairedServerAskRowText } from '../../session/native-chat/input/prompts/
 import { MobileBotRowAge } from './MobileBotItemRow'
 
 type Row = { key: string; approval: boolean; ask?: PhoneAsk; item?: BotItem }
-
-const NEED_GLYPH = { size: 17, strokeWidth: 2.1 } as const
 
 /** Someone asked for access: a tap opens the decision, as the desktop's Review does. */
 function AccessAskRow({
@@ -45,35 +47,26 @@ function AccessAskRow({
   disabled: boolean
   onOpen: () => void
 } & Pick<Parameters<typeof AccessAnswers>[0], 'answer' | 'decline'>) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const title = t('bots.needs.access', '{{person}} asked for access', {
     person: accessRequestPerson(request)
   })
-  const row = (
-    <ListRow
-      title={title}
-      emphasis="content"
-      subtitle={[CONNECTOR_SOURCE_NAMES[request.source], request.workspaceName]
+  return (
+    <MobileBotNeedsYouCard
+      context={[CONNECTOR_SOURCE_NAMES[request.source], request.workspaceName]
         .filter(Boolean)
         .join(' · ')}
-      subtitleLines={1}
-      leading={<UserPlus {...NEED_GLYPH} color={colors.agentQuestion} />}
-      accessory={<MobileBotRowAge at={request.createdAt} now={now} />}
+      lead={title}
+      trailing={<MobileBotRowAge at={request.createdAt} now={now} />}
       disabled={disabled}
-      accessibilityRole="button"
       accessibilityLabel={t('bots.needs.actionFor', '{{action}}: {{title}}', {
         action: t('bots.accessRequest.review', 'Review'),
         title
       })}
       onPress={onOpen}
-    />
-  )
-  return (
-    <View>
-      {row}
+    >
       <AccessAnswers {...{ request, title, disabled, ...answers }} onReview={onOpen} />
-    </View>
+    </MobileBotNeedsYouCard>
   )
 }
 
@@ -94,19 +87,15 @@ function PairedAskRow({
   disabled: boolean
   onOpen: (() => void) | null
 }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { title, subtitle } = pairedServerAskRowText(card, ask.title, botName, t)
   return (
-    <ListRow
-      title={title}
-      emphasis="content"
-      subtitle={subtitle}
-      subtitleLines={1}
-      leading={<Shield {...NEED_GLYPH} color={colors.agentQuestion} />}
-      accessory={ask.at !== null ? <MobileBotRowAge at={ask.at} now={now} /> : undefined}
-      disabled={disabled || !onOpen}
-      accessibilityRole="button"
+    <MobileBotNeedsYouCard
+      context={subtitle}
+      lead={title}
+      trailing={ask.at !== null ? <MobileBotRowAge at={ask.at} now={now} /> : undefined}
+      disabled={disabled}
+      unreachable={!onOpen}
       accessibilityLabel={t('bots.needs.actionFor', '{{action}}: {{title}}', {
         action: t('bots.needs.open', 'Open'),
         title
@@ -127,7 +116,6 @@ function ConnectorsAskRow({
   disabled: boolean
   onOpen: () => void
 }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const [only] = needs
   const several = needs.length > 1
@@ -135,20 +123,16 @@ function ConnectorsAskRow({
     ? t('bots.needs.signInApps', 'Sign in to {{count}} apps', { count: needs.length })
     : only.title
   return (
-    <ListRow
-      title={title}
-      emphasis="content"
-      subtitle={
+    <MobileBotNeedsYouCard
+      context={
         several
           ? [...new Set(needs.map((need) => need.service))].join(
               t('bots.needs.listSeparator', ', ')
             )
           : only.need
       }
-      subtitleLines={1}
-      leading={<KeyRound {...NEED_GLYPH} color={colors.agentQuestion} />}
+      lead={title}
       disabled={disabled}
-      accessibilityRole="button"
       accessibilityLabel={t('bots.needs.fixConnector', 'Open {{name}}', { name: title })}
       onPress={onOpen}
     />
@@ -180,8 +164,9 @@ export function MobileBotNeedsYouGroup({
   now: number
   /** Offline or the read failed: rows stay, taps wait. */
   disabled: boolean
-  /** `answers`: the item's answers under its row, given what its Other… opens. */
-  renderItem: (item: BotItem, answers: (open: () => void) => ReactNode) => ReactNode
+  /** `answers`: the item's answers on its card, given what its Other… opens; absent when a tap only
+   *  opens it. */
+  renderItem: (item: BotItem, answers?: (open: () => void) => ReactNode) => ReactNode
   onOpenAsk: (ask: PhoneAsk) => void
   /** Declines an access request; resolves whether the host took it. */
   onDeclineAccess?: (request: ConnectorAccessRequest) => Promise<boolean>
@@ -199,6 +184,7 @@ export function MobileBotNeedsYouGroup({
   // Answered asks already left `asks`.
   const unanswered = useNeedsYouUnanswered(items, needsYouItemKey)
   const answer = useNeedsYouAnswer(showToast)
+  const takesAnswers = useItemTakesAnswers()
   // Items are questions too: after the chats' asks, before access and sign-ins.
   const rows: Row[] = [
     ...asks.filter((ask) => !last(ask)).map(askRow),
@@ -270,13 +256,18 @@ export function MobileBotNeedsYouGroup({
                     answerFor={answer}
                   />
                 ) : (
-                  renderItem(row.item!, (onOpen) => (
-                    <ItemAskAnswers
-                      item={row.item!}
-                      answer={answer(needsYouItemKey(row.item!))}
-                      {...{ onOpen, client, hostName, disabled }}
-                    />
-                  ))
+                  renderItem(
+                    row.item!,
+                    takesAnswers(row.item!)
+                      ? (onOpen) => (
+                          <ItemAskAnswers
+                            item={row.item!}
+                            answer={answer(needsYouItemKey(row.item!))}
+                            {...{ onOpen, client, hostName, disabled }}
+                          />
+                        )
+                      : undefined
+                  )
                 )
               ),
             ...(fold.hidden > 0

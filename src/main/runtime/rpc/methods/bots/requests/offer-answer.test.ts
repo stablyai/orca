@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as BotChatSession from '../../../../../bots/chats/bot-chat-session'
 import type { RpcContext } from '../../../core'
+import { BotOfferAnswerParams } from '#shared/bots/requests/bot-offer-answers'
 import { BOT_OFFER_ANSWER_METHOD } from './offer-answer'
 
 type Send = {
@@ -99,6 +100,31 @@ describe('bots.offer.answer', () => {
     faults.send = new Error('host socket closed')
     await expect(answer()).rejects.toThrow('host socket closed')
     expect(sends).toHaveLength(1)
+  })
+
+  it('queues a connector dismissal with its service, without accepting free-form context', async () => {
+    const params = {
+      botId: 'b1',
+      sessionId: 'chat-1',
+      text: 'Dismiss',
+      dismissedConnector: 'github'
+    }
+    await BOT_OFFER_ANSWER_METHOD.handler(BotOfferAnswerParams.parse(params), {
+      caller: { kind: 'desktop' },
+      runtime
+    })
+    expect(sends).toMatchObject([
+      {
+        envelope: { sessionId: 'chat-1' },
+        delivery: 'queue-if-active',
+        body: {
+          blocks: [{ type: 'text', text: 'The user dismissed the GitHub connection offer.' }]
+        }
+      }
+    ])
+    expect(
+      BotOfferAnswerParams.safeParse({ ...params, dismissedConnector: 'Accept' }).success
+    ).toBe(false)
   })
 
   it('lets a teammate decline in a chat of the shared agent, and refuses any non-decline answer', async () => {

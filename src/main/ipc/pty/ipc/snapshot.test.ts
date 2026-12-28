@@ -2,8 +2,12 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { HeadlessScreensPart } from '../../../runtime/terminal/output/headless-screens-part'
+import type { TerminalOutputPart } from '../../../runtime/terminal/output/terminal-output-part'
 import { PtyPendingDataDrainQueue } from '../delivery/pty-pending-data-drain-queue'
-import { noopPtyIpcSurface, setPtyHostBindings } from '../pty-host-bindings'
+import {
+  noopPtyIpcSurface,
+  setPtyHostBindings
+} from '../../../runtime/terminal/pty/pty-host-bindings'
 import { installPtySnapshotIpcHandlers } from './snapshot'
 
 type SnapshotResult = {
@@ -14,7 +18,7 @@ type SnapshotResult = {
 } | null
 
 function installHandler(
-  runtime: Pick<OrcaRuntimeService, 'getPtyOutputSequence'>,
+  output: Pick<TerminalOutputPart, 'getPtyOutputSequence'>,
   screens: Pick<HeadlessScreensPart, 'serializeHiddenOutputRecoveryBuffer'>
 ) {
   const handlers = new Map<string, (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown>()
@@ -28,10 +32,9 @@ function installHandler(
   })
   const pendingData = new PtyPendingDataDrainQueue(() => 'active')
   installPtySnapshotIpcHandlers({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pty:getMainBufferSnapshot only calls these three runtime methods.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pty:getMainBufferSnapshot only calls these three part methods.
     runtime: {
-      ...runtime,
-      parts: { screens: { readHeadlessTerminalColorState: () => undefined, ...screens } }
+      parts: { output, screens: { readHeadlessTerminalColorState: () => undefined, ...screens } }
     } as unknown as OrcaRuntimeService,
     pendingData
   })

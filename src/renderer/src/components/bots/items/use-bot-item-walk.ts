@@ -136,7 +136,7 @@ export function useBotItemWalk(
   const [failed, setFailed] = useState<1 | -1 | null>(null)
   // A page read that lands after Back or another open is dropped.
   const generation = useRef(0)
-  // Not kept in `openByBot`: a remounted panel shows the default list again.
+  // Not kept in `openByBot`: a remounted panel reads its list again.
   const heldList = useRef<BotItemWalkList | null>(null)
   const liveRef = useRef(current)
   const skippedRestore = useRef(options?.skipColdRestore)

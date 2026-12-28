@@ -3,7 +3,7 @@ import { extractExecError } from '../../git/command-runner/process-capture/exec-
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/rate-limit'
 import { buildRepositoryLabelsApiArgs, parseLabelColorNdjson } from '../issues/issue-field-options'
-import { splitGitHubLabelEntries } from '../../../shared/github/work-items/label-colors'
+import { splitGitHubLabelEntries } from '#shared/github/work-items/label-colors'
 import { projectGhExecOptions, projectHostAuthenticationError } from './project-host-execution'
 import { runGraphql } from './project-graphql'
 import { validateSlugArgs } from './project-argument-validation'
@@ -13,17 +13,17 @@ import {
   isMissingSchemaMemberError,
   rateLimitedError
 } from './project-error-classification'
-import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
 import type {
   ListAssignableUsersBySlugResult,
   ListIssueTypesBySlugResult,
   ListLabelsBySlugResult
-} from '../../../shared/github/projects/project-result-types'
+} from '#shared/github/projects/project-result-types'
 import type {
   ListAssignableUsersBySlugArgs,
   ListIssueTypesBySlugArgs,
   ListLabelsBySlugArgs
-} from '../../../shared/github/projects/project-request-types'
+} from '#shared/github/projects/project-request-types'
 
 export async function listLabelsBySlug(
   args: ListLabelsBySlugArgs

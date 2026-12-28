@@ -2,7 +2,7 @@ import type { TerminalOutputMeta } from '../../terminal/terminal-output-frame-ch
 import {
   TERMINAL_OUTPUT_BATCH_MAX_BYTES,
   type TerminalOutputCadence
-} from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+} from '#shared/terminal/stream/terminal-multiplex-flow-control'
 import { terminalStreamByteLength } from '../../terminal/terminal-stream-byte-length'
 
 const TERMINAL_OUTPUT_FLUSH_MS: Record<TerminalOutputCadence, number> = {
@@ -25,6 +25,7 @@ export function createTerminalOutputBatcher(
   let cadence = initialCadence
   let chunks: string[] = []
   let bytes = 0
+  let measured = 0
   let lastSeq: number | undefined
   let pendingCwd: string | undefined
   let pendingRawLength = 0
@@ -44,15 +45,18 @@ export function createTerminalOutputBatcher(
       return
     }
     const data = chunks.length === 1 ? chunks[0]! : chunks.join('')
-    const meta =
-      typeof lastSeq === 'number' || pendingCwd !== undefined
-        ? {
-            ...(typeof lastSeq === 'number' ? { seq: lastSeq, rawLength: pendingRawLength } : {}),
-            ...(pendingCwd !== undefined ? { cwd: pendingCwd } : {})
-          }
-        : undefined
+    const meta: TerminalOutputMeta | undefined =
+      typeof lastSeq === 'number'
+        ? { seq: lastSeq, rawLength: pendingRawLength }
+        : pendingCwd !== undefined
+          ? {}
+          : undefined
+    if (meta && pendingCwd !== undefined) {
+      meta.cwd = pendingCwd
+    }
     chunks = []
     bytes = 0
+    measured = 0
     lastSeq = undefined
     pendingCwd = undefined
     pendingRawLength = 0
@@ -76,15 +80,22 @@ export function createTerminalOutputBatcher(
       }
       chunks.push(data)
       pendingRawLength += rawLength
-      // Once the batch must flush, the exact byte count is discarded.
-      const remaining = TERMINAL_OUTPUT_BATCH_MAX_BYTES - bytes
-      bytes += data.length >= remaining ? remaining : terminalStreamByteLength(data)
       if (typeof meta?.seq === 'number') {
         lastSeq = meta.seq
       }
-      if (bytes >= TERMINAL_OUTPUT_BATCH_MAX_BYTES) {
-        flush()
-        return
+      // No counting on timer-sized bursts. Count chunks separately even across split surrogate pairs.
+      if (pendingRawLength * 3 >= TERMINAL_OUTPUT_BATCH_MAX_BYTES || chunks.length >= 64) {
+        if (pendingRawLength >= TERMINAL_OUTPUT_BATCH_MAX_BYTES) {
+          flush()
+          return
+        }
+        while (measured < chunks.length && bytes < TERMINAL_OUTPUT_BATCH_MAX_BYTES) {
+          bytes += terminalStreamByteLength(chunks[measured++]!)
+        }
+        if (bytes >= TERMINAL_OUTPUT_BATCH_MAX_BYTES) {
+          flush()
+          return
+        }
       }
       if (!timer) {
         // Coalesce before network delivery; desktop subscribers share this burst boundary.
@@ -105,6 +116,7 @@ export function createTerminalOutputBatcher(
       clearTimer()
       chunks = []
       bytes = 0
+      measured = 0
       pendingRawLength = 0
     }
   }

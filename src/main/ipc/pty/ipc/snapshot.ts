@@ -1,4 +1,4 @@
-import { getPtyIpc } from '../pty-host-bindings'
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtyMainBufferSnapshot } from '../../../../shared/terminal/replay/pty-main-buffer-snapshot'
 import { tryGetProviderForPty } from '../../../providers/pty/registry'
@@ -36,7 +36,7 @@ export function installPtySnapshotIpcHandlers(deps: {
       }
       const scrollbackRows = normalizeSnapshotScrollbackRows(args.opts?.scrollbackRows)
       try {
-        const runtimeSeqBeforeSnapshot = runtime.getPtyOutputSequence(args.id)
+        const runtimeSeqBeforeSnapshot = runtime.parts.output.getPtyOutputSequence(args.id)
         const providerSnapshotRequired = providerSnapshotRequiredPtys.has(args.id)
         const providerSnapshot = providerSnapshotRequired
           ? await tryGetProviderForPty(args.id)?.getBufferSnapshot?.(args.id, {
@@ -103,7 +103,7 @@ export function installPtySnapshotIpcHandlers(deps: {
     if (!runtime || typeof args?.id !== 'string' || args.id.length === 0) {
       return null
     }
-    return runtime.getTerminalSideEffectSnapshot(args.id)
+    return runtime.parts.output.getTerminalSideEffectSnapshot(args.id)
   })
 
   installPowerSignalBreadcrumbs()

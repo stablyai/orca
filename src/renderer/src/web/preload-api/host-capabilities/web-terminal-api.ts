@@ -41,6 +41,7 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
     rendererDispatcherReady: () => {},
     setActiveRendererPty: () => {},
     setRendererPtyVisible: () => {},
+    prioritizeRestore: () => {},
     setHiddenRendererPty: () => {},
     setPtyDeliveryInterest: () => {},
     // Why: remote-runtime PTYs are never hidden-gate markable, so there's no main-side responder to feed.
@@ -131,6 +132,7 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
       resetFolderAccess: () => Promise.resolve({ outcome: 'unsupported' as const }),
       // Why: the host daemon's /proc evidence is not reachable from a web client.
       severedDaemon: () => Promise.resolve({ severed: null }),
+      unkeptTerminals: () => Promise.resolve({ unkept: false }),
       restartSeveredDaemon: () =>
         Promise.resolve({ status: 'refused' as const, reason: 'not-severed' as const })
     }

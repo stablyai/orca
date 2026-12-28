@@ -112,8 +112,8 @@ export function HandToBotFlow({
     worktree,
     agents.map((row) => row.agentType)
   )
-  const picked = bots.find((bot) => botRefKey(bot) === pickedKey) ?? null
   const shown = filterByName(bots, query, (bot) => bot.name)
+  const picked = shown.find((bot) => botRefKey(bot) === pickedKey) ?? null
   const name = worktree.displayName
 
   /** Moves the workspace, then tells the bot in `chat`. When either fails the picker stays open on
@@ -206,6 +206,7 @@ export function HandToBotFlow({
         )}
         // Its Home is open by now, if it could open; the hand-over is its first turn there.
         onCreated={(bot) => {
+          setQuery('')
           setMadeBotKey(botRefKey(bot))
           setPickedKey(botRefKey(bot))
           setBusy(true)
@@ -268,7 +269,9 @@ export function HandToBotFlow({
           }}
         >
           <div>
-            {bots.length > FILTER_FROM ? <BotPickFilter value={query} onChange={setQuery} /> : null}
+            {bots.length > FILTER_FROM || query !== '' ? (
+              <BotPickFilter value={query} onChange={setQuery} />
+            ) : null}
             <BotPickRows>
               <BotPickRow
                 onClick={() => setStep('new')}

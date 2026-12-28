@@ -7,7 +7,7 @@ import {
   applyHermesPluginSourceEdits,
   isUnsetHermesValue
 } from './hermes-config-source-edits'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 function preserveRemovedComments(sequence: YAMLSeq, removed: unknown[], first: unknown): void {
   const comments = removed.flatMap((node) =>

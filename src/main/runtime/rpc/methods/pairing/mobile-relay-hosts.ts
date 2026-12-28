@@ -9,8 +9,8 @@ import {
   MOBILE_RELAY_HOSTS_LIST_METHOD,
   MOBILE_RELAY_HOSTS_UNWATCH_ROWS_METHOD,
   MobileRelayHostWorktreesParamsSchema
-} from '../../../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import { MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
+} from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { RelayPhoneReader } from '../../../mobile-desktop-relay/mobile-relay-host-rows-announcer'
 
 // Per relayed server, so a phone's re-read after one row changed hashes that row, not the whole server.
@@ -96,8 +96,12 @@ export const MOBILE_RELAY_HOSTS_METHODS = [
         params,
         serverRowHashes(params.hostId)
       )
-      // Preserve tooLarge across full, delta, and unchanged replies when asleep fallback rows are present.
-      return result.tooLarge ? { ...snapshot, tooLarge: true as const } : snapshot
+      // Unchanged replies omit the envelope but still belong to this server process.
+      if ('unchanged' in snapshot) {
+        const { worktrees: _rows, ...metadata } = result
+        return { ...snapshot, ...metadata }
+      }
+      return snapshot
     }
   }),
   defineMethod({

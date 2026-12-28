@@ -100,7 +100,7 @@ function projectsStillVisible(
     return true
   }
   const { runtime } = context
-  const own = runtime
+  const own = runtime.parts.catalog
     .listVisibleRepos()
     .filter((repo) => !repo.executionHostId?.startsWith('runtime:'))
   const published = projects.some((project) => project.hostId.startsWith('runtime:'))
@@ -234,7 +234,7 @@ export function workspaceMatchesStillPresent(
   // A failed or timed-out scan still lists its repo's last rows. They prove neither presence nor absence.
   const scanned = (confirmed ?? snapshotRows)?.scannedRepoKeys
   const unverified = scanned
-    ? runtime
+    ? catalog
         .listVisibleRepos()
         .filter(
           (repo) =>

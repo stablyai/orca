@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect } from 'react'
 import { Pencil, StickyNote } from 'lucide-react'
+import { Collapse } from '@/components/ui/collapse'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { SelectedTextCopyMenu } from '@/components/clipboard/SelectedTextCopyMenu'
 import { useTranslate } from '@/i18n/use-translate'
@@ -12,11 +13,11 @@ import {
   WorktreeCardDetailSection,
   WorktreeCardDetailSectionContent
 } from '../../sidebar/workspace-card/details/WorktreeCardDetailSection'
+import { useWslHostOffForRepo } from '../../sidebar/workspace-card/review/use-wsl-host-off-review'
 import { WorktreeCardTaskDetailSection } from '../../sidebar/workspace-card/review/WorktreeCardTaskDetailSection'
 import { getWorktreeCardTaskActions } from '../../sidebar/workspace-card/review/worktree-card-task-actions'
 import { WorktreeCardReviewDetailSection } from '../../sidebar/workspace-card/review/WorktreeCardReviewDetailSection'
 import { WorktreeCardAutomationDetailSection } from '../../sidebar/workspace-card/details/WorktreeCardAutomationDetailSection'
-import { WorktreeCardCliDetailSection } from '../../sidebar/workspace-card/details/WorktreeCardCliDetailSection'
 import { WorktreeCardPortsDetails } from '../../sidebar/workspace-card/details/WorktreeCardPorts'
 import { WORKTREE_NATIVE_CONTEXT_MENU_ATTR } from '../../sidebar/workspace-actions/context-menu/worktree-context-menu-policy'
 import { useWorktreeCardDetailsHoverControl } from '../../sidebar/workspace-card/details/worktree-card-details-hover-state'
@@ -149,6 +150,7 @@ function ActivityThreadHoverCardContent({
 }): React.JSX.Element {
   const t = useTranslate()
   const { worktree, repo } = thread
+  const hostOff = useWslHostOffForRepo(repo ?? undefined)
   const foundation = useWorktreeCardFoundation({ worktree, repo: repo ?? undefined })
   const review = useWorktreeCardReviewDetails({
     worktree,
@@ -178,7 +180,7 @@ function ActivityThreadHoverCardContent({
     showJiraIssue: true,
     showPR: true,
     showAutomation: true,
-    showCli: true,
+    showCli: false,
     showComment: true,
     showPorts: true,
     issueDisplay: linked.issueDisplay,
@@ -227,7 +229,7 @@ function ActivityThreadHoverCardContent({
       onDoubleClick={(event) => event.stopPropagation()}
       onAuxClickCapture={onAuxClickCapture}
     >
-      <SelectedTextCopyMenu className="space-y-3">
+      <SelectedTextCopyMenu className="space-y-2">
         <ActivityThreadHoverCardSummary
           thread={thread}
           settings={foundation.settings}
@@ -237,26 +239,41 @@ function ActivityThreadHoverCardContent({
           canJumpToWorkspace={canJumpToWorkspace}
         />
         {/* Pull Request / Review */}
-        <WorktreeCardReviewDetailSection
-          review={secondary.hoverReview}
-          onManageLinks={dismissAndRun(foundation.handleManageLinks)}
-          reviewMenuOpen={detailsHoverControl.reviewMenuOpen}
-          onReviewMenuOpenChange={detailsHoverControl.handleReviewMenuOpenChange}
-          onOpenReviewInOrca={secondary.handleOpenReviewInOrca}
-          onOpenLink={onOpenLink}
-          onUnlinkReview={secondary.canUnlinkReview ? secondary.handleUnlinkReview : undefined}
-          closeHover={detailsHoverControl.closeHover}
-        />
+        <Collapse open={Boolean(secondary.hoverReview)} className="!mt-0">
+          <div className="pt-2">
+            <WorktreeCardReviewDetailSection
+              review={secondary.hoverReview}
+              stale={hostOff}
+              onManageLinks={dismissAndRun(foundation.handleManageLinks)}
+              reviewMenuOpen={detailsHoverControl.reviewMenuOpen}
+              onReviewMenuOpenChange={detailsHoverControl.handleReviewMenuOpenChange}
+              onOpenReviewInOrca={secondary.handleOpenReviewInOrca}
+              onOpenLink={onOpenLink}
+              onUnlinkReview={secondary.canUnlinkReview ? secondary.handleUnlinkReview : undefined}
+              closeHover={detailsHoverControl.closeHover}
+            />
+          </div>
+        </Collapse>
 
-        <WorktreeCardTaskDetailSection
-          issue={secondary.hoverIssue}
-          linearIssue={secondary.hoverLinearIssue}
-          jiraIssue={secondary.hoverJiraIssue}
-          actions={taskActions}
-          onMenuOpenChange={detailsHoverControl.handleIssueMenuOpenChange}
-          onOpenLink={onOpenLink}
-          onManageLinks={dismissAndRun(foundation.handleManageLinks)}
-        />
+        <Collapse
+          open={Boolean(
+            secondary.hoverIssue || secondary.hoverLinearIssue || secondary.hoverJiraIssue
+          )}
+          className="!mt-0"
+        >
+          <div className="pt-2">
+            <WorktreeCardTaskDetailSection
+              issue={secondary.hoverIssue}
+              linearIssue={secondary.hoverLinearIssue}
+              jiraIssue={secondary.hoverJiraIssue}
+              stale={hostOff}
+              actions={taskActions}
+              onMenuOpenChange={detailsHoverControl.handleIssueMenuOpenChange}
+              onOpenLink={onOpenLink}
+              onManageLinks={dismissAndRun(foundation.handleManageLinks)}
+            />
+          </div>
+        </Collapse>
 
         {/* Automation Provenance */}
         {secondary.metaAutomationProvenance && (
@@ -273,11 +290,6 @@ function ActivityThreadHoverCardContent({
                 : undefined
             }
           />
-        )}
-
-        {/* CLI Provenance */}
-        {secondary.metaCliProvenance && (
-          <WorktreeCardCliDetailSection provenance={secondary.metaCliProvenance} />
         )}
 
         {/* Notes / Comment */}
@@ -309,6 +321,7 @@ function ActivityThreadHoverCardContent({
           <WorktreeCardPortsDetails
             ports={foundation.workspacePorts}
             runtimeTarget={foundation.workspacePortTarget}
+            collapsible
           />
         )}
       </SelectedTextCopyMenu>

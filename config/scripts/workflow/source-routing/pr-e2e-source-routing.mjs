@@ -13,6 +13,14 @@ const isProductSource = (file) => E2E_SPEC_RE.test(file) || !isTestFile(file)
 
 export const PR_E2E_SOURCE_ROUTES = [
   {
+    id: 'native-chat.image-notes',
+    specs: ['tests/e2e/golden-journeys/golden-chat-image-notes.spec.ts'],
+    // Covers typed notes surviving every way out of a note, and reaching the message box.
+    matches: (file) =>
+      isProductSource(file) &&
+      file.startsWith('src/renderer/src/components/native-chat/media/notes/')
+  },
+  {
     id: 'terminal.windows-wsl-launch-and-paste',
     specs: ['tests/e2e/golden-journeys/golden-tab-bar-agent-launch.spec.ts'],
     // Covers the IPC, daemon PTY, preload and renderer owners the WSL launch crosses.
@@ -38,7 +46,7 @@ export const PR_E2E_SOURCE_ROUTES = [
     // Covers keys typed into a new local terminal before main's start binds its PTY.
     matches: (file) =>
       isProductSource(file) &&
-      /^(?:src\/main\/(?:pty|ipc\/pty|providers\/pty|runtime\/terminal\/(?:layout|view))\/|src\/main\/runtime\/terminal\/(?:lifecycle\/(?:endpoint-reattach-wait|pty-exit-listeners|pty-liveness)|surface\/(?:pane-start-statuses|restored-handle-panes))\.ts$|src\/renderer\/src\/(?:components\/terminal-pane\/(?:pty-connection|pty-transport|input)|runtime\/hosted-terminals\/identity|store\/terminals\/tabs\/creation)\/|src\/renderer\/src\/(?:lib\/pane-manager\/pane-focus\/(?:focus-terminal-tab-surface|focused-pane-rim-flash)|lib\/terminal\/input\/terminal-pty-input-transaction|lib\/text-input\/ime\/terminal-ime-input-context-refresh|store\/terminals\/pty\/legacy-relay-bridge-panes)\.ts$|tests\/layout-owner-e2e\/helpers\/window-tab-main-start-harness\.ts$)/.test(
+      /^(?:src\/main\/(?:pty|ipc\/pty|providers\/pty|runtime\/terminal\/(?:layout|pty|view))\/|src\/main\/runtime\/terminal\/(?:lifecycle\/(?:endpoint-reattach-wait|pty-exit-listeners|pty-liveness)|surface\/(?:pane-start-statuses|restored-handle-panes))\.ts$|src\/renderer\/src\/(?:components\/terminal-pane\/(?:pty-connection|pty-transport|input)|runtime\/hosted-terminals\/identity|store\/terminals\/tabs\/creation)\/|src\/renderer\/src\/(?:lib\/pane-manager\/pane-focus\/(?:focus-terminal-tab-surface|focused-pane-rim-flash)|lib\/terminal\/input\/terminal-pty-input-transaction|lib\/text-input\/ime\/terminal-ime-input-context-refresh|store\/terminals\/pty\/legacy-relay-bridge-panes)\.ts$|tests\/layout-owner-e2e\/helpers\/window-tab-main-start-harness\.ts$)/.test(
         file
       )
   },

@@ -1,6 +1,6 @@
 import type { BackendDocumentDirect } from './backend-document-peers'
 import type { IPtyProvider } from '../providers/pty/provider-contract'
-import type { PtyIpcSession, PtyRendererDelivery } from '../ipc/pty/session'
+import type { PtyIpcSession } from '../ipc/pty/session'
 import { BackendAdoptedPtys, type BackendAdoptedPtyHooks } from './backend-adopted-ptys'
 import {
   BackendTerminalDocumentRegistry,
@@ -9,21 +9,28 @@ import {
 import type {
   BackendRuntimeTerminalInvokeParams,
   BackendRuntimeTerminalNotifyParams
-} from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 import { createBackendSyntheticSenderRegistry } from './backend-core-ipc-host'
-import { setPtyHostBindings, type PtyIpcSurface } from '../ipc/pty/pty-host-bindings'
+import {
+  setPtyHostBindings,
+  type PtyIpcEvent,
+  type PtyIpcSurface,
+  type PtyWebContents
+} from '../runtime/terminal/pty/pty-host-bindings'
 import {
   createRuntimeTerminalFitHandlers,
   type RuntimeTerminalFitHandlers
 } from '../ipc/runtime-terminal-fit-handlers'
-import { setRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
+import {
+  setRuntimeDesktopSurface,
+  type RuntimeDesktopSurface
+} from '../runtime/construction/runtime-desktop-surface'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+
+export type BackendDesktopWindowSurface = Partial<RuntimeDesktopSurface>
 
 type PtyInvokeListener = Parameters<PtyIpcSurface['handle']>[1]
 type PtyOnListener = Parameters<PtyIpcSurface['on']>[1]
-type PtyInvokeEvent = Parameters<PtyInvokeListener>[0]
-type PtyOnEvent = Parameters<PtyOnListener>[0]
-type SyntheticSender = PtyRendererDelivery['webContents']
 type Direct = Required<BackendDocumentDirect>
 
 export type BackendTerminalIpcHost = {
@@ -38,6 +45,7 @@ export type BackendTerminalIpcHost = {
     sendTerminalSideEffects: typeof sendTerminalSideEffects
   }
   attachRuntime(runtime: OrcaRuntimeService): void
+  setWindowSurface(surface: BackendDesktopWindowSurface | null): void
   invoke(params: BackendRuntimeTerminalInvokeParams, signal: AbortSignal): Promise<unknown>
   notify(params: BackendRuntimeTerminalNotifyParams): void
   cleanupSender(senderId: number): void
@@ -81,6 +89,7 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
 
   let documents: BackendTerminalDocumentRegistry | undefined
   let adopted: BackendAdoptedPtys | undefined
+  let windowSurface: BackendDesktopWindowSurface | null = null
   setPtyHostBindings({
     ipc: ipcSurface,
     windowKeyOfSender: (sender) => documents?.windowKeyOfSender(sender) ?? null,
@@ -89,22 +98,24 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
   })
   setRuntimeDesktopSurface({
     showNotification: () => false,
-    hasWindow: () => false,
-    hasLiveRenderer: () => false,
-    sendToWindow: () => false,
-    requestRenderer: () => Promise.reject(new Error('No renderer window available')),
+    hasWindow: (id) => windowSurface?.hasWindow?.(id) ?? false,
+    hasLiveRenderer: (id) => windowSurface?.hasLiveRenderer?.(id) ?? false,
+    sendToWindow: (id, ch, payload) => windowSurface?.sendToWindow?.(id, ch, payload) ?? false,
+    requestRenderer: (id, req) =>
+      windowSurface?.requestRenderer?.(id, req) ??
+      Promise.reject(new Error('No renderer window available')),
+    windowIdOfKey: (key) => windowSurface?.windowIdOfKey?.(key) ?? null,
+    rendererIdOfWindow: (id) => windowSurface?.rendererIdOfWindow?.(id) ?? null,
     isResourceViewVisible: (rendererId) => (admittedResourceViewCounts.get(rendererId) ?? 0) > 0
   })
 
   const createSyntheticEvent = (
-    sender: SyntheticSender,
+    sender: PtyWebContents,
     isMainWindow?: boolean
-  ): PtyInvokeEvent & PtyOnEvent & { trustedMainWindow?: boolean } =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Synthetic event carries the validated sender proxy and trustedMainWindow flag for backend-hosted PTY handlers.
-    ({
-      sender,
-      ...(isMainWindow ? { trustedMainWindow: true } : {})
-    }) as unknown as PtyInvokeEvent & PtyOnEvent & { trustedMainWindow?: boolean }
+  ): PtyIpcEvent & { trustedMainWindow?: boolean } => ({
+    sender,
+    ...(isMainWindow ? { trustedMainWindow: true } : {})
+  })
 
   const dispatchNotify = (channel: string, senderId: number, args: unknown[]): void => {
     const listeners = onListeners.get(channel)
@@ -182,7 +193,10 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
       if (documents) {
         runtime.windowOwnership.setPorts({ ptys: documents })
       }
-      terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime)
+      terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime.parts.views)
+    },
+    setWindowSurface(surface: BackendDesktopWindowSurface | null): void {
+      windowSurface = disposed ? null : surface
     },
 
     async invoke(params, signal): Promise<unknown> {
@@ -332,6 +346,7 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
       invokeHandlers.clear()
       onListeners.clear()
       terminalFitHandlers = null
+      windowSurface = null
       setPtyHostBindings({})
       setRuntimeDesktopSurface(null)
     }

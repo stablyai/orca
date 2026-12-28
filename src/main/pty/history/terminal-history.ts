@@ -10,8 +10,8 @@ import {
 } from './fish-history-session'
 import { dropInheritedOrcaHistFile } from './worktree-history-file-path'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
-import { toLinuxPath } from '../../../shared/file-access/wsl-paths'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { toLinuxPath } from '#shared/file-access/wsl-paths'
+import { errorMessage } from '#shared/errors/error-message'
 import { getHistoryRoot, getHistoryRootWsl } from './terminal-history-paths'
 import { hashWorktreeId } from './terminal-history-id'
 

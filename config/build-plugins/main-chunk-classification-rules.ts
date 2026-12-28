@@ -136,6 +136,8 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/runtime/rpc/methods/host-management/managed-runtime-install.ts',
   // The new-tab menu's shell checks on Windows; packed-backend-lazy-misc would also load every lazy domain.
   '/src/main/runtime/rpc/methods/host-management/host-capabilities.ts',
+  // Stats & usage settings; the same reason.
+  '/src/main/runtime/rpc/methods/host-management/stats.ts',
   // Initial renderer requests, including the empty workspace.
   '/src/main/ipc/browser/desktop-browser-bridge-wiring.ts',
   // Shared with Windows move recovery before there is a browser client host.

@@ -19,6 +19,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
+import { keptUnlistedLineageIds } from '../../../workspaces/removal/kept-unlisted-worktrees'
 import { pruneLineageForMissingRepoWorktrees } from '../../../workspaces/catalog/worktree-lineage-pruning'
 import { getLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import {
@@ -176,7 +177,12 @@ export async function scanRepoWorktreeRows(
   const lineage =
     scan.ok && (deps.claimLineagePrune ? deps.claimLineagePrune(scan) : { scanGeneration })
   if (lineage) {
-    pruneLineageForMissingRepoWorktrees(store, repo, gitWorktrees, lineage)
+    pruneLineageForMissingRepoWorktrees(store, repo, gitWorktrees, {
+      ...lineage,
+      preservedMetadataCandidateIds: new Set(
+        await keptUnlistedLineageIds(store, repo, gitWorktrees)
+      )
+    })
   }
   const confirmedForSearch =
     rawScan?.ok ||

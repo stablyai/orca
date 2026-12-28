@@ -20,6 +20,7 @@ import {
   fetchProjectGroupCatalogForTarget,
   mergeFetchedProjectGroupCatalog
 } from './project-group-catalog'
+import { noteLiveProjectGroupCatalogApplied } from '../repos/saved-host-catalog-rows'
 
 export function createProjectGroupCatalogActions(
   set: AppStoreSet,
@@ -33,6 +34,7 @@ export function createProjectGroupCatalogActions(
       if (!isHostCatalogFenceCurrent(get, fence)) {
         return s
       }
+      noteLiveProjectGroupCatalogApplied(get, catalog.hostId)
       const { projectGroups } = mergeFetchedProjectGroupCatalog(catalog, s.projectGroups)
       const validHookOwners = new Set(
         projectGroups.filter((group) => group.parentPath).map(projectGroupHookTrustKey)

@@ -1,5 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
-import { killSpawnedRipgrepProcess } from '../../../shared/ripgrep/ripgrep-process-availability'
+import { killSpawnedRipgrepProcess } from '#shared/ripgrep/ripgrep-process-availability'
 
 export type FilesystemListingProcess = {
   child: ChildProcess

@@ -1,4 +1,4 @@
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import { ProviderRelayError } from '../protocol/provider-relay-error'
 import type { ProviderRelaySpawnResult } from '../protocol/daemon-provider-relay-protocol'

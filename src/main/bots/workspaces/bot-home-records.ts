@@ -2,7 +2,7 @@
 // are found by its home without scanning every record. The one seam between bots and the record store's
 // commit hooks (onRecordsChanged, conversationCount, recordStamp, lineageRevision): a store rewrite
 // re-wires this file only.
-import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecordReader } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 
 /** A committed record and the workspace it was in and is in now (undefined: not there). */

@@ -12,7 +12,7 @@ const MAX_FILES = 4
 const MAX_BYTES = 64 * 1024 * 1024
 
 /** The clone's shared cache directory, or null when it must not be used. */
-function sharedDirectory(root, name, disableVariable) {
+export function sharedCacheDirectory(root, name, disableVariable) {
   if (process.env.CI || process.env[disableVariable] === '0') {
     return null
   }
@@ -48,10 +48,12 @@ function readEntries(file) {
 }
 
 function writeEntries(file, entries) {
-  const body = JSON.stringify([...entries])
+  // Joining the checksum to a large Unicode string can create a second UTF-16 copy.
+  const body = Buffer.from(JSON.stringify(entries))
+  const header = Buffer.from(`${hash('sha256', body)}\n`)
   const staging = `${file}.${randomUUID()}`
   try {
-    fs.writeFileSync(staging, `${hash('sha256', body)}\n${body}`, { flag: 'wx', mode: 0o600 })
+    fs.writeFileSync(staging, Buffer.concat([header, body]), { flag: 'wx', mode: 0o600 })
     fs.renameSync(staging, file)
   } finally {
     fs.rmSync(staging, { force: true })
@@ -83,7 +85,7 @@ export function openCloneResultCache(root, { name, disableVariable, signature, m
   let loadedStamp = null
   let entries = new Map()
   try {
-    const directory = sharedDirectory(root, name, disableVariable)
+    const directory = sharedCacheDirectory(root, name, disableVariable)
     if (directory) {
       file = path.join(directory, `${signature()}.json`)
       loadedStamp = fileStamp(file)

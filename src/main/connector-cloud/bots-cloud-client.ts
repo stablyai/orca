@@ -28,7 +28,8 @@ import {
   ConnectorGitHubUsersResponse
 } from '../../shared/connector-bot-github-contract'
 import { discordCloudAnswer, discordCloudClient } from './connector-discord-cloud-client'
-import { teamsCloudClient } from './connector-teams-cloud-client'
+import { connectStartFields, type ConnectStartOptions } from './connector-connect-start'
+import { teamsAnswer, teamsCloudClient } from './connector-teams-cloud-client'
 import {
   ConnectorAccessRequest,
   ConnectorAccessRequestList,
@@ -70,7 +71,8 @@ const SOURCE_ANSWERS: Record<
   linear: linearAnswer,
   github: gitHubAnswer,
   slack: offAnswer(BOT_SLACK_SIGN_IN_OFF),
-  discord: discordCloudAnswer
+  discord: discordCloudAnswer,
+  teams: teamsAnswer
 }
 
 function sourceAnswer(
@@ -225,9 +227,7 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
     /** Starts the one-trip sign-in; it returns to `loopback` or, without one, to orca://<source>/link. */
     startConnect: async (
       source: ConnectorConnectSource,
-      options: {
-        loopback: { port: number; nonce: string } | null
-        switchAccount: boolean
+      options: ConnectStartOptions & {
         loginKey?: string
         addAccess?: { workspace?: string }
       }
@@ -237,11 +237,7 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
           `${CONNECTOR_PATHS[source]}/connect`,
           // The contract's own check: a loopback whole or not at all, switchAccount only when set.
           ConnectorConnectStartRequestSchema.parse({
-            v: 1,
-            ...(options.loopback
-              ? { loopbackPort: options.loopback.port, loopbackNonce: options.loopback.nonce }
-              : {}),
-            ...(options.switchAccount ? { switchAccount: true } : {}),
+            ...connectStartFields(options),
             ...(options.loginKey ? { loginKey: options.loginKey } : {}),
             ...(options.addAccess ? { addAccess: options.addAccess } : {})
           }),

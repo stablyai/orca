@@ -1,15 +1,16 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { describe, expect, it } from 'vitest'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { OwnerNotice } from '../../runtime/push/notifications/runtime-mobile-notification-controller'
-import type { AutomationResultNote } from '../../../shared/bots/automations/bot-automation-result-note'
+import type { AutomationResultNote } from '#shared/bots/automations/bot-automation-result-note'
 import { makeTestBot } from '../core/bot.test-fixture'
 import {
   createBotAutomationDispatcher,
   type BotAutomationSessions
 } from '../../automations/bot-automation-launch'
 import { createAutomationLaunchGate } from '../../automations/launch/automation-launch-gate'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import { parseAgentSessionOperationTimestamp } from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { Automation } from '#shared/automations/automation-definition'
+import { parseAgentSessionOperationTimestamp } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { automationRunOperationId } from '../../automations/launch/automation-run-operation'
 import {
   deliverBotRunResult,
@@ -114,14 +115,19 @@ describe('deliverBotRunResult status table', () => {
       homeOf: () => 'owner'
     }
     const h = harness({ cloudSignedOut: () => true })
-    const dispatch = createBotAutomationDispatcher(sessions, {
-      watch: async () => ({
-        next: async () => ({ outcome: 'success', message: 'Report ready.' }),
-        dispose: () => {}
-      }),
-      deliver: (result) => deliverBotRunResult(h.deps, result),
-      couldNotStart: () => {}
-    })
+    const dispatch = createBotAutomationDispatcher(
+      sessions,
+      {
+        watch: async () => ({
+          next: async () => ({ outcome: 'success', message: 'Report ready.' }),
+          dispose: () => {}
+        }),
+        deliver: (result) => deliverBotRunResult(h.deps, result),
+        couldNotStart: () => {}
+      },
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
+    )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBotAutomationDispatcher reads only these automation fields.
     const automation = {
       id: 'auto-1',

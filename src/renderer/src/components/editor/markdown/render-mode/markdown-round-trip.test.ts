@@ -177,6 +177,23 @@ describe('rich markdown round trip', () => {
   })
 
   it.each([
+    [
+      '- Open\n\n    <img src="a.png" width="9">\n\n    Then **pick**.\n\n- Save',
+      '- Open\n    <img src="a.png" width="9">\n\n    Then **pick**.\n- Save'
+    ],
+    ['- [ ] Open\n\t<br>\n- [ ] Save', '- [ ] Open\n    <br>\n- [ ] Save'],
+    [
+      '10. Open\n    <!-- a -->\n    Then.\n11. Save',
+      '10. Open\n    <!-- a -->\n\n    Then.\n11. Save'
+    ],
+    ['1. one\n\n2. two\n<br>\n    text', '1. one\n2. two\n   <br>\n\n    text'],
+    ['- a\n  - b\n\n  <br>\n- c', '- a\n  - b\n  \n  <br>\n- c'],
+    ['- a\n\nb\n\n    <br>', '- a\n\nb\n\n    <br>']
+  ])('keeps an HTML line inside its list step in %j', (source, expected) => {
+    expect(roundTripMarkdown(source)).toBe(expected)
+  })
+
+  it.each([
     ['- \n- b', '- \n- b'],
     ['* \n* b\n', '- \n- b'],
     ['> - \n> - b\n', '> - \n> - b'],
@@ -328,7 +345,7 @@ describe('rich markdown ordered list start numbers', () => {
     [' 9. Run tests\n10. Publish\n11. Verify', '9. Run tests\n10. Publish\n11. Verify'],
     [
       '1. Release\n\n    9. Run tests\n   10. Publish\n   11. Verify\n2. Done',
-      '1. Release\n   9. Run tests\n   10. Publish\n   11. Verify\n2. Done'
+      '1. Release\n   \n   9. Run tests\n   10. Publish\n   11. Verify\n2. Done'
     ],
     ['  1. a\n1. b\n2. c', '1. a\n2. b\n3. c'],
     [' 1. a\n2. b\n 3. c', '1. a\n2. b\n3. c']
