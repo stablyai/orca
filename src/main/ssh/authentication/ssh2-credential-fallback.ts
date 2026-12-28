@@ -7,15 +7,19 @@ import { buildConnectConfig } from '../connection/ssh-connect-config'
 import type { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
 import {
   isAgentFallbackError,
+  isAuthError,
+  isGssapiOnlyDenial,
   isGssapiSystemSshFallbackCandidate,
   isPassphraseError,
   isSsh2AlgorithmNegotiationError,
-  isSystemSshFallbackError
+  isSystemSshFallbackError,
+  isUnansweredAgentSignatureError
 } from '../connection/reconnect/ssh-reconnect-error-classification'
 import { isHostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
 import { createCancelledConnectAttemptError } from '../connection/reconnect/ssh-connect-attempt-cancellation'
 import {
   didDeferKeyboardInteractive,
+  didHostListOnlyGssapi,
   didHostListPassword,
   didOfferKeyboardInteractive,
   getPassphrasePrivateKeyPath
@@ -29,6 +33,8 @@ type FailedSsh2Attempt = {
   resolved: SshResolvedConfig | null
   effectiveProxy: EffectiveProxy
   skippedIdentityFiles?: SkippedIdentityFiles
+  /** Why the Kerberos probe before this attempt failed; unset when none ran. */
+  gssapiProbeError?: unknown
 }
 
 /** What the fallback ladder reads from and drives on its connection attempt; getters read live state. */
@@ -119,6 +125,37 @@ function buildKeylessConfig(
   return buildConnectConfig(host.target, resolved, { keyboardInteractiveOnly: true })
 }
 
+/** True once connected, false to go on; throws for a host that accepts only Kerberos, as no key or password can sign in. */
+async function connectOrRejectGssapiOnlyHost(
+  host: Ssh2CredentialFallbackHost,
+  { config, resolved, effectiveProxy }: FailedSsh2Attempt,
+  firstError: Error,
+  authError: Error,
+  gssapiError: unknown
+): Promise<boolean> {
+  let listedConfig = config
+  // A locked key fails before ssh2 dials, so ask for the methods if neither the probe nor an earlier password shows them.
+  if (
+    isPassphraseError(firstError) &&
+    gssapiError instanceof Error &&
+    !isAuthError(gssapiError) &&
+    !host.cachedPassword()
+  ) {
+    listedConfig = buildKeylessConfig(host, resolved)
+    listedConfig.tryKeyboard = false
+    // Any other failure leaves the answer open, so the usual sign-in goes on.
+    if (!(await connectOrContinue(host, listedConfig, effectiveProxy))) {
+      return true
+    }
+  }
+  if (didHostListOnlyGssapi(listedConfig) || isGssapiOnlyDenial(gssapiError)) {
+    host.killProxyIfCurrent()
+    // Only the probe's own error tells a lost network from a refusal.
+    throw gssapiError ?? authError
+  }
+  return false
+}
+
 /** Walks the transport and credential fallbacks after the first ssh2 attempt fails; resolves once one connects. */
 export async function recoverFailedSsh2Attempt(
   err: unknown,
@@ -143,8 +180,8 @@ export async function recoverFailedSsh2Attempt(
     throw err
   }
 
-  // Cancellation must stop the credential and transport fallback chain.
-  if (host.isKeyboardInteractiveCancelled()) {
+  // Cancellation, or a user who is away, must stop the credential and transport fallback chain.
+  if (host.isKeyboardInteractiveCancelled() || isUnansweredAgentSignatureError(err)) {
     host.killProxyIfCurrent()
     throw err
   }
@@ -177,9 +214,15 @@ export async function recoverFailedSsh2Attempt(
   let authError = err
   let passphrasePromptHandled = false
   let credentialRetryConfig = config
+  let gssapiError = attempt.gssapiProbeError
 
   // ssh2 parses encrypted keys before agent auth; try agent first, then direct key fallback.
-  if (isAgentFallbackError(authError) && config.agent && !config.privateKey) {
+  if (
+    isAgentFallbackError(authError) &&
+    config.agent &&
+    !config.privateKey &&
+    !didHostListOnlyGssapi(config)
+  ) {
     const keyConfig = buildConnectConfig(host.target, resolved, {
       includeAgent: false,
       includePrivateKey: true,
@@ -247,13 +290,18 @@ export async function recoverFailedSsh2Attempt(
     try {
       await host.probeSystemSsh(resolved, true)
       return
-    } catch {
+    } catch (probeErr) {
       host.resetSystemTransportIfCurrent()
+      gssapiError = probeErr
     }
     // Publish cancellation, not stale auth failure, when another attempt supersedes the probe.
     if (!host.isCurrentAttempt()) {
       throw createCancelledConnectAttemptError()
     }
+  }
+
+  if (await connectOrRejectGssapiOnlyHost(host, attempt, err, authError, gssapiError)) {
+    return
   }
 
   // A locked key failed the first dial before the cached password was sent, so send it without the key.

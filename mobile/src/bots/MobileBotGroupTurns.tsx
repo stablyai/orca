@@ -1,3 +1,5 @@
+import { splitBotGroupAgentSwitch } from '../../../src/shared/bots/groups/bot-group-agent-switch-line'
+import { MobileNativeChatHarnessSwitchedDivider } from '../session/native-chat/transcript/MobileNativeChatDivider'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { memo, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
@@ -47,6 +49,12 @@ import {
 import { isQuietBotGroupWake } from '../../../src/shared/bots/groups/bot-group-quiet-wake'
 import type { MobileBotGroupSession } from './MobileBotGroupReader'
 import { MobileBotGroupLimitLine } from './MobileBotGroupLimitLine'
+import {
+  MobileBotGroupQuotedQuestion,
+  type MobileBotGroupFaces
+} from './MobileBotGroupQuotedQuestion'
+import type { MobileBotGroupQuestionJump } from './use-mobile-bot-group-question-jump'
+import type { BotGroupQuestion } from '../../../src/shared/bots/groups/bot-group-room-order'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
 import {
   deriveMobileBotGroupTurnHeader,
@@ -63,6 +71,9 @@ type MobileBotGroupTurnProps = {
   turn: BotGroupTurn
   line?: BotGroupMessage
   detached?: true
+  question?: BotGroupQuestion
+  faces: MobileBotGroupFaces
+  jump: MobileBotGroupQuestionJump
   client: RpcClient
   hostKey?: string
   visible?: boolean
@@ -97,6 +108,9 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
   workingElsewhere,
   line,
   detached,
+  question,
+  faces,
+  jump,
   queued,
   fontScale,
   onStop,
@@ -111,7 +125,11 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
   const messageStyles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const { items, expanded, toggleExpanded } = useMobileBotGroupTurnRows({
+  const {
+    items: rowItems,
+    expanded,
+    toggleExpanded
+  } = useMobileBotGroupTurnRows({
     client,
     groupId,
     threadId,
@@ -120,6 +138,7 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
     journalItems,
     visible
   })
+  const { agentSwitch, items } = useMemo(() => splitBotGroupAgentSwitch(rowItems), [rowItems])
   const canHide = Boolean(line || detached)
   const quiet = useMemo(
     () => canHide && isQuietBotGroupWake(turn, items, detached),
@@ -173,7 +192,8 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
     return nativeChatUndrawnQuietAnswers(messages, turnKeys, {
       automationTurns: nativeChatAutomationTurnKeys(messages, turnKeys),
       actingTurns: nativeChatActingTurnKeys(messages, turnKeys),
-      working: () => working
+      working: () => working,
+      botAnswers: true
     })
   }, [messages, turn.operationId, working])
   const fold = useMemo(
@@ -214,7 +234,11 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
     fold.foldableTurnKeys.has(turn.operationId) ||
     ((header.hasSavedStatus || turn.revoked) && Boolean(groupId) && turn.frozenItems === undefined)
   if (quiet) {
-    return null
+    return (
+      agentSwitch && (
+        <MobileNativeChatHarnessSwitchedDivider look={agentSwitch} fontScale={fontScale} />
+      )
+    )
   }
   if (openerKeepsTurn && (!working || workingElsewhere)) {
     return line ? <MobileBotGroupPeerRequestLine message={line} fontScale={fontScale} /> : null
@@ -230,7 +254,21 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
         <MobileNativeChatItemSourceContext.Provider value={itemSource}>
           <MobileNativeChatBotIdentityContext.Provider value={identity}>
             {line ? <MobileBotGroupPeerRequestLine message={line} fontScale={fontScale} /> : null}
-            <View style={styles.turn}>
+            {agentSwitch ? (
+              <MobileNativeChatHarnessSwitchedDivider look={agentSwitch} fontScale={fontScale} />
+            ) : null}
+            <View
+              ref={(view) => (view ? jump.drawn(turn.operationId, view) : undefined)}
+              style={styles.turn}
+            >
+              {question ? (
+                <MobileBotGroupQuotedQuestion
+                  question={question}
+                  faces={faces}
+                  fontScale={fontScale}
+                  onOpen={jump.open}
+                />
+              ) : null}
               <MobileNativeChatTurnStatus
                 pendingLabel={header.pendingLabel}
                 startedAt={clock?.startedAt ?? null}

@@ -1,7 +1,7 @@
 // Allows a chat's own attachment Reads (#53896) where the CLI was not given their folders.
 import { lstat, realpath } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
-import { isAgentSessionAttachmentStorePath } from '../../../../shared/agent-session/agent-session-attachments'
+import { isAgentSessionAttachmentStorePath } from '#shared/agent-session/agent-session-attachments'
 import { parseAgentSessionAttachmentStorePath } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
@@ -46,6 +46,13 @@ export async function claimedAttachmentRealPath(
   store: ClaudeAttachmentReadStore
 ): Promise<string | null> {
   try {
+    // By its text first: resolving a path outside the store can contact the network share it names.
+    if (
+      !parseAgentSessionAttachmentStorePath(store.rootDir, filePath) &&
+      !parseAgentSessionAttachmentStorePath(await realpath(store.rootDir), filePath)
+    ) {
+      return null
+    }
     await store.whenWritten(filePath)
     const [realRoot, realFile] = await Promise.all([realpath(store.rootDir), realpath(filePath)])
     const stored = parseAgentSessionAttachmentStorePath(realRoot, realFile)

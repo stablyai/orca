@@ -5,6 +5,7 @@ import type { StructuredAgentCopyLaunch } from '../installation/structured-agent
 import type { StructuredLaunchRequest } from './structured-agent-account-route'
 import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { toolFreeSession, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
+import type { SuggestInput, SuggestOutcome } from '../../../bots/look-around/bot-look-around-state'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import * as relayFront from '../../../provider-relay/provider-relay-front-pins'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -63,6 +64,8 @@ export type StructuredAgentLaunchBasis = Pick<
   permissionMode?: AgentChatPermissionChoice
   /** The session may only read: the agent's part adds its own enforcement of this mode. */
   readOnly: ReadOnlySessionMode | null
+  /** Set only for a look-around run: saves its suggestion without a shell. */
+  suggest?: (input: SuggestInput) => SuggestOutcome
   /** The run needs no tools (`toolFreeSession`): it gets no skills either, and a part that can't
    *  turn tools off refuses every request and stops the run at its first tool call. */
   toolFree: boolean
@@ -149,6 +152,7 @@ async function composedPart<L>(
   const refresh = sources.refreshAfterMissingProgram
   const readOnly = sources.readOnlySession?.(record.sessionId) ?? null
   const toolFree = toolFreeSession(readOnly)
+  const { suggestFromLook } = sources
   const basis: StructuredAgentLaunchBasis = {
     record,
     start,
@@ -211,6 +215,9 @@ async function composedPart<L>(
     // Ask, whatever the chat chose: the agent's part answers its asks from the read-only allow-list.
     ...(readOnly ? { permissionMode: 'ask' as const } : permissionMode ? { permissionMode } : {}),
     readOnly,
+    ...(readOnly === 'look-around' && suggestFromLook
+      ? { suggest: (input) => suggestFromLook(record.sessionId, input) }
+      : {}),
     toolFree
   }
   // A launch that resolves no tools leaves no earlier launch's pin behind.

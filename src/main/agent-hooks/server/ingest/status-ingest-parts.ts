@@ -93,6 +93,7 @@ export function createStatusIngestParts(rowParts: StatusRowParts, paneParts: Pan
     endings,
     reconciliation,
     pendingReads,
+    helperKills,
     interrupts
   })
   const normalizer = new LocalHookNormalizer({
@@ -134,7 +135,6 @@ export function createStatusIngestParts(rowParts: StatusRowParts, paneParts: Pan
     transcriptPrefetch,
     exits,
     paneGate,
-    observations,
     launchAuthority,
     followUp,
     transcriptPolls,

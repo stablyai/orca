@@ -1,5 +1,5 @@
 import type { Prompt } from 'ssh2'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { SshConnectionCallbacks } from '../connection/ssh-connection-callbacks'
 
 // Route password challenges through cached-password auth; other MFA prompts require fresh human answers.

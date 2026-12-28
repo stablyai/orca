@@ -93,6 +93,17 @@ async function syncGroupSeats(
       ...(changedBy ? { changedBy } : {})
     })
   }
+  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  // A paused bot's queued post would fail for good if its queue looked now.
+  if (previousSetup?.agent === committed.agent || bot?.paused || !runtime.bots.enabled()) {
+    return
+  }
+  // A post held by the old agent's usage limit can start on the new one now.
+  for (const id of seatIds) {
+    if (host.hasSession(id) && host.deps.store.getRecord(id)?.provider !== committed.agent) {
+      host.queued.refresh(id)
+    }
+  }
 }
 
 export function syncBotLaunchOptions(

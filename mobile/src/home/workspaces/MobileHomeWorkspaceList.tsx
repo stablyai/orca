@@ -6,6 +6,7 @@ import {
   type StyleProp,
   type ViewStyle
 } from 'react-native'
+import { closeSwipedRow } from '../../components/list/SwipeRowActions'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../../src/shared/repository/appearance/repo-badge-color'
 import { getWorktreeCardDetails } from '../../../../src/shared/worktree/row-display/card-properties'
 import { useRepoLookById } from '../../host-screen/catalog/host-repo-looks'
@@ -27,6 +28,7 @@ import type {
 import type { MobileViewState } from '../../worktree/workspace-list/workspace-view-settings'
 import { homeRepoKey } from './use-home-repo-catalogs'
 import type { MobileHomeTabTitleState } from '../tabs/MobileHomeTabHeader'
+import type { MobileLineageScope } from '../../worktree/agent-lineage/mobile-workspace-lineage'
 import { useSimpleWorkspaceList } from '../list-style/use-simple-workspace-list'
 
 /** The desktop list's sections in Simple rows, over every shown computer's workspaces. */
@@ -41,7 +43,9 @@ export function MobileHomeWorkspaceList(props: {
   /** The paired computer a row came from: two computers may list the same workspace id. */
   computerOf: (row: Worktree) => string | undefined
   tabTitle: MobileHomeTabTitleState
-  onOpen: (row: Worktree, paneKey?: string) => void
+  onOpen: (row: Worktree, computerId?: string, paneKey?: string) => void
+  onOpenMenu: (row: Worktree, computerId?: string) => void
+  onDelete: (row: Worktree, computerId?: string) => void
   onToggleCollapsed: (key: string) => void
   onToggleLineage: (item: WorkspaceListItem) => void
   empty: ReactElement | null
@@ -49,6 +53,7 @@ export function MobileHomeWorkspaceList(props: {
   contentContainerStyle: StyleProp<ViewStyle>
   /** Every listed row, for a parent's children line. */
   allRows: readonly Worktree[]
+  lineageScopeOf: (row: Worktree) => MobileLineageScope | undefined
   /** The computer a Simple row names; null when the list spans only one. */
   computerTitle: (row: Worktree) => string | null
 }) {
@@ -65,8 +70,11 @@ export function MobileHomeWorkspaceList(props: {
       }),
     [view.worktreeCardProperties, view.compactWorktreeCards, view.newCardStyle]
   )
-  const openRow = useCallback((row: Worktree) => onOpen(row), [onOpen])
   const { computerOf } = props
+  const openBotRow = useCallback(
+    (row: Worktree, paneKey?: string) => onOpen(row, computerOf(row), paneKey),
+    [onOpen, computerOf]
+  )
   // Bot rows keep the desktop card's drawing.
   const renderBotItem = useCallback(
     ({ item: { row, view: rowView } }: { item: WorkspaceListItem }) => (
@@ -83,8 +91,8 @@ export function MobileHomeWorkspaceList(props: {
         hideRepo={groupByRepo && !rowView.showProjectName}
         cardDetails={cardDetails}
         agentActivityDisplayMode={view.agentActivityDisplayMode}
-        onPress={openRow}
-        onAgentPress={onOpen}
+        onPress={openBotRow}
+        onAgentPress={openBotRow}
         statusLive
         onToggleLineage={searching ? ignoreToggle : onToggleLineage}
       />
@@ -95,8 +103,7 @@ export function MobileHomeWorkspaceList(props: {
       groupByRepo,
       cardDetails,
       view.agentActivityDisplayMode,
-      openRow,
-      onOpen,
+      openBotRow,
       searching,
       onToggleLineage
     ]
@@ -104,12 +111,15 @@ export function MobileHomeWorkspaceList(props: {
   const simpleList = useSimpleWorkspaceList({
     sections: props.sections,
     allRows: props.allRows,
+    lineageScopeOf: props.lineageScopeOf,
     collapsedGroups,
     searching,
     computerOf,
     computerTitle: props.computerTitle,
     groupByRepo,
-    onOpen: openRow,
+    onOpen,
+    onOpenMenu: props.onOpenMenu,
+    onDelete: props.onDelete,
     onToggleCollapsed,
     onToggleLineage,
     renderBotItem
@@ -129,6 +139,7 @@ export function MobileHomeWorkspaceList(props: {
         `${props.computerOf(row) ?? ''}\u0000${rowView.sectionListKey ?? getWorktreeRowIdentity(row)}`
       }
       stickySectionHeadersEnabled={false}
+      onScrollBeginDrag={closeSwipedRow}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
       renderSectionHeader={simpleList.renderSectionHeader}

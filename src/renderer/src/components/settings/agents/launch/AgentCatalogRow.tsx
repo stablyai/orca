@@ -321,6 +321,7 @@ export function AgentCatalogRow({
                     defaultArgs={defaultArgs}
                     argsOverride={argsOverride}
                     onSaveArgs={onSaveArgs}
+                    savesBeforeWindowClose
                     undoField={`${rowId}:arguments`}
                     choiceChips={
                       permissionChoice?.flag && !permissionChoice.argsSetPermission

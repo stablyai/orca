@@ -64,7 +64,7 @@ export function MobileFileMarkdownPreview({
           worktreeId
             ? (href, alt, width, layout) => {
                 if (!/^https?:\/\//i.test(href)) {
-                  const kind = classifyMobileArtifact(href.split(/[?#]/, 1)[0] ?? '')
+                  const kind = classifyMobileArtifact((href.split(/[?#]/, 1)[0] ?? '').trim())
                   if (kind !== 'image' && kind !== 'vector') {
                     return null
                   }

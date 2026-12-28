@@ -34,6 +34,7 @@ import { setActiveSink } from '../../observability/tracer'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../orca-runtime'
+import { RemoteServerLayoutManager } from '../workspace-layout/remote-server-layout-client'
 import {
   hasFullTrustWindow,
   registerAppWindow,
@@ -288,7 +289,10 @@ describe('multi-window ownership write gates and writer attribution', () => {
         key === SHARED_BOT_FOLDER
           ? workspaceIdentityOf(SHARED_BOT_HOST, key)
           : workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key),
-      closeTerminalSurfaceFromRenderer: closeSurfaceMock
+      parts: {
+        layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) },
+        tabClose: { closeTerminalSurfaceFromRenderer: closeSurfaceMock }
+      }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields read by registerSessionHandlers.
     registerSessionHandlers(

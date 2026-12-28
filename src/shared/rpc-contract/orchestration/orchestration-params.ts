@@ -106,7 +106,10 @@ export const CheckParams = lazyZodSchema(() =>
 export const ReplyParams = lazyZodSchema(() =>
   z.object({
     id: requiredString('Missing --id'),
-    body: requiredString('Missing --body'),
+    body: requiredString('Missing --body').refine(
+      (body) => body.trim().length > 0,
+      'Missing --body'
+    ),
     from: OptionalString,
     run: OptionalString,
     // Optional check: mail from a paired server always answers there.

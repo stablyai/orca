@@ -4,7 +4,10 @@ import { handleDaemonTerminalKill } from './daemon-terminal-kill'
 import { answerShutdown, answerShutdownIfIdle } from './daemon-shutdown-requests'
 import { handleDaemonFencedTermination } from './daemon-fenced-termination'
 import { performance } from 'node:perf_hooks'
-import { setPtyOwnerHostColors } from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
+import {
+  applyPtyOwnerDeviceThemes,
+  setPtyOwnerHostColors
+} from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
 import type { ConnectedDaemonClient, DaemonClientConnections } from './daemon-client-connections'
 import type { DaemonFileLog } from '../observability/daemon-file-log'
 import type { DaemonPtySpawnPreparations } from './daemon-pty-spawn-preparations'
@@ -112,6 +115,7 @@ export class DaemonRequestRouter {
         }
       case 'setColorQueryReplyColors':
         setPtyOwnerHostColors(request.payload.colors)
+        applyPtyOwnerDeviceThemes(request.payload)
         return {}
       case 'write':
         return this.write(

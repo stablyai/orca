@@ -95,27 +95,52 @@ describe('Claude reads of the shared attachment store (#53896)', () => {
       claim(own, 's1')
       claim(other, 's2')
       claim('.', 's1')
-      const given: unknown[] = []
+      const given: { folders?: string[]; readable?: string[] }[] = []
       const session: Parameters<typeof grantClaudeAttachmentFolders>[0] = {
         flagSettingsControl: 'supported',
         connection: {
           closed: false,
           applyFlagSettings: async (settings) => {
-            given.push(settings.permissions?.additionalDirectories)
+            given.push({
+              folders: settings.permissions?.additionalDirectories,
+              readable: settings.permissions?.allow
+            })
           }
         }
       }
       const send = () => grantClaudeAttachmentFolders(session, { sessionId: 's1' })
 
       await send()
-      expect(given).toEqual([[join(root, own)]])
+      expect(given).toEqual([
+        {
+          folders: [join(root, own)],
+          readable: [expect.stringMatching(`^Read\\(//.*/${own}/\\*\\*\\)$`)]
+        }
+      ])
 
       claim(later, 's1')
       await send()
-      expect(given.at(-1)).toEqual([join(root, own), join(root, later)])
+      expect(given.at(-1)?.folders).toEqual([join(root, later), join(root, own)])
 
       await send()
       expect(given).toHaveLength(2)
+
+      // Hundreds of working folders stop every sandboxed command, so older uploads are only readable.
+      const many = Array.from(
+        { length: 40 },
+        (_, index) => `44444444-4444-4444-8444-4444444444${index + 10}`
+      )
+      many.forEach((uploadId) => claim(uploadId, 's1'))
+      await send()
+      expect(given.at(-1)?.folders).toEqual(
+        many
+          .slice(-32)
+          .toReversed()
+          .map((uploadId) => join(root, uploadId))
+      )
+      expect(given.at(-1)?.readable).toHaveLength(42)
+      expect(given.at(-1)?.readable?.at(-1)).toContain(own)
+      expect(given.at(-1)?.readable?.join()).not.toContain(other)
     } finally {
       setAgentSessionAttachmentStore(null)
       db.close()
@@ -147,6 +172,10 @@ describe('Claude reads of the shared attachment store (#53896)', () => {
       }
       const linkToOwn = await linkTo(own, '11111111-1111-4111-8111-111111111111')
       const linkToOther = await linkTo(other, '22222222-2222-4222-8222-222222222222')
+      const elsewhere = await mkdtemp(join(dir, 'elsewhere-'))
+      const outsideRoot = join(elsewhere, 'agent-session-attachments')
+      await symlink(store.rootDir, outsideRoot, 'junction')
+      const outside = join(outsideRoot, basename(dirname(own)), basename(own))
 
       const outcome = async (filePath: string, reason: object, readOnly?: ReadOnlySessionMode) => {
         const abort = new AbortController()
@@ -176,6 +205,8 @@ describe('Claude reads of the shared attachment store (#53896)', () => {
 
       expect(await outcome(other, folder)).toBe('asked')
       expect(await outcome(linkToOther, folder)).toBe('asked')
+      // Refused by its text: resolving it could contact a network share the path names.
+      expect(await outcome(outside, folder)).toBe('asked')
       expect(await outcome(unsent, folder)).toBe('asked')
 
       const matchedAskRule = { source: 'policySettings', toolName: 'Read' }

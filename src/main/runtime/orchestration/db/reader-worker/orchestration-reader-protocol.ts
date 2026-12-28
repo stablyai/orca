@@ -14,7 +14,7 @@ import type {
 } from '../dispatch-context/dispatch-worker-reads'
 import type { CreatedDispatch } from '../dispatch-context/dispatches-created-by-any-read'
 import type { WorkerAttentionInput } from '../worker-terminal/worker-terminal-attention-query'
-import type { BotOrchestrationRawRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
+import type { BotOrchestrationRawRows } from '../../../../workspaces/cleanup/scan/workspace-cleanup-bot-orchestration-queries'
 import type {
   LinkedWorkerPrintEntry,
   PrintedRows

@@ -202,7 +202,7 @@ export function configureLocalPtyProvider(args: {
           workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId)
         )
       }
-      runtime?.onPtySpawned(id, incarnationId)
+      runtime?.parts.registry.onPtySpawned(id, incarnationId)
     },
     onExit: (id, code, incarnationId, cause) => {
       if (!isCurrentPtyExit({ id, incarnationId })) {
@@ -213,13 +213,19 @@ export function configureLocalPtyProvider(args: {
       args.invalidateHiddenRendererPtyTail?.(id)
       clearProviderPtyState(id, { exitProven: true })
       ptyOwnership.delete(id)
-      runtime?.onPtyExit(id, code, incarnationId, {
+      runtime?.parts.exits.onPtyExit(id, code, incarnationId, {
         providerExitObserved: true,
         ...(viewShown ? { viewShown } : {}),
         ...(cause ? { cause } : {})
       })
     },
     onData: (id, data, timestamp, sequenceChars, transformed) =>
-      runtime?.onPtyData(id, data, timestamp, sequenceChars ?? data.length, transformed)
+      runtime?.parts.ingestion.onPtyData(
+        id,
+        data,
+        timestamp,
+        sequenceChars ?? data.length,
+        transformed
+      )
   })
 }

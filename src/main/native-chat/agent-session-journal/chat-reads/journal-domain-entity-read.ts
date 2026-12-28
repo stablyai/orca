@@ -2,7 +2,7 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission,
   AgentJournalAcceptanceReceipt
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from '../journal-sql-point-read'
 import type { JournalSqlScope } from './journal-sql-scope'
 import { readJournalDomainItemDetail } from '../items/journal-domain-item-presentation'
@@ -12,7 +12,7 @@ import type { JournalHistoryOrigin } from '../context-epochs/journal-history-ori
 import type { JournalLatestStop } from '../context-epochs/journal-stop-turn-end'
 import { providerTimelineKeyPart } from '../../agent-session-timeline/provider-timeline-identity'
 import { readJournalStoredItem } from '../items/journal-stored-output-rows'
-import { parseAgentSessionLaunchedAccountJson } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { parseAgentSessionLaunchedAccountJson } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { boundedStoredJson, boundedStoredJsonSql } from '../output/journal-stored-json-bounds'
 import { readJournalDomainWaitingCardCount } from '../queued-messages/journal-domain-queue-revision'
 

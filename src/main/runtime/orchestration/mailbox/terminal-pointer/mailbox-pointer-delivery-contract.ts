@@ -12,7 +12,7 @@ import type {
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { WriteSettlement } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import type { DeferredPointerComposerState } from '../../../terminal/input/agent-composer-draft-reader'
-import type { LaunchedAgentForeground } from '../../../terminal/wait/launched-agent-foreground'
+import type { LaunchedAgentForeground } from '../../../terminal/wait/launched-agent-foreground-verdict'
 import type { TerminalRunFactsRegister } from '../../../terminal/lifecycle/terminal-run-facts'
 import type { DeferredReservedTypesByMailbox } from './mailbox-pointer-state'
 
@@ -48,6 +48,8 @@ export type PointerDeliveryDependencies<TWaiter extends OrchestrationMessageWait
 /** How delivery writes a pointer into its PTY and times the Enter after it. */
 export type OrchestrationPointerPty = {
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
+  /** The bytes that submit a typed notice; Enter when absent. */
+  readSubmitInput?: (ptyId: string) => Promise<string>
   /** When the agent's running turn began; null while it rests or nothing reports its turns. */
   getRunningTurnStart: (ptyId: string) => number | null
   onTerminalInput: TerminalRunFactsRegister['onInput']

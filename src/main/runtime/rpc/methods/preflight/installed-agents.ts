@@ -19,6 +19,7 @@ import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { installedStructuredChatAgents } from '../../../agent-session/launch/structured-agent-availability'
+import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../../workspaces/catalog/workspace-selector-candidates'
 
 type InstalledAgentsRuntime = Pick<
   OrcaRuntimeService,
@@ -51,7 +52,7 @@ export async function readOnWorkspaceAgentHost(
       selectedFolder =
         runtime.resolveManagedFolderWorkspace(params.worktreeId, params.worktreeHostId) ?? undefined
       if (!selectedFolder) {
-        throw new Error('selector_not_found')
+        throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
       }
     }
     const worktree = selectedFolder

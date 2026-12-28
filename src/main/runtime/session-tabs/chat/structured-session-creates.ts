@@ -1,5 +1,6 @@
 import { applyAgentCopyById } from '../../../../shared/agent-launch/catalog/agent-copies'
 import { agentCopySettingsRuntime as copyRuntime } from '../../agent-session/installation/structured-agent-copy-launch-resolver'
+import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -15,10 +16,7 @@ import {
   structuredAgentCliSourceFromEvidence,
   type StructuredAgentCliSourceRoute
 } from '../../../native-chat/conversation-adoption/structured-agent-cli-source'
-import {
-  isLocalBotHomeDirectory,
-  lookupFolderWorkspace
-} from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
+import { isLocalBotHomeDirectory } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import {
   requireRegisteredStructuredAgent,
   structuredAgentRuntimeMetadata
@@ -135,7 +133,7 @@ export class StructuredSessionCreates {
         : undefined)
     const botFolderId = folderIdOfSelector(input.worktree)
     const botFolder = botFolderId
-      ? lookupFolderWorkspace(this.host.workspaces.requireStore(), botFolderId)
+      ? this.host.workspaces.requireStore().getFolderWorkspace(botFolderId)
       : undefined
     const botHomeFolder = botFolder && !botFolder.connectionId ? botFolder.folderPath : undefined
     const hostLaunchDirectory = isFloatingWorkspaceSelector(input.worktree)
@@ -179,6 +177,12 @@ export class StructuredSessionCreates {
     // importer adopts.
     const transcriptImport = structuredAgentRuntimeMetadata(agent)?.transcriptImport
     if (!resolveAccountHome || !support.supported || (resumeFrom && !transcriptImport)) {
+      // An offline project says so, whichever runtime it is set to.
+      if (!support.supported) {
+        assertWslBridgePathOnline(
+          (await this.host.workspaces.resolveFileTarget(input.worktree)).worktree.path
+        )
+      }
       throw agentSessionRefusalError('structured_agent_session_unsupported', {
         reason: 'hostUnsupported',
         ...(support.installation ? { agentInstallation: support.installation } : {})

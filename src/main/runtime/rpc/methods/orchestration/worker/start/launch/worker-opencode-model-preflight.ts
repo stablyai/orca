@@ -3,7 +3,6 @@ import {
   resolveWorkerConfiguredAgentParams
 } from './worker-configured-agent-preflight'
 import { formatDroppedInheritedLaunchWarning } from './worker-launch-preferences'
-import { readWorkerListedEfforts } from './worker-listed-efforts'
 import {
   prepareLocalWorkerStart,
   type prepareFederationAttachmentWorkerStart
@@ -17,14 +16,16 @@ import {
   agentCopyBase,
   selectsAgent
 } from '../../../../../../../../shared/agent-launch/catalog/agent-copies'
+import { readAntigravityListedEfforts } from '../../../../../../agent-session/model-catalog/antigravity-listed-efforts'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { AgentWorkersPart } from '../../../../../../orchestration/workers/agent-workers-part'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { OPENCODE_RESUME_PREFERENCES_REFUSAL } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 
 export async function probeWorkerOpenCodeModelLaunchSupport(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'resolveOrchestrationAgentLauncher' | 'probeOrchestrationOpenCodeModelLaunchSupport'
+  workers: Pick<
+    AgentWorkersPart,
+    'probeOrchestrationOpenCodeModelLaunchSupport' | 'resolveOrchestrationAgentLauncher'
   >,
   params: { agent?: string; model?: string },
   target: { worktree?: string }
@@ -35,8 +36,8 @@ export async function probeWorkerOpenCodeModelLaunchSupport(
   return Boolean(
     params.model &&
     agent &&
-    runtime.resolveOrchestrationAgentLauncher(agent) === 'opencode' &&
-    (await runtime.probeOrchestrationOpenCodeModelLaunchSupport({
+    workers.resolveOrchestrationAgentLauncher(agent) === 'opencode' &&
+    (await workers.probeOrchestrationOpenCodeModelLaunchSupport({
       ...target,
       model: params.model,
       ...(copyBase ? { agentCopy: params.agent } : {})
@@ -55,7 +56,7 @@ export async function resolveLocalWorkerStartLaunch(args: {
 }) {
   const { createsWorktree, existingWorktree, targetLabel, runtime, resolveTarget } = args
   const launchParams = await refuseUnmatchedWorkerSelector(targetLabel, () =>
-    resolveWorkerConfiguredAgentParams(runtime, args.params, resolveTarget)
+    resolveWorkerConfiguredAgentParams(runtime.parts.workers, args.params, resolveTarget)
   )
   let openCodeModelLaunchSupported = false
   let probeDropWarning: string | undefined
@@ -76,7 +77,9 @@ export async function resolveLocalWorkerStartLaunch(args: {
   ) {
     try {
       openCodeModelLaunchSupported = await refuseUnmatchedWorkerSelector(targetLabel, () =>
-        probeWorkerOpenCodeModelLaunchSupport(runtime, launchParams, { worktree: existingWorktree })
+        probeWorkerOpenCodeModelLaunchSupport(runtime.parts.workers, launchParams, {
+          worktree: existingWorktree
+        })
       )
     } catch (error) {
       if (
@@ -97,7 +100,7 @@ export async function resolveLocalWorkerStartLaunch(args: {
     createsWorktree,
     runtime,
     openCodeModelLaunchSupported,
-    listedEfforts: await readWorkerListedEfforts(runtime, launchParams, resolveTarget)
+    listedEfforts: await readAntigravityListedEfforts(runtime, launchParams, resolveTarget)
   })
   const warning = probeDropWarning ?? prepared.launch.warning
   return { ...prepared, ...(warning ? { warning } : {}) }
@@ -109,12 +112,15 @@ export async function prepareFederationWorkerLaunchOnHost(
     'openCodeModelLaunchSupported'
   >
 ) {
-  const params = await resolveWorkerConfiguredAgentParams(args.runtime, args.params, async () =>
-    args.createsWorktree ? { repo: args.params.repo } : { worktree: args.params.worktree }
+  const params = await resolveWorkerConfiguredAgentParams(
+    args.runtime.parts.workers,
+    args.params,
+    async () =>
+      args.createsWorktree ? { repo: args.params.repo } : { worktree: args.params.worktree }
   )
   const openCodeModelLaunchSupported =
     !args.createsWorktree &&
-    (await probeWorkerOpenCodeModelLaunchSupport(args.runtime, params, {
+    (await probeWorkerOpenCodeModelLaunchSupport(args.runtime.parts.workers, params, {
       worktree: params.worktree
     }))
   return prepareFederationConfiguredWorkerStart({ ...args, params, openCodeModelLaunchSupported })

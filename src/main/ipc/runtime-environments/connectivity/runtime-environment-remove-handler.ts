@@ -2,17 +2,17 @@ import { ipcMain } from 'electron'
 import {
   removeEnvironment,
   resolveEnvironment
-} from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   redactRuntimeEnvironment,
   type RuntimeEnvironmentRemoval
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { removeThroughOwningService } from './runtime-environment-host-service-ops'
-import { retireRemovedRuntimeEnvironment } from '../catalog/runtime-environment-removal-cleanup'
-import { runBeforeRuntimeEnvironmentRemoval } from '../catalog/runtime-environment-removal-hooks'
-import { removeRedundantManagedPairing } from '../catalog/runtime-environment-redundant-managed-removal'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { removeThroughOwningService } from '../../../runtime/environments/connectivity/runtime-environment-host-service-ops'
+import { retireRemovedRuntimeEnvironment } from '../../../runtime/environments/catalog/runtime-environment-removal-cleanup'
+import { runBeforeRuntimeEnvironmentRemoval } from '../../../runtime/environments/catalog/runtime-environment-removal-hooks'
+import { removeRedundantManagedPairing } from '../../../runtime/environments/catalog/runtime-environment-redundant-managed-removal'
 import { assertWslHostReachable } from '../../../wsl/host-lifecycle/wsl-host-gate'
-import { closeRemoteRuntimeRequestConnection } from '../connections/runtime-environment-request-connections'
+import { closeRemoteRuntimeRequestConnection } from '../../../runtime/environments/connections/runtime-environment-request-connections'
 import type { Store } from '../../../persistence/loading-store/store'
 
 export type ConnectivityHandlerOptions = {

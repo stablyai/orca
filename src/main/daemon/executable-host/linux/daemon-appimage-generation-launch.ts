@@ -1,10 +1,10 @@
 // Prefer an extracted generation: FUSE teardown cannot invalidate its mapped daemon pages.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { relativePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
-import { APPIMAGE_NODE_RUNTIME_SEGMENTS } from '../../../../shared/desktop-distribution/appimage/appimage-node-runtime'
-import { ORCA_APP_RESOURCES_PATH_ENV } from '../../../../shared/runtime/desktop-bun-aot-runtime'
-import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
+import { APPIMAGE_NODE_RUNTIME_SEGMENTS } from '#shared/desktop-distribution/appimage/appimage-node-runtime'
+import { ORCA_APP_RESOURCES_PATH_ENV } from '#shared/runtime/desktop-bun-aot-runtime'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 import { openAppImageRuntimeIdentity } from '../../../updater/linux-package/appimage-runtime-identity'
 import {
   isAppImageExtractionComplete,
@@ -129,4 +129,15 @@ export function buildAppImageGenerationDaemonCommand(
     }
   }
   return { command: launch.nodePath, args: [launch.entryPath, ...scriptArgs], env: childEnv }
+}
+
+export function warnAppImageGenerationFallback(
+  generation: ReturnType<typeof resolveAppImageGenerationDaemonLaunch>,
+  hasOwnMount: boolean
+): void {
+  if (generation && 'fallback' in generation) {
+    console.warn(
+      `[daemon] AppImage daemon host fallback reason=${generation.fallback}: starting it on Electron, ${hasOwnMount ? 'from its own mount' : 'from the current mount'}`
+    )
+  }
 }

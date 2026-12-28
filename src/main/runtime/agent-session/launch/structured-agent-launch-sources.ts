@@ -1,6 +1,7 @@
 import type { SessionEnvResolver } from './structured-session-env-resolver'
 import type { StructuredAgentCopyLaunch } from '../installation/structured-agent-session-runtime-contract'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
+import type { SuggestInput, SuggestOutcome } from '../../../bots/look-around/bot-look-around-state'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
@@ -46,6 +47,7 @@ export type StructuredAgentLaunchSources = {
   refreshAfterMissingProgram?: (askedAt: number) => Promise<void>
   /** How a session may only read (a bot's look-around or tidy-up); absent or null: it isn't. */
   readOnlySession?: (sessionId: string) => ReadOnlySessionMode | null
+  suggestFromLook?: (sessionId: string, input: SuggestInput) => SuggestOutcome
   /** Work every launch of this session waits for, read-only ones too; a rejection stops the launch. */
   prepareLaunch?: (record: AgentSessionRecord, launchDirectory: string) => Promise<void>
   /** The MCP servers Orca adds to the session: a bot's own, and the host's list; absent adds none. */
@@ -89,6 +91,7 @@ export function structuredAgentLaunchSources(
       ? { resolveInstructions: deps.resolveSessionInstructions }
       : {}),
     ...(deps.readOnlySession ? { readOnlySession: deps.readOnlySession } : {}),
+    ...(deps.suggestFromLook ? { suggestFromLook: deps.suggestFromLook } : {}),
     ...(deps.resolveSessionToolServers
       ? { resolveToolServers: deps.resolveSessionToolServers }
       : {}),

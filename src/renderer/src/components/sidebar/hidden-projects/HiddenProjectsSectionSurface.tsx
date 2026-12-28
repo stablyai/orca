@@ -4,7 +4,6 @@ import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useTranslate } from '@/i18n/use-translate'
-import { Collapse } from '@/components/ui/collapse'
 import { Button } from '@/components/ui/button'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { cn } from '@/lib/class-names'
@@ -19,6 +18,10 @@ import type { Repo } from '../../../../../shared/repository/repo-types'
 import { getRepoDisplayLabelsByPath } from '../../../../../shared/repository/appearance/repo-display-labels'
 import { hiddenProjectLabel } from './hidden-project-label'
 import { showHiddenProjectInSidebar } from './set-project-hidden'
+
+function revealFirstProject(list: HTMLUListElement | null): void {
+  list?.firstElementChild?.scrollIntoView({ block: 'nearest' })
+}
 
 function selectHiddenRepos(repos: readonly Repo[]): Repo[] {
   return repos
@@ -64,32 +67,34 @@ const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSu
   }
 
   return (
-    <section
-      data-testid="hidden-projects"
-      className="max-h-[40%] shrink-0 overflow-y-auto border-t border-worktree-sidebar-border px-2 py-1 scrollbar-sleek"
-    >
-      <button
+    <section data-testid="hidden-projects" className="my-0.5 mr-1 shrink-0">
+      <Button
+        variant="ghost-muted-inset"
+        size="xs"
         type="button"
         aria-expanded={expanded}
-        aria-controls={listId}
+        aria-controls={expanded ? listId : undefined}
         onClick={() => setExpanded((value) => !value)}
-        className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left text-[11px] leading-none text-muted-foreground transition-colors hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
+        className="flex h-7 w-full min-w-0 justify-start"
       >
-        <span className="min-w-0 truncate">
-          {t('sidebar.hiddenProjects.sectionTitle', 'Hidden projects ({{count}})', {
+        <span className="min-w-0 truncate text-2xs font-normal leading-none">
+          {t('sidebar.hiddenProjects.sectionTitle', 'Hiding {{count}} projects', {
+            defaultValue_one: 'Hiding {{count}} project',
             count: hiddenRepos.length
           })}
         </span>
         <ChevronRight
           className={cn(
-            'size-3 shrink-0 transition-transform motion-reduce:transition-none',
+            'ml-2 mr-1.5 size-3 shrink-0 transition-transform motion-reduce:transition-none',
             expanded && 'rotate-90'
           )}
           aria-hidden="true"
         />
-      </button>
-      <Collapse open={expanded} keepMounted id={listId}>
+      </Button>
+      {expanded && (
         <ul
+          id={listId}
+          ref={revealFirstProject}
           className="flex flex-col pb-1"
           aria-label={t('sidebar.hiddenProjects.listLabel', 'Hidden projects')}
         >
@@ -143,7 +148,7 @@ const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSu
             )
           })}
         </ul>
-      </Collapse>
+      )}
     </section>
   )
 })

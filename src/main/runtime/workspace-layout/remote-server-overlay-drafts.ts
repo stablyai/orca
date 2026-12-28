@@ -2,28 +2,25 @@ import {
   normalizeExecutionHostId,
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import {
-  workspaceIdentityOf,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
+} from '#shared/execution-host/execution-host'
+import { workspaceIdentityOf, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
 import {
   EDITOR_DRAFT_FIELDS,
   type EditorDraft
-} from '../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { pickStoredFields } from '../../../shared/workspace-layout/persistence/stored-record-fields'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { pickStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
 import {
   publishEditorDrafts,
   type PublishedWorkspaceLayout
-} from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { WorkspaceLayoutRecordChange } from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
+} from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { WorkspaceLayoutRecordChange } from '#shared/workspace-layout/published-layout/workspace-layout-records'
 import type {
   PureClientDesktopOverlay,
   PureClientDesktopOverlayPatch
-} from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { PersistedBrowserPage } from '../../../shared/workspace-session/workspace-session-state-types'
-import { ownedEditorFileId } from '../../../shared/workspace-session/workspace-session-pane-ownership'
+} from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { PersistedBrowserPage } from '#shared/workspace-session/workspace-session-state-types'
+import { ownedEditorFileId } from '#shared/workspace-session/workspace-session-pane-ownership'
 import { attachEditorDrafts } from '../terminal/surface/window-layout-editor-drafts'
 import type { createWindowShareFrames } from '../terminal/surface/window-layout-share-frames'
 import { createDraftHeldOutsideWindowCheck } from './remote-server-draft-held-elsewhere'

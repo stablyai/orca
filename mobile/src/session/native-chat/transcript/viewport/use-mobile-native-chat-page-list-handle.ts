@@ -29,9 +29,10 @@ export function useMobileNativeChatPageListHandle<
     touching: RefObject<boolean>
     isFollowing: () => boolean
     unhold: () => void
+    redraw: () => void
   }
 ): void {
-  const { scroller, write, sendPin, latest, setDrawn, touching, isFollowing, unhold } = args
+  const { scroller, write, sendPin, latest, setDrawn, touching, isFollowing, unhold, redraw } = args
   useImperativeHandle(ref, () => {
     const toEnd = (eased: boolean) => {
       sendPin.interrupt()
@@ -56,6 +57,11 @@ export function useMobileNativeChatPageListHandle<
       easeToEnd: () => toEnd(true),
       expectSentRow: () => sendPin.expect(),
       forgetSentRow: () => sendPin.forget(),
+      sentRowAnswered: () => {
+        sendPin.answered()
+        // Its row may be gone already, with no other change to lay out.
+        redraw()
+      },
       scrollToOffset: ({ offset }) => {
         const s = scroller()
         if (s) {
@@ -63,5 +69,5 @@ export function useMobileNativeChatPageListHandle<
         }
       }
     }
-  }, [isFollowing, latest, scroller, sendPin, setDrawn, touching, unhold, write])
+  }, [isFollowing, latest, redraw, scroller, sendPin, setDrawn, touching, unhold, write])
 }

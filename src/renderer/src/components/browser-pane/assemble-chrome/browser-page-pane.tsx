@@ -17,6 +17,7 @@ import { isBrowserPagePanePaintable } from '../host-guest/retention/browser-page
 import { getShareableBrowserArtifactFile } from '../describe-page/browser-artifact-upload'
 import {
   createBrowserPageExternalOpeners,
+  getBrowserPageAddress,
   toDisplayUrl
 } from '../describe-page/browser-page-url-display'
 import { useSshRoutedPagePortForwards } from './profile-routing/use-ssh-workspace-browser-route'
@@ -192,8 +193,7 @@ export function BrowserPagePane({
     focusWebviewNow,
     setResourceNotice,
     addressBarValueRef,
-    addressBarInputRef,
-    browserTabUrl: browserTab.url
+    browserTabUrl: getBrowserPageAddress(browserTab)
   })
   const { documentGeneration } = useBrowserPageWebviewLifecycle({
     browserTabId: browserTab.id,

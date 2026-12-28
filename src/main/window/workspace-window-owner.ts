@@ -4,7 +4,7 @@
 // The chain below (PTY holder, view report, then any live full window)
 // runs only while no resolver is installed.
 
-import type { PtyRendererDelivery } from '../ipc/pty/session'
+import type { PtyRendererDelivery } from '../runtime/terminal/pty/pty-host-bindings'
 import {
   isPtyRendererWindowLive,
   resolvePtyHolderWindow

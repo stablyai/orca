@@ -77,6 +77,5 @@ export const STRUCTURED_CHAT_HOST_API = [
   'structuredAgentModelCatalog',
   'structuredAgentSessionLaunchSeedOptions',
   'structuredResumeCheck',
-  'structuredSessionLocations',
-  'supportsAutomationChat'
+  'structuredSessionLocations'
 ] as const

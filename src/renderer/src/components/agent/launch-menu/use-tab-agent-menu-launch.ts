@@ -12,6 +12,8 @@ import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telem
 import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { AGENT_COPY_OPTION_ID } from '../../../../../shared/agent-launch/catalog/agent-copies'
+import { rememberChosenModel } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import {
@@ -22,7 +24,10 @@ import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messagin
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
 import { readAgentMenuTerminalPending } from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
-import { botChatDefaults } from '../../terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
+import {
+  botChatDefaults,
+  botOfHome
+} from '../../terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
 
 export type QuickLaunchAgentMenuItemsProps = {
   worktreeId: string
@@ -87,18 +92,26 @@ export function useTabAgentMenuLaunch({
       const entry = getCatalogEntry(agent)
       const { copy } = row
       const label = copy?.name ?? entry?.label ?? agent
-      const draftInputs = draft
-        ? agentPickerFreshLaunchInputs(
-            draft,
-            {
-              surface: row.kind === 'chat' ? 'chat' : 'terminal',
-              executionHostId: row.executionHostId
-            },
-            pickerEntry
-          )
-        : undefined
+      const chosen =
+        draft &&
+        agentPickerFreshLaunchInputs(
+          draft,
+          {
+            surface: row.kind === 'chat' ? 'chat' : 'terminal',
+            executionHostId: row.executionHostId
+          },
+          pickerEntry
+        )
+      const requestId = createNonSecureContextUuid()
+      const chatTarget =
+        row.kind === 'chat' ? structuredAgentSessionTargetForHost(row.executionHostId) : null
+      if (!copy && chosen && chatTarget && !botOfHome(worktreeId)) {
+        // Saved before the chat opens, so a model picked inside it is always the later write.
+        const options = chosen.chatSessionOptions ?? chosen.sessionOptions
+        rememberChosenModel(chatTarget, agent, options, requestId)
+      }
       const result = launchAgentInNewTabWithOutcome({
-        requestId: createNonSecureContextUuid(),
+        requestId,
         focusIntent: captureNativeChatComposerFocusIntent(),
         ...(row.kind === 'chat' || row.kind === 'cli'
           ? {
@@ -109,18 +122,17 @@ export function useTabAgentMenuLaunch({
         agent,
         // Like the New Agent shortcut, a bot home's chat starts on the bot's saved choices; a
         // copy starts on its own.
-        ...(draftInputs ??
-          (copy ? {} : { chatSessionOptions: botChatDefaults(worktreeId, agent) })),
+        ...(chosen ?? (copy ? {} : { chatSessionOptions: botChatDefaults(worktreeId, agent) })),
         // After the panel's inputs: its model and effort options must not drop the copy.
         ...(copy
           ? {
               requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
-              sessionOptions: { ...draftInputs?.sessionOptions, [AGENT_COPY_OPTION_ID]: copy.id },
+              sessionOptions: { ...chosen?.sessionOptions, [AGENT_COPY_OPTION_ID]: copy.id },
               // A chat launch reads its own option view when the panel made one.
-              ...(draftInputs?.chatSessionOptions
+              ...(chosen?.chatSessionOptions
                 ? {
                     chatSessionOptions: {
-                      ...draftInputs.chatSessionOptions,
+                      ...chosen.chatSessionOptions,
                       [AGENT_COPY_OPTION_ID]: copy.id
                     }
                   }

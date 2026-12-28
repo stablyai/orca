@@ -153,7 +153,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         if (!isLive(stream)) {
           return false
         }
-        return runtime.updateRemoteDesktopViewer(
+        return runtime.parts.views.updateRemoteDesktopViewer(
           stream.ptyId,
           stream.remoteDesktopSubscriptionKey,
           stream.client!.id,
@@ -189,7 +189,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
     try {
       const scrollbackRows = normalizeMultiplexSnapshotScrollbackRows(request.scrollbackRows)
       let serialized = await serializeBudgetedRequestedSnapshot(
-        runtime,
+        runtime.parts.screens,
         stream.ptyId,
         scrollbackRows
       )
@@ -197,17 +197,21 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         return
       }
       let size = runtime.getTerminalSize(stream.ptyId)
-      let displayMode = runtime.getMobileDisplayMode(stream.ptyId)
+      let displayMode = runtime.parts.views.getMobileDisplayMode(stream.ptyId)
       if (stream.pendingOutputOverflowed) {
         // Overflow tail is newer than the initial snapshot; request a current image rather than return null.
         stream.canDrainSnapshotOutput = false
         discardPendingMultiplexOutput(stream)
-        serialized = await serializeBudgetedRequestedSnapshot(runtime, stream.ptyId, scrollbackRows)
+        serialized = await serializeBudgetedRequestedSnapshot(
+          runtime.parts.screens,
+          stream.ptyId,
+          scrollbackRows
+        )
         if (!isLive(stream)) {
           return
         }
         size = runtime.getTerminalSize(stream.ptyId)
-        displayMode = runtime.getMobileDisplayMode(stream.ptyId)
+        displayMode = runtime.parts.views.getMobileDisplayMode(stream.ptyId)
         if (stream.pendingOutputOverflowed) {
           sendSnapshotFrames(
             (opcode, payload) => state.sendFrame(stream.streamId, opcode, payload),

@@ -53,7 +53,7 @@ export const STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER =
   'trusted-local:restart-continuation'
 
 type RestartResumeHostBindings = {
-  revealSession: StructuredAgentSessionRestartResumeSurfaces['revealSession']
+  reads: Pick<StructuredAgentSessionRestartResumeSurfaces, 'revealSession'>
   send: (
     caller: { callerKey: string },
     params: Parameters<StructuredAgentSessionRestartResumeSurfaces['send']>[0]
@@ -71,7 +71,7 @@ export function structuredAgentSessionRestartResumeSurfaces(
   signal?: AbortSignal
 ): Omit<StructuredAgentSessionRestartResumeSurfaces, 'readChildWork' | 'childWorkOpen'> {
   return {
-    revealSession: host.revealSession,
+    revealSession: host.reads.revealSession,
     send: (params) =>
       host.send({ callerKey: STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER }, params),
     // Bound every post-handover verdict wait independently so slow sibling handovers never extend it.
