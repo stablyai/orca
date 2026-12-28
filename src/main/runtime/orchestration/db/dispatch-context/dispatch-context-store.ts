@@ -190,6 +190,33 @@ export class DispatchStore extends OrchestrationStore {
     return getRemoteDispatch(this.orchestration, dispatchId)
   }
 
+  reservedRemoteOrigin(
+    requestKey: string,
+    taskId: string,
+    runId: string | undefined,
+    server: { environmentId: string; peerFingerprint: string; homePeerFingerprint?: string }
+  ): string | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT p.origin_ref
+           FROM remote_placements p
+           JOIN remote_run_links l ON l.conversation_id = p.conversation_id
+          WHERE p.task_id = ? AND p.request_key = ? AND l.state = 'open'
+            AND l.environment_id = ? AND l.peer_fingerprint = ? AND l.home_fingerprint = ?
+            AND (? IS NULL OR l.run_id = ?)`
+      )
+      .get(
+        taskId,
+        requestKey,
+        server.environmentId,
+        server.peerFingerprint,
+        server.homePeerFingerprint ?? server.peerFingerprint,
+        runId ?? null,
+        runId ?? null
+      )
+    return typeof row?.origin_ref === 'string' ? row.origin_ref : undefined
+  }
+
   /** The newest Dispatches a chat created, by the Orca session id it is addressed by. */
   listDispatchIdsCreatedBySession(orcaSessionId: string, limit: number): string[] {
     const rows = this.db

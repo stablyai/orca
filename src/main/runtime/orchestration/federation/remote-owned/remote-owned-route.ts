@@ -17,13 +17,10 @@ import {
   recordRemoteAskAnswered
 } from '../../db/remote-owned/remote-dispatch-records'
 import { isPersonCaller } from '../../../rpc/methods/orchestration/access/worker-approval-access'
-import { getRemotePlacement } from '../../db/remote-owned/remote-placement-hold'
 import { adoptRemoteAttempt } from '../../db/remote-owned/remote-placements'
 import {
   getOpenRemoteRunLink,
   getRemoteRunLink,
-  remoteRunLinkPinMatches,
-  remoteServerPin,
   type RemoteRunLinkRow
 } from '../../db/remote-owned/remote-run-links'
 import { callRemoteOwnedServer } from './remote-owned-calls'
@@ -222,18 +219,6 @@ async function routeServerCall(
   const start =
     request.method === 'orchestration.workerStart' ? WorkerStartParams.parse(values) : undefined
   const itemForward = start?.origin && remoteForwardKey(runtime, ctx, start.from, requestId)
-  const placement =
-    itemForward && start && getRemotePlacement(db, start.task ?? adoptedTaskId(itemForward.key))
-  const link = placement && getOpenRemoteRunLink(db, placement.conversation_id)
-  const reserved =
-    placement &&
-    itemForward &&
-    placement.request_key === itemForward.key &&
-    link &&
-    (!start?.run || start.run === link.run_id) &&
-    remoteRunLinkPinMatches(link, remoteServerPin(server))
-      ? (placement.origin_ref ?? undefined)
-      : undefined
   // A closed or unknown item is refused here, before the server is asked anything.
   const item =
     start &&
@@ -243,7 +228,9 @@ async function routeServerCall(
       start,
       ctx.orchestrationCaller,
       attemptHereRetriedOnServer(db, start.retryOf),
-      reserved
+      itemForward
+        ? [itemForward.key, start.task ?? adoptedTaskId(itemForward.key), start.run, server]
+        : undefined
     ))
   if (
     !(await serverOwnsPlacedWorkers(runtime, server).catch((error: unknown) => {
