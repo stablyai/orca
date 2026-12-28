@@ -2,6 +2,7 @@
 
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
+import { UNSEEN_SCROLL_PX } from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 
 /** How close to its target a jump counts as arrived: sub-pixel and zoom rounding. */
@@ -138,8 +139,14 @@ export function useNativeChatViewportAlign({
     ) {
       return
     }
+    // The virtualizer leaves the view alone while it has yet to read the jump's write back, so the
+    // view still rests where that write put it, in the old rows. Private in virtual-core 3.20.
+    const command = virtualizer['scrollState']
+    const isUnread =
+      command?.index === held.index &&
+      Math.abs(container.scrollTop - command.lastTargetOffset) <= ALIGN_ARRIVED_PX
     held.index = itemKeys.indexOf(String(held.key))
-    if (held.index === -1 || !isOnTarget(held, container)) {
+    if (held.index === -1 || !(isUnread || isOnTarget(held, container))) {
       releaseIndexTarget()
       return
     }
@@ -173,6 +180,13 @@ export function useNativeChatViewportAlign({
           key: virtualizer.options.getItemKey(index),
           arrived: false
         }
+        const hasReadView =
+          Math.abs(container.scrollTop - (virtualizer.scrollOffset ?? 0)) <= UNSEEN_SCROLL_PX
+        if (hasReadView && isOnTarget(alignRef.current, container)) {
+          // A write that moves nothing is never read back, and until it is, corrections are dropped.
+          virtualizer.cancelScroll()
+          return
+        }
         virtualizer.scrollToIndex(index, { align: edge, behavior: 'auto' })
         return
       }
@@ -195,7 +209,14 @@ export function useNativeChatViewportAlign({
       }
       container.scrollTo({ top, behavior: 'auto' })
     },
-    [finishReaderTakeover, holdJumpDrawnAbove, programmaticScrollMarks, scrollRef, virtualizer]
+    [
+      finishReaderTakeover,
+      holdJumpDrawnAbove,
+      isOnTarget,
+      programmaticScrollMarks,
+      scrollRef,
+      virtualizer
+    ]
   )
 
   const isAlignPending = useCallback(() => {
