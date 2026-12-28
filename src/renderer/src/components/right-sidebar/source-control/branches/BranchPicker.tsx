@@ -149,7 +149,7 @@ const BranchRow = memo(function BranchRow({
         </span>
       ) : row.committedAt ? (
         <span className="text-xs text-muted-foreground">
-          {formatUiRelativeTime(row.committedAt - openedAt, intlLocale)}
+          {formatUiRelativeTime(row.committedAt - openedAt, intlLocale, openedAt)}
         </span>
       ) : null}
     </CommandItem>
