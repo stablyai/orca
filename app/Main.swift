@@ -76,7 +76,7 @@ final class VC: UIViewController, WKScriptMessageHandler {
     let sent = CACurrentMediaTime()
     host.webView.callAsyncJavaScript("globalThis.__deliverFromNative(m)", arguments: ["m": json], in: nil, in: .page) { [weak self] result in
       self?.latency.append([sent, (CACurrentMediaTime() - sent) * 1000])
-      if case .failure = result { ran?(false) } else { ran?(true) }
+      if case .success = result { ran?(true) } else { ran?(false) }
     }
     return true
   }

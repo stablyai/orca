@@ -23,10 +23,13 @@ final class NativeFeelTests: XCTestCase {
 
   func statusBar(_ mode: String) {
     open(mode, "statusbar-\(mode)")
-    app.webViews.firstMatch.swipeUp(velocity: .fast)
-    Thread.sleep(forTimeInterval: 1.5)
-    shot("statusbar-\(mode)-scrolled")
     let top = el("Bots")
+    // A cold simulator drops the first touches.
+    for _ in 0..<3 where top.isHittable {
+      app.webViews.firstMatch.swipeUp(velocity: .fast)
+      Thread.sleep(forTimeInterval: 1.5)
+    }
+    shot("statusbar-\(mode)-scrolled")
     XCTAssertFalse(top.isHittable, "list did not scroll")
     mark("statusbar-\(mode)-tap")
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 12)).tap()

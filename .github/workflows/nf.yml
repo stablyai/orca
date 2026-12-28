@@ -30,6 +30,7 @@ jobs:
           R=0
           for T in test1StatusBarBefore test2StatusBarAfter test3SwipeBefore test4SwipeAfter test5SheetAfter; do
             xcrun simctl io $UDID recordVideo --codec h264 /tmp/nf-out/$T.mp4 & V=$!
+            python3 -c 'import time;print(time.time())' > /tmp/nf-out/$T.start
             sleep 2
             TEST_RUNNER_NF_OUT=/tmp/nf-out xcodebuild test-without-building -project NF.xcodeproj -scheme NF -destination "id=$UDID" -derivedDataPath dd -only-testing:NFUITests/NativeFeelTests/$T 2>&1 | grep -E "Test Case|error|XCTAssert|\*\*" || R=1
             kill -INT $V || true
