@@ -100,6 +100,10 @@ const SidebarNav = React.memo(function SidebarNav({
   const openModal = appStoreActions.openModal
   const updateSettings = appStoreActions.updateSettings
   const highlightedPage = useHighlightedNavPage()
+  const showTasksButton = useAppStoreKey(
+    'settings',
+    (settings) => settings?.showTasksButton !== false
+  )
   const showAgentDashboardButton = useAppStoreKey('settings', (settings) =>
     shouldShowAgentDashboardButton(settings)
   )
@@ -158,7 +162,7 @@ const SidebarNav = React.memo(function SidebarNav({
           onPointerEnter={WorktreeJumpPalette.preload}
           onFocus={WorktreeJumpPalette.preload}
           aria-label={searchLabel}
-          className="group flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md bg-worktree-sidebar-foreground/5 px-2 text-left text-[13px] font-medium tracking-tight text-worktree-sidebar-foreground/60 transition-colors hover:bg-worktree-sidebar-foreground/8"
+          className="group relative flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md bg-worktree-sidebar-foreground/5 px-2 text-left text-[13px] font-medium tracking-tight text-worktree-sidebar-foreground/60 transition-colors hover:bg-worktree-sidebar-foreground/8"
         >
           <Search
             className={`size-4 shrink-0 ${SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME}`}
@@ -171,7 +175,7 @@ const SidebarNav = React.memo(function SidebarNav({
                 })
               : t('auto.components.sidebar.SidebarNav.80611a8b10', 'Search')}
           </span>
-          <span className="pointer-events-none hidden shrink-0 items-center gap-1 group-hover:flex group-focus-visible:flex">
+          <span className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1 rounded-sm bg-worktree-sidebar/90 pl-1 opacity-0 transition-opacity motion-reduce:transition-none group-hover:opacity-100 group-focus-visible:opacity-100">
             {worktreePaletteShortcutCombos.map((combo) => (
               <ShortcutKeyCombo
                 key={combo.keys.join('-')}
@@ -190,11 +194,11 @@ const SidebarNav = React.memo(function SidebarNav({
       {projectScoped ? null : (
         <>
           <SetupGuideSidebarEntry />
-          {appRailVisible ? null : (
-            <React.Suspense fallback={null}>
+          {showTasksButton && !appRailVisible ? (
+            <React.Suspense fallback={<div className="h-8" aria-hidden="true" />}>
               <LazySidebarTaskNavButton />
             </React.Suspense>
-          )}
+          ) : null}
           {showArtifactsButton && !appRailVisible ? (
             <ContextMenu>
               <ContextMenuTrigger asChild>
@@ -286,7 +290,7 @@ const SidebarNav = React.memo(function SidebarNav({
             </ContextMenu>
           ) : null}
           {showAgentDashboardButton ? (
-            <React.Suspense fallback={null}>
+            <React.Suspense fallback={<div className="h-8" aria-hidden="true" />}>
               <AgentDashboardSidebarEntry />
             </React.Suspense>
           ) : null}
