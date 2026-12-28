@@ -11,7 +11,7 @@ import type {
 } from '../../../shared/worktree/types'
 import type { PreloadApi } from '../../api-types'
 import type { WorktreeUnreadChange } from '../../../shared/worktree/metadata/worktree-unread-change'
-import type { WorktreeDiffCommentsChange } from '../../../shared/worktree/metadata/worktree-diff-comments-change'
+import type { WorktreeDiffCommentsChange } from '#shared/worktree/metadata/worktree-diff-comments-change'
 import type { WorkspaceMetadataSet } from '../../../shared/worktree/metadata/workspace-metadata-set'
 import type { BranchAutoRenameAttemptEvent } from '../../../shared/worktree/branch-auto-rename-attempt'
 

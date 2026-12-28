@@ -5,7 +5,7 @@ import type {
 } from '../../../shared/folder-workspaces/folder-workspace-create'
 import type { ConfirmedDraft } from '#shared/workspace-session/confirmed-drafts'
 import type { WorktreeUnreadChange } from '../../../shared/worktree/metadata/worktree-unread-change'
-import type { WorktreeDiffCommentsChange } from '../../../shared/worktree/metadata/worktree-diff-comments-change'
+import type { WorktreeDiffCommentsChange } from '#shared/worktree/metadata/worktree-diff-comments-change'
 import type { WorkspaceMetadataSet } from '../../../shared/worktree/metadata/workspace-metadata-set'
 import type { SparsePresetFailure } from '../../../shared/worktree/creation/sparse-preset-failure'
 import type {
