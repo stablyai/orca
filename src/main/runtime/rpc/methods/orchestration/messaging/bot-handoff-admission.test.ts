@@ -5,18 +5,26 @@ import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { RpcDispatcher } from '../../../dispatcher'
 import { ORCHESTRATION_SEND_METHODS } from './send-methods'
 import {
+  botChatSessionMock,
   closeBotSession,
   DOCS_REQUEST,
   journals,
   message,
   RANGER_THREAD,
   setUserConversationName,
-  setupBotMail
+  setupBotMail,
+  structuredHostFixture
 } from './bot-recipient.test-fixture'
 import type * as BotChatSession from '../../../../../bots/chats/bot-chat-session'
 import type * as RecipientRouting from './recipient-routing'
 
-const { chats } = vi.hoisted(() => ({ chats: new Map<string, Readonly<Record<string, string>>>() }))
+const { chats, createdSessions } = vi.hoisted(() => {
+  const createdSessions: string[] = []
+  return {
+    chats: new Map<string, Readonly<Record<string, string>>>(),
+    createdSessions
+  }
+})
 vi.mock('../../structured-agent-session-create-background', () => ({
   createBackgroundStructuredAgentSession: async ({
     envelope,
@@ -26,6 +34,7 @@ vi.mock('../../structured-agent-session-create-background', () => ({
     options: Readonly<Record<string, string>>
   }) => {
     chats.set(DOCS_REQUEST, options)
+    createdSessions.push(envelope.sessionId)
     return { ok: true, value: { sessionId: envelope.sessionId } }
   }
 }))
@@ -46,7 +55,9 @@ const handoff = { to: 'bot:docs', type: 'handoff', chat: 'new', subject: 'Review
 
 afterEach(() => {
   chats.clear()
+  createdSessions.length = 0
   harness.cleanup()
+  botChatSessionMock.requireStructuredHost.mockImplementation(structuredHostFixture)
   vi.restoreAllMocks()
 })
 
@@ -58,6 +69,15 @@ function listed(id: string, efforts: string[], resolvedModel?: string): AgentSes
     resolvedModel,
     efforts: efforts.map((value) => ({ value, label: value }))
   }
+}
+
+function refuseStructuredHostAfterChatCreation(error: Error) {
+  botChatSessionMock.requireStructuredHost.mockImplementation(async () => {
+    if (createdSessions.length > 0) {
+      throw error
+    }
+    return structuredHostFixture()
+  })
 }
 
 function setup(
@@ -102,6 +122,7 @@ test('a Codex handoff seeds the new chat with explicit options and leaves its bo
     model: 'gpt-5.6-sol',
     options: { effort: 'xhigh', serviceTier: 'priority' }
   })
+  expect(closeBotSession).not.toHaveBeenCalled()
 })
 
 test('a Claude alias preserves compatible effort from the same resolved model', async () => {
@@ -267,6 +288,33 @@ test('a saved Cursor Fast default is dropped when verified Fast is unavailable',
   expect(chats.get(DOCS_REQUEST)).toEqual({ model: 'gpt-5.3-codex', permissionMode: 'ask' })
 })
 
+test('a refused structured host lookup closes the unused request chat and preserves its error', async () => {
+  const { db, send } = setup([listed('gpt-5.5', ['high'])])
+  const lookupError = new Error('structured host unavailable')
+  refuseStructuredHostAfterChatCreation(lookupError)
+  await expect(send({ model: 'gpt-5.5' })).rejects.toBe(lookupError)
+  expect(createdSessions).toHaveLength(1)
+  expect(closeBotSession).toHaveBeenCalledWith(createdSessions[0], 'bot-request-refused')
+  expect(db.db.prepare('SELECT message_id FROM bot_requests').all()).toEqual([])
+})
+
+test('a failed cleanup does not mask a refused structured host lookup', async () => {
+  const { db, send } = setup([listed('gpt-5.5', ['high'])])
+  const lookupError = new Error('structured host unavailable')
+  const closeError = new Error('close failed')
+  refuseStructuredHostAfterChatCreation(lookupError)
+  closeBotSession.mockRejectedValueOnce(closeError)
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  await expect(send({ model: 'gpt-5.5' })).rejects.toBe(lookupError)
+  expect(createdSessions).toHaveLength(1)
+  expect(closeBotSession).toHaveBeenCalledWith(createdSessions[0], 'bot-request-refused')
+  expect(warn).toHaveBeenCalledWith(
+    '[bots] could not close an unused request conversation',
+    closeError
+  )
+  expect(db.db.prepare('SELECT message_id FROM bot_requests').all()).toEqual([])
+})
+
 test.each([
   { agent: 'gemini', model: 'gemini-pro', effort: undefined, code: 'invalid_argument' },
   { agent: 'codex', model: 'missing', effort: undefined, code: 'invalid_argument' },
@@ -362,7 +410,7 @@ test('a pending handoff returns a retryable refusal and can be retried after tar
       code: 'invalid_argument',
       message: expect.stringContaining('changed its agent or workspace')
     })
-    expect(closeBotSession).toHaveBeenCalledWith(unused)
+    expect(closeBotSession).toHaveBeenCalledWith(unused, 'bot-request-refused')
     expect(requests.all()).toEqual([])
     expect(messages.all()).toEqual([])
     await expect(send(requested)).rejects.toMatchObject({

@@ -41,9 +41,13 @@ async function requestConversation(
     }
   })
   const title = botRequestChatTitle(record, from, bot.id, subject)
-  await (
-    await requireStructuredHost(runtime)
-  ).mutations
+  const host = await requireStructuredHost(runtime).catch(async (error: unknown) => {
+    await closeBotSession(runtime, sessionId, 'bot-request-refused').catch((closeError: unknown) =>
+      console.warn('[bots] could not close an unused request conversation', closeError)
+    )
+    throw error
+  })
+  await host.mutations
     .setUserConversationName(sessionId, title, 'rename')
     .catch((error: unknown) => console.warn('[bots] could not name a request conversation', error))
   return sessionId

@@ -42,9 +42,11 @@ export const withChat: Mock<
   (botId: string, of: BotHomeOf, work: (sessionId: string) => unknown) => unknown
 > = vi.fn()
 export const startBotSession: Mock<() => Promise<string>> = vi.fn(async () => DOCS_REQUEST)
-export const closeBotSession: Mock<(sessionId: string) => Promise<unknown>> = vi.fn(async () => ({
-  stopped: true
-}))
+export const closeBotSession: Mock<(sessionId: string, reason: string) => Promise<unknown>> = vi.fn(
+  async () => ({
+    stopped: true
+  })
+)
 export const setUserConversationName: Mock<(sessionId: string, title: string) => Promise<void>> =
   vi.fn(async () => undefined)
 export const notes: string[] = []
@@ -59,18 +61,19 @@ export const botSessionTabsMock = {
   botOfSession: (bots: { list: () => Bot[] }, sessionId: string) =>
     bots.list().find((bot) => sessionsOf[bot.id]?.includes(sessionId)) ?? null
 }
+export const structuredHostFixture = async () => ({
+  journalReads: async (sessionId: string) => {
+    const items = journals[sessionId] ?? []
+    return {
+      operationWindow: async () => ({ complete: true, snapshot: { items, submissions: [] } }),
+      promptItem: async (end: 'first' | 'last') =>
+        latestStructuredAgentSessionUserItem(end === 'first' ? items.toReversed() : items)
+    }
+  },
+  mutations: { setUserConversationName }
+})
 export const botChatSessionMock = {
-  requireStructuredHost: async () => ({
-    journalReads: async (sessionId: string) => {
-      const items = journals[sessionId] ?? []
-      return {
-        operationWindow: async () => ({ complete: true, snapshot: { items, submissions: [] } }),
-        promptItem: async (end: 'first' | 'last') =>
-          latestStructuredAgentSessionUserItem(end === 'first' ? items.toReversed() : items)
-      }
-    },
-    mutations: { setUserConversationName }
-  }),
+  requireStructuredHost: vi.fn(structuredHostFixture),
   runtimeBotChats: () => ({ withChat }),
   // Records whom the conversation acts for, as the real start does.
   startBotSession: async (
@@ -86,7 +89,8 @@ export const botChatSessionMock = {
     }
     return sessionId
   },
-  closeBotSession: (_runtime: unknown, sessionId: string) => closeBotSession(sessionId)
+  closeBotSession: (_runtime: unknown, sessionId: string, reason: string) =>
+    closeBotSession(sessionId, reason)
 }
 export const botChatMailHoldMock = {
   chatHoldsAgentMail: async (_runtime: unknown, sessionId: string) =>
