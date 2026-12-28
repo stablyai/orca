@@ -35,6 +35,8 @@ export function createOrFocusActivityWindow(
     getKeybindings
   })
   if (window !== open) {
+    // Kept over every app's windows, like a palette: macOS floats it, Windows and X11 keep it topmost; Wayland ignores it.
+    window.setAlwaysOnTop(true, 'floating')
     followWorkspaceWindows(window)
   }
   return window
