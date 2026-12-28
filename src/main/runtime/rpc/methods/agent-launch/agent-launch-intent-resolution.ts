@@ -8,6 +8,7 @@ import type {
   AgentLaunchModeReceipt
 } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { WorkspaceLookupsPart } from '../../../workspaces/catalog/workspace-lookups-part'
 import type { PaneAgentsPart } from '../../../agent-session/status/pane-agents-part'
 import type { TerminalQueriesPart } from '../../../terminal/query/terminal-queries-part'
 import { assertTerminalLaunchAdmissible } from '../../../../agent-launch/agent-launch-surface-factories'
@@ -25,14 +26,14 @@ type ResolvedAgentLaunchIntent = Omit<AgentLaunchIntent, 'sessionOptions'> & {
  * Use launch scope: floating workspaces have no Git worktree record, and folder rows are synthetic. */
 async function agentLaunchTarget(
   params: AgentLaunchParams,
-  runtime: Pick<OrcaRuntimeService, 'resolveManagedTerminalWorkspaceTarget'>
+  catalog: Pick<WorkspaceLookupsPart, 'resolveManagedTerminalWorkspaceTarget'>
 ): Promise<AgentLaunchTarget> {
   if (params.target.kind !== 'existing') {
     return { kind: params.target.kind, create: { ...params.target.create } }
   }
   // Take the identity from the selected host's row before launching. The raw id can name
   // another host's checkout, or a different occupant by the time a prompt settles.
-  const { scope: workspace, managedWorktree } = await runtime.resolveManagedTerminalWorkspaceTarget(
+  const { scope: workspace, managedWorktree } = await catalog.resolveManagedTerminalWorkspaceTarget(
     params.target.worktree
   )
   return {
@@ -60,7 +61,7 @@ async function agentLaunchIntent(
   const paneKey = publishedPaneKey ?? params.paneKey
   return {
     agent: params.agent,
-    target: await agentLaunchTarget(params, runtime),
+    target: await agentLaunchTarget(params, runtime.parts.catalog),
     ...(params.prompt ? { prompt: params.prompt } : {}),
     ...(params.sessionOptions ? { sessionOptions: params.sessionOptions } : {}),
     ...(params.chatOptions ? { chatOptions: params.chatOptions } : {}),

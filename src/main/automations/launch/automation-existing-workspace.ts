@@ -14,7 +14,7 @@ export async function resolveLocalExistingWorkspace(
   target: AutomationRepoRunTarget
 ) {
   const unavailable = new AutomationDispatchRefusedError(automationRunFailure('targetUnavailable'))
-  const selected = await runtime
+  const selected = await runtime.parts.catalog
     .resolveManagedTerminalWorkspaceTarget(
       `id:${requireWorkspaceId(automation)}`,
       parseWorkspaceKey(automation.workspaceId ?? '')?.type === 'folder'

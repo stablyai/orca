@@ -49,7 +49,7 @@ If you go back to an Orca version without the settings file, it starts from your
 - **UI zoom** — per-install UI scale.
 - **Default new-worktree name** — custom prefix or marine creatures.
 - **Default host for new worktrees** — choose **Automatic** or a saved local, SSH, WSL, or Remote Orca Server host. Orca preselects it in **Run on** when that project is set up on the host; choose **Automatic** to keep selecting the host for each workspace.
-- **Format on Save** — off by default. Enable it and configure a formatter and include patterns for each project. See [Monaco editor → Format on save](/docs/editing/monaco#format-on-save).
+- **Format on save** — off by default. Enable it and configure a formatter and include patterns for each project. See [Monaco editor → Format on save](/docs/editing/monaco#format-on-save).
 - **Default Markdown view** — choose how Markdown files open. See [Rich markdown editor](/docs/editing/markdown).
 - **Wrap lines in the editor** — default wrap for file editors (on by default). Toggle from a file tab's **⋯** menu or `Alt+Z`. Separate from **Wrap lines in diffs**.
 - **Insert Final Newline** — add a missing line break when saving a non-empty file from the code editor; off by default.
@@ -302,6 +302,8 @@ A missing line means the default.
 | `terminal.paddingY`                 | Pixels above and below                             | `4`                            |
 | `terminal.darkDividerColor`         | Color                                              | `"#3f3f46"`                    |
 | `terminal.lightDividerColor`        | Color                                              | `"#d4d4d8"`                    |
+| `terminal.animateSplits`            | `true`, `false`                                    | `false`                        |
+| `terminal.equalizeSplits`           | `true`, `false`                                    | `true`                         |
 | `terminal.dividerThickness`         | 1–32 pixels                                        | `3`                            |
 | `terminal.activePaneOpacity`        | 0–1                                                | `1`                            |
 | `terminal.inactivePaneOpacity`      | 0–1                                                | `0.9`                          |

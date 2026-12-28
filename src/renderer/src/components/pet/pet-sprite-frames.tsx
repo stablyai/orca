@@ -48,7 +48,8 @@ export function SpriteFrame({
     frameWidth: sprite.frameWidth,
     scale,
     rowOffsetY: startY,
-    frameDurationsMs: anim?.frameDurationsMs
+    frameDurationsMs: anim?.frameDurationsMs,
+    animate
   })
   return (
     <>
@@ -62,8 +63,7 @@ export function SpriteFrame({
           backgroundSize: `${bgW}px ${bgH}px`,
           backgroundPosition: `${startX}px ${startY}px`,
           imageRendering: 'pixelated',
-          animation: animationCss,
-          animationPlayState: animate ? 'running' : 'paused'
+          animation: animationCss
         }}
       />
     </>

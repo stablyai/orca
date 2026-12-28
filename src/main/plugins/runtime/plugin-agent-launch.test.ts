@@ -29,18 +29,20 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
     getRuntimeId: () => 'fixture-runtime',
     requireStore: () => ({ getSettings: () => ({ nativeChatProviders: { codex: true } }) }),
     getStructuredAgentSessionCreateSupport: async () => ({ supported: true }),
-    resolveManagedTerminalWorkspaceTarget: async () => {
-      if (pauseBeforeSpawn) {
-        paused.resolve()
-        await resume.promise
-      }
-      return {
-        scope: { id: workspaceId, path: '/fixture-worktree', connectionId: null },
-        managedWorktree: { id: workspaceId }
-      }
-    },
     bots: { list: () => [] },
     parts: {
+      catalog: {
+        resolveManagedTerminalWorkspaceTarget: async () => {
+          if (pauseBeforeSpawn) {
+            paused.resolve()
+            await resume.promise
+          }
+          return {
+            scope: { id: workspaceId, path: '/fixture-worktree', connectionId: null },
+            managedWorktree: { id: workspaceId }
+          }
+        }
+      },
       tabs: { callerTabLists: { holderOf: async () => undefined } },
       browser: noClientBrowserPages,
       chats: { teammateChatList: () => undefined },
