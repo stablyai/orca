@@ -3,8 +3,8 @@ import { useMemo } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { botRefKey } from '@/lib/bot-hosts'
-import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import { getWorktreePathBasenameFromId } from '#shared/worktree/id'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useAppStore } from '@/store'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { useActivityInboxDayLabel } from './activity-inbox-day-label'
 import {
@@ -12,6 +12,9 @@ import {
   type ActivityInboxGroup,
   type ActivityInboxGroupSource
 } from './activity-inbox-grouping'
+import { activityChipKey } from './activity-source-filter'
+import { activitySourceKeys } from './activity-source-keys'
+import { activitySourceLabel } from './activity-source-label'
 
 export type ActivityInboxHeading = {
   kind: 'group'
@@ -27,11 +30,16 @@ const paneLeaf = (paneKey: string): string => paneKey.slice(paneKey.lastIndexOf(
 function groupSourceOf(entry: ActivityInboxEntry): ActivityInboxGroupSource {
   const bot = entry.bot ? { id: botRefKey(entry.bot), name: entry.bot.name } : null
   if (entry.kind !== 'agent') {
-    return { worktreeId: null, at: entry.at, bot }
+    return { projectKey: null, at: entry.at, bot }
   }
   const { thread } = entry
+  const { id: worktreeId, hostId, runtimeOwnerEnvironmentId } = thread.worktree
+  const origin = { worktreeId, hostId, runtimeOwnerEnvironmentId, bot: null }
   return {
-    worktreeId: thread.worktree.id,
+    projectKey: activityChipKey(
+      activitySourceKeys(useAppStore.getState(), [], origin).path,
+      'project'
+    ),
     at: entry.at,
     session: { id: paneLeaf(thread.paneKey), name: thread.paneTitle },
     bot
@@ -47,6 +55,7 @@ export function useActivityInboxGroups(entries: readonly ActivityInboxEntry[]): 
   const groupBy = useAppStoreKey('activityInboxGroupBy')
   const collapsedKeys = useAppStoreKey('agentsCollapsedGroups')
   const repos = useAppStoreKey('repos')
+  const projectGroups = useAppStoreKey('projectGroups')
   const worktreeRows = useAppStoreKey('worktreesByRepo')
   const detectedRows = useAppStoreKey('detectedWorktreesByRepo')
   const folders = useAppStoreKey('folderWorkspaces')
@@ -56,29 +65,24 @@ export function useActivityInboxGroups(entries: readonly ActivityInboxEntry[]): 
     if (groupBy === 'none') {
       return null
     }
-    const projects = new Map(repos.map((repo) => [repo.id, repo.displayName]))
-    const workspaces = new Map<string, string>()
-    for (const found of Object.values(detectedRows)) {
-      for (const worktree of found.worktrees) {
-        workspaces.set(worktree.id, worktree.displayName)
-      }
+    // Named once per project: many rows share one.
+    const names = new Map<string, string>()
+    const project = (key: string): string => {
+      const name =
+        names.get(key) ??
+        activitySourceLabel(useAppStore.getState(), [], key) ??
+        t('activityInbox.groupUnknownWorkspace', 'Unknown workspace')
+      names.set(key, name)
+      return name
     }
-    for (const worktree of Object.values(worktreeRows).flat()) {
-      workspaces.set(worktree.id, worktree.displayName)
-    }
-    for (const folder of folders) {
-      workspaces.set(folderWorkspaceKey(folder.id), folder.name)
-    }
-    return groupActivityInboxRows(entries, groupBy, groupSourceOf, {
-      project: (repoId) => projects.get(repoId),
-      workspace: (id) =>
-        workspaces.get(id) ??
-        (parseWorkspaceKey(id)?.type === 'folder' ? null : getWorktreePathBasenameFromId(id)) ??
-        t('activityInbox.groupUnknownWorkspace', 'Unknown workspace'),
-      day: dayLabel,
-      noWorkspace: t('activityInbox.groupNoWorkspace', 'No workspace')
-    })
-  }, [entries, groupBy, repos, worktreeRows, detectedRows, folders, dayLabel, t])
+    return recomputeOn([repos, projectGroups, worktreeRows, detectedRows, folders], () =>
+      groupActivityInboxRows(entries, groupBy, groupSourceOf, {
+        project,
+        day: dayLabel,
+        noWorkspace: t('activityInbox.groupNoWorkspace', 'No workspace')
+      })
+    )
+  }, [entries, groupBy, repos, projectGroups, worktreeRows, detectedRows, folders, dayLabel, t])
 
   return useMemo(() => {
     if (!groups) {

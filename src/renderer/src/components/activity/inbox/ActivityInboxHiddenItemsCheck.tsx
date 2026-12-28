@@ -16,6 +16,7 @@ import { botItemOthersLast } from './activity-inbox-bot-item-marks'
 import { buildBotItemEntries, type BotItemsByBot } from './activity-inbox-bot-item-reads'
 import {
   activityChatSessionKey,
+  currentActivitySourceKeys,
   readActivitySessionRootsVersion,
   requestActivitySessionRoots,
   subscribeActivitySessionRoots
@@ -82,7 +83,7 @@ export default function ActivityInboxHiddenItemsCheck({
   const quiet = useMemo(
     () =>
       recomputeOn([rootsVersion, newestNews], () => {
-        const keys = new Set(hidden)
+        const keys = new Set(currentActivitySourceKeys(hidden))
         const loud = new Set<string>()
         const muted = new Set<string>()
         for (const { bot, item } of unread) {

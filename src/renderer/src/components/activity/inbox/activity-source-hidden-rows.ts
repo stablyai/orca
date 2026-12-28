@@ -6,7 +6,11 @@ import type { BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '#shared/bot-types'
 import { activityRowWorkspace } from './activity-inbox-bot-workspace'
 import { activityBotSourceKey, activitySourceKeys } from './activity-source-keys'
-import { activitySessionKey, requestActivitySessionRoots } from './activity-session-roots'
+import {
+  activitySessionKey,
+  currentActivitySourceKeys,
+  requestActivitySessionRoots
+} from './activity-session-roots'
 
 /** Null while nothing is hidden, so the dot's scan costs what it did. */
 export function hiddenActivityRows(
@@ -17,7 +21,7 @@ export function hiddenActivityRows(
   if (hidden.length === 0) {
     return null
   }
-  const keys = new Set(hidden)
+  const keys = new Set(currentActivitySourceKeys(hidden))
   return (worktreeId, paneKey) => {
     const workspace = rowWorkspace(state, worktreeId, paneKey)
     return activitySourceKeys(state, bots, {

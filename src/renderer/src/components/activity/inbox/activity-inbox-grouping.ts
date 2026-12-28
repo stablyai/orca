@@ -1,22 +1,21 @@
-// Activity's groups, from what every row has: a workspace and a time, plus the session or bot that sent it.
-import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+// Activity's groups, from what every row has: a project and a time, plus the session or bot that sent it.
 import type { ActivityInboxGroupBy } from '#shared/agent-status/presentation/agents-view-thread-filters'
 import { collectActivityGroups } from '../thread-list/activity-group-collection'
 
 type Named = { id: string; name: string }
 
 export type ActivityInboxGroupSource = {
-  worktreeId: string | null
+  /** The source key of its project on its own host; a workspace with no project stands as its own. */
+  projectKey: string | null
   at: number
-  /** The agent session that sent the row; without one its workspace stands for it. */
+  /** The agent session that sent the row; without one its project stands for it. */
   session?: Named | null
   /** A bot is one source, whichever of its chats or workspaces sent the row. */
   bot?: Named | null
 }
 
 export type ActivityInboxGroupNames = {
-  project: (repoId: string) => string | undefined
-  workspace: (worktreeId: string) => string
+  project: (projectKey: string) => string
   day: (dayStart: number) => string
   noWorkspace: string
 }
@@ -31,7 +30,7 @@ export function startOfLocalDay(at: number): number {
 
 // Keys are prefixed: folds are saved in the set the agents list uses.
 function groupOfSource(
-  { worktreeId, at, session, bot }: ActivityInboxGroupSource,
+  { projectKey, at, session, bot }: ActivityInboxGroupSource,
   groupBy: Exclude<ActivityInboxGroupBy, 'none'>,
   names: ActivityInboxGroupNames
 ): { key: string; label: string } {
@@ -45,17 +44,9 @@ function groupOfSource(
   if (groupBy === 'session' && session) {
     return { key: `inbox:session:${session.id}`, label: session.name }
   }
-  if (!worktreeId) {
-    return { key: 'inbox:none', label: names.noWorkspace }
-  }
-  if (groupBy === 'project') {
-    const repoId = getRepoIdFromWorktreeId(worktreeId)
-    const project = names.project(repoId)
-    if (project !== undefined) {
-      return { key: `inbox:project:${repoId}`, label: project }
-    }
-  }
-  return { key: `inbox:workspace:${worktreeId}`, label: names.workspace(worktreeId) }
+  return projectKey
+    ? { key: `inbox:${projectKey}`, label: names.project(projectKey) }
+    : { key: 'inbox:none', label: names.noWorkspace }
 }
 
 /** Rows keep their order; a group sits where its first row does. */

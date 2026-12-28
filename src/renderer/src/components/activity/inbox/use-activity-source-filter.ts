@@ -10,6 +10,7 @@ import type { Bot } from '#shared/bot-types'
 import { withActivitySourceShown } from '#shared/agent-status/presentation/activity-hidden-sources'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import {
+  currentActivitySourceKeys,
   readActivitySessionRootsVersion,
   requestActivitySessionRoots,
   subscribeActivitySessionRoots
@@ -32,7 +33,6 @@ export function useActivitySourceFilter(
 ) {
   const t = useTranslate()
   const hiddenKeys = useAppStoreKey('activityInboxHiddenSources')
-  const hidden = useMemo(() => new Set(hiddenKeys), [hiddenKeys])
   const repos = useAppStoreKey('repos')
   const groups = useAppStoreKey('projectGroups')
   const level = useAppStoreKey('activityInboxSourceLevel')
@@ -41,6 +41,10 @@ export function useActivitySourceFilter(
   const rootsVersion = useSyncExternalStore(
     subscribeActivitySessionRoots,
     readActivitySessionRootsVersion
+  )
+  const hidden = useMemo(
+    () => recomputeOn([rootsVersion], () => new Set(currentActivitySourceKeys(hiddenKeys))),
+    [hiddenKeys, rootsVersion]
   )
   useEffect(() => requestActivitySessionRoots(activityRowChats(rows)), [rows])
 
@@ -111,7 +115,11 @@ export function useActivitySourceFilter(
   const setShown = useCallback(
     (key: string, shown: boolean) =>
       appStoreActions.setActivityInboxHiddenSources(
-        withActivitySourceShown(useAppStore.getState().activityInboxHiddenSources, key, shown)
+        withActivitySourceShown(
+          currentActivitySourceKeys(useAppStore.getState().activityInboxHiddenSources),
+          key,
+          shown
+        )
       ),
     []
   )
