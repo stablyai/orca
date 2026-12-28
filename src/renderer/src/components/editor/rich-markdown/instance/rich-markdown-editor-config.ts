@@ -2,7 +2,6 @@ import type { EditorDiscardGeneration } from '../../save/flush/editor-discard-ep
 import { handleRichMarkdownViewportReveal } from '../viewport/rich-markdown-viewport'
 import { restoreRichMarkdownSelection } from '../viewport/rich-markdown-selection-restore'
 import type { Editor, UseEditorOptions } from '@tiptap/react'
-import { isHistoryTransaction } from '@tiptap/pm/history'
 import type { EditorView } from '@tiptap/pm/view'
 import { handleRichMarkdownCut } from '../clipboard/rich-markdown-cut-handler'
 import { handleRichMarkdownPaste } from '../clipboard/rich-markdown-paste-handler'
@@ -285,7 +284,7 @@ export function createRichMarkdownEditorConfig(
         })
       )
     },
-    onUpdate: ({ editor: nextEditor, transaction }) => {
+    onUpdate: ({ editor: nextEditor }) => {
       const current = readParams()
       syncSlashMenu(nextEditor, current.rootRef.current, current.setSlashMenu)
       syncDocLinkMenu(nextEditor, current.rootRef.current, current.setDocLinkMenu)
@@ -301,11 +300,9 @@ export function createRichMarkdownEditorConfig(
       } else {
         current.pendingEditGenerationRef.current = captureViewEditGeneration(fileId)
       }
-      // Sooner after an undo, so that typing goes on from the source that the undo gives back.
-      const delayMs = isHistoryTransaction(transaction) ? 50 : 300
       current.serializeTimerRef.current = window.setTimeout(() => {
         readParams().flushPendingSerialization()
-      }, delayMs)
+      }, 300)
     },
     onSelectionUpdate: ({ editor: nextEditor }) => {
       const current = readParams()
