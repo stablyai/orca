@@ -13,7 +13,7 @@ import {
   type PartsLeaf,
   type PartsNode
 } from './profile-state-parts-tree-node'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export { isPartsNode, partsNodeKeys, type PartsNode } from './profile-state-parts-tree-node'
 

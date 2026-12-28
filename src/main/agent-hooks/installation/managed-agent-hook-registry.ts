@@ -183,6 +183,10 @@ export const MANAGED_AGENT_HOOK_STATUS_READERS: readonly ManagedAgentHookStatusR
   ['kiro', () => kiroHookService.getStatus()]
 ]
 
+export function ensureMuseManagedHooksForConfigHome(configHome: string): AgentHookInstallStatus {
+  return museHookService.ensureInstalledForConfigHome(configHome)
+}
+
 export function selectedInstallers(options: {
   agents?: readonly AgentHookTarget[]
 }): readonly ManagedAgentHookInstaller[] {

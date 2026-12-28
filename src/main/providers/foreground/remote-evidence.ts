@@ -1,20 +1,20 @@
-import { hasControllingTty } from '../../../shared/terminal/pty/native-process/posix-controlling-terminal'
-import { recognizeForegroundCandidates } from '../../../shared/agent-status/process/foreground-process-selection'
-import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
-import { getFirstCommandToken } from '../../../shared/shell/command-resolution/command-token-scanner'
+import { hasControllingTty } from '#shared/terminal/pty/native-process/posix-controlling-terminal'
+import { recognizeForegroundCandidates } from '#shared/agent-status/process/foreground-process-selection'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
+import { getFirstCommandToken } from '#shared/shell/command-resolution/command-token-scanner'
 import type {
   PosixFence,
   RemoteForegroundEvidence,
   WindowsFence
-} from '../../../shared/terminal/pty/foreground/foreground-process-evidence'
+} from '#shared/terminal/pty/foreground/foreground-process-evidence'
 import {
   getProcessTableIndex,
   type ProcessTableIndex
-} from '../../../shared/process-observation/tables/process-table-index'
+} from '#shared/process-observation/tables/process-table-index'
 import {
   unreadableArgvName,
   type ProcessTableRow
-} from '../../../shared/process-observation/tables/process-table-snapshot'
+} from '#shared/process-observation/tables/process-table-snapshot'
 import type {
   BatchedForegroundProcessRequest,
   BatchedForegroundProcessResult,

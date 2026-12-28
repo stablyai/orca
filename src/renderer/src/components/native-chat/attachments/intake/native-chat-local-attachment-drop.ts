@@ -1,13 +1,4 @@
-import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
-import {
-  readRuntimeFileChunk,
-  readRuntimeFileRange
-} from '@/runtime/files/reads/runtime-file-range-client'
-import {
-  detectImageFileSignature,
-  IMAGE_SIGNATURE_BYTES
-} from '#shared/file-content/image-file-signature'
-import { filePreviewExtension } from '#shared/file-preview/file-preview-kind'
+import { wslBridgeOfflineRefusalDistro } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { WindowsPathAccess } from '#shared/file-access/windows-path-access'
 import {
   readBrowserAttachmentFile,
@@ -20,6 +11,11 @@ import {
   addIntakeRefusals,
   type IntakeRefusalInput
 } from '../uploads/native-chat-upload-refusal-copy'
+import {
+  AttachmentReadTimeout,
+  readBeforeDeadline,
+  isWslDocument
+} from './native-chat-wsl-attachment-read'
 import {
   nativeChatAttachFailedNotice,
   nativeChatAttachmentOwnerChangedNotice,
@@ -60,67 +56,13 @@ import {
 // Matches libuv's default pool per batch; main queues concurrent batches beyond its 8 active slots.
 const LOCAL_ATTACHMENT_INTAKE_CONCURRENCY = 4
 
-class AttachmentReadTimeout extends Error {}
-
-// A stalled UNC read shares the batch deadline. Preserve the original error for missing files.
-async function readBeforeDeadline<T>(
-  deadline: number | undefined,
-  read: () => Promise<T>
-): Promise<T> {
-  if (deadline === undefined) {
-    return read()
-  }
-  const remaining = deadline - performance.now()
-  const result =
-    remaining > 0
-      ? await withTimeout(
-          read().then(
-            (value) => ({ value }),
-            (error: unknown) => ({ error })
-          ),
-          remaining,
-          null
-        )
-      : null
-  if (!result) {
-    throw new AttachmentReadTimeout('WSL attachment read timed out')
-  }
-  if ('error' in result) {
-    throw result.error
-  }
-  return result.value
-}
-
-// Metadata can be visible even when opening the document is denied.
-async function isWslDocument(
-  filePath: string,
-  size: number,
-  deadline: number | undefined
-): Promise<boolean> {
-  const source = { target: { kind: 'local' as const }, filePath, access: userNamedFileAccess() }
-  if (!size || filePreviewExtension(filePath)) {
-    await readBeforeDeadline(deadline, () => readRuntimeFileChunk(source, null, 0, 1))
-    return true
-  }
-  // The uploader also recognizes images dropped without an extension.
-  const signature = new Uint8Array(Math.min(size, IMAGE_SIGNATURE_BYTES))
-  let offset = 0
-  while (offset < signature.length) {
-    const bytes = await readBeforeDeadline(deadline, () =>
-      readRuntimeFileRange(source, offset, signature.length - offset)
-    )
-    signature.set(bytes, offset)
-    offset += bytes.length
-  }
-  return detectImageFileSignature(signature) === null
-}
-
 type ReadableAttachment = NativeChatReservedAttachment & {
   hostPath?: string
   isDirectory?: boolean
 }
 
 type FileRefusal = Exclude<IntakeRefusalInput, { kind: 'old-host' }>
+type NamedRefusalKind = Exclude<FileRefusal['kind'], 'wsl-offline'>
 
 type LocalAttachmentEntryOutcome =
   | { kind: 'readable'; entry: ReadableAttachment }
@@ -134,9 +76,20 @@ type LocalAttachmentEntryOutcome =
 
 function refusedEntry(
   entry: NativeChatReservedAttachment,
-  kind: FileRefusal['kind']
+  kind: NamedRefusalKind
 ): LocalAttachmentEntryOutcome {
   return { kind: 'refused', entry, refusal: { kind, name: basename(entry.path) } }
+}
+
+function wslOfflineEntry(
+  entry: NativeChatReservedAttachment,
+  distro: string
+): LocalAttachmentEntryOutcome {
+  return {
+    kind: 'refused',
+    entry,
+    refusal: { kind: 'wsl-offline', name: basename(entry.path), distro }
+  }
 }
 
 type LocalIntake = {
@@ -170,7 +123,7 @@ function uploadFiles(
   return attachNativeChatSessionAttachmentPaths({ ...args, pending, owner: args.owner, setNotice })
 }
 
-function readRefusalKind(error: unknown): FileRefusal['kind'] {
+function readRefusalKind(error: unknown): NamedRefusalKind {
   if (error instanceof AttachmentReadTimeout) {
     return 'timed-out'
   }
@@ -240,6 +193,8 @@ async function checkPendingAttachments(
           outcomes[index] = { kind: 'readable', entry: { ...entry, path: result.path } }
         } else if (result.reason === 'failed') {
           outcomes[index] = { kind: 'failed', name: basename(entry.path), entry }
+        } else if (result.reason === 'wsl-offline') {
+          outcomes[index] = wslOfflineEntry(entry, result.distro)
         } else {
           outcomes[index] = refusedEntry(entry, result.reason)
         }
@@ -278,7 +233,10 @@ async function checkPendingAttachments(
         }
         outcomes[index] = { kind: 'readable', entry }
       } catch (err) {
-        outcomes[index] = refusedEntry(entry, readRefusalKind(err))
+        const offlineDistro = wslBridgeOfflineRefusalDistro(err)
+        outcomes[index] = offlineDistro
+          ? wslOfflineEntry(entry, offlineDistro)
+          : refusedEntry(entry, readRefusalKind(err))
       }
     }
   }

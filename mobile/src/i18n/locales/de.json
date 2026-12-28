@@ -54,6 +54,20 @@
       "placeholder": "E-Mail",
       "title": "Geschäftliche E-Mail-Adresse eingeben",
       "unknownCompany": "Diese E-Mail-Adresse ist nicht für die Firmenanmeldung eingerichtet."
+    },
+    "signedOut": {
+      "title": "Du bist abgemeldet",
+      "message": "Melde dich wieder an, um deine Computer zu sehen.",
+      "line": "Du wurdest von Orca abgemeldet.",
+      "signIn": "Anmelden"
+    },
+    "computers": {
+      "unreachable": "Orca ist nicht erreichbar",
+      "unreachableDetail": "Prüfe deine Internetverbindung.",
+      "tryAgain": "Erneut versuchen",
+      "companyRule": "{{name}} lässt sich nicht öffnen",
+      "companyRuleDetail": "Deine Firma erlaubt nicht, ihn von einem Telefon aus zu öffnen.",
+      "online": "Online"
     }
   },
   "accounts": {
@@ -134,6 +148,7 @@
       "showDetails": "Details anzeigen",
       "loading": "Agentensitzungen werden geladen…",
       "showAllAgents": "Alle Agenten anzeigen",
+      "showAllSessions": "Alle Sitzungstypen anzeigen",
       "needsNewerOrca": "Der Agentenverlauf erfordert eine neuere Version.",
       "missingResumeId": "Dieser Sitzung fehlt eine ID zum Fortsetzen.",
       "noSearchResults": "Keine Sitzungen entsprechen der Suche.",
@@ -159,6 +174,8 @@
       "untitledSession": "Sitzung ohne Titel"
     },
     "sessionHistoryList": {
+      "orcaWorker": "Orca-Worker",
+      "subagent": "Unteragent",
       "messages_one": "{{count}} Nachricht",
       "messages_other": "{{count}} Nachrichten",
       "resumeSession": "Agentensitzung fortsetzen",
@@ -193,6 +210,10 @@
       "agents": "Agenten"
     },
     "filterSheet": {
+      "sessionType": "Sitzungstyp",
+      "allSessions": "Alle Sitzungen",
+      "mainSessions": "Nur Hauptsitzungen",
+      "subagents": "Nur Unteragenten",
       "title": "Filtern & sortieren",
       "activeLabel": "Filtern und sortieren, {{count}} aktiv",
       "reset": "Zurücksetzen",
@@ -710,7 +731,9 @@
       "harnessSwitched": "Von {{from}} zu {{to}} gewechselt",
       "changedFromCli": "Über die Befehlszeile geändert · {{when}}",
       "changedInChat": "In diesem Chat geändert · {{when}}",
-      "changedAt": "Geändert · {{when}}"
+      "changedAt": "Geändert · {{when}}",
+      "botOfflineSkillsInWsl": "Skills wurden nicht aus Offline-WSL-Projekten geladen: {{projects}}. Kopiere zum Verwenden ihre Skill-Ordner auf dem Computer in die eigenen Skills von {{bot}} in dessen Einstellungen.",
+      "botOfflineSkillsOnDrive": "Skills wurden nicht aus Offline-Projekten auf einem Windows-Laufwerk geladen: {{projects}}. Sieh dir jedes Projekt in der Seitenleiste auf dem Computer an, um zu erfahren, wie du es öffnest, und starte dann einen neuen Chat."
     },
     "ciResultLine": {
       "failingLead": "CI fehlgeschlagen bei",
@@ -798,7 +821,11 @@
       "couldNotSend": "Senden fehlgeschlagen",
       "couldNotSendRetryAfterTurn": "Senden fehlgeschlagen · Nach diesem Durchgang erneut versuchen",
       "sendFailedWaitForAgent": "Senden fehlgeschlagen – tippe auf „Senden“, um es erneut zu versuchen, sobald der Agent fertig ist",
-      "stoppedBeforeSent": "Vor dem Senden gestoppt"
+      "stoppedBeforeSent": "Vor dem Senden gestoppt",
+      "stopCommands": "Alle Befehle stoppen, um zu {{agent}} zu wechseln",
+      "stopCommandsTitle": "Alle Hintergrundbefehle von {{from}} stoppen, damit dieser Chat zu {{agent}} wechseln kann?",
+      "stopCommandsWarning": "Dies umfasst alle Befehle, die ausgeführt werden, während Codex die Anfrage bearbeitet, auch solche, die nach deiner Bestätigung gestartet werden. Entwicklungsserver können stoppen und starten nicht von selbst neu. Deine Nachricht bleibt in der Warteschlange.",
+      "stopCommandsConfirm": "Alle Befehle stoppen"
     },
     "offlineQueue": {
       "failed": "Nicht gesendet – zum erneuten Versuch auf Senden tippen",
@@ -1161,7 +1188,6 @@
       "draftNotAdded": "Der neue Chat enthält bereits eine Eingabe. Die Nachricht wurde nicht hinzugefügt."
     },
     "hostOutage": {
-      "offlineAsOf": "{{host}} ist offline · Stand {{time}}",
       "reconnecting": "{{hostName}} verbindet sich erneut…",
       "stopped": "{{hostName}} ist gestoppt. Auf dem Computer starten.",
       "server": "Der Server",
@@ -3613,7 +3639,6 @@
     },
     "workspaceOptionControls": {
       "agentActivity": "Agentenaktivität",
-      "agentActivityLayout": "Layout der Agentenaktivität",
       "agentActivitySort": "Agentenaktivität",
       "agentActivitySortDescription": "Zuerst Agenten, die Aufmerksamkeit erfordern, dann nach letzter Aktivität.",
       "agentStatuses": "Agentenstatus",
@@ -3624,11 +3649,9 @@
       "branchName": "Branch-Name",
       "compact": "Kompakt",
       "detailed": "Detailliert",
-      "fullList": "Vollständige Liste",
       "githubIssues": "GitHub-Issues",
       "githubTicket": "GitHub-Ticket",
       "host": "Host",
-      "hover": "Bei Mauszeigerkontakt",
       "jiraIssue": "Jira-Issue",
       "jiraIssues": "Jira-Issues",
       "linearIssue": "Linear-Issue",
@@ -4770,6 +4793,7 @@
     "useCloseActions": {
       "closeFailed": "Der Tab konnte nicht geschlossen werden. Versuche es erneut.",
       "closeFailedDesktopNotReady": "Der Tab konnte nicht geschlossen werden. Orca wird auf deinem Computer noch geladen. Versuche es gleich noch einmal.",
+      "closeFailedPinned": "Löse diesen Tab auf deinem Computer, bevor du ihn hier schließt.",
       "chatNameEmpty": "Ein Chat-Name darf nicht leer sein",
       "chatRenameChangedElsewhere": "Der Chat wurde anderswo umbenannt.",
       "chatRenameNotConfirmed": "Erneut versuchen."
@@ -6889,7 +6913,8 @@
       "noFilterMatches": "Keine Arbeitsbereiche entsprechen den Filtern",
       "reopen": "Zum Aktualisieren erneut öffnen",
       "reopenDetail": "Dieser Host listet Arbeitsbereiche in einem Format auf, das diese Seite noch nicht unterstützt.",
-      "loading": "Arbeitsbereiche werden geladen…"
+      "loading": "Arbeitsbereiche werden geladen…",
+      "computerOffline": "Dieser Computer ist offline"
     },
     "workspaceListSections": {
       "all": "Alle",
@@ -7207,7 +7232,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Ungültiger Zeitplan",
-              "ba20c92073": "Benutzerdefinierter Zeitplan",
               "a95afb7483": "Stündlich um :{{minute}}",
               "280ccd2701": "Täglich um {{time}}",
               "3f1422adc1": "Montags bis freitags um {{time}}",
@@ -8616,6 +8640,7 @@
       "sent": "„{{answer}}“ gesendet",
       "answer": "Antworten…",
       "changed": "Es hat sich geändert, bevor deine Antwort ankam. Sieh es dir noch einmal an.",
+      "outsideSandbox": "Läuft außerhalb der Sandbox",
       "alreadySent": "Es wurde bereits gesendet.",
       "questionWithCount": "{{question}} · {{count}} Fragen"
     },
@@ -9063,6 +9088,11 @@
         "namesRepeat": "Jeder Header- oder Umgebungsname darf nur einmal vorkommen.",
         "rowInvalid": "Gib für jede Zeile einen gültigen Namen und Wert ein oder entferne die Zeile."
       },
+      "paste": {
+        "notConfig": "Füge eine Server-URL oder einen Startbefehl ein oder gib die Konfiguration unter „Details bearbeiten“ ein.",
+        "badUrl": "Verwende eine HTTP- oder HTTPS-URL ohne eingebettete Zugangsdaten.",
+        "badCommand": "Verwende einen einzelnen Startbefehl mit ausgeglichenen Anführungszeichen oder gib die Details manuell ein. Shell-Ausdrücke werden nicht unterstützt."
+      },
       "signInFailure": {
         "unsupported": "Diese App wird noch nicht unterstützt.",
         "unavailable": "Diese App ist nicht erreichbar. Prüfe die Adresse und versuche es dann erneut.",
@@ -9072,7 +9102,8 @@
         "noKeyring": "Dieser Computer hat keinen System-Schlüsselbund, daher kann Orca hier keine Anmeldung speichern.",
         "denied": "Der Zugriff wurde nicht erlaubt.",
         "expired": "Die Anmeldung ist abgelaufen. Versuche es erneut.",
-        "couldNotSignIn": "Anmeldung nicht möglich. Versuche es erneut."
+        "couldNotSignIn": "Anmeldung nicht möglich. Versuche es erneut.",
+        "forServer": "{{server}}: {{message}}"
       },
       "trust": "Füge nur Software hinzu, der du vertraust.",
       "argument": "Argument",
@@ -9317,6 +9348,10 @@
       "toolCodexNoSignInPage": "Codex hat keine Anmeldeseite für {{name}} geliefert.",
       "toolClaudeSignInFailed": "Claude konnte die Anmeldung bei {{name}} nicht starten.",
       "toolClaudeNoSignInPage": "Claude hat keine Anmeldeseite für {{name}} geöffnet.",
+      "toolsChanged": "Die Tools wurden geändert, seit dieser Editor geöffnet wurde. Schließe ihn und öffne ihn erneut, bevor du speicherst.",
+      "mcpServerGone": "Dieser Server ist nicht mehr auf diesem Host vorhanden.",
+      "mcpServerNameTaken": "Auf diesem Host gibt es bereits einen Server namens {{name}}.",
+      "mcpServerStale": "Dieser Server wurde geändert, seit der Editor geöffnet wurde. Öffne ihn erneut, bevor du speicherst.",
       "groupMessageIdReused": "Die Nachrichtenkennung wurde bereits verwendet.",
       "groupChangedBeforeSend": "Die Gruppe hat sich geändert. Prüfe die aktuellen Mitglieder vor dem Senden.",
       "groupEmptyBeforeSend": "Alle Bots haben diese Gruppe verlassen. Füge vor dem Senden einen Bot hinzu.",
@@ -9653,6 +9688,7 @@
     "whoCanAsk": {
       "cap": "Hier sind höchstens {{count}} Personen möglich.",
       "addPeople": "Personen hinzufügen",
+      "ownerOnly": "Nur der Eigentümer kann fragen",
       "addFailed": "Hinzufügen von {{names}} fehlgeschlagen.",
       "fullBot": "Niemand wurde hinzugefügt: Mit {{names}} würde die Grenze von {{count}} Personen pro Bot überschritten.",
       "fullWorkspace": "Niemand wurde hinzugefügt: Mit {{names}} würde die Grenze von {{count}} Personen für diesen Workspace überschritten.",
@@ -10071,7 +10107,9 @@
         "pushesOnHost": "{{name}} pusht Code von {{host}} mit seiner Git-Anmeldung."
       },
       "connection": {
+        "removeLastNote": "Über GitHub kann niemand dem Bot mehr Anfragen stellen. Seine GitHub-Zugriffsliste wird geleert. Nur der Besitzer kann GitHub wieder hinzufügen.",
         "removeNote": "Personen können ihn auf GitHub nicht mehr fragen, und seine über GitHub hinzugefügten Personen werden entfernt. Die Orca-App bleibt installiert.",
+        "removeOrgNote": "Personen in {{org}} können dem Bot auf GitHub keine Anfragen mehr stellen. Seine dortige GitHub-Zugriffsliste wird geleert. Die Orca-App bleibt dort installiert.",
         "removeConfirm": "Entfernen",
         "finishSetup": "Einrichtung abschließen",
         "refresh": "Aktualisieren",
@@ -10374,6 +10412,13 @@
     "inYourAgents": "In den Agenteneinstellungen",
     "needsSignIn": "Anmeldung erforderlich",
     "unreadableHttp": "Gespeicherte Anmeldung oder Schlüssel nicht lesbar. Melde dich erneut an oder gib unten die Header neu ein.",
+    "paste": {
+      "badCommand": "Trage die Werte selbst in den Befehl mcp add ein: Orca kann keine $VARIABLES oder andere Shell-Ausdrücke ausfüllen.",
+      "unsupported": "Orca kann diesen Server so nicht hinzufügen: Er verwendet SSE, einen eigenen OAuth-Client oder einen aus der Umgebung gelesenen Wert.",
+      "badAddCommand": "Prüfe den Befehl mcp add: ein Name und eine URL oder ein Befehl.",
+      "badJson": "Prüfe das eingefügte JSON: Es lässt sich nicht parsen.",
+      "none": "Orca hat keinen Server gefunden, den es hinzufügen kann. SSE-Server, Server mit eigenem OAuth-Client oder Tool-Filtern sowie aus der Umgebung gelesene Werte (${VAR}) werden nicht unterstützt."
+    },
     "signIn": "Anmelden",
     "projectsOnly": "Nur {{projects}}",
     "moreFor": "Weitere Aktionen für {{name}}",
@@ -10536,6 +10581,25 @@
     "antigravityMultipleSignInRequests": "Antigravity hat mehr als eine Google-Anmeldeanforderung gestartet.",
     "orcaAccountOrgPolicyInvalid": "Dieses Gerät hat eine ungültige Organisationsrichtlinie ({{error}}). Wende dich an deinen IT-Administrator.",
     "orcaAccountOrgNotApproved": "Dieses Gerät wird von deiner Organisation verwaltet. Melde dich mit einem Konto an, das zu einer genehmigten Organisation gehört.",
+    "claudeLoginAlreadyUsed": "Du hast dich als {{login}} angemeldet, aber diese Anmeldung wird bereits von einem anderen Claude-Konto verwendet. Melde dich erneut als {{account}} an.",
+    "claudeLoginMismatch": "Du hast dich als {{login}} angemeldet, nicht als {{account}}. Melde dich erneut als {{account}} an oder füge dieses Konto als neues Konto hinzu.",
+    "claudeAccountAlreadyAdded": "Dieses Claude-Konto ist bereits hinzugefügt.",
+    "codexCliNotFound": "Codex CLI nicht gefunden.",
+    "codexCliCannotRun": "Codex CLI wurde gefunden, konnte aber nicht ausgeführt werden — Node.js ist möglicherweise nicht in deinem PATH.",
+    "codexLoginExited": "Die Codex-Anmeldung wurde mit Code {{code}} beendet.",
+    "codexLoginExitedWithoutCode": "Die Codex-Anmeldung wurde mit unbekanntem Code beendet.",
+    "codexLoginWithoutEmail": "Die Codex-Anmeldung wurde abgeschlossen, aber Orca konnte die E-Mail-Adresse des Kontos nicht ermitteln.",
+    "codexCustomProviderPinned": "Orca kann kein Codex-OAuth-Konto hinzufügen, solange ~/.codex/config.toml den benutzerdefinierten Anbieter {{provider}} festlegt. Verwende für diesen Anbieter weiterhin das systemstandardmäßige Konto oder entferne model_provider (oder setze es auf \"openai\"), bevor du ein OAuth-Konto hinzufügst. Orca hat deine Konfiguration unverändert gelassen.",
+    "codexSignInTimedOut": "Die Codex-Anmeldung hat zu lange gedauert. Bitte versuche es erneut.",
+    "codexSignInClosedEarly": "Die Codex-Anmeldung wurde nicht abgeschlossen",
+    "claudeCliNotFound": "Claude-Code-CLI nicht gefunden. Installiere Claude Code, stelle sicher, dass `claude` in deinem PATH liegt (starte Orca neu, falls du es gerade installiert hast), und versuche es erneut.",
+    "claudeCommandExited": "Der Claude-Befehl wurde mit Code {{code}} beendet.",
+    "claudeCommandExitedWithoutCode": "Der Claude-Befehl wurde mit unbekanntem Code beendet.",
+    "claudeSignInDenied": "Die Claude-Anmeldung wurde abgelehnt. Versuche es bitte erneut.",
+    "claudeSignInTimedOut": "Die Claude-Anmeldung hat zu lange gedauert.",
+    "claudePastedCodeRejected": "Claude hat diesen Code nicht akzeptiert. Starte die Anmeldung erneut.",
+    "claudeLoginWithoutEmail": "Die Claude-Anmeldung wurde abgeschlossen, aber Orca konnte die E-Mail-Adresse des Kontos nicht ermitteln.",
+    "claudeSignInFailed": "Die Claude-Anmeldung ist fehlgeschlagen. Bitte versuche es erneut.",
     "gitAmInProgress": "Schließe das laufende git am ab oder brich es ab, bevor du committest.",
     "noMergeInProgress": "Derzeit läuft kein Merge.",
     "googleSignInNetwork": "Orca konnte Google von diesem Computer aus nicht erreichen. Prüfe dein VPN, deinen Proxy oder die HTTPS-Inspektion und versuche es erneut.",

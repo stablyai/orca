@@ -24,7 +24,7 @@ import {
   listCheckpointGitlinkPaths,
   listPopulatedSubmodules
 } from './git-checkpoint-restore-inspect'
-import { hasErrorCode, isFileMissing } from '../../../shared/errors/errno-code'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 
 const LIST_MAX_BUFFER = 16 * 1024 * 1024
 

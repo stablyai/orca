@@ -94,7 +94,7 @@ export const NATIVE_CHAT_METHODS = [
           agent: params.agent,
           sessionId: params.sessionId,
           transcriptPath: nativeChatTranscriptPathOnExecutionHost(
-            runtime.getAgentProviderSessionRows(),
+            runtime.parts.agents.getAgentProviderSessionRows(),
             params.sessionId,
             params.transcriptPath
           ),
@@ -182,7 +182,7 @@ export const NATIVE_CHAT_METHODS = [
         agent: params.agent,
         sessionId: params.sessionId,
         transcriptPath: nativeChatTranscriptPathOnExecutionHost(
-          runtime.getAgentProviderSessionRows(),
+          runtime.parts.agents.getAgentProviderSessionRows(),
           params.sessionId,
           params.transcriptPath
         ),

@@ -11,7 +11,7 @@ import {
   type AntigravityNativeCredential
 } from './native-credential-codec'
 import { ANTIGRAVITY_CREDENTIAL_CONFLICT, markPublishedError } from './native-file-credential-stage'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 export type AntigravityCredentialSlot = 'legacy' | 'unified'
 export type AntigravityActiveSlot = AntigravityCredentialSlot | 'unreadable'

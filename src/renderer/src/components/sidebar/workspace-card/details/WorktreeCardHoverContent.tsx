@@ -11,6 +11,7 @@ import { WorktreeCardLinkedItemsSection } from '../review/WorktreeCardLinkedItem
 import { WorktreeCardLinkedReviewActions } from '../review/WorktreeCardReviewActions'
 import { WorktreeCardReviewDetailSection } from '../review/WorktreeCardReviewDetailSection'
 import { WorktreeCardTaskDetailSection } from '../review/WorktreeCardTaskDetailSection'
+import { useWslHostOffForRepo } from '../review/use-wsl-host-off-review'
 import { getWorktreeCardTaskActions } from '../review/worktree-card-task-actions'
 import { DetailHeader, MetadataActionIcon } from '../metadata/WorktreeCardMetadataControls'
 import { hasComment } from '../metadata/WorktreeCardMetaBadges'
@@ -51,6 +52,7 @@ export type WorktreeCardHoverContentProps = Omit<
 
 export function WorktreeCardHoverContent({
   workspace,
+  repo,
   referenceDetails,
   onManageLinks,
   issue,
@@ -86,6 +88,7 @@ export function WorktreeCardHoverContent({
   linkedItemsFilter
 }: WorktreeCardHoverContentProps): React.JSX.Element {
   const t = useTranslate()
+  const hostOff = useWslHostOffForRepo(repo)
   const stayed = useStayedWorkspace(workspace?.id, { withClosed: true })
   const { reviewMenuOpen, handleIssueMenuOpenChange, handleReviewMenuOpenChange, closeHover } =
     detailsHoverControl
@@ -157,6 +160,7 @@ export function WorktreeCardHoverContent({
             <>
               <WorktreeCardReviewDetailSection
                 review={review}
+                stale={hostOff}
                 onManageLinks={onManageLinks ? dismissAndRun(onManageLinks) : undefined}
                 reviewMenuOpen={reviewMenuOpen}
                 onReviewMenuOpenChange={handleReviewMenuOpenChange}
@@ -170,6 +174,7 @@ export function WorktreeCardHoverContent({
                 issue={issue}
                 linearIssue={linearIssue}
                 jiraIssue={jiraIssue}
+                stale={hostOff}
                 actions={taskActions}
                 onMenuOpenChange={handleIssueMenuOpenChange}
                 onOpenLink={onOpenLink}
@@ -184,6 +189,7 @@ export function WorktreeCardHoverContent({
             issue={issue}
             linearIssue={linearIssue}
             jiraIssue={jiraIssue}
+            stale={hostOff}
             showItems={showAttachmentCollection}
             filter={linkedItemsFilter}
             onManage={onManageLinks ? dismissAndRun(onManageLinks) : undefined}

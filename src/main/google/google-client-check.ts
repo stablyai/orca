@@ -1,8 +1,8 @@
 // Whether Google still knows this computer's app key, without signing anyone in: a code exchange
 // with a made-up code fails as invalid_grant for a live key, and invalid_client for one that was
 // deleted or never existed.
-import type { GoogleClientConfig } from '../../shared/google/google-client-config'
-import type { GoogleClientKeyState } from '../../shared/google/google-connect-types'
+import type { GoogleClientConfig } from '#shared/google/google-client-config'
+import type { GoogleClientKeyState } from '#shared/google/google-connect-types'
 import { GOOGLE_TOKEN_URL, type GoogleHttp } from './google-token-endpoint'
 
 const CHECK_TIMEOUT_MS = 10_000

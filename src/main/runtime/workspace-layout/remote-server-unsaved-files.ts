@@ -1,10 +1,10 @@
 // The files with unsaved text this computer still keeps for a paired server.
 
-import { pureClientDraftTabKey } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import { unsavedDraftFiles } from '../../../shared/workspace-session/repeated-editor-files'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { isRelayedThroughAny } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
+import { unsavedDraftFiles } from '#shared/workspace-session/repeated-editor-files'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { isRelayedThroughAny } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { runtimeEnvIdOf } from './remote-server-overlay-drafts'
 import type { OverlayHooks } from './remote-server-layout-types'
 import { mergeOverlayEntry } from './remote-server-desktop-overlay-mutate'

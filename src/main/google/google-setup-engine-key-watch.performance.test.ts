@@ -7,11 +7,11 @@ import type fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../shared/bot-types'
-import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { countIo, expectIoAtScale } from '../../shared/testing/operation-count.test-support'
+import type { Bot } from '#shared/bot-types'
+import type { GoogleSetupRun } from '#shared/google/google-setup-run'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import { newBotRecord } from '../bots/create/bot-new-record'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
@@ -104,7 +104,7 @@ async function freshInstallGoogleSetupHostWatch() {
   vi.resetModules()
   const { initDataPath } = await import('../persistence/loading-store/user-data-path')
   initDataPath()
-  const { markImmutableBotSnapshot } = await import('../../shared/bots/core/bot-lookup-index')
+  const { markImmutableBotSnapshot } = await import('#shared/bots/core/bot-lookup-index')
   const { installGoogleSetupHostWatch } = await import('./google-setup-host-watch')
   return { installGoogleSetupHostWatch, markImmutableBotSnapshot }
 }

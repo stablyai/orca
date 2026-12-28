@@ -44,6 +44,7 @@ export async function discardChanges(
     if (tracked && !intentToAdd) {
       const beforeStart = guardTrackedRestore(
         worktreePath,
+        trackedEntries.paths,
         trackedEntries.nonGitlinkPaths,
         { requestedPaths: [filePath], untrackedPaths: [] },
         options
@@ -135,7 +136,8 @@ export async function bulkDiscardChanges(
     )
     const beforeStart = guardTrackedRestore(
       worktreePath,
-      [...trackedEntries.nonGitlinkPaths].filter((file) => !intentToAddGitPaths.has(file)),
+      trackedEntries.paths.filter((file) => !intentToAddGitPaths.has(file)),
+      trackedEntries.nonGitlinkPaths,
       { requestedPaths: filePaths, untrackedPaths },
       options
     )

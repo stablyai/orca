@@ -1,20 +1,20 @@
-import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
-import { resolveQualifiedFolderWorkspaceResult } from '../../../shared/folder-workspaces/folder-workspace-execution-host'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { resolveQualifiedFolderWorkspaceResult } from '#shared/folder-workspaces/folder-workspace-execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { readWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
 import path from 'node:path'
 import type { Store } from '../../persistence/loading-store/store'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   resolveTerminalStartupCwdForWorkspace,
   type TerminalStartupCwdMissingDirFallback
-} from '../../../shared/shell/launch/terminal-startup-cwd'
+} from '#shared/shell/launch/terminal-startup-cwd'
 import {
   assertFolderWorkspacePathUsable,
   getFolderWorkspacePathStatus,
@@ -30,7 +30,7 @@ import {
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { endOfWslMoveHolding } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-running-moves'
 import { isDaemonSessionProvenLive } from '../../runtime/terminal/stop/terminal-update-admission'
-import { wslDistroHoldMessage } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+import { wslDistroHoldMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import {
   assertWslBridgePathOnline,
   blockedWslDistroForPath,

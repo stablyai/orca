@@ -3,8 +3,8 @@ import { hydrateJournalItemOwner } from '../items/journal-item-owner-column'
 import type {
   AgentJournalRenderItem,
   AgentJournalSnapshot
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionForkedFrom } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionForkedFrom } from '#shared/agent-session/lifecycle/agent-session-record'
 import { journalContextEpoch } from '../context-epochs/journal-context-epoch'
 import type { JournalSqlScope } from './journal-sql-scope'
 import { readJournalDomainClientItems } from '../items/journal-domain-item-presentation'

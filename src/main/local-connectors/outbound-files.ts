@@ -4,6 +4,7 @@ import {
   CONNECTOR_SOURCE_NAMES,
   type ConnectorSource
 } from '../../shared/connectors/external-conversation-link'
+import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import {
   detectImageFileSignature,
   IMAGE_SIGNATURE_BYTES,
@@ -166,7 +167,7 @@ export async function prepareLocalOutboundFile(
     ok: true,
     item: {
       path: file.path,
-      name: file.name,
+      name: redactPostText(file.name),
       isImage: imageMime !== null,
       ...(imageMime ? { imageMimeType: imageMime } : {})
     }

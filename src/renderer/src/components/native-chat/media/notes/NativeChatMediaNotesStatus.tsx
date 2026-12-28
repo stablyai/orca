@@ -35,7 +35,10 @@ export function nativeChatNotesStatusLine({
 function NativeChatMediaNotesHint(): React.JSX.Element {
   const t = useTranslate()
   return (
-    <p className="h-6 max-w-full shrink-0 truncate rounded-lg bg-media-surface px-2.5 py-1 text-xs text-media-paper-foreground/85 shadow-floating backdrop-blur-md">
+    <p
+      role="status"
+      className="h-6 max-w-full shrink-0 truncate rounded-lg bg-media-surface px-2.5 py-1 text-xs text-media-paper-foreground/85 shadow-floating backdrop-blur-md"
+    >
       {t('components.native-chat.notes.hint', 'Click to pin, drag to box')}
     </p>
   )

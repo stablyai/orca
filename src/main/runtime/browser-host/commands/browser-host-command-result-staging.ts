@@ -1,7 +1,7 @@
 import {
   BROWSER_CLIENT_AUTOMATION_STAGED_RESULT_MAX_BYTES,
   type BrowserClientAutomationResult as BrowserClientHostCommandResult
-} from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+} from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import { redactBrowserHostCommandResult } from './browser-host-command-result-redaction'
 import type {
   BrowserHostCommandPageState,

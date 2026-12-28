@@ -2,11 +2,10 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { NATIVE_CHAT_FOLLOW_REARM_PX } from '../scroll/native-chat-autoscroll'
+import { NATIVE_CHAT_MAX_FILL_PAGES } from '#shared/native-chat/transcript/folding/native-chat-fill-page-limit'
 import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-read/native-chat-pagination'
 
 export const NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX = 600
-/** Cap automatic underfill pages while following so folded backlogs cannot run away. */
-export const NATIVE_CHAT_MAX_FILL_PAGES = 4
 
 export type NativeChatOlderHistoryAutoload = {
   sentinelRef: (node: HTMLElement | null) => void

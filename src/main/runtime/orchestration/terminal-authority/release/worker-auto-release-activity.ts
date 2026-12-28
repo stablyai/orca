@@ -1,6 +1,6 @@
 import type { AgentPaneChange } from '../../../../agent-hooks/observations/agent-transition-detector'
-import type { AgentPhase } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
-import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentPhase } from '#shared/agent-status/lifecycle/agent-transitions'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { resolveStructuredWorkerIdentityForSession } from '../structured-sessions/structured-worker-authority'
 import type { OrchestrationDb } from '../../db/orchestration-db'

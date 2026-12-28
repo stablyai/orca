@@ -2,8 +2,8 @@
 import { randomUUID } from 'node:crypto'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { errorMessage } from '#shared/errors/error-message'
+import { isFileMissing } from '#shared/errors/errno-code'
 import {
   isOrcadBunDaemonOn,
   ORCAD_BUN_DAEMON_FAILURE_FILENAME,
@@ -11,8 +11,8 @@ import {
   parseOrcadBunDaemonFailure,
   type OrcadBunDaemonFailure,
   type OrcadBunDaemonFailureReason
-} from '../../../../shared/remote-runtime/orcad-distribution/orcad-bun-daemon-switch'
-import { isBunAotExecutable } from '../../../../shared/runtime/bun-compiled-executable'
+} from '#shared/remote-runtime/orcad-distribution/orcad-bun-daemon-switch'
+import { isBunAotExecutable } from '#shared/runtime/bun-compiled-executable'
 import { readSystemBootId } from '../../../system/system-boot'
 import { parseDaemonPidFile } from '../../endpoint/identity/daemon-pid-file-parse'
 import type { OnIncumbentReplacedCallback } from '../../launch/daemon-spawner-types'
