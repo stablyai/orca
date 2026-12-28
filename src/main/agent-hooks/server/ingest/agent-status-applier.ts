@@ -72,9 +72,9 @@ function isLiveClaudeSessionClear(
     payload.isReplay !== true &&
     !identity.inheritedFromActivePane &&
     enriched.payload.agentType === 'claude' &&
-    enriched.hookEventName === 'SessionStart' &&
-    enriched.payload.sessionBoundary === true &&
-    enriched.payload.hasEarlierTurns !== true &&
+    incoming.hookEventName === 'SessionStart' &&
+    payload.payload.sessionBoundary === true &&
+    payload.payload.hasEarlierTurns !== true &&
     rootContext.continuesOwnerSession === true &&
     (!enriched.agentPresence ||
       (enriched.agentPresence.agent === 'claude' &&

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RelayAgentHookServer } from '../../../../../wsl-guest/agent-hooks/server/agent-hook-server'
 import { AgentHookServer, _internals } from '../../agent-hook-server'
-import { buildBody, PANE, postHookEvent } from '../server.test-fixtures'
+import { buildBody, ingestProgramStatusOsc, PANE, postHookEvent } from '../server.test-fixtures'
 
 vi.mock('../../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
@@ -325,6 +325,52 @@ describe('a process-less Claude pane owner continuing across sessions', () => {
     } finally {
       detach()
       relay.stop()
+    }
+  })
+
+  it('publishes sessionCleared when an admitted live Claude /clear retains an OSC blocked row and facet', async () => {
+    const published: {
+      state?: string
+      hookEventName?: string
+      sessionId?: string
+      sessionCleared?: true
+    }[] = []
+    const detach = server.subscribeEnrichedStatus((event) => {
+      if (event.paneKey === PANE) {
+        published.push({
+          state: event.payload.state,
+          hookEventName: event.hookEventName,
+          sessionId: event.providerSession?.id,
+          sessionCleared: event.sessionCleared
+        })
+      }
+    })
+
+    try {
+      await postClaude({ hook_event_name: 'SessionStart', source: 'startup', session_id: 'S1' })
+      ingestProgramStatusOsc(server, '\x1b]7501;state=blocked:kind=auth:app=claude-code\x07')
+      expect(row()).toMatchObject({
+        agentType: 'claude',
+        state: 'blocked',
+        programStatus: { state: 'blocked', kind: 'auth' }
+      })
+
+      await postClaude({ hook_event_name: 'SessionStart', source: 'clear', session_id: 'S2' })
+      expect(published.at(-1)).toEqual({
+        state: 'blocked',
+        hookEventName: undefined,
+        sessionId: 'S2',
+        sessionCleared: true
+      })
+      expect(row()).toMatchObject({
+        agentType: 'claude',
+        state: 'blocked',
+        providerSession: { id: 'S2' },
+        programStatus: { state: 'blocked', kind: 'auth' }
+      })
+      expect(row()).not.toHaveProperty('sessionCleared')
+    } finally {
+      detach()
     }
   })
 })
