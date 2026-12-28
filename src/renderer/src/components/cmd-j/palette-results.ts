@@ -154,6 +154,8 @@ export function buildCmdJSettingsResults(
   t?: Translate
 ): CmdJSettingsResult[] {
   const sectionTitles = new Set(sections.map((section) => normalizeCmdJPaletteQuery(section.title)))
+  // Every project's page carries the same keywords.
+  const normalizedKeywords = new Map<string, string>()
   return sections.flatMap((section, order) => {
     const paneResult: CmdJSettingsResult = {
       id: `settings:${section.id}`,
@@ -163,11 +165,15 @@ export function buildCmdJSettingsResults(
       icon: section.icon,
       sectionId: section.id,
       order,
-      configKeywords: uniqueNormalizedCmdJPaletteKeywords(keywordParts(section, sectionTitles, t)),
+      configKeywords: uniqueNormalizedCmdJPaletteKeywords(
+        keywordParts(section, sectionTitles, t),
+        normalizedKeywords
+      ),
       entryKeywords: uniqueNormalizedCmdJPaletteKeywords(
         section.searchEntries
           .filter((entry) => !entry.targetSectionId)
-          .flatMap((entry) => entry.cmdJKeywords ?? entry.keywords ?? [])
+          .flatMap((entry) => entry.cmdJKeywords ?? entry.keywords ?? []),
+        normalizedKeywords
       )
     }
     const targetedResults = section.searchEntries
@@ -181,10 +187,13 @@ export function buildCmdJSettingsResults(
         sectionId: section.id,
         targetSectionId: entry.targetSectionId,
         order: order + (entryIndex + 1) / 100,
-        configKeywords: uniqueNormalizedCmdJPaletteKeywords([
-          ...targetEntryKeywordParts(entry.title, t),
-          ...(entry.cmdJKeywords ?? entry.keywords ?? [])
-        ])
+        configKeywords: uniqueNormalizedCmdJPaletteKeywords(
+          [
+            ...targetEntryKeywordParts(entry.title, t),
+            ...(entry.cmdJKeywords ?? entry.keywords ?? [])
+          ],
+          normalizedKeywords
+        )
       }))
 
     return [paneResult, ...targetedResults]
