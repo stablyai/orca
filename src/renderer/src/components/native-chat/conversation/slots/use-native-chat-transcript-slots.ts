@@ -193,10 +193,18 @@ export function useNativeChatTranscriptSlots(
     liveTurnKey,
     journalItems: input.journalItems,
     hostClockOffsetMs: input.hostClockOffsetMs,
-    heldUp: retry !== null || Boolean(activityText)
+    heldUp: retry !== null || Boolean(activityText),
+    readCurrent: input.readCurrent
   })
   const { startedAt, shownPauses } = liveStep
-  const pause = liveTail.kind === 'quiet' ? liveTail.thoughts : NO_THOUGHTS
+  // A retry started the clock over, so what ended before it stands as a pause of its own.
+  const pause = useMemo(() => {
+    const sharesClock = ({ id, state }: NativeChatMessage): boolean =>
+      state === 'running' || (shownPauses.get(id)?.startedAt ?? startedAt) === startedAt
+    return liveTail.kind === 'quiet'
+      ? liveTail.thoughts.filter((index) => sharesClock(structureRows[index]!))
+      : NO_THOUGHTS
+  }, [liveTail, shownPauses, startedAt, structureRows])
   const thinking = pause.length > 0 && structureRows[pause.at(-1)!]!.state !== 'completed'
   const draws = tailRow === 'activity' && !nativeChatLiveLineYields({ ...line, thinking }, liveTail)
   // Their words can grow between saves; nothing else of the transcript is read here.
