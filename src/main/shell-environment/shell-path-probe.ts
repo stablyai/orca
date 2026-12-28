@@ -46,7 +46,8 @@ export function shellPathProbe(shell: string): {
 
 function shellPathProbeCommand(shell: string): { args: string[]; pathDelimiter: string } {
   if (process.platform !== 'win32') {
-    if (pathWin32.basename(shell).toLowerCase() === 'nu') {
+    const shellName = pathWin32.basename(shell).toLowerCase()
+    if (shellName === 'nu') {
       // Nushell stores PATH as a list; POSIX quoting would print a literal.
       const command = [
         `print -n '${SHELL_PATH_DELIMITER}';`,
@@ -54,6 +55,13 @@ function shellPathProbeCommand(shell: string): { args: string[]; pathDelimiter: 
         `print -n '${SHELL_PATH_DELIMITER}'`
       ].join(' ')
       // Retain interactive login flags for $nu.is-interactive rc behavior.
+      return { args: ['-ilc', command], pathDelimiter: delimiter }
+    }
+    if (shellName === 'fish') {
+      // Fish stores PATH as a list; double-quoted "$PATH" joins entries with spaces instead of `:`.
+      const command =
+        `printf '%s' '${SHELL_PATH_DELIMITER}'; string join -- ':' $PATH; ` +
+        `printf '%s' '${SHELL_PATH_DELIMITER}'`
       return { args: ['-ilc', command], pathDelimiter: delimiter }
     }
     const command =
