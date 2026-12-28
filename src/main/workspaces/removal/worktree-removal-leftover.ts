@@ -6,7 +6,10 @@ import {
 import type { LocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
 import { lstat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { describeNonEmptyLeftoverFailure } from '../../filesystem/host-tree-removal-failure'
+import {
+  describeNonEmptyLeftoverFailure,
+  describeRemovalFailureWithProcesses
+} from '../../filesystem/host-tree-removal-failure'
 import { resolveLinkedWorktreeAdminDir } from '../../git/worktrees/removal/missing-worktree-registration-removal'
 import { tryRemoveEmptyHostDirectory } from '../../git/worktrees/removal/prunable-worktree-registration-removal'
 import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
@@ -38,6 +41,8 @@ import {
 } from './worktree-removal-safety'
 
 export { CheckoutIdentityRefusal, differentCheckoutAtPathError }
+
+const LOCKED_FOLDER_CODES = new Set(['EBUSY', 'EPERM', 'EACCES'])
 
 /** Absent folder/marker or a proven orphan marker can identify a leftover; live, non-directory, or foreign replacements cannot. */
 export async function isUnregisteredRemovalLeftover(
@@ -103,9 +108,11 @@ export async function registeredRemovalCheckout(
   },
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo | undefined> {
-  return (await listVisibleWorktreeGraphSharedStrict(record.repoPath, options)).find((worktree) =>
-    areWorktreePathsEqual(worktree.path, record.worktreePath)
-  )
+  const worktrees = await listVisibleWorktreeGraphSharedStrict(record.repoPath, {
+    ...options,
+    keepDistrosStopped: true
+  })
+  return worktrees.find((worktree) => areWorktreePathsEqual(worktree.path, record.worktreePath))
 }
 
 export async function assertRetryableRegisteredCheckout(
@@ -184,11 +191,25 @@ export async function assertUnregisteredCheckoutMarkerAbsent(
   record: Pick<WorktreeRemovalRecord, 'worktreePath' | 'gitdir'>,
   options: LocalWorktreeFilesystemOptions & { signal?: AbortSignal } = {}
 ): Promise<void> {
-  const dirState = await tryRemoveEmptyHostDirectory(record.worktreePath, options)
+  let remainsCause: unknown
+  const dirState = await tryRemoveEmptyHostDirectory(record.worktreePath, {
+    ...options,
+    onRemains: (cause) => {
+      remainsCause = cause
+    }
+  })
   if ((await readCheckoutMarkerState(record.worktreePath, options)).kind !== 'absent') {
     throw differentCheckoutAtPathError(record.worktreePath)
   }
   if (record.gitdir && (dirState === 'remains' || dirState === 'not-directory')) {
+    // A held or protected folder can be empty; "files remain" would send the user looking for files.
+    if (LOCKED_FOLDER_CODES.has(getErrorCode(remainsCause) ?? '')) {
+      throw await describeRemovalFailureWithProcesses(
+        remainsCause,
+        record.worktreePath,
+        options.signal
+      )
+    }
     throw await describeNonEmptyLeftoverFailure(
       record.worktreePath,
       new Error('ENOTEMPTY'),
@@ -251,21 +272,21 @@ export async function retryFailedRemovalUnlessRegistered(
   registeredWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[],
   localOptions: LocalProjectWorktreeGitOptions,
   retry: () => Promise<RemoveWorktreeResult> | undefined,
-  force?: boolean
+  force?: boolean,
+  beforeRetry?: () => Promise<void>
 ): Promise<boolean> {
   const isRegistered = registeredWorktrees.some((worktree) =>
     areWorktreePathsEqual(worktree.path, worktreePath)
   )
   const failed = failedWorktreeRemovals.get(worktreeId)
-  if (isRegistered) {
-    if (
-      !failed ||
+  if (
+    isRegistered &&
+    (!failed ||
       failed.trashPath ||
       !failed.gitdir ||
-      (await readCheckoutMarkerState(worktreePath, localOptions)).kind !== 'absent'
-    ) {
-      return false
-    }
+      (await readCheckoutMarkerState(worktreePath, localOptions)).kind !== 'absent')
+  ) {
+    return false
   }
   if (!isRegistered && failed && !failed.trashPath) {
     const leftover = await assertUnregisteredLeftoverRemovable(
@@ -287,6 +308,10 @@ export async function retryFailedRemovalUnlessRegistered(
     if (leftover && !(force ?? failed.force)) {
       throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
     }
+  }
+  // Once a retry is journaled, startup can resume it without the cleanup caller's veto.
+  if (failed && beforeRetry) {
+    await beforeRetry()
   }
   if (retry() === undefined) {
     return false

@@ -3,16 +3,11 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { isSameBot } from '@/lib/bot-hosts'
-import { ConnectorSetupLoadingDialog } from '../ConnectorSetupLoadingDialog'
-import { ConnectorSetupWorkspaceGuard } from '../connector-setup-mount'
+import { ConnectorSetupLoadingDialog } from '../connectors/ConnectorSetupLoadingDialog'
+import { ConnectorSetupWorkspaceGuard } from '../connectors/connector-setup-mount'
 import { closeDiscordSetup, discordSetup, useDiscordSetupRequest } from './discord-setup-request'
 
-export {
-  closeDiscordSetup,
-  openDiscordSetup,
-  useOwnedDiscordSetup,
-  type DiscordBrowserHandoff
-} from './discord-setup-request'
+export { useOwnedDiscordSetup, type DiscordBrowserHandoff } from './discord-setup-request'
 
 const BotDiscordSetupDialog = lazyWithRetry(() =>
   import('./BotDiscordSetupDialog').then((m) => ({ default: m.BotDiscordSetupDialog }))

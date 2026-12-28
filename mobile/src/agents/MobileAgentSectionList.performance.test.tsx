@@ -14,6 +14,9 @@ import type { MobileHomeData } from '../home/use-mobile-home-data'
 import { MobileHomeAgentsTab } from '../home/tabs/MobileHomeAgentsTab'
 
 vi.mock('../home/workspaces/MobileHomeWorkspaces', () => ({ MobileHomeWorkspaces: () => null }))
+vi.mock('../home/workspaces/use-home-workspace-sheets', () => ({
+  useHomeWorkspaceSheets: () => ({ sheets: null })
+}))
 vi.mock('../components/controls/MobileSegmentedControl', () => ({
   MobileSegmentedControl: () => null
 }))
@@ -125,7 +128,7 @@ vi.mock('../components/motion/css-transition', () => ({
   cssTransition: () => ({})
 }))
 vi.mock('../components/icons/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
-vi.mock('../bots/MobileBotAvatar', () => ({ MobileBotAvatar: () => null }))
+vi.mock('../bots/avatars/MobileBotAvatar', () => ({ MobileBotAvatar: () => null }))
 vi.mock('./presentation/AgentSpinner', () => ({ AgentSpinner: () => null }))
 vi.mock('../home/MobileHomeSectionHeading', () => ({ MobileHomeSectionHeading: () => null }))
 vi.mock('../host-descriptors/use-host-display', () => ({
@@ -206,12 +209,15 @@ it('hands the list 55 rows, 25 more per tap, and redraws no row on clock ticks',
     renderer = create(tab(homeData(LARGE_LIST_NOW)))
   })
   expect(rowNodes().length).toBe(55)
+  // Idle unfolded rows must not attach FoldRow onLayout listeners while scrolling (#77479 / STA-32674).
+  expect(root().findAll((node) => typeof node.props.onLayout === 'function').length).toBe(0)
 
   const showMoreDone = root().find(
     (node) => isPressable(node) && node.props.accessibilityLabel === 'Show 25 more, 734 remaining'
   )
   act(() => showMoreDone.props.onPress())
   expect(rowNodes().length).toBe(80)
+  expect(root().findAll((node) => typeof node.props.onLayout === 'function').length).toBe(0)
 
   const rowRenders = vi.mocked(agentListPreview).mock.calls.length
   const spokenBefore = spokenLabels()

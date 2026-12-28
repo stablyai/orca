@@ -2,8 +2,8 @@
 // and a worker's report carrying a long log; the Linear issues and Slack people they ask about are
 // the shared worlds' (bot-automation-eval-linear-world.json, bot-automation-eval-slack-world.json). Messages reach the bot as Orca writes them
 // (connectorAskerPrompt).
-import { connectorAskerPrompt } from '../../shared/connector-asker-prompt'
-import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
+import { connectorAskerPrompt } from '#shared/connector-asker-prompt'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
 import { EVAL_BOT, type EvalHostState } from '../bot-automation-eval/bot-automation-eval-host'
 import { OWNER_SLACK_ID } from '../bot-automation-eval/bot-automation-eval-slack'
 import {

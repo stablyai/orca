@@ -1,10 +1,11 @@
 // Host deletion needs bounded Windows lock retries and unpatched fs for Electron’s .asar handling.
 
 import { getErrorCode } from '../git/worktrees/worktree-operation-options'
-import { parseGitdirMarkerPayload } from '../../shared/git/metadata/gitdir-marker-payload'
+import { readCheckoutMarkerFile } from './checkout-marker-file'
 import { differentCheckoutAtPathError } from '../../shared/worktree/removal/removal'
 import { join, win32 } from 'node:path'
-import { lstat, lstatBigInt, readUtf8File, readdir, rm, rmdir, unlink } from './asar-transparent-fs'
+import { lstat, lstatBigInt, readdir, rm, rmdir, unlink } from './asar-transparent-fs'
+import { assertNothingHeldOnWindows } from './windows-held-entry'
 import { isWindowsAbsolutePathLike } from '../../shared/file-access/cross-platform-path'
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
 import { removeTree } from '../../shared/file-write/windows-transient-lock-removal'
@@ -107,13 +108,21 @@ async function inspectHostDirectoryRoot(
   return entry
 }
 
+/** Carries a lock error past the retry loop, which would repeat the whole pass for it. */
+class HalfDeletedCheckout extends Error {
+  constructor(readonly reason: unknown) {
+    super('The checkout was only partly deleted')
+  }
+}
+
 /** Keep checkout proof out of recursive walks; one shared budget covers children and the final rmdir. */
 export async function removeHostCheckout(
   targetPath: string,
   authorize: (checkClean: boolean) => Promise<boolean>,
   signal?: AbortSignal,
   verifyBeforeChildDelete?: () => Promise<boolean>,
-  expectedRoot?: { dev?: bigint; ino?: bigint }
+  expectedRoot?: { dev?: bigint; ino?: bigint },
+  stopAfterHalfDelete?: () => Promise<boolean>
 ): Promise<void> {
   const root = toHostRemovalPath(targetPath)
   let initialRoot = expectedRoot
@@ -125,6 +134,8 @@ export async function removeHostCheckout(
         if (markerGone) {
           await authorize(false)
         } else {
+          // Before the clean check, so a long walk leaves no gap for an edit between that check and the delete.
+          await assertNothingHeldOnWindows(root, signal)
           markerGone = !(await authorize(true))
           if (!markerGone) {
             const currentRoot = await inspectHostDirectoryRoot(root, targetPath, initialRoot)
@@ -140,19 +151,23 @@ export async function removeHostCheckout(
               markerGone = !(await verifyBeforeChildDelete())
             }
             if (!markerGone) {
-              await deleteHostChildren(root, names)
-              // Child promises settled; their internal Node sibling walks may still be running.
-              markerGone = !(await authorize(false))
-              if (!markerGone) {
-                if (!(await inspectHostDirectoryRoot(root, targetPath, initialRoot))) {
-                  return
-                }
-                await unlink(join(root, '.git')).catch((error: unknown) => {
-                  if (getErrorCode(error) !== 'ENOENT') {
-                    throw error
+              try {
+                await deleteHostChildren(root, names)
+                // Child promises settled; their internal Node sibling walks may still be running.
+                markerGone = !(await authorize(false))
+                if (!markerGone) {
+                  if (!(await inspectHostDirectoryRoot(root, targetPath, initialRoot))) {
+                    return
                   }
-                })
-                markerGone = true
+                  await unlink(join(root, '.git')).catch((error: unknown) => {
+                    if (getErrorCode(error) !== 'ENOENT') {
+                      throw error
+                    }
+                  })
+                  markerGone = true
+                }
+              } catch (error) {
+                throw (await stopAfterHalfDelete?.()) ? new HalfDeletedCheckout(error) : error
               }
             }
           }
@@ -167,7 +182,8 @@ export async function removeHostCheckout(
   } catch (error) {
     const verifyRoot = async () =>
       !initialRoot || Boolean(await inspectHostDirectoryRoot(root, targetPath, initialRoot))
-    await handleCheckoutRemovalFailure(root, targetPath, error, markerGone, verifyRoot, signal)
+    const reason = error instanceof HalfDeletedCheckout ? error.reason : error
+    await handleCheckoutRemovalFailure(root, targetPath, reason, markerGone, verifyRoot, signal)
   }
 }
 
@@ -200,22 +216,14 @@ async function inspectHostCheckoutMarker(
   if (!entry) {
     return null
   }
-  if (!entry.isFile()) {
-    throw differentCheckoutAtPathError(targetPath)
-  }
-  const contents = await orNullIfMissing(readUtf8File(markerPath))
-  const after = contents === null ? null : await orNullIfMissing(lstatBigInt(markerPath))
-  if (!after) {
+  const marker = await orNullIfMissing(readCheckoutMarkerFile(markerPath, entry))
+  if (!marker) {
     return null
   }
-  const gitdir =
-    after.isFile() && after.dev === entry.dev && after.ino === entry.ino
-      ? parseGitdirMarkerPayload(contents!)
-      : null
-  if (!gitdir) {
+  if (marker.kind !== 'file') {
     throw differentCheckoutAtPathError(targetPath)
   }
-  return { identity: `${gitdir}#${entry.ino}`, dev: entry.dev, ino: entry.ino }
+  return { identity: `${marker.gitdir}#${entry.ino}`, dev: entry.dev, ino: entry.ino }
 }
 
 /** Delete a checkout Git no longer registers, `.git` last, so a failure keeps the link that proves whose folder it is. */
@@ -293,7 +301,7 @@ export async function removeUnregisteredHostCheckout(
             return
           }
         }
-        await removeHostEmptyDirectory(root)
+        await removeHostDirectoryHoldingOnlyDsStore(root, assertMarkerlessRoot)
       }
     })
   } catch (error) {
@@ -321,5 +329,56 @@ export async function removeHostEmptyDirectory(targetPath: string): Promise<void
       return
     }
     throw error
+  }
+}
+
+const DS_STORE_RETRIES = 3
+
+/** Finder can write `.DS_Store` into a folder mid-delete; anything else in it still fails the rmdir. */
+export async function removeHostDirectoryHoldingOnlyDsStore(
+  targetPath: string,
+  assertRoot?: () => Promise<boolean>
+): Promise<void> {
+  const root = toHostRemovalPath(targetPath)
+  for (let retries = 0; ; retries += 1) {
+    try {
+      await removeHostEmptyDirectory(root)
+      return
+    } catch (error) {
+      if (
+        process.platform !== 'darwin' ||
+        getErrorCode(error) !== 'ENOTEMPTY' ||
+        retries >= DS_STORE_RETRIES
+      ) {
+        throw error
+      }
+      if (assertRoot && !(await assertRoot())) {
+        return
+      }
+      if (!(await clearLoneDsStore(root))) {
+        throw error
+      }
+    }
+  }
+}
+
+async function clearLoneDsStore(root: string): Promise<boolean> {
+  try {
+    const names = await readdir(root)
+    if (names.length === 0) {
+      return true
+    }
+    if (names.length > 1 || names[0] !== '.DS_Store') {
+      return false
+    }
+    const dsStorePath = join(root, '.DS_Store')
+    const entry = await orNullIfMissing(lstat(dsStorePath))
+    if (entry && !entry.isFile()) {
+      return false
+    }
+    await orNullIfMissing(unlink(dsStorePath))
+    return true
+  } catch {
+    return false
   }
 }

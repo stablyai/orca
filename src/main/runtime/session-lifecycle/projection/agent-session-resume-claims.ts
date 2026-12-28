@@ -183,6 +183,7 @@ export class AgentSessionResumeClaims {
           return
         }
         if (dispatched && !exitedDuringStart) {
+          hold.exclusive = false
           // Held until a retry of the same request binds the create it reconciles, or forever.
           if (request) {
             open = false

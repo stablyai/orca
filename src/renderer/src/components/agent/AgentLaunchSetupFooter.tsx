@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom'
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
+import { agentLongestLevelCount } from './agent-launch-setup-state'
 import { NativeChatSessionOptionRows } from '../native-chat/session/options/controls/NativeChatSessionOptionRows'
 import type {
   SessionOptionDescriptor,
@@ -138,6 +139,7 @@ function AgentLaunchSetupOptionBar({
   optionWriteInFlight?: boolean
   onEdit: (edit: AgentPickerEdit) => void
 }): React.JSX.Element | null {
+  const longestLevelCount = useMemo(() => agentLongestLevelCount(entry), [entry])
   if (!optionRows.length && !alwaysShow) {
     return null
   }
@@ -147,6 +149,7 @@ function AgentLaunchSetupOptionBar({
         <NativeChatSessionOptionRows
           options={optionRows}
           shownReason={null}
+          longestLevelCount={longestLevelCount}
           pendingIds={
             optionWriteInFlight ? new Set(optionRows.map((row) => row.id)) : NO_HELD_OPTIONS
           }

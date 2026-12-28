@@ -16,7 +16,7 @@ import {
 } from '../../../ui/dialog'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
-import { managedServerOutcomeLabel } from './managed-server-copy'
+import { managedServerOutcomeLabel } from '@/runtime/hosts/updates/managed-server-copy'
 import { HostCombobox } from '../../../host-picker/HostCombobox'
 import { appStoreActions } from '@/store/actions'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'

@@ -11,6 +11,7 @@ import {
   parseLarkConversationExternalId,
   parseLarkOwnerOpenIdContainer
 } from '../lark/lark-message-text'
+import type { LarkStateStore } from '../lark/lark-state-store'
 import {
   isPrivateTelegramChatId,
   parseTelegramConversationExternalId
@@ -48,11 +49,28 @@ export function isLarkGroupThread({ source, externalId }: ThreadKey): boolean {
   )
 }
 
+/** A topic in a DM is an `omt_...` too, so only a topic saved as a group's counts. */
+export function isKnownLarkGroupThread(
+  key: ThreadKey,
+  topics: Pick<LarkStateStore, 'findThread'> | undefined
+): boolean {
+  const p = isLarkGroupThread(key) ? parseLarkConversationExternalId(key.externalId) : null
+  const topic = p && topics?.findThread(p.appId, { threadId: p.containerId })
+  return Boolean(topic && !topic.direct)
+}
+
 /** True for a Telegram group forum topic or reply chain (never a DM or private topic). */
 export function isTelegramGroupThread({ source, externalId }: ThreadKey): boolean {
   const t = source === 'telegram' ? parseTelegramConversationExternalId(externalId) : null
   return Boolean(t && t.kind !== 'dm' && !isPrivateTelegramChatId(t.chatId))
 }
+
+const CHANNEL_KINDS: ReadonlySet<string> = new Set(['channel', 'public_channel', 'private_channel'])
+
+/** Whether a Teams message was written in a channel, where every message is in a thread. A direct
+ *  message, a group chat and a place of unknown kind have none to leave. */
+export const isTeamsChannelPlace = (place: { kind: string } | undefined): boolean =>
+  place !== undefined && CHANNEL_KINDS.has(place.kind)
 
 type Asker = Parameters<typeof askedInThread>[0]
 
@@ -85,6 +103,9 @@ export function askedInThread(
   }
   if (conversation.source === 'lark') {
     return isLarkGroupThread(conversation) && asker.place?.kind === 'channel'
+  }
+  if (conversation.source === 'teams') {
+    return isTeamsChannelPlace(asker.place)
   }
   return (
     conversation.source === 'telegram' &&

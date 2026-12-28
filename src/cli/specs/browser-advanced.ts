@@ -1,39 +1,24 @@
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { withBrowserPageTarget } from './browser-page-target'
+import { BROWSER_EXTENSION_SPECS } from './browser-extension'
 import { BROWSER_COOKIE_IMPORT_SPECS } from './browser-cookie-import'
 
 export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget([
+  ...BROWSER_EXTENSION_SPECS,
   {
-    path: ['extension', 'list'],
-    summary: 'List installed browser extensions and their enabled state',
-    usage: 'orca extension list [--profile <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'profile'],
-    notes: ['Desktop only. Defaults to the default browser profile on this Orca host.']
-  },
-  {
-    path: ['extension', 'reload'],
-    summary: 'Reload an installed unpacked browser extension',
-    usage:
-      'orca extension reload <extension-id> [--json] | orca extension reload --path <folder> [--json]',
-    positionalArgs: ['extension-id'],
-    allowedFlags: [...GLOBAL_FLAGS, 'extension-id', 'path'],
-    notes: [
-      'Desktop only. --path selects an already installed unpacked source folder; it never installs one.',
-      'Like the Settings reload button, this restarts the extension in every profile where it is enabled.'
-    ]
-  },
-  {
-    path: ['cookie', 'get'],
+    path: ['browser', 'cookie', 'get'],
+    retiredPaths: [['cookie', 'get']],
     summary: 'Get cookies for the active tab (optionally filter by URL)',
-    usage: 'orca cookie get [--url <url>] [--worktree <selector>] [--json]',
+    usage: 'orca browser cookie get [--url <url>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'url', 'worktree']
   },
   {
-    path: ['cookie', 'set'],
+    path: ['browser', 'cookie', 'set'],
+    retiredPaths: [['cookie', 'set']],
     summary: 'Set a cookie',
     usage:
-      'orca cookie set --name <n> --value <v> [--domain <d>] [--path <p>] [--secure] [--httpOnly] [--sameSite <s>] [--expires <epoch>] [--worktree <selector>] [--json]',
+      'orca browser cookie set --name <n> --value <v> [--domain <d>] [--path <p>] [--secure] [--httpOnly] [--sameSite <s>] [--expires <epoch>] [--worktree <selector>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'name',
@@ -49,225 +34,262 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarg
     booleanFlags: ['secure', 'httpOnly']
   },
   {
-    path: ['cookie', 'delete'],
+    path: ['browser', 'cookie', 'delete'],
+    retiredPaths: [['cookie', 'delete']],
     destructive: true,
     summary: 'Delete a cookie by name',
     usage:
-      'orca cookie delete --name <n> [--domain <d>] [--url <u>] [--worktree <selector>] [--json]',
+      'orca browser cookie delete --name <n> [--domain <d>] [--url <u>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'name', 'domain', 'url', 'worktree']
   },
   ...BROWSER_COOKIE_IMPORT_SPECS,
   {
-    path: ['viewport'],
+    path: ['browser', 'viewport'],
+    retiredPaths: [['viewport']],
     summary: 'Set browser viewport size; it holds across loads and pane resizes until --reset',
     usage:
-      'orca viewport (--width <w> --height <h> [--scale <n>] [--mobile] | --reset) [--worktree <selector>] [--json]',
+      'orca browser viewport (--width <w> --height <h> [--scale <n>] [--mobile] | --reset) [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'width', 'height', 'scale', 'mobile', 'reset', 'worktree'],
     booleanFlags: ['reset']
   },
   {
-    path: ['geolocation'],
+    path: ['browser', 'geolocation'],
+    retiredPaths: [['geolocation']],
     summary: 'Override browser geolocation',
     usage:
-      'orca geolocation --latitude <lat> --longitude <lon> [--accuracy <n>] [--worktree <selector>] [--json]',
+      'orca browser geolocation --latitude <lat> --longitude <lon> [--accuracy <n>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'latitude', 'longitude', 'accuracy', 'worktree']
   },
   {
-    path: ['intercept', 'enable'],
+    path: ['browser', 'intercept', 'enable'],
+    retiredPaths: [['intercept', 'enable']],
     summary: 'Enable request interception (pause matching requests)',
-    usage: 'orca intercept enable [--patterns <glob,...>] [--worktree <selector>] [--json]',
+    usage: 'orca browser intercept enable [--patterns <glob,...>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'patterns', 'worktree']
   },
   {
-    path: ['intercept', 'disable'],
+    path: ['browser', 'intercept', 'disable'],
+    retiredPaths: [['intercept', 'disable']],
     summary: 'Disable request interception',
-    usage: 'orca intercept disable [--worktree <selector>] [--json]',
+    usage: 'orca browser intercept disable [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree']
   },
   {
-    path: ['intercept', 'list'],
+    path: ['browser', 'intercept', 'list'],
+    retiredPaths: [['intercept', 'list']],
     summary: 'List paused (intercepted) requests',
-    usage: 'orca intercept list [--worktree <selector>] [--json]',
+    usage: 'orca browser intercept list [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree']
   },
   {
-    path: ['capture', 'start'],
+    path: ['browser', 'capture', 'start'],
+    retiredPaths: [['capture', 'start']],
     summary: 'Start capturing console and network events',
-    usage: 'orca capture start [--worktree <selector>] [--json]',
+    usage: 'orca browser capture start [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree']
   },
   {
-    path: ['capture', 'stop'],
+    path: ['browser', 'capture', 'stop'],
+    retiredPaths: [['capture', 'stop']],
     summary: 'Stop capturing console and network events',
-    usage: 'orca capture stop [--worktree <selector>] [--json]',
+    usage: 'orca browser capture stop [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree']
   },
   {
-    path: ['console'],
+    path: ['browser', 'console'],
+    retiredPaths: [['console']],
     summary: 'Show captured console log entries',
-    usage: 'orca console [--limit <n>] [--worktree <selector>] [--json]',
+    usage: 'orca browser console [--limit <n>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'limit', 'worktree']
   },
   {
-    path: ['network'],
+    path: ['browser', 'network'],
+    retiredPaths: [['network']],
     summary: 'Show captured network requests',
-    usage: 'orca network [--limit <n>] [--worktree <selector>] [--json]',
+    usage: 'orca browser network [--limit <n>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'limit', 'worktree']
   },
   {
-    path: ['dblclick'],
+    path: ['browser', 'dblclick'],
+    retiredPaths: [['dblclick']],
     summary: 'Double-click element by ref or CSS/XPath selector',
     usage:
-      'orca dblclick (--element <ref|selector> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+      'orca browser dblclick (--element <ref|selector> | --selector <css|xpath>) [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'worktree']
   },
   {
-    path: ['forward'],
+    path: ['browser', 'forward'],
+    retiredPaths: [['forward']],
     summary: 'Navigate forward in browser history',
-    usage: 'orca forward [--worktree <selector>] [--json]',
+    usage: 'orca browser forward [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree']
   },
   {
-    path: ['scrollintoview'],
+    path: ['browser', 'scrollintoview'],
+    retiredPaths: [['scrollintoview']],
     summary: 'Scroll element into view',
     usage:
-      'orca scrollintoview (--element <ref|selector> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+      'orca browser scrollintoview (--element <ref|selector> | --selector <css|xpath>) [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'worktree']
   },
   {
-    path: ['get'],
+    path: ['browser', 'get'],
+    retiredPaths: [['get']],
     summary: 'Get element property (text, html, value, url, title, count, box)',
     usage:
-      'orca get --what <property> [--element <ref|selector> | --selector <css|xpath>] [--worktree <selector>] [--json]',
+      'orca browser get --what <property> [--element <ref|selector> | --selector <css|xpath>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'what', 'element', 'selector', 'worktree']
   },
   {
-    path: ['is'],
+    path: ['browser', 'is'],
+    retiredPaths: [['is']],
     summary: 'Check element state (visible, enabled, checked)',
     usage:
-      'orca is --what <state> (--element <ref|selector> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+      'orca browser is --what <state> (--element <ref|selector> | --selector <css|xpath>) [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'what', 'element', 'selector', 'worktree']
   },
   {
-    path: ['inserttext'],
+    path: ['browser', 'inserttext'],
+    retiredPaths: [['inserttext']],
     summary: 'Insert text without key events',
-    usage: 'orca inserttext --text <text> [--worktree <selector>] [--json]',
+    usage: 'orca browser inserttext --text <text> [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'text', 'worktree']
   },
   {
-    path: ['find'],
+    path: ['browser', 'find'],
+    retiredPaths: [['find']],
     summary: 'Find element by semantic locator and perform action',
     usage:
-      'orca find --locator <type> --value <text> --action <action> [--text <text>] [--worktree <selector>] [--json]',
+      'orca browser find --locator <type> --value <text> --action <action> [--text <text>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'locator', 'value', 'action', 'text', 'worktree']
   },
   {
-    path: ['set', 'device'],
+    path: ['browser', 'set', 'device'],
+    retiredPaths: [['set', 'device']],
     summary: 'Emulate a device',
-    usage: 'orca set device --name <device> [--worktree <selector>] [--json]',
+    usage: 'orca browser set device --name <device> [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'name', 'worktree']
   },
   {
-    path: ['set', 'offline'],
+    path: ['browser', 'set', 'offline'],
+    retiredPaths: [['set', 'offline']],
     summary: 'Toggle offline mode',
-    usage: 'orca set offline [--state <on|off>] [--worktree <selector>] [--json]',
+    usage: 'orca browser set offline [--state <on|off>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'state', 'worktree'],
     notes: [
-      'If Chromium stays open after an orcad crash, run orca set offline --state off to reconnect or use --state on to keep it offline.'
+      'If Chromium stays open after an orcad crash, run orca browser set offline --state off to reconnect or use --state on to keep it offline.'
     ]
   },
   {
-    path: ['set', 'headers'],
+    path: ['browser', 'set', 'headers'],
+    retiredPaths: [['set', 'headers']],
     summary: 'Set extra HTTP headers',
-    usage: 'orca set headers --headers <json> [--worktree <selector>] [--json]',
+    usage: 'orca browser set headers --headers <json> [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'headers', 'worktree']
   },
   {
-    path: ['set', 'credentials'],
+    path: ['browser', 'set', 'credentials'],
+    retiredPaths: [['set', 'credentials']],
     summary: 'Set HTTP auth credentials',
-    usage: 'orca set credentials --user <user> --pass <pass> [--worktree <selector>] [--json]',
+    usage:
+      'orca browser set credentials --user <user> --pass <pass> [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'user', 'pass', 'worktree']
   },
   {
-    path: ['set', 'media'],
+    path: ['browser', 'set', 'media'],
+    retiredPaths: [['set', 'media']],
     summary:
       'Set color scheme and reduced motion preferences (omitted ones reset to no preference)',
     usage:
-      'orca set media [--color-scheme <dark|light>] [--reduced-motion <reduce|no-preference>] [--worktree <selector>] [--json]',
+      'orca browser set media [--color-scheme <dark|light>] [--reduced-motion <reduce|no-preference>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'color-scheme', 'reduced-motion', 'worktree']
   },
   {
-    path: ['clipboard', 'read'],
+    path: ['browser', 'clipboard', 'read'],
+    retiredPaths: [['clipboard', 'read']],
     summary: 'Read clipboard contents',
-    usage: 'orca clipboard read [--worktree <selector>] [--json]',
+    usage: 'orca browser clipboard read [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree']
   },
   {
-    path: ['clipboard', 'write'],
+    path: ['browser', 'clipboard', 'write'],
+    retiredPaths: [['clipboard', 'write']],
     summary: 'Write text to clipboard',
-    usage: 'orca clipboard write --text <text> [--worktree <selector>] [--json]',
+    usage: 'orca browser clipboard write --text <text> [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'text', 'worktree']
   },
   {
-    path: ['dialog', 'accept'],
+    path: ['browser', 'dialog', 'accept'],
+    retiredPaths: [['dialog', 'accept']],
     summary: 'Accept a browser dialog',
-    usage: 'orca dialog accept [--text <text>] [--worktree <selector>] [--json]',
+    usage: 'orca browser dialog accept [--text <text>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'text', 'worktree']
   },
   {
-    path: ['dialog', 'dismiss'],
+    path: ['browser', 'dialog', 'dismiss'],
+    retiredPaths: [['dialog', 'dismiss']],
     summary: 'Dismiss a browser dialog',
-    usage: 'orca dialog dismiss [--worktree <selector>] [--json]',
+    usage: 'orca browser dialog dismiss [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree']
   },
   {
-    path: ['storage', 'local', 'get'],
+    path: ['browser', 'storage', 'local', 'get'],
+    retiredPaths: [['storage', 'local', 'get']],
     summary: 'Get a localStorage value by key',
-    usage: 'orca storage local get --key <key> [--worktree <selector>] [--json]',
+    usage: 'orca browser storage local get --key <key> [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'key', 'worktree']
   },
   {
-    path: ['storage', 'local', 'set'],
+    path: ['browser', 'storage', 'local', 'set'],
+    retiredPaths: [['storage', 'local', 'set']],
     summary: 'Set a localStorage value',
-    usage: 'orca storage local set --key <key> --value <value> [--worktree <selector>] [--json]',
+    usage:
+      'orca browser storage local set --key <key> --value <value> [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'key', 'value', 'worktree']
   },
   {
-    path: ['storage', 'local', 'clear'],
+    path: ['browser', 'storage', 'local', 'clear'],
+    retiredPaths: [['storage', 'local', 'clear']],
     destructive: true,
     summary: 'Clear all localStorage',
-    usage: 'orca storage local clear [--worktree <selector>] [--json]',
+    usage: 'orca browser storage local clear [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree']
   },
   {
-    path: ['storage', 'session', 'get'],
+    path: ['browser', 'storage', 'session', 'get'],
+    retiredPaths: [['storage', 'session', 'get']],
     summary: 'Get a sessionStorage value by key',
-    usage: 'orca storage session get --key <key> [--worktree <selector>] [--json]',
+    usage: 'orca browser storage session get --key <key> [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'key', 'worktree']
   },
   {
-    path: ['storage', 'session', 'set'],
+    path: ['browser', 'storage', 'session', 'set'],
+    retiredPaths: [['storage', 'session', 'set']],
     summary: 'Set a sessionStorage value',
-    usage: 'orca storage session set --key <key> --value <value> [--worktree <selector>] [--json]',
+    usage:
+      'orca browser storage session set --key <key> --value <value> [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'key', 'value', 'worktree']
   },
   {
-    path: ['storage', 'session', 'clear'],
+    path: ['browser', 'storage', 'session', 'clear'],
+    retiredPaths: [['storage', 'session', 'clear']],
     destructive: true,
     summary: 'Clear all sessionStorage',
-    usage: 'orca storage session clear [--worktree <selector>] [--json]',
+    usage: 'orca browser storage session clear [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree']
   },
   {
-    path: ['download'],
+    path: ['browser', 'download'],
+    retiredPaths: [['download']],
     summary: 'Download a file by clicking a selector',
-    usage: 'orca download --selector <ref> --path <path> [--worktree <selector>] [--json]',
+    usage: 'orca browser download --selector <ref> --path <path> [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'selector', 'path', 'worktree']
   },
   {
-    path: ['highlight'],
+    path: ['browser', 'highlight'],
+    retiredPaths: [['highlight']],
     summary: 'Highlight an element by selector',
-    usage: 'orca highlight --selector <ref> [--worktree <selector>] [--json]',
+    usage: 'orca browser highlight --selector <ref> [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'selector', 'worktree']
   }
 ])

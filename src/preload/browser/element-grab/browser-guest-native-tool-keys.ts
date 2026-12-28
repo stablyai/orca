@@ -187,16 +187,14 @@ export function installBrowserGuestNativeToolKeys(port: {
       const primaryMod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
       if (primaryMod && !event.shiftKey && !event.repeat) {
         const cutKey = layoutLetterFromKeyEvent(event)
-        if (cutKey === 'x') {
-          if (!pageHasTextSelection()) {
-            event.preventDefault()
-            event.stopImmediatePropagation()
-            port.send(GRAB_NATIVE_KEY_REPORT, {
-              token: policy.token,
-              revision: policy.revision,
-              key: 'cut'
-            })
-          }
+        if (cutKey === 'x' && !pageHasTextSelection()) {
+          event.preventDefault()
+          event.stopImmediatePropagation()
+          port.send(GRAB_NATIVE_KEY_REPORT, {
+            token: policy.token,
+            revision: policy.revision,
+            key: 'cut'
+          })
         }
         return
       }

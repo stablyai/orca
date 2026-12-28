@@ -1,5 +1,4 @@
 import { readFile } from 'node:fs/promises'
-import * as procInspect from '../endpoint/identity/daemon-process-inspection'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import { authenticateDaemonEndpoint } from '../transport/client/daemon-endpoint-authentication'
 import { DaemonClient } from '../transport/client/daemon-client'
@@ -10,6 +9,7 @@ import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
 import { readDaemonProcessIncarnation } from '../endpoint/identity/daemon-ready-identity'
 import { readSystemBootId } from '../../system/system-boot'
 import * as spawner from './daemon-spawner'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 export class DaemonEndpointOwnershipError extends Error {
   readonly canceled?: true
@@ -200,7 +200,7 @@ export async function reconcileDaemonPidOwnership(
   try {
     observed = await readFile(pidPath, 'utf8')
   } catch (error) {
-    if (!procInspect.hasErrorCode(error, 'ENOENT')) {
+    if (!isFileMissing(error)) {
       return
     }
     observed = null

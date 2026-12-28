@@ -1,17 +1,22 @@
-import type { TaskPageComposerActionsModel } from './use-task-page-composer-actions'
+import type { TaskPageGroups } from './task-page-groups'
 import { cn } from '@/lib/class-names'
 import { TaskPageGitHubListChrome } from './github/listing/Filters'
 import { TaskPageProviderFilters } from './ProviderFilters'
 
-type Props = { model: TaskPageComposerActionsModel }
+type Props = { groups: TaskPageGroups }
 
-export function TaskPageListChrome({ model }: Props): React.JSX.Element {
+export function TaskPageListChrome({ groups }: Props): React.JSX.Element {
   return (
-    <div className={cn('flex shrink-0 flex-col', model.taskPageListChromeHidden && 'hidden')}>
-      {model.taskSource === 'github' ? (
-        <TaskPageGitHubListChrome model={model} />
+    <div
+      className={cn(
+        'flex shrink-0 flex-col',
+        groups.listChrome.taskPageListChromeHidden && 'hidden'
+      )}
+    >
+      {groups.sourceState.taskSource === 'github' ? (
+        <TaskPageGitHubListChrome groups={groups} />
       ) : (
-        <TaskPageProviderFilters model={model} />
+        <TaskPageProviderFilters groups={groups} />
       )}
     </div>
   )

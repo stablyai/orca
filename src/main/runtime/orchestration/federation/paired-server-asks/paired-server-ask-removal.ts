@@ -47,10 +47,10 @@ function tellUnansweredAskers(runtime: OrcaRuntimeService, environmentId: string
     )
     .all(environmentId)
   for (const row of unanswered) {
-    const message = db.getMessageById(String(row.message_id))
+    const message = db.inbox.getMessageById(String(row.message_id))
     if (message) {
       tellSender(runtime, db, message, 'dropped', 'unpaired', undefined, () =>
-        db.markAsRead([message.id], { kind: 'dropped', why: 'unpaired' })
+        db.inbox.markAsRead([message.id], { kind: 'dropped', why: 'unpaired' })
       )
     }
   }
@@ -89,7 +89,7 @@ export async function settlePairedServerAsksOnRemoval(
   // With no loop running now, what is owed still goes back while the pairing can reach the server.
   const asks =
     activePairedServerAsks(runtime, environmentId) ??
-    (await pairedServerAsksFor(runtime, db, environmentId, { immediate: true }).catch(() => null))
+    (await pairedServerAsksFor(runtime, db, environmentId).catch(() => null))
   if (asks) {
     await flushPairedServerReturns(runtime, asks)
     await leavePairedServer(runtime, asks)

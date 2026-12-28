@@ -14,11 +14,13 @@ import type { AgentMessageSource } from '../../../../../../src/shared/agent-sess
 import {
   resolveBotItemOwnerName,
   type BotItemOwner
-} from '../../../../../../src/shared/bots/bot-item-owner'
+} from '../../../../../../src/shared/bots/items/bot-item-owner'
 import { MobileAgentMessageSenders } from '../../transcript/agent-messages/MobileAgentMessageSenders'
 import { queuedMessageStylesSheet } from './mobile-native-chat-queued-message-styles'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { useNativeChatFontScale } from '../../preferences/native-chat-text-settings'
+import { chatMetaType } from '../../transcript/messages/mobile-native-chat-message-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useClientState } from '../../../../query/host-mutation'
 import { MobileNativeChatRowOverlaysContext } from '../../transcript/message-actions/mobile-native-chat-row-overlays'
@@ -33,6 +35,7 @@ export function MobileQueuedMessageComposer({
   itemOwner?: BotItemOwner
 }): React.JSX.Element {
   const styles = useThemedStyles(queuedMessageStylesSheet)
+  const caption = [styles.caption, chatMetaType(useNativeChatFontScale())]
   const t = useMobileTranslation()
   const context = useContext(MobileQueuedMessageComposerContext)
   const inputRef = useRef<TextInputInstance>(null)
@@ -57,6 +60,7 @@ export function MobileQueuedMessageComposer({
     connState,
     scopeKey: editor.scopeKey,
     structuredNativeChat: true,
+    attachmentSessionId: context?.phoneAttachments ? sessionId : null,
     showToast: (message) => context?.onError(message),
     onImagesUploaded: (scope, images) =>
       updateMobileNativeChatDraftInputs(scope, (current) => ({
@@ -101,13 +105,11 @@ export function MobileQueuedMessageComposer({
   return (
     <View testID="queued-card-editor">
       <View style={styles.editorHeading}>
-        <Text style={styles.caption}>
-          {t('session.queuedMessageComposer.editing', 'Editing message')}
-        </Text>
+        <Text style={caption}>{t('session.queuedMessageComposer.editing', 'Editing message')}</Text>
         {from ? (
           <MobileAgentMessageSenders queued from={from} />
         ) : itemOwner && resolveBotItemOwnerName(itemOwner) ? (
-          <Text style={styles.caption} numberOfLines={1}>
+          <Text style={caption} numberOfLines={1}>
             {t('bots.items.chat.forBot', 'For {{name}}', {
               name: resolveBotItemOwnerName(itemOwner)
             })}

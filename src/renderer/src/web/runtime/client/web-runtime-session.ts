@@ -17,6 +17,7 @@ import {
   type StoredWebRuntimeEnvironment
 } from '../../pairing/web-runtime-environment'
 import { webRuntimeCredentialFor } from './web-runtime-credentials'
+import { isWebRuntimeUnauthorizedError } from './web-runtime-client-error'
 import { registerActiveWebEnvironmentReader } from './web-active-environment-ref'
 
 import { translate } from '@/i18n/i18n'
@@ -149,6 +150,20 @@ function credentialFor(environment: StoredWebRuntimeEnvironment) {
   })
 }
 
+/** Revision of the saved pairing when its sign-in key is gone, so only a new pairing code can connect. */
+export async function readKeylessPairingRevision(): Promise<number | null> {
+  const stored = readStoredWebRuntimeEnvironment()
+  if (!stored) {
+    return null
+  }
+  try {
+    await credentialFor(stored).nextPlan(false)
+    return null
+  } catch (error) {
+    return isWebRuntimeUnauthorizedError(error) ? pairingRevisionOf(stored) : null
+  }
+}
+
 export function closeActiveRuntimeClients(): void {
   webRuntimeState.activeClient?.close()
   webRuntimeState.activeClient = null
@@ -223,7 +238,7 @@ export function assertActiveEnvironment(environmentId: string): void {
   }
 }
 
-function pairingRevisionOf(environment: StoredWebRuntimeEnvironment): number {
+export function pairingRevisionOf(environment: StoredWebRuntimeEnvironment): number {
   return environment.pairingRevision ?? environment.createdAt
 }
 

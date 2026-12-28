@@ -8,7 +8,7 @@ import {
   type JournalConnectorReplyRow
 } from '../../../../shared/agent-session/journal/journal-connector-reply'
 
-// The reply outbox's reads (design item 125 §3), on the journal's reader workers.
+// The reply outbox's reads, on the journal's reader workers.
 
 // Every column a row reads but prose, which a page reads bounded.
 const OWED_COLUMNS = `account,delivery_id,source,external_id,session_id,epoch,message_id,queued,

@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react-native'
 import { memo, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
+import { agentRowWorkspaceKey } from '../agents/agent-list-model'
 import { rowWorks, type AgentListRow } from '../agents/agent-list-rows'
 import { MobileAgentListRow, type AgentListRowHandlers } from '../agents/MobileAgentListRows'
 import { LIST_LEADING_SLOT } from '../components/list/ListRow'
@@ -14,33 +15,38 @@ import { MobileHomeFeedAskRow } from './MobileHomeFeedAskRow'
 import { feedAskRows, feedAskText, type FeedAskRow } from './feed-ask-rows'
 import type { HomeBotRow } from './bots/home-bot-row-views'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
-import { MobileBotAvatar } from '../bots/MobileBotAvatar'
+import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
-import type { FeedAsk } from './use-feed-asks'
+import { FEED_ASKS_SHOWN, type FeedAsk } from './use-feed-asks'
 import { useOpenFeedAsk } from './use-open-feed-ask'
 
 // Enough to see what's running without pushing Computers off the first screen; Sessions has the rest.
 export const FEED_WORKING_SHOWN = 3
-// One line each, so a glance holds them; Activity lists the rest.
-const FEED_ASKS_SHOWN = 3
 const noToggle = () => {}
 
 /**
  * Feed's agents: one row per thing waiting on you, each saying what (a chat's ask, an item's question,
  * someone asking to use a bot), then what's working and where. With nothing waiting, Working leads;
- * with nothing at all, one muted line says so.
+ * with nothing at all, one muted line says so, once a computer has answered.
  */
 export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   rows: readonly AgentListRow[]
   asks: readonly FeedAsk[]
+  /** Waiting items on bots beyond Feed's item-list fetch cap; Activity reads them on demand. */
+  unfetchedAsks?: number
+  /** Waiting bots beyond the fetch cap without another line in `asks`. */
+  unfetchedBots?: number
+  /** Unread waiting-item counts per bot key, used to count hidden items on bots shown in `asks`. */
+  unfetchedItemsByBot?: ReadonlyMap<string, number>
   /** Some bot's asks are still being read, so an empty list doesn't mean nothing waits. */
   asksLoading: boolean
   hosts: readonly HostProfile[]
   handlers: AgentListRowHandlers
-  /** Chats or the bots' questions are still being read: only the placeholder shows, so the
-   *  sections land together instead of one pushing the other down. */
+  /** Chats are still being read: only the placeholder shows until they land. */
   pending: boolean
+  /** A computer in reach has listed its agents. Without one, an empty Feed can't say nothing waits. */
+  known: boolean
   placeholder: ReactNode
   /** No section sits above it. */
   first: boolean
@@ -58,6 +64,10 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   const hostById = new Map(props.hosts.map((host) => [host.id, host]))
   // Named only when what's working really spans computers.
   const nameDesktop = new Set(working.map((agent) => agent.hostId)).size > 1
+  const shownWorking = working.slice(0, FEED_WORKING_SHOWN)
+  const shownWorkspaces = shownWorking.map(agentRowWorkspaceKey)
+  const sharesWorkspace = (key: string) =>
+    shownWorkspaces.indexOf(key) !== shownWorkspaces.lastIndexOf(key)
   const row = (agent: AgentListRow) => (
     <MobileAgentListRow
       key={agent.key}
@@ -70,7 +80,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
       staleStateEmpty
       visibilityKey={agent.key}
       simple
-      feedPlace
+      feedLead={sharesWorkspace(agentRowWorkspaceKey(agent)) ? 'chat' : 'workspace'}
     />
   )
   const { openAsk, openBotLine } = useOpenFeedAsk(props.handlers.onOpen)
@@ -88,11 +98,14 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
           ask={feedAskText(line.ask, t)}
           more={0}
           age={age}
+          agent={agent}
+          handlers={props.handlers}
           onPress={() => openAsk(line.ask)}
         />
       )
     }
     const { bot } = line
+    const botChat = line.more === 0 && line.first.kind === 'agent' ? line.first.row : undefined
     return (
       <MobileHomeFeedAskRow
         key={line.key}
@@ -107,36 +120,40 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
         ask={feedAskText(line.first, t)}
         more={line.more}
         age={age}
-        // Several asks: the bot's Items list, where all of them are; one: straight to it.
-        onPress={() => openBotLine(line)}
+        agent={botChat}
+        handlers={props.handlers}
+        onPress={() => (line.first.kind === 'item' ? openAsk(line.first) : openBotLine(line))}
       />
     )
   }
-  const lines = feedAskRows(asks, props.bots)
-  const moreAsks = lines.length - FEED_ASKS_SHOWN
+  const lines = feedAskRows(asks, props.bots, props.unfetchedItemsByBot)
+  const shownLines = lines.slice(0, FEED_ASKS_SHOWN)
+  const totalAsks = asks.length + (props.unfetchedAsks ?? 0)
+  const moreAsks = lines.length - shownLines.length + (props.unfetchedBots ?? 0)
+  const showNeedsYou = shownLines.length > 0 || (totalAsks > 0 && !props.asksLoading)
   const moreWorking = working.length - FEED_WORKING_SHOWN
   if (props.pending) {
     return <>{props.placeholder}</>
   }
   return (
     <>
-      {asks.length > 0 ? (
+      {showNeedsYou ? (
         <>
           <MobileHomeSectionHeading
             prominent
             title={t('agents.sections.needsYou', 'Needs you')}
             badge={{
-              count: asks.length,
+              count: totalAsks,
               label:
-                asks.length === 1
+                totalAsks === 1
                   ? t('agents.sections.needYouCount_one', '{{count}} needs you', { count: 1 })
                   : t('agents.sections.needYouCount_other', '{{count}} need you', {
-                      count: asks.length
+                      count: totalAsks
                     })
             }}
             first={props.first}
           />
-          {lines.slice(0, FEED_ASKS_SHOWN).map(askRow)}
+          {shownLines.map(askRow)}
           {moreAsks > 0 ? (
             <MoreRow
               label={t('home.feed.moreWaiting', '{{count}} more waiting', { count: moreAsks })}
@@ -144,7 +161,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
             />
           ) : null}
         </>
-      ) : working.length === 0 && !props.asksLoading ? (
+      ) : props.known && working.length === 0 && !props.asksLoading ? (
         <Text style={styles.calm}>{t('home.feed.nothingNeedsYou', 'Nothing needs you')}</Text>
       ) : null}
       {working.length > 0 ? (
@@ -152,9 +169,9 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
           <MobileHomeSectionHeading
             prominent
             title={t('agents.sections.working', 'Working')}
-            first={props.first && asks.length === 0}
+            first={props.first && !showNeedsYou}
           />
-          {working.slice(0, FEED_WORKING_SHOWN).map((agent) => row(agent))}
+          {shownWorking.map((agent) => row(agent))}
           {moreWorking > 0 ? (
             <MoreRow
               label={t('home.feed.moreInSessions', '{{count}} more in Sessions', {
