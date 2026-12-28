@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 import { cn } from '@/lib/class-names'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -44,7 +45,6 @@ function matchesDragRef(issue: JiraIssue, ref: JiraBoardIssueDragRef): boolean {
 type TaskPageJiraBoardProps = {
   /** Identifies the board whose saved lane order applies. */
   columnOrderScopeKey: string
-  formatUpdatedAt: (updatedAt: string) => string
   getStatusTone?: (categoryKey: string) => string
   issues: JiraIssue[]
   onMoveIssue: (issue: JiraIssue, section: TaskPageJiraBoardSection) => Promise<void>
@@ -66,7 +66,6 @@ function isSelectedIssue(issue: JiraIssue, selectedIssue: JiraIssue | null): boo
 
 export function TaskPageJiraBoard({
   columnOrderScopeKey,
-  formatUpdatedAt,
   issues,
   onMoveIssue,
   onOpenIssue,
@@ -317,7 +316,9 @@ export function TaskPageJiraBoard({
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
                         <span className="max-w-[120px] truncate text-3xs">{contextLabel}</span>
-                        <span>{formatUpdatedAt(issue.updatedAt)}</span>
+                        <span>
+                          <RelativeTimeLabel at={issue.updatedAt} />
+                        </span>
                       </div>
                     </div>
                   </div>
