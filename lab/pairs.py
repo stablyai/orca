@@ -41,7 +41,7 @@ for mode, want in SERVERS.items():
                         c[k] += v > 0
                     c['floods with odd lines at the end'] += sum(q[1:4]) > 0
                 for q in n['pos']:
-                    for k, v in zip(('pictures', 'blocks across a picture', 'blocks shown already', 'gaps in positions', 'blocks', 'joints read'), q):
+                    for k, v in zip(('pictures', 'blocks across a picture', 'blocks shown already', 'gaps in positions', 'blocks', 'joints read', '', '', 'joints after output that the app threw away', 'times the app threw held output away'), q):
                         c[k] += v
                 for o in n['odd']:
                     print('  ODD', os.path.basename(p), os.path.basename(d), json.dumps(o)[:500])

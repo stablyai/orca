@@ -367,10 +367,11 @@ const METER = `function () {
     return { ...r, top }
   }
   // Positions of all that reaches the pane, in the order it gets it. Output held back during a repaint comes a second time from finish().
-  const w = (m.at = { blocks: 0, pictures: 0, across: 0, shown: 0, gaps: 0, near: 0, nearRepeats: 0, nearMissing: 0, status: 0, attributes: 0, statusOut: 0, attributesOut: 0, statusCovered: 0, attributesCovered: 0, log: [] })
+  const w = (m.at = { blocks: 0, pictures: 0, across: 0, shown: 0, gaps: 0, near: 0, nearRepeats: 0, nearMissing: 0, nearEvicted: 0, evictions: 0, statusEvicted: 0, attributesEvicted: 0, status: 0, attributes: 0, statusOut: 0, attributesOut: 0, statusCovered: 0, attributesCovered: 0, log: [] })
   // Right after a picture the first new output is given to the terminal in two parts, and between them its rows are read:
   // in a flood they are gone from the history a moment later.
-  let after = 0
+  // evicted: the app itself threw away output that it held over its limit of 512 KB, so numbers are missing there whatever the server sent.
+  let after = 0, evicted = false, fresh = false
   const joint = () => {
     const b = t.buffer.active, end = b.baseY + b.cursorY, rows = []
     for (let i = Math.max(0, end - 260); i < end; i++) rows.push(b.getLine(i).translateToString(true))
@@ -379,7 +380,7 @@ const METER = `function () {
     const n = (i) => (/^\\d+$/.test(rows[i] ?? '') ? +rows[i] : null)
     for (let i = 1; i < rows.length; i++) {
       if (n(i - 1) === null || n(i) === null || n(i) === n(i - 1) + 1) continue
-      const k = (n(i + 1) ?? n(i) + 1) <= n(i - 1) + 1 ? 'nearRepeats' : 'nearMissing'
+      const k = evicted ? 'nearEvicted' : (n(i + 1) ?? n(i) + 1) <= n(i - 1) + 1 ? 'nearRepeats' : 'nearMissing'
       w[k]++; note(k, rows.slice(Math.max(0, i - 2), i + 3))
       return
     }
@@ -407,17 +408,37 @@ const METER = `function () {
   const note = (...a) => { w.log.push([Math.round(performance.now()), ...a]); if (w.log.length > 400) w.log.splice(0, 200) }
   const over = (o, k, f) => { const was = o[k]; o[k] = function (...a) { f(...a); return was.apply(this, a) } }
   const hold = s.reattachDeferral, finish = hold.finish
-  hold.finish = function (...a) { after = 3; const was = again; again = true; try { return finish.apply(this, a) } finally { again = was } }
-  over(s, 'replayDataCallback', (d, x) => { w.pictures++; note('picture', x?.snapshotSeq ?? null, d.length); tail = null; if (typeof x?.snapshotSeq === 'number') at = x.snapshotSeq })
-  over(s, 'applyMainBufferSnapshot', (x) => note('asked picture', x?.seq ?? null))
+  let held = [], drawn = null, asked = -1, open = []
+  hold.finish = function (...a) {
+    const was = again; again = true; drawn = new Set()
+    if (held.length) { after = 3; fresh = false }
+    try { return finish.apply(this, a) } finally {
+      again = was
+      if (!hold.active) {
+        const lost = drawn.size ? held.filter((b) => !drawn.has(b[1])) : []
+        evicted = lost.length > 0
+        if (evicted) { w.evictions++; note('evicted', lost.reduce((n, b) => n + b[1] - b[0], 0), lost[0][0], lost.at(-1)[1]); for (const b of lost) asks(b[2], 'Evicted', false) }
+        held = []
+      }
+    }
+  }
+  over(s, 'replayDataCallback', (d, x) => { w.pictures++; note('picture', x?.snapshotSeq ?? null, d.length); tail = null; fresh = true; if (typeof x?.snapshotSeq === 'number') at = x.snapshotSeq })
+  // The server goes on after a picture that the app asked for; the app can draw it later than the next output comes.
+  over(s, 'applyMainBufferSnapshot', (x) => {
+    note('asked picture', x?.seq ?? null); if (!(x?.seq > asked)) return
+    asked = x.seq; const was = open.length; open = open.filter((from) => from > asked); w.gaps -= was - open.length
+  })
   over(s, 'dataCallback', (d, x) => {
-    if (again) { note('held, now drawn', x?.seq ?? null, x?.coveredThroughSeq ?? null); if (x?.seq <= x?.coveredThroughSeq) asks(d, 'Covered', false); return }
+    if (again) { drawn?.add(x?.seq); note('held, now drawn', x?.seq ?? null, x?.coveredThroughSeq ?? null); if (x?.seq <= x?.coveredThroughSeq) asks(d, 'Covered', false); return }
     asks(d, '', typeof x?.seq === 'number' && x.seq - (x.rawLength ?? d.length) === at)
     w.blocks++
     if (typeof x?.seq !== 'number') { note('no position', d.length, d.slice(0, 20)); return }
     const from = x.seq - (x.rawLength ?? d.length)
-    const kind = at === null || from === at ? '' : from > at ? 'gaps' : x.seq > at ? 'across' : 'shown'
+    const kind = at === null || from === at || (from > at && from <= asked) ? '' : from > at ? 'gaps' : x.seq > at ? 'across' : 'shown'
     if (kind) w[kind]++
+    if (kind === 'gaps') open.push(from)
+    if (hold.active) held.push([from, x.seq, d])
+    else if (fresh) { fresh = false; evicted = false; after = 3 }
     note(kind || 'output', from, x.seq)
     if (kind !== 'shown') at = x.seq
   })

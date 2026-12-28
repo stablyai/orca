@@ -57,3 +57,16 @@ v1.4.324's server 27 of 99), and that trial was not counted; so "exactly 11 answ
    95% interval of the mean difference is at most 5 points. No query is answered twice.
 Each loss is counted by kind (ESC[5n, ESC[c) and place: before the app; in the app (and how many were held there and already in a picture); after the app.
 If any loss comes from the fix's own code, the fix fails, whatever the totals are. All other limits stand.
+
+CORRECTED AFTER THE THIRD TRIAL (52402178335). All servers were set up, every self-test of the line check passed, and the picture was ahead on main on all three servers
+(17 blocks across 53 pictures). The new check at the joint had two faults:
+1. It read the rows after the first three writes that followed a picture. Small writes of the app itself used these up, so most real repeats were not read. It now
+   waits for the first new output.
+2. It called numbers missing in all four arms, v1.4.324 included, though the server's output had come without a gap. Each time the app itself had just thrown away part of
+   the output that it holds while it draws a picture: it keeps the last 512 KB. That is the app's work, the same in every arm, and it repaints afterwards. Such
+   joints are now counted on their own line and not as repeats or missing. What the server sent is judged by its positions, with a stricter limit than before:
+   with the fix, 0 gaps in positions that no picture closes. The limits for the rows at the end of every flood stand as they are.
+Queries: nearly all answers that main and fix lost were lost in the app. The recorder now also counts the queries in output that the app threw away.
+More floods with queries: two of every three, not one (30 of 45 in a session). In the trial single floods lost from 0 to 7 of 11 answers, so 15 floods a session leave
+an interval about as wide as the limit of 5 points, and chance alone could decide. The limit is unchanged.
+A flood with a repeat on main is one with a repeat at a joint or at the end, as said after the second trial.

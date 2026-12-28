@@ -20,7 +20,7 @@ for mode in ('node-ab', 'bun-ab', 'bun-daemon-ab'):
             assert len(proof) == 2 and all(x['ok'] for x in proof), f'void: {d}'
             n, = [x['notes'] for x in r if 'paired flood' in x['step']]
             size = len(n['starts'])
-            assert (TRIAL or size == 45) and size == len(n['lines']) == len(n['pos']) and len(n['asked']) == size // 3, f'void: {d}'
+            assert (TRIAL or size == 45) and size == len(n['lines']) == len(n['pos']) and len(n['asked']) == size - (size + 2) // 3, f'void: {d}'
             t[arm, 'floods'] += size
             assert n['checks']['repeats']['repeats'] == n['checks']['missing']['missing'] == 1, f'void: {d}'
             for q, w in zip(n['lines'], n['pos']):
@@ -28,7 +28,7 @@ for mode in ('node-ab', 'bun-ab', 'bun-daemon-ab'):
                     t[arm, k] += v > 0
                     t[arm, mode, k] += v > 0
                 t[arm, 'of these at the end'] += sum(q[1:4]) > 0
-                for k, v in zip(('pictures', 'across', 'shown', 'gaps', 'blocks', 'joints read'), w):
+                for k, v in zip(('pictures', 'across', 'shown', 'gaps', 'blocks', 'joints read', '', '', 'joints after output that the app threw away', 'times the app threw held output away'), w):
                     t[arm, k] += v
                 t[arm, mode, 'pictures'] += w[0]
                 t[arm, mode, 'across'] += w[1]
@@ -61,7 +61,7 @@ for a in ARMS:
                 want, got, sent, held = 6 - i, q[i], q[i + 2], q[i + 4]
                 c['asked'] += want; c['answered'] += g[i]
                 c['lost before the app'] += max(0, want - got); c['reached the app twice'] += max(0, got - want)
-                c['lost in the app'] += max(0, got - sent); c['held there and already in a picture'] += held
+                c['lost in the app'] += max(0, got - sent); c['  held there and already in a picture'] += held; c['  held there over 512 KB and thrown away'] += q[i + 6]
                 c['answered twice by the app'] += max(0, sent - got); c['lost after the app'] += max(0, sent - g[i])
         t[a, 'not exactly once at the app'] += c['lost before the app'] + c['reached the app twice']
         t[a, 'too many answers'] += c['answered twice by the app'] + max(0, c['answered'] - c['asked'])
@@ -78,7 +78,7 @@ for a in ARMS:
     print(a, {k[1]: v for k, v in t.items() if k[0] == a and len(k) == 2}, {e: f'{sum(v)}/{len(v)}' for (x, e), v in events.items() if x == a})
 checks = {'repeats are common on main (at least 20 floods)': t['main', 'repeats'] >= 20}
 for a in FIXED:
-    for k in ('repeats', 'missing', 'changed', 'across', 'not exactly once at the app', 'too many answers', 'unfinished'):
+    for k in ('repeats', 'missing', 'changed', 'across', 'gaps', 'not exactly once at the app', 'too many answers', 'unfinished'):
         checks[f'{a}: no {k}'] = t[a, k] == 0
     checks[f'{a}: answers no worse than main (upper end at most 5 points)'] = worse[a] <= 0.05
     checks[f'{a}: new output shown after every event'] = all(all(v) for (x, e), v in events.items() if x == a)
