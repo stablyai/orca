@@ -219,7 +219,10 @@ describe.each(['tr-TR', 'en-US'])('bot names on a %s system', (systemLocale) => 
     ['IssueBot', '@issuebot'],
     ['İstanbul', '@istanbul'],
     ['Işık', '@ışık'],
-    ['IŞIK', '@ışık']
+    ['IŞIK', '@ışık'],
+    ['Bob', 'I\u0307zmir and I\u0307stanbul: @Bob'],
+    ['\u0130pek', 'Ask @I\u0307pek'],
+    ['I\u0307pek', 'Ask @\u0130pek']
   ])('%s is reached by %s', (name, mention) => {
     useSystemLocale()
     const names = [name, 'Helper']
