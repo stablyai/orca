@@ -64,4 +64,5 @@ PUBLISHED Added 2026-12-28 before any of these runs. NEW = published v1.4.325 (t
           Noted before the judged run: 1.4.324 reads macos-daemon-v3, which no published policy may name, so real users get no helper ahead of
           this update and stay on Node through it. `update` checks that path. `updater` names v3 in the test profile, to reach the live move
           from Node to Bun that real users first meet at the update after v1.4.325.
+          Every test policy also holds macos-daemon-v5 and macos-daemon-v5-x64 at 100 %, names this version must skip: Node stays Node.
           A fault of the harness is fixed and that part alone rerun; both runs are reported. M4 Air: function only.

@@ -90,6 +90,9 @@ const policy = (revision, killSwitch, alsoOld = false) => {
     revision,
     helpers: {
       'macos-daemon-v4': { killSwitch, rolloutPercent: 0 },
+      // Names of a later build, which this one must skip.
+      'macos-daemon-v5': { rolloutPercent: 100 },
+      'macos-daemon-v5-x64': { rolloutPercent: 100 },
       ...(alsoOld && { 'macos-daemon-v3': { killSwitch, rolloutPercent: 0 } })
     }
   })
