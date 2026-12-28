@@ -166,7 +166,7 @@ export async function sendGroupMessage(args: {
   let audienceRunId = worktreeGroup ? undefined : resolveAudienceRunId()
   let agents: GroupAgentSnapshot[] = []
   if (worktreeGroup || !['@all', '@idle'].includes(groupAddress.toLowerCase())) {
-    const { terminals } = await runtime.listTerminals(undefined, undefined, {
+    const { terminals } = await runtime.parts.queries.listTerminals(undefined, undefined, {
       includeVisualLayouts: false
     })
     agents = [...terminals, ...listAddressableStructuredWorkers(db)]
@@ -209,7 +209,10 @@ export async function sendGroupMessage(args: {
       await Promise.all(
         candidates.map(
           async (candidate) =>
-            [candidate.handle, await runtime.getAgentStatusForHandle(candidate.handle)] as const
+            [
+              candidate.handle,
+              await runtime.parts.agents.getAgentStatusForHandle(candidate.handle)
+            ] as const
         )
       )
     )

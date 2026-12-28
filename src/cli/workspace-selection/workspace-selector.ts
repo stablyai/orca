@@ -13,7 +13,6 @@ import {
 import { readEnclosingWorkspaceCatalog } from './enclosing-workspace-catalog'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
 import { createChatCallerEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
-import type { OrchestrationPartyLocationResult } from '../../shared/orchestration/orchestration-caller-status'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -22,6 +21,7 @@ import {
 import { isFolderRepo } from '../../shared/repository/repo-kind'
 import type { Repo } from '../../shared/repository/repo-types'
 import { createCwdContainment } from './caller-cwd-containment'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { CatalogRow } from './workspace-catalog-row'
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import {
@@ -183,7 +183,9 @@ async function resolveMissingGitCurrentProbeSelector(
   cwd: string,
   client: RuntimeClient
 ): Promise<string> {
-  const reposResponse = await client.call<{ repos: Repo[] }>('repo.list').catch(() => null)
+  const reposResponse = await client
+    .call<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>('repo.list')
+    .catch(() => null)
   const contains = createCwdContainment(cwd, getCallerExecutionHostId())
   let best: { repo: Repo; keyLength: number } | null = null
   for (const repo of reposResponse?.result.repos ?? []) {
@@ -237,7 +239,7 @@ async function readCallerChatWorkspaceId(client: RuntimeClient): Promise<string 
     return undefined
   }
   const found = await client
-    .call<OrchestrationPartyLocationResult>('orchestration.partyLocation', {
+    .call('orchestration.partyLocation', {
       address: `${ORCA_SESSION_ADDRESS_PREFIX}${sessionId}`
     })
     .catch(() => null)

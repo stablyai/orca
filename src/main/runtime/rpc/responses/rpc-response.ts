@@ -1,3 +1,4 @@
+import { BotToolAddressError } from '#shared/bot-tool-sign-in'
 import { BotFailureError } from '../../../../shared/bots/core/bot-failure-copy'
 import { HostCopyError } from '../../../../shared/host-copy/host-copy-error'
 import { BranchSwitchCollisionError } from '../../../git/worktrees/checkout/branch-switch-target'
@@ -214,7 +215,7 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
     return errorResponse(id, meta, error.code, message, { effectsApplied: false })
   }
   if (error instanceof McpServersError) {
-    return errorResponse(id, meta, error.code, message)
+    return errorResponse(id, meta, error.code, message, error.data)
   }
   // A recipe workspace removal keeps its environment's own code (archive hook, PTY stop, selector).
   if (
@@ -232,6 +233,7 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
     error instanceof StructuredSessionTeardownRefusedError ||
     error instanceof BotSessionRefusedError ||
     error instanceof BotFailureError ||
+    error instanceof BotToolAddressError ||
     error instanceof HostCopyError
   ) {
     // Keep the existing RPC code while preserving structured details.

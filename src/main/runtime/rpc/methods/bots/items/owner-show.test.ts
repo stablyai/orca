@@ -17,6 +17,7 @@ import { setActiveSink } from '../../../../../observability/tracer'
 import { defineMethod, type RpcContext, type RpcResponse } from '../../../core'
 import { RpcDispatcher } from '../../../dispatcher'
 import { BOT_ITEMS_OWNER_METHODS } from './owner-methods'
+import { noClientBrowserPages } from '../../../testing/no-client-browser-pages.test-fixtures'
 
 const AGENT: BotItemBotActor = { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
 const BOT: Bot = makeTestBot({ id: 'bot-1' })
@@ -263,7 +264,7 @@ describe('bots.items.owner.show', () => {
     })
     const dispatcher = new RpcDispatcher({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime fake for unary dispatch trace test.
-      runtime: { getRuntimeId: () => 'rt-1' } as never,
+      runtime: { getRuntimeId: () => 'rt-1', parts: { browser: noClientBrowserPages } } as never,
       methods: [slowMethod]
     })
     const replies: RpcResponse[] = []

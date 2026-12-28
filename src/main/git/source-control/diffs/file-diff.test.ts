@@ -65,7 +65,7 @@ it('finds the committed file under the letter case Git tracks when the host igno
   repo = dir
   const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
   await git(['init', '-q'])
-  await git(['config', 'core.ignorecase', 'true'])
+  await git(['config', 'core.ignorecase', 'on'])
   await mkdir(join(dir, 'components'))
   await writeFile(join(dir, 'components', 'Card.tsx'), 'old\n')
   await git(['add', '.'])

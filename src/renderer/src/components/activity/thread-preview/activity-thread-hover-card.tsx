@@ -17,7 +17,6 @@ import { WorktreeCardTaskDetailSection } from '../../sidebar/workspace-card/revi
 import { getWorktreeCardTaskActions } from '../../sidebar/workspace-card/review/worktree-card-task-actions'
 import { WorktreeCardReviewDetailSection } from '../../sidebar/workspace-card/review/WorktreeCardReviewDetailSection'
 import { WorktreeCardAutomationDetailSection } from '../../sidebar/workspace-card/details/WorktreeCardAutomationDetailSection'
-import { WorktreeCardCliDetailSection } from '../../sidebar/workspace-card/details/WorktreeCardCliDetailSection'
 import { WorktreeCardPortsDetails } from '../../sidebar/workspace-card/details/WorktreeCardPorts'
 import { WORKTREE_NATIVE_CONTEXT_MENU_ATTR } from '../../sidebar/workspace-actions/context-menu/worktree-context-menu-policy'
 import { useWorktreeCardDetailsHoverControl } from '../../sidebar/workspace-card/details/worktree-card-details-hover-state'
@@ -180,7 +179,7 @@ function ActivityThreadHoverCardContent({
     showJiraIssue: true,
     showPR: true,
     showAutomation: true,
-    showCli: true,
+    showCli: false,
     showComment: true,
     showPorts: true,
     issueDisplay: linked.issueDisplay,
@@ -279,11 +278,6 @@ function ActivityThreadHoverCardContent({
           />
         )}
 
-        {/* CLI Provenance */}
-        {secondary.metaCliProvenance && (
-          <WorktreeCardCliDetailSection provenance={secondary.metaCliProvenance} />
-        )}
-
         {/* Notes / Comment */}
         {(secondary.hoverComment ?? '').trim().length > 0 && (
           <WorktreeCardDetailSection>
@@ -313,6 +307,7 @@ function ActivityThreadHoverCardContent({
           <WorktreeCardPortsDetails
             ports={foundation.workspacePorts}
             runtimeTarget={foundation.workspacePortTarget}
+            collapsible
           />
         )}
       </SelectedTextCopyMenu>
