@@ -196,7 +196,12 @@ export async function requestTextAtBase(
     } finally {
       reader.releaseLock()
     }
-    return Buffer.concat(chunks, totalBytes).toString('utf8')
+    const text = Buffer.concat(chunks, totalBytes).toString('utf8')
+    // Invalid UTF-8 bytes expand into 3-byte U+FFFD replacement characters during decoding.
+    if (Buffer.byteLength(text, 'utf8') > maxBytes) {
+      throw new GiteaRequestError('Gitea returned a diff that is too large to read on a phone')
+    }
+    return text
   } catch (error) {
     if (throwOnFailure) {
       throw error

@@ -313,6 +313,22 @@ describe('getGiteaPullRequestDiff and getGiteaPullRequestFiles head binding', ()
     expect(cancelled).toBe(true)
     expect(pulls).toBeLessThan(10)
   })
+
+  it('rejects a response whose decoded UTF-8 bytes exceed maxBytes after U+FFFD expansion', async () => {
+    const raw = new Uint8Array(151)
+    raw.fill(97, 0, 51)
+    raw.fill(0xff, 51)
+    setMainHttpClient({
+      proxySession: () => null,
+      fetch: async () => new Response(raw, { status: 200 })
+    })
+    await expect(
+      requestTextAtBase('https://gitea.example/api/v1', '/repos/t/r/pulls/1.diff', {}, 151)
+    ).rejects.toMatchObject({
+      name: 'GiteaRequestError',
+      message: 'Gitea returned a diff that is too large to read on a phone'
+    })
+  })
 })
 
 describe('presentGiteaDiffFile', () => {
