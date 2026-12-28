@@ -402,6 +402,7 @@ describe('a window save', () => {
     expect(viewed).toEqual(own)
 
     // Orphaned owned editor file ID without any openFilesByWorktree row still drops on patch.
+    await closeTestStores()
     const store = freshStore()
     registerSessionHandlers(store, SESSION_RUNTIME, ipcMain)
     await invoke('session:patch-entries', {
