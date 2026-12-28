@@ -296,7 +296,10 @@ export function createBackendCoreIpcHost(options?: {
       const event = createEvent(sender) as unknown as Parameters<AgentStatusNotifyListener>[0]
       listeners.slice().forEach((listener) => listener(event, ...params.args))
     },
-    cleanupSender: (senderId: number): void => senders.cleanup(senderId),
+    cleanupSender(senderId): void {
+      senders.cleanup(senderId)
+      windowSenders.cleanup(senderId)
+    },
     hasLiveSender: (senderId: number): boolean => senders.has(senderId),
     syntheticSenderCount: (): number => senders.count(),
     dispose(): void {

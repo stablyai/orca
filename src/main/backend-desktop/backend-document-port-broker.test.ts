@@ -4,7 +4,11 @@ import { MessageChannel, type MessagePort as NodeMessagePort } from 'node:worker
 import { describe, expect, it, vi } from 'vitest'
 import { BackendDocumentPeers } from '../backend/backend-document-peers'
 import { BackendDocumentSenderLifecycle } from '../backend/backend-document-sender-lifecycle'
-import { createBackendSyntheticSenderRegistry } from '../backend/backend-core-ipc-host'
+import { requestTerminalTabCloseFromRenderer } from '../window/renderer-relays/terminal-tab-close-request-relay'
+import {
+  createBackendCoreIpcHost,
+  createBackendSyntheticSenderRegistry
+} from '../backend/backend-core-ipc-host'
 import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_PORT_REQUEST,
@@ -573,9 +577,13 @@ it('finishes a write posted before retirement once, waits on stop, and bounds mi
   stuck.port2.close()
 })
 
-it('preserves a page across port loss and releases its sender in either close order', () => {
+it('preserves a page across port loss and releases its sender in either close order', async () => {
   const senders = createBackendSyntheticSenderRegistry()
-  const pages = new BackendDocumentSenderLifecycle((id) => senders.cleanup(id))
+  const host = createBackendCoreIpcHost()
+  const pages = new BackendDocumentSenderLifecycle((id) => {
+    senders.cleanup(id)
+    host.cleanupSender(id)
+  })
   const port = {
     id: 'first',
     documentId: 'A',
@@ -591,14 +599,18 @@ it('preserves a page across port loss and releases its sender in either close or
   pages.open(1, 'A')
   pages.authorize(call)
   const original = senders.get(1)
+  const win = { isDestroyed: () => false, webContents: host.windowSenders.get(1) }
+  const pending = requestTerminalTabCloseFromRenderer(win, 'tab', host.registrar)
   expect(pages.admit(port)).toBe(true)
   pages.retire(port)
   const replacement = { ...port, id: 'second' }
   expect(pages.admit(replacement)).toBe(true)
   expect(senders.get(1)).toBe(original)
+  expect(host.windowSenders.get(1)).toBe(win.webContents)
   pages.retire(replacement)
   pages.authorize(call)
   pages.close(1, 'A')
+  await expect(pending).rejects.toThrow('renderer_unavailable')
   expect(original.isDestroyed()).toBe(true)
   pages.open(1, 'B')
   const next = senders.get(1)
