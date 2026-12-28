@@ -189,9 +189,7 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     if (!session) {
       return false
     }
-    // Switching between Ask (judge disabled) and Auto (judge enabled) requires a fresh process env.
-    const needsJudgeOff = mode === 'ask'
-    return needsJudgeOff !== session.launch.disableApprovalJudge
+    return session.requiresPermissionAcquisition(mode)
   }
 
   applyPermissionMode: NonNullable<StructuredAgentSessionAdapter['applyPermissionMode']> = async (
@@ -202,6 +200,8 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
   }
 
   runningPermissionMode = (sessionId: string) => this.sessions.get(sessionId)?.permissionMode
+  permissionReplacementUnverifiable = (sessionId: string): boolean =>
+    this.sessions.get(sessionId)?.permissionReplacementUnverifiable ?? false
 
   changeThreadGoal: NonNullable<StructuredAgentSessionAdapter['changeThreadGoal']> = async (
     input

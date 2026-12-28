@@ -486,6 +486,13 @@ func m(store box, n store.New) {}
       'package cb\n// extern int New();\nimport "C"\n//export New\nfunc New() int { return 8 }\nvar _ = C.New()\n',
     // `shop/cache` may be the module root or a nested folder, so both stay on offer.
     '/repo/cmd/main.go': 'package main\nimport "shop/cache"\nvar _ = cache.New()\n',
+    // `v2` is a sibling's variable; `v1` is only a method and a local there, so it is the import.
+    '/repo/ver/caller.go':
+      'package ver\nimport (\n\t"shop/disk/v2"\n\t"shop/core/v1"\n)\nvar _ = v2.New()\nvar _ = v1.New()\n',
+    '/repo/ver/disk.go':
+      'package ver\ntype box struct{}\nvar v2 box\nfunc (box) New() int { return 12 }\nfunc (box) v1() { var v1 box; _ = v1 }\n',
+    '/repo/disk/v2/disk.go': 'package disk\nfunc New() int { return 13 }\n',
+    '/repo/core/v1/core.go': 'package v1\n\nfunc New() int { return 14 }\n',
     '/repo/cache.go': 'package cache\nfunc New() int { return 10 }\n',
     '/repo/internal/cache/cache.go': 'package cache\n\nfunc New() int { return 11 }\n',
     // More packages near the caller than the resolver reads.
@@ -542,6 +549,8 @@ func m(store box, n store.New) {}
     ['api/caller.go', 25, ['store/store.go:3']],
     ['store/store_test.go', 4, ['store/store.go:3']],
     ['cmd/main.go', 3, ['internal/cache/cache.go:3', 'cache.go:2']],
+    ['ver/caller.go', 6, ['ver/disk.go:4']],
+    ['ver/caller.go', 7, ['core/v1/core.go:3']],
     // cgo's `C` also reaches the caller's own exported functions.
     ['cb/cb.go', 6, ['cb/cb.go:5']],
     // Values, including ones that shadow the import, keep the caller's own method.
