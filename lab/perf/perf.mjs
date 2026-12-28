@@ -55,13 +55,11 @@ const ARMS = {
   afterA: { slot: 'after', node: true },
   afterB: { slot: 'after', node: true },
   // The fix with a broken helper (lab/signed/RULE.md, part B).
-  'v-missing': { slot: 'v-missing', node: true },
-  'v-noexec': { slot: 'v-noexec', node: true },
-  'v-garbage': { slot: 'v-garbage', node: true },
-  'v-exits': { slot: 'v-exits', node: true },
-  'v-hangs': { slot: 'v-hangs', node: true },
-  'v-killed': { slot: 'v-killed', node: true },
-  'v-arch': { slot: 'v-arch', node: true },
+  'v-garbage': { slot: 'after', node: true, env: { ORCA_DARWIN_PROCESS_QUERY_BIN: join(W, 'broken/garbage') } },
+  'v-exits': { slot: 'after', node: true, env: { ORCA_DARWIN_PROCESS_QUERY_BIN: join(W, 'broken/exits') } },
+  'v-killed': { slot: 'after', node: true, env: { ORCA_DARWIN_PROCESS_QUERY_BIN: join(W, 'broken/killed') } },
+  'v-hangs': { slot: 'after', node: true, env: { ORCA_DARWIN_PROCESS_QUERY_BIN: join(W, 'broken/hangs') } },
+  'v-arch': { slot: 'after', node: true, env: { ORCA_DARWIN_PROCESS_QUERY_BIN: join(W, 'broken/arch') } },
   // The cause run (lab/stuck/RULE.md): one build of v1.4.325, one thing changed in each.
   plain: { slot: 'v325', node: true },
   helper: { slot: 'v325', node: true, env: { ORCA_DARWIN_PROCESS_QUERY_BIN: join(W, 'orca-process-query') } },

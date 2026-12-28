@@ -32,6 +32,13 @@ for b in main pr; do
   node "$H/app.mjs" "$LAB/$b/Orca.app" "lab$b" "$LAB/key" 2>&1 | tee "app-$b.txt" | tee -a "$R"; P=$(sed -n 's/^app pid //p' "app-$b.txt"); [[ "$P" =~ ^[1-9][0-9]+$ ]] || { say "no app"; exit 1; }
   sudo -u "lab$b" -H env -i HOME="/Users/lab$b" USER="lab$b" PATH=/usr/bin:/bin /usr/local/lab/node /usr/local/lab/host.mjs 2>&1 | tail -20 | tee -a "$R"
   sudo find "/Users/lab$b/.orca-remote" -name orca-process-query -exec ls -l {} \; -exec codesign --verify --strict -v {} \; 2>&1 | tee -a "$R"
+  if [ $b = pr ]; then
+    say "-- the helper is deleted on the host, the server stopped, the app started again"
+    kill -9 "$P"; sudo pkill -9 -u labpr; sleep 3; sudo find /Users/labpr/.orca-remote -name orca-process-query -delete; say "helpers left: $(sudo find /Users/labpr/.orca-remote -name orca-process-query | wc -l)"
+    AGAIN=$(sed -n 's/^target //p' app-pr.txt) node "$H/app.mjs" "$LAB/pr/Orca.app" labpr "$LAB/key" 2>&1 | tee app-again.txt | tee -a "$R"; P=$(sed -n 's/^app pid //p' app-again.txt); [[ "$P" =~ ^[1-9][0-9]+$ ]] || exit 1
+    say "helpers now: $(sudo find /Users/labpr/.orca-remote -name orca-process-query | wc -l)"
+    sudo -u labpr -H env -i HOME=/Users/labpr USER=labpr PATH=/usr/bin:/bin /usr/local/lab/node /usr/local/lab/host.mjs 2>&1 | tail -20 | sed 's/^HOST/HOST-AGAIN/' | tee -a "$R"
+  fi
   sudo log show --start "$since" --style compact --predicate 'subsystem == "com.apple.TCC"' > "tcc-$b.txt" 2>/dev/null
   say "$b privacy log: $(wc -l < "tcc-$b.txt") lines, prompts: $(grep -ciE 'PROMPTING' "tcc-$b.txt"), naming the helper: $(grep -c 'orca-process-query' "tcc-$b.txt")"
   grep -iE 'PROMPTING' "tcc-$b.txt" | grep -oE 'service=[A-Za-z]+|kTCCService[A-Za-z]+' | sort | uniq -c | tee -a "$R"

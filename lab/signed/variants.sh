@@ -1,27 +1,16 @@
 #!/bin/bash
-# LAB ONLY: copies of the `after` server with a broken helper. usage: variants.sh <lab dir>; prints the arms.
-set -euo pipefail; S=$1/slots; N=$(cat "$S/after.name"); H=orcad-$N/bin/orca-process-query; T=$(mktemp -d)
-echo 'int main(void){return 1;}' > "$T/exits.c"; printf '#include <unistd.h>\nint main(void){for(;;)pause();}\n' > "$T/hangs.c"
-cc -o "$T/exits" "$T/exits.c"; cc -o "$T/hangs" "$T/hangs.c"
-[ "$(uname -m)" = arm64 ] && K="missing noexec garbage exits hangs killed" || K="missing noexec garbage exits hangs arch"
-arms=beforeA,afterA
-for k in $K; do
-  cp -cR "$S/after" "$S/v-$k"; f=$S/v-$k/$H; [ -x "$f" ]
-  case $k in
-    missing) rm "$f" ;;
-    noexec) chmod 644 "$f" ;;
-    garbage) head -c 4096 /dev/urandom > "$f" ;;
-    exits | hangs) cat "$T/$k" > "$f.new"; chmod 755 "$f.new"; mv "$f.new" "$f"; codesign -f -s - "$f" ;;
-    killed) codesign --remove-signature "$f" ;;
-    arch) cat "$1/other-helper" > "$f.new"; chmod 755 "$f.new"; mv "$f.new" "$f" ;;
-  esac
-  if [ $k != hangs ]; then set +e; "$f" --version > "$T/o" 2>&1 < /dev/null; echo "$k: exit $?, $(head -c 200 "$T/o" | tr -cd '[:print:]')" >&2; set -e; fi
-  arms=$arms,v-$k
-done
-python3 -I - "$S" "$N" $K <<'P'
-import json,sys
-p=sys.argv[1]+'/versions.json'; d=json.load(open(p))
-for k in sys.argv[3:]: d['v-'+k]={'node':sys.argv[2]}
-json.dump(d,open(p,'w'))
-P
-echo "$arms"
+# LAB ONLY: broken stand-ins for the process reader, and whether a server with a changed package starts. usage: variants.sh <lab dir>; prints the arms.
+set -euo pipefail; L=$1; S=$L/slots; N=$(cat "$S/after.name"); T=$(mktemp -d); B=$L/broken; mkdir "$B"
+echo 'int main(void){return 1;}' > "$T/exits.c"; printf '#include <signal.h>\n#include <unistd.h>\nint main(void){kill(getpid(),SIGKILL);}\n' > "$T/killed.c"; printf '#include <unistd.h>\nint main(void){for(;;)pause();}\n' > "$T/hangs.c"
+K="garbage exits killed hangs"; for k in exits killed hangs; do cc -o "$B/$k" "$T/$k.c"; done; head -c 4096 /dev/urandom > "$B/garbage"
+[ "$(uname -m)" = arm64 ] || { K="$K arch"; cp "$L/other-helper" "$B/arch"; }
+chmod 755 "$B"/*; file "$B"/* >&2
+starts() { # <slot>
+  local h=$T/h-$1 p; mkdir -p "$h"; env -i HOME="$h" PATH=/usr/bin:/bin ORCA_USER_DATA="$h/u" ORCA_BACKGROUND_LAUNCH=1 ORCA_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 ORCA_ORCAD_MANAGED_ACTIVATION_ROOT="$h/act" \
+    "$S/$1"/runtimes/node-*/bin/node "$S/$1/orcad-$N/orcad.js" --json --port 0 > "$h/out" 2> "$h/err" & p=$!
+  for _ in $(seq 60); do grep -q orca_server_ready "$h/out" && break; kill -0 $p 2>/dev/null || break; sleep 1; done
+  if grep -q orca_server_ready "$h/out"; then echo "B1 $1 STARTS" >&2; kill $p; wait $p || true; else c=0; wait $p || c=$?; echo "B1 $1 DOES NOT START, exit $c: $(grep -o 'incomplete or altered' "$h/err" | head -1)" >&2; fi; pkill -9 -f "$h/" || true; }
+starts after
+for k in missing noexec altered; do cp -cR "$S/after" "$S/v-$k"; f=$S/v-$k/orcad-$N/bin/orca-process-query; [ -x "$f" ]
+  case $k in missing) rm "$f" ;; noexec) chmod 644 "$f" ;; altered) printf x >> "$f" ;; esac; starts v-$k; done
+echo "beforeA,afterA,$(for k in $K; do printf 'v-%s\n' $k; done | paste -sd, -)"

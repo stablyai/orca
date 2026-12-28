@@ -54,11 +54,13 @@ const until = async (what, seconds, f) => {
 try {
   const status = await until('the app never answered', 180, () => existsSync(F) && rpc('status.get'))
   console.log('app version', status.appVersion)
-  const { target } = await rpc('ssh.addTarget', { target: { label: 'lab', host: '127.0.0.1', port: 22, username, identityFile, identitiesOnly: true } })
+  const known = process.env.AGAIN && { id: process.env.AGAIN }
+  const { target } = known ? { target: known } : await rpc('ssh.addTarget', { target: { label: 'lab', host: '127.0.0.1', port: 22, username, identityFile, identitiesOnly: true } })
   const state = await until('no SSH connection', 600, async () => {
     const r = await rpc('ssh.connect', { targetId: target.id })
     return r.state?.status === 'connected' && r.state
   })
+  console.log('target', target.id)
   console.log('CONNECTED', JSON.stringify(state).slice(0, 600))
   process.exit(0)
 } catch (e) {

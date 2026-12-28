@@ -1,0 +1,33 @@
+# SCRATCH, never merged: the signed adhoc build of PR #90396 against an hourly build. Rule: lab/signed/RULE.md, part A.
+name: scratch signed process reader
+on:
+  push:
+    branches: [nwparker/scratch-bun-mac-measure2]
+    paths: [.github/workflows/scratch-bun-mac-stuck7.yml]
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  signed:
+    strategy: { fail-fast: false, max-parallel: 1, matrix: { os: [macos-15, macos-26, macos-15-intel, macos-26-intel, xcode-27] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Get both apps
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          set -euo pipefail
+          export LAB=$HOME/lab; mkdir -p "$LAB/main" "$LAB/pr" "$LAB/zip"
+          [ "$(uname -m)" = arm64 ] && S=-arm64-mac.zip || S=-mac.zip
+          get() { curl -fsSL --retry 3 -o "$LAB/zip/$1.zip" "https://github.com/stablyai/orca-$2/releases/download/v$3/Orca-$3$S"; ditto -x -k "$LAB/zip/$1.zip" "$LAB/$1"; echo "SIZE $1 zip $(stat -f %z "$LAB/zip/$1.zip") app $(du -sk "$LAB/$1/Orca.app" | cut -f1) KB"; unzip -v "$LAB/zip/$1.zip" | grep orca-process-query | sed "s/^/SIZE $1 /"; }
+          get main hourly 1.4.327-hourly.202612282001 | tee -a "$LAB/report.txt"; get pr adhoc 1.4.327-adhoc.20261228210408 | tee -a "$LAB/report.txt"; rm -r "$LAB/zip"
+          node_modules/.bin/esbuild --bundle --platform=node --format=cjs --log-level=error lab/chat/params-entry.ts --outfile="$LAB/params.cjs"
+      - name: Check
+        run: LAB=$HOME/lab bash lab/signed/signed.sh
+      - if: always()
+        run: mkdir -p ~/out && cd ~/lab && cp report.txt *.facts *.req *.plist tcc-*.txt app-*.log app-*.txt ~/out/ || true
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'signed-${{ matrix.os }}', path: ~/out, retention-days: 30 }

@@ -22,3 +22,10 @@ Today (`before`): the helper is missing, two to four reads are refused, then the
 A variant behaves **as today** if in every round the built-in reader takes over (reads that succeed in the server's own process), and its median ownership check is at most 20% longer than on `before`. If the built-in reader never takes over, it does **not** behave as today, whatever the chats do. Failed chats are counted and named, but this run is too short to compare rare failures.
 
 Expected from reading the code: missing and not executable behave as today. A helper that starts and then ends, is killed or hangs does not.
+
+## Changes before the second run, 28 December 2026
+
+- **What the first fallback run showed (52385676321, Apple):** the server with the missing helper did not start at all: "The bundled Orca artifacts are incomplete or altered". The helper is now a listed file of the package, and the server checks all of them before it starts. So the expectation above was wrong for "missing": it is **not** as today, where nothing notices. No round was run; I cancelled the Intel half. The unsigned helper also ran, so it did not show a program that macOS kills.
+- **B is split.** B1: a changed package (missing, not executable, altered bytes): does the server start? B2: an intact package whose helper cannot do its work. The server is pointed at a stand-in through `ORCA_DARWIN_PROCESS_QUERY_BIN`: not a program, exits at once, kills itself at start, hangs, the other chip's (Intel). The criteria for "as today" stay as written.
+- **New in A, point 7, reported and not judged:** after the chats the helper is deleted on the host, the server stopped, and the app connected again. Does the app put the helper back, and does the server run?
+- **The baseline of A** is the hourly build `v1.4.327-hourly.202612282001` (`158a914`), because the hourly build of `453d702` failed for Apple. It is older than the PR's base, so a difference in point 3 is checked against the commits between them.
