@@ -5,7 +5,11 @@ import type {
   PaneSplitOptions,
   PaneStyleOptions
 } from '../pane-manager-types'
-import { isFocusInsideOrUnclaimed } from '../pane-focus/pane-overlay-focus'
+import { isDocumentBodyOrNull } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
+import {
+  focusPanePreservingOverlays,
+  isFocusInsideOrUnclaimed
+} from '../pane-focus/pane-overlay-focus'
 import type { DragReorderCallbacks } from './pane-drag-reorder'
 import { updateMultiPaneState } from './pane-drag-reorder'
 import { promoteSibling, removeDividers, wrapInSplit } from './pane-tree-ops'
@@ -227,10 +231,11 @@ function teardownManagedPane(
     args.activePaneId === args.paneId ? findClosedPaneSuccessor(pane.container, args.panes) : null
   args.releasePaneIdentity(args.paneId)
   const focusedBefore = document.activeElement
+  const focusWasInsideClosedPane = pane.container.contains(focusedBefore)
   // A move can already have focused the destination in another visible group.
   const focusSuccessor =
     reason === 'detach'
-      ? pane.container.contains(focusedBefore)
+      ? focusWasInsideClosedPane
       : args.closedByUser === true || isFocusInsideOrUnclaimed(pane.container)
   const restructure = (): void => removePaneContainer(args, pane)
   const wrapRestructure = args.managerOptions.restructureWhileUnzoomed
@@ -244,7 +249,12 @@ function teardownManagedPane(
     // Closed UUID leaves never recur; detach/retire transfers ownership and must preserve scroll intent.
     releaseTerminalScrollIntentKey(closedLeafId)
   }
-  const nextActivePaneId = activateReplacementPane(args, successor, focusSuccessor)
+  const nextActivePaneId = activateReplacementPane(
+    args,
+    successor,
+    focusSuccessor,
+    focusWasInsideClosedPane
+  )
   applyActivePaneStyles(args.panes.values(), nextActivePaneId, args.styleOptions)
   // Split headers reserve space from .has-multiple-panes, so it must settle before the one fit.
   updateMultiPaneState(args.getDragCallbacks())
@@ -301,9 +311,14 @@ function removePaneContainer(args: CloseManagedPaneArgs, pane: ManagedPaneIntern
 function activateReplacementPane(
   args: CloseManagedPaneArgs,
   successor: ManagedPaneInternal | null,
-  focus: boolean
+  focus: boolean,
+  focusWasInsideClosedPane: boolean
 ): number | null {
   if (args.activePaneId !== args.paneId) {
+    const activePane = args.activePaneId === null ? undefined : args.panes.get(args.activePaneId)
+    if (activePane && (args.closedByUser === true || focusWasInsideClosedPane)) {
+      focusSurvivingActivePaneIfUnclaimed(args.panes, activePane, args.closedByUser === true)
+    }
     return args.activePaneId
   }
   const next =
@@ -314,4 +329,36 @@ function activateReplacementPane(
     next?.terminal.focus()
   }
   return nextActivePaneId
+}
+
+/** A close started from a header button, menu or confirm dialog drops focus to <body> only once that control closes. */
+function focusSurvivingActivePaneIfUnclaimed(
+  panes: ReadonlyMap<number, ManagedPaneInternal>,
+  activePane: ManagedPaneInternal,
+  recheckAfterControlCloses: boolean
+): void {
+  if (isFocusUnclaimedOrClosing()) {
+    focusPanePreservingOverlays(activePane)
+    return
+  }
+  if (!recheckAfterControlCloses) {
+    return
+  }
+  queueMicrotask(() => {
+    if (
+      panes.get(activePane.id) === activePane &&
+      activePane.container.isConnected &&
+      isFocusUnclaimedOrClosing()
+    ) {
+      focusPanePreservingOverlays(activePane)
+    }
+  })
+}
+
+function isFocusUnclaimedOrClosing(): boolean {
+  const active = document.activeElement
+  return (
+    isDocumentBodyOrNull(active, document) ||
+    (active !== null && active.closest('[data-state="closed"]') !== null)
+  )
 }
