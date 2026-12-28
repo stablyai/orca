@@ -6656,7 +6656,7 @@
       "closeIssueConfirm": "要關閉議題 #{{number}} 嗎？",
       "reopenIssueTitle": "重新開啟議題",
       "reopenIssueConfirm": "要重新開啟議題 #{{number}} 嗎？",
-      "mergeWaitsForDetails": "詳細資訊載入完成後即可合併。"
+      "detailsNotLoaded": "詳細資訊尚未載入。"
     },
     "repositories": {
       "count_one": "{{count}} 個存放庫",

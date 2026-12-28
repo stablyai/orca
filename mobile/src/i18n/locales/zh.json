@@ -6656,7 +6656,7 @@
       "closeIssueConfirm": "确定关闭议题 #{{number}}？",
       "reopenIssueTitle": "重新打开议题",
       "reopenIssueConfirm": "确定重新打开议题 #{{number}}？",
-      "mergeWaitsForDetails": "详细信息加载完成后即可合并。"
+      "detailsNotLoaded": "详情尚未加载。"
     },
     "repositories": {
       "count_one": "{{count}} 个仓库",

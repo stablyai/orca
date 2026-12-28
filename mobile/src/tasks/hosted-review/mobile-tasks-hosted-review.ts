@@ -167,7 +167,7 @@ function mergeConfirmMessage(
 }
 
 export function getMergeWaitsHint(t: Translate): string {
-  return t('tasks.hostedReview.mergeWaitsForDetails', 'You can merge once the details have loaded.')
+  return t('tasks.hostedReview.detailsNotLoaded', "Details haven't loaded yet.")
 }
 
 export function getHostedMergeConfirmMessage(t: Translate, pending: PendingHostedMerge): string {

@@ -6659,7 +6659,7 @@
       "closeIssueConfirm": "Sorun #{{number}} kapatılsın mı?",
       "reopenIssueTitle": "Sorunu Yeniden Aç",
       "reopenIssueConfirm": "Sorun #{{number}} yeniden açılsın mı?",
-      "mergeWaitsForDetails": "Ayrıntılar yüklendiğinde merge edebilirsiniz."
+      "detailsNotLoaded": "Ayrıntılar henüz yüklenmedi."
     },
     "repositories": {
       "count_one": "{{count}} depo",

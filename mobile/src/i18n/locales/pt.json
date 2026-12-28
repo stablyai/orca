@@ -6890,7 +6890,7 @@
       "closeIssueConfirm": "Fechar Issue #{{number}}?",
       "reopenIssueTitle": "Reabrir Issue",
       "reopenIssueConfirm": "Reabrir Issue #{{number}}?",
-      "mergeWaitsForDetails": "Você poderá fazer o merge quando os detalhes forem carregados."
+      "detailsNotLoaded": "Os detalhes ainda não foram carregados."
     },
     "repositories": {
       "count_one": "{{count}} repositório",

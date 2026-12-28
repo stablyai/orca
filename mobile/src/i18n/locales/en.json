@@ -6790,7 +6790,7 @@
       "closeIssueConfirm": "Close Issue #{{number}}?",
       "reopenIssueTitle": "Reopen Issue",
       "reopenIssueConfirm": "Reopen Issue #{{number}}?",
-      "mergeWaitsForDetails": "You can merge once the details have loaded."
+      "detailsNotLoaded": "Details haven't loaded yet."
     },
     "repositories": {
       "count_one": "{{count}} repository",

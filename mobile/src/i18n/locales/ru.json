@@ -6979,7 +6979,7 @@
       "closeIssueConfirm": "Закрыть задачу #{{number}}?",
       "reopenIssueTitle": "Снова открыть задачу",
       "reopenIssueConfirm": "Снова открыть задачу #{{number}}?",
-      "mergeWaitsForDetails": "Слияние станет доступно после загрузки сведений."
+      "detailsNotLoaded": "Подробности ещё не загружены."
     },
     "repositories": {
       "count_one": "{{count}} репозиторий",

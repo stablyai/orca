@@ -6730,7 +6730,7 @@
       "closeIssueConfirm": "Issue #{{number}} schließen?",
       "reopenIssueTitle": "Issue wieder öffnen",
       "reopenIssueConfirm": "Issue #{{number}} wieder öffnen?",
-      "mergeWaitsForDetails": "Du kannst mergen, sobald die Details geladen sind."
+      "detailsNotLoaded": "Details sind noch nicht geladen."
     },
     "repositories": {
       "count_one": "{{count}} Repository",
