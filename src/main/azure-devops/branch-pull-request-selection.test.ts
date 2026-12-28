@@ -77,3 +77,16 @@ it.each(['active', 'abandoned'])(
     await expect(lookup()).resolves.toMatchObject({ number: 9 })
   }
 )
+
+it.each([
+  ['https://acme.visualstudio.com/platform/_git/my-fork', true],
+  ['https://dev.azure.com/other/platform/_git/my-fork', false],
+  ['http://acme.visualstudio.com/platform/_git/my-fork', false],
+  ['https://acme.visualstudio.com:8443/platform/_git/my-fork', false]
+])("asks %s for the push repository only inside the origin's organization", async (url, asked) => {
+  servePulls(pull(9, 'active', 'my-fork-id'))
+  getReviewBranchSource.mockResolvedValue({ urls: [url] })
+  await (asked
+    ? expect(lookup()).resolves.toMatchObject({ number: 9 })
+    : expect(lookup()).rejects.toThrow('Cannot establish the branch review source'))
+})
