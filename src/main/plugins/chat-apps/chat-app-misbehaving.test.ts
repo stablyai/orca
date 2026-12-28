@@ -275,7 +275,7 @@ const TABLE: Row[] = [
   },
   {
     does: 'says "later, at once" without end',
-    orca: 'tries once a second at most, and tells the owner after an hour',
+    orca: 'tries once a second at most',
     trick: 'later at once',
     see: async (world) => {
       world.owe('short')
@@ -287,7 +287,7 @@ const TABLE: Row[] = [
   },
   {
     does: 'says "later" and means years',
-    orca: 'tells the owner at once, and gives up after a day',
+    orca: 'tells the owner at once, and does not keep asking',
     trick: 'later for years',
     see: async (world) => {
       world.owe('short')
