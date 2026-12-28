@@ -4,6 +4,7 @@ Order. Jobs come from lab/macd/jobs.json; a push that changes it starts them. At
 2  app     same four: fresh, update, crash, frozen, reboot, downloads (bun-app.mjs)
 3  privacy same four (27: the runner has no user privacy file; those rows are "not tested" if that is still so)
 4  numbers same four: performance (6 pairs, one Node and one Bun daemon quiet side by side, loaded one after the other)
+4b freeze  same four, on their own runners
 5  M4 Air  m4air.sh facts -> setup -> run -> facts -> clean
 A published release needs again: the asset under its real address (download by the app without an override), its checksum and signature,
 and one update from 1.4.324 through the app's own updater.

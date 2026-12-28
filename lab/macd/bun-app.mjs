@@ -1,4 +1,4 @@
-// SCRATCH, CI only: bun-app.mjs <fresh|update|crash|frozen|reboot|downloads>. NEW is the signed adhoc build, OLD published 1.4.324.
+// SCRATCH, CI only: bun-app.mjs <fresh|update|crash|frozen|reboot|downloads|freeze>. NEW is the signed adhoc build, OLD published 1.4.324.
 import { chmodSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
@@ -54,11 +54,11 @@ const marked = async (why) =>
   )
 const unmarked = (why) => verdict(!markers(), `${why}: no marker`, markers() || 'none')
 /** A new profile whose terminals run on `runtime`; both have the helper on disk. */
-async function serveOn(runtime, names) {
+async function serveOn(runtime, names, settings = {}, env = {}) {
   m.forget()
-  await m.profile()
+  await m.profile(settings)
   m.policy(1000, false)
-  await m.open()
+  await m.open(env)
   project()
   await m.term('first')
   await on('node', 'before the download')
@@ -66,7 +66,7 @@ async function serveOn(runtime, names) {
   if (runtime === 'node') {
     await m.quit()
     m.policy(1001, true)
-    await m.open()
+    await m.open(env)
   }
   m.forget()
   await m.restart()
@@ -348,10 +348,88 @@ async function downloads() {
     await on('node', `${mode} helper`)
   }
 }
+/** Does the end of a flood reach the screen? The window is really shown, so this is for CI only. */
+async function freeze() {
+  m.install(NEW)
+  const size = Number(process.env.FLOODS ?? 125),
+    count = { node: [0, 0], bun: [0, 0] }
+  const seen = `[...document.querySelectorAll('.xterm-rows')].filter((e) => e.checkVisibility()).map((e) => e.innerText.replaceAll('\\u00a0', ' ')).join('\\n')`
+  const wait = (text, ms) =>
+    m.page(
+      `new Promise((ok) => { const t = performance.now(); const look = () => { const s = ${seen}; if (s.includes(${JSON.stringify(text)})) return ok(Math.round(performance.now() - t)); if (performance.now() - t > ${ms}) return ok('LAST ' + s.trim().split('\\n').slice(-3).join(' / ')); setTimeout(look, 50) }; look() })`,
+      ms + 20_000
+    )
+  for (const [block, runtime] of ['node', 'bun', 'bun', 'node'].entries()) {
+    const d = await serveOn(
+      runtime,
+      ['flood'],
+      { terminalGpuAcceleration: 'off' },
+      { ORCA_BACKGROUND_LAUNCH: '' }
+    )
+    m.cli(['terminal', 'switch', '--terminal', terms.flood.handle, '--json'])
+    await delay(3000)
+    const shown = await m.page('document.visibilityState')
+    await m.type('flood', 'echo look-$((40+2))')
+    const first = await wait('look-42', 20_000)
+    if (
+      !verdict(
+        shown.value === 'visible' && typeof first.value === 'number',
+        `${runtime} block ${block}: the terminal is on screen`,
+        JSON.stringify([shown, first])
+      )
+    ) {
+      return
+    }
+    const ms = []
+    for (let i = 0; i < size; i++) {
+      const id = `${block}x${i}`
+      const begun = file(`begun-${id}`)
+      if (
+        !(await m.type(
+          'flood',
+          `echo > ${begun}; /usr/bin/seq -f %.0f 1 1000000; echo done-${id}-$((40+2))`
+        ))
+      ) {
+        say(`${runtime} HARNESS ${id}: not sent`)
+        continue
+      }
+      const r = await wait(`done-${id}-42`, 45_000)
+      count[runtime][0]++
+      if (typeof r.value === 'number') {
+        ms.push(r.value)
+        continue
+      }
+      if (sh(`ls ${begun} 2>/dev/null`) === '') {
+        count[runtime][0]--
+        say(`${runtime} HARNESS ${id}: never started ${JSON.stringify(r)}`)
+        continue
+      }
+      count[runtime][1]++
+      const held = JSON.stringify(
+        m.cli(['terminal', 'read', '--terminal', terms.flood.handle, '--limit', '5', '--json'])
+          .result ?? {}
+      )
+      const later = await wait(`done-${id}-42`, 15_000)
+      await m.type('flood', '')
+      const enter = await wait(`done-${id}-42`, 10_000)
+      say(
+        `${runtime} FROZEN ${id}: ${JSON.stringify({ r, read: held.includes(`done-${id}-42`), held: held.slice(-300), later, enter, seq: sh('/usr/bin/pgrep -x seq'), daemon: alive(d.pid) })}`
+      )
+    }
+    ms.sort((a, b) => a - b)
+    say(
+      `${runtime} block ${block}: ${ms.length} complete, median ${ms[ms.length >> 1]} ms, max ${ms.at(-1)} ms`
+    )
+    await on(runtime, `block ${block} end`)
+    await m.quit()
+    await m.stopEverything()
+  }
+  say(`FREEZE ${JSON.stringify(count)}`)
+}
 const part = process.argv[2]
 say(`#### app ${part} ${NEW} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
 try {
-  await { fresh, update, crash, frozen, reboot, downloads }[part]()
+  await { fresh, update, crash, frozen, reboot, downloads, freeze }[part]()
 } catch (e) {
   verdict(false, `${part} ended early`, e.stack)
 }

@@ -25,6 +25,12 @@ FROZEN    A running Bun daemon that stops answering (SIGSTOP) while the app is c
           within 90 s, the marker is written, and it is still Node after another start. The same on Node, to compare: Bun must not lose a
           shell that Node keeps. With the app open: SIGSTOP for 60 s, then SIGCONT, on both; Bun must not lose a shell that Node keeps and
           must take typing again. What the breaker does there is reported.
+FREEZE    Added 2026-12-28 before any run, because a terminal over SSH froze more often with the Bun daemon (14 against 5 in 2,000, Linux). The
+          app's window is really shown (CI only), its terminal drawn as text. A flood is `seq 1 1000000` and a line after it. FROZEN = that
+          line is not on the screen after 45 s. 500 floods per runtime and machine type, in blocks of 125: node, bun, bun, node. For each
+          freeze: does the daemon side have the line, does Enter bring it back. Bun must not freeze more often than Node: over all machine
+          types together, Fisher's exact test, one-sided, p < 0.05 = no-go. More on Bun with p >= 0.05: the same number is run once more and
+          both are pooled; still more = "undecided", said as such. Floods that never started are harness faults and listed apart.
 REBOOT    A runner cannot reboot. Two stand-ins. Orderly: app ended, SIGTERM to the daemon, its launchd job removed, all shells gone; the app
           then opens with a working terminal on Bun again and no marker. Power cut: all killed with -9 and the start number in the daemon's
           run record changed to another boot's; again Bun, no marker. A real reboot stays "not tested".
@@ -39,4 +45,4 @@ NUMBERS   Bun against Node of the same build, alternating, 6 pairs per machine t
 REAL MAC  One M4 Air with a normal Orca in use, which is not touched: PRIVACY as it stands there (no grant made, no prompt answered), launchd
           start, lifecycle, one crash, one hung start, memory. Its installed app, daemon, ~/.orca and launch agents are the same after.
 
-GO        IDENTITY, PRIVACY, APP, FAULTS and REAL MAC hold, FROZEN is no worse than Node, NUMBERS does not block.
+GO        IDENTITY, PRIVACY, APP, FAULTS and REAL MAC hold, FROZEN and FREEZE are no worse than Node, NUMBERS does not block.

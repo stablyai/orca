@@ -97,7 +97,7 @@ const policy = (revision, killSwitch, alsoOld = false) => {
     writeFileSync(f, text)
   }
 }
-async function profile() {
+async function profile(settings = {}) {
   await stopEverything()
   rmSync(UD, { recursive: true, force: true })
   rmSync(join(HOME, '.orca'), { recursive: true, force: true })
@@ -118,7 +118,8 @@ async function profile() {
       ...p,
       settings: {
         telemetry: { ...p.settings.telemetry, optedIn: false },
-        experimentalBunAotRuntime: true
+        experimentalBunAotRuntime: true,
+        ...settings
       }
     })
   )
