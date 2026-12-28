@@ -28,15 +28,18 @@ export default function activate(orca: OrcaWorkerApi) {
         me: { id: me.id, name: nameOf(me) },
         server: config.SiteURL || api.origin,
         limits: {
-          text: { max: MOST_CHARACTERS },
+          text: { max: MOST_CHARACTERS, rich: ['tables', 'headings'], mentions: true },
           files: { maxBytes: Number(config.MaxFileSize) }
         },
-        send: (post, sending) => answer(chat, () => send(api, me, post, sending)),
+        send: (post, sending) =>
+          answer(chat, async () =>
+            send(api, me, { ...post, text: await reader.withTags(post.text) }, sending)
+          ),
         edit: (at, { text }, signal) =>
-          answer(chat, () =>
+          answer(chat, async () =>
             api.call(`/posts/${at.message}/patch`, {
               method: 'PUT',
-              body: { message: text },
+              body: { message: await reader.withTags(text) },
               signal
             })
           ),
@@ -71,6 +74,14 @@ export default function activate(orca: OrcaWorkerApi) {
 
 const nameOf = (user: User): string =>
   user.nickname || [user.first_name, user.last_name].filter(Boolean).join(' ') || user.username
+
+const NAME = /(?<![\w@])@([a-z0-9][a-z0-9._-]*)/gi
+/** Without the full stop of a sentence. */
+const plainName = (name: string): string => name.toLowerCase().replace(/[._-]+$/, '')
+const namesIn = (text: string): string[] =>
+  [...text.matchAll(NAME)]
+    .map(([, name]) => plainName(name!))
+    .filter((name) => !['all', 'channel', 'here'].includes(name))
 
 const signedOut = (chat: Chat): Promise<void> =>
   chat.status({ state: 'signed-out', text: 'Mattermost does not know this token.' })
@@ -179,9 +190,7 @@ class Reader {
       this.user(post.user_id),
       post.root_id ? this.root(post.root_id) : undefined
     ])
-    const names = [...post.message.matchAll(/(?<![\w@])@([a-z0-9][a-z0-9._-]*)/gi)]
-      .map(([, name]) => name!.toLowerCase().replace(/[._-]+$/, ''))
-      .filter((name) => !['all', 'channel', 'here'].includes(name))
+    const names = namesIn(post.message)
     const isForMe = names.includes(this.me.username)
     const isDirect = channel.type === 'D'
     return {
@@ -195,7 +204,7 @@ class Reader {
       threadStart,
       sender: this.person(author),
       sentAt: post.create_at,
-      text: this.withoutMention(post.message),
+      text: await this.readTags(this.withoutMention(post.message)),
       files: post.metadata?.files,
       addressed: isForMe ? 'me' : names.length > 0 ? 'others' : 'nobody'
     }
@@ -206,13 +215,39 @@ class Reader {
     try {
       const post = await this.api.call<Post>(`/posts/${id}`)
       const sender = this.person(await this.user(post.user_id))
-      return { id, text: post.message, files: post.metadata?.files, sender }
+      return { id, text: await this.readTags(post.message), files: post.metadata?.files, sender }
     } catch (error) {
       if (error instanceof ApiError && error.status < 500) {
         return { id }
       }
       throw error
     }
+  }
+
+  /** `[@Maya](person:id)` as Mattermost writes it. */
+  async withTags(text: string): Promise<string> {
+    const parts = text.split(/\[@[^\]\n]*\]\(person:([^)\s]+)\)/)
+    const names = parts.map((part, index) =>
+      index % 2 ? this.user(decodeURIComponent(part)).then(({ username }) => `@${username}`) : part
+    )
+    return (await Promise.all(names)).join('')
+  }
+
+  /** The other way round; a name that nobody has stays as it is. */
+  private async readTags(text: string): Promise<string> {
+    // Typed by somebody, it is no tag.
+    const typed = text.replaceAll('](person:', '] (person:')
+    const names = [...new Set(namesIn(typed))]
+    if (names.length === 0) {
+      return typed
+    }
+    const users = await this.api.call<User[]>('/users/usernames', { body: names })
+    return typed.replace(NAME, (written, name: string) => {
+      const user = users.find(({ username }) => username === plainName(name))
+      return user
+        ? `[@${nameOf(user)}](person:${user.id})${name.slice(user.username.length)}`
+        : written
+    })
   }
 
   private withoutMention(text: string): string {
