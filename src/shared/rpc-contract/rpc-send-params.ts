@@ -51,8 +51,13 @@ export type RpcSendInput<Schema> =
 type ParamsMayBeMissing =
   | 'agentSession.restartResumable'
   | 'automation.list'
+  | 'diagnostics.memory'
+  | 'preflight.check'
+  | 'preflight.detectAgents'
+  | 'preflight.refreshAgents'
   | 'project.list'
   | 'repo.list'
+  | 'runtime.automaticWork.resume'
   | 'status.get'
 
 /** The params a client may send for `Method`; `void` for the methods that take none. */

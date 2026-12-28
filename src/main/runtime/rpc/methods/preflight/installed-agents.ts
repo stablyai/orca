@@ -5,6 +5,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RuntimeOrchestrationPart } from '../../../orchestration/runtime-orchestration-part'
 import type { WorkspaceLookupsPart } from '../../../workspaces/catalog/workspace-lookups-part'
 import { parseRoutableExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { PreflightAgentDetection } from '../../../../../shared/rpc-contract/preflight/preflight-params'
 import { getSshHostServerStatus } from '../../../../ssh/host-server/ssh-host-server-status'
 import { SshHostNotServedError } from '../../../../providers/ssh-host-not-served-error'
@@ -39,12 +40,23 @@ type AgentHostRead =
   | { method: 'preflight.installedAgents' }
   | { method: 'preflight.agentModels'; agent: string }
 
+type ReadOnHost<Method extends AgentHostRead['method']> = (
+  host: AgentDetectionHost,
+  workspacePath?: string
+) => Promise<RpcResultByMethod[Method]>
+
+export async function readOnWorkspaceAgentHost<Method extends AgentHostRead['method']>(
+  runtime: InstalledAgentsRuntime,
+  params: z.infer<typeof PreflightAgentDetection>,
+  read: Extract<AgentHostRead, { method: Method }>,
+  onHost: ReadOnHost<Method>
+): Promise<RpcResultByMethod[Method]>
 export async function readOnWorkspaceAgentHost(
   runtime: InstalledAgentsRuntime,
   params: z.infer<typeof PreflightAgentDetection>,
   read: AgentHostRead,
-  onHost: (host: AgentDetectionHost, workspacePath?: string) => Promise<unknown>
-) {
+  onHost: ReadOnHost<AgentHostRead['method']>
+): Promise<RpcResultByMethod[AgentHostRead['method']]> {
   let selectedWorktree: Awaited<ReturnType<WorkspaceLookupsPart['showManagedWorktree']>> | undefined
   let selectedFolder:
     | NonNullable<ReturnType<WorkspaceLookupsPart['resolveManagedFolderWorkspace']>>
