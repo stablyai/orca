@@ -5,7 +5,7 @@ import {
   canonicalProjectOrdersEqual,
   extractCanonicalProjectOrderKeys,
   normalizeCanonicalProjectOrder
-} from '../../../../shared/project-order-file/canonical-project-order'
+} from '#shared/project-order-file/canonical-project-order'
 import { splitRepoReorderByHost } from './repo-reorder-host-split'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'

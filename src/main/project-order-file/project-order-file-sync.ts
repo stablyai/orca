@@ -4,8 +4,8 @@ import {
   mergeCanonicalProjectOrder,
   type ProjectOrderFileState,
   type RecordProjectOrderFileResult
-} from '../../shared/project-order-file/canonical-project-order'
-import { formatProjectOrderDocument } from '../../shared/project-order-file/project-order-file-document'
+} from '#shared/project-order-file/canonical-project-order'
+import { formatProjectOrderDocument } from '#shared/project-order-file/project-order-file-document'
 import {
   setActiveCanonicalProjectOrderProvider,
   setActiveCanonicalProjectOrderRecorder

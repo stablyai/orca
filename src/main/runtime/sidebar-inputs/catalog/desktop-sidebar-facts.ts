@@ -7,7 +7,7 @@ import {
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { applyRepoOrder } from '../../../../shared/project-order-file/canonical-project-order'
+import { applyRepoOrder } from '#shared/project-order-file/canonical-project-order'
 import { getActiveCanonicalProjectOrder } from '../../../project-order-file/active-canonical-project-order'
 import type { DesktopSidebarFacts } from '../../../../shared/sidebar-list/feed-facts/desktop-sidebar-facts'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'

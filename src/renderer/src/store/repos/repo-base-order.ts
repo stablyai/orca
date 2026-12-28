@@ -1,7 +1,7 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { ManualRepoOrderEntry } from '../../../../shared/ui-chrome/ui-chrome-types'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { applyRepoOrder } from '../../../../shared/project-order-file/canonical-project-order'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ManualRepoOrderEntry } from '#shared/ui-chrome/ui-chrome-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { applyRepoOrder } from '#shared/project-order-file/canonical-project-order'
 import { getRepoRowIdentity } from './repo-host-identity'
 
 export function captureBaseRepoOrderIdentities(repos: readonly Repo[]): readonly string[] {

@@ -16,7 +16,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import {
   parseProjectOrderDocument,
   type ParsedProjectOrderDocument
-} from '../../shared/project-order-file/project-order-file-document'
+} from '#shared/project-order-file/project-order-file-document'
 
 export const PROJECT_ORDER_FILE_NAME = 'project-order.json'
 export const PROJECT_ORDER_FILE_MAX_BYTES = 1024 * 1024

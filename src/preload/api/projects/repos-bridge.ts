@@ -8,7 +8,7 @@ import type { ExecutionHostId } from '../../../shared/execution-host/execution-h
 import type {
   ProjectOrderFileState,
   RecordProjectOrderFileResult
-} from '../../../shared/project-order-file/canonical-project-order'
+} from '#shared/project-order-file/canonical-project-order'
 import type { PreloadApi } from '../../api-types'
 
 export const reposApi = {

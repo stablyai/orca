@@ -38,7 +38,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
 import type { ConfirmedUnsavedDiscards } from '../slices/worktrees/teardown/removed-workspace-unsaved-files'
 import type { HostCatalogIdentity } from '../host-catalog/host-catalog-fence'
-import type { ProjectOrderFileState } from '../../../../shared/project-order-file/canonical-project-order'
+import type { ProjectOrderFileState } from '#shared/project-order-file/canonical-project-order'
 
 export type FolderWorkspaceDeleteOptions = {
   executionHostId?: ExecutionHostId

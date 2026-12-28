@@ -2,7 +2,7 @@ import type { PreloadApi } from '../../../../../preload/api-types'
 import { legacyBaseRefSearchResult } from '../../../../../shared/worktree/base-refs/base-ref-search-result'
 import type { CloneTargetCheck } from '../../../../../shared/git/clone/clone-target-check'
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { ProjectOrderFileState } from '../../../../../shared/project-order-file/canonical-project-order'
+import type { ProjectOrderFileState } from '#shared/project-order-file/canonical-project-order'
 import { getRuntimeDefaultCreateProjectParent } from '@/components/sidebar/project-admission/create/runtime-create-project-parent'
 import {
   callRuntimeResult,

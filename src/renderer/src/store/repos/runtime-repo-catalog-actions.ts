@@ -5,7 +5,7 @@ import { yieldToEventLoop } from '../../../../shared/concurrency/event-loop-yiel
 import {
   canonicalProjectOrdersEqual,
   normalizeCanonicalProjectOrder
-} from '../../../../shared/project-order-file/canonical-project-order'
+} from '#shared/project-order-file/canonical-project-order'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   applyRepoOrderPreservingCurrentRef,

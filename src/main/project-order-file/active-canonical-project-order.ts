@@ -1,9 +1,9 @@
-import type { Repo } from '../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   applyCanonicalProjectOrder,
   getCanonicalProjectOrderKey,
   type RecordProjectOrderFileResult
-} from '../../shared/project-order-file/canonical-project-order'
+} from '#shared/project-order-file/canonical-project-order'
 
 const EMPTY_ORDER: readonly string[] = []
 

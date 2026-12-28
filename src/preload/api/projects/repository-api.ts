@@ -47,7 +47,7 @@ import type { HostRepoCatalogSeed } from '../../../shared/execution-host/host-re
 import type {
   ProjectOrderFileState,
   RecordProjectOrderFileResult
-} from '../../../shared/project-order-file/canonical-project-order'
+} from '#shared/project-order-file/canonical-project-order'
 
 export type RepositoryApi = {
   list: () => Promise<Repo[]>

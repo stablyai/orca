@@ -4,8 +4,8 @@ import {
   computeWorktreeSidebarHeaderDropPreview,
   type WorktreeSidebarHeaderDropPreview
 } from './worktree-sidebar-header-drop-preview'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
 import { getHeaderDragRepo, type Row } from '../../../../../../shared/sidebar-list/row-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
