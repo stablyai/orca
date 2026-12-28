@@ -45,6 +45,7 @@ import {
 } from './workspace-creation/mobile-tasks-create-drawers'
 import type { WorkspaceCreation } from './workspace-creation/use-workspace-creation'
 import { WorkspaceCreationSheets } from './workspace-creation/workspace-creation-sheets'
+import type { ProjectBoard } from './project-board/use-project-board'
 import type { ProjectRowOwner } from './project-board/project-row-sheet-model'
 import { renderMobileTasksProjectDetailDrawer } from './project-board/mobile-tasks-project-detail-drawer'
 import { renderMobileTasksProjectMissingRepoDrawer } from './project-board/mobile-tasks-missing-repo-drawer'
@@ -54,14 +55,17 @@ import { useMobileTasksAddProject } from './project-board/use-mobile-tasks-add-p
 
 export function MobileTasksLegacySurface({
   screen,
+  projectBoard,
   projectRow,
   workspaceCreation
 }: {
   screen: ConnectionPresentationModel
+  projectBoard: ProjectBoard
   projectRow: ProjectRowOwner
   workspaceCreation: WorkspaceCreation
 }) {
-  const projectRowSheet = { ...screen, ...projectRow }
+  const boardScreen = { ...screen, ...projectBoard }
+  const projectRowSheet = { ...boardScreen, ...projectRow }
   const colorScheme = useMobileColorScheme()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -72,7 +76,6 @@ export function MobileTasksLegacySurface({
   const {
     error,
     githubMode,
-    githubProjectTable,
     githubSourceErrors,
     githubSourceFallbacks,
     listsGitHub,
@@ -105,7 +108,7 @@ export function MobileTasksLegacySurface({
         sendToBot={sendToBot}
       >
         <View style={styles.container}>
-          {renderMobileTasksChrome(screen)}
+          {renderMobileTasksChrome(boardScreen)}
 
           {error && !mobileTasksListShowsError(screen) && isTasksGitHubUpdateRefusal(error) ? (
             <TasksGitHubUpdateNotice message={error} model={screen} />
@@ -182,7 +185,7 @@ export function MobileTasksLegacySurface({
           {!error &&
           provider === 'github' &&
           githubMode === 'project' &&
-          githubProjectTable?.parentFieldDropped === true ? (
+          projectBoard.githubProjectTable?.parentFieldDropped === true ? (
             <View style={styles.projectDataNotice}>
               <AlertTriangle size={15} color={colors.statusAmber} />
               <Text style={styles.projectDataNoticeText}>
@@ -196,21 +199,21 @@ export function MobileTasksLegacySurface({
 
           <MobileTasksOfflineBanner model={screen} />
 
-          {renderMobileTasksListSurface(screen, colorScheme, bottomBarHeight)}
+          {renderMobileTasksListSurface(boardScreen, colorScheme, bottomBarHeight)}
 
-          {renderMobileTasksSearchControl(screen, setBottomBarHeight)}
+          {renderMobileTasksSearchControl(boardScreen, setBottomBarHeight)}
         </View>
       </MobileTasksItemDetailPush>
 
       {/* iOS refuses stacked sibling native modals; layer Tasks sheets in one Modal by zIndex. */}
       <BottomDrawerModalHost>
-        {renderMobileTasksGitHubProjectPicker(screen)}
+        {renderMobileTasksGitHubProjectPicker(boardScreen)}
 
-        {renderMobileTasksGitHubProjectViewPicker(screen)}
+        {renderMobileTasksGitHubProjectViewPicker(boardScreen)}
 
         {renderMobileTasksLinearStatusPicker(screen)}
 
-        <MobileTasksFilterSheet model={screen} />
+        <MobileTasksFilterSheet model={boardScreen} />
 
         {renderMobileTasksCreateDrawer(screen)}
 

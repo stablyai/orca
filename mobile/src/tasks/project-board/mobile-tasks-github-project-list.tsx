@@ -1,6 +1,6 @@
 import { projectContentField } from '../../../../src/shared/github/projects/project-content-field'
 import { EMPTY_PROJECT_GROUP_KEY } from '../../../../src/shared/github/projects/project-group-sort'
-import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { ProjectBoardSheetModel } from './project-board-sheet-model'
 import { View, Text, Pressable, FlatList } from 'react-native'
 import { spacing, type MobileColorScheme, pressedStyle } from '../../theme/mobile-theme'
 import { ChevronDown, Inbox } from 'lucide-react-native'
@@ -52,7 +52,7 @@ function isProjectFieldEmpty(row: GitHubProjectRow, field: GitHubProjectField): 
 }
 
 export function renderMobileTasksGitHubProjectList(
-  model: ConnectionPresentationModel,
+  model: ProjectBoardSheetModel,
   colorScheme: MobileColorScheme,
   bottomBarHeight: number
 ) {
@@ -192,7 +192,7 @@ function ProjectRow({
   projectTitle,
   age
 }: {
-  model: ConnectionPresentationModel
+  model: ProjectBoardSheetModel
   row: GitHubProjectRow
   projectTitle: string
   age: string
