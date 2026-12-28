@@ -15261,7 +15261,11 @@
           "updateArrow": "→ {{version}}",
           "sharedLinks_other": "已共享 · {{count}} 个链接",
           "updatesCount_one": "{{count}} 个更新",
-          "sharedLinks_one": "已共享 · {{count}} 个链接"
+          "sharedLinks_one": "已共享 · {{count}} 个链接",
+          "wslProjectsMoved": "部分 WSL 项目只能在那台电脑的 Orca 应用中打开",
+          "wslProjectsMovedHelp": "那台电脑上的 Orca 应用已将部分项目移到 WSL 主机，orca serve 无法打开它们。要使用这些项目，请在那台电脑上停止 orca serve，然后打开 Orca 应用。",
+          "wslProjectsNeedApp": "此服务器的 WSL 项目需要使用 Orca 应用",
+          "wslProjectsNeedAppHelp": "此服务器上有些项目位于 WSL 发行版内。WSL 主机只能在 Orca 应用中运行。要使用这些项目，请将那台电脑上的 Orca 应用作为服务器，而不是 orca serve。"
         },
         "networkAddress": {
           "tailscale": "Tailscale · {{address}}",
@@ -22426,6 +22430,9 @@
         "uploadingLabel": "正在上传",
         "waitingForUpload": "正在等待上传完成…",
         "pasteSaving": "正在保存粘贴的文本…",
+        "preparingDrop": "正在准备拖放的文件…",
+        "imageReorderHint": "拖动可重新排序，也可以按住 Shift，再按左方向键或右方向键",
+        "imageMoved": "图片已移到第 {{position}} 位，共 {{total}} 张。",
         "mentionUnavailable": "无法向此聊天发送消息",
         "mentionChecking": "正在检查 bot 的聊天…",
         "clearingHold": "正在清空此聊天…",
