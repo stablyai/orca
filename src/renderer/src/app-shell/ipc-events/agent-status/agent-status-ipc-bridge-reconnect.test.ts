@@ -1,3 +1,4 @@
+import { failedTerminalTurn } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 const dispatched = vi.hoisted(
   (): { paneKey: string; snapshot?: AgentCompletionStatusSnapshot }[] => []
@@ -46,6 +47,27 @@ const WSL = makePaneKey('tab-wsl', '66666666-6666-4666-8666-666666666666')
 const MOVED_FROM = makePaneKey('tab-r', '77777777-7777-4777-8777-777777777777')
 const MOVED_TO = makePaneKey('tab-r', '88888888-8888-4888-8888-888888888888')
 const STRUCTURED = 'chat:session-1'
+
+it('accepts the host-settled lead failure across a background command end', () => {
+  const failure = failedTerminalTurn({
+    paneKey: STALE,
+    worktreeId: 'wt',
+    receivedAt: 200,
+    stateStartedAt: 100,
+    turnEndedAt: 200,
+    reason: 'Limit'
+  })
+  expect(failure.turnCompletedAt).toBe(200)
+  expect(failure.stateStartedAt).toBe(200)
+  expect(
+    isSupersededAgentCompletionSnapshot({ state: 'working', stateStartedAt: 100 }, failure)
+  ).toBe(false)
+  const idle = { state: 'done' as const, stateStartedAt: 300 }
+  expect(isSupersededAgentCompletionSnapshot(idle, failure)).toBe(false)
+  expect(
+    isSupersededAgentCompletionSnapshot(idle, { state: 'done', prompt: '', stateStartedAt: 200 })
+  ).toBe(true)
+})
 
 describe('agent-status-ipc-bridge backend reconnect recovery', () => {
   const initial = useAppStore.getInitialState()

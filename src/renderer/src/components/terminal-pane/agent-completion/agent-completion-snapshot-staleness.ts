@@ -8,7 +8,7 @@ export function isSupersededAgentCompletionSnapshot(
     | undefined,
   snapshot: AgentCompletionStatusSnapshot | undefined
 ): boolean {
-  if (!storedAgentStatus || !snapshot) {
+  if (!storedAgentStatus || !snapshot || snapshot.switchFailure) {
     return false
   }
   if (
