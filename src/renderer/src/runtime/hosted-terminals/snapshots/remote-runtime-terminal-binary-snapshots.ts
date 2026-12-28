@@ -161,6 +161,7 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
         stream.resyncInFlight = false
         stream.resyncPendingSend = false
         stream.recoveryHistoryDeferred = false
+        stream.recoveryAltExitTail = ''
         stream.initialSnapshotReceived = true
         stream.callbacks.onSubscribed?.()
       } else if (target === 'recovery') {
@@ -176,6 +177,7 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
           stream.resyncInFlight = false
           stream.resyncPendingSend = false
           stream.recoveryHistoryDeferred = info?.droppedScrollbackAnsi === true
+          stream.recoveryAltExitTail = ''
         } else if (stream.resyncInFlight) {
           this.scheduleResyncRetry(stream)
         } else {

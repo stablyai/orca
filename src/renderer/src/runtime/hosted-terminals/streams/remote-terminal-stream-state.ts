@@ -45,6 +45,8 @@ export type RemoteRuntimeMultiplexedTerminalState = {
   resyncPendingSend: boolean
   // True when an applied alt-screen recovery dropped normal-buffer history at zero rows.
   recoveryHistoryDeferred: boolean
+  // Partial ESC/CSI tail retained across frames to detect split alt-screen exits while history is deferred.
+  recoveryAltExitTail: string
   resyncTimer: ReturnType<typeof setTimeout> | null
   resyncAttempts: number
   /** Consecutive resync timeouts with no recovery frame at all. */

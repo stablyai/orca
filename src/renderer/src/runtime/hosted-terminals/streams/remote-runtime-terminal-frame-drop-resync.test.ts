@@ -480,4 +480,28 @@ describe('remote terminal frame-drop resync', () => {
       client.stream.close()
     }
   })
+
+  it('recovers deferred history when an alternate-screen exit is split across frames', async () => {
+    const client = await subscribeClient()
+    try {
+      server.output('aaa')
+      server.dropNextOutput = true
+      server.output('bbb')
+      server.pushRecoverySnapshot({ droppedScrollbackAnsi: true, data: 'ALT-ONLY' })
+      expect(client.gapRecoveries).toBe(0)
+      expect(server.snapshotRequests).toEqual([])
+
+      server.output('\x1b[?1049')
+      server.output('')
+      expect(server.snapshotRequests).toEqual([])
+      expect(client.gapRecoveries).toBe(0)
+
+      server.output('l')
+      expect(server.snapshotRequests).toEqual([undefined])
+      expect(client.gapRecoveries).toBe(1)
+      expect(client.snapshots).toContain('\x1b[?2026l\x1b[2J\x1b[3J\x1b[HRECOVERED')
+    } finally {
+      client.stream.close()
+    }
+  })
 })

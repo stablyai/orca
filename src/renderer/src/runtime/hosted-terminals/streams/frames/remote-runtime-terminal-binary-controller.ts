@@ -12,10 +12,17 @@ import {
   shouldHoldE2eRemoteTerminalAck
 } from '../diagnostics/remote-runtime-terminal-e2e-control'
 import { RemoteRuntimeTerminalBinarySnapshots } from '../../snapshots/remote-runtime-terminal-binary-snapshots'
+import { terminalModeScanTail } from '../../../../../../shared/terminal/protocol/escape/terminal-mode-scan-tail'
+import { ownRetainedString } from '../../../../../../shared/text/own-retained-string'
 import type { RemoteRuntimeMultiplexedTerminalState } from '../remote-terminal-stream-state'
 
 const ESC = '\x1b'
-const ALT_SCREEN_EXIT_SEQUENCE = new RegExp(`${ESC}\\[\\?(?:1049|1047|47)l`, 'u')
+const CSI_C1 = '\x9b'
+const ALT_SCREEN_EXIT_SEQUENCE = new RegExp(
+  `(?:${ESC}\\[|${CSI_C1})\\?(?:\\d+;)*(?:1049|1047|47)(?:;\\d+)*l`,
+  'u'
+)
+const ALT_SCREEN_EXIT_TAIL_LIMIT = 64
 
 export abstract class RemoteRuntimeTerminalBinaryController extends RemoteRuntimeTerminalBinarySnapshots {
   protected handleBinary(bytes: Uint8Array<ArrayBufferLike>): void {
@@ -136,12 +143,16 @@ export abstract class RemoteRuntimeTerminalBinaryController extends RemoteRuntim
         rawLength,
         ...(frame.opcode === TerminalStreamOpcode.OutputSpan ? { transformed: true } : {})
       })
-      if (
-        stream.recoveryHistoryDeferred &&
-        !stream.resyncInFlight &&
-        ALT_SCREEN_EXIT_SEQUENCE.test(data)
-      ) {
-        this.requestResyncSnapshot(stream)
+      if (stream.recoveryHistoryDeferred && !stream.resyncInFlight && data.length > 0) {
+        const combined = stream.recoveryAltExitTail + data
+        if (ALT_SCREEN_EXIT_SEQUENCE.test(combined)) {
+          stream.recoveryAltExitTail = ''
+          this.requestResyncSnapshot(stream)
+        } else {
+          stream.recoveryAltExitTail = ownRetainedString(
+            terminalModeScanTail(combined, ALT_SCREEN_EXIT_TAIL_LIMIT)
+          )
+        }
       }
     }
     if (!stream.acknowledgeOutput) {
