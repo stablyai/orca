@@ -1,3 +1,5 @@
+import { rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import type { ConnectorPluginRefusal } from '#shared/connector-bot-plugin-contract'
 import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
 import {
@@ -38,7 +40,7 @@ export function installChatAppHost(options: {
     ChatAppConnectionKeeperDeps,
     'botExists' | 'botBeingDeleted' | 'listAccounts' | 'onStateChanged'
   > &
-    Omit<ChatAppInboxDeps, 'state' | 'outbox' | 'questions' | 'working'> &
+    Omit<ChatAppInboxDeps, 'state' | 'outbox' | 'questions' | 'working' | 'filesFolder'> &
     Pick<ChatAppOutboxDeps, 'tellOwner'>
 }): InstalledChatAppHost {
   const { userDataPath, deps } = options
@@ -75,7 +77,11 @@ export function installChatAppHost(options: {
         import('./chat-app-state-store'),
         import('./chat-app-working-posts')
       ])
-      const state = new ChatAppStateStore(chatAppStatePath(userDataPath))
+      const statePath = chatAppStatePath(userDataPath)
+      const state = new ChatAppStateStore(statePath)
+      const filesFolder = join(dirname(statePath), 'incoming')
+      // What a crash left behind.
+      await rm(filesFolder, { recursive: true, force: true }).catch(() => undefined)
       const outbox = new ChatAppOutbox({
         ...deps,
         state,
@@ -87,7 +93,7 @@ export function installChatAppHost(options: {
       return new ChatAppConnectionKeeper({
         ...deps,
         store: new ChatAppAccountStore(credentialFilePath()),
-        inbox: new ChatAppInbox({ ...deps, state, outbox, questions, working }),
+        inbox: new ChatAppInbox({ ...deps, state, outbox, questions, working, filesFolder }),
         outbox,
         clearPluginData
       })
