@@ -4,7 +4,9 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
   BOT_AGENTS,
   botMemberSource,
+  botProjectIds,
   botSlackApps,
+  normalizeBotProjectIds,
   withoutBotMember,
   withSlackMembersTagged,
   type Bot,
@@ -250,6 +252,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     permissionMode,
     launch,
     projectId,
+    projectIds,
     removeMember,
     removeMembers,
     addMembers,
@@ -269,10 +272,18 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ...(codeWork !== undefined ? { codeWork: codeWork ?? undefined } : {}),
     ...(questions !== undefined ? { questions: questions ?? undefined } : {})
   }
-  if (projectId === null) {
+  const nextProjectIds =
+    projectIds !== undefined
+      ? normalizeBotProjectIds(projectIds ?? [])
+      : projectId !== undefined
+        ? normalizeBotProjectIds(projectId ? [projectId] : [])
+        : botProjectIds(bot)
+  if (nextProjectIds.length > 0) {
+    next.projectId = nextProjectIds[0]
+    next.projectIds = nextProjectIds
+  } else {
     delete next.projectId
-  } else if (projectId !== undefined) {
-    next.projectId = projectId
+    delete next.projectIds
   }
   if (
     bot.generatedOverMascot &&

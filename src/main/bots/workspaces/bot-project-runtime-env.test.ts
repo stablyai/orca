@@ -5,7 +5,11 @@ import type {
   ProjectRuntimeContextStore,
   ResolveProjectRuntimeContextArgs
 } from '../../runtime/project-context/project-runtime-context-resolver'
-import { resolveBotProjectRuntimeEnv } from './bot-project-runtime-env'
+import {
+  getBotProjectDisabledSkills,
+  mergeBotEffectiveSkillRepoIds,
+  resolveBotProjectRuntimeEnv
+} from './bot-project-runtime-env'
 
 const sampleProject: Project = {
   id: 'proj_bot',
@@ -63,6 +67,13 @@ function makeSecretResolver(): NonNullable<ResolveProjectRuntimeContextArgs['res
           name: 'API_KEY',
           value: { kind: 'host-vault', sealedRef: 'api' },
           updatedAt: 1
+        },
+        {
+          projectId: 'proj_ops',
+          hostId: 'local',
+          name: 'OPS_TOKEN',
+          value: { kind: 'host-vault', sealedRef: 'ops' },
+          updatedAt: 1
         }
       ]
     })
@@ -111,5 +122,63 @@ describe('resolveBotProjectRuntimeEnv', () => {
         resolveSecrets
       })
     ).rejects.toThrow(/UNBOUND_SECRET/)
+  })
+
+  it('merges env, granted secrets, skill repos and disabled skills across bound Projects', async () => {
+    const store = makeStore()
+    const opsProject: Project = {
+      id: 'proj_ops',
+      displayName: 'Ops',
+      badgeColor: '#000000',
+      sourceRepoIds: [],
+      members: [{ id: 'm-ops', displayName: 'ops', kind: 'git', repoId: 'repo-ops' }],
+      config: {
+        envVars: { OPS_ENV: 'prod', APP_ENV: 'from-ops' },
+        secretDeclarations: [{ name: 'OPS_TOKEN', required: true }],
+        disabledSkills: { deploy: true }
+      },
+      createdAt: 1,
+      updatedAt: 1
+    }
+    const multiStore: ProjectRuntimeContextStore = {
+      getRepo: store.getRepo,
+      getProjects: () => [...store.getProjects(), opsProject],
+      getProjectHostSetups: store.getProjectHostSetups
+    }
+    const bot = {
+      id: 'bot-2',
+      projectId: 'proj_bot',
+      projectIds: ['proj_bot', 'proj_ops'],
+      projectSecretGrants: ['API_KEY', 'OPS_TOKEN'],
+      skillProjects: ['repo-extra']
+    }
+
+    const resolved = await resolveBotProjectRuntimeEnv({
+      bot,
+      store: multiStore,
+      isOwnerTurn: true,
+      resolveSecrets: makeSecretResolver()
+    })
+
+    // Later Projects win on an env name both declare.
+    expect(resolved.env).toMatchObject({
+      APP_ENV: 'from-ops',
+      OPS_ENV: 'prod',
+      API_KEY: 'secret-api-value',
+      OPS_TOKEN: 'secret-api-value'
+    })
+    expect(resolved.effectiveSkillRepoIds).toEqual([
+      'repo-api',
+      'repo-docs',
+      'repo-ops',
+      'repo-extra'
+    ])
+    expect(mergeBotEffectiveSkillRepoIds(bot, multiStore)).toEqual([
+      'repo-api',
+      'repo-docs',
+      'repo-ops',
+      'repo-extra'
+    ])
+    expect([...getBotProjectDisabledSkills(bot, multiStore)]).toEqual(['deploy'])
   })
 })

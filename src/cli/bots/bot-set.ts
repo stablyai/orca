@@ -1,4 +1,9 @@
-import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent } from '../../shared/bot-types'
+import {
+  BOT_AGENTS,
+  BOT_HELD_BACK_AGENTS,
+  BOT_MAX_BOUND_PROJECTS,
+  isBotAgent
+} from '../../shared/bot-types'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   BOT_WORK_CHOICE_NAMES,
@@ -6,7 +11,11 @@ import {
   BotWorkChoicesEditSchema
 } from '#shared/bots/settings/bot-work-choices'
 import { BotSetupEditSchema, type BotSetupEdit } from '../../shared/rpc-contract/bots-params'
-import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getPresentNonBlankRepeatedStringFlag,
+  getPresentNonBlankStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -70,7 +79,7 @@ async function onNewEnoughHost<T>(write: Promise<T>): Promise<T> {
     if (
       error instanceof RuntimeClientError &&
       error.code === 'invalid_argument' &&
-      /unrecognized key.*(setupEdit|codeWork|questions)/i.test(error.message)
+      /unrecognized key.*(setupEdit|codeWork|questions|projectIds)/i.test(error.message)
     ) {
       throw new RuntimeClientError(
         'incompatible_runtime',
@@ -126,9 +135,81 @@ async function setWorkChoices(
   printResult(result, json, (value) => savedChoices(value.bot.name, choices))
 }
 
+/** `--project <id>` repeated, or `--project none` to clear; null when the flag is absent. */
+function parseBotProjectBinding(flags: Map<string, string | boolean>): string[] | null {
+  if (!flags.has('project')) {
+    return null
+  }
+  for (const other of ['agent', 'model', 'effort', 'code-work', 'questions', 'all-bots']) {
+    if (flags.has(other)) {
+      invalid(
+        'Set --project on its own, not with --agent, --model, --effort, --code-work, --questions or --all-bots.'
+      )
+    }
+  }
+  const raw = getPresentNonBlankRepeatedStringFlag(flags, 'project')
+  if (raw.length === 0) {
+    invalid('Pass a Project id with --project, or --project none to clear it.')
+  }
+  const clearing = raw.filter((value) => value.toLowerCase() === 'none')
+  if (clearing.length > 0) {
+    if (raw.length > 1) {
+      invalid('--project none cannot be combined with Project ids.')
+    }
+    return []
+  }
+  const seen = new Set<string>()
+  for (const id of raw) {
+    if (seen.has(id)) {
+      continue
+    }
+    seen.add(id)
+  }
+  if (seen.size > BOT_MAX_BOUND_PROJECTS) {
+    invalid(`A bot can be bound to at most ${BOT_MAX_BOUND_PROJECTS} Projects.`)
+  }
+  return [...seen]
+}
+
+async function setProjectBinding(
+  { flags, client, json }: HandlerContext,
+  projectIds: string[]
+): Promise<void> {
+  const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
+  const botToken = !client.isRemote ? readInjectedBotToken() : undefined
+  const updates =
+    projectIds.length === 0
+      ? { projectId: null }
+      : projectIds.length === 1
+        ? { projectId: projectIds[0] }
+        : { projectIds }
+  const result = await onNewEnoughHost(
+    callBots(client, 'bots.update', {
+      botId: bot.id,
+      ...(botToken ? { botToken } : {}),
+      updates
+    })
+  )
+  printResult(result, json, ({ bot: updated }) => {
+    const bound = updated.projectIds?.length
+      ? updated.projectIds
+      : updated.projectId
+        ? [updated.projectId]
+        : []
+    return bound.length === 0
+      ? `Cleared ${updated.name}'s bound Project. It runs standalone in its home folder again.`
+      : `Bound ${updated.name} to ${bound.length === 1 ? 'Project' : 'Projects'} ${bound.join(', ')}.`
+  })
+}
+
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async (ctx) => {
     const { flags, client, json } = ctx
+    const projectIds = parseBotProjectBinding(flags)
+    if (projectIds !== null) {
+      await setProjectBinding(ctx, projectIds)
+      return
+    }
     const choices = parseWorkChoices(flags)
     if (choices) {
       await onNewEnoughHost(setWorkChoices(ctx, choices))

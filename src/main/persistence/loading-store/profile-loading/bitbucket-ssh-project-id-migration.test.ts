@@ -58,10 +58,15 @@ describe('migrateLegacyRemoteProjectIds', () => {
         bitbucketRepo('gitlab', 'gitlab.com/ws/repo')
       ],
       projects: [],
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only projectId is read
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only projectId/projectIds are read
       bots: [
         { id: 'b1', projectId: 'git:ssh.bitbucket.org/ws/repo' },
-        { id: 'b2', projectId: 'github:ws/repo' }
+        { id: 'b2', projectId: 'github:ws/repo' },
+        {
+          id: 'b4',
+          projectId: 'git:ssh.bitbucket.org/ws/repo',
+          projectIds: ['git:ssh.bitbucket.org/ws/repo', 'github:ws/repo']
+        }
       ] as PersistedState['bots'],
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only projectId is read
       botsNewerAgents: [
@@ -77,8 +82,10 @@ describe('migrateLegacyRemoteProjectIds', () => {
     ])
     expect(state.bots?.map((bot) => bot.projectId)).toEqual([
       'git:bitbucket.org/ws/repo',
-      'github:ws/repo'
+      'github:ws/repo',
+      'git:bitbucket.org/ws/repo'
     ])
+    expect(state.bots?.[2]?.projectIds).toEqual(['git:bitbucket.org/ws/repo', 'github:ws/repo'])
     expect(state.botsNewerAgents?.map((bot) => bot.projectId)).toEqual([
       'git:bitbucket.org/ws/other'
     ])

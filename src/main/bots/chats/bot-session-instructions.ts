@@ -86,7 +86,7 @@ export function createBotSessionInstructionsResolver(
   return async (
     bot:
       | (Pick<Bot, 'id' | 'name' | 'agent' | 'folderWorkspaceId'> &
-          Partial<Pick<Bot, 'skillProjects' | 'projectId'>> &
+          Partial<Pick<Bot, 'skillProjects' | 'projectId' | 'projectIds'>> &
           BotRulesOwner)
       | null,
     record: Omit<BotSessionLaunch, 'instructionsEachStart' | 'imessageBotId'>,

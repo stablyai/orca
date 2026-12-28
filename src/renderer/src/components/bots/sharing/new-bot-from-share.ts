@@ -117,7 +117,7 @@ export async function createNewBotFromShare(
     name: string
     setup: BotAgentSetup
     intent: BotPermissionIntent | undefined
-    projectId?: string
+    projectIds?: string[]
   },
   picture: NewBotPicture
 ): Promise<Bot | null> {
@@ -126,7 +126,9 @@ export async function createNewBotFromShare(
   const bot = await createBotFromShare(source, hostId, {
     name: made.name,
     ...sharedBotSetup(made.setup, made.intent),
-    ...(made.projectId ? { projectId: made.projectId } : {}),
+    ...(made.projectIds && made.projectIds.length > 0
+      ? { projectId: made.projectIds[0], projectIds: made.projectIds }
+      : {}),
     ...(keepsShared
       ? {}
       : {

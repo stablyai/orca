@@ -214,7 +214,7 @@ export function NewBotDialogBody({
           createNewBotFromShare(
             fromShare,
             hostId,
-            { name: trimmedName, setup, intent, projectId: projectField.projectId },
+            { name: trimmedName, setup, intent, projectIds: projectField.projectIds },
             picture
           )
         )
@@ -237,7 +237,9 @@ export function NewBotDialogBody({
             avatar: picture.avatar,
             avatarColor: picture.avatarColor,
             avatarOutfit: picture.avatarOutfit,
-            ...(projectField.projectId ? { projectId: projectField.projectId } : {}),
+            ...(projectField.projectIds.length > 0
+              ? { projectId: projectField.projectIds[0], projectIds: projectField.projectIds }
+              : {}),
             ...(takingOver ? { takingOver } : {})
           }).then((created) => created && picture.saveUpload(created))
         )

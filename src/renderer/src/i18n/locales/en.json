@@ -34332,7 +34332,8 @@
       "nextAt": "Next {{when}}",
       "runsOn": "Runs on {{host}}",
       "disconnected": "Disconnected",
-      "projectSection": "Project"
+      "projectSection": "Project",
+      "moreProjects": "+{{count}}"
     },
     "needs": {
       "access": "{{person}} asked for access",

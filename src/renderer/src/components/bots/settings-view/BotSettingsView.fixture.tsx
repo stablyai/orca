@@ -186,8 +186,17 @@ const payments: Project = {
   updatedAt: 1
 }
 
+const billing: Project = {
+  id: 'billing',
+  displayName: 'billing-api',
+  badgeColor: '#737373',
+  sourceRepoIds: [],
+  createdAt: 1,
+  updatedAt: 1
+}
+
 const store = {
-  projects: [payments],
+  projects: [payments, billing],
   repos: [repo('orca'), repo('website')],
   folderWorkspaces: [
     makeFolderWorkspace({
@@ -346,6 +355,12 @@ export const density480 = at('panel', null, 480 + 32)
 export const density240 = at('panel', null, 240 + 32)
 // A long bound project name: stacked under the text, the picker can use the row's width.
 export const boundProject353 = at('panel', null, 353 + 32, { ...builder, projectId: payments.id })
+// Several bound Projects, each shown with its own remove control.
+export const boundProjects353 = at('panel', null, 353 + 32, {
+  ...builder,
+  projectId: payments.id,
+  projectIds: [payments.id, billing.id]
+})
 
 const studio: PublicKnownRuntimeEnvironment = {
   id: 'studio',

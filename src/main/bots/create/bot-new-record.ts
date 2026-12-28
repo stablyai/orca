@@ -1,7 +1,7 @@
 // A new bot's record before its home exists: its id, defaults, and what an import made it from.
 import { randomUUID } from 'node:crypto'
 import { randomMascotAvatar } from '../../../shared/bot-avatar'
-import type { Bot } from '../../../shared/bot-types'
+import { normalizeBotProjectIds, type Bot } from '#shared/bot-types'
 import type { BotImportedFrom } from '../../../shared/bots/create/bot-import'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { BotCreateParams } from '../../../shared/rpc-contract/bots-params'
@@ -18,6 +18,9 @@ export function newBotRecord(
   input: BotCreateParams,
   now: number
 ): Omit<Bot, 'folder' | 'folderWorkspaceId'> {
+  const projectIds = normalizeBotProjectIds(
+    input.projectIds?.length ? input.projectIds : input.projectId ? [input.projectId] : []
+  )
   return {
     id: randomUUID(),
     name: input.name,
@@ -28,7 +31,7 @@ export function newBotRecord(
     avatar: input.avatar === undefined ? randomMascotAvatar(null) : input.avatar,
     ...(input.avatarColor ? { avatarColor: input.avatarColor } : {}),
     ...(input.avatarOutfit ? { avatarOutfit: input.avatarOutfit } : {}),
-    ...(input.projectId ? { projectId: input.projectId } : {}),
+    ...(projectIds.length > 0 ? { projectId: projectIds[0], projectIds } : {}),
     paused: false,
     notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
     members: [],

@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { Bot } from '../../../shared/bot-types'
+import { botProjectIds, type Bot } from '#shared/bot-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -14,14 +14,22 @@ import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
 
 const MAX_PROJECT_INSTRUCTIONS_BYTES = 32_768
 
-function findBoundProject(
-  bot: Pick<Bot, 'projectId'>,
+function findBoundProjects(
+  bot: Pick<Bot, 'projectId' | 'projectIds'>,
   store: BotProjectRuntimeEnvStore | undefined
-): Project | null {
-  if (!bot.projectId || !store?.getProjects) {
-    return null
+): Project[] {
+  if (!store?.getProjects) {
+    return []
   }
-  return store.getProjects().find((entry) => entry.id === bot.projectId) ?? null
+  const projects = store.getProjects()
+  const bound: Project[] = []
+  for (const projectId of botProjectIds(bot)) {
+    const project = projects.find((entry) => entry.id === projectId)
+    if (project) {
+      bound.push(project)
+    }
+  }
+  return bound
 }
 
 function collectProjectLocalRepos(
@@ -58,21 +66,23 @@ function collectProjectLocalRepos(
   return repos
 }
 
-/** Primary local repo ID of a bot's bound Project (used for project-scoped MCP server lookup). */
+/** Primary local repo ID across a bot's bound Projects (used for project-scoped MCP server lookup). */
 export function getBotPrimaryProjectRepoId(
-  bot: Pick<Bot, 'projectId'>,
+  bot: Pick<Bot, 'projectId' | 'projectIds'>,
   store: BotProjectRuntimeEnvStore | undefined
 ): string | null {
-  const project = findBoundProject(bot, store)
-  if (!project) {
-    return null
+  for (const project of findBoundProjects(bot, store)) {
+    const repoId = collectProjectLocalRepos(project, store)[0]?.id
+    if (repoId) {
+      return repoId
+    }
   }
-  return collectProjectLocalRepos(project, store)[0]?.id ?? null
+  return null
 }
 
-/** Effective host-list MCP workspace key for a bot: its bound project's primary local repo ID, else `folder:<id>`. */
+/** Effective host-list MCP workspace key for a bot: its bound Projects' primary local repo ID, else `folder:<id>`. */
 export function getBotMcpWorkspaceKey(
-  bot: Pick<Bot, 'projectId' | 'folderWorkspaceId'>,
+  bot: Pick<Bot, 'projectId' | 'projectIds' | 'folderWorkspaceId'>,
   store: BotProjectRuntimeEnvStore | undefined
 ): string {
   return getBotPrimaryProjectRepoId(bot, store) ?? folderWorkspaceKey(bot.folderWorkspaceId)
@@ -80,7 +90,7 @@ export function getBotMcpWorkspaceKey(
 
 /** Shared resolver for a bot's host-list MCP workspace key across launch, `orca mcp connect`, and MCP tray metadata. */
 export function resolveBotMcpWorkspaceKey(
-  bot: Pick<Bot, 'projectId' | 'folderWorkspaceId'> | null | undefined,
+  bot: Pick<Bot, 'projectId' | 'projectIds' | 'folderWorkspaceId'> | null | undefined,
   runtime: {
     parts: { catalog: Pick<WorkspaceLookupsPart, 'listRepos'> }
     listProjects?: () => readonly Project[]
@@ -90,7 +100,7 @@ export function resolveBotMcpWorkspaceKey(
   if (!bot) {
     return null
   }
-  if (!bot.projectId || !runtime.listProjects) {
+  if (botProjectIds(bot).length === 0 || !runtime.listProjects) {
     return folderWorkspaceKey(bot.folderWorkspaceId)
   }
   const repos = runtime.parts.catalog.listRepos()
@@ -105,7 +115,7 @@ export function resolveBotMcpWorkspaceKey(
 export function listProjectBoundBotHomeKeys(runtime: {
   bots?: {
     enabled: () => boolean
-    list: () => readonly Pick<Bot, 'projectId' | 'folderWorkspaceId'>[]
+    list: () => readonly Pick<Bot, 'projectId' | 'projectIds' | 'folderWorkspaceId'>[]
   }
   parts: { catalog: Pick<WorkspaceLookupsPart, 'listRepos'> }
   listProjects?: () => readonly Project[]
@@ -130,13 +140,13 @@ export type ProjectBoundBotMcpScopesSnapshot = {
 }
 
 export function snapshotProjectBoundBotMcpScopes(
-  bots: readonly Pick<Bot, 'id' | 'projectId' | 'folderWorkspaceId'>[],
+  bots: readonly Pick<Bot, 'id' | 'projectId' | 'projectIds' | 'folderWorkspaceId'>[],
   store: BotProjectRuntimeEnvStore | undefined
 ): ProjectBoundBotMcpScopesSnapshot {
   const workspaceKeys = new Map<string, string>()
   const homeKeys = new Set<string>()
   for (const bot of bots) {
-    if (!bot.projectId) {
+    if (botProjectIds(bot).length === 0) {
       continue
     }
     const resolved = getBotMcpWorkspaceKey(bot, store)
@@ -214,15 +224,10 @@ async function readBoundedProjectInstructions(
   }
 }
 
-/** Builds a concise Bound Project section (+ optional fenced instructionsPath content) for a bot session's instructions. */
-export async function buildBotBoundProjectInstructions(
-  bot: Pick<Bot, 'projectId'>,
+async function buildBoundProjectParts(
+  project: Project,
   store: BotProjectRuntimeEnvStore | undefined
-): Promise<string | null> {
-  const project = findBoundProject(bot, store)
-  if (!project) {
-    return null
-  }
+): Promise<{ memberLines: string[]; instructionsSection: string | null }> {
   const localRepos = collectProjectLocalRepos(project, store)
   const repoById = new Map(localRepos.map((repo) => [repo.id, repo]))
 
@@ -246,37 +251,71 @@ export async function buildBotBoundProjectInstructions(
     }
   }
 
-  const sections: string[] = [
-    `## Bound Project`,
-    `You are bound to the Orca project **${project.displayName}**. Use this project as your default repository context when answering questions or starting workers.`
-  ]
-  if (memberLines.length > 0) {
-    sections.push(`Repositories & folders:\n${memberLines.join('\n')}`)
-  }
-
   const instructionsPath = project.config?.instructionsPath?.trim()
   const primaryRoot =
     localRepos[0]?.path ??
     project.members?.find((member) => isLocalMemberSource(member))?.sourcePath ??
     null
+  let instructionsSection: string | null = null
   if (instructionsPath && primaryRoot) {
     const content = await readBoundedProjectInstructions(primaryRoot, instructionsPath)
     if (content) {
-      sections.push(
-        `### Project Instructions (\`${instructionsPath}\`)\n<project-instructions>\n${content}\n</project-instructions>`
-      )
+      instructionsSection = `### Project Instructions (\`${instructionsPath}\`)\n<project-instructions>\n${content}\n</project-instructions>`
     }
   }
+  return { memberLines, instructionsSection }
+}
 
+/** Builds a concise Bound Project section (+ optional fenced instructionsPath content) for a bot session's instructions. */
+export async function buildBotBoundProjectInstructions(
+  bot: Pick<Bot, 'projectId' | 'projectIds'>,
+  store: BotProjectRuntimeEnvStore | undefined
+): Promise<string | null> {
+  const projects = findBoundProjects(bot, store)
+  if (projects.length === 0) {
+    return null
+  }
+  if (projects.length === 1) {
+    const project = projects[0]
+    const { memberLines, instructionsSection } = await buildBoundProjectParts(project, store)
+    const sections: string[] = [
+      `## Bound Project`,
+      `You are bound to the Orca project **${project.displayName}**. Use this project as your default repository context when answering questions or starting workers.`
+    ]
+    if (memberLines.length > 0) {
+      sections.push(`Repositories & folders:\n${memberLines.join('\n')}`)
+    }
+    if (instructionsSection) {
+      sections.push(instructionsSection)
+    }
+    return sections.join('\n\n')
+  }
+
+  const names = projects.map((project) => `**${project.displayName}**`).join(', ')
+  const sections: string[] = [
+    `## Bound Projects`,
+    `You are bound to the Orca projects ${names}. Use these projects as your default repository context when answering questions or starting workers.`
+  ]
+  for (const project of projects) {
+    const { memberLines, instructionsSection } = await buildBoundProjectParts(project, store)
+    const block: string[] = [`### ${project.displayName}`]
+    if (memberLines.length > 0) {
+      block.push(`Repositories & folders:\n${memberLines.join('\n')}`)
+    }
+    if (instructionsSection) {
+      block.push(instructionsSection)
+    }
+    sections.push(block.join('\n\n'))
+  }
   return sections.join('\n\n')
 }
 
 export async function appendBotBoundProjectInstructions(
   base: string | null,
-  bot: Pick<Bot, 'projectId'> | null,
+  bot: Pick<Bot, 'projectId' | 'projectIds'> | null,
   store: BotProjectRuntimeEnvStore | undefined
 ): Promise<string | null> {
-  if (!base || !bot?.projectId) {
+  if (!base || !bot || botProjectIds(bot).length === 0) {
     return base
   }
   const projectBlock = await buildBotBoundProjectInstructions(bot, store)

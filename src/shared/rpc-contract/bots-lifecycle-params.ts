@@ -9,6 +9,7 @@ import {
   BOT_MAX_CONNECTOR_WORKSPACES,
   BOT_MAX_DISCORD_SERVERS,
   BOT_MAX_SKILL_PROJECTS,
+  BOT_MAX_BOUND_PROJECTS,
   BOT_MAX_MEMBERS,
   BotMemberSchema,
   BotItemsStaleSchema,
@@ -60,6 +61,10 @@ const HandedWorkspaces = lazyZodSchema(() =>
   z.array(HandedWorkspaceSchema).min(1).max(HANDED_WORKSPACES_MAX)
 )
 
+const BotProjectIds = lazyZodSchema(() =>
+  z.array(z.string().min(1).max(256)).max(BOT_MAX_BOUND_PROJECTS)
+)
+
 export const BotCreate = lazyZodSchema(() =>
   z.object({
     clientWriteId: ClientWriteId.optional(),
@@ -75,8 +80,10 @@ export const BotCreate = lazyZodSchema(() =>
     avatarColor: BotAvatarColorSchema.optional(),
     /** Absent, the mascot wears nothing. Any well-formed id, so a newer client's outfit is kept for it. */
     avatarOutfit: BotStoredOutfitSchema.optional(),
-    /** Optional bound Project id; absent keeps the bot as a standalone folder bot. */
+    /** Optional bound Project id; kept for older clients, projectIds sets several. */
     projectId: z.string().min(1).max(256).optional(),
+    /** Optional bound Project ids; absent keeps the bot as a standalone folder bot. */
+    projectIds: BotProjectIds.optional(),
     /** Workspaces the owner made it for: its first turn offers to take them over. */
     handOff: HandedWorkspaces.optional(),
     /** Made in Hand to bot: its first turn is the hand-over (`bots.takeOver`), sent once the workspace moved. */
@@ -224,7 +231,9 @@ export const BotUpdate = lazyZodSchema(() =>
         telegramBots: z.array(BotTelegramBotSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
         larkApps: z.array(BotLarkAppSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
         skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
+        /** The bot's only bound Project; projectIds sets several. */
         projectId: z.string().min(1).max(256).nullable().optional(),
+        projectIds: BotProjectIds.nullable().optional(),
         projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),
         // Only the changed fields; the host merges them into the saved setting.
         lookAround: BotLookAroundSchema.omit({ since: true }).partial().optional(),

@@ -25,9 +25,13 @@ import { botUpdateChangeOriginOf } from '../callers/rpc-change-origin'
 import { syncBotLaunchOptions } from '../../../bots/chats/bot-launch-sync'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/workspaces/bot-project-context'
 import { sameBotAgentSetup } from '../../../../shared/bots/settings/bot-agent-setup'
-import type { Bot } from '../../../../shared/bot-types'
+import { botProjectIds, normalizeBotProjectIds, type Bot } from '#shared/bot-types'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
+
+function sameIds(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((id, index) => id === right[index])
+}
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
@@ -55,6 +59,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.removeMembers !== undefined ||
     u.permissionMode !== undefined ||
     u.projectId !== undefined ||
+    u.projectIds !== undefined ||
     u.projectSecretGrants !== undefined
   ) {
     const refusal = 'Only your owner changes your Who can ask or permissions, in Orca.'
@@ -117,9 +122,14 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       ...persistedUpdates,
       ...setupFields
     }
-    const normalized = normalizeBotProjectUpdate(current.projectId, nextUpdates)
-    projectChanged =
-      nextUpdates.projectId !== undefined && current.projectId !== normalized.projectId
+    const normalized = normalizeBotProjectUpdate(current, nextUpdates)
+    const nextProjectIds =
+      normalized.projectIds !== undefined
+        ? normalizeBotProjectIds(normalized.projectIds ?? [])
+        : normalized.projectId !== undefined
+          ? normalizeBotProjectIds(normalized.projectId ? [normalized.projectId] : [])
+          : null
+    projectChanged = nextProjectIds !== null && !sameIds(botProjectIds(current), nextProjectIds)
     return normalized
   })
   const bot = await updatePromise.catch(sw.onFail)
@@ -141,7 +151,11 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (params.updates.permissionMode !== undefined) {
     await syncBotHomePermission(context.runtime, bot.id)
   }
-  if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
+  if (
+    params.updates.skillProjects !== undefined ||
+    params.updates.projectId !== undefined ||
+    params.updates.projectIds !== undefined
+  ) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.
     const repos = context.runtime.parts.catalog.listRepos()
     const projectStore = {

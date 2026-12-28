@@ -55,6 +55,37 @@ describe('Bot optional Project binding', () => {
     expect(teammateCtx.grantedSecretNames).toEqual([])
   })
 
+  it('resolves several bound Projects, merging repos, config and declared secrets', () => {
+    const second: Project = {
+      ...sampleProject,
+      id: 'proj_ops',
+      displayName: 'Ops',
+      members: [{ id: 'm-ops', displayName: 'ops', kind: 'git', repoId: 'repo-ops' }],
+      config: {
+        secretDeclarations: [{ name: 'OPS_TOKEN' }],
+        mcpServers: { ops: { enabled: true } }
+      },
+      sourceRepoIds: []
+    }
+    const ctx = resolveBotProjectContext({
+      bot: {
+        projectId: 'proj_acme',
+        projectIds: ['proj_acme', 'proj_ops', 'missing'],
+        projectSecretGrants: ['DATABASE_URL', 'OPS_TOKEN', 'UNDECLARED'],
+        skillProjects: ['repo-extra']
+      },
+      projects: [sampleProject, second],
+      isOwnerTurn: true
+    })
+
+    expect(ctx.mode).toBe('project')
+    expect(ctx.project?.id).toBe('proj_acme')
+    expect(ctx.projects.map((project) => project.id)).toEqual(['proj_acme', 'proj_ops'])
+    expect(ctx.effectiveSkillRepoIds).toEqual(['repo-api', 'repo-web', 'repo-ops', 'repo-extra'])
+    expect(ctx.grantedSecretNames).toEqual(['DATABASE_URL', 'OPS_TOKEN'])
+    expect(ctx.mcpServers).toEqual({ ops: { enabled: true } })
+  })
+
   it('parses malformed projectSecretGrants as empty array (fail-closed) in BotSchema', () => {
     const baseBot = {
       id: 'bot_1',
@@ -80,6 +111,30 @@ describe('Bot optional Project binding', () => {
     }
     const parsed = BotSchema.parse(baseBot)
     expect(parsed.projectId).toBe('proj_acme')
+    expect(parsed.projectIds).toBeUndefined()
     expect(parsed.projectSecretGrants).toEqual([])
+  })
+
+  it('parses projectIds from a saved bot', () => {
+    const parsed = BotSchema.parse({
+      id: 'bot_2',
+      name: 'Helper',
+      hostId: 'local',
+      folder: 'helper',
+      folderWorkspaceId: 'fw_1',
+      agent: 'claude',
+      avatar: null,
+      paused: false,
+      notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+      members: [],
+      slack: null,
+      linear: null,
+      github: null,
+      chatSessionId: null,
+      projectIds: ['proj_a', 'proj_b'],
+      createdAt: 1000,
+      updatedAt: 1000
+    })
+    expect(parsed.projectIds).toEqual(['proj_a', 'proj_b'])
   })
 })

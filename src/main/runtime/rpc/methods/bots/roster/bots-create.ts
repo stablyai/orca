@@ -1,6 +1,6 @@
 // `bots.create`: the owner's New bot, in Orca (desktop or phone). A bot only proposes one
 // (`bots.createOffer`); creating from its card records the new bot against that card.
-import type { Bot } from '../../../../../../shared/bot-types'
+import { botProjectIds, type Bot } from '#shared/bot-types'
 import { BotCreate, type BotCreateParams } from '../../../../../../shared/rpc-contract/bots-params'
 import { botFirstKickoff } from '../../../../../../shared/bots/create/bot-import'
 import { botMadeForWorkspacesKickoff } from '../../../../../../shared/bots/workspaces/bot-made-for-workspaces'
@@ -75,7 +75,7 @@ async function createOwnerBot(
   } else {
     bot = await runtime.bots.create(params)
   }
-  if (bot.projectId) {
+  if (botProjectIds(bot).length > 0) {
     runtime.parts.events.notifyMcpServersChanged()
   }
   // Made in Hand to bot: its first turn is the hand-over, once the workspace is under its home.
