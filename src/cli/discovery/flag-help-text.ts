@@ -151,6 +151,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   amount: '--amount <pixels>      Scroll distance in pixels',
   index: '--index <n>            Tab index to switch to',
   page: '--page <id>            Stable browser page id from `orca browser tab list --json`',
+  'expect-origin': '--expect-origin <https-origin>     Select only tabs at this exact HTTPS origin',
+  'expect-profile': '--expect-profile <id>     Require a stable browser profile ID for eval',
   'expect-url':
     '--expect-url <url>     Fail before acting unless the page is at this exact absolute URL',
   profile: '--profile <id>        Browser profile id',

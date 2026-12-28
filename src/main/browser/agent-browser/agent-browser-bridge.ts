@@ -208,6 +208,14 @@ export class AgentBrowserBridge {
     return this.parts.groups.capture.evaluate(...args)
   }
 
+  evaluateGuarded(...args: Parameters<Groups['capture']['evaluateGuarded']>) {
+    return this.parts.groups.capture.evaluateGuarded(...args)
+  }
+
+  evaluateAtOrigin(...args: Parameters<Groups['capture']['evaluateAtOrigin']>) {
+    return this.parts.groups.capture.evaluateAtOrigin(...args)
+  }
+
   pdf(...args: Parameters<Groups['capture']['pdf']>) {
     return this.parts.groups.capture.pdf(...args)
   }

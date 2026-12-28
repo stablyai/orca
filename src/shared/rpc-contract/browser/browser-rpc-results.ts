@@ -24,6 +24,7 @@ import type {
   BrowserCookieSetResult,
   BrowserDetectProfilesResult,
   BrowserDragResult,
+  BrowserEvalResult,
   BrowserFillResult,
   BrowserFocusResult,
   BrowserGeolocationResult,
@@ -85,6 +86,7 @@ export type BrowserRpcResults = {
   'browser.drag': BrowserDragResult | AgentBrowserDragOutput
   // A headless server answers the evaluated value; the app answers it as text.
   'browser.eval': { result: unknown }
+  'browser.evalGuarded': BrowserEvalResult
   'browser.extensionList': BrowserExtensionSummaryListResult
   'browser.extensionReload': BrowserExtensionReloadResult
   'browser.fill': BrowserFillResult

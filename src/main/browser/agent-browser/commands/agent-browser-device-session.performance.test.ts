@@ -149,7 +149,7 @@ describe('AgentBrowserEmulationCommands.setDevice with viewer viewport ownership
       createPageUnavailableError: (name) =>
         new BrowserError('browser_tab_not_found', `Session ${name} unavailable`),
       enqueueTargetedCommand: async (_worktreeId, _browserPageId, execute) =>
-        execute(SESSION_NAME, { browserPageId: TAB_ID, webContentsId: GUEST_ID }),
+        execute(SESSION_NAME, { browserPageId: TAB_ID, webContentsId: GUEST_ID }, () => {}),
       execAgentBrowser: <Reply>(
         name: string,
         commandArgs: string[],

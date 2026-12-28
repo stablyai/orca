@@ -13,12 +13,22 @@ import type {
   BrowserEvalResult,
   BrowserPdfResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type {
+  BrowserEvalAtOriginParams,
+  BrowserEvalAtOriginResult
+} from '#shared/browser/automation/browser-eval-origin'
+import { findOriginEvalPage } from '../session-routing/browser-origin-eval-target'
 import { captureFullPageScreenshot } from '../../cdp/commands/cdp-full-page-screenshot'
 import {
   agentBrowserScreenshotArgs,
   readAgentBrowserScreenshot
 } from '../observation/agent-browser-screenshot-arguments'
 import { readRasterImageDimensions } from '../../../../shared/file-preview/raster-image-dimensions'
+import {
+  GuardedBrowserEvaluation,
+  type GuardedBrowserEvalParams
+} from '../../cdp/commands/cdp-guarded-eval'
+import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { captureRemoteCliBrowserWorkBound } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import {
   throwIfSignalAborted,
@@ -37,6 +47,8 @@ export class AgentBrowserCaptureCommands {
       | 'enqueueTargetedCommand'
       | 'execAgentBrowser'
       | 'getWebContents'
+      | 'livePageUrls'
+      | 'registeredTabsWithoutPopups'
       | 'requireTargetWebContents'
       | 'resolveCommandTarget'
     >
@@ -179,6 +191,98 @@ export class AgentBrowserCaptureCommands {
         return { data: buffer.toString('base64') }
       }
     )
+  }
+
+  async evaluateAtOrigin(
+    params: BrowserEvalAtOriginParams,
+    signal?: AbortSignal
+  ): Promise<BrowserEvalAtOriginResult> {
+    const select = () =>
+      findOriginEvalPage(params, this.executor.registeredTabsWithoutPopups(), (id) =>
+        this.executor.getWebContents(id)
+      )
+    const selected = select()
+    const { result } = await this.evaluateGuarded(
+      {
+        browserPageId: selected.browserPageId,
+        expectedUrl: selected.url,
+        expectedProfileId: params.expectProfileId,
+        expression: params.expression
+      },
+      undefined,
+      signal,
+      () => {
+        const current = select()
+        if (
+          current.browserPageId !== selected.browserPageId ||
+          current.webContentsId !== selected.webContentsId ||
+          current.url !== selected.url
+        ) {
+          throw new BrowserError(
+            'browser_eval_document_changed',
+            'The selected browser page changed.',
+            {
+              mayHaveStarted: false
+            }
+          )
+        }
+      }
+    )
+    return { result, browserPageId: selected.browserPageId, profileId: params.expectProfileId }
+  }
+
+  async evaluateGuarded(
+    params: GuardedBrowserEvalParams,
+    worktreeId?: string,
+    signal?: AbortSignal,
+    recheckSelection?: () => void
+  ): Promise<BrowserEvalResult> {
+    const evaluation = new GuardedBrowserEvaluation(params)
+    const bound = captureRemoteCliBrowserWorkBound()
+    try {
+      return await this.executor.enqueueTargetedCommand(
+        worktreeId,
+        params.browserPageId,
+        async (_sessionName, target, assertCanDispatch) => {
+          throwIfSignalAborted(signal)
+          const wc = this.executor.requireTargetWebContents(target)
+          const lease = acquireElectronDebugger(wc)
+          try {
+            return await evaluation.run({
+              webContentsId: wc.id,
+              readTarget: () => {
+                const current = this.executor.resolveCommandTarget(worktreeId, params.browserPageId)
+                return {
+                  ...current,
+                  profileId: browserSessionRegistry.profileIdForSession(wc.session),
+                  urls: this.executor.livePageUrls(current)
+                }
+              },
+              send: (method, args) => {
+                const pending = sendGuestCdpCommand(wc, method, args)
+                return method === 'Runtime.callFunctionOn'
+                  ? bound(
+                      pending,
+                      () =>
+                        void wc.debugger.sendCommand('Runtime.terminateExecution').catch(() => {})
+                    )
+                  : pending
+              },
+              assertCanDispatch: () => {
+                assertCanDispatch()
+                recheckSelection?.()
+              },
+              signal
+            })
+          } finally {
+            lease.release()
+          }
+        },
+        { ensureSession: false, pageAction: true, signal }
+      )
+    } catch (error) {
+      throw evaluation.failure(error)
+    }
   }
 }
 

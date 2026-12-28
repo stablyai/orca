@@ -1,4 +1,4 @@
-import { BrowserError } from '../../../browser/browser-error'
+import { assertNoUnsupportedEvalGuard, BrowserError } from '../../../browser/browser-error'
 import { prepareSidecarAgentCookieApproval } from './electron-sidecar-cookie-approval'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../../../runtime/browser/commands/browser-commands'
@@ -193,6 +193,7 @@ export class ElectronServeBrowserProcess {
       )
     }
     const original = (args[0] ?? {}) as Record<string, unknown>
+    assertNoUnsupportedEvalGuard(method, original.expectProfileId)
     if (method === 'browserScreencast') {
       return invokeElectronSidecarScreencast({
         host,

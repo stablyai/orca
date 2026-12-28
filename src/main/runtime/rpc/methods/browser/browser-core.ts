@@ -1,6 +1,7 @@
 import { BROWSER_EXTENSION_METHODS } from './browser-extension-rpc-methods'
 import { resolveViewerClipboardCapture } from '../../../../browser/guest-lifecycle/input/browser-streamed-clipboard-rpc'
 import { notShared, defineMethod } from '../../core'
+import { BROWSER_EVAL_AT_ORIGIN } from './browser-origin-eval-rpc-method'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   BrowserTarget,
@@ -11,6 +12,7 @@ import {
   Drag,
   Element,
   Eval,
+  EvalGuarded,
   Exec,
   Find,
   FullScreenshot,
@@ -116,6 +118,15 @@ export const BROWSER_CORE_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
     params: Eval,
     handler: async (params, { runtime, signal }) => runtime.browserEval(params, signal)
+  }),
+  BROWSER_EVAL_AT_ORIGIN,
+  defineMethod({
+    name: 'browser.evalGuarded',
+    ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: EvalGuarded,
+    handler: async (params, { runtime, signal }) =>
+      runtime.browserEval({ ...params, expectedPageId: params.page }, signal)
   }),
   defineMethod({
     name: 'browser.tabList',

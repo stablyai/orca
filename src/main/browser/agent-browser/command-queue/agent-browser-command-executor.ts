@@ -5,6 +5,7 @@ import type { AgentBrowserExecOptions } from '../helper-process/agent-browser-ex
 import type { BrowserAuthNoticeProfile } from '../observation/browser-auth-notice'
 import type { AgentBrowserSession } from '../session-lifecycle/agent-browser-session'
 import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
+import type { AgentPageCommands } from './agent-page-commands'
 import type { EnqueueTargetedCommandOptions } from './agent-browser-queued-command'
 
 type EnqueueCommand = <T>(
@@ -20,7 +21,7 @@ export type AgentBrowserCommandExecutor = {
   readonly sessions: { get: (sessionName: string) => AgentBrowserSession | undefined }
   enableRoutes: (name: string, patterns?: string[]) => Promise<string[]>
   disableRoutes: (name: string) => Promise<void>
-  enqueueTargetedCommand: EnqueueCommand
+  enqueueTargetedCommand: AgentPageCommands['enqueueTargetedCommand']
   enqueuePageAction: EnqueueCommand
   enqueueInertAction: EnqueueCommand
   /** `Reply` is the shape agent-browser documents for the command's `--json` data. */
@@ -42,6 +43,7 @@ export type AgentBrowserCommandExecutor = {
   ) => ResolvedBrowserCommandTarget
   getRegisteredPageWebContentsId: (browserPageId: string, worktreeId?: string) => number | undefined
   getWebContents: (webContentsId: number) => WebContents | null
+  registeredTabsWithoutPopups: () => Map<string, number>
   requireTargetWebContents: (target: ResolvedBrowserCommandTarget) => WebContents
   livePageUrls: (target: ResolvedBrowserCommandTarget) => string[]
   createPageUnavailableError: (sessionName: string) => BrowserError

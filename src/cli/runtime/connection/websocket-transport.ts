@@ -36,7 +36,12 @@ import {
 } from '../../../shared/bot-runtime-capabilities'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { RuntimeClientError, RuntimeConnectionLostError, RuntimeNeverConnectedError } from './types'
+import {
+  RuntimeClientError,
+  RuntimeConnectionLostError,
+  RuntimeNeverConnectedError,
+  RuntimeStagedReplyReadError
+} from './types'
 import { isRequestUnsentData } from './client-error-recovery'
 import {
   RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
@@ -110,7 +115,7 @@ export async function sendWebSocketRequest<TResult>(
       undefined,
       responseTimeoutMs
     ).catch(rejectFirstDial)
-    return await readStagedReply(connection, response, timeoutMs, signal)
+    return await readStagedReply(connection, method, response, timeoutMs, signal)
   } catch (error) {
     throw cliError(error)
   }
@@ -143,7 +148,7 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
       undefined,
       responseTimeoutMs
     ).catch(rejectFirstDial)
-    return await readStagedReply(connection, response, timeoutMs, signal)
+    return await readStagedReply(connection, method, response, timeoutMs, signal)
   } catch (error) {
     throw cliError(error)
   }
@@ -182,13 +187,14 @@ function rejectFirstDial(error: unknown): never {
 // A host that staged a reply too large for one frame hands it back in parts, one request each.
 async function readStagedReply<TResult>(
   connection: PairedRuntimeConnection,
+  method: string,
   response: RuntimeRpcResponse<TResult>,
   timeoutMs: number,
   signal?: AbortSignal
 ): Promise<RuntimeRpcResponse<TResult>> {
   try {
-    return await readRuntimeRpcStagedReply(response, (params) =>
-      sendRemoteRuntimeRequestOnSocket<RuntimeRpcStagedReplyPart>(
+    return await readRuntimeRpcStagedReply(response, async (params) => {
+      const part = await sendRemoteRuntimeRequestOnSocket<RuntimeRpcStagedReplyPart>(
         connection,
         RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
         params,
@@ -198,7 +204,11 @@ async function readStagedReply<TResult>(
         signal,
         CLI_CLIENT_CAPABILITIES
       )
-    )
+      if (method === 'browser.evalGuarded' && !part.ok) {
+        throw new RuntimeStagedReplyReadError(part)
+      }
+      return part
+    })
   } catch (error) {
     // The primary request already ran to stage this reply; a part-fetch failure never proves it unsent.
     throw stagedReplyError(error)

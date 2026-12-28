@@ -8,3 +8,17 @@ export class BrowserError extends Error {
     super(message)
   }
 }
+
+export function guardedBrowserEvalUnsupported(): BrowserError {
+  return new BrowserError(
+    'browser_eval_guard_unsupported',
+    'The host of this browser page cannot enforce the profile and document guard.',
+    { mayHaveStarted: false }
+  )
+}
+
+export function assertNoUnsupportedEvalGuard(method: string, expectProfileId: unknown): void {
+  if (method === 'browserEval' && expectProfileId !== undefined) {
+    throw guardedBrowserEvalUnsupported()
+  }
+}

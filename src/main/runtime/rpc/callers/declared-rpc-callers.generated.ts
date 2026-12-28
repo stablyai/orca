@@ -977,6 +977,8 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     phone: 'refused',
     teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
   },
+  'browser.evalAtOrigin': { phone: 'refused', teammate: 'refused' },
+  'browser.evalGuarded': { phone: 'refused', teammate: 'refused' },
   'browser.exec': {
     phone: 'refused',
     teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }

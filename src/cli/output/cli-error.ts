@@ -26,6 +26,7 @@ import { errorMessage } from '../../shared/errors/error-message'
 import { FILE_OPEN_SYMLINK_HINT } from '../specs/file'
 import { terminalHandleRecovery } from '../terminals/terminal-handle-recovery'
 import { repoListNextStep } from '../projects/repo-list-next-step'
+import { reportBrowserOriginEvalError } from './browser-origin-eval-error'
 
 type ContextRecovery = { nextSteps: readonly string[] } & Record<string, unknown>
 
@@ -158,6 +159,9 @@ const JSON_LINES_COMMANDS = new Set(['plugin dev watch'])
 const BROWSER_COMMANDS = new Set(['browser', 'open-url'])
 
 export function reportCliError(error: unknown, json: boolean, context: CliErrorContext = {}): void {
+  if (reportBrowserOriginEvalError(context.commandPath, error)) {
+    return
+  }
   const selector = contextRecovery(error, context)
   const concise = context.conciseOrchestration
   if (json) {

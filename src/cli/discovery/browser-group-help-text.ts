@@ -25,6 +25,8 @@ export const BROWSER_GROUP_HELP_TEXT = [
   '  --index <n>               Tab index (from `tab list`)',
   '  --page <id>               Stable browser page id (preferred for concurrent workflows)',
   '  --expect-url <url>        Fail before acting unless the page is at this exact absolute URL',
+  '  --expect-profile <id>     Require a stable browser profile ID for eval',
+  '  --expect-origin <origin>  Select only tabs at this exact HTTPS origin for eval-origin',
   '  --profile <id>            Browser profile id',
   "  --show-profile            Include the tab's browser profile in text output",
   '  --format <png|jpeg>       Screenshot image format',

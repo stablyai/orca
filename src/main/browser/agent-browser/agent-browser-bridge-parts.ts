@@ -116,6 +116,7 @@ export function createAgentBrowserBridgeParts(
     resolveCommandTarget: (...args) => targets.resolveCommandTarget(...args),
     getRegisteredPageWebContentsId: (...args) => pages.getRegisteredPageWebContentsId(...args),
     getWebContents: (...args) => pages.getWebContents(...args),
+    registeredTabsWithoutPopups: () => pages.registeredTabsWithoutPopups(),
     requireTargetWebContents: (...args) => pages.requireTargetWebContents(...args),
     livePageUrls: (...args) => pages.livePageUrls(...args),
     createPageUnavailableError: pageUnavailableError,

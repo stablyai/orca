@@ -78,7 +78,7 @@ export class AgentPageCommands {
   async enqueueTargetedCommand<T>(
     worktreeId: string | undefined,
     browserPageId: string | undefined,
-    execute: (sessionName: string, target: ResolvedBrowserCommandTarget) => Promise<T>,
+    execute: (name: string, target: ResolvedBrowserCommandTarget, admit: () => void) => Promise<T>,
     options: EnqueueTargetedCommandOptions = {}
   ): Promise<T> {
     this.host.sessions.assertCommandAdmission()
@@ -108,6 +108,7 @@ export class AgentPageCommands {
     // A dialog blocks the page until it is answered. A command still waiting never runs; one
     // already running answers its caller now and keeps its turn until it ends, so nothing overtakes it.
     let running = false
+    let refusal: { reason: unknown } | undefined
     // A started command ends the lease when it finishes; a dropped one when it settles.
     let started = false
     let stopWatching = (): void => {}
@@ -122,9 +123,15 @@ export class AgentPageCommands {
               pageId,
               (session, target) => {
                 const gate = (): void => assertNotRevoked(target.webContentsId)
-                gate()
-                assertNotInterrupted(entry)
-                assertNoJavaScriptDialog(target.webContentsId, pageId, gate)
+                const assertCanDispatch = (): void => {
+                  if (refusal) {
+                    throw refusal.reason
+                  }
+                  gate()
+                  assertNotInterrupted(entry)
+                  assertNoJavaScriptDialog(target.webContentsId, pageId, gate)
+                }
+                assertCanDispatch()
                 if (target.webContentsId !== webContentsId) {
                   // The page got a replacement guest while this command waited.
                   const stopWatchingQueued = stopWatching
@@ -140,12 +147,11 @@ export class AgentPageCommands {
                   ? this.host.pages.getWebContents(target.webContentsId)
                   : null
                 // Only the input itself, so the user's own pickers work during the effects wait.
+                const deliverCommand = (): Promise<T> => execute(session, target, assertCanDispatch)
                 const perform = (): Promise<T> =>
                   wc
-                    ? withFileChooserBlocked(wc, () => execute(session, target), {
-                        agent: agentCommand.agent
-                      })
-                    : execute(session, target)
+                    ? withFileChooserBlocked(wc, deliverCommand, { agent: agentCommand.agent })
+                    : deliverCommand()
                 const deliver = (): Promise<T> =>
                   this.host.interceptRoutes.deliverPageCommand(session, target, options, perform)
                 const guarded = (): Promise<T> =>
@@ -180,7 +186,10 @@ export class AgentPageCommands {
           )
         },
         resolve: resolve as (value: unknown) => void,
-        reject
+        reject: (reason: unknown) => {
+          refusal ??= { reason }
+          reject(reason)
+        }
       }
       const watch = (guestId: number): (() => void) =>
         onBrowserJavaScriptDialogOpened(guestId, (dialog) => {
@@ -189,14 +198,14 @@ export class AgentPageCommands {
           try {
             assertNotRevoked(guestId)
           } catch (error) {
-            reject(error)
+            entry.reject(error)
             return
           }
           const opened = `The page opened a JavaScript ${dialog.type}: ${quoteDialogMessage(dialog)}.`
           const effect = running
             ? "The command may already have taken effect, so don't repeat it."
             : 'The command did not run.'
-          reject(
+          entry.reject(
             new BrowserError(
               'browser_dialog_opened',
               `${opened} ${effect} ${dialogAnswerHint(dialog, pageId)}.`
