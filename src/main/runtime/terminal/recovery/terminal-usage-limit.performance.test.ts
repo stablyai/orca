@@ -16,6 +16,160 @@ import {
   NOW
 } from './terminal-usage-limit.test-fixture'
 
+import { TerminalAgentPhonePush } from '../../push/notifications/terminal-agent-phone-push'
+import { sendAgentStatusToFullWindows } from '../../../startup/main-window/main-window-agent-status'
+import type {
+  RuntimeClientEvent,
+  TerminalSwitchFailure
+} from '#shared/remote-runtime/session-graph/runtime-client-events'
+
+const routes = vi.hoisted(() => ({
+  list: vi.fn(() => []),
+  send: vi.fn(),
+  keyed: vi.fn(),
+  wake: vi.fn(),
+  order: Array<string>(),
+  paired: (_host: string, _event: RuntimeClientEvent) => {}
+}))
+vi.mock('../../../window/app-window-registry', () => ({
+  appWindowByKey: () => {
+    routes.keyed()
+    return { window: { webContents: { send: routes.send } } }
+  },
+  fullAppWindows: routes.list
+}))
+vi.mock('../../../window/app-window-routing', () => ({}))
+vi.mock('../../../startup/main-process-state', () => ({ mainProcessState: { core: {} } }))
+vi.mock('../../../agent-hooks/server/agent-hook-server', () => ({}))
+vi.mock('../../../window/window-title-status', () => ({}))
+vi.mock('@/components/terminal-pane/notifications/dispatch-terminal-notification', () => ({
+  dispatchSwitchFailure: ({ paneKey }: TerminalSwitchFailure) => routes.order.push(paneKey)
+}))
+vi.mock('@/app-shell/ipc-events/runtime-events/runtime-client-events-sync', () => ({
+  createRuntimeClientEventsSync: ({ onEvent }: { onEvent: typeof routes.paired }) => {
+    routes.paired = onEvent
+    return { sync: vi.fn(), stop: vi.fn() }
+  }
+}))
+vi.mock('@/runtime/web-session-tabs-sync/subscriptions/session-mirror-attention-wake', () => ({
+  wakeSessionMirrorsForAgentAttention: routes.wake
+}))
+vi.mock('@/app-shell/ipc-events/agent-status/agent-status-event-applicator', () => ({
+  createAgentStatusEventApplicator: () => (_: unknown, batch?: unknown) => {
+    if (batch) {
+      routes.order.push('status')
+    }
+    return 'applied'
+  }
+}))
+vi.mock('@/hooks/ipc-events/agent-status/agent-status-pane-routing-index', () => ({
+  createAgentStatusPaneRoutingIndex: () => routes.order.push('batch')
+}))
+
+const base = '../../../../renderer/src/app-shell/ipc-events'
+type Stop = () => void
+const { registerAgentStatusIpcBridge } = await vi.importActual<{
+  registerAgentStatusIpcBridge: (unsubs: Stop[]) => {
+    disposeAsyncState: Stop
+    unsubscribeStore: Stop
+  }
+}>(`${base}/agent-status/agent-status-ipc-bridge`)
+const { registerRuntimeClientIpcBridge } = await vi.importActual<{
+  registerRuntimeClientIpcBridge: (unsubs: Stop[], runtime: object) => Stop
+}>(`${base}/runtime-events/runtime-client-ipc-bridge`)
+
+// #87964: one released burst must not scan windows, prepare unused phone text or wake parked mirrors.
+it.each([10, 100])('routes a burst of %i terminal switch failures once', (count) => {
+  vi.clearAllMocks()
+  routes.order.length = 0
+  const unsubs: Stop[] = []
+  let phone!: (event: RuntimeClientEvent) => void
+  let owned = true
+  const labels = vi.fn(() => ({}))
+  const pushes = vi.fn()
+  const failure = {
+    paneKey: PANE_KEY,
+    worktreeId: 'work',
+    receivedAt: NOW,
+    stateStartedAt: NOW,
+    reason: 'Limit'
+  }
+  const notice = { type: 'terminalAgentAttention', worktreeId: 'work' } as const
+  const event = { ...notice, switchFailure: failure }
+  new TerminalAgentPhonePush({
+    hasWindow: () => owned,
+    readWorkspaceLabels: labels,
+    dispatch: pushes,
+    onClientEvent: (listener) => {
+      phone = listener
+      return vi.fn()
+    },
+    readNotificationSettings: () => undefined,
+    readOrchestration: () => undefined,
+    readTerminalTitle: () => null,
+    readHookRow: () => null,
+    isWorkspaceMuted: () => false,
+    setTimer: () => {
+      throw new Error('Unexpected phone timer')
+    },
+    onHostStop: () => vi.fn(),
+    now: () => NOW
+  })
+  const onSet = vi.fn((_listen: (row: ReturnType<typeof makeRow>) => void) => vi.fn())
+  const onSwitchFailure = vi.fn((_listen: (failure: TerminalSwitchFailure) => void) => vi.fn())
+  vi.useFakeTimers()
+  vi.stubGlobal('window', { api: { agentStatus: { onSet, onSwitchFailure } } })
+  try {
+    const bridge = registerAgentStatusIpcBridge(unsubs)
+    unsubs.push(
+      bridge.disposeAsyncState,
+      bridge.unsubscribeStore,
+      registerRuntimeClientIpcBridge(unsubs, {})
+    )
+    phone(event)
+    sendAgentStatusToFullWindows({ ...failure, switchFailure: true }, undefined, null)
+    routes.paired('host', event)
+    const set = onSet.mock.calls[0][0]
+    const release = onSwitchFailure.mock.calls[0][0]
+    set(makeRow())
+    const keys = Array.from({ length: count }, (_, i) => `pane-${i}`)
+    let reads = 0
+    for (const paneKey of keys) {
+      set({
+        ...makeRow(),
+        get paneKey() {
+          reads++
+          return paneKey
+        }
+      })
+    }
+    reads = 0
+    for (const paneKey of keys) {
+      release({ ...failure, paneKey })
+    }
+    vi.advanceTimersByTime(33)
+    expect(reads).toBe(0)
+    expect(routes.order).toEqual(['batch', ...keys.map(() => 'status'), ...keys])
+    expect(routes.keyed).toHaveBeenCalledTimes(1)
+    expect(routes.list).not.toHaveBeenCalled()
+    expect(routes.send).toHaveBeenCalledTimes(1)
+    expect(routes.wake).not.toHaveBeenCalled()
+    expect(labels).not.toHaveBeenCalled()
+    expect(pushes).not.toHaveBeenCalled()
+    owned = false
+    phone(event)
+    phone(event)
+    routes.paired('host', notice)
+    expect(labels).toHaveBeenCalledTimes(1)
+    expect(pushes).toHaveBeenCalledTimes(1)
+    expect(routes.wake).toHaveBeenCalledTimes(1)
+  } finally {
+    unsubs.forEach((stop) => stop())
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
+})
+
 // PR #84263: each waiter used to rebuild the failed switch’s exclusion set.
 it.each([
   ['nested histories', 300, 9, NOW + 3600_000, 10, 45],

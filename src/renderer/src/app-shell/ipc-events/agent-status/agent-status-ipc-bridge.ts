@@ -1,3 +1,4 @@
+import { dispatchSwitchFailure } from '@/components/terminal-pane/notifications/dispatch-terminal-notification'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { syncAgentHookCompletionNotificationsForStoreUpdate } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { registerAgentStatusListeners } from './agent-status-listeners'
@@ -222,7 +223,15 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
     )
   }
 
+  const failures: Parameters<typeof dispatchSwitchFailure>[0][] = []
+  const stopFailures = window.api.agentStatus.onSwitchFailure?.((failure) =>
+    liveAgentStatusBurstTimer === null ? dispatchSwitchFailure(failure) : failures.push(failure)
+  )
+  if (stopFailures) {
+    unsubs.push(stopFailures)
+  }
   function flushLiveAgentStatusBurst(): void {
+    const releases = failures.length ? failures.splice(0) : undefined
     liveAgentStatusBurstTimer = null
     lastLiveAgentStatusApplyAt = Date.now()
     // Why: splice before publishing — synchronous Zustand subscribers can enqueue the next burst.
@@ -230,6 +239,7 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
     if (!applyLiveAgentStatusBatch(batch)) {
       lastLiveAgentStatusApplyAt = 0
     }
+    releases?.forEach(dispatchSwitchFailure)
   }
 
   function enqueueLiveAgentStatus(data: AgentStatusIpcPayload): void {
@@ -309,6 +319,7 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
         globalThis.clearTimeout(liveAgentStatusBurstTimer)
         liveAgentStatusBurstTimer = null
       }
+      failures.length = 0
       liveAgentStatusBurstQueue.length = 0
     },
     unsubscribeStore: unsubscribeAgentStatusStore

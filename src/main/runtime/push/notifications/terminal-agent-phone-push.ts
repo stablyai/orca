@@ -46,7 +46,7 @@ type PaneNews = {
   worktreeId: string
   paneKey: string
   workspaceExecutionHostId: ExecutionHostId | null
-  labels: TerminalAgentWorkspaceLabels
+  labels?: TerminalAgentWorkspaceLabels
   /** Hook detail; a bell or a title-only finish has none, as the window sends it. */
   row?: AgentStatusIpcPayload
   /** The idle title a title-only finish is worded with. */
@@ -147,16 +147,13 @@ export class TerminalAgentPhonePush {
         if (event.type === 'terminalSideEffects') {
           this.noteTerminalSideEffects(event.batch)
         } else if (event.type === 'terminalAgentAttention' && event.switchFailure) {
+          if (deps.hasWindow()) {
+            return
+          }
+          const { worktreeId, paneKey } = event.switchFailure
           const row = failedTerminalTurn(event.switchFailure)
-          const { worktreeId } = event
-          this.send({
-            source: 'agent-task-complete',
-            worktreeId,
-            paneKey: row.paneKey,
-            row,
-            workspaceExecutionHostId: null,
-            labels: this.readLabels(worktreeId, row.paneKey)
-          })
+          const source = 'agent-task-complete'
+          this.send({ source, worktreeId, paneKey, row, workspaceExecutionHostId: null }, false)
         }
       },
       { consumesTerminalSideEffects: true }
@@ -217,7 +214,6 @@ export class TerminalAgentPhonePush {
       source,
       worktreeId,
       paneKey,
-      ...news.labels,
       ...(news.terminalTitle ? { terminalTitle: news.terminalTitle } : {})
     }
     if (source === 'terminal-bell') {
@@ -267,6 +263,7 @@ export class TerminalAgentPhonePush {
     if (!reserveNotificationCooldown(this.recentDispatches, burstKey, now)) {
       return
     }
+    Object.assign(request, news.labels ?? this.readLabels(worktreeId, paneKey))
     const { title, body } = buildNotificationOptions(request, this.deps.translate)
     const notificationId = row
       ? buildAgentNotificationId({ worktreeId, paneKey, stateStartedAt: row.stateStartedAt })
