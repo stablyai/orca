@@ -13,6 +13,10 @@ import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useNow } from '../hooks/use-now'
 import type { HostProfile } from '../host-catalog/host-profile'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../src/shared/quick-open/quick-open-path-search'
 import { formatEventTime } from '../i18n/event-time-format'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
@@ -142,11 +146,12 @@ function ArtifactLibrary({
     }
     return [...bySlug.values()].sort((a, b) => b.updated - a.updated)
   }, [pages])
-  const needle = search.trim().toLowerCase()
+  const needle = search.trim()
   const { today, weekStart } = artifactDayBoundaries(now)
   const groups = useMemo(() => {
     if (needle) {
-      const matches = items.filter((item) => item.searchText.includes(needle))
+      const composed = toComposedSearchQuery(needle)
+      const matches = items.filter((item) => includesComposedSearchText(item.searchText, composed))
       return matches.length
         ? [{ key: 'results', title: t('artifacts.results', 'Search results'), data: matches }]
         : []
