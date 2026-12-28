@@ -1,5 +1,7 @@
 import type { RuntimeTerminalWaitBlockedReason } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { ChatHostRuntime } from '../../../session-tabs/chat/structured-chat-host-contract'
+import type { AgentMailPart } from '../../mailbox/agent-mail-part'
 import type { TerminalQueriesPart } from '../../../terminal/query/terminal-queries-part'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { WorkerDispatchRow } from '../../db/orchestration-records'
@@ -54,8 +56,11 @@ export function readWorkerStartScreen(
 
 /** Told once per Dispatch, whichever screens follow: the coordinator only needs to fetch a person. */
 export async function reportBlockedWorkerStart(
-  runtime: Pick<OrcaRuntimeService, 'notifyMessageArrived'> & {
-    parts: { queries: Pick<TerminalQueriesPart, 'readTerminal'> }
+  runtime: {
+    parts: {
+      mail: Pick<AgentMailPart, 'notifyMessageArrived'>
+      queries: Pick<TerminalQueriesPart, 'readTerminal'>
+    }
   },
   db: OrchestrationDb,
   dispatchId: string,
@@ -85,7 +90,7 @@ export async function reportBlockedWorkerStart(
     {
       getDb: () => db,
       isWaitingForMail: () => false,
-      notify: (to, type) => runtime.notifyMessageArrived(to, type)
+      notify: (to, type) => runtime.parts.mail.notifyMessageArrived(to, type)
     }
   )
 }
@@ -129,8 +134,8 @@ export function reportNeverReadyWorkerStart(
 export function settleRestartCutStart(
   db: OrchestrationDb,
   dispatchId: string,
-  runtime: Pick<OrcaRuntimeService, 'getRuntimeId' | 'notifyMessageArrived'> &
-    Partial<StructuredChatCloseRuntime>
+  runtime: Pick<OrcaRuntimeService, 'getRuntimeId'> & Partial<StructuredChatCloseRuntime>,
+  mail: Pick<AgentMailPart, 'notifyMessageArrived'>
 ): WorkerDispatchRow | undefined {
   const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   const runtimeId = runtime.getRuntimeId()
@@ -145,7 +150,7 @@ export function settleRestartCutStart(
     return reportFailedWorkerStart(
       db,
       worker,
-      (handle, type) => runtime.notifyMessageArrived(handle, type),
+      (handle, type) => mail.notifyMessageArrived(handle, type),
       chatBeforeBrief
         ? "Orca restarted after attaching the worker's chat and before sending this task's brief."
         : 'Orca restarted before this worker had a terminal or chat, so its agent never started.'
@@ -163,7 +168,7 @@ export function settleRestartCutStart(
   )
   closeCutStructuredWorkerSession(worker, runtime)
   reportNeverReadyWorkerStart(db, failed, undefined, (handle, type) =>
-    runtime.notifyMessageArrived(handle, type)
+    mail.notifyMessageArrived(handle, type)
   )
   return failed
 }
@@ -180,7 +185,7 @@ function closeCutStructuredWorkerSession(
   if (!sessionId) {
     return
   }
-  void runtime
+  void runtime.parts.chatHost
     .ensureStructuredAgentSessionHost()
     .then(() =>
       closeStructuredAgentSessionChild(sessionId, { evictedBy: 'worker-restart-cut', runtime })
@@ -195,15 +200,12 @@ function closeCutStructuredWorkerSession(
     })
 }
 
-type StructuredChatCloseRuntime = Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'> &
-  StructuredSessionSurfaceRuntime
+type StructuredChatCloseRuntime = ChatHostRuntime & StructuredSessionSurfaceRuntime
 
 function canCloseStructuredChat(
   runtime: Partial<StructuredChatCloseRuntime>
 ): runtime is StructuredChatCloseRuntime {
-  return (
-    typeof runtime.ensureStructuredAgentSessionHost === 'function' && runtime.parts !== undefined
-  )
+  return runtime.parts !== undefined
 }
 
 function structuredWorkerSessionId(effects: string): string | undefined {

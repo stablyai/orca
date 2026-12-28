@@ -21,8 +21,13 @@ import {
   createRuntimeTerminalFitHandlers,
   type RuntimeTerminalFitHandlers
 } from '../ipc/runtime-terminal-fit-handlers'
-import { setRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
+import {
+  setRuntimeDesktopSurface,
+  type RuntimeDesktopSurface
+} from '../runtime/construction/runtime-desktop-surface'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+
+export type BackendDesktopWindowSurface = Partial<RuntimeDesktopSurface>
 
 type PtyInvokeListener = Parameters<PtyIpcSurface['handle']>[1]
 type PtyOnListener = Parameters<PtyIpcSurface['on']>[1]
@@ -40,6 +45,7 @@ export type BackendTerminalIpcHost = {
     sendTerminalSideEffects: typeof sendTerminalSideEffects
   }
   attachRuntime(runtime: OrcaRuntimeService): void
+  setWindowSurface(surface: BackendDesktopWindowSurface | null): void
   invoke(params: BackendRuntimeTerminalInvokeParams, signal: AbortSignal): Promise<unknown>
   notify(params: BackendRuntimeTerminalNotifyParams): void
   cleanupSender(senderId: number): void
@@ -83,6 +89,7 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
 
   let documents: BackendTerminalDocumentRegistry | undefined
   let adopted: BackendAdoptedPtys | undefined
+  let windowSurface: BackendDesktopWindowSurface | null = null
   setPtyHostBindings({
     ipc: ipcSurface,
     windowKeyOfSender: (sender) => documents?.windowKeyOfSender(sender) ?? null,
@@ -91,10 +98,14 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
   })
   setRuntimeDesktopSurface({
     showNotification: () => false,
-    hasWindow: () => false,
-    hasLiveRenderer: () => false,
-    sendToWindow: () => false,
-    requestRenderer: () => Promise.reject(new Error('No renderer window available')),
+    hasWindow: (id) => windowSurface?.hasWindow?.(id) ?? false,
+    hasLiveRenderer: (id) => windowSurface?.hasLiveRenderer?.(id) ?? false,
+    sendToWindow: (id, ch, payload) => windowSurface?.sendToWindow?.(id, ch, payload) ?? false,
+    requestRenderer: (id, req) =>
+      windowSurface?.requestRenderer?.(id, req) ??
+      Promise.reject(new Error('No renderer window available')),
+    windowIdOfKey: (key) => windowSurface?.windowIdOfKey?.(key) ?? null,
+    rendererIdOfWindow: (id) => windowSurface?.rendererIdOfWindow?.(id) ?? null,
     isResourceViewVisible: (rendererId) => (admittedResourceViewCounts.get(rendererId) ?? 0) > 0
   })
 
@@ -180,9 +191,12 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
     },
     attachRuntime(runtime: OrcaRuntimeService): void {
       if (documents) {
-        runtime.windowOwnership.setPorts({ ptys: documents })
+        runtime.parts.window.windowOwnership.setPorts({ ptys: documents })
       }
       terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime.parts.views)
+    },
+    setWindowSurface(surface: BackendDesktopWindowSurface | null): void {
+      windowSurface = disposed ? null : surface
     },
 
     async invoke(params, signal): Promise<unknown> {
@@ -332,6 +346,7 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
       invokeHandlers.clear()
       onListeners.clear()
       terminalFitHandlers = null
+      windowSurface = null
       setPtyHostBindings({})
       setRuntimeDesktopSurface(null)
     }

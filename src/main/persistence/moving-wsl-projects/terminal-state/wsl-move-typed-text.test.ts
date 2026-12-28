@@ -116,7 +116,8 @@ beforeEach(async () => {
   const runtime = {
     parts: {
       layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) },
-      resume: { shutdownReconnectFactsFor: (session: unknown) => session }
+      resume: { shutdownReconnectFactsFor: (session: unknown) => session },
+      window: { windowOwnership: undefined }
     }
   } as unknown as OrcaRuntimeService
   registerSessionHandlers(store, runtime, ipcMain)
