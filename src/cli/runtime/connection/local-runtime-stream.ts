@@ -1,10 +1,10 @@
 import { createConnection } from 'node:net'
 import { randomUUID } from 'node:crypto'
-import { findTransport } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+import { findTransport } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
 import {
   isKeepaliveFrame,
   RuntimeRpcEnvelopeSchema
-} from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { daemonSocketDirIsTrusted } from '../../../main/daemon/endpoint/publication/daemon-socket-endpoint-path'
 import { readMetadata } from '../profile/metadata'
 import { RuntimeClientError, RuntimeRpcFailureError } from './types'

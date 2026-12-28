@@ -1,7 +1,7 @@
-import type { PairedRuntimeConnection } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { subscribeRemoteRuntimeTransport } from '../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
-import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { subscribeRemoteRuntimeTransport } from '#shared/remote-runtime/requests/remote-runtime-subscription-transport'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { errorMessage } from '#shared/errors/error-message'
 import { clientCapabilitiesFor } from './websocket-transport'
 import { RuntimeClientError, RuntimeRpcFailureError } from './types'
 import {

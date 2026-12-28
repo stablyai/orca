@@ -5,9 +5,9 @@ import { Buffer } from 'node:buffer'
 import { chmodSync, existsSync, rmSync } from 'node:fs'
 import type { RpcMessageContext, RpcTransport } from '../transport'
 import type { RpcBinarySender } from './rpc-binary-sender'
-import { MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES } from '../../../../shared/remote-runtime/rpc/local-runtime-rpc-limits'
-import { LOCAL_RUNTIME_STREAMING_METHODS } from '../../../../shared/remote-runtime/rpc/local-runtime-streaming-methods'
-import { WS_OUTBOUND_DEFAULT_MAX_QUEUED_BYTES } from '../../../../shared/network/websocket/ws-outbound-backpressure-queue'
+import { MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES } from '#shared/remote-runtime/rpc/local-runtime-rpc-limits'
+import { LOCAL_RUNTIME_STREAMING_METHODS } from '#shared/remote-runtime/rpc/local-runtime-streaming-methods'
+import { WS_OUTBOUND_DEFAULT_MAX_QUEUED_BYTES } from '#shared/network/websocket/ws-outbound-backpressure-queue'
 
 const RUNTIME_RPC_SOCKET_IDLE_TIMEOUT_MS = 30_000
 // Drop non-critical streaming binary frames when the local socket buffer backs up.

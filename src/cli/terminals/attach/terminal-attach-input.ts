@@ -1,4 +1,4 @@
-import { isUntypedTerminalInput } from '../../../shared/terminal/input/terminal-untyped-input'
+import { isUntypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
 import type { RuntimeStream } from '../../runtime/connection/runtime-stream-types'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { AttachInputPart } from './terminal-attach-input-scanner'

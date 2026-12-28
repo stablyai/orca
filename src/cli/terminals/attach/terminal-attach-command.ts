@@ -1,4 +1,3 @@
-import type { RuntimeTerminalRead } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import type { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError } from '../../runtime/connection/types'
@@ -77,7 +76,7 @@ export const terminalAttachHandler: CommandHandler = async ({ flags, client, cwd
 
 async function describeEnd(client: RuntimeClient, terminal: string): Promise<string> {
   try {
-    const read = await client.call<{ terminal: RuntimeTerminalRead }>('terminal.read', {
+    const read = await client.call('terminal.read', {
       terminal,
       limit: 1
     })

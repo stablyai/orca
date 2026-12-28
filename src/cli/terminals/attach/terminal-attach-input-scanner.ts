@@ -1,4 +1,4 @@
-import { terminalQueryReplyEnd } from '../../../shared/terminal/protocol/queries/terminal-query-reply'
+import { terminalQueryReplyEnd } from '#shared/terminal/protocol/queries/terminal-query-reply'
 
 // Ctrl-\ then q detaches; Ctrl-\ twice sends one Ctrl-\. Ctrl-\ is rarely bound and, unlike Ctrl-A/Ctrl-B, no shell or multiplexer leans on it.
 const PREFIX = '\u001c'
