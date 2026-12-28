@@ -77,7 +77,7 @@ async function startRuntime(
   })
   const writes: { ptyId: string; data: string }[] = []
   const listProcesses = vi.fn(async () => [])
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (ptyId, data) => {
       writes.push({ ptyId, data })
       return true

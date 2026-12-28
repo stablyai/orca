@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ipcMain, type BrowserWindow } from 'electron'
 
 const ipcHandlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
-vi.mock('electron', async (original) => ({
-  ...(await original<object>()),
+vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
       ipcHandlers.set(channel, handler)
@@ -275,21 +274,25 @@ describe('multi-window ownership write gates and writer attribution', () => {
     ])
     const closeSurfaceMock = vi.fn(async () => {})
     const runtime = {
-      windowOwnership: {
-        ready: Promise.resolve(),
-        ownerOf: (ws: WorkspaceIdentity) => owners.get(ws) ?? MAIN_WINDOW_KEY,
-        hasSecondaryClaims: () => true,
-        getWindowView: () => ({ activeWorkspace: null, activeRepoId: null }),
-        updateWindowView: () => {},
-        groups: {
-          ownerOfTab: (ws: WorkspaceIdentity) => owners.get(ws) ?? MAIN_WINDOW_KEY
-        }
-      },
-      resolveWorkspaceIdentity: (key: string) =>
-        key === SHARED_BOT_FOLDER
-          ? workspaceIdentityOf(SHARED_BOT_HOST, key)
-          : workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key),
       parts: {
+        window: {
+          windowOwnership: {
+            ready: Promise.resolve(),
+            ownerOf: (ws: WorkspaceIdentity) => owners.get(ws) ?? MAIN_WINDOW_KEY,
+            hasSecondaryClaims: () => true,
+            getWindowView: () => ({ activeWorkspace: null, activeRepoId: null }),
+            updateWindowView: () => {},
+            groups: {
+              ownerOfTab: (ws: WorkspaceIdentity) => owners.get(ws) ?? MAIN_WINDOW_KEY
+            }
+          }
+        },
+        catalog: {
+          resolveWorkspaceIdentity: (key: string) =>
+            key === SHARED_BOT_FOLDER
+              ? workspaceIdentityOf(SHARED_BOT_HOST, key)
+              : workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key)
+        },
         layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) },
         tabClose: { closeTerminalSurfaceFromRenderer: closeSurfaceMock }
       }
