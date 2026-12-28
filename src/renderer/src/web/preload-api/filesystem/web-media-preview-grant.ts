@@ -9,15 +9,46 @@ import {
 } from '../../../../../shared/file-access/remote-file-locator'
 import type { RemoteFilePreviewAddress } from '../../../../../shared/file-preview/remote-file-preview-address'
 import type { RuntimeFileReadChunkResult } from '../../../../../shared/file-content/runtime-file-read'
-import { unwrapRuntimeRpcResult } from '../../../runtime/rpc/calls/runtime-rpc-result'
+import {
+  RUNTIME_MEDIA_STREAM_PATH,
+  type RuntimeMediaStreamGrant
+} from '#shared/file-preview/runtime-media-stream'
+import {
+  RuntimeRpcCallError,
+  unwrapRuntimeRpcResult
+} from '../../../runtime/rpc/calls/runtime-rpc-result'
 import { readFileInChunks } from '../../../runtime/files/reads/runtime-paged-file-read'
 import type { RuntimeFileSnapshot } from '../../../runtime/files/reads/runtime-file-range-client'
 import { callEnvironmentEnvelope } from '../../runtime/client/web-runtime-calls'
+import { resolveEnvironment } from '../../runtime/client/web-runtime-session'
+import { getPreferredWebRuntimeConnection } from '../../pairing/web-runtime-environment'
 
 const WEB_MEDIA_PREVIEW_MAX_BYTES = 100 * 1024 * 1024
 const WEB_MEDIA_PREVIEW_URL_CACHE_LIMIT = 12
 
-/** Browsers have no orca-media scheme, so audio/video stream over files.readChunk into bounded Blob URLs. */
+/**
+ * Where this page may reach the runtime's media streams. Only its own origin: another one cannot carry
+ * a proxy's sign-in, and plain HTTP would expose bytes the encrypted socket protects.
+ */
+function mediaStreamBase(environmentId: string): string | null {
+  const { origin, protocol, hostname } = window.location
+  if (protocol !== 'https:' && hostname !== 'localhost' && hostname !== '127.0.0.1') {
+    return null
+  }
+  const { endpoint } = getPreferredWebRuntimeConnection(resolveEnvironment(environmentId))
+  const mount = new URL(endpoint).pathname.replace(/\/+$/, '')
+  return `${origin}${mount}${RUNTIME_MEDIA_STREAM_PATH}`
+}
+
+/** A proxy that forwards only the socket may answer any path with its own page, so check the type. */
+async function servesMedia(url: string): Promise<boolean> {
+  const reply = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(8000) }).catch(
+    () => null
+  )
+  return reply?.ok === true && /^(audio|video)\//.test(reply.headers.get('content-type') ?? '')
+}
+
+/** Browsers have no orca-media scheme, so audio/video play over HTTP ranges, or from a bounded Blob URL where they cannot. */
 export function createWebRuntimeFilePreviewGrant(): (args: RemoteFilePreviewAddress) => Promise<{
   content: string
   isBinary: true
@@ -65,6 +96,30 @@ export function createWebRuntimeFilePreviewGrant(): (args: RemoteFilePreviewAddr
           args.expectedEnvironmentPairingRevision
         )
       )
+    const streamBase = mediaStreamBase(args.environmentId)
+    if (streamBase) {
+      try {
+        const stream = await callPinned<RuntimeMediaStreamGrant>(
+          'files.openMediaStream',
+          statReq.params
+        )
+        const mediaUrl = `${streamBase}${stream.token}`
+        if (await servesMedia(mediaUrl)) {
+          return {
+            content: '',
+            isBinary: true,
+            mimeType: preview.mimeType,
+            mediaUrl,
+            size: stream.size
+          }
+        }
+      } catch (error) {
+        // An older or stricter host refuses the method; its chunk reads still answer.
+        if (!(error instanceof RuntimeRpcCallError)) {
+          throw error
+        }
+      }
+    }
     const paged = await readFileInChunks(
       {
         stat: () => callPinned<RuntimeFileSnapshot>(statReq.method, statReq.params),

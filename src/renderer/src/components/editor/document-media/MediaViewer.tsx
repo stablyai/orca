@@ -31,7 +31,8 @@ export default function MediaViewer({
   worktreeId,
   source,
   playbackCacheKey = null,
-  viewStateOwner
+  viewStateOwner,
+  onSourceExpired
 }: {
   src: string
   mimeType: string
@@ -41,6 +42,8 @@ export default function MediaViewer({
   source?: RuntimeFileReadArgs
   playbackCacheKey?: string | null
   viewStateOwner?: EditorTabViewStateOwner
+  /** Loads the file again once its HTTP address stops answering, as after a server restart. */
+  onSourceExpired?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const containerRef = useRef<HTMLDivElement>(null)
@@ -148,7 +151,17 @@ export default function MediaViewer({
     controls: true,
     preload: 'metadata',
     'aria-label': filePath.split(/[/\\]/).pop() || filePath,
-    onError: (): void => setFailed(true)
+    onError: (): void => {
+      if (!onSourceExpired || !src.startsWith('http')) {
+        setFailed(true)
+        return
+      }
+      // Why check: reloading a file that still answers would repeat its decode error forever.
+      void fetch(src, { method: 'HEAD' }).then(
+        (reply) => (reply.status === 404 ? onSourceExpired() : setFailed(true)),
+        () => setFailed(true)
+      )
+    }
   }
   return (
     <div

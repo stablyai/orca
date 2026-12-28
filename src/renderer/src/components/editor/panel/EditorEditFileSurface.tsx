@@ -177,6 +177,7 @@ export function EditorEditFileSurface({
           playbackCacheKey={pdfViewStateKey}
           viewStateOwner={viewStateOwner}
           source={fileContent.byteSource}
+          onSourceExpired={() => reloadContent(activeFile)}
         />
       )
     }

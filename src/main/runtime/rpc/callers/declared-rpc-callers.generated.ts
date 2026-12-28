@@ -1454,6 +1454,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     teammate: { class: 'scoped', hostWindow: 'none' }
   },
   'files.openDiff': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'files.openMediaStream': { phone: 'refused', teammate: 'refused' },
   'files.pathsExist': {
     phone: 'execution-host',
     phoneTaskFiles: true,

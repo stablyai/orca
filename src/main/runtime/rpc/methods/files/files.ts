@@ -4,6 +4,7 @@ import { folderConfinedTeammateOf } from '../../../../bots/team-share/teammate-w
 import { notShared, defineMethod, type RpcContext } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { FILE_WATCH_METHOD } from './files-watch-method'
+import { FILE_MEDIA_STREAM_METHOD } from './files-media-stream-method'
 import { FILE_MUTATION_METHODS } from './files-mutation-methods'
 import { dirListingPageCache } from './files-read-dir-page'
 import { FILE_STAGED_SAVE_METHODS } from './files-staged-save-methods'
@@ -352,6 +353,7 @@ export const FILE_METHODS = [
       )
     )
   }),
+  FILE_MEDIA_STREAM_METHOD,
   FILE_WATCH_METHOD,
   defineMethod({
     name: 'files.unwatch',

@@ -5,6 +5,7 @@ import {
 } from '#shared/terminal/input/terminal-input-kind'
 import { isUntypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
 import type { RuntimeTerminalAttention } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { runtimeMediaStreams } from '../../files/runtime-media-streams'
 import type { RuntimeTerminalDriverController } from '../driver/runtime-terminal-driver-controller'
 import type { LegacyPhoneResize } from '../layout/legacy-phone-resize'
 import type { MobileDisplayModes } from '../layout/mobile-display-modes'
@@ -174,6 +175,7 @@ export class TerminalViewsPart implements TerminalViews {
 
   onClientDisconnected(clientId: string): void {
     this.deps.commands().files.terminalArtifacts.revokeTerminalFileGrantsForClient(clientId)
+    runtimeMediaStreams.releaseClient(clientId)
     this.terminalSizes.phoneDepartures.disconnect(clientId)
     this.remoteViewers.reportFocusLost(clientId)
     forgetDeviceTheme(clientId)

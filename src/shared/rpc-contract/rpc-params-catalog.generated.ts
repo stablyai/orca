@@ -518,6 +518,7 @@ import {
   TapParams,
   TypeParams
 } from './emulator/emulator-params'
+import { MediaStreamFile } from './filesystem/files-media-stream-params'
 import {
   FileCommitUpload,
   FileCopy,
@@ -1958,6 +1959,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'files.listMarkdownDocuments': WorktreeSelector,
   'files.open': FileOpenTab,
   'files.openDiff': FileOpenDiff,
+  'files.openMediaStream': MediaStreamFile,
   'files.pathsExist': FilePathsExist,
   'files.read': FileRead,
   'files.readChatImage': ChatImageRead,
