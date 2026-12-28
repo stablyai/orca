@@ -1,12 +1,26 @@
 [
-    {
-        "name": "skill-agents-fix",
-        "sha": "0d0f1137c3adcddd52f8fd192c037e0813cf7650",
-        "plain": true
-    },
-    {
-        "name": "skill-agents-main",
-        "sha": "3737e41a333031e72763ad3f5a70cea84860d4b9",
-        "plain": true
-    }
+  {
+    "name": "cand-update",
+    "sha": "2ebdd451198dcdfac578d40641ad5e927e40d763"
+  },
+  {
+    "name": "cand-auto",
+    "sha": "2ebdd451198dcdfac578d40641ad5e927e40d763"
+  },
+  {
+    "name": "cand-chatmove",
+    "sha": "2ebdd451198dcdfac578d40641ad5e927e40d763"
+  },
+  {
+    "name": "cand-text-quit",
+    "sha": "2ebdd451198dcdfac578d40641ad5e927e40d763"
+  },
+  {
+    "name": "cand-online",
+    "sha": "2ebdd451198dcdfac578d40641ad5e927e40d763"
+  },
+  {
+    "name": "cand-held-host",
+    "sha": "2ebdd451198dcdfac578d40641ad5e927e40d763"
+  }
 ]
