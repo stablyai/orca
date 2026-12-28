@@ -27,7 +27,10 @@ import * as hashes from '../../codex/trust/hooks/codex-hook-hash-lookup'
 import { grantCodexProjectTrust } from '../../codex/trust/project-trust/codex-project-trust-transaction'
 import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
 import { startDesktopAgentHooks } from './managed-agent-hook-startup'
-import { _internals as reconciliation } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
+import {
+  _internals as reconciliation,
+  startCodexHooks
+} from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 
 import {
   applyAgentStatusHooksEnabled,
@@ -277,6 +280,29 @@ describe('managed hook selection', () => {
     expect(status.managedHooksPresent).toBe(false)
     expect(readFileSync(runtimeHooks, 'utf8')).not.toContain(managedScriptFileName('codex'))
     expect(readFileSync(runtimeHooks, 'utf8')).toContain('keep-me')
+  })
+
+  it('removes an SSH registration without replacing account-specific hooks with the host defaults', async () => {
+    const { runtimeHomePath, runtimeHooks, systemHooks } = codexHomes()
+    writeFileSync(systemHooks, codexStopHook('echo system'))
+    const managed = {
+      type: 'command',
+      command: `/bin/sh "/old/agent-hooks/${managedScriptFileName('codex')}"`
+    }
+    const user = { hooks: [{ type: 'command', command: 'echo account' }] }
+    writeFileSync(runtimeHooks, JSON.stringify({ hooks: { Stop: [{ hooks: [managed] }, user] } }))
+    startCodexHooks({
+      pathReady: Promise.resolve(),
+      isEnabled: () => false,
+      isAdmitted: () => true,
+      resolveAccountHomes: () => ({ kind: 'in-place', paths: [runtimeHomePath] }),
+      resolveLaunchHome: () => null
+    })
+
+    await applyAgentStatusHooksEnabled(false, allSelected, { agents: ['codex'] })
+
+    expect(JSON.parse(readFileSync(runtimeHooks, 'utf8'))).toEqual({ hooks: { Stop: [user] } })
+    expect(readFileSync(systemHooks, 'utf8')).toBe(codexStopHook('echo system'))
   })
 
   function configMirror(

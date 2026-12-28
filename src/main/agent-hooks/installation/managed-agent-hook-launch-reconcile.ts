@@ -40,7 +40,7 @@ import { findOptionOccurrence } from '#shared/cli/command-option-occurrence'
 import { resolveLocalWindowsAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { isHookStartupQuitting, pendingAgentHookBirthProof } from './agent-hook-birth-proof'
-import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { pendingLoginShellAgentHomes } from './agent-home-login-shell'
 import { recordManagedHookInstallFailure } from './install-telemetry'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
@@ -352,5 +352,10 @@ export async function reconcileManagedAgentHooksForLaunch(
     return
   }
   // A slow CLI or profile check can finish after launch, still serialized with any later opt-out.
-  await withTimeout(installForTerminal(getSettings, agent), 3_000, undefined)
+  const ready = await withTimeoutResult(installForTerminal(getSettings, agent), 3_000)
+  if (!ready.ok) {
+    console.warn(
+      `[agent-hooks] ${agent} hook setup is still running after 3s. This session may miss live status.`
+    )
+  }
 }

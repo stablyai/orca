@@ -18,10 +18,12 @@ type HookStatus = AgentHookInstallStatus | void
 /** Accounts can switch while a repair waits, so a failure names the home it belongs to. */
 type HookResult = { status: AgentHookInstallStatus; home: CodexHookHomeChoice } | undefined
 
+export type CodexHookAccountHomes = { kind: 'mirrored' | 'in-place'; paths: string[] }
+
 type ReconcileConfig = {
   isEnabled: () => boolean
   isAdmitted?: () => boolean
-  resolveAccountHomes?: () => string[]
+  resolveAccountHomes?: () => CodexHookAccountHomes
   prepareManagedHome?: (home: string) => Promise<HookStatus>
   /** Next native pane's CODEX_HOME; null for ~/.codex, throws while unknown. */
   resolveLaunchHome: () => string | null
@@ -98,8 +100,8 @@ export function reconcileCodexHooksForLaunch(): Promise<HookResult> {
   )
 }
 
-export function resolveCodexHookAccountHomes(): string[] {
-  return config?.isAdmitted?.() ? (config.resolveAccountHomes?.() ?? []) : []
+export function resolveCodexHookAccountHomes(): CodexHookAccountHomes | undefined {
+  return config?.isAdmitted?.() ? config.resolveAccountHomes?.() : undefined
 }
 
 /** Status follows the next native pane's home; CLI processes default to ~/.codex. */

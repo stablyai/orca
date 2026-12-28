@@ -224,7 +224,7 @@ export class CodexHookService {
     return readCurrentCodexHookStatus(...args)
   }
 
-  /** App start and explicit enablement may convert older builds' real-home entries. */
+  /** Explicit repairs can replace outdated real-home entries. */
   async reconcileHooks(): Promise<AgentHookInstallStatus> {
     this.localLaunchPreparation.clear()
     const writeScript = (): AgentHookInstallStatus | undefined => {
@@ -312,7 +312,7 @@ export class CodexHookService {
   remove(): Promise<AgentHookInstallStatus> {
     this.localLaunchPreparation.clear()
     const accounts = resolveCodexHookAccountHomes()
-    if (accounts.length) {
+    if (accounts?.paths.length) {
       return removeCodexAccountHooks(accounts, () => this.removeSharedHooks())
     }
     return this.removeSharedHooks()

@@ -1,3 +1,5 @@
+import type { CodexHookAccountHomes } from '../reconciliation/codex-hook-reconcile'
+import { getInPlaceCodexHookHome } from '../../trust/hooks/codex-hook-orca-approvals'
 import { getRealHomeHooksJsonPath } from '../reconciliation/codex-real-home-hooks-json'
 import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { readEveryKnownCodexHookHashesAsync } from '../../trust/hooks/codex-hook-hash-lookup'
@@ -88,13 +90,26 @@ async function removalFailure(
 }
 
 export async function removeCodexAccountHooks(
-  accounts: string[],
+  accounts: CodexHookAccountHomes,
   removeShared: () => Promise<AgentHookInstallStatus>
 ): Promise<AgentHookInstallStatus> {
   const matches = createManagedCommandMatcher(getCodexManagedScriptFileName())
   let failure: AgentHookInstallStatus | undefined
-  for (const runtimeHomePath of accounts) {
+  const inPlaceHashes =
+    accounts.kind === 'in-place' ? await readEveryKnownCodexHookHashesAsync() : undefined
+  for (const runtimeHomePath of accounts.paths) {
     const configPath = getConfigPath(runtimeHomePath)
+    if (inPlaceHashes) {
+      // SSH accounts have their own user hooks. Never rebuild them from the host's ~/.codex.
+      const result = await removeRealHomeCodexHookForOptOut(
+        inPlaceHashes,
+        getInPlaceCodexHookHome(runtimeHomePath)
+      )
+      if (result !== 'removed') {
+        failure ??= await removalFailure(configPath, result)
+      }
+      continue
+    }
     const result = await runExclusivelyForRuntimeAndSystemTrustConfig(runtimeHomePath, async () => {
       const raw = await readFile(configPath, 'utf8').catch((error: unknown) => {
         if (isDefinitiveAbsence(error)) {

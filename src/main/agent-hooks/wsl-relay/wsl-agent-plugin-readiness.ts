@@ -33,6 +33,8 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
     return true
   }
   const claude = agent === 'claude' && args.settings?.claudeSubagentNavigationEnabled !== false
+  // Only plugins that need a guest path in the initial PTY environment get the longer wait.
+  const needsPluginPath = claude || ['pi', 'omp', 'opencode', 'opencode2'].includes(agent)
   const distro = args.distro ?? null
   // Ensuring the relay launches wsl.exe; a passive restore must not start a stopped distro.
   if (await blockedWslDistroForExec(distro)) {
@@ -62,7 +64,10 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
           )
         ),
       new Promise<boolean>((resolve) => {
-        timer = setTimeout(() => resolve(false), args.timeoutMs ?? 10_000)
+        timer = setTimeout(
+          () => resolve(false),
+          args.timeoutMs ?? (needsPluginPath ? 10_000 : 3_000)
+        )
       })
     ])
   } finally {
