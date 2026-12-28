@@ -1,7 +1,7 @@
 // A comment's images and files on the phone, as the desktop draws them: images fitted to the card (one
 // at its own shape, two side by side, more in rows of three; past six, five and a "+N"), read from the
 // bot's host, opening the image viewer over all of them; files as buttons that open like file links.
-import { useMemo, useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import {
   Image,
   Platform,
@@ -358,34 +358,6 @@ export function MobileCommentFileLinks({
           </Text>
         )
       })}
-    </View>
-  )
-}
-
-/** `children` (the comment's words), then its images, then its files as links. */
-export function MobileBotItemCommentAttachments({
-  data,
-  client,
-  onOpenFile,
-  fontScale = 1,
-  children
-}: MobileBotItemAttachmentSource & {
-  data: Record<string, unknown>
-  fontScale?: number
-  children?: ReactNode
-}) {
-  const images = useMemo(() => botItemCommentImages(data), [data])
-  const { files } = botItemCommentFiles(typeof data.text === 'string' ? data.text : '')
-  // Store paths read from the attachment store, which needs no workspace.
-  const imageSource = useMemo(() => (client ? { client, worktreeId: '' } : null), [client])
-  if (images.length === 0 && files.length === 0) {
-    return children
-  }
-  return (
-    <View>
-      {children}
-      <MobileBotItemCommentImages images={images} source={imageSource} />
-      <MobileCommentFileLinks files={files} onOpenFile={onOpenFile} fontScale={fontScale} />
     </View>
   )
 }

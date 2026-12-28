@@ -13,7 +13,7 @@ import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { botItemCommentImages, type BotItem } from '../../../../../../shared/bots/items/bot-items'
-import { collectBotItemInlineImageMatches } from '../../../../../../shared/bots/bot-item-inline-images'
+import { collectBotItemInlineImageMatches } from '#shared/bots/bot-item-inline-images'
 import { botItemCommentFiles } from '../../../../../../shared/bots/items/bot-item-comment-files'
 import {
   createBotItemSendingCueHook,
