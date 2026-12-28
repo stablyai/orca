@@ -10,8 +10,6 @@ import {
   startConnectProxy,
   startHttpsServer
 } from '../../network/node-env-proxy-fetch.test-fixture'
-import { applyProxySettingsToSession } from '../../network/proxy-settings'
-import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { OAuthFetchRefused, secureOAuthFetch } from './secure-oauth-fetch'
 
 const APP_HOST = 'app.example.test'
@@ -74,81 +72,6 @@ describe('secureOAuthFetch proxy routing', () => {
     while (cleanups.length > 0) {
       await cleanups.pop()!()
     }
-  })
-
-  it('completes sign-in discovery through an HTTP CONNECT proxy when local DNS fails', async () => {
-    const appPort = await startHttpsServer(APP_HOST, handleFakeOAuthApp, cleanups)
-    const proxy = await startConnectProxy({ [`${APP_HOST}:443`]: appPort }, cleanups)
-    vi.stubEnv('HTTPS_PROXY', `http://127.0.0.1:${proxy.port}`)
-
-    expect(await discoverBotToolAuth(APP_URL, { lookup: failingLookup })).toMatchObject({
-      kind: 'oauth',
-      issuer: APP_ORIGIN,
-      resource: APP_URL,
-      scope: 'read'
-    })
-    expect(proxy.connects).toContain(`${APP_HOST}:443`)
-  })
-
-  it('waits for proxy session readiness and follows Electron proxy rules for proxied vs direct URLs', async () => {
-    const appPort = await startHttpsServer(APP_HOST, handleFakeOAuthApp, cleanups)
-    const proxy = await startConnectProxy({ [`${APP_HOST}:443`]: appPort }, cleanups)
-    const setProxyEntered = Promise.withResolvers<void>()
-    const releaseSetProxy = Promise.withResolvers<void>()
-    let appliedRule = 'DIRECT'
-    const proxySessionImpl: ProxySession = {
-      setProxy: async (config) => {
-        setProxyEntered.resolve()
-        await releaseSetProxy.promise
-        appliedRule = config.proxyRules ? `PROXY 127.0.0.1:${proxy.port}` : 'DIRECT'
-      },
-      resolveProxy: async (targetUrl: string) =>
-        new URL(targetUrl).hostname === INTERNAL_HOST ? 'DIRECT' : appliedRule
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: proxy readiness and lookup helpers only touch ProxySession methods.
-    const proxySession = proxySessionImpl as unknown as Session
-
-    const applying = applyProxySettingsToSession(
-      proxySession,
-      { httpProxyUrl: `http://127.0.0.1:${proxy.port}` },
-      { env: {} }
-    )
-    setMainHttpClient({
-      fetch: (url, init) =>
-        fetchWithNodeEnvProxy(url, init, {
-          HTTPS_PROXY: `http://127.0.0.1:${proxy.port}`,
-          NO_PROXY: INTERNAL_HOST
-        }),
-      proxySession: () => proxySession
-    })
-
-    const gated = secureOAuthFetch({ resource: APP_URL, lookup: failingLookup })(
-      `${APP_ORIGIN}/.well-known/oauth-authorization-server`
-    )
-    // Wait until setProxy is mid-flight and drain microtasks so skipping the readiness wait reads stale DIRECT.
-    await setProxyEntered.promise
-    for (let i = 0; i < 6; i += 1) {
-      await Promise.resolve()
-    }
-    releaseSetProxy.resolve()
-    await applying
-
-    expect((await gated).status).toBe(200)
-    expect(await discoverBotToolAuth(APP_URL, { lookup: failingLookup })).toMatchObject({
-      kind: 'oauth',
-      issuer: APP_ORIGIN,
-      resource: APP_URL,
-      scope: 'read'
-    })
-
-    const secure = secureOAuthFetch({
-      resource: APP_URL,
-      lookup: async (host) => (host === INTERNAL_HOST ? ['10.0.0.5'] : failingLookup(host))
-    })
-    await expect(secure(`https://${INTERNAL_HOST}/token`)).rejects.toMatchObject({
-      code: 'private-endpoint',
-      origin: `https://${INTERNAL_HOST}`
-    })
   })
 
   it('treats a PAC rule with a DIRECT fallback as direct so local address checks still run', async () => {

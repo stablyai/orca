@@ -1,24 +1,21 @@
 import bridgePath from '../../../resources/notebook/kernel-bridge.py?asset&asarUnpack'
 import { spawnProcess } from '@orca/process-host'
 import { forceTerminateProcessTree } from '@orca/process-host/process-tree-termination'
-import { createNdjsonParser } from '../../shared/json-stream/main-process-ndjson-framer'
+import { createNdjsonParser } from '#shared/json-stream/main-process-ndjson-framer'
 import {
   KERNEL_OUTPUT_TYPES,
   type KernelFrame,
   type KernelStartResult
-} from '../../shared/editor/notebooks/notebook-kernel-types'
+} from '#shared/editor/notebooks/notebook-kernel-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const STDERR_TAIL_CHARS = 4000
 const SHUTDOWN_GRACE_MS = 5000
 
 type BridgeFrame = KernelFrame | { type: 'ready' } | { type: 'missing'; externallyManaged: boolean }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function parseFrame(value: unknown): BridgeFrame | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const { type, content } = value
@@ -36,7 +33,7 @@ function parseFrame(value: unknown): BridgeFrame | null {
     }
   }
   const outputType = KERNEL_OUTPUT_TYPES.find((candidate) => candidate === type)
-  return outputType && isRecord(content) ? { type: outputType, content } : null
+  return outputType && isPlainRecord(content) ? { type: outputType, content } : null
 }
 
 export function createFrameReader(onFrame: (frame: BridgeFrame) => void): (text: string) => void {

@@ -11,6 +11,7 @@ export const ORCHESTRATION_MUTATION_REQUEST_METHODS = [
     access: { kind: 'reads', server: 'on', targets: { request: 'request' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RequestShowParams,
     // Read durable receipts without writing/mutating again; keep this recovery query outside ORCHESTRATION_MUTATION_METHODS.
     handler: (
@@ -20,8 +21,9 @@ export const ORCHESTRATION_MUTATION_REQUEST_METHODS = [
       const db = runtime.getOrchestrationDb()
       // Receipt caller keys come from the paired fingerprint or the local mutation identity.
       const callerFingerprint =
-        authenticatedCallerFingerprint ?? db.getOrCreateLocalMutationCallerFingerprint()
-      const row = db.getMutationReceipt(callerFingerprint, params.request)
+        authenticatedCallerFingerprint ??
+        db.mutationReceipts.getOrCreateLocalMutationCallerFingerprint()
+      const row = db.mutationReceipts.getMutationReceipt(callerFingerprint, params.request)
       if (!row) {
         return {
           requestId: params.request,

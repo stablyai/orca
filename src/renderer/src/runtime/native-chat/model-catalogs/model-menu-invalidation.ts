@@ -18,6 +18,8 @@ import {
   subscribeHostStructuredAgents
 } from '../agent-catalogs/host-structured-agents'
 import { runtimeEnvironmentContinuityStamp } from '../../rpc/environment-revisions/runtime-environment-revision'
+import { structuredAgentSessionHostKey } from '../host-capabilities/structured-agent-session-host-capability'
+import { subscribeHostModelCatalogForgotten } from './host-model-catalog-snapshots'
 
 export function modelMenuRequestContext(target: RuntimeClientTarget): string {
   const state = useAppStore.getState()
@@ -80,9 +82,16 @@ export function subscribeModelMenuInvalidation(
       invalidate()
     }
   })
+  const hostKey = structuredAgentSessionHostKey(target)
+  const stopForgotten = subscribeHostModelCatalogForgotten((forgottenHostKey, _agents, options) => {
+    if (forgottenHostKey === hostKey && options?.invalidateMenus === true) {
+      invalidate()
+    }
+  })
   return () => {
     stopAgents()
     stopHost()
     stopStore()
+    stopForgotten()
   }
 }

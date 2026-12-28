@@ -63,6 +63,13 @@ export type AgentListSection = Readonly<{
 
 type GroupDraft = { key: string; title?: string; hostId?: string; rows: AgentListRow[] }
 
+// A relayed host's workspace can share the desktop's worktree id; the host keeps them apart.
+export function agentRowWorkspaceKey({ hostId, entry }: AgentListRow): string {
+  return entry.executionHost
+    ? `${hostId}:${entry.executionHost.id}:${entry.worktreeId}`
+    : `${hostId}:${entry.worktreeId}`
+}
+
 function groupRows(
   rows: readonly AgentListRow[],
   keyOf: (row: AgentListRow) => Omit<GroupDraft, 'rows'>
@@ -241,10 +248,7 @@ export function buildAgentList(
   const drafts =
     view.groupBy === 'workspace'
       ? groupRows(rows, (row) => ({
-          // A relayed host's workspace can share the desktop's worktree id; the host keeps them apart.
-          key: row.entry.executionHost
-            ? `${row.hostId}:${row.entry.executionHost.id}:${row.entry.worktreeId}`
-            : `${row.hostId}:${row.entry.worktreeId}`,
+          key: agentRowWorkspaceKey(row),
           title: row.entry.workspaceName,
           hostId: row.hostId
         }))

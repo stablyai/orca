@@ -1,6 +1,6 @@
 // Connectors' rows: the shared list's entries (the desktop's BotConnectorsSection rows), each with the
 // status the owner acts on, as the phone's reads give it.
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
+import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
 import { Fragment, type ReactNode } from 'react'
 import { Blocks } from 'lucide-react-native'
 import {
@@ -16,10 +16,10 @@ import {
   botConnectorEntries,
   botToolAppSignsIn,
   type BotConnectorEntry
-} from '../../../../src/shared/bots/bot-connector-entries'
+} from '../../../../src/shared/bots/connectors/bot-connector-entries'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
-import type { BotAccessConnector } from '../../../../src/shared/bots/bot-access-reach'
-import { botConnectorTitleLine } from '../../../../src/shared/bots/bot-connector-titles'
+import type { BotAccessConnector } from '../../../../src/shared/bots/access/bot-access-reach'
+import { botConnectorTitleLine } from '../../../../src/shared/bots/connectors/bot-connector-titles'
 import type { BotToolProblem } from '../../../../src/shared/bot-tools'
 import type { PhoneOwnTool } from '../tools/bot-tool-operations'
 import type { IMessageCard } from '../../../../src/shared/connector-imessage-contract'
@@ -29,15 +29,16 @@ import { ListRow } from '../../components/list/ListGroup'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { MobilePalette } from '../../theme/mobile-theme'
 import type { MobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
-import type { PhoneBot } from '../host-bots-operations'
-import { MobileBotTextButton } from '../MobileBotTextButton'
-import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
+import type { PhoneBot } from '../core/host-bots-operations'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
+import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import { ToolRow } from '../tools/MobileBotToolsPage'
 import type { ConnectorPage } from './connector-pages'
+import type { TeammateConnection } from './use-teammate-connection'
 import { slackRowFace } from './mobile-slack-copy'
 import type { PhoneSlackView } from './use-phone-bot-slack'
 import type { PhoneLinearView } from './use-phone-connector-account'
-import { botMcpAppLine } from '../../../../src/shared/bots/bot-app-lines'
+import { botMcpAppLine } from '../../../../src/shared/bots/connectors/bot-app-lines'
 import { AppLogoMark } from './MobileBotAddConnector'
 
 const ICON = 20
@@ -96,6 +97,7 @@ export type ConnectorRowsInput = {
   setPage: (page: ConnectorPage) => void
   /** Settings' save, which Add back uses; null while it can't save. */
   save: ((updates: BotUpdateParams['updates']) => unknown) | null
+  setConnection: TeammateConnection | null
   t: Translate
   colors: MobilePalette
 }
@@ -405,7 +407,14 @@ function composioProblemLine(problem: 'key' | 'unread', t: Translate): string {
 function removedGitHubRows(input: ConnectorRowsInput): ReactNode[] {
   const { bot, githubState, t } = input
   const removed = bot.github?.removedInstallationIds ?? []
-  const save = input.save
+  const { save, setConnection } = input
+  if (bot.shareViewer && !setConnection) {
+    return []
+  }
+  const addBack = (id: string) =>
+    bot.shareViewer
+      ? setConnection?.({ source: 'github', id, on: true })
+      : save?.({ github: { removedInstallationIds: removed.filter((entry) => entry !== id) } })
   return (githubState?.account ? githubState.installations : [])
     .filter((entry) => removed.includes(entry.installationId))
     .map((org) => (
@@ -421,13 +430,7 @@ function removedGitHubRows(input: ConnectorRowsInput): ReactNode[] {
             })}
             disabled={!save}
             // Puts the bot back in the org with no GitHub trip.
-            onPress={() =>
-              save?.({
-                github: {
-                  removedInstallationIds: removed.filter((id) => id !== org.installationId)
-                }
-              })
-            }
+            onPress={() => addBack(org.installationId)}
           />
         }
       />

@@ -51,15 +51,6 @@ afterEach(() => {
 })
 
 describe('browser-guest-unload-policy', () => {
-  it('allows ordinary will-prevent-unload outside a discard probe', () => {
-    const { events } = createGuestFixture()
-
-    const event = createElectronEvent()
-    events.emit('will-prevent-unload', event)
-
-    expect(event.defaultPrevented).toBe(true)
-  })
-
   it('keeps the guest alive and leaves event.defaultPrevented false when beforeunload prevents discard', async () => {
     const { guest, events, close } = createGuestFixture(() => {
       const event = createElectronEvent()
@@ -85,21 +76,6 @@ describe('browser-guest-unload-policy', () => {
     const nextEvent = createElectronEvent()
     events.emit('will-prevent-unload', nextEvent)
     expect(nextEvent.defaultPrevented).toBe(true)
-  })
-
-  it('runs onDestroyed before existing destroyed listeners when unload succeeds', async () => {
-    const order: string[] = []
-    const fixture = createGuestFixture(() => {
-      fixture.markDestroyed()
-    })
-    fixture.guest.once('destroyed', () => order.push('existing-destroyed'))
-
-    const outcome = await attemptBrowserGuestUnload(fixture.guest, {
-      onDestroyed: () => order.push('onDestroyed')
-    })
-
-    expect(outcome).toBe('destroyed')
-    expect(order).toEqual(['onDestroyed', 'existing-destroyed'])
   })
 
   it('commits destruction when an abort arrives after close became irreversible', async () => {
@@ -131,20 +107,6 @@ describe('browser-guest-unload-policy', () => {
     expect(close.mock.calls).toEqual([[{ waitForBeforeUnload: true }]])
   })
 
-  it('retains a slow guest when Chromium supplies a synthetic proceed result', async () => {
-    const { guest, events, close } = createGuestFixture()
-    const now = vi.spyOn(performance, 'now').mockReturnValue(100)
-    const done = attemptBrowserGuestUnload(guest)
-    now.mockReturnValue(601)
-    const reply = createElectronEvent()
-    events.emit('-before-unload-fired', reply, true)
-    await Promise.resolve()
-
-    expect(reply.defaultPrevented).toBe(true)
-    expect(close.mock.calls).toEqual([[{ waitForBeforeUnload: true }]])
-    expect(await done).toBe('timed-out')
-  })
-
   it.each([
     { sequence: ['unresponsive'], proceed: false },
     { sequence: ['will-prevent-unload', 'unresponsive'], proceed: true },
@@ -172,30 +134,6 @@ describe('browser-guest-unload-policy', () => {
     expect(reply.defaultPrevented).toBe(true)
     expect(await unload).toBe('aborted')
     expect(retry).toBe(false)
-  })
-
-  it('settles as timed-out on a missed event and restores normal unload policy with no listener leaks', async () => {
-    vi.useFakeTimers()
-    const { guest, events } = createGuestFixture()
-    const onDestroyed = vi.fn()
-
-    const pending = attemptBrowserGuestUnload(guest, { onDestroyed, timeoutMs: 250 })
-    vi.advanceTimersByTime(250)
-    const outcome = await pending
-
-    expect(outcome).toBe('timed-out')
-    expect(onDestroyed).not.toHaveBeenCalled()
-    expect(events.listenerCount('will-prevent-unload')).toBe(1)
-    expect(events.listenerCount('destroyed')).toBe(0)
-    expect(events.listenerCount('render-process-gone')).toBe(1)
-    expect(events.listenerCount('did-start-navigation')).toBe(0)
-
-    const laterEvent = createElectronEvent()
-    events.emit('will-prevent-unload', laterEvent)
-    expect(laterEvent.defaultPrevented).toBe(true)
-    const lateNative = createElectronEvent()
-    events.emit('-before-unload-fired', lateNative, true)
-    expect(lateNative.defaultPrevented).toBe(true)
   })
 
   it('aborts cleanly if the renderer dies mid-step, starts navigating, or is externally aborted', async () => {

@@ -119,7 +119,7 @@ function serverPublishesWorkspace(
   environmentId: string,
   serverHostId: ExecutionHostId
 ): boolean {
-  if (getFixedWorkspaceOperationRoute(worktreeId)) {
+  if (getFixedWorkspaceOperationRoute(worktreeId, state)) {
     return false
   }
   const scope = parseWorkspaceKey(worktreeId)

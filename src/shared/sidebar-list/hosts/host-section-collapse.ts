@@ -1,6 +1,6 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { Row } from '../row-types'
-import type { HostSectionRow } from './host-section-rows'
+import { getRowHostId, type HostSectionRow } from './host-section-rows'
 import {
   ALL_GROUP_KEY,
   PINNED_GROUP_KEY,
@@ -68,11 +68,36 @@ function getGroupsUnderCollapsedGroup(
   return hidden
 }
 
+/** A flat list draws no host headers: a header over nested rows from other hosts has its top rows' host. */
+function getTopRowsHostId(
+  rows: readonly HostSectionRow[],
+  headerIndex: number,
+  defaultHostId: ExecutionHostId
+): ExecutionHostId | undefined {
+  let hostId: ExecutionHostId | undefined
+  for (let i = headerIndex + 1; i < rows.length; i += 1) {
+    const row = rows[i]
+    if (row.type === 'header' || row.type === 'host-header') {
+      break
+    }
+    if ((row.type !== 'item' && row.type !== 'folder-workspace') || row.depth > 0) {
+      continue
+    }
+    const rowHostId = getRowHostId(row, defaultHostId) ?? undefined
+    if (hostId && rowHostId !== hostId) {
+      return undefined
+    }
+    hostId = rowHostId
+  }
+  return hostId
+}
+
 export function scopeHostSectionCollapse(args: {
   rows: readonly HostSectionRow[]
   /** The rows addHostSectionRows sectioned: every project group header the plan listed. */
   plannedRows: readonly Row[]
   collapsedGroups: ReadonlySet<string>
+  defaultHostId: ExecutionHostId
 }): HostSectionRow[] {
   const groupsUnderCollapsedGroup = getGroupsUnderCollapsedGroup(
     args.plannedRows,
@@ -81,7 +106,7 @@ export function scopeHostSectionCollapse(args: {
   let sectionCollapsed = false
   // A collapsed project group hides its host section's rows until a header at its depth or above.
   let collapsedGroupDepth: number | null = null
-  return args.rows.flatMap((row): HostSectionRow[] => {
+  return args.rows.flatMap((row, index): HostSectionRow[] => {
     if (row.type === 'host-header') {
       sectionCollapsed = false
       collapsedGroupDepth = null
@@ -108,7 +133,7 @@ export function scopeHostSectionCollapse(args: {
         row.hostId ??
         (row.hostWorktreeCounts?.size === 1
           ? row.hostWorktreeCounts.keys().next().value
-          : undefined)
+          : getTopRowsHostId(args.rows, index, args.defaultHostId))
       const collapseKey = hostId ? getHostSectionCollapseKey(row.key, hostId) : row.key
       sectionCollapsed = args.collapsedGroups.has(collapseKey)
       return [{ ...row, collapseKey }]

@@ -10,7 +10,10 @@ import {
   COMPOSIO_CURATED_APPS,
   type ComposioCuratedApp
 } from '../../../../../shared/composio/composio-curated-apps'
-import { composioCuratedAppLine, composioSlugLine } from '../../../../../shared/bots/bot-app-lines'
+import {
+  composioCuratedAppLine,
+  composioSlugLine
+} from '../../../../../shared/bots/connectors/bot-app-lines'
 import { useComposioApps } from '../composio/ComposioCatalog'
 import type { ComposioBotView } from '../composio/composio-client'
 import { BotAppCaption, BotAppGrid, BotAppLogo, BotAppRow, BotAppRowButton } from './BotAppRow'

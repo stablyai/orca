@@ -14,6 +14,7 @@ import {
   type HostAccountSignInProvider
 } from '../../../../../../shared/agent-accounts/host-account-sign-in-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { Button } from '../../../ui/button'
 import { showHostCancelFailure } from './account-add-cancel-target'
 import { Input } from '../../../ui/input'
@@ -38,9 +39,7 @@ function PastedCodeForm(props: {
         }
         setPending(true)
         void submitHostAccountSignInCode(props.owner, props.provider, trimmed)
-          .catch((error: unknown) =>
-            setRefusal(error instanceof Error ? error.message : String(error))
-          )
+          .catch((error: unknown) => setRefusal(errorMessage(error)))
           .finally(() => setPending(false))
       }}
     >

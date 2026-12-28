@@ -1,3 +1,4 @@
+import { freezeDuringInteractiveKeyboardDrag } from '../../../mobile-web-shell/bridge/page-geometry/bridge-chat-dismiss-zone'
 import { createMobileNativeChatReadingHold } from '../transcript/viewport/mobile-native-chat-reading-hold'
 import { connectMobileNativeChatScrollGesture } from '../transcript/viewport/mobile-native-chat-scroll-gesture'
 import {
@@ -71,7 +72,7 @@ export function connectMobileNativeChatLowerScroll(
   }
   const reconcile = () => {
     frame = null
-    if (disposed) {
+    if (disposed || gatedLayout.active()) {
       return
     }
     observeOuterMovement()
@@ -106,7 +107,7 @@ export function connectMobileNativeChatLowerScroll(
     recordActive()
   }
   const schedule = () => {
-    if (frame === null && !disposed) {
+    if (frame === null && !disposed && !gatedLayout.active()) {
       frame = requestAnimationFrame(reconcile)
     }
   }
@@ -245,7 +246,8 @@ export function connectMobileNativeChatLowerScroll(
   }
   const onFocus = () => reveal()
   const onInput = () => reveal(undefined, 'edit')
-  const observer = new ResizeObserver(layoutChanged)
+  const gatedLayout = freezeDuringInteractiveKeyboardDrag(() => !disposed && layoutChanged())
+  const observer = new ResizeObserver(gatedLayout.run)
   observer.observe(viewport)
   observer.observe(content)
   for (let parent = root; parent; parent = parent.parentElement) {
@@ -256,34 +258,31 @@ export function connectMobileNativeChatLowerScroll(
       event.target === document ||
       (event.target instanceof Node && event.target !== viewport && event.target.contains(viewport))
     ) {
-      layoutChanged()
+      gatedLayout.run()
     }
   }
-  window.addEventListener('resize', layoutChanged)
+  window.addEventListener('resize', gatedLayout.run)
   window.addEventListener('scroll', onPageScroll, true)
-  window.visualViewport?.addEventListener('resize', layoutChanged)
-  window.visualViewport?.addEventListener('scroll', layoutChanged)
+  window.visualViewport?.addEventListener('resize', gatedLayout.run)
+  window.visualViewport?.addEventListener('scroll', gatedLayout.run)
   viewport.addEventListener('focusin', onFocus)
   viewport.addEventListener('input', onInput)
   viewport.addEventListener('scroll', onScroll, true)
   viewport.addEventListener('scrollend', onScrollEnd)
   onGeometry(viewport.clientHeight, externalAllowance(root))
-  if (focused()) {
-    reveal()
-  } else {
-    schedule()
-  }
+  ;(focused() ? reveal : schedule)()
   return {
     reveal,
-    layoutChanged,
+    layoutChanged: gatedLayout.run,
     dispose: () => {
       disposed = true
+      gatedLayout.dispose()
       observer.disconnect()
       gesture.dispose()
-      window.removeEventListener('resize', layoutChanged)
+      window.removeEventListener('resize', gatedLayout.run)
       window.removeEventListener('scroll', onPageScroll, true)
-      window.visualViewport?.removeEventListener('resize', layoutChanged)
-      window.visualViewport?.removeEventListener('scroll', layoutChanged)
+      window.visualViewport?.removeEventListener('resize', gatedLayout.run)
+      window.visualViewport?.removeEventListener('scroll', gatedLayout.run)
       viewport.style.overflowAnchor = priorAnchoring
       viewport.removeEventListener('focusin', onFocus)
       viewport.removeEventListener('input', onInput)

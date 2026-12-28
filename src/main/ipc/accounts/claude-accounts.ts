@@ -1,7 +1,6 @@
 import { ipcMain } from 'electron'
 import type { ClaudeAccountService } from '../../claude-accounts/service'
 import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
-import { openAccountSignInLink } from './account-sign-in-link-opener'
 import type { ClaudeHostRunningSessionsMove } from '../../../shared/agent-accounts/managed-account-types'
 import type { ClaudeHostSelectionChange } from '../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
@@ -52,12 +51,4 @@ export function registerClaudeAccountIpcHandlers(
     (_event, args: { change: ClaudeHostSelectionChange; heldPtyIds: string[] }) =>
       moveUnheldSessions(args.change, new Set(args.heldPtyIds))
   )
-}
-
-export function registerClaudeAccountHandlers(
-  claudeAccounts: ClaudeAccountService,
-  moveUnheldSessions: MoveUnheldClaudeSessions
-): void {
-  claudeAccounts.setWslSignInLinkOpener((signInLink) => openAccountSignInLink('claude', signInLink))
-  registerClaudeAccountIpcHandlers(claudeAccounts, moveUnheldSessions)
 }

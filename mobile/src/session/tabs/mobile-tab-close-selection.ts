@@ -8,6 +8,10 @@ type BulkClosableTab = {
   isPinned?: boolean
 }
 
+export function canBulkCloseTab(tab: BulkClosableTab, anchorKey: string): boolean {
+  return desktopTabKey(tab) !== anchorKey && tab.isDirty !== true && tab.isPinned !== true
+}
+
 // Skip dirty documents during bulk close because mobile has no save prompt to protect unsaved edits.
 export function selectBulkCloseTabs<T extends BulkClosableTab>(
   tabs: readonly T[],
@@ -18,7 +22,5 @@ export function selectBulkCloseTabs<T extends BulkClosableTab>(
     return []
   }
   const anchorKey = desktopTabKey(anchor)
-  return tabs.filter(
-    (tab) => desktopTabKey(tab) !== anchorKey && tab.isDirty !== true && tab.isPinned !== true
-  )
+  return tabs.filter((tab) => canBulkCloseTab(tab, anchorKey))
 }

@@ -1,8 +1,47 @@
 import { awaitDaemonWorkWithinCallerDeadline } from '../../launch/daemon-request-deadline'
-import { DaemonPtyConnectionLifecycle } from '../adapter/daemon-pty-connection-lifecycle'
+import type { DaemonPtySessions } from '../adapter/daemon-pty-sessions'
+import type { DaemonClient } from '../../transport/client/daemon-client'
+import type { DaemonPtyCheckpointPersistence } from './daemon-pty-checkpoint-persistence'
+import type { CheckpointSessionQueue } from './daemon-checkpoint-session-queue'
+import { type CheckpointAdmission, MAX_CONCURRENT_CHECKPOINTS } from './daemon-checkpoint-admission'
+import type { CheckpointNeeds } from './daemon-checkpoint-needs'
 
-export abstract class DaemonPtyCheckpointScheduler extends DaemonPtyConnectionLifecycle {
-  protected stopCheckpointTimer(): void {
+const CHECKPOINT_INTERVAL_MS = 5_000
+const PERIODIC_CHECKPOINT_DEADLINE_MS = 15_000
+
+type CheckpointSchedulerParts = {
+  client: Pick<DaemonClient, 'protocolVersion'>
+  historyManager: object | null
+  sessions: Pick<DaemonPtySessions, 'active'>
+  needs: CheckpointNeeds
+  admission: CheckpointAdmission
+  queue: CheckpointSessionQueue
+  checkpoints: Pick<DaemonPtyCheckpointPersistence, 'writeSessionCheckpoint'>
+}
+
+/** Decides when sessions are checkpointed, and keeps checkpoint passes from overlapping. */
+export class DaemonPtyCheckpointScheduler {
+  private checkpointTimer: ReturnType<typeof setTimeout> | null = null
+  private checkpointInFlight: Promise<void> | null = null
+
+  constructor(private readonly parts: CheckpointSchedulerParts) {}
+
+  /** Drops what an ended session still owed. */
+  forget(sessionId: string): void {
+    this.parts.needs.forget(sessionId)
+    this.parts.admission.forgetWarnings(sessionId)
+    this.stopCheckpointTimerIfIdle()
+  }
+
+  /** Drops everything every session still owed. */
+  reset(): void {
+    this.stopCheckpointTimer()
+    this.parts.needs.clearDirty()
+    this.parts.needs.clearOwed()
+    this.parts.admission.clearWarnings()
+  }
+
+  private stopCheckpointTimer(): void {
     if (!this.checkpointTimer) {
       return
     }
@@ -10,78 +49,75 @@ export abstract class DaemonPtyCheckpointScheduler extends DaemonPtyConnectionLi
     this.checkpointTimer = null
   }
 
-  protected stopCheckpointTimerIfIdle(): void {
-    if (this.dirtySessionVersions.size === 0) {
+  private stopCheckpointTimerIfIdle(): void {
+    if (this.parts.needs.dirty.size === 0) {
       this.stopCheckpointTimer()
     }
   }
 
-  protected scheduleCheckpointTimer(): void {
+  scheduleCheckpointTimer(): void {
     if (
       this.checkpointTimer ||
-      !this.historyManager ||
-      !this.supportsCheckpoints ||
-      this.dirtySessionVersions.size === 0
+      !this.parts.historyManager ||
+      this.parts.client.protocolVersion < 4 ||
+      this.parts.needs.dirty.size === 0
     ) {
       return
     }
     // Dirty-gate timers so idle terminals do not wake the main process.
-    this.checkpointTimer = setTimeout(
-      () => {
-        this.checkpointTimer = null
-        // Serialize checkpoint passes: concurrent temporary-file renames can disable history writes.
-        if (this.checkpointInFlight) {
-          this.scheduleCheckpointTimer()
-          return
-        }
-        const checkpoint = this.checkpointDirtySessions()
-        this.checkpointInFlight = checkpoint
-        void checkpoint
-          .finally(() => {
-            if (this.checkpointInFlight === checkpoint) {
-              this.checkpointInFlight = null
-              this.scheduleCheckpointTimer()
-            }
-          })
-          // finally preserves rejection; handle it on this unawaited timer task.
-          .catch(() => {})
-      },
-      (this.constructor as typeof DaemonPtyCheckpointScheduler).CHECKPOINT_INTERVAL_MS
-    )
+    this.checkpointTimer = setTimeout(() => {
+      this.checkpointTimer = null
+      // Serialize checkpoint passes: concurrent temporary-file renames can disable history writes.
+      if (this.checkpointInFlight) {
+        this.scheduleCheckpointTimer()
+        return
+      }
+      const checkpoint = this.checkpointDirtySessions()
+      this.checkpointInFlight = checkpoint
+      void checkpoint
+        .finally(() => {
+          if (this.checkpointInFlight === checkpoint) {
+            this.checkpointInFlight = null
+            this.scheduleCheckpointTimer()
+          }
+        })
+        // finally preserves rejection; handle it on this unawaited timer task.
+        .catch(() => {})
+    }, CHECKPOINT_INTERVAL_MS)
   }
 
-  protected markSessionDirty(sessionId: string): void {
-    if (!this.activeSessionIds.has(sessionId)) {
+  markSessionDirty(sessionId: string): void {
+    if (!this.parts.sessions.active.has(sessionId)) {
       return
     }
-    this.dirtySessionVersions.set(sessionId, (this.dirtySessionVersions.get(sessionId) ?? 0) + 1)
+    this.parts.needs.dirty.set(sessionId, (this.parts.needs.dirty.get(sessionId) ?? 0) + 1)
     this.scheduleCheckpointTimer()
   }
 
-  protected async checkpointDirtySessions(): Promise<void> {
-    if (!this.historyManager || this.dirtySessionVersions.size === 0) {
+  private async checkpointDirtySessions(): Promise<void> {
+    if (!this.parts.historyManager || this.parts.needs.dirty.size === 0) {
       return
     }
     // Track versions so idle sessions stay cheap and writes arriving mid-checkpoint remain dirty.
     const versions = new Map(
-      [...this.dirtySessionVersions].filter(([sessionId]) => this.activeSessionIds.has(sessionId))
+      [...this.parts.needs.dirty].filter(([sessionId]) => this.parts.sessions.active.has(sessionId))
     )
     if (versions.size === 0) {
-      this.dirtySessionVersions.clear()
+      this.parts.needs.dirty.clear()
       this.stopCheckpointTimer()
       return
     }
     const completed = await this.checkpointSessions(versions.keys())
     for (const [sessionId, version] of versions) {
-      if (completed.has(sessionId) && this.dirtySessionVersions.get(sessionId) === version) {
-        this.dirtySessionVersions.delete(sessionId)
+      if (completed.has(sessionId) && this.parts.needs.dirty.get(sessionId) === version) {
+        this.parts.needs.dirty.delete(sessionId)
       }
     }
     this.stopCheckpointTimerIfIdle()
   }
 
   /** False only when `callerDeadlineMs` expired first; the checkpoint itself keeps running. */
-  protected async runExclusiveCheckpoint(
+  async runExclusiveCheckpoint(
     operation: () => Promise<void>,
     options: { rescheduleDirty?: boolean; callerDeadlineMs?: number } = {}
   ): Promise<boolean> {
@@ -105,7 +141,7 @@ export abstract class DaemonPtyCheckpointScheduler extends DaemonPtyConnectionLi
     return await awaitDaemonWorkWithinCallerDeadline(settled, options.callerDeadlineMs)
   }
 
-  protected releaseExclusiveCheckpoint(
+  private releaseExclusiveCheckpoint(
     checkpoint: Promise<void>,
     rescheduleDirty: boolean | undefined
   ): void {
@@ -119,19 +155,19 @@ export abstract class DaemonPtyCheckpointScheduler extends DaemonPtyConnectionLi
   }
 
   // Final disconnect snapshots preserve scanner state because daemon PTYs remain alive for reattach.
-  protected async checkpointAllSessions(): Promise<void> {
-    const completed = await this.checkpointSessions(this.activeSessionIds, { final: true })
+  async checkpointAllSessions(): Promise<void> {
+    const completed = await this.checkpointSessions(this.parts.sessions.active, { final: true })
     for (const sessionId of completed) {
-      this.dirtySessionVersions.delete(sessionId)
+      this.parts.needs.dirty.delete(sessionId)
     }
   }
 
-  protected async checkpointSessions(
+  async checkpointSessions(
     sessionIds: Iterable<string>,
     opts?: { final?: boolean; teardown?: boolean }
   ): Promise<Set<string>> {
     const completed = new Set<string>()
-    if (!this.historyManager) {
+    if (!this.parts.historyManager) {
       return completed
     }
     const ids = Array.from(sessionIds)
@@ -140,14 +176,10 @@ export abstract class DaemonPtyCheckpointScheduler extends DaemonPtyConnectionLi
     const checkpointNext = async (): Promise<void> => {
       for (;;) {
         // No worker in this pass awaits abandoned work, so a full admission set cannot open here.
-        if (
-          opts?.final !== true &&
-          this.nonFinalCheckpointAdmissionSessionIds.size >=
-            (this.constructor as typeof DaemonPtyCheckpointScheduler).MAX_CONCURRENT_CHECKPOINTS
-        ) {
+        if (opts?.final !== true && this.parts.admission.isFull) {
           const deferredSessionId = ids[nextIndex]
           if (deferredSessionId !== undefined) {
-            this.reportNonFinalGlobalAdmissionDenial(deferredSessionId)
+            this.parts.admission.reportGlobalDenial(deferredSessionId)
           }
           return
         }
@@ -173,10 +205,7 @@ export abstract class DaemonPtyCheckpointScheduler extends DaemonPtyConnectionLi
     // Limit simultaneous CPU and disk work across dirty terminals.
     const workers = Array.from(
       {
-        length: Math.min(
-          (this.constructor as typeof DaemonPtyCheckpointScheduler).MAX_CONCURRENT_CHECKPOINTS,
-          ids.length
-        )
+        length: Math.min(MAX_CONCURRENT_CHECKPOINTS, ids.length)
       },
       () => checkpointNext()
     )
@@ -184,55 +213,37 @@ export abstract class DaemonPtyCheckpointScheduler extends DaemonPtyConnectionLi
     return completed
   }
 
-  // A session without a checkpoint must write its first snapshot immediately.
-  protected isFullCheckpointCoolingDown(sessionId: string): boolean {
-    const last = this.lastFullCheckpointAt.get(sessionId)
-    if (last === undefined) {
-      return false
-    }
-    const elapsed = Date.now() - last
-    // A backward clock jump must not extend cooldown.
-    return (
-      elapsed >= 0 &&
-      elapsed <
-        (this.constructor as typeof DaemonPtyCheckpointScheduler).FULL_CHECKPOINT_COOLDOWN_MS
-    )
-  }
-
-  protected async checkpointSession(
+  private async checkpointSession(
     sessionId: string,
     opts: { final: boolean; teardown: boolean }
   ): Promise<'done' | 'deferred'> {
     // Final writes must persist the last screen; wait for queued compaction instead of deferring.
     if (opts.final) {
-      return await this.checkpointQueue.run(sessionId, () =>
-        this.writeSessionCheckpoint(sessionId, opts)
+      return await this.parts.queue.run(sessionId, () =>
+        this.parts.checkpoints.writeSessionCheckpoint(sessionId, opts)
       )
     }
     // Deferral preserves dirty state and lets admitted writes commit before the next retry.
-    if (
-      this.checkpointQueue.isSaturated(sessionId) ||
-      !this.tryAdmitNonFinalCheckpoint(sessionId)
-    ) {
+    if (this.parts.queue.isSaturated(sessionId) || !this.parts.admission.tryAdmit(sessionId)) {
       return 'deferred'
     }
     const run = async (): Promise<'done' | 'deferred'> => {
       try {
-        return await this.writeSessionCheckpoint(sessionId, opts)
+        return await this.parts.checkpoints.writeSessionCheckpoint(sessionId, opts)
       } finally {
-        this.releaseNonFinalCheckpointAdmission(sessionId)
-        this.periodicDeadlineWarnedSessionIds.delete(sessionId)
+        this.parts.admission.release(sessionId)
+        this.parts.admission.periodicDeadlineWarned.delete(sessionId)
       }
     }
-    return await this.checkpointQueue.runWithDeadline(
+    return await this.parts.queue.runWithDeadline(
       sessionId,
       run,
-      (this.constructor as typeof DaemonPtyCheckpointScheduler).PERIODIC_CHECKPOINT_DEADLINE_MS,
+      PERIODIC_CHECKPOINT_DEADLINE_MS,
       'deferred',
       {
         onDeadline: () => {
-          if (!this.periodicDeadlineWarnedSessionIds.has(sessionId)) {
-            this.periodicDeadlineWarnedSessionIds.add(sessionId)
+          if (!this.parts.admission.periodicDeadlineWarned.has(sessionId)) {
+            this.parts.admission.periodicDeadlineWarned.add(sessionId)
             console.warn('[history] periodic checkpoint deadline exceeded:', sessionId)
           }
         },

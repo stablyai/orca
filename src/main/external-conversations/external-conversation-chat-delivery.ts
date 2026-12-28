@@ -38,10 +38,11 @@ export type LinkableChat = {
   bot?: ExternalConversationBot
   botSwitch?: BotThreadSwitch
   slackPlace?: SlackPlace
+  account?: string
 }
 
 export function chatLink(key: ConversationKey, chat: LinkableChat): ExternalConversationLink {
-  const { sessionId, agent, bot, slackPlace } = chat
+  const { sessionId, agent, bot, slackPlace, account } = chat
   const opaqueSlackPlace =
     slackPlace &&
     key.source === 'slack' &&
@@ -56,6 +57,7 @@ export function chatLink(key: ConversationKey, chat: LinkableChat): ExternalConv
     agent,
     ...(bot?.kind === 'bot' ? { agentSwitchFence: 0 } : {}),
     ...(bot ? { bot } : {}),
+    ...(account ? { account } : {}),
     ...(opaqueSlackPlace ? { slackPlace: opaqueSlackPlace } : {}),
     createdAt: Date.now()
   }
@@ -90,7 +92,8 @@ export class ChatDeliveries {
       chat: LinkableChat,
       text: string,
       asker?: ConnectorAsker
-    ) => void
+    ) => void,
+    private readonly onReplyAdmitted?: (sessionId: string) => (() => void) | undefined
   ) {}
 
   /** A watch gap leaves no proof these deliveries still belong to the current turn. */
@@ -125,7 +128,7 @@ export class ChatDeliveries {
           }
         }
       },
-      'external-conversations',
+      undefined,
       // Unwatched, a held end isn't taken: the watch that comes back hears that turn's end.
       false
     )
@@ -244,7 +247,11 @@ export class ChatDeliveries {
       if (current()) {
         sent = this.admit(chat.sessionId, delivery.deliveryId)
       }
+      const undoReply = !delivery.answerAsyncQuestionId
+        ? this.onReplyAdmitted?.(chat.sessionId)
+        : undefined
       return () => {
+        undoReply?.()
         if (sent && current()) {
           this.unadmit(chat.sessionId, sent)
         }

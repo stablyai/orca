@@ -90,7 +90,7 @@ export async function previewSkillDeletionOnRuntimeTarget(
   if (runtimeTarget.kind === 'local') {
     return window.api.skills.previewDelete(request)
   }
-  return callRuntimeRpc<SkillDeletePlan>(runtimeTarget, 'skills.previewDelete', request, {
+  return callRuntimeRpc(runtimeTarget, 'skills.previewDelete', request, {
     timeoutMs: SKILL_DELETE_PREVIEW_TIMEOUT_MS
   })
 }
@@ -103,7 +103,7 @@ export async function deleteSkillsOnRuntimeTarget(
   if (runtimeTarget.kind === 'local') {
     return window.api.skills.delete(request)
   }
-  return callRuntimeRpc<SkillDeleteResult>(runtimeTarget, 'skills.delete', request, {
+  return callRuntimeRpc(runtimeTarget, 'skills.delete', request, {
     timeoutMs: SKILL_DELETE_TIMEOUT_MS
   })
 }

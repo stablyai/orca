@@ -6,6 +6,7 @@ import {
   createMarkdownFenceRangeCursor,
   getMarkdownFenceRanges
 } from '../../../markdown/markdown-fence-scanner'
+import { createMarkdownIndentedCodeCursor } from '../../../markdown/markdown-indented-code-cursor'
 import { isRootAgentJournalItem } from '../../journal/agent-session-journal-producer'
 import type { AgentJournalRenderItem } from '../../journal/agent-session-journal-types'
 import { isCodexJournalItemId, trimBlankLines } from './codex-heartbeat-display-text'
@@ -15,11 +16,17 @@ const CARD_CLOSE = '\uE201'
 const PENDING_CARD = `${CARD_OPEN}{"display_automation"`
 const PENDING_CARD_HEAD_LENGTH = 64
 // Matched, not parsed: a JSON.parse throw per malformed control stalls the main process.
-const CARD_PAYLOAD = /^\s*\{\s*"display_automation"\s*:\s*\{[^]*?"automation_id"\s*:\s*"[^"]/
+const CARD_PAYLOAD = /^\s*\{\s*"display_automation"\s*:\s*\{[^]*?"(?:automation_id|id)"\s*:\s*"[^"]/
 
-/** Whether an offset is inside a code fence or span; offsets must be asked in ascending order. */
+function isLineStart(text: string, offset: number): boolean {
+  return offset === 0 || text[offset - 1] === '\n' || text[offset - 1] === '\r'
+}
+
+/** Whether a control at an offset is in a code fence, span or indented block; ask in ascending order. */
 function createCodeOffsetCheck(text: string): (offset: number) => boolean {
-  const inFence = createMarkdownFenceRangeCursor(getMarkdownFenceRanges(text))
+  const fences = getMarkdownFenceRanges(text)
+  const inFence = createMarkdownFenceRangeCursor(fences)
+  const inIndentedCode = createMarkdownIndentedCodeCursor(text, fences)
   const spans = createMarkdownCodeSpanScanner(text)
   let tick = text.indexOf('`')
   let spanEnd = 0
@@ -29,7 +36,10 @@ function createCodeOffsetCheck(text: string): (offset: number) => boolean {
       spanEnd = closed ?? spanEnd
       tick = text.indexOf('`', closed ?? skipMarkdownBacktickRun(text, tick))
     }
-    return inFence(offset) || offset < spanEnd
+    // A control that starts its line has no indent, so the usual standalone card skips that scan.
+    return (
+      inFence(offset) || offset < spanEnd || (!isLineStart(text, offset) && inIndentedCode(offset))
+    )
   }
 }
 
@@ -44,18 +54,18 @@ function withoutCodexAutomationCards(text: string): string {
     if ((indent && /\t| {4}/.test(indent)) || inCode(offset) || !CARD_PAYLOAD.test(payload)) {
       return raw
     }
-    const startsLine = offset === 0 || text[offset - 1] === '\n' || text[offset - 1] === '\r'
     const endsLine = lineEnd !== undefined || offset + raw.length === text.length
-    return startsLine && endsLine ? '' : (indent ?? '') + (lineEnd ?? '')
+    return isLineStart(text, offset) && endsLine ? '' : (indent ?? '') + (lineEnd ?? '')
   })
 }
 
 /** Holds a card still being typed at the tail; only for streaming text, as a finished reply shows it. */
 export function withoutPendingCodexAutomationCard(text: string): string {
-  const start = text.lastIndexOf('\uE200')
-  if (start === -1) {
+  // A held card has no line break, so earlier lines need no search.
+  if (!text.includes('\uE200', text.lastIndexOf('\n') + 1)) {
     return text
   }
+  const start = text.lastIndexOf('\uE200')
   const tail = text.slice(start)
   const head = tail.slice(0, PENDING_CARD_HEAD_LENGTH).replaceAll(' ', '')
   const pending =

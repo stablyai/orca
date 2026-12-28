@@ -30,7 +30,7 @@ import {
 } from './home-bots-query'
 import { homeBotOwnWorkQuery, type HomeBotOwnWork } from './home-bot-own-work-query'
 import { mergeHomeRelayedBotGroups, selectHomeRelayedGroupTargets } from './home-relayed-bot-groups'
-import type { KeptComputerBots } from '../../bots/kept-computer-bots'
+import type { KeptComputerBots } from '../../bots/hosts/kept-computer-bots'
 import {
   foldKeptHomeComputer,
   hydrateKeptHomeComputers,
@@ -212,7 +212,7 @@ export function useHomeBots(args: {
     const runtimesByInstall = new Map<string, Set<string>>()
     for (const host of hosts) {
       const pairing = pairings.get(host.id)
-      if (pairing?.runtimeId) {
+      if (pairing?.runtimeId && pairing.installationId) {
         const set = runtimesByInstall.get(pairing.installationId) ?? new Set<string>()
         set.add(pairing.runtimeId)
         runtimesByInstall.set(pairing.installationId, set)

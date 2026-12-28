@@ -1,16 +1,17 @@
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import { getFolderSourceRepos } from '../../shared/folder-workspaces/folder-workspace-source-repos'
-import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
-import type { Repo } from '../../shared/repository/repo-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { getFolderSourceRepos } from '#shared/folder-workspaces/folder-workspace-source-repos'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey,
   type WorkspaceKey
-} from '../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { getOptionalWorktreeSelector } from './workspace-selector'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 
 export type FolderWorkspaceRepoChoice = {
   repo: string
@@ -66,9 +67,9 @@ async function readFolderWorkspaceRepos(
     return undefined
   }
   const [folders, groups, repos] = await Promise.all([
-    client.call<{ folderWorkspaces: FolderWorkspace[] }>('folderWorkspace.list'),
-    client.call<{ groups: ProjectGroup[] }>('projectGroup.list'),
-    client.call<{ repos: Repo[] }>('repo.list', {})
+    client.call('folderWorkspace.list'),
+    client.call('projectGroup.list'),
+    client.call<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>('repo.list', {})
   ])
   const folderWorkspace = folders.result.folderWorkspaces.find(
     (workspace) => workspace.id === parsed.folderWorkspaceId
@@ -117,9 +118,10 @@ export async function getFolderWorkspaceMissingRepoError(
   }))
   const data = { folderWorkspace: folderKey, repos: choices }
   if (choices.length === 0) {
+    const serverFlag = followUpServerFlag(flags)
     return new RuntimeClientError(
       'invalid_argument',
-      `This folder workspace is not a Git repository, and Orca has no Git repositories registered under ${read.folderWorkspace.folderPath}. Add one with orca repo add --path <repository path>, then pass --repo.`,
+      `This folder workspace is not a Git repository, and Orca has no Git repositories registered under ${read.folderWorkspace.folderPath}. Add one with orca repo add --path <repository path>${serverFlag ? ` ${serverFlag}` : ''}, then pass --repo.`,
       data
     )
   }

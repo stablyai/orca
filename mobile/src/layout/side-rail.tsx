@@ -20,6 +20,7 @@ import {
   sideRailStripAboveKeyboard,
   type SideRailStrip
 } from './side-rail-strip'
+import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
 /** One screen's claim on the strip; each screen holds its own. */
 type SideRailOwner = symbol
@@ -28,29 +29,19 @@ type RailContent = { owner: SideRailOwner; node: ReactNode }
 
 function createRailStore() {
   let content: RailContent | null = null
-  const listeners = new Set<() => void>()
-  const notify = () => {
-    for (const listener of listeners) {
-      listener()
-    }
-  }
+  const listeners = createListenerSet()
   return {
     read: () => content,
-    subscribe: (listener: () => void) => {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
+    subscribe: listeners.subscribe,
     show: (owner: SideRailOwner, node: ReactNode) => {
       content = { owner, node }
-      notify()
+      listeners.notify()
     },
     // Only the screen that showed it takes it down, so a screen leaving never hides its successor's.
     hide: (owner: SideRailOwner) => {
       if (content?.owner === owner) {
         content = null
-        notify()
+        listeners.notify()
       }
     }
   }
