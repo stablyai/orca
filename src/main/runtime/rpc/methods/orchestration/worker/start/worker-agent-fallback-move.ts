@@ -35,7 +35,7 @@ export async function moveWorkerToFallbackAgent(
 ): Promise<void> {
   const { dispatch, stop } = move
   const from = creatorAddress(dispatch)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   // The move runs later than the stop it answers: a worker stopped, settled or resumed since stays put.
   const current = db.dispatches.getDispatchContextById(dispatch.id)
   if (
@@ -160,7 +160,7 @@ function tellHelpersRunning(
   running: string[]
 ): void {
   const { dispatch, stop } = move
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const id = stopReportId(dispatch.id, 'agent-fallback-helpers')
   move.deliver(() => {
     escalateWorkerFailure(
@@ -237,7 +237,7 @@ function tellCreator(
   started: { agent: string; receipt: unknown; refusals: string[] }
 ): void {
   const { dispatch, stop } = move
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const next = receiptDispatchId(started.receipt)
   const skipped = started.refusals.length
     ? ` Agents before it could not start (${started.refusals.join('; ')}).`
@@ -296,7 +296,7 @@ async function creatorSession(
       'orchestration.workerStart'
     )
     return Object.freeze({
-      ...resolveOrcaSessionParty(sessionId, runtime.getOrchestrationDb()),
+      ...resolveOrcaSessionParty(sessionId, runtime.parts.orchestration.getOrchestrationDb()),
       sessionId,
       workspaceId: record.location.workspaceId
     })
