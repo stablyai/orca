@@ -25,6 +25,7 @@ import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-contain
 import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
+import { isProxySessionPinnedOverride } from '../../network/proxy-settings'
 import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycle'
 import { applyBackendTeamRules } from '../../startup/backend-team-capabilities'
 import { relaunchApp } from '../../startup/quit/app-relaunch'
@@ -273,7 +274,11 @@ export async function handleDesktopHostAction(
     return null
   }
   if (parsed.op === 'resolveProxy') {
-    return session.defaultSession.resolveProxy(parsed.url)
+    // A fixed rule omits credentials. Let the core use its original proxy URL.
+    const proxySession = session.defaultSession
+    return isProxySessionPinnedOverride(proxySession)
+      ? 'DIRECT'
+      : proxySession.resolveProxy(parsed.url)
   }
   return applySavedProxySettings(parsed)
 }
