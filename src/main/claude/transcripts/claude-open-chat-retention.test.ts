@@ -80,10 +80,19 @@ it("follows the user's own period, and leaves an administrator's alone", async (
   await keepOpenClaudeConversations(open, NOW)
   expect(await ageOf('tab')).toBe(3)
 
-  await writeFile(join(root, 'managed-settings.json'), '{"cleanupPeriodDays":6}')
-  await conversation('tab', 5)
-  await keepOpenClaudeConversations(open, NOW)
-  expect(await ageOf('tab')).toBe(5)
+  await mkdir(join(root, 'managed-settings.d'))
+  for (const [file, json] of [
+    [join(root, 'managed-settings.json'), '{"cleanupPeriodDays":6}'],
+    [join(root, 'managed-settings.d', '10.json'), '{"cleanupPeriodDays":6}'],
+    [join(root, 'managed-settings.d', '10.json'), '{'],
+    [join(home, 'remote-settings.json'), '{"settings":{"cleanupPeriodDays":6}}']
+  ] as const) {
+    await writeFile(file, json)
+    await conversation('tab', 5)
+    await keepOpenClaudeConversations(open, NOW)
+    expect(await ageOf('tab')).toBe(5)
+    await rm(file)
+  }
 })
 
 it('changes no dates for a period Claude rejects', async () => {
@@ -96,7 +105,7 @@ it('changes no dates for a period Claude rejects', async () => {
   }
 })
 
-it('leaves the newest conversation the newest, for `claude --continue`', async () => {
+it('keeps the newest conversation the newest while it is within two thirds of the period', async () => {
   await conversation('terminal', 17)
   await conversation('tab', 25)
   await conversation('bot-home', 28)

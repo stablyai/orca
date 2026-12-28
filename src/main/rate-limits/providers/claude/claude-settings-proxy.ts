@@ -18,8 +18,7 @@ import { claudeManagedSettingsFile } from '../../../claude/configuration/claude-
 const settingsSchema = lazyZodSchema(() =>
   z.object({
     env: z.record(z.string(), z.unknown()).optional(),
-    apiKeyHelper: z.unknown().optional(),
-    cleanupPeriodDays: z.unknown().optional()
+    apiKeyHelper: z.unknown().optional()
   })
 )
 // Claude Code's API proxy lookup (2.1.332): first set key wins; ALL_PROXY is not read.
@@ -28,17 +27,13 @@ const CLAUDE_PROXY_ENV_KEYS = new Set<string>([...CLAUDE_PROXY_KEYS, 'no_proxy',
 
 type Env = Record<string, string | undefined>
 
-export type ClaudeSettingsFile = {
-  env: Record<string, string>
-  apiKeyHelper?: unknown
-  cleanupPeriodDays?: unknown
-}
+export type ClaudeSettingsFile = { env: Record<string, string>; apiKeyHelper?: unknown }
 
 export type ClaudeUsageProxySettings = NetworkProxySettings & {
   agentDefaultEnv?: GlobalSettings['agentDefaultEnv']
 }
 
-/** The settings Orca reads from a Claude settings file; empty when missing or unreadable. */
+/** The string env and apiKeyHelper of a Claude settings file; empty when missing or unreadable. */
 export async function readClaudeSettingsFile(path: string): Promise<ClaudeSettingsFile> {
   try {
     const settings = settingsSchema.safeParse(
@@ -49,11 +44,7 @@ export async function readClaudeSettingsFile(path: string): Promise<ClaudeSettin
         (entry): entry is [string, string] => typeof entry[1] === 'string'
       )
     )
-    return {
-      env,
-      apiKeyHelper: settings?.apiKeyHelper,
-      cleanupPeriodDays: settings?.cleanupPeriodDays
-    }
+    return { env, apiKeyHelper: settings?.apiKeyHelper }
   } catch {
     return { env: {} }
   }

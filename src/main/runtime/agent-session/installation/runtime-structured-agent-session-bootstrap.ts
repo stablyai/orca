@@ -12,7 +12,6 @@ import {
   createStructuredAttentionMobileDelivery,
   readStructuredAttentionWorkspaceLabels
 } from '../lifecycle/structured-agent-session-mobile-attention'
-import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { createStructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { botOwnerOf, indexWorkspaceBots } from '../../../bots/workspaces/bot-workspace-place'
 import { maybeAutoRenameWorkspaceOnFirstStructuredTurn } from '../../../agent-hooks/first-work/first-work-structured-session-rename'
@@ -30,8 +29,8 @@ import {
 import { resolveStructuredWorkerIdentityForRoot } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { structuredAgentSettingGates } from '../launch/structured-agent-setting-gates'
 import { structuredChatWorkspaceTrustDecision } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
-import { keepOpenClaudeConversations } from '../../../claude/transcripts/claude-open-chat-retention'
 import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
+import { keepOpenClaudeConversations } from '../../../claude/transcripts/claude-open-chat-retention'
 import { nativeChatIdleStopMs } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
 import type { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
 import { workerDockFailureSink } from '../../orchestration/dock/worker-dock-provider-failures'
@@ -282,17 +281,12 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         resolveStructuredWorkerIdentityForRoot(sessionId, context.getExistingOrchestrationDb()) !==
           null && acpAutoVersionFallbackAllowed(agent, installed, minimum)
     }
-  }, request).then(async () => {
-    if (installs) {
-      context.redriveRestoredStructuredMail()
-    }
+  }, request).then(async (host) => {
     await context.backfillBotBackgroundChats()
     if (installs) {
-      const store = getStructuredAgentSessionHost()?.deps.store
-      if (store) {
-        // The sweep first runs after two minutes; Claude deletes 5 s after a chat starts.
-        void keepOpenClaudeConversations(store).catch(() => {})
-      }
+      // Claude can clean up within seconds of a wake, before the first scheduled sweep.
+      void keepOpenClaudeConversations(host.deps.store).catch(() => {})
+      context.redriveRestoredStructuredMail()
       context.closeFinishedBotChatsOnStart?.()
     }
   })
