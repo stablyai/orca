@@ -282,19 +282,35 @@ function rankAgentPickerSetups(
   }))
 }
 
+// Glued-version matches score below zero.
+const isDirect = ({ score: total }: RankedSetup): boolean => total > 0
+
+/** Current models before legacy ones, with every glued-version match after the direct ones. */
+function orderRankedSetups(ranked: readonly RankedSetup[], query: string): AgentPickerSetup[] {
+  const ordered = (matches: readonly RankedSetup[]) =>
+    orderSearchedAgentPickerSetups(
+      matches.map(({ setup }) => setup),
+      query
+    )
+  return [
+    ...ordered(ranked.filter(isDirect)),
+    ...ordered(ranked.filter((match) => !isDirect(match)))
+  ]
+}
+
+/** `directOnly` leaves out glued-version matches, for lists where a weak match would take Enter. */
 export function searchAgentPickerSetups(
   entries: readonly AgentPickerEntry[],
   query: string,
-  limit = 8
+  { limit = 8, directOnly = false }: { limit?: number; directOnly?: boolean } = {}
 ): AgentPickerSetup[] {
   const words = tokens(query)
+  if (!words.length) {
+    return []
+  }
   // Why sequential: the launch menu lists agents default first, so their order decides equal scores.
-  return words.length
-    ? orderSearchedAgentPickerSetups(
-        rankAgentPickerSetups(entries, words, limit).map(({ setup }) => setup),
-        query
-      )
-    : []
+  const ranked = rankAgentPickerSetups(entries, words, limit)
+  return orderRankedSetups(directOnly ? ranked.filter(isDirect) : ranked, query)
 }
 
 /** The most rows one search shows: past a few screens, a longer query finds a model faster than scrolling. */
@@ -364,20 +380,14 @@ export function searchAgentPickerModels(
       )
       .sort((a, b) => b.score - a.score)
   }
-  // Glued-version matches (negative) only fill rows left over by the named agents.
-  const direct = ({ score: total }: RankedSetup) => total > 0
+  // Glued-version matches only fill rows left over by the named agents.
   const reserve = Math.min(
     MATCH_ROWS,
-    unlisted(allocate(limit - Math.min(MATCH_ROWS, others.filter(direct).length))).filter(direct)
-      .length
+    unlisted(allocate(limit - Math.min(MATCH_ROWS, others.filter(isDirect).length))).filter(
+      isDirect
+    ).length
   )
   const named = allocate(limit - reserve)
   const rest = unlisted(named).slice(0, limit - named.length)
-  return [
-    ...named,
-    ...orderSearchedAgentPickerSetups(
-      rest.map(({ setup }) => setup),
-      query
-    )
-  ]
+  return [...named, ...orderRankedSetups(rest, query)]
 }
