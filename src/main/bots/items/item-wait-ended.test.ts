@@ -448,6 +448,45 @@ describe('a linked automation ending', () => {
     }
   )
 
+  it('aborts an in-flight precheck only after removal deletes the automation', async () => {
+    let signal: AbortSignal | undefined
+    const pending = Promise.withResolvers<null>()
+    precheck.run.mockImplementation((args: { signal?: AbortSignal }) => {
+      signal = args.signal
+      return pending.promise
+    })
+    const automation = watch(Date.now() + TICK_MS)
+    store.updateAutomation(automation.id, { precheck: { command: 'true', timeoutSeconds: 3600 } })
+    const service = botService(() => Promise.reject(new Error('unexpected launch')))
+    const base = runtime()
+    const remove = (deleteAutomation: typeof base.deleteAutomation) =>
+      deleteAutomationRecordingCancelledWait(
+        {
+          ...base,
+          inAutomationLane: (id, op) => service.runAutomationRemoval(id, op),
+          deleteAutomation
+        },
+        automation.id,
+        undefined
+      )
+    service.start()
+    try {
+      await vi.advanceTimersByTimeAsync(2 * TICK_MS)
+      await vi.waitFor(() => expect(precheck.run).toHaveBeenCalledTimes(1))
+      await expect(remove(() => Promise.reject(new Error('owner changed')))).rejects.toThrow(
+        'owner changed'
+      )
+      expect(signal?.aborted).toBe(false)
+      await remove((id) => base.deleteAutomation(id))
+      expect(signal?.aborted).toBe(true)
+    } finally {
+      service.stop()
+      pending.resolve(null)
+      await service.runInAutomationLane(automation.id, async () => undefined)
+      precheck.run.mockReset()
+    }
+  })
+
   it('preserves a wait and retries after a skipped refusal when an event send fails transiently before starting a turn', async () => {
     const automation = watch(Date.now() + 2 * HOUR)
     const eventAt = Date.now()
