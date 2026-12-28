@@ -11,6 +11,7 @@ import { ProjectGroupHooksCheck } from '../../../shared/rpc-contract/projects/re
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
 import type { SessionTabListsPart } from '../../runtime/session-tabs/publication/session-tab-lists-part'
+import type { RuntimeWorkspacesPart } from '../../runtime/workspaces/runtime-workspaces-part'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
@@ -57,7 +58,6 @@ export function registerProjectGroupHandlers(
   runtime: Pick<
     OrcaRuntimeService,
     | 'checkProjectGroupHooks'
-    | 'assertNoLiveChildWorker'
     | 'invalidateResolvedWorktreeCache'
     | 'invalidateWorktreeScanCacheForRepo'
   > & {
@@ -69,6 +69,7 @@ export function registerProjectGroupHandlers(
         >
       }
       readonly tabs: Pick<SessionTabListsPart, 'migrateClientSessionTabSelections'>
+      readonly workspaces: Pick<RuntimeWorkspacesPart, 'assertNoLiveChildWorker'>
     }
     readonly windowOwnership?: Pick<
       OrcaRuntimeService['windowOwnership'],
@@ -142,7 +143,7 @@ export function registerProjectGroupHandlers(
       .filter((f) => deletedGroups.has(f.projectGroupId))
       .map((f) => folderWorkspaceKey(f.id))
     if (folderIds.length > 0) {
-      runtime.assertNoLiveChildWorker(folderIds)
+      runtime.parts.workspaces.assertNoLiveChildWorker(folderIds)
     }
     const deleted = store.deleteProjectGroup(args.groupId)
     if (deleted) {
