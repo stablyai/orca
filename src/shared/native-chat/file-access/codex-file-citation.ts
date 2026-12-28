@@ -94,3 +94,14 @@ export function maskCodexFileCitations(
       )
   }
 }
+
+/**
+ * Web-search citation markers (`\uE200cite\uE202turn3search0\uE201`) are
+ * internal directives with no URL the client can link to, so native chat
+ * hides them instead of showing the raw private-use characters. Returns
+ * the end offset of a well-formed marker at `start`, or null.
+ */
+export function parseWebSearchCitationMarker(source: string, start = 0): number | null {
+  const match = /^\uE200cite(?:\uE202[^\uE200\uE201\uE202]+)+\uE201/.exec(source.slice(start))
+  return match ? start + match[0].length : null
+}

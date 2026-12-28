@@ -4,7 +4,8 @@ import type { Processor } from 'unified'
 import {
   CODEX_FILE_CITATION_MAX_LENGTH,
   CODEX_FILE_CITATION_START,
-  parseCodexFileCitation
+  parseCodexFileCitation,
+  parseWebSearchCitationMarker
 } from '../native-chat/file-access/codex-file-citation'
 
 declare module 'micromark-util-types' {
@@ -95,7 +96,39 @@ const construct: Construct = {
     return events
   }
 }
-const micromark: Extension = { text: { 58: construct } }
+// Web-search citation markers carry no link target, so they render as
+// nothing rather than leaking raw private-use characters into the chat.
+const webSearchCitationConstruct: Construct = {
+  name: TOKEN,
+  tokenize(effects, ok, nok) {
+    let text = ''
+    const read: State = (code) => {
+      if (code === null || code < HORIZONTAL_TAB || text.length >= CODEX_FILE_CITATION_MAX_LENGTH) {
+        return nok(code)
+      }
+      if (code === VIRTUAL_SPACE) {
+        effects.consume(code)
+        return read
+      }
+      text += code === HORIZONTAL_TAB ? '\t' : String.fromCharCode(code)
+      effects.consume(code)
+      if (text.endsWith('\uE201')) {
+        const token = effects.exit(TOKEN)
+        if (parseWebSearchCitationMarker(text) !== text.length) {
+          return nok
+        }
+        token.codexCitation = { label: '' }
+        return ok
+      }
+      return read
+    }
+    return (code) => {
+      effects.enter(TOKEN)
+      return read(code)
+    }
+  }
+}
+const micromark: Extension = { text: { 58: construct, 0xe200: webSearchCitationConstruct } }
 const fromMarkdown: FromMarkdownExtension = {
   enter: {
     [TOKEN](token) {

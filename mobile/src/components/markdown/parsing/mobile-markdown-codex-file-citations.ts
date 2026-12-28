@@ -1,9 +1,24 @@
 import type MarkdownIt from 'markdown-it'
 import type StateInline from 'markdown-it/lib/rules_inline/state_inline.mjs'
-import { parseCodexFileCitation } from '../../../../../src/shared/native-chat/file-access/codex-file-citation'
+import {
+  parseCodexFileCitation,
+  parseWebSearchCitationMarker
+} from '../../../../../src/shared/native-chat/file-access/codex-file-citation'
 
 function citationRule(state: StateInline, silent: boolean): boolean {
-  if (!state.env.chatMath || state.src[state.pos] !== ':') {
+  if (!state.env.chatMath) {
+    return false
+  }
+  // Web-search citation markers have no link target; hide them outright.
+  if (state.src[state.pos] === '\uE200') {
+    const end = parseWebSearchCitationMarker(state.src, state.pos)
+    if (end === null || end > state.posMax) {
+      return false
+    }
+    state.pos = end
+    return true
+  }
+  if (state.src[state.pos] !== ':') {
     return false
   }
   const citation = parseCodexFileCitation(state.src, state.pos)
