@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare RPC catalog validation and regeneration on three platforms
+run-name: Check RPC formatter environment, regeneration and speed on three platforms
 on:
   workflow_dispatch:
 
@@ -30,15 +30,15 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: c1d067bf83d144a8b6bd11bf401f0a4b2bc4e0c3
-          fetch-depth: 2
+          ref: a86b38748a200b9aa93f534fb2f269ba439c3743
+          fetch-depth: 3
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
 
-      - name: Compare against parent, regenerate files and verify drift detection
+      - name: Compare both loaders, regenerate files and verify the formatter environment
         shell: bash
         run: |
           set -euo pipefail
@@ -108,10 +108,10 @@ jobs:
           import {existsSync,readFileSync,renameSync,rmSync,writeFileSync,appendFileSync} from 'node:fs'
           import {resolve,join} from 'node:path'
           import process from 'node:process'
-          const sha='c1d067bf83d144a8b6bd11bf401f0a4b2bc4e0c3'
+          const sha='a86b38748a200b9aa93f534fb2f269ba439c3743'
           const base='f47d36ee7e1fcee8a1478a818842b91c04deb1f9'
           const git=(...args)=>execFileSync('git',args)
-          for(const [rev,expect] of [['HEAD',sha],['HEAD^',base]]) assert.equal(git('rev-parse',rev).toString().trim(),expect)
+          for(const [rev,expect] of [['HEAD',sha],['HEAD~2',base]]) assert.equal(git('rev-parse',rev).toString().trim(),expect)
           assert.equal(process.env.GITHUB_ACTIONS,'true')
           const tool='config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs'
           const files=[tool,'config/scripts/tool-invocation/pinned-bun-executable.mjs','config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs']
@@ -185,6 +185,44 @@ jobs:
             }
           }finally{for(const [p,buf] of saved)writeFileSync(p,buf)}
           PROBE
+          cat > .tmp/compare/envprobe.mjs <<'PROBE'
+          import assert from 'node:assert/strict'
+          import {execFileSync} from 'node:child_process'
+          import {createRequire} from 'node:module'
+          import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
+          import {resolve,join,dirname} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          const base=import.meta.dirname
+          const dir=join(base,'formatter')
+          const helper=resolve('config/scripts/tool-invocation/oxc-cli-invocation.mjs')
+          const generator=resolve('config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs')
+          const formatter=join(dir,'check-formatter.mjs')
+          const require=createRequire(resolve('package.json'))
+          const cli=join(dirname(require.resolve('oxfmt/package.json')),'dist/cli.js')
+          const old=readFileSync(helper,'utf8')
+          const probe=old.replace('prefixArgs: [path.resolve(path.dirname(manifestPath), binEntry)]','prefixArgs: ['+JSON.stringify(formatter)+']')
+          assert.notEqual(old,probe)
+          assert(process.env.GITHUB_ACTIONS==='true'||process.env.ORCA_PRIVATE_RPC_FIXTURE==='1')
+          mkdirSync(dir)
+          writeFileSync(join(dir,'.env'),'ORCA_RPC_PROBE=dotenv\n')
+          writeFileSync(formatter,[
+           "import {appendFileSync} from 'node:fs'",
+           "appendFileSync(process.env.ORCA_RPC_REPORT,(process.env.ORCA_RPC_PROBE ?? 'clean')+'\\n')",
+           "await import("+JSON.stringify(pathToFileURL(cli).href)+")"
+          ].join('\n'))
+          try{
+            writeFileSync(helper,probe)
+            for(const marker of ['clean','explicit']){
+              const filename=join(dir,marker+'.txt')
+              const env={...process.env,ORCA_RPC_REPORT:filename,BUN_RUNTIME_TRANSPILER_CACHE_PATH:join(base,'transpiler-cache')}
+              if(marker==='explicit')env.ORCA_RPC_PROBE=marker
+              else delete env.ORCA_RPC_PROBE
+              execFileSync(process.execPath,[generator,'--check'],{cwd:dir,env,timeout:94000,windowsHide:true,stdio:'inherit'})
+              assert.equal(readFileSync(filename,'utf8'),marker+'\n'+marker+'\n')
+              console.log('PASS rpc formatter',marker,'in both formatters')
+            }
+          }finally{writeFileSync(helper,old)}
+          PROBE
 
           if [[ "$RUNNER_OS" == Linux ]];then
             cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
@@ -192,5 +230,10 @@ jobs:
             python3 .tmp/compare/report.py
           else
             node .tmp/compare/rpc.mjs
+          fi
+          if [[ "$RUNNER_OS" == Linux ]];then
+            taskset -c "$cpus" node .tmp/compare/envprobe.mjs
+          else
+            node .tmp/compare/envprobe.mjs
           fi
           git diff --exit-code -- config/.bun-version config/scripts/plugin-authoring/rpc-catalog config/scripts/tool-invocation config/scripts/static-analysis/ratchet-runner src/shared/rpc-contract src/main/runtime/rpc
