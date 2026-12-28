@@ -23,7 +23,7 @@ import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace
 import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import type { Repo } from '#shared/repository/repo-types'
-import { resolveQualifiedIndexedFolderWorkspace } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { resolveQualifiedIndexedFolderWorkspace } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import type { NativeChatForkHostInput } from './native-chat-fork-window-choices'
 
 /** This computer and every paired host, with what each advertises while it is connected. */
