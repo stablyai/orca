@@ -46,6 +46,7 @@ import {
 import { isBoldOnlyParagraph } from './native-chat-bold-paragraph'
 import { useNativeChatInsightQuotes, withInsightCallouts } from './native-chat-insight-callout'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
+import { withCallerExtension } from './native-chat-markdown-caller-extension'
 import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
 import {
@@ -97,6 +98,15 @@ type NativeChatMarkdownProps = Omit<
   fadeAnimates?: boolean
   /** False keeps Markdown images and embedded media as links instead of auto-loading URLs. */
   renderImages?: boolean
+  /** False reads GitHub text by GitHub's rules: no chat mentions, callouts, carousels or `file:` links. */
+  chatSyntax?: boolean
+}
+
+const NO_CHAT_SYNTAX: CommentMarkdownExtension = {
+  remarkPlugins: [],
+  extraFlowSyntaxMarkers: [],
+  sanitizeAttributes: {},
+  components: {}
 }
 
 const NO_NAMES: readonly string[] = []
@@ -260,17 +270,14 @@ function createNativeChatImageExtension(
   slackMentions: boolean,
   slackPeople: SlackPeople | null,
   renderImages: boolean,
+  chatSyntax: boolean,
   documentVariant: boolean
 ): CommentMarkdownExtension {
   const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, renderImages).a
-  const chat = withFileDestinations(
-    visualExtension,
-    mentionNames,
-    everyone,
-    slackMentions,
-    slackPeople
-  )
-  const base = documentVariant ? withInsightCallouts(chat) : chat
+  const chat = chatSyntax
+    ? withFileDestinations(visualExtension, mentionNames, everyone, slackMentions, slackPeople)
+    : NO_CHAT_SYNTAX
+  const base = documentVariant && chatSyntax ? withInsightCallouts(chat) : chat
   return {
     ...base,
     ...(documentVariant
@@ -349,6 +356,9 @@ export function NativeChatMarkdown({
   slackMentions = false,
   fadeAnimates = true,
   renderImages = true,
+  chatSyntax = true,
+  extension: callerExtension,
+  githubRepo: callerRepo,
   ...props
 }: NativeChatMarkdownProps): React.JSX.Element {
   const onLinkClick = useNativeChatLinkClick()
@@ -361,17 +371,23 @@ export function NativeChatMarkdown({
   const slackPeople = slackMentions ? null : chatSlackPeople
   const extension = useMemo(
     () =>
-      createNativeChatImageExtension(
-        visualExtension,
-        onLinkClick,
-        mentionNames,
-        everyone,
-        slackMentions,
-        slackPeople,
-        renderImages,
-        variant === 'document'
+      withCallerExtension(
+        createNativeChatImageExtension(
+          visualExtension,
+          onLinkClick,
+          mentionNames,
+          everyone,
+          slackMentions,
+          slackPeople,
+          renderImages,
+          chatSyntax,
+          variant === 'document'
+        ),
+        callerExtension
       ),
     [
+      callerExtension,
+      chatSyntax,
       everyone,
       mentionNames,
       onLinkClick,
@@ -397,7 +413,8 @@ export function NativeChatMarkdown({
     visualExtension && streaming
       ? withoutPendingNativeChatVisualDirectiveTail(cardContent)
       : cardContent
-  const shown = useNativeChatInsightQuotes(shownContent, contentGrowing, fadeFrom)
+  const quoted = useNativeChatInsightQuotes(shownContent, contentGrowing, fadeFrom)
+  const shown = chatSyntax ? quoted : { content: shownContent, fadeFrom }
   const codeBlockContext = useMemo(
     () => ({ rowKey, growing: contentGrowing }),
     [rowKey, contentGrowing]
@@ -405,16 +422,16 @@ export function NativeChatMarkdown({
   return (
     <NativeChatMarkdownCodeBlockContext.Provider value={codeBlockContext}>
       <CommentMarkdownCarouselImageContext.Provider
-        value={!renderImages ? false : renderNativeChatCarouselImage}
+        value={renderImages && chatSyntax ? renderNativeChatCarouselImage : false}
       >
         <CommentMarkdown
           {...props}
           variant={variant}
           growing={contentGrowing}
-          githubRepo={githubRepo?.referenceRepo}
-          linkQualifiedGitHubReferences={githubRepo?.linkQualifiedGitHubReferences}
+          githubRepo={chatSyntax ? githubRepo?.referenceRepo : callerRepo}
+          linkQualifiedGitHubReferences={chatSyntax && githubRepo?.linkQualifiedGitHubReferences}
           onLinkClick={onLinkClick}
-          allowFileUriLinks={onLinkClick !== undefined}
+          allowFileUriLinks={chatSyntax && onLinkClick !== undefined}
           content={shown.content}
           math
           extension={extension}
@@ -424,8 +441,8 @@ export function NativeChatMarkdown({
           fadeFrom={shown.fadeFrom}
           renderMermaid={!streaming}
           renderDrawnMermaidSource={renderNativeChatFindDrawnSource}
-          unknownHtmlAsText
-          singleTildeStrikethrough={false}
+          unknownHtmlAsText={chatSyntax}
+          singleTildeStrikethrough={!chatSyntax}
           data-word-fade={wordFadeArmed ? '' : undefined}
           data-block-fade={wordFadeArmed && streaming ? '' : undefined}
           className={cn('native-chat-markdown', className)}

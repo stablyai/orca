@@ -12,7 +12,7 @@ import { WorkItemDescriptionUnavailable } from '@/components/github-item-dialog/
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { MentionOption } from '../page-types'
 import { MentionTextarea } from '../mentions/textarea'
-import { DescriptionBodyLoading } from './conversation-loading'
+import { DescriptionBodyLoading } from '@/components/github/DescriptionBodyLoading'
 
 export function ConversationDescription({
   imageUploadAddress,

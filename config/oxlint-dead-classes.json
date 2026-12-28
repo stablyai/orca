@@ -67,6 +67,7 @@
               "pdfViewer",
               "popover-scroll-content",
               "popover-wheel-scroll",
+              "pull-request-markdown",
               "ravpr-*",
               "ravs-*",
               "rich-markdown-*",

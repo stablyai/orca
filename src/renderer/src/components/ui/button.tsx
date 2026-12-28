@@ -166,6 +166,8 @@ const buttonVariants = cva(
         'xs-notice': 'h-6 gap-1 rounded-sm px-2.5 text-[13px]',
         // `sm` at 13px/600, for primary and ghost action buttons inside toast cards.
         'sm-notice': 'h-8 gap-1.5 rounded-[9px] px-3 text-[13px] font-semibold',
+        // A form's 28px Save and Cancel in the Pull request sidebar, on its 13px text.
+        'sidebar-form': 'h-7 gap-1.5 rounded-md px-2 text-[13px]',
         // `xs` trimmed to its text, for an action inside a 32px status line.
         'xs-compact':
           "h-5 gap-1 rounded-md px-1.5 py-0.5 text-xs [&_svg:not([class*='size-'])]:size-3",
