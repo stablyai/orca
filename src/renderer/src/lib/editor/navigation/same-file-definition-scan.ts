@@ -18,7 +18,7 @@ import {
 
 type SameFileDefinitionSite = SymbolDefinitionSite & {
   outOfScope?: boolean
-  /** A method or field that the name at the cursor cannot mean, or that may belong to another C++ class. */
+  /** A method or field that a plain name at the cursor cannot mean. */
   needsReceiver?: boolean
   isCommonJsExport?: boolean
 }
@@ -65,9 +65,6 @@ const NON_MODULE_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<st
 
 const ECMASCRIPT_MEMBER_TYPE =
   /^(?:method_definition|abstract_method_signature|public_field_definition|field_definition)$/
-
-// `put<int>` and `template put<int>` wrap the called name.
-const CPP_TEMPLATE_CALL_NAME = /^(?:template_method|template_function|dependent_name)$/
 
 /** Splits the current file's same-name definitions by cursor and lexical visibility, reading real imports from the same parse. */
 export async function lookupSameFileDefinitions(
@@ -141,14 +138,18 @@ export async function scanSameFileDefinitions(
         return unavailable
       }
       const { importNodes } = captures
+      // `app::Color c;` names a type, never the method in `app::Theme::Color() {}`.
+      const isCppType =
+        grammarId === 'cpp' &&
+        findNameNodeAtCursor(tree, symbolName, lineNumber, column)?.type === 'type_identifier'
       const definitionNodes = captures.definitionNodes.filter(
-        (node) => !nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)
+        (node) =>
+          (!nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)) &&
+          !(isCppType && isNestedCppFunctionName(node))
       )
       const needsReceiver = scopeTypes
         ? findMembersOutOfReach(tree, sourceText, symbolName, definitionNodes, lineNumber, column)
-        : grammarId === 'cpp'
-          ? findNestedCppMethods(tree, symbolName, definitionNodes, lineNumber, column)
-          : null
+        : null
       const sites = definitionNodes.map((node): SameFileDefinitionSite => {
         const site = nodeToSite(node)
         const outOfScope =
@@ -213,37 +214,8 @@ function findMembersOutOfReach(
   return new Set(isLocalWithoutDefinition ? [] : members.map((node) => node.id))
 }
 
-/** `child->draw()` or `Base::draw()` may call another class's `draw`, so `app::Widget::draw` waits. */
-function findNestedCppMethods(
-  tree: Tree,
-  symbolName: string,
-  definitionNodes: Node[],
-  lineNumber: number,
-  column: number
-): Set<number> {
-  const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
-  if (
-    !user ||
-    user.type === 'type_identifier' ||
-    definitionNodes.some(({ id }) => id === user.id)
-  ) {
-    return new Set()
-  }
-  let access = user.parent
-  while (access && CPP_TEMPLATE_CALL_NAME.test(access.type)) {
-    access = access.parent
-  }
-  const receiver = access?.type === 'field_expression' && access.childForFieldName('argument')
-  const namesAnotherOwner = receiver
-    ? receiver.type !== 'this'
-    : access?.type === 'qualified_identifier'
-  if (!namesAnotherOwner) {
-    return new Set()
-  }
-  const nested = definitionNodes.filter(
-    (node) => node.parent?.parent?.type === 'qualified_identifier'
-  )
-  return new Set(nested.map((node) => node.id))
+function isNestedCppFunctionName(node: Node): boolean {
+  return node.type === 'identifier' && node.parent?.parent?.type === 'qualified_identifier'
 }
 
 function isPlainName(node: Node): boolean {

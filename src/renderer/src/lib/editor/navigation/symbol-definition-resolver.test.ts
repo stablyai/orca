@@ -169,57 +169,6 @@ describe('tree-sitter definition queries', () => {
       expect(await findDefinitionsInText('cpp', source, name), name).toEqual([])
     }
   })
-
-  it('opens the header for a C++ call on another object inside a nested method of the same name', async () => {
-    const files: Record<string, string> = {
-      '/repo/widget.h': 'struct Child {\n  void draw();\n};',
-      '/repo/ui/shape.h': 'struct Shape {\n  void resize();\n};'
-    }
-    const host: DefinitionSearchHost = {
-      searchFiles: async ({ query }) => {
-        const hits = Object.keys(files).filter((path) => files[path].includes(query))
-        return {
-          files: hits.map((filePath) => ({
-            filePath,
-            relativePath: filePath.slice('/repo/'.length),
-            matches: []
-          })),
-          totalMatches: hits.length,
-          truncated: false
-        }
-      },
-      readFile: async (path) => (files[path] ? { content: files[path] } : null),
-      pathsExist: async (paths) => paths.map((path) => path in files)
-    }
-    const open = async (scope: string, call: string, symbolName = 'draw') => {
-      clearDefinitionResolutionCache()
-      const lineText = `  ${call}`
-      const targets = await resolveSymbolDefinitions(
-        {
-          worktreePath: '/repo',
-          filePath: '/repo/widget.cpp',
-          relativePath: 'widget.cpp',
-          languageId: 'cpp',
-          sourceText: `#include "widget.h"\nvoid ${scope}::${symbolName}() {\n${lineText}\n}`,
-          lineText,
-          lineNumber: 3,
-          column: lineText.indexOf(symbolName) + 1,
-          symbolName
-        },
-        host
-      )
-      return targets.map((target) => `${target.relativePath}:${target.line}`)
-    }
-    expect(await open('app::Widget', 'child->draw();')).toEqual(['widget.h:2'])
-    expect(await open('app::Widget', 'other.draw();')).toEqual(['widget.h:2'])
-    expect(await open('app::Widget', 'Child::draw();')).toEqual(['widget.h:2'])
-    expect(await open('app::Widget', 'child->draw<int>();')).toEqual(['widget.h:2'])
-    expect(await open('app::Widget', 'shape->resize();', 'resize')).toEqual(['ui/shape.h:2'])
-    expect(await open('app::Widget', 'child->paint();', 'paint')).toEqual(['widget.cpp:2'])
-    expect(await open('app::Widget', 'this->draw();')).toEqual(['widget.cpp:2'])
-    expect(await open('app::Widget', 'draw();')).toEqual(['widget.cpp:2'])
-    expect(await open('Widget', 'child->draw();')).toEqual(['widget.cpp:2'])
-  })
 })
 
 describe('import-path-resolver', () => {

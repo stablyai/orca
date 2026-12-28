@@ -279,14 +279,12 @@ export async function resolveSymbolDefinitions(
   }
 
   // Function-local definitions out of the cursor's scope stay reachable when nothing else binds the name.
-  // A C++ one may be another class's method, so the workspace search goes first.
-  const canSearchWorkspace = hasWorktree && !request.disableWorkspaceSearch
-  if (sameFile.outOfScopeTargets.length > 0 && !(grammar.id === 'cpp' && canSearchWorkspace)) {
+  if (sameFile.outOfScopeTargets.length > 0) {
     resolutionCache.set(cacheKey, sameFile.outOfScopeTargets)
     return sameFile.outOfScopeTargets
   }
 
-  if (!canSearchWorkspace) {
+  if (!hasWorktree || request.disableWorkspaceSearch) {
     resolutionCache.set(cacheKey, [])
     return []
   }
@@ -368,11 +366,8 @@ export async function resolveSymbolDefinitions(
   }
 
   const mentions = await host.searchFiles(textSearch, request.signal).catch(() => null)
-  if (request.signal?.aborted) {
+  if (!mentions || mentions.files.length === 0 || request.signal?.aborted) {
     return []
-  }
-  if (!mentions || mentions.files.length === 0) {
-    return sameFile.outOfScopeTargets
   }
   // Uses alone can fill the cap, in arbitrary order; then search for the lines that declare it.
   const reachedCap = mentions.totalMatches >= MAX_RIPGREP_RESULTS
@@ -407,7 +402,7 @@ export async function resolveSymbolDefinitions(
   if (results.length === 0 && reachedCap && !request.signal?.aborted) {
     const declarations = await searchDeclarations()
     if (!declarations) {
-      return request.signal?.aborted ? [] : sameFile.outOfScopeTargets
+      return []
     }
     results = await findInFiles(declarations.files)
   }
@@ -415,11 +410,10 @@ export async function resolveSymbolDefinitions(
   if (request.signal?.aborted) {
     return []
   }
-  const targets = results.length > 0 ? results : sameFile.outOfScopeTargets
   if (results.length > 0 || !hadReadFailure) {
-    resolutionCache.set(cacheKey, targets)
+    resolutionCache.set(cacheKey, results)
   }
-  return targets
+  return results
 }
 
 /** `import b.B;` names one type, so a same-named type of another package is not a match. */
