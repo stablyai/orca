@@ -6,7 +6,11 @@ import {
 } from '@/lib/files/drop/browser-attachment-files'
 import { basename } from '@/lib/path'
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
+import {
+  chatAttachmentUploadLimit,
+  AGENT_SESSION_ATTACHMENT_MAX_BYTES
+} from '#shared/agent-session/agent-session-attachments'
+import { filePreviewExtension } from '#shared/file-preview/file-preview-kind'
 import {
   addIntakeRefusals,
   type IntakeRefusalInput
@@ -228,8 +232,27 @@ async function checkPendingAttachments(
           continue
         }
         if (owner.kind === 'runtime-session' && stats.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-          outcomes[index] = refusedEntry(entry, 'over-limit')
-          continue
+          const name = browserFile?.name ?? basename(localPath)
+          let limit = chatAttachmentUploadLimit(name, owner.sessionId)
+          // Desktop staging appends a sniffed suffix. Read only the header before admitting
+          // an extensionless file to the larger tier. Browser files keep their given name.
+          if (
+            !browserFile &&
+            !stats.isDirectory &&
+            !filePreviewExtension(name) &&
+            stats.size <= limit &&
+            !(await isWslDocument(localPath, stats.size, deadline))
+          ) {
+            limit = AGENT_SESSION_ATTACHMENT_MAX_BYTES
+          }
+          if (stats.size > limit) {
+            outcomes[index] = {
+              kind: 'refused',
+              entry,
+              refusal: { kind: 'over-limit', name, limit }
+            }
+            continue
+          }
         }
         outcomes[index] = { kind: 'readable', entry }
       } catch (err) {

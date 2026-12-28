@@ -5,7 +5,7 @@ import type { CopyTranslate } from '#shared/i18n/english-translate'
 import { wslFileDistro, wslReader } from '../../wsl/filesystem/wsl-unc-read-limit'
 import {
   AGENT_SESSION_ATTACHMENT_CHUNK_BYTES,
-  AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+  chatAttachmentUploadLimit,
   agentSessionAttachmentUploadDestination,
   agentSessionPastedImageName,
   base64DecodedByteLength,
@@ -285,8 +285,14 @@ export async function uploadExternalPathsToAgentSessionAttachments(
       if (entry?.kind !== 'file') {
         return () => result.skipped.push({ sourcePath, reason: 'unsupported', sourceIndex })
       }
-      if (entry.byteLength > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-        const reason = uploadOverLimitMessage(sourcePath, entry.byteLength, context.translate)
+      const maxFileBytes = chatAttachmentUploadLimit(staged.name, context.sessionId)
+      if (entry.byteLength > maxFileBytes) {
+        const reason = uploadOverLimitMessage(
+          sourcePath,
+          entry.byteLength,
+          maxFileBytes,
+          context.translate
+        )
         return () => result.failed.push({ sourcePath, reason, sourceIndex })
       }
       const send = () =>
@@ -301,7 +307,7 @@ export async function uploadExternalPathsToAgentSessionAttachments(
               expected: entry,
               signal,
               frames: streamed ? STREAM_FRAMES : undefined,
-              maxFileBytes: AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+              maxFileBytes,
               limitLabel: 'chat attachment limit',
               writeSlice
             }),

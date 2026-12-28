@@ -59,6 +59,9 @@ export async function isWslDocument(
     const bytes = await readBeforeDeadline(deadline, () =>
       readRuntimeFileRange(source, offset, signature.length - offset)
     )
+    if (!bytes.length) {
+      throw new Error('File ended during attachment signature read')
+    }
     signature.set(bytes, offset)
     offset += bytes.length
   }

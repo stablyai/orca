@@ -27,6 +27,15 @@ export class ChunkedUploadRegistry<T> {
 
   constructor(private readonly options: ChunkedUploadRegistryOptions<T>) {}
 
+  /** Count outstanding bytes even for a retired upload until its last write settles. */
+  outstandingBytes(remaining: (upload: T) => number): number {
+    let total = 0
+    for (const entry of this.entries.values()) {
+      total += remaining(entry.value)
+    }
+    return total
+  }
+
   get size(): number {
     return this.entries.size
   }

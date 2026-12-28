@@ -21,12 +21,15 @@ import type { StructuredAgentSessionUploadFailureReason } from '@/lib/agent-sess
 export { NativeChatComposerHostOfflineContext }
 type Failed = Extract<Staged.NativeChatStagedUploadState, { status: 'failed' }>
 export type IntakeRefusalInput =
-  | { kind: 'over-limit' | 'missing' | 'permission-denied' | 'timed-out'; name: string }
+  | {
+      kind: 'over-limit' | 'missing' | 'permission-denied' | 'timed-out'
+      name: string
+      limit?: number
+    }
   | { kind: 'wsl-offline'; name: string; distro: string }
   | { kind: 'old-host'; environmentId: string }
   | { kind: 'not-attached'; name: string; reason?: string }
 export type IntakeRefusal = IntakeRefusalInput & { id: number }
-const LIMIT = `${Math.max(1, Math.ceil(Att.AGENT_SESSION_ATTACHMENT_MAX_BYTES / (1024 * 1024)))} MB`
 const EMPTY_REFUSALS: readonly IntakeRefusal[] = []
 const EMPTY_FAILED: { path: string; state: Failed }[] = []
 const refusalsByScope = new Map<string, readonly IntakeRefusal[]>()
@@ -159,7 +162,7 @@ function intakeRefusalNotice(
           '{{name}} is too large (max {{limit}})',
           {
             name: r.name,
-            limit: LIMIT
+            limit: `${(r.limit ?? Att.AGENT_SESSION_ATTACHMENT_MAX_BYTES) / (1024 * 1024)} MB`
           }
         )
       : r.kind === 'missing'
