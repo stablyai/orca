@@ -4,7 +4,10 @@ import type { AgentSessionSlashCommand } from '#shared/agent-session/agent-sessi
 import type { AgentSessionThreadGoalChange } from '#shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AgentChildWorkStopAcknowledgement } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
-import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import {
+  isAgentChatPermissionMode,
+  type AgentChatPermissionChoice
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type {
   AgentSessionMcpOperation,
   AgentSessionMcpResult
@@ -53,11 +56,10 @@ import {
   refreshZcodeSubagentsAndChildren,
   type ZcodeSessionProtocolContext
 } from './zcode-structured-session-protocol'
+import { dispatchZcodeTurn, rejectedZcodeDispatch } from '../turns/zcode-structured-turn-dispatch'
 import {
   changeZcodeThreadGoal,
-  dispatchZcodeTurn,
   openZcodeProviderSession,
-  rejectedZcodeDispatch,
   stopZcodeBackgroundTasks
 } from './zcode-structured-session-commands'
 
@@ -140,6 +142,11 @@ export class ZcodeStructuredSession {
 
   get openPromptCount(): number {
     return this.prompts?.size ?? 0
+  }
+
+  get runningPermissionMode(): AgentChatPermissionChoice | undefined {
+    const mode = this.options.modes.effectivePermissionMode
+    return isAgentChatPermissionMode(mode) ? mode : undefined
   }
 
   async open(
