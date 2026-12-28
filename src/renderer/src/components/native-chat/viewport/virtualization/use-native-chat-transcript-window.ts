@@ -137,6 +137,8 @@ export function useNativeChatTranscriptWindow({
     // Route measurement/prepend writes through one adapter to track scroll provenance.
     scrollToFn
   })
+  // Right after the virtualizer's landing: the effects below may write a position of their own.
+  useLayoutEffect(() => markLayoutCommitted(virtualizer))
   syncVirtualizerKeptRowSizesOnSwap(virtualizer, transcriptKey, kept)
   const virtualItems = windowRange.items(
     virtualizer,
@@ -189,7 +191,6 @@ export function useNativeChatTranscriptWindow({
     endAlign
   })
 
-  useLayoutEffect(() => markLayoutCommitted(virtualizer))
   // Compensate any resize of a row entirely above the reader, in either scroll direction, except a jump target's first measurement; preserve landed jumps.
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => {
     if (readerMovedBeforeCommit(instance)) {
