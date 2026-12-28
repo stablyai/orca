@@ -442,6 +442,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   /** Legacy persisted key from before the sidekick -> pet rename; read only during migration, new writes use experimentalPet. */
   experimentalSidekick?: boolean
   threadRowDisplay?: Partial<ThreadRowDisplay>
+  /** Threads moves a thread idle for 7 days to Done; absent means on. */
+  threadsAutoDone?: boolean
   /** Experimental: left-sidebar Agents view — threaded feed of agent completions, blocking/unread state, worktree creation. */
   experimentalActivity: boolean
   /** Experimental: pop-out Kanban dashboard for monitoring and opening agent terminals across worktrees. */

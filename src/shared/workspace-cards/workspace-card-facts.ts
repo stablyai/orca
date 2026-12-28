@@ -86,7 +86,7 @@ export type WorkspaceCardFacts = {
   /** `bot`: a bot made or owns this workspace. */
   provenance: { automation: boolean; cli: boolean; bot: boolean }
   ports: { count: number }
-  /** `count` is the open agents only; `closed` the closed chats listed with them. */
+  /** `count` is the open agents only; `closed` the closed and Done chats listed with them. */
   agents?: { count: number; closed?: number }
   lineage: { childCount: number; collapsed: boolean; toggleable: boolean }
   place: {

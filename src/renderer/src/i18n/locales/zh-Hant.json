@@ -27261,7 +27261,10 @@
         "remove": "從清單中移除",
         "removeFailed": "無法從清單中移除聊天",
         "rowLabel": "已關閉的聊天：{{title}}，{{agent}}，{{time}}",
-        "closed": "已關閉"
+        "closed": "已關閉",
+        "doneRowLabel": "已完成的聊天：{{title}}，{{agent}}，{{time}}",
+        "moveOutOfDone": "移出「已完成」",
+        "doneFailed": "無法變更聊天的完成狀態"
       }
     },
     "terminal": {
@@ -36798,6 +36801,7 @@
     "collapse": "收合討論串",
     "reopen": "重新開啟討論串",
     "moveToDone": "移至「已完成」",
+    "moveToDoneAndClose": "移至「已完成」並關閉分頁",
     "finished": "代理程式已完成",
     "finishedUnread": "代理程式已完成 · 未讀",
     "delete": "刪除討論串",
@@ -36829,6 +36833,7 @@
     "noAgent": "請在設定中選擇可用的預設代理程式，再建立討論串。",
     "moved": "工作區的主機已變更，請再試一次。",
     "display": "討論串顯示選項",
+    "autoDone": "閒置 7 天後移至「已完成」",
     "projectBadge": "專案徽章",
     "workspaceName": "工作區名稱",
     "projectName": "專案名稱",

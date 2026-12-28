@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo } from 'react'
-import { Activity, ChevronDown, CircleSlash, MoreHorizontal } from 'lucide-react'
+import { Activity, ChevronDown, CircleCheck, CircleSlash, MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -270,6 +270,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
   executionHostId,
   agents,
   closedCount = 0,
+  doneCount = 0,
   onHoverOpenChange,
   hasHoverDetails = false
 }: {
@@ -278,6 +279,8 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
   agents: readonly DashboardAgentRow[]
   /** Closed chats listed behind this chip; never drawn as agent marks. */
   closedCount?: number
+  /** Chats behind this chip that the user moved to Done. */
+  doneCount?: number
   onHoverOpenChange?: (open: boolean) => void
   hasHoverDetails?: boolean
 }): React.JSX.Element | null {
@@ -345,7 +348,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
     }
   }, [])
 
-  if (totalCount === 0 && closedCount === 0) {
+  if (totalCount === 0 && closedCount === 0 && doneCount === 0) {
     return null
   }
   const closedLabel = closedCount
@@ -354,7 +357,10 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
         defaultValue_one: '{{count}} closed'
       })
     : ''
-  const label = [accessibleSummary, closedLabel].filter(Boolean).join(' · ')
+  const doneLabel = doneCount ? `${t('threads.done', 'Done')} ${doneCount}` : ''
+  const label = [accessibleSummary, closedLabel, doneLabel].filter(Boolean).join(' · ')
+  // Done chats are put away, so they stand for the workspace only once nothing else does.
+  const RestingIcon = closedCount ? CircleSlash : CircleCheck
 
   return (
     <Button
@@ -378,8 +384,8 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
     >
       {totalCount === 0 ? (
         <span className="inline-flex items-center gap-1 text-3xs text-muted-foreground tabular-nums">
-          <CircleSlash aria-hidden="true" className="size-2.5 shrink-0" />
-          {closedCount}
+          <RestingIcon aria-hidden="true" className="size-2.5 shrink-0" />
+          {closedCount || doneCount}
         </span>
       ) : null}
       <span className="inline-flex items-center gap-0.5">

@@ -26558,7 +26558,10 @@
         "remove": "Quitar de la lista",
         "removeFailed": "No se pudo quitar el chat de la lista",
         "rowLabel": "Chat cerrado: {{title}}, {{agent}}, {{time}}",
-        "closed": "Cerrado"
+        "closed": "Cerrado",
+        "doneRowLabel": "Chat completado: {{title}}, {{agent}}, {{time}}",
+        "moveOutOfDone": "Sacar de Completados",
+        "doneFailed": "No se pudo cambiar el estado de completado del chat"
       }
     },
     "terminal": {
@@ -37463,6 +37466,7 @@
     "collapse": "Contraer hilos",
     "reopen": "Volver a abrir el hilo",
     "moveToDone": "Mover a Completados",
+    "moveToDoneAndClose": "Mover a Completados y cerrar pestaña",
     "finished": "Agente terminado",
     "finishedUnread": "Agente terminado · No leído",
     "delete": "Eliminar hilo",
@@ -37494,6 +37498,7 @@
     "noAgent": "Para iniciar un hilo, elige un agente predeterminado disponible en Ajustes.",
     "moved": "El host del espacio de trabajo ha cambiado. Vuelve a intentarlo.",
     "display": "Visualización de hilos",
+    "autoDone": "Mover a Completados tras 7 días de inactividad",
     "projectBadge": "Insignia del proyecto",
     "workspaceName": "Nombre del espacio de trabajo",
     "projectName": "Nombre del proyecto",

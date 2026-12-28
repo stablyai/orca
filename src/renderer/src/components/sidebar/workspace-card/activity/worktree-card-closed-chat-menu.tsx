@@ -1,6 +1,6 @@
-// A closed chat row's right-click menu: Open, Remove from list, then Delete chat.
+// A closed or Done chat row's right-click menu: Open, Done, Remove from list, then Delete chat.
 import type React from 'react'
-import { ListX, SquareArrowOutUpRight, Trash2 } from 'lucide-react'
+import { CircleCheck, ListX, RotateCcw, SquareArrowOutUpRight, Trash2 } from 'lucide-react'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -19,6 +19,10 @@ import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 type ClosedChatMenuProps = {
   executionHostId: ExecutionHostId
   sessionId: string
+  done: boolean
+  doneLabel: string
+  /** Undefined where the host keeps no Done marks. */
+  onToggleDone: (() => void) | undefined
   onOpen: () => void
   onRemove: () => void
 }
@@ -29,6 +33,9 @@ const stop = (event: React.SyntheticEvent): void => event.stopPropagation()
 function ClosedChatMenuItems({
   executionHostId,
   sessionId,
+  done,
+  doneLabel,
+  onToggleDone,
   onOpen,
   onRemove
 }: ClosedChatMenuProps): React.JSX.Element {
@@ -42,6 +49,12 @@ function ClosedChatMenuItems({
         <SquareArrowOutUpRight className="size-3.5" />
         {t('components.sidebar.closedChats.open', 'Open')}
       </ContextMenuItem>
+      {onToggleDone ? (
+        <ContextMenuItem onSelect={onToggleDone}>
+          {done ? <RotateCcw className="size-3.5" /> : <CircleCheck className="size-3.5" />}
+          {doneLabel}
+        </ContextMenuItem>
+      ) : null}
       <ContextMenuItem onSelect={onRemove}>
         <ListX className="size-3.5" />
         {t('components.sidebar.closedChats.remove', 'Remove from list')}

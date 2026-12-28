@@ -9,6 +9,7 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { isAgentStatusHeldOpenByChildWork } from '../../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
+import type { AgentSessionClosedChat } from '#shared/agent-session/agent-session-wire'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 
 export type PendingClose = { revision?: number } & (
@@ -22,6 +23,8 @@ export type SavedThread = {
   archived?: boolean
   done?: boolean
   completionAt?: number
+  /** The chat's Done mark as its host last gave it; only a change to that one moves the row. */
+  hostDoneAt?: number
   turn?: number
   reopenedAt?: number
   /** When its idle CLI last reopened the session; a resume opens no turn. */
@@ -138,6 +141,37 @@ export function settleInactive(row: SavedThread, now: number): SavedThread {
   return { ...row, done: true, completionAt: now }
 }
 
+/** What a chat's host lists about it: undefined before the host's first list, null when not on it. */
+export type HostListedChat = Pick<AgentSessionClosedChat, 'closedAt' | 'doneAt'> | null | undefined
+
+/** Moves a row in or out of Done as its host did. `openAt` is the time now for a chat with a tab,
+ *  else null. */
+export function followHostDone(
+  row: SavedThread,
+  listed: HostListedChat,
+  openAt: number | null
+): SavedThread {
+  const hostDoneAt = listed?.doneAt
+  if (listed === undefined || hostDoneAt === row.hostDoneAt) {
+    return row
+  }
+  if (hostDoneAt !== undefined) {
+    return {
+      ...row,
+      archived: undefined,
+      done: true,
+      completionAt: hostDoneAt,
+      reopenedAt: undefined,
+      hostDoneAt
+    }
+  }
+  const reopenedAt = listed?.closedAt ?? openAt
+  // Off the list with no tab: the user removed it there, which is not taking it up again.
+  return reopenedAt === null
+    ? { ...row, hostDoneAt }
+    : { ...row, archived: undefined, done: false, completionAt: reopenedAt, reopenedAt, hostDoneAt }
+}
+
 function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread {
   if (other.turn && other.turn > (row.turn || row.at)) {
     return { ...other, key: row.key }
@@ -213,6 +247,7 @@ export function mergeThread(
   const title = (keepsTitle && prior?.title) || row.title
   const untitled = title === row.title ? row.untitled : prior?.untitled
   const reopenedAt = newTurn ? now : prior?.reopenedAt
+  const hostDoneAt = prior?.hostDoneAt
   if (
     old &&
     old.at === at &&
@@ -227,28 +262,27 @@ export function mergeThread(
     old.completionAt === completionAt &&
     old.turn === turn &&
     old.reopenedAt === reopenedAt &&
+    old.hostDoneAt === hostDoneAt &&
     old.resumedAt === row.resumedAt &&
     old.protectedFromCompletion === row.protectedFromCompletion
   ) {
-    return settleInactive(old, now)
+    return old
   }
-  return settleInactive(
-    {
-      ...row,
-      pendingClose,
-      provider,
-      cwd,
-      title,
-      untitled,
-      at,
-      archived: undefined,
-      done,
-      completionAt,
-      turn,
-      reopenedAt
-    },
-    now
-  )
+  return {
+    ...row,
+    pendingClose,
+    provider,
+    cwd,
+    title,
+    untitled,
+    at,
+    archived: undefined,
+    done,
+    completionAt,
+    turn,
+    reopenedAt,
+    hostDoneAt
+  }
 }
 
 // A pane can disappear while its provider ID and Done write are both settling.

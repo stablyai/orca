@@ -1,8 +1,12 @@
 import { useCallback, useMemo } from 'react'
 import { appStoreActions } from '@/store/actions'
 import { useNow } from '@/lib/window-activity/use-now'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { useFocusedAgentPaneKey } from './focused-agent-row-highlight'
+import { useCardChatDone, type SetCardChatDone } from './use-card-chat-done'
 import { useWorktreeAgentActivation } from '@/lib/agent-session/open/use-worktree-agent-activation'
 import { useWorktreeAgentSendTargets } from './use-worktree-agent-send-targets'
 import type { useWorktreeAgentDisplay } from './use-worktree-agent-display'
@@ -19,6 +23,8 @@ export type BranchContext = {
   focusedPaneKey: string | null
   onActivate: (tabId: string, paneKey: string) => void
   onDismiss: (paneKey: string) => void
+  /** Undefined where the host keeps no Done marks, and while a send target is picked. */
+  onSetDone: SetCardChatDone | undefined
   targets: Map<string, SendTarget> | null
   onSend: (paneKey: string) => void
   toggleLineage: (paneKey: string) => void
@@ -36,6 +42,8 @@ export function useWorktreeAgentBranchContext(
   const onActivate = useWorktreeAgentActivation(worktreeId, executionHostId)
   const { dropAgentStatus: onDismiss, sendPromptToSidebarAgentTarget: send } = appStoreActions
   const targets = useWorktreeAgentSendTargets(worktreeId)
+  const setDone = useCardChatDone(worktreeId, executionHostId ?? LOCAL_EXECUTION_HOST_ID)
+  const onSetDone = targets ? undefined : setDone
   const onSend = useCallback(
     (key: string) => {
       void send(key)
@@ -54,6 +62,7 @@ export function useWorktreeAgentBranchContext(
       focusedPaneKey,
       onActivate,
       onDismiss,
+      onSetDone,
       targets,
       onSend,
       toggleLineage,
@@ -68,6 +77,7 @@ export function useWorktreeAgentBranchContext(
       focusedPaneKey,
       onActivate,
       onDismiss,
+      onSetDone,
       targets,
       onSend,
       toggleLineage,

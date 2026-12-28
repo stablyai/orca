@@ -103,6 +103,7 @@ export function createStructuredAgentSessionTabSurface(
         | 'listVisibleSessionIds'
         | 'isSessionTabVisible'
         | 'isSessionInBackground'
+        | 'setUserDone'
       >
     }
   },
@@ -276,6 +277,11 @@ export function createStructuredAgentSessionTabSurface(
       }
       publishVisibility(sessionId, visible, options?.background)
     },
+    /** Moves a chat to Done or takes it out; false when it is not Done afterwards, as for one no
+     *  list keeps. */
+    setSessionDone: async (sessionId: string, done: boolean): Promise<boolean> =>
+      (!done || staysListed(sessionId)) &&
+      host.deps.store.setUserDone(sessionId, done, host.deps.now?.() ?? Date.now()),
     /** Closing a chat with neither a tab nor a background run removes its row; before
      *  `closeSession`, so that close skips `revokeLive` while still cancelling queued publishes. */
     closeSession: ((sessionId, options) => {

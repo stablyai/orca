@@ -27218,7 +27218,10 @@
         "remove": "Retirer de la liste",
         "removeFailed": "Impossible de retirer le chat de la liste",
         "rowLabel": "Chat fermé : {{title}}, {{agent}}, {{time}}",
-        "closed": "Fermé"
+        "closed": "Fermé",
+        "doneRowLabel": "Chat terminé : {{title}}, {{agent}}, {{time}}",
+        "moveOutOfDone": "Retirer de Terminés",
+        "doneFailed": "Impossible de modifier l’état « Terminé » du chat"
       }
     },
     "terminal": {
@@ -37463,6 +37466,7 @@
     "collapse": "Réduire les fils",
     "reopen": "Rouvrir le fil",
     "moveToDone": "Déplacer vers Terminés",
+    "moveToDoneAndClose": "Déplacer vers Terminés et fermer l’onglet",
     "finished": "Agent terminé",
     "finishedUnread": "Agent terminé · Non lu",
     "delete": "Supprimer le fil",
@@ -37494,6 +37498,7 @@
     "noAgent": "Pour démarrer un fil, choisissez un agent par défaut disponible dans les paramètres.",
     "moved": "L’hôte de l’espace de travail a changé. Réessayez.",
     "display": "Affichage des fils",
+    "autoDone": "Déplacer vers Terminés après 7 jours d’inactivité",
     "projectBadge": "Badge du projet",
     "workspaceName": "Nom de l’espace de travail",
     "projectName": "Nom du projet",

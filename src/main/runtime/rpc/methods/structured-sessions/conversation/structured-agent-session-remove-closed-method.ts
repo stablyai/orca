@@ -22,7 +22,7 @@ export const STRUCTURED_AGENT_SESSION_REMOVE_CLOSED_METHOD = defineLayoutWriteMe
       !store.isSessionTabVisible(params.sessionId) &&
       !store.isSessionInBackground(params.sessionId)
     ) {
-      await store.clearUserClosedMarks([params.sessionId])
+      await store.unlistChats([params.sessionId])
     }
     return { ok: true as const }
   }

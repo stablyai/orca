@@ -27198,7 +27198,10 @@
         "remove": "Listeden kaldır",
         "removeFailed": "Sohbet listeden kaldırılamadı",
         "rowLabel": "Kapalı sohbet: {{title}}, {{agent}}, {{time}}",
-        "closed": "Kapalı"
+        "closed": "Kapalı",
+        "doneRowLabel": "Tamamlanan sohbet: {{title}}, {{agent}}, {{time}}",
+        "moveOutOfDone": "Tamamlananlar'dan çıkar",
+        "doneFailed": "Sohbetin tamamlanma durumu değiştirilemedi"
       }
     },
     "terminal": {
@@ -36799,6 +36802,7 @@
     "collapse": "İleti dizilerini daralt",
     "reopen": "İleti dizisini yeniden aç",
     "moveToDone": "Tamamlananlar'a taşı",
+    "moveToDoneAndClose": "Tamamlananlar'a taşı ve sekmeyi kapat",
     "finished": "Ajan bitirdi",
     "finishedUnread": "Ajan bitirdi · Okunmadı",
     "delete": "İleti dizisini sil",
@@ -36830,6 +36834,7 @@
     "noAgent": "İleti dizisi başlatmak için Ayarlar’dan kullanılabilir bir varsayılan ajan seçin.",
     "moved": "Çalışma alanının sunucusu değişti. Tekrar deneyin.",
     "display": "İleti dizisi görünümü",
+    "autoDone": "7 gün boşta kalınca Tamamlananlar'a taşı",
     "projectBadge": "Proje rozeti",
     "workspaceName": "Çalışma alanı adı",
     "projectName": "Proje adı",

@@ -226,7 +226,7 @@ export async function retireStructuredSessionTabsForWorktree(
   }
   if (members.length) {
     try {
-      await host.deps.store.clearUserClosedMarks(members.map(({ sessionId }) => sessionId))
+      await host.deps.store.unlistChats(members.map(({ sessionId }) => sessionId))
     } catch (error) {
       // Removal can no longer refuse, so a list left stale must not fail it.
       host.deps.logger.warn('unlisting removed closed chats failed', {

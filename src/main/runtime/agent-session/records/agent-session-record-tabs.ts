@@ -125,13 +125,33 @@ export class AgentSessionRecordTabs {
     })
   }
 
-  async clearUserClosedMarks(sessionIds: readonly string[]): Promise<void> {
+  /** Takes chats off their workspace's list of closed and Done ones. */
+  async unlistChats(sessionIds: readonly string[]): Promise<void> {
     await this.transactions.commandIfNeeded(() => {
-      const marked = sessionIds.filter(
-        (id) => this.transactions.state.records.get(id)?.userClosedAt !== undefined
-      )
-      return marked.length ? { kind: 'clear-user-closed', sessionIds: marked } : null
+      const marked = sessionIds.filter((id) => {
+        const record = this.transactions.state.records.get(id)
+        return record?.userClosedAt !== undefined || record?.userDoneAt !== undefined
+      })
+      return marked.length ? { kind: 'unlist-chats', sessionIds: marked } : null
     })
+  }
+
+  /** Whether the chat is Done afterwards. Taking one out of Done that isn't there changes nothing. */
+  async setUserDone(sessionId: string, done: boolean, now: number): Promise<boolean> {
+    const isDone = (): boolean =>
+      this.transactions.state.records.get(sessionId)?.userDoneAt !== undefined
+    await this.transactions.commandIfNeeded(() =>
+      done || isDone()
+        ? {
+            kind: 'user-done',
+            sessionId,
+            done,
+            tabless: !this.isSessionTabVisible(sessionId) && !this.isSessionInBackground(sessionId),
+            now
+          }
+        : null
+    )
+    return isDone()
   }
 
   /** A cleanup deletes thousands of tabless chats: none should load the whole tab index. */

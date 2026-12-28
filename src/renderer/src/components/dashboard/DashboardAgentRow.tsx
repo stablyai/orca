@@ -15,6 +15,7 @@ import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-lab
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { AgentRowDoneButton } from './rows/ChatDoneButton'
 import { DashboardAgentRowMessage } from './rows/DashboardAgentRowMessage'
 import { DashboardAgentRowTrailingControls } from './rows/DashboardAgentRowTrailingControls'
 import { DashboardAgentRowToolStep } from './rows/DashboardAgentRowToolStep'
@@ -100,6 +101,8 @@ type Props = {
   onDismiss: (paneKey: string) => void
   /** Navigate to this agent's tab; paneKey lets the caller mark-visit the exact clicked row. */
   onActivate: (tabId: string, paneKey: string) => void
+  /** Moves the row's chat to Done, where its host keeps that. */
+  onSetDone?: ((sessionId: string, done: boolean) => void) | undefined
   /** Why: injected from a parent so one shared tick re-renders every row's "Xm ago" (see hooks/use-now.ts), not a per-row interval. */
   now: number
   /** Why: bold prompt rides on the card's unvisited signal (shared with the workspace name), not per-agent state. */
@@ -130,6 +133,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   showModel = true,
   onDismiss,
   onActivate,
+  onSetDone,
   now,
   isUnvisited = false,
   stateDotSize = 'md',
@@ -281,7 +285,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
       onClick={handleActivate}
       className={cn(
         // Why: named group scopes the X-reveal to this row, not every row in the card.
-        'agent-disclosure-row group/agent-row relative -ml-2 flex flex-col py-1',
+        'agent-disclosure-row group/agent-row group/done-row relative -ml-2 flex flex-col py-1',
         isLineageChild ? 'pl-5 pr-2' : 'px-2',
         // Why: hover wash stays softer than the enclosing card's highlight.
         'cursor-pointer rounded-sm worktree-agent-row-hover',
@@ -377,6 +381,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
             {childCountBadge}
           </>
         )}
+        <AgentRowDoneButton agent={agent} onSetDone={onSetDone} />
         <DashboardAgentRowTrailingControls
           paneKey={agent.paneKey}
           relativeTimestamp={relativeTimestamp}

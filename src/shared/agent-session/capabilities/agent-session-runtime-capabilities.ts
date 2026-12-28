@@ -201,6 +201,9 @@ export const AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY =
 export const AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY =
   'agent-session.picked-agent-commands.v1' as const
 
+// The host keeps the Done mark: it takes agentSession.setDone and lists Done chats with `doneAt`.
+export const AGENT_SESSION_SET_DONE_RUNTIME_CAPABILITY = 'agent-session.set-done.v1' as const
+
 // Individual client flags must not retain the unused host capability aggregate.
 export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
   [
@@ -275,6 +278,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY,
     AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY,
     AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
+    AGENT_SESSION_SET_DONE_RUNTIME_CAPABILITY,
     ...(isAgentSessionProviderSwitchReleased()
       ? [
           AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY,

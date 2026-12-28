@@ -5,15 +5,18 @@ import { restoreCompletion, rollbackReplacement } from './thread-history-writer'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useNow } from '@/lib/window-activity/use-now'
 import {
+  followHostDone,
   pendingLaunchForPane,
   migrateThreadKeys,
   mergeThread,
+  settleInactive,
   type SavedThread,
   type SidebarThread
 } from './thread-record'
 export type { SavedThread, SidebarThread } from './thread-record'
 import { findChatTab, useSettledChatStops } from './use-settled-chat-stops'
 import { useActiveThreadRecords } from './use-active-thread-records'
+import { useHostListedChats } from './use-host-listed-chats'
 import { useProfileHistory } from './use-profile-history'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
@@ -32,9 +35,11 @@ export function useThreadHistory(
   live: SidebarThread[],
   store: ActivityThreadSnapshot['storeData'],
   isBot: (worktree: Worktree) => boolean,
-  allThreads: AgentPaneThread[]
+  allThreads: AgentPaneThread[],
+  autoDone: boolean
 ) {
   const now = useNow(60000)
+  const settleBy = autoDone ? now : 0
   const { profile, persistent, history, setHistory, ready, writer } = useProfileHistory()
   const { active, excluded } = useActiveThreadRecords(live, store, allThreads)
   const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set())
@@ -43,6 +48,7 @@ export function useThreadHistory(
   const migrated = useMemo(() => migrateThreadKeys(base, saving), [base, saving])
   const { snapshots, departing, archivedRows } = useThreadSnapshots(active, migrated.rows, recent)
   const settledStops = useSettledChatStops(migrated.pendingChats, recent, store.structuredTabs)
+  const hostListed = useHostListedChats(active, migrated.rows)
   const opened = useMemo(() => {
     const lookup = (key: string) => recent.get(key) ?? migrated.rows.get(key)
     const updates = new Map(migrated.updates)
@@ -98,13 +104,16 @@ export function useThreadHistory(
         // Let the pending completion commit or roll back before retiring its key.
         if (saving.has(provisional)) {
           const incoming = { ...row, key: provisional }
-          const pending = mergeThread(
-            incoming,
-            prior,
-            undefined,
-            now,
-            !!thread.tab.customTitle,
-            thread.standInTitle
+          const pending = settleInactive(
+            mergeThread(
+              incoming,
+              prior,
+              undefined,
+              now,
+              !!thread.tab.customTitle,
+              thread.standInTitle
+            ),
+            settleBy
           )
           if (pending !== prior) {
             updates.set(provisional, pending)
@@ -116,7 +125,7 @@ export function useThreadHistory(
         }
         removed.push(provisional)
       }
-      let record = mergeThread(
+      const merged = mergeThread(
         row,
         old,
         prior,
@@ -125,6 +134,9 @@ export function useThreadHistory(
         thread.standInTitle,
         settledStops.includes(row.key)
       )
+      // Activity can retain a closed pane, so only a tab proves the chat open.
+      const openAt = merged.hostDoneAt && findChatTab(row, store.structuredTabs) ? now : null
+      let record = settleInactive(followHostDone(merged, hostListed(merged), openAt), settleBy)
       const launch = pendingLaunchForPane(row, thread.tab, lookup)
       if (launch && !record.pendingClose) {
         visible.add(launch.key)
@@ -155,12 +167,30 @@ export function useThreadHistory(
       threads,
       doneThreads
     }
-  }, [migrated, snapshots, recent, store.structuredTabs, settledStops, now, saving])
+  }, [
+    migrated,
+    snapshots,
+    recent,
+    store.structuredTabs,
+    settledStops,
+    hostListed,
+    now,
+    settleBy,
+    saving
+  ])
   useLayoutEffect(
     () => registerThreadChats({ profile, records: opened.records }),
     [profile, opened.records]
   )
-  const closed = useClosedThreads(archivedRows, opened.visible, excluded, store, isBot, now)
+  const closed = useClosedThreads(
+    archivedRows,
+    opened.visible,
+    excluded,
+    store,
+    isBot,
+    hostListed,
+    settleBy
+  )
   const records = {
     get: (key: string) => opened.records.get(key) ?? closed.records.get(key),
     // Merges preserve the pending object even when both the pane and history key change.

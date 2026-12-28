@@ -1,19 +1,23 @@
 // What `agentSession.subscribeStatus` streams.
 import type { AgentSessionConversationName, AgentSessionStatusSummary } from './agent-session-wire'
 
-/** A chat the user closed that its host still lists. Its name travels in `conversationNames`. */
+/** A chat the user closed or moved to Done that its host still lists. Its name travels in
+ *  `conversationNames`. */
 export type AgentSessionClosedChat = {
   sessionId: string
   workspaceId: string
   agent: AgentSessionStatusSummary['agent']
   createdAt: number
+  /** For a Done chat no user close put here, such as an open one: when it was moved to Done. */
   closedAt: number
+  /** When the user moved it to Done; absent while it is not. A Done chat may also be open. */
+  doneAt?: number
   /** Names a chat that has no conversation name yet. */
   prompt: string
 }
 
 /** Retain projections after child eviction; idle remains idle. Tabs decide which chats are open and
- *  `closedChats` which closed ones stay listed; status summaries decide neither. */
+ *  `closedChats` which closed or Done ones are listed; status summaries decide neither. */
 export type AgentSessionStatusEvent =
   | {
       type: 'snapshot'

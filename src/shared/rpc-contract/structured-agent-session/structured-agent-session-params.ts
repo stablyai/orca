@@ -55,6 +55,10 @@ export const ItemParams = lazyZodSchema(() =>
   OptionsParams.extend({ itemId: z.string().min(1) }).strict()
 )
 
+export const SetDoneParams = lazyZodSchema(() =>
+  OptionsParams.extend({ done: z.boolean() }).strict()
+)
+
 /** One listed background command's exact invocation; the host returns its command or null. */
 export const BackgroundCommandParams = lazyZodSchema(() =>
   OptionsParams.extend({

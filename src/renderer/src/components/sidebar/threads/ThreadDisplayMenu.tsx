@@ -5,6 +5,7 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -55,6 +56,7 @@ export function RowDisplayItems({
 export function ThreadDisplayMenu() {
   const t = useTranslate()
   const display = useThreadDisplay()
+  const autoDone = useAppStoreKey('settings', (settings) => settings?.threadsAutoDone !== false)
   const label = t('threads.display', 'Thread display')
   return (
     <DropdownMenu>
@@ -76,6 +78,16 @@ export function ThreadDisplayMenu() {
             void appStoreActions.updateSettings({ threadRowDisplay: { ...display, ...patch } })
           }
         />
+        <DropdownMenuSeparator />
+        <DropdownMenuCheckboxItem
+          checked={autoDone}
+          onSelect={(event) => event.preventDefault()}
+          onCheckedChange={(checked) =>
+            void appStoreActions.updateSettings({ threadsAutoDone: checked === true })
+          }
+        >
+          {t('threads.autoDone', 'Move to Done after 7 days idle')}
+        </DropdownMenuCheckboxItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

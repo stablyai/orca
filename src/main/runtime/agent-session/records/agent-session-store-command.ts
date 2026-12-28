@@ -42,7 +42,9 @@ import {
 } from './agent-session-tab-table'
 import {
   clearAgentSessionUserClosedStamps,
-  stampAgentSessionTabChange
+  setAgentSessionUserDone,
+  stampAgentSessionTabChange,
+  unlistAgentSessionChats
 } from './agent-session-tab-change-stamps'
 import { commitAgentSessionFounding } from './agent-session-founding-admission'
 import {
@@ -98,7 +100,8 @@ export type AgentSessionStoreCommand =
       userClose?: true
       now?: number
     }
-  | { kind: 'clear-user-closed'; sessionIds: readonly string[] }
+  | { kind: 'unlist-chats'; sessionIds: readonly string[] }
+  | { kind: 'user-done'; sessionId: string; done: boolean; tabless: boolean; now: number }
   | { kind: 'tabs-background-backfill'; sessionIds: readonly string[] }
   | { kind: 'permission-backfill'; fullAccess: ReadonlyMap<string, boolean> }
   | ({
@@ -164,8 +167,10 @@ export function agentSessionStoreCommandSelection(command: AgentSessionStoreComm
     case 'replace-options-batch':
       return { recordIds: command.replacements.map((entry) => entry.sessionId) }
     case 'rekey-workspace-locations':
-    case 'clear-user-closed':
+    case 'unlist-chats':
       return { recordIds: [...command.sessionIds] }
+    case 'user-done':
+      return { recordIds: [command.sessionId] }
     case 'restart':
       return { recordIds: [...command.probes.keys()], pruneAt: command.now }
     case 'admit':
@@ -296,8 +301,10 @@ export function applyAgentSessionStoreCommand(
     }
     case 'tabs-background-backfill':
       return backfillAgentSessionBackground(state, command.sessionIds)
-    case 'clear-user-closed':
-      return clearAgentSessionUserClosedStamps(state.records, command.sessionIds)
+    case 'unlist-chats':
+      return unlistAgentSessionChats(state.records, command.sessionIds)
+    case 'user-done':
+      return setAgentSessionUserDone(state.records, command)
     case 'forget-idle':
       return forgetIdleAgentSessionRecord(state, command, command.legacyTabIds)
     case 'forget-chat':

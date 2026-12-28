@@ -46,6 +46,7 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
     (pendingWorktreeCreations) =>
       findPendingWorktreeCreationId(pendingWorktreeCreations, activeWorktreeId) !== null
   )
+  const activeWorkspaceHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
 
   useEffect(() => {
     if (
@@ -64,68 +65,57 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
       return
     }
     let cancelled = false
-    void gateWorktreeAgentActivation(activeWorktreeId).then((outcome) => {
-      if (
+    // Why: the activation gate reconciles durable/live agent state first; only an actually empty workspace receives a surface here.
+    const hasNoSurface = (): boolean =>
+      // A pending or unanswered chat create, or a bot's Chat, owns the surface before its tab is published.
+      !hasStructuredAgentLaunchInWorktree(activeWorktreeId) &&
+      !isBotPage(activeWorktreeId) &&
+      shouldSeedDefaultSurface(
+        activeWorktreeId,
+        reconcileWorktreeTabModel(activeWorktreeId).renderableTabCount
+      )
+    void gateWorktreeAgentActivation(activeWorktreeId).then(async (outcome) => {
+      const isSuperseded = (): boolean =>
         cancelled ||
         outcome === 'blocked' ||
-        useAppStore.getState().activeWorktreeId !== activeWorktreeId
-      ) {
+        useAppStore.getState().activeWorktreeId !== activeWorktreeId ||
+        // An in-flight reseed owns the surface but remains unmarked so leaving mid-wait allows retry on return.
+        (outcome === 'empty' && isEmptyWorkspaceDefaultSurfacePending(activeWorktreeId))
+      if (isSuperseded()) {
         return
       }
-      // An in-flight reseed owns the surface but remains unmarked so leaving mid-wait allows retry on return.
-      if (outcome === 'empty' && isEmptyWorkspaceDefaultSurfacePending(activeWorktreeId)) {
+      const isEmpty = outcome === 'empty' && hasNoSurface()
+      const state = useAppStore.getState()
+      const executionHostId =
+        resolveWorktreeOperationRoute(state, activeWorktreeId)?.executionHostId ??
+        activeWorkspaceHostId
+      // The landing mark does not survive a restart, so a recorded close or a closed chat restores it.
+      const returnsToLanding =
+        isEmpty &&
+        (isTerminalWorkspaceEmptiedOnPurpose(state, activeWorktreeId) ||
+          (await listsClosedChats(activeWorktreeId, executionHostId)))
+      // The wait can outlast this visit or its host.
+      if (isSuperseded()) {
         return
       }
       // Only applied decisions consume the gate; canceled/blocked checks stay retryable and reruns share the in-flight promise.
       startupActivationGateWorktreeIdsRef.current.add(activeWorktreeId)
-      if (outcome !== 'empty') {
+      if (!isEmpty || !hasNoSurface()) {
         return
       }
-      // Why: the activation gate reconciles durable/live agent state first; only an actually empty, never-visited workspace receives a default shell.
-      const wantsDefaultSurface = (): boolean => {
-        // A pending or unanswered chat create, or a bot's Chat, owns the surface before its tab is published.
-        if (hasStructuredAgentLaunchInWorktree(activeWorktreeId) || isBotPage(activeWorktreeId)) {
-          return false
-        }
-        const { renderableTabCount } = reconcileWorktreeTabModel(activeWorktreeId)
-        // Only recorded closes preserve emptiness; reread at decision time because rows can change while waiting.
-        const emptiedOnPurpose = isTerminalWorkspaceEmptiedOnPurpose(
-          useAppStore.getState(),
-          activeWorktreeId
+      if (returnsToLanding) {
+        keepWorkspaceLanding(useAppStore.setState, useAppStore.getState, activeWorktreeId)
+        return
+      }
+      if (
+        createInitialTerminalThroughLayoutOwner(useAppStore.getState, activeWorktreeId, () =>
+          createTab(activeWorktreeId, undefined, undefined, { pendingActivationSpawn: true })
         )
-        return shouldSeedDefaultSurface(activeWorktreeId, renderableTabCount, emptiedOnPurpose)
-      }
-      if (!wantsDefaultSurface()) {
+      ) {
         return
       }
-      const state = useAppStore.getState()
-      const executionHostId =
-        resolveWorktreeOperationRoute(state, activeWorktreeId)?.executionHostId ??
-        state.activeWorkspaceExecutionHostId
-      void listsClosedChats(activeWorktreeId, executionHostId).then((listsClosed) => {
-        // The wait can outlast this visit; leave the gate open for the next one.
-        if (useAppStore.getState().activeWorktreeId !== activeWorktreeId) {
-          startupActivationGateWorktreeIdsRef.current.delete(activeWorktreeId)
-          return
-        }
-        if (!wantsDefaultSurface()) {
-          return
-        }
-        // The landing mark does not survive a restart, so closed chats restore it.
-        if (listsClosed) {
-          keepWorkspaceLanding(useAppStore.setState, useAppStore.getState, activeWorktreeId)
-          return
-        }
-        if (
-          createInitialTerminalThroughLayoutOwner(useAppStore.getState, activeWorktreeId, () =>
-            createTab(activeWorktreeId, undefined, undefined, { pendingActivationSpawn: true })
-          )
-        ) {
-          return
-        }
-        // Initial default tabs must not count as user activity and reorder the sidebar; explicit New Tab still does.
-        createTab(activeWorktreeId, undefined, undefined, { pendingActivationSpawn: true })
-      })
+      // Initial default tabs must not count as user activity and reorder the sidebar; explicit New Tab still does.
+      createTab(activeWorktreeId, undefined, undefined, { pendingActivationSpawn: true })
     })
     return () => {
       cancelled = true
@@ -134,6 +124,7 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
     activeWorktreeId,
     activeWorktreeHostAuthority,
     activeWorktreeCreationPending,
+    activeWorkspaceHostId,
     createTab,
     reconcileWorktreeTabModel,
     terminalStartupRestorationReady,

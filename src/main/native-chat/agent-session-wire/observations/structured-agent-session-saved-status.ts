@@ -123,7 +123,11 @@ export class StructuredAgentSessionSavedStatus {
     const entry = { edge }
     this.queued.set(sessionId, entry)
     const write = this.deps()
-      .store.updateRecord(sessionId, { kind: 'last-turn', lastTurn })
+      .store.updateRecord(sessionId, {
+        kind: 'last-turn',
+        lastTurn,
+        ...(summary.status === 'working' && !summary.commandOnly ? { request: true } : {})
+      })
       .then(
         () => {},
         (error: unknown) => {

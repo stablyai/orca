@@ -261,6 +261,8 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
           subscribeToHost(candidate)
           return
         }
+        // No list will ever come, so nobody should wait for one.
+        markAnswered()
         console.warn('[structured-session-status] host too old for the status feed', environmentId)
       })
       .catch(() => loseConnection(candidate))
@@ -304,6 +306,8 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     whenAnswered: () => answered,
     getClosedChats: closedChats.read,
     subscribeClosedChats: closedChats.subscribe,
+    getListedChats: closedChats.readAll,
+    subscribeListedChats: closedChats.subscribeAll,
     getSnapshot: () => snapshot,
     getNamingSnapshot: () => names,
     getNamingRevision: () => namingRevision,

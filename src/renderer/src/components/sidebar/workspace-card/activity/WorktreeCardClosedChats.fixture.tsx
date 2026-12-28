@@ -12,8 +12,10 @@ import {
 } from '../../worktree-card-slot-fixture-seeds'
 import WorktreeCard from '../surface/WorktreeCard'
 import WorktreeCardAgents from './WorktreeCardAgents'
+import { WorktreeCardLineActivity } from '../details/worktree-card-line-activity'
 import { seedWorktreeAgentExpansionStateForTests } from './worktree-card-agents-expansion-state'
 import type { AgentSessionClosedChat } from '#shared/agent-session/agent-session-wire'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 
 const now = Date.now()
 
@@ -31,7 +33,8 @@ const SEEDS: WorkspaceSeed[] = [
     agents: [open(90, 'Wire the status feed'), open(20, 'Review the landing path')]
   },
   { id: 'closed-many', name: 'sidebar-order', agents: [open(45, 'Sort rows by creation')] },
-  { id: 'closed-only', name: 'docs-typo-sweep', agents: [] }
+  { id: 'closed-only', name: 'docs-typo-sweep', agents: [] },
+  { id: 'done-only', name: 'release-notes', agents: [] }
 ]
 
 type ClosedSeed = {
@@ -39,6 +42,7 @@ type ClosedSeed = {
   workspaceId: string
   createdMinutesAgo: number
   closedMinutesAgo: number
+  doneMinutesAgo?: number
   prompt: string
   agent?: AgentSessionClosedChat['agent']
 }
@@ -90,6 +94,23 @@ const CLOSED: ClosedSeed[] = [
     closedMinutesAgo: 95,
     prompt: 'Summarize the open review comments',
     agent: 'codex'
+  },
+  ...['Name the closed state', 'Compare with Session History'].map((prompt, index) => ({
+    sessionId: `done-${index}`,
+    workspaceId: 'closed-mixed',
+    createdMinutesAgo: 500 - index * 100,
+    closedMinutesAgo: 240,
+    doneMinutesAgo: 200 - index * 160,
+    prompt
+  })),
+  {
+    sessionId: 'done-only',
+    workspaceId: 'done-only',
+    createdMinutesAgo: 900,
+    closedMinutesAgo: 700,
+    doneMinutesAgo: 700,
+    prompt: 'Write the release notes',
+    agent: 'codex'
   }
 ]
 
@@ -123,6 +144,9 @@ function stubStatusFeed(): void {
           agent: chat.agent ?? 'claude',
           createdAt: now - chat.createdMinutesAgo * MINUTE,
           closedAt: now - chat.closedMinutesAgo * MINUTE,
+          ...(chat.doneMinutesAgo === undefined
+            ? {}
+            : { doneAt: now - chat.doneMinutesAgo * MINUTE }),
           prompt: chat.prompt
         }))
       })
@@ -131,9 +155,57 @@ function stubStatusFeed(): void {
   }
 }
 
+/** Only a chat's row can move to Done; the seeded agents run in terminals. */
+function seedOpenChat(workspaceId: string, sessionId: string, prompt: string): void {
+  const paneKey = chatPaneKey(sessionId)
+  const tabId = `${workspaceId}-chat`
+  useAppStore.setState((state) => ({
+    unifiedTabsByWorktree: {
+      ...state.unifiedTabsByWorktree,
+      [workspaceId]: [
+        ...(state.unifiedTabsByWorktree[workspaceId] ?? []),
+        {
+          id: tabId,
+          entityId: sessionId,
+          groupId: `${workspaceId}-group`,
+          worktreeId: workspaceId,
+          executionHostId: 'local',
+          contentType: 'agent-session',
+          agentSessionAgent: 'claude',
+          label: prompt,
+          customLabel: null,
+          color: null,
+          sortOrder: 9,
+          createdAt: now - 15 * MINUTE
+        }
+      ]
+    },
+    agentStatusByPaneKey: state.agentStatusByPaneKey.replace([
+      ...state.agentStatusByPaneKey,
+      [
+        paneKey,
+        {
+          state: 'done',
+          prompt,
+          updatedAt: now,
+          stateStartedAt: now - 4 * MINUTE,
+          agentType: 'claude',
+          paneKey,
+          tabId,
+          worktreeId: workspaceId,
+          stateHistory: []
+        }
+      ]
+    ]),
+    acknowledgedAgentsByPaneKey: { ...state.acknowledgedAgentsByPaneKey, [paneKey]: now },
+    agentStatusEpoch: state.agentStatusEpoch + 1
+  }))
+}
+
 function setup(listOpen: boolean, cardStyle: 'classic' | 'minimal' = 'classic') {
   return () => {
     seedWorkspaces(SEEDS, now)
+    seedOpenChat('closed-mixed', 'open-chat', 'Move finished chats out of the way')
     stubStatusFeed()
     for (const seed of SEEDS) {
       seedWorktreeAgentExpansionStateForTests(seed.id, {
@@ -206,6 +278,32 @@ export const compactSummaryFolded = defineFixture({
   interact: settle
 })
 
+const unfoldDone = async (frame: HTMLElement): Promise<void> => {
+  await settle()
+  for (const fold of frame.querySelectorAll<HTMLElement>(
+    '[role="treeitem"][aria-expanded="false"]'
+  )) {
+    fold.click()
+  }
+  await settle()
+}
+
+export const doneExpanded = defineFixture({
+  width: 300,
+  store: { agentActivityDisplayMode: 'compact' },
+  setup: setup(true),
+  render: () => list(['closed-mixed', 'done-only']),
+  interact: unfoldDone
+})
+
+export const doneExpandedDetailed = defineFixture({
+  width: 300,
+  store: { agentActivityDisplayMode: 'full' },
+  setup: setup(true),
+  render: () => list(['closed-mixed', 'done-only']),
+  interact: unfoldDone
+})
+
 export const moreClosedExpanded = defineFixture({
   width: 300,
   store: { agentActivityDisplayMode: 'compact' },
@@ -238,6 +336,23 @@ export const narrowFocusedRow = defineFixture({
   }
 })
 
+/** Focus shows the same check mark as hover. */
+const openChatRowFocused = (agentActivityDisplayMode: 'compact' | 'full') =>
+  defineFixture({
+    width: 320,
+    store: { agentActivityDisplayMode },
+    setup: setup(true, 'minimal'),
+    render: () => cards(['closed-mixed']),
+    interact: async (frame) => {
+      await settle()
+      const rows = [...frame.querySelectorAll<HTMLElement>('[data-workspace-agent-row]')]
+      rows.find((row) => row.textContent?.includes('Move finished'))?.focus()
+      await settle()
+    }
+  })
+export const openRowFocused = openChatRowFocused('compact')
+export const openRowFocusedDetailed = openChatRowFocused('full')
+
 export const rowMenu = defineFixture({
   width: 300,
   store: { agentActivityDisplayMode: 'compact' },
@@ -266,7 +381,7 @@ export const minimalCardFolded = defineFixture({
   width: 320,
   store: { agentActivityDisplayMode: 'compact' },
   setup: setup(false, 'minimal'),
-  render: () => cards(['closed-mixed', 'closed-only']),
+  render: () => cards(['closed-mixed', 'closed-only', 'done-only']),
   interact: settle
 })
 
@@ -275,5 +390,27 @@ export const minimalCardExpanded = defineFixture({
   store: { agentActivityDisplayMode: 'compact' },
   setup: setup(true, 'minimal'),
   render: () => cards(['closed-mixed', 'closed-only']),
+  interact: settle
+})
+
+/** What a one-line card's details show, with and without an open agent. */
+export const lineDetails = defineFixture({
+  width: 320,
+  store: { agentActivityDisplayMode: 'compact' },
+  setup: setup(true),
+  render: () => (
+    <FollowStatusFeed>
+      <div className="flex flex-col gap-3 bg-popover p-3 text-popover-foreground">
+        {['closed-mixed', 'closed-only', 'done-only'].map((id) => (
+          <WorktreeCardLineActivity
+            key={id}
+            worktreeId={id}
+            executionHostId="local"
+            workspaceMenuEnabled
+          />
+        ))}
+      </div>
+    </FollowStatusFeed>
+  ),
   interact: settle
 })

@@ -204,6 +204,15 @@ export function installActiveSessionTabsSubscription({
           activate: true,
           selectWorktree: false
         }).finally(() => endWebRuntimeWakeTerminalRespawn(activeWorktreeId))
+      } else if (
+        isCurrent() &&
+        isSelected() &&
+        decision.apply &&
+        firstHostAnswer &&
+        recovered.emptiedByUser
+      ) {
+        // Later empty answers follow a close, which already chose where it lands.
+        seeder.restoreLanding()
       }
     } catch (error) {
       if (isCurrent()) {

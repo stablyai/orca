@@ -3,6 +3,10 @@ import type {
   AgentSessionClosedChat,
   AgentSessionStatusEvent
 } from '#shared/agent-session/agent-session-wire'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalItemBody
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { retireStructuredSessionTabsForWorktree } from '../../../runtime/workspaces/removal/structured-session-worktree-teardown'
 import { setStructuredAgentSessionHost } from '../host/structured-agent-session-registry'
 import {
@@ -14,6 +18,7 @@ import {
 import {
   HOST_TEST_NOW,
   HOST_TEST_SESSION as SESSION,
+  HOST_TEST_THREAD,
   hostTestAttachParams
 } from '../host/testing/structured-agent-session-host-test-data.test-fixture'
 
@@ -59,6 +64,24 @@ const hide = (options?: { userClose?: boolean; background?: boolean }) =>
   rig.host.tabs.setSessionTabVisibility(SESSION, false, undefined, options)
 const show = () => rig.host.tabs.setSessionTabVisibility(SESSION, true)
 const changes = () => rig.statusEvents.filter((event) => event.type === 'closed-chats')
+
+async function journal(turnId: string, ordinal: number, body: AgentJournalItemBody): Promise<void> {
+  await rig.host
+    .collaboratorsForTests()
+    .sessions.get(SESSION)!
+    .journal.appendItem({ provider: 'codex', threadId: HOST_TEST_THREAD, turnId, ordinal }, body, {
+      fence: rig.store.getRecord(SESSION)!.lease.runtimeFence,
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+      observedAt: rig.clock.now
+    })
+}
+
+const question = (state: 'pending' | 'cancelled'): AgentJournalItemBody => ({
+  kind: 'question',
+  question: 'Which branch?',
+  options: [],
+  resolution: { state, selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+})
 
 describe('closed chat list', () => {
   it('lists only what the user closed, until reopened, removed or its workspace goes', async () => {
@@ -119,7 +142,7 @@ describe('closed chat list', () => {
     )
     expect(listedIds()).toEqual([SESSION])
 
-    await rig.store.clearUserClosedMarks([SESSION])
+    await rig.store.unlistChats([SESSION])
     expect(changes().at(-1)).toMatchObject({ upsert: [], gone: [SESSION] })
     await hide(USER_CLOSE)
     expect(listedIds()).toEqual([])
@@ -155,12 +178,46 @@ describe('closed chat list', () => {
     expect(listedIds()).toEqual([])
   })
 
+  it('keeps a chat Done while the turn it stopped winds down, until a later request', async () => {
+    rig = await createRestTestRig()
+    await foundRestTestChat(rig)
+    const savedTurn = () => rig.store.getRecord(SESSION)?.lastTurn
+    const first = { kind: 'turn', turnId: 'first', startedAt: HOST_TEST_NOW - 1_000 } as const
+    await journal('first', 0, { ...first, state: 'running' })
+    await journal('first', 1, question('pending'))
+    await vi.waitFor(() => expect(savedTurn()?.at).toBe(HOST_TEST_NOW))
+
+    const doneAt = HOST_TEST_NOW + 1_000
+    rig.clock.now = doneAt
+    expect(await rig.host.tabs.setSessionDone(SESSION, true)).toBe(true)
+    // Listed while its tab is still open, so no reader sees it closed but not Done.
+    expect(changes().at(-1)).toMatchObject({ upsert: [{ sessionId: SESSION, doneAt }] })
+    rig.clock.now = HOST_TEST_NOW + 2_000
+    await hide(USER_CLOSE)
+    // Its prompt goes first, so the stopped turn reads as working once more.
+    await journal('first', 1, question('cancelled'))
+    await vi.waitFor(() =>
+      expect(savedTurn()).toMatchObject({ state: 'open', at: first.startedAt })
+    )
+    await journal('first', 0, { ...first, state: 'interrupted' })
+    await vi.waitFor(() => expect(savedTurn()?.state).toBe('settled'))
+    expect(listed()).toMatchObject([{ closedAt: HOST_TEST_NOW + 2_000, doneAt }])
+    await show()
+    expect(listed()).toMatchObject([{ doneAt }])
+
+    const startedAt = HOST_TEST_NOW + 3_000
+    await journal('second', 0, { kind: 'turn', turnId: 'second', state: 'running', startedAt })
+    await vi.waitFor(() => expect(savedTurn()?.at).toBe(startedAt))
+    expect(listed()).toEqual([])
+  })
+
   it.each([
     ['an orchestration worker chat', { isWorkerChat: () => true }],
     ['a chat in a bot home', { isBotHome: () => true }]
   ])('does not list %s', async (_name, deps) => {
     rig = await createRestTestRig(deps)
     await foundRestTestChat(rig)
+    expect(await rig.host.tabs.setSessionDone(SESSION, true)).toBe(false)
     await hide(USER_CLOSE)
     expect(rig.store.getRecord(SESSION)?.userClosedAt).toBeUndefined()
   })

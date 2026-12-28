@@ -9,6 +9,8 @@ import { closedThread } from './closed-thread'
 import {
   closedDeadline,
   completionDeadline,
+  followHostDone,
+  type HostListedChat,
   type SavedThread,
   type SidebarThread
 } from './thread-record'
@@ -48,7 +50,9 @@ export function useClosedThreads(
   workerKeys: Set<string>,
   store: Store,
   isBot: (worktree: Worktree) => boolean,
-  now: number
+  hostListed: (row: SavedThread) => HostListedChat,
+  /** Moves rows due by then to Done; 0 moves none. */
+  settleBy: number
 ) {
   const visible = useShallow(stableSet)(visibleKeys)
   const excluded = useShallow(stableSet)(workerKeys)
@@ -81,7 +85,12 @@ export function useClosedThreads(
     ]
   )
   const eligible = useMemo(() => {
-    const candidates: { row: SavedThread; worktree: Worktree; deadline: number }[] = []
+    const candidates: {
+      row: SavedThread
+      worktree: Worktree
+      deadline: number
+      moved: boolean
+    }[] = []
     const removed: string[] = []
     for (const row of rows.values()) {
       if (row.deleted || visible.has(row.key)) {
@@ -104,13 +113,28 @@ export function useClosedThreads(
       ) {
         continue
       }
-      candidates.push({ row, worktree, deadline: closedDeadline(row) })
+      const followed = followHostDone(row, hostListed(row), null)
+      candidates.push({
+        row: followed,
+        worktree,
+        deadline: closedDeadline(followed),
+        moved: followed !== row
+      })
     }
     return { candidates, removed }
-  }, [rows, visible, excluded, runtimeAgentOrchestrationByPaneKey, hidden, catalog, isBot])
+  }, [
+    rows,
+    visible,
+    excluded,
+    runtimeAgentOrchestrationByPaneKey,
+    hidden,
+    catalog,
+    isBot,
+    hostListed
+  ])
   // The last deadline passed, so a tick that settles nothing recomputes nothing.
   const due = eligible.candidates.reduce(
-    (last, { deadline }) => (deadline <= now ? Math.max(last, deadline) : last),
+    (last, { deadline }) => (deadline <= settleBy ? Math.max(last, deadline) : last),
     0
   )
   return useMemo(() => {
@@ -118,11 +142,13 @@ export function useClosedThreads(
     const records = new Map<string, SavedThread>()
     const threads: SidebarThread[] = []
     const doneThreads: SidebarThread[] = []
-    for (const { row, worktree, deadline } of eligible.candidates) {
+    for (const { row, worktree, deadline, moved } of eligible.candidates) {
       const record = deadline <= due ? { ...row, done: true, completionAt: due } : row
       // A protected pane may only be out of reach, so its Done is not saved: it returns as it was.
       if (completionDeadline(row) <= due) {
         updates.push(record)
+      } else if (moved) {
+        updates.push(row)
       }
       const closed = closedThread(row, worktree, catalog)
       records.set(closed.paneKey, record)

@@ -13,8 +13,12 @@ export function useThreadMoveFocus(
   }, [])
   useEffect(() => {
     const previous = focusAfterMove.current
+    // Still in place: the move can wait on a prompt and the chat's host.
+    if (!previous || previous.isConnected) {
+      return
+    }
     focusAfterMove.current = null
-    if (previous && !previous.isConnected && document.activeElement === document.body) {
+    if (document.activeElement === document.body) {
       const target =
         listRef.current?.querySelector<HTMLButtonElement>(
           '[data-thread-target][aria-expanded]:enabled'

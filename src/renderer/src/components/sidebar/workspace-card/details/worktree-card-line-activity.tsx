@@ -11,6 +11,7 @@ import {
 import StatusIndicator from '../surface/StatusIndicator'
 import { useWorktreeActivityStatus } from '../activity/use-worktree-activity-status'
 import { useWorktreeAgentRows } from '../activity/useWorktreeAgentRows'
+import { useStructuredClosedChats } from '@/runtime/native-chat/status/use-structured-closed-chats'
 import {
   WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR,
   WorktreeContextMenuPortalScope
@@ -55,6 +56,7 @@ export function WorktreeCardLineActivity({
   const activityHostId =
     hasHostCopies && runtimeOwner ? toRuntimeExecutionHostId(runtimeOwner) : executionHostId
   const agents = useWorktreeAgentRows(worktreeId, true, activityHostId)
+  const listed = useStructuredClosedChats(activityHostId, worktreeId)
   let status = workspaceStatus
   if (hasHostCopies) {
     // The bare-ID rollup cannot attribute terminal titles or permission to one copy.
@@ -66,17 +68,23 @@ export function WorktreeCardLineActivity({
     }
     status = rankWorktreeStatus('active', flags)
   }
-  if (agents.length === 0 && status !== 'permission') {
+  // Closed and Done chats stay reachable here once no agent is open.
+  const hasRows = agents.length > 0 || listed.length > 0
+  if (!hasRows && status !== 'permission') {
     return null
   }
   const statusLabel =
     status === 'permission'
       ? t('auto.components.skills.skillPlanOpCopy.needsAttention', 'Needs attention')
       : getWorktreeStatusLabel(status)
-  const label = t('sidebar.agentSummary.mixedStates', '{{subject}}: {{states}}', {
-    subject: t('auto.components.sidebar.WorktreeCardAgents.1b0a156717', 'Agents'),
-    states: statusLabel
-  })
+  const subject = t('auto.components.sidebar.WorktreeCardAgents.1b0a156717', 'Agents')
+  const label =
+    agents.length > 0 || status === 'permission'
+      ? t('sidebar.agentSummary.mixedStates', '{{subject}}: {{states}}', {
+          subject,
+          states: statusLabel
+        })
+      : subject
   return (
     <WorktreeCardDetailSection data-worktree-card-line-activity="" className="relative">
       <DetailHeader
@@ -90,7 +98,7 @@ export function WorktreeCardLineActivity({
         label={label}
         count={agents.length}
       />
-      {agents.length > 0 && (
+      {hasRows && (
         <WorktreeCardDetailSectionContent
           {...{
             [WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR]: workspaceMenuEnabled ? menuScope : undefined

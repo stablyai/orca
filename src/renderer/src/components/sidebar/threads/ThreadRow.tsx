@@ -11,6 +11,7 @@ export const ThreadRow = memo(function ThreadRow({
   home,
   selected,
   done,
+  hasChatTab,
   editable,
   canToggle,
   deleteDisabled,
@@ -23,6 +24,7 @@ export const ThreadRow = memo(function ThreadRow({
   home: boolean
   selected: boolean
   done: boolean
+  hasChatTab: boolean
   editable: boolean
   canToggle: boolean
   deleteDisabled: boolean
@@ -34,7 +36,9 @@ export const ThreadRow = memo(function ThreadRow({
   const t = useTranslate()
   const action = done
     ? t('threads.reopen', 'Reopen thread')
-    : t('threads.moveToDone', 'Move to Done')
+    : hasChatTab
+      ? t('threads.moveToDoneAndClose', 'Move to Done and close tab')
+      : t('threads.moveToDone', 'Move to Done')
   const toggleDone = async () => {
     try {
       await setDone(thread.paneKey, !done)

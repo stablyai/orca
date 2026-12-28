@@ -27295,7 +27295,10 @@
         "remove": "Remove from list",
         "removeFailed": "Couldn't remove the chat from the list",
         "rowLabel": "Closed chat: {{title}}, {{agent}}, {{time}}",
-        "closed": "Closed"
+        "closed": "Closed",
+        "doneRowLabel": "Done chat: {{title}}, {{agent}}, {{time}}",
+        "moveOutOfDone": "Move out of Done",
+        "doneFailed": "Couldn't change the chat's Done status"
       }
     },
     "notes": {
@@ -36806,6 +36809,7 @@
     "collapse": "Collapse threads",
     "reopen": "Reopen thread",
     "moveToDone": "Move to Done",
+    "moveToDoneAndClose": "Move to Done and close tab",
     "finished": "Agent finished",
     "finishedUnread": "Agent finished · Unread",
     "delete": "Delete thread",
@@ -36837,6 +36841,7 @@
     "noAgent": "Choose an available default agent in Settings to start a thread.",
     "moved": "Workspace host changed. Try again.",
     "display": "Thread display",
+    "autoDone": "Move to Done after 7 days idle",
     "projectBadge": "Project badge",
     "workspaceName": "Workspace name",
     "projectName": "Project name",

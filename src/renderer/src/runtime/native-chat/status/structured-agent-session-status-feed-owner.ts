@@ -1,6 +1,7 @@
 import type { AgentSessionClosedChat } from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionConversationNames } from '#shared/agent-session/conversation-naming/agent-session-conversation-names'
 import type { AgentSessionStatusSnapshot } from '#shared/agent-session/view/agent-session-status-snapshot-fold'
+import type { StructuredAgentSessionListedChats } from './structured-agent-session-closed-chat-index'
 import type { StructuredAgentSessionStatusChange } from './structured-agent-session-status-dispatch'
 
 export type StructuredAgentSessionStatusFeedOwner = {
@@ -12,6 +13,9 @@ export type StructuredAgentSessionStatusFeedOwner = {
   /** Stable until that workspace's list changes. */
   getClosedChats: (workspaceId: string) => readonly AgentSessionClosedChat[]
   subscribeClosedChats: (workspaceId: string, listener: () => void) => () => void
+  /** Every closed or Done chat the host lists; null until its first list. */
+  getListedChats: () => StructuredAgentSessionListedChats | null
+  subscribeListedChats: (listener: () => void) => () => void
   /** The live map, updated in place: read entries, never use its identity as a change signal. */
   getSnapshot: () => AgentSessionStatusSnapshot
   /** Updated in place alongside `getNamingRevision`; read entries, compare `getNamingRevision` for changes. */

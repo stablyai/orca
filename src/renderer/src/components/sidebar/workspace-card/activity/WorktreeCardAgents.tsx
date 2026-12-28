@@ -136,7 +136,7 @@ function WorktreeCardAgentsBody({
   const { targets } = context
   const compact = display.agentActivityDisplayMode === 'compact'
   const summary = !newCardStyle && compact && roots.length > 1 && !targets
-  // Closed chats cannot be sent to, so they step aside while a send target is picked.
+  // Closed and Done chats cannot be sent to, so they step aside while a send target is picked.
   const closedList = useCardClosedChatList(
     worktreeId,
     roots,
@@ -154,8 +154,9 @@ function WorktreeCardAgentsBody({
       executionHostId={executionHostId}
       compact={compact}
       closedCount={closedList?.closedCount ?? 0}
-      expanded={expansion.closedChatsExpanded}
-      onToggle={expansion.toggleClosedChats}
+      done={closedList?.done ?? NO_CLOSED_CHATS}
+      expansion={expansion}
+      onSetDone={context.onSetDone}
       renderOpen={(paneKey) => (
         <AgentBranch
           key={paneKey}
@@ -286,6 +287,7 @@ const AgentBranch = React.memo(function AgentBranch({
     showModel: context.showAgentModels,
     isUnvisited: isAgentRowUnvisited(row, acknowledgedAt),
     onActivate: context.onActivate,
+    onSetDone: root ? context.onSetDone : undefined,
     childAgentCount: hasChildren ? children.keys.length : undefined,
     childAgentsExpanded: expanded,
     collapsedChildAgentsState: hasChildren && !expanded ? children.signal : undefined,

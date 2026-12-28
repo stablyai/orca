@@ -27262,7 +27262,10 @@
         "remove": "Aus Liste entfernen",
         "removeFailed": "Der Chat konnte nicht aus der Liste entfernt werden",
         "rowLabel": "Geschlossener Chat: {{title}}, {{agent}}, {{time}}",
-        "closed": "Geschlossen"
+        "closed": "Geschlossen",
+        "doneRowLabel": "Erledigter Chat: {{title}}, {{agent}}, {{time}}",
+        "moveOutOfDone": "Aus „Erledigt“ entfernen",
+        "doneFailed": "Der Erledigt-Status des Chats konnte nicht geändert werden"
       }
     },
     "terminal": {
@@ -36799,6 +36802,7 @@
     "collapse": "Threads einklappen",
     "reopen": "Thread erneut öffnen",
     "moveToDone": "Nach „Erledigt“ verschieben",
+    "moveToDoneAndClose": "Nach „Erledigt“ verschieben und Tab schließen",
     "finished": "Agent fertig",
     "finishedUnread": "Agent fertig · Ungelesen",
     "delete": "Thread löschen",
@@ -36830,6 +36834,7 @@
     "noAgent": "Wähle in den Einstellungen einen verfügbaren Standard-Agenten aus, um einen Thread zu starten.",
     "moved": "Der Host des Arbeitsbereichs hat sich geändert. Versuche es erneut.",
     "display": "Thread-Anzeige",
+    "autoDone": "Nach 7 Tagen Inaktivität nach „Erledigt“ verschieben",
     "projectBadge": "Projektabzeichen",
     "workspaceName": "Arbeitsbereichsname",
     "projectName": "Projektname",

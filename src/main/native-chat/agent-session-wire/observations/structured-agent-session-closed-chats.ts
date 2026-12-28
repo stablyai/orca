@@ -1,5 +1,5 @@
-// Which chats the user closed stay listed: the close-time exclusions, the listing rule, and the list
-// the status feed's readers follow.
+// Which chats the user closed or moved to Done stay listed: the exclusions decided at that moment, the
+// listing rule, and the list the status feed's readers follow.
 import type {
   AgentSessionClosedChat,
   AgentSessionStatusEvent,
@@ -11,15 +11,17 @@ import type { AgentSessionRecordStore } from '../../../runtime/agent-session/rec
 import { clearSuccessor } from '../../../runtime/agent-session/records/agent-session-sender-identity-revision'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 
-/** Decided as the tab is closed, so the list never needs the orchestration database. */
+/** Decided as the chat is closed or moved to Done, so the list never needs the orchestration database. */
 export function retainsClosedChat(
   deps: Pick<StructuredAgentSessionHostDeps, 'isBotHome' | 'isWorkerChat'>,
   record: AgentSessionConversationView,
   status: AgentSessionStatusSummary['status'] | undefined
 ): boolean {
   return (
-    // A chat with no message has nothing to come back to.
-    (record.lastTurn !== undefined || (status ?? null) !== null) &&
+    // No message, nothing to come back to; /clear drops the last turn but keeps the messages.
+    (record.lastTurn !== undefined ||
+      record.conversationCommand?.command === 'clear' ||
+      (status ?? null) !== null) &&
     clearSuccessor(record) === null &&
     !isBotGroupMemberSession(record.sessionId) &&
     !deps.isBotHome?.(record.location.workspaceId) &&
@@ -29,10 +31,10 @@ export function retainsClosedChat(
 
 type ClosedChatTabs = Pick<AgentSessionRecordStore, 'isSessionTabVisible' | 'isSessionInBackground'>
 
-/** Listed iff the user's last close of it is not behind a reopen and nothing holds it open. Not
+/** Closed iff the user's last close of it is not behind a reopen and nothing holds it open. Not
  *  `isSessionExplicitlyClosed`: that waits for a backfill a new profile only runs at its next start,
  *  and the mark already proves a close. */
-export function isListedClosedChat(
+function isClosedByUser(
   record: AgentSessionConversationView,
   tabs: ClosedChatTabs
 ): record is AgentSessionConversationView & { userClosedAt: number } {
@@ -42,6 +44,26 @@ export function isListedClosedChat(
     !tabs.isSessionTabVisible(record.sessionId) &&
     !tabs.isSessionInBackground(record.sessionId)
   )
+}
+
+/** Null for a chat that is neither. A Done chat is listed even while open, so every reader sees the mark. */
+function listedChat(
+  record: AgentSessionConversationView,
+  tabs: ClosedChatTabs
+): AgentSessionClosedChat | null {
+  const { userDoneAt: doneAt } = record
+  const closedAt = isClosedByUser(record, tabs) ? record.userClosedAt : doneAt
+  return closedAt === undefined
+    ? null
+    : {
+        sessionId: record.sessionId,
+        workspaceId: record.location.workspaceId,
+        agent: record.provider,
+        createdAt: record.createdAt,
+        closedAt,
+        ...(doneAt !== undefined ? { doneAt } : {}),
+        prompt: record.lastTurn?.prompt ?? ''
+      }
 }
 
 export type StructuredClosedChatStore = ClosedChatTabs &
@@ -66,11 +88,10 @@ export class StructuredAgentSessionClosedChats {
     }
     this.stopRecordWakes ??= store.onRecordsChanged?.(this.recordsChanged) ?? null
     this.listed = new Map(
-      store
-        .listConversations()
-        .flatMap((record) =>
-          isListedClosedChat(record, store) ? [[record.sessionId, closedChat(record)]] : []
-        )
+      store.listConversations().flatMap((record) => {
+        const chat = listedChat(record, store)
+        return chat ? [[chat.sessionId, chat]] : []
+      })
     )
     return [...this.listed.values()]
   }
@@ -97,13 +118,13 @@ export class StructuredAgentSessionClosedChats {
     for (const id of new Set(tabsChanged ? [...sessionIds, ...this.listed.keys()] : sessionIds)) {
       const record = store.getConversation(id)
       const previous = this.listed.get(id)
-      if (!record || !isListedClosedChat(record, store)) {
+      const next = record && listedChat(record, store)
+      if (!next) {
         if (this.listed.delete(id)) {
           gone.push(id)
         }
         continue
       }
-      const next = closedChat(record)
       if (!previous || !sameClosedChat(previous, next)) {
         this.listed.set(id, next)
         upsert.push(next)
@@ -115,25 +136,13 @@ export class StructuredAgentSessionClosedChats {
   }
 }
 
-function closedChat(
-  record: AgentSessionConversationView & { userClosedAt: number }
-): AgentSessionClosedChat {
-  return {
-    sessionId: record.sessionId,
-    workspaceId: record.location.workspaceId,
-    agent: record.provider,
-    createdAt: record.createdAt,
-    closedAt: record.userClosedAt,
-    prompt: record.lastTurn?.prompt ?? ''
-  }
-}
-
 function sameClosedChat(a: AgentSessionClosedChat, b: AgentSessionClosedChat): boolean {
   return (
     a.workspaceId === b.workspaceId &&
     a.agent === b.agent &&
     a.createdAt === b.createdAt &&
     a.closedAt === b.closedAt &&
+    a.doneAt === b.doneAt &&
     a.prompt === b.prompt
   )
 }

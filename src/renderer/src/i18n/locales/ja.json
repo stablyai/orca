@@ -26109,7 +26109,10 @@
         "remove": "一覧から外す",
         "removeFailed": "チャットを一覧から外せませんでした",
         "rowLabel": "クローズ済みのチャット: {{title}}、{{agent}}、{{time}}",
-        "closed": "クローズ済み"
+        "closed": "クローズ済み",
+        "doneRowLabel": "完了したチャット: {{title}}、{{agent}}、{{time}}",
+        "moveOutOfDone": "完了から戻す",
+        "doneFailed": "チャットの完了状態を変更できませんでした"
       }
     },
     "terminal": {
@@ -36771,6 +36774,7 @@
     "collapse": "スレッドを折りたたむ",
     "reopen": "スレッドを再度開く",
     "moveToDone": "完了に移動",
+    "moveToDoneAndClose": "完了に移動してタブを閉じる",
     "finished": "Agent 完了",
     "finishedUnread": "Agent 完了 · 未読",
     "delete": "スレッドを削除",
@@ -36802,6 +36806,7 @@
     "noAgent": "スレッドを開始するには、設定で利用可能なデフォルトの Agent を選択してください。",
     "moved": "ワークスペースのホストが変更されました。もう一度お試しください。",
     "display": "スレッドの表示設定",
+    "autoDone": "7 日間操作がない場合に完了に移動",
     "projectBadge": "プロジェクトバッジ",
     "workspaceName": "ワークスペース名",
     "projectName": "プロジェクト名",
