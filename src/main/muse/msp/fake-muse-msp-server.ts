@@ -118,12 +118,12 @@ rl.on('line', (line) => {
       return;
     }
     case 'session/setApprovalMode':
-      if (scenario === 'refuses-mode-changes') {
+      if (scenario === 'refuses-mode-changes' && msg.params.mode !== 'allowAll') {
         replyError(msg.id, -32030, 'Mode change refused');
         return;
       }
       send({ method: 'item/completed', params: { sessionId: 'muse-s1', item: { itemId: 'approval-mode-' + msg.id, kind: 'systemNotice', text: 'approval-mode:' + msg.params.mode } } });
-      reply(msg.id, { ok: true });
+      setTimeout(() => reply(msg.id, { ok: true }), scenario === 'refuses-mode-changes' ? 100 : 0);
       return;
     case 'subagent/list':
       reply(msg.id, { subagents: [] });

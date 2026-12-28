@@ -13,8 +13,7 @@ import type { MspApprovalMode } from './msp-protocol'
 
 export class MuseMspSessionApprovalMode {
   current: AgentChatPermissionChoice
-  /** Rejects while the newest change is refused or unanswered, so Muse may run a wider mode. */
-  settled: Promise<void> = Promise.resolve()
+  private newestChange: Promise<void> = Promise.resolve()
 
   constructor(
     private readonly connection: MspConnection,
@@ -33,9 +32,20 @@ export class MuseMspSessionApprovalMode {
     const change = applyMuseMspApprovalMode({ connection, sessionId, mode, signal }).then(() => {
       this.current = mode
     })
-    this.settled = change
+    this.newestChange = change
     void change.catch(() => undefined)
     return change
+  }
+
+  /** Rejects when the newest change was refused or unanswered, so Muse may run a wider mode. */
+  async settled(): Promise<void> {
+    let awaited: Promise<void>
+    do {
+      awaited = this.newestChange
+      // A change replaced by a newer one no longer decides.
+      await awaited.catch(() => undefined)
+    } while (awaited !== this.newestChange)
+    await awaited
   }
 
   /** `reported`: the exact mode Muse runs now; undefined when it named none Orca knows. */
