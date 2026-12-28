@@ -37,6 +37,7 @@ import { withWorkerStartNext } from '../../rpc/methods/orchestration/receipt-nex
 import { recordReadyFederatedDispatch } from './federated-worker-ready-record'
 import { federatedAttachParent, resolveFederatedChildParent } from './federated-worker-child-parent'
 import { reportFailedWorkerStart } from '../workers/turn-stops/failed-worker-start-report'
+import { agentOrcaCli } from '../workers/launch/orchestration-cli-command'
 import { dispatchWorkerStarted, prepareWorkerStartCard } from '../workers/launch/worker-start-card'
 import {
   recordWorkerLaunchObservation,
@@ -168,7 +169,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     dispatchId: started.dispatch.id,
     stage: 'remote_attach_requested'
   })
-  const notifyArrival = (h: string, t: string) => runtime.notifyMessageArrived(h, t)
+  const notifyArrival = (h: string, t: string) => runtime.parts.mail.notifyMessageArrived(h, t)
   const childWarning = childParent && 'warning' in childParent ? childParent.warning : undefined
   let warning = joinWorkerStartWarnings(launchPlan.warning, childWarning)
   let readyResult: unknown
@@ -260,7 +261,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
               name: server.name,
               dispatchId: started.dispatch.id,
               cli: params.from
-                ? runtime.getTerminalOrchestrationCliTarget(params.from).cliCommand
+                ? agentOrcaCli(runtime.getTerminalOrchestrationCliTarget(params.from))
                 : 'orca'
             }
       )
