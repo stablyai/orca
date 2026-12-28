@@ -84,9 +84,8 @@ function writeEntries(file, entries, maxBytes) {
 }
 
 // Other analysis versions' files, and staging files a killed run left behind.
-function removeOldFiles(directory, current, prefix) {
-  const others = fs
-    .readdirSync(directory)
+function removeOldFiles(directory, names, current, prefix) {
+  const others = names
     .filter((name) => name !== current && name.startsWith(prefix))
     .map((name) => path.join(directory, name))
     .map((file) => ({ file, at: fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0 }))
@@ -98,7 +97,7 @@ function removeOldFiles(directory, current, prefix) {
   }
 }
 
-function openCacheFile(file, prefix, maxEntries, maxBytes) {
+function openCacheFile(file, maxEntries, maxBytes) {
   const today = Math.floor(Date.now() / DAY_MS)
   let loadedStamp = null
   let entries = new Map()
@@ -142,7 +141,6 @@ function openCacheFile(file, prefix, maxEntries, maxBytes) {
         )
         merged.sort(([, [a]], [, [b]]) => b - a)
         writeEntries(file, [...used, ...merged].slice(0, maxEntries), maxBytes)
-        removeOldFiles(path.dirname(file), path.basename(file), prefix)
       } catch {
         // Another process may hold or have removed the file.
       }
@@ -173,14 +171,14 @@ export function openCloneResultCache(
     directory = null
   }
   if (!directory) {
-    return openCacheFile(null, '', maxEntries, MAX_BYTES)
+    return openCacheFile(null, maxEntries, MAX_BYTES)
   }
-  const count = shardByBase64Prefix ? BASE64URL.length : 1
   // Numeric filenames keep upper and lowercase prefixes distinct on case-insensitive disks.
-  const parts = Array.from({ length: count }, (_, index) => {
-    const prefix = shardByBase64Prefix ? `${index}-` : ''
+  const prefixes = shardByBase64Prefix ? Array.from(BASE64URL, (_, index) => `${index}-`) : ['']
+  const count = prefixes.length
+  const parts = prefixes.map((prefix) => {
     const file = path.join(directory, `${prefix}${version}.json`)
-    return openCacheFile(file, prefix, Math.ceil(maxEntries / count), MAX_BYTES / count)
+    return openCacheFile(file, Math.ceil(maxEntries / count), MAX_BYTES / count)
   })
   const part = (key) => parts[BASE64URL.indexOf(key[0])]
   return {
@@ -192,13 +190,19 @@ export function openCloneResultCache(
       }
       try {
         // A checkout mid-run may have loaded newer analysis code.
-        if (version === signature()) {
-          for (const item of parts) {
-            item.save()
-          }
+        if (version !== signature()) {
+          return
+        }
+        for (const item of parts) {
+          item.save()
+        }
+        // Sweep inactive prefixes too, with one directory listing per save.
+        const names = fs.readdirSync(directory)
+        for (const prefix of prefixes) {
+          removeOldFiles(directory, names, `${prefix}${version}.json`, prefix)
         }
       } catch {
-        // Analysis code may have disappeared during a checkout.
+        // Analysis code or cache files may have disappeared during a checkout.
       }
     }
   }
