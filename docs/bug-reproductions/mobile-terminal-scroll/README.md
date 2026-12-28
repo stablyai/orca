@@ -337,7 +337,7 @@ Run both pages from the checkout containing the benchmark. Point `BEFORE` to the
 
 I ran the six Chromium scenarios once at each endpoint on the build from 8ea95bc. With no added delay, both full-screen 24-row drags first moved at 3 ms. At 5,000 ms the first changes took 5,004 ms for Claude Code and 5,003 ms for OpenCode. Both delivered 24 reports at each delay. Local scrollback moved at 1 ms in both runs and sent no wheel input.
 
-At 5,000 ms a first Chat open took 5,186–5,202 ms. Once the rows were loaded, all three 288 px peeks moved on the phone. The first scroll events took 2–15 ms. The five-screen gesture reached the edge of the loaded history and moved only 2,802 of the requested 3,610 px. It spent 233–250 ms blocked during the one-second gesture. These are simulated extremes. The loaded rows and the next page have different latency limits.
+At 5,000 ms a first Chat open took 5,186–5,202 ms. The Chromium fixture then set the list's `scrollTop` directly, bypassing touch handling. All three 288 px peeks moved through loaded rows. The first scroll events arrived 2–15 ms after the first assignment. The fixture then requested five screens over one second, updating `scrollTop` on each animation frame. The list reached the edge of loaded history and moved 2,802 of the requested 3,610 px, with 233–250 ms of blocked frames.
 
 ```sh
 runner=config/scripts/mobile-web-app/session/check-mobile-web-session.mjs
