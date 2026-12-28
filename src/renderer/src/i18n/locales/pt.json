@@ -7262,7 +7262,7 @@
             "6cddc858ba": "webgl",
             "4b4e80d850": "aceleração",
             "db82cb13b0": "gpu",
-            "8f9f953de7": "Auto tenta WebGL e recorre ao DOM para GPUs desconhecidas ou com renderização por software.",
+            "8f9f953de7": "Auto tenta WebGL e usa DOM para GPUs desconhecidas ou com renderização por software.",
             "d5e6c7fab1": "recursos de fonte",
             "a16224d16a": "calt",
             "6ded6297fe": "iosevka",
@@ -7822,7 +7822,7 @@
             },
             "showPinnedWorktreesInGroups": {
               "title": "Manter worktrees fixadas nas listas",
-              "description": "Mostra worktrees fixadas em Todos, Projeto, Status e PR, além de Fixados.",
+              "description": "Mostre worktrees fixadas em Todos, Projeto, Status e PR, além de Fixados.",
               "pinned": "fixado",
               "worktree": "worktree",
               "workspace": "espaço de trabalho",
@@ -8386,7 +8386,7 @@
           "e0996d141a": "Auto tenta WebGL, com fallback para DOM em renderizadores não suportados ou arriscados.",
           "7eaccc1424": "O WebGL é sempre tentado para painéis de terminal.",
           "fe4acf36c6": "WebGL desativado; renderizador DOM para máxima compatibilidade.",
-          "f07dfb4466": "Auto tenta WebGL e recorre ao DOM no Linux se a GPU for desconhecida ou se a renderização for feita por software.",
+          "f07dfb4466": "Auto tenta WebGL e usa DOM no Linux se a GPU for desconhecida ou renderizada por software.",
           "72bc9334a0": "Comportamento do renderizador do terminal para painéis ativos e novos painéis.",
           "2fba319f21": "Renderização",
           "b637dd57a7": "WSL",
@@ -9062,7 +9062,7 @@
           "statusBarDescription": "Escolha quais indicadores mostrar.",
           "showPinnedWorktreesInGroups": {
             "title": "Manter worktrees fixadas nas listas",
-            "description": "Mostra worktrees fixadas em Todos, Projeto, Status e PR, além de Fixados."
+            "description": "Mostre worktrees fixadas em Todos, Projeto, Status e PR, além de Fixados."
           },
           "e0f9902e18": "Mostrar botão Tarefas",
           "7e958ee950": "Mostrar Arquivos Ignorados pelo Git",
