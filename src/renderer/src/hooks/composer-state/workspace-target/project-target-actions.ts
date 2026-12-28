@@ -27,6 +27,7 @@ export function useProjectTargetActions(
     | 'sourceContextState'
     | 'workspaceIdentityState'
     | 'asyncComposerState'
+    | 'sparseCheckout'
     | 'targetChangeActions'
   >
 ) {
@@ -66,12 +67,8 @@ export function useProjectTargetActions(
     setReuseSelectedBranch,
     setStartFromResetHint
   } = groups.workspaceIdentityState
-  const {
-    setSparseDirectories,
-    setSparseEnabled,
-    setSparseSelectedPresetId,
-    smartSourceSelectionRef
-  } = groups.asyncComposerState
+  const { smartSourceSelectionRef } = groups.asyncComposerState
+  const { reset: resetSparseCheckout } = groups.sparseCheckout
   const { handleRepoChange } = groups.targetChangeActions
 
   const applyProjectGroupSelection = useCallback(
@@ -93,9 +90,7 @@ export function useProjectTargetActions(
         setLinkedWorkItem(null)
         setLinkedTaskSourceContext(null)
       }
-      setSparseEnabled(false)
-      setSparseDirectories('')
-      setSparseSelectedPresetId(null)
+      resetSparseCheckout()
       setBaseBranch(undefined)
       setPushTarget(undefined)
       setBranchNameOverride(undefined)
@@ -117,9 +112,7 @@ export function useProjectTargetActions(
       setLinkedGitLabMR,
       setLinkedWorkItem,
       setLinkedTaskSourceContext,
-      setSparseEnabled,
-      setSparseDirectories,
-      setSparseSelectedPresetId,
+      resetSparseCheckout,
       setBaseBranch,
       setPushTarget,
       setBranchNameOverride,
