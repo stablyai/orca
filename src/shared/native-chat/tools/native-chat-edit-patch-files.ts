@@ -36,6 +36,14 @@ export function nativeChatDiffChangedPaths(value: unknown): string[] | null {
     : null
 }
 
+/** A cut can end the last header inside its name, or before the slash of `b/`. */
+function cutHeaderNames(section: UnifiedPatchSection, path: string | undefined): boolean {
+  const name = section.oldPath ?? section.path
+  return (
+    section.fromGitHeader && (name === null || name === 'b' || (path?.startsWith(name) ?? false))
+  )
+}
+
 export function editFilesFromPatchText(
   patchText: string,
   callerPath: string | null,
@@ -65,18 +73,17 @@ export function editFilesFromPatchText(
   // Separate files into cards so later rows never inherit the first file’s name.
   const split = unifiedPatchSections(moved.body)
   const cut = bounded.truncated || split.truncated
-  // A cut inside the last file's headers can leave half of its name.
-  const sections =
-    fileCount !== null && cut && !split.sections.at(-1)?.body.startsWith('@@')
-      ? split.sections.slice(0, -1)
-      : split.sections
+  const last = split.sections.at(-1)
+  const cutHeader = fileCount !== null && cut && last && !last.body.startsWith('@@') ? last : null
+  const sections = cutHeader ? split.sections.slice(0, -1) : split.sections
   // A count names no file: accept only git-headed sections that match paths, all of them unless cut.
   if (
     fileCount !== null &&
     (changedPaths?.length !== fileCount ||
       (cut
-        ? sections.length === 0 || sections.length > fileCount
+        ? sections.length === 0 || split.sections.length > fileCount
         : sections.length !== fileCount) ||
+      (cutHeader && !cutHeaderNames(cutHeader, changedPaths[sections.length])) ||
       !sections.every(
         (section, index) =>
           section.fromGitHeader && (section.oldPath ?? section.path) === changedPaths[index]
