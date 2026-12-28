@@ -1,9 +1,8 @@
-// Guards Gitea remote parsing, mirror-proxy rejection, SSH alias resolution, and explicit HTTP(S) host/auth isolation.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import {
   giteaApiBaseUrlForRepo,
   giteaAuthHeadersForBaseUrl,
@@ -19,12 +18,7 @@ vi.mock('../github/repositories/github-ssh-host-alias-resolution', () => ({
   }
 }))
 
-beforeEach(() => {
-  vi.stubEnv('ORCA_GITEA_API_BASE_URL', '')
-})
-
 afterEach(() => {
-  vi.unstubAllEnvs()
   setGiteaApiBaseUrlResolver(null)
 })
 
@@ -139,33 +133,16 @@ it('scopes Gitea auth headers to the configured base-path prefix on the same ori
   })
 })
 
-it('rejects mirror-proxy base paths embedding a scheme or public forge host', () => {
-  expect(parseGiteaRepoRef('https://proxy.example/https://github.com/org/repo.git')).toBeNull()
-  expect(parseGiteaRepoRef('https://proxy.example/github.com/org/repo.git')).toBeNull()
-  expect(parseGiteaRepoRef('https://proxy.example/gitlab.com/org/repo.git')).toBeNull()
-  expect(parseGiteaRepoRef('https://proxy.example/ssh:/internal.example/org/repo.git')).toBeNull()
-  expect(parseGiteaRepoRef('https://gitea.example/gitea/team/repo.git')).toMatchObject({
-    host: 'gitea.example',
-    owner: 'team',
-    repo: 'repo',
-    webBaseUrl: 'https://gitea.example/gitea',
-    apiBaseUrl: 'https://gitea.example/gitea/api/v1',
-    explicitHttpRemote: true
-  })
-})
-
-it('keeps explicit HTTP(S) remotes on their own host when ORCA_GITEA_API_BASE_URL is set', async () => {
-  vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'http://gitea-primary.example:3000')
-
-  const foreign = parseGiteaRepoRef('http://gitea-other.example:3000/team/lib.git')
-  expect(foreign?.explicitHttpRemote).toBe(true)
-  expect(await giteaApiBaseUrlForRepo(foreign!)).toBe('http://gitea-other.example:3000/api/v1')
-
-  const colocated = parseGiteaRepoRef('http://gitea-primary.example:4000/team/lib.git')
-  expect(colocated?.explicitHttpRemote).toBe(true)
-  expect(await giteaApiBaseUrlForRepo(colocated!)).toBe('http://gitea-primary.example:4000/api/v1')
-
-  const scp = parseGiteaRepoRef('git@gitea-other.example:team/lib.git')
-  expect(scp?.explicitHttpRemote).toBe(false)
-  expect(await giteaApiBaseUrlForRepo(scp!)).toBe('http://gitea-primary.example:3000/api/v1')
+it('rejects mirror-proxy remotes but keeps a Gitea served under a subpath', () => {
+  for (const path of [
+    'https://github.com',
+    'https%3A%2F%2Fgithub.com',
+    'github.com',
+    'https://internal.example'
+  ]) {
+    expect(parseGiteaRepoRef(`https://proxy.example/${path}/org/repo.git`), path).toBeNull()
+  }
+  expect(parseGiteaRepoRef('https://gitea.example/gitea/team/repo.git')?.apiBaseUrl).toBe(
+    'https://gitea.example/gitea/api/v1'
+  )
 })

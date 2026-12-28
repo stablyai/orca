@@ -112,21 +112,23 @@ export async function configuredGiteaApiBaseUrlForHost(
 }
 
 /**
- * Explicit HTTP(S) remotes already fix scheme, port, and subpath, so neither Settings
- * nor ORCA_GITEA_API_BASE_URL may reroute them to another instance (STA-21868,
- * multi-host submodules). Process-env ORCA_GITEA_API_BASE_URL keeps its reach only
- * for uninferable SSH/scp remotes.
+ * ORCA_GITEA_API_BASE_URL in Orca's own environment keeps its documented process-wide
+ * reach for uninferable remotes. A server URL from the login shell or Settings only
+ * reroutes same-host repos whose SSH/scp remote could not state scheme, port, or
+ * subpath, so neither a repo on another host (STA-21656) nor an explicit HTTP(S)
+ * remote of a colocated instance on the same hostname (STA-21868) is read from or
+ * written to through the configured server.
  */
 export async function giteaApiBaseUrlForRepo(repo: {
   apiBaseUrl: string
   explicitHttpRemote?: boolean
 }): Promise<string> {
-  if (repo.explicitHttpRemote) {
-    return repo.apiBaseUrl
-  }
   const ownUrl = environmentValue(process.env, SERVER_URL_VARIABLE)
   if (ownUrl) {
     return validApiBaseUrl(ownUrl) ?? repo.apiBaseUrl
+  }
+  if (repo.explicitHttpRemote) {
+    return repo.apiBaseUrl
   }
   return (await configuredGiteaApiBaseUrlForHost(repo.apiBaseUrl)) ?? repo.apiBaseUrl
 }

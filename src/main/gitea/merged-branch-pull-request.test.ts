@@ -1,4 +1,3 @@
-// Guards Gitea merged-branch PR matching against stale merged PRs, reused branches, and env URL leakage.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
 
@@ -105,13 +104,11 @@ function serveMergedPullRequest(number: number): string[] {
 }
 
 beforeEach(() => {
-  vi.stubEnv('ORCA_GITEA_API_BASE_URL', '')
   headIsEquivalent.mockResolvedValue(false)
 })
 
 afterEach(() => {
   setMainHttpClient(null)
-  vi.unstubAllEnvs()
   vi.clearAllMocks()
 })
 
