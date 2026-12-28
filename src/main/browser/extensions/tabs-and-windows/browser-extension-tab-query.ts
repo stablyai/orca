@@ -135,11 +135,11 @@ function trimTrailingDots(host: string): string {
   return host.slice(0, end)
 }
 
+/** Canonical host without trailing dots; null when invalid or only dots, as in URLPattern::Parse. */
 function normalizeHostLiteral(rawHost: string): string | null {
   const parsed = URL.parse(`http://${rawHost}/`)
   if (
     !parsed ||
-    parsed.hostname === '' ||
     parsed.pathname !== '/' ||
     parsed.port !== '' ||
     parsed.search !== '' ||
@@ -147,7 +147,9 @@ function normalizeHostLiteral(rawHost: string): string | null {
   ) {
     return null
   }
-  return parsed.hostname
+  const host = trimTrailingDots(parsed.hostname)
+  // Trimming can expose an invalid host, such as an out-of-range IPv4 address.
+  return host === parsed.hostname ? host : normalizeHostLiteral(host)
 }
 
 function normalizePatternHost(host: string): string | null {
@@ -200,11 +202,10 @@ function compileTabQueryUrlPattern(pattern: string): TabUrlMatcher | null {
   if (port !== '*' && (!(scheme in DEFAULT_PORTS) || Number(port) > 65535)) {
     return null
   }
-  const normalizedHost = normalizePatternHost(match[1])
-  if (normalizedHost === null) {
+  const wantedHost = normalizePatternHost(match[1])
+  if (wantedHost === null) {
     return null
   }
-  const wantedHost = trimTrailingDots(normalizedHost)
   const normalizedPort = port === '*' ? '*' : String(Number(port))
   const matchPath = compileUrlPath(match[3])
   return (target) => {
@@ -259,27 +260,6 @@ export function matchesOrcaTabQuery(
   query: OrcaTabQuery,
   context: OrcaTabQueryContext
 ): boolean {
-  let urlMatchers = context.urlMatchers
-  if (urlMatchers === undefined) {
-    const parsed = parseTabQueryUrlPatterns(query.url)
-    if (!parsed.ok) {
-      return false
-    }
-    urlMatchers = parsed.matchers
-  }
-  if (urlMatchers.length > 0) {
-    const target = tab.url === undefined ? null : parseTabUrlTarget(tab.url)
-    if (!target || !urlMatchers.some((match) => match(target))) {
-      return false
-    }
-  }
-  if (
-    query.title !== undefined &&
-    query.title !== '' &&
-    (tab.title === undefined || !matchesChromiumPattern(tab.title, query.title))
-  ) {
-    return false
-  }
   if (query.active !== undefined && tab.active !== query.active) {
     return false
   }
@@ -317,7 +297,32 @@ export function matchesOrcaTabQuery(
   if (query.pinned === true || query.frozen === true) {
     return false
   }
-  return query.groupId === undefined || query.groupId === -1
+  if (query.groupId !== undefined && query.groupId !== -1) {
+    return false
+  }
+  // Last: long tab URLs and titles are the only costly comparisons.
+  let urlMatchers = context.urlMatchers
+  if (urlMatchers === undefined) {
+    const parsed = parseTabQueryUrlPatterns(query.url)
+    if (!parsed.ok) {
+      return false
+    }
+    urlMatchers = parsed.matchers
+  }
+  if (urlMatchers.length > 0) {
+    const target = tab.url === undefined ? null : parseTabUrlTarget(tab.url)
+    if (!target || !urlMatchers.some((match) => match(target))) {
+      return false
+    }
+  }
+  if (
+    query.title !== undefined &&
+    query.title !== '' &&
+    (tab.title === undefined || !matchesChromiumPattern(tab.title, query.title))
+  ) {
+    return false
+  }
+  return true
 }
 
 /** Audio/mute/autoDiscardable keys Electron answers for loaded tabs; discarded ones are silent and unmuted. */
