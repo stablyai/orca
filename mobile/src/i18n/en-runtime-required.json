@@ -554,6 +554,10 @@
         "moveCount_one": "Move {{count}} item to",
         "moveCount_other": "Move {{count}} items to"
       },
+      "snooze": {
+        "inHours_one": "In {{count}} hour",
+        "inHours_other": "In {{count}} hours"
+      },
       "stale": {
         "confirm_one": "Cancel {{count}} stale item?",
         "confirm_other": "Cancel {{count}} stale items?"
