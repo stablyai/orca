@@ -287,6 +287,7 @@ jobs:
         with:
           native-runtime: node
           node-version: '24'
+          restore-xterm-build: 'true'
 
       - &root_mobile_install
         uses: ./.github/actions/install-node-dependencies
@@ -294,6 +295,7 @@ jobs:
         with:
           native-runtime: node
           node-version: '24'
+          restore-xterm-build: 'true'
           cache-dependency-path: |
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
@@ -660,6 +662,7 @@ jobs:
         with:
           native-runtime: node
           node-version: '24'
+          restore-xterm-build: 'true'
 
       - *find_preflight_bun
       - *setup_preflight_bun
@@ -795,6 +798,7 @@ jobs:
         with:
           native-runtime: node
           node-version: '24'
+          restore-xterm-build: 'true'
 
       - wait: [full-source, install-fish]
 
