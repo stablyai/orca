@@ -6,11 +6,10 @@ export type LinesHunk = { oldStart: number; oldCount: number; newLines: string[]
 /** `viewState` for the text after `hunks`: carets and the first visible line stay on their text. */
 export function viewStateAfterLineEdits(
   viewState: editor.ICodeEditorViewState,
-  oldLines: string[],
   hunks: LinesHunk[]
 ): editor.ICodeEditorViewState {
   const followText = ({ lineNumber, column }: IPosition): IPosition => ({
-    lineNumber: lineAfterEdits(lineNumber, hunks, oldLines[lineNumber - 1]),
+    lineNumber: lineAfterEdits(lineNumber, hunks),
     column
   })
   const { firstPosition, firstPositionDeltaTop } = viewState.viewState
@@ -33,8 +32,8 @@ export function viewStateAfterLineEdits(
   }
 }
 
-/** The line's new number. A rewritten line keeps its place unless `movedText` is found elsewhere. */
-function lineAfterEdits(line: number, hunks: LinesHunk[], movedText?: string): number {
+/** The line's new number. A rewritten line keeps its place in the text that replaced it. */
+function lineAfterEdits(line: number, hunks: LinesHunk[]): number {
   let shift = 0
   for (const { oldStart, oldCount, newLines } of hunks) {
     const offset = line - 1 - oldStart
@@ -42,27 +41,9 @@ function lineAfterEdits(line: number, hunks: LinesHunk[], movedText?: string): n
       break
     }
     if (offset < oldCount) {
-      const samePlace = oldStart + shift + Math.min(offset, Math.max(newLines.length - 1, 0)) + 1
-      return (movedText ? onlyAddedLine(movedText, hunks) : null) ?? samePlace
+      return oldStart + shift + Math.min(offset, Math.max(newLines.length - 1, 0)) + 1
     }
     shift += newLines.length - oldCount
   }
   return line + shift
-}
-
-/** The new number of the one added line that reads `text`; null for none or several, like `}`. */
-function onlyAddedLine(text: string, hunks: LinesHunk[]): number | null {
-  let found: number | null = null
-  let shift = 0
-  for (const { oldStart, oldCount, newLines } of hunks) {
-    const index = newLines.indexOf(text)
-    if (index !== -1) {
-      if (found !== null || newLines.includes(text, index + 1)) {
-        return null
-      }
-      found = oldStart + shift + index + 1
-    }
-    shift += newLines.length - oldCount
-  }
-  return found
 }
