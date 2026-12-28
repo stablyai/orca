@@ -153,7 +153,7 @@ export const BOT_METHODS = [
         ? runtime.bots.list().find((entry) => entry.id === params.botId)
         : undefined
       const [projects, own] = await Promise.all([
-        botSkillProjectViews(params.repoIds, runtime.listRepos()),
+        botSkillProjectViews(params.repoIds, runtime.parts.catalog.listRepos()),
         bot ? botOwnSkillsView(botHomeFolder(bot)) : undefined
       ])
       return own ? { projects, own } : { projects }
