@@ -109,7 +109,7 @@ export class JournalForkPreparation {
           let exhausted = true
           for (const row of this.db
             .prepare(`SELECT ordinal,payload_json FROM journal_submission_attempts
-            WHERE session_id=? AND epoch=? AND current=1 AND ordinal>? AND (?=0 OR accepted_sequence>?) ORDER BY ordinal LIMIT ?`)
+            WHERE session_id=? AND epoch=? AND current=1 AND ordinal>? AND (?=0 OR accepted_sequence IS NULL OR accepted_sequence>?) ORDER BY ordinal LIMIT ?`)
             .iterate(...prefix, this.after, this.floor, this.floor, MAX_ROWS - units)) {
             const submission: AgentJournalSubmission = JSON.parse(String(row.payload_json))
             const keys = savedRewindKeys([submission])
