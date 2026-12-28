@@ -102,6 +102,13 @@ function namedRoot(related: Part): Part | undefined {
 /** The named root's text, even when empty; else the first part with something to read. */
 function relatedBodyParts(related: Part, isSkipped: (part: Part) => boolean): Part[] {
   const root = namedRoot(related)
+  if (
+    root?.mimeType === 'text/plain' &&
+    (root.body?.size === 0 || root.body?.data === '') &&
+    !isAttachment(root)
+  ) {
+    return [root]
+  }
   const rootText = root ? textParts(root, isSkipped) : []
   if (rootText.length > 0) {
     return rootText

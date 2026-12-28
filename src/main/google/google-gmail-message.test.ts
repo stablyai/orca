@@ -127,9 +127,17 @@ describe('bodyParts', () => {
       ['body']
     ],
     [
-      'keeps a named root that is empty',
+      'keeps an empty HTML root named by start',
       related('multipart/related; start="<empty@x>"', html('resource'), emptyHtml),
       ['empty-html']
+    ],
+    [
+      'keeps an empty plain root named by start instead of reading an HTML resource',
+      related('multipart/related; start="<empty@x>"', html('resource'), {
+        ...plain('root', '<empty@x>'),
+        body: { size: 0, data: '' }
+      }),
+      ['root']
     ],
     [
       'leaves out an unnamed attachment',
