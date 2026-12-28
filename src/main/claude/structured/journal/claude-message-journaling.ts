@@ -79,7 +79,7 @@ export function journalClaudeStream(
   observedAt: number
 ): boolean {
   const placed = ctx.streamedBlocks.placeAt(message)
-  const delta = ctx.streamedBlocks.observe(message, observedAt)
+  const delta = ctx.streamedBlocks.observe(message)
   const thinking = ctx.streamedThinking.observe(message, observedAt)
   // Prefer message_start; use the first content delta for older streams that omit it.
   const source =

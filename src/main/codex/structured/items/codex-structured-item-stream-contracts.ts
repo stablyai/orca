@@ -57,7 +57,8 @@ export type CodexStructuredItemStreams = {
   handle: (
     threadId: string,
     method: string,
-    params: unknown
+    params: unknown,
+    observedAt?: number
   ) => CodexStructuredItemStreamHandleResult
   forget: (threadId: string, itemId: string) => void
   /** The item ended without a report: its later output never reopens it. */
