@@ -98,19 +98,7 @@ export class RuntimeBrowserTabCatalog {
   ): Promise<RuntimeBrowserClientPage | undefined> {
     const pages = this.host.getRuntimeBrowserPageRegistry()
     if (params.page) {
-      const direct = pages.getPage(params.page)
-      if (direct) {
-        await this.assertClientPageWorkspace(direct, params.worktree)
-        return direct
-      }
-      const workspaceId = params.worktree
-        ? await this.host.resolveBrowserWorkspace(params.worktree).then(
-            (workspace) => workspace.id,
-            () => undefined
-          )
-        : undefined
-      const resolved = resolveBrowserPageAlias(this.host, params.page, workspaceId)
-      const page = resolved && resolved !== params.page ? pages.getPage(resolved) : undefined
+      const page = pages.getPage(resolveBrowserPageAlias(this.host, params.page) ?? params.page)
       if (page) {
         await this.assertClientPageWorkspace(page, params.worktree)
       }
