@@ -54,7 +54,7 @@ import {
   type BotProjectRuntimeEnvStore
 } from '../workspaces/bot-project-runtime-env'
 import {
-  buildBotBoundProjectInstructions,
+  currentBotBoundProjectInstructions,
   getBotMcpWorkspaceKey
 } from '../workspaces/bot-project-session-context'
 import type { SessionPartyReader } from '../../runtime/orchestration/addressing/session-party-reader'
@@ -208,7 +208,7 @@ export function botStructuredSessionWiring(
       const bot = botById(botId)
       const store = deps.store()
       // A store that cannot list projects says nothing of the bot's binding.
-      return bot && store.getProjects ? buildBotBoundProjectInstructions(bot, store) : undefined
+      return bot && store.getProjects ? currentBotBoundProjectInstructions(bot, store) : undefined
     }
   )
   // The host's bots at install move their saved values out now, not when each next launches.

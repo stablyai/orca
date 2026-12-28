@@ -1,6 +1,7 @@
 // The Bound Project section a running bot chat should have (its Project's instructions file
 // included), against the one its agent holds: a changed file reaches the chat on its next turn.
 
+import { UNCERTAIN_BOT_PROJECT_KEY } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import { botTurnFingerprint as fingerprint } from '../soul-memory/bot-turn-memory-update'
 
 const COPY = {
@@ -16,7 +17,7 @@ export const NO_BOT_TURN_BOUND_PROJECT: BotTurnBoundProject = async () => undefi
 
 /** Held by an agent whose section is no longer known: it matches no section, and unlike null it
  *  still gets a bot unbound since then told so. */
-export const UNKNOWN_BOUND_PROJECT = '?'
+export const UNKNOWN_BOUND_PROJECT = UNCERTAIN_BOT_PROJECT_KEY
 
 /** What an agent holds once a compaction, a rewind or a withdrawn send made `held` uncertain. */
 export const uncertainBoundProject = (held: string | null): string | null =>

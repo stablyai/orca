@@ -136,7 +136,8 @@ export function launchedBotTurnGiven(launch: {
       soul: prior?.soul ?? prior?.lastHad.soul ?? lastKeys?.soul ?? null,
       memory: prior?.memory ?? prior?.lastHad.memory ?? lastKeys?.memory ?? null
     },
-    project: resumedKey('project'),
+    // Held before a compaction this host never saw launch: uncertain, not gone.
+    project: resumedKey('project') ?? uncertainBoundProject(lastKeys?.project ?? null),
     launchedHomeKeys,
     topics: resumed ? (prior?.topics ?? null) : null,
     topicsAtStart: null,

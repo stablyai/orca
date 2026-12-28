@@ -12,7 +12,8 @@ import type { BotTurnNotes } from './bot-turn-notes'
 import {
   type BotTurnBoundProject,
   boundProjectUpdate,
-  NO_BOT_TURN_BOUND_PROJECT
+  NO_BOT_TURN_BOUND_PROJECT,
+  UNKNOWN_BOUND_PROJECT
 } from './bot-turn-bound-project'
 import { type BotTurnNoteRead, withNoteGiven } from '../items/bot-idle-items-note'
 import {
@@ -216,11 +217,12 @@ export function createBotTurnContext(
       ...(home.note ? { note: home.note } : {}),
       ...(keys.botContextKeys ? { botContextKeys: keys.botContextKeys } : {}),
       uncertain: () => {
-        if (!lists || !isCurrent()) {
+        if ((!lists && !projectNow) || !isCurrent()) {
           return undefined
         }
-        update(sessionId, { lists: lists.uncertain })
-        return { recentChats: botListKey(lists.uncertain) }
+        const project = projectNow ? { project: UNKNOWN_BOUND_PROJECT } : {}
+        update(sessionId, { ...(lists ? { lists: lists.uncertain } : {}), ...project })
+        return { ...(lists ? { recentChats: botListKey(lists.uncertain) } : {}), ...project }
       },
       given: withNoteGiven(unanswered, () => {
         // Even when stale: the receipt is written either way, and must be taken back with the send.
