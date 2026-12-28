@@ -1,5 +1,5 @@
 // SCRATCH, CI only: bun-app.mjs <fresh|update|crash|frozen|reboot|downloads|freeze>. NEW is the signed adhoc build, OLD published 1.4.324.
-import { chmodSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'

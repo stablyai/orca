@@ -4,7 +4,8 @@
   "check": [
     {
       "os": "macos-15",
-      "part": "hostcrash"
+      "part": "hostcrash",
+      "again": 1
     },
     {
       "os": "macos-15-intel",

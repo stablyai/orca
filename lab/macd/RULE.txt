@@ -80,3 +80,5 @@ HOSTCRASH Added before any run. v1.4.326, macOS 15 Apple silicon and Intel. The 
           and one that ignores HUP and TERM. Three rounds per runtime with the app left closed, opened 5 s later, and open all along; then 10
           crashes in a row. Reported: when host, shells and programs end, whether the next daemon uses the old host, what is left.
           Bun is worse if anything of its lasts over 10 s longer than Node's longest in that situation, or if more is left after 10 crashes.
+          Harness fault, run 52390942223: HOSTCRASH lacked an import and stopped before any crash. The run was cancelled minutes in, before any
+          other job had finished, to stay at 4 Macs; all of it starts again.
