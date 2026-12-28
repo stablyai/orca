@@ -76,20 +76,23 @@ function selectComposerItems({ plugins }: { plugins: readonly PluginHostListEntr
     return previousItems
   }
   const names = installedPluginDisplayNames(plugins)
+  // Resolved displays follow unchanged items across plugin list updates, including reorders.
+  const previousByKey = new Map(previousItems.map((item) => [item.key, item]))
   const items = plugins.filter(isLivePlugin).flatMap((plugin) =>
-    (plugin.composerItems ?? []).map((item) => ({
-      ...fromPlugin(plugin, item, names),
-      key: `${plugin.pluginKey}/${item.id}`,
-      revision: plugin.source?.contentHash ?? plugin.consentFingerprint,
-      devChangeCount: plugin.devChangeCount
-    }))
+    (plugin.composerItems ?? []).map((contribution) => {
+      const item = {
+        ...fromPlugin(plugin, contribution, names),
+        key: `${plugin.pluginKey}/${contribution.id}`,
+        revision: plugin.source?.contentHash ?? plugin.consentFingerprint,
+        devChangeCount: plugin.devChangeCount
+      }
+      const previous = previousByKey.get(item.key)
+      return previous && sameItem(previous, item) ? previous : item
+    })
   )
   previousPlugins = plugins
   // Starting or reaping a worker changes the list but must not trigger another resolution.
-  if (
-    items.length !== previousItems.length ||
-    items.some((item, i) => !sameItem(item, previousItems[i]!))
-  ) {
+  if (!shallow(items, previousItems)) {
     previousItems = items
   }
   return previousItems
@@ -114,8 +117,7 @@ export function useNativeChatPluginComposerItems(
   }, [chat])
   const [resolved, setResolved] = useState<{
     chat: ChatContext
-    items: Item[]
-    values: Map<string, Display | null>
+    values: Map<Item, Display | null>
   }>()
   const resolver = useRef<{
     chat: ChatContext
@@ -149,13 +151,18 @@ export function useNativeChatPluginComposerItems(
         }
         const result = pluginComposerItemResultSchema.safeParse(raw)
         if (result.success) {
-          setResolved((previous) => ({
-            chat: context,
-            items,
-            values: new Map(
-              previous?.chat === context && previous.items === items ? previous.values : []
-            ).set(item.key, result.data)
-          }))
+          setResolved((previous) => {
+            const prior = previous?.chat === context ? previous.values : undefined
+            const values = new Map<Item, Display | null>()
+            for (const current of items) {
+              const value = prior?.get(current)
+              if (value !== undefined) {
+                values.set(current, value)
+              }
+            }
+            values.set(item, result.data)
+            return { chat: context, values }
+          })
         }
       } catch {
         // A refresh failure keeps the last successful display for this chat.
@@ -211,9 +218,9 @@ export function useNativeChatPluginComposerItems(
       return EMPTY_ITEMS
     }
     // Why per context: another model's display would misstate what a click sends.
-    const values = resolved?.chat === chat && resolved.items === items ? resolved.values : undefined
+    const values = resolved?.chat === chat ? resolved.values : undefined
     return items.flatMap((item) => {
-      const value = values?.get(item.key)
+      const value = values?.get(item)
       const { popover: configuredPopover, ...defaults } = item
       const { popover: details, ...updates } = value ?? {}
       const display = { ...defaults, ...updates }

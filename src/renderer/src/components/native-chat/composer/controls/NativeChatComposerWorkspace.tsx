@@ -212,7 +212,7 @@ export function NativeChatComposerWorkspace({
           )}
         </div>
       )}
-      <div className="ml-auto flex min-w-0 max-w-1/2 shrink items-center justify-end gap-1 empty:hidden">
+      <div className="ml-auto flex min-w-0 max-w-1/2 shrink items-center justify-end gap-1 overflow-x-clip empty:hidden">
         {pluginItems
           .filter((item) => item.placement === 'footer')
           .map((item) => (

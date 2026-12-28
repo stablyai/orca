@@ -42,7 +42,7 @@ export function NativeChatPluginComposerItem({
       type="button"
       variant="ghost"
       size="xs"
-      className="min-w-0 max-w-52"
+      className="min-w-0 max-w-52 shrink"
       aria-label={item.text || tooltip}
       disabled={Boolean(command) && running}
       onClick={
