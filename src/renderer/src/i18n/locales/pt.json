@@ -4183,7 +4183,7 @@
         "add": "Adicionar um servidor para este repositório",
         "files": "Dos arquivos deste repositório",
         "open": "Abrir {{file}}",
-        "inheritedDescription": "Herda servidores ativados para todos os espaços de trabalho em {{host}}. Para este projeto ou esta pasta, ative ou desative cada servidor abaixo.",
+        "inheritedDescription": "Herda servidores ativados para todos os espaços de trabalho em {{host}}. Personalize cada servidor abaixo.",
         "manageGlobal": "Gerenciar globais",
         "scopeInherited": "Herdado",
         "scopeOffHere": "Desativado aqui",
@@ -8510,7 +8510,7 @@
           "4611b78617": "origem do comando",
           "c5a55a2d2e": "avançado",
           "0ce113fd7b": "Os scripts locais estão salvos, mas a Origem do Comando está definida como “Somente orca.yaml”.",
-          "7f78e5eea6": "Os scripts locais estão salvos. O Orca ainda está verificando o orca.yaml antes de poder recomendar uma opção em “Origem do Comando”.",
+          "7f78e5eea6": "Os scripts locais estão salvos. O Orca ainda está verificando o orca.yaml antes de poder recomendar qual origem de script usar.",
           "2b6356e744": "Salvo",
           "81057d5f71": "Salvando...",
           "da37d6f10e": "Copiar",
@@ -11949,7 +11949,7 @@
           "3bb0cf0ee4": "Isso vai remover o destino e encerrar quaisquer terminais remotos ativos.",
           "bulkTitleSingular": "Remover {{count}} host SSH?",
           "bulkTitlePlural": "Remover {{count}} hosts SSH?",
-          "bulkDescription": "Oculta estes hosts nos seletores do Orca. A sincronização não os restaura. Seu ~/.ssh/config não é alterado.",
+          "bulkDescription": "Oculta estes hosts nos seletores do Orca. A sincronização não os restaura. Seu ~/.ssh/config é mantido.",
           "bulkAction": "Remover {{count}}",
           "bulkProgress": "Removendo {{done}} de {{count}}…",
           "bulkConnectedSingular": "{{count}} host está conectado. Os terminais remotos dele serão fechados.",
@@ -12326,7 +12326,7 @@
           "staleUsage": "Último uso conhecido — a atualização mais recente falhou: {{reason}}"
         },
         "UnsealedCredentialNotice": {
-          "body": "{{credential}} está em armazenamento sem criptografia — este sistema não tem um chaveiro do sistema operacional que o Orca possa usar. Qualquer pessoa que consiga ler seu disco ou um backup dele pode ler a credencial. Instale e desbloqueie o gnome-keyring ou kwallet e salve a credencial novamente para criptografá-la."
+          "body": "{{credential}} está em armazenamento sem criptografia — este sistema não tem um chaveiro do sistema operacional que o Orca possa usar. Qualquer pessoa que consiga ler seu disco ou um backup dele pode ler a credencial. Instale e desbloqueie o gnome-keyring ou kwallet e salve a credencial novamente para protegê-la."
         },
         "sshManagedHostRemove": {
           "descriptionServerHost": "O Orca está em execução em {{label}}. Em Servidores Orca remotos, abra o menu ⋯ de {{label}} e escolha Parar… para remover o Orca do host ou Esquecer… se o host não existir mais. Depois você poderá remover este host SSH.",
