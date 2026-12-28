@@ -47,8 +47,10 @@ import { createGroupPreferenceActions } from './collapsed-group-toggle'
 import { createLazyActionGroup } from '../worktrees/lazy-core-slice-actions'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
-/** Builds preference defaults and setters for the UI slice, leaving durable writes to the persistence layer. */
-export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
+function createWorkspaceStatusActions(
+  set: AppStoreSet,
+  get: AppStoreGet
+): Pick<UISlice, 'workspaceStatuses' | 'committedWorkspaceStatuses' | 'setWorkspaceStatuses'> {
   const initialStatuses = cloneDefaultWorkspaceStatuses()
   const pendingStatuses: UISlice['workspaceStatuses'][] = []
 
@@ -79,6 +81,30 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
     }
   }
 
+  return {
+    workspaceStatuses: initialStatuses,
+    committedWorkspaceStatuses: initialStatuses,
+    setWorkspaceStatuses: async (statuses) => {
+      const normalized = normalizeWorkspaceStatuses(statuses)
+      reconcilePendingStatuses()
+      pendingStatuses.push(normalized)
+      set({ workspaceStatuses: normalized })
+      const persist = window.api.ui.setWithAck ?? window.api.ui.set
+      try {
+        await persist({ workspaceStatuses: normalized })
+      } catch (error) {
+        settleStatuses(normalized, false)
+        console.error(error)
+        return false
+      }
+      settleStatuses(normalized, true)
+      return true
+    }
+  }
+}
+
+/** Builds preference defaults and setters for the UI slice, leaving durable writes to the persistence layer. */
+export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   // Toggles made while the remote sync code loads keep click order, so the last one wins.
   const syncRemoteAntigravityToggle = createLazyActionGroup(
     () => import('./remote-antigravity-usage-toggle-sync'),
@@ -259,24 +285,7 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
       set({ agentActivityDisplayMode: normalized })
     },
 
-    workspaceStatuses: initialStatuses,
-    committedWorkspaceStatuses: initialStatuses,
-    setWorkspaceStatuses: async (statuses) => {
-      const normalized = normalizeWorkspaceStatuses(statuses)
-      reconcilePendingStatuses()
-      pendingStatuses.push(normalized)
-      set({ workspaceStatuses: normalized })
-      const persist = window.api.ui.setWithAck ?? window.api.ui.set
-      try {
-        await persist({ workspaceStatuses: normalized })
-      } catch (error) {
-        settleStatuses(normalized, false)
-        console.error(error)
-        return false
-      }
-      settleStatuses(normalized, true)
-      return true
-    },
+    ...createWorkspaceStatusActions(set, get),
     ...createHostWorkspaceStatusActions(set, get),
 
     workspaceBoardOpacity: 1,

@@ -21,6 +21,7 @@ import {
 } from '@/store/workspaces/status/host-workspace-status-columns'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 type WorkspaceStatuses = ReturnType<typeof useAppStore.getState>['workspaceStatuses']
 
@@ -33,9 +34,8 @@ type BoardActions = {
 
 function editHost() {
   const web = getActiveWebEnvironmentOrNull()
-  return web
-    ? `web:${web.id}:${web.pairingRevision ?? web.createdAt}`
-    : useAppStore.getState().settings?.activeRuntimeEnvironmentId
+  // Desktop columns belong to the local UI store regardless of which server has focus.
+  return web ? `web:${web.id}:${web.pairingRevision ?? web.createdAt}` : 'local'
 }
 
 function cardsInColumn(state: ReturnType<typeof useAppStore.getState>, id: string) {
@@ -112,6 +112,8 @@ async function moveRemovedCards(
 }
 
 export function useWorkspaceKanbanStatusActions(args: BoardActions) {
+  const t = useTranslate()
+
   // Each edit builds a full catalog. Replay it after the previous save or rollback.
   function edit(
     change: (current: WorkspaceStatuses) => WorkspaceStatuses | undefined,
@@ -181,7 +183,7 @@ export function useWorkspaceKanbanStatusActions(args: BoardActions) {
             `status-${createNonSecureContextUuid()}`,
             selectAllKnownWorkspaceStatuses(useAppStore.getState())
           ),
-          label: translate(
+          label: t(
             'auto.components.sidebar.workspaceKanbanStatus.defaultLabel',
             'Status {{number}}',
             { number: current.length + 1 }

@@ -50,7 +50,16 @@ export type WebUiApi = NonNullable<PreloadApi['ui']> & {
 }
 
 /** Combines browser-local preferences with host persistence; acknowledged writes remain distinct from best-effort writes. */
-export function createWebUiApi(): WebUiApi {
+function createWebUiPersistence(): Pick<
+  WebUiApi,
+  | 'get'
+  | 'set'
+  | 'setWithAck'
+  | 'setPersistedUIWithAck'
+  | 'recordFeatureInteraction'
+  | 'getZoomLevel'
+  | 'setZoomLevel'
+> {
   const explorerRoots = createWebExplorerRootSync()
   const statusBarCompat = createWebStatusBarCompat()
   const activeHostKey = () => webStatusBarHostKey(requireActiveEnvironmentOrNull())
@@ -127,7 +136,10 @@ export function createWebUiApi(): WebUiApi {
     return cacheHostState(next)
   }
   return {
-    ...createWebJiraFilterStateApi(),
+    getZoomLevel: () => zoomLevel,
+    setZoomLevel: (level) => {
+      zoomLevel = level
+    },
     /** Hydrates from the active host after replaying pending roots, falling back to local state on failure or host changes. */
     get: async () => {
       try {
@@ -220,7 +232,14 @@ export function createWebUiApi(): WebUiApi {
       } catch {
         return optimistic
       }
-    },
+    }
+  }
+}
+
+export function createWebUiApi(): WebUiApi {
+  return {
+    ...createWebJiraFilterStateApi(),
+    ...createWebUiPersistence(),
     readClipboardText: readWebClipboardText,
     readClipboardPasteContent: readWebClipboardPasteContent,
     readSelectionClipboardText: () =>
@@ -248,10 +267,6 @@ export function createWebUiApi(): WebUiApi {
     onAppMenuPaste: () => noopUnsubscribe,
     onAppMenuSelectionAction: () => noopUnsubscribe,
     onEditableContextPaste: () => noopUnsubscribe,
-    getZoomLevel: () => zoomLevel,
-    setZoomLevel: (level) => {
-      zoomLevel = level
-    },
     isMaximized: () => Promise.resolve(false),
     onOpenSettings: () => noopUnsubscribe,
     onOpenMobilePairing: () => noopUnsubscribe,
