@@ -175,14 +175,13 @@ jobs:
       - uses: ./.github/actions/prepare-windows-cli-launcher
         with:
           arches: x64
-      - name: Build the win32-x64 orcad template
+      - name: Prepare native inputs for the win32-x64 orcad template
         shell: bash
         env:
           ORCA_REUSE_PREPARED_WINDOWS_SECURITY: 'true'
         run: |
           node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=node
           node config/scripts/native-build/windows/build-windows-process-tree-addon.mjs --arch=x64 --reuse-prepared-runtime
-          node config/scripts/orcad-distribution/template/build-orcad-template.mjs --targets win32-x64
 
       - name: Switch serve hosts on the installed app's profile
         shell: bash
@@ -190,7 +189,7 @@ jobs:
           mkdir -p artifacts
           node tests/tools/win-update-e2e/serve-switch.mjs \
             --installer dist/orca-windows-setup.exe \
-            --template out/orcad-template 2>&1 | tee artifacts/serve-switch.log
+            --build-template 2>&1 | tee artifacts/serve-switch.log
           exit "${PIPESTATUS[0]}"
 
       - name: Upload serve switch output

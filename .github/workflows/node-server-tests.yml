@@ -290,7 +290,9 @@ jobs:
           cache-pnpm-store: ${{ !inputs.disable_cache && !inputs.build_template && runner.os != 'Windows' }}
           cache-pnpm-store-lookup-only: 'true'
       - name: Seed the xterm build for PR checks
-        if: github.event_name == 'schedule' && matrix.os == 'macos-15-intel' && github.ref == 'refs/heads/main'
+        if: >-
+          github.event_name == 'schedule' && matrix.os == 'macos-15-intel' && github.ref == 'refs/heads/main' &&
+          !inputs.disable_cache && !inputs.build_template && inputs.ref == ''
         continue-on-error: true
         uses: ./.github/actions/prepare-xterm-build
         with:
