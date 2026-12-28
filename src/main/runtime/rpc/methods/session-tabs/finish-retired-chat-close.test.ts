@@ -14,7 +14,7 @@ it('only confirms a retired chat once its provider exits and preserves a reopene
     'currentLocalStructuredSessionPresentation'
   ).mockReturnValue(null)
   vi.spyOn(context.runtime.parts.chats, 'chatTabPeople').mockReturnValue(['owner'])
-  vi.spyOn(context.runtime.bots, 'list').mockReturnValue([])
+  vi.spyOn(context.runtime.parts.bots.records, 'list').mockReturnValue([])
   const retry = () =>
     finishRetiredChatClose(
       context,

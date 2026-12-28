@@ -93,12 +93,18 @@ function call(name: string, params: object, callerScope?: object): Promise<unkno
   const runtime = {
     notifyConnectorStatusChanged: () => void told++,
     getConnectorCloud: () => cloud,
-    bots: {
-      assertEnabled: () => {},
-      list: () => [bot],
-      update: async (_id: string, edit: (now: Bot) => BotHostUpdates | null) => {
-        const updates = edit(bot)
-        bot = updates ? stampBotLinkOwners(bot, applyBotUpdates(bot, updates), () => account) : bot
+    parts: {
+      bots: {
+        records: {
+          assertEnabled: () => {},
+          list: () => [bot],
+          update: async (_id: string, edit: (now: Bot) => BotHostUpdates | null) => {
+            const updates = edit(bot)
+            bot = updates
+              ? stampBotLinkOwners(bot, applyBotUpdates(bot, updates), () => account)
+              : bot
+          }
+        }
       }
     }
   }

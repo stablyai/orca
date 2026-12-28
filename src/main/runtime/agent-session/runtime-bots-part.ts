@@ -149,11 +149,6 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
     this.markBotThreadSeen = this.externalConversations.threadSeen
   }
 
-  /** Only for callers that still say `runtime.bots`. */
-  get bots(): BotController {
-    return this.records
-  }
-
   // Changes to a bot, and who hears of them
 
   readonly notifyBotsChanged = (scope: BotChangeScope = {}): void =>

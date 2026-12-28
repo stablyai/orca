@@ -205,7 +205,11 @@ export function createDeletedBotOrphanSweeper(
         (host.deps.now?.() ?? Date.now()) - guards.lastActivityAt(liveRecord) >= quietMs &&
         isDeletedBotOrphanChat(
           runtime,
-          new Set(runtime.bots.list().map((bot) => folderWorkspaceKey(bot.folderWorkspaceId))),
+          new Set(
+            runtime.parts.bots.records
+              .list()
+              .map((bot) => folderWorkspaceKey(bot.folderWorkspaceId))
+          ),
           liveRecord,
           botsRoot
         ) &&

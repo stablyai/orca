@@ -125,8 +125,12 @@ describe('group room seat automation caller authorization', () => {
     const orchestration = { getOrchestrationDb: () => db, getExistingOrchestrationDb: () => db }
     const hostPart = { getRuntimeId: () => 'test-runtime' }
     const runtimeFields = {
-      bots: { list: () => [BOT_A, BOT_B] },
-      parts: { host: hostPart, orchestration, browser: noClientBrowserPages },
+      parts: {
+        bots: { records: { list: () => [BOT_A, BOT_B] } },
+        host: hostPart,
+        orchestration,
+        browser: noClientBrowserPages
+      },
       listAutomationRuns: () => [],
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
       automationOwnerPrecondition: () => null,

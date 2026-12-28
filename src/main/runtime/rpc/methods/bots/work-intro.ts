@@ -85,13 +85,13 @@ async function prepareTip(
   writer: BotItemWriter,
   topic: BotWorkTopic
 ): Promise<{ tip: string; take: () => boolean } | null> {
-  const tip = botWorkChoiceTexts(runtime.bots.workChoices(writer.bot))[topic].introTip
+  const tip = botWorkChoiceTexts(runtime.parts.bots.records.workChoices(writer.bot))[topic].introTip
   if (tip === null) {
     return null
   }
   const owed = (state: BotWorkIntro | undefined): state is BotWorkTopic[] =>
     Array.isArray(state) && !state.includes(topic)
-  const intro = await decideBotWorkIntro(runtime, runtime.bots.list())
+  const intro = await decideBotWorkIntro(runtime, runtime.parts.bots.records.list())
   const turn = owed(intro) ? await ownersTurnInOrca(runtime, writer) : null
   if (!turn) {
     return null

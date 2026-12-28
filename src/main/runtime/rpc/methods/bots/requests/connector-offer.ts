@@ -37,7 +37,8 @@ function offeringBot(
   pairedDeviceId: string | undefined
 ): Bot {
   // A session id names a chat only on its own host.
-  const bot = pairedDeviceId === undefined ? botOfSession(runtime.bots, callerSessionId) : null
+  const bot =
+    pairedDeviceId === undefined ? botOfSession(runtime.parts.bots.records, callerSessionId) : null
   if (!bot) {
     throw new InvalidArgumentError("Run this from a bot's chat.")
   }
@@ -134,7 +135,7 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
   callers: { phone: 'refused', teammate: 'refused' },
   params: BotConnectorOffer,
   handler: async ({ callerSessionId, source, workspace }, { runtime, pairedDeviceId }) => {
-    runtime.bots.assertEnabled()
+    runtime.parts.bots.records.assertEnabled()
     const bot = offeringBot(runtime, callerSessionId, pairedDeviceId)
     const signIn = signInOfferReply(
       bot,

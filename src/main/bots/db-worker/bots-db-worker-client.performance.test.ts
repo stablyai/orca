@@ -409,8 +409,10 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
     const method = BOT_ITEMS_OWNER_METHODS.find((m) => m.name === 'bots.items.owner.show')!
     const getOrchestrationDb = vi.fn(() => null)
     const runtime = {
-      bots: { assertEnabled: () => {} },
-      parts: { orchestration: { getOrchestrationDb, orchestrationDbPath: getOrchestrationDb } },
+      parts: {
+        bots: { records: { assertEnabled: () => {} } },
+        orchestration: { getOrchestrationDb, orchestrationDbPath: getOrchestrationDb }
+      },
       botItems: {
         ownerShow: (
           query: ReturnType<typeof showQuery>,

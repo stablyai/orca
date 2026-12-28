@@ -23,7 +23,7 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
   handler: async (params, ctx) => {
     requireStructuredCapability(ctx)
     // A bot's thread or run keeps working when its tab closes; it waits in the bot's Activity.
-    const keepRunning = runsForBot(ctx.runtime.bots, params.sessionId)
+    const keepRunning = runsForBot(ctx.runtime.parts.bots.records, params.sessionId)
     // Record close before requiring host so even failed closes fence racing creates.
     if (!keepRunning) {
       noteStructuredAgentSessionClose(

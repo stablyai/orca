@@ -196,6 +196,9 @@ async function createRig() {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exercises sendBotItemMail against real item, orchestration, and journal SQLite stores.
     ({
       parts: {
+        bots: {
+          records: { list: () => [bot, otherBot], workChoices: () => BOT_WORK_CHOICE_DEFAULTS }
+        },
         orchestration: { getOrchestrationDb: () => mail },
         chatHost: { ensureStructuredAgentSessionHost: async () => {} },
         mail: {
@@ -205,7 +208,6 @@ async function createRig() {
         }
       },
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-      bots: { list: () => [bot, otherBot], workChoices: () => BOT_WORK_CHOICE_DEFAULTS },
       botItems: {
         openedStore: () => items,
         chatRootOf: (sessionId: string) => sessionId,

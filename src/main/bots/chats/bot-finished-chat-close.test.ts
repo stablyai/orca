@@ -102,12 +102,14 @@ describe('closeFinishedBotChat', () => {
       folders: [{ id: HOME_FOLDER_ID, folderPath: '/tmp/bots/finish-bot' }]
     }
     const runtime = asRuntime({
-      bots: {
-        list: () => bg.bots,
-        assertEnabled: () => {},
-        workChoices: () => choices
-      },
       parts: {
+        bots: {
+          records: {
+            list: () => bg.bots,
+            assertEnabled: () => {},
+            workChoices: () => choices
+          }
+        },
         host: {
           requireStore: () =>
             withCatalogReads({

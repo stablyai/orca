@@ -253,7 +253,7 @@ export const CLIENT_UI_METHODS = [
     handler: async (params, { runtime }) => {
       const mutation = withoutSendCheckedEffortPicks(params)
       if (mutation.type === 'apply-picks' && mutation.sessionId && mutation.picks.length) {
-        const bot = await keepSessionPicksOnBot(runtime.bots, mutation)
+        const bot = await keepSessionPicksOnBot(runtime.parts.bots.records, mutation)
         if (!bot && remembersInteractiveChatPicks(mutation.agent)) {
           runtime.parts.commands.clientSettings.updateNativeChatSessionOptions(mutation)
         }

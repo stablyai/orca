@@ -261,7 +261,7 @@ const MARK = defineMethod({
       const clearTo = await itemsClearToOf(context, params.botId, params.clearedThrough)
       // Mark writes of this bot run one at a time here, so its saved marks are current: only items with a mark
       // are read, and a call whose asks name none has nothing to verify.
-      const saved = context.runtime.bots.list().find((bot) => bot.id === params.botId)
+      const saved = context.runtime.parts.bots.records.list().find((bot) => bot.id === params.botId)
       const savedMarks = saved ? itemMarksOf(context, saved) : {}
       const needRoom =
         mobile &&
@@ -283,7 +283,7 @@ const MARK = defineMethod({
             )
           : null
       let verified = marked.length === 0
-      const bot = await context.runtime.bots.update(params.botId, (current) => {
+      const bot = await context.runtime.parts.bots.records.update(params.botId, (current) => {
         // Checked at the write: an item written while this waited (unsnoozed, back in Needs you) may no longer be
         // as read. Snoozes are told by the clock now.
         const facts = currentBotItemMarkFacts(read, host)

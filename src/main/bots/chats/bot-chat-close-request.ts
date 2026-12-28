@@ -75,7 +75,7 @@ export async function closeBotChatOnRequest(
 
   /** Why it must stay open, from facts that can be read again right before its agent stops. */
   const keptOpenBecause = (): string | null => {
-    const liveBot = runtime.bots.list().find((entry) => entry.id === bot.id)
+    const liveBot = runtime.parts.bots.records.list().find((entry) => entry.id === bot.id)
     if (!liveBot) {
       return CHANGED
     }
@@ -93,7 +93,7 @@ export async function closeBotChatOnRequest(
     if (isBotGroupMemberSession(sessionId) || isBotGroupMemberSession(rootId)) {
       return 'It belongs to a group chat.'
     }
-    const { starter, tab } = chatPersonOf(runtime, runtime.bots.list(), sessionId)
+    const { starter, tab } = chatPersonOf(runtime, runtime.parts.bots.records.list(), sessionId)
     if (starter !== 'owner' || tab !== 'owner') {
       return "It is a teammate's chat."
     }

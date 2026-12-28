@@ -94,17 +94,19 @@ export const CHAT_OPEN_TARGET = defineMethod({
   callers: { phone: 'refused', teammate: 'refused' },
   params: BotItemChatOpenTarget,
   handler: async (params, { runtime }): Promise<BotItemChatOpenTargetResult> => {
-    runtime.bots.assertEnabled()
+    runtime.parts.bots.records.assertEnabled()
     const store = runtime.botItems.store()
     if (params.answerForBot) {
       const chats = await store.get(params.item, params.answerForBot)
-      const bot = runtime.bots.list().find((entry) => entry.id === params.answerForBot)
+      const bot = runtime.parts.bots.records
+        .list()
+        .find((entry) => entry.id === params.answerForBot)
       return bot && chats?.sibling !== undefined
         ? { answerSessionId: await botItemAnswerSession(runtime, bot, chats) }
         : {}
     }
     const item = await resolveItem(store, params.item)
-    const bot = runtime.bots.list().find((entry) => entry.id === item.ownerBotId)
+    const bot = runtime.parts.bots.records.list().find((entry) => entry.id === item.ownerBotId)
     return { sessionId: bot ? await botItemChatOpenTarget(runtime, bot, item) : item.chatId }
   }
 })

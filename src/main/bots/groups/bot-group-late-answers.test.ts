@@ -136,9 +136,12 @@ function room(threadId?: string) {
   const dbs = { getOrchestrationDb: () => db, getExistingOrchestrationDbForReceipts: () => db }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling and room reads use only these runtime ports.
   const runtime = {
-    bots: { assertEnabled: () => {}, enabled: () => true, list: () => BOTS },
     notifyBotGroupsChanged: () => {},
-    parts: { orchestration: dbs, window: { windowOwnership: { isFrozenForQuit: () => false } } }
+    parts: {
+      bots: { records: { assertEnabled: () => {}, enabled: () => true, list: () => BOTS } },
+      orchestration: dbs,
+      window: { windowOwnership: { isFrozenForQuit: () => false } }
+    }
   } as unknown as OrcaRuntimeService
   const members = BOTS.map(({ id }) => ({ botId: id, sessionId: session(id) }))
   const elsewhere = BOTS.map(({ id }) => ({ botId: id, sessionId: `${session(id)}-main` }))
@@ -229,7 +232,7 @@ function room(threadId?: string) {
         at(),
         at().store.room('room', threadId),
         threadId,
-        at().runtime.bots.list(),
+        at().runtime.parts.bots.records.list(),
         [bot]
       )
       const lines: { text: string }[] = JSON.parse([...contexts.values()][0]!)
