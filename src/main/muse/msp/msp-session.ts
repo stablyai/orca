@@ -220,12 +220,8 @@ export class MuseMspSession {
         this.lane.apply(events)
       }
     }
-    // session/resume restores Muse's saved mode, which can allow more than this launch.
-    await this.approval.applyAtStart(
-      sessionSnapshot.sessionId,
-      newConversation ? this.launch.approvalMode : effectiveApproval,
-      options
-    )
+    // Always verify against what Muse actually reported, never assuming launch.approvalMode.
+    await this.approval.applyAtStart(sessionSnapshot.sessionId, effectiveApproval, options)
     void this.refreshCommands().catch(() => undefined)
     if (!newConversation) {
       void hydrateMuseSubagents({
@@ -263,7 +259,10 @@ export class MuseMspSession {
       this.lane.apply(warnings)
     }
     this._openedLink = link
-    return result
+    return {
+      ...result,
+      startupPermissionMode: this.approval.current ?? 'unconfirmed'
+    }
   }
 
   private initTranslators(mspSessionId: string, contextLimits?: ReadonlyMap<string, number>): void {
