@@ -1,6 +1,5 @@
 import type React from 'react'
 import type { Translate } from '@/i18n/use-translate'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
 import type { PaletteResultQualityClass } from '../../../../shared/palette-match/match-quality'
@@ -36,10 +35,6 @@ export type PaletteExtraResult = {
   onSelect: () => void
 }
 
-/** Neither part holds a line break. */
-export const paletteChatId = (hostId: ExecutionHostId, sessionId: string): string =>
-  `${hostId}\n${sessionId}`
-
 /** The Bots source's id: the @ scope lists it alone. */
 export const BOT_PALETTE_SOURCE_ID = 'bots'
 
@@ -60,6 +55,8 @@ export type PaletteExtraSource = {
   results: readonly PaletteExtraResult[]
   /** Workspaces the source represents itself; their tabs stay in Open Tabs and recents. */
   hidesWorkspace?: (worktree: Worktree) => boolean
+  /** Who a hidden workspace belongs to: undefined for any other, null when nobody shown here. */
+  homeOwnerName?: (worktree: Worktree) => string | null | undefined
 }
 
 export type PaletteExtraMatch = {

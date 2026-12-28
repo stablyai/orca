@@ -15,11 +15,18 @@ import {
   type PaletteDocument
 } from '../../../../../shared/palette-match/palette-document'
 import { preparePaletteQuery } from '../../../../../shared/palette-match/palette-query'
-import { openBotWorkspace, useBotHomeWorkspaces, useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import {
+  chatOpenedByBot,
+  openBotWorkspace,
+  useBotHomeWorkspaces,
+  useBots,
+  useBotsEnabled
+} from '@/lib/bot-catalog'
 import { readBotWaits, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import {
   BotGroupRoomUnavailableError,
   openBotGroup,
+  roomOpenedByGroup,
   roomTab,
   roomTabIsElsewhere
 } from '@/lib/bot-group-catalog'
@@ -38,7 +45,10 @@ import {
   type BotSidebarEntryActivity
 } from '../../../../../shared/bots/sidebar/bot-sidebar-view'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import { getFolderWorkspaceHostIdentity } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import {
+  folderWorkspaceRepoId,
+  getFolderWorkspaceHostIdentity
+} from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -51,7 +61,6 @@ import {
 } from './bot-palette-line'
 import {
   activeTabOf,
-  chatOpenedByRow,
   readListedBot,
   readListedGroup,
   requestOpenedChatFocus
@@ -111,6 +120,20 @@ export function useBotPaletteSource({
     (worktree: Worktree) => homeIdentities.has(getWorktreeHostIdentity(worktree)),
     [homeIdentities]
   )
+  const homeOwnerName = useMemo(() => {
+    const names = new Map(
+      entries.map((entry) => [
+        getFolderWorkspaceHostIdentity(entry.home),
+        entry.kind === 'bot' ? entry.bot.name : entry.group.name
+      ])
+    )
+    // Homes share one project group, so one left behind by a deleted bot is still known as a home.
+    const homes = new Set(entries.map(({ home }) => folderWorkspaceRepoId(home.projectGroupId)))
+    return (worktree: Worktree) =>
+      homes.has(worktree.repoId)
+        ? (shown && names.get(getWorktreeHostIdentity(worktree))) || null
+        : undefined
+  }, [entries, shown])
   // Query-independent: order, match documents, and lazily built rows, rebuilt only when the catalog changes.
   const catalog = useMemo(() => {
     if (!shown) {
@@ -230,9 +253,10 @@ export function useBotPaletteSource({
       typedPlacement: 'before-workspaces',
       leadsOnTie: true,
       results,
-      hidesWorkspace
+      hidesWorkspace,
+      homeOwnerName
     }),
-    [catalog.length, hidesWorkspace, results]
+    [catalog.length, hidesWorkspace, homeOwnerName, results]
   )
 }
 
@@ -314,7 +338,7 @@ function botRow(
         {markerWindowKey ? null : <BotPaletteUpNext bot={bot} />}
       </>
     ),
-    opensChat: () => chatOpenedByRow(bot, bot.chatSessionId),
+    opensChat: () => chatOpenedByBot(bot),
     onSelect: () => {
       const generation = currentBotPaletteGeneration()
       let quiet = false
@@ -375,7 +399,7 @@ function groupRow(
         />
       </>
     ),
-    opensChat: () => chatOpenedByRow(group, group.id),
+    opensChat: () => roomOpenedByGroup(group),
     onSelect: () => {
       const generation = currentBotPaletteGeneration()
       // Focus the room that opened, including a restored thread.

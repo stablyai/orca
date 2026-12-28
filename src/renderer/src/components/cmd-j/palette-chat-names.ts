@@ -7,228 +7,274 @@ import {
   getStructuredAgentSessionStatusFeed,
   type StructuredAgentSessionStatusFeedOwner
 } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+import type { AgentSessionConversationName } from '#shared/agent-session/agent-session-wire'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { foldDottedI } from '#shared/palette-match/normalized-text'
 import { preparePaletteQuery } from '#shared/palette-match/palette-query'
 
-export type PaletteChatName = {
+/** Neither part holds a line break. */
+export const paletteChatId = (hostId: ExecutionHostId, id: string): string => `${hostId}\n${id}`
+
+/** A group's room or thread, which its members' own chats open as. */
+export type PaletteChatRoom = {
+  hostId: ExecutionHostId
+  roomId: string
+  sessionIds: readonly string[]
+  workspaceId: string
+  name: string
+}
+export type PaletteChat = {
   hostId: ExecutionHostId
   sessionId: string
+  /** What opening it shows: the chat itself, or its room. */
+  opensId: string
   workspaceId: string
-  /** The saved name as shown; '' while unnamed, which no query matches. */
   name: string
-  folded: string
-  userNamed: boolean
-  agent: string | undefined
-  /** As of this opening, so a chat that is working never changes place. */
+  /** Absent for a room. */
+  note?: AgentSessionConversationName
   updatedAt: number
-  forkSourceId: string | null
-  /** A group member's own chat opens as its room and goes by the room's name. */
-  inRoom: boolean
 }
-
-type HostChats = { newestFirst: PaletteChatName[]; byId: Map<string, PaletteChatName> }
-type HostNames = {
+type NamedChat = Omit<PaletteChat, 'workspaceId'> & { folded: string }
+type Host = {
   hostId: ExecutionHostId
   feed: StructuredAgentSessionStatusFeedOwner
-  /** Null until first read; kept while everything is read again. */
-  chats: HostChats | null
-  cancelRead?: () => void
+  chats: Map<string, NamedChat>
+  forksBySource: Map<string, Set<string>>
+  /** The one pass over its chats, in slices so typing goes first; the first search takes the rest. */
+  unread?: Iterator<string>
+  ready?: boolean
 }
 
 const SINGLE_SPACED_ASCII = /^(?: ?[!-~])*$/
 
 /** Same folding as `preparePaletteQuery`, without the offsets only a drawn match needs. */
 function foldName(name: string): string {
-  if (SINGLE_SPACED_ASCII.test(name)) {
-    return name.toLowerCase()
-  }
-  return foldDottedI(name.normalize('NFC').toLowerCase())
-    .replaceAll('\u03c2', '\u03c3')
-    .replace(/\s+/g, ' ')
+  return SINGLE_SPACED_ASCII.test(name)
+    ? name.toLowerCase()
+    : foldDottedI(name.normalize('NFC').toLowerCase())
+        .replaceAll('\u03c2', '\u03c3')
+        .replace(/\s+/g, ' ')
 }
 
-function readChat({ hostId, feed }: HostNames, sessionId: string): PaletteChatName | null {
-  const place = feed.getChatPlaces()?.byId.get(sessionId)
-  if (!place) {
-    return null
-  }
+const placeOf = ({ feed }: Host, sessionId: string) => feed.getChatPlaces()?.byId.get(sessionId)
+
+/** The feed keeps a chat's note until its naming changes, so an unchanged one is never read again. */
+function readName(host: Host, sessionId: string, sourceChanged = false): void {
+  const { hostId, chats, feed, forksBySource } = host
   const names = feed.getNamingSnapshot()
   const note = names.get(sessionId)
-  const forkSourceId = structuredChatNameReadsSource(note)
-  const shown = structuredChatShownName(feed, sessionId)?.trim() ?? ''
-  // An older fork of an unnamed chat shows only its agent's label, which is nobody's name.
-  const labelOnly =
-    forkSourceId !== null &&
-    shown !== note?.conversationName?.trim() &&
-    !names.get(forkSourceId)?.conversationName?.trim()
-  const name = labelOnly ? '' : shown
-  return {
-    hostId,
-    sessionId,
-    workspaceId: place.workspace.id,
-    name,
-    folded: foldName(name),
-    userNamed: note?.conversationNameSource === 'user',
-    agent: note?.agent,
-    updatedAt: place.updatedAt,
-    forkSourceId,
-    inRoom: isBotGroupMemberSession(sessionId)
-  }
-}
-
-function compareNewest(a: PaletteChatName, b: PaletteChatName): number {
-  return b.updatedAt - a.updatedAt || (a.sessionId < b.sessionId ? -1 : 1)
-}
-
-const READ_SLICE = 1000
-
-/** Reads a computer's chats in slices, so a long history never holds up a key. */
-function* readSlices(host: HostNames): Generator<undefined, HostChats> {
-  const byId = new Map<string, PaletteChatName>()
-  const newestFirst: PaletteChatName[] = []
-  const ids = [...(host.feed.getChatPlaces()?.byId.keys() ?? [])]
-  for (let at = 0; at < ids.length; at += READ_SLICE) {
-    const slice = ids.slice(at, at + READ_SLICE).flatMap((id) => readChat(host, id) ?? [])
-    slice.forEach((chat) => byId.set(chat.sessionId, chat))
-    newestFirst.push(...slice.sort(compareNewest))
-    yield
-  }
-  // Each slice is in order, so this only merges them.
-  return { newestFirst: newestFirst.sort(compareNewest), byId }
-}
-
-/** A search that cannot wait for the slices takes the rest at once. */
-function readHost(host: HostNames): HostChats {
-  if (!host.chats) {
-    const reading = readSlices(host)
-    let step = reading.next()
-    while (!step.done) {
-      step = reading.next()
-    }
-    host.chats = step.value
-  }
-  return host.chats
-}
-
-function patchChat(host: HostNames, sessionId: string): void {
-  const { newestFirst, byId } = readHost(host)
-  const held = byId.get(sessionId)
-  const next = readChat(host, sessionId)
-  if (held && next) {
-    Object.assign(held, next, { updatedAt: held.updatedAt })
-  } else if (held) {
-    byId.delete(sessionId)
-    newestFirst.splice(newestFirst.indexOf(held), 1)
-  } else if (next) {
-    byId.set(sessionId, next)
-    const at = newestFirst.findIndex((chat) => compareNewest(next, chat) < 0)
-    newestFirst.splice(at === -1 ? newestFirst.length : at, 0, next)
-  }
-}
-
-function startRead(host: HostNames, onRead: () => void): void {
-  host.cancelRead?.()
-  const held = host.chats
-  const reading = readSlices(host)
-  let timer = setTimeout(function next() {
-    const step = reading.next()
-    if (!step.done) {
-      timer = setTimeout(next, 0)
-      return
-    }
-    host.cancelRead = undefined
-    // A first search may already have read it all.
-    if (host.chats === held) {
-      host.chats = step.value
-      onRead()
-    }
-  }, 0)
-  host.cancelRead = () => clearTimeout(timer)
-}
-
-function applyChange(host: HostNames, change: ReadonlySet<string> | null, onRead: () => void) {
-  // A change under a running read, or a bulk one, is simplest read again.
-  if (!change || change.size > 100 || host.cancelRead) {
-    startRead(host, onRead)
+  const held = chats.get(sessionId)
+  const place = placeOf(host, sessionId)
+  if (!place || (held?.note === note && !sourceChanged)) {
     return
   }
-  const forks = readHost(host).newestFirst.filter(
-    ({ forkSourceId }) => forkSourceId !== null && change.has(forkSourceId)
-  )
-  new Set([...change, ...forks.map((chat) => chat.sessionId)]).forEach((id) => patchChat(host, id))
-  onRead()
-}
-
-/** One opening's saved chat names, read from the feeds that already hold them and held open while subscribed. */
-export function createPaletteChatNames(hostIds: readonly ExecutionHostId[]) {
-  const hosts: HostNames[] = []
-  for (const hostId of hostIds) {
-    const target = structuredAgentSessionTargetForHost(hostId)
-    if (target) {
-      hosts.push({ hostId, feed: getStructuredAgentSessionStatusFeed(target), chats: null })
+  if (held) {
+    chats.delete(sessionId)
+  }
+  if (note?.conversationName && !isBotGroupMemberSession(sessionId)) {
+    const source = structuredChatNameReadsSource(note)
+    const saved = note.conversationName.trim()
+    // Only an older fork can be shown under another name than its saved one.
+    const name = source ? (structuredChatShownName(feed, sessionId)?.trim() ?? '') : saved
+    if (source) {
+      forksBySource.set(source, (forksBySource.get(source) ?? new Set()).add(sessionId))
+    }
+    // An older fork of an unnamed chat shows only its agent's label, which is nobody's name.
+    if (name === saved || names.get(source ?? '')?.conversationName) {
+      // Its age as of this opening, so a chat that is working never changes place.
+      const updatedAt = held?.updatedAt ?? place.updatedAt
+      const folded = foldName(name)
+      chats.set(sessionId, { hostId, sessionId, opensId: sessionId, name, folded, note, updatedAt })
     }
   }
+  if (held || host.ready) {
+    forksBySource.get(sessionId)?.forEach((forkId) => readName(host, forkId, true))
+  }
+}
+
+function readMore(host: Host, limit: number): void {
+  for (let left = limit; left > 0 && host.unread; left -= 1) {
+    const next = host.unread.next()
+    if (next.done) {
+      host.unread = undefined
+      host.ready = true
+    } else {
+      readName(host, next.value)
+    }
+  }
+}
+
+function roomChat(host: Host, room: PaletteChatRoom): PaletteChat | undefined {
+  const { hostId, roomId: opensId, workspaceId, name } = room
+  let newest: PaletteChat | undefined
+  for (const sessionId of room.sessionIds) {
+    const updatedAt = placeOf(host, sessionId)?.updatedAt ?? 0
+    if (updatedAt > (newest?.updatedAt ?? 0)) {
+      newest = { hostId, sessionId, opensId, workspaceId, name, updatedAt }
+    }
+  }
+  return newest
+}
+
+/** One opening's saved chat names, read once per computer from the feeds that already hold them. */
+export function createPaletteChatNames() {
+  const hosts = new Map<string, Host>()
+  const releases = new Map<ExecutionHostId, () => void>()
+  const listeners = new Set<() => void>()
   let searched = false
-  // Copied on every change, so its identity says when to search again.
-  let names = {
-    /** By `paletteChatId`; undefined once the chat is gone. */
-    find: (id: string): PaletteChatName | undefined => {
-      const [hostId, sessionId = ''] = id.split('\n')
-      const host = hosts.find((candidate) => candidate.hostId === hostId)
-      return host && readHost(host).byId.get(sessionId)
+
+  const hostFor = (hostId: ExecutionHostId): Host | undefined => {
+    const target = structuredAgentSessionTargetForHost(hostId)
+    if (target && !hosts.has(hostId)) {
+      const feed = getStructuredAgentSessionStatusFeed(target)
+      const unread = feed.getChatPlaces()?.byId.keys()
+      hosts.set(hostId, { hostId, feed, chats: new Map(), forksBySource: new Map(), unread })
+    }
+    return hosts.get(hostId)
+  }
+  /** The best `limit` matches and how many there are: the whole name first, then its start, then all
+   *  words anywhere, newest first in each. `scope` holds the workspaces that may list chats and
+   *  `listed` what other rows open, both as `paletteChatId`s. */
+  const search = (
+    query: string,
+    from: {
+      hostIds: readonly ExecutionHostId[]
+      rooms: readonly PaletteChatRoom[]
+      scope: ReadonlySet<string>
+      listed: ReadonlySet<string>
     },
-    /** Every eligible match: the whole name, then its start, then all words anywhere; newest first in each. */
-    search: (
-      query: string,
-      isEligible: (chat: PaletteChatName) => boolean,
-      roomName: (chat: PaletteChatName) => string
-    ): PaletteChatName[] => {
-      const prepared = preparePaletteQuery(query)
-      if (prepared.state !== 'ready') {
-        return []
+    limit: number
+  ): { chats: PaletteChat[]; count: number } => {
+    const prepared = preparePaletteQuery(query)
+    const best: { tier: number; chat: PaletteChat }[] = []
+    let count = 0
+    if (prepared.state !== 'ready') {
+      return { chats: [], count }
+    }
+    searched = true
+    const { normalized, tokens } = prepared
+    const tierOf = (folded: string): number => {
+      if (!tokens.every((token) => folded.includes(token.text))) {
+        return 3
       }
-      searched = true
-      const { normalized } = prepared
-      const words = prepared.tokens.map((token) => token.text)
-      const whole: PaletteChatName[] = []
-      const starts: PaletteChatName[] = []
-      const contains: PaletteChatName[] = []
-      for (const host of hosts) {
-        for (const chat of readHost(host).newestFirst) {
-          const folded = chat.inRoom ? foldName(roomName(chat)) : chat.folded
-          if (words.every((word) => folded.includes(word)) && isEligible(chat)) {
-            const isStart = folded.startsWith(normalized)
-            const tier = folded === normalized ? whole : isStart ? starts : contains
-            tier.push(chat)
-          }
+      return folded === normalized ? 0 : folded.startsWith(normalized) ? 1 : 2
+    }
+    for (const hostId of from.hostIds) {
+      const host = hostFor(hostId)
+      const places = host?.feed.getChatPlaces()
+      if (!host || !places) {
+        continue
+      }
+      if (!host.ready) {
+        readMore(host, Infinity)
+        host.ready = true
+      }
+      const onHost = (ids: ReadonlySet<string>) =>
+        new Set([...ids].flatMap((id) => (id.startsWith(`${hostId}\n`) ? [id.split('\n')[1]] : [])))
+      const scope = onHost(from.scope)
+      const listed = onHost(from.listed)
+      const add = (tier: number, chat: Omit<PaletteChat, 'workspaceId'>, workspaceId?: string) => {
+        if (!workspaceId || !scope.has(workspaceId) || listed.has(chat.opensId)) {
+          return
+        }
+        count += 1
+        const at = best.findLastIndex(
+          (other) =>
+            other.tier < tier || (other.tier === tier && other.chat.updatedAt >= chat.updatedAt)
+        )
+        if (at + 1 < limit) {
+          best.splice(at + 1, 0, { tier, chat: { ...chat, workspaceId } })
+          best.length = Math.min(best.length, limit)
         }
       }
-      return [whole, starts, contains].flatMap((tier) =>
-        hosts.length > 1 ? tier.sort(compareNewest) : tier
-      )
+      for (const chat of host.chats.values()) {
+        const tier = tierOf(chat.folded)
+        if (tier < 3) {
+          add(tier, chat, places.byId.get(chat.sessionId)?.workspace.id)
+        }
+      }
+      for (const room of from.rooms) {
+        const tier = room.hostId === hostId ? tierOf(foldName(room.name)) : 3
+        const chat = tier < 3 && roomChat(host, room)
+        if (chat) {
+          add(tier, chat, chat.workspaceId)
+        }
+      }
+    }
+    return { chats: best.map(({ chat }) => chat), count }
+  }
+  /** What `id` opens as its computer has it now; undefined once the chat or its room is gone. */
+  const find = (id: string, rooms: readonly PaletteChatRoom[]): PaletteChat | undefined => {
+    const [hostId = '', opensId = ''] = id.split('\n')
+    const host = hosts.get(hostId)
+    const room = rooms.find((other) => other.hostId === hostId && other.roomId === opensId)
+    const chat = host?.chats.get(opensId)
+    const workspaceId = host && placeOf(host, opensId)?.workspace.id
+    return host && room
+      ? roomChat(host, room)
+      : chat && workspaceId
+        ? { ...chat, workspaceId }
+        : undefined
+  }
+  // Copied on every change, so its identity says when to search again.
+  let names = { search, find }
+
+  const hold = (host: Host): (() => void) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const changed = (): void => {
+      names = { search, find }
+      // Until something is typed no row depends on the names.
+      if (searched) {
+        listeners.forEach((listener) => listener())
+      }
+    }
+    const read = (): void => {
+      readMore(host, 1000)
+      if (host.unread) {
+        timer = setTimeout(read, 0)
+      } else {
+        changed()
+      }
+    }
+    const stop = host.feed.subscribeChatPlaces((change) => {
+      if (change) {
+        change.forEach((sessionId) => readName(host, sessionId))
+      } else {
+        host.unread = host.feed.getChatPlaces()?.byId.keys()
+        clearTimeout(timer)
+        timer = setTimeout(read, 0)
+      }
+      changed()
+    })
+    timer = setTimeout(read, 0)
+    const release = host.feed.activate()
+    return () => {
+      clearTimeout(timer)
+      stop()
+      release()
     }
   }
   return {
     getNames: () => names,
     subscribe: (listener: () => void) => {
-      const stops = hosts.flatMap((host) => {
-        const onRead = (): void => {
-          names = { ...names }
-          // Until something is typed no row depends on the names.
-          if (searched) {
-            listener()
-          }
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    /** Follows exactly these computers; the ones already followed are left alone. */
+    follow: (hostIds: readonly ExecutionHostId[]): void => {
+      for (const [hostId, release] of releases) {
+        if (!hostIds.includes(hostId)) {
+          release()
+          releases.delete(hostId)
         }
-        startRead(host, onRead)
-        return [
-          () => host.cancelRead?.(),
-          host.feed.subscribeChatPlaces((change) => applyChange(host, change, onRead)),
-          host.feed.activate()
-        ]
-      })
-      return () => stops.forEach((stop) => stop())
+      }
+      for (const hostId of hostIds) {
+        const host = releases.has(hostId) ? undefined : hostFor(hostId)
+        if (host) {
+          releases.set(hostId, hold(host))
+        }
+      }
     }
   }
 }

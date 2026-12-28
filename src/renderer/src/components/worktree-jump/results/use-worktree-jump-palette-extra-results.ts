@@ -71,7 +71,8 @@ export function useWorktreeJumpPaletteExtraResults({
       })
       .filter((section) => section.items.length > 0)
   }, [hasQuery, paletteSearchContext, sources])
-  return { extraSections, hidesPaletteWorkspace, botCatalogSize }
+  const homeOwnerName = botSource?.homeOwnerName
+  return { extraSections, hidesPaletteWorkspace, homeOwnerName, botCatalogSize }
 }
 
 export type WorktreeJumpPaletteExtraResults = ReturnType<typeof useWorktreeJumpPaletteExtraResults>
