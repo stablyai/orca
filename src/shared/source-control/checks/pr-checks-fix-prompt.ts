@@ -40,17 +40,21 @@ export async function collectFixChecksPromptDetails(
 }
 
 /** For one job's excerpt: keeps the last lines, plus its earlier errors when they come before those. */
-export function truncateLogTailForPrompt(logTail: string): string {
-  const start = findPromptLogTailStart(logTail)
-  const separator = logTail.indexOf(`${PR_CHECK_LOG_TAIL_EARLIER_SEPARATOR}\n`)
-  const earlierEnd =
-    separator === -1
-      ? 0
-      : Math.min(start, separator + PR_CHECK_LOG_TAIL_EARLIER_SEPARATOR.length + 1)
+export function truncateLogTailForPrompt(
+  logTail: string,
+  lineLimit = PROMPT_LOG_TAIL_LINES
+): string {
+  const start = findPromptLogTailStart(logTail, lineLimit)
+  const earlierEnd = Math.min(start, findEarlierErrorsEnd(logTail))
   return (logTail.slice(0, earlierEnd) + logTail.slice(start)).replace(/\r\n/g, '\n')
 }
 
-function findPromptLogTailStart(logTail: string): number {
+function findEarlierErrorsEnd(logTail: string): number {
+  const separator = logTail.indexOf(`${PR_CHECK_LOG_TAIL_EARLIER_SEPARATOR}\n`)
+  return separator === -1 ? 0 : separator + PR_CHECK_LOG_TAIL_EARLIER_SEPARATOR.length + 1
+}
+
+function findPromptLogTailStart(logTail: string, lineLimit: number): number {
   // Scan only needed log-tail newlines; splitting huge pasted/generated CI logs would allocate an entry per line.
   const scanStart = Math.max(0, logTail.length - PROMPT_LOG_TAIL_SCAN_CODE_UNITS)
   let lineBreakCount = 0
@@ -59,7 +63,7 @@ function findPromptLogTailStart(logTail: string): number {
       continue
     }
     lineBreakCount += 1
-    if (lineBreakCount >= PROMPT_LOG_TAIL_LINES) {
+    if (lineBreakCount >= lineLimit) {
       return index + 1
     }
   }
@@ -75,13 +79,17 @@ function getLogTailForCheck(details: PRCheckRunDetails | undefined): string | un
   if (logTails.length === 0) {
     return undefined
   }
-  // Only a last log that fills the prompt alone keeps its earlier errors; joined logs just keep the last lines.
-  const lastLogTail = logTails.at(-1) ?? ''
-  if (findPromptLogTailStart(lastLogTail) > 0) {
-    return truncateLogTailForPrompt(lastLogTail)
+  // Earlier errors do not count, so they never push out another job's lines.
+  let remainingLines = PROMPT_LOG_TAIL_LINES
+  const keptLogTails: string[] = []
+  for (const logTail of logTails.toReversed()) {
+    if (remainingLines <= 0) {
+      break
+    }
+    keptLogTails.unshift(truncateLogTailForPrompt(logTail, remainingLines))
+    remainingLines -= logTail.slice(findEarlierErrorsEnd(logTail)).split('\n').length + 1
   }
-  const joinedLogTails = logTails.join('\n\n')
-  return joinedLogTails.slice(findPromptLogTailStart(joinedLogTails)).replace(/\r\n/g, '\n')
+  return keptLogTails.join('\n\n')
 }
 
 export function getCheckDetailsPromptKey(check: PRCheckDetail, index: number): string {

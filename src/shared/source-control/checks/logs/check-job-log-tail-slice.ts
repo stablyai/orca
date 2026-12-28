@@ -23,16 +23,18 @@ const ERROR_LINE_PATTERN =
 
 // Failures that ERROR_LINE_PATTERN misses. FAIL must start the line, after any CI timestamp and task name
 // (`web:test: FAIL a.test.ts`), so totals such as `0 FAIL` and passing tests named after it stay out.
-const FAILURE_LINE_PATTERN = new RegExp(
+const CERTAIN_FAILURE_PATTERN = new RegExp(
   [
     /^(?:\d{4}-\d\d-\d\dT\S+ )?(?:(?:\S+ )?\S+:\s)?[\s=[-]*FAIL(?![\w=-]|:?\s+0\b)/,
     /\berror\[\w+\]:/, // Rust
-    /\berror [A-Z]+\d+:/, // TypeScript, MSBuild, MSVC
-    /\bpanicked at\b/,
-    /\b[A-Z]\w*(?:Error|Exception):\s/
+    /\berror [A-Z]+\d+:/ // TypeScript, MSBuild, MSVC
   ]
     .map((pattern) => pattern.source)
     .join('|')
+)
+// Passing tests print these too, so they never replace a tail line.
+const FAILURE_LINE_PATTERN = new RegExp(
+  `${CERTAIN_FAILURE_PATTERN.source}|\\bpanicked at\\b|\\b[A-Z]\\w*(?:Error|Exception):\\s`
 )
 // Rules out most lines before the slower ANSI strip.
 const FAILURE_LINE_HINT = /FAIL|rror|xception|panicked/
@@ -120,6 +122,7 @@ function collectEarlierFailureLineIndexes(
   if (shownStart > tailStart && isMarkerLine(lines[shownStart - 1] ?? '')) {
     return []
   }
+  const spareBytes = shownStart > tailStart ? 0 : budget
   for (
     let index = shownStart;
     index < lines.length &&
@@ -130,6 +133,7 @@ function collectEarlierFailureLineIndexes(
     budget += lineBytes(index)
   }
   budget = Math.min(budget, FAILURE_LINES_MAX_BYTES)
+  const freedBytes = Math.max(0, budget - spareBytes)
 
   const indexes = new Set<number>()
   for (
@@ -138,17 +142,17 @@ function collectEarlierFailureLineIndexes(
     index -= 1
   ) {
     const line = lines[index] ?? ''
-    if (
-      !FAILURE_LINE_HINT.test(line) ||
-      !lineMatches(line, FAILURE_LINE_PATTERN) ||
-      lineBytes(index) > budget
-    ) {
+    if (!FAILURE_LINE_HINT.test(line) || !lineMatches(line, FAILURE_LINE_PATTERN)) {
+      continue
+    }
+    const reservedBytes = lineMatches(line, CERTAIN_FAILURE_PATTERN) ? 0 : freedBytes
+    if (lineBytes(index) > budget - reservedBytes) {
       continue
     }
     for (const candidate of [index, index + 1, index - 1, index + 2, index - 2]) {
       const isNew = candidate >= 0 && candidate < shownStart && !indexes.has(candidate)
       const hasRoom = indexes.size < PR_CHECK_LOG_TAIL_MAX_EARLIER_LINES
-      if (isNew && hasRoom && lineBytes(candidate) <= budget) {
+      if (isNew && hasRoom && lineBytes(candidate) <= budget - reservedBytes) {
         indexes.add(candidate)
         budget -= lineBytes(candidate)
       }
