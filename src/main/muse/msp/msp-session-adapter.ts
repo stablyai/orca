@@ -200,6 +200,8 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
   }
 
   runningPermissionMode = (sessionId: string) => this.sessions.get(sessionId)?.permissionMode
+  permissionReplacementUnverifiable = (sessionId: string): boolean =>
+    this.sessions.get(sessionId)?.permissionReplacementUnverifiable ?? false
 
   changeThreadGoal: NonNullable<StructuredAgentSessionAdapter['changeThreadGoal']> = async (
     input

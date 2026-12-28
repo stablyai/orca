@@ -187,6 +187,17 @@ export function hasAdvancedConnectionValues(form: EditingTarget): boolean {
 export function isSshTargetFormDirty(current: EditingTarget, baseline: EditingTarget): boolean {
   return (
     current.label !== baseline.label ||
+    current.allowRemoteCliControl !== baseline.allowRemoteCliControl ||
+    current.reconnectOnLaunch !== baseline.reconnectOnLaunch ||
+    isSshTargetConnectionDirty(current, baseline)
+  )
+}
+
+export function isSshTargetConnectionDirty(
+  current: EditingTarget,
+  baseline: EditingTarget
+): boolean {
+  return (
     current.configHost !== baseline.configHost ||
     current.host !== baseline.host ||
     current.port !== baseline.port ||
@@ -197,9 +208,7 @@ export function isSshTargetFormDirty(current: EditingTarget, baseline: EditingTa
     current.jumpHost !== baseline.jumpHost ||
     current.execChannelTimeoutSeconds !== baseline.execChannelTimeoutSeconds ||
     current.systemSshConnectionReuse !== baseline.systemSshConnectionReuse ||
-    current.systemSshProxyConnectionReuse !== baseline.systemSshProxyConnectionReuse ||
-    current.allowRemoteCliControl !== baseline.allowRemoteCliControl ||
-    current.reconnectOnLaunch !== baseline.reconnectOnLaunch
+    current.systemSshProxyConnectionReuse !== baseline.systemSshProxyConnectionReuse
   )
 }
 
