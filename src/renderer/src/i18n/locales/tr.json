@@ -9011,6 +9011,7 @@
         },
         "managedRemoval": {
           "hostOwns": "Bu beceriyi artık {{distro}} ana makinesi yönetiyor. Oradan kaldırın.",
+          "recordUnreadable": "Orca bu yükleme kaydını okuyamıyor: {{path}}. Onu kullanan programı kapatın veya izinlerini onarın. Bu işe yaramazsa bu dosyayı silin. Orca ardından ait olduğu beceriyi listelemeyi bırakır ancak o becerinin dosyalarını korur.",
           "removed": "{{removed}} kaldırıldı.",
           "removedPreserved_other": "{{removed}} kaldırıldı · değiştirilmiş {{count}} beceri korundu.",
           "removedPreserved_one": "{{removed}} kaldırıldı · değiştirilmiş {{count}} beceri korundu."
@@ -16381,6 +16382,10 @@
           "noServers": "Sunucu yok",
           "makeLocalDefault": "Yeni projeleri bu bilgisayarda aç",
           "updateArrow": "→ {{version}}",
+          "wslProjectsMoved": "Bazı WSL projeleri yalnızca bu bilgisayardaki Orca uygulamasında açılır",
+          "wslProjectsMovedHelp": "Bu bilgisayardaki Orca uygulaması bazı projeleri bir WSL ana makinesine taşıdı ve orca serve bunları açamıyor. Orada orca serve'ü durdurun ve kullanmak için Orca uygulamasını açın.",
+          "wslProjectsNeedApp": "Bu bilgisayarın WSL projeleri Orca uygulamasına ihtiyaç duyar",
+          "wslProjectsNeedAppHelp": "Bu sunucuda bir WSL dağıtımı içinde projeler var. WSL ana makineleri yalnızca Orca uygulamasında çalışır; bu nedenle bu projeler için sunucu olarak orca serve yerine bu bilgisayardaki Orca uygulamasını kullanın.",
           "sharedLinks_one": "Paylaşılıyor · {{count}} bağlantı",
           "sharedLinks_other": "Paylaşılıyor · {{count}} bağlantı"
         },
@@ -23796,6 +23801,9 @@
         "uploadingLabel": "Yükleniyor",
         "waitingForUpload": "Yüklemenin bitmesi bekleniyor…",
         "pasteSaving": "Yapıştırılan metin kaydediliyor…",
+        "preparingDrop": "Bırakılan dosyalar hazırlanıyor…",
+        "imageReorderHint": "Sıralamak için sürükleyin veya Sol ya da Sağ ok tuşuyla birlikte Shift tuşuna basın.",
+        "imageMoved": "Görsel, {{total}} öğeden {{position}}. konuma taşındı.",
         "mentionUnavailable": "Bu sohbete gönderilemiyor",
         "mentionChecking": "Botun sohbeti kontrol ediliyor…",
         "clearingHold": "Bu sohbet temizleniyor…",
