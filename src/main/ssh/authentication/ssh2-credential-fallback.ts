@@ -21,10 +21,10 @@ import { createCancelledConnectAttemptError } from '../connection/reconnect/ssh-
 import {
   didDeferKeyboardInteractive,
   didHostListAuthMethods,
-  didHostListKeyboardInteractive,
   didHostListOnlyGssapi,
   didHostListPassword,
   didOfferKeyboardInteractive,
+  doesHostStillListKeyboardInteractive,
   getPassphrasePrivateKeyPath,
   mayHostAcceptPasswordOrChallenge
 } from './ssh-private-key-authentication'
@@ -130,14 +130,13 @@ function buildKeylessConfig(
 }
 
 /**
- * True when an agent dial failed before keyboard-interactive ran on a host that offers it.
- * ssh2 calls tryNextAuth() synchronously right after emitting an agent error, which can mark
- * keyboard-interactive offered on the destroyed socket, so an agent error always qualifies.
+ * True when an agent dial failed while the host still waited for a keyboard-interactive challenge.
+ * ssh2 moves to the next method right after an agent error, marking the challenge offered on a dead socket.
  */
 function didAgentAbortKeyboardInteractive(config: ConnectConfig, error: Error): boolean {
   return (
     (isAgentError(error) || !didOfferKeyboardInteractive(config)) &&
-    didHostListKeyboardInteractive(config)
+    doesHostStillListKeyboardInteractive(config)
   )
 }
 
@@ -204,7 +203,7 @@ async function tryNoAgentFallback(
   let passphrasePromptHandled = false
   if (
     keyConfig.privateKey ||
-    keyConfig.password ||
+    (keyConfig.password && mayHostAcceptPasswordOrChallenge(config)) ||
     didAgentAbortKeyboardInteractive(config, nextError)
   ) {
     const keyError = await connectOrContinue(host, keyConfig, effectiveProxy)

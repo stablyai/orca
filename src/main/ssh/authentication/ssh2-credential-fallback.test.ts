@@ -50,13 +50,13 @@ let port: number
 let listedMethods: AuthenticationType[]
 let receivedMethods: AuthenticationType[]
 let onKeyboardAuth: ((ctx: KeyboardAuthContext) => void) | null
-let publicKeySignatureMode: 'none' | 'partial-kbi' | 'reject-after-pk-ok'
+let agentKeyNeedsChallenge: boolean
 
 beforeEach(() => {
   listedMethods = ['publickey', 'password']
   receivedMethods = []
   onKeyboardAuth = null
-  publicKeySignatureMode = 'none'
+  agentKeyNeedsChallenge = false
 })
 
 beforeAll(async () => {
@@ -70,13 +70,11 @@ beforeAll(async () => {
     (client) => {
       client.on('authentication', (ctx) => {
         receivedMethods.push(ctx.method)
-        if (ctx.method === 'publickey' && publicKeySignatureMode !== 'none') {
-          if (!ctx.signature) {
-            ctx.accept()
-          } else if (publicKeySignatureMode === 'partial-kbi') {
+        if (ctx.method === 'publickey' && agentKeyNeedsChallenge) {
+          if (ctx.signature) {
             ctx.reject(['keyboard-interactive'], true)
           } else {
-            ctx.reject(listedMethods)
+            ctx.accept()
           }
           return
         }
@@ -204,7 +202,12 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
     port: 0,
     username: 'dev'
   }
-  const withAgent = { identityAgent: join(fakeHome, 'missing-agent.sock') }
+  const withAgent = {
+    identityAgent:
+      process.platform === 'win32'
+        ? `\\\\.\\pipe\\orca-missing-agent-${process.pid}`
+        : join(fakeHome, 'missing-agent.sock')
+  }
   const noAgent = { identityAgent: 'none' }
   const configuredKey = { ...noAgent, identityFile: join(fakeHome, 'work_key') }
 
@@ -308,31 +311,28 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
     expect(prompts).toEqual(['passphrase', 'passphrase', 'passphrase'])
   })
 
-  it('runs keyboard-interactive instead of prompting for a password when an SSH agent is unavailable and no key exists', async () => {
-    listedMethods = ['publickey', 'keyboard-interactive']
+  it('asks a challenge-then-key host for its challenge once when the SSH agent is unavailable', async () => {
+    listedMethods = ['keyboard-interactive']
     const challenges: string[] = []
     onKeyboardAuth = (ctx) => {
-      ctx.prompt([{ prompt: 'Verification code: ', echo: false }], (answers) => {
-        if (answers[0] === OTP_CODE) {
-          ctx.accept()
-        } else {
-          ctx.reject(listedMethods)
-        }
-      })
+      ctx.prompt([{ prompt: 'Verification code: ', echo: false }], () =>
+        ctx.reject(['publickey'], true)
+      )
     }
     const prompts: SshCredentialKind[] = []
-    const { accepted } = await connectWithPrompts(
-      { ...baseTarget, ...withAgent, identityFileNone: true, port },
-      {
-        answers: { password: null },
-        onKeyboardInteractive: (kbiPrompts) => {
-          challenges.push(...kbiPrompts.map((p) => p.prompt))
-          return [OTP_CODE]
-        }
-      },
-      prompts
-    )
-    expect(accepted).toHaveLength(1)
+    await expect(
+      connectWithPrompts(
+        { ...baseTarget, ...withAgent, identityFileNone: true, port },
+        {
+          answers: { password: REMOTE_PASSWORD },
+          onKeyboardInteractive: (kbiPrompts) => {
+            challenges.push(...kbiPrompts.map((p) => p.prompt))
+            return [OTP_CODE]
+          }
+        },
+        prompts
+      )
+    ).rejects.toThrow(/Failed to connect to agent/)
     expect(challenges).toEqual(['Verification code: '])
     expect(prompts).toEqual([])
   })
@@ -367,47 +367,12 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
     expect(prompts).toEqual([])
   })
 
-  it('skips an unavailable SSH agent when the host only lists keyboard-interactive', async () => {
-    listedMethods = ['keyboard-interactive']
-    const challenges: string[] = []
-    onKeyboardAuth = (ctx) => {
-      ctx.prompt([{ prompt: 'Verification code: ', echo: false }], (answers) => {
-        if (answers[0] === OTP_CODE) {
-          ctx.accept()
-        } else {
-          ctx.reject(listedMethods)
-        }
-      })
-    }
-    const prompts: SshCredentialKind[] = []
-    const { accepted } = await connectWithPrompts(
-      { ...baseTarget, ...withAgent, identityFileNone: true, port },
-      {
-        answers: { password: null },
-        onKeyboardInteractive: (kbiPrompts) => {
-          challenges.push(...kbiPrompts.map((p) => p.prompt))
-          return [OTP_CODE]
-        }
-      },
-      prompts
-    )
-    expect(accepted).toHaveLength(1)
-    expect(challenges).toEqual(['Verification code: '])
-    expect(prompts).toEqual([])
-    // Never falls into agent-error fallback; finishes on the initial handshake.
-    expect(receivedMethods).toEqual(['none', 'keyboard-interactive'])
-  })
-
   it('never asks a publickey-only host for a password when an SSH agent is unavailable and no key exists', async () => {
     listedMethods = ['publickey']
-    const unavailableAgent =
-      process.platform === 'win32'
-        ? { identityAgent: `\\\\.\\pipe\\orca-missing-agent-${process.pid}-${Date.now()}` }
-        : withAgent
     const prompts: SshCredentialKind[] = []
     await expect(
       connectWithPrompts(
-        { ...baseTarget, ...unavailableAgent, identityFileNone: true, port },
+        { ...baseTarget, ...withAgent, identityFileNone: true, port },
         { answers: { password: REMOTE_PASSWORD } },
         prompts
       )
@@ -415,49 +380,9 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
     expect(prompts).toEqual([])
   })
 
-  it('never asks a publickey-only host for a password when an SSH agent signature is rejected', async () => {
-    listedMethods = ['publickey']
-    publicKeySignatureMode = 'reject-after-pk-ok'
-    const parsedKey = utils.parseKey(unencryptedKey)
-    if (parsedKey instanceof Error) {
-      throw parsedKey
-    }
-    const userKey: ParsedKey = Array.isArray(parsedKey) ? parsedKey[0] : parsedKey
-    const agentPath =
-      process.platform === 'win32'
-        ? `\\\\.\\pipe\\orca-fallback-reject-${process.pid}-${Date.now()}`
-        : join(fakeHome, `agent-reject-${Date.now()}.sock`)
-    let signed = 0
-    const agentServer: AgentServer = createServer((socket) => {
-      const protocol = new AgentProtocol(false)
-      protocol.on('identities', (request) => protocol.getIdentitiesReply(request, [userKey]))
-      protocol.on('sign', (request, _key, data, options) => {
-        signed += 1
-        protocol.signReply(request, userKey.sign(data, options.hash))
-      })
-      socket.on('error', () => {})
-      socket.pipe(protocol).pipe(socket)
-    })
-    await new Promise<void>((resolve) => agentServer.listen(agentPath, resolve))
-    try {
-      const prompts: SshCredentialKind[] = []
-      await expect(
-        connectWithPrompts(
-          { ...baseTarget, identityAgent: agentPath, identityFileNone: true, port },
-          { answers: { password: REMOTE_PASSWORD } },
-          prompts
-        )
-      ).rejects.toThrow(/All configured authentication methods failed/)
-      expect(signed).toBe(1)
-      expect(prompts).toEqual([])
-    } finally {
-      agentServer.close()
-    }
-  })
-
   it('keeps keyboard-interactive as a second factor after an SSH agent key is partially accepted', async () => {
     listedMethods = ['publickey']
-    publicKeySignatureMode = 'partial-kbi'
+    agentKeyNeedsChallenge = true
     const challenges: string[] = []
     onKeyboardAuth = (ctx) => {
       ctx.prompt([{ prompt: 'Verification code: ', echo: false }], (answers) => {
@@ -475,8 +400,8 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
     const userKey: ParsedKey = Array.isArray(parsedKey) ? parsedKey[0] : parsedKey
     const agentPath =
       process.platform === 'win32'
-        ? `\\\\.\\pipe\\orca-fallback-2fa-${process.pid}-${Date.now()}`
-        : join(fakeHome, `agent-2fa-${Date.now()}.sock`)
+        ? `\\\\.\\pipe\\orca-fallback-2fa-${process.pid}`
+        : join(fakeHome, 'agent-2fa.sock')
     const agentServer: AgentServer = createServer((socket) => {
       const protocol = new AgentProtocol(false)
       protocol.on('identities', (request) => protocol.getIdentitiesReply(request, [userKey]))

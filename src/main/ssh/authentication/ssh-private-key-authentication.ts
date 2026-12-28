@@ -6,9 +6,9 @@ const passphraseKeyPaths = new WeakMap<ConnectConfig, string>()
 const deferredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const offeredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const passwordListedByHost = new WeakSet<ConnectConfig>()
-const keyboardInteractiveListedByHost = new WeakSet<ConnectConfig>()
 const agentSignObservers = new WeakMap<ConnectConfig, AgentSignObserver>()
 const firstMethodsListedByHost = new WeakMap<ConnectConfig, readonly string[]>()
+const lastMethodsListedByHost = new WeakMap<ConnectConfig, readonly string[]>()
 
 // Bounds an `AuthenticationMethods a,b,c` ladder so a host that keeps replying
 // "partial success" cannot keep the client prompting forever.
@@ -82,11 +82,11 @@ export function configurePrivateKeyAuthentication(
     if (hostListsPassword) {
       passwordListedByHost.add(config)
     }
-    if (Array.isArray(authsLeft) && authsLeft.includes('keyboard-interactive')) {
-      keyboardInteractiveListedByHost.add(config)
-    }
-    if (Array.isArray(authsLeft) && !firstMethodsListedByHost.has(config)) {
-      firstMethodsListedByHost.set(config, authsLeft)
+    if (Array.isArray(authsLeft)) {
+      lastMethodsListedByHost.set(config, authsLeft)
+      if (!firstMethodsListedByHost.has(config)) {
+        firstMethodsListedByHost.set(config, authsLeft)
+      }
     }
     if (authsLeft == null) {
       agentSigned = false
@@ -104,10 +104,8 @@ export function configurePrivateKeyAuthentication(
       })
     }
     let attempt = queue.shift()
-    // Like OpenSSH, skip methods the host does not list: never disclose a password, touch a
-    // missing agent, or send a key/challenge the host rejected. After an agent sign, ssh2's
-    // USERAUTH_FAILURE handler returns early for `agent` before updating `authsLeft`/`partialSuccess`,
-    // so keep `keyboard-interactive` once to allow a second factor and let its reply refresh `authsLeft`.
+    // Like OpenSSH, skip methods the host does not list, so no password is disclosed and no missing agent dialled.
+    // ssh2 keeps a stale list after an agent sign, so still offer the challenge as a possible second factor.
     while (
       attempt &&
       Array.isArray(authsLeft) &&
@@ -162,23 +160,20 @@ export function didHostListPassword(config: ConnectConfig): boolean {
   return passwordListedByHost.has(config)
 }
 
-/** True once the host dialled with this config listed keyboard-interactive among the methods it accepts. */
-export function didHostListKeyboardInteractive(config: ConnectConfig): boolean {
-  return keyboardInteractiveListedByHost.has(config)
+/** True when the host still accepted keyboard-interactive at its last reply; an accepted challenge drops off the list. */
+export function doesHostStillListKeyboardInteractive(config: ConnectConfig): boolean {
+  return lastMethodsListedByHost.get(config)?.includes('keyboard-interactive') ?? false
 }
 
-/** True once the host dialled with this config answered `none` with a method list. */
+/** True once the host dialled with this config answered with a method list. */
 export function didHostListAuthMethods(config: ConnectConfig): boolean {
-  return firstMethodsListedByHost.has(config)
+  return lastMethodsListedByHost.has(config)
 }
 
-/** True when the host's method list leaves password or keyboard-interactive open, or no list was observed. */
+/** True when the host's last method list leaves password or keyboard-interactive open, or it never sent one. */
 export function mayHostAcceptPasswordOrChallenge(config: ConnectConfig): boolean {
-  return (
-    !firstMethodsListedByHost.has(config) ||
-    passwordListedByHost.has(config) ||
-    keyboardInteractiveListedByHost.has(config)
-  )
+  const methods = lastMethodsListedByHost.get(config)
+  return !methods || methods.includes('password') || methods.includes('keyboard-interactive')
 }
 
 /** True once the host dialled with this config answered that it accepts nothing but Kerberos. */
