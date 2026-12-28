@@ -17,7 +17,7 @@ import {
 } from '../workspace-selection/workspace-selector'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 
-type PortsTarget = { selector: string; worktreePath: string | null }
+type PortsTarget = { selector: string; worktreePaths: readonly string[] | null }
 
 function isNativeFolderSelector(selector: string): boolean {
   return parseWorkspaceKey(selector.replace(/^id:/, ''))?.type === 'folder'
@@ -111,7 +111,7 @@ async function resolvePortsTarget(
           client
         )
   if (!options.needsWorktreePath) {
-    return { selector, worktreePath: null }
+    return { selector, worktreePaths: null }
   }
   // Why refuse: Orca ties listeners only to repo-backed workspaces, and host-wide rows would hand
   // scripts another workspace's dev server.
@@ -126,7 +126,12 @@ async function resolvePortsTarget(
     worktree: selector
   })
   // The reply type leaves `git` optional, but every host the CLI accepts sends it.
-  return { selector, worktreePath: shown.result.worktree.git!.path }
+  const gitPath = shown.result.worktree.git!.path
+  const taskFolderRoot = shown.result.worktree.taskFolderRoot?.trim()
+  // Accept both paths so Task Folder scans match updated hosts (taskFolderRoot) and older ones (git.path).
+  const worktreePaths =
+    taskFolderRoot && taskFolderRoot !== gitPath ? [taskFolderRoot, gitPath] : [gitPath]
+  return { selector, worktreePaths }
 }
 
 // Why: an older runtime has no host-scoped scan; its raw method_not_found reads as a CLI bug.
@@ -153,12 +158,13 @@ async function scanPortsOnWorkspaceHost(
 // the first of them as owner.
 function selectWorkspacePorts(
   scan: WorkspacePortHostScanResult,
-  worktreePath: string | null
+  worktreePaths: readonly string[] | null
 ): WorkspacePortHostScanResult {
   const ports = scan.ports
     .filter(
       (port) =>
-        worktreePath === null || (port.kind === 'workspace' && port.owner.path === worktreePath)
+        worktreePaths === null ||
+        (port.kind === 'workspace' && worktreePaths.includes(port.owner.path))
     )
     .sort((a, b) => a.port - b.port || (a.processName ?? '').localeCompare(b.processName ?? ''))
   return { ...scan, ports }
@@ -169,10 +175,10 @@ export const PORTS_HANDLERS: Record<string, CommandHandler> = {
     const all = flags.get('all') === true
     const target = await resolvePortsTarget({ flags, cwd, client }, { needsWorktreePath: !all })
     const response = await scanPortsOnWorkspaceHost(client, target.selector)
-    const worktreePath = all ? null : target.worktreePath
-    const result = selectWorkspacePorts(response.result, worktreePath)
+    const worktreePaths = all ? null : target.worktreePaths
+    const result = selectWorkspacePorts(response.result, worktreePaths)
     printResult({ ...response, result }, json, (scan) =>
-      formatPortsScan(scan, { showOwner: worktreePath === null })
+      formatPortsScan(scan, { showOwner: worktreePaths === null })
     )
   }
 }

@@ -76,7 +76,7 @@ function buildStoreWorkspacePortProbes(
     if (folder && !isRuntimeFolderWorkspaceIdForRepo(repo, worktreeId)) {
       continue
     }
-    const worktreePath = folder ? meta.taskFolderRoot || repo.path : parsed.worktreePath
+    const worktreePath = meta.taskFolderRoot?.trim() || (folder ? repo.path : parsed.worktreePath)
     probes.push({
       id: worktreeId,
       hostId: meta.hostId ?? (folder && meta.instanceId ? LOCAL_EXECUTION_HOST_ID : undefined),

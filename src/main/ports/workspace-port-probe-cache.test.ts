@@ -13,7 +13,14 @@ import {
   getRuntimeFolderWorkspaceInstanceId,
   mergeRuntimeFolderWorkspace
 } from '../runtime/workspaces/catalog/runtime-folder-workspace'
-import { getStoreWorkspacePortProbes, killWorkspacePort } from './workspace-port-ownership'
+import {
+  getStoreWorkspacePortProbes,
+  killWorkspacePort,
+  scanWorkspacePortProbes
+} from './workspace-port-ownership'
+import { mergeWorktree } from '../workspaces/catalog/worktree-metadata-merge'
+import { RuntimeWorkspacePortCommands } from '../runtime/workspaces/ports/runtime-workspace-port-commands'
+import type { ResolvedWorktree } from '../runtime/workspaces/catalog/runtime-worktree-path-identity'
 import * as platformScanner from './local-workspace-platform-port-scanner'
 
 let workDir: string
@@ -143,5 +150,84 @@ describe('workspace-port-probe-cache', () => {
     store.setWorktreeMeta(hostWorktreeTarget({ id: `paired::${workDir}`, hostId: 'local' }), {})
     store.setWorktreeMeta(hostWorktreeTarget({ id: `local::${workDir}`, hostId: 'runtime:pc' }), {})
     expect(getStoreWorkspacePortProbes(store)).toEqual([])
+  })
+
+  it('attributes and stops listeners in a git-anchored Task Folder root and companion dir', async () => {
+    const store = createStore()
+    const repo = makeRepo({ id: 'web', path: join(workDir, 'repos', 'web') })
+    store.addRepo(repo)
+    const root = join(workDir, 'tasks', 'fix-login')
+    const anchor = join(root, 'web')
+    const companion = join(root, 'api')
+    mkdirSync(anchor, { recursive: true })
+    mkdirSync(companion, { recursive: true })
+    const id = `${repo.id}::${anchor}`
+    const target = hostWorktreeTarget({ id, hostId: 'local' })
+    const meta = store.setWorktreeMeta(target, {
+      displayName: 'fix-login',
+      taskFolderRoot: root
+    })
+
+    const rootListener = { host: '127.0.0.1', port: 5173, pid: 41, cwd: root }
+    const companionListener = { host: '127.0.0.1', port: 4000, pid: 42, cwd: companion }
+    vi.spyOn(process, 'kill').mockReturnValue(true)
+    vi.spyOn(platformScanner, 'scanPlatformListeningPorts').mockResolvedValue({
+      metadataAvailable: true,
+      ports: [rootListener, companionListener]
+    })
+
+    const storeScan = await scanWorkspacePortProbes(getStoreWorkspacePortProbes(store))
+    expect(storeScan.ports).toMatchObject([
+      { kind: 'workspace', port: 4000, owner: { worktreeId: id, path: root } },
+      { kind: 'workspace', port: 5173, owner: { worktreeId: id, path: root } }
+    ])
+    expect(await killWorkspacePort(store, { pid: 41, port: 5173 })).toEqual({ ok: true })
+
+    const git = {
+      path: anchor,
+      head: '',
+      branch: 'fix-login',
+      isBare: false,
+      isMainWorktree: false
+    }
+    const resolvedWorktree: ResolvedWorktree = {
+      ...mergeWorktree(repo.id, git, meta, repo.displayName),
+      hostId: 'local',
+      parentWorktreeId: null,
+      childWorktreeIds: [],
+      lineage: null,
+      git
+    }
+    const commands = new RuntimeWorkspacePortCommands({
+      requireStore: () => store,
+      listResolvedWorktrees: async () => [resolvedWorktree],
+      resolveRuntimeFileTarget: async () => ({ executionHostId: 'local' })
+    })
+
+    const hostScan = await commands.scanOnHost(`id:${id}`)
+    expect(hostScan.ports).toMatchObject([
+      { kind: 'workspace', port: 4000, owner: { worktreeId: id, path: root } },
+      { kind: 'workspace', port: 5173, owner: { worktreeId: id, path: root } }
+    ])
+    expect(
+      await commands.killOnHost({
+        worktree: `id:${id}`,
+        executionHostId: 'local',
+        pid: 42,
+        port: 4000
+      })
+    ).toEqual({ ok: true })
+
+    store.setWorktreeMeta(target, { taskFolderRoot: join(workDir, 'tasks', 'moved') })
+    expect(
+      (
+        await commands.killOnHost({
+          worktree: `id:${id}`,
+          executionHostId: 'local',
+          pid: 42,
+          port: 4000
+        })
+      ).ok
+    ).toBe(false)
   })
 })

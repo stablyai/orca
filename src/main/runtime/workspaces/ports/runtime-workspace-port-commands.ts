@@ -81,7 +81,7 @@ export class RuntimeWorkspacePortCommands {
           instanceId: worktree.instanceId,
           repoId: worktree.repoId,
           displayName: worktree.displayName,
-          path: worktree.git.path,
+          path: worktree.taskFolderRoot?.trim() || worktree.git.path,
           runsHere:
             routing.kind === 'resolved' &&
             routing.hostId === LOCAL_EXECUTION_HOST_ID &&
