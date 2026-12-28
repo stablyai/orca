@@ -13,7 +13,7 @@ export async function startNotificationDisplayTest(
   _clients: unknown,
   signal: AbortSignal
 ): Promise<NotificationDisplayTestResult> {
-  const run = crypto.randomUUID()
+  const run = `${Date.now()}-${Math.random().toString(36).slice(2)}`
   const stop = (): void =>
     void askApp({ action: 'stop-notification-test', run }).catch(() => undefined)
   signal.addEventListener('abort', stop, { once: true })
