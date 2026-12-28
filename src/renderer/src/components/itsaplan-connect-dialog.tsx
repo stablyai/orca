@@ -318,7 +318,7 @@ function ItsaplanConnectForm({
                 disabled={state === 'connecting'}
               />
             </div>
-            {sendsKeyUnencrypted(apiUrl || appUrl) ? (
+            {sendsKeyUnencrypted(apiUrl.trim() || appUrl) ? (
               <p
                 role="status"
                 className="flex items-start gap-1.5 text-xs text-status-warning-text"

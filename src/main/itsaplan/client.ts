@@ -52,7 +52,28 @@ export function classifyItsaplanResponse(status: number): ItsaplanFailureCode {
 
 export type ItsaplanQueryValue = string | number | string[] | number[] | undefined
 
-export type ItsaplanConnection = { instance: ItsaplanInstance; apiKey: string }
+export type ItsaplanConnection = {
+  instance: ItsaplanInstance
+  apiKey: string
+  /** Two accounts can share an instance id, so this tells an older connection from the current one. */
+  generation: number
+}
+
+let connectionGeneration = 0
+
+export function itsaplanConnectionGeneration(): number {
+  return connectionGeneration
+}
+
+export function advanceItsaplanConnectionGeneration(): void {
+  connectionGeneration += 1
+}
+
+export function isCurrentItsaplanConnection(
+  connection: Pick<ItsaplanConnection, 'generation'>
+): boolean {
+  return connection.generation === connectionGeneration
+}
 
 export type ItsaplanRequestInit = {
   /** Keeps a multi-step operation on one connection when the user reconnects midway. */
@@ -132,11 +153,13 @@ function mainFetch(url: string, init?: RequestInit): Promise<Response> {
 export async function requireItsaplanConnection(
   expectedInstanceId?: string
 ): Promise<ItsaplanConnection> {
+  // Taken before the reads, so a reconnect during them marks this connection as old.
+  const generation = connectionGeneration
   const instance = await readItsaplanInstance()
   if (!instance) {
     throw new ItsaplanApiError('notConnected')
   }
-  // Issue ids are per instance, so a write chosen on another one could hit an unrelated issue.
+  // Issue ids are per instance, so a request chosen on another one could hit an unrelated issue.
   if (expectedInstanceId && instance.id !== expectedInstanceId) {
     throw new ItsaplanApiError(
       'notConnected',
@@ -153,7 +176,7 @@ export async function requireItsaplanConnection(
   if (!apiKey) {
     throw new ItsaplanApiError('invalidApiKey')
   }
-  return { instance, apiKey }
+  return { instance, apiKey, generation }
 }
 
 export async function itsaplanRequest<T>(path: string, init?: ItsaplanRequestInit): Promise<T> {

@@ -55,7 +55,7 @@ export class RuntimeItsaplanCommands {
     return itsaplanListIssues(args)
   }
 
-  itsaplanGetIssue(args: { issueId: number; projectRef?: string }) {
+  itsaplanGetIssue(args: { issueId: number; projectRef?: string; expectedInstanceId?: string }) {
     return itsaplanGetIssue(args)
   }
 

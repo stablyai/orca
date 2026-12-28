@@ -3,7 +3,13 @@ import type {
   ItsaplanResult,
   ItsaplanViewer
 } from '#shared/itsaplan/itsaplan-types'
-import { ItsaplanApiError, verifyItsaplanKey } from './client'
+import {
+  isCurrentItsaplanConnection,
+  ItsaplanApiError,
+  itsaplanConnectionGeneration,
+  verifyItsaplanKey,
+  type ItsaplanConnection
+} from './client'
 import {
   clearItsaplanInstance,
   getItsaplanCredentialError,
@@ -17,14 +23,10 @@ import { detectItsaplanApiUrl, normalizeItsaplanAppUrl } from './instance-url'
 import { clearItsaplanProjectCaches } from './itsaplan-project-queries'
 
 let cachedViewer: { instanceId: string; viewer: ItsaplanViewer } | null = null
-// Why: two accounts on one API URL share an instance id, so a test that began before a
-// connect or disconnect must not cache the previous account's viewer.
-let connectionGeneration = 0
 
 // Runs before and after the stored connection changes, so no overlapping read is trusted.
 function invalidateConnectionReads(): void {
   clearItsaplanProjectCaches()
-  connectionGeneration += 1
   cachedViewer = null
 }
 
@@ -77,7 +79,7 @@ export async function itsaplanDisconnect(): Promise<void> {
 export async function itsaplanTestConnection(): Promise<
   ItsaplanResult<{ viewer: ItsaplanViewer }>
 > {
-  const generation = connectionGeneration
+  const generation = itsaplanConnectionGeneration()
   const instance = await readItsaplanInstance()
   if (!instance) {
     return { ok: false, error: 'notConnected', message: 'It’s a Plan is not connected.' }
@@ -89,8 +91,15 @@ export async function itsaplanTestConnection(): Promise<
   if (!apiKey) {
     return { ok: false, error: 'invalidApiKey', message: 'API key invalid, reconnect.' }
   }
+  return verifyViewer({ instance, apiKey, generation })
+}
+
+async function verifyViewer(
+  connection: ItsaplanConnection
+): Promise<ItsaplanResult<{ viewer: ItsaplanViewer }>> {
+  const { instance, apiKey } = connection
   const result = await verifyItsaplanKey(instance.apiUrl, apiKey)
-  if (result.ok && generation === connectionGeneration) {
+  if (result.ok && isCurrentItsaplanConnection(connection)) {
     cachedViewer = { instanceId: instance.id, viewer: result.viewer }
   }
   return result
@@ -110,8 +119,14 @@ export async function itsaplanGetViewer(): Promise<ItsaplanViewer | null> {
 }
 
 /** The viewer id behind the "me" assignee filter; keeps the real failure code. */
-export async function itsaplanRequireViewerId(): Promise<string> {
-  const result = await resolveViewer()
+export async function itsaplanRequireViewerId(connection: ItsaplanConnection): Promise<string> {
+  if (
+    isCurrentItsaplanConnection(connection) &&
+    cachedViewer?.instanceId === connection.instance.id
+  ) {
+    return cachedViewer.viewer.id
+  }
+  const result = await verifyViewer(connection)
   if (!result.ok) {
     throw new ItsaplanApiError(result.error, null, result.message)
   }
@@ -122,10 +137,10 @@ const MAX_STATUS_READS = 3
 
 export async function itsaplanStatus(): Promise<ItsaplanConnectionStatus> {
   for (let read = 1; ; read += 1) {
-    const generation = connectionGeneration
+    const generation = itsaplanConnectionGeneration()
     const status = await readStatusOnce()
     // A reconnect midway could pair one account's instance with another's viewer.
-    if (generation === connectionGeneration || read === MAX_STATUS_READS) {
+    if (generation === itsaplanConnectionGeneration() || read === MAX_STATUS_READS) {
       return status
     }
   }

@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
 
+const connected = vi.hoisted(() => ({ host: 'example.com' }))
+
 vi.mock('./instance-credential-store', () => ({
   readItsaplanInstance: () => ({
-    id: 'inst1',
-    appUrl: 'https://app.example.com',
-    apiUrl: 'https://api.example.com'
+    id: connected.host,
+    appUrl: `https://app.${connected.host}`,
+    apiUrl: `https://api.${connected.host}`
   }),
   readItsaplanApiKey: () => 'secret-key-k',
   getItsaplanCredentialError: () => undefined,
@@ -60,7 +62,10 @@ function comment(id: number, createdAt: string, replyToId: number | null = null)
   }
 }
 
-afterEach(() => setMainHttpClient(null))
+afterEach(() => {
+  connected.host = 'example.com'
+  setMainHttpClient(null)
+})
 
 describe('itsaplanListIssues', () => {
   it('reports a network failure on the me lookup as unreachable, not invalidApiKey', async () => {
@@ -158,6 +163,32 @@ describe('itsaplanGetIssue comments', () => {
     expect(detail?.comments.map((entry) => entry.id)).toEqual([1, 2, 3])
     expect(feedUrls).toHaveLength(2)
     expect(decodeURIComponent(feedUrls[1])).toContain('"id":1')
+  })
+})
+
+describe('itsaplanGetIssue during a reconnect', () => {
+  it('reads every part of the issue from the connection it started on', async () => {
+    connected.host = 'first.example'
+    const hosts = new Set<string>()
+    setMainHttpClient({
+      fetch: async (url: string) => {
+        hosts.add(new URL(url).host)
+        connected.host = 'second.example'
+        if (url.endsWith('/issues/7')) {
+          return jsonResponse(rawIssue)
+        }
+        if (url.includes('/feed')) {
+          return jsonResponse({ items: [], nextCursor: null })
+        }
+        return jsonResponse(url.includes('/issues?') ? [] : board)
+      },
+      proxySession: () => null
+    })
+
+    const detail = await itsaplanGetIssue({ issueId: 7, projectRef: 'team.K' })
+
+    expect([...hosts]).toEqual(['api.first.example'])
+    expect(detail?.url).toBe('https://app.first.example/issue/7')
   })
 })
 

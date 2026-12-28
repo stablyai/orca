@@ -6,7 +6,12 @@ import {
   type ItsaplanIssueListQuery,
   type ItsaplanProjectMetadata
 } from '#shared/itsaplan/itsaplan-types'
-import { ItsaplanApiError, itsaplanRequest } from './client'
+import {
+  ItsaplanApiError,
+  itsaplanRequest,
+  requireItsaplanConnection,
+  type ItsaplanConnection
+} from './client'
 import { itsaplanRequireViewerId } from './itsaplan-connection'
 import {
   mapItsaplanComment,
@@ -15,21 +20,12 @@ import {
   type ItsaplanRawIssue
 } from './itsaplan-issue-mapping'
 import { itsaplanGetProjectMetadata, resolveItsaplanProjectRef } from './itsaplan-project-queries'
-import { readItsaplanInstance } from './instance-credential-store'
 
 const DEFAULT_LIST_LIMIT = 100
 const MAX_FEED_PAGES = 10
 
 type RawIssueHit = ItsaplanRawIssue & { archived?: boolean }
 type RawIssueDetail = ItsaplanRawIssue & { projectId: number }
-
-async function requireItsaplanAppUrl(): Promise<string> {
-  const instance = await readItsaplanInstance()
-  if (!instance) {
-    throw new ItsaplanApiError('notConnected')
-  }
-  return instance.appUrl
-}
 
 function projectPath(projectRef: string): string {
   return `/projects/${encodeURIComponent(projectRef)}`
@@ -44,8 +40,10 @@ function stateColumnIds(metadata: ItsaplanProjectMetadata, query: ItsaplanIssueL
 }
 
 export async function itsaplanListIssues(query: ItsaplanIssueListQuery): Promise<ItsaplanIssue[]> {
-  const appUrl = await requireItsaplanAppUrl()
-  const metadata = await itsaplanGetProjectMetadata({ projectRef: query.projectRef })
+  // One connection for every read here, so a reconnect midway cannot mix two trackers.
+  const connection = await requireItsaplanConnection()
+  const { appUrl } = connection.instance
+  const metadata = await itsaplanGetProjectMetadata({ projectRef: query.projectRef }, connection)
   const { filters } = query
   const limit = Math.min(query.limit ?? DEFAULT_LIST_LIMIT, ITSAPLAN_LIST_LIMIT_MAX)
   const columnIds = stateColumnIds(metadata, query)
@@ -54,7 +52,7 @@ export async function itsaplanListIssues(query: ItsaplanIssueListQuery): Promise
   }
   const assigneeUserId =
     filters.assignee === 'me'
-      ? await itsaplanRequireViewerId()
+      ? await itsaplanRequireViewerId(connection)
       : typeof filters.assignee === 'object'
         ? filters.assignee.userId
         : undefined
@@ -64,6 +62,7 @@ export async function itsaplanListIssues(query: ItsaplanIssueListQuery): Promise
   const fetchLimit = search || filters.assignee === 'unassigned' ? ITSAPLAN_LIST_LIMIT_MAX : limit
   const listColumn = (columnId: number | undefined) =>
     itsaplanRequest<RawIssueHit[]>(`${projectPath(query.projectRef)}/issues`, {
+      connection,
       query: {
         columnId,
         assigneeUserId,
@@ -74,6 +73,7 @@ export async function itsaplanListIssues(query: ItsaplanIssueListQuery): Promise
 
   const hits = search
     ? await itsaplanRequest<RawIssueHit[]>(`${projectPath(query.projectRef)}/issues/search`, {
+        connection,
         query: { q: search, limit: fetchLimit }
       })
     : columnIds && columnIds.length > 1
@@ -105,11 +105,15 @@ type RawFeedPage = {
 }
 
 // The feed pages top-level entries and appends their replies, so order is rebuilt here.
-async function readAllComments(issueId: number): Promise<ItsaplanComment[]> {
+async function readAllComments(
+  issueId: number,
+  connection: ItsaplanConnection
+): Promise<ItsaplanComment[]> {
   const comments: ItsaplanComment[] = []
   let cursor: string | undefined
   for (let page = 0; page < MAX_FEED_PAGES; page += 1) {
     const feed = await itsaplanRequest<RawFeedPage>(`/issues/${issueId}/feed`, {
+      connection,
       query: { filter: 'comments', order: 'asc', limit: 100, cursor }
     })
     comments.push(...feed.items.flatMap((item) => mapItsaplanComment(item) ?? []))
@@ -124,24 +128,27 @@ async function readAllComments(issueId: number): Promise<ItsaplanComment[]> {
 export async function itsaplanGetIssue(args: {
   issueId: number
   projectRef?: string
+  expectedInstanceId?: string
 }): Promise<ItsaplanIssueDetail | null> {
-  const appUrl = await requireItsaplanAppUrl()
+  const connection = await requireItsaplanConnection(args.expectedInstanceId)
+  const { appUrl } = connection.instance
   let raw: RawIssueDetail
   try {
-    raw = await itsaplanRequest<RawIssueDetail>(`/issues/${args.issueId}`)
+    raw = await itsaplanRequest<RawIssueDetail>(`/issues/${args.issueId}`, { connection })
   } catch (error) {
     if (error instanceof ItsaplanApiError && error.code === 'notFound') {
       return null
     }
     throw error
   }
-  const projectRef = await resolveItsaplanProjectRef(raw.projectId, args.projectRef)
-  const metadata = await itsaplanGetProjectMetadata({ projectRef })
+  const projectRef = await resolveItsaplanProjectRef(raw.projectId, args.projectRef, connection)
+  const metadata = await itsaplanGetProjectMetadata({ projectRef }, connection)
   const [subtaskHits, comments] = await Promise.all([
     itsaplanRequest<RawIssueHit[]>(`${projectPath(projectRef)}/issues`, {
+      connection,
       query: { parentId: raw.id, limit: ITSAPLAN_LIST_LIMIT_MAX }
     }),
-    readAllComments(raw.id)
+    readAllComments(raw.id, connection)
   ])
   return {
     ...mapItsaplanIssue(raw, { metadata, appUrl }),

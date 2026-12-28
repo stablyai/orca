@@ -11,6 +11,7 @@ vi.mock('./instance-credential-store', () => ({
   getItsaplanCredentialError: () => undefined
 }))
 
+import { requireItsaplanConnection } from './client'
 import { clearItsaplanProjectCaches, itsaplanGetProjectMetadata } from './itsaplan-project-queries'
 
 function boardResponse(projectName: string): Response {
@@ -55,5 +56,20 @@ describe('itsaplanGetProjectMetadata', () => {
 
     const next = await itsaplanGetProjectMetadata({ projectRef: 'team.K' })
     expect(next.project.name).toBe('new server')
+  })
+
+  it('does not cache a board read with a connection older than the current one', async () => {
+    const boards = ['old account', 'new account']
+    setMainHttpClient({
+      fetch: async () => boardResponse(boards.shift() ?? 'unexpected'),
+      proxySession: () => null
+    })
+    const oldConnection = await requireItsaplanConnection()
+    clearItsaplanProjectCaches()
+
+    await itsaplanGetProjectMetadata({ projectRef: 'team.K' }, oldConnection)
+
+    const next = await itsaplanGetProjectMetadata({ projectRef: 'team.K' })
+    expect(next.project.name).toBe('new account')
   })
 })

@@ -63,7 +63,11 @@ export const ListIssues = lazyZodSchema(() =>
 )
 
 export const IssueId = lazyZodSchema(() =>
-  z.object({ issueId: IssueIdValue, projectRef: OptionalString })
+  z.object({
+    issueId: IssueIdValue,
+    projectRef: OptionalString,
+    expectedInstanceId: OptionalString
+  })
 )
 
 export const CreateIssue = lazyZodSchema(() =>

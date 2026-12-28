@@ -174,7 +174,10 @@ export function useWorkItemSourceSearch({
           },
           {
             mode: 'itsaplan' as const,
-            failed: foundation.mode === 'itsaplan' && foundation.itsaplanConnection.failed,
+            failed:
+              foundation.mode === 'itsaplan' &&
+              (foundation.itsaplanConnection.failed || itsaplan.itsaplanReadFailed),
+            // The status reread changes the read scope, so projects and issues are read again too.
             retry: foundation.itsaplanConnection.retry
           }
         ].filter(({ failed }) => failed)

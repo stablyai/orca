@@ -13,6 +13,7 @@ import { itsaplanIssueListCacheKey, type ItsaplanSlice } from './itsaplan-slice-
 import {
   DISCONNECTED_STATUS,
   dedupe,
+  isItsaplanNotConnectedError,
   markIssueListsStale,
   notConnectedFailure,
   resetInflightReads
@@ -21,6 +22,17 @@ import {
 export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> = (set, get) => {
   const client = () => createRuntimeItsaplanClient(defaultScopeSource(get().settings))
   const runtimeContextKey = () => getProviderRuntimeContextKey(get().settings)
+  // A status read from another runtime cannot vouch for this one, even when both name the same instance.
+  const connectedInstanceId = (): string | undefined =>
+    get().itsaplanStatusContextKey === runtimeContextKey()
+      ? get().itsaplanStatus?.instance?.id
+      : undefined
+  // The host refused the instance shown here, so the status reread drops what belongs to it.
+  const rereadReplacedConnection = (): void => {
+    void get()
+      .refreshItsaplanStatus()
+      .catch(() => {})
+  }
   // The instance the cached issues belong to; it outlives a failed status read.
   let cachedInstanceId: string | null = null
   // Bumped on disconnect/reconnect so reads and writes started for the old account never land.
@@ -212,13 +224,22 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
         const gen = generation
         detailReadsInFlight.set(issueId, (detailReadsInFlight.get(issueId) ?? 0) + 1)
         try {
-          const detail = await client().getIssue({ issueId, projectRef: opts?.projectRef })
+          const detail = await client().getIssue({
+            issueId,
+            projectRef: opts?.projectRef,
+            expectedInstanceId: connectedInstanceId()
+          })
           if (detail && version === (detailVersions.get(issueId) ?? 0)) {
             setIfCurrent(gen, (state) => ({
               itsaplanIssueDetails: { ...state.itsaplanIssueDetails, [issueId]: detail }
             }))
           }
           return detail
+        } catch (error) {
+          if (gen === generation && isItsaplanNotConnectedError(errorMessage(error))) {
+            rereadReplacedConnection()
+          }
+          throw error
         } finally {
           const left = (detailReadsInFlight.get(issueId) ?? 1) - 1
           if (left > 0) {
@@ -231,7 +252,7 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
     },
 
     createItsaplanIssue: async (args) => {
-      const expectedInstanceId = get().itsaplanStatus?.instance?.id
+      const expectedInstanceId = connectedInstanceId()
       if (!expectedInstanceId) {
         return notConnectedFailure()
       }
@@ -245,12 +266,14 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
         setIfCurrent(gen, (state) => ({
           itsaplanIssueLists: markIssueListsStale(state.itsaplanIssueLists)
         }))
+      } else if (gen === generation && result.error === 'notConnected') {
+        rereadReplacedConnection()
       }
       return result
     },
 
     updateItsaplanIssue: async (issueId, updates, projectRef) => {
-      const expectedInstanceId = get().itsaplanStatus?.instance?.id
+      const expectedInstanceId = connectedInstanceId()
       if (!expectedInstanceId) {
         return notConnectedFailure()
       }
@@ -260,6 +283,11 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
         // A lost reply may hide a saved change, so it recovers like any failed update.
         .catch((error: unknown) => itsaplanRequestFailure(errorMessage(error)))
       if (gen !== generation) {
+        return result
+      }
+      if (!result.ok && result.error === 'notConnected') {
+        // Nothing was sent, and a detail read now could load another tracker's issue.
+        rereadReplacedConnection()
         return result
       }
       const detailCached = Boolean(get().itsaplanIssueDetails[issueId])
@@ -294,7 +322,7 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
     },
 
     addItsaplanComment: async (issueId, body) => {
-      const expectedInstanceId = get().itsaplanStatus?.instance?.id
+      const expectedInstanceId = connectedInstanceId()
       if (!expectedInstanceId) {
         return notConnectedFailure()
       }
@@ -318,6 +346,8 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
               }
             : {}
         })
+      } else if (!result.ok && gen === generation && result.error === 'notConnected') {
+        rereadReplacedConnection()
       }
       return result
     }

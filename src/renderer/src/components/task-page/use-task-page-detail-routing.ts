@@ -19,7 +19,10 @@ import {
   pickNewerJiraIssue
 } from '@/components/task-page/jira/listing/task-page-jira-cache-selectors'
 export function useTaskPageDetailRouting(
-  groups: Pick<TaskPageGroups, 'taskPage' | 'sourceState' | 'sourceHosts' | 'codeHostDetail'>
+  groups: Pick<
+    TaskPageGroups,
+    'taskPage' | 'sourceState' | 'sourceHosts' | 'codeHostDetail' | 'providerStatus'
+  >
 ) {
   const { pageData } = groups.taskPage
   const { taskSource } = groups.sourceState
@@ -175,7 +178,7 @@ export function useTaskPageDetailRouting(
   }, [])
   // It's a Plan detail is page-local, not a nav-history entry.
   const { selectedItsaplanIssue, openItsaplanDetailPage, clearItsaplanDetailPage } =
-    useItsaplanDetailSelection()
+    useItsaplanDetailSelection(groups.providerStatus.providerRuntimeContextKey)
   const closeTrackerDetailPage = useCallback(() => {
     setSelectedJiraIssue(null)
     const state = useAppStore.getState()

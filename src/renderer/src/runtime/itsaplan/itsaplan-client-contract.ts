@@ -28,7 +28,11 @@ export type ItsaplanClient = {
   listProjects: (args?: { query?: string }) => Promise<ItsaplanProject[]>
   getProjectMetadata: (args: { projectRef: string }) => Promise<ItsaplanProjectMetadata>
   listIssues: (args: ItsaplanIssueListQuery) => Promise<ItsaplanIssue[]>
-  getIssue: (args: { issueId: number; projectRef?: string }) => Promise<ItsaplanIssueDetail | null>
+  getIssue: (args: {
+    issueId: number
+    projectRef?: string
+    expectedInstanceId?: string
+  }) => Promise<ItsaplanIssueDetail | null>
   createIssue: (args: ItsaplanCreateIssueArgs) => Promise<ItsaplanResult<{ issue: ItsaplanIssue }>>
   updateIssue: (args: {
     issueId: number

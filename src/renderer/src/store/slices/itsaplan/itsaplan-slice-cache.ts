@@ -20,6 +20,11 @@ export function notConnectedFailure(): ItsaplanFailure {
   )
 }
 
+// Reads reject with "<code>: …", possibly behind Electron's "Error invoking remote method" prefix.
+export function isItsaplanNotConnectedError(message: string): boolean {
+  return /(^|[\s:])notConnected:/.test(message)
+}
+
 // In-flight reads shared by concurrent callers; cleared on disconnect so stale results are dropped.
 let inflight = new Map<string, Promise<unknown>>()
 

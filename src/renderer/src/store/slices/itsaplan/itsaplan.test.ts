@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { create } from 'zustand'
 import type { AppState } from '../../types'
 import type { ItsaplanIssue } from '#shared/itsaplan/itsaplan-types'
+import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { itsaplanIssueListCacheKey } from './itsaplan-slice-contract'
 import { createItsaplanSlice } from './itsaplan'
 
@@ -55,7 +56,8 @@ function createTestStore() {
     const state = {
       settings: null,
       ...createItsaplanSlice(...a),
-      itsaplanStatus: connectedTo('a')
+      itsaplanStatus: connectedTo('a'),
+      itsaplanStatusContextKey: getProviderRuntimeContextKey(null)
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test store carries only the slice and settings under test.
     return state as unknown as AppState
@@ -239,6 +241,35 @@ describe('itsaplan slice', () => {
   it('sends no write while the connected instance is unknown', async () => {
     const store = createTestStore()
     store.setState({ itsaplanStatus: null })
+
+    const result = await store.getState().updateItsaplanIssue(5, { columnId: 9 })
+
+    expect(result.ok).toBe(false)
+    expect(updateIssue).not.toHaveBeenCalled()
+  })
+
+  it('never shows the new tracker issue after a write refused for a replaced connection', async () => {
+    status.mockResolvedValueOnce(connectedTo('a')).mockResolvedValue(connectedTo('b'))
+    getIssue
+      .mockResolvedValueOnce({ ...issue(5, 1), subtasks: [], comments: [] })
+      .mockResolvedValue({ ...issue(5, 1), title: 'Other tracker', subtasks: [], comments: [] })
+    updateIssue.mockResolvedValue({ ok: false, error: 'notConnected', message: 'changed' })
+    const store = createTestStore()
+    await store.getState().refreshItsaplanStatus()
+    await store.getState().loadItsaplanIssueDetail(5)
+
+    await store.getState().updateItsaplanIssue(5, { columnId: 9 })
+    await vi.waitFor(() => expect(store.getState().itsaplanStatus?.instance?.id).toBe('b'))
+
+    expect(getIssue).toHaveBeenCalledTimes(1)
+    expect(store.getState().itsaplanIssueDetails).toEqual({})
+  })
+
+  it('sends no write to a newly selected runtime before its own status is read', async () => {
+    const store = createTestStore()
+    updateIssue.mockResolvedValue({ ok: true, issue: issue(5, 9) })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the slice reads only activeRuntimeEnvironmentId.
+    store.setState({ settings: { activeRuntimeEnvironmentId: 'env-b' } } as unknown as AppState)
 
     const result = await store.getState().updateItsaplanIssue(5, { columnId: 9 })
 

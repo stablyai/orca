@@ -1,5 +1,7 @@
 import type { ItsaplanProject, ItsaplanProjectMetadata } from '#shared/itsaplan/itsaplan-types'
 import {
+  advanceItsaplanConnectionGeneration,
+  isCurrentItsaplanConnection,
   ItsaplanApiError,
   itsaplanRequest,
   requireItsaplanConnection,
@@ -30,11 +32,10 @@ let projectIndexCache: {
   expiresAt: number
   projects: ItsaplanProject[]
 } | null = null
-// Why: a request that started before a connect/disconnect must not refill the new connection's cache.
-let cacheGeneration = 0
 
 export function clearItsaplanProjectCaches(): void {
-  cacheGeneration += 1
+  // A connection read before this call can no longer read or fill the caches.
+  advanceItsaplanConnectionGeneration()
   metadataCache.clear()
   projectIndexCache = null
 }
@@ -61,11 +62,9 @@ export async function itsaplanListProjects(args?: { query?: string }): Promise<I
 /** Issue payloads carry only projectId; metadata is addressed by ref. */
 export async function resolveItsaplanProjectRef(
   projectId: number,
-  knownRef?: string,
-  pinned?: ItsaplanConnection
+  knownRef: string | undefined,
+  connection: ItsaplanConnection
 ): Promise<string> {
-  const generation = cacheGeneration
-  const connection = pinned ?? (await requireItsaplanConnection())
   if (
     knownRef &&
     (await itsaplanGetProjectMetadata({ projectRef: knownRef }, connection)).project.id ===
@@ -76,6 +75,7 @@ export async function resolveItsaplanProjectRef(
   const findProject = () =>
     projectIndexCache?.projects.find((candidate) => candidate.id === projectId)
   let project =
+    isCurrentItsaplanConnection(connection) &&
     projectIndexCache?.instanceId === connection.instance.id &&
     projectIndexCache.expiresAt >= Date.now()
       ? findProject()
@@ -83,7 +83,7 @@ export async function resolveItsaplanProjectRef(
   if (!project) {
     // A miss may be a project created or joined since the index was cached, so refetch once.
     const projects = await fetchProjects(undefined, connection)
-    if (generation === cacheGeneration) {
+    if (isCurrentItsaplanConnection(connection)) {
       projectIndexCache = {
         instanceId: connection.instance.id,
         expiresAt: Date.now() + CACHE_TTL_MS,
@@ -102,10 +102,9 @@ export async function itsaplanGetProjectMetadata(
   args: { projectRef: string },
   pinned?: ItsaplanConnection
 ): Promise<ItsaplanProjectMetadata> {
-  const generation = cacheGeneration
   const connection = pinned ?? (await requireItsaplanConnection())
   const cacheKey = `${connection.instance.id}::${args.projectRef}`
-  const cached = metadataCache.get(cacheKey)
+  const cached = isCurrentItsaplanConnection(connection) ? metadataCache.get(cacheKey) : undefined
   if (cached && cached.expiresAt > Date.now()) {
     return cached.value
   }
@@ -119,7 +118,7 @@ export async function itsaplanGetProjectMetadata(
     board.labels,
     board.assignees
   )
-  if (generation === cacheGeneration) {
+  if (isCurrentItsaplanConnection(connection)) {
     metadataCache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, value })
   }
   return value
