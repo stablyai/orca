@@ -161,7 +161,7 @@ export function hostedRoute(
           ssh.closeGuests(sessions.keys())
           address = undefined
           void owner.close().catch(() => {})
-          return connect()
+          return await connect()
         }
         const error = new Error('Browser network route port is already in use')
         if (!closed && owner.live() && generation === attempt) {

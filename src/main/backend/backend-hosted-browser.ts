@@ -36,7 +36,7 @@ import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 
 type Handle = {
   abort: AbortController
-  stop: () => void
+  stop?: () => void
   subscription?: RemoteRuntimeTransportSubscription
   ssh?: Awaited<ReturnType<typeof openHostedSshRoute>>
   route?: PairedRuntimeBrowserNetworkRoute
@@ -56,7 +56,7 @@ export function createHostedBrowserSockets(
       return
     }
     handles.delete(id)
-    handle.stop()
+    handle.stop?.()
     handle.abort.abort()
     handle.subscription?.close()
     await (handle.ssh ?? handle.route)?.close()
@@ -81,29 +81,32 @@ export function createHostedBrowserSockets(
     return getPreferredPairedRuntimeConnection(environment)
   }
 
+  function publishPages(call: HostedPages) {
+    const next = new Map<string, Set<string>>()
+    let added = false
+    for (const row of call.environments) {
+      const { environmentId, viewHost } = row
+      // A paired view's binding lives only in memory. Restore it before checking for removed servers.
+      if (!pages.has(environmentId)) {
+        added = true
+        if (viewHost && !pairedTeammateViewHost(environmentId) && teamSharingOn()) {
+          bindPairedTeammateView(teammateViewKeyOf(environmentId), viewHost)
+        }
+      }
+      next.set(environmentId, new Set(row.pages))
+    }
+    pages = next
+    clientId = call.clientId
+    if (added) {
+      reconcileHeldBrowserEnvironments()
+    }
+  }
+
   async function invoke(params: unknown, signal: AbortSignal) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the desktop control port sends these operations.
     const call = params as HostedCall | ({ op: 'pages' } & HostedPages)
     if (call.op === 'pages') {
-      const next = new Map<string, Set<string>>()
-      let added = false
-      for (const row of call.environments) {
-        const { environmentId, viewHost } = row
-        // A paired view's binding lives only in memory. Restore it before checking for removed servers.
-        if (!pages.has(environmentId)) {
-          added = true
-          if (viewHost && !pairedTeammateViewHost(environmentId) && teamSharingOn()) {
-            bindPairedTeammateView(teammateViewKeyOf(environmentId), viewHost)
-          }
-        }
-        next.set(environmentId, new Set(row.pages))
-      }
-      pages = next
-      clientId = call.clientId
-      if (added) {
-        reconcileHeldBrowserEnvironments()
-      }
-      return
+      return publishPages(call)
     }
     const { id } = call
     const current = handles.get(id)
@@ -152,7 +155,7 @@ export function createHostedBrowserSockets(
         .catch(() => close(id))
         .catch(() => {})
     }
-    const handle: Handle = { abort, stop() {} }
+    const handle: Handle = { abort }
     if (call.op !== 'sshRoute') {
       // First control connection after restart also advances transport generation, without retiring the pairing.
       const incarnation = getRuntimeEnvironmentCapabilityIncarnation(call.environmentId)
@@ -184,6 +187,7 @@ export function createHostedBrowserSockets(
       signal.throwIfAborted()
       if (call.op === 'sshRoute') {
         handle.ssh = await openHostedSshRoute(call.targetId, abort.signal)
+        abort.signal.throwIfAborted()
         if (!handle.ssh) {
           await close(id)
           return { gone: true }
