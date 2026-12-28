@@ -7,18 +7,20 @@ import {
 } from '@/lib/browser/navigation/http-link-routing'
 import type { PortForwardEntry } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { ForwardedUrlOpenRequest } from '../../../../shared/workspace/ports/forwarded-url-open'
+import type { ShellOpenUrlOptions } from '../../../../shared/shell/opening/shell-open-types'
 import { isEligibleLocalCertificateHost } from '../../../../shared/browser/navigation/browser-url'
 
 /** Opens `url`, which names `forward`'s local port, in the system browser; returns the URL opened. */
 export async function openForwardedUrlInSystemBrowser(
   url: string,
   forward: PortForwardEntry,
-  forwardKind: ForwardedUrlOpenRequest['forwardKind']
+  forwardKind: ForwardedUrlOpenRequest['forwardKind'],
+  options?: ShellOpenUrlOptions
 ): Promise<string | null> {
   const open = window.api.shell.openForwardedUrl
   try {
     if (!open) {
-      return (await openSystemHttpLinkReportingOutcome(url)) ? url : null
+      return (await openSystemHttpLinkReportingOutcome(url, options)) ? url : null
     }
     const result = await open({
       url,
@@ -27,7 +29,8 @@ export async function openForwardedUrlInSystemBrowser(
       forwardId: forward.id,
       localPort: forward.localPort,
       remoteHost: forward.remoteHost,
-      remotePort: forward.remotePort
+      remotePort: forward.remotePort,
+      ...(options?.background === true ? { background: true } : {})
     })
     if (!result.opened) {
       showBrowserOpenFailure(null)

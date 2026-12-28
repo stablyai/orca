@@ -1,10 +1,12 @@
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
+import type { ShellOpenUrlOptions } from '../../../../shared/shell/opening/shell-open-types'
 import { serverIsWslHost } from './server-port-forward-support'
 
 /** Opens a mirrored WSL host's localhost URL as is, where a forward would take the next port; true when opened. */
 export async function openWslHostLoopbackDirectly(
   rawUrl: string,
-  environmentId: string
+  environmentId: string,
+  options?: ShellOpenUrlOptions
 ): Promise<boolean> {
   const url = new URL(rawUrl)
   const sharesLoopback = window.api.runtimeEnvironments.portForwards?.wslHostSharesLoopback
@@ -20,6 +22,6 @@ export async function openWslHostLoopbackDirectly(
   if (url.hostname === '0.0.0.0' || url.hostname === '[::]') {
     url.hostname = 'localhost'
   }
-  await openSystemHttpLink(url.toString())
+  await openSystemHttpLink(url.toString(), options)
   return true
 }

@@ -9,6 +9,7 @@ export type ForwardedUrlOpenRequest = {
   localPort: number
   remoteHost: string
   remotePort: number
+  background?: boolean
 }
 
 export type ForwardedUrlOpenResult =
@@ -32,6 +33,9 @@ export function isForwardedUrlOpenRequest(value: unknown): value is ForwardedUrl
     'remoteHost' in value &&
     typeof value.remoteHost === 'string' &&
     'remotePort' in value &&
-    Number.isInteger(value.remotePort)
+    Number.isInteger(value.remotePort) &&
+    (!('background' in value) ||
+      value.background === undefined ||
+      typeof value.background === 'boolean')
   )
 }

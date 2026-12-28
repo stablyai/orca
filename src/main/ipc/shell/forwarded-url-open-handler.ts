@@ -18,7 +18,9 @@ export function registerForwardedUrlOpenHandler(ipc: IpcHandleRegistrar = ipcMai
         return { opened: false }
       }
       const url = target.url.toString()
-      await shell.openExternal(url)
+      await (request.background === true
+        ? shell.openExternal(url, { activate: false })
+        : shell.openExternal(url))
       return { opened: true, url, movedToIpv4: target.movedToIpv4 }
     }
   )
