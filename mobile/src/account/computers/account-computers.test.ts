@@ -87,10 +87,43 @@ it('keeps an opened computer, and Remove away, when its row can’t be read', ()
   expect(isAccountComputer(scanned, { list: later })).toBe(true)
   const unused = read([row(OPENED, { lastActiveAt: NOW - 31 * DAY })])
   expect(shown(read([row(OPENED, { name: 7 }), row(OTHER)], unused))).toContain(OPENED)
+  expect(shown(read([row(OPENED, { name: 7 })], unused))).toContain(OPENED)
   // No row at all: the list before counts, and what the keys tell is added.
-  const none = read([row(SCANNED, { name: 7 })], read([row(OTHER)]))
+  const none = read([row(SCANNED, { name: 7 })], read([row(OPENED), row(OTHER)]))
   expect(shown(none)).toEqual([SCANNED, OPENED, OTHER])
   expect(isAccountComputer(scanned, { list: none })).toBe(true)
+})
+
+it('never brings back a computer that left the account because another row can’t be read', () => {
+  const broken = { name: 7 }
+  const lost = { publicKey: 7 }
+  const left = read([row(OTHER)], read([row(OPENED), row(OTHER)]))
+  expect(shown(read([row(OTHER, broken)], left))).toEqual([SCANNED, OTHER])
+  expect(shown(read([row(OTHER), row(FOURTH, lost)], left))).toEqual([SCANNED, OTHER])
+  expect(shown(read([row(OTHER, broken)], read([])))).toEqual([SCANNED])
+  // Still so after a second one, and a computer that was there until then stays.
+  expect(shown(read([row(FOURTH, lost)], read([row(FOURTH, lost)], left)))).toEqual([
+    SCANNED,
+    OTHER
+  ])
+  const there = read([row(OPENED), row(OTHER)])
+  expect(shown(read([row(OTHER), row(FOURTH, lost)], there))).toEqual([SCANNED, OPENED, OTHER])
+})
+
+it('keeps a computer that was never opened while its row can’t be read, until it is gone', () => {
+  const before = read([row(OTHER), row(FOURTH)])
+  const unread = read([row(OTHER, { name: 7 }), row(FOURTH)], before)
+  expect(shown(unread, []).toSorted()).toEqual([OTHER, FOURTH].toSorted())
+  expect(shown(read([row(OTHER, { publicKey: 7 }), row(FOURTH)], before), [])).toContain(OTHER)
+  expect(shown(read([row(FOURTH)], unread), [])).toEqual([FOURTH])
+})
+
+it('shows the same one of two rows with one key, whichever comes first', () => {
+  const rows = [
+    row(OTHER, { computerId: 'a', name: 'Old name' }),
+    row(OTHER, { computerId: 'b', name: 'New name' })
+  ]
+  expect(read(rows).computers).toEqual(read(rows.toReversed()).computers)
 })
 
 it('keeps the code pairing at sign-out, with Remove back, and nothing else', () => {

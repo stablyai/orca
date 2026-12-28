@@ -43,6 +43,10 @@ import {
 } from '../credentials/zcode-account-config-push'
 import { ZCODE_PROVIDER_TRANSPORT } from '../launch/zcode-structured-agent-definition'
 import type { ZcodeStructuredResolvedLaunch } from '../launch/zcode-structured-launch-resolution'
+import {
+  resolveZcodeStartupPermissionMode,
+  ZcodeModeWriteQueue
+} from '../options/zcode-mode-write-queue'
 import { ZcodeStructuredOptions } from '../options/zcode-structured-options'
 import { ZcodeStructuredPrompts } from '../prompts/zcode-structured-prompts'
 import {
@@ -99,6 +103,13 @@ export class ZcodeStructuredSession {
   private _acceptingPrompts = true
   private activeCompactCommand: StructuredAgentSessionCommandRun | null = null
   private subagentRefreshInFlight: Promise<void> | null = null
+  private readonly modeWrites = new ZcodeModeWriteQueue({
+    isOpen: () =>
+      Boolean(this._providerSessionId && this.lane && !this._rootExited && !this._closing),
+    runningPermissionMode: () => this.runningPermissionMode,
+    writeOption: (key, value, timeoutMs, signal) =>
+      this.writeAndReportOption(key, value, timeoutMs, signal)
+  })
 
   constructor(
     readonly sessionId: string,
@@ -206,6 +217,12 @@ export class ZcodeStructuredSession {
       { timeoutMs: OPEN_TIMEOUT_MS, signal: input.signal }
     )
 
+    const startupPermissionMode = resolveZcodeStartupPermissionMode(
+      this.launch.permissionMode,
+      pickedPermission,
+      this.runningPermissionMode
+    )
+
     const initialUsage = this.lane.translator.contextUsageFromSnapshot(snapshot, Date.now())
     if (initialUsage.length > 0) {
       this.lane.applyAll(initialUsage)
@@ -235,21 +252,37 @@ export class ZcodeStructuredSession {
         observedAt: Date.now()
       },
       reportedOptions: this.options.reportedOptions(),
-      ...(this.options.catalogListing() ? { catalogListing: this.options.catalogListing() } : {})
+      ...(this.options.catalogListing() ? { catalogListing: this.options.catalogListing() } : {}),
+      startupPermissionMode
     }
   }
 
   async dispatch(input: StructuredAgentSessionDispatchInput): Promise<AgentSessionDispatchOutcome> {
-    if (!this._providerSessionId || !this.lane || this._rootExited || this._closing) {
+    const providerSessionId = this._providerSessionId
+    if (!providerSessionId || !this.lane || this._rootExited || this._closing) {
       return rejectedZcodeDispatch('ZCode session is not open')
     }
     return dispatchZcodeTurn({
       connection: this.connection,
-      providerSessionId: this._providerSessionId,
+      providerSessionId,
       workspacePath: this.launch.cwd,
       options: this.options,
       lane: this.lane,
-      dispatch: input
+      dispatch: input,
+      awaitPermissionMode: (signal) => this.modeWrites.waitForTurn(OPTION_TIMEOUT_MS, signal),
+      writeInteractionMode: (mode, signal) =>
+        this.modeWrites.enqueue(
+          () =>
+            this.options.writeOption(
+              this.connection,
+              providerSessionId,
+              'interactionMode',
+              mode,
+              OPTION_TIMEOUT_MS,
+              signal
+            ),
+          signal
+        )
     })
   }
 
@@ -357,12 +390,28 @@ export class ZcodeStructuredSession {
     if (!this._providerSessionId) {
       throw new Error('ZCode session is not open')
     }
+    return this.modeWrites.writeOption(key, value, OPTION_TIMEOUT_MS, signal)
+  }
+
+  applyPermissionMode(mode: AgentChatPermissionChoice): Promise<void> {
+    return this.modeWrites.applyPermissionMode(mode, OPTION_TIMEOUT_MS)
+  }
+
+  private async writeAndReportOption(
+    key: string,
+    value: string,
+    timeoutMs: number | null,
+    signal?: AbortSignal
+  ): Promise<Readonly<Record<string, string>>> {
+    if (!this._providerSessionId) {
+      throw new Error('ZCode session is not open')
+    }
     const updated = await this.options.writeOption(
       this.connection,
       this._providerSessionId,
       key,
       value,
-      signal ? null : OPTION_TIMEOUT_MS,
+      timeoutMs,
       signal
     )
     this.deps.onLifecycle({
@@ -374,13 +423,6 @@ export class ZcodeStructuredSession {
       ...(this.options.catalogListing() ? { catalogListing: this.options.catalogListing() } : {})
     })
     return updated
-  }
-
-  async applyPermissionMode(mode: AgentChatPermissionChoice): Promise<void> {
-    if (mode === 'own') {
-      return
-    }
-    await this.setOption('permissionMode', mode)
   }
 
   async answerPrompt(input: {

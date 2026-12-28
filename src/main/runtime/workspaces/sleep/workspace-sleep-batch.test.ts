@@ -58,8 +58,6 @@ async function coordinator(
     resumeVm: async () => null
   }
   const runtime: WorkspaceSleepRuntime = {
-    workspaceLifecycle: lifecycle,
-    workspaceSleepPlatform: platform,
     listRepos: () => [{ id: 'repo-env', connectionId: null, executionHostId: 'runtime:env-1' }],
     showManagedWorktree: async (selector) => {
       await lookup.promise
@@ -73,10 +71,14 @@ async function coordinator(
           }
           return []
         }
+      },
+      workspaces: {
+        notifyWorkspaceSleep: (notice) => void notices.push(notice),
+        workspaceLifecycle: lifecycle,
+        workspaceSleepPlatform: platform
       }
     },
-    ensureStructuredAgentSessionHost: () => Promise.reject(new Error('no chat host')),
-    notifyWorkspaceSleep: (notice) => void notices.push(notice)
+    ensureStructuredAgentSessionHost: () => Promise.reject(new Error('no chat host'))
   }
   const sleeps = new WorkspaceSleepCoordinator(runtime, {
     restoredPanes: { ensureRestoredPaneStarted: async () => null },

@@ -40,6 +40,7 @@ import { deliverFirstPrompt } from './creation/first-prompt'
 import { TerminalCreation } from './creation/terminal-creation'
 import { PaneHostCalls } from './host/pane-host-calls'
 import { UserWake } from './host/user-wake'
+import { ClaimGatedInput } from './input/claim-gated-input'
 import { UnconfirmedSends } from './input/unconfirmed-sends'
 import { HostPaneLookup } from './lookup/host-pane-lookup'
 import type { RetiredHostSurface } from './lookup/host-pane-surfaces'
@@ -54,6 +55,7 @@ import {
   type HostHandleReplacementPolicy
 } from './recovery/host-handle-replacement'
 import { SameHandleFlaps } from './recovery/same-handle-flaps'
+import { PaneViewport } from './viewport/pane-viewport'
 import type {
   RuntimeTerminalResolvePane,
   RuntimeTerminalShow
@@ -96,10 +98,7 @@ import {
 } from './attachment/remote-terminal-host-rebind-after-exit'
 import type { RemoteRuntimeMultiplexedTerminal } from '../../../../runtime/hosted-terminals/streams/remote-terminal-stream-contracts'
 import type { RemoteRuntimeSnapshotOutcome } from '../../../../runtime/hosted-terminals/snapshots/remote-terminal-snapshot-contracts'
-import {
-  createRemoteRuntimePtyTextBatcher,
-  createRemoteRuntimeViewportBatcher
-} from './output/remote-runtime-pty-batching'
+import { createRemoteRuntimePtyTextBatcher } from './output/remote-runtime-pty-batching'
 import { RemoteRuntimePtyRecoveryState } from './recovery/remote-runtime-pty-recovery-state'
 import { REMOTE_RUNTIME_RECOVERY_DELAYS_MS } from './recovery/remote-runtime-pty-recovery-limits'
 import { registerRemoteRuntimePtyControlReadyReviver } from './recovery/remote-runtime-pty-control-ready-revivers'
@@ -122,9 +121,6 @@ import {
 import { captureRemotePanePairing } from './remote-runtime-pane-pairing'
 
 const REMOTE_TERMINAL_INPUT_FLUSH_MS = 8
-const REMOTE_TERMINAL_VIEWPORT_FLUSH_MS = 33
-const REMOTE_VIEWPORT_CLAIM_CONFIRM_WINDOW_MS = 1_000
-const REMOTE_RUNTIME_MAX_PENDING_QUERY_REPLIES = 64
 
 function inputSegments(text: string): RemoteRuntimeInputSegment[] {
   return Array.from(iterateTerminalInputChunks(text), (chunk) => ({
@@ -165,7 +161,6 @@ export function createRemoteRuntimePtyTransport(
   const pairing = captureRemotePanePairing(runtimeEnvironmentId, () => transport.destroy?.())
   let desiredOutputPaused = false
   let desiredOutputCadence: TerminalOutputCadence = 'focused'
-  let desiredViewport: { cols: number; rows: number } | null = null
   const shownErrors = new ShownErrors((message) => openings.callbacks.onError?.(message))
   const ownerChanged = 'terminal_pane_owner_changed'
   let resubscribeEpoch: number | null = null
@@ -330,11 +325,6 @@ export function createRemoteRuntimePtyTransport(
   )
   let lastRecoveryStateKey = ''
   let recoveryCause: PtyRecoveryCause | null = null
-  let pendingViewportClaim = false
-  // Why: recovery holds viewport sends, so the intent must survive to the stream that releases typing.
-  let recoveryDeferredViewport: 'claim' | 'resize' | null = null
-  let pendingClaimInput: RemoteRuntimeInputSegment[] = []
-  let pendingClaimQueryReplyCount = 0
   let recoveringPaneHandle: string | null = null
   let hostExitProbeHandle: string | null = null
   let hostExitProbeRetry: ReturnType<typeof setTimeout> | undefined
@@ -345,69 +335,17 @@ export function createRemoteRuntimePtyTransport(
     bound.learnIncarnation(terminal.incarnationId ?? null)
     executionHost.learn(terminal)
   }
-  const viewportClaimReadyWaiters = new Set<(ready: boolean) => void>()
-  const clearPendingViewportClaim = (): void => {
-    pendingViewportClaim = false
-    pendingClaimInput = []
-    pendingClaimQueryReplyCount = 0
-    for (const resolve of viewportClaimReadyWaiters) {
-      resolve(false)
-    }
-    viewportClaimReadyWaiters.clear()
-  }
-  const queuePendingClaimInput = (
-    text: string,
-    queryReply: boolean,
-    flagQueryReply = queryReply
-  ): void => {
-    if (queryReply && pendingClaimQueryReplyCount >= REMOTE_RUNTIME_MAX_PENDING_QUERY_REPLIES) {
-      const oldestReply = pendingClaimInput.findIndex((segment) => segment.queryReply)
-      if (oldestReply !== -1) {
-        pendingClaimInput.splice(oldestReply, 1)
-        pendingClaimQueryReplyCount -= 1
-        const left = pendingClaimInput[oldestReply - 1]
-        const right = pendingClaimInput[oldestReply]
-        if (left && right && !left.queryReply && !right.queryReply) {
-          left.text += right.text
-          pendingClaimInput.splice(oldestReply, 1)
-        }
-      }
-    }
-    const tail = pendingClaimInput.at(-1)
-    if (!queryReply && tail && !tail.queryReply) {
-      tail.text += text
-      return
-    }
-    pendingClaimInput.push({
-      text,
-      queryReply,
-      ...(flagQueryReply !== queryReply ? { flagQueryReply } : {})
-    })
-    if (queryReply) {
-      pendingClaimQueryReplyCount += 1
-    }
-  }
-  // Why: clearing the claim flag without draining strands the queued bytes.
-  const flushPendingClaimInput = (stream: RemoteRuntimeMultiplexedTerminal): void => {
-    const queued = pendingClaimInput
-    pendingViewportClaim = false
-    pendingClaimInput = []
-    pendingClaimQueryReplyCount = 0
-    const boundHandle = streamLink.handle
-    if (stream.acknowledgesInput() && boundHandle) {
-      inputJournal.send(stream, bound.endpoint(boundHandle), queued)
-    } else {
-      for (const segment of queued) {
-        stream.sendInput(segment.text, undefined, segment.flagQueryReply ?? segment.queryReply)
-      }
-    }
-    for (const resolve of viewportClaimReadyWaiters) {
-      resolve(true)
-    }
-    viewportClaimReadyWaiters.clear()
-  }
+  const claimGatedInput = new ClaimGatedInput(bound, streamLink, inputJournal)
   // Why: tab/leaf ids are shared by paired viewers; the instance suffix keeps one viewer's refresh off peer records.
   const clientId = `desktop:${tabId ?? 'tab'}:${leafId ?? 'leaf'}:${createBrowserUuid()}`
+  const viewport = new PaneViewport(
+    bound,
+    streamLink,
+    hostCalls,
+    claimGatedInput,
+    clientId,
+    inputBlocked
+  )
   let savedOriginOptions: Promise<{ resumeOrigin?: 'saved' }> | undefined
   const creation = new TerminalCreation(
     runtimeEnvironmentId,
@@ -700,10 +638,7 @@ export function createRemoteRuntimePtyTransport(
     shutdownOutput.register(bound.ptyId)
     bound.goLive()
     settleBindExpectation(hostHandle, keysFollowWake)
-    desiredViewport = {
-      cols: options.cols ?? 80,
-      rows: options.rows ?? 24
-    }
+    viewport.startWith(options)
     if (notifySpawn) {
       onPtySpawn?.(bound.ptyId)
     }
@@ -760,10 +695,7 @@ export function createRemoteRuntimePtyTransport(
     }
     bound.goLive()
     settleBindExpectation(terminal.handle)
-    desiredViewport = {
-      cols: options.cols ?? 80,
-      rows: options.rows ?? 24
-    }
+    viewport.startWith(options)
     if (notifySpawn) {
       onPtySpawn?.(bound.ptyId)
     }
@@ -893,7 +825,7 @@ export function createRemoteRuntimePtyTransport(
     const opening = openings.mark()
     recoveringPaneHandle = expiredHandle
     bound.goOffline()
-    clearPendingViewportClaim()
+    claimGatedInput.abandon()
     streamLink.close()
     const hostTabId = isWebTerminalSurfaceTabId(tabId) ? toHostSessionTabId(tabId) : tabId
     void hostCalls
@@ -1033,13 +965,7 @@ export function createRemoteRuntimePtyTransport(
   }
 
   function holdUnsentPendingInput(): void {
-    for (const segment of pendingClaimInput) {
-      if (!segment.queryReply) {
-        holdUnsentInput(segment.text)
-      }
-    }
-    pendingClaimInput = []
-    pendingClaimQueryReplyCount = 0
+    claimGatedInput.moveTypingTo(holdUnsentInput)
     inputBatcher.flush()
   }
 
@@ -1257,10 +1183,8 @@ export function createRemoteRuntimePtyTransport(
     if (!bound.connected || bound.handle !== targetHandle || inputBlocked()) {
       return false
     }
-    if (pendingViewportClaim && !streamLink.current(targetHandle)) {
-      const ready = await new Promise<boolean>((resolve) => {
-        viewportClaimReadyWaiters.add(resolve)
-      })
+    if (claimGatedInput.isWaiting && !streamLink.current(targetHandle)) {
+      const ready = await claimGatedInput.whenSettled()
       if (!ready || !bound.connected || bound.handle !== targetHandle) {
         return false
       }
@@ -1300,7 +1224,7 @@ export function createRemoteRuntimePtyTransport(
             terminal: targetHandle,
             text: chunk,
             client: { id: clientId, type: 'desktop' },
-            ...(desiredViewport ? { viewport: desiredViewport, claimViewport: true as const } : {})
+            ...(viewport.wanted ? { viewport: viewport.wanted, claimViewport: true as const } : {})
           })
         )
         if (result.send.accepted !== true) {
@@ -1369,9 +1293,9 @@ export function createRemoteRuntimePtyTransport(
     if (stream?.sendInput(text, undefined, flagQueryReply)) {
       return true
     }
-    if (pendingViewportClaim) {
+    if (claimGatedInput.isWaiting) {
       // Why: a claim during subscribe/reconnect has no stream record yet; hold its input so the stream emits claim+input in one order.
-      queuePendingClaimInput(text, queryReply, flagQueryReply)
+      claimGatedInput.queue(text, queryReply, flagQueryReply)
       return true
     }
     unconfirmedSends.beginFallback()
@@ -1379,7 +1303,7 @@ export function createRemoteRuntimePtyTransport(
       terminal: targetHandle,
       text,
       client: { id: clientId, type: 'desktop' },
-      ...(desiredViewport ? { viewport: desiredViewport, claimViewport: true as const } : {})
+      ...(viewport.wanted ? { viewport: viewport.wanted, claimViewport: true as const } : {})
     })
     void (
       queryReply
@@ -1431,102 +1355,6 @@ export function createRemoteRuntimePtyTransport(
     }
   )
 
-  function deferViewportForRecovery(claim: boolean): void {
-    // Why: the replay sends the latest viewport; an older queued batch flushing after it would win.
-    viewportBatcher.clear()
-    recoveryDeferredViewport = claim ? 'claim' : (recoveryDeferredViewport ?? 'resize')
-  }
-
-  // Why before input: typing released at the ack must land at this viewer's grid, not a peer's.
-  function replayRecoveryDeferredViewport(stream: RemoteRuntimeMultiplexedTerminal): void {
-    const deferred = recoveryDeferredViewport
-    recoveryDeferredViewport = null
-    if (!deferred || !desiredViewport) {
-      return
-    }
-    const { cols, rows } = desiredViewport
-    if (deferred === 'claim' && isUnconfirmedClaim(stream, cols, rows)) {
-      return
-    }
-    const sent =
-      deferred === 'resize' ? stream.resize(cols, rows) : stream.claimViewport(cols, rows)
-    if (!sent) {
-      // Why: a failed write starts another recovery, whose stream must still carry this intent.
-      deferViewportForRecovery(deferred === 'claim')
-    } else if (deferred === 'claim') {
-      unconfirmedClaim = { stream, cols, rows, sentAt: Date.now() }
-    }
-  }
-
-  function sendViewportUpdate(cols: number, rows: number, claim = false): void {
-    const targetHandle = bound.handle
-    if (!bound.connected || !targetHandle) {
-      return
-    }
-    if (inputBlocked()) {
-      deferViewportForRecovery(claim)
-      return
-    }
-    const stream = streamLink.current(targetHandle)
-    if (claim && stream && isUnconfirmedClaim(stream, cols, rows)) {
-      // Why: a reveal's resume and its layout observer each claim the same grid one frame apart.
-      flushPendingClaimInput(stream)
-      return
-    }
-    if (claim ? stream?.claimViewport(cols, rows) : stream?.resize(cols, rows)) {
-      if (claim && stream) {
-        unconfirmedClaim = { stream, cols, rows, sentAt: Date.now() }
-        flushPendingClaimInput(stream)
-      } else if (unconfirmedClaim && !isUnconfirmedClaim(unconfirmedClaim.stream, cols, rows)) {
-        // Why: the host now holds a different grid, so a later claim of the old one is new again.
-        unconfirmedClaim = null
-      }
-      return
-    }
-    if (claim) {
-      pendingViewportClaim = true
-    }
-    void hostCalls
-      .call('terminal.updateViewport', {
-        terminal: targetHandle,
-        client: { id: clientId, type: 'desktop' },
-        viewport: { cols, rows },
-        ...(claim ? { claim: true } : {})
-      })
-      .catch(() => {})
-  }
-
-  // The host answers a claim with a fit-override event; until then a repeat of the same grid is a no-op.
-  let unconfirmedClaim: {
-    stream: RemoteRuntimeMultiplexedTerminal
-    cols: number
-    rows: number
-    sentAt: number
-  } | null = null
-  function isUnconfirmedClaim(
-    stream: RemoteRuntimeMultiplexedTerminal,
-    cols: number,
-    rows: number
-  ): boolean {
-    return (
-      unconfirmedClaim !== null &&
-      unconfirmedClaim.stream === stream &&
-      unconfirmedClaim.cols === cols &&
-      unconfirmedClaim.rows === rows &&
-      // Why bounded: a claim the host dropped must stay retryable by the next activity.
-      Date.now() - unconfirmedClaim.sentAt < REMOTE_VIEWPORT_CLAIM_CONFIRM_WINDOW_MS
-    )
-  }
-
-  const viewportBatcher = createRemoteRuntimeViewportBatcher(
-    REMOTE_TERMINAL_VIEWPORT_FLUSH_MS,
-    sendViewportUpdate
-  )
-
-  function rememberViewport(cols: number, rows: number): void {
-    desiredViewport = { cols, rows }
-  }
-
   function clearPublishedHandleWait(): void {
     stopWaitingForPublishedHandle?.()
     stopWaitingForPublishedHandle = null
@@ -1542,7 +1370,7 @@ export function createRemoteRuntimePtyTransport(
     sameHandleFlaps.reset()
     bound.end()
     clearPublishedHandleWait()
-    clearPendingViewportClaim()
+    claimGatedInput.abandon()
     const stalePtyId = bound.ptyId
     shutdownOutput.unregister(stalePtyId)
     bound.forget()
@@ -1858,7 +1686,7 @@ export function createRemoteRuntimePtyTransport(
   function handleRemoteTerminalError(error: unknown): void {
     const message = runtimeTerminalErrorMessage(error)
     if (message.includes(ownerChanged)) {
-      void reconcilePaneOwner(desiredViewport ?? {})
+      void reconcilePaneOwner(viewport.wanted ?? {})
       return
     }
     if (message === REMOTE_TERMINAL_SNAPSHOT_TOO_LARGE) {
@@ -1935,7 +1763,7 @@ export function createRemoteRuntimePtyTransport(
     if (streamLink.handle !== targetHandle) {
       streamLink.close()
     }
-    clearPendingViewportClaim()
+    claimGatedInput.abandon()
     if (!isRecoverablePaneBindingError(error)) {
       return false
     }
@@ -2095,8 +1923,8 @@ export function createRemoteRuntimePtyTransport(
     if (!recoveryWasActive) {
       // Why: queued bytes never reached the dead stream, so they are known undelivered; hold them, never drop them.
       holdUnsentPendingInput()
-      viewportBatcher.clear()
-      clearPendingViewportClaim()
+      viewport.clearQueued()
+      claimGatedInput.abandon()
     }
     handleReplacement.strengthen(bound.handle, replacementPolicy)
     if (
@@ -2150,7 +1978,7 @@ export function createRemoteRuntimePtyTransport(
           bound.handle &&
           recovery.isCurrent(recoveryEpoch)
         ) {
-          clearPendingViewportClaim()
+          claimGatedInput.abandon()
           if (isRecoverablePaneBindingError(error)) {
             retryScheduled = recovery.schedule(recoveryEpoch, (nextEpoch) => {
               const currentReplacementPolicy = bound.handle
@@ -2204,8 +2032,8 @@ export function createRemoteRuntimePtyTransport(
     const recoveryEpoch = recovery.begin()
     if (!recoveryWasActive) {
       holdUnsentPendingInput()
-      viewportBatcher.clear()
-      clearPendingViewportClaim()
+      viewport.clearQueued()
+      claimGatedInput.abandon()
     }
     recovery.schedule(
       recoveryEpoch,
@@ -2237,7 +2065,7 @@ export function createRemoteRuntimePtyTransport(
     // Why: the ack can arrive before subscribeTerminal resolves; install replays in that order.
     let installedStream: RemoteRuntimeMultiplexedTerminal | null = null
     // Why: viewport handed to subscribe; a resize during the round-trip falls back to the refresh-only one-shot RPC, replayed through the stream below once current.
-    const subscribedViewport = desiredViewport
+    const subscribedViewport = viewport.wanted
     const isCurrentSubscription = (): boolean =>
       !transportClosed &&
       streamLink.isCurrent(generation) &&
@@ -2312,7 +2140,7 @@ export function createRemoteRuntimePtyTransport(
             }
             streamLink.openInput(generation)
             if (installedStream && streamLink.current(subscribedHandle) === installedStream) {
-              replayRecoveryDeferredViewport(installedStream)
+              viewport.replayDeferred(installedStream)
               if (!isCurrentSubscription()) {
                 return
               }
@@ -2326,7 +2154,7 @@ export function createRemoteRuntimePtyTransport(
           }
           if (installedStream) {
             // Why: hosts without a subscribed ack never reach the ack replay.
-            replayRecoveryDeferredViewport(installedStream)
+            viewport.replayDeferred(installedStream)
             // Why: a failed replay write closes the stream and begins recovery; marking healthy would cancel it.
             if (!isCurrentSubscription()) {
               return
@@ -2373,7 +2201,7 @@ export function createRemoteRuntimePtyTransport(
           if (verdict === 'unverifiable' || (tabId && isWebTerminalSurfaceTabId(tabId))) {
             streamLink.fence()
             streamLink.close()
-            clearPendingViewportClaim()
+            claimGatedInput.abandon()
             recoveryCause = 'stream-ended'
             if (verdict === 'exited' && onChannel) {
               // Why: retrying an exited terminal can't revive it; wait for the host to publish a new one.
@@ -2399,7 +2227,7 @@ export function createRemoteRuntimePtyTransport(
           bound.forget()
           streamLink.forget()
           streamLink.markUnavailable()
-          clearPendingViewportClaim()
+          claimGatedInput.abandon()
           emitRecoveryState()
           openings.callbacks.onExit?.(0)
           openings.callbacks.onDisconnect?.()
@@ -2420,7 +2248,7 @@ export function createRemoteRuntimePtyTransport(
         onFitOverrideChanged: (event) => {
           // Why: desktop-fit answers our claim (its grid is the host's target, not ours); a hold means a peer owns it.
           if (event.mode !== 'desktop-fit') {
-            unconfirmedClaim = null
+            viewport.peerTookOver()
           }
           if (isCurrentSubscription() && subscribedPtyId) {
             streamLink.noteGridHold(generation)
@@ -2429,7 +2257,7 @@ export function createRemoteRuntimePtyTransport(
         },
         onDriverChanged: (driver) => {
           if (driver.kind === 'mobile') {
-            unconfirmedClaim = null
+            viewport.peerTookOver()
           }
           if (isCurrentSubscription() && subscribedPtyId) {
             // Why: it follows the first grid report, which goes unheard when its size is still 0x0.
@@ -2517,25 +2345,13 @@ export function createRemoteRuntimePtyTransport(
       markRecoveryHealthy()
     }
     // Why: a viewport change during the subscribe round-trip hit the no-op one-shot fallback; replay the latest viewport so the PTY isn't stuck at subscribe-time size.
-    if (recoveryDeferredViewport) {
-      // Why ack-gated: a host still resolving the PTY ignores viewport frames sent after Subscribe.
-      if (streamLink.isInputOpenFor(generation) || subscriptionAttached) {
-        replayRecoveryDeferredViewport(nextStream)
-      }
-    } else if (pendingViewportClaim && desiredViewport) {
-      if (!isUnconfirmedClaim(nextStream, desiredViewport.cols, desiredViewport.rows)) {
-        nextStream.claimViewport(desiredViewport.cols, desiredViewport.rows)
-        unconfirmedClaim = { stream: nextStream, ...desiredViewport, sentAt: Date.now() }
-      }
-    } else if (
-      desiredViewport &&
-      (desiredViewport.cols !== subscribedViewport?.cols ||
-        desiredViewport.rows !== subscribedViewport?.rows)
-    ) {
-      nextStream.resize(desiredViewport.cols, desiredViewport.rows)
-    }
+    viewport.catchUp(
+      nextStream,
+      subscribedViewport,
+      streamLink.isInputOpenFor(generation) || subscriptionAttached
+    )
     // Why: a live claim may already have cleared the flag, so drain on every install.
-    flushPendingClaimInput(nextStream)
+    claimGatedInput.drainTo(nextStream)
     releaseHeldInput()
   }
 
@@ -2566,7 +2382,7 @@ export function createRemoteRuntimePtyTransport(
     shutdownOutput.unregister(previousPtyId)
     bound.goOffline()
     bound.namePty(null)
-    clearPendingViewportClaim()
+    claimGatedInput.abandon()
     streamLink.close()
     if (!nextHandle) {
       // Why: an empty parsed handle ('remote:') is falsy but not null; shouldHoldInput keys on null.
@@ -2633,7 +2449,7 @@ export function createRemoteRuntimePtyTransport(
         await reconcilePaneOwner(options, attachLifecycleEpoch)
         return
       }
-      clearPendingViewportClaim()
+      claimGatedInput.abandon()
       if (isPairingRefusedError(error)) {
         stopConnectOnPairingRefusal()
         return
@@ -2888,10 +2704,7 @@ export function createRemoteRuntimePtyTransport(
       bound.bindPty()
       shutdownOutput.register(bound.ptyId)
       bound.goLive()
-      desiredViewport = {
-        cols: options.cols ?? 80,
-        rows: options.rows ?? 24
-      }
+      viewport.startWith(options)
       if (createdTerminal.isReattach !== true) {
         bound.noteCreated()
         onPtySpawn?.(bound.ptyId)
@@ -2992,13 +2805,13 @@ export function createRemoteRuntimePtyTransport(
       inputBatcher.clear()
       // Why again: the flush journals its keys, and no ack can reach a pane that has left.
       inputJournal.discard()
-      viewportBatcher.flush()
+      viewport.flushQueued()
       outputProcessor.clearAccumulatedState()
       if (!bound.connected && !bound.handle) {
         return
       }
       bound.end()
-      clearPendingViewportClaim()
+      claimGatedInput.abandon()
       const id = bound.ptyId
       shutdownOutput.unregister(id)
       streamLink.close()
@@ -3032,12 +2845,12 @@ export function createRemoteRuntimePtyTransport(
       inputBatcher.clear()
       // Why again: the flush journals its keys, and no ack can reach a pane that has left.
       inputJournal.discard()
-      viewportBatcher.flush()
+      viewport.flushQueued()
       outputProcessor.clearAccumulatedState()
       shutdownOutput.unregister(bound.ptyId)
       bound.goOffline()
       bound.stopOpening()
-      clearPendingViewportClaim()
+      claimGatedInput.abandon()
       streamLink.close()
       streamLink.markUnavailable()
       emitRecoveryState()
@@ -3097,27 +2910,9 @@ export function createRemoteRuntimePtyTransport(
       )
     },
 
-    claimViewport(cols: number, rows: number): boolean {
-      if (!bound.connected || !bound.handle) {
-        return false
-      }
-      rememberViewport(cols, rows)
-      if (inputBlocked()) {
-        deferViewportForRecovery(true)
-        return true
-      }
-      viewportBatcher.clear()
-      sendViewportUpdate(cols, rows, true)
-      return true
-    },
+    claimViewport: (cols, rows) => viewport.claim(cols, rows),
 
-    isViewportClaimInFlight(): boolean {
-      return (
-        pendingViewportClaim ||
-        (unconfirmedClaim !== null &&
-          Date.now() - unconfirmedClaim.sentAt < REMOTE_VIEWPORT_CLAIM_CONFIRM_WINDOW_MS)
-      )
-    },
+    isViewportClaimInFlight: () => viewport.isClaimInFlight(),
 
     setOutputPaused(paused: boolean): boolean {
       desiredOutputPaused = paused
@@ -3153,22 +2948,7 @@ export function createRemoteRuntimePtyTransport(
         openings.lastAttach.rows = rows
         return true
       }
-      if (!bound.connected || !bound.handle) {
-        return false
-      }
-      rememberViewport(cols, rows)
-      if (inputBlocked()) {
-        deferViewportForRecovery(meta?.claim === true)
-        return true
-      }
-      if (meta?.claim) {
-        viewportBatcher.clear()
-        sendViewportUpdate(cols, rows, true)
-        return true
-      }
-      // Why: xterm fit emits resize bursts on drag/layout-restore; remote runtimes only need the last viewport per frame.
-      viewportBatcher.queue(cols, rows)
-      return true
+      return meta?.claim ? viewport.claim(cols, rows) : viewport.resize(cols, rows)
     },
 
     isGridHoldKnown: () => streamLink.isGridHoldKnown(),
@@ -3329,7 +3109,7 @@ export function createRemoteRuntimePtyTransport(
       }
       recovery.dispose()
       inputBatcher.clear()
-      viewportBatcher.clear()
+      viewport.clearQueued()
     }
   }
   return transport
