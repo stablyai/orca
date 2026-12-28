@@ -6,7 +6,8 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import {
   agentPaneWorkspace,
-  type AgentPaneChange
+  type AgentPaneChange,
+  type AgentPaneWorkspace
 } from '../../../agent-hooks/observations/agent-transition-detector'
 import type { TerminalSideEffectBatch } from '../../../../shared/terminal/output/terminal-side-effect-facts'
 import { buildAgentNotificationId } from '../../../../shared/agent-status/presentation/agent-notification-id'
@@ -27,7 +28,11 @@ import {
 import { agentTurnNotificationFields } from '../../../../shared/notifications/agent-turn-notification-fields'
 import { agentPushTurnId } from '../mobile-push-delivery-policy'
 import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
-import { isNotificationSourceEnabled } from '../../../../shared/notifications/notification-source-gate'
+import {
+  isNotificationSourceEnabled,
+  mobileNotificationKind
+} from '../../../../shared/notifications/notification-source-gate'
+import type { UserAttention } from '#shared/program-status/user-attention'
 import type {
   NotificationDispatchRequest,
   NotificationSettings
@@ -41,7 +46,7 @@ import { TerminalHooklessNews, type TerminalHooklessNewsItem } from './terminal-
 export type TerminalAgentWorkspaceLabels = { repoLabel?: string; worktreeLabel?: string }
 
 type PaneNews = {
-  source: 'agent-task-complete' | 'terminal-bell'
+  source: 'agent-task-complete' | 'terminal-bell' | 'user-attention'
   worktreeId: string
   paneKey: string
   workspaceExecutionHostId: ExecutionHostId | null
@@ -50,6 +55,7 @@ type PaneNews = {
   row?: AgentStatusIpcPayload
   /** The idle title a title-only finish is worded with. */
   terminalTitle?: string
+  userAttention?: UserAttention
 }
 
 type TurnNews = PaneNews & {
@@ -152,6 +158,15 @@ export class TerminalAgentPhonePush {
     }
   }
 
+  sendUserAttention(
+    paneKey: string,
+    { worktreeId, sshHostId }: AgentPaneWorkspace,
+    userAttention: UserAttention
+  ): void {
+    const pane = { paneKey, worktreeId, executionHostId: sshHostId }
+    this.send({ ...this.hooklessPaneNews('user-attention', pane), userAttention })
+  }
+
   private noteTerminalSideEffects(batch: TerminalSideEffectBatch): void {
     const { worktreeId, paneKey } = batch
     // Replays restore titles only; their edges and bells were told live.
@@ -202,8 +217,9 @@ export class TerminalAgentPhonePush {
       ...news.labels,
       ...(news.terminalTitle ? { terminalTitle: news.terminalTitle } : {})
     }
-    if (source === 'terminal-bell') {
-      return request
+    if (source !== 'agent-task-complete') {
+      const userAttentionLabel = news.userAttention?.label
+      return { ...request, ...(userAttentionLabel ? { userAttentionLabel } : {}) }
     }
     return {
       ...request,
@@ -250,20 +266,21 @@ export class TerminalAgentPhonePush {
       return
     }
     const { title, body } = buildNotificationOptions(request, this.deps.translate)
-    const notificationId = row
-      ? buildAgentNotificationId({ worktreeId, paneKey, stateStartedAt: row.stateStartedAt })
-      : null
+    const notificationId = buildAgentNotificationId({
+      worktreeId,
+      paneKey,
+      stateStartedAt: row?.stateStartedAt ?? news.userAttention?.at
+    })
     // No attention key: later cooldowns then key on the workspace, as the window's request does.
     this.deps.dispatch({
       type: 'notification',
       ...(workspaceExecutionHostId ? { workspaceExecutionHostId } : {}),
-      source,
+      ...mobileNotificationKind(source, agentState),
       title,
       body,
       worktreeId,
       paneKey,
       ...(notificationId ? { notificationId } : {}),
-      ...(agentState ? { agentState } : {}),
       ...(request.agentAttentionAt ? { agentTurnId: agentPushTurnId(request) } : {}),
       emittedAt: now,
       ...(!desktopAllowed ? { desktopAllowed: false } : {})

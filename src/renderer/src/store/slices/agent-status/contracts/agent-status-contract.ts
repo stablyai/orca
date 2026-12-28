@@ -8,6 +8,7 @@ import type {
 } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusObservation } from '../../../../../../shared/agent-status/contracts/agent-status-observation'
 import type { ProgramStatusFacet } from '../../../../../../shared/program-status/facet'
+import type { UserAttention } from '#shared/program-status/user-attention'
 import type {
   AgentProviderSessionMetadata,
   ResumableTuiAgent,
@@ -63,6 +64,8 @@ export type AgentStatusPayload = ParsedAgentStatusPayload & {
   observation?: AgentStatusObservation
   /** `null` clears the facet; absent keeps it (the writer has no facet channel, e.g. renderer OSC). */
   programStatus?: ProgramStatusFacet | null
+  /** As `programStatus`: `null` clears, absent keeps. */
+  userAttention?: UserAttention | null
 }
 
 export type AgentStatusTiming = {
@@ -134,12 +137,13 @@ export type AgentProviderSessionUpdate = {
   metadata?: AgentProviderSessionRecordMetadata
 }
 
-/** Patch only a live row's OSC 7501 facet; no state, timing, notification or attention effects. */
+/** Patch only what a live row carries beside its state; no state, timing, notification or attention effects. */
 export type AgentProgramStatusUpdate = {
   kind: 'programStatus'
   paneKey: string
-  /** `null` clears the facet. */
+  /** `null` clears either one. */
   programStatus: ProgramStatusFacet | null
+  userAttention: UserAttention | null
 }
 
 export type AgentStatusBatchUpdate =

@@ -6,6 +6,8 @@ import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/c
 import { isDecorativeAgentTitleFrameChange } from '../../../../../shared/agent-status/title/agent-decorative-title-signature'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { normalizeProgramStatusFacet } from '../../../../../shared/program-status/facet'
+import { normalizeUserAttention } from '#shared/program-status/user-attention'
+import { announceUserAttentionChange } from '@/components/terminal-pane/notifications/announce-user-attention'
 import { resolveAgentStatusTerminalTitle } from '@/lib/agent-status/evidence/agent-status-terminal-title'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { resolveAgentPaneAuthorityKey } from '@/store/slices/agent-status/pane-authority/agent-pane-authority'
@@ -71,6 +73,7 @@ export function createAgentStatusEventApplicator(
       return 'dropped'
     }
     const programStatus = normalizeProgramStatusFacet(data.programStatus) ?? null
+    const userAttention = normalizeUserAttention(data.userAttention) ?? null
     const routingIndex = options?.batch?.routingIndex ?? createAgentStatusPaneRoutingIndex(store)
     let {
       exists,
@@ -104,7 +107,12 @@ export function createAgentStatusEventApplicator(
     if (!exists) {
       if (data.programStatusOnly === true) {
         // Why not pend: progress ticks would crowd real rows out of the bounded queue.
-        foldProgramStatusIntoPendingRows(pendingAgentStatusEvents, data.paneKey, programStatus)
+        foldProgramStatusIntoPendingRows(
+          pendingAgentStatusEvents,
+          data.paneKey,
+          programStatus,
+          userAttention
+        )
         return 'dropped'
       }
       if (options?.replay === true) {
@@ -174,9 +182,35 @@ export function createAgentStatusEventApplicator(
         worktreeId: data.worktreeId
       })
     }
+    const announceUserAttention = (): void => {
+      const worktreeId = data.worktreeId ?? owningWorktreeId
+      if (worktreeId && data.observeOnly !== true && options?.replay !== true) {
+        announceUserAttentionChange({
+          worktreeId,
+          paneKey,
+          previous: existingStatus?.userAttention,
+          current: userAttention ?? undefined,
+          ownerWindowClosed: data.ownerWindowClosed
+        })
+      }
+    }
     if (data.programStatusOnly === true) {
       // Why after ownership but before staleness: the republished row keeps its old receivedAt.
-      return applyProgramStatusOnlyUpdate(store, options?.batch, paneKey, programStatus)
+      const result = applyProgramStatusOnlyUpdate(
+        store,
+        options?.batch,
+        paneKey,
+        programStatus,
+        userAttention
+      )
+      if (result === 'applied') {
+        if (options?.batch) {
+          options.batch.notificationEffects.push(announceUserAttention)
+        } else {
+          announceUserAttention()
+        }
+      }
+      return result
     }
     if (existingStatus && data.receivedAt < existingStatus.updatedAt) {
       return 'dropped'
@@ -203,8 +237,9 @@ export function createAgentStatusEventApplicator(
       ...(data.promptInteractionKey ? { promptInteractionKey: data.promptInteractionKey } : {}),
       ...(data.restoredUnconfirmed === true ? { restoredUnconfirmed: true } : {}),
       ...(data.observation ? { observation: data.observation } : {}),
-      // Why null: main stitches the pane's current facet onto every publish, so absence means cleared.
+      // Why null: main stitches the pane's current facet and mark onto every publish, so absence means cleared.
       programStatus,
+      userAttention,
       ...(data.paneSleep ? { paneSleep: data.paneSleep } : {})
     }
     if (
@@ -244,6 +279,10 @@ export function createAgentStatusEventApplicator(
     const replayed =
       options?.replay === true || isSeenHostReplay(data, resolvedPayload.state, existingStatus)
     const applyPostCommitNotification = (): void => {
+      // The prompt that answers it arrives as a whole row.
+      if (!replayed) {
+        announceUserAttention()
+      }
       if (statusWorktreeId && (!replayed || resolvedPayload.state === 'working')) {
         observeAgentHookCompletionForNotification({
           paneKey,

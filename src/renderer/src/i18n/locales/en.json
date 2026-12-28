@@ -418,7 +418,8 @@
       "failed": "Failed",
       "workspaceUnread": "Unread in this workspace",
       "unreadTab": "Unread tab",
-      "detailsRow": "Details row"
+      "detailsRow": "Details row",
+      "askedLabel": "A hook or script asked for you: {{label}}"
     },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
@@ -2798,6 +2799,14 @@
           "label": "Large chat history",
           "description": "Suggest deleting chats with their workspace when history takes up too much space."
         }
+      },
+      "userAttention": {
+        "label": "Hook or script asks for you",
+        "description": "A hook or script runs “orca attention set” on an agent’s terminal."
+      },
+      "unreadOnlyWhenAgentNeedsInput": {
+        "label": "Unread only when you are needed",
+        "description": "A turn that only finished leaves no unread dot. Questions, permission prompts, “orca attention set” and bells still do."
       }
     },
     "automaticUpdates": {
@@ -28091,7 +28100,10 @@
     "agentTaskComplete": {
       "fallbackBody": "{{agentLabel}} {{statusText}}."
     },
-    "agentFallback": "Agent"
+    "agentFallback": "Agent",
+    "userAttention": {
+      "title": "{{worktree}} needs you"
+    }
   },
   "sessionSearch": {
     "panel": {

@@ -7,6 +7,7 @@ import {
   collectRemovedAttention,
   dismissReadNotifications,
   sameMarkers,
+  settleAttentionRemovedBy,
   type RemovedAttention
 } from './attention-removal-follow-up'
 import { removePanesAttention, removeTabsAttention } from './subject-attention-transitions'
@@ -71,11 +72,13 @@ export const createWorkspaceAttentionSlice: StateCreator<
   }
   const markCompletionUnread = (paneKey: string, reason: AgentAttentionUnreadReason): void => {
     holdFlagAgain(set, paneKey)
-    set((s) =>
-      s.unreadAgentCompletionPanes[paneKey]
+    set((s) => {
+      const held = s.unreadAgentCompletionPanes[paneKey]
+      // A finish outranks a hook's ask, so taking the ask back leaves the finish unread.
+      return held && (held === reason || held !== 'user-attention')
         ? s
         : { unreadAgentCompletionPanes: { ...s.unreadAgentCompletionPanes, [paneKey]: reason } }
-    )
+    })
   }
   /** Removes every marker of the tabs and dismisses their panes' notifications. */
   const removeAndDismiss = (
@@ -163,6 +166,13 @@ export const createWorkspaceAttentionSlice: StateCreator<
         return
       }
       markCompletionUnread(subjectKey, reason)
+    },
+    withdrawUserAttentionUnread: (paneKey) => {
+      if (get().unreadAgentCompletionPanes[paneKey] === 'user-attention') {
+        settleAttentionRemovedBy(set, get, () =>
+          set((s) => removePanesAttention(s, new Set([paneKey])))
+        )
+      }
     },
     readOnScreenAttention: ({ workspaceIds, targets }, { screenArrived, markersRead }) => {
       // Arriving fulfils "come back to this", even while other tabs still hold markers.

@@ -2,7 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { Button } from '../../ui/button'
-import { BellRing, Bot, CircleDot, EyeOff, MessageCircleQuestion, Siren } from 'lucide-react'
+import {
+  BellRing,
+  Bot,
+  CircleDot,
+  EyeOff,
+  Hand,
+  MailCheck,
+  MessageCircleQuestion,
+  Siren
+} from 'lucide-react'
 import { supportsUnreadIconBadge } from '@/app-shell/platform/unread-icon-badge-support'
 import { useAppStore } from '@/store/index'
 import {
@@ -170,6 +179,20 @@ export function NotificationsPane({
         />
 
         <NotificationSettingToggle
+          icon={<Hand className="size-4" />}
+          label={t('settings.notifications.userAttention.label', 'Hook or script asks for you')}
+          description={t(
+            'settings.notifications.userAttention.description',
+            'A hook or script runs “orca attention set” on an agent’s terminal.'
+          )}
+          checked={notificationSettings.userAttention}
+          disabled={!notificationSettings.enabled}
+          onToggle={() =>
+            void updateNotificationSettings({ userAttention: !notificationSettings.userAttention })
+          }
+        />
+
+        <NotificationSettingToggle
           icon={<Siren className="size-4" />}
           label={t('auto.components.settings.NotificationsPane.6bc7bd7b6e', 'Terminal bell')}
           description={t(
@@ -218,6 +241,24 @@ export function NotificationsPane({
           onToggle={() =>
             void updateNotificationSettings({
               notifyHiddenWorkspaces: !notificationSettings.notifyHiddenWorkspaces
+            })
+          }
+        />
+
+        <NotificationSettingToggle
+          icon={<MailCheck className="size-4" />}
+          label={t(
+            'settings.notifications.unreadOnlyWhenAgentNeedsInput.label',
+            'Unread only when you are needed'
+          )}
+          description={t(
+            'settings.notifications.unreadOnlyWhenAgentNeedsInput.description',
+            'A turn that only finished leaves no unread dot. Questions, permission prompts, “orca attention set” and bells still do.'
+          )}
+          checked={notificationSettings.unreadOnlyWhenAgentNeedsInput}
+          onToggle={() =>
+            void updateNotificationSettings({
+              unreadOnlyWhenAgentNeedsInput: !notificationSettings.unreadOnlyWhenAgentNeedsInput
             })
           }
         />

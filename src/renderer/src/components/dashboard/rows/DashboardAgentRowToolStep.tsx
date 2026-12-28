@@ -8,8 +8,8 @@ type DashboardAgentRowToolStepProps = {
   reservesHeight: boolean
   toolName: string
   toolInput: string
-  /** Said in the step's place: a person's Stop (`agentRowStoppingLabel`) or a program's block. */
-  statusLabel?: string | null
+  /** Said in the step's place: a person's Stop (`agentRowStoppingLabel`), a program's block or a hook's ask. */
+  statusLabel?: React.ReactNode
 }
 
 export function DashboardAgentRowToolStep({

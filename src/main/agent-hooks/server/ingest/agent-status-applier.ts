@@ -1,4 +1,5 @@
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import { isNewTurnEvent } from '#shared/agent-hook-listener/provider-event-routing'
 import { retainHookRootContext } from '#shared/agent-hook-listener/pane-provider-session'
 import {
   needsHookRootEvidence,
@@ -12,6 +13,7 @@ import {
   resolveAgentStatusIdentity,
   shouldSuppressInheritedTerminalStatus
 } from '#shared/agent-status/identity/agent-status-identity'
+import type { AgentStatusObservationOrigin } from '#shared/agent-status/contracts/agent-status-observation'
 import { sameAgentStatusTerminalOwner } from '#shared/agent-status/identity/agent-status-terminal-owner'
 import {
   attachClaudePermissionToolUseId,
@@ -65,7 +67,7 @@ export class AgentStatusApplier {
       watermarks: Pick<ConnectionWatermarks, 'nextReceipt' | 'advance'>
       promptSent: Pick<PromptSentTelemetry, 'trackAccepted'>
       cliWriters: Pick<CliWriterExecutions, 'derive'>
-      facets: Pick<ProgramStatusFacetStore, 'get' | 'claimPrompt'>
+      facets: Pick<ProgramStatusFacetStore, 'get' | 'claimPrompt' | 'setUserAttention'>
       heldStops: Pick<HeldClaudeStops, 'follow'>
       agents: Pick<PaneAgents, 'keepsStoppedRow'>
       terminals: Pick<TerminalPaneHost, 'isStopping'>
@@ -304,6 +306,9 @@ export class AgentStatusApplier {
     onAccepted?.()
     if (!identity.inheritedFromActivePane) {
       this.parts.promptSent.trackAccepted(effectivePayload, previous)
+      if (submitsNextPrompt(effectivePayload, previous, origin)) {
+        this.parts.facets.setUserAttention(effectivePayload.paneKey, null)
+      }
     }
     // Acceptance settles which shells run, and pairing compares the watch.
     const pairedPayload = withPairedClaudeWork(
@@ -334,4 +339,22 @@ export class AgentStatusApplier {
       authorityRestartId: payload.isReplay === true ? undefined : authorityRestartId
     })
   }
+}
+
+/** A prompt answers what the person was asked. A wake-up, or a hook repeating the running turn's prompt, does not. */
+function submitsNextPrompt(
+  event: AgentHookEventPayload,
+  previous: Row | undefined,
+  origin: AgentStatusObservationOrigin
+): boolean {
+  if (event.isReplay === true) {
+    return false
+  }
+  const startsFromRest = previous?.payload.state === 'done' && event.payload.state === 'working'
+  // An agent without hooks proves a prompt only by starting work.
+  return origin === 'osc' || origin === 'process'
+    ? startsFromRest
+    : event.hasExplicitPrompt === true &&
+        (startsFromRest ||
+          (event.source !== undefined && isNewTurnEvent(event.source, event.hookEventName)))
 }

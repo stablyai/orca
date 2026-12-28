@@ -5,6 +5,7 @@ export function getDefaultNotificationSettings(): NotificationSettings {
     enabled: true,
     agentTaskComplete: true,
     agentNeedsInput: true,
+    userAttention: true,
     terminalBell: false,
     suppressWhenFocused: true,
     customSoundId: 'system',
@@ -12,6 +13,7 @@ export function getDefaultNotificationSettings(): NotificationSettings {
     customSoundVolume: 100,
     mutedNotificationSourceIds: [],
     notifyHiddenWorkspaces: false,
-    dockUnreadBadge: false
+    dockUnreadBadge: false,
+    unreadOnlyWhenAgentNeedsInput: false
   }
 }

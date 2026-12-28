@@ -61,6 +61,8 @@ export type SortStampsSources = {
   onStampsWritten: (worktreeId: string) => void
   /** Skips bells from panes outside the owner's host lists (e.g. teammate terminal workers). */
   isHostListPane?: (paneKey: string, worktreeId: string | null | undefined) => boolean
+  /** The setting that keeps unread for turns that need the person. */
+  unreadOnlyWhenAgentNeedsInput?: () => boolean
   now: () => number
 }
 
@@ -97,6 +99,11 @@ export class SortStampsProducer {
   /** News outside any pane, as a member's reply in a group room: stamped and raised as a bell is. */
   noteWorkspaceNews(worktreeId: string, at = this.sources.now()): void {
     this.stamp({ worktreeId, sshHostId: null }, { kind: 'bell' }, at)
+  }
+
+  /** A hook or script asked for the person on this pane: stamped and raised as its bell is. */
+  noteUserAttention(workspace: AgentPaneWorkspace, paneKey: string): void {
+    this.stamp(workspace, { kind: 'bell' }, this.sources.now(), paneKey)
   }
 
   /** A record write may have moved an unread flag; a Done beside a Working pane re-tiers on it. */
@@ -252,7 +259,7 @@ export class SortStampsProducer {
     }
     // Filters never gate this shared dot (clients' Filters differ); banners, sounds and pushes mute per surface.
     const raised =
-      isUnreadNews(event) &&
+      isUnreadNews(event, this.sources.unreadOnlyWhenAgentNeedsInput?.() === true) &&
       !this.sources.isViewing(workspace.worktreeId, paneKey, workspace.sshHostId) &&
       writeUnreadFlag(this.sources.store(), workspace, true)
     // After the raise: whether Done outranks Working depends on the flag this event leaves.

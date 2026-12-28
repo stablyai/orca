@@ -54,7 +54,7 @@ export function slotTargetsFromAgentLines(
 ): SlotTarget[] {
   const targets: SlotTarget[] = []
   for (const { agent, signal } of signals.lines) {
-    if (!TARGET_KINDS.has(signal.kind)) {
+    if (!TARGET_KINDS.has(signal.kind) && !signal.asked) {
       continue
     }
     targets.push({
@@ -159,9 +159,11 @@ function workspaceKey(target: SlotTarget) {
 /** Targets for the one kind a slot shows, newest first; workspace-level unread yields to the agents that explain it. */
 export function slotTargetsOfKind(
   targets: readonly SlotTarget[],
-  kind: SlotLineKind
+  kind: SlotLineKind | 'asked'
 ): SlotTarget[] {
-  const ofKind = targets.filter((target) => target.kind === kind)
+  const ofKind = targets.filter((target) =>
+    kind === 'asked' ? target.asked !== undefined : target.kind === kind
+  )
   const agentTargets = ofKind.filter((target) => target.paneKey !== null)
   const agentTabs = new Set(
     agentTargets.map((target) => `${workspaceKey(target)}\n${paneKeyTabId(target.paneKey!) ?? ''}`)

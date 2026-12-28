@@ -15,7 +15,8 @@ import { toHostSessionPaneKey } from '../../shared/workspace-layout/terminal-sur
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import {
   alertsOnViewedPrompts,
-  isNotificationSourceEnabled
+  isNotificationSourceEnabled,
+  mobileNotificationKind
 } from '../../shared/notifications/notification-source-gate'
 import { notificationDeliveryId } from '../../shared/notifications/notification-delivery-id'
 import { unscopeSharedFolderWorkspaceKey } from '../../shared/workspace/identity/shared-folder-workspace-id'
@@ -85,7 +86,9 @@ export function createNotificationDeliveryService(
       return reserveNotificationCooldown(recentDesktopNotifications, workspaceKey, now)
     }
     const paneKey = JSON.stringify([workspaceKey, request.paneKey])
-    const needsInput = isAgentNeedsInputAlert(request.source, request.agentState)
+    const needsInput =
+      request.source === 'user-attention' ||
+      isAgentNeedsInputAlert(request.source, request.agentState)
     const cooldownKey = needsInput ? paneKey : workspaceKey
     if (!reserveNotificationCooldown(recentDesktopNotifications, cooldownKey, now)) {
       return false
@@ -151,7 +154,7 @@ export function createNotificationDeliveryService(
         return { delivered: false, reason: 'quiet-bot-reply' }
       }
       // Desktop gates must not suppress tray attention.
-      if (request.source === 'agent-task-complete' || request.source === 'terminal-bell') {
+      if (request.source !== 'test') {
         // Linux reports a window on another virtual desktop as visible, so focus decides there.
         const awayFromApp = deps.platform === 'linux' && !deps.isAppFocused()
         if (awayFromApp || !deps.isWindowVisible(deps.findActiveWindow(request))) {
@@ -229,7 +232,7 @@ export function createNotificationDeliveryService(
         deps.dispatchMobileNotification({
           type: 'notification',
           emittedAt: deps.now(),
-          source: request.source,
+          ...mobileNotificationKind(request.source, request.agentState),
           ...(!desktopAllowed ? { desktopAllowed: false } : {}),
           title: options.title,
           body: options.body,
@@ -241,8 +244,6 @@ export function createNotificationDeliveryService(
           ...(request.paneKey ? { paneKey: toHostSessionPaneKey(request.paneKey) } : {}),
           ...(request.executionHost ? { executionHost: request.executionHost } : {}),
           ...(request.notificationId ? { notificationId: request.notificationId } : {}),
-          // Push needs real agent state to distinguish input/completion and silence running agents.
-          ...(request.agentState ? { agentState: request.agentState } : {}),
           ...(request.agentAttentionAt ? { agentTurnId: agentPushTurnId(request) } : {}),
           ...(request.attentionKey ? { attentionKey: request.attentionKey } : {}),
           ...(mobileStructuredOrigin ? { structuredOrigin: mobileStructuredOrigin } : {})

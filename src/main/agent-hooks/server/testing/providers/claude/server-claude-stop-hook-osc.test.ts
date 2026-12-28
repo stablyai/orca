@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { resolveProgramStatusPresentation } from '#shared/program-status/presentation'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { AgentHookServer } from '../../../agent-hook-server'
 import { readSavedStatus } from '../../persistence/last-status.test-fixtures'
@@ -263,4 +264,28 @@ it('does not take a relayed claim that a background shell is watched', () => {
   )
   expect(row()).toMatchObject({ connectionId: 'wsl-1', mainAgent: { state: 'done' } })
   expect(row().mainAgent?.shellEndWatched).toBeUndefined()
+})
+
+// A Stop hook asks for the person while its own turn is still ending, so the two race.
+it('keeps what a hook asked beside the agent state until the next prompt', async () => {
+  const shown = () => resolveProgramStatusPresentation(row()).userAttention?.label
+  expect(server.setUserAttention(PANE, { label: '2 decisions', at: Date.now() })).toBe(true)
+  expect(row().state).toBe('working')
+  await stop()
+  expect(row()).toMatchObject({ state: 'done', userAttention: { label: '2 decisions' } })
+  expect(published).toEqual([`done:${REPLY}`])
+
+  // The agent wakes by itself and hits a permission prompt: its own ask is the one shown.
+  await hook('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' } })
+  await hook('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'ls' } })
+  expect(row().state).toBe('waiting')
+  expect(shown()).toBeUndefined()
+  await stop()
+  expect(shown()).toBe('2 decisions')
+
+  await hook('UserPromptSubmit', { prompt: 'use the first one' })
+  expect(row()).toMatchObject({ state: 'working' })
+  expect(row().userAttention).toBeUndefined()
+  await stop()
+  expect(row().userAttention).toBeUndefined()
 })

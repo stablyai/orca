@@ -1,3 +1,4 @@
+import { pickPaneRowFacets } from '#shared/program-status/user-attention'
 import type { ActivityMarks } from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
 import {
   isFreshNonDoneAgentStatus,
@@ -195,7 +196,7 @@ export function attachRuntimeWorktreeAgentRows(args: {
       ...(source.subagents !== undefined ? { subagents: source.subagents } : {}),
       ...(source.structuredHost === 'owned' ? { structuredHostOwned: true as const } : {}),
       ...(source.hasLivePty ? { hasLivePty: true as const } : {}),
-      ...(source.programStatus ? { programStatus: source.programStatus } : {})
+      ...pickPaneRowFacets(source)
     }
     if (source.children !== undefined || source.subagents !== undefined) {
       row.subagentObservation = isAgentStatusFresh(row, now) ? 'live' : 'unverifiable'

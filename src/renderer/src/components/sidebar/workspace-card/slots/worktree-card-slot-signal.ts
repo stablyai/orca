@@ -6,12 +6,19 @@ import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-ti
 export type SlotLineKind = 'needs' | 'failed' | 'unread' | 'working' | 'seen' | 'idle'
 
 /** `monitoring`: working, but watching rather than taking turns; drawn with its own glyph. */
-export type SlotLineSignal = { kind: SlotLineKind; at: number | null; monitoring?: boolean }
+export type SlotLineSignal = {
+  kind: SlotLineKind
+  at: number | null
+  monitoring?: boolean
+  /** What a hook or script asked the person for on this line, whatever its kind. */
+  asked?: string
+}
 
 /** One right-hand slot: the first exception that applies, otherwise a time, or quiet. */
 export type SlotSignal =
   | { kind: 'needs'; count: number }
   | { kind: 'failed' }
+  | { kind: 'asked'; label: string; count: number }
   | { kind: 'unread'; at: number | null; manual: boolean }
   | { kind: 'working'; at: number | null; monitoring?: boolean }
   | { kind: 'offline' }
@@ -75,12 +82,17 @@ function maxAt(a: number | null, b: number | null): number | null {
 
 export type SlotException = Extract<
   SlotSignal,
-  { kind: 'needs' } | { kind: 'failed' } | { kind: 'unread' } | { kind: 'working' }
+  | { kind: 'needs' }
+  | { kind: 'failed' }
+  | { kind: 'asked' }
+  | { kind: 'unread' }
+  | { kind: 'working' }
 >
 
 const SLOT_EXCEPTION_ORDER: readonly SlotException['kind'][] = [
   'needs',
   'failed',
+  'asked',
   'unread',
   'working'
 ]
@@ -94,6 +106,10 @@ export function slotExceptionsFor(lines: readonly SlotLineSignal[]): SlotExcepti
   }
   if (lines.some((line) => line.kind === 'failed')) {
     exceptions.push({ kind: 'failed' })
+  }
+  const asked = lines.flatMap((line) => line.asked ?? [])
+  if (asked.length > 0) {
+    exceptions.push({ kind: 'asked', label: asked[0], count: asked.length })
   }
   const unread = lines.filter((line) => line.kind === 'unread')
   if (unread.length > 0) {
@@ -113,6 +129,9 @@ export function slotExceptionsFor(lines: readonly SlotLineSignal[]): SlotExcepti
 function mergeSameKind(a: SlotException, b: SlotException): SlotException {
   if (a.kind === 'needs' && b.kind === 'needs') {
     return { kind: 'needs', count: a.count + b.count }
+  }
+  if (a.kind === 'asked' && b.kind === 'asked') {
+    return { ...a, count: a.count + b.count }
   }
   if (a.kind === 'working' && b.kind === 'working') {
     return {

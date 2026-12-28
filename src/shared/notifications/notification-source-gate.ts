@@ -1,3 +1,4 @@
+import type { AgentStatusState } from '../agent-status/contracts/agent-status-types'
 import { isAgentNeedsInputAlert } from './mobile-push-alert'
 import type { HostNotificationSettings, NotificationSettings } from './notification-settings-types'
 
@@ -15,12 +16,25 @@ export function isNotificationSourceEnabled(
   if (source === 'terminal-bell') {
     return settings.terminalBell
   }
+  if (source === 'user-attention') {
+    return settings.userAttention !== false
+  }
   if (source !== 'agent-task-complete') {
     return true
   }
   return isAgentNeedsInputAlert(source, agentState)
     ? settings.agentNeedsInput
     : settings.agentTaskComplete
+}
+
+/** Push gateways and phones drop a source they do not know, so an ask for the person travels as an agent's needs-input alert. */
+export function mobileNotificationKind<Source extends string>(
+  source: Source | 'user-attention',
+  agentState: AgentStatusState | undefined
+): { source: Source | 'agent-task-complete'; agentState?: AgentStatusState } {
+  return source === 'user-attention'
+    ? { source: 'agent-task-complete', agentState: 'waiting' }
+    : { source, ...(agentState ? { agentState } : {}) }
 }
 
 export function alertsOnViewedPrompts(

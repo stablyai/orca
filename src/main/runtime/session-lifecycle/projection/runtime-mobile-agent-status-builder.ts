@@ -1,3 +1,4 @@
+import { pickPaneRowFacets } from '#shared/program-status/user-attention'
 import { normalizeCompatibleAgentStatusEntryForOwner } from '#shared/agent-status/title/agent-title-owner'
 import {
   pickHostTurnEnd,
@@ -87,7 +88,7 @@ function liveHookStatus(inputs: MobilePaneStatusInputs): AgentStatusEntry | null
     ...pickHostTurnEnd(row),
     ...inputs.rowFields,
     ...worktreeField(pty?.worktreeId ?? row.worktreeId),
-    ...(row.programStatus ? { programStatus: row.programStatus } : {}),
+    ...pickPaneRowFacets(row),
     ...(row.paneSleep ? { paneSleep: row.paneSleep } : {})
   })
   // A live question outranks only the shell title that currently obscures it.

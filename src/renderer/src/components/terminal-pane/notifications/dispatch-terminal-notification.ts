@@ -7,6 +7,7 @@ import {
   notificationWorkspaceExecutionHostForOwner,
   notificationSourceForOwner
 } from '../../../../../shared/notifications/notification-source'
+import type { UserAttention } from '#shared/program-status/user-attention'
 import { useAppStore } from '../../../store/index'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
 import { resolveExplicitTerminalTitleAgentType as resolveCommittedTitleAgentType } from '../../../../../shared/agent-status/title/terminal-title-agent-type'
@@ -49,6 +50,7 @@ import {
   deliverAgentAttentionNotification,
   readAgentAttentionNotificationSound
 } from '../../../attention/agent-attention-notification-delivery'
+import { writeAttentionUnread } from '@/attention/write-attention-unread'
 import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
 
 const AGENT_NOTIFICATION_SNAPSHOT_MAX_AGE_MS = 10_000
@@ -83,7 +85,9 @@ function hasFreshActiveHookStatus(
 }
 
 export type TerminalNotificationEvent = TerminalNotificationBinding & {
-  source: 'terminal-bell' | 'agent-task-complete'
+  source: 'terminal-bell' | 'agent-task-complete' | 'user-attention'
+  /** With `user-attention`: what was asked, and when. */
+  userAttention?: UserAttention
   terminalTitle?: string
   agentStatusSnapshot?: AgentCompletionStatusSnapshot
   agentCompletionSource?: AgentCompletionDispatchMeta['source']
@@ -186,10 +190,10 @@ export function dispatchTerminalNotification(
   const attentionDecision = resolveAgentAttention(
     {
       subject: { workspaceId: worktreeId, surfaceKey: event.paneKey },
-      reason: event.source === 'agent-task-complete' ? 'agent-completion' : 'terminal-bell',
-      settlesTurn: event.source === 'agent-task-complete',
+      reason: event.source === 'agent-task-complete' ? 'agent-completion' : event.source,
+      settlesTurn: event.source !== 'terminal-bell',
       // Fresh accepted hooks can arrive before inactive-worktree PTY hydration; title/BEL-only completion still requires live surface evidence.
-      hasFreshActivityEvidence: Boolean(agentStatus),
+      hasFreshActivityEvidence: Boolean(agentStatus) || event.source === 'user-attention',
       coordinatorOnlyNews: () =>
         event.source === 'agent-task-complete' &&
         isCoordinatorOnlyNews(turnState, readOrchestration),
@@ -241,7 +245,11 @@ export function dispatchTerminalNotification(
           // Carry hook timing after PTY teardown so OS/unread events share the same dismissible identity.
           stateStartedAt: agentNotificationStateStartedAt
         })
-      : null
+      : buildAgentNotificationId({
+          worktreeId,
+          paneKey: event.paneKey,
+          stateStartedAt: event.userAttention?.at
+        })
 
   let requested = false
   const requestDelivery = (request: AgentAttentionDeliveryRequest): void => {
@@ -260,6 +268,7 @@ export function dispatchTerminalNotification(
         notificationSourceId: notificationSourceForOwner(owner, state),
         terminalTitle: terminalTitle ?? undefined,
         isActiveWorktree: request.workspaceIsActive,
+        userAttentionLabel: event.userAttention?.label,
         ...agentSnapshot
       },
       sound,
@@ -271,7 +280,7 @@ export function dispatchTerminalNotification(
   // push, tray dot); the unread writes above the delivery still run.
   const deliveryMuted = isWorktreeNotificationDeliveryMuted(state, worktreeId)
   applyAgentAttention(attentionDecision, {
-    unread: state.markAgentAttentionUnread,
+    unread: (write) => writeAttentionUnread(state, write, event.source, turnState),
     requestDelivery: deliveryMuted ? () => {} : requestDelivery
   })
   return requested

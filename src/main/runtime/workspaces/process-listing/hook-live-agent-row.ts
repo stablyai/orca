@@ -1,3 +1,4 @@
+import { pickPaneRowFacets } from '#shared/program-status/user-attention'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   pickHostTurnEnd,
@@ -15,6 +16,7 @@ export type HookLiveAgentRow = Pick<
   | 'turnEndDisposition'
   | 'worktreeId'
   | 'programStatus'
+  | 'userAttention'
   | 'paneSleep'
 >
 
@@ -26,7 +28,7 @@ export function toHookLiveAgentRow(row: AgentStatusIpcPayload): HookLiveAgentRow
     stateStartedAt: row.stateStartedAt ?? row.receivedAt,
     ...pickHostTurnEnd(row),
     ...(row.worktreeId ? { worktreeId: row.worktreeId } : {}),
-    ...(row.programStatus ? { programStatus: row.programStatus } : {}),
+    ...pickPaneRowFacets(row),
     ...(row.paneSleep ? { paneSleep: row.paneSleep } : {})
   }
 }

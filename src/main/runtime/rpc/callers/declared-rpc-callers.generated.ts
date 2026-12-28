@@ -2732,6 +2732,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     teammate: { class: 'scoped', hostWindow: 'none' }
   },
   'terminal.setPaneTitle': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'terminal.setUserAttention': { phone: 'refused', teammate: 'refused' },
   'terminal.setViewerColors': { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
   'terminal.show': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
   'terminal.sleep': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },

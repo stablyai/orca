@@ -55,6 +55,7 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
       candidate.agentNeedsInput,
       booleanOr(candidate.agentTaskComplete, defaults.agentNeedsInput)
     ),
+    userAttention: booleanOr(candidate.userAttention, defaults.userAttention),
     terminalBell: booleanOr(candidate.terminalBell, defaults.terminalBell),
     suppressWhenFocused: booleanOr(candidate.suppressWhenFocused, defaults.suppressWhenFocused),
     customSoundId,
@@ -70,7 +71,11 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
       candidate.notifyHiddenWorkspaces,
       defaults.notifyHiddenWorkspaces
     ),
-    dockUnreadBadge: booleanOr(candidate.dockUnreadBadge, defaults.dockUnreadBadge)
+    dockUnreadBadge: booleanOr(candidate.dockUnreadBadge, defaults.dockUnreadBadge),
+    unreadOnlyWhenAgentNeedsInput: booleanOr(
+      candidate.unreadOnlyWhenAgentNeedsInput,
+      defaults.unreadOnlyWhenAgentNeedsInput
+    )
   }
 }
 

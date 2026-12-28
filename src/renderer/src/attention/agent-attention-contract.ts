@@ -4,6 +4,7 @@
 export type AgentAttentionUnreadReason =
   | 'agent-completion'
   | 'terminal-bell'
+  | 'user-attention'
   | 'manual-mark-unread'
   | 'legacy'
 
