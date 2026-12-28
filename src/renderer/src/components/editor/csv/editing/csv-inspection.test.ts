@@ -12,3 +12,8 @@ it('keeps distinct exponents when scores round to zero or infinity', () => {
     5, 4, 3, 1, 2
   ])
 })
+
+it('sorts Swiss franc amounts with straight and curly thousands separators by value', () => {
+  const rows = [['price'], ["CHF\u00a01'250.500"], ['CHF 99.000'], ['CHF 5.250'], ['CHF 1’000.250']]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([3, 2, 4, 1])
+})

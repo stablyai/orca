@@ -1,6 +1,7 @@
 import React from 'react'
 import { Minus, Plus, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { ConflictResolution } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
@@ -183,7 +184,7 @@ export function SourceControlUncommittedSections(props: {
                 </div>
               }
             />
-            {!isCollapsed && (
+            <Collapse open={!isCollapsed}>
               <div className={embedded ? 'py-px' : undefined}>
                 <SourceControlSectionFileList
                   treeRows={props.visibleTreeRowsBySection[id] ?? []}
@@ -216,7 +217,7 @@ export function SourceControlUncommittedSections(props: {
                   workingTreeAbsentPaths={props.workingTreeAbsentPaths}
                 />
               </div>
-            )}
+            </Collapse>
           </div>
         )
       })}
