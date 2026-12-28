@@ -29,7 +29,6 @@ async function sendPinnedPrompt(
     ? { hostCommand: false, interactionPrefix: null }
     : classifyNativeChatStructuredSubmission(agent, prompt, false, transport)
   const reveal = transport.captureAdmittedReveal?.() ?? transport.onSubmitted
-  const followUp = transport.sendFollowUp
   let returned = false
   try {
     const { accepted, error, refusedWhile, revealsTranscript } =
@@ -42,9 +41,7 @@ async function sendPinnedPrompt(
           // The message box's draft is the person's own; this message never came from it.
           callerKeepsText: true,
           // One click never cuts into the running turn, even where typed follow-ups steer.
-          ...(followUp?.action === 'steer' && followUp.offersChoice
-            ? { alternate: true as const }
-            : {}),
+          waitsItsTurn: true,
           // Taken by the chat, then turned away: with the text kept here, nothing else says so.
           onSettled: (outcome) => {
             if (outcome === 'returned') {
