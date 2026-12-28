@@ -164,12 +164,93 @@ function extractEsImportSpecifierAtColumn(
   return null
 }
 
-/** Strips `#` comments before unfolding `\` continuations so comments with `)` or trailing `\` cannot truncate Python imports. */
+/** Strips Python strings and `#` comments before unfolding `\` continuations so strings or comments cannot fabricate or truncate Python imports. */
 export function normalizePythonImportText(importText: string): string {
-  if (!importText.includes('#') && !importText.includes('\\')) {
+  if (
+    !importText.includes('#') &&
+    !importText.includes('\\') &&
+    !importText.includes('"') &&
+    !importText.includes("'")
+  ) {
     return importText
   }
-  return importText.replace(/#[^\r\n]*/g, '').replace(/\\\r?\n/g, ' ')
+
+  let out = ''
+  let i = 0
+  const len = importText.length
+  while (i < len) {
+    const ch = importText[i]
+
+    if (ch === '"' || ch === "'") {
+      const triple = importText[i + 1] === ch && importText[i + 2] === ch
+      out += triple ? '   ' : ' '
+      i += triple ? 3 : 1
+      while (i < len) {
+        const cur = importText[i]
+        if (cur === '\\') {
+          if (importText[i + 1] === '\r' && importText[i + 2] === '\n') {
+            out += ' \r\n'
+            i += 3
+          } else if (importText[i + 1] === '\n' || importText[i + 1] === '\r') {
+            out += ` ${importText[i + 1]}`
+            i += 2
+          } else {
+            out += '  '
+            i += 2
+          }
+          continue
+        }
+        if (triple) {
+          if (cur === ch && importText[i + 1] === ch && importText[i + 2] === ch) {
+            out += '   '
+            i += 3
+            break
+          }
+          out += cur === '\n' || cur === '\r' ? cur : ' '
+          i += 1
+        } else {
+          if (cur === ch) {
+            out += ' '
+            i += 1
+            break
+          }
+          if (cur === '\n' || cur === '\r') {
+            out += cur
+            i += 1
+            break
+          }
+          out += ' '
+          i += 1
+        }
+      }
+      continue
+    }
+
+    if (ch === '#') {
+      i += 1
+      while (i < len && importText[i] !== '\n' && importText[i] !== '\r') {
+        i += 1
+      }
+      continue
+    }
+
+    if (ch === '\\') {
+      if (importText[i + 1] === '\r' && importText[i + 2] === '\n') {
+        out += ' '
+        i += 3
+        continue
+      }
+      if (importText[i + 1] === '\n') {
+        out += ' '
+        i += 2
+        continue
+      }
+    }
+
+    out += ch
+    i += 1
+  }
+  return out
 }
 
 /** Finds an import in `sourceText` that binds `symbolName` locally (relative or tsconfig alias). */

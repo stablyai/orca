@@ -73,7 +73,11 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
         ''
       ].join('\n'),
       '/repo/app/auth.py': ['def verify():', '    return True', ''].join('\n'),
-      '/repo/app/other.py': ['def refund():', '    return 99', ''].join('\n')
+      '/repo/app/other.py': ['def refund():', '    return 99', ''].join('\n'),
+      '/repo/app/pkg/__init__.py': ['example = "#\\', 'from .other import \\', 'refund#"', ''].join(
+        '\n'
+      ),
+      '/repo/app/pkg/refund.py': ['def run():', '    return 3', ''].join('\n')
     }
     const searchFiles = vi.fn(async () => ({
       files: [{ filePath: '/repo/app/other.py', relativePath: 'app/other.py', matches: [] }],
@@ -178,6 +182,23 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
       host
     )
     expect(modDefs.map((d) => `${d.relativePath}:${d.line}`)).toEqual(['app/auth.py:1'])
+
+    // 4. `#` and `\` inside ordinary Python string literals in `__init__.py` must not fabricate an import.
+    const submoduleDefs = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/app/use_pkg.py',
+        relativePath: 'app/use_pkg.py',
+        languageId: 'python',
+        sourceText: ['from .pkg import refund', 'refund'].join('\n'),
+        lineText: 'refund',
+        lineNumber: 2,
+        column: 1,
+        symbolName: 'refund'
+      },
+      host
+    )
+    expect(submoduleDefs.map((d) => `${d.relativePath}:${d.line}`)).toEqual(['app/pkg/refund.py:1'])
 
     expect(searchFiles).not.toHaveBeenCalled()
   })
