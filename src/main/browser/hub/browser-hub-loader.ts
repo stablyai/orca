@@ -164,6 +164,19 @@ async function fileExists(path: string): Promise<boolean> {
   }
 }
 
+/** Local profile files (saved profiles, extensions, route cleanup) that require loading the hub. */
+export async function browserHubNeededFromLocalFiles(options: {
+  browserSessionMetaFile: string
+  routeMaintenance: Promise<boolean>
+}): Promise<boolean> {
+  const [hasMeta, hasExtensions, hasRouteWork] = await Promise.all([
+    fileExists(options.browserSessionMetaFile),
+    hasPersistedBrowserExtensionFiles(),
+    options.routeMaintenance
+  ])
+  return hasMeta || hasExtensions || hasRouteWork
+}
+
 /** Saved tabs, profiles, extensions and outstanding route cleanup need the hub at startup. */
 export async function browserHubNeededAtStartup(options: {
   savedBrowserTabs: SavedBrowserTabsSource
@@ -174,10 +187,5 @@ export async function browserHubNeededAtStartup(options: {
   if (options.isServeMode || hasSavedBrowserTabs(options.savedBrowserTabs)) {
     return true
   }
-  const [hasMeta, hasExtensions, hasRouteWork] = await Promise.all([
-    fileExists(options.browserSessionMetaFile),
-    hasPersistedBrowserExtensionFiles(),
-    options.routeMaintenance
-  ])
-  return hasMeta || hasExtensions || hasRouteWork
+  return browserHubNeededFromLocalFiles(options)
 }

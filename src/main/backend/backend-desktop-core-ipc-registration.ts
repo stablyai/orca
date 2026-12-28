@@ -4,13 +4,16 @@ import {
   GetSshTargetResultSchema,
   type ApproveUncHostResult,
   type AuthorizeLocalPathResult,
+  type BrowserStartupStateResult,
   type GetSshTargetResult,
+  type ListLocalSshTargetIdsResult,
   type PermitShellNetworkPathsResult,
   type StoreLocalChatAttachmentResult
 } from '#shared/backend/backend-desktop-core-contract'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { collectBackendBrowserStartupState } from './backend-browser-startup'
 import type { BackendExposedCoreServices } from './core-runtime'
 
 export type BackendDesktopCoreCallsDeps = {
@@ -26,6 +29,8 @@ type BackendDesktopCoreResult =
   | PermitShellNetworkPathsResult
   | GetSshTargetResult
   | ApproveUncHostResult
+  | ListLocalSshTargetIdsResult
+  | BrowserStartupStateResult
   | true
 
 /** Handles main-only `desktop:core` questions against the backend's Store and attachment store. */
@@ -86,6 +91,12 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
             await createStoreShellCorePort(store).approveUncHost(req.args.host, req.args.persist)
           )
         }
+      }
+      if (req.call === 'listLocalSshTargetIds') {
+        return store.getSshTargets().map((target) => target.id)
+      }
+      if (req.call === 'getBrowserStartupState') {
+        return collectBackendBrowserStartupState(store)
       }
       const [
         { ensureStructuredAgentSessionHostUnlessRefused },
