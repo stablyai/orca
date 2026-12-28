@@ -85,7 +85,7 @@ export async function applySpaceReclaimOnHost(
     }
   }
   try {
-    return await callRuntimeRpc<SpaceReclaimApplyResult>(
+    return await callRuntimeRpc(
       target,
       'workspaceSpace.reclaimApply',
       { scanId, candidateId },
