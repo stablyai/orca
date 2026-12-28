@@ -20,6 +20,8 @@ export type ParsedListItem = {
   wrapIndent?: number
   /** The item's own lines, first included, when they hold a fence or a block after a blank line. */
   blockSource?: ListBlockLine[]
+  /** An empty item written with nothing after its marker, so it saves the same way. */
+  bareMarker?: boolean
   /** A nested item with a blank line above it, written back so its list stays loose. */
   blankBefore?: boolean
   children: ListChild[]
@@ -94,6 +96,42 @@ export function parseListLine(line: string): ParsedListItem | null {
     text: task ? (task[2] ?? '') : rawText,
     children: []
   }
+}
+
+// A marker with no text is an empty item only beside a sibling item; alone it stays text.
+function parseEmptySibling(
+  line: string,
+  next: string,
+  levels: readonly { indent: number; item?: ParsedListItem }[] = []
+): ParsedListItem | null {
+  const match = line.match(/^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]*$/)
+  if (!match) {
+    return null
+  }
+  const indent = indentationWidth(match[1] ?? '')
+  // Indented text under the marker belongs to it; this reader can't keep that, so leave the source as text.
+  if (next.trim() && leadingIndentWidth(next) > indent && !parseListLine(next)) {
+    return null
+  }
+  const ordered = /^\d/.test(match[2] ?? '')
+  const isSibling = (item?: ParsedListItem | null) =>
+    item?.indent === indent && item.ordered === ordered
+  return levels.some((level) => isSibling(level.item)) || isSibling(parseListLine(next))
+    ? {
+        indent,
+        ordered,
+        orderedNumber: ordered ? Number.parseInt(match[2]!, 10) : null,
+        task: null,
+        text: '',
+        bareMarker: !/[ \t]$/.test(line),
+        children: []
+      }
+    : null
+}
+
+/** Whether a list begins with an empty item above its first written one. */
+export function opensWithEmptyItem(line: string, next: string): boolean {
+  return parseEmptySibling(line, next) !== null
 }
 
 /** Which of the three list shapes an item belongs to; a run of one kind becomes one list. */
@@ -347,7 +385,7 @@ export function parseListTree(
       next += 1
     }
     const line = lines[next] ?? ''
-    const item = parseListLine(line)
+    const item = parseListLine(line) ?? parseEmptySibling(line, lines[next + 1] ?? '', stack)
     const belowHtml =
       next === index &&
       (!item || item.indent < stack.at(-1)!.column) &&

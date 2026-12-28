@@ -6,6 +6,7 @@ import {
   isBlockStart,
   isThematicBreak,
   parseListTree,
+  opensWithEmptyItem,
   trimQuoteText
 } from './markdown-list-parse'
 import { literalCorruptsHeading, readHeading } from './markdown-headings'
@@ -279,7 +280,10 @@ export function markdownToHtml(scope: RichMarkdownEditorScope, markdown: Markdow
       index = 0
       continue
     }
-    if (/^\s*(?:[-*+]|\d+[.)])[^\S\r\n\u2028\u2029]+/.test(line)) {
+    if (
+      /^\s*(?:[-*+]|\d+[.)])[^\S\r\n\u2028\u2029]+/.test(line) ||
+      opensWithEmptyItem(line, lines[index + 1] ?? '')
+    ) {
       const list = parseListTree(lines, index, (row) => quoteEnds.has(sourceOffset + row))
       // Empty marker produces no list item and no index progress; fall through as text instead of continuing forever.
       if (list.nextIndex > index) {
