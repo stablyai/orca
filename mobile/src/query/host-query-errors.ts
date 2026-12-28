@@ -4,7 +4,8 @@ import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { isLogicalClientCutoverError } from '../transport/connection/logical-client-cutover-error'
 import { GITHUB_CONNECTION_CHANGED } from '../source-control/review/github-operations/github-target-invocation'
 
-export const CUTOVER_RETRY_DELAY_MS = 250
+// Replacement is already authenticated on cutover; retry promptly so foreground reads recover in one RTT.
+export const CUTOVER_RETRY_DELAY_MS = 25
 
 /** A read whose answers came over two connections: it reads again at once, on the newest connection. */
 export class ReadCrossedReconnectError extends Error {
