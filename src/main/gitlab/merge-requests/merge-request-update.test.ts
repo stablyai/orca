@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { UpdateMr } from '../../../shared/rpc-contract/source-control/gitlab-params'
+import { UpdateMr } from '#shared/rpc-contract/source-control/gitlab-params'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import { _resetKnownHostsCache } from '../projects/gitlab-known-host-probe'
 import { readGitLabReviewAccess } from './merge-request-access'

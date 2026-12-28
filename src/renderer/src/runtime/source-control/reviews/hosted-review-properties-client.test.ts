@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import type { Repo } from '#shared/repository/repo-types'
 import { gitLabApiFor } from '../../repository-gitlab/gitlab-owner-api'
 import { clearRuntimeCompatibilityCache } from '../../rpc/compatibility/runtime-compatibility-cache'
 import { createCompatibleRuntimeStatusResponse } from '../../rpc/testing/runtime-compatibility-test-fixture'

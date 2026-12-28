@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
-import { HOSTED_REVIEW_PROPERTIES_RUNTIME_CAPABILITY } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { HOSTED_REVIEW_PROPERTIES_RUNTIME_CAPABILITY } from '#shared/source-control/runtime/source-control-runtime-capabilities'
 import { clearRuntimeCompatibilityCache } from './runtime-compatibility-cache'
 import { runtimeEnvironmentCapabilityProof } from './runtime-capability-proof'
 import { createCompatibleRuntimeStatusResponse } from '../testing/runtime-compatibility-test-fixture'

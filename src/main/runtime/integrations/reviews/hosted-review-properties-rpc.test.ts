@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { glabExecFileAsync } from '../../../git/command-runner/hosted-cli/glab-exec-file'
 import { OrcaRuntimeService } from '../../orca-runtime'

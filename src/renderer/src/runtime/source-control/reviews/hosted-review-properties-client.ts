@@ -1,14 +1,14 @@
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import type {
   HostedReviewPropertiesParams,
   HostedReviewPropertiesResult
-} from '../../../../../shared/rpc-contract/source-control/hosted-review-params'
+} from '#shared/rpc-contract/source-control/hosted-review-params'
 import {
   HOSTED_REVIEW_PROPERTIES_RUNTIME_CAPABILITY,
   MOBILE_GITHUB_MARK_PR_DRAFT_RUNTIME_CAPABILITY
-} from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+} from '#shared/source-control/runtime/source-control-runtime-capabilities'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentCapabilityProof } from '../../rpc/compatibility/runtime-capability-proof'
 import { forgeCredentialTarget } from '../forge/forge-credential-target'

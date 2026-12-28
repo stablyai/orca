@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type {
   HostedReviewPropertiesParams,
   HostedReviewPropertiesResult
-} from '../../../../shared/rpc-contract/source-control/hosted-review-params'
+} from '#shared/rpc-contract/source-control/hosted-review-params'
 import { acquire, release } from '../../execution/github-operation-slots'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
 import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'

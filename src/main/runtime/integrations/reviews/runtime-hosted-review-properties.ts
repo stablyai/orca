@@ -1,8 +1,8 @@
 import type {
   HostedReviewPropertiesParams,
   HostedReviewPropertiesResult
-} from '../../../../shared/rpc-contract/source-control/hosted-review-params'
-import { parseRoutableExecutionHostId } from '../../../../shared/execution-host/execution-host'
+} from '#shared/rpc-contract/source-control/hosted-review-params'
+import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
 import { readGitHubReviewAccess } from '../../../github/client/lookup/pr-review-access'
 import { readGitLabReviewAccess } from '../../../gitlab/merge-requests/merge-request-access'
 import { hostedReviewSshConnectionId } from '../../../source-control/hosted-review-execution-host'
