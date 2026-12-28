@@ -1,15 +1,17 @@
 ---
 name: orca-chat-visuals
-description: Show a chart, diagram, table, report or mockup inline in this Orca chat as an HTML
-  page. Use when a visual would help the user understand your answer. Only available when the
-  ORCA_CHAT_SCRATCH_DIR environment variable is set.
+description: Explain workflows in Orca chat with Mermaid flowcharts. Use inline HTML for charts,
+  tables, reports, mockups or interactive visuals when they help the reader. Only available when
+  the ORCA_CHAT_SCRATCH_DIR environment variable is set.
 user-invocable: false
 ---
 
 # Inline visuals in an Orca chat
 
-Orca can show an HTML page inside your reply. Use one whenever a visual would make the answer
-clearer.
+Follow the user’s requested format. Otherwise, when explaining a workflow with handoffs, decisions,
+or retries in Orca native chat, show it in a fenced `mermaid` flowchart. Use short labels and label
+decision branches. For Slack or another destination that cannot render Mermaid, describe the steps
+in plain text. For interactive visuals in Orca chat, use an inline HTML page.
 
 ## Writing the page
 
