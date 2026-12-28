@@ -5,7 +5,6 @@ import { isValidTerminalTabId } from '../../../../shared/workspace-layout/termin
 import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
 import { getProvider } from '../../../providers/pty/registry'
 import {
-  isClaudeLaunchCommand,
   recoverFreshSpawnProviderRouting,
   routesFreshSpawnsToLocalProvider
 } from '../../../pty/host-env/fresh-spawn-routing'
@@ -21,7 +20,7 @@ import {
 } from './spawn-state'
 import { localPtySpawnCwd } from '../../../pty/host-env/spawn-cwd'
 import { resolvePtySpawnStartupTarget } from '../../../pty/host-env/spawn-startup-target'
-import { resolvePtySpawnHostEnv } from '../spawn/spawn-host-env'
+import { isClaudePtyLaunch, resolvePtySpawnHostEnv } from '../spawn/spawn-host-env'
 import { droppedCodexResumeAgentCommand } from '../../../pty/host-env/codex-resume'
 import type { RuntimeCodexRestartEntry } from '../../../pty/host-env/codex-restart-runtime'
 import { ptySpawnPaneFromIds, stampPtySpawnPaneEnv } from '../../../pty/host-env/spawn-pane-env'
@@ -57,7 +56,6 @@ export async function prepareRuntimePtySpawn(
   if (freshSpawnRecovery) {
     await freshSpawnRecovery
   }
-  ctx.isClaudeLaunch = !ctx.preAdoptedStablePane && isClaudeLaunchCommand(args.command)
   ctx.isDaemonHostSpawn =
     !(ctx.provider instanceof LocalPtyProvider) && !routesFreshSpawnsToLocalProvider(ctx.provider)
   ctx.callerRequestedSessionId = args.sessionId
@@ -109,6 +107,9 @@ export async function prepareRuntimePtySpawn(
   ctx.gitBashAvailable = target.gitBashAvailable
   ctx.wslHoldReadAnchor = target.wslHoldReadAnchor
   ctx.codexSelectionTarget = target.codexSelectionTarget
+  ctx.isClaudeLaunch =
+    !ctx.preAdoptedStablePane &&
+    isClaudePtyLaunch(args, ctx.codexSelectionTarget, ctx.deps.getSettings)
   args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
   ctx.claudeAuth =
     ctx.isClaudeLaunch && ctx.deps.prepareClaudeAuth

@@ -2,13 +2,13 @@ import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/profiles/
 import { mintPtySessionId } from '../../../daemon/sessions/pty-session-id'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import {
-  isClaudeLaunchCommand,
   recoverFreshSpawnProviderRouting,
   routesFreshSpawnsToLocalProvider
 } from '../../../pty/host-env/fresh-spawn-routing'
 import { getProvider } from '../../../providers/pty/registry'
 import { resolvePtySpawnStartupTarget } from '../../../pty/host-env/spawn-startup-target'
 import type { PtyIpcSpawnState } from './spawn-state'
+import { isClaudePtyLaunch } from '../spawn/spawn-host-env'
 import { localPtySpawnCwd } from '../../../pty/host-env/spawn-cwd'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
@@ -82,7 +82,6 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
       }
     }
   }
-  ctx.isClaudeLaunch = !ctx.preAdoptedStablePane && isClaudeLaunchCommand(args.command)
   // Stable caller IDs preserve reconnect state; failure cleanup must remove only IDs minted by this request.
   const target = await resolvePtySpawnStartupTarget({
     worktreeId: args.worktreeId,
@@ -120,6 +119,9 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
   ctx.wslHoldReadAnchor = target.wslHoldReadAnchor
   ctx.codexSelectionTarget = target.codexSelectionTarget
   ctx.spawnTiming.mark('preflight')
+  ctx.isClaudeLaunch =
+    !ctx.preAdoptedStablePane &&
+    isClaudePtyLaunch(args, ctx.codexSelectionTarget, ctx.deps.getSettings)
   args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
   ctx.claudeAuth =
     ctx.isClaudeLaunch && ctx.deps.prepareClaudeAuth

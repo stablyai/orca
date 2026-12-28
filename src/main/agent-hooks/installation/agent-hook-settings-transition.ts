@@ -63,7 +63,9 @@ export function agentHookTransition(
   const admission = readAgentHookAdmission(before)
   const unchanged = { patch: {}, targets: [] }
   if (!admission) {
-    return unchanged
+    return row?.retry === 'saved' && !row.enabled
+      ? { patch: {}, targets: row.agents, remove: true }
+      : unchanged
   }
   const { agentStatusHooksEnabled } = before
   if (typeof edit.agentStatusHooksEnabled === 'boolean') {

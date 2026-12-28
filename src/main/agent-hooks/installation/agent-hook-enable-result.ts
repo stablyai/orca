@@ -40,11 +40,12 @@ export async function setAgentHookRow(
   const agents = targets(field(args, 'agents'))
   const enabled = field(args, 'enabled')
   const admitted = readAgentHookAdmission(store.getSettings())
-  if (!agents.length || typeof enabled !== 'boolean' || !admitted) {
-    throw new Error('Invalid agent hook row')
-  }
   const retry = (['saved', 'unsaved'] as const).find((name) => name === field(args, 'retry'))
   const origin = field(args, 'origin') === 'master' ? 'master' : undefined
+  const retryRemoval = origin === 'master' && retry === 'saved' && enabled === false
+  if (!agents.length || typeof enabled !== 'boolean' || (!admitted && !retryRemoval)) {
+    throw new Error('Invalid agent hook row')
+  }
   const edit = await saveAgentHookEdit(store, {}, { agents, enabled, origin, retry })
   const statuses = await edit.hookResult
   // A newer choice can supersede this removal.

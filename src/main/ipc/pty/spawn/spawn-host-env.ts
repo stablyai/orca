@@ -37,9 +37,30 @@ import {
 } from '../../../pty/host-env/codex-home'
 import { bindCodexResumeDispatchValidator, isPtyReattach } from '../../../pty/host-env/codex-resume'
 import { inheritOmpLaunchEnvironment } from '../../../pty/host-env/omp-launch-environment'
+import { isClaudeLaunchCommand } from '../../../pty/host-env/fresh-spawn-routing'
 import { createPtyHostBaseEnv, promoteAgentTeamsShimPath } from '../../../pty/host-env/path'
 import type { PtySpawnHostEnv, PtySpawnHostEnvArgs } from './spawn-host-env-types'
 import { clearProviderPtyState } from '../provider/state-cleanup'
+
+export function isClaudePtyLaunch(
+  {
+    command,
+    launchAgent,
+    env
+  }: Partial<Pick<PtySpawnHostEnvArgs, 'command' | 'launchAgent' | 'env'>>,
+  target: PtySpawnHostEnvArgs['codexSelectionTarget'],
+  getSettings: PtySpawnHostEnvArgs['deps']['getSettings']
+): boolean {
+  if (isClaudeLaunchCommand(command)) {
+    return true
+  }
+  // The WSL relay needs the routed profile even when a setup gate or wrapper hides Claude.
+  return (
+    target.runtime === 'wsl' &&
+    (launchAgent === 'claude' || launchAgent === 'claude-agent-teams') &&
+    !!terminalHookLaunch(launchAgent, command, env, 'wsl.exe', getSettings)
+  )
+}
 
 /**
  * Every spawn but a passive restore is a launch someone asked for, so its prep may start the WSL

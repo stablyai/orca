@@ -101,7 +101,8 @@ export function reconcileCodexHooksForLaunch(): Promise<HookResult> {
 }
 
 export async function resolveCodexHookAccountHomes(): Promise<CodexHookAccountHomes | undefined> {
-  return config?.isAdmitted?.() === false ? undefined : config?.resolveAccountHomes?.()
+  // Opt-out also covers account homes populated before we tracked hook choices.
+  return config?.resolveAccountHomes?.()
 }
 
 /** Status follows the next native pane's home; CLI processes default to ~/.codex. */

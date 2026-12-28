@@ -329,10 +329,10 @@ describe('managed hook selection', () => {
     return reconciliation.settledForTesting()
   }
 
-  it('removes managed hooks from a separate account on explicit off, preserving user hooks', async () => {
+  it('removes managed hooks from an older profile’s separate account, preserving user hooks', async () => {
     const { runtimeHomePath, runtimeHooks, systemHooks } = codexHomes()
     writeFileSync(systemHooks, codexStopHook('keep-me'))
-    let settings = { ...allSelected, agentStatusHooksEnabled: true }
+    let settings = { agentHookAdmission: undefined, agentStatusHooksEnabled: true }
     await startAccount(runtimeHomePath, () => settings)
     const launch = createCodexRuntimeHomeLaunchPreparation({
       getRuntimeHome: () => ({ prepareForCodexLaunchAsync: async () => runtimeHomePath }),

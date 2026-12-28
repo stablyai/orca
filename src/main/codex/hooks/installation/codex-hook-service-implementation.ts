@@ -183,6 +183,9 @@ export class CodexHookService {
         !isCodexWslRuntimeHome(runtimeHomePath, target)
           ? runtimeHomePath
           : undefined
+      if (userHome && !isHooksEnabled()) {
+        return this.refreshRuntimeUserHooksForLaunchPrep(userHome, configPreparation)
+      }
       return this.localLaunchPreparation.mirrorConfigForLaunchPrep(configPreparation, userHome)
     }
     if (isHooksEnabled()) {
