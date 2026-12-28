@@ -86,6 +86,8 @@ export function SettingsRow({
 type SettingsSwitchRowProps = {
   label: React.ReactNode
   description?: React.ReactNode
+  /** Id of a description that is not shown under the label. */
+  describedBy?: string
   labelAccessory?: React.ReactNode
   note?: React.ReactNode
   checked: boolean
@@ -99,6 +101,7 @@ type SettingsSwitchRowProps = {
 export function SettingsSwitchRow({
   label,
   description,
+  describedBy,
   labelAccessory,
   note,
   checked,
@@ -124,7 +127,7 @@ export function SettingsSwitchRow({
       control={
         <Switch
           id={switchId}
-          aria-describedby={descriptionId}
+          aria-describedby={descriptionId ?? describedBy}
           checked={checked}
           onCheckedChange={onChange}
           disabled={disabled}

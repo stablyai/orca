@@ -1,3 +1,4 @@
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { appStarSourceSchema } from '../../github/repositories/gh-star-source'
@@ -42,6 +43,17 @@ export const activityBarPositionChangedSchema = lazyZodSchema(() =>
   z.object({ position: activityBarPositionSchema }).strict()
 )
 
+export const USAGE_MACHINE_SWITCH_OUTCOMES = [
+  'retained',
+  'detached',
+  'closed',
+  'collapsed'
+] as const
+
+export const usageMachineSwitchOutcomeSchema = lazyZodSchema(() =>
+  z.object({ outcome: z.enum(USAGE_MACHINE_SWITCH_OUTCOMES) }).strict()
+)
+
 export const appOpenedSchema = lazyZodSchema(() =>
   z
     .object({
@@ -50,6 +62,9 @@ export const appOpenedSchema = lazyZodSchema(() =>
       agent_dashboard_enabled: z.boolean().optional(),
       bun_aot_runtime_enabled: z.boolean().optional(),
       automatic_account_switching: z.boolean().optional(),
+      automatic_account_switch_disabled_providers: z
+        .array(z.enum(AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS))
+        .optional(),
       signing_provider: signingProviderSchema.optional(),
       // App rail adoption at launch, whichever way a profile turned it on.
       app_rail_enabled: z.boolean().optional(),
@@ -88,6 +103,19 @@ export const mainWindowLaunchFailedSchema = lazyZodSchema(() =>
 
 export const appEventSchemas = {
   app_opened: appOpenedSchema,
+  automatic_account_switch_provider_changed: lazyZodSchema(() =>
+    z.strictObject({
+      provider: z.enum(AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS),
+      enabled: z.boolean()
+    })
+  ),
+  account_page_action: lazyZodSchema(() =>
+    z.strictObject({
+      provider: z.enum(AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS),
+      action: z.enum(['switch', 'pause', 'resume', 'sign_in_again', 'add_cli_login']),
+      from: z.enum(['account_row', 'provider_row', 'menu'])
+    })
+  ),
   main_window_launch_failed: mainWindowLaunchFailedSchema,
   open_performance_summary: openPerformanceSummarySchema
 } as const

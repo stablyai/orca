@@ -4916,7 +4916,8 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Arbeitsbereich-Ports sind für diesen Ausführungs-Host nicht verfügbar."
+        "targetUnavailable": "Arbeitsbereich-Ports sind für diesen Ausführungs-Host nicht verfügbar.",
+        "managementUnsupported": "Die verbundene Laufzeitumgebung unterstützt noch keine Arbeitsbereich-Portverwaltung."
       }
     },
     "hooks": {
@@ -8677,6 +8678,7 @@
           "placementsChecked_other": "{{count}} Installationsorte geprüft."
         },
         "SkillInstallTargetFields": {
+          "wslHost": "Host {{distro}}",
           "8e6a972229": "Auf diesem Rechner sind keine Arbeitsbereiche bekannt.",
           "7a366323e7": "Ordner",
           "d628c416a2": "Git-Worktree",
@@ -10702,9 +10704,7 @@
           "973741a871": "Vorhandene Gemini CLI-Sitzungen weiterhin verfügbar halten. Gemini-Anmeldedaten ermöglichen keine Anmeldung bei Antigravity.",
           "0c64dc2a64": "Gemini CLI (veraltet)",
           "3d245ef7d9": "Codex meldet, dass diese Anmeldung nicht mehr aktuell ist",
-          "589eba1eee": "Erneute Authentifizierung nötig",
           "b4c9450319": "Für {{value0}} gilt die Codex-CLI-Anmeldung, bis du hier ein Konto hinzufügst.",
-          "93c47b333a": "Anmeldung erforderlich",
           "94d351af4a": "KI-Konten",
           "ef91cfa06b": "Codex",
           "3fe7862418": "Für {{value0}} gilt die Claude-CLI-Anmeldung, bis du hier ein Konto hinzufügst.",
@@ -10721,10 +10721,7 @@
           "0b4591ff93": "Wähle, wo du Claude- und Codex-Konten anzeigen und hinzufügen möchtest.",
           "0c67a2a1aa": "WSL ist auf diesem Computer nicht verfügbar.",
           "2cd197025c": "Konten in {{value0}} oder WSL anzeigen und hinzufügen.",
-          "fd62f37c24": "Die Codex-Anmeldung für {{value0}} ist veraltet.",
           "e4a28e8894": "Bevor du neue Sitzungen für {{value0}} startest, melde dich dort erneut bei Codex an.",
-          "75ca9b718e": "Codex meldet, dass für das aktive Konto eine erneute Anmeldung erforderlich ist. Vor dem Start neuer Codex-Sitzungen erneut authentifizieren.",
-          "e05d0ff737": "Die Claude-Anmeldung für {{value0}} verwenden.",
           "8e6f0cb1d8": "MiniMax-Cookie wurde nicht gespeichert.",
           "8d61637a77": "MiniMax-Cookie gespeichert.",
           "b43e761fe5": "MiniMax-Cookie konnte nicht aktualisiert werden.",
@@ -28580,7 +28577,6 @@
       "adcTitle": "gcloud-Anmeldedaten",
       "environment": "Umgebung",
       "googleLogin": "Google-Anmeldung",
-      "expired": "Abgelaufen",
       "expiredUnused": "Abgelaufen am {{date}} · nicht gespeichert",
       "expiredOn": "Abgelaufen am {{date}}",
       "signInAgain": "Erneut anmelden",
@@ -28675,15 +28671,12 @@
       "unnamedAccount": "Claude-Konto",
       "systemDefaultMissingSignIn": "Keine Claude-Anmeldung für {{value0}} gefunden.",
       "systemDefaultExpiredSignIn": "Die Claude-Anmeldung für {{value0}} erfordert eine erneute Anmeldung.",
-      "systemDefaultSignInHelp": "In einem neuen Terminal für {{value0}} claude auth login ausführen und dann die Nutzung aktualisieren.",
       "systemDefaultIsSaved": "Die Claude-CLI-Anmeldung ist als {{value0}} angemeldet; dieses Konto ist auch gespeichert. Eine frühere Orca-Version hat diese Anmeldung möglicherweise dorthin kopiert. Falls dies nicht die eigene Anmeldung ist, „Claude-CLI-Anmeldung“ auswählen und claude /login ausführen.",
       "systemDefaultIsSavedDismiss": "Ausblenden",
       "signInRequired": "Erneute Anmeldung erforderlich, um dieses Konto zu verwenden",
-      "signInAgain": "Erneut anmelden",
       "usageSignInLabel": "Erneut anmelden",
       "usageSignInMessage": "Für dieses Konto ist eine erneute Anmeldung erforderlich.",
       "signIn": "Anmelden",
-      "moreSignInOptions": "Weitere Anmeldeoptionen",
       "copySignInLink": "Stattdessen Anmeldelink kopieren",
       "signInLinkCopyFailed": "Der Link konnte nicht kopiert werden.",
       "switchSessions": {
@@ -28755,14 +28748,15 @@
       "organizationSuffix": "Organisation ···{{suffix}}",
       "personalOrganization": "Persönlich",
       "signedInAsOther": "Stattdessen als {{value0}} angemeldet. Melde dich erneut an, um dieses Konto zu verwenden",
-      "signedInAsOtherInfo": "Handlungsbedarf · Stattdessen als {{value0}} angemeldet",
-      "signedInAsOtherShort": "Stattdessen als {{value0}} angemeldet"
+      "signedInAsOtherShort": "Stattdessen als {{value0}} angemeldet",
+      "systemDefaultSignInSteps": "Führe dies in einem neuen Terminal auf {{value0}} aus und aktualisiere dann die Nutzung."
     },
     "codex": {
       "usageSignInLabel": "Abgemeldet",
       "usageSignInMessage": "Anmelden, um die Nutzung zu sehen.",
       "usageSignInSettingsMessage": "Zum Anmelden Einstellungen → Konten bei KI-Anbietern öffnen.",
-      "signInAgain": "Erneut anmelden"
+      "signInAgain": "Erneut anmelden",
+      "signInBeforeSessions": "Melde dich erneut an, bevor du neue Codex-Sitzungen startest."
     },
     "managedData": {
       "description": "Diesen Befehl auf dem Orca-Host ausführen. Deine Auswahl gilt dort für neue explizite Starts. Direkte SSH-Weiterleitungen und WSL-Starts auf Windows-Hosts verwenden eigene Anmeldedaten.",
@@ -28770,11 +28764,11 @@
       "add": "Einrichtungsbefehl kopieren",
       "refresh": "Konten aktualisieren",
       "upgrade": "Falls keine Konten angezeigt werden, den Orca-Host aktualisieren oder neu starten.",
-      "system": "Systemstandard",
       "remove": "Entfernen",
       "removeTitle": "Verwaltetes Konto entfernen?",
       "removeDescription": "Zuerst die Agenten stoppen, die dieses Profil verwenden. Beim Entfernen werden die gespeicherten Anmeldedaten und Gesprächsdaten gelöscht. Die Systemanmeldung bleibt unverändert.",
-      "cancel": "Abbrechen"
+      "cancel": "Abbrechen",
+      "system": "Systemstandard"
     },
     "hostSignIn": {
       "pasteCodeHelp": "Nach der Anmeldung wird auf der Seite ein Code angezeigt. Diesen hier einfügen.",
@@ -28820,7 +28814,8 @@
       "handle": "{{account}} neu anordnen",
       "moveDown": "Nach unten verschieben",
       "moveUp": "Nach oben verschieben",
-      "saveFailed": "Die Kontoreihenfolge konnte nicht gespeichert werden"
+      "saveFailed": "Die Kontoreihenfolge konnte nicht gespeichert werden",
+      "drag": "Ziehen, um die Priorität festzulegen"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "Das Kontingent von {{agent}} ist erschöpft. Orca konnte kein anderes gespeichertes {{agent}}-Konto zum Wechseln finden.",
@@ -28837,13 +28832,17 @@
     },
     "automaticSwitch": {
       "saveFailed": "Automatischer Kontowechsel konnte nicht gespeichert werden",
-      "title": "Konten automatisch wechseln"
+      "title": "Konten automatisch wechseln",
+      "offForOne": "Aus für {{value0}}",
+      "offForTwo": "Aus für {{value0}} und {{value1}}",
+      "offForMany": "Aus für {{value0}} Anbieter"
     },
     "pause": {
-      "pause": "Konto für den automatischen Wechsel pausieren",
-      "resume": "Konto wieder in den automatischen Wechsel einbeziehen",
       "badge": "Pausiert",
-      "badgeTooltip": "Für den automatischen Wechsel pausiert"
+      "badgeTooltip": "Für den automatischen Wechsel pausiert",
+      "pauseSwitching": "Vom automatischen Wechsel pausieren",
+      "resumeSwitching": "Automatischen Wechsel fortsetzen",
+      "inUse": "In Verwendung, vom automatischen Wechsel pausiert"
     },
     "rowMenu": {
       "moreActions": "Weitere Aktionen",
@@ -28869,14 +28868,12 @@
       "codexSessions": "Nur neue Codex-Sitzungen verwenden das ausgewählte Konto.",
       "details": "Details",
       "done": "Fertig",
-      "include": "In den automatischen Wechsel einbeziehen",
       "keep": "Laufende Sitzungen bleiben beim vorherigen Konto.",
       "loadError": "Konten konnten nicht geladen werden",
       "loading": "Konten werden geladen…",
       "more": "Weitere Anbieter",
       "multiple": "{{value0}} aktiv",
       "noWsl": "WSL ist auf diesem Host nicht verfügbar.",
-      "order": "Ziehen, um die Priorität festzulegen, wenn Claude, Codex oder Antigravity zwei oder mehr gespeicherte Konten hat. Du kannst weiterhin manuell zu pausierten Konten wechseln.",
       "pending": "Schließe die aktuelle Anmeldung zuerst ab oder brich sie ab.",
       "reapply": "Konto erneut anwenden",
       "refresh": "Claude- und Codex-Nutzung aktualisieren",
@@ -28920,6 +28917,8 @@
       "notChecked": "Laufende {{agent}}-Sitzungen konnten nicht geprüft werden. Noch laufende Sitzungen bleiben beim vorherigen Konto, bis du sie neu startest."
     },
     "cliLogin": {
+      "add": "Zu Orca hinzufügen",
+      "addHint": "Melde dich noch einmal an, damit der automatische Wechsel dieses Konto nutzen kann.",
       "name": "{{agent}}-CLI-Anmeldung",
       "foundHere": "Das auf deinem System gefundene {{agent}}-CLI-Konto. Der automatische Wechsel nutzt nur in Orca gespeicherte Konten.",
       "foundOnHost": "Das auf {{host}} gefundene {{agent}}-CLI-Konto. Der automatische Wechsel nutzt nur in Orca gespeicherte Konten."
@@ -35649,6 +35648,10 @@
       "activity": "Aktivität anzeigen",
       "loadFailed": "Ausstehende Entscheidungen konnten nicht geladen werden."
     },
+    "offlineSkills": {
+      "inWsl": "Skills wurden nicht aus Offline-WSL-Projekten geladen: {{projects}}. Kopiere zum Verwenden ihre Skill-Ordner in die eigenen Skills von {{bot}} in dessen Einstellungen.",
+      "onDrive": "Skills wurden nicht aus Offline-Projekten auf einem Windows-Laufwerk geladen: {{projects}}. Sieh dir jedes Projekt in der Seitenleiste an, um zu erfahren, wie du es öffnest, und starte dann einen neuen Chat."
+    },
     "chatAgentSwitch": {
       "thisChatOnly": "Nur dieser Chat",
       "defaultStays": "Der Standard von {{name}} bleibt {{agent}}. Wechsle im Home-Chat, um ihn zu ändern."
@@ -36664,6 +36667,9 @@
     "orcaAccountCertificateFailed": "Orca konnte das Zertifikat des Anmeldeservers nicht überprüfen ({{code}}). Prüfe deine Netzwerk- oder Proxy-Einstellungen.",
     "orcaAccountOrgPolicyInvalid": "Dieses Gerät hat eine ungültige Organisationsrichtlinie ({{error}}). Wende dich an deinen IT-Administrator.",
     "orcaAccountOrgNotApproved": "Dieses Gerät wird von deiner Organisation verwaltet. Melde dich mit einem Konto an, das zu einer genehmigten Organisation gehört.",
+    "claudeLoginAlreadyUsed": "Du hast dich als {{login}} angemeldet, aber diese Anmeldung wird bereits von einem anderen Claude-Konto verwendet. Melde dich erneut als {{account}} an.",
+    "claudeLoginMismatch": "Du hast dich als {{login}} angemeldet, nicht als {{account}}. Melde dich erneut als {{account}} an oder füge dieses Konto als neues Konto hinzu.",
+    "claudeAccountAlreadyAdded": "Dieses Claude-Konto ist bereits hinzugefügt.",
     "gitAmInProgress": "Schließe das laufende git am ab oder brich es ab, bevor du committest.",
     "noMergeInProgress": "Es läuft kein Merge.",
     "rebaseStateChanged": "Der Rebase-Status hat sich während der Prüfung geändert.",
@@ -36692,7 +36698,17 @@
     "googleReadinessUnreachable": "Google konnte nicht erreicht werden.",
     "claudeUnrenderableContent": "Claude hat Inhalte gesendet, die Orca noch nicht anzeigen kann",
     "commandNotStarted": "Der Befehl wurde noch nicht gestartet.",
-    "piDialogTooLarge": "Pi hat einen Dialog angefordert, der zu groß war oder das Limit für offene Dialoge überschritt, daher hat Orca ihn abgebrochen."
+    "piDialogTooLarge": "Pi hat einen Dialog angefordert, der zu groß war oder das Limit für offene Dialoge überschritt, daher hat Orca ihn abgebrochen.",
+    "workspacePortInvalidTarget": "Ungültiger Prozess oder Port.",
+    "workspacePortCannotStopSelf": "Orca kann seinen eigenen Prozess nicht stoppen.",
+    "workspacePortOwnershipTimeout": "Bei der Prüfung der Port-Zugehörigkeit ist eine Zeitüberschreitung aufgetreten. Scanne erneut und versuche es noch einmal.",
+    "workspacePortNotListening": "An diesem Port lauscht kein Prozess mehr.",
+    "workspacePortLocalOwnedOnly": "Hier können nur lokale Prozesse gestoppt werden, die dem Arbeitsbereich gehören.",
+    "workspacePortOwnershipChanged": "Die Zuordnung zum Arbeitsbereich hat sich geändert. Scanne erneut, bevor du den Prozess stoppst.",
+    "workspacePortStopFailed": "Der Prozess konnte nicht gestoppt werden.",
+    "workspacePortHostMismatch": "Dieser Port wurde auf einem anderen Host gefunden als dem, auf dem der Arbeitsbereich läuft. Scanne zuerst erneut.",
+    "workspacePortSshStopUnsupported": "Das Stoppen von Prozessen auf einem SSH-Host wird noch nicht unterstützt.",
+    "workspacePortNotOnServer": "Dieser Arbeitsbereich läuft nicht auf diesem Server."
   },
   "ports": {
     "relayedForwards": {
@@ -36902,7 +36918,8 @@
       "pathTooLong": "Der neue Pfad wäre zu lang für Windows: {{path}}.",
       "targetNotOnDrive": "Neue Arbeitsbereiche dieses Projekts werden nicht auf einem Windows-Laufwerk angelegt. Ändere zuerst den Ordner in den Projekteinstellungen.",
       "noFreeFolder": "Orca hat keinen freien Ordnernamen dafür gefunden.",
-      "checkFailed": "Orca konnte die Prüfung nicht abschließen."
+      "checkFailed": "Orca konnte die Prüfung nicht abschließen.",
+      "checkFailedGit": "Orca konnte die Prüfung nicht abschließen. Meldung von Git: {{detail}}"
     },
     "closeChatsFirst": "Schließe zuerst diese Chats: {{names}}.",
     "untitledChat": "Unbenannter Chat",

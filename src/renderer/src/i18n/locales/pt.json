@@ -7564,9 +7564,7 @@
           "973741a871": "Mantenha as sessões existentes da Gemini CLI disponíveis. As credenciais do Gemini não permitem entrar no Antigravity.",
           "0c64dc2a64": "Gemini CLI (versão legada)",
           "3d245ef7d9": "O Codex informou que este login está desatualizado",
-          "589eba1eee": "Precisa reautenticar",
           "b4c9450319": "{{value0}} usa o login do Codex CLI até você adicionar uma conta aqui.",
-          "93c47b333a": "Precisa entrar",
           "94d351af4a": "Contas de IA",
           "ef91cfa06b": "Codex",
           "3fe7862418": "{{value0}} usa o login do Claude CLI até você adicionar uma conta aqui.",
@@ -7583,10 +7581,7 @@
           "0b4591ff93": "Escolha onde ver e adicionar contas do Claude e do Codex.",
           "0c67a2a1aa": "O WSL não está disponível nesta máquina.",
           "2cd197025c": "Veja e adicione contas em {{value0}} ou no WSL.",
-          "fd62f37c24": "O login do Codex em {{value0}} está desatualizado.",
           "e4a28e8894": "Faça login novamente no Codex em {{value0}} antes de iniciar novas sessões.",
-          "75ca9b718e": "O Codex informou que a conta ativa precisa de um novo login. Reautentique-a antes de iniciar novas sessões do Codex.",
-          "e05d0ff737": "Usar o login do Claude em {{value0}}.",
           "8e6f0cb1d8": "O cookie do MiniMax não foi salvo.",
           "8d61637a77": "Cookie do MiniMax salvo.",
           "b43e761fe5": "Falha ao atualizar o cookie do MiniMax.",
@@ -17965,6 +17960,7 @@
           "executable_many": "{{count}} executáveis"
         },
         "SkillInstallTargetFields": {
+          "wslHost": "Host {{distro}}",
           "8e6a972229": "Nenhum espaço de trabalho conhecido nesta máquina.",
           "7a366323e7": "Pasta",
           "d628c416a2": "Worktree Git",
@@ -29113,7 +29109,6 @@
       "adcTitle": "Credenciais do gcloud",
       "environment": "Ambiente",
       "googleLogin": "Login do Google",
-      "expired": "Expirado",
       "expiredUnused": "Expirou em {{date}} · não salvo",
       "expiredOn": "Expirou em {{date}}",
       "signInAgain": "Entrar novamente",
@@ -29208,7 +29203,6 @@
     },
     "claude": {
       "added": "Conta adicionada. Selecione-a para usar no próximo Claude que iniciar.",
-      "systemDefaultSignInHelp": "Execute claude auth login em um novo terminal em {{value0}} e atualize o uso.",
       "nextLaunch": "{{value0}} → {{value1}}. O próximo terminal do Claude que você iniciar usará essa conta. Os terminais do Claude em execução mantêm suas contas.",
       "unnamedAccount": "Conta do Claude",
       "systemDefaultMissingSignIn": "Nenhum login do Claude foi encontrado para {{value0}}.",
@@ -29216,11 +29210,9 @@
       "systemDefaultIsSaved": "O login do Claude CLI está conectado como {{value0}}, que também é uma conta salva. Uma versão anterior do Orca pode ter copiado esse login para lá. Se não for seu próprio login, selecione “Login do Claude CLI” e execute claude /login.",
       "systemDefaultIsSavedDismiss": "Dispensar",
       "signInRequired": "Entre novamente para usar esta conta",
-      "signInAgain": "Entrar novamente",
       "usageSignInLabel": "Entrar novamente",
       "usageSignInMessage": "Esta conta precisa de um novo login.",
       "signIn": "Entrar",
-      "moreSignInOptions": "Mais opções de login",
       "copySignInLink": "Copiar link de login",
       "signInLinkCopyFailed": "Não foi possível copiar o link.",
       "switchSessions": {
@@ -29295,14 +29287,15 @@
       "organizationSuffix": "Organização ···{{suffix}}",
       "personalOrganization": "Pessoal",
       "signedInAsOther": "Conectado como {{value0}} em vez desta conta. Entre novamente para usar esta conta",
-      "signedInAsOtherInfo": "Atenção necessária · Conectado como {{value0}} em vez desta conta",
-      "signedInAsOtherShort": "Conectado como {{value0}} em vez desta conta"
+      "signedInAsOtherShort": "Conectado como {{value0}} em vez desta conta",
+      "systemDefaultSignInSteps": "Execute isto em um novo terminal em {{value0}} e depois atualize o uso."
     },
     "codex": {
       "usageSignInLabel": "Desconectado",
       "usageSignInMessage": "Entre para ver o uso.",
       "usageSignInSettingsMessage": "Abra Configurações → Contas para entrar.",
-      "signInAgain": "Entrar novamente"
+      "signInAgain": "Entrar novamente",
+      "signInBeforeSessions": "Entre novamente antes de iniciar novas sessões do Codex."
     },
     "managedData": {
       "description": "Execute este comando no host do Orca. Sua escolha vale para novas inicializações explícitas nele. Relay SSH direto e inicializações no WSL hospedado no Windows usam suas próprias credenciais.",
@@ -29310,11 +29303,11 @@
       "add": "Copiar comando de configuração",
       "refresh": "Atualizar contas",
       "upgrade": "Se as contas não aparecerem, atualize ou reinicie o host do Orca.",
-      "system": "Padrão do sistema",
       "remove": "Remover",
       "removeTitle": "Remover conta gerenciada?",
       "removeDescription": "Primeiro, pare os agentes que usam este perfil. A remoção exclui as credenciais salvas e os dados de conversas. Seu login do sistema permanece igual.",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "system": "Padrão do sistema"
     },
     "hostSignIn": {
       "pasteCodeHelp": "Após entrar, a página mostra um código. Cole-o aqui.",
@@ -29360,7 +29353,8 @@
       "handle": "Reordenar {{account}}",
       "moveDown": "Mover para baixo",
       "moveUp": "Mover para cima",
-      "saveFailed": "Não foi possível salvar a ordem das contas"
+      "saveFailed": "Não foi possível salvar a ordem das contas",
+      "drag": "Arraste para definir a prioridade"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} ficou sem uso disponível. O Orca não encontrou outra conta {{agent}} salva para alternar.",
@@ -29377,13 +29371,17 @@
     },
     "automaticSwitch": {
       "saveFailed": "Não foi possível salvar a troca automática de contas",
-      "title": "Trocar de conta automaticamente"
+      "title": "Trocar de conta automaticamente",
+      "offForOne": "Desativada para {{value0}}",
+      "offForTwo": "Desativada para {{value0}} e {{value1}}",
+      "offForMany": "Desativada para {{value0}} provedores"
     },
     "pause": {
-      "pause": "Pausar conta na troca automática",
-      "resume": "Retomar conta na troca automática",
       "badge": "Pausada",
-      "badgeTooltip": "Pausada na troca automática"
+      "badgeTooltip": "Pausada na troca automática",
+      "pauseSwitching": "Pausar na troca automática",
+      "resumeSwitching": "Retomar a troca automática",
+      "inUse": "Em uso, pausada na troca automática"
     },
     "rowMenu": {
       "moreActions": "Mais ações",
@@ -29413,14 +29411,12 @@
       "codexSessions": "Apenas novas sessões do Codex usam a conta selecionada.",
       "details": "Detalhes",
       "done": "Concluído",
-      "include": "Incluir na troca automática",
       "keep": "As sessões em execução permanecem na conta anterior.",
       "loadError": "Não foi possível carregar as contas",
       "loading": "Carregando contas…",
       "more": "Mais provedores",
       "multiple": "{{value0}} ativas",
       "noWsl": "O WSL não está disponível neste host.",
-      "order": "Arraste para definir a prioridade quando Claude, Codex ou Antigravity tiver duas ou mais contas salvas. Você ainda pode trocar para contas pausadas manualmente.",
       "pending": "Conclua ou cancele o login atual primeiro.",
       "reapply": "Reaplicar conta",
       "refresh": "Atualizar uso do Claude e do Codex",
@@ -29464,6 +29460,8 @@
       "notChecked": "Não foi possível verificar sessões em execução de {{agent}}. As que ainda estiverem em execução permanecem na conta anterior até você reiniciá-las."
     },
     "cliLogin": {
+      "add": "Adicionar ao Orca",
+      "addHint": "Entre mais uma vez para que a troca automática possa usar esta conta.",
       "name": "Login do {{agent}} CLI",
       "foundHere": "A conta do {{agent}} CLI encontrada no seu sistema. A troca automática só usa contas salvas no Orca.",
       "foundOnHost": "A conta do {{agent}} CLI encontrada em {{host}}. A troca automática só usa contas salvas no Orca."
@@ -37596,7 +37594,8 @@
       "pathTooLong": "O novo caminho ficaria longo demais para o Windows: {{path}}.",
       "targetNotOnDrive": "Os novos espaços de trabalho deste projeto não vão para uma unidade do Windows. Altere a pasta nas configurações do projeto primeiro.",
       "noFreeFolder": "O Orca não encontrou nenhum nome de pasta disponível.",
-      "checkFailed": "O Orca não conseguiu concluir a verificação."
+      "checkFailed": "O Orca não conseguiu concluir a verificação.",
+      "checkFailedGit": "O Orca não conseguiu concluir a verificação. Mensagem do Git: {{detail}}"
     },
     "closeChatsFirst": "Feche estes chats primeiro: {{names}}.",
     "untitledChat": "Chat sem título",

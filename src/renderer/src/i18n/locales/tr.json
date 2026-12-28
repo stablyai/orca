@@ -4916,7 +4916,8 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Bu yürütme ana makinesi için çalışma alanı bağlantı noktaları kullanılamıyor."
+        "targetUnavailable": "Bu yürütme ana makinesi için çalışma alanı bağlantı noktaları kullanılamıyor.",
+        "managementUnsupported": "Bağlı çalışma zamanı, çalışma alanı bağlantı noktası yönetimini henüz desteklemiyor."
       }
     },
     "hooks": {
@@ -8677,6 +8678,7 @@
           "placementsChecked_other": "{{count}} kurulum konumu kontrol edildi."
         },
         "SkillInstallTargetFields": {
+          "wslHost": "{{distro}} ana makinesi",
           "8e6a972229": "Bu makinede bilinen bir çalışma alanı yok.",
           "7a366323e7": "Klasör",
           "d628c416a2": "Git worktree",
@@ -10705,9 +10707,7 @@
           "973741a871": "Mevcut Gemini CLI oturumlarını kullanılabilir tutun. Gemini kimlik bilgileri Antigravity'de oturum açmanızı sağlamaz.",
           "0c64dc2a64": "Gemini CLI (eski)",
           "3d245ef7d9": "Codex, bu girişin güncel olmadığını bildirdi",
-          "589eba1eee": "Yeniden kimlik doğrulama gerekli",
           "b4c9450319": "Buraya bir hesap ekleyene kadar {{value0}}, Codex CLI oturumunu kullanır.",
-          "93c47b333a": "Giriş gerekli",
           "94d351af4a": "Yapay zekâ hesapları",
           "ef91cfa06b": "Codex",
           "3fe7862418": "Buraya bir hesap ekleyene kadar {{value0}}, Claude CLI oturumunu kullanır.",
@@ -10724,10 +10724,7 @@
           "0b4591ff93": "Claude ve Codex hesaplarını nerede görüntüleyip ekleyeceğinizi seçin.",
           "0c67a2a1aa": "WSL bu makinede kullanılamıyor.",
           "2cd197025c": "Hesapları {{value0}} veya WSL'de görüntüleyip ekleyin.",
-          "fd62f37c24": "{{value0}} üzerindeki Codex oturumu güncel değil.",
           "e4a28e8894": "Yeni oturumlar başlatmadan önce {{value0}} üzerinde Codex’te yeniden oturum açın.",
-          "75ca9b718e": "Codex, etkin hesabın yeni bir oturum açma gerektirdiğini bildirdi. Yeni Codex oturumları başlatmadan önce yeniden kimlik doğrulaması yapın.",
-          "e05d0ff737": "{{value0}} üzerindeki Claude oturumunu kullanın.",
           "8e6f0cb1d8": "MiniMax çerezi kaydedilmedi.",
           "8d61637a77": "MiniMax çerezi kaydedildi.",
           "b43e761fe5": "MiniMax çerezi güncellemesi başarısız oldu.",
@@ -28576,7 +28573,6 @@
       "adcTitle": "gcloud kimlik bilgileri",
       "environment": "Ortam",
       "googleLogin": "Google oturumu",
-      "expired": "Süresi doldu",
       "expiredUnused": "{{date}} tarihinde süresi doldu · kaydedilmedi",
       "expiredOn": "{{date}} tarihinde süresi doldu",
       "signInAgain": "Yeniden oturum aç",
@@ -28671,15 +28667,12 @@
       "unnamedAccount": "Claude hesabı",
       "systemDefaultMissingSignIn": "{{value0}} için Claude girişi bulunamadı.",
       "systemDefaultExpiredSignIn": "{{value0}} için Claude girişinin yenilenmesi gerekiyor.",
-      "systemDefaultSignInHelp": "{{value0}} üzerinde yeni bir terminalde claude auth login komutunu çalıştırın, ardından kullanımı yenileyin.",
       "systemDefaultIsSaved": "Claude CLI oturumu, kayıtlı hesaplarınız arasında da bulunan {{value0}} ile açılmış. Önceki bir Orca sürümü bu oturumu oraya kopyalamış olabilir. Bu sizin hesabınız değilse Claude CLI oturumu seçeneğini seçip claude /login komutunu çalıştırın.",
       "systemDefaultIsSavedDismiss": "Kapat",
       "signInRequired": "Bu hesabı kullanmak için yeniden oturum açın",
-      "signInAgain": "Yeniden oturum aç",
       "usageSignInLabel": "Yeniden oturum aç",
       "usageSignInMessage": "Bu hesapta yeniden oturum açmanız gerekiyor.",
       "signIn": "Oturum aç",
-      "moreSignInOptions": "Diğer oturum açma seçenekleri",
       "copySignInLink": "Bunun yerine oturum açma bağlantısını kopyala",
       "signInLinkCopyFailed": "Bağlantı kopyalanamadı.",
       "switchSessions": {
@@ -28751,14 +28744,15 @@
       "organizationSuffix": "Kuruluş ···{{suffix}}",
       "personalOrganization": "Kişisel",
       "signedInAsOther": "Bunun yerine {{value0}} olarak oturum açıldı. Bu hesabı kullanmak için yeniden oturum açın",
-      "signedInAsOtherInfo": "Dikkat gerekiyor · Bunun yerine {{value0}} olarak oturum açıldı",
-      "signedInAsOtherShort": "Bunun yerine {{value0}} olarak oturum açıldı"
+      "signedInAsOtherShort": "Bunun yerine {{value0}} olarak oturum açıldı",
+      "systemDefaultSignInSteps": "Bunu {{value0}} üzerinde yeni bir terminalde çalıştırın, ardından kullanımı yenileyin."
     },
     "codex": {
       "usageSignInLabel": "Oturum kapalı",
       "usageSignInMessage": "Kullanımı görmek için oturum açın.",
       "usageSignInSettingsMessage": "Oturum açmak için Ayarlar → Hesaplar bölümünü açın.",
-      "signInAgain": "Yeniden oturum aç"
+      "signInAgain": "Yeniden oturum aç",
+      "signInBeforeSessions": "Yeni Codex oturumları başlatmadan önce yeniden oturum açın."
     },
     "managedData": {
       "description": "Bu komutu Orca ana makinesinde çalıştırın. Seçiminiz orada doğrudan başlattığınız yeni ajanlar için geçerlidir. Doğrudan SSH aktarması ve Windows'ta barındırılan WSL başlatmaları kendi kimlik bilgilerini kullanır.",
@@ -28766,11 +28760,11 @@
       "add": "Kurulum komutunu kopyala",
       "refresh": "Hesapları yenile",
       "upgrade": "Hesaplar görünmüyorsa Orca ana makinesini güncelleyin veya yeniden başlatın.",
-      "system": "Sistem varsayılanı",
       "remove": "Kaldır",
       "removeTitle": "Yönetilen hesap kaldırılsın mı?",
       "removeDescription": "Önce bu profili kullanan ajanları durdurun. Kaldırma işlemi kayıtlı kimlik bilgilerini ve konuşma verilerini siler. Sistem oturumunuz değişmez.",
-      "cancel": "İptal"
+      "cancel": "İptal",
+      "system": "Sistem varsayılanı"
     },
     "hostSignIn": {
       "pasteCodeHelp": "Oturum açtıktan sonra sayfada bir kod gösterilir. Kodu buraya yapıştırın.",
@@ -28816,7 +28810,8 @@
       "handle": "{{account}} hesabının sırasını değiştir",
       "moveDown": "Aşağı taşı",
       "moveUp": "Yukarı taşı",
-      "saveFailed": "Hesap sırası kaydedilemedi"
+      "saveFailed": "Hesap sırası kaydedilemedi",
+      "drag": "Önceliği ayarlamak için sürükleyin"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} kullanım hakkı doldu. Orca, geçiş yapılacak başka kayıtlı {{agent}} hesabı bulamadı.",
@@ -28833,13 +28828,17 @@
     },
     "automaticSwitch": {
       "saveFailed": "Otomatik hesap değiştirme kaydedilemedi",
-      "title": "Hesapları otomatik değiştir"
+      "title": "Hesapları otomatik değiştir",
+      "offForOne": "{{value0}} için kapalı",
+      "offForTwo": "{{value0}} ve {{value1}} için kapalı",
+      "offForMany": "{{value0}} sağlayıcı için kapalı"
     },
     "pause": {
-      "pause": "Hesabı otomatik geçişten duraklat",
-      "resume": "Hesabı otomatik geçiş için sürdür",
       "badge": "Duraklatıldı",
-      "badgeTooltip": "Otomatik geçişin dışında bırakıldı"
+      "badgeTooltip": "Otomatik geçişin dışında bırakıldı",
+      "pauseSwitching": "Otomatik geçişte duraklat",
+      "resumeSwitching": "Otomatik geçişi sürdür",
+      "inUse": "Kullanımda, otomatik geçişte duraklatıldı"
     },
     "rowMenu": {
       "moreActions": "Diğer işlemler",
@@ -28869,14 +28868,12 @@
       "codexSessions": "Yalnızca yeni Codex oturumları seçili hesabı kullanır.",
       "details": "Ayrıntılar",
       "done": "Bitti",
-      "include": "Otomatik geçişe dahil et",
       "keep": "Çalışan oturumlar önceki hesapta kalır.",
       "loadError": "Hesaplar yüklenemedi",
       "loading": "Hesaplar yükleniyor…",
       "more": "Diğer sağlayıcılar",
       "multiple": "{{value0}} etkin",
       "noWsl": "Bu ana bilgisayarda WSL kullanılamıyor.",
-      "order": "Claude, Codex veya Antigravity için iki veya daha fazla kayıtlı hesap olduğunda öncelik belirlemek için sürükleyin. Duraklatılmış hesaplara yine elle geçebilirsiniz.",
       "pending": "Önce geçerli oturum açma işlemini tamamlayın veya iptal edin.",
       "reapply": "Hesabı yeniden uygula",
       "refresh": "Claude ve Codex kullanımını yenile",
@@ -28920,6 +28917,8 @@
       "notChecked": "Çalışan {{agent}} oturumları kontrol edilemedi. Hâlâ çalışanlar, yeniden başlatana kadar önceki hesapta kalır."
     },
     "cliLogin": {
+      "add": "Orca'ya ekle",
+      "addHint": "Otomatik geçişin bu hesabı kullanabilmesi için bir kez daha oturum açın.",
       "name": "{{agent}} CLI oturumu",
       "foundHere": "Sisteminizde bulunan {{agent}} CLI hesabı. Otomatik geçiş yalnızca Orca'da kayıtlı hesapları kullanır.",
       "foundOnHost": "{{host}} üzerinde bulunan {{agent}} CLI hesabı. Otomatik geçiş yalnızca Orca'da kayıtlı hesapları kullanır."
@@ -35540,6 +35539,10 @@
       "activity": "Etkinliği görüntüle",
       "loadFailed": "Bekleyen kararlar yüklenemedi."
     },
+    "offlineSkills": {
+      "inWsl": "Çevrimdışı WSL projelerinden beceriler yüklenmedi: {{projects}}. Bunları kullanmak için beceri klasörlerini {{bot}} botunun ayarlarındaki kendi becerilerine kopyalayın.",
+      "onDrive": "Windows sürücüsündeki çevrimdışı projelerden beceriler yüklenmedi: {{projects}}. Her projenin nasıl açılacağını kenar çubuğunda görün, ardından yeni bir sohbet başlatın."
+    },
     "chatAgentSwitch": {
       "thisChatOnly": "Yalnızca bu sohbet",
       "defaultStays": "{{name}} için varsayılan ajan {{agent}} olarak kalır. Değiştirmek için Ana sohbette geçiş yapın."
@@ -36664,6 +36667,9 @@
     "orcaAccountCertificateFailed": "Orca oturum açma sunucusunun sertifikasını doğrulayamadı ({{code}}). Ağ veya proxy ayarlarınızı kontrol edin.",
     "orcaAccountOrgPolicyInvalid": "Bu cihazda geçersiz bir kuruluş ilkesi var ({{error}}). BT yöneticinizle iletişime geçin.",
     "orcaAccountOrgNotApproved": "Bu cihaz kuruluşunuz tarafından yönetiliyor. Onaylı bir kuruluşa ait bir hesapla oturum açın.",
+    "claudeLoginAlreadyUsed": "{{login}} olarak oturum açtınız, ancak bu hesabı başka bir Claude hesabı zaten kullanıyor. {{account}} olarak yeniden oturum açın.",
+    "claudeLoginMismatch": "{{login}} olarak oturum açtınız, {{account}} olarak değil. {{account}} olarak yeniden oturum açın veya oturum açtığınız hesabı yeni bir hesap olarak ekleyin.",
+    "claudeAccountAlreadyAdded": "Bu Claude hesabı zaten ekli.",
     "gitAmInProgress": "Commit yapmadan önce devam eden git am işlemini tamamlayın veya iptal edin.",
     "noMergeInProgress": "Devam eden bir birleştirme yok.",
     "rebaseStateChanged": "Denetim sırasında rebase durumu değişti.",
@@ -36692,7 +36698,17 @@
     "googleReadinessUnreachable": "Google'a ulaşılamadı.",
     "claudeUnrenderableContent": "Claude, Orca'nın henüz görüntüleyemediği bir içerik gönderdi",
     "commandNotStarted": "Komut henüz başlatılmadı.",
-    "piDialogTooLarge": "Pi çok büyük veya açık iletişim kutusu sınırını aşan bir iletişim kutusu istedi, bu nedenle Orca bunu iptal etti."
+    "piDialogTooLarge": "Pi çok büyük veya açık iletişim kutusu sınırını aşan bir iletişim kutusu istedi, bu nedenle Orca bunu iptal etti.",
+    "workspacePortInvalidTarget": "Geçersiz süreç veya bağlantı noktası.",
+    "workspacePortCannotStopSelf": "Orca kendi sürecini durduramaz.",
+    "workspacePortOwnershipTimeout": "Bağlantı noktası sahipliği doğrulaması zaman aşımına uğradı. Yeniden tarayıp tekrar deneyin.",
+    "workspacePortNotListening": "Bağlantı noktası artık dinlemiyor.",
+    "workspacePortLocalOwnedOnly": "Burada yalnızca çalışma alanına ait yerel süreçler durdurulabilir.",
+    "workspacePortOwnershipChanged": "Çalışma alanının sahipliği değişti. Süreci durdurmadan önce yeniden tarayın.",
+    "workspacePortStopFailed": "Süreç durdurulamadı.",
+    "workspacePortHostMismatch": "Bu bağlantı noktası, çalışma alanının çalıştığı ana makineden farklı bir ana makinede bulundu. Önce yeniden tarayın.",
+    "workspacePortSshStopUnsupported": "SSH ana makinesindeki süreçleri durdurma henüz desteklenmiyor.",
+    "workspacePortNotOnServer": "Bu çalışma alanı bu sunucuda çalışmıyor."
   },
   "ports": {
     "relayedForwards": {
@@ -36902,7 +36918,8 @@
       "pathTooLong": "Yeni yol Windows için çok uzun olur: {{path}}.",
       "targetNotOnDrive": "Bu projenin yeni çalışma alanları bir Windows sürücüsüne gitmez. Önce proje ayarlarında klasörü değiştirin.",
       "noFreeFolder": "Orca bunun için boş bir klasör adı bulamadı.",
-      "checkFailed": "Orca denetimi tamamlayamadı."
+      "checkFailed": "Orca denetimi tamamlayamadı.",
+      "checkFailedGit": "Orca denetimi tamamlayamadı. Git'in mesajı: {{detail}}"
     },
     "closeChatsFirst": "Önce bu sohbetleri kapatın: {{names}}.",
     "untitledChat": "Adsız sohbet",

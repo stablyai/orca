@@ -1,3 +1,4 @@
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { trustedCodexResumeHomes } from './codex-session-resume-home'
 import { prepareCodexPinnedLaunchHome as prepareCodexPinnedLaunchHomeWithDeps } from './codex-pinned-launch-home-preparation'
 import { prepareCodexSessionResume } from './codex-session-resume-preparation'
@@ -96,7 +97,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     }
     const systemHomePath = getSystemCodexHomePath()
     const trustedHomes = trustedCodexResumeHomes(runtimeHome, systemHomePath)
-    const automaticSwitching = initialSettings.automaticAccountSwitching === true
+    const automaticSwitching = isAutomaticSwitchingOn(initialSettings, 'codex')
     const sharingEnabled = isCodexHistorySharedAcrossAccounts(initialSettings)
     const preserveSourceHome = args.useSelectedAccount === false
     const effectiveUseSelectedAccount =
@@ -124,6 +125,8 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
         systemCodexHomePath: systemHomePath,
         expectedSelectedAccountId,
         requireSharing: requireCrossHomeSharing,
+        automaticRedirect:
+          requireCrossHomeSharing && args.useSelectedAccount === undefined && !args.accountRestart,
         settings: deps.getSettings(),
         observations: observations(),
         now: (deps.now ?? Date.now)()

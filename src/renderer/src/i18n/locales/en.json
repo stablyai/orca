@@ -8692,6 +8692,7 @@
           "placementsChecked_other": "{{count}} placements checked."
         },
         "SkillInstallTargetFields": {
+          "wslHost": "{{distro}} host",
           "8e6a972229": "No workspaces are known on this machine.",
           "7a366323e7": "Folder",
           "d628c416a2": "Git worktree",
@@ -10717,9 +10718,7 @@
           "973741a871": "Keep existing Gemini CLI sessions available. Gemini credentials do not sign you into Antigravity.",
           "0c64dc2a64": "Gemini CLI (legacy)",
           "3d245ef7d9": "Codex reported this sign-in is out of date",
-          "589eba1eee": "Needs re-auth",
           "b4c9450319": "{{value0}} uses the Codex CLI login until you add an account here.",
-          "93c47b333a": "Needs sign-in",
           "94d351af4a": "AI Accounts",
           "ef91cfa06b": "Codex",
           "3fe7862418": "{{value0}} uses the Claude CLI login until you add an account here.",
@@ -10736,10 +10735,7 @@
           "0b4591ff93": "Choose where to view and add Claude and Codex accounts.",
           "0c67a2a1aa": "WSL is not available on this machine.",
           "2cd197025c": "View and add accounts in {{value0}} or WSL.",
-          "fd62f37c24": "The Codex login on {{value0}} is out of date.",
           "e4a28e8894": "Sign in to Codex again on {{value0}} before starting new sessions.",
-          "75ca9b718e": "Codex reported that the active account needs a fresh sign-in. Re-authenticate it before starting new Codex sessions.",
-          "e05d0ff737": "Use the Claude login on {{value0}}.",
           "8e6f0cb1d8": "MiniMax cookie was not saved.",
           "8d61637a77": "MiniMax cookie saved.",
           "b43e761fe5": "MiniMax cookie update failed.",
@@ -16363,7 +16359,11 @@
           "add": "Add",
           "noServers": "No servers",
           "makeLocalDefault": "Open new projects on this computer",
-          "updateArrow": "→ {{version}}"
+          "updateArrow": "→ {{version}}",
+          "wslProjectsMoved": "Some WSL projects open only in its Orca app",
+          "wslProjectsMovedHelp": "The Orca app on that computer moved some projects to a WSL host, and orca serve can’t open them. Stop orca serve there and open the Orca app to use them.",
+          "wslProjectsNeedApp": "Its WSL projects need the Orca app",
+          "wslProjectsNeedAppHelp": "This server has projects inside a WSL distro. WSL hosts run only in the Orca app, so for these projects use the Orca app on that computer as the server instead of orca serve."
         },
         "sshBulkRemove": {
           "removedCount": "{{count}} removed",
@@ -23812,6 +23812,9 @@
         "uploadingLabel": "Uploading",
         "waitingForUpload": "Waiting for upload to finish…",
         "pasteSaving": "Saving pasted text…",
+        "preparingDrop": "Preparing dropped files…",
+        "imageReorderHint": "Drag to reorder, or press Shift with the Left or Right arrow key.",
+        "imageMoved": "Image moved to position {{position}} of {{total}}.",
         "mentionUnavailable": "Can't send to this chat",
         "mentionChecking": "Checking the bot's chat…",
         "clearingHold": "Clearing this chat…",
@@ -28546,7 +28549,6 @@
       "search": "Search all providers and accounts",
       "refresh": "Refresh Claude and Codex usage",
       "more": "More providers",
-      "order": "Drag to set priority when Claude, Codex or Antigravity has two or more saved accounts. You can still switch to paused accounts manually.",
       "auto": "Try the next eligible account when a usage limit is reached.",
       "switch": "Switch",
       "details": "Details",
@@ -28556,7 +28558,6 @@
       "searchShort": "Search accounts",
       "settings": "{{provider}} settings",
       "codexSessions": "Only new Codex sessions use the selected account.",
-      "include": "Include in automatic switching",
       "done": "Done",
       "addProvider": "Add {{provider}} account",
       "signInClaude": "Sign in with Claude",
@@ -28660,7 +28661,6 @@
       "adcTitle": "gcloud credentials",
       "environment": "Environment",
       "googleLogin": "Google login",
-      "expired": "Expired",
       "expiredUnused": "Expired {{date}} · not saved",
       "expiredOn": "Expired {{date}}",
       "signInAgain": "Sign in again",
@@ -28755,15 +28755,12 @@
       "unnamedAccount": "Claude account",
       "systemDefaultMissingSignIn": "No Claude sign-in was found for {{value0}}.",
       "systemDefaultExpiredSignIn": "The Claude login for {{value0}} needs a fresh sign-in.",
-      "systemDefaultSignInHelp": "Run claude auth login in a new terminal on {{value0}}, then refresh usage.",
       "systemDefaultIsSaved": "The Claude CLI login is signed in as {{value0}}, which is also a saved account. An earlier Orca version may have copied that login there. If it is not your own login, select Claude CLI login and run claude /login.",
       "systemDefaultIsSavedDismiss": "Dismiss",
       "signInRequired": "Sign in again to use this account",
-      "signInAgain": "Sign in again",
       "usageSignInLabel": "Sign in again",
       "usageSignInMessage": "This account needs you to sign in again.",
       "signIn": "Sign in",
-      "moreSignInOptions": "More sign-in options",
       "copySignInLink": "Copy sign-in link instead",
       "signInLinkCopyFailed": "Could not copy the link.",
       "switchSessions": {
@@ -28835,14 +28832,15 @@
       "organizationSuffix": "Organization ···{{suffix}}",
       "personalOrganization": "Personal",
       "signedInAsOther": "Signed in as {{value0}} instead. Sign in again to use this account",
-      "signedInAsOtherInfo": "Needs attention · Signed in as {{value0}} instead",
-      "signedInAsOtherShort": "Signed in as {{value0}} instead"
+      "signedInAsOtherShort": "Signed in as {{value0}} instead",
+      "systemDefaultSignInSteps": "Run this in a new terminal on {{value0}}, then refresh usage."
     },
     "codex": {
       "signInAgain": "Sign in again",
       "usageSignInLabel": "Signed out",
       "usageSignInMessage": "Sign in to see usage.",
-      "usageSignInSettingsMessage": "Open Settings → Accounts to sign in."
+      "usageSignInSettingsMessage": "Open Settings → Accounts to sign in.",
+      "signInBeforeSessions": "Sign in again before starting new Codex sessions."
     },
     "managedData": {
       "description": "Run this command on the Orca host. Your choice applies to new explicit launches there. Direct SSH relay and Windows-hosted WSL launches use their own credentials.",
@@ -28850,11 +28848,11 @@
       "add": "Copy setup command",
       "refresh": "Refresh accounts",
       "upgrade": "If accounts do not appear, update or restart the Orca host.",
-      "system": "System default",
       "remove": "Remove",
       "removeTitle": "Remove managed account?",
       "removeDescription": "Stop agents using this profile first. Removal deletes its saved credentials and conversation data. Your system login stays unchanged.",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "system": "System default"
     },
     "hostSignIn": {
       "pasteCodeHelp": "After you sign in, the page shows a code. Paste it here.",
@@ -28894,7 +28892,8 @@
       "handle": "Reorder {{account}}",
       "moveDown": "Move down",
       "moveUp": "Move up",
-      "saveFailed": "Could not save account order"
+      "saveFailed": "Could not save account order",
+      "drag": "Drag to set priority"
     },
     "search": {
       "noMatches": "No accounts match “{{value0}}”",
@@ -28904,13 +28903,17 @@
     },
     "automaticSwitch": {
       "saveFailed": "Could not save automatic account switching",
-      "title": "Switch accounts automatically"
+      "title": "Switch accounts automatically",
+      "offForOne": "Off for {{value0}}",
+      "offForTwo": "Off for {{value0}} and {{value1}}",
+      "offForMany": "Off for {{value0}} providers"
     },
     "pause": {
-      "pause": "Pause account from auto switching",
-      "resume": "Resume account for auto switching",
       "badge": "Paused",
-      "badgeTooltip": "Paused from automatic switching"
+      "badgeTooltip": "Paused from automatic switching",
+      "pauseSwitching": "Pause from automatic switching",
+      "resumeSwitching": "Resume automatic switching",
+      "inUse": "In use, paused from automatic switching"
     },
     "rowMenu": {
       "moreActions": "More actions",
@@ -28951,6 +28954,8 @@
       "notChecked": "Couldn't check for running {{agent}} sessions. Any still running stay on the previous account until you restart them."
     },
     "cliLogin": {
+      "add": "Add to Orca",
+      "addHint": "Sign in once more so automatic switching can use this account.",
       "name": "{{agent}} CLI login",
       "foundHere": "The {{agent}} CLI account found on your system. Automatic switching only uses accounts saved in Orca.",
       "foundOnHost": "The {{agent}} CLI account found on {{host}}. Automatic switching only uses accounts saved in Orca."
@@ -36920,7 +36925,8 @@
       "pathTooLong": "The new path would be too long for Windows: {{path}}.",
       "targetNotOnDrive": "New workspaces of this project don’t go to a Windows drive. Change the folder in project settings first.",
       "noFreeFolder": "Orca found no free folder name for it.",
-      "checkFailed": "Orca couldn’t finish checking it."
+      "checkFailed": "Orca couldn’t finish checking it.",
+      "checkFailedGit": "Orca couldn’t finish checking it. Git’s message: {{detail}}"
     },
     "closeChatsFirst": "Close these chats first: {{names}}.",
     "untitledChat": "Untitled chat",

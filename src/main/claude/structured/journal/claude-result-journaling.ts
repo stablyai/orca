@@ -1,3 +1,4 @@
+import type { ClaudeCommandAnswer } from '../turns/claude-replay-turn-resolution'
 import { structuralValuesEqualIgnoringUndefined } from '../../../../shared/collections/structural-value-equality'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
@@ -11,7 +12,11 @@ import { writeClaudeStopReadings, type ClaudeStopCheck } from '../../claude-stop
 import { journalClaudeGoal } from '../../claude-goal-journaling'
 import { estimateStructuredAgentSessionItemBytes } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 import type { ClaudeContextFacts } from '../../context-usage/claude-context-facts'
-import { claudeCommandEnd, type ClaudeCommandTurn } from '../turns/claude-command-turn'
+import {
+  claudeCommandEnd,
+  releaseClaudeCommandEvidence,
+  type ClaudeCommandTurn
+} from '../turns/claude-command-turn'
 import { writeClaudeAutoCompactionFailure } from './claude-journal-compactions'
 import type { ClaudeMessageJournalContext } from './claude-message-journaling'
 import type { ClaudeJournalPrompts } from './claude-structured-journal-prompts'
@@ -130,7 +135,8 @@ function settleClaudeRootTurn(
 export function journalClaudeResult(
   ctx: ClaudeResultJournalContext,
   message: Record<string, unknown>,
-  observedAt: number
+  observedAt: number,
+  commandAnswer?: ClaudeCommandAnswer
 ): void {
   const { sink, turn, assistantFailures } = ctx
   // Child results can report failures but must never settle the root turn.
@@ -148,8 +154,13 @@ export function journalClaudeResult(
     ctx.prompts.retryPendingCancellations()
   }
   const command = settlesTurn ? turn.command : null
-  const commandResult = command ? claudeCommandEnd(command, message, observedAt) : null
+  const commandResult = command
+    ? claudeCommandEnd(command, message, observedAt, commandAnswer)
+    : null
   if (command && !commandResult) {
+    if (commandAnswer === 'waits') {
+      releaseClaudeCommandEvidence(sink, turn, ctx.usageLimits)
+    }
     return
   }
   const endsReply = settlesTurn && !command

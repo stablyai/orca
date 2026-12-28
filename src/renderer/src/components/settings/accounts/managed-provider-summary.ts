@@ -1,11 +1,11 @@
 import type { Translate } from '@/i18n/use-translate'
-import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { getManagedAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { getObservedAccountUsage } from '../../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import {
   getProviderAccountRuntime,
   providerAccountIsActiveInView
 } from '../../provider-accounts/provider-account-visibility'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 
 export function managedProviderSummary(
@@ -38,6 +38,8 @@ export function managedProviderSummary(
     : current && 'needsSignIn' in current && current.needsSignIn
   return {
     loaded,
+    /** The one saved account in use; none while several lanes use different ones. */
+    accountId: selected.length > 1 ? undefined : current?.id,
     count: loaded ? rows.length : undefined,
     current:
       selected.length > 1

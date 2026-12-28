@@ -48,8 +48,11 @@ import { useAccountsPaneRoster } from './use-accounts-pane-roster'
 import { useAccountsPaneUsageActions } from './use-accounts-pane-usage-actions'
 import { useAccountsPaneCodexStatus } from './use-accounts-pane-codex-status'
 import { CodexResetConfirmation } from '../../status-bar/accounts/CodexResetCredits'
+import { useManagedDataAccounts } from './use-managed-data-accounts'
+import { useRotatingAccounts } from './use-rotating-accounts'
 import { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
 import { appStoreActions } from '@/store/actions'
+import type { AutomaticAccountSwitchProvider } from '#shared/agent-accounts/automatic-switch-providers'
 
 export function AccountsPane({
   settings,
@@ -237,6 +240,7 @@ export function AccountsPane({
       save: automaticSwitching?.enabled ? accountOrder.save : undefined
     },
     pausedAccounts: automaticSwitching?.pausedAccounts,
+    switchingProviders: automaticSwitching?.providers,
     accountOwner,
     updateSettings,
     updateSettingsOrThrow,
@@ -302,10 +306,30 @@ export function AccountsPane({
     roster
   })
   const model: AccountsPaneSectionModel = { ...baseModel, usageActions }
-  const managedData = { target: accountOwner, pausedAccounts: model.pausedAccounts }
+  // A provider that is off has no priority or paused accounts to show, as with the main switch off.
+  const isOff = (provider: AutomaticAccountSwitchProvider): boolean =>
+    automaticSwitching?.providers?.isOff(provider) === true
+  const dataAccounts = useManagedDataAccounts(accountOwner)
+  const rotates = useRotatingAccounts({
+    owner: accountOwner,
+    claude: claudeAccounts,
+    codex: codexAccounts,
+    data: dataAccounts,
+    antigravityOff: isOff('antigravity')
+  })
+  const pausedFor = (provider: AutomaticAccountSwitchProvider) =>
+    isOff(provider) ? undefined : model.pausedAccounts
+  const modelFor = (provider: 'claude' | 'codex'): AccountsPaneSectionModel =>
+    isOff(provider)
+      ? {
+          ...model,
+          pausedAccounts: undefined,
+          accountOrder: model.accountOrder && { ...model.accountOrder, save: undefined }
+        }
+      : model
   // A desktop reads Grok/Cursor/Copilot from its own files; the web client gets its server's meter.
   const readsOwnerLocalAccounts = !isRemoteAccountScope || isWebClientLocation()
-  const managedDataShown = !searchQuery || /opencode|devin|account/i.test(searchQuery)
+  const managedDataShown = !searchQuery || /opencode|devin|muse|account/i.test(searchQuery)
   const matches = (entries: ReturnType<typeof getAccountsLocationSearchEntries>): boolean =>
     matchesSettingsSearch(searchQuery, entries)
   const localSection = (
@@ -320,8 +344,8 @@ export function AccountsPane({
       ? renderAccountsLocationSection(model, t)
       : null
   const providerSections = [
-    codexSectionShown ? renderCodexAccountsSection(model, t, intlLocale) : null,
-    claudeSectionShown ? renderClaudeAccountsSection(model, t, intlLocale) : null,
+    codexSectionShown ? renderCodexAccountsSection(modelFor('codex'), t, intlLocale) : null,
+    claudeSectionShown ? renderClaudeAccountsSection(modelFor('claude'), t, intlLocale) : null,
     matches(getAccountsAntigravitySearchEntries()) ? (
       <SettingsSearchScope
         key={`antigravity:${accountOwnerKey}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
@@ -330,8 +354,8 @@ export function AccountsPane({
         <AntigravityAccountsSection
           owner={accountOwner}
           accountSwitchingEnabled={accountOrder !== undefined}
-          reorderEnabled={automaticSwitching?.enabled === true}
-          pausedAccounts={automaticSwitching?.pausedAccounts}
+          reorderEnabled={automaticSwitching?.enabled === true && !isOff('antigravity')}
+          pausedAccounts={pausedFor('antigravity')}
           target={{ runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro }}
           label={accountRuntimeSentenceLabel}
           renameHostLabel={usageCredentialHostNamed ? remoteServerLabel : null}
@@ -363,11 +387,32 @@ export function AccountsPane({
       ) : null
     ) : null,
     managedDataShown ? (
-      <ManagedDataAccountsSection key="opencode" provider="opencode" {...managedData} />
+      <ManagedDataAccountsSection
+        key="opencode"
+        provider="opencode"
+        target={accountOwner}
+        data={dataAccounts}
+        pausedAccounts={pausedFor('opencode')}
+      />
     ) : null,
     matches(getAccountsOpencodeSearchEntries()) ? renderOpenCodeAccountsSection(model, t) : null,
     managedDataShown ? (
-      <ManagedDataAccountsSection key="devin" provider="devin" {...managedData} />
+      <ManagedDataAccountsSection
+        key="devin"
+        provider="devin"
+        target={accountOwner}
+        data={dataAccounts}
+        pausedAccounts={pausedFor('devin')}
+      />
+    ) : null,
+    managedDataShown ? (
+      <ManagedDataAccountsSection
+        key="muse"
+        provider="muse"
+        target={accountOwner}
+        data={dataAccounts}
+        pausedAccounts={pausedFor('muse')}
+      />
     ) : null,
     ...renderAccountsUsageSections({
       searchQuery,
@@ -405,6 +450,7 @@ export function AccountsPane({
         model={model}
         location={location}
         automaticSwitching={automaticSwitching}
+        rotates={rotates}
       >
         {providerSections}
       </AccountDirectory>

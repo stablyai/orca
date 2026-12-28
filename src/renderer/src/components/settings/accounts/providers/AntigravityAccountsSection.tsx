@@ -1,8 +1,8 @@
 import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useContext, useEffect, useRef, useState } from 'react'
-import { Loader2, RefreshCw } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
+import { RefreshCw } from 'lucide-react'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import {
   callAntigravityAccounts,
@@ -25,8 +25,6 @@ import type {
 import { antigravityAddDisabledReason } from './antigravity-add-disabled-reason'
 import { AntigravityAccountSignIn, useSignInRefresh } from './AntigravityAccountSignIn'
 import { AntigravityAddAccountMenu } from './AntigravityAddAccountMenu'
-import { Button } from '../../../ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { clearAntigravityChatSignInError } from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
 import { AntigravityChatAuthMethodRow } from '../../../provider-accounts/AntigravityChatAuthMethodRow'
 import { useAntigravityChatAuth } from '../../../provider-accounts/use-antigravity-chat-auth'
@@ -42,6 +40,9 @@ import {
 import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import type { AccountsPanePaused } from '../accounts-pane-types'
+import { SignInAgainButton } from '../account-problem'
+import { AccountRowActionButton } from '../provider-account-list'
+import { joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { runAntigravityAccountRename } from './antigravity-account-rename-runner'
 import { agyAccountSearchText, agyAccountView, agyCurrentLabel } from './antigravity-account-view'
 import {
@@ -77,6 +78,7 @@ export function AntigravityAccountsSection({
   ownerPlatform?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const locale = useIntlLocale()
   const name = t('accounts.antigravity.title', 'Antigravity')
   const { query, match } = useAccountFilter(name)
   const [actionError, setActionError] = useState<AntigravityAccountError | null>(null)
@@ -248,21 +250,6 @@ export function AntigravityAccountsSection({
 
   const finishingSignIn = useSignInRefresh(signIn, chats && shown, reread)
   useOnLaterChange(accountSwitchingEnabled ? 'on' : 'off', () => void reread())
-  const description = windowsHost
-    ? t(
-        'accounts.antigravity.descriptionWindows',
-        'Chats and agy share Google accounts. Switching changes the host’s default agy login. Chats can also use a Gemini API key or gcloud.'
-      )
-    : chats
-      ? t(
-          'accounts.antigravity.description',
-          'Chats and agy share Google accounts. Chats can also use a Gemini API key or gcloud.'
-        )
-      : t(
-          'accounts.antigravity.terminalDescription',
-          "Uses agy's own saved accounts. Switching applies to new agy sessions."
-        )
-
   const view = agyAccountView(state, limits, accountUsage, inactiveReads)
   const login = state?.currentAccount
   const unsaved = login && !login.unread && !state?.activeAccountId
@@ -270,6 +257,9 @@ export function AntigravityAccountsSection({
   const showSetup = !query || match('agy')
   const showCurrent = showSetup || Boolean(unsaved && match(login.email, login.subject))
   const expired = !view.launchesUse && view.currentExpiredAt !== undefined
+  const expiredText = t('accounts.antigravity.expiredOn', 'Expired {{date}}', {
+    date: new Date(view.currentExpiredAt ?? 0).toLocaleDateString(locale)
+  })
   const launch = view.launchAccount
   const current = agyCurrentLabel(state, view, Boolean(listError), t)
   const count = state?.accounts.length
@@ -314,6 +304,34 @@ export function AntigravityAccountsSection({
           }}
         />
       }
+      refreshAction={
+        <AccountRowActionButton
+          className="size-8"
+          icon={<RefreshCw className="size-3.5" />}
+          label={t('accounts.antigravity.refresh', 'Refresh accounts')}
+          pending={busy}
+          onClick={() => {
+            void run('List')
+            chatAuth.retry()
+          }}
+        />
+      }
+      signInAgain={
+        !expired || state?.agyAdcAuth ? null : signInControls ? (
+          <SignInAgainButton
+            identity={joinAccountDetails([name, current])}
+            problem={{ lines: [expiredText] }}
+            disabled={busy || signIn.signInDisabled}
+            onSignIn={() => {
+              // The link, the pasted code and Cancel show inside the open provider.
+              directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
+              signIn.addAccount()
+            }}
+          />
+        ) : (
+          <span className="text-xs text-muted-foreground">{expiredText}</span>
+        )
+      }
       signIn={google && <AntigravityAccountSignIn signIn={signIn} busy={busy} />}
       finishingSignIn={finishingSignIn}
       current={current}
@@ -326,42 +344,9 @@ export function AntigravityAccountsSection({
               .length
           : undefined
       }
-      description={showSetup && description}
-      action={
-        showSetup && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t('accounts.antigravity.refresh', 'Refresh accounts')}
-                disabled={busy}
-                onClick={() => {
-                  void run('List')
-                  chatAuth.retry()
-                }}
-              >
-                {busy ? (
-                  <Loader2 className="animate-spin text-muted-foreground" />
-                ) : (
-                  <RefreshCw className="text-muted-foreground" />
-                )}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {t('accounts.antigravity.refresh', 'Refresh accounts')}
-            </TooltipContent>
-          </Tooltip>
-        )
-      }
     >
       {chatsHere && showSetup ? (
-        <AntigravityChatAuthMethodRow
-          owner={owner}
-          auth={chatAuth}
-          // Saved accounts show order handles only when there are several to reorder.
-          indent={Boolean(reorder) && (count ?? 0) > 1 && !query}
-        />
+        <AntigravityChatAuthMethodRow owner={owner} auth={chatAuth} />
       ) : null}
       <AntigravityAgyAccountRows
         state={state}

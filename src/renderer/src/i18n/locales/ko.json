@@ -3773,7 +3773,8 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "이 실행 호스트에서는 워크스페이스 포트를 사용할 수 없습니다."
+        "targetUnavailable": "이 실행 호스트에서는 워크스페이스 포트를 사용할 수 없습니다.",
+        "managementUnsupported": "연결된 런타임은 아직 워크스페이스 포트 관리를 지원하지 않습니다."
       }
     },
     "hooks": {
@@ -7603,6 +7604,7 @@
           "placementsChecked_other": "설치 위치 {{count}}개를 확인했습니다."
         },
         "SkillInstallTargetFields": {
+          "wslHost": "{{distro}} 호스트",
           "8e6a972229": "이 머신에는 알려진 워크스페이스가 없습니다.",
           "7a366323e7": "폴더",
           "d628c416a2": "Git 워크트리",
@@ -9526,9 +9528,7 @@
           "973741a871": "기존 Gemini CLI 세션은 계속 사용할 수 있습니다. Gemini 자격 증명으로는 Antigravity에 로그인되지 않습니다.",
           "0c64dc2a64": "Gemini CLI (레거시)",
           "3d245ef7d9": "Codex에서 이 로그인이 오래되었다고 보고했습니다.",
-          "589eba1eee": "재인증 필요",
           "b4c9450319": "여기에 계정을 추가할 때까지 {{value0}}은(는) Codex CLI 로그인을 사용합니다.",
-          "93c47b333a": "로그인 필요",
           "94d351af4a": "AI 계정",
           "ef91cfa06b": "Codex",
           "3fe7862418": "여기에 계정을 추가할 때까지 {{value0}}은(는) Claude CLI 로그인을 사용합니다.",
@@ -9545,10 +9545,7 @@
           "0b4591ff93": "Claude 및 Codex 계정을 확인하고 추가할 위치를 선택하세요.",
           "0c67a2a1aa": "이 컴퓨터에서는 WSL을 사용할 수 없습니다.",
           "2cd197025c": "{{value0}} 또는 WSL에서 계정을 확인하고 추가합니다.",
-          "fd62f37c24": "{{value0}}의 Codex 로그인이 만료되었습니다.",
           "e4a28e8894": "새 세션을 시작하기 전에 {{value0}}에서 Codex에 다시 로그인하세요.",
-          "75ca9b718e": "Codex는 활성 계정에 새로 로그인해야 한다고 보고했습니다. 새 Codex 세션을 시작하기 전에 다시 인증하세요.",
-          "e05d0ff737": "{{value0}}의 Claude 로그인을 사용합니다.",
           "8e6f0cb1d8": "MiniMax 쿠키가 저장되지 않았습니다.",
           "8d61637a77": "MiniMax 쿠키가 저장되었습니다.",
           "b43e761fe5": "MiniMax 쿠키 업데이트에 실패했습니다.",
@@ -28247,11 +28244,11 @@
       "add": "설정 명령 복사",
       "refresh": "계정 새로고침",
       "upgrade": "계정이 나타나지 않으면 Orca 호스트를 업데이트하거나 다시 시작하세요.",
-      "system": "시스템 기본값",
       "remove": "삭제",
       "removeTitle": "관리 계정을 삭제할까요?",
       "removeDescription": "먼저 이 프로필을 사용하는 에이전트를 중지하세요. 삭제하면 저장된 자격 증명과 대화 데이터가 지워집니다. 시스템 로그인은 변경되지 않습니다.",
-      "cancel": "취소"
+      "cancel": "취소",
+      "system": "시스템 기본값"
     },
     "antigravity": {
       "chatCancel": "취소",
@@ -28324,7 +28321,6 @@
       "adcTitle": "gcloud 자격 증명",
       "environment": "환경 변수",
       "googleLogin": "Google 로그인",
-      "expired": "만료됨",
       "expiredUnused": "{{date}}에 만료됨 · 저장되지 않음",
       "expiredOn": "{{date}}에 만료됨",
       "signInAgain": "다시 로그인",
@@ -28422,11 +28418,9 @@
       "systemDefaultIsSaved": "Claude CLI 로그인은 {{value0}}(으)로 로그인되어 있으며, 이는 저장된 계정이기도 합니다. 이전 Orca 버전에서 해당 로그인을 복사했을 수 있습니다. 본인의 로그인이 아니라면 'Claude CLI 로그인'을 선택하고 claude /login을 실행하세요.",
       "systemDefaultIsSavedDismiss": "닫기",
       "signInRequired": "이 계정을 사용하려면 다시 로그인하세요",
-      "signInAgain": "다시 로그인",
       "usageSignInLabel": "다시 로그인",
       "usageSignInMessage": "이 계정에 다시 로그인해야 합니다.",
       "signIn": "로그인",
-      "moreSignInOptions": "추가 로그인 옵션",
       "copySignInLink": "대신 로그인 링크 복사",
       "signInLinkCopyFailed": "링크를 복사할 수 없습니다.",
       "switchSessions": {
@@ -28498,15 +28492,15 @@
       "organizationSuffix": "조직 ···{{suffix}}",
       "personalOrganization": "개인",
       "signedInAsOther": "다른 계정 {{value0}}(으)로 로그인되어 있습니다. 이 계정을 사용하려면 다시 로그인하세요",
-      "signedInAsOtherInfo": "확인 필요 · 다른 계정 {{value0}}(으)로 로그인됨",
       "signedInAsOtherShort": "다른 계정 {{value0}}(으)로 로그인됨",
-      "systemDefaultSignInHelp": "{{value0}}의 새 터미널에서 claude auth login을 실행한 다음 사용량을 새로 고치세요."
+      "systemDefaultSignInSteps": "{{value0}}의 새 터미널에서 이 명령을 실행한 다음 사용량을 새로 고치세요."
     },
     "codex": {
       "usageSignInLabel": "로그아웃됨",
       "usageSignInMessage": "사용량을 보려면 로그인하세요.",
       "usageSignInSettingsMessage": "로그인하려면 설정 → 계정을 여세요.",
-      "signInAgain": "다시 로그인"
+      "signInAgain": "다시 로그인",
+      "signInBeforeSessions": "새 Codex 세션을 시작하기 전에 다시 로그인하세요."
     },
     "hostSignIn": {
       "continue": "계속",
@@ -28552,7 +28546,8 @@
       "handle": "{{account}} 순서 바꾸기",
       "moveDown": "아래로 이동",
       "moveUp": "위로 이동",
-      "saveFailed": "계정 순서를 저장할 수 없습니다"
+      "saveFailed": "계정 순서를 저장할 수 없습니다",
+      "drag": "드래그하여 우선순위 설정"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}}의 사용량이 모두 소진되었습니다. 전환할 수 있는 저장된 다른 {{agent}} 계정을 찾지 못했습니다.",
@@ -28569,13 +28564,17 @@
     },
     "automaticSwitch": {
       "saveFailed": "계정 자동 전환 설정을 저장하지 못했습니다",
-      "title": "계정 자동 전환"
+      "title": "계정 자동 전환",
+      "offForOne": "{{value0}}에서 꺼짐",
+      "offForTwo": "{{value0}} 및 {{value1}}에서 꺼짐",
+      "offForMany": "공급자 {{value0}}개에서 꺼짐"
     },
     "pause": {
-      "pause": "자동 전환에서 계정 일시 중지",
-      "resume": "자동 전환에서 계정 재개",
       "badge": "일시 중지됨",
-      "badgeTooltip": "자동 전환 대상에서 일시 제외됨"
+      "badgeTooltip": "자동 전환 대상에서 일시 제외됨",
+      "pauseSwitching": "자동 전환에서 일시 중지",
+      "resumeSwitching": "자동 전환 재개",
+      "inUse": "사용 중, 자동 전환에서 일시 중지됨"
     },
     "rowMenu": {
       "moreActions": "추가 작업",
@@ -28601,14 +28600,12 @@
       "codexSessions": "새 Codex 세션에만 선택한 계정이 사용됩니다.",
       "details": "세부 정보",
       "done": "완료",
-      "include": "자동 전환에 포함",
       "keep": "실행 중인 세션은 이전 계정에 유지됩니다.",
       "loadError": "계정을 불러오지 못했습니다",
       "loading": "계정 불러오는 중…",
       "more": "더 많은 공급자",
       "multiple": "{{value0}}개 활성",
       "noWsl": "이 호스트에서는 WSL을 사용할 수 없습니다.",
-      "order": "Claude, Codex 또는 Antigravity에 저장된 계정이 두 개 이상이면 드래그해 우선순위를 설정할 수 있습니다. 일시 중지된 계정으로도 수동 전환할 수 있습니다.",
       "pending": "먼저 현재 로그인을 완료하거나 취소하세요.",
       "reapply": "계정 다시 적용",
       "refresh": "Claude 및 Codex 사용량 새로고침",
@@ -28656,6 +28653,8 @@
       "notChecked": "실행 중인 {{agent}} 세션을 확인하지 못했습니다. 계속 실행 중인 세션은 다시 시작할 때까지 이전 계정에 남아 있습니다."
     },
     "cliLogin": {
+      "add": "Orca에 추가",
+      "addHint": "한 번 더 로그인하면 자동 전환에서 이 계정을 사용할 수 있습니다.",
       "name": "{{agent}} CLI 로그인",
       "foundHere": "시스템에서 찾은 {{agent}} CLI 계정입니다. 자동 전환은 Orca에 저장된 계정만 사용합니다.",
       "foundOnHost": "{{host}}에서 찾은 {{agent}} CLI 계정입니다. 자동 전환은 Orca에 저장된 계정만 사용합니다."
@@ -35773,6 +35772,10 @@
       "hiddenByHost": "호스트 필터가 {{name}}을(를) 숨깁니다.",
       "size_one": "봇 {{count}}개"
     },
+    "offlineSkills": {
+      "inWsl": "오프라인 WSL 프로젝트의 스킬을 불러오지 않았습니다: {{projects}}. 사용하려면 해당 스킬 폴더를 {{bot}}의 설정에 있는 자체 스킬로 복사하세요.",
+      "onDrive": "Windows 드라이브의 오프라인 프로젝트에서 스킬을 불러오지 않았습니다: {{projects}}. 사이드바에서 각 프로젝트를 여는 방법을 확인한 다음 새 채팅을 시작하세요."
+    },
     "chatAgentSwitch": {
       "thisChatOnly": "이 채팅만",
       "defaultStays": "{{name}}의 기본 에이전트는 {{agent}}(으)로 유지됩니다. 변경하려면 홈 채팅에서 전환하세요."
@@ -36656,6 +36659,9 @@
     "orcaAccountCertificateFailed": "Orca에서 로그인 서버의 인증서를 확인할 수 없습니다({{code}}). 네트워크 또는 프록시 설정을 확인하세요.",
     "orcaAccountOrgPolicyInvalid": "이 기기의 조직 정책이 유효하지 않습니다({{error}}). IT 관리자에게 문의하세요.",
     "orcaAccountOrgNotApproved": "이 기기는 조직에서 관리됩니다. 승인된 조직에 속한 계정으로 로그인하세요.",
+    "claudeLoginAlreadyUsed": "{{login}}(으)로 로그인했지만 다른 Claude 계정에서 이미 사용 중입니다. {{account}}(으)로 다시 로그인하세요.",
+    "claudeLoginMismatch": "{{login}}(으)로 로그인했지만 {{account}}이(가) 아닙니다. {{account}}(으)로 다시 로그인하거나 새 계정으로 추가하세요.",
+    "claudeAccountAlreadyAdded": "이 Claude 계정은 이미 추가되어 있습니다.",
     "gitAmInProgress": "커밋하기 전에 진행 중인 git am을 완료하거나 중단하세요.",
     "noMergeInProgress": "진행 중인 병합이 없습니다.",
     "rebaseStateChanged": "확인하는 동안 리베이스 상태가 변경되었습니다.",
@@ -36684,7 +36690,17 @@
     "googleReadinessUnreachable": "Google에 연결할 수 없습니다.",
     "claudeUnrenderableContent": "Claude가 Orca에서 아직 표시할 수 없는 콘텐츠를 보냈습니다",
     "commandNotStarted": "명령이 아직 시작되지 않았습니다.",
-    "piDialogTooLarge": "Pi가 너무 크거나 열 수 있는 대화 상자 한도를 초과하는 대화 상자를 요청하여 Orca가 취소했습니다."
+    "piDialogTooLarge": "Pi가 너무 크거나 열 수 있는 대화 상자 한도를 초과하는 대화 상자를 요청하여 Orca가 취소했습니다.",
+    "workspacePortInvalidTarget": "잘못된 프로세스 또는 포트입니다.",
+    "workspacePortCannotStopSelf": "Orca는 자체 프로세스를 중지할 수 없습니다.",
+    "workspacePortOwnershipTimeout": "포트 소유권 확인 시간이 초과되었습니다. 다시 스캔한 후 다시 시도하세요.",
+    "workspacePortNotListening": "포트가 더 이상 수신 대기 중이지 않습니다.",
+    "workspacePortLocalOwnedOnly": "여기서는 워크스페이스가 소유한 로컬 프로세스만 중지할 수 있습니다.",
+    "workspacePortOwnershipChanged": "워크스페이스 소유권이 변경되었습니다. 프로세스를 중지하기 전에 다시 스캔하세요.",
+    "workspacePortStopFailed": "프로세스를 중지하지 못했습니다.",
+    "workspacePortHostMismatch": "이 포트는 워크스페이스가 실행 중인 호스트와 다른 호스트에서 발견되었습니다. 먼저 다시 스캔하세요.",
+    "workspacePortSshStopUnsupported": "SSH 호스트에서 프로세스 중지는 아직 지원되지 않습니다.",
+    "workspacePortNotOnServer": "이 워크스페이스는 이 서버에서 실행되지 않습니다."
   },
   "ports": {
     "relayedForwards": {
@@ -36889,7 +36905,8 @@
       "pathTooLong": "새 경로가 Windows에 비해 너무 깁니다: {{path}}.",
       "targetNotOnDrive": "이 프로젝트의 새 워크스페이스가 Windows 드라이브에 생성되지 않습니다. 먼저 프로젝트 설정에서 폴더를 변경하세요.",
       "noFreeFolder": "Orca가 사용 가능한 폴더 이름을 찾지 못했습니다.",
-      "checkFailed": "Orca가 확인을 끝내지 못했습니다."
+      "checkFailed": "Orca가 확인을 끝내지 못했습니다.",
+      "checkFailedGit": "Orca가 확인을 끝내지 못했습니다. Git 메시지: {{detail}}"
     },
     "closeChatsFirst": "먼저 다음 채팅을 닫으세요: {{names}}.",
     "untitledChat": "제목 없는 채팅",

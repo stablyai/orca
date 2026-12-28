@@ -8330,6 +8330,7 @@
           "placementsChecked_many": "{{count}} emplacements vérifiés."
         },
         "SkillInstallTargetFields": {
+          "wslHost": "Hôte {{distro}}",
           "8e6a972229": "Aucun espace de travail connu sur cette machine.",
           "7a366323e7": "Dossier",
           "d628c416a2": "Worktree Git",
@@ -10417,9 +10418,7 @@
           "973741a871": "Conserver les sessions Gemini CLI existantes disponibles. Les identifiants Gemini ne vous connectent pas à Antigravity.",
           "0c64dc2a64": "Gemini CLI (hérité)",
           "3d245ef7d9": "Codex signale que cette connexion est périmée",
-          "589eba1eee": "Réauthentification requise",
           "b4c9450319": "{{value0}} utilise la connexion Codex CLI jusqu’à l’ajout d’un compte ici.",
-          "93c47b333a": "Connexion requise",
           "94d351af4a": "Comptes IA",
           "ef91cfa06b": "Codex",
           "3fe7862418": "{{value0}} utilise la connexion Claude CLI jusqu’à l’ajout d’un compte ici.",
@@ -10436,10 +10435,7 @@
           "0b4591ff93": "Choisissez où consulter et ajouter des comptes Claude et Codex.",
           "0c67a2a1aa": "WSL n'est pas disponible sur cette machine.",
           "2cd197025c": "Consultez et ajoutez des comptes dans {{value0}} ou WSL.",
-          "fd62f37c24": "La connexion Codex sur {{value0}} est expirée.",
           "e4a28e8894": "Reconnectez-vous à Codex sur {{value0}} avant de démarrer de nouvelles sessions.",
-          "75ca9b718e": "Codex signale que le compte actif doit être reconnecté. Réauthentifiez-le avant de démarrer de nouvelles sessions Codex.",
-          "e05d0ff737": "Utiliser la connexion Claude sur {{value0}}.",
           "8e6f0cb1d8": "Le cookie MiniMax n'a pas été enregistré.",
           "8d61637a77": "Cookie MiniMax enregistré.",
           "b43e761fe5": "Échec de la mise à jour du cookie MiniMax.",
@@ -28775,11 +28771,11 @@
       "add": "Copier la commande de configuration",
       "refresh": "Actualiser les comptes",
       "upgrade": "Si les comptes n’apparaissent pas, mettez à jour ou redémarrez l’hôte Orca.",
-      "system": "Compte système par défaut",
       "remove": "Supprimer",
       "removeTitle": "Supprimer le compte géré ?",
       "removeDescription": "Arrêtez d’abord les agents utilisant ce profil. Sa suppression efface les identifiants et conversations enregistrés. Votre connexion système reste inchangée.",
-      "cancel": "Annuler"
+      "cancel": "Annuler",
+      "system": "Compte système par défaut"
     },
     "antigravity": {
       "chatCancel": "Annuler",
@@ -28852,7 +28848,6 @@
       "adcTitle": "Identifiants gcloud",
       "environment": "Environnement",
       "googleLogin": "Connexion Google",
-      "expired": "Expirée",
       "expiredUnused": "Expirée le {{date}} · non enregistrée",
       "expiredOn": "Expirée le {{date}}",
       "signInAgain": "Se reconnecter",
@@ -28951,15 +28946,12 @@
       "unnamedAccount": "Compte Claude",
       "systemDefaultMissingSignIn": "Aucune connexion Claude trouvée pour {{value0}}.",
       "systemDefaultExpiredSignIn": "La connexion Claude pour {{value0}} nécessite une nouvelle connexion.",
-      "systemDefaultSignInHelp": "Exécutez claude auth login dans un nouveau terminal sur {{value0}}, puis actualisez l'utilisation.",
       "systemDefaultIsSaved": "La connexion Claude CLI correspond à {{value0}}, qui est aussi un compte enregistré. Une version antérieure d'Orca a peut-être copié cette connexion à cet endroit. S'il ne s'agit pas de votre propre connexion, sélectionnez Connexion Claude CLI et exécutez claude /login.",
       "systemDefaultIsSavedDismiss": "Ignorer",
       "signInRequired": "Reconnectez-vous pour utiliser ce compte",
-      "signInAgain": "Se reconnecter",
       "usageSignInLabel": "Se reconnecter",
       "usageSignInMessage": "Ce compte nécessite une nouvelle connexion.",
       "signIn": "Se connecter",
-      "moreSignInOptions": "Plus d'options de connexion",
       "copySignInLink": "Copier plutôt le lien de connexion",
       "signInLinkCopyFailed": "Impossible de copier le lien.",
       "switchSessions": {
@@ -29034,14 +29026,15 @@
       "organizationSuffix": "Organisation ···{{suffix}}",
       "personalOrganization": "Personnelle",
       "signedInAsOther": "Connecté en tant que {{value0}} à la place. Reconnectez-vous pour utiliser ce compte",
-      "signedInAsOtherInfo": "Attention requise · Connecté en tant que {{value0}} à la place",
-      "signedInAsOtherShort": "Connecté en tant que {{value0}} à la place"
+      "signedInAsOtherShort": "Connecté en tant que {{value0}} à la place",
+      "systemDefaultSignInSteps": "Exécutez ceci dans un nouveau terminal sur {{value0}}, puis actualisez l’utilisation."
     },
     "codex": {
       "usageSignInLabel": "Déconnecté",
       "usageSignInMessage": "Connectez-vous pour voir l’utilisation.",
       "usageSignInSettingsMessage": "Ouvrez Paramètres → Comptes pour vous connecter.",
-      "signInAgain": "Se reconnecter"
+      "signInAgain": "Se reconnecter",
+      "signInBeforeSessions": "Reconnectez-vous avant de démarrer de nouvelles sessions Codex."
     },
     "hostSignIn": {
       "continue": "Continuer",
@@ -29087,7 +29080,8 @@
       "handle": "Réorganiser {{account}}",
       "moveDown": "Descendre",
       "moveUp": "Monter",
-      "saveFailed": "Impossible d’enregistrer l’ordre des comptes"
+      "saveFailed": "Impossible d’enregistrer l’ordre des comptes",
+      "drag": "Faites glisser pour définir la priorité"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} n’a plus de quota. Orca n’a trouvé aucun autre compte {{agent}} enregistré vers lequel basculer.",
@@ -29104,13 +29098,17 @@
     },
     "automaticSwitch": {
       "saveFailed": "Impossible d’enregistrer le changement de compte automatique",
-      "title": "Changer de compte automatiquement"
+      "title": "Changer de compte automatiquement",
+      "offForOne": "Désactivé pour {{value0}}",
+      "offForTwo": "Désactivé pour {{value0}} et {{value1}}",
+      "offForMany": "Désactivé pour {{value0}} fournisseurs"
     },
     "pause": {
-      "pause": "Mettre le compte en pause pour le basculement automatique",
-      "resume": "Réactiver le compte pour le basculement automatique",
       "badge": "En pause",
-      "badgeTooltip": "En pause pour le basculement automatique"
+      "badgeTooltip": "En pause pour le basculement automatique",
+      "pauseSwitching": "Exclure du changement automatique",
+      "resumeSwitching": "Reprendre le changement automatique",
+      "inUse": "Utilisé, exclu du changement automatique"
     },
     "rowMenu": {
       "moreActions": "Plus d’actions",
@@ -29136,14 +29134,12 @@
       "codexSessions": "Seules les nouvelles sessions Codex utilisent le compte sélectionné.",
       "details": "Détails",
       "done": "Terminé",
-      "include": "Inclure dans le basculement automatique",
       "keep": "Les sessions en cours restent sur le compte précédent.",
       "loadError": "Impossible de charger les comptes",
       "loading": "Chargement des comptes…",
       "more": "Plus de fournisseurs",
       "multiple": "{{value0}} actifs",
       "noWsl": "WSL n’est pas disponible sur cet hôte.",
-      "order": "Faites glisser pour définir la priorité lorsque Claude, Codex ou Antigravity a au moins deux comptes enregistrés. Vous pouvez toujours passer manuellement aux comptes en pause.",
       "pending": "Terminez ou annulez d’abord la connexion en cours.",
       "reapply": "Réappliquer le compte",
       "refresh": "Actualiser l’utilisation de Claude et Codex",
@@ -29187,6 +29183,8 @@
       "notChecked": "Impossible de vérifier les sessions {{agent}} en cours. Celles qui tournent encore restent sur le compte précédent jusqu’à ce que vous les redémarriez."
     },
     "cliLogin": {
+      "add": "Ajouter à Orca",
+      "addHint": "Connectez-vous une fois de plus pour que le changement automatique puisse utiliser ce compte.",
       "name": "Connexion {{agent}} CLI",
       "foundHere": "Le compte {{agent}} CLI trouvé sur votre système. Le changement automatique n’utilise que les comptes enregistrés dans Orca.",
       "foundOnHost": "Le compte {{agent}} CLI trouvé sur {{host}}. Le changement automatique n’utilise que les comptes enregistrés dans Orca."
@@ -37586,7 +37584,8 @@
       "pathTooLong": "Le nouveau chemin serait trop long pour Windows : {{path}}.",
       "targetNotOnDrive": "Les nouveaux espaces de travail de ce projet ne vont pas sur un lecteur Windows. Changez d’abord le dossier dans les paramètres du projet.",
       "noFreeFolder": "Orca n’a trouvé aucun nom de dossier disponible.",
-      "checkFailed": "Orca n’a pas pu terminer la vérification."
+      "checkFailed": "Orca n’a pas pu terminer la vérification.",
+      "checkFailedGit": "Orca n’a pas pu terminer la vérification. Message de Git : {{detail}}"
     },
     "closeChatsFirst": "Fermez d’abord ces chats : {{names}}.",
     "untitledChat": "Chat sans titre",
