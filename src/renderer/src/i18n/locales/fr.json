@@ -7489,7 +7489,7 @@
             "cabdc2a9e0": "Les identifiants de connexion Claude n'ont pas pu être lus.",
             "a7517cccb6": "L'utilisation de Claude est indisponible pour le moment.",
             "e2c6a4f917": "Exécutez Grok pour actualiser",
-            "d1b7f509ac": "Exécutez grok dans un terminal sur l’ordinateur qui fait tourner Orca et attendez son démarrage. Si Grok vous y invite, connectez-vous, puis actualisez les données d’utilisation. Inutile d’envoyer un message de chat.",
+            "d1b7f509ac": "Exécutez grok dans un terminal sur l'ordinateur qui fait tourner Orca et attendez son démarrage. Si demandé, terminez la connexion, puis actualisez les données d'utilisation. Inutile d'envoyer un message.",
             "f90b3d7a16": "Exécutez Kimi pour actualiser",
             "a37e8c15d4": "Exécutez kimi dans un terminal sur l’ordinateur qui fait tourner Orca et attendez son démarrage, puis actualisez les données d’utilisation.",
             "minimax": {
