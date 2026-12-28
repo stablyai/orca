@@ -232,7 +232,7 @@ it('stops a capture that finishes starting after its viewer cancelled', async ()
 })
 
 it('ignores a stale close after a hosted page reclaims its port on a replacement core', async () => {
-  const { hostedRoute } = await import('../backend-desktop/backend-hosted-browser')
+  const { hostedLease, hostedRoute } = await import('../backend-desktop/backend-hosted-browser')
   const { hostedBrowserReady, hostedBrowserEvent, hostedBrowserDisconnected } =
     await import('../backend-desktop/backend-hosted-browser-control')
   const { createServer } = await import('node:net')
@@ -242,7 +242,7 @@ it('ignores a stale close after a hosted page reclaims its port on a replacement
     const { port1, port2 } = new MessageChannel()
     const desktop = new BackendPortRpc(wrap(port1), 'desktop', async () => null)
     const core = new BackendPortRpc(wrap(port2), 'core', async (_, params) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the route below sends to this test port.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the hosted adapters below send to this test port.
       const call = params as { id: string; op: string; port?: number }
       if (call.op === 'route') {
         id = call.id
@@ -276,8 +276,9 @@ it('ignores a stale close after a hosted page reclaims its port on a replacement
     }
   }
   const first = boot()
+  const server = { environmentId: 'server', pairingRevision: 1 }
   const route = hostedRoute(
-    { environmentId: 'server', pairingRevision: 1 },
+    server,
     {
       authorityRuntimeId: 'runtime',
       authorityEpoch: 'epoch',
@@ -288,9 +289,26 @@ it('ignores a stale close after a hosted page reclaims its port on a replacement
     () => void route.close()
   )
   try {
+    let staleLeaseClosed = false
+    await expect(
+      hostedLease(server)(
+        'browser.clientHost.attach',
+        {},
+        1000,
+        {
+          onResponse() {},
+          onError() {},
+          onClose: () => {
+            staleLeaseClosed = true
+          }
+        },
+        {}
+      )
+    ).rejects.toThrow('Missing tunnel')
     const address = await route.start()
     const previous = id
     first.stop()
+    expect(staleLeaseClosed).toBe(false)
     const next = boot()
     try {
       expect(await route.reconnect()).toEqual(address)
