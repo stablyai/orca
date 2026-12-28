@@ -70,7 +70,7 @@ export function SpriteFrame({
   )
 }
 
-// Without manifest dimensions, draw detected irregular frames on canvas and pause for hidden/reduced-motion views.
+// Without manifest dimensions, draw detected irregular frames on canvas and pause rAF for hidden/reduced-motion views.
 export function DetectedSpriteFrame({
   detected,
   animate,
@@ -82,6 +82,7 @@ export function DetectedSpriteFrame({
 }): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const frameIndexRef = useRef(0)
+  const lastTimeRef = useRef(0)
   const fps = detected.fps > 0 ? detected.fps : 8
 
   // Use one footprint for the largest scaled frame so the hit area hugs the pet without per-frame jitter.
@@ -108,10 +109,12 @@ export function DetectedSpriteFrame({
     canvas.width = footprintW
     canvas.height = footprintH
     frameIndexRef.current = 0
+    lastTimeRef.current = 0
     if (detected.frames.length === 0) {
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       return
     }
+    let raf = 0
     const draw = (): void => {
       const f = detected.frames[frameIndexRef.current % detected.frames.length]
       const bmp = detected.bitmaps[frameIndexRef.current % detected.bitmaps.length]
@@ -125,20 +128,31 @@ export function DetectedSpriteFrame({
       const h = f.h * scale
       ctx.drawImage(bmp, (footprintW - w) / 2, (footprintH - h) / 2, w, h)
     }
+    const tick = (now: number): void => {
+      const dt = now - lastTimeRef.current
+      if (dt >= 1000 / fps) {
+        lastTimeRef.current = now
+        frameIndexRef.current = (frameIndexRef.current + 1) % detected.frames.length
+        draw()
+      }
+      if (animate) {
+        raf = requestAnimationFrame(tick)
+      }
+    }
     draw()
     if (animate && detected.frames.length === 1) {
       canvas.addEventListener('contextrestored', draw)
       return () => canvas.removeEventListener('contextrestored', draw)
     }
-    if (!animate) {
-      return
+    if (animate) {
+      lastTimeRef.current = performance.now()
+      raf = requestAnimationFrame(tick)
     }
-    // A requestAnimationFrame loop would wake the window at the display's full rate between frames.
-    const timer = setInterval(() => {
-      frameIndexRef.current = (frameIndexRef.current + 1) % detected.frames.length
-      draw()
-    }, 1000 / fps)
-    return () => clearInterval(timer)
+    return () => {
+      if (raf) {
+        cancelAnimationFrame(raf)
+      }
+    }
   }, [detected, animate, footprintW, footprintH, maxSize, fps])
 
   useEffect(() => {
