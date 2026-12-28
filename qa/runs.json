@@ -1,11 +1,11 @@
 [
     {
-        "name": "address-wsl-fix",
-        "sha": "b8b809cded289bb7203052218d4c94449db37f23",
+        "name": "skill-agents-fix",
+        "sha": "0d0f1137c3adcddd52f8fd192c037e0813cf7650",
         "plain": true
     },
     {
-        "name": "address-wsl-main",
+        "name": "skill-agents-main",
         "sha": "3737e41a333031e72763ad3f5a70cea84860d4b9",
         "plain": true
     }
