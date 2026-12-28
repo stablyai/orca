@@ -236,7 +236,7 @@ export function buildWorktreeAttachmentEvidence(
       title: item.title
     })
   }
-  if (item.provider === 'github' || item.provider === 'gitlab') {
+  if (item.provider !== 'linear' && item.provider !== 'jira') {
     return buildWorktreeIssueEvidence(item)
   }
   const identifier = item.identifier ?? item.linearIdentifier ?? item.jiraIdentifier ?? ''

@@ -181,7 +181,7 @@ export function getActiveWorkspaceReviewKey(worktree: Worktree | undefined): str
           ? worktree.linkedBitbucketPR === item.number
           : item.provider === 'azure-devops'
             ? worktree.linkedAzureDevOpsPR === item.number
-            : item.provider === 'gitea'
+            : item.provider === 'gitea' && item.type === 'pr'
               ? worktree.linkedGiteaPR === item.number
               : false
   )
