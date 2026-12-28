@@ -1,6 +1,7 @@
 import { useAppStore } from '@/store/index'
 import { renameRuntimePath } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { notifyFileExplorerPathMove } from '@/lib/files/explorer/file-explorer-path-moves'
 import { requestEditorSaveQuiesce } from '@/lib/editor/autosave/editor-autosave'
 import {
   endMoveInOtherWindows,
@@ -94,6 +95,7 @@ export async function executeOpenEditorPathMove(args: {
       toPath,
       args.documentScoped ? documentFolderAccess(fromPath) : undefined
     )
+    notifyFileExplorerPathMove({ worktreeId, fromPath, toPath })
   } catch (err) {
     releaseMovedPath()
     endMoveInOtherWindows(move, false)
@@ -130,6 +132,7 @@ export async function executeOpenEditorPathMove(args: {
           fromPath,
           args.documentScoped ? documentFolderAccess(toPath) : undefined
         )
+        notifyFileExplorerPathMove({ worktreeId, fromPath: toPath, toPath: fromPath })
       } catch (err) {
         rollbackError = err
       }
