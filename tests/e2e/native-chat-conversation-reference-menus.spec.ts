@@ -131,6 +131,7 @@ test('references a closed conversation in a new empty chat without resuming it',
     const settings = await window.api.settings.set({
       uiLanguage: 'en',
       theme: 'dark',
+      claudeCodeThemeSyncOffer: 'settled',
       nativeChatProviders: { claude: true, codex: true }
     })
     window.__store?.setState({ settings })
@@ -193,6 +194,7 @@ test('real sidebar and history menus insert readable references without sending 
     async ({ paneKey, worktreeId, sessionId, transcriptPath, tabId, sourceTitle }) => {
       const settings = await window.api.settings.set({
         nativeChatProviders: { claude: true, codex: true },
+        claudeCodeThemeSyncOffer: 'settled',
         uiLanguage: 'en',
         theme: 'dark'
       })
