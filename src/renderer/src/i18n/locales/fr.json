@@ -29876,7 +29876,7 @@
       "batchRow": "<branch/> : <reason/>"
     },
     "reviewKeptBranches": "Examiner les branches conservées",
-    "reviewKeptBranchesWarning": "Supprimer une branche peut perdre des commits non fusionnés.",
+    "reviewKeptBranchesWarning": "Supprimer une branche peut entraîner la perte de commits non fusionnés.",
     "protectedBranchLabel": "Protégée",
     "unverifiedBranchLabel": "Par défaut inconnue",
     "protectedBranchDescription": "Cette branche est protégée.",
