@@ -174,6 +174,7 @@ function MobileMarkdownContent({
     fade,
     onOpenFile,
     onOpenItem: links?.openItem ?? undefined,
+    onOpenBotSettings: links?.openBotSettings ?? undefined,
     onOpenLink,
     onOpenMail,
     filePathsLinkedInTree: authoredFileLinksOnly || fileLinkExists !== undefined,
