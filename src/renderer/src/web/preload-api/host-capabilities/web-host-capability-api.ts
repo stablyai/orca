@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type {
   PreflightStatus,
   RefreshAgentsResult
@@ -42,7 +43,7 @@ export function createPreflightApi(): NonNullable<Partial<PreloadApi>['preflight
       if (!requireActiveEnvironmentOrNull()) {
         return fallbackStatus
       }
-      return callRuntimeResult<PreflightStatus>('preflight.check', args)
+      return callRuntimeResult('preflight.check', args)
     },
     // The zcode probe spawns a host CLI; web must not decide the host’s install state.
     zcodeInteractiveCapability: async () => 'unknown' as const,
@@ -50,17 +51,19 @@ export function createPreflightApi(): NonNullable<Partial<PreloadApi>['preflight
       if (!requireActiveEnvironmentOrNull()) {
         return []
       }
-      return callRuntimeResult<string[]>('preflight.detectAgents').catch(() => [])
+      return callRuntimeResult<
+        Extract<RpcResultByMethod['preflight.detectAgents'], readonly unknown[]>
+      >('preflight.detectAgents').catch(() => [])
     },
     refreshAgents: (args) =>
       requireActiveEnvironmentOrNull()
         ? callRuntimeResult('preflight.refreshAgents', args)
-            .then((result) => result as RefreshAgentsResult)
+            .then((result) => result)
             .catch(() => fallbackRefreshAgents)
         : Promise.resolve(fallbackRefreshAgents),
     detectRemoteAgents: async (args) =>
       requireActiveEnvironmentOrNull()
-        ? callRuntimeResult<string[]>('preflight.detectRemoteAgents', args).catch(() => [])
+        ? callRuntimeResult('preflight.detectRemoteAgents', args).catch(() => [])
         : []
   }
 }
