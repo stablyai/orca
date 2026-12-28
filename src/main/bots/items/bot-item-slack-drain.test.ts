@@ -527,6 +527,28 @@ describe('durable Slack item-ask drain and path sanitization', () => {
     ;[drain, store].forEach((x) => x.dispose())
   })
 
+  it('keeps a saved question when the check for its card fails, and still sends the card', async () => {
+    const { store } = openDb()
+    const uid = askOne(store, 'Page', 2000)
+    let fails = ''
+    const { drain, requests } = makeDrain(() => store, {
+      existingStore: async () =>
+        remoteOf(store, (op) => {
+          if (op === fails) {
+            throw new Error('database is busy')
+          }
+        }),
+      warn: () => {}
+    })
+    fails = 'slackIntentsForItem'
+    expect(await drain.cardComes(uid)).toBe(true)
+    fails = ''
+    drain.nudge()
+    await flush()
+    expect(requests.map((r) => r.state)).toEqual(['open'])
+    ;[drain, store].forEach((x) => x.dispose())
+  })
+
   it('closes a card answered by typing as answered, naming its question and no choice', async () => {
     const { store } = openDb()
     const { drain, requests } = makeDrain(() => store)
