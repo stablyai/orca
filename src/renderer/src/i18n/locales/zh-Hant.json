@@ -24312,6 +24312,7 @@
         "unavailableFolderChanged": "Orca 無法確認此磁碟機代號是否仍指向建立快照時的資料夾。",
         "unavailableExpired": "此訊息的檔案快照已無法使用。",
         "filesRestoreFailedAfterRewind": "聊天已回溯，但無法還原工作區檔案。磁碟上的檔案變更已保留。",
+        "filesKeptAfterRewind": "部分檔案已保留，因為 Orca 無法判斷它們在這則訊息之前是否已存在。",
         "filesPartlyRestored": "聊天已回溯，但 {{folder}} 中的檔案可能只還原了一部分。回溯前的檔案已備份在 {{backupDir}}。",
         "filesRestorePartialAfterRewind": "聊天已回溯，但工作區檔案未能完整還原，也未能完全回到回溯前的狀態。磁碟上已保留回溯前的檔案備份。"
       },
