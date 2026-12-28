@@ -39,6 +39,18 @@ export default function activate(orca: OrcaWorkerApi) {
           ),
         remove: (at, signal) =>
           answer(chat, () => api.call(`/posts/${at.message}`, { method: 'DELETE', signal })),
+        busy: (at, on, signal) =>
+          answer(chat, () =>
+            on
+              ? api.call('/reactions', {
+                  body: { user_id: me.id, post_id: at.message, emoji_name: 'eyes' },
+                  signal
+                })
+              : api.call(`/users/${me.id}/posts/${at.message}/reactions/eyes`, {
+                  method: 'DELETE',
+                  signal
+                })
+          ),
         async close() {
           socket.close()
         }
