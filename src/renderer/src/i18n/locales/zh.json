@@ -2425,7 +2425,7 @@
       },
       "unifiedSidebar": {
         "title": "统一侧边栏",
-        "description": "对话和工作区共用一个侧边栏列表，“新建”会打开起始页而不是创建对话框。已关闭的对话保留在所属工作区下，“归档”替代“关闭”。替代“对话”分组。对话历史保留在此电脑上。",
+        "description": "对话和工作区共用一个侧边栏列表，“新建”会打开起始页而不是创建对话框。替代“对话”分组。对话历史保留在此电脑上。",
         "kw": {
           "sidebar": "侧边栏",
           "threads": "对话",
@@ -27354,7 +27354,8 @@
       "view": "视图",
       "filter": "筛选",
       "doneThreads": "已标为完成的对话",
-      "plainTerminals": "普通终端"
+      "plainTerminals": "普通终端",
+      "closedThreads": "已关闭的对话"
     }
   },
   "editor": {
@@ -36879,6 +36880,7 @@
     "optionsActiveFilters_one": "对话选项（已启用 {{count}} 个筛选条件）",
     "optionsActiveFilters_other": "对话选项（已启用 {{count}} 个筛选条件）",
     "markDone": "标为已完成",
+    "markedDoneToast": "已标为已完成",
     "terminal": "终端",
     "earlier": "更早的 {{count}} 条",
     "none": "暂无对话。在工作区中启动智能体后即可在此查看。",

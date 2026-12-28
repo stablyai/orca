@@ -1,7 +1,7 @@
 import { AppWindow, History } from 'lucide-react'
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useRepoMap } from '@/store/repos/use-repository-catalog'
+import type { Repo } from '#shared/repository/repo-types'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import {
@@ -15,7 +15,6 @@ import { threadAgentStatus } from './thread-mark'
 import { getPRLaneKey, PR_GROUP_ORDER } from '#shared/workspace-view/workspace-pr-groups'
 import type { AppState } from '@/store/types'
 import type { Worktree } from '#shared/worktree/types'
-import { useWorkspaceBoardStatuses } from '../../workspace-status/presentation/use-workspace-board-statuses'
 import { getPRGroupKey } from '../../worktree-list/grouping/pr-group-key'
 import { getSidebarHeaderVisual } from '../../worktree-list/rows/header-visuals'
 import type { ThreadListHeading } from './thread-list-projects'
@@ -29,11 +28,10 @@ const samePrCache = (cache: AppState['prCache']) => cache
 
 /** Agent status or pull request lanes, or null while threads sit under neither. */
 export function useThreadListLanes(
-  groupBy: UnifiedSidebarView['threadGroupBy']
+  groupBy: UnifiedSidebarView['threadGroupBy'],
+  repoMap: Map<string, Repo>
 ): ThreadListLanes | null {
   const t = useTranslate()
-  const statuses = useWorkspaceBoardStatuses()
-  const repoMap = useRepoMap()
   const prCache = useAppStoreKeyWhen(groupBy === 'pr-status', 'prCache', samePrCache, null)
   return useMemo<ThreadListLanes | null>(() => {
     if (groupBy === 'agent-status') {
@@ -73,7 +71,7 @@ export function useThreadListLanes(
     if (groupBy === 'pr-status') {
       return {
         headings: PR_GROUP_ORDER.map((prGroup) => {
-          const visual = getSidebarHeaderVisual({ kind: groupBy, prGroup }, statuses, t)
+          const visual = getSidebarHeaderVisual({ kind: groupBy, prGroup }, [], t)
           return {
             key: `threads:${getPRLaneKey(prGroup)}`,
             label: visual.label ?? prGroup,
@@ -85,5 +83,5 @@ export function useThreadListLanes(
       }
     }
     return null
-  }, [groupBy, statuses, repoMap, prCache, t])
+  }, [groupBy, repoMap, prCache, t])
 }

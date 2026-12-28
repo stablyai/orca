@@ -2404,7 +2404,7 @@
       },
       "unifiedSidebar": {
         "title": "통합 사이드바",
-        "description": "스레드와 워크스페이스가 하나의 사이드바 목록을 공유하며, 새로 만들기를 누르면 생성 대화상자 대신 시작 페이지가 열립니다. 닫힌 스레드는 해당 워크스페이스 아래에 유지되며, 보관이 닫기를 대체합니다. 스레드 섹션을 대체합니다. 스레드 기록은 이 컴퓨터에 유지됩니다.",
+        "description": "스레드와 워크스페이스가 하나의 사이드바 목록을 공유하며, 새로 만들기를 누르면 생성 대화상자 대신 시작 페이지가 열립니다. 스레드 섹션을 대체합니다. 스레드 기록은 이 컴퓨터에 유지됩니다.",
         "kw": {
           "sidebar": "사이드바",
           "threads": "스레드",
@@ -27347,7 +27347,8 @@
       "view": "보기",
       "filter": "필터",
       "doneThreads": "완료로 표시된 스레드",
-      "plainTerminals": "일반 터미널"
+      "plainTerminals": "일반 터미널",
+      "closedThreads": "닫힌 스레드"
     }
   },
   "editor": {
@@ -36871,6 +36872,7 @@
     "optionsActiveFilters_one": "스레드 옵션(필터 {{count}}개 활성)",
     "optionsActiveFilters_other": "스레드 옵션(필터 {{count}}개 활성)",
     "markDone": "완료로 표시",
+    "markedDoneToast": "완료로 표시됨",
     "terminal": "터미널",
     "earlier": "이전 {{count}}개",
     "none": "아직 스레드가 없습니다. 워크스페이스에서 에이전트를 시작하면 여기에 표시됩니다.",

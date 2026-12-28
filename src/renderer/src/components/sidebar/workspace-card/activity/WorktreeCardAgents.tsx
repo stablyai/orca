@@ -49,7 +49,10 @@ export default React.memo(function WorktreeCardAgents({
     `roots\0${worktreeId}`,
     useCallback((p) => p.display.roots(worktreeId), [worktreeId])
   )
-  const roots = useUnarchivedAgentKeys(useHostRootKeys(worktreeId, executionHostId, allRoots))
+  const roots = useUnarchivedAgentKeys(
+    worktreeId,
+    useHostRootKeys(worktreeId, executionHostId, allRoots)
+  )
   return roots.length ? (
     <WorktreeCardAgentsGate
       worktreeId={worktreeId}

@@ -446,7 +446,8 @@
       "view": "Ansicht",
       "filter": "Filter",
       "doneThreads": "Als erledigt markierte Threads",
-      "plainTerminals": "Einfache Terminals"
+      "plainTerminals": "Einfache Terminals",
+      "closedThreads": "Geschlossene Threads"
     }
   },
   "app": {
@@ -3580,7 +3581,7 @@
       },
       "unifiedSidebar": {
         "title": "Einheitliche Seitenleiste",
-        "description": "Threads und Arbeitsbereiche teilen sich eine Liste in der Seitenleiste, und „Neu“ öffnet eine Startseite statt des Erstellen-Dialogs. Geschlossene Threads bleiben unter ihrem Arbeitsbereich, und „Archivieren“ ersetzt „Verwerfen“. Ersetzt den Bereich „Threads“. Der Thread-Verlauf bleibt auf diesem Computer.",
+        "description": "Threads und Arbeitsbereiche teilen sich eine Liste in der Seitenleiste, und „Neu“ öffnet eine Startseite statt des Erstellen-Dialogs. Ersetzt den Bereich „Threads“. Der Thread-Verlauf bleibt auf diesem Computer.",
         "kw": {
           "sidebar": "Seitenleiste",
           "threads": "Threads",
@@ -36879,6 +36880,7 @@
     "optionsActiveFilters_one": "Thread-Optionen ({{count}} Filter aktiv)",
     "optionsActiveFilters_other": "Thread-Optionen ({{count}} Filter aktiv)",
     "markDone": "Als erledigt markieren",
+    "markedDoneToast": "Als erledigt markiert",
     "terminal": "Terminal",
     "earlier": "{{count}} ältere",
     "none": "Noch keine Threads. Starte einen Agenten in einem Arbeitsbereich, um ihn hier zu sehen.",

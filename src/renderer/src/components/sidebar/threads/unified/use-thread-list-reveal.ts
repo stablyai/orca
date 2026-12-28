@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { revealRepoInProjectFilter } from '@/lib/workspace/sidebar-visibility/project-filter-reveal'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
@@ -108,7 +108,7 @@ export function useThreadListReveal({
   doneScroller: HTMLElement | null
   list: ReturnType<typeof useListedThreads>
 }): { revealedKey: string | null; mountedKey: string | undefined } {
-  const { active, workspaces, repoOf } = list
+  const { repoOf } = list
   const revealFilteredWorkspace = useCallback(
     (worktree: Worktree): void => {
       const state = useAppStore.getState()
@@ -125,10 +125,7 @@ export function useThreadListReveal({
   useSidebarRevealRequests({
     groupBy: 'repo',
     sectionRows: NO_ROWS,
-    visibleWorktrees: useMemo(
-      () => [...active.map((thread) => thread.worktree), ...workspaces],
-      [active, workspaces]
-    ),
+    visibleWorktrees: list.visibleWorktrees,
     visibleFolderWorkspaces: NO_ROWS,
     currentSidebarWorktreeId: list.activeId,
     currentSidebarExecutionHostId: list.activeHostId,

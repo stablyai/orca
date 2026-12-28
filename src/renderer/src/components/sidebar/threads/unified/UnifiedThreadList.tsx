@@ -4,6 +4,7 @@ import { VirtualizedList } from '@/components/ui/virtualized-list'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { openHeaderCreateComposer } from '@/lib/workspace/creation/header-create-workspace-target'
+import { useShallow } from '@/store/shallow'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { unifiedSidebarView, type UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import {
@@ -44,19 +45,21 @@ const noInboxActions = new Map<string, never>()
 const nothing = () => {}
 
 export default function UnifiedThreadList({
+  visible = true,
   collapseTarget,
   onRevealReady
 }: {
   /** Where the section's heading takes the collapse-all button. */
   collapseTarget?: HTMLElement | null
+  visible?: boolean
   onRevealReady?: () => void
 }): React.JSX.Element | null {
   const actions = useUnifiedThreads((state) => state.actions)
-  const settings = useAppStoreKey('settings')
-  const view = unifiedSidebarView(settings)
+  const view = useAppStoreKey('settings', useShallow(unifiedSidebarView))
   return actions && view ? (
     <Threads
       actions={actions}
+      visible={visible}
       view={view}
       collapseTarget={collapseTarget}
       onRevealReady={onRevealReady}
@@ -85,6 +88,7 @@ const groupedRowHeightPx = (row: ThreadListRow): number => rowHeightPx(row, 'arc
 const unnamedRowHeightPx = (row: ThreadListRow): number => rowHeightPx(row, 'none')
 
 function Threads({
+  visible,
   actions,
   view,
   collapseTarget,
@@ -97,15 +101,18 @@ function Threads({
   const byProject = view.threadGroupBy === 'repo'
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   const [doneScroller, setDoneScroller] = useState<HTMLDivElement | null>(null)
-  const list = useListedThreads()
-  const { repoMap, repoOf, namesHomeHosts, currentWorkspace } = list
+  const list = useListedThreads(view.threadGroupBy)
+  const { repos, projectGroups, repoMap, repoOf, namesHomeHosts, currentWorkspace } = list
   const { rows, build, folded, frontKey, toggleMore } = useThreadListRows(list, view)
   const { listed, done } = useMemo(() => splitDoneRows(rows), [rows])
   const doneHeading = done[0]
   const doneThreads = useMemo(() => done.slice(1), [done])
-  const settings = useAppStoreKey('settings')
-  const repos = useAppStoreKey('repos')
-  const projectGroups = useAppStoreKey('projectGroups')
+  const settings = useAppStoreKey(
+    'settings',
+    useShallow((value) => ({
+      worktreeVisibilityDefaults: value?.worktreeVisibilityDefaults
+    }))
+  )
   const groupDialogs = useProjectGroupDialogs({ repos, repoMap, projectGroups })
   const projectActions = useRepoHeaderProjectActions(
     {
@@ -154,7 +161,11 @@ function Threads({
   })
   // Lanes need each review's state even when the rows do not show it.
   const byReview = view.threadGroupBy === 'pr-status'
-  useVisibleThreadReviews(scroller, doneScroller, view.reviews || byReview ? rows : null)
+  useVisibleThreadReviews(
+    scroller,
+    doneScroller,
+    visible && (view.reviews || byReview) ? rows : null
+  )
   const renderLine = (row: Exclude<ThreadListRow, ThreadListHeader>): React.ReactNode => {
     switch (row.kind) {
       case 'gap':

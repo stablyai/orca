@@ -9,6 +9,7 @@ import {
 import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
 import { deleteNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
 import {
+  changedStartPage,
   NO_START_PAGES,
   type SavedStartPage,
   type StartPages,
@@ -66,45 +67,61 @@ const isWorthSaving = (page: StartPageState | undefined): page is StartPageState
 
 /** Saves this window's pages as they change. Returns what ends that and writes the last changes. */
 function savePages(prefix: string): () => void {
-  let known = NO_START_PAGES
+  let known = new Map<string, StartPageState>()
   const unsaved = new Set<string>()
   let timer: ReturnType<typeof setTimeout> | undefined
   const flush = (): void => {
     clearTimeout(timer)
     timer = undefined
-    for (const page of known) {
-      if (unsaved.has(page.key)) {
+    for (const key of unsaved) {
+      const page = known.get(key)
+      if (page) {
         writeEntry(prefix + page.key, page)
       }
     }
     unsaved.clear()
   }
-  const sync = (): void => {
-    const before = known
-    known = openPages()
-    let left = false
-    for (const old of before) {
-      const page = known.find(({ key }) => key === old.key)
-      if (!isWorthSaving(page)) {
+  let previous = NO_START_PAGES
+  const update = (page: StartPageState, old?: StartPageState): void => {
+    if (!old) {
+      ownStartPage(page.key)
+    }
+    if (!isWorthSaving(page)) {
+      if (isWorthSaving(old)) {
         unsaved.delete(old.key)
         localStorage.removeItem(prefix + old.key)
       }
-      if (!page) {
-        releaseStartPage(old.key)
-      }
-      left ||= old.shown && page?.shown === false
+    } else if (old ? old.draft !== page.draft || old.openedAt !== page.openedAt : !page.resting) {
+      unsaved.add(page.key)
     }
-    for (const page of known) {
-      const old = before.find(({ key }) => key === page.key)
-      if (!old) {
-        ownStartPage(page.key)
+  }
+  const sync = (): void => {
+    const pages = openPages()
+    const changed = changedStartPage(previous, pages)
+    previous = pages
+    let left = false
+    if (changed) {
+      update(changed, known.get(changed.key))
+      known.set(changed.key, changed)
+    } else {
+      const before = known
+      known = new Map()
+      for (const page of pages) {
+        const old = before.get(page.key)
+        known.set(page.key, page)
+        if (old !== page) {
+          update(page, old)
+          left ||= !!old?.shown && !page.shown
+        }
       }
-      // One that just appeared and rests came from its entry.
-      const isChanged = old
-        ? old.draft !== page.draft || old.openedAt !== page.openedAt
-        : !page.resting
-      if (isChanged && isWorthSaving(page)) {
-        unsaved.add(page.key)
+      for (const [key, old] of before) {
+        if (!known.has(key)) {
+          unsaved.delete(key)
+          if (isWorthSaving(old)) {
+            localStorage.removeItem(prefix + key)
+          }
+          releaseStartPage(key)
+        }
       }
     }
     if (left) {

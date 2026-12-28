@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { useShallow } from '@/store/shallow'
@@ -9,15 +9,23 @@ import type { WorktreeCardController } from '../../workspace-card/controller/use
 import type { SidebarThread } from '../thread-record'
 import { useUnifiedThreads, type CardThreads } from './unified-threads-store'
 
+const paused = () => () => {}
 const NONE: readonly SidebarThread[] = []
+const noRows = () => NONE
 
 /** The rows a card draws under its agents, or null when it has none; always null while the Unified sidebar is off. */
 export function useCardThreadRows(card: WorktreeCardController): CardThreads | null {
   const { worktree } = card
   const identity = getWorktreeHostIdentity(worktree)
-  const showClosedThreads = useAppStoreKey(
+  const { showTerminals, showClosedThreads } = useAppStoreKey(
     'settings',
-    (settings) => unifiedSidebarView(settings)?.closedThreads === true
+    useShallow((settings) => {
+      const view = unifiedSidebarView(settings)
+      return {
+        showTerminals: view?.plainTerminals === true,
+        showClosedThreads: view?.closedThreads === true
+      }
+    })
   )
   const listed =
     !card.affiliateListMode &&
@@ -34,23 +42,30 @@ export function useCardThreadRows(card: WorktreeCardController): CardThreads | n
     // Its open threads look closed while the host is away.
     !card.isRuntimeDisconnected &&
     !card.isSshDisconnected
-  const terminals = useUnifiedThreads(
-    useShallow((state) => (listed ? (state.terminalsByWorkspace.get(identity) ?? NONE) : NONE))
+  const readTerminals = useShallow<void, readonly SidebarThread[]>(
+    () => useUnifiedThreads.getState().terminalsByWorkspace.get(identity) ?? NONE
   )
-  const earlier = useUnifiedThreads(
-    useShallow((state) => (current ? (state.earlier.get(identity) ?? NONE) : NONE))
+  const readEarlier = useShallow<void, readonly SidebarThread[]>(
+    () => useUnifiedThreads.getState().earlier.get(identity) ?? NONE
+  )
+  const terminals = useSyncExternalStore(
+    listed && showTerminals ? useUnifiedThreads.subscribe : paused,
+    listed && showTerminals ? readTerminals : noRows
+  )
+  const earlier = useSyncExternalStore(
+    current ? useUnifiedThreads.subscribe : paused,
+    current ? readEarlier : noRows
   )
   const hasRows = terminals.length > 0 || earlier.length > 0
 
   const drawsAgents =
     card.showInlineAgentList && !card.compactCards && card.inlineAgentRows.length > 0
-  const severalAgents =
-    card.inlineAgentRows.filter((row) => row.lineage?.parentPaneKey === undefined).length > 1
   const canFold =
     hasRows &&
     drawsAgents &&
     card.agentActivityDisplayMode === 'compact' &&
-    (card.newCardStyleV2 || severalAgents)
+    (card.newCardStyleV2 ||
+      card.inlineAgentRows.filter((row) => row.lineage?.parentPaneKey === undefined).length > 1)
   const { compactRootListExpanded } = useWorktreeAgentExpansionState(
     worktree.id,
     worktree.hostId,

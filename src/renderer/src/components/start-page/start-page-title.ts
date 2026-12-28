@@ -15,19 +15,54 @@ import {
   nativeChatAttachmentDisplay
 } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 
+export const MAX_DRAFT_TITLE = 200
+
+function withoutChips(text: string) {
+  const parts = replaceImageReferences(text, () => '').split(NATIVE_CHAT_PASTED_TEXT_TOKEN)
+  // The tokens are at the odd places.
+  const written = parts.filter((_, index) => index % 2 === 0).join('')
+  return { written, pasted: parts.length > 1 }
+}
+
+// A token cut by the boundary or Markdown that can close later needs the complete parser.
+function prefixTitle(text: string): string | undefined {
+  const prefix = text.slice(0, MAX_DRAFT_TITLE * 3)
+  const { written } = withoutChips(prefix)
+  if (written.length < MAX_DRAFT_TITLE || /\[(?:Image|Pasted text)\]\(orca-[^)]*$/.test(written)) {
+    return
+  }
+  const lastLine = written.slice(written.lastIndexOf('\n') + 1)
+  if (/^\s/.test(lastLine) && written.includes('\n')) {
+    return
+  }
+  const mayHavePath = /@(?:["'/\\]|[a-z]:)/i.test(written)
+  if (mayHavePath && (written.includes('`') || /@["']|@\S*$/.test(written))) {
+    return
+  }
+  const title = (
+    mayHavePath ? nativeChatAttachmentDisplay(written, isAbsoluteChatPath).text : written
+  ).trim()
+  // Leave room for an incomplete token opener at the end of the prefix.
+  return title.length >= MAX_DRAFT_TITLE + '[Pasted text](orca-paste:'.length ? title : undefined
+}
+
 /** A task's own words, else the name of what is attached to it; blank for neither. */
 export function startPageTaskTitle(
   { text, images }: Pick<NativeChatComposerDraft, 'text' | 'images'>,
   t: Translate
 ): string {
-  const parts = replaceImageReferences(text, () => '').split(NATIVE_CHAT_PASTED_TEXT_TOKEN)
-  // The tokens are at the odd places.
-  const written = parts.filter((_, index) => index % 2 === 0).join('')
+  if (text.length > MAX_DRAFT_TITLE * 3) {
+    const title = prefixTitle(text)
+    if (title) {
+      return title
+    }
+  }
+  const { written, pasted } = withoutChips(text)
   const task = nativeChatAttachmentDisplay(written, isAbsoluteChatPath)
   const [file] = [...task.paths, ...images.map((image) => image.path || image.unavailableName)]
   return (
     task.text.trim() ||
-    (file ? attachmentName(file, t) : parts.length > 1 ? nativeChatPastedTextLabel(t) : '')
+    (file ? attachmentName(file, t) : pasted ? nativeChatPastedTextLabel(t) : '')
   )
 }
 

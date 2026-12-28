@@ -309,7 +309,11 @@ export function readActivityInboxThreadSnapshot(
   inputs: ActivityThreadInputs
 ): ActivityThreadSnapshot {
   const base = readActivityThreadSnapshot('all', inputs)
-  return withInboxOverflowThreads(base, threadProjections.all.build)
+  return withInboxOverflowThreads(
+    base,
+    threadProjections.all.build,
+    threadProjections.all.cache.previousByPaneKey
+  )
 }
 
 /** Observe the projection; the first reader attaches it, and caches go shortly after the last one leaves. */

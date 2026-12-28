@@ -2478,7 +2478,7 @@
       },
       "unifiedSidebar": {
         "title": "Barra lateral unificada",
-        "description": "Los hilos y los espacios de trabajo comparten una sola lista en la barra lateral, y Nuevo abre una página de inicio en lugar del cuadro de diálogo de creación. Los hilos cerrados permanecen bajo su espacio de trabajo y Archivar reemplaza a Descartar. Reemplaza la sección Hilos. El historial de hilos permanece en este equipo.",
+        "description": "Los hilos y los espacios de trabajo comparten una sola lista en la barra lateral, y Nuevo abre una página de inicio en lugar del cuadro de diálogo de creación. Reemplaza la sección Hilos. El historial de hilos permanece en este equipo.",
         "kw": {
           "sidebar": "barra lateral",
           "threads": "hilos",
@@ -28652,7 +28652,8 @@
       "view": "Vista",
       "filter": "Filtro",
       "doneThreads": "Hilos marcados como hechos",
-      "plainTerminals": "Terminales simples"
+      "plainTerminals": "Terminales simples",
+      "closedThreads": "Hilos cerrados"
     }
   },
   "rendererRecovery": {
@@ -37541,6 +37542,7 @@
     "optionsActiveFilters_one": "Opciones de hilos ({{count}} filtro activo)",
     "optionsActiveFilters_other": "Opciones de hilos ({{count}} filtros activos)",
     "markDone": "Marcar como hecho",
+    "markedDoneToast": "Marcado como hecho",
     "terminal": "Terminal",
     "earlier": "{{count}} anteriores",
     "none": "Aún no hay hilos. Inicia un agente en un espacio de trabajo para verlo aquí.",

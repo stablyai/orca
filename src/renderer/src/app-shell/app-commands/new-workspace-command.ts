@@ -14,6 +14,7 @@ import type { AppState } from '@/store/types'
 type NewWorkspaceShortcutModalData = {
   telemetrySource: 'shortcut'
   startsWorkspace?: boolean
+  reopenAnyDraft?: boolean
   initialRepoId?: string
   initialProjectGroupId?: string
   initialWorkspaceTarget?: WorkspaceCreationTargetHint
@@ -64,7 +65,7 @@ export function buildNewWorkspaceShortcutModalData(
       ? { ...scopedWindowSeed, telemetrySource: 'shortcut' }
       : {
           telemetrySource: 'shortcut',
-          ...(startsWorkspace ? { startsWorkspace: true } : {})
+          ...(startsWorkspace ? { startsWorkspace: true, reopenAnyDraft: true } : {})
         }
   }
 

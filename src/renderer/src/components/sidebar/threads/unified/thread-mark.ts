@@ -56,7 +56,12 @@ const rank = (mark: ThreadMark) =>
   AGENT_LIST_STATUS_RANK[mark === 'unread' ? 'done' : mark === 'limited' ? 'failed' : mark]
 
 export function worstThreadMark(threads: readonly SidebarThread[]): ThreadMark | undefined {
-  return threads
-    .flatMap((thread) => threadMark(thread) ?? [])
-    .toSorted((a, b) => rank(a) - rank(b))[0]
+  let worst: ThreadMark | undefined
+  for (const thread of threads) {
+    const mark = threadMark(thread)
+    if (mark && (!worst || rank(mark) < rank(worst))) {
+      worst = mark
+    }
+  }
+  return worst
 }

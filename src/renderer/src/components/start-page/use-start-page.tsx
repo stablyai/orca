@@ -170,9 +170,11 @@ function usePageDraft(
   const reopened = isReopenedCreate(modalData)
   const details =
     changed || reopened ? [cardProps.name, cardProps.note, cardProps.branchNameOverride ?? ''] : []
-  const title = [startPageTaskTitle(task, t), command, ...details]
-    .map((text) => text.trim())
-    .find(Boolean)
+  const taskTitle = useMemo(
+    () => startPageTaskTitle({ text: task.text, images: task.images }, t),
+    [task.text, task.images, t]
+  )
+  const title = [taskTitle, command, ...details].map((text) => text.trim()).find(Boolean)
   const members = useMemberBranches(
     taskBox && cardProps.selectedRepoProjectId,
     modalData.resumed?.members

@@ -446,7 +446,8 @@
       "view": "Görünüm",
       "filter": "Filtre",
       "doneThreads": "Tamamlandı olarak işaretlenen ileti dizileri",
-      "plainTerminals": "Düz terminaller"
+      "plainTerminals": "Düz terminaller",
+      "closedThreads": "Kapatılan ileti dizileri"
     }
   },
   "app": {
@@ -3580,7 +3581,7 @@
       },
       "unifiedSidebar": {
         "title": "Birleşik kenar çubuğu",
-        "description": "İleti dizileri ve çalışma alanları kenar çubuğunda tek bir liste paylaşır ve Yeni düğmesi oluşturma iletişim kutusu yerine bir başlangıç sayfası açar. Kapatılan ileti dizileri kendi çalışma alanlarının altında kalır ve Arşivle, Yoksay seçeneğinin yerini alır. İleti dizileri bölümünün yerini alır. İleti dizisi geçmişi bu bilgisayarda kalır.",
+        "description": "İleti dizileri ve çalışma alanları kenar çubuğunda tek bir liste paylaşır ve Yeni düğmesi oluşturma iletişim kutusu yerine bir başlangıç sayfası açar. İleti dizileri bölümünün yerini alır. İleti dizisi geçmişi bu bilgisayarda kalır.",
         "kw": {
           "sidebar": "kenar çubuğu",
           "threads": "ileti dizileri",
@@ -36879,6 +36880,7 @@
     "optionsActiveFilters_one": "İleti dizisi seçenekleri ({{count}} filtre etkin)",
     "optionsActiveFilters_other": "İleti dizisi seçenekleri ({{count}} filtre etkin)",
     "markDone": "Tamamlandı olarak işaretle",
+    "markedDoneToast": "Tamamlandı olarak işaretlendi",
     "terminal": "Terminal",
     "earlier": "{{count}} önceki",
     "none": "Henüz ileti dizisi yok. Burada görmek için bir çalışma alanında ajan başlatın.",

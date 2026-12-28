@@ -8,6 +8,9 @@ import {
 import { focusProjects } from '../../worktree-list/navigation/focus-workspace-surface'
 import { readWorktreeListShortcut } from '../../worktree-list/navigation/use-keyboard'
 import type { SidebarThread } from '../thread-record'
+import { currentThread, useUnifiedThreads } from './unified-threads-store'
+
+const latestThread = (thread: SidebarThread) => currentThread(useUnifiedThreads.getState(), thread)
 
 /** The workspace list's shortcuts, pointed at the thread rows on screen. */
 export function useThreadListShortcuts(args: {
@@ -20,14 +23,17 @@ export function useThreadListShortcuts(args: {
   const latest = useRef(args)
   useLayoutEffect(() => {
     latest.current = args
+  })
+  const { threads } = args
+  useLayoutEffect(() => {
     setVisibleWorktreeShortcutTargets(
-      args.threads.map((thread) => ({
+      threads.map((thread) => ({
         id: thread.worktree.id,
         executionHostId: thread.worktree.hostId,
-        open: () => latest.current.open(thread)
+        open: () => latest.current.open(latestThread(thread))
       }))
     )
-  })
+  }, [threads])
   useLayoutEffect(() => () => setVisibleWorktreeShortcutTargets(null), [])
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -54,7 +60,7 @@ export function useThreadListShortcuts(args: {
       const step = shortcut === 'down' ? 1 : -1
       const next = index === -1 ? (step === 1 ? 0 : threads.length - 1) : index + step
       const thread = threads[(next + threads.length) % threads.length]
-      open(thread)
+      open(latestThread(thread))
       appStoreActions.revealWorktreeInSidebar(thread.worktree.id, {
         executionHostId: thread.worktree.hostId
       })

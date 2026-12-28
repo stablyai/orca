@@ -86,6 +86,7 @@ export function useWorktreeCardSecondaryDetails({
   const metaComment = showComment ? hoverComment : null
   const showInlineAgentList = cardDetails.inlineAgents
   const inlineAgentRows = useUnarchivedAgentRows(
+    worktree.id,
     useWorktreeAgentRows(worktree.id, newCardStyle || showInlineAgentList, worktree.hostId)
   )
   const canFoldInV2 =

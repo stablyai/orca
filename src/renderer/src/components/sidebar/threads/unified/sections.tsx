@@ -57,6 +57,7 @@ export function ThreadListSection({
       <RecoverableRenderErrorBoundary boundaryId="sidebar.unifiedThreadList" surface="sidebar">
         <UnifiedThreadList.WithFallback
           recoveryEnabled={visible}
+          visible={visible}
           collapseTarget={collapseTarget}
           onRevealReady={handleRevealReady}
           fallback={<SidebarLoadingStatus section="workspaces" delayMs={350} />}

@@ -12,7 +12,7 @@ export function useVisibleThreadReviews(
   rows: unknown
 ): void {
   useEffect(() => {
-    if (!scroller) {
+    if (!scroller || rows === null) {
       return
     }
     const scrollers = doneScroller ? [scroller, doneScroller] : [scroller]
@@ -44,5 +44,11 @@ export function useVisibleThreadReviews(
       stopScrolls.forEach((stop) => stop())
     }
   }, [scroller, doneScroller, rows])
-  useEffect(() => () => appStoreActions.setVisibleReviewCardWorktreeIds([]), [])
+  const enabled = rows !== null && scroller !== null
+  useEffect(() => {
+    if (enabled) {
+      return () => appStoreActions.setVisibleReviewCardWorktreeIds([])
+    }
+    return undefined
+  }, [enabled])
 }

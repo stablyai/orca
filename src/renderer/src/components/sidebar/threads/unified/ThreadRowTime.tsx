@@ -17,7 +17,7 @@ export function ThreadRowTime({
   const t = useTranslate()
   const locale = useIntlLocale()
   const short = useNowSnapshot(30_000, (now) => formatUiShortTimeAgo(at, locale, now))
-  const justNow = useNowSnapshot(30_000, (now) => now - at < 60_000)
+  const justNow = useNowSnapshot(30_000, (now) => now - at < 60_000, layout === 'full')
   const text =
     layout !== 'full'
       ? short

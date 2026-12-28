@@ -3,8 +3,7 @@ import type { ComposerFilled } from '@/hooks/composer-state/composer-choices'
 import { areNativeChatComposerDraftsLoaded } from '@/store/native-chat/drafts/native-chat-composer-draft-listing'
 import type { StartPageDraft } from '@/store/slices/ui/start-page-state'
 import type { ComposerModalData } from '../new-workspace/composer/composer-modal-data'
-
-const MAX_DRAFT_TITLE = 200
+import { MAX_DRAFT_TITLE } from './start-page-title'
 
 /** Tells the store what a page holds, so leaving it can keep the draft for New to bring back. */
 export function useStartPageDraftReport({

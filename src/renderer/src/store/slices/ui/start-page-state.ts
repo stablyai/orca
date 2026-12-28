@@ -120,6 +120,7 @@ function isPlainOpening(page: StartPageState, data: Record<string, unknown>): bo
   return Object.entries(data).every(
     ([key, value]) =>
       key === 'telemetrySource' ||
+      key === 'reopenAnyDraft' ||
       // Openers build targets anew each time, so compare what they hold.
       JSON.stringify(page.data[key]) === JSON.stringify(value)
   )
@@ -129,6 +130,7 @@ function isPlainOpening(page: StartPageState, data: Record<string, unknown>): bo
 const NEW_BUTTON_KEYS: ReadonlySet<string> = new Set([
   'telemetrySource',
   'startsWorkspace',
+  'reopenAnyDraft',
   'initialRepoId',
   'initialProjectGroupId',
   'initialWorkspaceTarget',
@@ -172,7 +174,7 @@ function findDraftToReopen(
     return undefined
   }
   const { initialRepoId: repoId, initialProjectGroupId: groupId } = data
-  const wantsNewWorkspace = data.startsWorkspace === true
+  const wantsNewWorkspace = data.startsWorkspace === true && data.reopenAnyDraft !== true
   const hostId = targetHostId(data)
   // Its workspace is being made; should that fail, it is a draft again.
   const inCreation = new Set(
@@ -265,18 +267,38 @@ export function restoreStartPages(pages: StartPages, saved: readonly SavedStartP
   return restored.length > 0 ? [...restored, ...pages] : pages
 }
 
+// Keep the single replacement addressable without retaining a chain of older drafts.
+const replacements = new WeakMap<
+  StartPages,
+  { before: WeakRef<StartPages>; page: StartPageState }
+>()
+
+export function changedStartPage(
+  before: StartPages,
+  after: StartPages
+): StartPageState | undefined {
+  const change = replacements.get(after)
+  return change?.before.deref() === before ? change.page : undefined
+}
+
 export function updateStartPage(
   pages: StartPages,
   id: number,
   update: (page: StartPageState) => StartPageState | null
 ): StartPages {
-  const page = pages.find((candidate) => candidate.id === id)
+  const index = pages.findIndex((candidate) => candidate.id === id)
+  const page = pages[index]
   const next = page && update(page)
   if (!page || next === page) {
     return pages
   }
   if (next) {
-    return pages.map((candidate) => (candidate === page ? next : candidate))
+    const result = pages.slice()
+    result[index] = next
+    if (next.key === page.key && next.shown === page.shown) {
+      replacements.set(result, { before: new WeakRef(pages), page: next })
+    }
+    return result
   }
   return pages.length > 1 ? pages.filter((candidate) => candidate !== page) : NO_START_PAGES
 }

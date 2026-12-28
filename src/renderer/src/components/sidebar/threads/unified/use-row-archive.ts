@@ -12,15 +12,16 @@ export function useRowArchive(paneKey: string): {
 } {
   // Workspaces mode has no Archived view, so card hover keeps non-destructive Dismiss.
   const threadListOnly = useAppStoreKey('settings', showsThreadListOnly)
-  const isThread = useUnifiedThreads((state) => threadListOnly && state.threadPanes.has(paneKey))
-  const archive = useUnifiedThreads((state) => state.actions?.archive)
+  const archive = useUnifiedThreads((state) =>
+    threadListOnly && state.threadPanes.has(paneKey) ? state.actions?.archive : undefined
+  )
   const running = useAppStoreKeyWhen(
-    isThread,
+    Boolean(archive),
     'agentStatusByPaneKey',
     (status) => isThreadRunning(status.projection, paneKey),
     false
   )
-  if (!isThread || !archive) {
+  if (!archive) {
     return { dismissAs: 'dismiss' }
   }
   return running ? { dismissAs: 'none' } : { dismissAs: 'archive', onArchive: archive }

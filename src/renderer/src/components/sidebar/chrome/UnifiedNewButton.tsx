@@ -6,7 +6,6 @@ import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLa
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
 import {
   showsThreadListOnly,
   startsNewWorkspaceByDefault
@@ -31,30 +30,14 @@ export function UnifiedNewButton({
     'settings',
     (settings) => !isSecondaryAppWindow() && startsNewWorkspaceByDefault(settings)
   )
-  // Someone who never made a workspace starts threads; the start page opens the same way.
-  const hasNoGitWorkspaces = useAppStoreKey('worktreesByRepo', (worktreesByRepo) =>
-    Object.values(worktreesByRepo).every((rows) =>
-      rows.every((row) => row.isMainWorktree || row.isArchived)
-    )
-  )
-  const hasNoFolderWorkspaces = useAppStoreKey('folderWorkspaces', (folders) =>
-    folders.every(
-      (folder) =>
-        folder.isArchived ||
-        folder.botOwner !== undefined ||
-        folder.projectGroupId === 'bots' ||
-        isThreadHomeRequestOrGroup(folder.projectGroupId)
-    )
-  )
-  const hasNoWorkspaces = hasNoGitWorkspaces && hasNoFolderWorkspaces
-  const startsWorkspace = !hasNoWorkspaces && (inHeading ? !threadListOnly : defaultStartsWorkspace)
+  const startsWorkspace = inHeading ? !threadListOnly : defaultStartsWorkspace
+  // Only advertise Cmd+N when this button's default matches what Cmd+N opens.
+  const showShortcut = startsWorkspace === defaultStartsWorkspace
   const label = !inHeading
     ? t('common.new', 'New')
     : threadListOnly
       ? t('threads.newChat', 'New chat')
-      : hasNoWorkspaces
-        ? t('threads.new', 'New thread')
-        : t('auto.components.sidebar.SidebarHeader.92154beb7e', 'New workspace')
+      : t('auto.components.sidebar.SidebarHeader.92154beb7e', 'New workspace')
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -69,7 +52,9 @@ export function UnifiedNewButton({
           {...keepPaneFocusPressProps}
           onClick={() =>
             openWorkspaceCreationComposerWithTourHandoff(
-              startsWorkspace ? { startsWorkspace: true } : undefined
+              startsWorkspace
+                ? { startsWorkspace: true, ...(!inHeading ? { reopenAnyDraft: true } : {}) }
+                : undefined
             )
           }
         >
@@ -78,7 +63,9 @@ export function UnifiedNewButton({
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={6}>
         {label}
-        {shortcut ? <span className="ml-1.5 text-background/60">{shortcut}</span> : null}
+        {showShortcut && shortcut ? (
+          <span className="ml-1.5 text-background/60">{shortcut}</span>
+        ) : null}
       </TooltipContent>
     </Tooltip>
   )

@@ -199,6 +199,11 @@ export function arrangeThreadListProjects(
     )
   }
 
+  const groups: Parameters<AddHeading>[] = []
+  walk((...args) => {
+    groups.push(args)
+    return true
+  })
   const listed = new Set([
     ...projectGroups.map(({ id }) => folderWorkspaceRepoId(id)),
     ...sections.flatMap(([, { repoIds }]) => [...repoIds])
@@ -208,6 +213,14 @@ export function arrangeThreadListProjects(
       threads: threads.filter(({ worktree: { repoId } }) => !listed.has(repoId)),
       workspaces: workspaces.filter(isThreadHomeWorktree)
     },
-    walk
+    walk: (add) => {
+      let foldedDepth: number | undefined
+      for (const [heading, content, under] of groups) {
+        if (foldedDepth !== undefined && heading.depth > foldedDepth) {
+          continue
+        }
+        foldedDepth = add(heading, content, under) ? undefined : heading.depth
+      }
+    }
   }
 }

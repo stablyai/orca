@@ -3138,7 +3138,7 @@
       },
       "unifiedSidebar": {
         "title": "Barre latérale unifiée",
-        "description": "Les fils et les espaces de travail partagent une même liste dans la barre latérale, et Nouveau ouvre une page d’accueil au lieu de la boîte de dialogue de création. Les fils fermés restent sous leur espace de travail, et Archiver remplace Ignorer. Remplace la section Fils. L’historique des fils reste sur cet ordinateur.",
+        "description": "Les fils et les espaces de travail partagent une même liste dans la barre latérale, et Nouveau ouvre une page d’accueil au lieu de la boîte de dialogue de création. Remplace la section Fils. L’historique des fils reste sur cet ordinateur.",
         "kw": {
           "sidebar": "barre latérale",
           "threads": "fils",
@@ -28046,7 +28046,8 @@
       "view": "Affichage",
       "filter": "Filtrer",
       "doneThreads": "Fils marqués comme terminés",
-      "plainTerminals": "Terminaux simples"
+      "plainTerminals": "Terminaux simples",
+      "closedThreads": "Fils fermés"
     }
   },
   "editor": {
@@ -37541,6 +37542,7 @@
     "optionsActiveFilters_one": "Options des fils ({{count}} filtre actif)",
     "optionsActiveFilters_other": "Options des fils ({{count}} filtres actifs)",
     "markDone": "Marquer comme terminé",
+    "markedDoneToast": "Marqué comme terminé",
     "terminal": "Terminal",
     "earlier": "{{count}} plus anciens",
     "none": "Aucun fil pour l’instant. Démarrez un agent dans un espace de travail pour le voir ici.",

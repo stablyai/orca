@@ -3,8 +3,24 @@ import {
   isRestoredLineage,
   type AgentStatusOrchestrationContext
 } from '#shared/agent-status/contracts/agent-status-types'
+import { shallow } from '@/store/shallow'
 import type { AgentPaneThread } from '../../../activity/threads/activity-thread-types'
 import type { SidebarThread } from '../thread-record'
+
+const decorated = new WeakMap<SidebarThread, SidebarThread>()
+
+export function withWaitingWorkers(
+  thread: SidebarThread,
+  workers: readonly AgentPaneThread[]
+): SidebarThread {
+  const previous = decorated.get(thread)
+  if (previous && shallow(previous.waitingWorkers, workers)) {
+    return previous
+  }
+  const row = { ...thread, waitingWorkers: workers }
+  decorated.set(thread, row)
+  return row
+}
 
 /** A pending approval can arrive before its worker pane. Keep it on the coordinator either way. */
 export function workerAttention(
@@ -73,7 +89,7 @@ export function workerAttention(
     const parent = coordinator(key)
     if (!parent) {
       if (worker && !worker.worktree.isArchived && !worker.worktree.botOwner) {
-        unowned.push({ ...worker, waitingWorkers: [] })
+        unowned.push(withWaitingWorkers(worker, []))
       }
       continue
     }

@@ -13,7 +13,7 @@ export type UnifiedThreads = {
   /** Null while the Unified sidebar is off, so every reader then sees today's rows. */
   actions: UnifiedThreadActions | null
   /** Panes of archived threads. A running thread is never in here. */
-  archivedPanes: ReadonlySet<string>
+  archivedPanes: ReadonlyMap<string, ReadonlySet<string>>
   /** Panes with a saved record, so Archive applies to them. */
   threadPanes: ReadonlySet<string>
   /** Saved records by pane, for the times the list sorts by. */
@@ -42,7 +42,7 @@ export type CardThreads = {
 
 export const NO_UNIFIED_THREADS: UnifiedThreads = {
   actions: null,
-  archivedPanes: new Set(),
+  archivedPanes: new Map(),
   threadPanes: new Set(),
   records: new Map(),
   earlier: new Map(),
@@ -54,3 +54,28 @@ export const NO_UNIFIED_THREADS: UnifiedThreads = {
 }
 
 export const useUnifiedThreads = create<UnifiedThreads>(() => NO_UNIFIED_THREADS)
+
+const emptyPanes: ReadonlySet<string> = new Set()
+export function archivedForWorktree(
+  state: UnifiedThreads,
+  worktreeId: string
+): ReadonlySet<string> {
+  return state.archivedPanes.get(worktreeId) ?? emptyPanes
+}
+
+const openIndexes = new WeakMap<readonly SidebarThread[], ReadonlyMap<string, SidebarThread>>()
+
+export function openThreadIndex(threads: readonly SidebarThread[]) {
+  let index = openIndexes.get(threads)
+  if (!index) {
+    index = new Map(threads.map((thread) => [thread.paneKey, thread]))
+    openIndexes.set(threads, index)
+  }
+  return index
+}
+
+export function currentThread(state: UnifiedThreads, row: SidebarThread): SidebarThread {
+  return row.saved || row.plainTerminal
+    ? row
+    : (openThreadIndex(state.threads).get(row.paneKey) ?? row)
+}

@@ -119,7 +119,7 @@ function card(
               ...NO_UNIFIED_THREADS,
               actions: { open: () => {}, archive: () => {}, restore: () => {}, remove: () => {} },
               threadPanes: new Set(panes),
-              archivedPanes: new Set(archived ? [panes[1]] : []),
+              archivedPanes: new Map(archived ? [[worktrees[0].id, new Set([panes[1]])]] : []),
               earlier: new Map([
                 [getWorktreeHostIdentity(worktrees[0]), closedRows(worktrees[0], closed)],
                 [getWorktreeHostIdentity(worktrees[2]), closedRows(worktrees[2], 2)]

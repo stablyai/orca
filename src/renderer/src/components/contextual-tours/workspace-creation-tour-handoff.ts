@@ -5,6 +5,7 @@ import { requestContextualTourWhenReady } from './request-contextual-tour-when-r
 
 export function openWorkspaceCreationComposerWithTourHandoff(options?: {
   startsWorkspace?: boolean
+  reopenAnyDraft?: boolean
 }): void {
   const state = useAppStore.getState()
   const hasProjects = state.repos.length > 0
@@ -24,6 +25,7 @@ export function openWorkspaceCreationComposerWithTourHandoff(options?: {
   state.openModal('new-workspace-composer', {
     telemetrySource: 'sidebar',
     ...(options?.startsWorkspace === true ? { startsWorkspace: true } : {}),
+    ...(options?.reopenAnyDraft === true ? { reopenAnyDraft: true } : {}),
     ...(shouldHandoffFromAgentSessionsTour
       ? { contextualTourSource: 'workspace_creation_modal' }
       : {})

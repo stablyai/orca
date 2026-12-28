@@ -1,5 +1,5 @@
 import { useSavedStartPages } from '@/components/start-page/saved-start-pages'
-import { NO_START_PAGES, shownStartPage } from '@/store/slices/ui/start-page-state'
+import { NO_START_PAGES, shownStartPage, type StartPages } from '@/store/slices/ui/start-page-state'
 import { appStoreActions } from '@/store/actions'
 import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { lazyWithLocalRetry, lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
@@ -124,6 +124,31 @@ function SkillsPageRoute(): React.JSX.Element | null {
   return available ? <SkillsPage /> : null
 }
 
+function createStartPageMountSelector() {
+  let previous = NO_START_PAGES
+  return (pages: StartPages): StartPages => {
+    if (pages === previous) {
+      return previous
+    }
+    if (
+      pages.length !== previous.length ||
+      pages.some((page, index) => {
+        const old = previous[index]
+        return (
+          page.id !== old.id ||
+          page.shown !== old.shown ||
+          page.opened !== old.opened ||
+          page.resting !== old.resting ||
+          page.data !== old.data
+        )
+      })
+    ) {
+      previous = pages
+    }
+    return previous
+  }
+}
+
 function ActivePage({
   layout,
   unifiedSidebar
@@ -132,12 +157,8 @@ function ActivePage({
   unifiedSidebar: boolean
 }): React.JSX.Element {
   const { activeView, activePendingCreationId, creationLayoutActive } = layout
-  const startPages = useAppStoreKeyWhen(
-    unifiedSidebar,
-    'startPages',
-    (pages) => pages,
-    NO_START_PAGES
-  )
+  const [selectMounts] = useState(createStartPageMountSelector)
+  const startPages = useAppStoreKeyWhen(unifiedSidebar, 'startPages', selectMounts, NO_START_PAGES)
   const startPageShown = activeView === 'terminal' && shownStartPage(startPages) !== undefined
   // Settings and other windows turn it off with the sidebar away, so nothing there could clear what it left.
   useLayoutEffect(() => {

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
@@ -23,15 +23,20 @@ export function useUnarchiveReopened(
       }
     }
   })
+  const byRecord = useMemo(
+    () =>
+      settled
+        ? new Map(closedThreads.flatMap(({ saved }) => (saved ? [[saved.key, saved.pane]] : [])))
+        : null,
+    [settled, closedThreads]
+  )
   useEffect(() => {
     const before = closedPanes.current
-    closedPanes.current = settled
-      ? new Map(closedThreads.flatMap(({ saved }) => (saved ? [[saved.key, saved.pane]] : [])))
-      : null
+    closedPanes.current = byRecord
     if (before && settled) {
       restoreReopened(before)
     }
-  }, [settled, closedThreads, doneThreads])
+  }, [settled, byRecord, doneThreads])
 }
 
 function isInFront(thread: SidebarThread): boolean {

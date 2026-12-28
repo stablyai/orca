@@ -26,8 +26,9 @@ import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 
 /** A page takes its task with it, even one that only holds line breaks and so was never a draft. */
 function deleteDroppedTasks(before: StartPages, after: StartPages): void {
+  const remaining = new Set(after.map((page) => page.id))
   for (const page of before) {
-    if (!after.some(({ id }) => id === page.id)) {
+    if (!remaining.has(page.id)) {
       deleteNativeChatComposerDraft(startPageDraftScope(page))
     }
   }
@@ -104,8 +105,13 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
       visit(state, showStartPage(state.startPages, id, state))
     },
     restoreStartPages: (saved) => change((pages) => restoreStartPages(pages, saved)),
-    reportStartPageDraft: (id, draft) =>
-      change((pages) => updateStartPage(pages, id, (page) => ({ ...page, draft }))),
+    reportStartPageDraft: (id, draft) => {
+      const before = get().startPages
+      const startPages = updateStartPage(before, id, (page) => ({ ...page, draft }))
+      if (startPages !== before) {
+        set({ startPages })
+      }
+    },
     closeStartPage: (id) => {
       if (id !== 'all') {
         change((pages) => updateStartPage(pages, id, () => null))

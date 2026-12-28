@@ -18,6 +18,21 @@ import {
   type LivePaneCacheSlot
 } from './activity-live-pane-slot-cache'
 
+// Only inbox readers index overflow. Carry the index through unrelated working-pane updates.
+let overflowIndexes = new WeakMap<ActivityEventsBuildOutput, ReadonlySet<string>>()
+export function clearOverflowIndexes(): void {
+  overflowIndexes = new WeakMap()
+}
+
+export function overflowIndex(build: ActivityEventsBuildOutput): ReadonlySet<string> {
+  let index = overflowIndexes.get(build)
+  if (!index) {
+    index = new Set(build.readOverflow.map((event) => event.entry.paneKey))
+    overflowIndexes.set(build, index)
+  }
+  return index
+}
+
 const EMPTY_EVENTS: readonly ActivityEvent[] = []
 const EMPTY_KEY_SET: ReadonlySet<string> = new Set()
 
@@ -280,5 +295,19 @@ export function applyIncrementalActivityPaneUpdates(params: {
     paneEntryByPaneKey === previousResult.output.paneEntryByPaneKey
       ? previousResult.output
       : { events, readOverflow, liveAgentByPaneKey, paneEntryByPaneKey }
+  const prior = previousResult.output
+  const index = overflowIndexes.get(prior)
+  if (index && output !== prior && readOverflow === prior.readOverflow) {
+    let reusable = true
+    for (const key of dirtyPaneKeys) {
+      if (index.has(key) && !(prior.liveAgentByPaneKey[key] && liveAgentByPaneKey[key])) {
+        reusable = false
+        break
+      }
+    }
+    if (reusable) {
+      overflowIndexes.set(output, index)
+    }
+  }
   return { output, history, working, hasAliasedOrDuplicatePaneKey: false }
 }

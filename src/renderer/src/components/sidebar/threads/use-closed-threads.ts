@@ -3,8 +3,13 @@ import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { useMemo } from 'react'
+import { useMemo, useEffect, useState } from 'react'
+import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { useShallow } from '@/store/shallow'
+import { getTerminalTabOwners } from '@/store/terminals/ownership/terminal-tab-owner-index'
+import { parseAgentStatusPaneIdentity } from '../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
+import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { closedThread } from './closed-thread'
 import {
   closedDeadline,
@@ -42,13 +47,35 @@ function createWorkerPaneSelector() {
   }
 }
 
+function isOpenTerminalPane(
+  row: SavedThread,
+  owners: ReadonlyMap<string, string>,
+  ptyIdsByTabId: Store['ptyIdsByTabId'],
+  layouts: AppState['terminalLayoutsByTabId']
+): boolean {
+  if (row.chat) {
+    return false
+  }
+  const parsed = parseAgentStatusPaneIdentity(row.pane)
+  if (!parsed || owners.get(parsed.tabId) !== row.workspace) {
+    return false
+  }
+  const layout = layouts[parsed.tabId]
+  if (!layout?.root) {
+    return (ptyIdsByTabId[parsed.tabId]?.length ?? 0) > 0 || !(parsed.tabId in ptyIdsByTabId)
+  }
+  return (
+    collectLeafIds(layout.root).includes(parsed.paneId) ||
+    parsed.paneId in (layout.ptyIdsByLeafId ?? {})
+  )
+}
+
 export function useClosedThreads(
   rows: ReadonlyMap<string, SavedThread>,
   visibleKeys: Set<string>,
   workerKeys: Set<string>,
   store: Store,
-  isBot: (worktree: Worktree) => boolean,
-  now: number
+  isBot: (worktree: Worktree) => boolean
 ) {
   const visible = useShallow(stableSet)(visibleKeys)
   const excluded = useShallow(stableSet)(workerKeys)
@@ -83,6 +110,8 @@ export function useClosedThreads(
   const eligible = useMemo(() => {
     const candidates: { row: SavedThread; worktree: Worktree; deadline: number }[] = []
     const removed: string[] = []
+    const openTerminalTabs = getTerminalTabOwners(store.tabsByWorktree)
+    const terminalLayouts = useAppStore.getState().terminalLayoutsByTabId
     for (const row of rows.values()) {
       if (row.deleted || visible.has(row.key)) {
         continue
@@ -91,7 +120,12 @@ export function useClosedThreads(
         removed.push(row.key)
         continue
       }
-      if (runtimeAgentOrchestrationByPaneKey[row.pane] || hidden.has(row.pane)) {
+      if (
+        runtimeAgentOrchestrationByPaneKey[row.pane] ||
+        hidden.has(row.pane) ||
+        // Dismissing a terminal agent drops its live status while its tab stays open; never list it as closed.
+        isOpenTerminalPane(row, openTerminalTabs, store.ptyIdsByTabId, terminalLayouts)
+      ) {
         continue
       }
       const worktree = catalog.getKnownWorktreeById(row.workspace, row.host)
@@ -107,12 +141,58 @@ export function useClosedThreads(
       candidates.push({ row, worktree, deadline: closedDeadline(row) })
     }
     return { candidates, removed }
-  }, [rows, visible, excluded, runtimeAgentOrchestrationByPaneKey, hidden, catalog, isBot])
-  // The last deadline passed, so a tick that settles nothing recomputes nothing.
-  const due = eligible.candidates.reduce(
-    (last, { deadline }) => (deadline <= now ? Math.max(last, deadline) : last),
-    0
-  )
+  }, [
+    rows,
+    visible,
+    excluded,
+    runtimeAgentOrchestrationByPaneKey,
+    hidden,
+    catalog,
+    isBot,
+    store.tabsByWorktree,
+    store.ptyIdsByTabId
+  ])
+  const [now, setNow] = useState(Date.now)
+  const { due, next } = useMemo(() => {
+    let due = 0
+    let next = Infinity
+    for (const { deadline } of eligible.candidates) {
+      if (deadline <= now) {
+        due = Math.max(due, deadline)
+      } else {
+        next = Math.min(next, deadline)
+      }
+    }
+    return { due, next }
+  }, [eligible, now])
+  useEffect(() => {
+    if (!Number.isFinite(next)) {
+      return
+    }
+    let timer: number | undefined
+    const schedule = () => {
+      window.clearTimeout(timer)
+      if (document.hidden) {
+        return
+      }
+      const current = Date.now()
+      if (current >= next) {
+        setNow(current)
+      } else {
+        // Batch nearby expirations at the previous minute granularity.
+        const wakeAt = Math.ceil(next / 60_000) * 60_000
+        timer = window.setTimeout(schedule, Math.min(wakeAt - current, 2_147_483_647))
+      }
+    }
+    schedule()
+    document.addEventListener('visibilitychange', schedule)
+    window.addEventListener('focus', schedule)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', schedule)
+      window.removeEventListener('focus', schedule)
+    }
+  }, [next])
   return useMemo(() => {
     const updates: SavedThread[] = []
     const records = new Map<string, SavedThread>()

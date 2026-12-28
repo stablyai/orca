@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
+import { useShallow } from '@/store/shallow'
 import { useBots } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
-import { useRepoMap } from '@/store/repos/use-repository-catalog'
+import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   selectFolderWorkspaces,
@@ -31,7 +32,11 @@ import {
 import { useListedThreadHomes } from '../../worktree-list/listing/use-no-project-rows'
 import type { SidebarThread } from '../thread-record'
 import { useKeptWorkspace } from '../use-kept-workspace'
-import { useUnifiedThreads } from './unified-threads-store'
+import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
+import { ARCHIVED_GROUP_KEY } from './unified-thread-rows'
+import { threadAgentStatus, threadMark } from './thread-mark'
+import { threadDoneAt, threadReturnedAt, threadSentAt } from './thread-sort'
+import { openThreadIndex, useUnifiedThreads, type UnifiedThreads } from './unified-threads-store'
 
 const NO_PAIRED_DEVICES: ReadonlyMap<string, string> = new Map()
 
@@ -67,16 +72,88 @@ function useOpenableWorkspaces(): readonly Worktree[] {
   )
 }
 
+// Mounted rows read live content separately. Only membership, ordering, grouping and height affect the list.
+function createLayoutSelector(groupBy: UnifiedSidebarView['threadGroupBy'], hasFolds: boolean) {
+  type Layout = Pick<UnifiedThreads, 'threads' | 'closed' | 'terminals' | 'archived' | 'records'>
+  let layout: Layout | undefined
+  let last: UnifiedThreads | undefined
+  const timeOf = groupBy === 'none' ? threadReturnedAt : threadSentAt
+  const mark = (thread: SidebarThread) =>
+    hasFolds ? threadMark(thread) : Boolean(threadMark(thread))
+  function changed(previous: Layout, state: UnifiedThreads): boolean {
+    if (
+      previous.closed !== state.closed ||
+      previous.terminals !== state.terminals ||
+      previous.archived !== state.archived ||
+      previous.threads.length !== state.threads.length
+    ) {
+      return true
+    }
+    if (previous.threads === state.threads && previous.records === state.records) {
+      return false
+    }
+    if (previous.records !== state.records) {
+      const before = threadDoneAt(previous.records)
+      const after = threadDoneAt(state.records)
+      // Closed history follows open panes and changes its array when its records change.
+      for (const row of state.archived) {
+        if (row.saved) {
+          break
+        }
+        if (before(row) !== after(row)) {
+          return true
+        }
+      }
+    }
+    const before = timeOf(previous.records)
+    const after = timeOf(state.records)
+    const old = openThreadIndex(previous.threads)
+    return state.threads.some((thread) => {
+      const prior = old.get(thread.paneKey)
+      if (prior === thread && previous.records === state.records) {
+        return false
+      }
+      return (
+        !prior ||
+        prior.worktree !== thread.worktree ||
+        prior.repo !== thread.repo ||
+        prior.paneTitle.length !== thread.paneTitle.length ||
+        before(prior) !== after(thread) ||
+        (prior !== thread && groupBy !== 'none' && mark(prior) !== mark(thread)) ||
+        (prior !== thread &&
+          groupBy === 'agent-status' &&
+          threadAgentStatus(prior) !== threadAgentStatus(thread))
+      )
+    })
+  }
+  return (state: UnifiedThreads) => {
+    if (!layout || (state !== last && changed(layout, state))) {
+      const { threads, closed, terminals, archived, records } = state
+      layout = { threads, closed, terminals, archived, records }
+    }
+    last = state
+    return layout
+  }
+}
+
 /** What the thread list holds once the project and computer filters are applied. */
-export function useListedThreads() {
-  const threads = useUnifiedThreads((state) => state.threads)
-  const closed = useUnifiedThreads((state) => state.closed)
-  const terminals = useUnifiedThreads((state) => state.terminals)
-  const archived = useUnifiedThreads((state) => state.archived)
+export function useListedThreads(groupBy: UnifiedSidebarView['threadGroupBy']) {
+  const folded = useAppStoreKey('collapsedGroups')
+  const hasFolds = useMemo(() => {
+    for (const key of folded) {
+      if (key.startsWith('threads:') && key !== ARCHIVED_GROUP_KEY) {
+        return true
+      }
+    }
+    return false
+  }, [folded])
+  const selectLayout = useMemo(() => createLayoutSelector(groupBy, hasFolds), [groupBy, hasFolds])
+  const { threads, closed, terminals, archived, records } = useUnifiedThreads(selectLayout)
   const openable = useOpenableWorkspaces()
   const isKept = useKeptWorkspace()
   const repos = useAppStoreKey('repos')
-  const repoMap = useRepoMap()
+  const repoMap = getIndexedRepoMap(repos)
+  const projectGroups = useAppStoreKey('projectGroups')
   // The same project on two computers can be hidden on one of them.
   const repoOf = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])
   const hostIds = useAppStoreKey('visibleWorkspaceHostIds')
@@ -91,7 +168,7 @@ export function useListedThreads() {
       getActiveSidebarWorkspaceId(activeWorkspaceKey, activeWorktreeId)
   )
   const activeHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
-  const listed = useMemo(() => {
+  const shown = useMemo(() => {
     const scope: ActivityScopeFilter = {
       visibleHostIds: hostIds,
       filterRepoIds,
@@ -102,48 +179,98 @@ export function useListedThreads() {
       hideAutomationGeneratedWorkspaces: false,
       hideCliCreatedWorkspaces: false
     }
-    const shown = (thread: Pick<SidebarThread, 'worktree' | 'repo'>) =>
+    return (thread: Pick<SidebarThread, 'worktree' | 'repo'>) =>
       isKept(thread) &&
       !isRepoHiddenFromProjects(thread.repo) &&
       threadMatchesActivityScope(thread, scope)
-    const active = [...threads, ...closed, ...terminals].filter(shown)
-    const shownArchived = archived.filter(shown)
-    const occupied = new Set(active.map((thread) => getWorktreeHostIdentity(thread.worktree)))
+  }, [hostIds, filterRepoIds, isKept])
+  const active = useMemo(
+    () => [...threads, ...closed, ...terminals].filter(shown),
+    [threads, closed, terminals, shown]
+  )
+  const shownArchived = useMemo(() => archived.filter(shown), [archived, shown])
+  const activeWorkspaces = useShallow((items: Map<string, Worktree>) => items)(
+    useMemo(
+      () => new Map(active.map(({ worktree }) => [getWorktreeHostIdentity(worktree), worktree])),
+      [active]
+    )
+  )
+  const { workspaces, placeholders, homeHosts } = useMemo(() => {
     const workspaces = openable.filter((worktree) => {
       const repo = repoOf(worktree) ?? null
       return (
         (repo !== null || projectGroupIdFromRepoId(worktree.repoId) !== null) &&
-        !occupied.has(getWorktreeHostIdentity(worktree)) &&
+        !activeWorkspaces.has(getWorktreeHostIdentity(worktree)) &&
         shown({ worktree, repo })
       )
     })
+    // Project headings need one representative per repo and host. Reveal needs every workspace.
+    const hosts = new Map<string, Set<string>>()
+    const placeholders = workspaces.filter((worktree) => {
+      const host = getWorktreeExecutionHostId(worktree, repoOf(worktree))
+      const seen = hosts.get(worktree.repoId) ?? new Set<string>()
+      if (seen.has(host)) {
+        return false
+      }
+      seen.add(host)
+      hosts.set(worktree.repoId, seen)
+      return true
+    })
     const homeHosts = new Set(
-      [...[...active, ...shownArchived].map((thread) => thread.worktree), ...workspaces]
+      workspaces
         .filter(isThreadHomeWorktree)
         .map((worktree) => getWorktreeExecutionHostId(worktree, undefined))
     )
-    return {
-      active,
-      archived: shownArchived,
-      workspaces,
-      /** Rows without a project come from more than one computer. */
-      namesHomeHosts: homeHosts.size > 1
+    return { workspaces, placeholders, homeHosts }
+  }, [openable, activeWorkspaces, shown, repoOf])
+  const namesHomeHosts = useMemo(() => {
+    const hosts = new Set(homeHosts)
+    for (const rows of [active, shownArchived]) {
+      for (const { worktree } of rows) {
+        if (isThreadHomeWorktree(worktree)) {
+          hosts.add(getWorktreeExecutionHostId(worktree, undefined))
+        }
+      }
     }
-  }, [threads, closed, terminals, archived, openable, isKept, hostIds, filterRepoIds, repoOf])
-  const currentWorkspace = listed.workspaces.find(
-    (worktree) =>
-      worktree.id === activeId &&
-      (activeHostId === null ||
-        getWorktreeExecutionHostId(worktree, repoOf(worktree)) === activeHostId)
+    return hosts.size > 1
+  }, [homeHosts, active, shownArchived])
+  const currentWorkspace = useMemo(
+    () =>
+      workspaces.find(
+        (worktree) =>
+          worktree.id === activeId &&
+          (activeHostId === null ||
+            getWorktreeExecutionHostId(worktree, repoOf(worktree)) === activeHostId)
+      ),
+    [workspaces, activeId, activeHostId, repoOf]
+  )
+  const listedWorkspaces = useMemo(
+    () =>
+      currentWorkspace && !placeholders.includes(currentWorkspace)
+        ? [...placeholders, currentWorkspace]
+        : placeholders,
+    [placeholders, currentWorkspace]
+  )
+  const visibleWorktrees = useMemo(
+    () => [...activeWorkspaces.values(), ...workspaces],
+    [activeWorkspaces, workspaces]
   )
   return {
-    ...listed,
+    folded,
+    records,
+    active,
+    archived: shownArchived,
+    workspaces: listedWorkspaces,
+    namesHomeHosts,
+    visibleWorktrees,
     currentWorkspace,
     activeId,
     activeHostId,
     /** The computers picked in View options; null shows all. */
     hostIds,
     projectFilter: filterRepoIds.length > 0,
+    repos,
+    projectGroups,
     repoMap,
     repoOf
   }

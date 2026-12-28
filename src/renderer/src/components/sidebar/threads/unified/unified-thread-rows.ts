@@ -3,20 +3,13 @@ import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identit
 import type { Worktree } from '#shared/worktree/types'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import type { SidebarThread } from '../thread-record'
-import {
+import type {
   arrangeThreadListProjects,
-  type ThreadListCatalog,
-  type ThreadListContent,
-  type ThreadListHeading
+  ThreadListContent,
+  ThreadListHeading
 } from './thread-list-projects'
 import type { ThreadListLanes } from './use-thread-list-lanes'
-import {
-  sortThreads,
-  threadDoneAt,
-  threadReturnedAt,
-  threadSentAt,
-  type ThreadRecords
-} from './thread-sort'
+import { sortThreads, threadDoneAt, type ThreadRecords } from './thread-sort'
 import { threadMark, worstThreadMark, type ThreadMark } from './thread-mark'
 
 export type ThreadListHeader = ThreadListHeading & {
@@ -52,6 +45,9 @@ function capThreads(
   threads: readonly SidebarThread[],
   frontKey: string | undefined
 ): readonly SidebarThread[] {
+  if (threads.length <= MAX_THREADS + 1) {
+    return threads
+  }
   const kept = new Set(
     threads.filter((thread) => thread.paneKey === frontKey || threadMark(thread))
   )
@@ -93,12 +89,13 @@ export function buildThreadListRows(
     frontKey: string | undefined
     /** The workspace you are in, when it has no thread. */
     currentWorkspace: Worktree | undefined
-    catalog: ThreadListCatalog
+    live: ReadonlyMap<string, SidebarThread>
+    arranged: ReturnType<typeof arrangeThreadListProjects> | null
   }
 ): ThreadListRow[] {
   const rows: ThreadListRow[] = []
   const { lanes, records } = args
-  const byProject = args.groupBy === 'repo'
+  const current = (row: SidebarThread) => args.live.get(row.paneKey) ?? row
   let depth = 0
   const addLine = (line: ThreadListLine) => rows.push({ ...line, depth })
   const addThreads = (threads: readonly SidebarThread[], archived = false): void => {
@@ -121,19 +118,20 @@ export function buildThreadListRows(
   }
   const addGroup = (
     heading: ThreadListHeading,
-    { threads, workspaces }: ThreadListContent,
-    under = threads
+    { threads: ordered, workspaces }: ThreadListContent,
+    under = ordered
   ): boolean => {
     const folded = args.folded.has(heading.key)
     addHeader({
       ...heading,
       folded,
-      count: args.groupBy === 'agent-status' ? threads.length + workspaces.length : undefined,
-      mark: folded && !heading.agentStatus ? worstThreadMark(under) : undefined
+      count: args.groupBy === 'agent-status' ? ordered.length + workspaces.length : undefined,
+      mark: folded && !heading.agentStatus ? worstThreadMark(under.map(current)) : undefined
     })
     if (folded) {
       return false
     }
+    const threads = ordered.map(current)
     const moreKey = `${heading.key}:more`
     const capped = capThreads(threads, args.frontKey)
     const open = args.opened.has(moreKey)
@@ -145,11 +143,11 @@ export function buildThreadListRows(
     return true
   }
 
-  const sentAt = threadSentAt(records)
-  const timeOf = lanes || byProject ? sentAt : threadReturnedAt(records)
-  const threads = sortThreads(args.threads, timeOf)
+  const threads = args.threads
   if (lanes) {
-    const threadsByLane = groupedBy(threads, (thread) => lanes.keyOf(thread.worktree, thread))
+    const threadsByLane = groupedBy(threads, (thread) =>
+      lanes.keyOf(thread.worktree, current(thread))
+    )
     const { currentWorkspace } = args
     const currentLane = currentWorkspace && lanes.keyOf(currentWorkspace)
     for (const heading of lanes.headings) {
@@ -159,12 +157,11 @@ export function buildThreadListRows(
         addGroup(heading, { threads: own, workspaces })
       }
     }
-  } else if (!byProject) {
-    addThreads(threads)
+  } else if (!args.arranged) {
+    addThreads(threads.map(current))
     addCurrentWorkspace(args.workspaces)
   } else {
-    const content = { threads, workspaces: args.workspaces }
-    const { noProject, walk } = arrangeThreadListProjects(content, args.catalog, sentAt)
+    const { noProject, walk } = args.arranged
     walk(addGroup)
     const { workspaces } = noProject
     if (

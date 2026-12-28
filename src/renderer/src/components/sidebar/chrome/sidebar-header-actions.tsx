@@ -131,9 +131,9 @@ export function SidebarHeaderActions({
   activityOptionsTarget?: React.Ref<HTMLDivElement>
   projectScoped?: boolean
   windowScoped?: boolean
-  /** Unified sidebar: one plus on the heading and one beside Search, in place of this section's own. */
   agentsViewActive?: boolean
   activityBell?: React.ReactNode
+  /** Unified sidebar: one plus on the heading and one beside Search, in place of this section's own. */
   createInSearchRow?: boolean
   threadListOnly?: boolean
   folded?: boolean

@@ -5,8 +5,16 @@ export function isThreadRunning(
   projection: Pick<AgentStatusProjection, 'row' | 'display'>,
   paneKey: string
 ): boolean {
-  const seen = new Set<string>()
-  const pending = [paneKey]
+  const root = projection.row(paneKey)?.state
+  if (root === 'working' || root === 'blocked' || root === 'waiting') {
+    return true
+  }
+  const children = projection.display.children(paneKey).keys
+  if (children.length === 0) {
+    return false
+  }
+  const seen = new Set([paneKey])
+  const pending = [...children]
   for (let key = pending.pop(); key !== undefined; key = pending.pop()) {
     if (seen.has(key)) {
       continue

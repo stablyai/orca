@@ -119,7 +119,7 @@ function GroupByControl({ view, preserveWorkspaceBoardOpen }: ArrangementProps):
   if (view.workspaces) {
     return (
       <div className="pt-0.5 pb-1">
-        <DropdownMenuLabel>
+        <DropdownMenuLabel className="px-2">
           {t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.dc0bb670bc', 'Group by')}
         </DropdownMenuLabel>
         <div className="px-2 pt-0.5">

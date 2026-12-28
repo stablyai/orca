@@ -12,7 +12,7 @@ import {
   type StartPageDraft,
   type StartPageState
 } from '@/store/slices/ui/start-page-state'
-import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import type { ComposerSubmitOutcome } from '@/hooks/composer-state/workspace-target/composer-target-store'
 import { NewWorkspaceComposerBody } from './NewWorkspaceComposerBody'
@@ -46,7 +46,7 @@ export default function StartPage({
   )
   const appearance = useNativeChatAppearanceStyle(useAppStoreKey('settings'))
   const root = useRef<HTMLDivElement>(null)
-  const worktreeId = useAppStoreKey('activeWorktreeId')
+  const worktreeId = useAppStoreKeyWhen(shown, 'activeWorktreeId', (id) => id, null)
   const groupIdBehind = useGroupIdBehindStartPage(shown)
   useEffect(() => {
     if (shown) {
@@ -210,7 +210,9 @@ function useLeaveForNewFrontTab(
   worktreeId: string | null,
   groupId: string | null
 ): void {
-  const group = useAppStoreEntry('groupsByWorktree', worktreeId)?.find(({ id }) => id === groupId)
+  const group = useAppStoreEntry('groupsByWorktree', groupId === null ? null : worktreeId)?.find(
+    ({ id }) => id === groupId
+  )
   const frontTabId = group?.activeTabId ?? null
   const before = useRef<{ groupId: string; tabIds: ReadonlySet<string> } | null>(null)
   useEffect(() => {

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { cn } from '@/lib/class-names'
+import { useShallow } from '@/store/shallow'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import type { SidebarThread } from '../thread-record'
@@ -16,11 +17,15 @@ import { ThreadMarkGlyph } from './ThreadMarkGlyph'
 import { ThreadMarkState } from './ThreadRowState'
 import { ThreadRowTime } from './ThreadRowTime'
 import { UnifiedThreadMenu } from './UnifiedThreadMenu'
-import { useUnifiedThreads, type UnifiedThreadActions } from './unified-threads-store'
+import {
+  currentThread,
+  useUnifiedThreads,
+  type UnifiedThreadActions
+} from './unified-threads-store'
 
 /** One thread in the thread list. */
 export function UnifiedThreadRow({
-  thread,
+  thread: listed,
   archived,
   namesHomeHosts,
   actions,
@@ -37,9 +42,12 @@ export function UnifiedThreadRow({
   view: UnifiedSidebarView
 }): React.JSX.Element {
   const [menuOpen, setMenuOpen] = useState(false)
-  const recorded = useUnifiedThreads((state) => state.threadPanes.has(thread.paneKey))
-  const pendingClose = useUnifiedThreads((state) =>
-    Boolean(state.records.get(thread.paneKey)?.pendingClose)
+  const { thread, recorded, pendingClose } = useUnifiedThreads(
+    useShallow((state) => ({
+      thread: archived ? listed : currentThread(state, listed),
+      recorded: state.threadPanes.has(listed.paneKey),
+      pendingClose: Boolean(state.records.get(listed.paneKey)?.pendingClose)
+    }))
   )
   const running = useAppStoreKeyWhen(
     recorded,

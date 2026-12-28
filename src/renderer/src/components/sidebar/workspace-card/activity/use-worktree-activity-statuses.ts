@@ -32,7 +32,7 @@ type ActivityUpdate = {
   current: WeakRef<WorktreeActivityInputs>
   previous?: WeakRef<WorktreeActivityInputs>
   cursor: number
-  archivedPanes: ReadonlySet<string>
+  archivedPanes: ReturnType<typeof getArchivedPanes>
   changed: ReadonlySet<string> | null
 }
 let latest: ActivityUpdate | undefined
@@ -46,14 +46,28 @@ function activityUpdate(state: WorktreeActivityInputs): ActivityUpdate {
   if (latest && old === state && sameArchived && latest.cursor === journal.cursor()) {
     return latest
   }
-  const changed =
+  let changed =
     latest &&
     old &&
-    sameArchived &&
     old.agentStatusByPaneKey.projection.worktreeChanges === journal &&
     nonAgentFields.every((field) => old[field] === state[field])
       ? journal.since(latest.cursor)
       : null
+  if (latest && changed && !sameArchived) {
+    const affected = new Set(changed)
+    const before = latest.archivedPanes
+    for (const id of before.keys()) {
+      if (!archivedPanes.has(id)) {
+        affected.add(id)
+      }
+    }
+    for (const [id, keys] of archivedPanes) {
+      if (keys !== before.get(id)) {
+        affected.add(id)
+      }
+    }
+    changed = affected
+  }
   latest = {
     current: new WeakRef(state),
     previous: latest?.current,

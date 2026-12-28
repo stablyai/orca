@@ -1,6 +1,6 @@
-import { useAppStore } from '@/store/index'
+import { useMemo } from 'react'
 import { SEAM_TAB_MAP_FIELDS } from '@/store/workspace-layout/seam-record-fields'
-import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { subscribeAppStoreKeys, useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { hasAwakeStructuredChat } from '@/store/slices/agent-status/structured-sessions/structured-chat-slept-at'
 import { resolveWorktreeStatusParts } from '@/lib/workspace/activity/worktree-status'
@@ -34,8 +34,8 @@ import {
   type AgentPaneActivityFlags,
   type WorktreeStatus
 } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
-import { withoutArchivedRows } from '../../threads/unified/unarchived-agent-rows'
-import { useUnifiedThreads } from '../../threads/unified/unified-threads-store'
+import { useArchivedPanes, withoutArchivedRows } from '../../threads/unified/unarchived-agent-rows'
+import { archivedForWorktree, useUnifiedThreads } from '../../threads/unified/unified-threads-store'
 import { isAgentStatusFresh } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
 
 const SEAM_BROWSER_TAB_FIELDS = ['browserTabsByWorktree'] as const
@@ -51,7 +51,7 @@ export const worktreeActivityFields = [
 export type WorktreeActivityInputs = Pick<AppState, (typeof worktreeActivityFields)[number]>
 
 /** Panes the Unified sidebar archived, whose results no longer count; empty while it is off. */
-export const getArchivedPanes = (): ReadonlySet<string> =>
+export const getArchivedPanes = (): ReadonlyMap<string, ReadonlySet<string>> =>
   useUnifiedThreads.getState().archivedPanes
 
 // Keep the shared snapshot for all workspaces, including forced agent projection updates.
@@ -119,7 +119,7 @@ type StatusMemo = {
 // Carry only the workspaces read in the previous snapshot, regardless of how many were visible.
 let generation: {
   state: WeakRef<WorktreeActivityInputs>
-  archivedPanes: ReadonlySet<string>
+  archivedPanes: ReturnType<typeof getArchivedPanes>
   byWorktreeId: Map<string, StatusMemo>
   carried: ReadonlyMap<string, StatusMemo> | undefined
 } | null = null
@@ -162,10 +162,10 @@ function resolveMemoizedStatus(
   statusInputs: WorktreeActivityInputs,
   worktreeId: string,
   memo: StatusMemo | undefined,
-  hostId?: ExecutionHostId
+  hostId?: ExecutionHostId,
+  archivedPanes = archivedForWorktree(useUnifiedThreads.getState(), worktreeId)
 ): StatusMemo {
   const summary = selectWorktreeAgentActivitySummary(statusInputs, worktreeId)
-  const archivedPanes = getArchivedPanes()
   const agents =
     hostId || archivedPanes.size > 0
       ? getSharedWorktreeAgentRowsSelector(worktreeId, hostId)(statusInputs)
@@ -291,6 +291,13 @@ function resolveMemoizedStatus(
 
 export function useWorktreeActivityStatus(worktreeId: string): WorktreeStatus {
   // Archiving changes the status without an app store change.
-  useUnifiedThreads((state) => state.archivedPanes)
-  return useAppStore((state) => selectWorktreeActivityStatus(state, worktreeId))
+  const archived = useArchivedPanes(worktreeId)
+  const select = useMemo(() => {
+    let memo: StatusMemo | undefined
+    return (inputs: WorktreeActivityInputs) => {
+      memo = resolveMemoizedStatus(inputs, worktreeId, memo, undefined, archived)
+      return memo.status
+    }
+  }, [worktreeId, archived])
+  return useAppStoreFields(worktreeActivityFields, select)
 }

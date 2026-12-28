@@ -1013,7 +1013,8 @@
       "view": "Visualização",
       "filter": "Filtro",
       "doneThreads": "Threads marcadas como concluídas",
-      "plainTerminals": "Terminais simples"
+      "plainTerminals": "Terminais simples",
+      "closedThreads": "Threads fechadas"
     }
   },
   "tray": {
@@ -4679,7 +4680,7 @@
       },
       "unifiedSidebar": {
         "title": "Barra lateral unificada",
-        "description": "Threads e espaços de trabalho compartilham uma única lista na barra lateral, e Novo abre uma página inicial em vez da caixa de diálogo de criação. Threads fechadas ficam sob seu espaço de trabalho, e Arquivar substitui Dispensar. Substitui a seção Threads. O histórico de threads fica neste computador.",
+        "description": "Threads e espaços de trabalho compartilham uma única lista na barra lateral, e Novo abre uma página inicial em vez da caixa de diálogo de criação. Substitui a seção Threads. O histórico de threads fica neste computador.",
         "kw": {
           "sidebar": "barra lateral",
           "threads": "threads",
@@ -37551,6 +37552,7 @@
     "optionsActiveFilters_one": "Opções de threads ({{count}} filtro ativo)",
     "optionsActiveFilters_other": "Opções de threads ({{count}} filtros ativos)",
     "markDone": "Marcar como concluída",
+    "markedDoneToast": "Marcada como concluída",
     "terminal": "Terminal",
     "earlier": "{{count}} anteriores",
     "none": "Nenhuma thread ainda. Inicie um agente em um espaço de trabalho para vê-la aqui.",

@@ -38,3 +38,29 @@ export function sortThreads(
     .sort((a, b) => b.time - a.time || compareCodePoints(a.thread.paneKey, b.thread.paneKey))
     .map(({ thread }) => thread)
 }
+
+/** Only order and project membership live here. Row content is read by pane key. */
+export function createThreadOrder() {
+  let previous:
+    | { sorted: SidebarThread[]; timeOf: ThreadTime; byPane: Map<string, SidebarThread> }
+    | undefined
+  return (threads: readonly SidebarThread[], timeOf: ThreadTime) => {
+    const prior = previous
+    if (
+      prior &&
+      prior.byPane.size === threads.length &&
+      threads.every((thread) => {
+        const old = prior.byPane.get(thread.paneKey)
+        return old && old.worktree === thread.worktree && prior.timeOf(old) === timeOf(thread)
+      })
+    ) {
+      return prior
+    }
+    previous = {
+      sorted: sortThreads(threads, timeOf),
+      timeOf,
+      byPane: new Map(threads.map((thread) => [thread.paneKey, thread]))
+    }
+    return previous
+  }
+}

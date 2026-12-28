@@ -445,7 +445,8 @@
       "view": "檢視",
       "filter": "篩選",
       "doneThreads": "已標記完成的討論串",
-      "plainTerminals": "一般終端機"
+      "plainTerminals": "一般終端機",
+      "closedThreads": "已關閉的討論串"
     }
   },
   "app": {
@@ -3579,7 +3580,7 @@
       },
       "unifiedSidebar": {
         "title": "統一側邊欄",
-        "description": "討論串和工作區共用同一個側邊欄清單，「新增」會開啟起始頁而非建立對話框。已關閉的討論串留在所屬工作區下方，「封存」會取代「略過」。取代「討論串」區段。討論串歷史記錄會保留在這台電腦上。",
+        "description": "討論串和工作區共用同一個側邊欄清單，「新增」會開啟起始頁而非建立對話框。取代「討論串」區段。討論串歷史記錄會保留在這台電腦上。",
         "kw": {
           "sidebar": "側邊欄",
           "threads": "討論串",
@@ -36879,6 +36880,7 @@
     "optionsActiveFilters_one": "討論串選項（已啟用 {{count}} 個篩選條件）",
     "optionsActiveFilters_other": "討論串選項（已啟用 {{count}} 個篩選條件）",
     "markDone": "標記為完成",
+    "markedDoneToast": "已標記為完成",
     "terminal": "終端機",
     "earlier": "較早的 {{count}} 則",
     "none": "尚無討論串。在工作區中啟動代理程式後會顯示在這裡。",

@@ -1,10 +1,17 @@
 import { useMemo } from 'react'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
-import { useUnifiedThreads } from './unified-threads-store'
+import { archivedForWorktree, useUnifiedThreads } from './unified-threads-store'
+
+export function useArchivedPanes(worktreeId: string): ReadonlySet<string> {
+  return useUnifiedThreads((state) => archivedForWorktree(state, worktreeId))
+}
 
 /** The same array while nothing in it is archived. */
-export function useUnarchivedAgentKeys(keys: readonly string[]): readonly string[] {
-  const archived = useUnifiedThreads((state) => state.archivedPanes)
+export function useUnarchivedAgentKeys(
+  worktreeId: string,
+  keys: readonly string[]
+): readonly string[] {
+  const archived = useArchivedPanes(worktreeId)
   return useMemo(
     () =>
       archived.size > 0 && keys.some((key) => archived.has(key))
@@ -35,7 +42,10 @@ export function withoutArchivedRows(
   })
 }
 
-export function useUnarchivedAgentRows(rows: DashboardAgentRow[]): DashboardAgentRow[] {
-  const archived = useUnifiedThreads((state) => state.archivedPanes)
+export function useUnarchivedAgentRows(
+  worktreeId: string,
+  rows: DashboardAgentRow[]
+): DashboardAgentRow[] {
+  const archived = useArchivedPanes(worktreeId)
   return useMemo(() => withoutArchivedRows(rows, archived), [archived, rows])
 }

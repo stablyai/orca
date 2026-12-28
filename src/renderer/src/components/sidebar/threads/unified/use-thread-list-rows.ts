@@ -8,8 +8,9 @@ import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { filterProjectGroupsForVisibleHosts } from '#shared/sidebar-list/hosts/host-filtering'
 import { useFrontThreadKey } from '../use-front-thread-key'
 import { plainTerminalKey } from './plain-terminal-threads'
+import { arrangeThreadListProjects } from './thread-list-projects'
+import { createThreadOrder, threadReturnedAt, threadSentAt } from './thread-sort'
 import { buildThreadListRows } from './unified-thread-rows'
-import { useUnifiedThreads } from './unified-threads-store'
 import type { useListedThreads } from './use-listed-threads'
 import { useThreadListLanes } from './use-thread-list-lanes'
 
@@ -20,11 +21,9 @@ export function useThreadListRows(
 ) {
   const t = useTranslate()
   const { active, archived, workspaces, currentWorkspace, repoMap } = list
-  const { hostIds, projectFilter } = list
-  const records = useUnifiedThreads((state) => state.records)
+  const { hostIds, projectFilter, records, folded, repos, projectGroups } = list
   const { threadGroupBy } = view
-  const lanes = useThreadListLanes(threadGroupBy)
-  const folded = useAppStoreKey('collapsedGroups')
+  const lanes = useThreadListLanes(threadGroupBy, repoMap)
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
   const toggleMore = (key: string): void =>
     setOpened((keys) => {
@@ -34,18 +33,22 @@ export function useThreadListRows(
       }
       return next
     })
-  const repos = useAppStoreKey('repos')
-  const projectGroups = useAppStoreKey('projectGroups')
   const projectOrderBy = useAppStoreKey('projectOrderBy')
   const { projects, setups } = useProjectHostSetupProjection()
-  const groupingSettings = getProjectGroupingSettings(useAppStoreKey('settings'))
+  const groupingSettings = useAppStoreKey('settings', getProjectGroupingSettings)
   const projectGrouping = useMemo(
     () => ({ projects, projectHostSetups: setups, groupingSettings }),
     [projects, setups, groupingSettings]
   )
-  const listedKeys = useMemo(() => new Set(active.map((row) => row.paneKey)), [active])
+  const [order] = useState(createThreadOrder)
+  const ordered = useMemo(
+    () =>
+      order(active, threadGroupBy === 'none' ? threadReturnedAt(records) : threadSentAt(records)),
+    [order, active, threadGroupBy, records]
+  )
+  const live = useMemo(() => new Map(active.map((row) => [row.paneKey, row])), [active])
   const frontKey = useFrontThreadKey(true, (tabId) =>
-    [`launch-${tabId}`, plainTerminalKey(tabId)].find((key) => listedKeys.has(key))
+    [`launch-${tabId}`, plainTerminalKey(tabId)].find((key) => live.has(key))
   )
   const catalog = useMemo(
     () => ({
@@ -62,10 +65,23 @@ export function useThreadListRows(
     }),
     [repos, repoMap, projectGroups, hostIds, projectGrouping, projectOrderBy, projectFilter]
   )
+  const arranged = useMemo(
+    () =>
+      threadGroupBy === 'repo'
+        ? arrangeThreadListProjects(
+            { threads: ordered.sorted, workspaces },
+            catalog,
+            ordered.timeOf
+          )
+        : null,
+    [ordered, workspaces, catalog, threadGroupBy]
+  )
   const build = useCallback(
     (folds: ReadonlySet<string>) =>
       buildThreadListRows({
-        threads: active,
+        threads: ordered.sorted,
+        live,
+        arranged,
         archived,
         records,
         workspaces,
@@ -79,11 +95,12 @@ export function useThreadListRows(
         folded: folds,
         opened,
         frontKey,
-        currentWorkspace,
-        catalog
+        currentWorkspace
       }),
     [
-      active,
+      ordered,
+      live,
+      arranged,
       archived,
       records,
       workspaces,
@@ -92,8 +109,7 @@ export function useThreadListRows(
       lanes,
       opened,
       frontKey,
-      currentWorkspace,
-      catalog
+      currentWorkspace
     ]
   )
   const rows = useMemo(() => build(folded), [build, folded])

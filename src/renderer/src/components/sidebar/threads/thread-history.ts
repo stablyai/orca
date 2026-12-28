@@ -2,7 +2,7 @@ import { registerThreadChats } from '@/lib/workspace/tabs/close/listed-thread-ch
 import { useThreadSnapshots } from './use-thread-snapshots'
 import { useClosedThreads } from './use-closed-threads'
 import { restoreCompletion, rollbackReplacement } from './thread-history-writer'
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useNow } from '@/lib/window-activity/use-now'
 import {
   pendingLaunchForPane,
@@ -26,6 +26,8 @@ function combinedRows(history: History) {
   return rows
 }
 
+const noRetry = () => false
+const noWriter = () => () => {}
 const empty = new Map<string, SavedThread>()
 
 export function useThreadHistory(
@@ -35,15 +37,21 @@ export function useThreadHistory(
   allThreads: AgentPaneThread[],
   keepOpenThreads = false
 ) {
-  const now = useNow(60000)
   const { profile, persistent, history, setHistory, ready, writer } = useProfileHistory()
   const { active, excluded } = useActiveThreadRecords(live, store, allThreads, keepOpenThreads)
   const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set())
   const base = history.profile === profile ? history.rows : empty
   const recent = history.profile === profile ? (history.live ?? empty) : empty
+  const retry = useSyncExternalStore(
+    writer?.subscribeRetry ?? noWriter,
+    writer?.needsRetry ?? noRetry
+  )
+  const now = useNow(60000, retry || (!keepOpenThreads && live.length > 0))
   const migrated = useMemo(() => migrateThreadKeys(base, saving), [base, saving])
   const { snapshots, departing, archivedRows } = useThreadSnapshots(active, migrated.rows, recent)
   const settledStops = useSettledChatStops(migrated.pendingChats, recent, store.structuredTabs)
+  // Unified open panes never expire. A new turn carries its own timestamp.
+  const expiryTick = keepOpenThreads ? null : now
   const opened = useMemo(() => {
     const lookup = (key: string) => recent.get(key) ?? migrated.rows.get(key)
     const updates = new Map(migrated.updates)
@@ -57,6 +65,7 @@ export function useThreadHistory(
         threads.push(thread)
         continue
       }
+      const mergeTime = expiryTick ?? row.turn ?? row.at
       if (visible.has(row.key)) {
         continue
       }
@@ -103,7 +112,7 @@ export function useThreadHistory(
             incoming,
             prior,
             undefined,
-            now,
+            mergeTime,
             !!thread.tab.customTitle,
             thread.standInTitle
           )
@@ -121,7 +130,7 @@ export function useThreadHistory(
         row,
         old,
         prior,
-        now,
+        mergeTime,
         !!thread.tab.customTitle,
         thread.standInTitle,
         settledStops.includes(row.key)
@@ -156,12 +165,12 @@ export function useThreadHistory(
       threads,
       doneThreads
     }
-  }, [migrated, snapshots, recent, store.structuredTabs, settledStops, now, saving])
+  }, [migrated, snapshots, recent, store.structuredTabs, settledStops, expiryTick, saving])
   useLayoutEffect(
     () => registerThreadChats({ profile, records: opened.records }),
     [profile, opened.records]
   )
-  const closed = useClosedThreads(archivedRows, opened.visible, excluded, store, isBot, now)
+  const closed = useClosedThreads(archivedRows, opened.visible, excluded, store, isBot)
   const records = {
     get: (key: string) => opened.records.get(key) ?? closed.records.get(key),
     // Merges preserve the pending object even when both the pane and history key change.

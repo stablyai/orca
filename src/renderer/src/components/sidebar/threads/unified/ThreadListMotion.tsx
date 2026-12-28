@@ -47,8 +47,8 @@ function copyRow(row: HTMLElement): HTMLElement {
   }
   const originals = [row, ...row.querySelectorAll('*')]
   for (const [index, element] of [copy, ...copy.querySelectorAll('*')].entries()) {
-    const style = getComputedStyle(originals[index])
     if (element instanceof HTMLElement) {
+      const style = getComputedStyle(originals[index])
       for (const name of COPIED_STYLES) {
         element.style.setProperty(name, style.getPropertyValue(name))
       }
@@ -80,14 +80,17 @@ export class ThreadListMotion extends Component<Props, Record<string, never>, Be
       !scroller ||
       previous.scroller !== scroller ||
       previous.rows === rows ||
+      document.hidden ||
       // Closing the thread's pane can change the rows again before they come to rest.
       (this.running.length === 0 && !movedBetweenSections(previous, this.props)) ||
-      document.hidden ||
       readPrefersReducedMotion()
     ) {
       return null
     }
     const view = scroller.getBoundingClientRect()
+    if (view.height === 0 || view.width === 0) {
+      return null
+    }
     const kept = new Set(rows.map(motionKey))
     return new Map(
       drawnRows(scroller, previous.rows).map(([key, node]) => {
@@ -97,7 +100,7 @@ export class ThreadListMotion extends Component<Props, Record<string, never>, Be
           key,
           {
             top: box.top,
-            opacity: getComputedStyle(node).opacity,
+            opacity: this.running.length ? getComputedStyle(node).opacity : '1',
             leaving: leaves ? { copy: copyRow(node), box } : undefined
           }
         ]
