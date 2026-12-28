@@ -458,13 +458,15 @@ describe('account_sign_in_result telemetry', () => {
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal fake boundaries for CodexAccountService copy-link test.
     const codex = new CodexAccountService(store, rateLimits as never, runtimeHome as never)
-    for (const [syscall, code] of [
-      ['write', 'EPIPE'],
-      ['read', 'ECONNRESET']
-    ]) {
-      copyCompletion.startError = Object.assign(new Error(code), { syscall, code })
-      await expect(codex.addAccount({ copyLink: true })).rejects.toThrow(code)
-      expect.soft(signInEvents().at(-1)!.properties.reason).toBe('process_exit')
+    const startFailures = [
+      [{ syscall: 'write', code: 'EPIPE' }, 'process_exit'],
+      [{ syscall: 'read', code: 'ECONNRESET' }, 'process_exit'],
+      [{ providerLaunchFailed: true, code: 'EACCES' }, 'cli_unrunnable']
+    ] as const
+    for (const [failure, reason] of startFailures) {
+      copyCompletion.startError = Object.assign(new Error(failure.code), failure)
+      await expect(codex.addAccount({ copyLink: true })).rejects.toThrow(failure.code)
+      expect.soft(signInEvents().at(-1)!.properties.reason).toBe(reason)
     }
     delete copyCompletion.startError
     const cases = [
@@ -507,7 +509,7 @@ describe('account_sign_in_result telemetry', () => {
       reason: 'config_blocked'
     })
     expect(JSON.stringify(signInEvents().at(-1))).not.toContain('private-provider')
-    expect(signInEvents()).toHaveLength(cases.length + 3)
+    expect(signInEvents()).toHaveLength(cases.length + startFailures.length + 1)
   })
 
   it('drives startAntigravityChatSignIn through save outcomes, signInAgain, settings change, refusal, and cancel', async () => {

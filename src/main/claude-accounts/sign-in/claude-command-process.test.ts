@@ -79,11 +79,13 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
   })
 
   it.each([
-    ['env: ‘claude’: No such file or directory', 'cli_missing'],
-    ['env: ‘node’: No such file or directory', 'unknown']
+    ['env: ‘claude’: No such file or directory', 127, 'cli_missing'],
+    ['env: ‘node’: No such file or directory', 127, 'unknown'],
+    ["Couldn't log in: proxy refused the connection", 1, 'network'],
+    ['Proxy connection ended before receiving CONNECT response', 1, 'network']
   ])(
-    'checks which command failed in WSL before labeling exit 127 for %s',
-    async (diagnostic, reason) => {
+    'distinguishes missing commands from proxy failures during WSL login for %s',
+    async (diagnostic, code, reason) => {
       const child = Object.assign(new EventEmitter(), {
         stdout: new EventEmitter(),
         stderr: new EventEmitter()
@@ -91,7 +93,7 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
       spawnProcess.mockImplementationOnce(() => {
         queueMicrotask(() => {
           child.stderr.emit('data', Buffer.from(diagnostic))
-          child.emit('close', 127)
+          child.emit('close', code)
         })
         return child
       })

@@ -8,6 +8,7 @@ import { isSpawnEnoent, isWindowsOnlyAgentCommand } from '../../codex-cli/window
 import { buildWslCodexAppServerArgs } from '../../codex-cli/wsl-codex-command'
 import {
   providerExecutableMissing,
+  providerLaunchFailed,
   providerLaunchFolderMissing
 } from '../../provider-process/provider-executable-missing'
 import { isCodexLoginAuthUrl } from './codex-login-auth-url'
@@ -91,6 +92,9 @@ export async function copyCodexLoginLink(options: {
       throw codexLoginSpawnError(command)
     }
     if (error instanceof Error && !(error instanceof HostCopyError)) {
+      if (providerLaunchFailed(error) && !providerLaunchFolderMissing(error)) {
+        throw withSignInReason(error, 'cli_unrunnable')
+      }
       if (isCodexMethodRefusal(error)) {
         throw withSignInReason(error, 'unsupported_cli')
       }

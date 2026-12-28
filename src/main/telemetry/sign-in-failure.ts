@@ -36,7 +36,7 @@ export function signInReason(error: unknown): SignInReason {
 }
 
 const NETWORK =
-  /\b(?:ECONNREFUSED|ECONNRESET|ENOTFOUND|ENETUNREACH|EAI_AGAIN|ETIMEDOUT|auth error 502|bad gateway|connection refused|dns error|tls handshake|proxy authentication required)\b/i
+  /\b(?:ECONNREFUSED|ECONNRESET|ENOTFOUND|ENETUNREACH|EAI_AGAIN|ETIMEDOUT|auth error 502|bad gateway|connection refused|dns error|tls handshake|proxy (?:authentication required|refused the connection|connection ended before receiving CONNECT response))\b/i
 const UNSUPPORTED =
   /(?:unknown option|unexpected argument|unrecognized subcommand) ['"]?(?:--claudeai|--device-auth|app-server|auth|login)\b/i
 
