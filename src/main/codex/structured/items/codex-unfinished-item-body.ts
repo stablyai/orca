@@ -22,9 +22,9 @@ function codexActiveItemBody(
   streams: Pick<CodexStructuredItemStreams, 'snapshot' | 'heldOutput'>
 ): AgentJournalItemBody | null {
   const streamed = streams.snapshot(active.threadId, active.item.id)
-  // Words can come on the start, with no pieces after it or only blank ones.
+  // A reply can carry its words on its start, with no pieces after it.
   const { body } =
-    streamed && (active.item.type === 'commandExecution' || streamed.text.trim())
+    streamed && (active.item.type !== 'agentMessage' || streamed.text.trim())
       ? codexStreamingJournalItem(active.item, streamed.text)
       : codexJournalItem(active.item, active.helperName)
   const held = streams.heldOutput(active.threadId, active.item.id)
