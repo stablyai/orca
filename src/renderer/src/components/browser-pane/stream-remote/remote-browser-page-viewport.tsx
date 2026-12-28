@@ -14,7 +14,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import type {
   BrowserCertificateFailure,
-  BrowserCertificateProceedResult,
   BrowserPage as BrowserPageState
 } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { RemoteBrowserPageHandle } from '@/store/slices/browser/browser-slice-contract'
@@ -31,11 +30,11 @@ import type { RemoteBrowserPageFind } from './use-remote-browser-page-find'
 import { BrowserLoadFailureOverlay } from '../navigate/browser-load-failure-overlay'
 import { ReopenBrowserPageOnServerButton } from '../navigate/reopen-on-server/ReopenBrowserPageOnServerButton'
 import { resolveActiveBrowserLoadFailure } from '../navigate/browser-load-failure-for-url'
-import { BrowserNewTabPage } from '../new-tab/BrowserNewTabPage'
+import { RemoteBrowserNewTabPage } from '../new-tab/remote-browser-new-tab-page'
 import {
   shouldShowRemoteBrowserNewTabPage,
   useRemoteBrowserPendingInitialOpen
-} from './remote-browser-initial-open'
+} from '@/lib/browser/navigation/remote-browser-initial-open'
 import {
   canReconnectRemoteBrowserStream,
   type RemoteBrowserStreamStatus
@@ -282,9 +281,12 @@ export function RemoteBrowserPageViewport({
         )}
         style={remoteFrameStyle}
       />
-      {showNewTabPage ? (
-        <BrowserNewTabPage worktreeId={worktreeId} onOpenUrl={onNavigateToUrl} />
-      ) : null}
+      <RemoteBrowserNewTabPage
+        browserPageId={browserTab.id}
+        blank={showNewTabPage}
+        worktreeId={worktreeId}
+        onOpenUrl={onNavigateToUrl}
+      />
       {annotateOverlays}
       <RemoteBrowserLinkStatusBubble
         browserPageId={browserTab.id}
@@ -318,7 +320,7 @@ export function RemoteBrowserPageViewport({
               return { ok: false, reason: 'missing' }
             }
             onBeforeProceedCertificate()
-            return callRuntimeRpc<BrowserCertificateProceedResult>(
+            return callRuntimeRpc(
               target,
               'browser.certificate.proceed',
               {

@@ -2,15 +2,16 @@
 // page's by the stamp on its record (`holder`). The host's lists hold none of a teammate's, and a
 // teammate's own workspace none of the host's.
 import { randomUUID } from 'node:crypto'
-import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
-import { mintServePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { mintServePtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
-import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { normalizeMobileSessionTabSelection } from '../layout/mobile-session-tab-selection'
 import { holderOfTabList, tabListOfPty } from './person-workspace-target'
+import type { RuntimeKey } from '../../construction/runtime-key'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 
 type Stamped = Parameters<typeof tabListOfPty>[0]
@@ -19,7 +20,7 @@ type Stamped = Parameters<typeof tabListOfPty>[0]
 export function withOwnSurfacesOnly(
   snapshot: RuntimeMobileSessionTabsSnapshot,
   ptys: ReadonlyMap<string, Stamped>,
-  runtime: WeakKey
+  runtime: RuntimeKey
 ): RuntimeMobileSessionTabsSnapshot {
   const elsewhere = (record: Stamped | undefined) =>
     record !== undefined && tabListOfPty(record) !== snapshot.worktree

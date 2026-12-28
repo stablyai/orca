@@ -12,7 +12,7 @@ import type { AgentSessionRecordStore } from '../../../runtime/agent-session/rec
 import type { AgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionEndedEvent } from '../providers/structured-agent-session-adapter'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { QueuePauseReason } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -36,7 +36,7 @@ function personSend(submission: AgentJournalSubmission): boolean {
  *  pending send `pendingBlocks` (by default, a person's). A read that fails proves nothing, so it holds. */
 export async function holdsOnlyAgentMail(
   journal: Pick<AgentSessionJournal, 'queuedMessages' | 'reads'>,
-  blocks: (reason: QueuePauseReason) => boolean,
+  blocks: (reason: QueuePauseReason, released?: true) => boolean,
   pendingBlocks: (submission: AgentJournalSubmission) => boolean = personSend
 ): Promise<boolean> {
   return Promise.all([
@@ -45,7 +45,7 @@ export async function holdsOnlyAgentMail(
     journal.reads.pendingSubmissions()
   ]).then(
     ([pauses, cards, pending]) =>
-      !pauses.some((pause) => blocks(pause.reason)) &&
+      !pauses.some((pause) => blocks(pause.reason, pause.released)) &&
       !cards.some((card) => !orchestrationMailNotice(card.body.from)) &&
       !pending.some(pendingBlocks),
     () => false

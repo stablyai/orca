@@ -1,7 +1,7 @@
 import { parkedTerminalTabCoverage } from '../output-watchers/parked-terminal-tab-coverage'
 /** Keep unrestorable live PTYs mounted through force-park so remount cannot orphan their shells. */
 import { isEvictionExemptTerminalPty } from './terminal-hidden-worktree-retention'
-import { getTabIdsResumingInPlace } from '../../session-restore/spawn-deferral/pane-spawn-deferral-registry'
+import { getTabIdsResumingInPlace } from '@/lib/agent-session/resume/pane-spawn-deferral-registry'
 import type { ParkableTerminalTabModel } from '../output-watchers/terminal-parked-watcher-reconciliation'
 
 /** Check every split PTY plus tab.ptyId fallback; the first leaf alone misses unrestorable siblings. Retention is per tab, so one exempt pane pins its split siblings beyond the budget; sibling tabs remain evictable. */

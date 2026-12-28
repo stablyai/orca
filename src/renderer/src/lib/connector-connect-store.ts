@@ -3,7 +3,7 @@ import { useAppStore } from '@/store'
 import { signedInOrcaAccount } from './signed-in-orca-account'
 import type { BotSlackResult } from '../../../shared/connector-bot-slack-contract'
 import {
-  CONNECTOR_CONNECT_SOURCES,
+  CONNECTOR_TRIP_SOURCES,
   type ConnectorConnectSource
 } from '../../../shared/connectors/connector-cloud-contract'
 import {
@@ -135,7 +135,7 @@ function watchSignedInAccount(): void {
       return
     }
     shownAccount = account
-    for (const source of CONNECTOR_CONNECT_SOURCES) {
+    for (const source of CONNECTOR_TRIP_SOURCES) {
       const trip = trips.get(tripKey(LOCAL_EXECUTION_HOST_ID, source))
       if (trip) {
         trip.latest++

@@ -6,17 +6,18 @@ import { createPortal } from 'react-dom'
 import { cn } from '@/lib/class-names'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
 import { normalizeExternalBrowserUrl } from '../../../../../shared/browser/navigation/browser-url'
-import { getLiveBrowserUrl } from '../describe-page/live-browser-url-registry'
+import { getLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
 import { getBrowserViewportPreset } from '../../../../../shared/browser/guest-lifecycle/browser-viewport-presets'
 import {
   ensureBrowserPageViewport,
   scrollBrowserPageViewport,
   setBrowserPageViewportPresetSize
-} from '../host-guest/viewport/browser-page-viewport'
+} from '@/lib/browser/guest/browser-page-viewport'
 import { isBrowserPagePanePaintable } from '../host-guest/retention/browser-page-paintability'
 import { getShareableBrowserArtifactFile } from '../describe-page/browser-artifact-upload'
 import {
   createBrowserPageExternalOpeners,
+  getBrowserPageAddress,
   toDisplayUrl
 } from '../describe-page/browser-page-url-display'
 import { useSshRoutedPagePortForwards } from './profile-routing/use-ssh-workspace-browser-route'
@@ -43,7 +44,7 @@ import { BrowserPageDevToolsDock } from '../devtools-dock/BrowserDevToolsDock'
 import { openSshRoutedUrlInSystemBrowser } from '@/lib/workspace-ports/forwarded-url-system-browser-open'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { useBrowserPageViewportSizeFeedback } from '../host-guest/viewport/use-browser-page-viewport-size-feedback'
-import { useHasFixedPageViewport } from '../host-guest/viewport/browser-page-agent-viewport'
+import { useHasFixedPageViewport } from '@/lib/browser/guest/browser-page-agent-viewport'
 
 export function BrowserPagePane({
   browserTab,
@@ -192,8 +193,7 @@ export function BrowserPagePane({
     focusWebviewNow,
     setResourceNotice,
     addressBarValueRef,
-    addressBarInputRef,
-    browserTabUrl: browserTab.url
+    browserTabUrl: getBrowserPageAddress(browserTab)
   })
   const { documentGeneration } = useBrowserPageWebviewLifecycle({
     browserTabId: browserTab.id,

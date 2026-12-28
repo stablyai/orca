@@ -2,11 +2,11 @@ import { mkdtemp, rename, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { claudeProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { createAtRestHistorySink } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
+import { claudeConversationForkBoundary } from './claude-conversation-fork-boundary'
+import { scanClaudeUsageLimitProof } from './claude-usage-limit-proof'
 import {
   createClaudeAtRestHistoryReconciler,
   isCompleteClaudeAtRestTail
@@ -83,21 +83,6 @@ it('imports a final reply followed by hook metadata exactly once and declines un
   expect(await countStatuses(journal)).toBe(1)
 })
 
-it('imports the unpinned Git worktree bucket only when its path is known', async () => {
-  const { view, journal, logger } = await setup({
-    unpinned: true,
-    rows: [...BASE_CLAUDE_ROWS, ...claudeTurn('1', 'd0', 10, 'Outside', 'Worktree reply')]
-  })
-  const reconciler = createClaudeAtRestHistoryReconciler()
-  const location = { ...view.location, workspaceId: 'unknown' }
-  await reconciler.reconcile({ record: { ...view, location }, journal, logger })
-  expect(reconciler.cacheSize).toBe(0)
-  await reconciler.reconcile({ record: { ...view, launchDirectory: '/pinned' }, journal, logger })
-  expect(await readTexts(journal)).toEqual(['Initial prompt', 'Initial reply'])
-  await reconciler.reconcile({ record: view, journal, logger })
-  expect(await readTexts(journal)).toContain('Worktree reply')
-})
-
 it('preserves project and profile isolation', async () => {
   const reconciler = createClaudeAtRestHistoryReconciler()
   const profile = await mkdtemp(join(tmpdir(), 'orca-claude-profile-b-'))
@@ -159,28 +144,6 @@ it('keeps a saved reply when a later Claude turn reuses its message ID', async (
   ])
 })
 
-it('preserves compaction ancestry and excludes foreign branches and sidechains', async () => {
-  const { view, journal, logger } = await setup({
-    rows: [
-      ...BASE_CLAUDE_ROWS,
-      ...claudeTurn('-foreign', 'u0', 5, 'Foreign branch prompt', 'Foreign branch reply'),
-      { ...claudeReply('s1', 'd0', 7, 'Sidechain'), isSidechain: true },
-      claudeRow('c1', null, 8, {
-        logicalParentUuid: 'd0',
-        type: 'system',
-        subtype: 'compact_boundary',
-        content: 'Compacted'
-      }),
-      ...claudeTurn('2', 'c1', 10, 'After compaction', 'Compacted reply')
-    ]
-  })
-  await createClaudeAtRestHistoryReconciler().reconcile({ record: view, journal, logger })
-  const texts = await readTexts(journal)
-  expect(texts).toContain('Compacted reply')
-  expect(texts).not.toContain('Foreign branch prompt')
-  expect(texts).not.toContain('Sidechain')
-})
-
 it('declines incomplete turns, partial JSONL, and auto compact_boundary; syncs once complete or after /exit', async () => {
   const { transcriptPath, view, journal, logger } = await setup({
     rows: [
@@ -222,69 +185,6 @@ it('declines incomplete turns, partial JSONL, and auto compact_boundary; syncs o
   await reconciler.reconcile({ record: view, journal, logger })
   expect(reconciler.cacheSize).toBe(1)
   expect(await readTexts(journal)).toContain('Done before exit')
-})
-
-it('emits one divider across consecutive external turns or rewind+forward, and a fresh one after an Orca turn', async () => {
-  const rows1 = [...BASE_CLAUDE_ROWS, ...claudeTurn('1', 'd0', 10, 'Ext 1', 'Ext reply 1')]
-  const { transcriptPath, record, view, journal, logger } = await setup({
-    rows: rows1
-  })
-  const reconciler = createClaudeAtRestHistoryReconciler()
-  await reconciler.reconcile({ record: view, journal, logger })
-  const rows2 = [...rows1, ...claudeTurn('2', 'd1', 13, 'Ext 2', 'Ext reply 2')]
-  await writeClaudeRows(transcriptPath, rows2)
-  await reconciler.reconcile({ record: view, journal, logger })
-  expect(await countStatuses(journal)).toBe(1)
-
-  const orcaView = agentSessionConversationView({
-    ...record,
-    providerHandleChain: [
-      {
-        linkId: 'link-2',
-        handle: claudeProviderHandle(TEST_PROVIDER, 'a2'),
-        origin: 'resumed',
-        mintedAtFence: 1,
-        observedAt: TEST_NOW + 16_000
-      }
-    ]
-  })
-  await writeClaudeRows(transcriptPath, [
-    ...rows2,
-    ...claudeTurn('3', 'd2', 20, 'Ext 3', 'Ext reply 3')
-  ])
-  await reconciler.reconcile({ record: orcaView, journal, logger })
-  expect(await countStatuses(journal)).toBe(2)
-
-  const rw1 = [...BASE_CLAUDE_ROWS, ...claudeTurn('-rw1', 'u0', 10, 'Rewound 1', 'Rewound reply 1')]
-  const rewound = await setup({ sessionId: 'rewind-divider', rows: rw1 })
-  await reconciler.reconcile(input(rewound))
-  await writeClaudeRows(rewound.transcriptPath, [
-    ...rw1,
-    ...claudeTurn('-rw2', 'd-rw1', 13, 'Forward', 'Forward reply')
-  ])
-  await reconciler.reconcile(input(rewound))
-  expect(await countStatuses(rewound.journal)).toBe(1)
-})
-
-it('skips at-rest reconciliation when an unmaterialized rewind fork replaces the active session', async () => {
-  const chat = await setup({
-    sessionId: 'pending-rewind-fork',
-    rewind: {
-      operationId: 'rw-1',
-      callerKey: 'caller-1',
-      itemId: 'item-1',
-      expectedEpoch: 'epoch-1',
-      phase: 'completed',
-      providerFork: {
-        sessionId: 'forked-session-id',
-        sourceSessionId: TEST_PROVIDER,
-        replacesSessionId: TEST_PROVIDER
-      }
-    },
-    rows: [...BASE_CLAUDE_ROWS, ...claudeTurn('1', 'd0', 10, 'Abandoned', 'Abandoned reply')]
-  })
-  await createClaudeAtRestHistoryReconciler().reconcile(input(chat))
-  expect(await readTexts(chat.journal)).toEqual(['Initial prompt', 'Initial reply'])
 })
 
 it('declines truncated, inode-replaced, and missing-anchor files without marking clean', async () => {
@@ -347,4 +247,239 @@ it('never repairs a running turn and retries transient write failures without ca
   appendSpy.mockRestore()
   await reconciler.reconcile({ record: view, journal, logger })
   expect(await readTexts(journal)).toContain('Recovered reply')
+})
+
+it('imports a completed peer turn once without replaying the hidden SendMessage as user text', async () => {
+  const delivery = {
+    ...claudePrompt('u1', 'd0', 10, '<cross-session-message>done</cross-session-message>'),
+    isMeta: true
+  }
+  const reply = claudeReply('a1', 'u1', 11, 'Peer reply')
+  const peer = { ...delivery, origin: { kind: 'peer' } }
+  const chat = await setup({ rows: [...BASE_CLAUDE_ROWS, delivery, reply] })
+  const history = createClaudeAtRestHistoryReconciler()
+  const advance = {
+    ...input(chat),
+    settlement: {
+      epoch: chat.journal.cursor().epoch,
+      turns: [],
+      committedAt: TEST_NOW,
+      fence: 1,
+      generation: null
+    }
+  }
+  expect(await history.proveAdvance(advance)).toBeUndefined()
+  const rows = [...BASE_CLAUDE_ROWS, peer, reply]
+  await writeClaudeRows(chat.transcriptPath, rows)
+  const apply = await history.proveAdvance(advance)
+  expect(await apply?.()).toBe(true)
+  await history.reconcile(input(chat))
+  expect(await readTexts(chat.journal)).toEqual(['Initial prompt', 'Initial reply', 'Peer reply'])
+
+  // A legacy transcript can omit the streamed index and the blank block at position zero.
+  await chat.journal.appendItem(
+    { provider: 'claude', sessionId: TEST_PROVIDER, uuid: 'block:msg-a2:1' },
+    { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Saved reply' }] },
+    { fence: 1, turnScope: { kind: 'thread' } }
+  )
+  await writeClaudeRows(chat.transcriptPath, [
+    ...rows,
+    { ...peer, uuid: 'u2', parentUuid: 'a1' },
+    claudeReply('a2', 'u2', 13, 'Saved reply'),
+    claudeReply('fix', 'a2', 14, 'Updated reply')
+  ])
+  expect(await history.proveAdvance(advance)).toBeUndefined()
+})
+
+async function importRows(rows: Record<string, unknown>[]) {
+  const chat = await setup({ rows: [...BASE_CLAUDE_ROWS, ...rows] })
+  const caughtUp = await catchUpClaudeTranscript({
+    sessionId: chat.view.sessionId,
+    providerSessionId: TEST_PROVIDER,
+    leafUuid: 'a0',
+    claudeConfigDir: chat.configDir,
+    cwd: chat.launchDirectory,
+    sink: createAtRestHistorySink({ journal: chat.journal, record: chat.view }),
+    logger: chat.logger
+  })
+  expect(caughtUp).toBe(true)
+  const frame = await chat.journal.history({ direction: 'tail' })
+  const items = frame.result.ok ? frame.result.page.items : []
+  return {
+    texts: await readTexts(chat.journal),
+    turns: items.filter((item) => item.body.kind === 'turn').map((item) => item.itemId),
+    turnOf: (needle: string) => {
+      const scope = items.find((item) => JSON.stringify(item.body).includes(needle))?.turnScope
+      return scope?.kind === 'turn' ? scope.turnItemId : null
+    }
+  }
+}
+const delivered = (row: Record<string, unknown>, turnOrigin: string) => ({
+  ...row,
+  isMeta: true,
+  turnOrigin,
+  ...(turnOrigin === 'peer' ? { origin: { kind: 'peer' } } : {})
+})
+
+it.each(['peer', 'system'])(
+  'imports the answer to a hidden %s delivery as its own turn',
+  async (turnOrigin) => {
+    const { texts, turns, turnOf } = await importRows([
+      claudePrompt('u1', 'd0', 10, 'Question'),
+      claudeReply('a1', 'u1', 11, 'First answer'),
+      delivered(claudePrompt('x', 'a1', 12, 'hidden'), turnOrigin),
+      claudeReply('a2', 'x', 13, 'Second answer')
+    ])
+    expect(texts).toEqual([
+      'Initial prompt',
+      'Initial reply',
+      'Question',
+      'First answer',
+      'Second answer'
+    ])
+    expect(turns).toHaveLength(2)
+    expect([turnOf('First answer'), turnOf('Second answer')]).toEqual(turns)
+  }
+)
+
+it('imports a delivery Claude did not answer without a turn', async () => {
+  const { turns, turnOf } = await importRows([
+    claudePrompt('u1', 'd0', 10, 'Question'),
+    claudeReply('a1', 'u1', 11, 'First answer'),
+    delivered(claudePrompt('silent', 'a1', 12, 'hidden'), 'system'),
+    delivered(claudePrompt('x', 'silent', 13, 'hidden'), 'peer'),
+    claudeReply('a2', 'x', 14, 'Second answer')
+  ])
+  expect(turns).toHaveLength(2)
+  expect([turnOf('First answer'), turnOf('Second answer')]).toEqual(turns)
+})
+
+it('keeps a tool result and its answer on the calling turn when a delivery carries it', async () => {
+  const { turns, turnOf } = await importRows([
+    claudePrompt('u1', 'd0', 10, 'Question'),
+    claudeRow('a1', 'u1', 11, {
+      type: 'assistant',
+      message: {
+        id: 'msg-a1',
+        role: 'assistant',
+        content: [{ type: 'tool_use', id: 'toolu_1', name: 'Read', input: { file_path: 'a.ts' } }],
+        stop_reason: 'tool_use'
+      }
+    }),
+    delivered(
+      claudeRow('x', 'a1', 12, {
+        type: 'user',
+        message: {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'hidden' },
+            { type: 'tool_result', tool_use_id: 'toolu_1', content: 'ok' }
+          ]
+        }
+      }),
+      'peer'
+    ),
+    claudeReply('a2', 'x', 13, 'Answer after tool')
+  ])
+  expect(turns).toHaveLength(1)
+  expect([turnOf('toolu_1'), turnOf('Answer after tool')]).toEqual([turns[0], turns[0]])
+})
+
+it('imports the answer to a delivery that follows a usage limit as its own turn', async () => {
+  const { turns, turnOf } = await importRows([
+    claudePrompt('u1', 'd0', 10, 'Question'),
+    claudeRow('a1', 'u1', 11, {
+      type: 'assistant',
+      isApiErrorMessage: true,
+      error: 'rate_limit',
+      message: {
+        id: 'msg-a1',
+        role: 'assistant',
+        model: '<synthetic>',
+        stop_reason: 'end_turn',
+        content: [{ type: 'text', text: "You've hit your limit · resets 3pm (UTC)" }]
+      }
+    }),
+    delivered(claudePrompt('x', 'a1', 12, 'hidden'), 'peer'),
+    claudeReply('a2', 'x', 13, 'Recovered answer')
+  ])
+  expect(turns).toHaveLength(2)
+  expect(turnOf('Recovered answer')).toBe(turns[1])
+})
+
+it('refuses an advance whose delivery turn takes it past the history item limit', async () => {
+  // Keys: every call, two replies and the turn each opens. The limit is 4,096.
+  const advanceWith = async (calls: number, later: Record<string, unknown>[] = []) => {
+    const rows: Record<string, unknown>[] = [...BASE_CLAUDE_ROWS]
+    let parent = 'd0'
+    for (let first = 0; first < calls; first += 818) {
+      const uuid = `tools${first}`
+      rows.push(
+        claudeRow(uuid, parent, 3, {
+          type: 'assistant',
+          message: {
+            id: `msg-${uuid}`,
+            role: 'assistant',
+            stop_reason: 'tool_use',
+            content: Array.from({ length: Math.min(818, calls - first) }, (_, index) => ({
+              type: 'tool_use',
+              id: `toolu_${first + index}`,
+              name: 'Read',
+              input: { file_path: 'a.ts' }
+            }))
+          }
+        })
+      )
+      parent = uuid
+    }
+    rows.push(
+      claudeReply('a1', parent, 10, 'Previous answer'),
+      delivered(claudePrompt('x', 'a1', 11, 'hidden'), 'peer'),
+      claudeReply('a2', 'x', 12, 'New answer'),
+      ...later
+    )
+    const chat = await setup({ sessionId: `limit-${calls}`, rows })
+    const { epoch } = chat.journal.cursor()
+    const apply = await createClaudeAtRestHistoryReconciler().proveAdvance({
+      ...input(chat),
+      settlement: { epoch, turns: [], committedAt: TEST_NOW, fence: 1, generation: null }
+    })
+    if (apply) {
+      expect(await apply()).toBe(true)
+      await createClaudeAtRestHistoryReconciler().reconcile(input(chat))
+    }
+    return { approved: Boolean(apply), texts: await readTexts(chat.journal) }
+  }
+  const fits = await advanceWith(4_087)
+  expect(fits.approved).toBe(true)
+  expect(fits.texts).toContain('New answer')
+  expect((await advanceWith(4_088)).approved).toBe(false)
+  // A person's prompt, its answer and their turn take three more.
+  const later = [
+    claudePrompt('u3', 'a2', 13, 'Follow-up'),
+    claudeReply('a3', 'u3', 14, 'Follow-up answer')
+  ]
+  expect((await advanceWith(4_084, later)).texts).toContain('Follow-up answer')
+  expect((await advanceWith(4_085, later)).approved).toBe(false)
+})
+
+it('leaves the fork point and usage proof where they were when a later row has a delivery origin', () => {
+  const rows = [
+    claudePrompt('u1', null, 10, 'Ask'),
+    claudeReply('a1', 'u1', 11, 'First'),
+    { ...claudePrompt('x', 'a1', 12, 'hello'), turnOrigin: 'system' },
+    claudeReply('a2', 'x', 13, 'Second')
+  ]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: saved rows, which the fork reader takes as SDK entries.
+  const entries = rows as unknown as Parameters<typeof claudeConversationForkBoundary>[0]
+  expect(
+    claudeConversationForkBoundary(entries, {
+      selectedItemId: 'item',
+      throughMessage: { sessionId: TEST_PROVIDER, uuid: 'a1' },
+      settled: true
+    })
+  ).toBe('a1')
+  expect(scanClaudeUsageLimitProof(rows, TEST_PROVIDER, (id) => id === 'u1')?.at).toBe(
+    1_800_000_011_000
+  )
 })

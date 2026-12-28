@@ -1,10 +1,10 @@
+import { readTranscriptLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
 import { waitForAiVaultScan } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import {
   isZstdTranscriptPath,
   zstdTranscriptStream
 } from '../../../native-chat/transcript-streaming/transcript-zstd-decompression'
-import { createInterface } from 'node:readline'
 import type {
   AiVaultSession,
   AiVaultSessionTitleKind
@@ -53,10 +53,10 @@ export async function parseCodexSessionFile(
   executionHostId?: ExecutionHostId,
   messages?: TranscriptMessageSink
 ): Promise<AiVaultSession | null> {
-  // readline decodes UTF-8 across chunk boundaries, so both streams stay binary.
+  // readTranscriptLines decodes UTF-8 across chunk boundaries, so both streams stay binary.
   const raw = openTranscriptReadStream(file.path, {}, 'scan')
   const input = isZstdTranscriptPath(file.path) ? zstdTranscriptStream(raw) : raw
-  const lines = createInterface({ input, crlfDelay: Infinity })
+  const lines = readTranscriptLines(input)
   try {
     return await parseCodexSessionLines({
       file,
@@ -68,8 +68,7 @@ export async function parseCodexSessionFile(
       titleReader: (sessionId) => readCodexSessionIndexTitle(file.path, codexHome, sessionId)
     })
   } finally {
-    // readline.close() leaves its input open; an abandoned zstd decoder would keep inflating.
-    lines.close()
+    // An abandoned zstd decoder would keep inflating.
     input.destroy()
   }
 }
@@ -110,6 +109,40 @@ export function cloneCodexParseState(state: CodexSessionParseState): CodexSessio
     accumulator: cloneSessionAccumulator(state.accumulator)
   }
 }
+function consumeCodexSessionMeta(
+  state: CodexSessionParseState,
+  payload: Record<string, unknown>
+): void {
+  const { accumulator } = state
+  const origin = readCodexNonUserOrigin(payload)
+  if (
+    origin &&
+    origin.source !== 'internal' &&
+    (!origin.threadSource || origin.threadSource.toLowerCase() === 'subagent') &&
+    (origin.kind === 'thread_spawn' || !origin.kind)
+  ) {
+    accumulator.sessionOrigin = 'codex'
+    accumulator.title = origin.parentage?.agentNickname ?? origin.parentage?.agentRole ?? null
+  } else if (origin) {
+    state.nonUserOrigin = origin
+    return
+  }
+  state.sawSessionMeta = true
+  state.inInitialContext = true
+  state.historyMode = extractString(payload.history_mode)
+  const sessionId = extractString(payload.id)
+  if (sessionId) {
+    accumulator.sessionId = sessionId
+  }
+  const metadataTitle = extractCodexSessionMetadataTitle(payload)
+  if (metadataTitle) {
+    accumulator.title = metadataTitle
+    state.titleSource = 'meta'
+  }
+  accumulator.cwd = extractString(payload.cwd) ?? accumulator.cwd
+  accumulator.branch = extractGitBranch(payload.git) ?? accumulator.branch
+}
+
 function consumeCodexRecordLine(state: CodexSessionParseState, line: string): void {
   if (state.nonUserOrigin) {
     return
@@ -124,24 +157,7 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
   const payload = asRecord(record.payload)
   // Forks may copy parent metadata later; the first session_meta defines this thread.
   if (record.type === 'session_meta' && payload && !state.sawSessionMeta) {
-    state.nonUserOrigin = readCodexNonUserOrigin(payload)
-    if (state.nonUserOrigin) {
-      return
-    }
-    state.sawSessionMeta = true
-    state.inInitialContext = true
-    state.historyMode = extractString(payload.history_mode)
-    const sessionId = extractString(payload.id)
-    if (sessionId) {
-      accumulator.sessionId = sessionId
-    }
-    const metadataTitle = extractCodexSessionMetadataTitle(payload)
-    if (metadataTitle) {
-      accumulator.title = metadataTitle
-      state.titleSource = 'meta'
-    }
-    accumulator.cwd = extractString(payload.cwd) ?? accumulator.cwd
-    accumulator.branch = extractGitBranch(payload.git) ?? accumulator.branch
+    consumeCodexSessionMeta(state, payload)
     return
   }
 

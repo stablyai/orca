@@ -29,8 +29,8 @@ import type { DesktopBackendRuntimeHost } from './backend-runtime-host'
 import type { UsageWorktreeCatalog } from '../usage/usage-store-host'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
 import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
-import { stripInternalCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
-import { classifyBackendStartupError } from '../runtime/bun-aot-circuit-breaker'
+import { stripInternalCompileCacheEnv } from '../../shared/runtime/internal-compile-cache-env'
+import { classifyBackendStartupError } from '../bun-runtime/bun-aot-circuit-breaker'
 import { DESKTOP_OWNER_POLL_MS, watchDesktopOwner } from './backend-desktop-owner-watch'
 
 declare const __ORCA_DESKTOP_AOT_USAGE_ONLY__: boolean | undefined

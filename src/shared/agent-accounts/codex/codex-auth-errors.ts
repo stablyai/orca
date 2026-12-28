@@ -6,6 +6,9 @@ export const CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL = 'codexAccounts:pendingLog
 /** The rejection a cancelled `codex login` produces; the Accounts pane reads it to keep a cancellation out of the error toast. */
 export const CODEX_LOGIN_CANCELLED_MESSAGE = 'Codex sign-in was cancelled.'
 
+/** The rejection a Codex sign-in produces when its console closes before credentials are written. */
+export const CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE = "Codex sign-in didn't finish"
+
 // Codex app-server sends this only for a login that is not ChatGPT (API key or Bedrock); missing auth reads differently.
 const CODEX_API_KEY_RATE_LIMIT_ERROR_RE = /chatgpt authentication required to read rate limits/i
 

@@ -10,6 +10,7 @@ import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/wo
 import { errorMessage } from '../../../../../shared/errors/error-message'
 
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { dispatchReadsMail } from '../../db/dispatch-mailbox-selection'
 import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
 import type { StructuredPointerTarget } from '../structured-pointer/structured-mailbox-pointer-delivery'
 import {
@@ -48,6 +49,16 @@ export function structuredSessionMailCustody(
   return reach.kind === 'unverifiable' ? 'unverifiable' : 'elsewhere'
 }
 
+/** Whether the address is of a kind a chat can own; a terminal's own handle never is. */
+export function chatMayHoldMailbox(mailboxHandle: string): boolean {
+  return (
+    mailboxHandle.startsWith('dispatch:') ||
+    mailboxHandle.startsWith('run:') ||
+    mailboxHandle.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ||
+    isStructuredWorkerHandle(mailboxHandle)
+  )
+}
+
 function withDispatch(custody: StructuredMailboxCustody, dispatchId: string | null) {
   return typeof custody === 'object' ? { ...custody, dispatchId } : custody
 }
@@ -65,7 +76,8 @@ function workerMailCustody(
   // Direct worker mail goes through its active Dispatch, or a session-scoped ledger between Dispatches.
   const active =
     dispatchId === undefined
-      ? (db?.findActiveDispatchForAssignee?.(handle, worker.identity.paneKey)?.id ?? null)
+      ? (db?.dispatchLookup.findActiveDispatchForAssignee(handle, worker.identity.paneKey)?.id ??
+        null)
       : dispatchId
   return { sessionId: worker.running.sessionId, dispatchId: active }
 }
@@ -77,7 +89,7 @@ function isReleasedStructuredWorker(
 ): boolean {
   return (
     isStructuredWorkerHandle(handle) &&
-    db?.getWorkerTerminalResourceByHandle?.(handle)?.release_state === 'released'
+    db?.workerTerminals.getWorkerTerminalResourceByHandle(handle)?.release_state === 'released'
   )
 }
 
@@ -88,7 +100,7 @@ export function structuredMailboxCustody(
   db: OrchestrationDb | null | undefined
 ): StructuredMailboxCustody {
   if (mailboxHandle.startsWith('run:')) {
-    const run = db?.getRun?.(mailboxHandle.slice('run:'.length))
+    const run = db?.runs.getRun(mailboxHandle.slice('run:'.length))
     if (!run) {
       return 'elsewhere'
     }
@@ -111,9 +123,13 @@ export function structuredMailboxCustody(
   if (!mailboxHandle.startsWith('dispatch:')) {
     return workerMailCustody(mailboxHandle, db)
   }
-  const dispatch = db?.getDispatchContextById?.(mailboxHandle.slice('dispatch:'.length))
-  // A Dispatch's mail follows its Task: none reaches the chat before it took the Task, or after it ended.
-  if (!dispatch?.assignee_handle || dispatch.status !== 'dispatched') {
+  const dispatch = db?.dispatches.getDispatchContextById(mailboxHandle.slice('dispatch:'.length))
+  // A Dispatch's mail follows its Task: none reaches the chat before it took the Task, or after it ended or was stopped.
+  if (
+    !dispatch?.assignee_handle ||
+    dispatch.status !== 'dispatched' ||
+    !dispatchReadsMail(dispatch)
+  ) {
     return 'elsewhere'
   }
   const chat = chatAssigneeSessionId(dispatch.assignee_handle)
@@ -128,18 +144,21 @@ export function structuredSessionOwnedMailboxes(sessionId: string, db: Orchestra
   if (!party) {
     return []
   }
-  const mailboxes = db.runsBoundToCoordinator(party).map((run) => `run:${run.id}`)
+  const mailboxes = db.runs.runsBoundToCoordinator(party).map((run) => `run:${run.id}`)
   // Direct mail can name any session of the lineage (item mail names the live one), not only its root.
   const lineage = resolveLineageRunningSession(readAgentSessionRecordStore(), party.orcaSessionId)
   const members = lineage.lineage.filter(isOrcaSessionId).map(formatOrcaSessionAddress)
   const addresses = new Set<string>([party.address, ...members])
   for (const address of addresses) {
-    if (db.getUnreadDirectMessageTypes(address).length > 0) {
+    if (db.foreignDirectMail.getUnreadDirectMessageTypes(address).length > 0) {
       mailboxes.push(address)
     }
   }
   // Re-derive Dispatch mail through current party identity; a cleared or restarted session has no future idle edge.
-  const dispatch = db.findActiveDispatchForAssignee(party.address, party.paneKey ?? undefined)
+  const dispatch = db.dispatchLookup.findActiveDispatchForAssignee(
+    party.address,
+    party.paneKey ?? undefined
+  )
   if (dispatch) {
     mailboxes.push(`dispatch:${dispatch.id}`)
   }

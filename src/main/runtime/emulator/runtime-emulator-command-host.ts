@@ -13,6 +13,7 @@ export type EmulatorHostSettings = Pick<
   | 'androidSdkPath'
   | 'mobileEmulatorOpeningMode'
   | 'mobileEmulatorRecentDevices'
+  | 'mobileEmulatorAndroidGpu'
 >
 
 export type RuntimeEmulatorCommandHost = {

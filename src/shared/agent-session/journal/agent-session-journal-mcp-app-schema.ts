@@ -12,6 +12,7 @@ const mcpAppFields = () => ({
 export const JournalMcpApp = lazyZodSchema(() =>
   z.object({
     ...mcpAppFields(),
+    hasAppData: z.boolean().optional(),
     snapshotPath: z.string().min(1),
     documentPath: z.string().min(1)
   })

@@ -44,6 +44,8 @@ export function fileMtimeMs(filePath) {
 
 // Sample heartbeat mtime twice Poll apart; require advancement for live streaming.
 export async function probeHeartbeatAdvancing(heartbeatFile) {
+  // PowerShell can take seconds to start on a busy runner.
+  await waitForFile(heartbeatFile, 15_000)
   const first = fileMtimeMs(heartbeatFile)
   await delay(1500)
   const second = fileMtimeMs(heartbeatFile)

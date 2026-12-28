@@ -175,6 +175,7 @@ export type PtyApi = PtyPaneAttachApi &
       report: PtyRendererDeliveryStateReport
     ) => Promise<PtyRendererDeliveryHealthReply>
     onDeliveryReset?: (listener: () => void) => () => void
+    onDroppedReconnectInput?: (listener: (ptyIds: string[]) => void) => () => void
     onReconnected?: (listener: () => void) => () => void
     /** Distinguishes a detached pty:data listener from a dead push channel. */
     getPtyDataListenerCount: () => number
@@ -182,6 +183,8 @@ export type PtyApi = PtyPaneAttachApi &
     rendererDispatcherReady: () => void
     setActiveRendererPty: (id: string, active: boolean) => void
     setRendererPtyVisible: (id: string, visible: boolean) => void
+    /** The user opened a pane that is still attaching: its history no longer waits behind hidden ones. */
+    prioritizeRestore: (id: string) => void
     /** Hidden panes may skip renderer bytes after model ingestion; reveal restores a snapshot or mounted tail. */
     setHiddenRendererPty: (
       id: string,
@@ -210,6 +213,8 @@ export type PtyApi = PtyPaneAttachApi &
     ) => Promise<TerminalProcessInspection>
     cancelRunningWorkCheck: (checkId: string) => void
     confirmForegroundProcess: (id: string) => Promise<string | null>
+    /** The host proved a dead program left mouse tracking armed; false also means it could not tell. */
+    confirmMouseTrackingStale: (id: string) => Promise<boolean>
     /** Local panes only; never joined for any other pane. */
     isCodexOnSharedServer: (id: string) => Promise<CodexSharedServerStatus>
     /** Runs the fix with the pane's own Codex; true only once verified. Local panes only. */
@@ -246,6 +251,8 @@ export type PtyApi = PtyPaneAttachApi &
       id: string,
       opts?: { scrollbackRows?: number }
     ) => Promise<PtyMainBufferSnapshot | null>
+    /** Commands that give a rebuilt view the Kitty images its placeholder cells name. */
+    getPlaceholderImages: (id: string, imageIds: number[]) => Promise<string[]>
     getRendererDeliveryDebugSnapshot: () => Promise<{
       pendingPtyCount: number
       pendingChars: number

@@ -1,5 +1,5 @@
+import { readTranscriptLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
 import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import { createInterface } from 'node:readline'
 import { claudeProjectBuckets, claudeTranscriptBucketName } from './claude-project-dir-encoding'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
@@ -24,6 +24,10 @@ import {
   updateTimeline
 } from '../../parsing/session-scanner-accumulator'
 import { addSessionContent } from '../../parsing/session-scanner-messages'
+import {
+  claudeParseStateSnapshot,
+  readClaudeParseStateSnapshot
+} from './session-scanner-claude-resume-snapshot'
 import { countSubagentTranscripts } from './session-scanner-subagent-transcripts'
 import { claudeHarnessTurnTitle } from './claude-harness-turn-title'
 import { asRecord } from '../../parsing/session-record-fields'
@@ -252,7 +256,10 @@ export async function finalizeClaudeSessionParseState(
   const snapshot = cloneClaudeSessionParseState(state)
   // Explicit custom titles win, then generated names, real prompts and injected-context fallbacks.
   snapshot.accumulator.fallbackTitle =
-    snapshot.generatedTitle ?? snapshot.firstUserTitle ?? snapshot.metaTitle
+    snapshot.generatedTitle ??
+    snapshot.accumulator.fallbackTitle ??
+    snapshot.firstUserTitle ??
+    snapshot.metaTitle
   // Count only on the transcript-owning host; runtime hosts stamp identity after parsing, while SSH walks supply counts.
   const ownsTranscriptDisk =
     !options.executionHostId || options.executionHostId === LOCAL_EXECUTION_HOST_ID
@@ -274,6 +281,16 @@ export function createClaudeSessionResumeState(
   return resumeState(createClaudeSessionParseState(file, messages))
 }
 
+/** A resume state rebuilt from a persisted snapshot, or null when the snapshot is unusable. */
+export function restoreClaudeSessionResumeState(
+  file: FileWithMtime,
+  messages: TranscriptMessageSink,
+  snapshot: unknown
+): ResumableSessionParseState | null {
+  const state = readClaudeParseStateSnapshot(snapshot, file.path, messages)
+  return state ? resumeState(state) : null
+}
+
 function resumeState(state: ClaudeSessionParseState): ResumableSessionParseState {
   return {
     consumeLine: (line) => consumeClaudeSessionLine(state, line),
@@ -282,6 +299,7 @@ function resumeState(state: ClaudeSessionParseState): ResumableSessionParseState
     touchFile: (file) => {
       state.accumulator.modifiedAt = file.modifiedAt
     },
+    snapshot: () => claudeParseStateSnapshot(state),
     finalize: (platform, options) => finalizeClaudeSessionParseState(state, platform, options)
   }
 }
@@ -291,10 +309,9 @@ export async function parseClaudeSessionFile(
   platform: NodeJS.Platform = process.platform,
   messages?: TranscriptMessageSink
 ): Promise<AiVaultSession | null> {
-  const lines = createInterface({
-    input: openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan'),
-    crlfDelay: Infinity
-  })
+  const lines = readTranscriptLines(
+    openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan')
+  )
   return parseClaudeSessionLines({ file, lines, platform, messages })
 }
 

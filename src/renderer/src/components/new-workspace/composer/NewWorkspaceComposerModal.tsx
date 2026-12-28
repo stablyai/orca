@@ -47,7 +47,7 @@ import { useAgentsOfferedForLaunch } from '@/lib/agent-session/launch/inventory/
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
+import { getFolderWorkspacePrimaryActionLabel } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useComposerAgentPreferences } from './use-composer-agent-preferences'
 import { appStoreActions } from '@/store/actions'
@@ -125,7 +125,6 @@ function QuickTabBody({
   const {
     cardProps,
     composerRef,
-    onComposerNodeChange,
     nameInputRef,
     submitQuick,
     createDisabled: formDisabled,
@@ -134,8 +133,6 @@ function QuickTabBody({
     selectAddedProjectGroup
   } = useComposerState({
     initialName: modalData.prefilledName ?? '',
-    // Quick create ignores legacy prompt-prefill payloads.
-    initialPrompt: '',
     initialNote: modalData.recovery?.note,
     initialLinkedWorkItem: modalData.linkedWorkItem ?? null,
     initialGitHubWorkItem: modalData.initialGitHubWorkItem ?? null,
@@ -148,7 +145,6 @@ function QuickTabBody({
     initialParentWorktreeId: modalData.initialParentWorktreeId,
     ...(modalData.initialBaseBranch ? { initialBaseBranch: modalData.initialBaseBranch } : {}),
     initialBaseBranchStartPoint: modalData.initialBaseBranchStartPoint,
-    persistDraft: false,
     onCreated: onClose,
     isSubmissionCancelled,
     ...(modalData.telemetrySource ? { telemetrySource: modalData.telemetrySource } : {}),
@@ -285,10 +281,11 @@ function QuickTabBody({
     cardProps,
     parentBranchPrefill
   ])
-  const { createBlocked, handleCreate } = useCreateAfterEmojiShortcodes(
+  const { createBlocked, handleCreate, pendingEmojiShortcodes } = useCreateAfterEmojiShortcodes(
     cardProps,
     createDisabled,
-    createNow
+    createNow,
+    modalData.prefilledNameShortcodes
   )
   const addProject = useComposerHostedAddProject({
     nameInputRef,
@@ -340,7 +337,6 @@ function QuickTabBody({
         // Keep focus rings inside the scroll padding while aligning content edges to the dialog's 24px inset.
         contentClassName="-mx-2 flex-1 overflow-y-auto px-2 pb-1 scrollbar-sleek"
         composerRef={composerRef}
-        onComposerNodeChange={onComposerNodeChange}
         nameInputRef={nameInputRef}
         quickAgent={quickAgent}
         agentPickerDraft={pickerDraft}
@@ -356,6 +352,7 @@ function QuickTabBody({
         }
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
+        pendingEmojiShortcodes={pendingEmojiShortcodes}
         projectLocked={modalData.lockProject === true}
         // Chips list offered agents, keeping a pick whose chat is still being learned.
         detectedAgentIds={chipAgentIds}

@@ -19,6 +19,8 @@ Orca ships **skills** that agents install into their skill directories. Public i
 
 Use `npx skills add` with the public Orca repo and the skill name. Default agent setup usually installs `orca-cli`, `orca-computer-use`, and `orchestration`.
 
+`npx skills add` requires [Node.js 22.20 or later](https://github.com/vercel-labs/skills#quick-start).
+
 | Skill                                               | Install                                                                                   | Use it for                                                    |
 | --------------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | [`orca-cli`](#orca-cli)                             | `npx skills add https://github.com/stablyai/orca --skill orca-cli --global`               | Worktrees, terminals, files, automations, embedded browser.   |
@@ -179,4 +181,4 @@ Any repo with a `skills/<name>/SKILL.md` file can be installed via `npx skills a
 
 ## MCP servers
 
-Model Context Protocol (MCP) servers expose external tools to compatible agents. Add them in **Settings → MCP servers**; new sessions of the agents you choose get them. See [MCP servers](/docs/agents/mcp-servers).
+Model Context Protocol (MCP) servers expose external tools to compatible agents. Add them in **Settings → MCP servers** (**Settings → Skills & MCP** if your Orca has the Skills page); new sessions of the agents you choose get them. See [MCP servers](/docs/agents/mcp-servers).

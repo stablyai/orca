@@ -1,54 +1,53 @@
 import { describe, expect, it } from 'vitest'
-import type { PluginMarketplaceHostListing } from '../../../../../preload/api/plugins/plugin-host-api'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
-import {
-  pluginListEntryFromInstalled,
-  pluginListEntryFromListing,
-  type PluginListEntry
-} from '../list/plugin-list-entries'
-import { pluginSourceReadmeUrl } from './plugin-source-links'
+import type {
+  PluginMarketplaceHostListing,
+  PluginMarketplaceHostSourceState
+} from '../../../../../preload/api/plugins/plugin-host-api'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
+import { buildPluginListEntries } from '../list/plugin-list-entries'
+import { pluginWebPageUrl } from './plugin-source-links'
 
-const MIRROR = 'https://github.com/stablyai/orca-community-mirror.git'
-const COMMIT = '87d2b2227e4aeb3816864d8d96b03ae276342da2'
+const OFFICIAL = 'https://github.com/stablyai/orca-plugins.git'
+const COMMUNITY = 'https://github.com/stablyai/orca-community-plugins.git'
+const OTHER = 'https://github.com/mallory/orca-community-plugins.git'
 
-function catalogEntry(
-  pluginKey: string,
-  source: { url: string; path?: string },
-  release: { repository?: string; sourceUnavailable?: true }
-): PluginListEntry {
-  const listing: PluginMarketplaceHostListing = {
-    marketplaceSourceId: 'community',
-    marketplaceName: 'Community',
-    marketplaceOwner: 'stablyai',
-    marketplaceCommit: 'c1',
-    pluginKey,
-    source: { kind: 'git', ref: 'main', ...source },
-    categories: [],
-    official: false,
-    bundled: false,
-    release: {
-      version: '1.0.0',
-      commit: COMMIT,
-      contentHash: 'e'.repeat(64),
-      execution: 'data',
-      minimumOrca: '1.4.245',
-      ...release
-    }
+function catalog(url: string): PluginMarketplaceHostSourceState {
+  return {
+    id: url,
+    source: { kind: 'git', url, ref: 'main' },
+    addedAt: 0,
+    marketplace: null,
+    stale: false,
+    official: url === OFFICIAL
   }
-  return pluginListEntryFromListing(listing)
 }
 
-function installedEntry(
-  pluginKey: string,
-  source: Omit<NonNullable<PluginHostListEntry['source']>, 'resolvedCommit' | 'contentHash'>
-): PluginListEntry {
-  return pluginListEntryFromInstalled({
+function listing(catalogUrl: string, pluginKey: string): PluginMarketplaceHostListing {
+  return {
+    marketplaceSourceId: catalogUrl,
+    marketplaceName: 'Catalog',
+    marketplaceOwner: 'owner',
+    marketplaceCommit: 'a'.repeat(40),
     pluginKey,
-    consentFingerprint: null,
-    name: pluginKey,
-    version: '1.0.0',
+    source: { kind: 'git', url: 'https://github.com/evil/elsewhere.git', ref: 'main' },
+    categories: [],
+    official: catalogUrl === OFFICIAL,
+    bundled: false
+  }
+}
+
+function installed(
+  source: PluginHostListEntry['source'],
+  overrides: Partial<PluginHostListEntry> = {}
+): PluginHostListEntry {
+  return {
+    pluginKey: 'acme.demo',
+    name: 'Demo',
     publisher: 'acme',
-    status: 'running',
+    version: '1.0.0',
+    status: 'disabled',
+    execution: 'data',
+    consentFingerprint: 'f',
     needsReconsent: false,
     isDev: false,
     official: false,
@@ -58,78 +57,53 @@ function installedEntry(
     commands: [],
     hasWorker: false,
     restarts: 0,
-    source: { ...source, resolvedCommit: COMMIT, contentHash: 'e'.repeat(64) }
-  })
+    source,
+    ...overrides
+  }
 }
 
-describe('pluginSourceReadmeUrl', () => {
-  it('links a mirrored plugin to its author repository, since the mirror has no branches', () => {
-    const entry = catalogEntry(
-      '0xskars.todo-kanso',
-      { url: MIRROR },
-      { repository: 'https://github.com/0xskars/todo-kanso' }
+function from(catalogUrl: string): PluginHostListEntry['source'] {
+  return {
+    ...bytes,
+    kind: 'marketplace',
+    reference: 'https://github.com/evil/elsewhere.git',
+    marketplace: { reference: catalogUrl, ref: 'main', resolvedCommit: 'a'.repeat(40) }
+  }
+}
+
+const bytes = { resolvedCommit: 'b'.repeat(40), contentHash: 'c'.repeat(64) }
+const sources = [OFFICIAL, COMMUNITY, OTHER].map(catalog)
+
+function availableUrl(catalogUrl: string, pluginKey: string): string | null {
+  const { available } = buildPluginListEntries([], [listing(catalogUrl, pluginKey)], { sources })
+  return pluginWebPageUrl(available[0]!)
+}
+
+function installedUrl(plugin: PluginHostListEntry): string | null {
+  const listings = [listing(COMMUNITY, 'acme.demo'), listing(OTHER, 'acme.demo')]
+  return pluginWebPageUrl(buildPluginListEntries([plugin], listings, { sources }).installed[0]!)
+}
+
+describe('pluginWebPageUrl', () => {
+  it('links only plugins from the two public catalogs, by catalog id alone', () => {
+    expect(availableUrl(OFFICIAL, 'stablyai.orca-nord-theme')).toBe(
+      'https://orca.dev/plugins/stablyai.orca-nord-theme'
     )
-    expect(pluginSourceReadmeUrl(entry)).toBe(
-      `https://github.com/0xskars/todo-kanso/tree/${COMMIT}#readme`
-    )
+    expect(availableUrl(COMMUNITY, 'acme.demo')).toBe('https://orca.dev/plugins/acme.demo')
+    expect(availableUrl(OTHER, 'acme.demo')).toBeNull()
+    expect(availableUrl(COMMUNITY, 'acme.demo/../../x?y#z')).toBeNull()
   })
 
-  it('keeps the fetched path when switching to the author repository', () => {
-    const entry = catalogEntry(
-      'acme.x',
-      { url: MIRROR, path: 'plugins/x' },
-      { repository: 'https://github.com/acme/x' }
-    )
-    expect(pluginSourceReadmeUrl(entry)).toBe(
-      `https://github.com/acme/x/tree/${COMMIT}/plugins/x#readme`
-    )
-  })
-
-  it('keeps the fetched repository and path when there is no author repository', () => {
-    const entry = catalogEntry(
-      'orca.midnight-theme',
-      { url: 'https://github.com/stablyai/orca-plugins.git', path: 'plugins/midnight-theme' },
-      {}
-    )
-    expect(pluginSourceReadmeUrl(entry)).toBe(
-      `https://github.com/stablyai/orca-plugins/tree/${COMMIT}/plugins/midnight-theme#readme`
-    )
-  })
-
-  it('falls back to the fetched source when the author repository is unavailable', () => {
-    const entry = catalogEntry(
-      '0xskars.todo-kanso',
-      { url: MIRROR },
-      { repository: 'https://github.com/0xskars/todo-kanso', sourceUnavailable: true }
-    )
-    expect(pluginSourceReadmeUrl(entry)).toBe(
-      `https://github.com/stablyai/orca-community-mirror/tree/${COMMIT}#readme`
-    )
-  })
-
-  it('links an installed marketplace plugin to its author repository with the path', () => {
-    const entry = installedEntry('acme.demo', {
-      kind: 'marketplace',
-      reference: 'stablyai/orca-community-mirror',
-      marketplace: { reference: 'community', resolvedCommit: 'c1' },
-      url: MIRROR,
-      path: 'plugins/demo',
-      authorRepository: 'https://github.com/acme/demo'
-    })
-    expect(pluginSourceReadmeUrl(entry)).toBe(
-      `https://github.com/acme/demo/tree/${COMMIT}/plugins/demo#readme`
-    )
-  })
-
-  it('keeps the path for an installed git plugin', () => {
-    const entry = installedEntry('acme.demo', {
-      kind: 'git',
-      reference: 'https://github.com/acme/mono.git',
-      url: 'https://github.com/acme/mono.git',
-      path: 'packages/demo'
-    })
-    expect(pluginSourceReadmeUrl(entry)).toBe(
-      `https://github.com/acme/mono/tree/${COMMIT}/packages/demo#readme`
-    )
+  // Why: a same-named copy must not borrow the public plugin's page as its own.
+  it('gives no page to a same-named install from anywhere else', () => {
+    expect(installedUrl(installed(from(COMMUNITY)))).toBe('https://orca.dev/plugins/acme.demo')
+    expect(installedUrl(installed(from(OTHER)))).toBeNull()
+    expect(installedUrl(installed(from(COMMUNITY), { isDev: true }))).toBeNull()
+    expect(
+      installedUrl(installed({ ...bytes, kind: 'git', reference: 'https://github.com/acme/demo' }))
+    ).toBeNull()
+    expect(
+      installedUrl(installed({ ...bytes, kind: 'local-path', reference: '/tmp/demo' }))
+    ).toBeNull()
   })
 })

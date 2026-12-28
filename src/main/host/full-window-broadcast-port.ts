@@ -21,7 +21,7 @@ export type FullWindowVisibilityChecker = () => boolean
 
 export type AllWindowBroadcaster = (channel: string, ...args: unknown[]) => void
 
-export type ShownVisibleWindowChecker = () => boolean
+export type ShownVisibleWindowChecker = () => boolean | Promise<boolean>
 
 let broadcaster: FullWindowBroadcaster | null = null
 let liveChecker: FullWindowLiveChecker | null = null
@@ -60,7 +60,7 @@ export function broadcastToAllWindows(channel: string, ...args: unknown[]): void
 }
 
 /** True only when a user-visible app window (shown, not hidden helper or minimized) is open. */
-export function hasShownVisibleWindow(): boolean {
+export function hasShownVisibleWindow(): boolean | Promise<boolean> {
   return shownVisibleWindowChecker ? shownVisibleWindowChecker() : false
 }
 

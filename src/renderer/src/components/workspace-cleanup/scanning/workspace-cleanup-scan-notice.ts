@@ -25,7 +25,7 @@ export function formatWorkspaceCleanupScanNotice(
   if (visibleErrors.length === 0) {
     return null
   }
-  // Repos refused for the same stopped distro share one reason; naming it says how to start it (E9).
+  // Repos refused for the same stopped distro share one reason; naming it says how to start it.
   const oneRefusal =
     visibleErrors.every((error) => isWslDistroNotRunningRefusal(error.message)) &&
     new Set(visibleErrors.map((error) => error.message)).size === 1

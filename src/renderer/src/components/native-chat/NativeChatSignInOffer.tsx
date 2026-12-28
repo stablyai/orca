@@ -23,7 +23,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import {
   CONNECTOR_OFFER_NAMES,
   type ConnectorOffer
-} from '../../../../shared/bots/bot-connector-offer'
+} from '../../../../shared/bots/connectors/bot-connector-offer'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { OrcaCloudSignInLine } from '../bots/connectors/orca-cloud-sign-in'
 import {
@@ -35,7 +35,7 @@ import {
   BotConnectorsHostNotice,
   useServerNoticeState
 } from '../bots/connectors/BotConnectorsHostNotice'
-import { useBotHostLabel } from '../bots/use-bot-host-label'
+import { useBotHostLabel } from '../bots/hosts/use-bot-host-label'
 import { useNativeChatOffer } from './NativeChatOfferActions'
 
 type SignInOfferProps = { bot: Bot; offer: ConnectorOffer; messageId: string }

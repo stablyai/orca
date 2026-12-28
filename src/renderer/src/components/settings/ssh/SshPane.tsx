@@ -57,7 +57,7 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
   // Guard both clicks and Enter so one draft cannot create duplicate writes.
   const [saving, setSaving] = useState(false)
   const { testingIds, passedIds, passedStatusRegion, testOne, testMany, bulkTesting } =
-    useSshTargetTests()
+    useSshTargetTests(targets)
   // Use the shared workspace-aware removal dialog so users choose whether to delete or keep owned workspaces.
   const [hostRemoveTarget, setHostRemoveTarget] = useState<{
     targetId: string

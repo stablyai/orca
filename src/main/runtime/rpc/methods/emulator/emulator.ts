@@ -12,6 +12,7 @@ import {
   EmulatorKeyboardParams,
   EmulatorListDevicesParams,
   EmulatorListSimulatorsParams,
+  EmulatorRepairInputParams,
   EmulatorUnregisterActiveParams,
   ExecParams,
   GestureParams,
@@ -49,6 +50,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ListParams,
     handler: async (params, { runtime }) => runtime.emulatorList(params)
   }),
@@ -56,6 +58,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.attach',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AttachParams,
     handler: async (params, context) =>
       context.runtime.emulatorAttach(params, emulatorViewerOf(context))
@@ -64,6 +67,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.tap',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TapParams,
     handler: async (params, { runtime }) => runtime.emulatorTap(params)
   }),
@@ -71,6 +75,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.gesture',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GestureParams,
     handler: async (params, { runtime }) => runtime.emulatorGesture(params)
   }),
@@ -78,6 +83,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.type',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TypeParams,
     handler: async (params, { runtime }) => runtime.emulatorType(params)
   }),
@@ -85,6 +91,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.key',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: KeyParams,
     handler: async (params, { runtime }) => runtime.emulatorKey(params)
   }),
@@ -92,6 +99,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.button',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ButtonParams,
     handler: async (params, { runtime }) => runtime.emulatorButton(params)
   }),
@@ -99,6 +107,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.syncKeyboardLayout',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeParam,
     handler: async (params, { runtime }) => runtime.emulatorSyncKeyboardLayout(params)
   }),
@@ -106,13 +115,23 @@ export const EMULATOR_METHODS = [
     name: 'emulator.checkInput',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeParam,
     handler: async (params, { runtime }) => runtime.emulatorCheckInput(params)
+  }),
+  defineMethod({
+    name: 'emulator.repairInput',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: EmulatorRepairInputParams,
+    handler: async (params, { runtime }) => runtime.emulatorRepairInput(params)
   }),
   defineMethod({
     name: 'emulator.keyboard',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: EmulatorKeyboardParams,
     handler: async (params, { runtime }) => runtime.emulatorKeyboard(params)
   }),
@@ -120,6 +139,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.rotate',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RotateParams,
     handler: async (params, { runtime }) => runtime.emulatorRotate(params)
   }),
@@ -127,6 +147,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.exec',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ExecParams,
     handler: async (params, { runtime }) => runtime.emulatorExec(params)
   }),
@@ -134,6 +155,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.kill',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: KillParams,
     handler: async (params, context) =>
       context.runtime.emulatorKill({
@@ -146,6 +168,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.listTabs',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ListParams,
     handler: async (params, { runtime }) => runtime.emulatorListTabs(params)
   }),
@@ -153,6 +176,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.closeTab',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: CloseEmulatorTabParams,
     handler: async (params, { runtime }) => runtime.emulatorCloseTab(params)
   }),
@@ -160,6 +184,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.shutdown',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ShutdownParams,
     handler: async (params, context) =>
       context.runtime.emulatorShutdown(
@@ -175,6 +200,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.listSimulators',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: EmulatorListSimulatorsParams,
     handler: async (params, { runtime }) => runtime.emulatorListSimulators(params)
   }),
@@ -182,6 +208,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.availability',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: EmulatorAvailabilityParams,
     handler: async (params, { runtime }) => runtime.emulatorAvailability(params)
   }),
@@ -189,6 +216,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.listDevices',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: EmulatorListDevicesParams,
     handler: async (params, { runtime }) => runtime.emulatorListDevices(params)
   }),
@@ -196,6 +224,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.addFile',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AddFileParams,
     handler: async (params, { runtime }) => runtime.emulatorAddFile(params)
   }),
@@ -203,6 +232,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.install',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: InstallParams,
     handler: async (params, { runtime }) => runtime.emulatorInstall(params)
   }),
@@ -210,6 +240,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.launch',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: LaunchParams,
     handler: async (params, { runtime }) => runtime.emulatorLaunch(params)
   }),
@@ -217,6 +248,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.permissions',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: PermissionsParams,
     handler: async (params, { runtime }) => runtime.emulatorPermissions(params)
   }),
@@ -224,6 +256,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.ax',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AxParams,
     handler: async (params, { runtime }) => runtime.emulatorAx(params)
   }),
@@ -231,6 +264,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.logcat',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: LogcatParams,
     handler: async (params, { runtime }) => runtime.emulatorLogcat(params)
   }),
@@ -238,6 +272,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.openUrl',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: OpenUrlParams,
     handler: async (params, { runtime }) => runtime.emulatorOpenUrl(params)
   }),
@@ -245,6 +280,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.screenshot',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ScreenshotParams,
     handler: async (params, { runtime }) => runtime.emulatorScreenshot(params)
   }),
@@ -252,6 +288,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.readCapture',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ReadCaptureParams,
     handler: async (params, { runtime }) => runtime.emulatorReadCapture(params)
   }),
@@ -259,6 +296,7 @@ export const EMULATOR_METHODS = [
     name: 'emulator.unregisterActive',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: EmulatorUnregisterActiveParams,
     handler: async (params, { runtime }) => runtime.emulatorUnregisterActive(params)
   })

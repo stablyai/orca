@@ -1,5 +1,5 @@
-import { structuralValuesEqualIgnoringUndefined } from '../../shared/collections/structural-value-equality'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { structuralValuesEqualIgnoringUndefined } from '#shared/collections/structural-value-equality'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 // An unset object setting already matches an import that clears it.
 function emptyLike(value: unknown): unknown {

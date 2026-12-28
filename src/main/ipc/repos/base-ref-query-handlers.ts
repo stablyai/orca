@@ -24,6 +24,7 @@ import {
   blockedWslDistroForPath,
   guardWslUncPathAccess
 } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { wslBridgeOfflineSubjectOfPath } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 
 export function registerBaseRefQueryHandlers(
   store: Store,
@@ -53,12 +54,14 @@ export function registerBaseRefQueryHandlers(
       // Where the project's runtime runs Git; a runtime needing repair reads with host Git.
       const git = getProjectRuntimeReadGitOptions(store, repo)
       // Opening Settings must not start a stopped distro; the renderer re-asks once it runs.
-      const blocked = await blockedWslDistroForPath(repo.path, git.wslDistro)
-      if (blocked?.state === 'offline') {
+      // Retry goes ahead whatever WSL answers, so it asks only what needs no wsl.exe list.
+      const wake = args.wakeWslDistro === true
+      const blocked = wake ? null : await blockedWslDistroForPath(repo.path, git.wslDistro)
+      if (blocked?.state === 'offline' || (wake && wslBridgeOfflineSubjectOfPath(repo.path))) {
         // An offline bridge project: nothing to wait for, so no running-distro poll.
         return { defaultBaseRef: null, remoteCount: 0 }
       }
-      if (blocked && args.wakeWslDistro !== true) {
+      if (blocked) {
         broadcastWhenWslDistroRunning?.(blocked.distro, `base-ref-default:${repo.id}`)
         return {
           defaultBaseRef: null,
@@ -70,7 +73,7 @@ export function registerBaseRefQueryHandlers(
       const [defaultBaseRef, remoteCount] = await guardWslUncPathAccess(
         repo.path,
         () => Promise.all([getBaseRefDefault(repo.path, git), getRemoteCount(repo.path, git)]),
-        { wake: args.wakeWslDistro === true, wslDistro: git.wslDistro }
+        { wake, wslDistro: git.wslDistro }
       )
       return { defaultBaseRef, remoteCount }
     }

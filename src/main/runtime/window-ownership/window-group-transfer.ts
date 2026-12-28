@@ -24,6 +24,7 @@ import {
   ownerOfWorkspace,
   quiesceTabs,
   reportQuiesceTabsFailure,
+  reportTabsMoveFailure,
   returnToOf,
   runCommit,
   showInFront,
@@ -179,6 +180,10 @@ export async function executeTabsMove(
       finishHeld(ctx, held, held.transfers, committed.ok)
     }
     if (!committed.ok) {
+      if (committed.code === 'commit_failed') {
+        // The callers count on this notice; a late or stopped host refuses the layout write.
+        reportTabsMoveFailure(ctx, ws, windowKey, held.transfers, 'layout_write_refused')
+      }
       return failMove(ctx, windowKey, createdWindow, committed.code)
     }
     if (showsArrival(opts, targetKey === null)) {

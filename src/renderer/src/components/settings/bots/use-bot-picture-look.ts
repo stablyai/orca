@@ -8,7 +8,10 @@ import { botRefKey } from '@/lib/bot-hosts'
 import { beginBotHostUpdate } from '@/lib/bot-host-refresh'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
-import { wornBotOutfit, type BotAvatarOutfit } from '../../../../../shared/bots/bot-avatar-outfit'
+import {
+  wornBotOutfit,
+  type BotAvatarOutfit
+} from '../../../../../shared/bots/avatars/bot-avatar-outfit'
 import { BOT_PICTURE_SAVE_DELAY_MS } from './bot-picture-setting-choices'
 import { useBotLookSave } from './use-bot-look-save'
 

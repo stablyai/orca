@@ -1,11 +1,9 @@
+import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 import React, { useCallback, useState } from 'react'
 import { DashboardAgentChildDisclosure } from '@/components/dashboard/rows/DashboardAgentChildDisclosure'
 import { AGENT_ROW_TITLE_BESIDE_MODEL_CHIP } from '@/components/dashboard/rows/agent-row-title-floor'
-import {
-  AgentStateDot,
-  agentStateLabel,
-  type AgentDotState
-} from '@/components/agent/status/AgentStateDot'
+import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
+import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { AgentChildRowContent } from '@/components/agent/status/AgentChildRowContent'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
@@ -21,7 +19,7 @@ import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
 import { forkMarkedNameText } from '@/components/native-chat/fork/fork-marked-name-text'
 import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
 import CacheTimer, { usePromptCacheCountdownForPane } from './CacheTimer'
-import { agentNoUpdateText } from '@/components/agent/status/agent-no-update-text'
+import { agentNoUpdateText } from '@/lib/agent-status/presentation/agent-no-update-text'
 import { useNow, useNowSnapshot } from '@/lib/window-activity/use-now'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { translate } from '@/i18n/i18n'
@@ -182,7 +180,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   // Hold assistant text per positive turn clock; derive during render so a discarded render cannot cache a message
   // and the hold is never one commit behind the message it replaces.
   const turn = agent.entry.stateStartedAt
-  const currentMessage = agent.entry.lastAssistantMessage?.trim() ?? ''
+  const currentMessage = agentShownMessage(agent.entry.lastAssistantMessage).trim()
   const turnHoldable = agent.state === 'working' && turn > 0
   const [held, setHeld] = useState<{ turn: number; message: string } | null>(null)
   if (turnHoldable && currentMessage) {
@@ -197,13 +195,21 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   const needsTime = agent.state === 'unverifiable' || agent.childRow?.detail?.kind === 'no-update'
   const clock = useNow(30_000, fixedNow === undefined && needsTime)
   const now = fixedNow ?? clock
-  const secondary = getCompactAgentSecondary(agent, now, hideIcon, stableMessage, presentation, t)
-  const { leadingText, trailingText } = getCompactAgentLineOrder(agent, primary, secondary, t)
+  const order = agent.childRow
+    ? null
+    : getCompactAgentLineOrder(
+        agent,
+        primary,
+        getCompactAgentSecondary(agent, now, hideIcon, stableMessage, presentation, t),
+        t
+      )
   const shownText = (text: string): string =>
     forkNamed && text === primary ? forkMarkedNameText(t, text) : text
   const shownNode = (text: string): React.ReactNode =>
     forkNamed && text === primary ? <ForkMarkedName name={text} /> : text
-  const rowTitle = `${shownText(leadingText)}${trailingText ? ` - ${shownText(trailingText)}` : ''}`
+  const rowTitle = order
+    ? `${shownText(order.leadingText)}${order.trailingText ? ` - ${shownText(order.trailingText)}` : ''}`
+    : undefined
   const model = agent.entry.model?.trim() ?? ''
   const at = getCompactAgentTimestamp(agent)
   const cacheTimer = usePromptCacheCountdownForPane(agent.paneKey, cacheTimerActive)
@@ -240,16 +246,16 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
         {model}
       </span>
     ) : null
-  const line = (
+  const line = order && (
     <span
       className={cn('min-w-0 flex-1 truncate', modelChip && AGENT_ROW_TITLE_BESIDE_MODEL_CHIP)}
       title={sendTargetDisabledReason ? undefined : rowTitle}
     >
-      <span className={leadClassName}>{shownNode(leadingText)}</span>
-      {trailingText && (
+      <span className={leadClassName}>{shownNode(order.leadingText)}</span>
+      {order.trailingText && (
         <span className={highlighted ? 'text-foreground/80' : 'text-muted-foreground'}>
           {' '}
-          - {shownNode(trailingText)}
+          - {shownNode(order.trailingText)}
         </span>
       )}
     </span>

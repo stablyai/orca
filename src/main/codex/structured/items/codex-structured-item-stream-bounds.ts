@@ -1,6 +1,6 @@
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { toolExecutionMetadata } from '../../../../shared/native-chat/tools/native-chat-tool-identity'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { toolExecutionMetadata } from '#shared/native-chat/tools/native-chat-tool-identity'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type {
   CodexItemStreamState,
   CodexPendingItemPatch
@@ -70,7 +70,8 @@ export function codexItemStreamState(
   return {
     item: { ...boundStreamItem(item), type: item.type, id: item.id },
     identity,
-    ...(startedAt === undefined ? {} : { startedAt })
+    // A thought starts with its first words, not with its item.
+    ...(startedAt === undefined || item.type === 'reasoning' ? {} : { startedAt })
   }
 }
 

@@ -61,7 +61,7 @@ export class CellSeatLog {
     private readonly capacity = CELL_SEAT_LOG_CAPACITY,
     private readonly now: () => number = Date.now
   ) {
-    this.ring = new Array<CellSeatChange | undefined>(capacity)
+    this.ring = Array.from<CellSeatChange | undefined>({ length: capacity })
   }
 
   append(change: Omit<CellSeatChange, 'seq'>): void {
@@ -114,10 +114,14 @@ export class CellSeatLog {
 
   private applyToSeats(change: Omit<CellSeatChange, 'seq'>): void {
     // A booking is not a seat.
-    if (change.kind === 'reserve') return
+    if (change.kind === 'reserve') {
+      return
+    }
     const key = JSON.stringify([change.userId, change.relayHostId])
     const seat = this.seats.get(key)
-    if (seat && change.generation < seat.generation) return
+    if (seat && change.generation < seat.generation) {
+      return
+    }
     if (change.kind === 'join') {
       this.recent.delete(key)
       this.seats.set(key, {
@@ -129,7 +133,9 @@ export class CellSeatLog {
         joinedAt: change.at
       })
     } else if (change.kind === 'leave') {
-      if (!seat) return
+      if (!seat) {
+        return
+      }
       this.seats.delete(key)
       this.rememberLeft(key, {
         userId: change.userId,
@@ -148,7 +154,9 @@ export class CellSeatLog {
     this.recent.set(key, entry)
     const cutoff = entry.at - CELL_RECENT_SEAT_MS
     for (const [oldestKey, oldest] of this.recent) {
-      if (this.recent.size <= CELL_RECENT_SEAT_MAX && oldest.at > cutoff) break
+      if (this.recent.size <= CELL_RECENT_SEAT_MAX && oldest.at > cutoff) {
+        break
+      }
       this.recent.delete(oldestKey)
     }
   }
@@ -158,8 +166,12 @@ export class CellSeatLog {
 export function parseCellSeatCursor(
   value: string | undefined
 ): { incarnation: string; seq: number } | null | 'invalid' {
-  if (value === undefined || value === '') return null
+  if (value === undefined || value === '') {
+    return null
+  }
   const match = /^([A-Za-z0-9-]{1,64}):(\d{1,15})$/.exec(value)
-  if (!match) return 'invalid'
+  if (!match) {
+    return 'invalid'
+  }
   return { incarnation: match[1]!, seq: Number(match[2]) }
 }

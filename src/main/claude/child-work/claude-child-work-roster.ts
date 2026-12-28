@@ -1,6 +1,29 @@
 import { record, taskAliasId, taskId } from '../background-tasks/claude-background-task-frames'
 import type { DecodedClaudeTask } from './claude-child-work-evidence'
 
+/** The lead's own foreground calls, which a steer must move aside. A subagent's tasks (parentTaskId)
+ *  and a workflow agent's stay with it. */
+export function claudeLeadForegroundCalls(childWork: {
+  live: ReadonlyMap<string, DecodedClaudeTask>
+  workflowMembers: { has: (id: string) => boolean }
+}): string[] {
+  return [...childWork.live].flatMap(([id, task]) =>
+    !task.backgrounded &&
+    task.parentTaskId === undefined &&
+    task.toolUseId &&
+    !childWork.workflowMembers.has(id)
+      ? [task.toolUseId]
+      : []
+  )
+}
+
+export function claudeStartsInBackground(
+  message: Record<string, unknown>,
+  kind: DecodedClaudeTask['kind']
+): boolean {
+  return message.is_backgrounded === true || kind === 'workflow' || kind === 'monitor'
+}
+
 /** The roster entries a background-tasks frame starts or refreshes: a subagent's task, or one already
  *  running here that Claude has moved to the background. The decoder still checks each entry against
  *  the current invocation, so a stale roster cannot restart an older run or invent a live one. */

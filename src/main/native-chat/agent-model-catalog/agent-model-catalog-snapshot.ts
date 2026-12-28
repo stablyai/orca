@@ -204,7 +204,9 @@ export function projectAgentModelCatalogSnapshot(
   const independent = independentAgentModelCatalog(params.agent)
   if (
     params.verifiedOnly &&
-    (!listed || (independent && (!bound.exact || !deps.store.verified(listed))))
+    (!listed ||
+      (independent && !bound.exact) ||
+      ((independent || params.verifiedOnly === 'launch') && !deps.store.verified(listed)))
   ) {
     return { origin: 'unknown' }
   }

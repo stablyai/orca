@@ -15,6 +15,7 @@ import {
 } from './branch-compare-state'
 import { closeDroppedEditorFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
 import { nextOperationMarkerMaps } from './git-status-operation-markers'
+import { notifyUnchangedGitStatus } from './unchanged-git-status-listeners'
 import { DEFAULT_GIT_STATUS_LIMIT } from '../../../../../../shared/git/status/git-status-limit'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
@@ -25,6 +26,7 @@ export function createGitStatusActions(
   EditorSlice,
   | 'gitStatusByWorktree'
   | 'gitStatusHeadByWorktree'
+  | 'gitStatusIgnoreCaseByWorktree'
   | 'gitRebaseIndexObservationByWorktree'
   | 'gitOperationRunIdentityByWorktree'
   | 'gitStatusHugeByWorktree'
@@ -40,6 +42,7 @@ export function createGitStatusActions(
   return {
     gitStatusByWorktree: {},
     gitStatusHeadByWorktree: {},
+    gitStatusIgnoreCaseByWorktree: {},
     gitRebaseIndexObservationByWorktree: {},
     gitOperationRunIdentityByWorktree: {},
     gitStatusHugeByWorktree: {},
@@ -81,6 +84,7 @@ export function createGitStatusActions(
         return
       }
       const filesBefore = get().openFiles
+      const entriesBefore = get().gitStatusByWorktree[worktreeId]
       set((s) => {
         const hadStatusEntry = Object.hasOwn(s.gitStatusByWorktree, worktreeId)
         const prevEntries = s.gitStatusByWorktree[worktreeId] ?? []
@@ -289,6 +293,9 @@ export function createGitStatusActions(
       // A resolved deleted-side conflict drops its placeholder record; main closes its tab, and its frame drops it.
       if (filesBefore && filesBefore !== get().openFiles) {
         closeDroppedEditorFileTabsThroughLayoutOwner(get(), filesBefore, worktreeId)
+      }
+      if (get().gitStatusByWorktree[worktreeId] === entriesBefore) {
+        notifyUnchangedGitStatus(worktreeId)
       }
     },
     setConflictOperation: (worktreeId, operation) =>

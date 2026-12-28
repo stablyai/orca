@@ -1,5 +1,5 @@
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { getPtyIpc } from '../pty-host-bindings'
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { inspectPtyProviderProcessForRenderer } from '../../../providers/pty/process-inspection'
 import { clientOnlyUnverifiableInspection } from '../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import {
@@ -242,6 +242,16 @@ export function installPtyInspectIpcHandlers(deps: {
       const provider = getProviderForPty(args.id)
       // Cached foreground identity cannot authorize a command-boundary decision.
       return provider.confirmForegroundProcess?.(args.id) ?? null
+    }
+  )
+
+  ipcMain.handle(
+    'pty:confirmMouseTrackingStale',
+    async (_event, args: { id: string }): Promise<boolean> => {
+      if (typeof args?.id !== 'string' || !hasPtyProviderForInspection(args.id)) {
+        return false
+      }
+      return (await getProviderForPty(args.id).confirmMouseTrackingStale?.(args.id)) ?? false
     }
   )
 

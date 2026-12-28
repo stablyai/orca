@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readdir, rm } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
-import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import { writeSkillStateFile } from './skill-install-provenance'
 import {
   nativeSkillInstallFilesystem,
@@ -160,7 +160,7 @@ export async function recoverPendingSkillExtractions(
       if (!isJournal(parsed, journalKey)) {
         throw new Error('skill-extraction-journal-invalid')
       }
-      // Startup is no user act (E9): a stopped distro keeps its journal until it runs.
+      // Startup is no user act: a stopped distro keeps its journal until it runs.
       if (parsed.wslDistro && !(await isWslDistroRunningForBackgroundWork(parsed.wslDistro))) {
         report.deferred.push({ distro: parsed.wslDistro, journalKey })
         continue

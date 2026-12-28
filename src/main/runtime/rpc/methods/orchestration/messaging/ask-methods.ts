@@ -12,6 +12,7 @@ import {
   mailboxAddressOf,
   runCoordinatorKey
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { currentCoordinatorAddress } from '../runs/displaced-coordinator'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
 import { assertWorkerCanReport } from '../../../../orchestration/workers/reports/worker-report-admission'
@@ -33,6 +34,7 @@ export const ORCHESTRATION_ASK_METHODS = [
     },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AskParams,
     handler: async (
       params,
@@ -64,7 +66,9 @@ export const ORCHESTRATION_ASK_METHODS = [
         authority: undefined,
         sessionCaller: orchestrationCaller,
         evidence: orchestrationCompatibilityEvidence,
-        candidateDispatchId: params.resume ? db.getQuestion(params.resume)?.dispatch_id : undefined
+        candidateDispatchId: params.resume
+          ? db.questions.getQuestion(params.resume)?.dispatch_id
+          : undefined
       })
       const paneKey = reporter.paneKey ?? undefined
       // A recovered asker's stale handle names no process, so each answer take re-proves the recovery.
@@ -78,7 +82,9 @@ export const ORCHESTRATION_ASK_METHODS = [
           evidence: orchestrationCompatibilityEvidence
         })
       }
-      const remoteAttachment = paneKey ? db.findActiveRemoteAttachmentForPane(paneKey) : undefined
+      const remoteAttachment = paneKey
+        ? db.remoteStops.findActiveRemoteAttachmentForPane(paneKey)
+        : undefined
       if (remoteAttachment && paneKey) {
         rejectFederatedExplicitTarget(params, remoteAttachment.home_run_id)
         return askRemoteRunHome({
@@ -95,7 +101,7 @@ export const ORCHESTRATION_ASK_METHODS = [
           callerCurrent
         })
       }
-      const workingDispatch = db.getActiveDispatchForIdentity(from, paneKey)
+      const workingDispatch = db.dispatchLookup.getActiveDispatchForIdentity(from, paneKey)
       // A finished worker still asks its coordinator; the question changes nothing about its Task.
       const askingDispatch =
         workingDispatch ??
@@ -122,10 +128,10 @@ export const ORCHESTRATION_ASK_METHODS = [
         assertWorkerCanReport({
           dispatchId: workingDispatch.id,
           from,
-          workerState: db.getWorkerDispatch(workingDispatch.id)?.state,
+          workerState: db.workerDispatches.getWorkerDispatch(workingDispatch.id)?.state,
           processCurrent:
             !workingDispatch.process_incarnation ||
-            db.isDispatchProcessCurrent({
+            db.workerStops.isDispatchProcessCurrent({
               dispatchId: workingDispatch.id,
               paneKey: paneKey ?? null,
               processIncarnation: reporter.processIncarnation()
@@ -137,10 +143,10 @@ export const ORCHESTRATION_ASK_METHODS = [
           ?.split(',')
           .map((s) => s.trim())
           .filter(Boolean) ?? []
-      let question = params.resume ? db.getQuestion(params.resume) : undefined
+      let question = params.resume ? db.questions.getQuestion(params.resume) : undefined
       if (params.resume) {
         // Its own question from a finished Dispatch stays resumable after a follow-up starts.
-        const askedBy = question && db.getDispatchContextById(question.dispatch_id)
+        const askedBy = question && db.dispatches.getDispatchContextById(question.dispatch_id)
         if (!question || !askedBy || !isDispatchAssignee(askedBy, from, paneKey)) {
           throw new OrchestrationError(
             'question_not_found',
@@ -148,7 +154,7 @@ export const ORCHESTRATION_ASK_METHODS = [
           )
         }
       } else {
-        const run = db.getRun(askingDispatch.run_id)
+        const run = db.runs.getRun(askingDispatch.run_id)
         if (!run || run.legacy === 1) {
           throw new OrchestrationError(
             'run_not_found',
@@ -162,12 +168,14 @@ export const ORCHESTRATION_ASK_METHODS = [
           )
         }
         const reportTo = dispatchReportMailbox(db, askingDispatch)
+        const target = params.to ? resolveOrchestrationParty(params.to, db).address : null
         if (
           params.to &&
           params.to !== `run:${run.id}` &&
           params.to !== reportTo &&
-          resolveOrchestrationParty(params.to, db).address !==
-            mailboxAddressOf(runCoordinatorKey(run))
+          // The handle the Run stored stays a valid name for it: run-show still prints it.
+          target !== mailboxAddressOf(runCoordinatorKey(run)) &&
+          target !== currentCoordinatorAddress(runtime, db, run)
         ) {
           throw new OrchestrationError(
             'dispatch_run_mismatch',
@@ -176,7 +184,7 @@ export const ORCHESTRATION_ASK_METHODS = [
         }
         // An explicit Run or coordinator target still reaches the Run; otherwise the asker's creator.
         const to = params.to && params.to !== reportTo ? `run:${run.id}` : reportTo
-        const created = db.createQuestion({
+        const created = db.questions.createQuestion({
           runId: run.id,
           dispatchId: askingDispatch.id,
           askerHandle: from,
@@ -198,7 +206,7 @@ export const ORCHESTRATION_ASK_METHODS = [
       return waitForQuestionAnswer({
         runtime,
         questionId,
-        readQuestion: () => db.getQuestion(questionId),
+        readQuestion: () => db.questions.getQuestion(questionId),
         closedMessage: `Question ${questionId} closed because its Dispatch is inactive.`,
         timeoutMs,
         signal,

@@ -1,3 +1,8 @@
+import { agentSessionLeaseIsReleased } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { readAgyConversationBackend } from '../../../antigravity/sessions/agy-conversation-backend'
+import { agyQuotaGroup } from '../../../antigravity/accounts/agy-quota-group'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import {
   isEligibleSwitchChain,
@@ -15,6 +20,48 @@ import type {
   AutomaticAccountSwitchResult,
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
+
+// Selection changes the account only. The next launch reads the latest resume point from the store.
+function sameSwitchConversation(record: AgentSessionRecord, live: AgentSessionRecord) {
+  const before = record.providerHandleChain.at(-1)?.handle
+  const after = live.providerHandleChain.at(-1)?.handle
+  if (!before || !after) {
+    return before === after
+  }
+  if (agentSessionProviderHandleRoot(before) !== agentSessionProviderHandleRoot(after)) {
+    return false
+  }
+  if (record.provider !== 'antigravity' || before.resumeCursor === after.resumeCursor) {
+    return true
+  }
+  // This adapter also derives account eligibility and cooldown scope from its cursor.
+  const source = readAgyConversationBackend(before.resumeCursor)
+  const current = readAgyConversationBackend(after.resumeCursor)
+  return (
+    source?.auth === 'agy-login' &&
+    current?.auth === 'agy-login' &&
+    agyQuotaGroup(source.model) === agyQuotaGroup(current.model)
+  )
+}
+
+export function switchRuntimeCurrent(
+  record: AgentSessionRecord,
+  live: AgentSessionRecord,
+  attributionCurrent: () => boolean
+): boolean | 'defer' {
+  if (!sameSwitchConversation(record, live)) {
+    return false
+  }
+  if (live.lease?.runtimeFence === record.lease?.runtimeFence) {
+    return true
+  }
+  // Retiring the old agent after a peer moved invalidates attribution, not the pending verdict.
+  return agentSessionLeaseIsReleased(live.lease) &&
+    live.lease.deathEvidence?.ownerFence === record.lease.runtimeFence &&
+    !attributionCurrent()
+    ? 'defer'
+    : false
+}
 
 export function eligibleAccountSwitchCut(
   deps: StructuredAgentSessionMutationContext['deps'],

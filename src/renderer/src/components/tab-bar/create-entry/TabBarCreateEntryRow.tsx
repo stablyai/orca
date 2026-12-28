@@ -1,5 +1,5 @@
 import { tabAgentLaunchOptionDisabled } from './tab-agent-launch-options'
-import { terminalPendingLabel } from '../../agent/launch-menu/new-tab-agent-menu-model'
+import { terminalPendingLabel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import React, { useEffect, useRef, useState } from 'react'
 import {
   FilePlus,
@@ -44,7 +44,7 @@ export function EntryStatusRow({
   message: string
 }): React.JSX.Element {
   return (
-    <div className="flex min-h-6 items-center gap-1.5 rounded-[7px] px-1 text-[11px] leading-5 text-muted-foreground">
+    <div className="flex min-h-9 items-center gap-2 rounded-[7px] px-2 py-1.5 text-xs leading-4 text-muted-foreground">
       {loading ? <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden="true" /> : null}
       <span className="truncate">{message}</span>
     </div>
@@ -133,7 +133,7 @@ export function EntryActionRow({
       disabled={launchDisabled}
       className={cn(
         // Why min-w-0: a long agent setup must truncate so the row's › stays inside the menu.
-        'flex h-6 w-full min-w-0 items-center gap-1.5 rounded-[7px] px-1 text-left text-[11px] leading-5 font-normal outline-none disabled:cursor-not-allowed',
+        'flex h-9 w-full min-w-0 items-center gap-2 rounded-[7px] px-2 text-left text-[13px] leading-4 font-normal outline-none disabled:cursor-not-allowed',
         // The launch-row trigger already dims a disabled setup row.
         !(setupEntry && rowDisabled) && 'disabled:opacity-50',
         setupEntry

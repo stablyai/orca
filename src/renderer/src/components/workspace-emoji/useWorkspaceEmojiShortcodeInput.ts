@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import type { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import {
   applyWorkspaceEmojiSuggestion,
   getActiveWorkspaceEmojiShortcode,
@@ -25,6 +26,7 @@ type WorkspaceEmojiShortcodeInputOptions = {
   /** The field's maxLength; it stops typing only, so a replacement that would pass it is not applied. */
   maxLength?: number
   onValueChange: (value: string) => void
+  pendingShortcodes: PendingWorkspaceEmojiShortcodes
   value: string
 }
 
@@ -33,6 +35,7 @@ export function useWorkspaceEmojiShortcodeInput({
   inputRef,
   maxLength,
   onValueChange,
+  pendingShortcodes,
   value
 }: WorkspaceEmojiShortcodeInputOptions) {
   const [cursor, setCursor] = useState<number | null>(null)
@@ -87,10 +90,11 @@ export function useWorkspaceEmojiShortcodeInput({
     [cancelFocusFrame, inputRef, maxLength, onValueChange]
   )
 
-  const skippedCompletionRef = useCompleteShortcodesOnLoad({
+  useCompleteShortcodesOnLoad({
     applyReplacement,
     datasetReady,
     inputRef,
+    pendingShortcodes,
     value
   })
 
@@ -100,9 +104,9 @@ export function useWorkspaceEmojiShortcodeInput({
       nextCursor: number | null = inputRef.current?.selectionStart ?? nextValue.length
     ) => {
       if (!isWorkspaceEmojiShortcodeDatasetLoaded()) {
-        skippedCompletionRef.current = true
         void loadWorkspaceEmojiShortcodeDataset()
       }
+      pendingShortcodes.edit(nextValue, nextCursor, inputRef.current?.selectionEnd)
       const completedEmoji = replaceCompletedWorkspaceEmojiShortcode(nextValue, nextCursor)
       if (completedEmoji && applyReplacement(completedEmoji)) {
         return
@@ -110,7 +114,7 @@ export function useWorkspaceEmojiShortcodeInput({
       onValueChange(nextValue)
       setCursor(nextCursor)
     },
-    [applyReplacement, inputRef, onValueChange, skippedCompletionRef]
+    [applyReplacement, inputRef, onValueChange, pendingShortcodes]
   )
 
   const syncCursor = useCallback(

@@ -58,7 +58,7 @@ export function useGitLabDetailsEditing(
     setLabelOptionsLoading(true)
     const ownsResult = claimDetailsOwner()
     try {
-      // Opened by the user's Edit click, so it may start the repo's stopped WSL distro (E9).
+      // Opened by the user's Edit click, so it may start the repo's stopped WSL distro.
       const labels = await gitLabApiFor(repoSelector).listLabels({
         ...repoSelector,
         wakeWslDistro: true
@@ -67,9 +67,7 @@ export function useGitLabDetailsEditing(
         setLabelOptions(normalizeGitLabLabels(labels))
       }
     } catch {
-      if (ownsResult()) {
-        setLabelOptions([])
-      }
+      // Options stay unset so the next click asks again.
     } finally {
       if (mountedRef.current) {
         setLabelOptionsLoading(false)

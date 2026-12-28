@@ -33,3 +33,11 @@ export const OPENCODE_LAUNCH_OPTION_CATALOG: AgentSessionOptionCatalog = {
   // Launch-only effort vocabulary; OpenCode resolves per-model variant support at runtime.
   unknownModelLaunchOnlyEfforts: OPENCODE_LAUNCH_EFFORTS
 }
+
+// OpenCode 2's interactive CLI lacks a root --model flag; model and effort apply only through Chat ACP sessions.
+export const OPENCODE2_LAUNCH_OPTION_CATALOG: AgentSessionOptionCatalog = {
+  supportsWorkerLaunchPreferences: true,
+  models: [],
+  modelApply: {},
+  unknownModelLaunchOnlyEfforts: OPENCODE_LAUNCH_EFFORTS
+}

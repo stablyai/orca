@@ -1,11 +1,20 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { createRequire } from 'node:module'
-import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path'
+import { basename, dirname, join, posix, resolve } from 'node:path'
 import { UNIT_INCLUDE } from '../../ci/unit-selection/dependency-graph/ci-unit-files.mjs'
 
 const require = createRequire(new URL('../../vitest-sqlite-runtime-scan.mjs', import.meta.url))
-const root = resolve(import.meta.dirname, '../../../..')
+export const UNIT_ROOT = resolve(import.meta.dirname, '../../../..')
+const root = UNIT_ROOT
 // Keyed by checkout, since worktrees can share one node_modules.
 const CACHE_FILE = join(
   root,
@@ -13,6 +22,7 @@ const CACHE_FILE = join(
   '.cache',
   `orca-vitest-sqlite-runtime-${createHash('sha256').update(root).digest('hex').slice(0, 16)}.json`
 )
+const REQUIRES_TEST_SUFFIX = UNIT_INCLUDE.every((pattern) => /\.test\.\w+$/.test(pattern))
 const SOURCE_EXTENSION = /\.[cm]?[jt]sx?$/
 const SQLITE_HARNESSES = new Set([
   'persistence-test-harness',
@@ -25,8 +35,7 @@ const SQLITE_HARNESSES = new Set([
   'structured-agent-session-tab-authority.test-support',
   // Opens the index read-only after the indexer closes; Bun's macOS SQLite refuses a WAL file then.
   'session-search-indexer-test-fixture',
-  'session-search-index-test-fixture',
-  'session-search-engine-test-fixture'
+  'session-search-index-test-fixture'
 ])
 export const SQLITE_MODULES = [
   'src/main/sqlite/sync-database',
@@ -106,7 +115,10 @@ function walkFiles(directory, files) {
   }
   for (const entry of entries) {
     const path = `${directory}/${entry.name}`
-    if (!entry.isDirectory()) {
+    if (entry.isSymbolicLink() && existsSync(resolve(root, `${path}/.`))) {
+      // A trailing slash keeps a linked directory visible without matching any test pattern.
+      files.push(`${path}/`)
+    } else if (!entry.isDirectory()) {
       files.push(path)
     } else if (entry.name !== 'node_modules' && entry.name !== '.git') {
       // Vitest's defaultExclude, pruned instead of matched per file.
@@ -115,46 +127,35 @@ function walkFiles(directory, files) {
   }
 }
 
-/** UNIT_INCLUDE files as repo-relative paths; a plain walk is several times faster than fs.globSync. */
-export function listUnitTestFiles() {
+/** Every path below the UNIT_INCLUDE roots, dotfiles and linked directories included. */
+export function walkUnitRoots() {
   const files = []
   for (const base of new Set(UNIT_INCLUDE.map((pattern) => pattern.split('/**')[0]))) {
     walkFiles(base, files)
   }
-  return files.filter((file) => UNIT_INCLUDE.some((pattern) => posix.matchesGlob(file, pattern)))
+  return files
 }
 
-// Match Vitest's case-insensitive path substrings, also stripping :line so the scan never misses selected tests.
-export function matchesRunFilter(file, filters) {
-  const testFile = file.toLowerCase()
-  const absolute = resolve(root, file).replaceAll('\\', '/')
-  return filters.some((raw) =>
-    [raw, raw.replace(/(?::\d+)+$/, '')].some((filter) => {
-      const slashed = filter.replaceAll('\\', '/')
-      const relativePath = relative(process.cwd(), filter).replaceAll('\\', '/')
-      return (
-        (isAbsolute(filter) && absolute.startsWith(slashed)) ||
-        testFile.includes(slashed.toLowerCase()) ||
-        testFile.includes(relativePath.toLowerCase())
-      )
-    })
+/** UNIT_INCLUDE files as repo-relative paths; a plain walk is several times faster than fs.globSync. */
+export function listUnitTestFiles(files = walkUnitRoots()) {
+  return files.filter(
+    (file) =>
+      (!REQUIRES_TEST_SUFFIX || /\.test\./i.test(file)) &&
+      UNIT_INCLUDE.some((pattern) => posix.matchesGlob(file, pattern))
   )
 }
 
-// Classify direct SQLite/harness imports only among tests the CLI filters can select.
-export function findSqliteRuntimeTests({ filters } = {}) {
+// Classify direct SQLite/harness imports, only among `selected` when the run is limited to those.
+export function findSqliteRuntimeTests({ files: selected } = {}) {
   // Reuse unchanged verdicts; full test-source scan costs about a second.
   const version = createHash('sha256')
     .update(readFileSync(import.meta.filename))
     .digest('hex')
   const cached = readCache(version)
-  const scoped = Boolean(filters?.length)
-  const candidates = listUnitTestFiles()
+  const scoped = selected !== undefined
   const files = {}
   let changed = false
-  for (const path of scoped
-    ? candidates.filter((file) => matchesRunFilter(file, filters))
-    : candidates) {
+  for (const path of selected ?? listUnitTestFiles()) {
     const { mtimeMs, size } = statSync(resolve(root, path))
     const entry = cached[path]
     if (

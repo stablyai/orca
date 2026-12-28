@@ -1,0 +1,38 @@
+/** Agent plugin source. A plain socket, as fetch() and node:http before Bun 1.4 give the post and its token to HTTP_PROXY, and that node:http ignores an abort. */
+export function getPluginHookPostSource(): string[] {
+  return [
+    'import { connect as connectToOrca } from "node:net";',
+    '',
+    'function postToOrca(url, { headers, body, signal }) {',
+    '  return new Promise((resolve, reject) => {',
+    '    const { host, hostname, port, pathname } = new URL(url);',
+    '    const socket = connectToOrca(Number(port), hostname);',
+    '    const fail = (error) => {',
+    '      socket.destroy();',
+    '      reject(error);',
+    '    };',
+    '    signal?.addEventListener("abort", () => fail(signal.reason), { once: true });',
+    '    socket.on("error", fail);',
+    '    socket.on("close", () => reject(new Error("Orca closed the connection")));',
+    '    let head = "";',
+    '    socket.on("data", (chunk) => {',
+    '      head += chunk.toString("latin1");',
+    '      const end = head.indexOf("\\r\\n\\r\\n");',
+    '      if (end === -1) return;',
+    '      const [statusLine, ...lines] = head.slice(0, end).split("\\r\\n");',
+    '      const status = Number(statusLine.split(" ")[1]);',
+    '      const responseHeaders = new Map(lines.map((line) => {',
+    '        const colon = line.indexOf(":");',
+    '        return [line.slice(0, colon).toLowerCase(), line.slice(colon + 1).trim()];',
+    '      }));',
+    '      resolve({ ok: status >= 200 && status < 300, status, headers: responseHeaders });',
+    '      socket.destroy();',
+    '    });',
+    '    const requestHeaders = { ...headers, Host: host, "Content-Length": Buffer.byteLength(body), Connection: "close" };',
+    '    const headerLines = Object.entries(requestHeaders).map(([name, value]) => `${name}: ${value}\\r\\n`);',
+    '    socket.write(`POST ${pathname} HTTP/1.1\\r\\n${headerLines.join("")}\\r\\n${body}`);',
+    '  });',
+    '}',
+    ''
+  ]
+}
