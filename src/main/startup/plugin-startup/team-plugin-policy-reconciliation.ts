@@ -10,7 +10,7 @@ import type {
   PluginMarketplaceInstallPreview,
   PluginMarketplacePreviewIdentity
 } from '../../plugins/catalog/plugin-marketplace-installer'
-import { BrowserWindow } from 'electron'
+import { broadcastToAllWindows } from '../../host/full-window-broadcast-port'
 import { recordRequiredPluginFailures } from '../../plugins/catalog/required-plugin-failures'
 import * as teamPolicy from '../../plugins/installation/plugin-team-install-policy'
 import type { Store } from '../../persistence/loading-store/store'
@@ -74,11 +74,7 @@ export function watchTeamPluginPolicy(
   const publish = (scope: TeamScope, failures?: readonly string[]): void => {
     if (recordRequiredPluginFailures(scope, failures)) {
       const event = { contentPacksChanged: false, requiredPluginFailuresChanged: true }
-      for (const window of BrowserWindow.getAllWindows()) {
-        if (!window.isDestroyed()) {
-          window.webContents.send('plugins:changed', event)
-        }
-      }
+      broadcastToAllWindows('plugins:changed', event)
     }
   }
 
