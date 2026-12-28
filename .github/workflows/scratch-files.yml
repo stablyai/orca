@@ -1,0 +1,34 @@
+# SCRATCH, never merged: the published Bun Linux server files of one release. Rule: every line below passes, or the file is reported as bad.
+name: scratch files
+on:
+  push:
+    branches: [nwparker/scratch-adhoc-release]
+    paths: [lab/files/run.json]
+permissions: { contents: read }
+jobs:
+  check:
+    strategy: { fail-fast: false, matrix: { arch: [x64, arm64] } }
+    name: files ${{ matrix.arch }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    env: { ARCH: '${{ matrix.arch }}', GH_TOKEN: '${{ github.token }}', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { path: scratch, sparse-checkout: lab, persist-credentials: false }
+      - run: echo "V=$(jq -r .version scratch/lab/files/run.json)" >> "$GITHUB_OUTPUT"
+        id: v
+      - uses: actions/checkout@v6
+        with: { path: repo, ref: 'v${{ steps.v.outputs.V }}', sparse-checkout: config, persist-credentials: false }
+      - env: { V: '${{ steps.v.outputs.V }}' }
+        run: |
+          set -euo pipefail
+          S=orca-server-bun-linux-$ARCH.tar.zst; mkdir f x; cd f
+          curl -fsSL --retry 3 -O "https://github.com/stablyai/orca/releases/download/v$V/$S" -O "https://github.com/stablyai/orca/releases/download/v$V/$S.sha256"
+          cat $S.sha256; zstd -dq $S -o ${S%.zst}; sha256sum --check --strict $S.sha256; tar -xf ${S%.zst} -C ../x; cd ..
+          test "$(ls x | wc -l)" = 1; cat x/*/VERSION; echo
+          grep -qF "$V" x/*/VERSION; grep -q "linux-$ARCH-glibc" x/*/VERSION; grep -q standalone-bun x/*/VERSION
+          file -b x/*/orcad/orcad; [ $ARCH = arm64 ] && W=aarch64 || W=x86-64; file -b x/*/orcad/orcad | grep -q "$W"
+          mkdir a; gzip -1 -c f/${S%.zst} > a/orca-server-linux-$ARCH.tar.gz
+          for image in ubuntu:24.04 debian:12-slim almalinux:8; do
+            echo "== $image"; docker run --rm --init -v "$PWD/a:/artifacts:ro" -v "$PWD/repo/config/scripts/orcad-distribution/server-artifact:/smoke:ro" -e ARCHIVE=orca-server-linux-$ARCH.tar.gz $image sh -ec 'mkdir -p /tmp/runtime; tar -xzf "/artifacts/$ARCHIVE" -C /tmp/runtime --strip-components=1; /tmp/runtime/orcad/orcad --orca-internal-child run-script /smoke/smoke-orcad-server-artifact.mjs --archive "/artifacts/$ARCHIVE"'
+          done
