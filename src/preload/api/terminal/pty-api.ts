@@ -178,6 +178,7 @@ export type PtyApi = PtyPaneAttachApi &
     reportLostPreviewInput?: (id: string) => void
     onLostPreviewInput?: (listener: (id: string) => void) => () => void
     onDroppedReconnectInput?: (listener: (ptyIds: string[]) => void) => () => void
+    onShellRestored?: (listener: (id: string) => void) => () => void
     onReconnected?: (listener: () => void) => () => void
     /** Distinguishes a detached pty:data listener from a dead push channel. */
     getPtyDataListenerCount: () => number

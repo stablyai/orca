@@ -439,13 +439,19 @@ it.each([
   expect(received).toEqual([])
 })
 
-it('refuses disconnected input and old delivery reports and probes only outstanding work', async () => {
+it('keeps gap input across restarts only for the same confirmed shell and drops stale credit', async () => {
   vi.resetModules()
   vi.useFakeTimers()
   const pair = createMockPortPair()
   const replacement = createMockPortPair()
   let current = pair
-  const ipc = Object.assign(new EventEmitter(), { send: vi.fn() })
+  const ipc = Object.assign(new EventEmitter(), {
+    send: vi.fn(),
+    invoke: async (_channel: string, opts: { sessionId: string; tabId: string }) => ({
+      id: opts.sessionId,
+      incarnationId: opts.tabId
+    })
+  })
   vi.doMock('electron', () => ({ ipcRenderer: ipc }))
   vi.doMock(import('#shared/backend/desktop-core-owner-switch'), async (importOriginal) => ({
     ...(await importOriginal()),
@@ -455,7 +461,7 @@ it('refuses disconnected input and old delivery reports and probes only outstand
     ...(await importOriginal()),
     acquireBackendPort: async () => ({
       port: current.rendererSide,
-      incarnation: current === pair ? 'one' : 'two'
+      incarnation: current === pair ? 'one' : current === replacement ? 'two' : 'three'
     })
   }))
   try {
@@ -483,6 +489,9 @@ it('refuses disconnected input and old delivery reports and probes only outstand
       expect.objectContaining({ ping: expect.any(String) })
     ])
     expect(ipc.send).toHaveBeenCalledOnce()
+    const attach = (sessionId: string, tabId = 'shell') =>
+      ptyApi.spawn({ cols: 80, rows: 24, sessionId, tabId })
+    await Promise.all(['b', 'c', 'd', 'timeout'].map((id) => attach(id)))
     ptyApi.write('b', 'lost', 'driving')
     ptyApi.write('moved', 'late', 'driving')
     ptyApi.write('c', 'confirmed', 'driving')
@@ -508,13 +517,52 @@ it('refuses disconnected input and old delivery reports and probes only outstand
     replacement.backendSide.toBackendPort().onMessage((frame) => replay.push(frame))
     pair.backendSide.close()
     await expect(pending).rejects.toThrow()
+    ptyApi.write('b', 'suffix\r', 'driving')
+    ptyApi.write('c', 'first', 'driving')
+    ptyApi.write('d', 'never', 'driving')
+    ptyApi.write('timeout', 'orphan', 'driving')
     ipc.emit('backend:connectionChanged', {}, { connected: true })
     await vi.advanceTimersByTimeAsync(0)
     expect(refused).toEqual(['a', 'moved', 'a', 'b'])
     expect(replay).toEqual([])
+    current = createMockPortPair()
+    current.backendSide.toBackendPort().onMessage((frame) => replay.push(frame))
+    ipc.emit('backend:connectionChanged', {}, { connected: false })
+    ptyApi.write('c', 'second', 'driving')
+    ipc.emit('backend:connectionChanged', {}, { connected: true })
+    await vi.advanceTimersByTimeAsync(0)
+    await attach('b')
+    await attach('d', 'other')
+    await attach('c')
+    ptyApi.write('c', 'third', 'driving')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(refused).toEqual(['a', 'moved', 'a', 'b', 'd'])
+    expect(replay).toEqual([
+      expect.objectContaining({
+        c: 'pty:write',
+        p: expect.objectContaining({ id: 'c', data: 'firstsecond', expectedIncarnationId: 'shell' })
+      })
+    ])
+    current.backendSide.postMessage({
+      t: 'pty',
+      c: 'pty:inputSettled',
+      p: { id: 'c', seq: Number.MAX_SAFE_INTEGER, ok: true }
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(replay).toHaveLength(2)
+    expect(replay[1]).toMatchObject({ p: { id: 'c', data: 'third' } })
+    current.backendSide.postMessage({
+      t: 'pty',
+      c: 'pty:inputSettled',
+      p: { id: 'c', seq: Number.MAX_SAFE_INTEGER - 1, ok: true }
+    })
+    await vi.advanceTimersByTimeAsync(60_000)
+    await attach('timeout')
+    expect(refused).toEqual(['a', 'moved', 'a', 'b', 'd', 'timeout'])
+    expect(replay).toHaveLength(2)
     offData()
     off?.()
-    replacement.backendSide.close()
+    current.backendSide.close()
   } finally {
     pair.backendSide.close()
     vi.useRealTimers()

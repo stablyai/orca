@@ -1,3 +1,4 @@
+import { createReconnectInput } from './pty-reconnect-input'
 import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 import { readWindowKindArgument } from '#shared/window-ownership/window-identity-arguments'
@@ -31,6 +32,18 @@ function reportDropped(): void {
   droppedReconnectInputListeners.forEach((listener) => listener(ids))
 }
 
+const reconnect = createReconnectInput((id) => {
+  droppedReconnectInputPtyIds.add(id)
+  reportDropped()
+})
+
+export function observePtyReply<T>(
+  reply: Promise<T>,
+  terminal: (value: T) => { id: string; incarnationId?: string } | undefined
+): Promise<T> {
+  return direct ? reconnect.observe(reply, terminal) : reply
+}
+
 function beginInput(id: string): InputProgress {
   const state = progress.get(id) ?? { sent: 0, settled: 0 }
   if (!state.sent) {
@@ -54,7 +67,12 @@ function settleInput(id: string, state: InputProgress, ok: boolean): void {
 function forgetInput(payload: unknown): void {
   if (payload && typeof payload === 'object' && 'id' in payload && typeof payload.id === 'string') {
     progress.delete(payload.id)
-    droppedReconnectInputPtyIds.delete(payload.id)
+    reconnect.forget(
+      payload.id,
+      'incarnationId' in payload && typeof payload.incarnationId === 'string'
+        ? payload.incarnationId
+        : undefined
+    )
   }
 }
 
@@ -62,16 +80,25 @@ if (direct) {
   backendUsageTransport.onConnectionChanged((connected) => {
     if (!connected) {
       portOpen = false
-      for (const id of progress.keys()) {
-        droppedReconnectInputPtyIds.add(id)
-      }
+      reconnect.disconnected(progress.keys())
       progress.clear()
     }
   })
-  onPortOpen((replacement) => {
+  onPortOpen((replacement, restarted) => {
     portOpen = true
+    reconnect.connected(restarted)
     if (!replacement) {
       onStream('pty:exit', forgetInput)
+      onStream('pty:detached', (payload) => {
+        if (
+          payload &&
+          typeof payload === 'object' &&
+          'id' in payload &&
+          typeof payload.id === 'string'
+        ) {
+          reconnect.forget(payload.id)
+        }
+      })
       onStream('pty:inputSettled', (payload) => {
         if (
           !payload ||
@@ -83,6 +110,9 @@ if (direct) {
           !('ok' in payload) ||
           typeof payload.ok !== 'boolean'
         ) {
+          return
+        }
+        if (reconnect.settled(payload.id, payload.seq, payload.ok)) {
           return
         }
         const state = progress.get(payload.id)
@@ -118,9 +148,7 @@ export function writePty(payload: {
     ipcRenderer.send('pty:write', payload)
   } else if (payload.inputKind !== 'driving') {
     sendStream({ t: 'pty', c: 'pty:write', p: payload })
-  } else if (!portOpen) {
-    droppedReconnectInputPtyIds.add(payload.id)
-  } else {
+  } else if (reconnect.tryHold(payload.id, payload.data) === undefined) {
     const state = beginInput(payload.id)
     try {
       if (sendStream({ t: 'pty', c: 'pty:write', p: { ...payload, seq: state.sent } })) {
@@ -141,11 +169,14 @@ const writeAccepted: PtyApi['writeAccepted'] = async (id, data, inputKind, optio
   const request = { ...payload, requireWriteSettlement: 'typing' }
   // Verified controls and chat sends own their failure UI.
   if (options?.requireWriteSettlement) {
-    return portOpen ? invokePty<boolean>('pty:writeAccepted', request) : false
+    return !portOpen || reconnect.hasHold(id)
+      ? false
+      : invokePty<boolean>('pty:writeAccepted', request)
   }
-  if (!portOpen) {
-    droppedReconnectInputPtyIds.add(id)
-    return false
+  // Admit paste chunks before remount can retire the pane queue or strand Ctrl+C behind it.
+  const held = reconnect.tryHold(id, data)
+  if (held !== undefined) {
+    return held
   }
   const state = beginInput(id)
   let ok = false
@@ -162,6 +193,20 @@ const writeAccepted: PtyApi['writeAccepted'] = async (id, data, inputKind, optio
 export function invokePty<T>(channel: string, payload: unknown): Promise<T> {
   if (!direct) {
     return ipcRenderer.invoke(channel, payload)
+  }
+  if (
+    (channel === 'pty:kill' || channel === 'pty:killFenced') &&
+    payload &&
+    typeof payload === 'object' &&
+    'id' in payload &&
+    typeof payload.id === 'string'
+  ) {
+    reconnect.forget(
+      payload.id,
+      'expectedIncarnationId' in payload && typeof payload.expectedIncarnationId === 'string'
+        ? payload.expectedIncarnationId
+        : undefined
+    )
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The same registered IPC handler supplies the bridge's typed return value on both transports.
   return invokeDirect(channel, payload) as Promise<T>
@@ -200,6 +245,7 @@ export const ptyReconnectApi: Partial<
     PtyApi,
     | 'writeAccepted'
     | 'onReconnected'
+    | 'onShellRestored'
     | 'onDeliveryReset'
     | 'onDroppedReconnectInput'
     | 'reportLostPreviewInput'
@@ -209,6 +255,7 @@ export const ptyReconnectApi: Partial<
   ? {
       writeAccepted,
       onReconnected,
+      onShellRestored: reconnect.onRestored,
       onDeliveryReset,
       onDroppedReconnectInput,
       ...(readWindowKindArgument(process.argv) === 'dashboard'

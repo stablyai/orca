@@ -8,7 +8,7 @@ import {
   isTerminalInputTooLargeWithDeferredMeasurement,
   iterateTerminalInputChunks
 } from '#shared/terminal/input/terminal-input'
-import { ptyOwnership } from '../../../providers/pty/ownership-state'
+import { ptyIncarnationById, ptyOwnership } from '../../../providers/pty/ownership-state'
 import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
@@ -26,6 +26,7 @@ export type PtyWritePayload = {
   data: string
   inputKind: TerminalInputKind
   seq?: number
+  expectedIncarnationId?: string
   requireWriteSettlement?: true | 'typing'
   /** The startup-dialog card this choice was clicked on; refused unless the screen still reads as it. */
   requireStartupDialog?: string
@@ -75,6 +76,12 @@ export function createPtyWriteInput(deps: {
     ) {
       return false
     }
+    if (
+      args.expectedIncarnationId !== undefined &&
+      (!args.expectedIncarnationId || ptyIncarnationById.get(id) !== args.expectedIncarnationId)
+    ) {
+      return false
+    }
     noteRendererPtyInput(args)
     const chunks = iterateTerminalInputChunks(data)
     const first = chunks.next()
@@ -85,7 +92,7 @@ export function createPtyWriteInput(deps: {
     if (second.done) {
       return writeChunk(provider, id, first.value, verify)
     }
-    return writePtyProviderInputChunks(provider, id, chunks, first.value, second.value, verify)
+    return writePtyProviderInputChunks(provider, args, chunks, first.value, second.value, verify)
   }
 
   const acceptedSettlement = (id: string, settlement: WriteSettlement): boolean => {
@@ -155,17 +162,24 @@ export function createPtyWriteInput(deps: {
 
   const writePtyProviderInputChunks = async (
     provider: IPtyProvider,
-    id: string,
+    args: PtyWritePayload,
     chunks: Iterator<string>,
     firstChunk: string,
     secondChunk: string,
     verify: Verification
   ): Promise<boolean> => {
+    const { id } = args
     try {
       let chunk: IteratorResult<string> = { done: false, value: firstChunk }
       let nextChunk: IteratorResult<string> = { done: false, value: secondChunk }
       let wroteChunk = false
       while (!chunk.done) {
+        if (
+          args.expectedIncarnationId !== undefined &&
+          ptyIncarnationById.get(id) !== args.expectedIncarnationId
+        ) {
+          return false
+        }
         const accepted = writeChunk(provider, id, chunk.value, verify)
         if (!(typeof accepted === 'boolean' ? accepted : await accepted)) {
           if (wroteChunk) {

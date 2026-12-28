@@ -1,5 +1,4 @@
 import { useAppStore } from '@/store/index'
-import { isPtyDetachedFromWindow } from '@/runtime/window-ownership/pty-ownership-release-hold'
 import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { locateTerminalTab } from '@/store/terminals/ownership/terminal-tab-location'
@@ -356,7 +355,11 @@ export async function requestTerminalPaneRecovery(request: RecoveryRequest): Pro
   cancelPendingRecoveryRetry(request.tabId)
   if (request.endpointReplaced) {
     // Arm quarantine only after confirmed remount or a refused recovery would suppress valid input.
-    armTerminalInputQuarantine(request.tabId)
+    armTerminalInputQuarantine(
+      request.tabId,
+      Date.now(),
+      request.ptyId ? new Set(request.ptyIds ?? [request.ptyId]) : undefined
+    )
     if (undeliveredInput) {
       notifyTerminalInputNotSent(request.tabId)
     }
@@ -400,9 +403,7 @@ export function notifyDroppedReconnectInput(droppedInputPtyIds: readonly string[
     }
   }
   for (const id of dropped) {
-    if (isPtyDetachedFromWindow(id)) {
-      notifyTerminalInputNotSent(id)
-    }
+    notifyTerminalInputNotSent(id)
   }
 }
 

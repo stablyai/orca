@@ -16,6 +16,7 @@ import {
   invokePty,
   getPtyDataListenerCount,
   writePty,
+  observePtyReply,
   ptyReconnectApi
 } from './pty-direct-port-bridge'
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
@@ -121,11 +122,18 @@ export const ptySessionControlApi = {
     antigravityAccountNotice?: TerminalLaunchResult['antigravityAccountNotice']
     shellReadyArmed?: boolean
     effectiveShellOverride?: string
-  }> => ipcRenderer.invoke('pty:spawn', opts),
+  }> =>
+    observePtyReply<Awaited<ReturnType<PtyApi['spawn']>>>(
+      ipcRenderer.invoke('pty:spawn', opts),
+      (result) => result
+    ),
   attachPane: (
     request: PaneAttachRequest
   ): Promise<PaneAttachReply<Awaited<ReturnType<PtyApi['spawn']>>>> =>
-    ipcRenderer.invoke('pty:attachPane', request),
+    observePtyReply<Awaited<ReturnType<PtyApi['attachPane']>>>(
+      ipcRenderer.invoke('pty:attachPane', request),
+      (reply) => (reply.state === 'attached' ? reply.terminal : undefined)
+    ),
   write: (id: string, data: string, inputKind: TerminalInputKind): void => {
     writePty({ id, data, inputKind })
   },

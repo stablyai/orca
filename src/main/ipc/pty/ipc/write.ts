@@ -58,14 +58,19 @@ export function installPtyWriteIpcHandlers(deps: {
     }
     const { id, seq } = args
     const numbered = typeof seq === 'number' && Number.isSafeInteger(seq) && seq > 0
-    const write = numbered ? writePtyInputSettled : writePtyInput
+    const write = (): boolean | Promise<boolean> => {
+      if (args.expectedIncarnationId !== undefined && !isHoldingWindowForPty(event, id)) {
+        return false
+      }
+      return numbered ? writePtyInputSettled(args) : writePtyInput(args)
+    }
     const run = (): boolean | Promise<boolean> => {
       if (isActiveManagedAuthBlocked() || !isHoldingWindowForPty(event, id)) {
         return false
       }
       return runAfterHeldInput(id, () => {
         const claimTail = hostViewportClaimTails.get(id)
-        return claimTail ? claimTail.then((claimed) => claimed && write(args)) : write(args)
+        return claimTail ? claimTail.then((claimed) => claimed && write()) : write()
       })
     }
     if (!numbered) {

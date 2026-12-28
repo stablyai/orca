@@ -1,3 +1,4 @@
+import { restoreQuarantinedShell } from '../../input/terminal-input-quarantine'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
@@ -124,6 +125,10 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
   })
   if (unsubscribeDroppedInput) {
     unsubscribes.push(unsubscribeDroppedInput)
+  }
+  const unsubscribeRestored = window.api.pty.onShellRestored?.(restoreQuarantinedShell)
+  if (unsubscribeRestored) {
+    unsubscribes.push(unsubscribeRestored)
   }
   const unsubscribeReconnect = window.api.pty.onReconnected?.(() => {
     hostReconnectHandlers?.onReconnected()

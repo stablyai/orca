@@ -13,6 +13,7 @@ const LINE_TERMINATORS = ['\r', '\n', '\x03']
 
 type QuarantineEntry = {
   armedAt: number
+  pending?: Set<string>
   /** null until the first quarantined byte, so the idle gate cannot fire on the
    *  re-attach delay itself. */
   lastInputAt: number | null
@@ -25,14 +26,26 @@ function containsLineTerminator(data: string): boolean {
 }
 
 /** Arm only when write rejection may mean endpoint replacement; same-shell recovery has no mangled suffix to suppress. */
-export function armTerminalInputQuarantine(tabId: string, now: number = Date.now()): void {
+export function armTerminalInputQuarantine(
+  tabId: string,
+  now: number = Date.now(),
+  pending?: Set<string>
+): void {
   // Prune expired entries so tabs closed mid-quarantine do not retain them forever.
   for (const [otherTabId, entry] of quarantineByTabId) {
     if (now - entry.armedAt >= QUARANTINE_MAX_MS) {
       quarantineByTabId.delete(otherTabId)
     }
   }
-  quarantineByTabId.set(tabId, { armedAt: now, lastInputAt: null })
+  quarantineByTabId.set(tabId, { armedAt: now, lastInputAt: null, pending })
+}
+
+export function restoreQuarantinedShell(id: string): void {
+  for (const [tabId, entry] of quarantineByTabId) {
+    if (entry.pending?.delete(id) && !entry.pending.size && entry.lastInputAt === null) {
+      quarantineByTabId.delete(tabId)
+    }
+  }
 }
 
 /**
