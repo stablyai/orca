@@ -3,7 +3,7 @@ id: no-inline-error-message
 language: typescript
 severity: error
 message: Call errorMessage(x) from src/shared/errors/error-message instead of spelling out the conditional.
-# src/main and src/renderer join once their own sweeps land.
+# no-inline-error-message-added covers src/main and src/renderer.
 files:
   - src/cli/**
   - src/shared/**
@@ -27,7 +27,7 @@ id: no-inline-error-message-tsx
 language: tsx
 severity: error
 message: Call errorMessage(x) from src/shared/errors/error-message instead of spelling out the conditional.
-# src/main and src/renderer join once their own sweeps land.
+# no-inline-error-message-added covers src/main and src/renderer.
 files:
   - src/cli/**
   - src/shared/**

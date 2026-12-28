@@ -39,7 +39,7 @@ export function readAttachmentProblem(value: unknown): AgentSessionAttachmentPro
 const AGENT_UPDATE_MAX_LENGTH = 64
 
 /** A release the agent must reach: a bounded version, never free text. */
-export function readAgentUpdate(value: unknown): value is string {
+function readAgentUpdate(value: unknown): value is string {
   return (
     typeof value === 'string' && value.length <= AGENT_UPDATE_MAX_LENGTH && isValidAppVersion(value)
   )
@@ -60,4 +60,15 @@ export function readAgentSwitchFailure(value: unknown): AgentSessionAgentSwitchF
     return undefined
   }
   return { toAgent: value.toAgent.trim(), cause: value.cause }
+}
+
+/** What a `modelUnavailable` fact adds to its kind. */
+export function readModelFailureFields(value: {
+  agentUpdate?: unknown
+  modelConfirmedGone?: unknown
+}) {
+  return {
+    ...(readAgentUpdate(value.agentUpdate) ? { agentUpdate: value.agentUpdate } : {}),
+    ...(value.modelConfirmedGone === true ? { modelConfirmedGone: true as const } : {})
+  }
 }

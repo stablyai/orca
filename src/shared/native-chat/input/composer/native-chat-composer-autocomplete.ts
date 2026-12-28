@@ -9,6 +9,7 @@ import type {
 import {
   buildNativeChatPickerItems,
   type NativeChatPickerItem,
+  type ScannedPickerSkill,
   type NativeChatSkillDiscoverySnapshot
 } from './native-chat-picker-items'
 import {
@@ -177,16 +178,19 @@ function deriveSlashAutocomplete(
   }
 }
 
-/** Scanned names take the agent's prefix so they match the names its session reports. */
+/** Match the invocation names used in the agent's session report. */
 export function nativeChatPickerScannedSkills(
   profile: NativeChatAgentProfile | null,
   skills: readonly DiscoveredSkill[]
-): readonly DiscoveredSkill[] {
+): readonly ScannedPickerSkill[] {
   if (!profile) {
     return []
   }
   const namePrefix = profile.skillNamePrefix ?? ''
   return skills.map((skill) => {
+    if (skill.invocationName) {
+      return { ...skill, name: skill.invocationName, displayName: skill.name }
+    }
     const name = `${namePrefix}${pluginSkillName(skill) ?? skill.name}`
     return name === skill.name ? skill : { ...skill, name }
   })

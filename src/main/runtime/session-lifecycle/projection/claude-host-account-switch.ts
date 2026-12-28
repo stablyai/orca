@@ -37,12 +37,19 @@ export type ClaudePane = {
   pty: RuntimePtyWorktreeRecord
   paneKey: string
   session: AgentProviderSessionMetadata | null
+  cannotFollow?: true
 }
 
 export type ClaudePaneRestart = ClaudePane & {
   session: AgentProviderSessionMetadata
   /** Only a person's answer to Ask may discard what is typed in the prompt. */
   keepsUnsentText: boolean
+}
+
+export type RestartedClaudePane = {
+  session: AgentProviderSessionMetadata
+  /** `undefined`: switches kept landing while it restarted, so its account is unknown. */
+  accountId: string | null | undefined
 }
 
 export type AskedClaudeMove = {

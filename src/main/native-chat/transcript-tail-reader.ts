@@ -33,6 +33,7 @@ import { wslTranscriptFsRefusal } from './transcript-filesystem/wsl-transcript-f
 import { isZstdTranscriptPath } from './transcript-streaming/transcript-zstd-decompression'
 import { readZstdNativeChatTranscriptTailFile } from './transcript-streaming/transcript-zstd-tail-reader'
 import { HOST_COPY } from '../../shared/host-copy/host-copy'
+import { errorMessage } from '../../shared/errors/error-message'
 
 export const MAX_NATIVE_CHAT_TRANSCRIPT_RECORD_BYTES = 2 * 1024 * 1024
 
@@ -310,7 +311,6 @@ export async function readNativeChatTranscriptTail(
     }
   } catch (error) {
     signal?.throwIfAborted()
-    const message = error instanceof Error ? error.message : String(error)
-    return isENOENT(error) ? { error: message, notFound: true } : { error: message }
+    return { error: errorMessage(error), ...(isENOENT(error) ? { notFound: true } : {}) }
   }
 }

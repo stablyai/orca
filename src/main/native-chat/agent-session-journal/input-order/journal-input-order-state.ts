@@ -1,9 +1,9 @@
-import { memoryJournalMap } from '../journal-memory-collections'
-import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
+import { memoryJournalMap } from '../in-memory/journal-memory-collections'
+import { orchestrationMailNotice } from '#shared/agent-session/journal/agent-session-message-source'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { LegacyQueueCardIndex } from './legacy-queue-card-index'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalReducerState } from '../projection/journal-reducer'
 import type { JournalRow, JournalSubmissionRow } from '../durable-rows/journal-row-schema'
 import type {

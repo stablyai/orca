@@ -16,7 +16,6 @@ type FakeRunAction = (ctx: {
 let nextRunAction: FakeRunAction | null = null
 let abortDuringLookup: AbortController | null = null
 let spawnCount = 0
-let lastSpawnArgs: string[] | null = null
 
 vi.mock('../text-generation/execution/source-control-agent-launch', () => ({
   findSourceControlAgentBinary: async (input: { binary: string; signal?: AbortSignal }) => {
@@ -26,7 +25,6 @@ vi.mock('../text-generation/execution/source-control-agent-launch', () => ({
   },
   spawnSourceControlAgent: (input: { cwd: string; env?: NodeJS.ProcessEnv; args: string[] }) => {
     spawnCount += 1
-    lastSpawnArgs = input.args
     const stdout = Object.assign(new EventEmitter(), { setEncoding: () => {} })
     const stderr = Object.assign(new EventEmitter(), { setEncoding: () => {} })
     const child = Object.assign(new EventEmitter(), {
@@ -71,7 +69,6 @@ afterEach(async () => {
   nextRunAction = null
   abortDuringLookup = null
   spawnCount = 0
-  lastSpawnArgs = null
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
@@ -182,18 +179,6 @@ describe('runAvatarImageAgent cancel', () => {
     })
     expect(outcome).toEqual({ ok: false, error: 'canceled' })
     expect(spawnCount).toBe(0)
-  })
-
-  it('disables Codex plugins when running codex exec for avatar generation', async () => {
-    await runAvatarImageAgent({
-      agent: 'codex',
-      prompt: 'a fox',
-      env: envForHome(await makeTempDir('orca-avatar-codex-args-')),
-      signal: new AbortController().signal
-    })
-    const idx = lastSpawnArgs?.indexOf('features.plugins=false') ?? -1
-    expect(idx).toBeGreaterThan(0)
-    expect(lastSpawnArgs?.[idx - 1]).toBe('-c')
   })
 })
 

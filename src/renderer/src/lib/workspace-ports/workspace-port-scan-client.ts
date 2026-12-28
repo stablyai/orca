@@ -16,12 +16,19 @@ import type {
 import { normalizeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { WORKSPACE_PORTS_HOST_SCOPED_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
 import { translate } from '@/i18n/i18n'
+import { hostCopyCodedText } from '@/lib/host-copy/host-copy-text'
+import { isRecord } from '#shared/validation/record'
 
 // Why: call-time so the reason follows the UI language instead of the module's first evaluation.
 const workspacePortsServerSshUpdateReason = (): string =>
   translate(
     'auto.lib.workspacePortScan.serverSshUpdateRequired',
     'Update the server to see ports on its SSH hosts.'
+  )
+const workspacePortManagementUnsupportedReason = (): string =>
+  translate(
+    'auto.lib.workspacePorts.managementUnsupported',
+    'The connected runtime does not support workspace port management yet.'
   )
 const WORKSPACE_PORT_RPC_TIMEOUT_MS = 15_000
 
@@ -40,10 +47,6 @@ const WORKSPACE_PORT_PLATFORMS = new Set<NodeJS.Platform | 'unknown'>([
   'win32'
 ])
 const WORKSPACE_PORT_PROTOCOLS = new Set<WorkspacePort['protocol']>(['http', 'https', 'unknown'])
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object'
-}
 
 function isOptionalString(value: unknown): boolean {
   return value === undefined || typeof value === 'string'
@@ -137,7 +140,8 @@ export async function runWorkspacePortScanForTarget(
         platform: 'unknown',
         scannedAt: Date.now(),
         ports: [],
-        unavailableReason: 'The connected runtime does not support workspace port management yet.'
+        unavailableReason: workspacePortManagementUnsupportedReason(),
+        requestFailed: true
       }
     }
     throw error
@@ -167,7 +171,8 @@ function isMethodNotFound(error: unknown): boolean {
 
 /** Ask the owning endpoint for this execution host; older servers scan only themselves and would falsely report server ports for SSH workspaces. */
 export async function scanWorkspacePortsOnExecutionHost(
-  host: HostScopedPortHost
+  host: HostScopedPortHost,
+  options: { background?: boolean } = {}
 ): Promise<WorkspacePortHostScanResult> {
   const { target } = host.route
   if (
@@ -185,7 +190,7 @@ export async function scanWorkspacePortsOnExecutionHost(
       host.route,
       'workspacePorts.scanHost',
       { worktree: toRuntimeWorktreeSelector(host.worktreeId) },
-      { timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS }
+      { timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS, background: options.background }
     )
   } catch (error) {
     if (isMethodNotFound(error)) {
@@ -209,22 +214,53 @@ export async function scanWorkspacePortsOnExecutionHost(
   return { ...scan, executionHostId: scannedHostId }
 }
 
+/** A host's refusal to stop a port, in the UI language; OS errors and unknown codes stay as sent. */
+function localizeWorkspacePortKillResult(result: WorkspacePortKillResult): WorkspacePortKillResult {
+  return result.ok
+    ? result
+    : { ...result, reason: hostCopyCodedText(result.reasonCode, result.reason) }
+}
+
+/** Stops a workspace-owned process on this desktop or a paired runtime. */
+export async function requestWorkspacePortKill(
+  target: RuntimeClientTarget,
+  args: { repoId: string; pid: number; port: number }
+): Promise<WorkspacePortKillResult> {
+  if (target.kind === 'local') {
+    return localizeWorkspacePortKillResult(await window.api.workspacePorts.kill(args))
+  }
+  try {
+    return localizeWorkspacePortKillResult(
+      await callRuntimeRpc<WorkspacePortKillResult>(target, 'workspacePorts.kill', args, {
+        timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS
+      })
+    )
+  } catch (error) {
+    if (isMethodNotFound(error)) {
+      return { ok: false, reason: workspacePortManagementUnsupportedReason() }
+    }
+    throw error
+  }
+}
+
 /** Stops a row on the host it was scanned on; the server refuses when the workspace moved. */
 export async function killWorkspacePortOnExecutionHost(
   host: HostScopedPortHost,
   row: { scannedHostId: string; pid: number; port: number }
 ): Promise<WorkspacePortKillResult> {
   try {
-    return await callHostRoute<WorkspacePortKillResult>(
-      host.route,
-      'workspacePorts.killHost',
-      {
-        worktree: toRuntimeWorktreeSelector(host.worktreeId),
-        executionHostId: row.scannedHostId,
-        pid: row.pid,
-        port: row.port
-      },
-      { timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS }
+    return localizeWorkspacePortKillResult(
+      await callHostRoute<WorkspacePortKillResult>(
+        host.route,
+        'workspacePorts.killHost',
+        {
+          worktree: toRuntimeWorktreeSelector(host.worktreeId),
+          executionHostId: row.scannedHostId,
+          pid: row.pid,
+          port: row.port
+        },
+        { timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS }
+      )
     )
   } catch (error) {
     if (isMethodNotFound(error)) {

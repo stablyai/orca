@@ -4,8 +4,8 @@
  */
 import { ipcMain } from 'electron'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { LEGACY_RELAY_BRIDGE_CHANNELS as CHANNELS } from '../../../../shared/remote-runtime/relay/legacy-relay-bridge-contract'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { LEGACY_RELAY_BRIDGE_CHANNELS as CHANNELS } from '#shared/remote-runtime/relay/legacy-relay-bridge-contract'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import {
   isLegacyRelayBridgedPty,
@@ -81,7 +81,7 @@ export function registerLegacyRelayBridgeIpc(args: {
       return { status: 'not-bridged' }
     }
     // A deliberate close, as the kill routes record, so its exit reads as an operator close.
-    runtime?.()?.markPtyStopRequested(args.data.ptyId)
+    runtime?.()?.markPtyStopRequested(args.data.ptyId, 'operator')
     reattachRepaint.forget(args.data.ptyId)
     const { closeLegacyRelayPane } = await loadLegacyRelayBridge()
     return closeLegacyRelayPane(args.data.ptyId)

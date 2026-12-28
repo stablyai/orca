@@ -21,6 +21,7 @@ import { readCodexAutoReviewDenial } from '../../../../shared/agent-session/requ
 import { classifyProviderFrame } from './provider-frame-disposition'
 import { hookOutcomeRowBody } from '../../../../shared/agent-session/journal/agent-session-hook-outcome'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export type UnhandledProviderFrameJournalItem = {
   body: AgentJournalPlainStatusItem
@@ -39,7 +40,7 @@ function serializeProviderPayload(payload: unknown): string {
     const serialized = JSON.stringify(payload)
     return serialized === undefined ? String(payload) : serialized
   } catch (error) {
-    return `[unserializable payload: ${error instanceof Error ? error.message : String(error)}]`
+    return `[unserializable payload: ${errorMessage(error)}]`
   }
 }
 

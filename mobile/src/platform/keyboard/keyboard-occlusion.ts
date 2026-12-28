@@ -1,11 +1,23 @@
 import { useEffect, useState } from 'react'
-import { Dimensions, Keyboard } from 'react-native'
-import { subscribeReservedRegionChanges } from '../../layout/reserved-regions'
+import { Dimensions, Keyboard, type KeyboardMetrics } from 'react-native'
+import { subscribeKeyboardInset } from '../../layout/reserved-regions'
 import { hostOs } from '../host-os'
 
 export type SoftKeyboardState = { readonly height: number; readonly visible: boolean }
 
 const CLOSED: SoftKeyboardState = { height: 0, visible: false }
+
+// iOS frames are window-relative, and a resized iPad window can leave some or all of the keyboard outside it.
+function keyboardWindowOverlap({ screenX, screenY, width, height }: KeyboardMetrics): number {
+  if (hostOs() !== 'ios') {
+    return height
+  }
+  const window = Dimensions.get('window')
+  if (screenX >= window.width || screenX + width <= 0) {
+    return 0
+  }
+  return Math.max(0, Math.min(window.height, screenY + height) - Math.max(0, screenY))
+}
 
 // Use iOS will-events to animate with the keyboard, Android did-events where will-events do not exist. Share one subscription for height and visibility.
 export function useSoftKeyboard(): SoftKeyboardState {
@@ -34,6 +46,8 @@ type KeyboardSubscriber = {
 }
 const subscribers = new Set<KeyboardSubscriber>()
 let observing = false
+// Undefined while hidden, or until the first event.
+let reportedHeight: number | undefined
 let interactiveDragActive = false
 let flushInteractiveDrag: (() => void) | null = null
 
@@ -53,9 +67,10 @@ function observeSoftKeyboard(): void {
   const showEvent = hostOs() === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow'
   const hideEvent = hostOs() === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide'
   let hiding = false
-  let visible = false
   let pending: (() => void) | null = null
   const reportHeight = (height: number, duration: number) => {
+    // Set while held too: later drag frames are compared with the newest height, not the last one given out.
+    reportedHeight = height
     if (interactiveDragActive) {
       pending = () => reportHeight(height, duration)
       return
@@ -72,29 +87,42 @@ function observeSoftKeyboard(): void {
   // App-lifetime observation preserves explicit hide even between subscriber mounts.
   Keyboard.addListener(showEvent, (event) => {
     hiding = false
-    visible = true
-    reportHeight(event.endCoordinates.height, event.duration)
+    reportHeight(keyboardWindowOverlap(event.endCoordinates), event.duration)
   })
   Keyboard.addListener(hideEvent, (event) => {
     hiding = true
-    visible = false
+    reportedHeight = undefined
     pending = null
     for (const subscriber of subscribers) {
       subscriber.onHide(event.duration)
     }
   })
   if (hostOs() === 'ios') {
-    Keyboard.addListener('keyboardWillChangeFrame', (event) => {
-      const { screenY, height } = event.endCoordinates
-      // Hide frames keep a height; only show can reopen after an explicit hide.
-      if (hiding || screenY >= Dimensions.get('window').height || screenY + height <= 0) {
-        return
+    const correctHeight = (height: number, duration: number) => {
+      const changed = height !== (reportedHeight ?? 0)
+      reportedHeight = height
+      if (changed) {
+        reportHeight(height, duration)
       }
-      reportHeight(height, event.duration)
+    }
+    Keyboard.addListener('keyboardWillChangeFrame', (event) => {
+      const overlap = keyboardWindowOverlap(event.endCoordinates)
+      // No overlap can be a dismissal ahead of its hide; the native inset reports a keyboard that moved outside.
+      if (!hiding && overlap > 0) {
+        correctHeight(overlap, event.duration)
+      }
     })
-    subscribeReservedRegionChanges(({ keyboardInset }) => {
-      if (visible && keyboardInset !== undefined && keyboardInset > 0) {
-        reportHeight(keyboardInset, 0)
+    // iPadOS posts only this for a keyboard outside the window, sometimes after a willShow with a wrong frame.
+    Keyboard.addListener('keyboardDidShow', (event) => {
+      // An interrupted opening settles with no height just before its hide.
+      if (event.endCoordinates.height > 0) {
+        hiding = false
+        correctHeight(keyboardWindowOverlap(event.endCoordinates), event.duration)
+      }
+    })
+    subscribeKeyboardInset((keyboardInset) => {
+      if (!hiding) {
+        correctHeight(keyboardInset, 0)
       }
     })
   }
@@ -114,12 +142,14 @@ export function subscribeSoftKeyboard(
 
 // Seed late subscribers from metrics; iOS can still report open between willHide and didHide.
 export function currentSoftKeyboardHeight(): number {
-  return Keyboard.metrics()?.height ?? 0
+  const metrics = Keyboard.metrics()
+  // The metrics frame goes stale when a resize moves the window; the reported height does not.
+  return metrics ? (reportedHeight ?? keyboardWindowOverlap(metrics)) : 0
 }
 
-// Native keyboard events always report a height; the web sibling returns null when zoom hides it.
+// The keyboard's own height, even outside the window; the web sibling returns null when zoom hides it.
 export function measuredSoftKeyboardHeight(): number | null {
-  return currentSoftKeyboardHeight()
+  return Keyboard.metrics()?.height ?? 0
 }
 
 export function useKeyboardOcclusion(): number {

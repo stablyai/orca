@@ -18,11 +18,8 @@ import {
   isMobileGitUnavailableReply,
   readMobileGitRefusal
 } from './mobile-git-status'
-import {
-  SELECTOR_RETRY_COUNT,
-  SELECTOR_RETRY_DELAY_MS,
-  wait
-} from './mobile-source-control-screen-state'
+import { SELECTOR_RETRY_COUNT, SELECTOR_RETRY_DELAY_MS } from './mobile-source-control-screen-state'
+import { sleep } from '../../../../src/shared/timers/sleep'
 
 /** The key a tap or a pushed route notes for this workspace's Source Control opening. */
 export function gitStatusOpenKey(worktreeId: string): string {
@@ -38,7 +35,7 @@ async function readGitStatus(
   worktreeId: string,
   revalidating: boolean,
   lineStats = true,
-  /** A user act (opening this screen, pull-to-refresh, Retry) may start a stopped WSL distro (E9). */
+  /** A user act (opening this screen, pull-to-refresh, Retry) may start a stopped WSL distro. */
   wakeWslDistro = false
 ): Promise<GitStatusRead> {
   for (let attempt = 0; ; attempt += 1) {
@@ -67,7 +64,7 @@ async function readGitStatus(
           translate('sourceControl.loaders.loadFailed', 'Unable to load source control')
       )
     }
-    await wait(SELECTOR_RETRY_DELAY_MS)
+    await sleep(SELECTOR_RETRY_DELAY_MS)
   }
 }
 

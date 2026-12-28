@@ -1,5 +1,5 @@
 import type { ProviderRelayOpenWork } from './provider-relay-attached-agents'
-import { createListenerSet } from '../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** A chat whose agent is one part of a shared relayed agent (a pooled app-server's thread). */
 export type PooledProviderRelayChat = {
@@ -32,11 +32,6 @@ export function registerPooledProviderRelayChat(
 
 export function pooledProviderRelayChat(chatKey: string): PooledProviderRelayChat | undefined {
   return pooled.get(chatKey)
-}
-
-/** Quit waits only when a chat here can be handed off (scanned once, at quit). */
-export function pooledProviderRelayChatsPresent(): boolean {
-  return quitWork.size > 0 || [...pooled.values()].some((chat) => chat.keepable())
 }
 
 /** Runs once quit begins, before chats are evicted. */

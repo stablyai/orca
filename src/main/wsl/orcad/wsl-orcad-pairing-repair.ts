@@ -15,6 +15,7 @@ import { OrcadManagedPairingRepairFailedError } from '../../managed-server/lifec
 import { notifyManagedOrcadPairingRepaired } from '../../managed-server/lifecycle/orcad-managed-pairing-repaired-listener'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { type WslOrcadHostTransport, createWslOrcadHostTransport } from './wsl-orcad-host-transport'
+import { endWithWslSetUp } from './wsl-orcad-set-up-stop-fence'
 import type { WslOrcadPairingRecovery } from './wsl-orcad-pairing-identity'
 import {
   assertBackgroundStillRunning,
@@ -44,7 +45,7 @@ export function liveWslOrcadPairingRepairDeps(
         distro: (await record(environment.id)).distro,
         label: environment.name
       }
-      // A no-boot connect's repair runs after its deploy, under its still-held stop fence (E9). A
+      // A no-boot connect's repair runs after its deploy, under its still-held stop fence. A
       // terminate nothing has reported yet leaves no note or mark, so each wsl.exe (a loop's too)
       // first proves the distro runs: a live loop's answer, else a running list.
       const connection = createWslOrcadHostTransport({ target })
@@ -54,6 +55,7 @@ export function liveWslOrcadPairingRepairDeps(
           (requestedAt) => proveBackgroundRunningNow(target.distro, requestedAt)
         )
       }
+      endWithWslSetUp(target.distro, connection)
       return { target, connection }
     },
     readReadiness: async (access) => {

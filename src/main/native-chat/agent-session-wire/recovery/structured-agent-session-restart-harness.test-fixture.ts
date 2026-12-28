@@ -1,6 +1,6 @@
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   StructuredAgentSessionSendSettlement,
   type SendSettlementJournal
@@ -61,7 +61,7 @@ export async function createRestartHarness(input: Parameters<typeof seedRestartS
 
   const wiredSurfaces = structuredAgentSessionRestartResumeSurfaces(
     {
-      revealSession: async () => ({ readable: true }),
+      reads: { revealSession: async () => ({ readable: true }) },
       send: async (_caller, params) => {
         await params.beforeRun?.()
         const {

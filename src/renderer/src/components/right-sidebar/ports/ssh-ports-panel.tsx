@@ -21,7 +21,10 @@ import { SshDetectedPortRow } from './ssh-detected-port-row'
 import { SshPortForwardDialog, type PortForwardDialogState } from './ssh-port-forward-dialog'
 import type { PortForwardOwner } from './port-forward-owner'
 import { openForwardedUrlInSystemBrowser } from '@/lib/workspace-ports/forwarded-url-system-browser-open'
-import { portForwardKey, portForwardRemoteHost } from './port-forward-remote-host'
+import {
+  portForwardKey,
+  portForwardRemoteHost
+} from '@/lib/workspace-ports/port-forward-remote-host'
 
 const NO_UNRESTORED: readonly UnrestoredPortForward[] = []
 
@@ -177,6 +180,8 @@ export function SshPortsPanel({
             type="button"
             className="flex items-center gap-1 w-full text-left mb-1"
             onClick={() => setForwardedCollapsed((v) => !v)}
+            aria-expanded={!forwardedCollapsed}
+            aria-controls="ssh-forwarded-ports-section"
           >
             <span className="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
               {t('auto.components.right.sidebar.PortsPanel.ddbe58d74e', 'Forwarded')}
@@ -192,24 +197,26 @@ export function SshPortsPanel({
               )}
             />
           </button>
-          {!forwardedCollapsed &&
-            allForwards.map((entry) => (
-              <SshForwardedPortRow
-                key={entry.id}
-                owner={owner}
-                entry={entry}
-                onEdit={() => handleEdit(entry)}
-                onOpenInBrowser={(event) => handleOpenForwardInBrowser(entry, event)}
-              />
-            ))}
-          {!forwardedCollapsed &&
-            unrestoredForwards.map((forward) => (
-              <SshUnrestoredPortRow
-                key={`${forward.localPort}:${forward.remoteHost}:${forward.remotePort}`}
-                targetId={activeConnectionId}
-                forward={forward}
-              />
-            ))}
+          {!forwardedCollapsed && (
+            <div id="ssh-forwarded-ports-section">
+              {allForwards.map((entry) => (
+                <SshForwardedPortRow
+                  key={entry.id}
+                  owner={owner}
+                  entry={entry}
+                  onEdit={() => handleEdit(entry)}
+                  onOpenInBrowser={(event) => handleOpenForwardInBrowser(entry, event)}
+                />
+              ))}
+              {unrestoredForwards.map((forward) => (
+                <SshUnrestoredPortRow
+                  key={`${forward.localPort}:${forward.remoteHost}:${forward.remotePort}`}
+                  targetId={activeConnectionId}
+                  forward={forward}
+                />
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -219,6 +226,8 @@ export function SshPortsPanel({
             type="button"
             className="flex items-center gap-1 w-full text-left mb-1"
             onClick={() => setDetectedCollapsed((v) => !v)}
+            aria-expanded={!detectedCollapsed}
+            aria-controls="ssh-detected-ports-section"
           >
             <span className="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
               {t('auto.components.right.sidebar.PortsPanel.36b1b2984a', 'Detected')}
@@ -234,14 +243,17 @@ export function SshPortsPanel({
               )}
             />
           </button>
-          {!detectedCollapsed &&
-            allDetected.map((port) => (
-              <SshDetectedPortRow
-                key={`${port.targetId}-${port.host}-${port.port}`}
-                port={port}
-                onForward={() => handleForwardDetected(port)}
-              />
-            ))}
+          {!detectedCollapsed && (
+            <div id="ssh-detected-ports-section">
+              {allDetected.map((port) => (
+                <SshDetectedPortRow
+                  key={`${port.targetId}-${port.host}-${port.port}`}
+                  port={port}
+                  onForward={() => handleForwardDetected(port)}
+                />
+              ))}
+            </div>
+          )}
         </div>
       )}
 

@@ -1,3 +1,4 @@
+import { AGENT_PROMPT_SUBMIT } from '#shared/agent-launch/startup/agent-prompt-injection'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   MAILBOX_POINTER_ENTER_ATTEMPTED,
@@ -12,13 +13,14 @@ import type {
   OrchestrationMailboxDeliveryFlight,
   OrchestrationMailboxPointerState
 } from './mailbox-pointer-state'
-import type { WriteSettlement } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
-import type { LaunchedAgentForeground } from '../../../terminal/wait/launched-agent-foreground'
+import type { OrchestrationMailboxPointerHolds } from './mailbox-pointer-holds'
+import type { WriteSettlement } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
+import type { LaunchedAgentForeground } from '../../../terminal/wait/launched-agent-foreground-verdict'
 import type { DeferredPointerComposerState } from '../../../terminal/input/agent-composer-draft-reader'
 
 const MAX_UNREADABLE_DEFERRED_RESUMES = 15
 
-/** How a typed notice's Enter is confirmed; see armMailNoticeSubmitCheck. */
+/** How a typed notice's Enter is confirmed; see HeldAgentPromptRetries.armMailNoticeSubmitCheck. */
 export type OrchestrationPointerSubmitCheck = {
   armSubmitCheck: (
     handle: string,
@@ -33,6 +35,8 @@ export type OrchestrationPointerSubmitCheck = {
 type PointerSubmitDependencies = {
   mailboxOwner: OrchestrationMailboxOwner
   state: OrchestrationMailboxPointerState
+  holds: OrchestrationMailboxPointerHolds
+  getRunningTurnStart: (ptyId: string) => number | null
   getDb: () => OrchestrationDb | null
   resolveSubmitTarget: (ptyId: string) => OrchestrationMailboxPointerSubmitTarget | null
   isLeafPtyProvenAbsent: (ptyId: string) => Promise<boolean>
@@ -45,6 +49,7 @@ type PointerSubmitDependencies = {
   verifyDeferredPointerInComposer?: (ptyId: string, pointer: string) => DeferredPointerComposerState
   armDeliveryRecheck?: (ptyId: string) => void
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
+  readSubmitInput?: (ptyId: string) => Promise<string>
   settle: (
     ptyId: string,
     flight: OrchestrationMailboxDeliveryFlight,
@@ -79,6 +84,7 @@ export function submitOrchestrationMailboxPointer(
   let finalizeReservation = true
   let preserveAmbiguousDelivery = false
   let deferredUntilIdle = false
+  let queuedInTurn: number | null = null
   let expectedPhase = MAILBOX_POINTER_WRITE_ATTEMPTED
   const messageIds = input.messages.map((message) => message.id)
   const reservationTarget = {
@@ -105,6 +111,7 @@ export function submitOrchestrationMailboxPointer(
           return
         }
       }
+      const submitInput = (await deps.readSubmitInput?.(input.ptyId)) ?? AGENT_PROMPT_SUBMIT
       const foreground = (await deps.confirmForegroundBeforeEnter?.(input.ptyId)) ?? 'agent'
       if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
         finalizeReservation = false
@@ -185,9 +192,9 @@ export function submitOrchestrationMailboxPointer(
         }
         preserveAmbiguousDelivery = true
         const db = deps.getDb()
-        if (db?.markMailboxPointerEnterAttempted(messageIds, reservationTarget)) {
+        if (db?.mailboxPointers.markMailboxPointerEnterAttempted(messageIds, reservationTarget)) {
           expectedPhase = MAILBOX_POINTER_ENTER_ATTEMPTED
-        } else if (db?.areUnreadMessages(input.mailboxHandle, messageIds) !== false) {
+        } else if (db?.inbox.areUnreadMessages(input.mailboxHandle, messageIds) !== false) {
           // Unread mail lost its claim to an earlier Enter or a release; read mail still gets its Enter.
           return
         }
@@ -200,7 +207,8 @@ export function submitOrchestrationMailboxPointer(
             deps.resolveSubmitTarget(input.ptyId)?.processIncarnation ===
               input.expectedTarget.processIncarnation
         )
-        const enterSettlement = await deps.writePty(input.ptyId, '\r')
+        queuedInTurn = deps.getRunningTurnStart(input.ptyId)
+        const enterSettlement = await deps.writePty(input.ptyId, submitInput)
         submitted = enterSettlement.outcome === 'accepted'
         if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
           finalizeReservation = false
@@ -239,7 +247,11 @@ export function submitOrchestrationMailboxPointer(
       if (finalizeReservation) {
         if (clearAndRedrive) {
           try {
-            deps.getDb()?.releaseMailboxPointerEnter(messageIds, reservationTarget, [expectedPhase])
+            deps
+              .getDb()
+              ?.mailboxPointers.releaseMailboxPointerEnter(messageIds, reservationTarget, [
+                expectedPhase
+              ])
           } catch {
             // Runtime teardown can close the DB while this delayed submit is settling.
             rollbackPersisted = false
@@ -249,14 +261,28 @@ export function submitOrchestrationMailboxPointer(
             // Submitted, or left in the same terminal with no redrive: that terminal took it.
             deps
               .getDb()
-              ?.settleMailboxPointerEnter(messageIds, reservationTarget, [expectedPhase], {
-                taker: { kind: 'terminal', handle: input.expectedTarget.terminal.handle },
-                // A refused Enter, or one left in the prompt, starts no turn.
-                inTurn: submitted && !releaseWithoutRedrive
-              })
+              ?.mailboxPointers.settleMailboxPointerEnter(
+                messageIds,
+                reservationTarget,
+                [expectedPhase],
+                {
+                  taker: { kind: 'terminal', handle: input.expectedTarget.terminal.handle },
+                  // A refused Enter, or one left in the prompt, starts no turn.
+                  inTurn: submitted && !releaseWithoutRedrive
+                }
+              )
           } catch {
             // A surviving pending row is revalidated against live agent state after restart.
           }
+        }
+        if (submitted && !releaseWithoutRedrive) {
+          deps.holds.take(
+            input.ptyId,
+            input.mailboxHandle,
+            input.messages,
+            input.expectedTarget.processIncarnation,
+            queuedInTurn
+          )
         }
         released =
           submitted || clearAndRedrive || releaseWithoutRedrive

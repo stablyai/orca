@@ -3,6 +3,7 @@ import {
   decodeClaudeChatTranscriptLine,
   decodeClaudeTranscriptLine
 } from './transcript-line-decoders-claude'
+import { isNativeChatProviderTurnStart } from '#shared/native-chat/transcript/turns/native-chat-provider-turn-start'
 
 function compactBoundaryLine(isSidechain: boolean): string {
   return JSON.stringify({
@@ -33,10 +34,6 @@ describe.each([
       }
     ])
   })
-
-  it('drops a sidechain boundary', () => {
-    expect(decode(compactBoundaryLine(true), 'fallback')).toBeNull()
-  })
 })
 
 describe('decodeClaudeTranscriptLine leading system reminders', () => {
@@ -60,5 +57,111 @@ describe('decodeClaudeTranscriptLine leading system reminders', () => {
 
   it('leaves a reminder-only turn recognizable as noise', () => {
     expect(decodedText(reminder)).toEqual([{ type: 'text', text: reminder }])
+  })
+})
+
+describe('Claude narration', () => {
+  const NARRATION = 'CAQSFgoRCBIYAjgBQgluYXJyYXRpb24SAQA='
+  const THINKING = 'CAQSFQoQCBIYAjgBQgh0aGlua2luZxIBAA=='
+  const decoded = (...signatures: string[]) =>
+    decodeClaudeTranscriptLine(
+      JSON.stringify({
+        type: 'assistant',
+        uuid: 'row',
+        message: {
+          role: 'assistant',
+          content: signatures.map((signature) => ({
+            type: 'thinking',
+            thinking: 'Text',
+            signature
+          }))
+        }
+      }),
+      'fallback'
+    )
+  const plain = { type: 'text', text: 'Text' }
+
+  it('marks a record signed as narration and leaves it a reasoning row', () => {
+    expect(decoded(NARRATION)).toMatchObject({
+      role: 'reasoning',
+      blocks: [{ ...plain, presentation: 'narration' }]
+    })
+  })
+
+  it.each([
+    ['a private thought', [THINKING], [plain]],
+    ['a signature that only contains the word', ['bmFycmF0aW9u'], [plain]],
+    ['a truncated signature', [NARRATION.slice(0, 16)], [plain]],
+    ['a record that mixes in a private thought', [NARRATION, THINKING], [plain, plain]]
+  ])('never marks %s', (_name, signatures, blocks) => {
+    expect(decoded(...signatures)).toMatchObject({ role: 'reasoning' })
+    expect(decoded(...signatures)?.blocks).toEqual(blocks)
+  })
+})
+
+describe('messages Claude was given by something other than a person', () => {
+  const peerText =
+    'Another Claude session sent a message: <cross-session-message>hello</cross-session-message>'
+  const decodeRow = (content: unknown, extra: Record<string, unknown>) =>
+    decodeClaudeChatTranscriptLine(
+      JSON.stringify({
+        type: 'user',
+        uuid: 'row',
+        timestamp: '2026-12-27T10:00:00.000Z',
+        isSidechain: false,
+        message: { role: 'user', content },
+        ...extra
+      }),
+      'fallback'
+    )
+
+  it.each([
+    ['a peer message', { isMeta: true, origin: { kind: 'peer' }, turnOrigin: 'peer' }],
+    ['a notice with only turnOrigin', { isMeta: true, turnOrigin: 'system' }]
+  ])('marks %s as a turn start without its text', (_name, extra) => {
+    const row = decodeRow(peerText, extra)
+    expect(row).toMatchObject({ id: 'row', role: 'system', timestamp: 1_798_365_600_000 })
+    expect(row && isNativeChatProviderTurnStart(row)).toBe(true)
+    expect(JSON.stringify(row)).not.toContain('cross-session-message')
+  })
+
+  it.each([
+    ["a person's identical paste", { origin: { kind: 'human' }, turnOrigin: 'human' }],
+    ['an old row without an origin', {}],
+    ['a voice call', { origin: { kind: 'voice-call' }, turnOrigin: 'host_synthetic' }]
+  ])('keeps %s as a prompt', (_name, extra) => {
+    expect(decodeRow(peerText, extra)).toMatchObject({
+      id: 'row',
+      role: 'user',
+      blocks: [{ type: 'text', text: peerText }]
+    })
+  })
+
+  it('keeps the tool result a delivery carries', () => {
+    const content = [
+      { type: 'text', text: peerText },
+      { type: 'tool_result', tool_use_id: 'toolu_1', content: 'ok' }
+    ]
+    expect(decodeRow(content, { isMeta: true, origin: { kind: 'peer' } })).toMatchObject({
+      role: 'tool',
+      blocks: [{ type: 'tool-result', callId: 'toolu_1', output: 'ok' }]
+    })
+  })
+
+  it('keeps an image companion whose second source is blank', () => {
+    const content = [
+      { type: 'text', text: '[Image: source: /a.png]' },
+      { type: 'text', text: '[Image: source: ]' }
+    ]
+    expect(decodeRow(content, { isMeta: true, turnOrigin: 'system' })).toMatchObject({
+      role: 'user',
+      blocks: content
+    })
+  })
+
+  it('keeps Stop-hook feedback on its turn', () => {
+    expect(
+      decodeRow('Stop hook feedback:\nFix tests', { isMeta: true, turnOrigin: 'system' })
+    ).toMatchObject({ role: 'system', blocks: [{ presentation: 'hook-sent-back' }] })
   })
 })

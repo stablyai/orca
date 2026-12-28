@@ -10,7 +10,13 @@ export type TerminalKeydownIntent = {
   terminalKeyTargetSupportsEvents: boolean
 }
 
-export function installTerminalKeydownIntent(session: ConnectPanePtySession): void {
+type TerminalKeydownIntentSession = TerminalKeydownIntent &
+  Pick<
+    ConnectPanePtySession,
+    'setPendingTerminalInputIntent' | 'pane' | 'sampleVisiblePaneForegroundAgent'
+  >
+
+export function installTerminalKeydownIntent(session: TerminalKeydownIntentSession): void {
   session.onTerminalKeyDown = (event: KeyboardEvent): void => {
     if (isPlainEscapeKeyEvent(event)) {
       session.setPendingTerminalInputIntent('plain-escape')

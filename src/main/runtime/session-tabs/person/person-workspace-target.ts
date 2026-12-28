@@ -1,14 +1,14 @@
 // A teammate's own tab list in a shared agent's Home is a workspace of its own on the host (`person:`),
 // saved in the teammates' session partition. Clients still address the Home; this maps a call to it.
-import type { Bot } from '../../../../shared/bot-types'
-import type { BotHomeOf } from '../../../../shared/bots/bot-home-of'
+import type { Bot } from '#shared/bot-types'
+import type { BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey,
   parsePersonWorkspaceKey,
   personWorkspaceKey
-} from '../../../../shared/workspace/identity/person-workspace-key'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/person-workspace-key'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   callerTabPerson,
   homeTabListOf,

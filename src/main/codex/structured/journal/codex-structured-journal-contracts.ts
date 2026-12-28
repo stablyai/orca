@@ -1,5 +1,7 @@
+import type { RestoredCodexOrder } from './codex-turn-ordinals'
 import type { CodexMcpAppCapture } from '../mcp-apps/codex-mcp-apps'
 import type { CodexJournalRequestOrigin } from './codex-structured-journal-translation-turn-state'
+import type { AgentJournalBoundedPayload } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import type {
@@ -8,7 +10,10 @@ import type {
 } from '../turns/codex-structured-dispatch-echo'
 import type { AgentSessionDeltaCoalescerDeps } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import type { CodexStructuredSessionEvent } from '../session-lifecycle/codex-structured-session-state'
+import type {
+  CodexSession,
+  CodexStructuredSessionEvent
+} from '../session-lifecycle/codex-structured-session-state'
 import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 import type { CodexThreadItem } from '../items/codex-thread-item-identity'
 import type { CodexHelperName } from '../items/codex-collab-agent-item-translation'
@@ -16,7 +21,13 @@ import type { StructuredAgentSessionCommandRun } from '../../../native-chat/agen
 
 export type CodexJournalItemNotification = Pick<
   Extract<CodexStructuredSessionEvent, { type: 'notification' }>,
-  'threadId' | 'method' | 'params' | 'observedAt' | 'dispatchSequenceAtReceipt'
+  | 'threadId'
+  | 'method'
+  | 'params'
+  | 'observedAt'
+  | 'dispatchSequenceAtReceipt'
+  | 'helperSnapshot'
+  | 'helperRevision'
 >
 
 export type CodexActiveJournalItem = {
@@ -85,7 +96,12 @@ export type CodexJournalTranslator = {
   resolvePrompt: (journalItemId: string) => void
   flush: () => void
   /** A kept agent's running turn: its messages, in order, keep the ordinals the live run gave them. */
-  seedTurnOrdinals: (threadId: string, turnId: string, messageItemIds: readonly string[]) => void
+  seedTurnOrdinals: (
+    threadId: string,
+    turnId: string,
+    messageItemIds: readonly string[],
+    restored?: RestoredCodexOrder
+  ) => void
   /** Rows history import left running, by `codexTurnItemKey`. */
   seedSavedRows: (rows: ReadonlyMap<string, AgentJournalItemIdentity> | undefined) => void
   /** A kept agent's running items, from Codex's history: a replay from mid-item keeps their fields. */
@@ -97,9 +113,15 @@ export type CodexJournalTranslator = {
     identities?: readonly (AgentJournalItemIdentity | undefined)[]
   ) => AgentJournalItemIdentity[]
   /** The output a kept command's row already saved, so what streams next continues after it. */
-  seedRunningOutput: (threadId: string, itemId: string, output: string | null) => void
+  seedRunningOutput: (threadId: string, itemId: string, output: AgentJournalBoundedPayload) => void
   /** A kept agent's turns as Codex reports them at reattach; a replay never reopens a finished one. */
   seedKeptTurns: (threadId: string, turns: readonly CodexKeptTurnState[]) => void
+  /** Commands Codex no longer runs, whose exit no frame reported: their rows end interrupted. */
+  settleGoneCommands: (
+    owner: Pick<CodexSession, 'fence' | 'acquisitionGeneration'>,
+    threadId: string,
+    itemIds: readonly string[]
+  ) => CodexJournalTranslationAdmission
   dispose: () => void
 }
 

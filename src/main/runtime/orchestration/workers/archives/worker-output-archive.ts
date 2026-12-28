@@ -8,7 +8,7 @@ import {
   type OrchestrationWorkerReadFallbackReason
 } from '../../../../../shared/orchestration/workers/orchestration-worker-output'
 import { isWslHookRelayConnectionId } from '../../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import type { WorkerTerminalReleaseRuntime } from '../../terminal-authority/release/worker-terminal-release-runtime'
+import type { AgentWorkersPart } from '../agent-workers-part'
 import type {
   WorkerTerminalArchiveKind,
   WorkerTerminalArchiveRow,
@@ -32,6 +32,8 @@ export type WorkerOutputReference = {
   processIncarnation?: string
   /** The provider transcript a terminal worker's reader opens. */
   sessionId?: string
+  /** Only a session observed at release can resume a live transcript cursor. */
+  providerSessionKey?: ExactWorkerProviderSession['providerSession']['key']
   transcriptPath?: string
   wslDistro?: string
   /** Why a terminal worker left no transcript to read. */
@@ -80,7 +82,7 @@ export type WorkerOutputArchiveCapture = {
 
 /** Record where a worker's output lives before its terminal or session closes. */
 export function captureWorkerOutputReference(args: {
-  runtime: Pick<WorkerTerminalReleaseRuntime, 'getExactWorkerProviderSession'>
+  workers: Pick<AgentWorkersPart, 'getExactWorkerProviderSession'>
   terminalHandle: string
   attachedAtMs: number
   /** Present when the worker IS a structured session; its chat history is its output. */
@@ -99,7 +101,7 @@ export function captureWorkerOutputReference(args: {
       }
     }
   }
-  const session = args.runtime.getExactWorkerProviderSession(args.terminalHandle, args.attachedAtMs)
+  const session = args.workers.getExactWorkerProviderSession(args.terminalHandle, args.attachedAtMs)
   const unreachable = transcriptUnreachableReason(session)
   if (!session || unreachable) {
     return {
@@ -117,6 +119,7 @@ export function captureWorkerOutputReference(args: {
       agent: session.agent,
       processIncarnation: session.processIncarnation,
       sessionId: session.providerSession.id,
+      providerSessionKey: session.providerSession.key,
       ...(transcriptPath ? { transcriptPath } : {}),
       ...(session.wslDistro ? { wslDistro: session.wslDistro } : {})
     }
@@ -238,6 +241,10 @@ export function readWorkerOutputReference(
     if (value) {
       reference[name] = value
     }
+  }
+  const key = fields.get('providerSessionKey')
+  if (key === 'session_id' || key === 'conversation_id') {
+    reference.providerSessionKey = key
   }
   return fallbackReason ? { ...reference, fallbackReason } : reference
 }

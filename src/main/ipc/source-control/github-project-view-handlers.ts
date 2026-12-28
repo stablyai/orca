@@ -1,5 +1,5 @@
 import { registerIpcHandlers, type IpcHandleRegistrar } from '../lazy-ipc-group'
-import type { GitHubProjectViewChannel } from '../../../shared/github/github-ipc-channels'
+import type { GitHubProjectViewChannel } from '#shared/github/github-ipc-channels'
 import { runAsDefaultWslCliUserAct } from '../../git/command-runner/hosted-cli/default-wsl-cli-fallback'
 import type {
   AddIssueCommentBySlugArgs,
@@ -19,7 +19,7 @@ import type {
   UpdateProjectItemFieldArgs,
   UpdatePullRequestBySlugArgs,
   WakeWslDistroArg
-} from '../../../shared/github/projects/project-request-types'
+} from '#shared/github/projects/project-request-types'
 import {
   addIssueCommentBySlug,
   deleteIssueCommentBySlug,
@@ -43,7 +43,7 @@ import { updateIssueBySlug } from '../../github/project-view/mutations'
 import { updateIssueTypeBySlug } from '../../github/project-view/issue-type-mutation'
 import { updatePullRequestBySlug } from '../../github/project-view/pull-request-mutation'
 
-// Only a click (the renderer sets wakeWslDistro) may start the stopped distro gh lives in (E9); the
+// Only a click (the renderer sets wakeWslDistro) may start the stopped distro gh lives in; the
 // same reads also run from mount effects on a restored page, which must stay gated.
 function wakeOnClick<T>(args: WakeWslDistroArg | undefined, act: () => Promise<T>): Promise<T> {
   return args?.wakeWslDistro === true ? runAsDefaultWslCliUserAct(act) : act()

@@ -4,7 +4,7 @@ import {
   buildProcessTableIndex,
   collectDescendantsFromIndex,
   getProcessTableIndex
-} from '../../../../shared/process-observation/tables/process-table-index'
+} from '#shared/process-observation/tables/process-table-index'
 
 const MSYS_BASH_IMAGE = 'bash.exe'
 const WSL_IMAGE = 'wsl.exe'

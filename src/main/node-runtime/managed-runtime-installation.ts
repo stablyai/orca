@@ -8,6 +8,7 @@ import type {
   ManagedRuntimeOperation,
   ManagedRuntimeProgram
 } from '../../shared/agent-launch/installation/managed-runtime-install'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { MainHttpClient } from '../network/http-client'
 import { RevisionedState, type RevisionClock } from '../runtime/events/revisioned-state'
 import {
@@ -308,7 +309,7 @@ export class ManagedRuntimeInstallation {
       await this.autoUpdater.forget().catch(() => undefined)
       this.publish(run, { phase: 'succeeded' })
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       this.publish(run, { phase: 'failed', error: message })
     } finally {
       this.running = this.running === run ? null : this.running
