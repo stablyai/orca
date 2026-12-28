@@ -142,8 +142,16 @@ export function useEmulatorScreenKeyboard({
     }
   }, [canInteract, setCaptureActive])
 
-  // Input still held when the pane closes or changes device must not reach a device afterwards.
-  useEffect(() => () => heldInput.clear(), [deviceId, heldInput])
+  // `syncKeyboardLayout` changes with the device: input held for the old one is dropped, and capture syncs the new one.
+  useEffect(() => {
+    if (captureActiveRef.current) {
+      syncKeyboardLayout()
+    }
+    return () => {
+      layoutSyncIdRef.current += 1
+      heldInput.clear()
+    }
+  }, [heldInput, syncKeyboardLayout])
 
   const enableKeyboardCapture = useCallback(() => {
     if (canInteract) {
