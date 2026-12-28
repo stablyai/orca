@@ -88,22 +88,19 @@ function assertOpenFiles(session: WorkspaceSessionState, owns: OwnsKey): void {
 }
 
 function assertMarkdownScope(session: WorkspaceSessionState, owns: OwnsKey): void {
-  const markdownFileIdCounts = new Map<string, number>()
+  // Two workspaces of one folder share a bare filePath; scope is membership, not uniqueness.
+  const openFileIds = new Set<string>()
   for (const [ownerKey, files] of Object.entries(session.openFilesByWorktree ?? {})) {
     if (!owns(ownerKey)) {
       continue
     }
     for (const file of files) {
-      for (const fileId of [
-        file.filePath,
-        ownedEditorFileId(file.filePath, ownerKey, file.runtimeEnvironmentId)
-      ]) {
-        markdownFileIdCounts.set(fileId, (markdownFileIdCounts.get(fileId) ?? 0) + 1)
-      }
+      openFileIds.add(file.filePath)
+      openFileIds.add(ownedEditorFileId(file.filePath, ownerKey, file.runtimeEnvironmentId))
     }
   }
   for (const fileId of Object.keys(session.markdownFrontmatterVisible ?? {})) {
-    if (markdownFileIdCounts.get(fileId) !== 1) {
+    if (!openFileIds.has(fileId)) {
       throw new Error('orcad_migration_dormant_workspace_session_markdown_scope_invalid')
     }
   }
