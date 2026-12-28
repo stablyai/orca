@@ -39,6 +39,22 @@ export function aiVaultHostScopeLabel(
     : option.label
 }
 
+export function aiVaultHostScopeSearchText(
+  option: AiVaultHostScopeOption,
+  displayLabel = option.label
+): string {
+  const parsed = parseExecutionHostId(option.id)
+  const rawTarget =
+    parsed?.kind === 'runtime'
+      ? parsed.environmentId
+      : parsed?.kind === 'ssh'
+        ? parsed.targetId
+        : ''
+  return rawTarget && rawTarget !== option.id
+    ? `${displayLabel} ${rawTarget} ${option.id}`
+    : `${displayLabel} ${option.id}`
+}
+
 export function useAiVaultExecutionHostScope(args: {
   activeWorktreeId: string | null
   resumeTargetState: AiVaultSessionResumeTargetState

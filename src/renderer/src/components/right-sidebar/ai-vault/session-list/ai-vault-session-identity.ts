@@ -28,7 +28,9 @@ export function reuseAiVaultListResult(
     issues === current.issues &&
     current.cancelled === incoming.cancelled &&
     current.hiddenRowCount === incoming.hiddenRowCount &&
-    current.scanId === incoming.scanId
+    current.scanId === incoming.scanId &&
+    current.wslReaderPreparing === incoming.wslReaderPreparing &&
+    (current.scannedAt === '') === (incoming.scannedAt === '')
   ) {
     return current
   }
