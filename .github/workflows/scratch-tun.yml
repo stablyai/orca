@@ -13,6 +13,7 @@ env:
   GH_TOKEN: ${{ github.token }}
 jobs:
   servers:
+    if: github.ref_name == 'nwparker/scratch-tun-go'
     strategy:
       fail-fast: false
       matrix:
@@ -54,7 +55,7 @@ jobs:
       - run: |
           set -euo pipefail
           pnpm build:packages; node config/scripts/development/launch/run-electron-vite-targets-in-parallel.mjs --targets=main
-          ls -laS out/main/*.js | head -30; ls -laS out/main/chunks | head -15; du -sh out/main
+          ls -laS out/main | sed -n 1,25p; ls -laS out/main/chunks | sed -n 1,8p; du -sh out/main
           mkdir ~/files; for f in main-runtime backend-entry daemon-entry; do (printf 'return;'; cat out/main/$f.js) > ~/files/$f.cjs; done
           gh run download 52178204402 -R "$GITHUB_REPOSITORY" -n server-x64 -D ~/dl; tar -C ~ --zstd -xf ~/dl/lab.tar.zst --wildcards 'lab/slots/base/*/orcad-server.js'
           (printf 'return;'; cat ~/lab/slots/base/*/orcad-server.js) > ~/files/orcad-server.cjs; ls -la ~/files
