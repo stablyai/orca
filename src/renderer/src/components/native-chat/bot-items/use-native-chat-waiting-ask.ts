@@ -1,4 +1,6 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { useShallow } from '@/store/shallow'
+import { getLiveItem, liveItemKey, subscribeLiveItem } from './bot-item-live-cache'
 import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
 import { useBotNeedsYouLists } from '@/components/bots/hosts/use-bot-needs-you-items'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
@@ -50,6 +52,42 @@ export function useNativeChatWaitingAsk(
   const owners = useMemo(() => (hostId ? ids.map((id) => ({ hostId, id })) : []), [ids, hostId])
   const lists = useBotNeedsYouLists(owners)
   const now = useNow(60_000, owners.length > 0)
+  // A partially answered ask can still wait after its list question has been cleared.
+  const notedKeys = useReusedArrayIdentity(
+    useMemo(() => {
+      if (!hostId) {
+        return []
+      }
+      return questions.flatMap(({ botId, items }) =>
+        items
+          .filter((item) => item.questionId)
+          .map((item) => liveItemKey({ id: botId, hostId }, item.uid))
+      )
+    }, [questions, hostId])
+  )
+  const ambiguous = useMemo(() => {
+    const noted = new Set(notedKeys)
+    return owners.flatMap((owner, index) =>
+      (lists[index]?.items ?? []).flatMap((item) => {
+        if (botItemHostWaitingAsk(item) || isBotItemSnoozed(item, now)) {
+          return []
+        }
+        const key = liveItemKey(owner, item.uid)
+        return noted.has(key) ? [{ owner, key, uid: item.uid }] : []
+      })
+    )
+  }, [notedKeys, owners, lists, now])
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      const stops = ambiguous.map(({ owner, uid }) => subscribeLiveItem(owner, uid, notify))
+      return () => stops.forEach((stop) => stop())
+    },
+    [ambiguous]
+  )
+  const snapshot = useShallow((entries: typeof ambiguous) =>
+    entries.map(({ key }) => getLiveItem(key))
+  )
+  const live = useSyncExternalStore(subscribe, () => snapshot(ambiguous))
   return useMemo(() => {
     if (!home) {
       return null
@@ -63,6 +101,12 @@ export function useNativeChatWaitingAsk(
         }
       }
       byBot.set(owner.id, pending)
+    }
+    for (const [index, { owner, uid }] of ambiguous.entries()) {
+      const item = live[index]
+      if (item?.status === 'needs_you' && !isBotItemSnoozed(item, now)) {
+        byBot.get(owner.id)?.set(uid, botItemHostWaitingAsk(item))
+      }
     }
     let newest: Omit<NativeChatWaitingAsk, 'count'> | undefined
     let count = 0
@@ -92,5 +136,5 @@ export function useNativeChatWaitingAsk(
       }
     }
     return newest ? { ...newest, count } : null
-  }, [home, owners, lists, now, questions])
+  }, [home, owners, lists, now, questions, ambiguous, live])
 }

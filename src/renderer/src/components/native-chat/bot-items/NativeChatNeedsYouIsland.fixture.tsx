@@ -59,7 +59,7 @@ const ask: NativeChatMessage = {
 }
 
 const setup =
-  (waitingAsk: string | undefined, multiple = false) =>
+  (waitingAsk: string | undefined, multiple = false, partial = false) =>
   (): void =>
     stubBots([fixtureCos], undefined, {
       results: {
@@ -69,7 +69,7 @@ const setup =
                 {
                   uid: 'item-7',
                   status: 'needs_you',
-                  question: { eventId: waitingAsk, text: QUESTION },
+                  question: partial ? null : { eventId: waitingAsk, text: QUESTION },
                   snoozedUntil: null,
                   lastEventId: waitingAsk
                 },
@@ -229,4 +229,9 @@ export const olderQuestion = defineFixture({
   width: 720,
   interact: () => wait(500),
   render: () => <Chat longHistory />
+})
+
+export const partiallyAnswered = defineFixture({
+  ...olderQuestion,
+  setup: setup('e9', false, true)
 })
