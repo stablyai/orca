@@ -44,7 +44,14 @@ export type AiVaultResumeCommandSession = Pick<
   'agent' | 'sessionId' | 'cwd' | 'codexHome'
 > &
   Partial<
-    Pick<AiVaultSession, 'executionHostId' | 'executionHostPlatform' | 'resumeCommand' | 'filePath'>
+    Pick<
+      AiVaultSession,
+      | 'executionHostId'
+      | 'executionHostPlatform'
+      | 'resumeCommand'
+      | 'filePath'
+      | 'installedAgentCommand'
+    >
   >
 
 export type AiVaultResumeStartup = {
@@ -103,10 +110,11 @@ export function getAiVaultAgentProviderSession(
 function resumeCommandOverrides(
   args: AiVaultResumeStartupArgs
 ): NonNullable<GlobalSettings['agentCmdOverrides']> {
-  return {
-    ...args.settings?.agentCmdOverrides,
-    ...(args.commandOverride?.trim() ? { [args.session.agent]: args.commandOverride } : {})
-  }
+  const { agent, installedAgentCommand } = args.session
+  const overrides = args.settings?.agentCmdOverrides
+  const command =
+    args.commandOverride?.trim() || overrides?.[agent]?.trim() || installedAgentCommand
+  return { ...overrides, ...(command ? { [agent]: command } : {}) }
 }
 
 /** A resume run on the host itself: no prebuilt remote command. */
@@ -170,6 +178,7 @@ export function buildAiVaultLocalResumeStartup(
         ...(qoderCnHome ? { QODERCN_CONFIG_DIR: qoderCnHome } : {})
       },
       resumeInLaunchCwd: true,
+      keepForkArg: true,
       ...(session.agent === 'omp' && resumeFilePath ? { ompResumeFilePath: resumeFilePath } : {})
     })
     if (startupPlan) {

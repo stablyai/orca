@@ -1,4 +1,7 @@
-import { BROWSER_FAMILY_LABELS } from '../../../../shared/browser/browser-family-labels'
+import {
+  BROWSER_FAMILY_LABELS,
+  resolveBrowserFamilyInput
+} from '../../../../shared/browser/browser-family-labels'
 import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import {
   MAX_AGENT_COOKIE_IMPORT_SITES,
@@ -55,8 +58,9 @@ export async function importCookiesIntoRuntimeProfile(
     import('../../../browser/cookies/sources/browser-cookie-detection'),
     import('../../../browser/cookies/browser-cookie-import')
   ])
+  const requestedFamily = resolveBrowserFamilyInput(params.browserFamily)
   const browsers = await det.detectInstalledBrowsers()
-  let browser = browsers.find((candidate) => candidate.family === params.browserFamily)
+  let browser = browsers.find((candidate) => candidate.family === requestedFamily)
   if (!browser) {
     return browserCookieImportFailure('browserNotFound')
   }

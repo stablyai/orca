@@ -3,11 +3,11 @@ import { isDebuggerHeldOnlyForViewport } from '../cdp/debugger/electron-debugger
 import type { AgentBrowserBridge } from '../agent-browser/agent-browser-bridge'
 import type { BrowserManager } from '../guest-lifecycle/manager/browser-manager'
 import { getBrowserJavaScriptDialog } from '../guest-lifecycle/prompts/browser-javascript-dialogs'
-import { browserGuestShowsFormPost } from '../guest-lifecycle/browser-guest-freeing'
 import {
-  readBrowserGuestDiscardAdmission,
-  refreshBrowserGuestDiscardProtection
-} from '../guest-lifecycle/manager/registration/browser-guest-discard-protection'
+  browserGuestShowsFormPost,
+  captureFreeableBrowserGuest
+} from '../guest-lifecycle/browser-guest-freeing'
+import { readBrowserGuestDiscardAdmission } from '../guest-lifecycle/manager/registration/browser-guest-discard-protection'
 import {
   attemptBrowserGuestUnload,
   canAttemptBrowserGuestUnload
@@ -33,12 +33,12 @@ export function mustKeepOffscreenPage(
   browserPageId: string,
   contents: WebContents,
   deps: {
-    browserManager: Pick<BrowserManager, 'isAgentUsingPage' | 'getPopupPages'>
+    browserManager: Pick<BrowserManager, 'control' | 'getPopupPages'>
     bridge: Pick<AgentBrowserBridge, 'isRoutedPage' | 'holdsPageNetworkState'> | null
   }
 ): boolean {
   return (
-    deps.browserManager.isAgentUsingPage(browserPageId) ||
+    deps.browserManager.control.isAgentUsingPage(browserPageId) ||
     deps.bridge?.isRoutedPage(browserPageId) === true ||
     deps.bridge?.holdsPageNetworkState(browserPageId) === true ||
     getBrowserJavaScriptDialog(contents.id) !== null ||
@@ -166,7 +166,7 @@ export function probeOffscreenPageIdleFree(input: {
   isCurrent: () => boolean
   isEnabled: () => boolean
   isSaved: ((page: { browserPageId: string; worktreeId: string }) => boolean) | undefined
-  browserManager: Pick<BrowserManager, 'isAgentUsingPage' | 'getPopupPages'>
+  browserManager: Pick<BrowserManager, 'control' | 'getPopupPages'>
   bridge: Pick<AgentBrowserBridge, 'isRoutedPage' | 'holdsPageNetworkState'> | null
   freedPages: Map<string, OffscreenFreedPage>
   unloadProbes: Map<string, AbortController>
@@ -217,12 +217,13 @@ export function probeOffscreenPageIdleFree(input: {
   void attemptBrowserGuestUnload(guest, {
     signal: controller.signal,
     onRetryableAbort: restart,
-    prepare: (signal) => {
-      const history = guest.navigationHistory
-      entries = redactBrowserHistorySnapshot(history.getAllEntries())
-      index = history.getActiveIndex()
-      return refreshBrowserGuestDiscardProtection(guest, signal)
-    },
+    prepare: (signal) =>
+      captureFreeableBrowserGuest(guest, signal, () => {
+        const history = guest.navigationHistory
+        entries = redactBrowserHistorySnapshot(history.getAllEntries())
+        index = history.getActiveIndex()
+        return true
+      }),
     canClose,
     onDestroyed: () => {
       if (!input.isCurrent()) {

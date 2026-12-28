@@ -3,13 +3,13 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { BrowserError } from '../../browser/browser-error'
 import {
   DESKTOP_BROWSER_BRIDGE_SCOPE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE
-} from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
 
 /** The SSH host a bridged command came from, so its tabs can say who is driving them. */
 export type RemoteCliBrowserController = {
@@ -101,6 +101,14 @@ export function runOutsideRemoteCliBrowserScope<T>(work: () => T): T {
 
 export function assertRemoteCliBrowserAccess(webContentsId?: number): void {
   captureRemoteCliBrowserRevocation()(webContentsId)
+}
+
+/** Check access before placement, then forward both lifetimes through any remaining waits. */
+export function checkedBrowserCommandSignal(signal?: AbortSignal): AbortSignal | undefined {
+  assertRemoteCliBrowserAccess()
+  signal?.throwIfAborted()
+  const revoked = scope.getStore()?.revoked
+  return revoked && signal ? AbortSignal.any([revoked, signal]) : (revoked ?? signal)
 }
 
 export function resolveRemoteCliBrowserScopeSelector(

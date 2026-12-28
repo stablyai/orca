@@ -122,7 +122,7 @@ export function SourceControlFilterRow({
   )
   return (
     <div className={cn('min-w-0 flex-1', EXPLORER_QUERY_FIELD_CLASS)}>
-      <Search className="size-3 shrink-0 text-muted-foreground/80" />
+      <Search className="size-3 shrink-0 text-muted-foreground opacity-80 forced-colors:opacity-100" />
       <ImeInput
         ref={filterInputRef}
         data-testid="source-control-filter-input"

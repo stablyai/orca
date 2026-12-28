@@ -2,9 +2,14 @@ import { RuntimeConnectionChangedBeforeSendError } from '../../../runtime/rpc/ca
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { isOrchestrationMutation } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { createWebRuntimeTransportError } from './web-runtime-client-error'
 import type { WebRuntimePendingRequest } from './web-runtime-connection-frame-router'
 
 const REQUEST_TIMEOUT_MS = 30_000
+
+function requestTimeoutError(method: string): Error {
+  return createWebRuntimeTransportError('runtime_timeout', `Request timed out: ${method}`)
+}
 
 type WebRuntimeRequestRegistryOptions = {
   deviceToken: string
@@ -28,7 +33,7 @@ export class WebRuntimeRequestRegistry {
       const id = this.options.nextId()
       const timeout = window.setTimeout(() => {
         this.pending.delete(id)
-        reject(new Error(`Request timed out: ${method}`))
+        reject(requestTimeoutError(method))
       }, REQUEST_TIMEOUT_MS)
       this.pending.set(id, { method, resolve, reject, timeout })
       if (
@@ -54,6 +59,7 @@ export class WebRuntimeRequestRegistry {
       responseTimeoutMs?: number
       signal?: AbortSignal
       expectedConnectionEpoch?: number
+      beforeSend?: () => void
       onDispatched?: () => void
     }
   ): Promise<RuntimeRpcResponse<unknown>> {
@@ -67,6 +73,7 @@ export class WebRuntimeRequestRegistry {
     ) {
       throw new RuntimeConnectionChangedBeforeSendError(RUNTIME_CONNECTION_CHANGED_MESSAGE)
     }
+    callOptions?.beforeSend?.()
     return new Promise((resolve, reject) => {
       const id = this.options.nextId()
       const timeoutMs =
@@ -74,7 +81,7 @@ export class WebRuntimeRequestRegistry {
       const timeout = window.setTimeout(() => {
         this.pending.delete(id)
         cleanup()
-        reject(new Error(`Request timed out: ${method}`))
+        reject(requestTimeoutError(method))
       }, timeoutMs)
       const cleanup = (): void => {
         signal?.removeEventListener('abort', abort)

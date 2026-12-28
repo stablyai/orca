@@ -204,6 +204,9 @@ export function MobileTasksItemDetailContent({
   const isPullRequest =
     (actionItem.provider === 'github' && actionItem.source.type === 'pr') ||
     (actionItem.provider === 'gitlab' && actionItem.source.type === 'mr')
+  // An issue's comments share the description's read, so an empty list beside an unread one is unconfirmed.
+  const discussionUnread =
+    !isPullRequest && detailPayload.provider === 'github' && detailPayload.bodyUnavailable === true
   const facts = factRows(detailPayload, isPullRequest, openSubpage, t, colors)
   return (
     <>
@@ -238,9 +241,11 @@ export function MobileTasksItemDetailContent({
       />
       <View style={styles.body}>
         {detailPayload.comments.length === 0 ? (
-          <Text style={legacyStyles.detailMuted}>
-            {discussionSummary(t, detailPayload.comments.length)}
-          </Text>
+          discussionUnread ? null : (
+            <Text style={legacyStyles.detailMuted}>
+              {discussionSummary(t, detailPayload.comments.length)}
+            </Text>
+          )
         ) : (
           detailCommentGroups.map(renderDetailCommentGroup)
         )}

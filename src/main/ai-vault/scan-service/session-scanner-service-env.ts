@@ -61,8 +61,13 @@ const AGENT_ROOT_ENV_ALLOWLIST = [
   'QODERCN_CONFIG_DIR',
   'QODER_CLI_HOME',
   'QODER_CONFIG_DIR',
+  // Cursor Desktop follows the XDG config root on Linux.
+  'XDG_CONFIG_HOME',
   // OpenCode and migrated OMP stores follow the XDG data root.
-  'XDG_DATA_HOME'
+  'XDG_DATA_HOME',
+  'ZCODE_SESSION_DB',
+  'ZCODE_SESSION_DB_PATH',
+  'ZCODE_STORAGE_DIR'
 ] as const
 
 export function pickAllowedEnv(
@@ -112,7 +117,16 @@ export function buildRelayAiVaultServiceEnv(
   platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv {
   return pickAllowedEnv(
-    [...RUNTIME_ENV_ALLOWLIST, 'XDG_DATA_HOME', 'OPENCODE_DB', 'KIRO_HOME', 'DEVIN_HOME'],
+    [
+      ...RUNTIME_ENV_ALLOWLIST,
+      'XDG_DATA_HOME',
+      'OPENCODE_DB',
+      'KIRO_HOME',
+      'DEVIN_HOME',
+      'ZCODE_STORAGE_DIR',
+      'ZCODE_SESSION_DB_PATH',
+      'ZCODE_SESSION_DB'
+    ],
     baseEnv,
     platform
   )

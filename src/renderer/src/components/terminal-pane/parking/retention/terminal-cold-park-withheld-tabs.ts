@@ -4,7 +4,6 @@ import {
   getParkVerdictUnparkPinUntilMs,
   type ParkVerdictFlipRecord
 } from '../verdict/terminal-park-verdict-flip-telemetry'
-import '../output-watchers/terminal-parked-tab-watchers'
 import { canWatcherCoverParkedTerminalTab } from '../output-watchers/parked-terminal-tab-coverage'
 
 export type WithheldTerminalTabParking = {

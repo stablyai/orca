@@ -101,7 +101,10 @@ function toTarget(
     activate: () => {
       if (entry.open()) {
         // Reveal the opened bot even if the virtual list still needs to mount its row.
-        requestScrollToCurrentWorkspaceReveal({ highlight: false })
+        requestScrollToCurrentWorkspaceReveal({
+          highlight: false,
+          keyboardBotEntryKey: entry.entryKey
+        })
         return
       }
       // A row that can't open yet must not swallow the press: the next would land on it again.

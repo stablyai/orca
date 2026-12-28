@@ -2,7 +2,7 @@ import type { IpcMainEvent, WebContents, WebFrameMain } from 'electron'
 import {
   isAllowedStreamedClipboardFrameUrl,
   STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL
-} from '../../../../shared/browser/guest-lifecycle/browser-streamed-clipboard'
+} from '#shared/browser/guest-lifecycle/browser-streamed-clipboard'
 
 const armedGuests = new Map<number, WebContents>()
 const guestsNeedingResweep = new Set<number>()
