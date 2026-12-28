@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Read shared source snapshots with short reads and compare costs
+run-name: Identify repeat preflight writes and measure snapshot reuse
 on:
   workflow_dispatch:
 
@@ -9,9 +9,9 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Measure full, filtered and sparse reads plus a real focus scan
+    name: Count snapshot readers and compare individual source reads
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       GOMAXPROCS: '2'
@@ -26,95 +26,65 @@ jobs:
           persist-credentials: false
 
           ref: 9186c4e607bb0047edaf6ac23fe39b17bf7592b1
-          fetch-depth: 2
+          fetch-depth: 1
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
-          native-runtime: none
+          native-runtime: node
+          persist-native-cache: 'false'
           node-version: '24'
-      - name: Verify two runtimes and measure two orders against the same snapshot
+      - name: Measure snapshot readers, command costs and warmed repeat checks
         shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/reader"
-          export CANDIDATES="$RUNNER_TEMP/reader" RUNDIR="$RUNNER_TEMP/reader"
           set -euo pipefail
-          source=config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs
           test "$(git rev-parse HEAD)" = 9186c4e607bb0047edaf6ac23fe39b17bf7592b1
-          git show "HEAD^:$source" > "$CANDIDATES/before.mjs"
-          git show "HEAD:$source" > "$CANDIDATES/after.mjs"
-          cp config/scripts/static-analysis/tree-snapshot/tree-snapshot-reader.mjs "$CANDIDATES/"
-          node -v
-          cat > "$CANDIDATES/edge.mjs" <<'PROBE'
-          import {strict as assert} from 'node:assert'
-          import fs from 'node:fs'
-          import {join} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          const d=fs.realpathSync(process.env.CANDIDATES)
-          const {createTreeSnapshot,openTreeSnapshot}=await import(pathToFileURL(join(d,'after.mjs')))
-          const {openTreeSnapshot:before}=await import(pathToFileURL(join(d,'before.mjs')))
-          const root=fs.mkdtempSync(join(d,'boundary data '))
-          try{
-           const size=4*1024*1024
-           const cases=new Map([['empty.ts',''],['a.ts','head'],['oversize.js','x'.repeat(size+1)],['join.json','➡ж🛠️'],['exact.cjs','c'.repeat(size)],['missing.ts',null],['three.jsx','hello'.repeat(761111)],['note.txt','fallback'],['file name.ts','CODE'],['data.ts','Z'.repeat(size-11)],['last.ts','ñ!']])
-           for(const [p,t]of cases)if(t!==null)fs.writeFileSync(join(root,p),t)
-           const names=[...cases.keys()]
-           const env=await createTreeSnapshot(root,names)
-           Object.assign(process.env,env)
-           const snap=openTreeSnapshot(root)
-           const dir=env.ORCA_RATCHET_TREE_SNAPSHOT
-           const indexFile=join(dir,'index.json')
-           const index=JSON.parse(fs.readFileSync(indexFile,'utf8'))
-           assert.deepEqual(index.entries.map(([f])=>f),names.filter(n=>!['missing.ts','oversize.js','note.txt'].includes(n)))
-           assert.equal(openTreeSnapshot(process.cwd()),null)
-           for(const n of names)assert.equal(snap.has(n),index.entries.some(([k])=>k===n))
-           for(const files of [names,names.toReversed(),[...names.slice(-3),...names.slice(0,-3)],['join.json','join.json','empty.ts','last.ts','a.ts','join.json']]){
-             for(const needles of [undefined,['➡ж','CODE','x'],['c'],['no-such']]){
-              const expected=files.filter(f=>cases.get(f)!==null&&(!needles||needles.some(x=>cases.get(f).includes(x)))).map(f=>[f,cases.get(f)])
-              let i=0
-              for(const [n,v]of snap.entries(files,needles)){
-                assert(n===expected[i][0]&&v===expected[i][1]);i++
-              }
-              assert.equal(i,expected.length)
-              const distinct=new Map(expected)
-              const read=snap.read(files,needles)
-              assert.deepEqual([...read.keys()],[...distinct.keys()])
-              for(const [n,v] of read)assert(v===distinct.get(n),n)
-             }
-           }
-           const first=snap.entries(['a.ts','join.json','three.jsx'])
-           const second=snap.entries(['exact.cjs','data.ts'])
-           assert.equal(first.next().value[1],'head')
-           assert(second.next().value[1]===cases.get('exact.cjs'))
-           assert.equal(first.next().value[1],cases.get('join.json'))
-           second.return()
-           assert(first.next().value[1]===cases.get('three.jsx'))
-           first.return()
-           console.log('PASS zero length, exact 4 MiB, oversized, missing and untracked fallback, UTF-8, repeats, filters and independent iterators')
-           const original=fs.readSync
-           const old=before(root)
-           let calls=0
-           try{
-            fs.readSync=function(fd,buf,off,len,pos){
-              calls++
-              return original.call(this,fd,buf,off,Math.min(len,17003),pos)
+          mkdir -p "$RUNNER_TEMP/readers"
+          export CANDIDATES="$RUNNER_TEMP/readers" RUNDIR="$RUNNER_TEMP/readers"
+          cat > "$CANDIDATES/trace.py" <<'PROBE'
+          from pathlib import Path
+          import subprocess,os,json,sys,resource
+          r=subprocess.run(sys.argv[2:])
+          u=resource.getrusage(resource.RUSAGE_CHILDREN)
+          d=Path(os.environ['MEASURE_DIR'])
+          (d/('job-'+str(os.getpid())+'.json')).write_text(json.dumps([sys.argv[1],u.ru_utime+u.ru_stime,u.ru_oublock/2048,u.ru_maxrss/1024]))
+          sys.exit(r.returncode if r.returncode>=0 else 128-r.returncode)
+          PROBE
+          cat > "$CANDIDATES/prepare.py" <<'PROBE'
+          from pathlib import Path
+          import sys,subprocess,os
+          files=['config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs','config/scripts/preflight/changed-checks/check-changed.mjs']
+          def mutate(text,key,replacement):
+           assert text.count(key)==1,key
+           return text.replace(key,replacement)
+          def changed(i,src):
+           if i==1:return mutate(src,'{ program, args, cwd: root, env: { ...env, ...extraEnv }, timeoutMs },',"""{
+                          ...(env.MEASURE_DIR
+                            ? { program: 'python3', args: [path.join(env.MEASURE_DIR, 'trace.py'),task.name,program,...args] }
+                            : {program,args}),
+                          cwd: root, env: { ...env, ...extraEnv }, timeoutMs
+                        },""")
+           src=mutate(src,'export async function createTreeSnapshot(root, files) {',"""export async function createTreeSnapshot(root, files) {
+            if (process.env.COMPARE_DIRECT === '1') return {}""")
+           src=mutate(src,'  return { [SNAPSHOT_VARIABLE]: directory }',"""  if(process.env.MEASURE_DIR) {
+              fs.copyFileSync(path.join(directory,'index.json'),path.join(process.env.MEASURE_DIR,'snapshot.json'))
+              console.log('Packed',entries.length,'files,',fs.statSync(path.join(directory,'contents')).size,'bytes')
             }
-            assert(old.read(['exact.cjs']).get('exact.cjs').length<size)
-            const read=snap.read(['exact.cjs','three.jsx','a.ts','last.ts'])
-            for(const [n,v] of read)assert(v===cases.get(n),n)
-            assert(calls>200)
-           }finally{fs.readSync=original}
-           console.log('PASS forced short reads, earlier truncation reproduced and fixed',calls)
-           for(const [start,n]of [[-1,1],[0,-1],[0,size+1],[0,1.25],['1',1]]){
-             fs.writeFileSync(indexFile,JSON.stringify({...index,entries:[['i',start,n]]}))
-             assert.throws(()=>openTreeSnapshot(root),/Invalid source snapshot entry/)
-           }
-           fs.writeFileSync(indexFile,JSON.stringify(index))
-           const target=join(dir,'contents')
-           fs.truncateSync(target,size)
-           assert(old.read(['data.ts']).get('data.ts').length===0)
-           assert.throws(()=>snap.read(['a.ts','data.ts']),/Incomplete source snapshot/)
-           console.log('PASS invalid offsets and EOF fail without yielding incomplete text')
-          }finally{fs.rmSync(root,{recursive:true,force:true,maxRetries:4})}
+            return { [SNAPSHOT_VARIABLE]: directory }""")
+           src=mutate(src,'  const snapshot = {',"""  const record=process.env.MEASURE_DIR ? new Set() : null
+            if(record) {
+              const out=path.join(process.env.MEASURE_DIR,'seen-'+process.pid+'-'+Math.random()+'.json')
+              process.on('exit',()=>fs.writeFileSync(out,JSON.stringify([path.basename(process.argv[1]),[...record]])))
+            }
+            const snapshot = {""")
+           return mutate(src,'          const bytes = location ? load(location)',"""          if(record&&location)record.add(file)
+                    const bytes = location ? load(location)""")
+          if __name__=='__main__':
+           d=Path(os.environ['CANDIDATES'])
+           for i,f in enumerate(files):
+            source=Path(f).read_text()
+            out=d/('dry-%d.mjs'%i)if len(sys.argv)>1 else Path(f)
+            out.write_text(changed(i,source))
+            subprocess.run(['node','--check',str(out)],check=True)
           PROBE
           cat > "$CANDIDATES/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
@@ -165,208 +135,90 @@ jobs:
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$CANDIDATES/scan.mjs" <<'PROBE'
-          import {resolve,join} from 'node:path'
-          import {readFileSync,writeFileSync} from 'node:fs'
-          import {createHash} from 'node:crypto'
-          import {pathToFileURL} from 'node:url'
-          import assert from 'node:assert/strict'
-          const [variant,mode]=process.argv.slice(2)
-          const dir=process.env.CANDIDATES
-          const path=process.env.ORCA_RATCHET_TREE_SNAPSHOT
-          const root=process.cwd()
-          const {openTreeSnapshot}=await import(pathToFileURL(join(dir,variant+'.mjs')))
-          const names=readFileSync(join(dir,'paths'),'utf8').trimEnd().split('\n')
-          const snap=openTreeSnapshot(root)
-          const files=mode==='sparse'?names.filter((_,i)=>i%127===0):names
-          const hash=createHash('sha256')
-          let count=0,bytes=0
-          for(const [file,text] of snap.entries(files,mode==='filter'?['.focus(','.show(','showInactive','onDidChangeFocus']:undefined)){
-            count++
-            hash.update(file).update('\0').update(text).update('\0')
-            bytes+=Buffer.byteLength(text)
-          }
-          console.log('SCAN',mode,files.length,count,bytes,hash.digest('hex'))
-          PROBE
-          cat > "$CANDIDATES/host.mjs" <<'PROBE'
-          import fs from 'node:fs'
-          import assert from 'node:assert/strict'
-          import {spawnSync} from 'node:child_process'
-          import {resolve,join} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import {availableParallelism} from 'node:os'
-          const d=process.env.CANDIDATES
-          const root=process.cwd()
-          const source='config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs'
-          const focus='config/scripts/static-analysis/ratchets/renderer-state/check-focus-read-ratchet.mjs'
-          const {createTreeSnapshot}=await import(pathToFileURL(resolve(source)))
-          assert(availableParallelism()<=2)
-          const run=(args,env={})=>{
-           const r=spawnSync(args[0],args.slice(1),{encoding:'utf8',cwd:root,env:{...process.env,...env},maxBuffer:64000000,timeout:80000})
-           if(r.status!==0)console.error(r.stdout?.slice(-500),r.stderr?.slice(-1000),r.error)
-           assert.equal(r.status,0)
-           return r.stdout
-          }
-          const files=run(['git','ls-files','-z']).split('\0').filter(Boolean)
-          const snapshot=await createTreeSnapshot(root,files)
-          const names=JSON.parse(fs.readFileSync(join(snapshot.ORCA_RATCHET_TREE_SNAPSHOT,'index.json'),'utf8')).entries.map(r=>r[0])
-          assert(names.length>45000&&names.every(n=>!n.includes('\n')))
-          fs.writeFileSync(join(d,'paths'),names.join('\n')+'\n')
-          const stamps=new Map()
-          const restore=v=>run(['git','restore',v==='before'?'--source=HEAD^':'--source=HEAD','--worktree','--',source])
-          try{
-           for(const v of ['before','after','after','before']){
-            restore(v)
-            for(const kind of ['all','filter','sparse','focus']){
-             const args=kind==='focus'?[process.execPath,focus]:[process.execPath,join(d,'scan.mjs'),v,kind]
-             const log=run(['python3',join(d,'meter.py'),kind,v,...args],snapshot)
-             const stamp=log.split('\n').find(line=>/^(SCAN |Focus-read ratchet OK)/.test(line))
-             assert(stamp,log.slice(-350))
-             if(stamps.has(kind))assert.equal(stamp,stamps.get(kind));else stamps.set(kind,stamp)
-             console.log('PASS',v,kind,stamp)
-            }
-           }
-          }finally{restore('after')}
-          run(['git','diff','--exit-code','--',source])
-          console.log('PASS all ordered files and text, filtered matches, sparse reads and focus checks')
+          cat > "$CANDIDATES/cycle.py" <<'PROBE'
+          from pathlib import Path
+          import os,re,json,subprocess as sp,statistics,sys
+          root=Path.cwd()
+          d=Path(os.environ['CANDIDATES'])
+          def git(*args):return sp.check_output(['git',*args],text=True).strip()
+          edit=Path('src/renderer/src/components/right-sidebar/source-control/listing/diff-line-counts.tsx')
+          text=edit.read_text()
+          assert text.count('addedCount')==6
+          assert git('diff','--name-only')==''
+          env=os.environ.copy()
+          for key in ('GITHUB_ACTIONS','CI','ORCA_UNIT_MODULE_CACHE_PATH','ORCA_UNIT_MODULE_CACHE_SHARED'):env.pop(key,None)
+          stages=None
+          def run(mode,label,replacement,diag=False):
+           global stages
+           edit.write_text(text.replace('addedCount',replacement))
+           assert git('diff','--name-only')==str(edit)
+           out=d/(mode+'-'+label+'.log')
+           current=env|{'COMPARE_DIRECT':str(int(mode=='direct'))}
+           if diag:current['MEASURE_DIR']=str(d)
+           with out.open('w')as o:
+            res=sp.run(['python3',d/'meter.py',mode,label,'timeout','500s','pnpm','check:changed','--base=HEAD','--force'],stdout=o,stderr=sp.STDOUT,env=current,timeout=580)
+           logs=out.read_text()
+           print('::group::',mode,label,'\n'+logs[-4000:],'\n::endgroup::',flush=True)
+           res.check_returncode()
+           assert '1 changed file(s) since HEAD' in logs and 'check(s) passed' in logs
+           names=sorted(re.findall(r'^✓ (.+?) \(([0-9.]+)s\)$',logs,re.M))
+           checks={n for n,t in names}
+           if stages is None:stages=checks
+           assert len(checks)>39 and stages==checks, (len(checks),stages^checks)
+           return dict(names)
+          try:
+           run('snapshot','first','oneCount')
+           run('snapshot','trace','twoCount',True)
+           exact=[('snapshot','a','fiveCount'),('direct','a','fiveCount'),('direct','b','sixCount'),('snapshot','b','sixCount')]
+           times=[]
+           for mode,label,name in exact:times.append(run(mode,label,name))
+           for n in sorted(stages,key=lambda name:-max(float(t[name])for t in times))[:17]:
+            print('STEP',n,*[t[n]for t in times])
+           print('PASS',len(stages),'identical selected checks')
+          finally:edit.write_text(text)
           PROBE
           cat > "$CANDIDATES/report.py" <<'PROBE'
           from pathlib import Path
-          import json,os,statistics
+          import sys,os,json,re,statistics,collections
           d=Path(os.environ['CANDIDATES'])
+          get=lambda f:json.loads(f.read_text())
+          snap=get(d/'snapshot.json')['entries']
+          files={f:n for f,s,n in snap}
+          reads=collections.Counter()
+          work=collections.Counter()
+          for file in d.glob('seen-*.json'):
+           name,seen=get(file)
+           reads.update(seen)
+           work[name]+=sum(files[k]for k in seen)
+          print('READERS',len(work),'bytes requested',round(sum(work.values())/1048576,2))
+          print('HEAVIEST READS',[(k,round(n/1048576,1))for k,n in work.most_common(10)])
+          def agg(key):
+           c=collections.Counter();b=collections.Counter()
+           for name,n in files.items():
+            k=key(name);c[k]+=1;b[k]+=n
+           return [(k,c[k],round(v/1048576,2)) for k,v in b.most_common(12)]
+          print('READ COUNT',agg(lambda k:reads[k]))
+          print('NEVER READ',agg(lambda k:Path(k).suffix if reads[k]==0 else 'used'))
+          print('ONCE',agg(lambda k:Path(k).suffix if reads[k]==1 else 'other'))
+          print('DATA READ',agg(lambda k:Path(k).suffix if reads[k]>=1 else 'unused'))
+          print('JSON',agg(lambda k:('locale'if re.search(r'(locales|translations|catalogs|i18n)/',k) else 'other json',reads[k]) if k.endswith('.json')else 'other'))
+          jobs=[get(f)for f in d.glob('job-*.json')]
+          for n,cpu,wr,mem in sorted(jobs,key=lambda row:-row[1])[:16]:
+           print('JOB',n,round(cpu,3),'CPU s',round(wr,3),'MiB writes',round(mem,1),'MiB max RSS')
+          by={k:sum(r[i]for r in jobs)for k,i in [('cpu',1),('writes',2)]}
+          print('JOB TOTALS',len(jobs),by)
           data=[json.loads(s) for s in (d/'metrics').read_text().splitlines()]
-          rows=['### Shared source scan on one Linux runner','Mean of two runs in opposite orders per variant. The input snapshot was built once before timing. All scans include loading and indexing it. Memory is sampled process tree anonymous, shared and swapped PSS.','','| Scan | Version | Wall s | CPU s | Peak PSS MiB | MiB s | Reads |','|---|---|---:|---:|---:|---:|---:|']
-          for k in ['all','filter','sparse','focus']:
-           for v in ['before','after']:
-            rr=[r for r in data if r['kind']==k and r['label']==v]
-            assert len(rr)==2
-            avg=lambda key:statistics.mean(r[key] for r in rr)
-            rows.append(f"| {k} | {v} | {avg('wall'):.3f} | {avg('cpu'):.3f} | {avg('pss'):.1f} | {avg('memorySeconds'):.1f} | {avg('reads'):.0f} |")
-            print('PAIR',k,v,[[round(r[j],3)for j in ('wall','cpu','pss')] for r in rr])
-          print(*rows,sep='\n')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*rows,sep='\n',file=out)
+          for kind in ['snapshot','direct']:
+           rows=[r for r in data if r['kind']==kind and r['label']in ['a','b']]
+           assert len(rows)==2
+           print('MEAN',kind,[(k,round(statistics.mean(r[k] for r in rows),3))for k in ('wall','cpu','pss','memorySeconds','writes')])
           PROBE
 
           cpus=$(python3 -c 'import os;print(",".join(map(str,sorted(os.sched_getaffinity(0))[:2])))')
-          taskset -c "$cpus" node "$CANDIDATES/edge.mjs"
-          taskset -c "$cpus" node_modules/.bin/bun "$CANDIDATES/edge.mjs"
-          taskset -c "$cpus" node "$CANDIDATES/host.mjs"
+          test -z "$(git status --porcelain)"
+          python3 "$CANDIDATES/prepare.py"
+          git add -- config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs config/scripts/preflight/changed-checks/check-changed.mjs
+          git -c user.name=Benchmark -c user.email=benchmark@localhost commit -m 'Trace snapshot reuse on this temporary runner'
+          taskset -c "$cpus" python3 -u "$CANDIDATES/cycle.py"
           python3 "$CANDIDATES/report.py"
-  platform:
-    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Check Node 24 file semantics on ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        os: [windows-2022, macos-15]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 6
-    env:
-      ORCA_BACKGROUND_LAUNCH: '1'
-      VERIFY: '1'
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-          ref: 9186c4e607bb0047edaf6ac23fe39b17bf7592b1
-          fetch-depth: 2
-          sparse-checkout: |
-            config/scripts/static-analysis/tree-snapshot
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '24'
-          package-manager-cache: false
-      - name: Check snapshot boundaries, order and truncation
-        shell: bash
-        run: |
-          mkdir -p "$RUNNER_TEMP/reader"
-          export CANDIDATES="$RUNNER_TEMP/reader" RUNDIR="$RUNNER_TEMP/reader"
-          set -euo pipefail
-          source=config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs
-          test "$(git rev-parse HEAD)" = 9186c4e607bb0047edaf6ac23fe39b17bf7592b1
-          git show "HEAD^:$source" > "$CANDIDATES/before.mjs"
-          git show "HEAD:$source" > "$CANDIDATES/after.mjs"
-          cp config/scripts/static-analysis/tree-snapshot/tree-snapshot-reader.mjs "$CANDIDATES/"
-          node -v
-          cat > "$CANDIDATES/edge.mjs" <<'PROBE'
-          import {strict as assert} from 'node:assert'
-          import fs from 'node:fs'
-          import {join} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          const d=fs.realpathSync(process.env.CANDIDATES)
-          const {createTreeSnapshot,openTreeSnapshot}=await import(pathToFileURL(join(d,'after.mjs')))
-          const {openTreeSnapshot:before}=await import(pathToFileURL(join(d,'before.mjs')))
-          const root=fs.mkdtempSync(join(d,'boundary data '))
-          try{
-           const size=4*1024*1024
-           const cases=new Map([['empty.ts',''],['a.ts','head'],['oversize.js','x'.repeat(size+1)],['join.json','➡ж🛠️'],['exact.cjs','c'.repeat(size)],['missing.ts',null],['three.jsx','hello'.repeat(761111)],['note.txt','fallback'],['file name.ts','CODE'],['data.ts','Z'.repeat(size-11)],['last.ts','ñ!']])
-           for(const [p,t]of cases)if(t!==null)fs.writeFileSync(join(root,p),t)
-           const names=[...cases.keys()]
-           const env=await createTreeSnapshot(root,names)
-           Object.assign(process.env,env)
-           const snap=openTreeSnapshot(root)
-           const dir=env.ORCA_RATCHET_TREE_SNAPSHOT
-           const indexFile=join(dir,'index.json')
-           const index=JSON.parse(fs.readFileSync(indexFile,'utf8'))
-           assert.deepEqual(index.entries.map(([f])=>f),names.filter(n=>!['missing.ts','oversize.js','note.txt'].includes(n)))
-           assert.equal(openTreeSnapshot(process.cwd()),null)
-           for(const n of names)assert.equal(snap.has(n),index.entries.some(([k])=>k===n))
-           for(const files of [names,names.toReversed(),[...names.slice(-3),...names.slice(0,-3)],['join.json','join.json','empty.ts','last.ts','a.ts','join.json']]){
-             for(const needles of [undefined,['➡ж','CODE','x'],['c'],['no-such']]){
-              const expected=files.filter(f=>cases.get(f)!==null&&(!needles||needles.some(x=>cases.get(f).includes(x)))).map(f=>[f,cases.get(f)])
-              let i=0
-              for(const [n,v]of snap.entries(files,needles)){
-                assert(n===expected[i][0]&&v===expected[i][1]);i++
-              }
-              assert.equal(i,expected.length)
-              const distinct=new Map(expected)
-              const read=snap.read(files,needles)
-              assert.deepEqual([...read.keys()],[...distinct.keys()])
-              for(const [n,v] of read)assert(v===distinct.get(n),n)
-             }
-           }
-           const first=snap.entries(['a.ts','join.json','three.jsx'])
-           const second=snap.entries(['exact.cjs','data.ts'])
-           assert.equal(first.next().value[1],'head')
-           assert(second.next().value[1]===cases.get('exact.cjs'))
-           assert.equal(first.next().value[1],cases.get('join.json'))
-           second.return()
-           assert(first.next().value[1]===cases.get('three.jsx'))
-           first.return()
-           console.log('PASS zero length, exact 4 MiB, oversized, missing and untracked fallback, UTF-8, repeats, filters and independent iterators')
-           const original=fs.readSync
-           const old=before(root)
-           let calls=0
-           try{
-            fs.readSync=function(fd,buf,off,len,pos){
-              calls++
-              return original.call(this,fd,buf,off,Math.min(len,17003),pos)
-            }
-            assert(old.read(['exact.cjs']).get('exact.cjs').length<size)
-            const read=snap.read(['exact.cjs','three.jsx','a.ts','last.ts'])
-            for(const [n,v] of read)assert(v===cases.get(n),n)
-            assert(calls>200)
-           }finally{fs.readSync=original}
-           console.log('PASS forced short reads, earlier truncation reproduced and fixed',calls)
-           for(const [start,n]of [[-1,1],[0,-1],[0,size+1],[0,1.25],['1',1]]){
-             fs.writeFileSync(indexFile,JSON.stringify({...index,entries:[['i',start,n]]}))
-             assert.throws(()=>openTreeSnapshot(root),/Invalid source snapshot entry/)
-           }
-           fs.writeFileSync(indexFile,JSON.stringify(index))
-           const target=join(dir,'contents')
-           fs.truncateSync(target,size)
-           assert(old.read(['data.ts']).get('data.ts').length===0)
-           assert.throws(()=>snap.read(['a.ts','data.ts']),/Incomplete source snapshot/)
-           console.log('PASS invalid offsets and EOF fail without yielding incomplete text')
-          }finally{fs.rmSync(root,{recursive:true,force:true,maxRetries:4})}
-          PROBE
-          cat > "$CANDIDATES/cores.mjs" <<'PROBE'
-          import os from 'node:os'
-          import {syncBuiltinESMExports} from 'node:module'
-          const available=os.availableParallelism()
-          os.availableParallelism=()=>Math.min(2,available)
-          syncBuiltinESMExports()
-          PROBE
-          cd "$CANDIDATES"
-          node --import "./cores.mjs" edge.mjs
+          git diff --exit-code
