@@ -194,6 +194,8 @@ export async function rerunGitHubChecksTab(
     }
     if (!result.ok) {
       toast.error(codeHostErrorText(result))
+      // Other runs may have started.
+      await refreshGitHubChecksTab(ctx, rerunContextOwner)
       return
     }
     toast.success(

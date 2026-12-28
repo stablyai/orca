@@ -1,0 +1,53 @@
+import { expect, it, vi } from 'vitest'
+import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { rerunPRChecks } from './rerun-pr-checks'
+
+vi.mock('../../../git/command-runner/hosted-cli/gh-exec-file', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  ghExecFileAsync: vi.fn()
+}))
+vi.mock('../../repositories/github-api-repository', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  resolveGitHubRepoExecution: async () => ({
+    ownerRepo: { owner: 'acme', repo: 'widgets', host: 'github.com' },
+    ghOptions: {}
+  })
+}))
+vi.mock('./get-pr-checks', () => ({
+  getPRChecks: async () =>
+    [101, 102, 103].map((workflowRunId) => ({ workflowRunId, conclusion: 'failure', url: null }))
+}))
+
+async function rerunWithRefusals(refusals: Record<number, string>) {
+  const asked: number[] = []
+  vi.mocked(ghExecFileAsync).mockImplementation(async (args) => {
+    const runId = Number(/runs\/(\d+)\/rerun-failed-jobs$/.exec(args[3])?.[1])
+    asked.push(runId)
+    if (refusals[runId]) {
+      throw Object.assign(new Error('gh failed'), { stderr: `gh: ${refusals[runId]}\n` })
+    }
+    return { stdout: '', stderr: '' }
+  })
+  return { result: await rerunPRChecks('/repo', 7, { failedOnly: true }), asked }
+}
+
+it('asks for every failed run after GitHub refuses one, unless none could start', async () => {
+  const running = 'This workflow is already running (HTTP 403)'
+  expect(await rerunWithRefusals({ 101: running })).toEqual({
+    asked: [101, 102, 103],
+    result: {
+      ok: false,
+      error: 'Started 2 of 3 reruns, but not the rest: This workflow is already running'
+    }
+  })
+  expect(await rerunWithRefusals({ 101: running, 102: running, 103: running })).toMatchObject({
+    asked: [101, 102, 103],
+    result: { ok: false, error: 'Could not rerun checks — This workflow is already running' }
+  })
+  expect(
+    await rerunWithRefusals({ 101: 'Must have admin rights to Repository. (HTTP 403)' })
+  ).toMatchObject({ asked: [101], result: { errorCode: 'github.rerunPermissionDenied' } })
+  expect(
+    await rerunWithRefusals({ 102: 'API rate limit exceeded for user ID 1. (HTTP 403)' })
+  ).toMatchObject({ asked: [101, 102], result: { ok: false } })
+})
