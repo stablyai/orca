@@ -64,7 +64,8 @@ export async function writeTerminalDropPathsToCapturedTarget({
   paneTransports,
   paths,
   targetShell,
-  operationTimeoutMs = TERMINAL_PASTE_OPERATION_TIMEOUT_MS
+  operationTimeoutMs = TERMINAL_PASTE_OPERATION_TIMEOUT_MS,
+  hasTypedDraft
 }: {
   dropTarget: CapturedTerminalDropTarget
   manager: PaneManager
@@ -72,6 +73,8 @@ export async function writeTerminalDropPathsToCapturedTarget({
   paths: readonly string[]
   targetShell: TerminalTargetShell
   operationTimeoutMs?: number
+  /** Read before every path: a reconnect can hold one long enough for typing to follow it. */
+  hasTypedDraft?: () => boolean
 }): Promise<TerminalDropPathWriteResult> {
   // Windows shells have no common control escape. Stripping a byte can name a different file.
   const pending = paths
@@ -94,6 +97,9 @@ export async function writeTerminalDropPathsToCapturedTarget({
     const liveTransport = getCurrentTerminalDropTransport(manager, paneTransports, dropTarget)
     if (!liveTransport) {
       return result(false, 'target-stale')
+    }
+    if (hasTypedDraft?.()) {
+      return result(true, 'draft-typed')
     }
     // TUIs detect image attachments from bracketed paths (like clipboard screenshots). Paste safe paths raw and shell-sensitive paths escaped; agents undo escapes. Control-byte paths that framing would alter, and non-images, stay typed and shell-escaped.
     // Separate adjacent paths unless both are raw image frames: TUIs self-delimit those, but shells ignore frame boundaries and need a separator for escaped paths.

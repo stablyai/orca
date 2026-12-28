@@ -4,11 +4,11 @@ import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { stageClientFilesForAgent } from '@/runtime/files/imports/agent-file-staging'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
-import { hasControlByte } from '../../../../../../shared/shell/launch/startup-command-submission'
 import type { TerminalTargetShell } from '../../../../../../shared/shell/launch/shell-path-quoting'
 import { parseWslUncPath, toWindowsWslPath } from '../../../../../../shared/file-access/wsl-paths'
 import { layoutContainsLeafId } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
+import { holdTerminalPaneMount } from '../../layout/split/terminal-pane-split-request-routing'
 import { readTerminalTypedAt, recordTerminalUntypedInput } from '../terminal-typed-input'
 import {
   reportTerminalDropUploadSkipsAndFailures,
@@ -27,13 +27,23 @@ import type { LocalWslDropTarget } from './terminal-drop-local-wsl'
 import { terminalFileDropErrorMessage } from './terminal-native-file-drop-error'
 import { recordRecentTerminalImage } from '../recent-terminal-images'
 
-export async function deliverNativeTerminalFileDrop(
-  args: NativeDropFlowArgs & {
-    owner: ReturnType<typeof captureTerminalDropTransportOwner>
-    worktreeId: string
-    localWslDrop: LocalWslDropTarget | null
+type NativeDropDeliveryArgs = NativeDropFlowArgs & {
+  owner: ReturnType<typeof captureTerminalDropTransportOwner>
+  worktreeId: string
+  localWslDrop: LocalWslDropTarget | null
+}
+
+export async function deliverNativeTerminalFileDrop(args: NativeDropDeliveryArgs): Promise<void> {
+  // Parking the hidden pane mid-upload would drop the transport its paths are for.
+  const releaseMount = holdTerminalPaneMount(args.tabId, args.worktreeId)
+  try {
+    await deliverToMountedPane(args)
+  } finally {
+    releaseMount()
   }
-): Promise<void> {
+}
+
+async function deliverToMountedPane(args: NativeDropDeliveryArgs): Promise<void> {
   const {
     manager,
     paneTransports,
@@ -266,33 +276,29 @@ async function pasteResolvedDropPaths(
   }
 ): Promise<void> {
   args.assertCurrent?.()
-  // The cursor may have moved during the upload, so pasting now could split the draft.
-  if (
-    args.uploaded &&
-    args.paths.length > 0 &&
-    readTerminalTypedAt(args.tabId, args.pane.leafId, args.dropTarget.transport) !==
-      args.typedAtDrop
-  ) {
-    reportUnpastedDropUploads(args, args.paths)
-    return
-  }
   const writeResult = await writeTerminalDropPathsToCapturedTarget({
     dropTarget: args.dropTarget,
     manager: args.manager,
     paneTransports: args.paneTransports,
     paths: args.paths,
-    targetShell: args.targetShell
+    targetShell: args.targetShell,
+    // The cursor may have moved during the upload, so pasting now could split the draft.
+    hasTypedDraft: args.uploaded
+      ? () =>
+          readTerminalTypedAt(args.tabId, args.pane.leafId, args.dropTarget.transport) !==
+          args.typedAtDrop
+      : undefined
   })
-  const stale = writeResult.failureReason === 'target-stale'
-  if (args.uploaded && (stale || writeResult.skippedControlPaths)) {
-    // Staging can commit paths we cannot safely send to the terminal.
+  const { failureReason, skippedControlPaths } = writeResult
+  if (args.uploaded && (failureReason || skippedControlPaths)) {
     const written = new Set(writeResult.writtenIndices)
-    const unpasted = stale
-      ? args.paths.filter((_, index) => !written.has(index))
-      : args.paths.filter(hasControlByte)
-    reportUnpastedDropUploads(args, unpasted)
+    reportUnpastedDropUploads(
+      args,
+      args.paths.filter((_, index) => !written.has(index))
+    )
   }
-  showTerminalDropWriteFailure(writeResult)
+  // An uploaded file is saved whatever stopped the paste, so its paths replace the error.
+  showTerminalDropWriteFailure(args.uploaded ? { skippedControlPaths } : writeResult)
   if (writeResult.writtenIndices.length > 0) {
     recordTerminalUntypedInput(args.tabId, args.pane.leafId, args.dropTarget.transport)
     if (

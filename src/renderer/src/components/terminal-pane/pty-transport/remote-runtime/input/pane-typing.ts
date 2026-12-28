@@ -494,7 +494,7 @@ export class PaneTyping {
     }
   }
 
-  private takesInputNow(): boolean {
+  takesInputNow(): boolean {
     return (
       this.bound.connected &&
       !this.isBlocked() &&
