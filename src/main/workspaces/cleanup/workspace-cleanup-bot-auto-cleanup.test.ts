@@ -482,26 +482,28 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
         parts: {
           queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },
           commands: { hostPRCache: null },
-          overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
+          overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) },
+          workspaces: {
+            workspaceLifecycle: new WorkspaceLifecycleQueue(),
+            removeManagedWorktree: async () => {
+              if (forbidRemove) {
+                throw new Error('must not remove after mutation')
+              }
+              git(wt.repo.path, ['worktree', 'remove', wt.worktreePath])
+              return branch
+                ? deleteBranchAfterWorktreeRemoval(
+                    wt.repo.path,
+                    branch.replace(/^refs\/heads\//, ''),
+                    settledHead,
+                    {}
+                  )
+                : {}
+            }
+          }
         },
         getExistingOrchestrationDb: () => db,
         listConnectedClientSessions: () => [],
-        getLocalProvider: () => ({ listProcesses: async () => [] }),
-        workspaceLifecycle: new WorkspaceLifecycleQueue(),
-        removeManagedWorktree: async () => {
-          if (forbidRemove) {
-            throw new Error('must not remove after mutation')
-          }
-          git(wt.repo.path, ['worktree', 'remove', wt.worktreePath])
-          return branch
-            ? deleteBranchAfterWorktreeRemoval(
-                wt.repo.path,
-                branch.replace(/^refs\/heads\//, ''),
-                settledHead,
-                {}
-              )
-            : {}
-        }
+        getLocalProvider: () => ({ listProcesses: async () => [] })
       } as unknown as OrcaRuntimeService
       const [workspace] = await collectWorkspaceCleanupWorkspaces({
         store,
@@ -699,18 +701,20 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       parts: {
         queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },
         commands: { hostPRCache: null },
-        overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
+        overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) },
+        workspaces: {
+          workspaceLifecycle: queue,
+          removeManagedWorktree: async () => {
+            git(repo.path, ['worktree', 'remove', worktreePath])
+            return {}
+          }
+        }
       },
       listRepos: () => [repo],
       getExistingOrchestrationDb: () => db,
       botItems: itemHost,
       listConnectedClientSessions: () => [],
-      getLocalProvider: () => ({ listProcesses: async () => [] }),
-      workspaceLifecycle: queue,
-      removeManagedWorktree: async () => {
-        git(repo.path, ['worktree', 'remove', worktreePath])
-        return {}
-      }
+      getLocalProvider: () => ({ listProcesses: async () => [] })
     } as unknown as OrcaRuntimeService
     const [workspace] = await collectWorkspaceCleanupWorkspaces({
       runtime,

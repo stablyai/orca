@@ -89,7 +89,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     args.structuredAgentCliSourceEvidence ??
     (args.resumeFrom?.cliSource
       ? captureStructuredAgentCliSource(
-          () => args.runtime.getAgentProviderSessionRows(),
+          () => args.runtime.parts.agents.getAgentProviderSessionRows(),
           args.resumeFrom.cliSource,
           (source) => args.runtime.getStructuredAgentCliSourceRoute(source)
         )

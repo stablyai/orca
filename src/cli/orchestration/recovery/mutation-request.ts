@@ -5,18 +5,42 @@ import { readRetryRequestFlag } from './retry-request-flag'
 import { orchestrationMutationRecoveryError } from './orchestration-mutation-recovery'
 import { isReplyLost, isRequestUnsent } from '../../runtime/connection/client-error-recovery'
 import { replayOnlyRecipientCheck } from './replay-only-recipient'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod, UntypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 
 const MAX_RETRY_DELAY_MS = 15_000
 
+type MutationOptions = Pick<
+  RuntimeCallOptions,
+  'timeoutMs' | 'orchestrationCapability' | 'requestSelection' | 'preflightRuntimeId'
+>
+
+export async function callOrchestrationMutation<
+  Method extends Extract<TypedReplyMethod, `orchestration.${string}`>
+>(
+  client: RuntimeClient,
+  flags: Map<string, string | boolean>,
+  method: Method,
+  params: RpcSendParams<Method>,
+  options?: MutationOptions,
+  retryBudgetMs?: number
+): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>>
+export async function callOrchestrationMutation<TResult, Method extends string = string>(
+  client: RuntimeClient,
+  flags: Map<string, string | boolean>,
+  method: UntypedReplyMethod<Method, string>,
+  params: unknown,
+  options?: MutationOptions,
+  retryBudgetMs?: number
+): Promise<RuntimeRpcSuccess<NoInfer<TResult>>>
 export async function callOrchestrationMutation<TResult>(
   client: RuntimeClient,
   flags: Map<string, string | boolean>,
   method: string,
   params: unknown,
-  options?: Pick<
-    RuntimeCallOptions,
-    'timeoutMs' | 'orchestrationCapability' | 'requestSelection' | 'preflightRuntimeId'
-  >,
+  options?: MutationOptions,
   retryBudgetMs = 0
 ) {
   // Reuse one request id so retries replay the mutation instead of applying it twice.

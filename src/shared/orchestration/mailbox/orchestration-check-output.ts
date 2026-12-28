@@ -61,6 +61,14 @@ export type OrchestrationCheckOutput = {
   legacyCompatibility?: LegacyCompatibilityResult
 }
 
+export type OrchestrationCheckResult = OrchestrationCheckOutput & {
+  runId?: string
+  dispatchId?: string
+  /** Why a wait ended after its `--ack` was already applied. */
+  waitInterrupted?: 'consumer_fenced' | 'outcome_unknown'
+  next?: string
+}
+
 export function formatMessageReadOnlyTag(
   message: OrchestrationMessageSummary,
   legacyCompatibilityActive = false
