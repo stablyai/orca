@@ -466,6 +466,13 @@ it('notifies of nightly usage-limit stops once, until a night finishes without o
         (run) => (run.usageLimited ? 'limit' : (run.error ?? 'ok')) + (run.alerted ? '!' : '')
       )
     ).toEqual(['limit!', 'ok', 'limit', 'ok', 'limit', 'ok', 'ok', 'limit!', 'ok'])
+
+    // Long enough that the history drops the stop that notified.
+    for (let night = 5; night < 22; night++) {
+      await stopThenRetry(night)
+    }
+    expect(runs().filter((run) => run.usageLimited)).toHaveLength(15)
+    expect(runs().filter((run) => run.alerted)).toEqual([])
   } finally {
     vi.useRealTimers()
   }

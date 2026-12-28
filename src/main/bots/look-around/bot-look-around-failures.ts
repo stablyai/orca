@@ -94,7 +94,8 @@ export function nightlyRunFailureIsQuiet(
     (run, at) => run.error === undefined && !retriedLimitStop(run, earlier[at - 1])
   )
   return (
-    earlier.slice(nightFinished + 1).some((run) => run.alerted === true) &&
+    // A quiet usage-limit stop follows one that notified, which the capped history may have dropped.
+    earlier.slice(nightFinished + 1).some((run) => run.alerted === true || run.usageLimited) &&
     (usageLimited || failureStreak(state.runs, index).failed + 1 < LOOK_FAILURES_TO_TURN_OFF)
   )
 }
