@@ -42,6 +42,11 @@ export function useWorkspaceCleanupRulesPreview(
   )
 }
 
+export type WorkspaceCleanupMatchesCheck = {
+  state: 'loading' | 'error'
+  onRetry: () => void
+}
+
 export type WorkspaceCleanupHostReport =
   | { state: 'loading' }
   | { state: 'unsupported' }
@@ -58,9 +63,7 @@ export function useWorkspaceCleanupHostActivity(
   hostReport: WorkspaceCleanupHostReport
   /** What the host's current rules match now; null until read or while no rule is on. */
   preview: WorkspaceCleanupPreview | null
-  /** The matches could not be read and there are none to show. */
-  previewFailed: boolean
-  retryPreview: () => void
+  matchesCheck?: WorkspaceCleanupMatchesCheck
   cleaningUp: boolean
   cleanUpNow: () => Promise<void>
   previewRules: (rules: WorkspaceCleanupRules) => Promise<WorkspaceCleanupPreview>
@@ -81,13 +84,7 @@ export function useWorkspaceCleanupHostActivity(
     ownerKey: string
     rulesKey: string
     revision: number
-    preview: WorkspaceCleanupPreview
-  } | null>(null)
-  /** The read that failed, so a newer one is not reported as failed. */
-  const [failedPreview, setFailedPreview] = useState<{
-    ownerKey: string
-    rulesKey: string
-    revision: number
+    preview: WorkspaceCleanupPreview | 'loading' | 'error'
   } | null>(null)
   const [cleaningUp, setCleaningUp] = useState(false)
   const [revision, setRevision] = useState(0)
@@ -134,10 +131,12 @@ export function useWorkspaceCleanupHostActivity(
     // A rule change reschedules the next run, so the report is read again with the rules.
   }, [environmentId, ownerKey, rulesKey, revision])
 
+  const scopedPreview =
+    anyRuleOn && previewState?.ownerKey === ownerKey && previewState.rulesKey === rulesKey
+      ? previewState
+      : null
   const previewIsCurrent =
-    previewState?.ownerKey === ownerKey &&
-    previewState.rulesKey === rulesKey &&
-    previewState.revision === revision
+    scopedPreview?.revision === revision && scopedPreview.preview !== 'loading'
   useEffect(() => {
     // A rule change already previewed its rules before saving them.
     if (!anyRuleOn || !rulesKey || previewIsCurrent) {
@@ -158,10 +157,9 @@ export function useWorkspaceCleanupHostActivity(
           setPreviewState({ ownerKey, rulesKey, revision, preview })
         }
       },
-      (error: unknown) => {
-        console.warn('[workspace-cleanup] preview failed', error)
+      () => {
         if (current) {
-          setFailedPreview({ ownerKey, rulesKey, revision })
+          setPreviewState({ ownerKey, rulesKey, revision, preview: 'error' })
         }
       }
     )
@@ -192,21 +190,16 @@ export function useWorkspaceCleanupHostActivity(
 
   const previewRules = useWorkspaceCleanupRulesPreview(owner, supportsBotWorkspaces)
 
-  const preview =
-    anyRuleOn && previewState?.ownerKey === ownerKey && previewState.rulesKey === rulesKey
-      ? previewState.preview
-      : null
-
   return {
     hostReport: reportState?.ownerKey === ownerKey ? reportState.hostReport : { state: 'loading' },
-    preview,
-    previewFailed:
-      anyRuleOn &&
-      preview === null &&
-      failedPreview?.ownerKey === ownerKey &&
-      failedPreview.rulesKey === rulesKey &&
-      failedPreview.revision === revision,
-    retryPreview: () => setRevision((value) => value + 1),
+    preview: typeof scopedPreview?.preview === 'object' ? scopedPreview.preview : null,
+    matchesCheck:
+      scopedPreview?.revision === revision && typeof scopedPreview.preview === 'string'
+        ? {
+            state: scopedPreview.preview,
+            onRetry: () => setPreviewState({ ...scopedPreview, preview: 'loading' })
+          }
+        : undefined,
     cleaningUp,
     cleanUpNow,
     previewRules,
