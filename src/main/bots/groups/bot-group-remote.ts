@@ -241,7 +241,7 @@ export async function deliverRemoteAsks(
             }
           } finally {
             // Its answers come back on this conversation, even when only the acknowledgement was lost.
-            groups.runtime.ensureOrchestrationPeerMailRelay(server.environmentId)
+            groups.runtime.parts.mail.ensureOrchestrationPeerMailRelay(server.environmentId)
           }
         }
       )
