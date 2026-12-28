@@ -30,14 +30,16 @@ export function startAnimationOffloadTelemetry(store: Store): void {
   let windowEnd: NodeJS.Timeout | undefined
   let reportedHalfHour = false
 
-  const report = (trigger: CpuUsageTrigger, optedIn: boolean): void => {
+  /** Whether there was enough to report. */
+  const report = (trigger: CpuUsageTrigger, optedIn: boolean): boolean => {
     const state = animationOffloadState()
     const sampled = isHealthSampled(store.getSettings().telemetry?.installId)
     if (!start || state === 'unsupported' || (!sampled && !optedIn)) {
-      return
+      return false
     }
     const usage = cpuPercentagesBetween(start, readCpu())
-    if (usage) {
+    return (
+      usage !== null &&
       track('app_cpu_usage', {
         animation_offload: state,
         trigger,
@@ -47,7 +49,7 @@ export function startAnimationOffloadTelemetry(store: Store): void {
         renderer_cpu_pct: usage.renderer,
         gpu_cpu_pct: usage.gpu
       })
-    }
+    )
   }
 
   // Windows keep following each other, so that the row before a toggle is about recent work and as long as others.
@@ -72,8 +74,7 @@ export function startAnimationOffloadTelemetry(store: Store): void {
     }, SETTLE_MS).unref()
   }, WINDOW_FALLBACK_MS)
   store.onSettingsChanged((updates) => {
-    if ('experimentalAnimationOffload' in updates) {
-      report('toggled', true)
+    if ('experimentalAnimationOffload' in updates && report('toggled', true)) {
       start = null
     }
   })
@@ -86,6 +87,8 @@ export function trackGpuProcessCrash(reason: string): void {
   if (gpuCrashTracked || !known) {
     return
   }
-  gpuCrashTracked = true
-  track('gpu_process_crashed', { animation_offload: animationOffloadState(), reason: known })
+  gpuCrashTracked = track('gpu_process_crashed', {
+    animation_offload: animationOffloadState(),
+    reason: known
+  })
 }

@@ -76,7 +76,7 @@ describe('animation offload', () => {
     let orca = await launch()
     orca.animationOffloadChromiumFeatures()
     await orca.noteGpuCrashForAnimationOffload()
-    expect(orca.readAnimationOffloadStatus().pausedAfterCrash).toBe(false)
+    expect((await orca.readAnimationOffloadStatus()).pausedAfterCrash).toBe(false)
     await orca.noteGpuCrashForAnimationOffload()
 
     orca = await launch()
@@ -116,6 +116,12 @@ describe('animation offload', () => {
     orca = await launch()
     orca.animationOffloadChromiumFeatures()
     expect(orca.animationOffloadState()).toBe('paused')
+    expect(await orca.pauseAnimationOffloadForGpuCrashBurst()).toBe(false)
+
+    vi.stubEnv('ORCA_ANIMATION_OFFLOAD', '1')
+    orca = await launch()
+    orca.animationOffloadChromiumFeatures()
+    expect(orca.animationOffloadState()).toBe('active')
     expect(await orca.pauseAnimationOffloadForGpuCrashBurst()).toBe(false)
   })
 

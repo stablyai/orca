@@ -136,10 +136,14 @@ export async function noteGpuCrashForAnimationOffload(): Promise<void> {
 
 /** Whether restarting without offload is worth a try before giving up hardware acceleration. */
 export async function pauseAnimationOffloadForGpuCrashBurst(): Promise<boolean> {
-  return animationOffloadState() === 'active' && (await pauseForThisVersion())
+  // The override would turn it on again.
+  const forced = process.env[OVERRIDE_ENV_VAR] === '1'
+  return animationOffloadState() === 'active' && !forced && (await pauseForThisVersion())
 }
 
-export function readAnimationOffloadStatus(): AnimationOffloadStatus {
+export async function readAnimationOffloadStatus(): Promise<AnimationOffloadStatus> {
+  // A change of the setting waits for this too, so its effect is included.
+  await loadCachedRolloutConfig()
   return {
     state: animationOffloadState(),
     pausedAfterCrash: marker?.pausedVersion === app.getVersion(),
