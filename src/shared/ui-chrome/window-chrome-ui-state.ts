@@ -1,3 +1,4 @@
+import type { WindowFolds } from '../window-ownership/window-claims'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../bots/sidebar/bot-sidebar-view'
 import { persistedUIValuesEqual } from '../collections/persisted-ui-equality'
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
@@ -59,7 +60,9 @@ export type WindowChromeLayoutKey = (typeof WINDOW_CHROME_LAYOUT_KEYS)[number]
 export type PerWindowUIKey = (typeof PER_WINDOW_UI_KEYS)[number]
 
 /** Per-window chrome and sidebar-view overrides persisted with a secondary window's restore record. */
-export type WindowChromeUIState = Partial<Pick<PersistedUIState, PerWindowUIKey>>
+export type WindowChromeUIState = Partial<Pick<PersistedUIState, PerWindowUIKey>> & {
+  botFolderOrigins?: WindowFolds['botFolderOrigins']
+}
 
 const PER_WINDOW_UI_KEY_SET: ReadonlySet<string> = new Set(PER_WINDOW_UI_KEYS)
 
@@ -187,12 +190,20 @@ export function cloneWindowChromeUIState(state: WindowChromeUIState): WindowChro
 }
 
 /** Split a secondary window's `ui:set` patch into per-window chrome updates vs shared app-wide updates. */
-export function partitionSecondaryUIUpdates(updates: Partial<PersistedUIState>): {
+export function partitionSecondaryUIUpdates(
+  updates: Partial<PersistedUIState> & Pick<WindowFolds, 'botFolderOrigins'>
+): {
   readonly perWindow: WindowChromeUIState
   readonly shared: Partial<PersistedUIState>
 } {
   const perWindow = pickWindowChromeUIState(updates)
-  const shared: Partial<PersistedUIState> = { ...updates }
+  const { botFolderOrigins, ...shared } = updates
+  if (Array.isArray(botFolderOrigins)) {
+    perWindow.botFolderOrigins = botFolderOrigins.filter(
+      (entry) =>
+        Array.isArray(entry) && typeof entry[0] === 'string' && typeof entry[1] === 'string'
+    )
+  }
   delete shared.activeView
   for (const key of PER_WINDOW_UI_KEYS) {
     delete shared[key]

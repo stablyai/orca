@@ -7,12 +7,14 @@ const key = `${BOT_FOLDER_KEY}.handoff`
 type Members = readonly (readonly [string, string])[]
 type Choice = { id: string; folded: boolean; inheritedFrom?: boolean }
 type Handoff = { members: Members; choices: Choice[] }
-type Departure = { transfer: string; handoff?: Handoff }
-type Publication = { live?: Handoff; sent: Departure[] }
+type Departure = { transfer: string; handoff?: Handoff; manual?: string[] }
+type Publication = { live?: Handoff; sent: Departure[]; latest?: string }
+let latest: string | undefined
 let live: Handoff | undefined
-// Ownership broadcasts have no receipt. Keep a bounded history, including empty completion markers.
-const recentTransfers = 32
-const sent: Departure[] = []
+// Keep choices for the current ownership interval, independently of empty completion markers.
+const recentCompletions = 32
+let sent: Departure[] = []
+const receivers = new Map<string, Set<string>>()
 
 export function botFolderMembers(folders: readonly BotFolder[]): Members {
   return folders.map(({ id, keys }) => [id, JSON.stringify(keys.toSorted())])
@@ -42,10 +44,25 @@ export function unchangedBotBranch(folders: readonly BotFolder[]) {
   }
 }
 
+function compactDepartures(): void {
+  const completed: Departure[] = []
+  const active: Departure[] = []
+  for (const entry of sent) {
+    if (entry.handoff || entry.manual?.length) {
+      active.push(entry)
+    } else {
+      receivers.delete(entry.transfer)
+      completed.push(entry)
+    }
+  }
+  sent = [...completed.slice(-recentCompletions), ...active]
+}
+
 function publish(): void {
+  compactDepartures()
   try {
-    if (live || sent.length) {
-      localStorage.setItem(key, JSON.stringify({ live, sent }))
+    if (live || sent.length || latest) {
+      localStorage.setItem(key, JSON.stringify({ live, sent, latest }))
     } else {
       localStorage.removeItem(key)
     }
@@ -78,29 +95,70 @@ export function shareBotFolderFolds(
       choices.push({ id, folded, inheritedFrom: toggles.has(id) ? undefined : saved })
     }
   }
+  for (const entry of sent) {
+    if (entry.manual) {
+      entry.manual = entry.manual.filter((id) => toggles.has(id))
+    }
+  }
   live = choices.length ? { members: botFolderMembers(folders), choices } : undefined
   publish()
   return pending
 }
 
+/** Returning to main or leaving again supersedes the previous ownership interval. */
+function forgetDepartures(moved: readonly string[]): boolean {
+  if (!receivers.size || !moved.length) {
+    return false
+  }
+  let changed = false
+  for (const entry of sent) {
+    const remaining = receivers.get(entry.transfer)
+    if (remaining) {
+      for (const workspace of moved) {
+        remaining.delete(workspace)
+      }
+      if (!remaining.size) {
+        entry.handoff = undefined
+        entry.manual = undefined
+        changed = true
+      }
+    }
+  }
+  return changed
+}
+
+export function releaseBotFolderDepartures(moved: readonly string[]): void {
+  if (forgetDepartures(moved)) {
+    publish()
+  }
+}
+
 /** Main can receive the move first and release the pending choices before the recipient runs. */
 export function snapshotBotFolderHandoff(
   transfer: string | undefined,
-  leaving?: ReadonlySet<string>
+  leaving?: ReadonlySet<string>,
+  workspaces?: readonly string[]
 ): void {
   if (!transfer) {
     live = undefined
+    latest = undefined
     sent.length = 0
+    receivers.clear()
   } else if (!sent.some((entry) => entry.transfer === transfer)) {
-    // Manual writes stay live until they settle. Only inherited folds disappear on departure.
     const choices = live?.choices.filter(
       ({ id, inheritedFrom }) => inheritedFrom !== undefined && (!leaving || leaving.has(id))
     )
     const handoff = live && choices?.length ? { ...live, choices } : undefined
-    sent.push({ transfer, handoff })
-    if (sent.length > recentTransfers) {
-      sent.shift()
+    const manual = live?.choices.flatMap(({ id, inheritedFrom }) =>
+      inheritedFrom === undefined && (!leaving || leaving.has(id)) ? [id] : []
+    )
+    if (handoff || manual?.length) {
+      const owners = workspaces ?? [...(choices ?? []).map(({ id }) => id), ...(manual ?? [])]
+      forgetDepartures(owners)
+      receivers.set(transfer, new Set(owners))
     }
+    latest = transfer
+    sent.push({ transfer, handoff, manual: manual?.length ? manual : undefined })
   }
   publish()
 }
@@ -132,10 +190,16 @@ function publication(): Publication | undefined {
 
 type Reception = {
   ids: Set<string>
-  refresh: (ids: ReadonlySet<string>) => void
+  refresh: (ids: ReadonlySet<string>, settled: boolean) => void
   released: boolean
 }
 const receiving = new Map<string, Reception>()
+
+export function receivingBotFolderOrigins(): (readonly [string, string])[] {
+  return [...receiving].flatMap(([transfer, { ids }]) =>
+    [...ids].map((id) => [id, transfer] as const)
+  )
+}
 
 export function retainReceivingBotFolds(keep: (id: string) => boolean): void {
   if (!receiving.size) {
@@ -160,13 +224,21 @@ export function stopReceivingBotFolds(id?: string): void {
   retainReceivingBotFolds((active) => id !== undefined && id !== active)
 }
 
-function settle(ids: Set<string>, state: Publication | undefined): void {
+function departure(state: Publication | undefined, transfer: string): Departure | undefined {
+  const exact = state?.sent.find((entry) => entry?.transfer === transfer)
+  if (exact || typeof state?.latest !== 'string') {
+    return exact
+  }
+  const [session, sequence] = transfer.split(':')
+  const [current, latestSequence] = state.latest.split(':')
+  return session === current && Number(sequence) <= Number(latestSequence)
+    ? { transfer }
+    : undefined
+}
+
+function settle(ids: Set<string>, released: Departure | undefined): void {
   for (const id of ids) {
-    if (
-      !state?.live?.choices?.some(
-        (choice) => choice.id === id && choice.inheritedFrom === undefined
-      )
-    ) {
+    if (!released?.manual?.includes(id)) {
       ids.delete(id)
     }
   }
@@ -178,12 +250,14 @@ function changed(event: StorageEvent): void {
   }
   const state = publication()
   for (const [transfer, reception] of receiving) {
-    if (!reception.released && !state?.sent.some((entry) => entry?.transfer === transfer)) {
+    const released = departure(state, transfer)
+    if (!reception.released && !released) {
       continue
     }
     reception.released = true
-    reception.refresh(reception.ids)
-    settle(reception.ids, state)
+    const active = new Set(reception.ids)
+    settle(reception.ids, released)
+    reception.refresh(active, active.size !== reception.ids.size)
     if (!reception.ids.size) {
       receiving.delete(transfer)
     }
@@ -197,22 +271,22 @@ function changed(event: StorageEvent): void {
 export function followBotFolderHandoff(
   transfer: string,
   ids: Set<string>,
-  refresh: (ids: ReadonlySet<string>) => void
+  refresh: (ids: ReadonlySet<string>, settled: boolean) => void
 ): void {
   if (!ids.size) {
     return
   }
   retainReceivingBotFolds((id) => !ids.has(id))
   const state = publication()
-  const released = state?.sent.some((entry) => entry?.transfer === transfer) ?? false
+  const released = departure(state, transfer)
   if (released) {
-    settle(ids, state)
+    settle(ids, released)
   }
   if (ids.size) {
     if (!receiving.size) {
       window.addEventListener('storage', changed)
     }
-    receiving.set(transfer, { ids, refresh, released })
+    receiving.set(transfer, { ids, refresh, released: Boolean(released) })
   }
 }
 
@@ -226,7 +300,7 @@ export function readBotFolderHandoff(
     if (!state) {
       return pending
     }
-    const released = state.sent.find((entry) => entry.transfer === transfer)
+    const released = transfer ? departure(state, transfer) : undefined
     const unchanged = unchangedBotBranch(folders)
     const saved = new Map(folders.map(({ id, folded }) => [id, folded]))
     for (const handoff of [released?.handoff, state.live]) {
@@ -236,7 +310,7 @@ export function readBotFolderHandoff(
       for (const { id, folded, inheritedFrom } of handoff.choices) {
         if (
           typeof folded === 'boolean' &&
-          !(released && handoff === state.live && inheritedFrom !== undefined) &&
+          !(released && handoff === state.live && !released.manual?.includes(id)) &&
           saved.has(id) &&
           (inheritedFrom === undefined || inheritedFrom === saved.get(id)) &&
           unchanged(id, handoff.members)

@@ -122,6 +122,8 @@ export type WindowFolds = {
   readonly departedWorkspaces?: readonly string[]
   /** Identifies the pending Bot folder choices main released for this move. */
   readonly botFolderHandoffId?: string
+  /** An intermediate window may be showing a main-window choice that can still fail. */
+  readonly botFolderOrigins?: readonly (readonly [string, string])[]
   /** Provisional mirror values for older receivers. They may have been withdrawn since publication. */
   readonly pendingBotFolderFolds?: readonly (readonly [string, boolean])[]
   readonly botChatFolds: Record<string, BotChatFold>

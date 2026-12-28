@@ -5,6 +5,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { botFolderKey, botFolderPath, indexBotFolders } from '#shared/bots/folders/bot-folder-path'
 import { unfoldBotFolders } from './bot-folder-unfold'
 import {
+  receivingBotFolderOrigins,
   shareBotFolderFolds,
   stopReceivingBotFolds,
   withdrawBotFolderHandoff
@@ -97,7 +98,7 @@ export function installBotFolderMirror(): () => void {
 }
 
 let published: string | undefined
-let publishing: string | undefined
+let publishing = false
 let refresh = false
 async function mirrorFolders(layout = read().layout): Promise<void> {
   const set = window.api?.ui?.set
@@ -118,21 +119,21 @@ async function mirrorFolders(layout = read().layout): Promise<void> {
   }
   const signature = JSON.stringify(botSidebarFolders)
   // Share handoffs immediately, but never let a slower native write overtake a newer one.
-  if (publishing !== undefined) {
-    refresh = signature !== publishing
+  if (publishing) {
+    refresh = true
     return
   }
   if (signature === published) {
     return
   }
-  publishing = signature
+  publishing = true
   try {
     await set({ botSidebarFolders })
     published = signature
   } catch {
     published = undefined
   }
-  publishing = undefined
+  publishing = false
   if (refresh) {
     refresh = false
     void mirrorFolders()
@@ -267,7 +268,7 @@ export function cancelPendingBotFolderToggle(id: string): void {
 export function toggleBotFolder({ id, folded }: BotFolder): void {
   if (isSecondaryAppWindow()) {
     stopReceivingBotFolds(id)
-    appStoreActions.toggleCollapsedGroup(botFolderFoldKey(id))
+    appStoreActions.toggleCollapsedGroup(botFolderFoldKey(id), receivingBotFolderOrigins())
     return
   }
   // An earlier arrival may change the saved fold before this click gets the lock.
@@ -383,14 +384,16 @@ export function unfoldBotFolder(
   }
   if (isSecondaryAppWindow()) {
     const { collapsedGroups } = useAppStore.getState()
+    const receiving = receivingBotFolderOrigins().length
     original.forEach(({ id }) => stopReceivingBotFolds(id))
+    const origins = receivingBotFolderOrigins()
     const path = new Set(original.map(({ id }) => botFolderFoldKey(id)))
     const open = new Set([...collapsedGroups].filter((key) => !path.has(key)))
-    if (open.size === collapsedGroups.size) {
-      return false
+    const changed = open.size !== collapsedGroups.size
+    if (changed || receiving !== origins.length) {
+      appStoreActions.setCollapsedGroups(open, origins)
     }
-    appStoreActions.setCollapsedGroups(open)
-    return true
+    return changed
   }
   const listed = isBotPin(entryId) || original.some(({ id }) => isBotPin(botFolderKey(id)))
   const opensPins = readBotPins().folded && listed && saveBotPins(() => ({ folded: false }))

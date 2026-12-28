@@ -1,6 +1,7 @@
 import type { SidebarSection } from '../../../../../shared/sidebar-section-order'
 import type { RetainedUpdateTarget } from './retained-update-target'
 import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
+import type { WindowFolds } from '../../../../../shared/window-ownership/window-claims'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import type { BrowserDevToolsDockLayout } from '../../../../../shared/browser/devtools/browser-devtools-dock'
 import type {
@@ -134,8 +135,11 @@ export type UISlicePreferences = {
   activityInboxStatusFilter: ActivityInboxStatusFilter
   setActivityInboxStatusFilter: (v: ActivityInboxStatusFilter) => void
   collapsedGroups: Set<string>
-  toggleCollapsedGroup: (key: string) => void
-  setCollapsedGroups: (keys: Set<string>) => void
+  toggleCollapsedGroup: (key: string, botFolderOrigins?: WindowFolds['botFolderOrigins']) => void
+  setCollapsedGroups: (
+    keys: Set<string>,
+    botFolderOrigins?: WindowFolds['botFolderOrigins']
+  ) => void
   worktreeCardProperties: WorktreeCardProperty[]
   _worktreeCardModeDefaulted: boolean
   setWorktreeCardMode: (mode: WorktreeCardMode) => void
