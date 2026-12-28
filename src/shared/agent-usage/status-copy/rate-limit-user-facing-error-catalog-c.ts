@@ -250,10 +250,10 @@ export const KNOWN_RATE_LIMIT_ERRORS_C: RateLimitKnownError[] = [
       'Antigravity usage is not available. Orca could not confirm which account it belongs to. Refresh usage to try again.'
   },
   {
-    test: 'Antigravity usage is not available. Orca could not read your saved Antigravity accounts. See Settings > AI Provider Accounts for the reason.',
+    test: 'Orca could not read your saved Antigravity accounts. On your computer, see Settings > AI Provider Accounts.',
     key: 'auto.lib.rateLimits.errors.antigravityAccountsUnreadable',
     fallback:
-      'Antigravity usage is not available. Orca could not read your saved Antigravity accounts. See Settings > AI Provider Accounts for the reason.'
+      'Orca could not read your saved Antigravity accounts. On your computer, see Settings > AI Provider Accounts.'
   },
   {
     test: 'Antigravity usage refresh was cancelled.',

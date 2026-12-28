@@ -4,7 +4,7 @@ const ANTIGRAVITY_ACCOUNT_UNCONFIRMED_REASON =
   'Antigravity usage is not available. Orca could not confirm which account it belongs to. Refresh usage to try again.'
 
 const ANTIGRAVITY_ACCOUNTS_UNREADABLE_REASON =
-  'Antigravity usage is not available. Orca could not read your saved Antigravity accounts. See Settings > AI Provider Accounts for the reason.'
+  'Orca could not read your saved Antigravity accounts. On your computer, see Settings > AI Provider Accounts.'
 
 /** Settled stand-in for quota whose login still could not be confirmed after the retries. */
 export function antigravityAccountUnconfirmedUsage(

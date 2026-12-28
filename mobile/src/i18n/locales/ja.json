@@ -7505,7 +7505,7 @@
           "antigravityNoQuotaReportedExit": "Antigravity の使用量を取得できません。Antigravity CLI からクォータが報告されませんでした（終了コード {{code}}）。",
           "antigravitySignedOut": "Antigravity の使用量を取得できません。このアカウントのクォータを取得するには `agy` でサインインしてください。",
           "antigravityAccountUnconfirmed": "Antigravity の使用量を取得できません。どのアカウントの使用量かを Orca が確認できませんでした。使用量を更新してもう一度お試しください。",
-          "antigravityAccountsUnreadable": "Antigravity の使用量を取得できません。保存済みの Antigravity アカウントを Orca が読み取れませんでした。理由は「設定 > AI プロバイダーアカウント」で確認できます。",
+          "antigravityAccountsUnreadable": "保存済みの Antigravity アカウントを読み取れませんでした。コンピューターで「設定 > AI プロバイダーアカウント」を確認してください。",
           "antigravityRefreshCancelled": "Antigravity 使用量の更新がキャンセルされました。",
           "antigravityCliTooOld": "Antigravity の使用量を取得するには agy {{minVersion}} 以降が必要です（検出: {{detectedVersion}}）。ステータスバーにクォータを表示するには、agy CLI を更新してください。",
           "antigravityCliVersionUnreadable": "agy CLI のバージョンを読み取れなかったため、Antigravity の使用量を取得できません。agy を {{minVersion}} 以降に更新してください。",
