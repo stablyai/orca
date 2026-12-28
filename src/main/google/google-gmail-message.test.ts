@@ -10,7 +10,7 @@ const text = (mimeType: string, partId: string, contentId?: string): Part => ({
 const plain = (partId: string, contentId?: string) => text('text/plain', partId, contentId)
 const html = (partId: string, contentId?: string) => text('text/html', partId, contentId)
 const emptyPlain: Part = { ...plain('empty'), body: { size: 0, data: '' } }
-const blankPlain: Part = { ...plain('blank', '<blank@x>'), body: { data: 'DQo' } }
+const blankPlain: Part = { ...plain('blank'), body: { data: 'DQo' } }
 const emptyHtml: Part = { ...html('empty-html', '<empty@x>'), body: { size: 0 } }
 const storedPlain: Part = { ...plain('stored'), body: { attachmentId: 'a' } }
 const image: Part = { mimeType: 'image/png', partId: 'image' }
@@ -75,7 +75,7 @@ describe('bodyParts', () => {
     ],
     [
       'keeps the whitespace of a plain draft instead of substituting a related resource',
-      related('multipart/related; start="<blank@x>"', html('resource'), blankPlain),
+      related('multipart/related', blankPlain, html('resource')),
       ['blank']
     ],
     [

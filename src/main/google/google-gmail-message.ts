@@ -108,7 +108,7 @@ function relatedBodyParts(related: Part, isSkipped: (part: Part) => boolean): Pa
   }
   for (const part of related.parts ?? []) {
     const found = part === root ? [] : textParts(part, isSkipped)
-    if (found.some((part) => hasContent(part) && !isBlankPlain(part))) {
+    if (found.some(hasContent)) {
       return found
     }
   }
