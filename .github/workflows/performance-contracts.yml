@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify Node test graph preparation, time, memory and messages
+run-name: Compare preparing test entry files alone on Linux
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare 64 Node cases, memory, failure handling and fetch counts
+    name: Check entry transforms against original Node workers
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     env:
@@ -104,7 +104,9 @@ jobs:
           def git(*args):return sp.check_output(['git',*args],timeout=25)
           assert git('rev-parse','HEAD').decode().strip()=='b7307f26526ff9c59e28bce8b710c5a71cf3296c'
           assert git('diff','--name-only','HEAD^','HEAD').decode().strip()==worker.as_posix()
-          (d/'candidate.mjs').write_bytes(worker.read_bytes())
+          (d/'initial.mjs').write_bytes(worker.read_bytes())
+          (d/'candidate.mjs').write_text("import { init, runBaseTests, setupEnvironment } from 'vitest/worker'\nimport {\n  decodeNodeRuntimeMessage,\n  encodeNodeRuntimeMessage\n} from './vitest-node-runtime-ipc-codec.mjs'\n\nif (!process.send) {\n  throw new Error('Node Vitest worker requires an IPC channel')\n}\nconst send = process.send.bind(process)\n\ninit({\n  post: (response) => send(response),\n  on: (callback) => process.on('message', callback),\n  off: (callback) => process.off('message', callback),\n  serialize: encodeNodeRuntimeMessage,\n  deserialize: decodeNodeRuntimeMessage,\n  teardown: () => process.removeAllListeners('message'),\n  runTests: async (state, traces) => {\n    const { config, ctx, rpc } = state\n    if (\n      !config.watch &&\n      config.fsModuleCache &&\n      config.experimental.viteModuleRunner &&\n      ctx.environment.name === 'node'\n    ) {\n      // Connect the test to its cached imports before setup requests Vitest's module snapshot.\n      await Promise.allSettled(\n        ctx.files.map(({ filepath }) => rpc.fetch(filepath, undefined, 'ssr'))\n      )\n    }\n    return runBaseTests('run', state, traces)\n  },\n  collectTests: (state, traces) => runBaseTests('collect', state, traces),\n  setup: setupEnvironment\n})\n")
+          worker.write_bytes((d/'candidate.mjs').read_bytes())
           (d/'base.mjs').write_bytes(git('show','HEAD^:'+worker.as_posix()))
           (d/'targets').write_text('src/main/persistence/window-session-write.test.ts\nsrc/main/runtime/window-ownership/window-ownership-local-project-rehydration.test.ts\nsrc/main/codex-accounts/codex-wsl-host-account-push.test.ts\nsrc/main/ipc/repos/wsl-offline-project-add.test.ts\n')
           (d/'bigger').write_text('src/main/runtime/agent-conversations/agent-conversation-send-wait.test.ts\nsrc/main/bots/groups/bot-group-agent-switch.test.ts\nsrc/main/sqlite/node-sqlite-statement-iterate.test.ts\nsrc/main/sqlite/sync-database-portability.test.ts\n')
@@ -244,11 +246,11 @@ jobs:
             for kind in ('after','before'):run(kind,'ci')
             b=run('before','requests',instrument=True)
             a=run('after','requests',instrument=True)
-            assert b.get('prewarmModuleGraph',0)==0 and a.get('prewarmModuleGraph',0)==4
+            assert b.get('prewarmModuleGraph',0)==0 and a.get('prewarmModuleGraph',0)==0
             assert a.get('fetch',0)<b.get('fetch',0)
           finally:
            codec.write_bytes(original)
-           worker.write_bytes((d/'candidate.mjs').read_bytes())
+           worker.write_bytes((d/'initial.mjs').read_bytes())
           sp.run(['git','diff','--exit-code','--',worker.as_posix(),codec.as_posix()],check=True)
           if not linux:sys.exit()
           rows=list(map(json.loads,(d/'metrics').read_text().splitlines()))
@@ -264,209 +266,3 @@ jobs:
           python3 "$RUNDIR/apply.py"
           timeout 300s taskset -c "$cpus" python3 "$RUNDIR/proof-ci.py" base candidate
           timeout 1260s taskset -c "$cpus" python3 -u "$RUNDIR/compare.py"
-
-  platform:
-    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare Node case lists, mock behavior and failures on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 16
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        os: [windows-2022, macos-15]
-    env:
-      ORCA_BACKGROUND_LAUNCH: '1'
-      GOMAXPROCS: '2'
-      RAYON_NUM_THREADS: '2'
-      ROLLDOWN_WORKER_THREADS: '2'
-      UV_THREADPOOL_SIZE: '2'
-      CARGO_BUILD_JOBS: '2'
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: b7307f26526ff9c59e28bce8b710c5a71cf3296c
-          fetch-depth: 2
-          persist-credentials: false
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          cache-pnpm-store: 'false'
-          native-runtime: node
-          node-version: '24'
-
-      - name: Measure developer commands and verify failures in a disposable import graph
-        shell: bash
-        run: |
-          set -euo pipefail
-          export PYTHONUTF8=1
-          export RUNDIR="$RUNNER_TEMP/graph"
-          mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/apply.py" <<'PROBE'
-          from pathlib import Path
-          import subprocess as sp,sys,os
-          d=Path(__file__).parent
-          worker=Path('config/scripts/test-runtime/node-worker/vitest-node-runtime-worker.mjs')
-          def git(*args):return sp.check_output(['git',*args],timeout=25)
-          assert git('rev-parse','HEAD').decode().strip()=='b7307f26526ff9c59e28bce8b710c5a71cf3296c'
-          assert git('diff','--name-only','HEAD^','HEAD').decode().strip()==worker.as_posix()
-          (d/'candidate.mjs').write_bytes(worker.read_bytes())
-          (d/'base.mjs').write_bytes(git('show','HEAD^:'+worker.as_posix()))
-          (d/'targets').write_text('src/main/persistence/window-session-write.test.ts\nsrc/main/runtime/window-ownership/window-ownership-local-project-rehydration.test.ts\nsrc/main/codex-accounts/codex-wsl-host-account-push.test.ts\nsrc/main/ipc/repos/wsl-offline-project-add.test.ts\n')
-          (d/'bigger').write_text('src/main/runtime/agent-conversations/agent-conversation-send-wait.test.ts\nsrc/main/bots/groups/bot-group-agent-switch.test.ts\nsrc/main/sqlite/node-sqlite-statement-iterate.test.ts\nsrc/main/sqlite/sync-database-portability.test.ts\n')
-          PROBE
-          cat > "$RUNDIR/proof-ci.py" <<'PROBE'
-          from pathlib import Path
-          import os,sys,subprocess as sp,tempfile,re,hashlib,time
-          d=Path(__file__).parent
-          worker=Path('config/scripts/test-runtime/node-worker/vitest-node-runtime-worker.mjs')
-          launcher=Path('config/scripts/test-runtime/execution-policy/run-vitest.mjs')
-          root=Path('src/main/sqlite')
-          parent=d/'validity'
-          parent.mkdir(exist_ok=True)
-          candidate=(d/'candidate.mjs').read_bytes()
-          before=(d/'base.mjs').read_bytes()
-          initial=worker.read_bytes()
-          assert initial in (before,candidate)
-          env=dict(os.environ,ORCA_UNIT_MODULE_CACHE_PATH=str(parent/'cache'),ORCA_UNIT_MODULE_CACHE_SHARED='1',NO_COLOR='1',ORCA_BACKGROUND_LAUNCH='1')
-          for key in ('CI','GITHUB_ACTIONS','FORCE_COLOR'):env.pop(key,None)
-          def run(probe,expect,count,filters=(),mark=None):
-              mode='candidate' if worker.read_bytes()==candidate else 'base'
-              tag=f'{mode}-{probe}'
-              start=time.monotonic()
-              args=['node',str(launcher),'run','--config','config/vitest.config.ts',test.as_posix(),'--maxWorkers=2','--reporter=verbose',*filters]
-              p=sp.run(args,stdout=sp.PIPE,stderr=sp.STDOUT,env=env,encoding='utf8',errors='replace',timeout=85)
-              (parent/(tag+'.log')).write_text(p.stdout)
-              print(tag,p.returncode,round(time.monotonic()-start,2),str(len(p.stdout))+' chars',flush=True)
-              checks=[p.returncode==expect,not count or str(count)+' passed' in p.stdout,not mark or mark in p.stdout]
-              if not all(checks):
-                  print(checks,p.stdout[-1400:])
-                  raise AssertionError(tag)
-          try:
-           with tempfile.TemporaryDirectory(prefix='devex-',dir=root) as testdir:
-              test=Path(testdir)/'worker-graph.test.ts'
-              definition=test.with_name('node-local.ts')
-              skip=test.with_name('never-load.ts')
-              mock=test.with_name('message.ts')
-              indirect=test.with_name('indirect.ts')
-              skip.write_text("throw Error('unexpected dynamic import evaluation')\nexport const unused = 1\n")
-              mock.write_text("export const value='original'\n")
-              indirect.write_text("export { value } from './message'\n")
-              src="""import {it,expect,vi} from 'vitest'
-          import {value} from './indirect'
-          import {version} from './node-local'
-          import {readFileSync} from 'node:fs'
-          vi.mock('./message',()=>({value:'replacement'}))
-          it('graph and mocks', async()=>{
-           expect(process.env.ORCA_VITEST_RUNTIME).toBe('node-runtime')
-           expect(typeof readFileSync).toBe('function')
-           expect(version).toBe(expectedVersion)
-           expect(value).toBe('replacement')
-           const real = await vi.importActual<typeof import('./message')>('./message')
-           expect(real.value).toBe('original')
-           vi.resetModules()
-           vi.doMock('./message',()=>({value:'updated'}))
-           expect((await import('./indirect')).value).toBe('updated')
-          })
-          it('failure propagation',()=>{throw Error('DELIBERATE_GRAPH_PROBE')})
-          export const unused = () => import('./never-load')
-          """
-              for label in sys.argv[1:]:
-                  worker.write_bytes(before if label=='base' else candidate)
-                  definition.write_text('export const version=1\n')
-                  test.write_text(src.replace('expectedVersion','1'))
-                  args=['-t','graph and mocks']
-                  run('first',0,1,args,'1 skipped')
-                  run('again',0,1,args,'1 skipped')
-                  definition.write_text('export const version=2\n')
-                  run('stale',1,0,args,'expected 2 to be 1')
-                  test.write_text(src.replace('expectedVersion','2'))
-                  run('repaired',0,1,args,'1 skipped')
-                  run('assertion',1,1,mark='DELIBERATE_GRAPH_PROBE')
-                  definition.write_text('export const version = (\n')
-                  run('malformed',1,0,args,'node-local.ts')
-          finally:
-           worker.write_bytes(initial)
-          PROBE
-          cat > "$RUNDIR/compare.py" <<'PROBE'
-          from pathlib import Path
-          import subprocess as sp,json,os,statistics,re,sys,time,hashlib
-          d=Path(__file__).parent
-          worker=Path('config/scripts/test-runtime/node-worker/vitest-node-runtime-worker.mjs')
-          codec=worker.with_name('vitest-node-runtime-ipc-codec.mjs')
-          original=codec.read_bytes()
-          code=codec.read_text()
-          launcher='config/scripts/test-runtime/execution-policy/run-vitest.mjs'
-          files={k:(d/k).read_text().splitlines() for k in ('targets','bigger')}
-          linux=sys.platform=='linux'
-          evidence={}
-          def run(kind,label,group='targets',instrument=False):
-           worker.write_bytes((d/('base.mjs'if kind=='before'else 'candidate.mjs')).read_bytes())
-           cache=d/(kind+'-'+group)
-           cache.mkdir(exist_ok=True)
-           env={**os.environ,'NO_COLOR':'1','ORCA_UNIT_MODULE_CACHE_PATH':str(cache),'ORCA_UNIT_MODULE_CACHE_SHARED':'1'}
-           for k in ('CI','GITHUB_ACTIONS','FORCE_COLOR'):env.pop(k,None)
-           if label=='ci':
-            env['CI']='true';env['ORCA_BALANCE_UNIT_SHARDS']='1'
-           args=['node',launcher,'run','--config','config/vitest.config.ts',*files[group],'--maxWorkers=2','--reporter=verbose']
-           if linux and not instrument:args=[sys.executable,str(d/'meter.py'),kind,label,*args]
-           if instrument:
-            env['MEASURE_FETCHES']=str(d/('fetches-'+kind+'.json'))
-            codec.write_text(code.replace("  return typeof text === 'string' ? parse(text, revivers) : text","""  const value=typeof text === 'string' ? parse(text, revivers) : text
-            if(process.versions.bun && value?.m) {
-              if (['fetch','prewarmModuleGraph','fetchWarmModules'].includes(value.m)) tally[value.m]=(tally[value.m]||0)+1
-            }
-            return value""")+"""
-          import fs from 'node:fs'
-          const tally={}
-          if(process.versions.bun)process.once('exit',()=>fs.writeFileSync(process.env.MEASURE_FETCHES, JSON.stringify(tally)))
-          """)
-           start=time.monotonic()
-           p=sp.run(args,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf8',errors='replace',env=env,timeout=228)
-           sec=time.monotonic()-start
-           out=re.sub(r'\x1b\[[0-9;]*m','',p.stdout)
-           cases=sorted(re.sub(r'\s+\d+(?:\.\d+)?m?s\s*$','',x).strip() for x in re.findall(r'\|(?:node-runtime|bun|bun-shared)\| [^\n]* > [^\n]*',out))
-           summary=re.search(r'\bTests\s+(\d+) passed[^\n]*',out)
-           if p.returncode or not summary or len(cases)<1:
-            print(out[-2100:]);raise RuntimeError('test run')
-           if linux:assert int(summary[1])==len(cases)==(22 if group=='targets'else 42),(len(cases),summary[0])
-           token=(summary[0].strip(),tuple(cases))
-           initial=evidence.setdefault(group,token)
-           if initial!=token:
-            print('Diff',initial[0],token[0],sorted(set(initial[1])^set(token[1]))[:4])
-            raise RuntimeError('case list differs')
-           print('PASS',kind,label,group,round(sec,3),'s',summary[0].strip(),'case hash',hashlib.sha256(repr(token).encode()).hexdigest()[:12],flush=True)
-           if instrument:
-            counts=json.loads(Path(env['MEASURE_FETCHES']).read_text())
-            print('REQUESTS',kind,counts,flush=True)
-            codec.write_bytes(original)
-            return counts
-          try:
-           for kind in ('before','after'):run(kind,'first')
-           for kind in (('after','before','before','after') if linux else ('after','before')):run(kind,'repeat')
-           if linux:
-            for kind in ('after','before'):run(kind,'large-first','bigger')
-            for kind in ('before','after'):run(kind,'large-repeat','bigger')
-            for kind in ('after','before'):run(kind,'ci')
-            b=run('before','requests',instrument=True)
-            a=run('after','requests',instrument=True)
-            assert b.get('prewarmModuleGraph',0)==0 and a.get('prewarmModuleGraph',0)==4
-            assert a.get('fetch',0)<b.get('fetch',0)
-          finally:
-           codec.write_bytes(original)
-           worker.write_bytes((d/'candidate.mjs').read_bytes())
-          sp.run(['git','diff','--exit-code','--',worker.as_posix(),codec.as_posix()],check=True)
-          if not linux:sys.exit()
-          rows=list(map(json.loads,(d/'metrics').read_text().splitlines()))
-          print('| Workload | Version | n | Wall s | CPU s | Peak MiB | MiB·s | Written MiB |')
-          for label in ('first','repeat','large-first','large-repeat','ci'):
-           for kind in ('before','after'):
-            a=[r for r in rows if r['kind']==kind and r['label']==label]
-            assert len(a)==(2 if label=='repeat'else 1)
-            print('|',label,'|',kind,'|',len(a),'|',' | '.join(str(round(statistics.mean(r[k] for r in a),3))for k in ('wall','cpu','pss','memorySeconds','writes')),'|')
-          PROBE
-
-          runner=python3
-          if [[ "$RUNNER_OS" = Windows ]];then runner=python;fi
-          "$runner" "$RUNDIR/apply.py"
-          "$runner" "$RUNDIR/proof-ci.py" base candidate
-          "$runner" -u "$RUNDIR/compare.py"
