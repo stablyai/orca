@@ -34707,6 +34707,10 @@
       "toolCodexNoSignInPage": "Codex 沒有提供 {{name}} 的登入頁面。",
       "toolClaudeSignInFailed": "Claude 無法開始登入 {{name}}。",
       "toolClaudeNoSignInPage": "Claude 沒有開啟 {{name}} 的登入頁面。",
+      "toolsChanged": "開啟編輯畫面後，工具已有變更。請關閉並重新開啟，再儲存。",
+      "mcpServerGone": "此伺服器已不在這台主機上。",
+      "mcpServerNameTaken": "這台主機已經有名為 {{name}} 的伺服器。",
+      "mcpServerStale": "開啟編輯畫面後，此伺服器已有變更。請重新開啟，再儲存。",
       "groupMessageIdReused": "訊息識別碼已被使用。",
       "groupChangedBeforeSend": "群組已變更。傳送前請查看目前成員。",
       "groupEmptyBeforeSend": "所有 bots 都已離開這個群組。傳送前請新增一個 bot。",
@@ -35007,7 +35011,8 @@
         "noKeyring": "這台電腦沒有系統鑰匙圈，因此 Orca 無法在此儲存登入資訊。",
         "denied": "未獲准存取。",
         "expired": "登入已逾期。請再試一次。",
-        "couldNotSignIn": "無法登入。請再試一次。"
+        "couldNotSignIn": "無法登入。請再試一次。",
+        "forServer": "{{server}}：{{message}}"
       },
       "lostLogin": "缺少已儲存的登入資訊或金鑰"
     },
