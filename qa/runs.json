@@ -1,26 +1,12 @@
 [
-  {
-    "name": "cand-update",
-    "sha": "d45afb2a8e2dcb679c3978a3b1abd968df5222b8"
-  },
-  {
-    "name": "cand-auto",
-    "sha": "d45afb2a8e2dcb679c3978a3b1abd968df5222b8"
-  },
-  {
-    "name": "cand-chatmove",
-    "sha": "d45afb2a8e2dcb679c3978a3b1abd968df5222b8"
-  },
-  {
-    "name": "cand-text-quit",
-    "sha": "d45afb2a8e2dcb679c3978a3b1abd968df5222b8"
-  },
-  {
-    "name": "cand-online",
-    "sha": "d45afb2a8e2dcb679c3978a3b1abd968df5222b8"
-  },
-  {
-    "name": "cand-held-host",
-    "sha": "d45afb2a8e2dcb679c3978a3b1abd968df5222b8"
-  }
+    {
+        "name": "copilot-fix",
+        "sha": "1b98827a470ab5f573b4daa26ebfc3756d978fb6",
+        "plain": true
+    },
+    {
+        "name": "copilot-main",
+        "sha": "8e1787743aa9d01b6bf02b7eb24d68965bb28d87",
+        "plain": true
+    }
 ]
