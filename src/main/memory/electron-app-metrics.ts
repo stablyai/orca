@@ -29,9 +29,6 @@ export function bucketElectronMetrics(
 
   const electronPids = new Set<number>()
   for (const proc of metrics) {
-    if (electronPids.has(proc.pid)) {
-      continue
-    }
     electronPids.add(proc.pid)
     const row = processIndex.byPid.get(proc.pid)
     // Exited before the host sweep; Electron's working set is not the snapshot's memory metric.

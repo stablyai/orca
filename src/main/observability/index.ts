@@ -25,6 +25,7 @@ import {
 import { flushRelayHistory, relayHistoryRecord } from './relay-history'
 import { setActiveSink, startSpan } from './tracer'
 import { setSecurePathHardeningReporter } from '../../shared/secure-storage/secure-path-hardening-report'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 
 const CI_ENV_VARS = [
@@ -209,8 +210,11 @@ export async function collectDiagnosticBundle(
 ): Promise<CollectedBundle> {
   // Flush before collection so the bundle includes the user’s latest action.
   const core = collectCore
+  const signal = core ? AbortSignal.timeout(2000) : null
   const [history] = await Promise.all([
-    core ? withTimeout(core(AbortSignal.timeout(2000)), 2000, null) : relayHistoryRecord(),
+    core && signal
+      ? waitForPromiseWithSignal(core(signal), signal).catch(() => null)
+      : relayHistoryRecord(),
     sink?.flushAsync()
   ])
   const { nativeHangCaptureId, ...bundleMeta } = meta

@@ -1,4 +1,4 @@
-import { isResourceWindowVisible } from '../../window/visibility/resource-view-admission'
+import { admitResourceView } from './backend-resource-view'
 import {
   BrowserWindow,
   ipcMain,
@@ -77,23 +77,6 @@ function resolveCoreSenderWindow(sender: WebContents, channel: BackendCoreIpcInv
   }
 }
 
-function admitResourceView(
-  channel: BackendCoreIpcInvokeChannel,
-  event: IpcMainInvokeEvent,
-  admission: unknown
-): boolean {
-  const resourceView =
-    channel === 'memory:getSnapshot' &&
-    typeof admission === 'object' &&
-    admission !== null &&
-    'resourceManagerView' in admission &&
-    admission.resourceManagerView === true
-  if (resourceView && !isResourceWindowVisible(BrowserWindow.fromWebContents(event.sender))) {
-    throw new Error('view_not_visible')
-  }
-  return resourceView
-}
-
 /** Forwards core desktop IPC channels from Electron main to the backend utility process. */
 export function createBackendCoreIpcForwarder(
   backend: BackendRuntimeControlClient,
@@ -119,7 +102,8 @@ export function createBackendCoreIpcForwarder(
     if (!isCurrentRenderer(event)) {
       throw new Error(`Core IPC call (${channel}) must originate from the current main frame`)
     }
-    const resourceView = admitResourceView(channel, event, args[0])
+    const resourceView =
+      channel === 'memory:getSnapshot' && admitResourceView(event.sender, args[0])
     if (channel === 'telemetry:countOpen' && !isTrustedBrowserRenderer(event.sender)) {
       return
     }

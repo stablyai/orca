@@ -15,7 +15,7 @@ export type AppEnvironment = {
   onWillQuit(handler: () => void): void
   exit(code?: number): void
   /** Desktop backend only. Electron owns the Chromium process list. */
-  readDesktopMetrics?(): Promise<DesktopMetrics>
+  readDesktopMetrics?(signal?: AbortSignal): Promise<DesktopMetrics>
   getAppMetrics(): AppProcessMetric[]
   /** OS PIDs of Chromium renderers hosting embedded browser pages, so memory/collector.ts stays Electron-free. */
   getBrowserRendererPids?(): ReadonlySet<number>

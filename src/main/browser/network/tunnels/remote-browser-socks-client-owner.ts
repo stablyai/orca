@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import type { Socket } from 'node:net'
-import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { getAppEnvironment, type AppProcessMetric } from '#shared/app-lifecycle/app-environment'
 import { parseProcNetTcpEndpoint, parseProcNetTcpRow } from '../../../ports/linux-proc-net-tcp-rows'
 import {
   darwinSocketOwnerHelperAvailable,
@@ -254,25 +255,38 @@ async function verifyWindowsClientOwner(
 
 const OWN_APP_PIDS_TTL_MS = 1_000
 let ownAppPids: { pids: ReadonlySet<number>; readAt: number } | null = null
+let pendingAppPids: Promise<ReadonlySet<number> | null> | null = null
 
-/** Brief cache for bursts of connections; a miss re-reads so a just-started child isn't refused. */
+function rememberAppPids(metrics: AppProcessMetric[], readAt: number): ReadonlySet<number> {
+  const pids = new Set(metrics.map(({ pid }) => pid))
+  ownAppPids = { pids, readAt }
+  return pids
+}
+
+/** Share a pending list, never a verdict. A later miss refreshes for a newly started child. */
 async function isOwnAppProcess(pid: number): Promise<boolean> {
+  if (pendingAppPids) {
+    return (await pendingAppPids)?.has(pid) ?? false
+  }
   const now = Date.now()
   if (ownAppPids && now - ownAppPids.readAt < OWN_APP_PIDS_TTL_MS && ownAppPids.pids.has(pid)) {
     return true
   }
   const env = getAppEnvironment()
-  const metrics = env.readDesktopMetrics
-    ? await env.readDesktopMetrics().then(
-        (result) => result.metrics,
-        () => []
-      )
-    : env.getAppMetrics()
-  ownAppPids = {
-    pids: new Set(metrics.map((metric) => metric.pid)),
-    readAt: now
+  if (!env.readDesktopMetrics) {
+    return rememberAppPids(env.getAppMetrics(), now).has(pid)
   }
-  return ownAppPids.pids.has(pid)
+  ownAppPids = null
+  const signal = AbortSignal.timeout(OWN_APP_PIDS_TTL_MS)
+  pendingAppPids = waitForPromiseWithSignal(env.readDesktopMetrics(signal), signal)
+    .then(({ metrics }) =>
+      Date.now() - now < OWN_APP_PIDS_TTL_MS ? rememberAppPids(metrics, now) : null
+    )
+    .catch(() => null)
+    .finally(() => {
+      pendingAppPids = null
+    })
+  return (await pendingAppPids)?.has(pid) ?? false
 }
 
 function toEndpoint(address: string | undefined, port: number | undefined): Endpoint | null {

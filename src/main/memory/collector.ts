@@ -110,7 +110,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     await applyLinuxProcessCpu(
       processIndex,
       [...registered.owner, ...registered.teammates, ...agentRoots].map(({ pid }) => pid),
-      [process.pid, mainPid, daemonPid]
+      [process.pid, daemonPid]
     )
   }
   const {

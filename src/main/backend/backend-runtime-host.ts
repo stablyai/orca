@@ -125,11 +125,15 @@ export async function startDesktopBackendRuntimeHost(args: {
   // Retain profile-state runtime admission until after Store writers stop (cleanups run in reverse).
   const profileAdmission = acquireProfileStateRuntimeAdmission(config.paths.userData)
   registerCleanup(() => profileAdmission.release())
-  const callHost = (params: BackendRuntimeCoreIpcHostParams) =>
-    control.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, params, abortSignal)
+  const callHost = (params: BackendRuntimeCoreIpcHostParams, signal?: AbortSignal) =>
+    control.call(
+      BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
+      params,
+      signal ? AbortSignal.any([abortSignal, signal]) : abortSignal
+    )
   const environment = getAppEnvironment()
-  environment.readDesktopMetrics = async () =>
-    DesktopMetricsSchema.parse(await callHost({ op: 'appMetrics' }))
+  environment.readDesktopMetrics = async (signal) =>
+    DesktopMetricsSchema.parse(await callHost({ op: 'appMetrics' }, signal))
   registerCleanup(() => {
     delete environment.readDesktopMetrics
   })
