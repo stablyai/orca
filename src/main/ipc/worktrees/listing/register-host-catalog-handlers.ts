@@ -11,8 +11,8 @@ import type {
   ForgetRemovedWorktreesForExecutionHostArgs,
   ForgetRemovedWorktreesForExecutionHostResult
 } from '../../../../shared/worktree/catalog/detected-worktree-provider-contract'
-import { MAX_KNOWN_WORKTREE_BATCH_REQUESTS } from '../../../../shared/worktree/catalog/detected-worktree-provider-contract'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import { MAX_KNOWN_WORKTREE_BATCH_REQUESTS } from '#shared/worktree/catalog/detected-worktree-provider-contract'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { DetectedWorktree } from '../../../../shared/worktree/types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog/worktree-lineage-host-peers'
@@ -32,7 +32,7 @@ import {
   buildFolderDetectedWorktrees
 } from './folder-workspace-catalog'
 import { listKnownLocalWorktrees } from './known-local-worktree-listing'
-import { getFolderWorkspaceRootId } from '../folder-workspace-model'
+import { getFolderWorkspaceRootId } from '../../../workspaces/catalog/folder-workspace-model'
 import {
   createSshWorktreeMetaIndexForRepo,
   listDisconnectedSshWorktrees

@@ -20,7 +20,7 @@ import { getAuthoritativelyRemovedWorktreeIds } from './authoritative-worktree-r
 import type { WorktreeHostMatchOptions } from './worktree-slice-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
-import { MAX_KNOWN_WORKTREE_BATCH_REQUESTS } from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
+import { MAX_KNOWN_WORKTREE_BATCH_REQUESTS } from '#shared/worktree/catalog/detected-worktree-provider-contract'
 
 export function appendMissingWorktreesForHost<
   T extends { id: string; hostId?: ExecutionHostId; runtimeOwnerEnvironmentId?: string }

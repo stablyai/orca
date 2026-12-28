@@ -13,7 +13,7 @@ import {
 import { currentDetectedWorktreeProviderSequence } from './detected-worktree-refresh-leases'
 import { getCurrentDirectSshAuthority } from './direct-ssh-authority'
 import { getRepoKind } from '../../../../../../shared/repository/repo-kind'
-import type { SshExecutionHostId } from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
+import type { SshExecutionHostId } from '#shared/worktree/catalog/detected-worktree-provider-contract'
 import {
   currentRuntimeWorktreeProviderSequence,
   isStaleRuntimeGenerationError,

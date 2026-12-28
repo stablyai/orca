@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   HostQualifiedKnownWorktreeResult,
   SshExecutionHostId
-} from '../../../../shared/worktree/catalog/detected-worktree-provider-contract'
-import { composeWorktreeId } from '../../../../shared/worktree/id'
+} from '#shared/worktree/catalog/detected-worktree-provider-contract'
+import { composeWorktreeId } from '#shared/worktree/id'
 import { partialRuntimeStore } from '../../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { IpcHandleListener } from '../../lazy-ipc-handle-group'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
