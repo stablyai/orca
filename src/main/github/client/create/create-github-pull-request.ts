@@ -152,7 +152,7 @@ export async function createGitHubPullRequest(
             ? await findOpenPRByHeadBase({
                 repoPath,
                 repo: target,
-                head: headRef,
+                head: parentRequest ? headRef : head,
                 base,
                 connectionId,
                 options
@@ -177,7 +177,7 @@ export async function createGitHubPullRequest(
             const existing = await findOpenPRByHeadBase({
               repoPath,
               repo: target,
-              head: headRef,
+              head: parentRequest ? headRef : head,
               base,
               connectionId,
               options

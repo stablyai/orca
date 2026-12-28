@@ -249,6 +249,8 @@ export type HostedReviewCreationEligibility = {
   head?: string | null
   title?: string | null
   body?: string | null
+  /** The project's choices on the execution host. Null inherits the paired desktop's setting. */
+  projectDefaults?: { draft: boolean | null; useTemplate: boolean | null }
   /** Present only when the executing host supports GitHub stack creation. */
   stackedCreationSupported?: boolean
   /** Present unless GitHub confirmed origin is no fork; a null parent means it gave no clear answer. */
@@ -291,7 +293,7 @@ export type HostedReviewCreationEligibilityArgs = {
   wakeWslDistro?: boolean
   /** The caller sends `targetRepo` on create; without it a fork's default branch stays refused. */
   sendsTargetRepo?: boolean
-  /** Paired clients only: answer with the repo's review template as `body`. */
+  /** Paired clients can request project defaults and the review template together. */
   includeTemplate?: boolean
 }
 

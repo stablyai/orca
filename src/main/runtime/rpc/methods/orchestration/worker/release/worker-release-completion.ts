@@ -97,7 +97,7 @@ async function completeWorkerTerminalReleaseOnce(
   if (isStructuredWorkerHandle(resource.terminal_handle)) {
     // Install the structured host after restart before observation/archive reads.
     // Follow-up: restore redrive subscriptions too; until then parked mail waits for its next arrival.
-    await runtime.ensureStructuredAgentSessionHost().catch((error: unknown) => {
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch((error: unknown) => {
       console.warn(
         '[orchestration] structured host install failed before release',
         dispatchId,

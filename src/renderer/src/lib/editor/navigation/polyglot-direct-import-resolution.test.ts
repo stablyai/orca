@@ -5,10 +5,12 @@ import { pythonPackageImportsName } from './language-import-match'
 import { clearJavaSiblingDirCache } from './package-sibling-resolver'
 import {
   findCppLocalSymbolCandidates,
+  findJavaLocalSymbolImport,
   findPythonAbsoluteSymbolImport
 } from './polyglot-import-resolvers'
 import {
   clearDefinitionResolutionCache,
+  resolveSymbolDefinitions,
   type DefinitionSearchHost
 } from './symbol-definition-resolver'
 import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
@@ -62,6 +64,115 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
       'x'
     )
     expect(bad?.candidates.some((c) => c.includes('passwd') || c.includes('secret'))).toBe(false)
+  })
+
+  it('resolves Java static imports of nested class members and doubly-nested wildcard imports without ripgrep', async () => {
+    const files: Record<string, string> = {
+      '/repo/src/main/java/com/acme/Order.java': [
+        'package com.acme;',
+        '',
+        'public class Order {',
+        '  public static final class Defaults {',
+        '    /** Default request timeout in milliseconds. */',
+        '    public static int defaultTimeout() {',
+        '      return 5000;',
+        '    }',
+        '  }',
+        '}',
+        ''
+      ].join('\n'),
+      '/repo/src/main/java/com/acme/Retry.java': [
+        'package com.acme;',
+        '',
+        'public class Retry {',
+        '  public static final class Limits {',
+        '    public static final int MAX_RETRIES = 3;',
+        '  }',
+        '}',
+        ''
+      ].join('\n'),
+      '/repo/src/main/java/com/acme/Outer.java': [
+        'package com.acme;',
+        '',
+        'public class Outer {',
+        '  public static final class Mid {',
+        '    public enum Leaf { FAST, SLOW }',
+        '  }',
+        '}',
+        ''
+      ].join('\n'),
+      '/repo/src/main/java/app/Service.java': [
+        'package app;',
+        'import static com.acme.Order.Defaults.defaultTimeout;',
+        'import static com.acme.Retry.Limits.*;',
+        'import com.acme.Outer.Mid.*;',
+        'public class Service {',
+        '  int run() { Leaf leaf = Leaf.FAST; return leaf == Leaf.FAST ? defaultTimeout() + MAX_RETRIES : 0; }',
+        '}',
+        ''
+      ].join('\n')
+    }
+    const searchFiles = vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false }))
+    const host: DefinitionSearchHost = {
+      searchFiles,
+      readFile: async (p) => (files[p] ? { content: files[p] } : null),
+      pathsExist: async (paths) => paths.map((p) => p in files)
+    }
+    const serviceText = files['/repo/src/main/java/app/Service.java']
+    const runLine =
+      '  int run() { Leaf leaf = Leaf.FAST; return leaf == Leaf.FAST ? defaultTimeout() + MAX_RETRIES : 0; }'
+    const baseReq = {
+      worktreePath: '/repo',
+      filePath: '/repo/src/main/java/app/Service.java',
+      relativePath: 'src/main/java/app/Service.java',
+      languageId: 'java',
+      sourceText: serviceText,
+      lineText: runLine,
+      lineNumber: 6,
+      disableWorkspaceSearch: true
+    }
+
+    const hover = await resolveSymbolHoverPreview(
+      { ...baseReq, column: runLine.indexOf('defaultTimeout') + 1, symbolName: 'defaultTimeout' },
+      host,
+      () => 'java'
+    )
+    expect(hover?.locationLabel).toBe('src/main/java/com/acme/Order.java:6')
+    expect(hover?.docComment).toBe('Default request timeout in milliseconds.')
+
+    const staticSingle = await resolveSymbolDefinitions(
+      { ...baseReq, column: runLine.indexOf('defaultTimeout') + 1, symbolName: 'defaultTimeout' },
+      host
+    )
+    expect(staticSingle.map((t) => `${t.relativePath}:${t.line}`)).toEqual([
+      'src/main/java/com/acme/Order.java:6'
+    ])
+
+    const staticWildcard = await resolveSymbolDefinitions(
+      { ...baseReq, column: runLine.indexOf('MAX_RETRIES') + 1, symbolName: 'MAX_RETRIES' },
+      host
+    )
+    expect(staticWildcard.map((t) => `${t.relativePath}:${t.line}`)).toEqual([
+      'src/main/java/com/acme/Retry.java:5'
+    ])
+
+    const nestedTypeWildcard = await resolveSymbolDefinitions(
+      { ...baseReq, column: runLine.indexOf('Leaf') + 1, symbolName: 'Leaf' },
+      host
+    )
+    expect(nestedTypeWildcard.map((t) => `${t.relativePath}:${t.line}`)).toEqual([
+      'src/main/java/com/acme/Outer.java:5'
+    ])
+    expect(searchFiles).not.toHaveBeenCalled()
+
+    // Enclosing type candidates must not push primary package candidates out of the shared wildcard budget.
+    const manyWildcards = Array.from({ length: 12 }, (_, i) => `import com.acme.p${i}.*;`)
+    const wildcardMatch = findJavaLocalSymbolImport(
+      ['package app;', ...manyWildcards, ''].join('\n'),
+      'src/main/java/app/Service.java',
+      'Mode'
+    )
+    expect(wildcardMatch?.candidates).toContain('src/main/java/com/acme/p11/Mode.java')
   })
 
   it('reads Python imports past comments and backslash continuations, but not inside strings', () => {
