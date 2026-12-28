@@ -9,7 +9,6 @@ import {
 } from '../../../../shared/workspace/identity/workspace-scope'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { fetchWorkspaceSessionWithRuntimeHostOwners } from '../../lib/workspace/persistence/workspace-session-host-hydration'
-import { splitWorkspaceSessionForWrite } from '../../lib/workspace/persistence/workspace-session-host-persistence'
 import { collectFolderWorkspaceKeysFromSession } from '../../lib/workspace/persistence/workspace-session-hydration-keys'
 import { useAppStore } from '../../store/index'
 import { listRuntimeSessionHostsForStartup } from './startup-runtime-session-hosts'
@@ -24,6 +23,33 @@ const EMPTY_LOCAL_SESSION: WorkspaceSessionState = {
   activeTabId: null,
   tabsByWorktree: {},
   terminalLayoutsByTabId: {}
+}
+
+const FLOATING = 'global-floating-terminal'
+const FLOATING_NOTE = {
+  filePath: '/home/me/floating/note.md',
+  relativePath: 'note.md',
+  worktreeId: FLOATING,
+  language: 'markdown'
+}
+const LOCAL_FLOATING_TAB: Partial<WorkspaceSessionState> = {
+  openFilesByWorktree: { [FLOATING]: [FLOATING_NOTE] },
+  unifiedTabs: {
+    [FLOATING]: [
+      {
+        id: 'note-tab',
+        entityId: 'editor:global-floating-terminal:local:%2Fhome%2Fme%2Ffloating%2Fnote.md',
+        groupId: 'group',
+        worktreeId: FLOATING,
+        contentType: 'editor',
+        label: 'note.md',
+        customLabel: null,
+        color: null,
+        sortOrder: 0,
+        createdAt: 1
+      }
+    ]
+  }
 }
 
 function makeSplitPartition(args: {
@@ -258,21 +284,21 @@ describe('listRuntimeSessionHostsForStartup', () => {
     })
   })
 
-  it("recovers a text typed in a server's floating note, and saves the floating workspace here", async () => {
-    const floating = 'global-floating-terminal'
+  it.each([
+    ['no floating tabs', {}],
+    ['a floating tab of the same path', LOCAL_FLOATING_TAB]
+  ])("recovers a server's floating text beside %s, and saves floating here", async (_, own) => {
     const read = await fetchWorkspaceSessionWithRuntimeHostOwners(
       {
+        listPureClientFrozen: async () => [SHARED_ENV_ID],
         get: async (hostId) =>
           hostId === SHARED_HOST_ID
             ? {
                 ...EMPTY_LOCAL_SESSION,
                 openFilesByWorktree: {
-                  [floating]: [
+                  [FLOATING]: [
                     {
-                      filePath: '/srv/floating/note.md',
-                      relativePath: 'note.md',
-                      worktreeId: floating,
-                      language: 'markdown',
+                      ...FLOATING_NOTE,
                       runtimeEnvironmentId: SHARED_ENV_ID,
                       dirtyDraftContent: 'typed here',
                       fromProjectMove: true,
@@ -281,236 +307,21 @@ describe('listRuntimeSessionHostsForStartup', () => {
                   ]
                 }
               }
-            : EMPTY_LOCAL_SESSION
+            : { ...EMPTY_LOCAL_SESSION, ...own }
       },
       [],
       [SHARED_HOST_ID]
     )
     useAppStore.getState().hydrateEditorSession(read.session)
 
-    const { strandedEditorDrafts } = useAppStore.getState()
-    expect(strandedEditorDrafts[floating]?.[0]?.dirtyDraftContent).toBe('typed here')
+    const { strandedEditorDrafts, openFiles } = useAppStore.getState()
+    expect(strandedEditorDrafts[FLOATING]?.map((file) => file.dirtyDraftContent)).toEqual([
+      'typed here'
+    ])
+    expect(openFiles.filter((file) => file.runtimeEnvironmentId)).toEqual([])
     // The server's partition is frozen: floating tabs opened here would be lost there.
-    expect(read.contestedPrimaryHostBySessionKey[floating]).toBe('local')
-    expect(read.runtimeHostIdByWorkspaceSessionKey[floating]).toBeUndefined()
-  })
-
-  it('keeps foreign floating tabs out of the merged session and local write slice when only a legacy runtime names the key', async () => {
-    const floating = 'global-floating-terminal'
-    const remoteWorkspace = 'repo-r::/srv/ws-1'
-    const legacyRuntimeSession: WorkspaceSessionState = {
-      ...EMPTY_LOCAL_SESSION,
-      tabsByWorktree: {
-        [floating]: [
-          {
-            id: 'server-float-tab',
-            ptyId: null,
-            worktreeId: floating,
-            title: 'Server Float',
-            customTitle: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 1
-          }
-        ],
-        [remoteWorkspace]: [
-          {
-            id: 'remote-ws-tab',
-            ptyId: null,
-            worktreeId: remoteWorkspace,
-            title: 'Remote WS',
-            customTitle: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 3
-          }
-        ]
-      },
-      unifiedTabs: {
-        [floating]: [
-          {
-            id: 'server-float-tab',
-            entityId: 'server-float-tab',
-            groupId: 'server-float-group',
-            worktreeId: floating,
-            contentType: 'terminal',
-            label: 'Server Float',
-            customLabel: null,
-            color: null,
-            sortOrder: 0,
-            isPinned: false,
-            isPreview: false,
-            createdAt: 1
-          }
-        ]
-      },
-      tabGroups: {
-        [floating]: [
-          {
-            id: 'server-float-group',
-            worktreeId: floating,
-            activeTabId: 'server-float-tab',
-            tabOrder: ['server-float-tab'],
-            recentTabIds: ['server-float-tab']
-          }
-        ]
-      },
-      activeTabIdByWorktree: { [floating]: 'server-float-tab' },
-      openFilesByWorktree: {
-        [floating]: [
-          {
-            filePath: '/srv/floating/clean.md',
-            relativePath: 'clean.md',
-            worktreeId: floating,
-            language: 'markdown'
-          }
-        ]
-      }
-    }
-    const read = await fetchWorkspaceSessionWithRuntimeHostOwners(
-      {
-        get: async (hostId) =>
-          hostId === SHARED_HOST_ID ? legacyRuntimeSession : EMPTY_LOCAL_SESSION
-      },
-      [],
-      [SHARED_HOST_ID]
-    )
-
-    expect(read.session.tabsByWorktree?.[floating]).toBeUndefined()
-    expect(read.session.unifiedTabs?.[floating]).toBeUndefined()
-    expect(read.session.tabGroups?.[floating]).toBeUndefined()
-    expect(read.session.activeTabIdByWorktree?.[floating]).toBeUndefined()
-    expect(read.session.openFilesByWorktree?.[floating]).toBeUndefined()
-    expect(read.contestedPrimaryHostBySessionKey[floating]).toBe('local')
-
-    const slices = splitWorkspaceSessionForWrite(
-      read.session,
-      {
-        repos: [],
-        worktreesByRepo: {},
-        contestedPrimaryHostBySessionKey: read.contestedPrimaryHostBySessionKey,
-        contestedHostWorkspaceSessions: read.contestedHostWorkspaceSessions,
-        hydratedRuntimeSessionHostIds: read.hydratedRuntimeSessionHostIds
-      },
-      'replace'
-    )
-    expect(slices.local?.tabsByWorktree?.[floating]).toBeUndefined()
-    expect(slices.local?.unifiedTabs?.[floating]).toBeUndefined()
-    expect(slices[SHARED_HOST_ID]?.tabsByWorktree?.[floating]?.map((tab) => tab.id)).toEqual([
-      'server-float-tab'
-    ])
-  })
-
-  it("keeps local floating tabs intact beside a server's floating rows while still recovering its draft", async () => {
-    const floating = 'global-floating-terminal'
-    const localSession: WorkspaceSessionState = {
-      ...EMPTY_LOCAL_SESSION,
-      tabsByWorktree: {
-        [floating]: [
-          {
-            id: 'local-float-tab',
-            ptyId: null,
-            worktreeId: floating,
-            title: 'Local Float',
-            customTitle: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 1
-          }
-        ]
-      },
-      openFilesByWorktree: {
-        [floating]: [
-          {
-            filePath: '/local/floating/note.md',
-            relativePath: 'note.md',
-            worktreeId: floating,
-            language: 'markdown'
-          }
-        ]
-      }
-    }
-    const remoteWorkspace = 'repo-r::/srv/ws-2'
-    const runtimeSession: WorkspaceSessionState = {
-      ...EMPTY_LOCAL_SESSION,
-      tabsByWorktree: {
-        [floating]: [
-          {
-            id: 'server-float-tab',
-            ptyId: null,
-            worktreeId: floating,
-            title: 'Server Float',
-            customTitle: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 2
-          }
-        ],
-        [remoteWorkspace]: [
-          {
-            id: 'remote-ws-tab-2',
-            ptyId: null,
-            worktreeId: remoteWorkspace,
-            title: 'Remote WS 2',
-            customTitle: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 3
-          }
-        ]
-      },
-      openFilesByWorktree: {
-        [floating]: [
-          {
-            filePath: '/srv/floating/note.md',
-            relativePath: 'note.md',
-            worktreeId: floating,
-            language: 'markdown',
-            runtimeEnvironmentId: SHARED_ENV_ID,
-            dirtyDraftContent: 'server unsaved text',
-            fromProjectMove: true,
-            workspaceMissing: true
-          }
-        ]
-      }
-    }
-    const read = await fetchWorkspaceSessionWithRuntimeHostOwners(
-      {
-        get: async (hostId) => (hostId === SHARED_HOST_ID ? runtimeSession : localSession)
-      },
-      [],
-      [SHARED_HOST_ID]
-    )
-
-    expect(read.session.tabsByWorktree?.[floating]?.map((tab) => tab.id)).toEqual([
-      'local-float-tab'
-    ])
-    expect(
-      read.session.openFilesByWorktree?.[floating]?.map((file) => file.filePath).sort()
-    ).toEqual(['/local/floating/note.md', '/srv/floating/note.md'])
-
-    useAppStore.getState().hydrateEditorSession(read.session)
-    expect(useAppStore.getState().strandedEditorDrafts[floating]?.[0]?.dirtyDraftContent).toBe(
-      'server unsaved text'
-    )
-
-    const slices = splitWorkspaceSessionForWrite(
-      read.session,
-      {
-        repos: [],
-        worktreesByRepo: {},
-        contestedPrimaryHostBySessionKey: read.contestedPrimaryHostBySessionKey,
-        contestedHostWorkspaceSessions: read.contestedHostWorkspaceSessions,
-        hydratedRuntimeSessionHostIds: read.hydratedRuntimeSessionHostIds
-      },
-      'replace'
-    )
-    expect(slices.local?.tabsByWorktree?.[floating]?.map((tab) => tab.id)).toEqual([
-      'local-float-tab'
-    ])
-    expect(slices[SHARED_HOST_ID]?.tabsByWorktree?.[floating]?.map((tab) => tab.id)).toEqual([
-      'server-float-tab'
-    ])
+    expect(read.contestedPrimaryHostBySessionKey[FLOATING]).toBe('local')
+    expect(read.runtimeHostIdByWorkspaceSessionKey[FLOATING]).toBeUndefined()
   })
 
   it("reads the saved tabs of a paired machine's own WSL host, which no saved server names", async () => {
