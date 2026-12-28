@@ -3,10 +3,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Text, View, type LayoutChangeEvent } from 'react-native'
 import type { useMobileDiffReviewController } from '../use-mobile-diff-review-controller'
 import { useResponsiveLayout } from '../../../layout/responsive-layout'
-import {
-  mobileStatusReadError,
-  MobileStatusReadErrorNote
-} from '../../changes/MobileStatusReadError'
+import { mobileStatusReadError } from '../../changes/mobile-status-read-error'
 import { MobileDiffReviewBody } from './MobileDiffReviewBody'
 import {
   useMobilePrCommentActions,
@@ -72,7 +69,7 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
     controller.filter === 'all' && item && controller.screenState.kind === 'ready'
       ? controller.screenState.branchError
       : undefined
-  // Files listed from an earlier read stay up, so they need the warning Changes shows.
+  // Files listed from an earlier read stay up, so Git's message shows here as in Changes.
   const staleReadError =
     controller.filter !== 'branch' && item && controller.screenState.kind === 'ready'
       ? mobileStatusReadError(controller.screenState.status)
@@ -179,16 +176,9 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
                 <Text style={styles.actionErrorText}>{controller.actionError}</Text>
               </View>
             ) : null}
-            {staleReadError !== undefined ? (
+            {staleReadError ? (
               <View style={styles.actionError}>
-                <MobileStatusReadErrorNote error={staleReadError} status={gitStatus} />
-                {controller.retryAction ? (
-                  <MobileStateButton
-                    inRow
-                    label={t('common.retry', 'Retry')}
-                    onPress={controller.retryAction}
-                  />
-                ) : null}
+                <Text style={styles.actionErrorText}>{staleReadError}</Text>
               </View>
             ) : null}
             {partialBranchError ? (

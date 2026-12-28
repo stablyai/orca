@@ -9,15 +9,11 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { SHEET_CURVE } from '../../components/motion/sheet-motion-values'
 import { CircleCheck } from 'lucide-react-native'
-import { MobileStateView } from '../../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { MobileSourceControlChangesHeader } from './MobileSourceControlChangesHeader'
 import { MobileCommitFailurePanel } from '../commits/MobileCommitFailurePanel'
 import { MobileSourceControlFileList } from './MobileSourceControlFileList'
-import {
-  mobileStatusReadError,
-  MobileStatusReadErrorNote,
-  MobileStatusReadErrorState
-} from './MobileStatusReadError'
+import { mobileStatusReadError } from './mobile-status-read-error'
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
 import { stylesSheet } from '../mobile-source-control-styles'
 import { hubStylesSheet } from '../panel/mobile-source-control-hub-styles'
@@ -106,6 +102,7 @@ export function MobileSourceControlContent({
     loadStatus
   } = state
   const readError = mobileStatusReadError(status)
+  const feedbackError = actionError || (hasVisibleChanges ? readError : undefined)
   const header = useMemo(
     () => (
       <MobileSourceControlChangesHeader
@@ -171,10 +168,7 @@ export function MobileSourceControlContent({
   )
   // Outside the list, so a failure stays in view however far the rows are scrolled.
   const feedback =
-    connState !== 'connected' ||
-    (readError !== undefined && hasVisibleChanges) ||
-    commitFailureRecovery ||
-    actionError ? (
+    connState !== 'connected' || commitFailureRecovery || feedbackError ? (
       <View style={hubStyles.changesControls}>
         {connState !== 'connected' ? (
           // Retained rows look actionable offline; say so in one quiet line above them.
@@ -184,9 +178,6 @@ export function MobileSourceControlContent({
               {t('sourceControl.content.reconnectingToComputer', 'Reconnecting…')}
             </Text>
           </View>
-        ) : null}
-        {readError !== undefined && hasVisibleChanges ? (
-          <MobileStatusReadErrorNote error={readError} status={status} />
         ) : null}
         {commitFailureRecovery ? (
           <MobileCommitFailurePanel
@@ -203,11 +194,11 @@ export function MobileSourceControlContent({
               )}
             />
           </ListGroup>
-        ) : actionError ? (
+        ) : feedbackError ? (
           // Whole but bounded: a git error's useful part ("hint: …") is usually its last lines.
           <ScrollView style={styles.feedbackScroll} nestedScrollEnabled>
             <Text style={[styles.feedbackText, styles.feedbackError]} selectable>
-              {actionError}
+              {feedbackError}
             </Text>
           </ScrollView>
         ) : null}
@@ -221,7 +212,7 @@ export function MobileSourceControlContent({
         {status?.branch || status?.head ? (
           <View style={hubStyles.changesControls}>{header}</View>
         ) : null}
-        <MobileStatusReadErrorState
+        <MobileLoadErrorState
           error={readError}
           onRetry={() => void loadStatus({ force: true })}
           bottomInset={bottomInset}

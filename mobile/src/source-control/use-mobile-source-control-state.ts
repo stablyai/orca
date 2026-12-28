@@ -31,7 +31,7 @@ import type { MobileGitStatusEntry } from './git/git-status-reply-schema'
 import { getMobileCommitFailureStagedEntries } from './commits/mobile-commit-failure-recovery'
 import { useMobileSourceControlCommitFailure } from './commits/use-mobile-source-control-commit-failure'
 import { useMobileSourceControlAiEnabled } from './commits/use-mobile-source-control-ai-enabled'
-import { mobileStatusReadError } from './changes/MobileStatusReadError'
+import { mobileStatusReadError } from './changes/mobile-status-read-error'
 import {
   buildMobileGitStatusEntryViews,
   formatBranchLabel,

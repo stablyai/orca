@@ -5600,9 +5600,7 @@
       "reconnectingToComputer": "다시 연결 중…",
       "noChanges": "변경 사항 없음",
       "regenerateHint": "다시 생성하려면 메시지를 지우세요.",
-      "stageAllNeedsNewerOrca": "모든 변경 사항을 스테이징하려면 더 최신 버전이 필요합니다. 아무것도 스테이징되지 않았습니다.",
-      "statusReadFailed": "Git이 이 워크스페이스를 읽을 수 없습니다",
-      "statusReadFailedStale": "Git이 이 워크스페이스를 읽을 수 없습니다. 표시된 변경 사항이 최신이 아닐 수 있습니다."
+      "stageAllNeedsNewerOrca": "모든 변경 사항을 스테이징하려면 더 최신 버전이 필요합니다. 아무것도 스테이징되지 않았습니다."
     },
     "createPrAction": {
       "checkingStatus": "리뷰 상태 확인 중…",
