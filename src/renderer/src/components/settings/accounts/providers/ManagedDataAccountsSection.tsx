@@ -310,7 +310,10 @@ export function ManagedDataAccountsSection({
                           account.id !== removeId &&
                           account.signedOutAt === undefined &&
                           !pausedAccounts?.isPaused(provider, account.id) &&
-                          offersOpenCodeProviders(account.integrations, removing?.integrations)
+                          offersOpenCodeProviders(
+                            account.integrations,
+                            removing?.integrations ?? []
+                          )
                       ) && (
                         <>
                           {' '}
