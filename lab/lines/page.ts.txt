@@ -1,0 +1,43 @@
+import { Terminal } from '@xterm/xterm'
+const P = (window as any).process, g = globalThis as any
+const [mode, kind] = P.env.BENCH.split(' ')
+const E = '\x1b'
+const line: Record<string, (i: number) => string> = {
+  seq: (i) => `${1000000 + i}\r\n`,
+  logs: (i) => `${E}[3${(i % 6) + 1}m${i % 9 ? 'PASS' : 'WARN'}${E}[0m src/main/task-${i % 200}.ts ${E}[36m${(i % 200) * 7}${E}[0m ms\r\n`,
+  marks: (i) => `${i} caf e\u0301 ${E}]8;;https://example.org/${i % 50}\x07docs${E}]8;;\x07 done\r\n`
+}
+let text = ''
+for (let i = 0; i < (mode === 'mem' ? 6000 : 220000); i++) text += line[kind](i)
+const chunks: string[] = []
+for (let i = 0; i < text.length; i += 1000) chunks.push(text.slice(i, i + 1000))
+const all: any[] = []
+const make = () => {
+  const t = new Terminal({ cols: 120, rows: 40, scrollback: 5000, allowProposedApi: true })
+  all.push(t)
+  return t
+}
+const pass = (t: any) => new Promise<void>((r) => { for (let i = 0; i < chunks.length - 1; i++) t.write(chunks[i]); t.write(chunks[chunks.length - 1], r) })
+const used = () => { for (let i = 0; i < 4; i++) g.gc(); const m = P.memoryUsage(); return [m.rss, m.heapUsed + m.external] }
+const report = (o: unknown) => (window as any).require('electron').ipcRenderer.send('done', JSON.stringify(o))
+void (async () => {
+  if (mode === 'mem') {
+    await pass(make())
+    const a = used()
+    for (let i = 0; i < (kind === 'marks' ? 25 : 100); i++) await pass(make())
+    await new Promise((r) => setTimeout(r, 200))
+    const b = used()
+    report({ rss: (b[0] - a[0]) / 1048576, heap: (b[1] - a[1]) / 1048576, count: all.length - 1 })
+  } else {
+    const t = make()
+    t.open(document.body.appendChild(document.createElement('div')))
+    const s = (window as any).require('net').connect(+P.env.BENCH_PORT, '127.0.0.1')
+    s.on('data', async () => {
+      const c0 = P.cpuUsage(), t0 = performance.now()
+      await pass(t)
+      const c = P.cpuUsage(c0), wall = performance.now() - t0
+      s.write(JSON.stringify({ ms: (c.user + c.system) / 1000 / (text.length / 1e6), wall: wall / (text.length / 1e6), ok: t.buffer.active.length === 5040 }) + '\n')
+    })
+    s.on('close', () => report({ closed: true }))
+  }
+})().catch((e) => report({ err: String(e?.stack ?? e) }))

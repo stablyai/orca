@@ -1,0 +1,84 @@
+# SCRATCH, never merged: lab/cells/RULE.md. lab/cells/run.json says what runs.
+name: scratch cells
+on:
+  push:
+    branches: [nwparker/scratch-cells]
+    paths: [lab/cells/run.json]
+permissions: { contents: read, actions: read }
+env:
+  {
+    ORCA_BACKGROUND_LAUNCH: '1',
+    ORCA_TELEMETRY_DISABLED: '1',
+    DO_NOT_TRACK: '1',
+    GH_TOKEN: '${{ github.token }}',
+    BASE: 2017aa53d8e16f2bb0d232d0fec29d2e5f40974d
+  }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { j: '${{ steps.m.outputs.j }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab/cells, persist-credentials: false }
+      - id: m
+        run: echo "j=$(jq -c . lab/cells/run.json)" >> "$GITHUB_OUTPUT"
+  build:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.j).from == ''
+    strategy:
+      { fail-fast: false, matrix: { runner: '${{ fromJSON(needs.plan.outputs.j).runners }}' } }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, ref: 87ac3e045ed7865f108e4167f7cbf4ac7522a046 }
+      - run: git fetch -q --depth=1 origin "$BASE"
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, path: lab-src, sparse-checkout: lab/cells }
+      - run: |
+          set -euo pipefail
+          mkdir -p ~/w; pnpm build:packages; bash lab-src/lab/cells/bundles.sh $PWD/lab-src/lab/cells ~/w base fix lines options lazy parser
+          node node_modules/electron/install.js; cp -R node_modules/electron/dist ~/w/electron; tar -C ~ -czf ~/w.tar.gz w
+      - uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'cells-${{ matrix.runner }}',
+            path: ~/w.tar.gz,
+            compression-level: 0,
+            retention-days: 14
+          }
+  linux:
+    needs: [plan, build]
+    if: always() && needs.plan.result == 'success' && needs.build.result != 'failure' && fromJSON(needs.plan.outputs.j).linux[0] != null
+    strategy:
+      {
+        fail-fast: false,
+        max-parallel: 8,
+        matrix:
+          {
+            runner: '${{ fromJSON(needs.plan.outputs.j).linux }}',
+            n: '${{ fromJSON(needs.plan.outputs.j).n }}'
+          }
+      }
+    uses: ./.github/workflows/scratch-cells-one.yml
+    with:
+      { runner: '${{ matrix.runner }}', n: '${{ matrix.n }}', plan: '${{ needs.plan.outputs.j }}' }
+  mac:
+    needs: [plan, build]
+    if: always() && needs.plan.result == 'success' && needs.build.result != 'failure' && fromJSON(needs.plan.outputs.j).mac[0] != null
+    strategy:
+      {
+        fail-fast: false,
+        max-parallel: 3,
+        matrix:
+          {
+            runner: '${{ fromJSON(needs.plan.outputs.j).mac }}',
+            n: '${{ fromJSON(needs.plan.outputs.j).n }}'
+          }
+      }
+    uses: ./.github/workflows/scratch-cells-one.yml
+    with:
+      { runner: '${{ matrix.runner }}', n: '${{ matrix.n }}', plan: '${{ needs.plan.outputs.j }}' }

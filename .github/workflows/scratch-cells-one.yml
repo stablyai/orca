@@ -1,0 +1,44 @@
+# SCRATCH, never merged: one bench job of scratch-cells.yml.
+name: scratch cells one
+on:
+  workflow_call:
+    inputs:
+      {
+        runner: { type: string, required: true },
+        n: { type: number, required: true },
+        plan: { type: string, required: true }
+      }
+permissions: { contents: read, actions: read }
+jobs:
+  bench:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 340
+    env:
+      {
+        ORCA_BACKGROUND_LAUNCH: '1',
+        ORCA_TELEMETRY_DISABLED: '1',
+        DO_NOT_TRACK: '1',
+        GH_TOKEN: '${{ github.token }}',
+        PLAN: '${{ inputs.plan }}'
+      }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/cells }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24.22.3 }
+      - run: |
+          set -euo pipefail
+          from=$(jq -r .from <<<"$PLAN"); gh run download "${from:-$GITHUB_RUN_ID}" -R "$GITHUB_REPOSITORY" -n "cells-${{ inputs.runner }}" -D dl; tar -C ~ -xzf dl/w.tar.gz
+          cp lab/cells/{run.py,electron-main.cjs,rounds.json} ~/w/; cd ~/w
+          r=$(jq -r .rounds <<<"$PLAN"); [ "$r" != rule ] || r="${{ inputs.runner }}"; date
+          python3 run.py "$r" "$(jq -r .memory <<<"$PLAN")" "cells-${{ inputs.runner }}-${{ inputs.n }}.json" "$(jq -r .arms <<<"$PLAN")"; date
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'result-${{ inputs.runner }}-${{ inputs.n }}',
+            path: '~/w/cells-*.json',
+            retention-days: 14
+          }
+      - if: failure()
+        run: tail -n 20 ~/w/logs/*

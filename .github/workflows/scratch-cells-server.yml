@@ -1,0 +1,121 @@
+# SCRATCH, never merged: the packed Linux servers of lab/cells/RULE.md.
+name: scratch cells server
+on:
+  push:
+    branches: [nwparker/scratch-cells]
+    paths: [lab/cells/server.json]
+permissions: { contents: read, actions: read }
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+  ORCAD_OMIT_AGENT_BROWSER: '0'
+  BASE: 2017aa53d8e16f2bb0d232d0fec29d2e5f40974d
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { j: '${{ steps.m.outputs.j }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab/cells, persist-credentials: false }
+      - id: m
+        run: echo "j=$(jq -c . lab/cells/server.json)" >> "$GITHUB_OUTPUT"
+  build:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.j).from == ''
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    env: { TARGET: 'linux-${{ matrix.arch }}-glibc' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, ref: 87ac3e045ed7865f108e4167f7cbf4ac7522a046 }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Native helpers (same steps as the publish workflow), built once for both
+        run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
+          node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+          git diff --exit-code HEAD
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot="$TARGET"
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, path: lab-src, sparse-checkout: lab }
+      - name: Build and pack both servers
+        run: |
+          set -euo pipefail
+          L=$RUNNER_TEMP/lab; mkdir -p "$L" ~/js; export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          git fetch -q --depth=1 origin "$BASE"; git cat-file -t "$BASE"
+          pack() { # pack <name> <runtime>
+            rm -rf out/orca-server; pnpm build:orcad-template --targets "$TARGET"
+            node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$TARGET" --expected-runtime "$2"
+            mkdir -p "$L/x/$1"; tar xzf out/orca-server/*.tar.gz -C "$L/x/$1" --strip-components=1
+          }
+          for K in base fix; do
+            python3 lab-src/lab/cells/parts.py $K
+            D=$L/slots/$K; mkdir -p "$D"
+            ORCA_ORCAD_STANDALONE_BUN=1 pack bun standalone-bun; [ "$(cat "out/orcad-template/targets/$TARGET/.aot")" = 1 ]
+            bun build config/scripts/orcad-distribution/server-bundle/orcad-bun-entry.ts --target=bun --conditions=orca-source --define __ORCA_BUN_AOT__=true --packages=bundle --external node-pty --external electron --external '@parcel/watcher' --external cpu-features --external fsevents --outfile ~/js/bun-$K.js > /dev/null || echo 'plain bundle failed'
+            pack node node
+            nv=$(cat "$L/x/node/orcad/.version"); bv=$(cat "$L/x/bun/orcad/.version")
+            mv "$L/x/node/orcad" "$D/orcad-$nv"; mv "$L/x/node/runtimes" "$D/runtimes"; mv "$L/x/bun/orcad" "$D/orcad-$bv"; test -x "$D/orcad-$bv/orcad"; rm -rf "$L/x"
+            echo "{\"schemaVersion\":1,\"pairs\":[{\"bun\":\"$bv\",\"node\":\"$nv\",\"bunRuntime\":\"1.5.0\"}],\"crashes\":[],\"failed\":null}" > "$D/orcad-runtime-fallback.json"
+            ln -s "$D/orcad-$nv" ~/js/node-$K; ln -s "$D/orcad-$bv" ~/js/slot-bun-$K
+          done
+          mkdir -p lab; cp -r lab-src/lab/cause lab/cause
+          node_modules/.bin/esbuild lab/cause/client-entry.ts --bundle --platform=node --format=cjs --outfile="$L/client.cjs" --log-level=error
+          node lab/cause/agent-text.mjs "$L"; cp lab-src/lab/cells/server.mjs "$L/"
+          tar -C "$RUNNER_TEMP" --zstd -cf ~/lab.tar.zst lab
+      - uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'server-${{ matrix.arch }}',
+            path: ~/lab.tar.zst,
+            compression-level: 0,
+            retention-days: 14
+          }
+  test:
+    needs: [plan, build]
+    if: always() && needs.plan.result == 'success' && needs.build.result != 'failure'
+    strategy:
+      {
+        fail-fast: false,
+        max-parallel: 12,
+        matrix:
+          {
+            n: '${{ fromJSON(needs.plan.outputs.j).n }}',
+            arch: '${{ fromJSON(needs.plan.outputs.j).arch }}'
+          }
+      }
+    name: server ${{ matrix.arch }} ${{ matrix.n }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 345
+    env: { GH_TOKEN: '${{ github.token }}', PLAN: '${{ needs.plan.outputs.j }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/cells }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24.22.3 }
+      - run: |
+          set -euo pipefail
+          from=$(jq -r .from <<<"$PLAN"); gh run download "${from:-$GITHUB_RUN_ID}" -R "$GITHUB_REPOSITORY" -n "server-${{ matrix.arch }}" -D ~/dl; tar -C ~ --zstd -xf ~/dl/lab.tar.zst; rm -r ~/dl
+          cp lab/cells/server.mjs ~/lab/; cd ~/lab; mv slots packed; mkdir slots
+          cp -r --reflink=never packed/base slots/base; cp -r --reflink=never packed/base slots/same; cp -r --reflink=never packed/fix slots/fix; rm -r packed
+          sudo sync; find slots -type f -exec cat {} + > /dev/null; df -h . | tail -1; free -m | sed -n 2p
+          JOB_N='${{ matrix.arch }}-${{ matrix.n }}' ARMS="$(jq -r .arms <<<"$PLAN")" ROWS=output50,styled,typingFlood taskset -c 3 node server.mjs "$(jq -r .rounds <<<"$PLAN")" "server-${{ matrix.arch }}-${{ matrix.n }}.jsonl" 2>&1 | tee harness.log
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'result-server-${{ matrix.arch }}-${{ matrix.n }}',
+            path: "~/lab/server-*.jsonl\n~/lab/harness.log",
+            retention-days: 14
+          }

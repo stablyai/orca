@@ -1,0 +1,10 @@
+{
+  "from": "",
+  "runners": ["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15"],
+  "linux": ["ubuntu-24.04", "ubuntu-24.04-arm"],
+  "mac": ["macos-15"],
+  "n": [1, 2],
+  "rounds": "6",
+  "memory": 1,
+  "arms": "base,same"
+}

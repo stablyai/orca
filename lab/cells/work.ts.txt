@@ -1,0 +1,20 @@
+// LAB ONLY. The same work for the daemon's emulator (bench.ts) and the window's terminal (page.ts).
+const E = '\x1b'
+const COLS = 120, ROWS = 40
+export const KINDS = ['seq', 'logs', 'marks', 'wide', 'tui'] as const
+const line: Record<string, (i: number) => string> = {
+  seq: (i) => `${1000000 + i}\r\n`,
+  logs: (i) => `${E}[3${(i % 6) + 1}m${i % 9 ? 'PASS' : 'WARN'}${E}[0m src/main/task-${i % 200}.ts ${E}[36m${(i % 200) * 7}${E}[0m ms\r\n`,
+  marks: (i) => `${i} cafe\u0301 ${E}]8;;https://example.org/${i % 50}\x07docs${E}]8;;\x07 done\r\n`,
+  wide: (i) => `src/main/${i % 200}.ts \u65e5\u672c\u8a9e\u30c6\u30ad\u30b9\u30c8 \ud55c\uad6d\uc5b4 \u{1f680}\u{1f389} \u251c\u2500\u2500\u2524\r\n`,
+  tui: (i) => `${E}[?2026h${E}[H${Array.from({ length: ROWS }, (_, y) => `${E}[${y + 1};1H${E}[38;5;${(y + i) % 256}m${E}[48;5;235m${String((y * 7 + i) % 10).repeat(30)}${E}[1mbold${E}[22m ${E}]8;;https://example.org/${y}\x07link${E}]8;;\x07${E}[0m text ${E}[K`).join('')}${E}[?2026l`
+}
+export function text(kind: string, bytes: number): string[] {
+  let s = ''
+  for (let i = 0; s.length < bytes; i++) s += line[kind](i)
+  const out: string[] = []
+  for (let i = 0; i < s.length; i += 4096) out.push(s.slice(i, i + 4096))
+  return out
+}
+export const fill = (kind: string): string[] => { let s = ''; for (let i = 0; i < 5200; i++) s += line[kind](i); return [s] }
+export { COLS, ROWS }

@@ -1,0 +1,46 @@
+// LAB ONLY. The window's terminal in a hidden Electron page, same work as bench.ts.
+import { Terminal } from '@xterm/xterm'
+import { COLS, fill, KINDS, ROWS, text } from './work'
+const P = (window as any).process, g = globalThis as any
+const [mode, kind] = P.env.BENCH.split(' ')
+const all: any[] = []
+const make = () => { const t = new Terminal({ cols: COLS, rows: ROWS, scrollback: 5000, allowProposedApi: true }); all.push(t); return t }
+const feed = (t: any, parts: string[]) => new Promise<void>((r) => { for (let i = 0; i < parts.length - 1; i++) t.write(parts[i]); t.write(parts.at(-1), r) })
+const used = () => { for (let i = 0; i < 4; i++) g.gc(); const m = P.memoryUsage(); return [m.rss, m.heapUsed + m.external] }
+const report = (o: unknown) => (window as any).require('electron').ipcRenderer.send('done', JSON.stringify(o))
+const readAll = (t: any) => { let h = 0; const b = t.buffer.active; for (let i = 0; i < b.length; i++) { const s = b.getLine(i).translateToString(true); for (let j = 0; j < s.length; j++) h = (h * 31 + s.charCodeAt(j)) | 0 } return h }
+void (async () => {
+  if (mode === 'mem') {
+    const data = kind === 'idle' ? null : fill(kind === 'read' ? 'logs' : kind), n = kind === 'marks' ? 25 : 100
+    const one = async () => { const t = make(); if (data) await feed(t, data); if (kind === 'read') readAll(t) }
+    await one(); await one()
+    const a = used()
+    for (let i = 0; i < n; i++) await one()
+    await new Promise((r) => setTimeout(r, 200))
+    const b = used()
+    report({ rss: (b[0] - a[0]) / 1048576, heap: (b[1] - a[1]) / 1048576, count: all.length - 2 })
+    return
+  }
+  const data = Object.fromEntries(KINDS.map((k) => [k, text(k, k === 'marks' ? 10_000 : 400_000)])), terms: Record<string, any> = {}
+  for (const k of KINDS) { terms[k] = make(); terms[k].open(document.body.appendChild(document.createElement('div'))); await feed(terms[k], fill(k)) }
+  const seen: Record<string, number> = {}, ops: Record<string, () => unknown> = {}
+  for (const k of KINDS) {
+    ops[`parse ${k}`] = () => feed(terms[k], [...data[k], ...data[k]])
+    ops[`read ${k}`] = () => { for (let i = 0; i < 20; i++) seen[k] = readAll(terms[k]) }
+  }
+  ops['resize logs'] = () => { terms.logs.resize(30, ROWS); terms.logs.resize(COLS, ROWS) }
+  ops.open = () => { for (let i = 0; i < 50; i++) { new Terminal({ cols: COLS, rows: ROWS, scrollback: 5000, allowProposedApi: true }).dispose() } }
+  const s = (window as any).require('net').connect(+P.env.BENCH_PORT, '127.0.0.1')
+  s.on('data', async () => {
+    const out: Record<string, number[]> = {}
+    for (const [name, run] of Object.entries(ops)) {
+      const c0 = P.cpuUsage(), t0 = performance.now()
+      await run()
+      const c = P.cpuUsage(c0)
+      out[name] = [(c.user + c.system) / 1000, performance.now() - t0]
+      await new Promise((r) => setTimeout(r, 0))
+    }
+    s.write(JSON.stringify({ out, hash: KINDS.map((k) => seen[k]).join('|') }) + '\n')
+  })
+  s.on('close', () => report({ closed: true }))
+})().catch((e) => report({ err: String(e?.stack ?? e) }))
