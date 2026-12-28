@@ -62,9 +62,9 @@ describe('readTextOrFileFlag --<flag>-file saved by a Windows editor', () => {
 
   it.each([
     ['UTF-32', 'fffe000041000000', 'UTF-32'],
-    ['Windows-1252 JSON', '5b5b22636166e9225d5d', 'UTF-8'],
-    ['truncated UTF-16LE', 'fffe410042', 'UTF-8']
-  ])('refuses %s rather than sending corrupted text', async (_, hex, hint) => {
+    ['Windows-1252 JSON', '5b5b22636166e9225d5d', 'ERR_ENCODING_INVALID_ENCODED_DATA'],
+    ['truncated UTF-16LE', 'fffe410042', 'ERR_ENCODING_INVALID_ENCODED_DATA']
+  ])('refuses %s rather than sending corrupted text', async (_, hex, reason) => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-body-bom-'))
     try {
       const file = join(dir, 'body.md')
@@ -74,7 +74,7 @@ describe('readTextOrFileFlag --<flag>-file saved by a Windows editor', () => {
         readTextOrFileFlag(new Map([['body-file', file]]), dir, 'body', true)
       ).rejects.toMatchObject({
         code: 'invalid_argument',
-        message: expect.stringContaining(hint)
+        message: expect.stringContaining(reason)
       })
     } finally {
       await rm(dir, { recursive: true, force: true })
