@@ -92,7 +92,9 @@ export const piLaunchKey = (l: PiRpcResolvedLaunch, managedExt = false): string 
     botTools?.servers,
     managedExt,
     Boolean(l.backgroundCompactionExtension),
-    ...(l.rosterExtension ? ['roster'] : [])
+    ...(l.rosterExtension ? ['roster'] : []),
+    // A host without question cards must not keep a child that was promised them.
+    'question-card'
   ])
   return createHash('sha256').update(raw).digest('hex').slice(0, 24)
 }
