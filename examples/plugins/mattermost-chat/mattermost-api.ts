@@ -1,4 +1,4 @@
-import { createWriteStream } from 'node:fs'
+import { createWriteStream, openAsBlob } from 'node:fs'
 import { pipeline } from 'node:stream/promises'
 
 /** The few parts of a Mattermost post that the plugin reads. */
@@ -86,14 +86,34 @@ export class MattermostApi {
     return true
   }
 
+  /** Resolves to the id for a post. */
+  async upload(
+    channel: string,
+    file: { name: string; path: string },
+    signal: AbortSignal
+  ): Promise<string> {
+    const form = new FormData()
+    form.append('channel_id', channel)
+    form.append('files', await openAsBlob(file.path), file.name)
+    const { file_infos } = await this.call<{ file_infos: { id: string }[] }>('/files', {
+      body: form,
+      signal
+    })
+    return file_infos[0]!.id
+  }
+
   private async fetch(
     path: string,
     options: { method?: string; body?: unknown; signal?: AbortSignal }
   ): Promise<Response> {
+    const isForm = options.body instanceof FormData
     const response = await fetch(`${this.origin}/api/v4${path}`, {
       method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),
-      headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+        ...(isForm ? {} : { 'Content-Type': 'application/json' })
+      },
+      body: options.body instanceof FormData ? options.body : JSON.stringify(options.body),
       signal: options.signal
     })
     if (!response.ok) {

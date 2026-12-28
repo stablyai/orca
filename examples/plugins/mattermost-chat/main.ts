@@ -27,7 +27,10 @@ export default function activate(orca: OrcaWorkerApi) {
       return {
         me: { id: me.id, name: nameOf(me) },
         server: config.SiteURL || api.origin,
-        limits: { text: { max: MOST_CHARACTERS } },
+        limits: {
+          text: { max: MOST_CHARACTERS },
+          files: { maxBytes: Number(config.MaxFileSize) }
+        },
         send: (post, sending) => answer(chat, () => send(api, me, post, sending)),
         edit: (at, { text }, signal) =>
           answer(chat, () =>
@@ -78,6 +81,7 @@ async function send(
   post: Outgoing,
   signal: AbortSignal
 ): Promise<Sent> {
+  const files = (post.files ?? []).map((file) => api.upload(post.chat, file, signal))
   // A quiet post does not count as unread either.
   const sent = await api.call<Post>(post.working ? '/posts?silent=true' : '/posts', {
     signal,
@@ -85,6 +89,7 @@ async function send(
       channel_id: post.chat,
       root_id: post.thread ?? post.replyTo ?? '',
       message: post.text,
+      file_ids: await Promise.all(files),
       // For a short while Mattermost gives back the first post instead of making a second one.
       pending_post_id: `${me.id}:${post.id}`
     }
