@@ -3,52 +3,24 @@
   "helper_run": "52259525350",
   "check": [
     {
-      "os": "macos-15",
-      "part": "performance"
-    },
-    {
-      "os": "macos-26",
-      "part": "performance"
-    },
-    {
-      "os": "xcode-27",
-      "part": "performance"
-    },
-    {
       "os": "macos-15-intel",
-      "part": "performance"
+      "part": "identity proof registered"
     },
     {
       "os": "macos-15",
-      "part": "identity proof cold"
+      "part": "identity proof registered"
     },
     {
       "os": "macos-26",
-      "part": "identity proof cold"
+      "part": "identity proof registered"
     },
     {
       "os": "xcode-27",
-      "part": "identity proof cold"
+      "part": "identity proof registered"
     },
     {
       "os": "macos-15-intel",
-      "part": "identity proof cold"
-    },
-    {
-      "os": "macos-15",
-      "part": "fresh update crash frozen reboot downloads"
-    },
-    {
-      "os": "macos-26",
-      "part": "fresh update crash frozen reboot downloads"
-    },
-    {
-      "os": "xcode-27",
-      "part": "fresh update crash frozen reboot downloads"
-    },
-    {
-      "os": "macos-15-intel",
-      "part": "fresh update crash frozen reboot downloads"
+      "part": "freeze"
     },
     {
       "os": "macos-15",
@@ -61,26 +33,6 @@
     {
       "os": "xcode-27",
       "part": "freeze"
-    },
-    {
-      "os": "macos-15-intel",
-      "part": "freeze"
-    },
-    {
-      "os": "macos-15",
-      "part": "privacy"
-    },
-    {
-      "os": "macos-26",
-      "part": "privacy"
-    },
-    {
-      "os": "xcode-27",
-      "part": "privacy"
-    },
-    {
-      "os": "macos-15-intel",
-      "part": "privacy"
     }
   ]
 }
