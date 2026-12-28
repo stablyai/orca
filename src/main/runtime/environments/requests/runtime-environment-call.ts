@@ -10,6 +10,7 @@ export type RuntimeEnvironmentCall = {
   params: unknown
   timeoutMs: number
   responseTimeoutMs?: number
+  chatImage?: boolean
   envelope?: RuntimeOrchestrationEnvelope
   signal?: AbortSignal
   prepareRequest?: RuntimeRequestPreparation

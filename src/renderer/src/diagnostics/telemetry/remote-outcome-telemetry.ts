@@ -1,6 +1,4 @@
 import { errorMessage } from '../../../../shared/errors/error-message'
-import { readRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
-import { RUNTIME_RPC_REPLY_TOO_LARGE_CODE } from '#shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import { RemoteServerUpdaterStatusError } from '../../../../shared/remote-runtime/host-updates/remote-server-updater-polling'
 import type {
   RemoteServerUpdateEntry as Entry,
@@ -180,41 +178,4 @@ export const stagedUploadTelemetry = {
       recordRemoteUploadOutcome(stagedRetryById.get(prev.requestId) ?? false, 'stalled')
     }
   }
-}
-
-export type ChatImageOutcomeKey = Extract<CounterKey, `chat_image_${string}`>
-
-const CHAT_IMAGE_ERROR_MAP: Record<string, ChatImageOutcomeKey> = {
-  runtime_timeout: 'chat_image_failed_timeout',
-  timeout: 'chat_image_failed_timeout',
-  ETIMEDOUT: 'chat_image_failed_timeout',
-  runtime_manually_disconnected: 'chat_image_failed_disconnected',
-  disconnected: 'chat_image_failed_disconnected',
-  runtime_disconnected: 'chat_image_failed_disconnected',
-  remote_runtime_unavailable: 'chat_image_failed_unavailable',
-  remote_runtime_busy: 'chat_image_failed_unavailable',
-  runtime_rpc_queue_overloaded: 'chat_image_failed_unavailable',
-  runtime_unavailable: 'chat_image_failed_unavailable',
-  unavailable: 'chat_image_failed_unavailable',
-  runtime_environment_changed: 'chat_image_failed_unavailable',
-  not_found: 'chat_image_failed_not_found',
-  ENOENT: 'chat_image_failed_not_found',
-  forbidden: 'chat_image_failed_forbidden',
-  unauthorized: 'chat_image_failed_forbidden',
-  EACCES: 'chat_image_failed_forbidden',
-  EPERM: 'chat_image_failed_forbidden',
-  file_too_large: 'chat_image_failed_too_large',
-  [RUNTIME_RPC_REPLY_TOO_LARGE_CODE]: 'chat_image_failed_too_large'
-}
-const CHAT_IMAGE_ERROR_CODES = Object.keys(CHAT_IMAGE_ERROR_MAP)
-
-export function classifyChatImageReadError(error: unknown): ChatImageOutcomeKey {
-  const code = readRuntimeRpcErrorCode(error, CHAT_IMAGE_ERROR_CODES)
-  if (code && Object.hasOwn(CHAT_IMAGE_ERROR_MAP, code)) {
-    return CHAT_IMAGE_ERROR_MAP[code]!
-  }
-  if (error instanceof Error && error.message.startsWith('File not found on its host:')) {
-    return 'chat_image_failed_not_found'
-  }
-  return 'chat_image_failed_other'
 }

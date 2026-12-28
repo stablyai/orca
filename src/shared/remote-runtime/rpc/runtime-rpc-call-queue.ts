@@ -86,7 +86,8 @@ export class RuntimeRpcCallQueuePool {
     run: () => Promise<T>,
     retainedBytes = 0,
     signal?: AbortSignal,
-    params?: unknown
+    params?: unknown,
+    chatImage?: boolean
   ): Promise<T> {
     if (signal?.aborted) {
       return Promise.reject(abortSignalReason(signal))
@@ -112,7 +113,7 @@ export class RuntimeRpcCallQueuePool {
                 : timedPR
                   ? timedKey
                   : selector
-    const read = limitedRead(method)
+    const read = limitedRead(method, chatImage)
     const background = !timedPR && isBackgroundRuntimeMethod(method)
     const current = this.queues.get(queueKey)
     // Capped reads can fill the backlog while leaving slots free. A call that starts immediately
@@ -263,11 +264,14 @@ export class RuntimeRpcCallQueuePool {
   }
 
   private takeForeground(queue: RuntimeCallQueue): QueuedRuntimeCall<unknown> | undefined {
-    let index = queue.foregroundHead
-    while (!queue.reads.allows(queue.foreground[index]?.read)) {
-      index += 1
-    }
-    if (index === queue.foreground.length) {
+    // Chat pictures wait for everything else that can start, so a backlog never delays a file open.
+    const ready = (picture: boolean) =>
+      queue.foreground.findIndex(
+        (call) => call && (call.read === 'picture') === picture && queue.reads.allows(call.read)
+      )
+    const other = ready(false)
+    const index = other === -1 ? ready(true) : other
+    if (index === -1) {
       return undefined
     }
     this.queuedCallCount -= 1

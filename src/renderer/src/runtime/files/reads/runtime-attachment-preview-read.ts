@@ -18,7 +18,7 @@ export async function readRuntimeAttachmentPreview(
   target: EnvironmentTarget,
   path: string,
   pairingRevision: number | undefined,
-  readOptions?: { responseTimeoutMs?: number }
+  chatImage: boolean
 ): Promise<RuntimeFilePreviewResult> {
   // Why: pinned before the first call, so a re-pair cannot move later ranges to another host.
   const expectedEnvironmentPairingRevision = captureRuntimeEnvironmentRequestRevision(
@@ -31,9 +31,7 @@ export async function readRuntimeAttachmentPreview(
       target,
       'agentSessionAttachment.read',
       { path },
-      readOptions?.responseTimeoutMs !== undefined
-        ? { ...options, responseTimeoutMs: readOptions.responseTimeoutMs }
-        : options
+      { ...options, chatImage }
     )
   } catch (error) {
     const mimeType = IMAGE_FILE_MIME_TYPES[filePreviewExtension(path)]

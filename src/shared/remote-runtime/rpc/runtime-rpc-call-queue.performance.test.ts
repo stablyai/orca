@@ -227,3 +227,41 @@ describe('RuntimeRpcCallQueuePool bot-item-show lane', () => {
     await Promise.all(afterDrain)
   })
 })
+
+// Perf contract (PR #89188): slow chat pictures share the preview reads with file opens and
+// pre-save checks, so a picture backlog must never hold one of those back.
+it('keeps a read free for file opens and starts them ahead of queued chat pictures', async () => {
+  const pool = new RuntimeRpcCallQueuePool()
+  const started: string[] = []
+  const gates = new Map<string, PromiseWithResolvers<void>>()
+  const read = (name: string, chatImage: boolean) =>
+    pool.enqueue(
+      'env-1',
+      'files.readPreview',
+      () => {
+        started.push(name)
+        gates.set(name, deferred())
+        return gates.get(name)!.promise
+      },
+      0,
+      undefined,
+      undefined,
+      chatImage
+    )
+  const calls = [1, 2, 3, 4, 5].map((index) => read(`picture-${index}`, true))
+  calls.push(read('open-1', false), read('open-2', false))
+  expect(started).toEqual(['picture-1', 'picture-2', 'picture-3', 'open-1'])
+
+  gates.get('picture-1')!.resolve()
+  await calls[0]
+  expect(started.slice(4)).toEqual(['open-2'])
+
+  for (const name of ['picture-2', 'picture-3', 'open-1', 'open-2']) {
+    gates.get(name)!.resolve()
+  }
+  await Promise.all([calls[1], calls[2], calls[5], calls[6]])
+  expect(started.slice(5)).toEqual(['picture-4', 'picture-5'])
+  gates.get('picture-4')!.resolve()
+  gates.get('picture-5')!.resolve()
+  await Promise.all(calls)
+})

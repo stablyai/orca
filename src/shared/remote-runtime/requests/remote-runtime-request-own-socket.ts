@@ -60,7 +60,9 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
   prepareGuard?: RuntimeRequestGuard,
   /** Replaces timeoutMs once the host authenticates, so only a reachable host gets a long reply wait. */
   responseTimeoutMs?: number,
-  onResponseDeadline?: (deadlineMs: number) => void
+  onResponseDeadline?: (deadlineMs: number) => void,
+  /** Restarts the reply wait whenever more of the reply arrives: silence ends it, not length. */
+  waitWhileReplyArrives?: boolean
 ): Promise<RuntimeRpcResponse<TResult>> {
   throwIfSignalAborted(signal)
   if (!isSafeTimerDelayMs(timeoutMs) || !isSafeTimerDelayMs(responseTimeoutMs ?? timeoutMs)) {
@@ -89,6 +91,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
       let router: RemoteRuntimeRequestResponseRouter<TResult>
       // Only writing the requested frame puts this call in flight, never the handshake or status preflight.
       let requestSent = false
+      const waitingOnReplyBytes = (): boolean => waitWhileReplyArrives === true && requestSent
 
       const cleanupSocketListeners = (): void => {
         signal?.removeEventListener('abort', onAbort)
@@ -214,6 +217,9 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
               requestSelection?.onDispatch?.()
               requestSent = true
               ws?.send(frame)
+              if (waitWhileReplyArrives) {
+                refreshTimeout()
+              }
             }
           })
         } catch (error) {
@@ -234,7 +240,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
         validateStatus,
         send: (frame) => ws?.send(frame),
         sendRequestedRpc,
-        refreshTimeout,
+        refreshTimeout: () => void (waitingOnReplyBytes() || refreshTimeout()),
         finishError: (error) =>
           finishError(requestSent ? error : withRemoteRuntimeRequestUnsent(error)),
         finishResponse
@@ -285,8 +291,12 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
       }
 
       function onOpen(): void {
-        stopLiveness = startRemoteRuntimeRequestSocketLiveness(ws!, network, () =>
-          failUnavailable('Remote Orca runtime stopped responding; the connection was reset.')
+        stopLiveness = startRemoteRuntimeRequestSocketLiveness(
+          ws!,
+          network,
+          () =>
+            failUnavailable('Remote Orca runtime stopped responding; the connection was reset.'),
+          () => void (waitingOnReplyBytes() && refreshTimeout())
         )
         ws?.send(handshake.helloText())
       }

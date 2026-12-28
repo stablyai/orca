@@ -18,13 +18,10 @@ import {
   type TerminalArtifactGrantTarget
 } from './runtime-terminal-artifact-grant'
 
-type GrantReadOptions =
-  | { kind: 'chat-image'; responseTimeoutMs?: number }
-  | { pageOversizedBinary: boolean }
+type GrantReadOptions = 'chat-image' | { pageOversizedBinary: boolean }
 
 export async function readHostFilePreview(
-  unpinned: TerminalArtifactGrantTarget,
-  options?: { responseTimeoutMs?: number }
+  unpinned: TerminalArtifactGrantTarget
 ): Promise<RendererRuntimeFilePreviewResult> {
   const pinned = pinTerminalArtifactGrantTarget(unpinned)
   const granted = await acquireTerminalArtifactGrant(pinned)
@@ -34,7 +31,7 @@ export async function readHostFilePreview(
   return readRuntimeTerminalArtifactContent(
     { ...pinned, absolutePath: granted.absolutePath, grantId: granted.grantId },
     filePreviewForPath(granted.absolutePath)?.kind === 'image'
-      ? { kind: 'chat-image', responseTimeoutMs: options?.responseTimeoutMs }
+      ? 'chat-image'
       : { pageOversizedBinary: false }
   )
 }
@@ -105,15 +102,13 @@ async function readThroughGrant(
     absolutePath: args.absolutePath,
     expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
   }
-  if ('kind' in options) {
+  if (options === 'chat-image') {
     // The image cache needs bytes, while editor previews can stream a media URL.
     return readRemoteFilePreview(address, {
       pageOversized: true,
       preferBinaryBytes: true,
-      maxPagedBytes: CLIPBOARD_IMAGE_MAX_SOURCE_BYTES,
-      ...(options.responseTimeoutMs !== undefined
-        ? { responseTimeoutMs: options.responseTimeoutMs }
-        : {})
+      chatImage: true,
+      maxPagedBytes: CLIPBOARD_IMAGE_MAX_SOURCE_BYTES
     })
   }
   const content = await readRemoteFileContent(address, options)
