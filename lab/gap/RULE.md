@@ -34,3 +34,27 @@ Written before any counted number.
 5. Sum check, in a separate run: main with the named causes fixed or taken out against `rel`. Explained: within 1% including the interval. Otherwise the rest is reported as unexplained, with its size.
 
 A missing job or round means no answer for that group. Limits do not change after this commit.
+
+## Stage 2
+
+Written after stage 1 was judged (run 52275057944) and before any number of stage 2.
+
+Stage 1: with #87558 in main no gap to v1.4.324 is shown on Node (x64) and Bun (x64); a gap is left on Bun arm64 (daemon +0.95%, elapsed +1.6%); Node arm64 has no answer. Suspects: #87558 (faster), #86051 (faster), and a step of about +3% between #86714 and #87849 that is in all groups. In that range the only change to the code all groups share is #87055, which took back the gathering of output reads that #86051 had added to the terminal host.
+
+| Arm           | Code                                                                       |
+| ------------- | -------------------------------------------------------------------------- |
+| `rel`, `same` | v1.4.324 and its copy                                                      |
+| `p281`        | the commit before #86051                                                   |
+| `p282fh`      | #86051 with #87558, but the terminal host of v1.4.324: only its other code |
+| `p731f`       | the commit before #87055, with #87558                                      |
+| `p732f`       | #87055, with #87558                                                        |
+| `mainold`     | main just before #87558                                                    |
+| `main`        | #87558                                                                     |
+| `mainh`       | the same with the terminal host of v1.4.324                                |
+
+5 jobs per group, 20 rounds, otherwise as in stage 1. Predictions, each two-sided 95% intervals on the daemon's processor time and elapsed time:
+
+1. `p731f` to `p732f`: slower. Then #87055 is confirmed.
+2. `mainold` to `main`: faster. Then #87558 is confirmed as the fix of that part.
+3. `p281` to `p282fh`: what is left of #86051 with #87558 and without its host change. `main` against `mainh`: what is left of the host change.
+4. Sum: `main` against `rel` within 1% including the interval, per group and row; otherwise the rest is unexplained and its size is reported.

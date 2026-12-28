@@ -19,14 +19,9 @@ jobs:
       matrix:
         arch: [arm64, x64]
         arm:
-          - { name: rel, ref: d785a30f152398afcc3be6f59f7c3c41b3a38d4c }
-          - { name: p100, ref: 0222879771028a81a50861fbfe8dfd54d36f819b }
-          - { name: p281, ref: 467e42b6568a0d952f4c641a449237b58f3b8f01 }
-          - { name: p282, ref: 3e2a08ec327c7ff7220bc8d6e8ab073cb7476c39 }
-          - { name: p282f, ref: 3e2a08ec327c7ff7220bc8d6e8ab073cb7476c39, fix: 1 }
-          - { name: p716f, ref: acd1a24e05287915a7cc3c5ffe336f4fda4c8603, fix: 1 }
-          - { name: p1147f, ref: eecf42a21af6481eb95b24e7785ad4526009a8c1, fix: 1 }
-          - { name: main, ref: ca105d5891dedbd3ca3fc824302e6834ca5c9732 }
+          - { name: p731f, ref: f39390d93efb5b0668dd6ba62c97b572af36b180, fix: 1 }
+          - { name: p732f, ref: 31cf3cb7c0050c5ea8fd03963d55f855a9c97642, fix: 1 }
+          - { name: mainold, ref: fa0d357c0915259a2972f234097c660a2f9bc4f3 }
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 90
     env: { TARGET: 'linux-${{ matrix.arch }}-glibc', K: '${{ matrix.arm.name }}' }
