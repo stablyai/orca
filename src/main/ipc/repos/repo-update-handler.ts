@@ -72,6 +72,7 @@ export function registerRepoUpdateHandler(
           projectGroupOrder?: number | null
           externalWorktreeVisibility?: Repo['externalWorktreeVisibility'] | null
           agentWorktreeVisibility?: Repo['agentWorktreeVisibility'] | null
+          nestWorkspaces?: Repo['nestWorkspaces'] | null
           sourceControlAi?: Repo['sourceControlAi'] | null
           workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
           externalWorktreeDiscoverySuppressedAt?:
@@ -294,7 +295,7 @@ export function registerRepoUpdateHandler(
         updated = write({})
       }
       if (updated) {
-        if ('worktreeBasePath' in updates) {
+        if ('worktreeBasePath' in updates || 'nestWorkspaces' in updates) {
           void prepareLocalWorktreeRootForRepo(store, updated)
           invalidateAuthorizedRootsCache()
         }

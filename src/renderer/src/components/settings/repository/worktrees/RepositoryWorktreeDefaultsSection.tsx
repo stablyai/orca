@@ -9,6 +9,7 @@ import { BaseRefPicker } from '../../../source-control/BaseRefPicker'
 import { RepoSettingsDraftInput } from '../RepositorySettingsDraftInput'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { getRepositoryGitWorktreeSearchMetadata } from './repository-git-worktree-search-entries'
+import { RepositoryNestWorkspacesSetting } from './RepositoryNestWorkspacesSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { typedPathForHostOrRefuse } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -19,6 +20,7 @@ import {
 
 type RepositoryWorktreeDefaultsUpdate = Pick<Repo, 'worktreeBasePath' | 'worktreeBaseRef'> & {
   externalWorktreeVisibility?: Repo['externalWorktreeVisibility'] | null
+  nestWorkspaces?: Repo['nestWorkspaces'] | null
 }
 
 type RepositoryWorktreeDefaultsSectionProps = {
@@ -216,6 +218,12 @@ export function RepositoryWorktreeDefaultsSection({
           )}
         </p>
       </SearchableSetting>
+
+      <RepositoryNestWorkspacesSetting
+        repo={repo}
+        updateRepo={updateRepo}
+        forceVisible={forceVisible}
+      />
     </>
   )
 }

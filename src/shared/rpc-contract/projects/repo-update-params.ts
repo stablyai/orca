@@ -66,6 +66,7 @@ export function createRepoUpdateSchema<T extends Readonly<Record<string, z.ZodTy
       editorFormatter: editorFormatterSchema.optional(),
       worktreeBaseRef: OptionalString,
       worktreeBasePath: OptionalString,
+      nestWorkspaces: z.boolean().nullable().optional(),
       kind: z.enum(['git', 'folder']).optional(),
       symlinkPaths: z.array(z.string()).optional(),
       dictationTerms: z.unknown().transform(normalizeDictationTerms).optional(),

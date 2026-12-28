@@ -19,6 +19,7 @@ export function toDetectedListingRepoSnapshot(r: Repo) {
     kind: r.kind,
     folderUpgradeGitRootPath: r.folderUpgradeGitRootPath,
     worktreeBasePath: r.worktreeBasePath,
+    nestWorkspaces: r.nestWorkspaces,
     connectionId: r.connectionId,
     executionHostId: r.executionHostId,
     externalWorktreeVisibility: r.externalWorktreeVisibility,

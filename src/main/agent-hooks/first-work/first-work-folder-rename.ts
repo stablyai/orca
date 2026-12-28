@@ -1,4 +1,5 @@
 import type { Repo } from '../../../shared/repository/repo-types'
+import { repoNestsWorkspaces } from '#shared/worktree/paths/repo-nest-workspaces'
 import {
   FOLDER_WORKSPACE_INSTANCE_SEPARATOR,
   getRepoIdFromWorktreeId,
@@ -34,6 +35,7 @@ export async function renameWorktreeFolderOnFirstWork(
   if (!repo || !parsed) {
     return false
   }
+  const settings = deps.getSettings()
   const plan = planWorktreeFolderRename({
     repoId: repo.id,
     repoPath: repo.path,
@@ -42,7 +44,7 @@ export async function renameWorktreeFolderOnFirstWork(
       ? `${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}${worktreeId.split(FOLDER_WORKSPACE_INSTANCE_SEPARATOR).at(-1)}`
       : undefined,
     newLeaf,
-    settings: deps.getSettings(),
+    settings: { ...settings, nestWorkspaces: repoNestsWorkspaces(repo, settings) },
     platform: process.platform,
     isRemote: getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID
   })

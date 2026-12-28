@@ -6,12 +6,14 @@ export type RepositoryPaneRepoUpdate = Omit<
   Partial<Repo>,
   | 'sourceControlAi'
   | 'externalWorktreeVisibility'
+  | 'nestWorkspaces'
   | 'ghAccount'
   | 'workspaceCleanupPolicy'
   | 'browserProfileId'
 > & {
   sourceControlAi?: Repo['sourceControlAi'] | null
   externalWorktreeVisibility?: Repo['externalWorktreeVisibility'] | null
+  nestWorkspaces?: Repo['nestWorkspaces'] | null
   ghAccount?: GhAccountBinding | null
   workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
   browserProfileId?: string | null

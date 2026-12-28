@@ -62,6 +62,22 @@ function getRepositoryGitWorktreeSearchParts(repo: Repo, t: Translate = translat
         t
       )
     },
+    nestWorkspaces: {
+      title: t('settings.general.folder.perProject', 'Folder per project'),
+      description: t(
+        'auto.components.settings.repository.search.folderPerProjectDescription',
+        'Create worktrees for this project inside a repo-named subfolder.'
+      ),
+      keywords: searchKeywords(
+        [
+          repo.displayName,
+          ['auto.components.settings.repository.search.f3e6dee5fe', 'worktree path'],
+          ['auto.components.settings.repository.search.1ff4f12c0c', 'directory'],
+          ['auto.components.settings.repository.search.nest', 'nest', { aliases: ['nested'] }]
+        ],
+        t
+      )
+    },
     sparsePresets: {
       title: t('auto.components.settings.repository.search.355868ac19', 'Sparse checkout presets'),
       description: t(
@@ -118,6 +134,7 @@ export function getRepositoryGitWorktreeSearchEntries(
     entries.externalWorktrees,
     entries.base,
     entries.location,
+    entries.nestWorkspaces,
     entries.sparsePresets,
     entries.sharedPaths
   ]
@@ -127,6 +144,7 @@ export function getRepositoryGitWorktreeSearchMetadata(repo: Repo, t: Translate 
   const entries = getRepositoryGitWorktreeSearchParts(repo, t)
   return {
     identity: [entries.externalWorktrees, entries.base, entries.location],
+    nestWorkspaces: [entries.nestWorkspaces],
     sparsePresets: [entries.sparsePresets],
     sharedPaths: [entries.sharedPaths]
   }
