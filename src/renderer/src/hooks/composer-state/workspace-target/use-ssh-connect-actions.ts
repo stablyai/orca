@@ -23,7 +23,7 @@ export function useSshConnectActions({
   connectionId: string | null
   projectGroupConnectionId: string | null
 }) {
-  // Read at the click, so a callback kept from an earlier render connects what is selected now.
+  // The repo and connection are read at the click; the host is the one this callback was made with.
   const selectedRef = useRef({ repoId, connectionId })
   useEffect(() => {
     selectedRef.current = { repoId, connectionId }
