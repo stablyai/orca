@@ -326,6 +326,15 @@ export type AgentSessionConversationName = {
   agent?: AgentSessionStatusSummary['agent']
 } & Pick<AgentSessionStatusSummary, 'conversationNameSource' | 'forkedFrom'>
 
+/** Interned workspace places aligned 1:1 with `conversationNames` on desktop naming snapshots;
+ *  `[workspaceIndex, updatedAt]` for eligible local chats, `null` for excluded records. */
+export type AgentSessionChatPlaces = {
+  workspaces: string[]
+  positions: ([number, number] | null)[]
+  /** True on a server subscription's first naming snapshot so transparent replays reset membership. */
+  replace?: true
+}
+
 /** Retain projections after child eviction; idle remains idle. Tabs decide list membership, never this feed. */
 export type AgentSessionStatusEvent =
   | {
@@ -333,11 +342,12 @@ export type AgentSessionStatusEvent =
       sessions: AgentSessionStatusSummary[]
       namingActiveSessionIds?: string[]
       conversationNames?: AgentSessionConversationName[]
+      chatPlaces?: AgentSessionChatPlaces
     }
   | { type: 'status'; session: AgentSessionStatusSummary }
   /** Deleted chats' sessions: readers drop their rows. Older hosts never send it; older readers
    *  ignore the unknown type and keep the rows until they reload. */
-  | { type: 'removed'; sessionIds: string[] }
+  | { type: 'removed'; sessionIds: string[]; deletedSessionIds?: string[] }
   | { type: 'end' }
 
 // ─── Mutation envelope ──────────────────────────────────────────────────────

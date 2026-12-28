@@ -147,7 +147,8 @@ function forEachChangedNamingNote(
  *  changed entries so a single rename never clones the whole Map. Returns true when any entry changed. */
 export function applyAgentSessionConversationNames(
   names: Map<string, AgentSessionConversationName>,
-  event: AgentSessionStatusEvent
+  event: AgentSessionStatusEvent,
+  onChangedId?: (sessionId: string) => void
 ): boolean {
   let changed = false
   forEachChangedNamingNote(
@@ -156,6 +157,7 @@ export function applyAgentSessionConversationNames(
     (note) => {
       names.set(note.sessionId, note)
       changed = true
+      onChangedId?.(note.sessionId)
     }
   )
   return changed

@@ -107,6 +107,7 @@ export function createStructuredAgentSessionTabSurface(
     StructuredAgentSessionClientDelivery,
     | 'closeSession'
     | 'forgetStatus'
+    | 'publishConversationName'
     | 'publishStatus'
     | 'publishSavedStatusGroup'
     | 'readStatusSummary'
@@ -157,6 +158,7 @@ export function createStructuredAgentSessionTabSurface(
     },
     rekeyWorkspaceLocations: (sessionIds: readonly string[]): void => {
       const atRest: { conversation: AgentSessionConversationView; markerAt?: number }[] = []
+      const unseeded: string[] = []
       for (const sessionId of sessionIds) {
         const session = sessions.get(sessionId)
         if (session) {
@@ -178,8 +180,10 @@ export function createStructuredAgentSessionTabSurface(
                 ? previous.statusStartedAt
                 : undefined
             atRest.push({ conversation, markerAt })
+            continue
           }
         }
+        unseeded.push(sessionId)
       }
       if (atRest.length > 0) {
         delivery.publishSavedStatusGroup((publish) => {
@@ -187,6 +191,9 @@ export function createStructuredAgentSessionTabSurface(
             publish(entry.conversation, entry.markerAt)
           }
         })
+      }
+      for (const sessionId of unseeded) {
+        delivery.publishConversationName(sessionId)
       }
     },
     listSessionTabs: (): StructuredAgentSessionTab[] =>
