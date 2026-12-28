@@ -157,7 +157,7 @@ export default function MediaViewer({
         return
       }
       // Why check: reloading a file that still answers would repeat its decode error forever.
-      void fetch(src, { method: 'HEAD' }).then(
+      void fetch(src, { method: 'HEAD', signal: AbortSignal.timeout(8000) }).then(
         (reply) => (reply.status === 404 ? onSourceExpired() : setFailed(true)),
         () => setFailed(true)
       )

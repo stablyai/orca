@@ -10,7 +10,7 @@ export const FILE_MEDIA_STREAM_METHOD = defineMethod({
   // The URL outlives this call, so only the owner's own page may hold one; others keep chunk reads.
   callers: { phone: 'refused', teammate: 'refused' },
   params: MediaStreamFile,
-  handler: async (params, { runtime, clientId }) => {
+  handler: async (params, { runtime, clientId, pairedDeviceId, signal }) => {
     const { worktree } = params
     const path = 'grantId' in params ? params.absolutePath : params.relativePath
     const preview = filePreviewForPath(path)
@@ -40,6 +40,8 @@ export const FILE_MEDIA_STREAM_METHOD = defineMethod({
           }
     return runtimeMediaStreams.open({
       clientId,
+      deviceId: pairedDeviceId ?? clientId,
+      signal,
       key: `${worktree}\0${path}`,
       mimeType: preview.mimeType,
       source

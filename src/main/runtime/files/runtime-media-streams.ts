@@ -12,11 +12,14 @@ export type RuntimeMediaSource = {
 
 type RuntimeMediaStream = {
   clientId: string
+  deviceId: string
   key: string
   version: string
   mimeType: string
   source: RuntimeMediaSource
   expiresAt: number
+  /** Set while the client is disconnected. */
+  graceEndsAt?: number
 }
 
 export type OpenedRuntimeMediaStream = {
@@ -35,14 +38,25 @@ const versionOf = (stat: MediaFileStat): string => `${stat.size}:${stat.mtime}:$
 /** Unguessable, revocable URLs that let a paired browser play one file by HTTP range. */
 export class RuntimeMediaStreams {
   private readonly streams = new Map<string, RuntimeMediaStream>()
+  // Device ids are never reused, so an open that outlasts its pairing is refused too.
+  private readonly revokedDevices = new Set<string>()
 
-  async open(args: {
+  async open({
+    signal,
+    ...args
+  }: {
     clientId: string
+    deviceId: string
     key: string
     mimeType: string
     source: RuntimeMediaSource
+    /** Aborts when the requesting socket closes. */
+    signal?: AbortSignal
   }): Promise<RuntimeMediaStreamGrant> {
     const stat = await args.source.stat()
+    if (signal?.aborted || this.revokedDevices.has(args.deviceId)) {
+      throw new Error('media_stream_unavailable')
+    }
     if (stat.isDirectory) {
       throw new Error('Cannot stream a directory')
     }
@@ -56,13 +70,18 @@ export class RuntimeMediaStreams {
       if (stream.version === version) {
         // Why: the same bytes keep their URL, so a reload does not restart the player.
         this.streams.delete(token)
-        this.streams.set(token, { ...stream, source: args.source, expiresAt })
+        this.streams.set(token, {
+          ...stream,
+          source: args.source,
+          expiresAt,
+          graceEndsAt: undefined
+        })
         return { token, mimeType: stream.mimeType, size: stat.size }
       }
       this.streams.delete(token)
     }
     const owned = [...this.streams].filter(([, stream]) => stream.clientId === args.clientId)
-    for (const [token] of owned.slice(0, owned.length - MAX_STREAMS_PER_CLIENT + 1)) {
+    for (const [token] of owned.slice(0, Math.max(0, owned.length - MAX_STREAMS_PER_CLIENT + 1))) {
       this.streams.delete(token)
     }
     const token = randomBytes(32).toString('base64url')
@@ -73,15 +92,13 @@ export class RuntimeMediaStreams {
   /** Null when the URL expired, was revoked, or its file changed. */
   async resolve(token: string): Promise<OpenedRuntimeMediaStream | null> {
     const stream = this.streams.get(token)
-    if (!stream || stream.expiresAt <= Date.now()) {
+    if (!stream || !this.isLive(token)) {
       this.streams.delete(token)
       return null
     }
     const { source } = stream
-    const stat = await source.stat().catch(() => null)
-    if (!stat || versionOf(stat) !== stream.version) {
-      // Why: a lapsed file grant leaves the bytes unchanged, and the player only reloads on a new URL.
-      this.streams.delete(token)
+    const stat = await this.statUnchanged(token, stream)
+    if (!stat || !this.isLive(token)) {
       return null
     }
     return {
@@ -92,22 +109,72 @@ export class RuntimeMediaStreams {
           throw new Error('media_stream_revoked')
         }
         const chunk = await source.readChunk(offset, length)
+        // Why after: each read opens the path again, so it may have met a replaced file.
+        if (!(await this.statUnchanged(token, stream, chunk)) || !this.isLive(token)) {
+          throw new Error('media_stream_revoked')
+        }
         return Buffer.from(chunk.contentBase64, 'base64')
       }
     }
   }
 
+  /** The client's last socket closed. */
   releaseClient(clientId: string): void {
-    const expiresAt = Date.now() + DISCONNECT_GRACE_MS
+    const graceEndsAt = Date.now() + DISCONNECT_GRACE_MS
     for (const stream of this.streams.values()) {
       if (stream.clientId === clientId) {
-        stream.expiresAt = Math.min(stream.expiresAt, expiresAt)
+        stream.graceEndsAt ??= graceEndsAt
       }
     }
   }
 
+  /** The client signed in again: URLs still within the grace keep their full life. */
+  resumeClient(clientId: string): void {
+    this.prune()
+    for (const stream of this.streams.values()) {
+      if (stream.clientId === clientId) {
+        stream.graceEndsAt = undefined
+      }
+    }
+  }
+
+  /** The device was unpaired: its URLs end now, without the reconnect grace. */
+  revokeDevice(deviceId: string): void {
+    this.revokedDevices.add(deviceId)
+    for (const [token, stream] of this.streams) {
+      if (stream.deviceId === deviceId) {
+        this.streams.delete(token)
+      }
+    }
+  }
+
+  private async statUnchanged(
+    token: string,
+    stream: RuntimeMediaStream,
+    chunk?: RuntimeFileReadChunkResult
+  ): Promise<MediaFileStat | null> {
+    const stat = await stream.source.stat().catch(() => null)
+    // The file handle can differ from the path by the time stat runs.
+    if (
+      stat &&
+      versionOf(stat) === stream.version &&
+      (chunk?.size === undefined || chunk.size === stat.size) &&
+      (chunk?.mtime === undefined || chunk.mtime === stat.mtime) &&
+      (chunk?.ctime === undefined || stat.ctime === undefined || chunk.ctime === stat.ctime)
+    ) {
+      return stat
+    }
+    // Why: a lapsed file grant leaves the bytes unchanged, and the player only reloads on a new URL.
+    // A reopen during the check replaced the stream, and its URL stays.
+    if (this.streams.get(token) === stream) {
+      this.streams.delete(token)
+    }
+    return null
+  }
+
   private isLive(token: string): boolean {
-    return (this.streams.get(token)?.expiresAt ?? 0) > Date.now()
+    const stream = this.streams.get(token)
+    return !!stream && Math.min(stream.expiresAt, stream.graceEndsAt ?? Infinity) > Date.now()
   }
 
   private prune(): void {

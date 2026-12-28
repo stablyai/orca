@@ -4,6 +4,7 @@ import { pipeline } from 'node:stream/promises'
 import { RUNTIME_MEDIA_STREAM_PATH } from '#shared/file-preview/runtime-media-stream'
 import { createMediaRangeResponse } from '../../../../media/media-range-response'
 import { runtimeMediaStreams, type RuntimeMediaStreams } from '../../../files/runtime-media-streams'
+import { classifyNetworkSource } from './source-admission/network-source-class'
 
 /** Serves opened media URLs and leaves every other request to `next`. */
 export function withMediaStreams(
@@ -36,7 +37,11 @@ async function serveMediaStream(
     endWithStatus(response, 405)
     return
   }
-  if (request.headers['sec-fetch-site'] === 'cross-site') {
+  // This listener speaks plain HTTP. A TLS proxy must connect over loopback.
+  if (
+    classifyNetworkSource(request.socket.remoteAddress) !== 'loopback' ||
+    request.headers['sec-fetch-site'] === 'cross-site'
+  ) {
     endWithStatus(response, 403)
     return
   }

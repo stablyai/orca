@@ -2,6 +2,7 @@ import { BotSharePhoneCredentialOutbox } from '../../../../bots/team-share/bot-s
 import { teamSharingOn } from '../../../../bots/team-share/team-sharing-switch'
 import { forgetPairedDeviceBrowserTabs } from '../../../browser/client-pages/client-hosted-browser-tab-records'
 import { forgetDesktopBrowserBridgeDevice } from '../../../desktop-browser-bridge/desktop-browser-bridge-routing-state'
+import { runtimeMediaStreams } from '../../../files/runtime-media-streams'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { settleRemovedPairedClient } from '../../../orchestration/federation/client-asks/client-ask-queue'
 import { isStructuredNativeChatDefaultFor } from '../../methods/structured-sessions/structured-agent-session-policy'
@@ -83,6 +84,7 @@ export function createPairingParts(host: PairingPartsHost) {
     sockets,
     forgetNavigationState: (deviceId) => runtime.parts.tabs.forgetClientNavigationState(deviceId),
     forgetPairedComputer: (device) => {
+      runtimeMediaStreams.revokeDevice(device.deviceId)
       settleRemovedClient(device)
       forgetPairedDeviceBrowserTabs(runtime, device.deviceId)
       forgetDesktopBrowserBridgeDevice(runtime, device.deviceId)

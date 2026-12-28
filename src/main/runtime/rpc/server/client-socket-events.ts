@@ -3,6 +3,7 @@ import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../shared/agent-launch
 import type { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-desktop-relay'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeHostPart } from '../../construction/runtime-host-part'
+import { runtimeMediaStreams } from '../../files/runtime-media-streams'
 import type { TerminalViewsPart } from '../../terminal/view/terminal-views-part'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import type { AuthenticatedSourceRecorder } from './network-source-policy-store'
@@ -49,6 +50,7 @@ export class ClientSocketEvents {
 
   ready(socket: AuthenticatedMobileSocket, firstPairedDevice: DeviceEntry | undefined): void {
     const { host } = this
+    runtimeMediaStreams.resumeClient(socket.device.clientId)
     host.accountPhones.connected(socket)
     host.teammateDevices.phones.connected(socket)
     if (socket.transport.transport === 'direct') {
