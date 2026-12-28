@@ -3,6 +3,11 @@ import { useState } from 'react'
 import { Platform } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { ListRow } from '../components/list/ListGroup'
+import { MobileSwitch } from '../components/controls/MobileSwitch'
+import {
+  setKeepPlaceOnSend,
+  useKeepPlaceOnSend
+} from '../session/native-chat/preferences/keep-place-on-send'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
 import type { Translate } from '../i18n/mobile-i18n'
@@ -53,6 +58,8 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
   const [draggedSize, setDraggedSize] = useState<number | null>(null)
   const size = draggedSize ?? settings.size
   const fonts = fontOptions(t)
+  const keepPlace = useKeepPlaceOnSend()
+  const keepPlaceLabel = t('settings.chatScroll.keepPlace', 'Keep my place after sending')
 
   // The slider's gesture needs a root here, as Terminal settings has.
   return (
@@ -124,6 +131,25 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
             />
           </SettingsSection>
         ) : null}
+        <SettingsSection
+          title={t('settings.chatScroll.heading', 'Scrolling')}
+          footer={t(
+            'settings.chatScroll.footer',
+            'When reading earlier messages, send without jumping to the latest reply.'
+          )}
+        >
+          <ListRow
+            title={keepPlaceLabel}
+            wrapTitle
+            accessory={
+              <MobileSwitch
+                accessibilityLabel={keepPlaceLabel}
+                value={keepPlace}
+                onValueChange={setKeepPlaceOnSend}
+              />
+            }
+          />
+        </SettingsSection>
       </SettingsScreen>
     </GestureHandlerRootView>
   )
