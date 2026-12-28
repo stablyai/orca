@@ -51,7 +51,7 @@ it('resolves the identity selector reference.list reports for a folder-project s
   const { worktree } = await runtime.listWorkspaceReferences(`id:${SESSION_ID}`)
   expect(worktree.identity?.key).toBe('wt2:local:uuid-1')
 
-  await runtime.updateManagedWorktreeMeta(
+  await runtime.parts.workspaces.updateManagedWorktreeMeta(
     'identity:wt2:local:uuid-1',
     { comment: 'note' },
     OWNER_RPC_CALLER_SCOPE
