@@ -55,7 +55,9 @@ function keepsSameAntigravityConversation(
     owner?.ended !== true &&
     (owner?.process !== undefined ||
       incomingProcess === undefined ||
-      status.payload.state !== 'done')
+      status.payload.state !== 'done' ||
+      // An unproven sender stays unbound, so repeats over an idle boundary would republish it.
+      status.payload.sessionBoundary === true)
   ) {
     return true
   }

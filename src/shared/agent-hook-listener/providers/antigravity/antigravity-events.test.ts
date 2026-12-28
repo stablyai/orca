@@ -411,13 +411,18 @@ it('re-admits same-conversation TuiConversationChanged after exit or relay lag (
   expect(post(oldProc)).toBeNull()
 
   // Ownerless done row (e.g. after PaneSleep.endOnSpawn) admits a live process to bind ownership,
-  // while process-less reports and active working rows stay suppressed.
+  // while process-less reports, active working rows and idle boundaries stay suppressed.
   seed({ agentPresence: undefined })
   expect(post(null)).toBeNull()
   expect(post(newProc)).toMatchObject(expectedResumed)
   seed({
     agentPresence: undefined,
     payload: { state: 'working', prompt: 'Still running', agentType: 'antigravity' }
+  })
+  expect(post(newProc)).toBeNull()
+  seed({
+    agentPresence: undefined,
+    payload: { state: 'done', prompt: '', agentType: 'antigravity', sessionBoundary: true }
   })
   expect(post(newProc)).toBeNull()
 
