@@ -8,8 +8,7 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import type { InlineInput } from '../mutations/file-explorer-inline-input-row'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
-import { onFileExplorerPathMove } from '@/lib/files/explorer/file-explorer-path-moves'
-import { rebasePathInsideRoot } from '#shared/file-access/cross-platform-path'
+import { useMovedSelectionIndex } from './use-moved-selection-index'
 import { formatFileExplorerPathsForClipboard } from './file-explorer-selection'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import {
@@ -76,13 +75,7 @@ export function useFileExplorerKeys(opts: {
   selectedPathsRef.current = opts.selectedPaths
   const selectedNodeRef = useRef(opts.selectedNode)
   selectedNodeRef.current = opts.selectedNode
-  const movedSelectionRef = useRef<{ path: string; index: number } | null>(null)
-  useLayoutEffect(() => {
-    const moved = movedSelectionRef.current
-    if (moved && (opts.selectedNode || !opts.selectedPaths.has(moved.path))) {
-      movedSelectionRef.current = null
-    }
-  }, [opts.selectedNode, opts.selectedPaths])
+  const findMovedSelectionIndex = useMovedSelectionIndex(opts)
   const pathOwnerRef = useRef(opts.pathOwner)
   const onOpenSearchRef = useRef(opts.onOpenSearch)
   useLayoutEffect(() => {
@@ -106,29 +99,6 @@ export function useFileExplorerKeys(opts: {
   const activeWorktreeIdRef = useRef(opts.activeWorktreeId)
   activeWorktreeIdRef.current = opts.activeWorktreeId
 
-  useEffect(
-    () =>
-      onFileExplorerPathMove(({ worktreeId, fromPath, toPath }) => {
-        if (worktreeId !== activeWorktreeIdRef.current) {
-          return
-        }
-        const listedPath = selectedNodeRef.current?.path
-        const movedListedPath = listedPath && rebasePathInsideRoot(listedPath, fromPath, toPath)
-        if (movedListedPath) {
-          const index = rowProjectionRef.current.getIndexByPath(listedPath)
-          movedSelectionRef.current = index === null ? null : { path: movedListedPath, index }
-          return
-        }
-        // An Undo can come before the folder is read again.
-        const moved = movedSelectionRef.current
-        const movedAgainPath = moved && rebasePathInsideRoot(moved.path, fromPath, toPath)
-        if (movedAgainPath) {
-          movedSelectionRef.current = { path: movedAgainPath, index: moved.index }
-        }
-      }),
-    []
-  )
-
   useEffect(() => {
     // Use virtual-row data-index; inline rename has no TreeNode and falls back to the row above.
     const findFocusedIndex = (): number | null => {
@@ -150,8 +120,6 @@ export function useFileExplorerKeys(opts: {
       }
       return idx
     }
-
-    const findMovedSelectionIndex = (): number | null => movedSelectionRef.current?.index ?? null
 
     const focusInExplorer = (): boolean => {
       const el = document.activeElement
@@ -329,5 +297,12 @@ export function useFileExplorerKeys(opts: {
       rowFocus.cancel()
       removeAppKeyListener('keydown', onKeyDown)
     }
-  }, [keybindings, rightSidebarExplorerView, rightSidebarOpen, rightSidebarTab, opts.containerRef])
+  }, [
+    keybindings,
+    rightSidebarExplorerView,
+    rightSidebarOpen,
+    rightSidebarTab,
+    opts.containerRef,
+    findMovedSelectionIndex
+  ])
 }
