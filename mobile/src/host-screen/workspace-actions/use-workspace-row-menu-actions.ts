@@ -31,7 +31,13 @@ import type { HostScreenController } from '../use-host-screen-controller'
 import { useWorkspaceNotificationMutes } from './use-workspace-notification-mutes'
 
 // worktree.set resolves git worktrees only, so these refuse a folder workspace's id.
-const GIT_WORKTREE_ONLY_ACTIONS = new Set(['rename', 'toggleRead', 'togglePin', 'moveToStatus'])
+const GIT_WORKTREE_ONLY_ACTIONS = new Set([
+  'rename',
+  'toggleRead',
+  'togglePin',
+  'moveToStatus',
+  'account'
+])
 
 /** The workspace's long-press sheet: go somewhere, quick toggles, changes, then endings. Actions
  *  that can't run here are left out rather than greyed. */

@@ -35,19 +35,21 @@ const workspaceRead = defineRpcOperation({
   )
 })
 
+// repo.show refuses phones; repo.list serves them the same rows.
 const repoRead = defineRpcOperation({
   name: 'repo.account-pins',
-  method: 'repo.show',
+  method: 'repo.list',
   acceptance: 'require-result-or-throw-message',
   barrier: 'on-settle',
   read: rpcResultVariant(
-    'repo',
+    'repos',
     z.looseObject({
-      repo: pinsSchema.extend({
-        id: z.string(),
-        path: z.string(),
-        connectionId: z.string().nullable().optional()
-      })
+      repos: z.array(
+        pinsSchema.extend({
+          id: z.string(),
+          connectionId: z.string().nullable().optional().catch(undefined)
+        })
+      )
     })
   )
 })
@@ -68,14 +70,6 @@ const workspacePinWrite = defineRpcOperation({
   read: rpcResultVariant('workspace-pinned', z.unknown())
 })
 
-const folderPinWrite = defineRpcOperation({
-  name: 'folderWorkspace.set-account-pin',
-  method: 'folderWorkspace.update',
-  acceptance: 'require-result-or-throw-message',
-  barrier: 'on-settle',
-  read: rpcResultVariant('folder-pinned', z.unknown())
-})
-
 const projectPinWrite = defineRpcOperation({
   name: 'repo.set-account-pin',
   method: 'repo.update',
@@ -89,7 +83,7 @@ export type WorkspaceAccountChoice = { id: string; label: string }
 /** What the workspace's Account sheet shows: each agent's saved host accounts and both pins. */
 export type WorkspaceAccountState = {
   workspace: AgentAccountPins
-  /** Null for a folder workspace, which has no project of its own to pin. */
+  /** Null when the host no longer lists the workspace's project. */
   project: { repoId: string; pins: AgentAccountPins } | null
   choices: Record<AgentAccountPinAgent, WorkspaceAccountChoice[]>
   active: Record<AgentAccountPinAgent, string | null>
@@ -100,17 +94,19 @@ export async function readWorkspaceAccountState(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string
 ): Promise<WorkspaceAccountState | null> {
-  const isFolder = folderIdOfSelector(worktreeId) !== undefined
-  const [{ worktree }, accounts] = await Promise.all([
+  // Phones cannot write a folder workspace (folderWorkspace.update refuses them), so it offers no pin.
+  if (folderIdOfSelector(worktreeId) !== undefined) {
+    return null
+  }
+  const [{ worktree }, accounts, { repos }] = await Promise.all([
     runRpcOperation(client, workspaceRead, { worktree: `id:${worktreeId}` }),
-    runRpcOperation(client, accountsRead, {})
+    runRpcOperation(client, accountsRead, {}),
+    runRpcOperation(client, repoRead, {})
   ])
   if (parseWslUncPath(worktree.path) || worktree.hostId?.startsWith('ssh:')) {
     return null
   }
-  const repo = isFolder
-    ? null
-    : (await runRpcOperation(client, repoRead, { repo: `id:${worktree.repoId}` })).repo
+  const repo = repos.find((entry) => entry.id === worktree.repoId) ?? null
   if (repo?.connectionId) {
     return null
   }
@@ -151,17 +147,5 @@ export async function writeAccountPin(
     await runRpcOperation(client, projectPinWrite, { repo: `id:${target.repoId}`, updates: pin })
     return
   }
-  const folderWorkspaceId = folderIdOfSelector(target.worktreeId)
-  if (folderWorkspaceId === undefined) {
-    await runRpcOperation(client, workspacePinWrite, {
-      worktree: `id:${target.worktreeId}`,
-      ...pin
-    })
-    return
-  }
-  await runRpcOperation(client, folderPinWrite, {
-    folderWorkspaceId,
-    requireUniqueId: true,
-    updates: pin
-  })
+  await runRpcOperation(client, workspacePinWrite, { worktree: `id:${target.worktreeId}`, ...pin })
 }

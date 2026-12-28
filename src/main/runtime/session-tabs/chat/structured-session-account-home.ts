@@ -10,6 +10,7 @@ import * as accountHome from '../../../../shared/agent-session/lifecycle/account
 import * as codexAccount from '../../../codex/structured/launch/codex-structured-launch-account'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
+import { workspaceAgentAccountPin } from '../../../providers/accounts/workspace-account-pin'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeConstructionDependencies } from '../../construction/runtime-construction-dependencies'
@@ -179,7 +180,9 @@ export class StructuredAgentAccountHomes {
       return home
     }
     const settings = this.host.requireStore().getSettings()
-    return codexAccount.classifyPreparedCodexLaunchAccount(home, hostIdBefore, settings)
+    // A pin's home is classified against the pinned account, which the host selection need not be.
+    const pinned = workspaceAgentAccountPin('codex', location.workspaceId)?.accountId ?? null
+    return codexAccount.classifyPreparedCodexLaunchAccount(home, hostIdBefore, settings, pinned)
   }
 
   /** Resolve account home through this host's agent registration when reading catalogs or switching harnesses. */

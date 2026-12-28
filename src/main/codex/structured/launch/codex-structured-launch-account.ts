@@ -23,6 +23,7 @@ import type {
   CodexLaunchAccountBinding
 } from '../../app-server/codex-app-server-connection-types'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '../../../../shared/agent-accounts/agent-account-pin'
 import { codexReplayAuthEpochForHome, codexAuthIdentityCurrent } from './codex-auth-epoch'
 import {
   bindReplayAccountIdentity,
@@ -49,7 +50,9 @@ export function classifyPreparedCodexLaunchAccount(
       | 'activeCodexManagedAccountIdsByRuntime'
       | 'codexManagedAccounts'
     >
-  >
+  >,
+  /** The workspace's Codex pin, which decides the home ahead of the host selection. */
+  pinnedAccountId: string | null = null
 ): CodexPreparedLaunchAccount {
   const path = requireLegacyAgentSessionAccountHome(home).path
   const hostId = normalizeCodexRuntimeSelection(settings).host
@@ -59,6 +62,16 @@ export function classifyPreparedCodexLaunchAccount(
     (a) => a.managedHomeRuntime !== 'wsl'
   )
   const owners = hostAccounts.filter((a) => same(a.managedHomePath))
+  if (pinnedAccountId === SYSTEM_DEFAULT_ACCOUNT_PIN) {
+    return owners.length === 0 && same(getSystemCodexHomePath())
+      ? { home, route: 'system' }
+      : { home, route: 'unknown' }
+  }
+  if (pinnedAccountId !== null) {
+    return owners.length === 1 && owners[0].id === pinnedAccountId
+      ? { home, route: 'managed', accountId: pinnedAccountId }
+      : { home, route: 'unknown' }
+  }
   if (hostId !== null && hostId === hostIdBefore) {
     if (owners.length === 1 && owners[0].id === hostId) {
       return { home, route: 'managed', accountId: hostId }
