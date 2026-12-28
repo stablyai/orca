@@ -13,6 +13,7 @@ import { PairedRuntimeBrowserNetworkRoute } from '../browser/network/execution-r
 import { browserHostIdleStopRefusal } from '../browser/client-hosts/leases/browser-host-lease-idle-stop'
 import { subscribePreparedRemoteRuntimeTransport } from '../runtime/environments/shared-host-folder-scope'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../runtime/environments/connectivity/runtime-environment-manual-disconnect'
+import { getRuntimeEnvironmentCapabilityIncarnation } from '../runtime/environments/connections/runtime-environment-capability-evidence'
 import { onRuntimeEnvironmentTransportGenerationRetired } from '../runtime/environments/connections/runtime-environment-transport-generation'
 
 type Handle = {
@@ -94,10 +95,16 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
         .catch(() => close(id))
         .catch(() => {})
     }
+    // First control connection after restart also advances transport generation, without retiring the pairing.
+    const incarnation = getRuntimeEnvironmentCapabilityIncarnation(call.environmentId)
     const handle: Handle = {
       abort,
       stop: onRuntimeEnvironmentTransportGenerationRetired((retired) => {
-        if (retired === call.environmentId) {
+        if (
+          retired === call.environmentId &&
+          (getRuntimeEnvironmentCapabilityIncarnation(retired) !== incarnation ||
+            isRuntimeEnvironmentManuallyDisconnected(retired))
+        ) {
           abort.abort()
           void control.call(HOSTED_BROWSER_EVENT, { id, op: 'closed' }).catch(() => {})
           void close(id).catch(() => {})
