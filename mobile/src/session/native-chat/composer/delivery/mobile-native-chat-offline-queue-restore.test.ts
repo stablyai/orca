@@ -537,6 +537,12 @@ describe('restoring the offline queue after a restart', () => {
 
     setMobileNativeChatDraftText(scopeOf('chat-a'), expandedA, 'edit')
     await vi.waitFor(() => expect(isMobileNativeChatDraftUnsaved(scopeOf('chat-a'))).toBe(true))
+    // Without a competing sibling draft, both the prior saved composer text and queued send remain persisted.
+    const beforeSibling = parseSavedDrafts(JSON.parse((await AsyncStorage.getItem(key)) ?? 'null'))
+    expect(beforeSibling.get('chat-a')?.text).toBe(savedA)
+    expect(beforeSibling.get('chat-a')?.queued?.map(({ text }) => text)).toEqual([
+      'already queued offline'
+    ])
 
     const beforeB = await AsyncStorage.getItem(key)
     setMobileNativeChatDraftText(scopeOf('chat-b'), newB, 'edit')

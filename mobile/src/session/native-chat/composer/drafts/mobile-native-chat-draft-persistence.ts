@@ -178,7 +178,7 @@ function legacyBackend(key: string, workspace: Workspace): DurableDraftRowBacken
           workspace.tracker.reconcile(readAtSeq, await readLegacySlot(key))
         } catch {
           if (readAtSeq === workspace.tracker.writeSeq()) {
-            syncUnsavedFromLive(workspace, value, true)
+            syncUnsavedFromLive(workspace, snapshot(workspace), true)
           }
           return false
         }
@@ -206,7 +206,7 @@ function legacyBackend(key: string, workspace: Workspace): DurableDraftRowBacken
       } else {
         workspace.tracker.markAmbiguous(seq)
         if (seq === workspace.tracker.writeSeq()) {
-          syncUnsavedFromLive(workspace, value, hadUnconfirmedWrite)
+          syncUnsavedFromLive(workspace, snapshot(workspace), hadUnconfirmedWrite)
         }
       }
       return ok
@@ -261,7 +261,7 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
         const live = await row.read()
         if (!live.ok) {
           if (readAtSeq === workspace.tracker.writeSeq()) {
-            syncUnsavedFromLive(workspace, value, true)
+            syncUnsavedFromLive(workspace, snapshot(workspace), true)
           }
           return false
         }
@@ -289,7 +289,7 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
       } else if (!ok) {
         workspace.tracker.markAmbiguous(seq)
         if (seq === workspace.tracker.writeSeq()) {
-          syncUnsavedFromLive(workspace, value, hadUnconfirmedWrite)
+          syncUnsavedFromLive(workspace, snapshot(workspace), hadUnconfirmedWrite)
         }
       }
       return ok
@@ -477,7 +477,7 @@ export function saveMobileNativeChatDraft(
     if (editedText) {
       markTextPending(tab.workspace, tab.tabId)
     }
-    tab.workspace.row.save(timing, editedText)
+    tab.workspace.row.save(timing, true)
   }
 }
 

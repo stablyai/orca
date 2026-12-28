@@ -387,6 +387,18 @@ export function unsavedDraftTabs(
   return unsaved
 }
 
+function keepsLiveSends(
+  delivery: MobileNativeChatSavedDraft,
+  candidate: MobileNativeChatSavedDraft
+): boolean {
+  return (
+    retainStillPresent(delivery.inFlight, candidate.inFlight, (send) => send.id).length ===
+      delivery.inFlight.length &&
+    retainStillPresent(delivery.queued ?? [], candidate.queued ?? [], JSON.stringify).length ===
+      (delivery.queued?.length ?? 0)
+  )
+}
+
 // Drafts that would push the value past its cap stay in memory, so a refused write never leaves sent text stored.
 export function fitSavedDrafts<Encoded>(
   value: unknown,
@@ -451,9 +463,11 @@ export function fitSavedDrafts<Encoded>(
     markLiveDelivery = false
   ): void => {
     for (const [tabId, draft] of list) {
+      const currentKept = kept.get(tabId)
       if (
         !keptLive.has(tabId) &&
-        !keptLiveDelivery.has(tabId) &&
+        (!keptLiveDelivery.has(tabId) ||
+          (currentKept !== undefined && keepsLiveSends(currentKept, draft))) &&
         (allowUpgrade || !kept.has(tabId)) &&
         tryKeep(tabId, draft) &&
         markLiveDelivery
