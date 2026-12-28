@@ -22,7 +22,7 @@ import { check, isAlive, run, runtimeOf } from './macos-process-inspection'
 const registered = (): string[] =>
   run('/bin/sh', [
     '-c',
-    `/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -dump Bundle | awk '/^path:/{p=$0} /^reg date:/{if (p ~ /Orca/) print p " | " $0}' | sed 's/  */ /g'`
+    `/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -dump Bundle | grep '^path:.*Orca' | sed 's/  */ /g'`
   ])
     .split('\n')
     .filter(Boolean)

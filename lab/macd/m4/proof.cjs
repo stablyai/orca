@@ -99690,7 +99690,7 @@ init_macos_daemon_bundle();
 init_macos_daemon_bundle_retirement();
 var registered = () => run("/bin/sh", [
   "-c",
-  `/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -dump Bundle | awk '/^path:/{p=$0} /^reg date:/{if (p ~ /Orca/) print p " | " $0}' | sed 's/  */ /g'`
+  `/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -dump Bundle | grep '^path:.*Orca' | sed 's/  */ /g'`
 ]).split("\n").filter(Boolean);
 var resolves = () => run("/usr/bin/osascript", [
   "-l",
@@ -99853,6 +99853,9 @@ async function lifecycle() {
   freshProfile("lifecycle");
   profile.version = INSTALLED_VERSION;
   selectRuntime("node");
+  const copying = performance.now();
+  await prepareCopy("node");
+  console.log(`[lifecycle] Node's first copy took ${Math.round(performance.now() - copying)} ms`);
   const node2 = await launch();
   await proveIdentity(node2.session, "node");
   await node2.session.openShell("kept");

@@ -46,6 +46,10 @@ async function lifecycle(): Promise<void> {
   freshProfile('lifecycle')
   profile.version = INSTALLED_VERSION
   selectRuntime('node')
+  // Node's first copy can take longer than a launch waits on a slow Intel runner; `cold` measures that.
+  const copying = performance.now()
+  await prepareCopy('node')
+  console.log(`[lifecycle] Node's first copy took ${Math.round(performance.now() - copying)} ms`)
   const node = await launch()
   await proveIdentity(node.session, 'node')
   await node.session.openShell('kept')

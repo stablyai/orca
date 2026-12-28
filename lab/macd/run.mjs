@@ -175,6 +175,13 @@ function identity() {
     'bun and node helper have the same entitlements and values',
     norm(bunHelper(v))
   )
+  // `stapler validate` registers the bundle it reads, and later parts check that no helper is registered.
+  for (const p of [app(v), helper(v), bunHelper(v)]) {
+    all(
+      '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister',
+      ['-u', p]
+    )
+  }
   const uuid = (p) => all('/usr/bin/dwarfdump', ['--uuid', p]).split(' ')[1]
   verdict(
     new Set([
