@@ -220,21 +220,15 @@ export class TerminalWorkerTurnStops {
           : 'finished'
     // A failure the agent typed is worded as chat workers word it; Cursor's quota notice may live only on the screen.
     const at = stop.row.mainAgent?.stateStartedAt ?? Date.now()
-    let screenRead = false
-    let screen: CursorTerminalScreen | undefined
-    let screenText: string | undefined
-    if (reason === 'errored' && stop.row.agentType === 'cursor') {
-      screen = await this.readStopScreenView(stopped.handle)
-      screenText = screen?.lines.join('\n')
-      screenRead = true
-    }
+    const cursorStop = reason === 'errored' && stop.row.agentType === 'cursor'
+    const screen = cursorStop ? await this.readStopScreenView(stopped.handle) : undefined
     const requestError =
       reason === 'errored'
         ? terminalRequestError(stop.row, {
             adapterLimit: this.deps.classifyLimit?.(stop.row, at),
             reasonText: switchOutcome?.outcome === 'unmoved' ? switchOutcome.reasonText : undefined,
-            ...(stop.row.agentType === 'cursor' ? { cursorRow: latest } : {}),
-            ...(screen !== undefined ? { screen } : {})
+            cursorRow: latest,
+            screen
           })
         : null
     if (
@@ -249,8 +243,8 @@ export class TerminalWorkerTurnStops {
     const lastOutput = requestError
       ? undefined
       : (reason === 'finished' && (latest.lastAssistantMessage || stop.row.lastAssistantMessage)) ||
-        (screenRead
-          ? screenText
+        (cursorStop
+          ? screen?.lines.join('\n')
           : await this.readStopScreen(
               stopped.handle,
               reason === 'needs-input' ? stop.row.agentType : undefined

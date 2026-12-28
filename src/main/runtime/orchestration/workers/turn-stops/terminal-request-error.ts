@@ -24,29 +24,32 @@ export type TerminalAdapterLimitMatch = {
   limit: AutomaticSwitchTerminalLimit
 }
 
+type TerminalRequestErrorOptions = {
+  adapterLimit?: TerminalAdapterLimitMatch | null
+  reasonText?: string
+  screen?: CursorTerminalScreen
+  cursorRow?: AgentStatusIpcPayload
+}
+
+function cursorStopLimit(row: AgentStatusIpcPayload, options?: TerminalRequestErrorOptions) {
+  if (row.agentType !== 'cursor' || options?.adapterLimit) {
+    return null
+  }
+  const cursorRow = options?.cursorRow?.agentType === 'cursor' ? options.cursorRow : row
+  return detectCursorTerminalUsageLimit(
+    cursorRow,
+    cursorRow.mainAgent?.stateStartedAt ?? row.mainAgent?.stateStartedAt ?? Date.now(),
+    options?.screen
+  )
+}
+
 /** The typed failure a terminal agent's turn ended on; null when it named none Orca words. */
 export function terminalRequestError(
   row: AgentStatusIpcPayload,
-  options?: {
-    adapterLimit?: TerminalAdapterLimitMatch | null
-    reasonText?: string
-    screen?: CursorTerminalScreen
-    cursorRow?: AgentStatusIpcPayload
-  }
+  options?: TerminalRequestErrorOptions
 ): WorkerRequestError | null {
   const adapterLimit = options?.adapterLimit
-  const cursorRow =
-    row.agentType === 'cursor' && options?.cursorRow?.agentType === 'cursor'
-      ? options.cursorRow
-      : row
-  const cursorLimit =
-    !adapterLimit && cursorRow.agentType === 'cursor'
-      ? detectCursorTerminalUsageLimit(
-          cursorRow,
-          cursorRow.mainAgent?.stateStartedAt ?? row.mainAgent?.stateStartedAt ?? Date.now(),
-          options?.screen
-        )
-      : null
+  const cursorLimit = cursorStopLimit(row, options)
   // A time-only reset is read against when the turn stopped: a pane restored later keeps that day.
   const fact = adapterLimit
     ? agentSessionFailureFact('usageLimitReached', {
