@@ -149,6 +149,8 @@ export const CreateTerminalTab = lazyZodSchema(() =>
     command: z.string().optional(),
     // Why: the shell the terminal IS; a shell sent as `command` runs nested in the host default.
     shell: WindowsShellOverrideParam.optional(),
+    // Pin this terminal to the Windows host when the project runtime would otherwise enter WSL.
+    forceHostRuntime: z.literal(true).optional(),
     cwd: z.string().min(1).optional(),
     env: z.record(z.string(), z.string()).optional(),
     envToDelete: z.array(z.string().min(1).max(256)).max(32).optional(),
@@ -193,6 +195,7 @@ export const CreateTerminalTab = lazyZodSchema(() =>
       for (const field of [
         'command',
         'shell',
+        'forceHostRuntime',
         'agent',
         'agentPrompt',
         'env',
@@ -229,6 +232,13 @@ export const CreateTerminalTab = lazyZodSchema(() =>
       })
     }
     // Why: agent launches plan their own shell, which would silently replace the pick.
+    if (value.forceHostRuntime && value.shell === undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['forceHostRuntime'],
+        message: 'A host-runtime pin needs a shell'
+      })
+    }
     if (value.shell !== undefined && (value.agent || value.launchAgent || value.launchConfig)) {
       context.addIssue({
         code: 'custom',

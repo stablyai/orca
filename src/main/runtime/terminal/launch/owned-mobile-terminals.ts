@@ -105,6 +105,7 @@ export class OwnedMobileTerminals {
         ...(preAllocatedHandle ? { preAllocatedHandle } : {}),
         command: opts.command,
         ...(opts.shellOverride ? { shellOverride: opts.shellOverride } : {}),
+        ...(opts.forceHostRuntime ? { forceHostRuntime: true } : {}),
         cwd,
         env: opts.env,
         envToDelete: opts.envToDelete,

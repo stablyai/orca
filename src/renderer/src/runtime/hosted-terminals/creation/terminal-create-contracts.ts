@@ -25,6 +25,8 @@ export type CreateWebRuntimeSessionTerminalArgs = {
   command?: string
   /** The Windows shell the terminal runs as, never typed into the host default shell. */
   shell?: string
+  /** Keep this terminal on the Windows host when the project runtime is WSL. */
+  forceHostRuntime?: true
   cwd?: string
   trustWorktreeId?: string
   env?: Record<string, string>

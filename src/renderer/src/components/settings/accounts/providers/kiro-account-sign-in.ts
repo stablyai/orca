@@ -2,7 +2,10 @@ import { toast } from 'sonner'
 import { renderSignInArgv } from '#shared/agent-session/lifecycle/launch/agent-session-sign-in-override'
 import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import type { KiroAccountStatus } from '#shared/agent-accounts/kiro-account-status'
-import { SESSION_TABS_CREATE_TERMINAL_SHELL_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import {
+  SESSION_TABS_CREATE_TERMINAL_FORCE_HOST_RUNTIME_CAPABILITY,
+  SESSION_TABS_CREATE_TERMINAL_SHELL_RUNTIME_CAPABILITY
+} from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -69,12 +72,19 @@ async function windowsShellForObservedStore(
     readRuntimeHostStatusEntry(target.environmentId)
   )?.terminalWindowsShell
   const shell = reported && !isWslShellName(reported) ? reported : 'powershell.exe'
-  if (
-    !(await runtimeEnvironmentSupportsCapability(
+  const [shellSupported, hostPinSupported] = await Promise.all([
+    runtimeEnvironmentSupportsCapability(
       target.environmentId,
       SESSION_TABS_CREATE_TERMINAL_SHELL_RUNTIME_CAPABILITY
-    ))
-  ) {
+    ),
+    runtimeEnvironmentSupportsCapability(
+      target.environmentId,
+      SESSION_TABS_CREATE_TERMINAL_FORCE_HOST_RUNTIME_CAPABILITY
+    )
+  ])
+  // A WSL project runtime refuses a Windows shell unless this terminal stays on the host.
+  // The pin keeps the Windows KIRO_HOME a new Kiro chat uses.
+  if (!shellSupported || !hostPinSupported) {
     toast.error(
       translate(
         'accounts.kiro.remoteShell',
@@ -83,7 +93,7 @@ async function windowsShellForObservedStore(
     )
     throw new HostCommandCancelled()
   }
-  return { shell }
+  return { shell, forceHostRuntime: true }
 }
 
 /** The shell the sign-in terminal will run, so the resolved program is quoted for that shell. */
@@ -131,6 +141,58 @@ function signInStartupShell(
       hostTerminalWindowsShell: status.terminalWindowsShell,
       gitBashAvailable: status.gitBashAvailable
     }) ?? null
+  )
+}
+
+/** The shell the card's sign-in hint should quote for, matching the terminal sign-in opens. */
+export function kiroSignInHintShell(
+  target: RuntimeClientTarget,
+  worktreeId: string | null
+): AgentStartupShell | null {
+  if (worktreeId && nativeChatSignInRunsInWsl(target, worktreeId)) {
+    if (worktreeUsesWslPath(useAppStore.getState(), worktreeId)) {
+      return signInStartupShell(target, worktreeId, {})
+    }
+    return signInStartupShell(
+      target,
+      worktreeId,
+      target.kind === 'local'
+        ? { shellOverride: localWindowsHostShell(), forceHostRuntime: true }
+        : { shell: 'powershell.exe', forceHostRuntime: true }
+    )
+  }
+  if (worktreeId) {
+    return signInStartupShell(target, worktreeId, {})
+  }
+  if (target.kind === 'local') {
+    return getRendererAppPlatform() === 'win32' ? 'powershell' : 'posix'
+  }
+  const status = lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(target.environmentId))
+  if (!status?.hostPlatform) {
+    return null
+  }
+  return status.hostPlatform === 'win32' ? 'powershell' : 'posix'
+}
+
+/** The quoted login line the account card shows for the terminal sign-in will open. */
+export function kiroSignInHintCommand(
+  target: RuntimeClientTarget,
+  status: Extract<KiroAccountStatus, { state: 'signedOut' }>,
+  remote: boolean
+): string | null {
+  const worktreeId = workspaceForExternalPort(
+    useAppStore.getState(),
+    getRuntimeTargetHostId(target)
+  )
+  return (
+    kiroSignInLine(status, remote, kiroSignInHintShell(target, worktreeId)) ??
+    kiroSignInLine(
+      status,
+      remote,
+      /^[A-Za-z]:/.test(status.program) || status.program.startsWith('\\\\')
+        ? 'powershell'
+        : 'posix'
+    )
   )
 }
 

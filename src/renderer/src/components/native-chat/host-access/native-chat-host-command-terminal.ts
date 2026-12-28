@@ -81,9 +81,10 @@ export class HostCommandCancelled extends Error {}
 export type HostCommandTerminalOptions = {
   /** Local tab shell. Pair with `forceHostRuntime` when the workspace would otherwise enter WSL. */
   shellOverride?: string
-  forceHostRuntime?: boolean
   /** Remote Windows shell, sent only when the host can apply one. */
   shell?: string
+  /** Keep a Windows shell on the host when the project runtime would otherwise enter WSL. */
+  forceHostRuntime?: boolean
 }
 
 /** Opens a visible terminal in `worktreeId` on that host running `command`; null `environmentId` is this app.
@@ -133,6 +134,7 @@ export function openHostCommandTerminal(
           command: line,
           ...(env && { env }),
           ...(options?.shell && { shell: options.shell }),
+          ...(options?.forceHostRuntime ? { forceHostRuntime: true } : {}),
           viewMode: 'terminal',
           activate: true
         },

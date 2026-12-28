@@ -75,7 +75,13 @@ export class MobileTerminalCreateRuns {
       workspace.path,
       floatingCreateCwd(this.host.getStore(), workspace, opts.cwd)
     )
-    assertMobileTerminalShellSupported(this.host.getStore(), workspace, opts.shellOverride, cwd)
+    assertMobileTerminalShellSupported(
+      this.host.getStore(),
+      workspace,
+      opts.shellOverride,
+      cwd,
+      opts.forceHostRuntime === true
+    )
     this.host.hydrateTabList(list)
     // Older mobile clients optimistically append; match until they advertise grouped placement.
     const requestedAfterTabId = opts.afterTabId
@@ -133,6 +139,7 @@ export class MobileTerminalCreateRuns {
         wslUserAct: true,
         command: startupCommand.command,
         ...(opts.shellOverride ? { shellOverride: opts.shellOverride } : {}),
+        ...(opts.forceHostRuntime ? { forceHostRuntime: true } : {}),
         cwd,
         env: startupCommand.env,
         envToDelete: startupCommand.envToDelete,
@@ -179,6 +186,7 @@ export class MobileTerminalCreateRuns {
           targetGroupId: opts.targetGroupId,
           command: startupCommand.command,
           ...(opts.shellOverride ? { shellOverride: opts.shellOverride } : {}),
+          ...(opts.forceHostRuntime ? { forceHostRuntime: true } : {}),
           cwd,
           ...(startupCommand.env ? { env: startupCommand.env } : {}),
           ...(startupCommand.envToDelete ? { envToDelete: startupCommand.envToDelete } : {}),
@@ -254,6 +262,7 @@ export class MobileTerminalCreateRuns {
             wslUserAct: true,
             command: startupCommand.command,
             ...(opts.shellOverride ? { shellOverride: opts.shellOverride } : {}),
+            ...(opts.forceHostRuntime ? { forceHostRuntime: true } : {}),
             cwd,
             env: startupCommand.env,
             envToDelete: startupCommand.envToDelete,

@@ -286,6 +286,8 @@ type RuntimeTerminalCreateBaseRequestPayload = {
   surfaceOwner?: false
   /** Windows shell the created tab spawns AS, instead of the host default. */
   shellOverride?: string
+  /** Keep this terminal on the Windows host when the project runtime is WSL. */
+  forceHostRuntime?: true
 }
 
 export type RuntimeTerminalCreateRequestPayload = RuntimeTerminalCreateBaseRequestPayload &

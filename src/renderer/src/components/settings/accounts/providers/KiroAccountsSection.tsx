@@ -10,7 +10,7 @@ import { Button } from '../../../ui/button'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { AccountProvider, useAccountFilter } from '../account-provider'
 import type { UsageCredentialHost } from '../usage/usage-credential-host'
-import { openKiroSignIn } from './kiro-account-sign-in'
+import { kiroSignInHintCommand, openKiroSignIn } from './kiro-account-sign-in'
 import { KIRO_ACCOUNTS_SECTION_ID } from './kiro-accounts-search'
 import { useKiroAccountStatus, type KiroAccountRead } from './use-kiro-account-status'
 
@@ -20,11 +20,13 @@ function KiroAccountDetails({
   read,
   server,
   remote,
+  signInCommand,
   t
 }: {
   read: KiroAccountRead | null
   server: string | null
   remote: boolean
+  signInCommand: string | null
   t: Translate
 }): React.JSX.Element {
   if (!read) {
@@ -81,11 +83,12 @@ function KiroAccountDetails({
           )}
         </p>
         <code className="block font-mono text-xs break-words text-foreground">
-          {[
-            status.program,
-            ...status.prefixArgs,
-            remote ? 'login --use-device-flow' : 'login'
-          ].join(' ')}
+          {signInCommand ??
+            [
+              status.program,
+              ...status.prefixArgs,
+              remote ? 'login --use-device-flow' : 'login'
+            ].join(' ')}
         </code>
       </>
     )
@@ -125,6 +128,10 @@ export function KiroAccountsSection({
   const signedIn = status?.state === 'signedIn'
   const server = hostNamed ? host.label : null
   const email = signedIn ? status.email : null
+  const signInCommand =
+    status?.state === 'signedOut'
+      ? kiroSignInHintCommand(host.owner, status, environmentId !== null)
+      : null
 
   const signIn = (): void => {
     setOpening(true)
@@ -174,7 +181,13 @@ export function KiroAccountsSection({
           )}
         />
         <div className="min-w-0 grow basis-44 space-y-1">
-          <KiroAccountDetails read={read} server={server} remote={environmentId !== null} t={t} />
+          <KiroAccountDetails
+            read={read}
+            server={server}
+            remote={environmentId !== null}
+            signInCommand={signInCommand}
+            t={t}
+          />
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {status?.state === 'signedOut' ? (

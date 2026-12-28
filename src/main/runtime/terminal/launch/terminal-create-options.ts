@@ -26,6 +26,8 @@ export type TerminalCreateOptions = {
   checkResume?: 'command' | 'saved'
   /** Spawn Windows shell as the PTY process; selecting it through command creates only a child and later returns to the unwanted default shell. */
   shellOverride?: string
+  /** Keep this terminal on the Windows host when the project runtime is WSL. */
+  forceHostRuntime?: true
   claudeAgentTeamsSourceCommand?: string
   cwd?: string
   /** The caller's own measured pane size; wins over the group's measured size and the 120x40 fallback. */

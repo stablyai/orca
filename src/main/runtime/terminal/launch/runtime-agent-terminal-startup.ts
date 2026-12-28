@@ -84,8 +84,9 @@ export async function resolveAgentTerminalCreateOptions(
     connectionId: workspace.connectionId,
     platform: process.platform,
     projectRuntime:
-      opts.shellOverride && store
-        ? plannedAgent || opts.launchRuntime
+      opts.forceHostRuntime || !opts.shellOverride || !store
+        ? undefined
+        : plannedAgent || opts.launchRuntime
           ? agentLaunchProjectRuntime(store, workspace, plannedAgent ?? opts.launchAgent)
           : resolvePlainTerminalProjectRuntime(
               store,
@@ -93,8 +94,7 @@ export async function resolveAgentTerminalCreateOptions(
               workspace,
               opts.tabId,
               workspace.connectionId
-            )
-        : undefined,
+            ),
     cwd: resolveTerminalStartupCwd(workspace.path, opts.cwd) ?? workspace.path,
     workspacePath: workspace.path
   })

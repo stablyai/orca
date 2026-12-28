@@ -19,6 +19,7 @@ export type MobileTerminalCreateOptions = {
   targetGroupId?: string
   command?: string
   shellOverride?: string
+  forceHostRuntime?: true
   cwd?: string
   env?: Record<string, string>
   envToDelete?: string[]
@@ -44,6 +45,7 @@ export type OwnedMobileTerminalCreateOptions = {
   wslUserAct?: true
   command?: string
   shellOverride?: string
+  forceHostRuntime?: true
   cwd?: string
   env?: Record<string, string>
   envToDelete?: string[]

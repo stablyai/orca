@@ -44,6 +44,7 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
       targetGroupId: params.targetGroupId,
       command: params.command,
       ...(params.shell ? { shellOverride: params.shell } : {}),
+      ...(params.forceHostRuntime ? { forceHostRuntime: true } : {}),
       cwd: params.cwd,
       ...(params.env ? { env: params.env } : {}),
       ...(params.envToDelete ? { envToDelete: params.envToDelete } : {}),

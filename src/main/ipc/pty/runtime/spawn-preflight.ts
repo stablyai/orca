@@ -82,13 +82,15 @@ export async function prepareRuntimePtySpawn(
     connectionId: args.connectionId,
     shellOverride: args.shellOverride,
     plannedPty: args.launchRuntime?.pty,
-    projectRuntimeSource: {
-      kind: 'store',
-      store: ctx.deps.store,
-      workspace: args.resolvedWorkspace,
-      connectionId: args.connectionId,
-      tabId: args.tabId
-    },
+    projectRuntimeSource: args.forceHostRuntime
+      ? { kind: 'sent', projectRuntime: undefined }
+      : {
+          kind: 'store',
+          store: ctx.deps.store,
+          workspace: args.resolvedWorkspace,
+          connectionId: args.connectionId,
+          tabId: args.tabId
+        },
     preAdopted: ctx.preAdoptedStablePane !== null,
     getSettings: ctx.deps.getSettings,
     resolveStartupCwd: (id, cwd, fallback) =>

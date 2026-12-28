@@ -1,4 +1,7 @@
-import { SESSION_TABS_CREATE_TERMINAL_SHELL_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import {
+  SESSION_TABS_CREATE_TERMINAL_FORCE_HOST_RUNTIME_CAPABILITY,
+  SESSION_TABS_CREATE_TERMINAL_SHELL_RUNTIME_CAPABILITY
+} from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { toHostSessionTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
@@ -29,11 +32,20 @@ export async function buildPlainCreateTerminalParams(
   environmentId: string,
   args: CreateWebRuntimeSessionTerminalArgs
 ): Promise<Record<string, unknown>> {
+  const shellParams = await resolveCreateTerminalShellParams(environmentId, args)
+  const pinHost =
+    args.forceHostRuntime &&
+    shellParams.shell !== undefined &&
+    (await runtimeEnvironmentSupportsCapability(
+      environmentId,
+      SESSION_TABS_CREATE_TERMINAL_FORCE_HOST_RUNTIME_CAPABILITY
+    ))
   return {
     worktree: toRuntimeWorktreeSelector(args.worktreeId),
     afterTabId: args.afterTabId ? toHostSessionTabId(args.afterTabId) : undefined,
     targetGroupId: args.targetGroupId,
-    ...(await resolveCreateTerminalShellParams(environmentId, args)),
+    ...shellParams,
+    ...(pinHost ? { forceHostRuntime: true } : {}),
     cwd: args.cwd,
     ...(args.env ? { env: args.env } : {}),
     ...(args.envToDelete ? { envToDelete: args.envToDelete } : {}),

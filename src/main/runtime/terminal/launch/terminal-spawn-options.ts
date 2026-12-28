@@ -13,9 +13,11 @@ const BACKGROUND_TERMINAL_SPAWN_FLAGS = {
 
 const spawnShellInputs = ({
   shellOverride,
-  launchRuntime
-}: Pick<TerminalCreateOptions, 'shellOverride' | 'launchRuntime'>) => ({
+  launchRuntime,
+  forceHostRuntime
+}: Pick<TerminalCreateOptions, 'shellOverride' | 'launchRuntime' | 'forceHostRuntime'>) => ({
   ...(shellOverride ? { shellOverride } : {}),
+  ...(forceHostRuntime ? { forceHostRuntime: true } : {}),
   ...(launchRuntime ? { launchRuntime } : {})
 })
 
