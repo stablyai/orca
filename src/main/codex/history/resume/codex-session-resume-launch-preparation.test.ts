@@ -179,7 +179,7 @@ describe('R1490 real-start Codex resume routing', () => {
     ).toMatchObject({ outcome: 'resume', codexHomePath: linkedHome })
   })
 
-  it('uses the system rollout when the private copy is missing', async () => {
+  it('restores the missing account name after sharing stops and warns if both names are gone', async () => {
     const env = await setupSeededHomes({ automaticAccountSwitching: false })
     const systemPath = join(env.systemHome, 'sessions', DAY_REL)
     await mkdir(join(env.systemHome, 'sessions', '2026', '12', '14'), { recursive: true })
@@ -196,7 +196,24 @@ describe('R1490 real-start Codex resume routing', () => {
     } as const
     expect(await prepare(args)).toMatchObject({ outcome: 'resume', transcriptPath: systemPath })
     env.setSettings({ codexShareHistoryAcrossAccounts: false })
-    expect(await prepare(args)).toMatchObject({ outcome: 'resume', transcriptPath: systemPath })
+    expect(await prepare(args)).toMatchObject({
+      outcome: 'resume',
+      codexHomePath: env.homeA,
+      transcriptPath: env.rolloutA
+    })
+    const { dev, ino } = await stat(systemPath, { bigint: true })
+    expect(await stat(env.rolloutA, { bigint: true })).toMatchObject({ dev, ino })
+    expect(await prepare({ ...args, useSelectedAccount: true })).toMatchObject({
+      codexHomePath: env.homeA
+    })
+    await rm(env.rolloutA)
+    await rm(systemPath)
+    const launch = prepareCodexResumeHome(prepare, { ...args, launchAgent: 'codex' })!
+    expect(await resolveCodexResumeLaunch(`codex resume ${THREAD_ID}`, launch)).toMatchObject({
+      codexResumeHome: null,
+      droppedResumeArgv: true,
+      notifyResumeUnavailable: true
+    })
   })
 
   it('does not seed a discovered path on an ID-only History launch', async () => {

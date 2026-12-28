@@ -41,6 +41,7 @@ async function prefetchParent(
   }
   const transcript = state.codexSubagentTranscriptByPaneKey.get(paneKey)
   if (transcript && sameRollout(transcript.parent.filePath, path)) {
+    transcript.parent.filePath = path
     await prefetchCodexSubagentTranscript(transcript, reads)
     return
   }

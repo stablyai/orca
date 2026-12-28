@@ -163,3 +163,12 @@ it('keeps children started before the first parent hook after a mid-turn restart
   }
   expect(counts).toEqual([1, 2, 3, 4])
 })
+
+it('reads the parent approval setting immediately when its old account link disappears', async () => {
+  const { system, b } = sharedRollout()
+  await hook('UserPromptSubmit', { prompt: 'hello', transcript_path: b })
+  rmSync(join(userDataPath, 'codex-accounts', 'b', 'home', 'sessions'))
+  writeFileSync(system, '{"type":"turn_context","payload":{"approvals_reviewer":"auto_review"}}\n')
+  await hook('PermissionRequest', { tool_name: 'shell', transcript_path: system })
+  expect(server.getStatusSnapshot()[0].state).toBe('working')
+})
