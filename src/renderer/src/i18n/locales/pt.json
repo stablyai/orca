@@ -452,7 +452,7 @@
     "orcaWorker": "Worker do Orca",
     "codexSubagent": "Subagente",
     "sessionAccount": "Conta",
-    "sessionAccountUnknown": "Desconhecido",
+    "sessionAccountUnknown": "Desconhecida",
     "antigravityChatToCli": "Bate-papo → CLI",
     "errors": {
       "runtimeHostsUnavailable": "Os hosts de runtime estão indisponíveis."
@@ -571,7 +571,7 @@
       "needsInput": "aguardando entrada",
       "working": "em execução",
       "stopped": "parado",
-      "finished": "concluído",
+      "finished": "terminou",
       "failed": "falhou"
     },
     "bell": {
@@ -1272,7 +1272,7 @@
       "enableFailed": "Não foi possível ativar a busca. Tente novamente.",
       "enable": "Ativar",
       "retry": "Tentar novamente",
-      "scopeUnknown": "Este computador não tem este espaço de trabalho ou projeto. Mude o escopo para Tudo para pesquisar tudo nele.",
+      "scopeUnknown": "Este computador não tem este espaço de trabalho ou projeto. Mude o escopo para Todos para pesquisar tudo nele.",
       "sortRelevance": "Mais relevantes",
       "sortNewest": "Mais recentes",
       "sortResultsAriaLabel": "Ordenar resultados: {{value0}}",
@@ -5260,8 +5260,8 @@
         "f000b2ff76": "Nenhuma worktree ativa",
         "7a64b31991": "A criação de terminal local não está disponível enquanto um runtime remoto está ativo",
         "ef223fbb6b": "Um dispositivo tentou se conectar, mas não está pareado",
-        "11992d0337": "Se este era o seu celular ou outro cliente Orca, pareie-o novamente em Configurações → Mobile.",
-        "6573cfe955": "Abrir Configurações do Mobile",
+        "11992d0337": "Se este era o seu celular ou outro cliente Orca, pareie-o novamente em Configurações → Celular.",
+        "6573cfe955": "Abrir Configurações de Celular",
         "unresolvedTerminalWorktreeOwner": "A criação de terminal não está disponível porque não foi possível determinar o proprietário da worktree",
         "unsent_notes_close_canceled": "A aba do navegador {{value0}} tem notas não enviadas, e o usuário a manteve aberta"
       },
@@ -19312,7 +19312,7 @@
                     "copy": {
                       "62bac8f43c": "Trabalhe em 2 worktrees diferentes ao mesmo tempo. Cada uma é isolada (mesmo no mesmo projeto). Perfeito para trabalhar em 2 funcionalidades ao mesmo tempo.",
                       "908898c3ee": "Use o navegador do Orca",
-                      "43781563c3": "Navegue pelo seu app web sem sair do Orca. Capture qualquer elemento e envie sua origem e estilos exatos para um agente com um clique.",
+                      "43781563c3": "Navegue pelo seu app web sem sair do Orca. Capture qualquer elemento e envie o código-fonte e os estilos exatos dele para um agente com um clique.",
                       "29aa2c2077": "Ative as notificações",
                       "71bd9a8c95": "Saiba no momento em que um agente terminar, precisar de atenção, ou ficar bloqueado.",
                       "46db810da8": "Escolha seu agente padrão",
@@ -19747,7 +19747,7 @@
         },
         "GrokUsagePane": {
           "g8h9i0j1k2": "Uso do Grok",
-          "b2d3e4f5c6": "Créditos de assinatura semanal do OAuth da CLI do Grok (~/.grok/auth.json). Mesma origem da barra de status.",
+          "b2d3e4f5c6": "Créditos semanais da assinatura, obtidos via OAuth da CLI do Grok (~/.grok/auth.json). Mesma origem da barra de status.",
           "c3e4f5a6b7": "Configurar em Contas",
           "h9i0j1k2l3": " • {{value0}}",
           "i0j1k2l3m4": "Atualizar uso do Grok",
@@ -21033,7 +21033,7 @@
           "9883b58693": "Fechar o Orca Mobile",
           "fb5f28330e": "Mostrar na barra lateral",
           "c669abcf8f": "Ocultar da barra lateral",
-          "e1c7b4a92d": "Configure em Configurações > Mobile.",
+          "e1c7b4a92d": "Configure em Configurações > Celular.",
           "f3d8e5b71a": "Adiciona o atalho de volta à barra lateral."
         },
         "CustomNetworkAddressDialog": {
@@ -22289,7 +22289,7 @@
               "f2cc1e0ff6": "Linear / Projetos",
               "906b5e4cb8": "Linear / Projetos / {{value0}}",
               "85607ff793": "Projeto",
-              "20b9d09b7d": "Desconhecido",
+              "20b9d09b7d": "Sem informação",
               "f059181bd9": "Privado",
               "27d91cb1a6": "Compartilhado",
               "9f0f51fd9e": "Crie ou salve visualizações no Linear, e depois atualize.",
@@ -23204,7 +23204,7 @@
             "notice": {
               "unknownError": "A solicitação do relatório de falha falhou antes de retornar um motivo.",
               "ticketUploaded": "O ticket de diagnóstico {{value0}} foi enviado, mas não vinculado.",
-              "uncheckDiagnostics": "Desmarque \"Anexar logs de diagnóstico recentes\" e tente novamente, ou copie os detalhes.",
+              "uncheckDiagnostics": "Desmarque “Incluir logs recentes (anonimizados)” e tente novamente, ou copie os detalhes.",
               "checkConnection": "Verifique sua conexão e tente novamente, ou copie os detalhes.",
               "notSent": "O relatório de falha não foi enviado",
               "copyDetails": "Copiar Detalhes",
@@ -23318,7 +23318,7 @@
             "4a9568f773": "Voltar",
             "4f86e2a10b": "Pular tour",
             "d974f32a83": "Descartar tour",
-            "complete": "Concluído"
+            "complete": "Concluir"
           },
           "ContextualTourProgressDots": {
             "dcd6e6b03e": "Etapa {{value0}} de {{value1}}",
@@ -23455,9 +23455,9 @@
       },
       "sparse": {
         "SparseCheckoutPresetSelect": {
-          "c4ac80151d": "Novo predefinido",
-          "16223dde6a": "Carregar predefinidos",
-          "a683a4bc8e": "Tentar carregar predefinidos novamente"
+          "c4ac80151d": "Nova predefinição",
+          "16223dde6a": "Carregar predefinições",
+          "a683a4bc8e": "Tentar carregar predefinições novamente"
         }
       },
       "StarNagCard": {
@@ -24454,7 +24454,7 @@
         }
       },
       "yoloPermissions": {
-        "overrideDescription": "Esses agentes ainda podem executar comandos e editar arquivos sem perguntar. Suas configurações individuais substituem o modo Yolo.",
+        "overrideDescription": "Esses agentes ainda podem executar comandos e editar arquivos sem perguntar. As configurações individuais deles substituem o modo Yolo.",
         "fullAccessOverride": "{{agent}} ainda tem acesso total",
         "useAgentOwnSettings": "Use as próprias configurações de {{agent}}",
         "useOwnSettings": "Use configurações próprias",
@@ -24473,7 +24473,7 @@
         "useTerminalInstead": "Usar o terminal",
         "terminalTipHow": "Mostrar como iniciar um agente em um terminal",
         "terminalTip": "Você pode voltar a qualquer momento em <em>Configurações → Interface de chat</em>. Também pode iniciar qualquer agente em um terminal pelo menu <em>+</em>.",
-        "terminalTipWeb": "Você pode voltar a qualquer momento em <em>Configurações → Lista de introdução</em>. Também pode iniciar qualquer agente em um terminal pelo menu <em>+</em>.",
+        "terminalTipWeb": "Você pode voltar a qualquer momento em <em>Configurações → Checklist de introdução</em>. Também pode iniciar qualquer agente em um terminal pelo menu <em>+</em>.",
         "terminalTipCaption": "Clique em <em>+</em> na barra de guias e escolha um agente marcado como <em>(CLI)</em>. Se a CLI de um agente de chat estiver instalada, passe o mouse sobre sua linha e clique no ícone do terminal para usar a CLI.",
         "chatTip": "Quer usar o chat também? Ative-o a qualquer momento em <em>Configurações → Interface de chat</em>.",
         "turnOnChat": "Ativar agora",
@@ -29764,7 +29764,7 @@
       "tooLargeCount_many": "Esta visualização tem {{count}} itens — é grande demais para ser exibida no Orca. Restrinja o filtro da visualização no GitHub."
     },
     "columns": {
-      "type": "Digite"
+      "type": "Tipo"
     }
   },
   "projectField": {
@@ -30231,7 +30231,7 @@
   "resourceManager": {
     "pty": {
       "unavailable": "Indisponível",
-      "ownerUnknown": "Desconhecido",
+      "ownerUnknown": "Desconhecida",
       "workspace": "Espaço de trabalho",
       "binding": "Aba",
       "unassigned": "Não atribuído",
@@ -30588,7 +30588,7 @@
       "sshHosts": "Hosts SSH",
       "automations": "Automações",
       "automationHistory": "Histórico de automações",
-      "onboarding": "Progresso da integração",
+      "onboarding": "Progresso da introdução",
       "other": "Outro estado salvo do app"
     },
     "startupFailure": {
@@ -30772,12 +30772,12 @@
     "about": {
       "gpu": {
         "unknownStatus": "Status indisponível",
-        "enabled": "Ativado",
-        "disabled": "Desativado",
+        "enabled": "Ativada",
+        "disabled": "Desativada",
         "unavailable": "Indisponível",
         "safeMode": "Desativada (modo gráfico seguro)",
         "software": "Renderização por software",
-        "unknown": "Desconhecido ({{status}})",
+        "unknown": "Desconhecida ({{status}})",
         "summary": "Aceleração de GPU: {{status}}"
       }
     },
@@ -33782,7 +33782,7 @@
       "contextSkillsLinked": "Vinculadas",
       "contextInstructions": "Instruções",
       "contextMcp": "Servidores MCP do projeto",
-      "contextEnabled": "Ativado",
+      "contextEnabled": "Ativados",
       "manageInBotSettings": "Gerenciar nas configurações do bot",
       "openProjectSettings": "Abrir configurações do projeto",
       "projectSection": "Projeto"
@@ -37044,8 +37044,8 @@
       "unavailableOnPage": "Não disponível nesta página"
     },
     "usage": {
-      "blockedUntilReset": "Bloqueado até o limite {{window}} ser redefinido em {{duration}}",
-      "blockedUntilResetUnknown": "Bloqueado até o limite {{window}} ser redefinido",
+      "blockedUntilReset": "Bloqueado até o limite ({{window}}) ser redefinido em {{duration}}",
+      "blockedUntilResetUnknown": "Bloqueado até o limite ({{window}}) ser redefinido",
       "cursorModelsPool": "Modelos do Cursor"
     }
   },
@@ -37414,7 +37414,7 @@
     "commandNotStarted": "O comando ainda não foi iniciado.",
     "chatCopySaveUnconfirmed": "Não foi possível confirmar que esta conversa foi salva. Tente novamente depois que o agente responder.",
     "chatCopyNotOnHost": "Este chat não tem nenhuma conversa salva disponível neste host.",
-    "chatCopyAfterRewind": "Envie uma mensagem depois de rebobinar este chat e então abra-o em um terminal.",
+    "chatCopyAfterRewind": "Envie uma mensagem depois de voltar a um ponto anterior deste chat e abra-o em um terminal.",
     "piDialogTooLarge": "O Pi solicitou uma caixa de diálogo grande demais ou que excedeu o limite de caixas de diálogo abertas, então o Orca a cancelou.",
     "workspacePortInvalidTarget": "Processo ou porta inválidos.",
     "workspacePortCannotStopSelf": "O Orca não pode parar seu próprio processo.",
@@ -37476,7 +37476,7 @@
     "deleteClosed": "A thread será removida da barra lateral. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
     "deleteOpen": "O painel será fechado, os agentes em execução serão interrompidos e a thread será removida da barra lateral. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
     "changed": "A thread mudou. Tente novamente.",
-    "stopUnconfirmed": "Não foi possível confirmar se o agente parou. Tente excluir a conversa novamente.",
+    "stopUnconfirmed": "Não foi possível confirmar se o agente parou. Tente “Excluir thread” novamente.",
     "closeError": "Não foi possível fechar a thread.",
     "deleteError": "Não foi possível excluir a thread.",
     "doneError": "Não foi possível salvar o status da thread.",
