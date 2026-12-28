@@ -35,8 +35,9 @@ function terminalStart({ reload = false, inStartupTerminal = true } = {}) {
   }
   const runtime = {
     getTerminalPtyIdForHandle: () => 'pty-1',
-    readLaunchedAgentForeground: async () => 'shell',
     parts: {
+      agents: { readLaunchedAgentForeground: async () => 'shell' },
+      queries: { readTerminal: () => Promise.reject(new Error('no screen')) },
       output: {
         subscribeToTerminalData: (_ptyId: string, listener: (data: string) => void) => {
           listeners.add(listener)
@@ -56,8 +57,7 @@ function terminalStart({ reload = false, inStartupTerminal = true } = {}) {
             options.signal?.addEventListener('abort', () => reject(new Error('request_aborted')))
           })
       }
-    },
-    readTerminal: () => Promise.reject(new Error('no screen'))
+    }
   }
   let stage = 'terminal_readying'
   const db = {

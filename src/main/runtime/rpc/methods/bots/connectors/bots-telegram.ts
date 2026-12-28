@@ -216,10 +216,11 @@ export const BOT_TELEGRAM_METHODS = [
     // Gated on bots.chat-app-people.v1; older hosts refuse it here.
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotTelegramPeople,
-    handler: ({ telegramBotId, query }, ctx) =>
-      telegramRpc.withHost(ctx, async (host) =>
-        ok(await listTelegramCandidatePeople(host, telegramBotId, query))
-      )
+    handler: ({ telegramBotId, query, apps }, ctx) =>
+      telegramRpc.withHost(ctx, async (host) => {
+        const { people } = await listTelegramCandidatePeople(host, telegramBotId, query)
+        return ok({ people: people.filter((person) => apps || !person.app) })
+      })
   }),
   defineMethod({
     name: 'bots.telegram.disconnect',
