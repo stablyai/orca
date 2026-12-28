@@ -35,7 +35,7 @@ export async function stopAwaitingWorker(
     }
     db.workerStops.settleWorkerStop(dispatchId)
   }
-  runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
+  runtime.parts.mail.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
   return {
     dispatchId,
     state: db.workerDispatches.getWorkerDispatch(dispatchId)?.state ?? 'stopped',

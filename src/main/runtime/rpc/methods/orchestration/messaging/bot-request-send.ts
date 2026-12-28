@@ -1,5 +1,9 @@
 /** Stores mail to a bot with Orca's record of the request beside it, after the checks pass. */
 
+import type {
+  OrchestrationSendResult,
+  OrchestrationUnsentResult
+} from '#shared/orchestration/mailbox/orchestration-send-result'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import { loadGroupMember } from '../../../../../bots/groups/bot-group-runtime-registry'
 import { randomUUID } from 'node:crypto'
@@ -46,6 +50,8 @@ import { statusNoteInstead } from './bot-status-note'
 import { assertOwnGroupSeat, groupRequestChat } from './bot-group-request-chat'
 import type { SendBotRequestArgs, SendParamsInput } from './bot-request-send-args'
 
+export type BotSendReceipt = OrchestrationSendResult | OrchestrationUnsentResult
+
 /** Mail that reaches a bot, by any address, is held to who the sending turn is for; null for other mail. */
 export async function sendToBot(
   context: RpcContext,
@@ -64,7 +70,7 @@ export async function sendToBot(
       SendBotRequestArgs,
       'senderSnapshot' | 'pairedSender' | 'images' | 'onAdmitted' | 'chatPicked' | 'homeOnceClosed'
     >
-): Promise<{ receipt: unknown; nudge: () => void } | null> {
+): Promise<{ receipt: BotSendReceipt; nudge: () => void } | null> {
   const { runtime } = context
   const db = runtime.getOrchestrationDb()
   const reach = botAddressReach(runtime, db, mail.to, mail.sender)
@@ -102,7 +108,7 @@ export async function sendToBot(
 }
 
 /** Every refusal, from the first check to a blocked admission, leaves the owner's card. */
-async function sendBotRequest(args: SendBotRequestArgs): Promise<unknown> {
+async function sendBotRequest(args: SendBotRequestArgs): Promise<BotSendReceipt> {
   const asked = askedInConversation(args.runtime, args.acting)
   const card = ownerChatCard(args.acting, args.receiving, args.params, asked)
   try {
@@ -117,7 +123,7 @@ async function admitBotRequestMail(
   args: SendBotRequestArgs,
   card: ReturnType<typeof ownerChatCard>,
   asked: Pick<BotRequestRecord, 'askedInConversation'>
-): Promise<unknown> {
+): Promise<BotSendReceipt> {
   const { runtime, db, params, receiving, acting, teammate } = args
   const chain = botRequestChain(db, acting.sessionId, acting.turn)
   const inGroup = isBotGroupMemberSession(acting.sessionId)
@@ -199,7 +205,7 @@ async function admitBotRequestMail(
   }
   const blockedReceipt = (
     blocked: Exclude<BotRequestAdmission, { kind: 'sent' }>
-  ): { sent: false; receipt: unknown } => {
+  ): { sent: false; receipt: BotSendReceipt } => {
     const earlier = db.inbox.getMessageById(blocked.messageId)
     return {
       sent: false,
@@ -285,7 +291,7 @@ async function admitBotRequestMail(
         message: exposeMessage(message),
         next: heldChatSentNext(record, held, questionLinked)
       },
-      () => runtime.notifyMessageArrived(message.to_handle, message.type)
+      () => runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
     )
     if (args.held) {
       args.held.push(sent.nudge)
