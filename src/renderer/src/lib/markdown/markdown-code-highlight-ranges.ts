@@ -239,9 +239,10 @@ function findVisibleLineBounds(
   viewTop: number,
   viewBottom: number
 ): { visibleStart: number; visibleEnd: number } {
-  const { lineCount } = index
+  const { lineCount, lineRunOffsets } = index
   if (
-    lineCount <= FULL_BLOCK_MAX_LINES ||
+    (lineCount <= FULL_BLOCK_MAX_LINES &&
+      lineRunOffsets[lineCount]! <= MAX_VISIBLE_RANGES_PER_BLOCK) ||
     (blockRect.top >= viewTop - CODE_VIEWPORT_OVERSCAN_PX &&
       blockRect.bottom <= viewBottom + CODE_VIEWPORT_OVERSCAN_PX)
   ) {
@@ -360,6 +361,49 @@ export type CachedCodeBlockWindow = {
   ranges: Map<number, StaticRange[]>
 }
 
+function clampWindowToRunBudget(
+  lineRunOffsets: Int32Array,
+  visibleStart: number,
+  visibleEnd: number,
+  desiredStart: number,
+  desiredEnd: number
+): { startLine: number; endLine: number } {
+  if (lineRunOffsets[desiredEnd]! - lineRunOffsets[desiredStart]! <= MAX_VISIBLE_RANGES_PER_BLOCK) {
+    return { startLine: desiredStart, endLine: desiredEnd }
+  }
+  // Prioritize visible lines first so offscreen overscan never starves visible syntax colors.
+  let startLine = visibleStart
+  let endLine = visibleStart
+  while (
+    endLine < visibleEnd &&
+    lineRunOffsets[endLine + 1]! - lineRunOffsets[startLine]! <= MAX_VISIBLE_RANGES_PER_BLOCK
+  ) {
+    endLine += 1
+  }
+  if (endLine === startLine && startLine < visibleEnd) {
+    return { startLine, endLine: startLine + 1 }
+  }
+  let grew = true
+  while (grew) {
+    grew = false
+    if (
+      endLine < desiredEnd &&
+      lineRunOffsets[endLine + 1]! - lineRunOffsets[startLine]! <= MAX_VISIBLE_RANGES_PER_BLOCK
+    ) {
+      endLine += 1
+      grew = true
+    }
+    if (
+      startLine > desiredStart &&
+      lineRunOffsets[endLine]! - lineRunOffsets[startLine - 1]! <= MAX_VISIBLE_RANGES_PER_BLOCK
+    ) {
+      startLine -= 1
+      grew = true
+    }
+  }
+  return { startLine, endLine }
+}
+
 export function resolveVisibleCodeBlockWindow({
   element,
   language,
@@ -398,12 +442,20 @@ export function resolveVisibleCodeBlockWindow({
     }
   }
 
-  const startLine =
-    index.lineCount <= FULL_BLOCK_MAX_LINES ? 0 : Math.max(0, visibleStart - LINE_WINDOW_OVERSCAN)
-  const endLine =
-    index.lineCount <= FULL_BLOCK_MAX_LINES
-      ? index.lineCount
-      : Math.min(index.lineCount, visibleEnd + LINE_WINDOW_OVERSCAN)
+  const canHighlightWholeBlock =
+    index.lineCount <= FULL_BLOCK_MAX_LINES &&
+    index.lineRunOffsets[index.lineCount]! <= MAX_VISIBLE_RANGES_PER_BLOCK
+  const desiredStart = canHighlightWholeBlock ? 0 : Math.max(0, visibleStart - LINE_WINDOW_OVERSCAN)
+  const desiredEnd = canHighlightWholeBlock
+    ? index.lineCount
+    : Math.min(index.lineCount, visibleEnd + LINE_WINDOW_OVERSCAN)
+  const { startLine, endLine } = clampWindowToRunBudget(
+    index.lineRunOffsets,
+    visibleStart,
+    visibleEnd,
+    desiredStart,
+    desiredEnd
+  )
   return {
     reused: false,
     entry: {

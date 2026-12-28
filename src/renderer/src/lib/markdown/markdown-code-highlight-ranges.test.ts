@@ -264,6 +264,113 @@ describe('markdown-code-highlight-ranges', () => {
     expect(bigScroll.entry.startLine).toBeGreaterThan(first.entry.endLine)
   })
 
+  it('uses measured line rects for non-uniform wrapped line heights', () => {
+    const totalLines = 300
+    const lines = Array.from({ length: totalLines }, (_, i) => `const row_${i} = ${i}`)
+    const code = lines.join('\n')
+    const index = highlightMarkdownCodeIndex('typescript', code)!
+    const codeEl = document.createElement('code')
+    codeEl.textContent = code
+
+    // First 50 lines wrap to 100px each (0..5000px); remaining 250 lines are 20px each (5000..10000px).
+    // Uniform estimation for y=5100..5300 would pick line ~153, whereas measured rects map to lines 55..65.
+    const scrollOffset = 5100
+    const lineTop = (lineIndex: number): number =>
+      (lineIndex < 50 ? lineIndex * 100 : 5000 + (lineIndex - 50) * 20) - scrollOffset
+    const lineHeight = (lineIndex: number): number => (lineIndex < 50 ? 100 : 20)
+
+    const rectSpy = vi.spyOn(Range.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Range
+    ) {
+      const offset = this.startOffset
+      let lo = 0
+      let hi = index.lineCount - 1
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >>> 1
+        if (index.lineStarts[mid]! <= offset) {
+          lo = mid
+        } else {
+          hi = mid - 1
+        }
+      }
+      return makeRect(lineTop(lo), lineHeight(lo))
+    })
+
+    try {
+      const resolved = resolveVisibleCodeBlockWindow({
+        element: codeEl,
+        language: 'typescript',
+        code,
+        index,
+        rect: makeRect(-scrollOffset, 10_000),
+        viewTop: 0,
+        viewBottom: 200,
+        cached: undefined,
+        sameSource: false
+      })
+      const slices = Array.from(resolved.entry.ranges.values())
+        .flat()
+        .map((range) => sliceStaticRange(range, codeEl).trim())
+
+      expect(slices).toContain('row_55')
+      expect(slices).toContain('row_64')
+      expect(slices).not.toContain('row_155')
+    } finally {
+      rectSpy.mockRestore()
+    }
+  })
+
+  it('prioritizes visible lines over offscreen overscan when a dense block exceeds the range budget', () => {
+    // 140 lines (<= FULL_BLOCK_MAX_LINES) with ~70+ runs/line -> >9,000 total runs (> 6,000 budget).
+    const denseSuffix = Array.from({ length: 30 }, (_, k) => `k${k}: ${k}`).join(', ')
+    const lines = Array.from({ length: 140 }, (_, i) => `const denseRow_${i} = { ${denseSuffix} }`)
+    const code = lines.join('\n')
+    const index = highlightMarkdownCodeIndex('typescript', code)!
+    expect(index.runStarts.length).toBeGreaterThan(6_000)
+
+    const codeEl = document.createElement('code')
+    codeEl.textContent = code
+
+    // Scroll to the bottom of the 140-line block (2800px tall; viewport shows lines ~120..139).
+    const bottomWindow = resolveVisibleCodeBlockWindow({
+      element: codeEl,
+      language: 'typescript',
+      code,
+      index,
+      rect: makeRect(-2400, 2800),
+      viewTop: 0,
+      viewBottom: 400,
+      cached: undefined,
+      sameSource: false
+    })
+    const bottomSlices = Array.from(bottomWindow.entry.ranges.values())
+      .flat()
+      .map((range) => sliceStaticRange(range, codeEl).trim())
+
+    expect(bottomSlices).toContain('denseRow_125')
+    expect(bottomSlices).toContain('denseRow_139')
+    expect(bottomWindow.entry.startLine).toBeGreaterThan(0)
+
+    // Scrolling back to the top invalidates the cache because startLine reflects actual built lines.
+    const topWindow = resolveVisibleCodeBlockWindow({
+      element: codeEl,
+      language: 'typescript',
+      code,
+      index,
+      rect: makeRect(0, 2800),
+      viewTop: 0,
+      viewBottom: 400,
+      cached: bottomWindow.entry,
+      sameSource: true
+    })
+    expect(topWindow.reused).toBe(false)
+    const topSlices = Array.from(topWindow.entry.ranges.values())
+      .flat()
+      .map((range) => sliceStaticRange(range, codeEl).trim())
+    expect(topSlices).toContain('denseRow_0')
+    expect(topSlices).toContain('denseRow_10')
+  })
+
   it('shares highlight buckets incrementally across owners and cleans up empty buckets', () => {
     const codeA = 'const alpha = 1'
     const codeB = 'const beta = 2'
