@@ -1,6 +1,6 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
-import type { ProjectWorkspaceCommentActionsModel } from './use-mobile-tasks-project-workspace-comment-actions'
+import type { ProjectRowEditorsModel } from './use-project-row-editors'
 import { useCallback } from 'react'
 import type { DetailComment } from '../mobile-tasks-provider-detail-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
@@ -18,9 +18,7 @@ import {
 } from '../item-detail/mobile-task-item-comment-operations'
 import { deleteDraftIfUnchanged } from '../item-detail/task-draft-rows'
 
-export function useMobileTasksProjectThreadReplyActions(
-  model: ProjectWorkspaceCommentActionsModel
-) {
+export function useMobileTasksProjectThreadReplyActions(model: ProjectRowEditorsModel) {
   const {
     activeGitHubProjectHost,
     client,
@@ -241,13 +239,8 @@ export function useMobileTasksProjectThreadReplyActions(
     [activeGitHubProjectHost, client, findProjectRowRepo, itemReplyDrafts, projectMutating]
   )
   return {
-    ...model,
     deleteProjectRowComment,
     toggleProjectGitHubReviewThread,
     replyToProjectGitHubComment
   }
 }
-
-export type ProjectThreadReplyActionsModel = ReturnType<
-  typeof useMobileTasksProjectThreadReplyActions
->

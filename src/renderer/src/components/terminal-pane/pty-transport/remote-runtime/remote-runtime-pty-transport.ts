@@ -420,7 +420,7 @@ export function createRemoteRuntimePtyTransport(
     const rebindWatch = startHostRebindWatch({ surfaceRetired: true })
     const [exited, stillRetired] = await Promise.all([
       hostCalls
-        .callForRecovery<{ terminal?: RuntimeTerminalShow }>('terminal.show', {
+        .callForRecovery('terminal.show', {
           terminal: retired.retiredHandle
         })
         .then(
@@ -931,12 +931,9 @@ export function createRemoteRuntimePtyTransport(
       stillAsks() && sameWhenBothKnown(bound.incarnationId, exited.incarnationId)
     let rebindWatch = startHostRebindWatch()
     void (async () => {
-      const { terminal } = await hostCalls.callForRecovery<{ terminal?: RuntimeTerminalShow }>(
-        'terminal.show',
-        {
-          terminal: targetHandle
-        }
-      )
+      const { terminal } = await hostCalls.callForRecovery('terminal.show', {
+        terminal: targetHandle
+      })
       if (!terminal || !hostRecordsTerminalExit(terminal) || !stillHolds(terminal)) {
         return
       }
