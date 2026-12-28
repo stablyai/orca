@@ -55,6 +55,10 @@ export function NativeChatQuestionOption({
           pointerDownRef.current = { x: event.clientX, y: event.clientY }
         }}
         onClick={(event) => {
+          // The second click of a double-click would retract the pick before it is sent.
+          if (!multiSelect && event.detail > 1) {
+            return
+          }
           // Releasing a text drag also clicks; keyboard clicks have detail 0.
           const start = pointerDownRef.current
           const dragged =
