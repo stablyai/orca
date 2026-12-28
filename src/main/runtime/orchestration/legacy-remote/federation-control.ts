@@ -15,14 +15,16 @@ import {
 import { releaseRemoteAttachment } from './federated-worker-release-host'
 import { readRemoteAttachmentArchive } from './remote-attachment-archive-read'
 import {
-  readReleasingOrReleasedWorkerOutput,
+  readArchivedWorkerOutput,
   readSettledMissingWorkerOutput
 } from '../../rpc/methods/orchestration/worker/output/worker-archive-read'
+import { assertWorkerArchiveNotDeleted } from '../../rpc/methods/orchestration/worker/output/worker-archive-deletion'
 import { WORKER_SETTLED_STATE_SET } from '../terminal-authority/release/worker-terminal-ownership'
 import { failedWorkerStartHasOutput } from '../workers/turn-stops/failed-worker-start-report'
-import { inspectWorkerTerminal } from '../../rpc/methods/orchestration/worker/observation/worker-observation'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { readWorkerModelWaitStall } from '../workers/turn-stops/worker-model-wait-stalls'
 import {
+  FederationArchiveReadParams,
   FederationDispatchParams,
   FederationFleetSnapshotParams,
   FederationOutputReadParams,
@@ -181,75 +183,25 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     }
   }),
   defineOrchestrationMethod({
-    name: 'orchestration.federationReadOutput',
+    name: 'orchestration.federationReadArchive',
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
-    params: FederationOutputReadParams,
+    params: FederationArchiveReadParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       const db = runtime.getOrchestrationDb()
-      if (params.archiveOnly) {
-        const attachment = db.remoteAttachments.getRemoteDispatchAttachment(params.dispatchId)
-        if (attachment && attachment.home_peer_fingerprint === authenticatedCallerFingerprint) {
-          const output = await readRemoteAttachmentArchive({
-            runtime,
-            attachment,
-            source: params.source,
-            cursor: params.cursor,
-            limit: params.limit,
-            liveness: attachment.stage === 'released' ? 'exited' : 'unverifiable'
-          })
-          if (!output || output.archived !== true) {
-            throw new OrchestrationError(
-              'archive_unavailable',
-              `Dispatch ${params.dispatchId} was released without a preserved output archive.`
-            )
-          }
-          return {
-            dispatchId: params.dispatchId,
-            runtimeEpoch: runtime.getRuntimeId(),
-            output
-          }
-        }
-        const dispatch = db.dispatches.getDispatchContextById(params.dispatchId)
-        const peerRun = dispatch ? db.peerRuns.getPeerRun(dispatch.run_id) : undefined
-        if (!dispatch || !peerRun || peerRun.peer_fingerprint !== authenticatedCallerFingerprint) {
-          throw new OrchestrationError(
-            'dispatch_not_found',
-            `Remote Dispatch ${params.dispatchId} was not found for this Run home.`
-          )
-        }
-        const worker = db.workerDispatches.getWorkerDispatch(params.dispatchId)
-        if (worker?.state === 'failed' && !failedWorkerStartHasOutput(db, worker, dispatch)) {
-          throw new OrchestrationError(
-            'worker_never_started',
-            `Worker Dispatch ${params.dispatchId} never started.`
-          )
-        }
-        const workerState = worker?.state ?? 'unsupervised'
-        const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(params.dispatchId)
-        const readCommon = {
-          dispatchId: params.dispatchId,
-          workerState,
+      const attachment = db.remoteAttachments.getRemoteDispatchAttachment(params.dispatchId)
+      if (attachment && attachment.home_peer_fingerprint === authenticatedCallerFingerprint) {
+        await assertWorkerArchiveNotDeleted(runtime, db, params.dispatchId, { attachment })
+        const output = await readRemoteAttachmentArchive({
+          runtime,
+          attachment,
           source: params.source,
           cursor: params.cursor,
-          limit: params.limit
-        }
-        let output = null
-        if (resource && ['releasing', 'unknown', 'released'].includes(resource.release_state)) {
-          output = await readReleasingOrReleasedWorkerOutput({
-            runtime,
-            db,
-            resource,
-            ...readCommon
-          })
-        } else if (resource && WORKER_SETTLED_STATE_SET.has(workerState)) {
-          const observation = await inspectWorkerTerminal(runtime, db, params.dispatchId)
-          if (!observation.exact && observation.status === 'missing') {
-            output = await readSettledMissingWorkerOutput({ db, resource, ...readCommon })
-          }
-        }
+          limit: params.limit,
+          liveness: attachment.stage === 'released' ? 'exited' : 'unverifiable'
+        })
         if (!output || output.archived !== true) {
           throw new OrchestrationError(
             'archive_unavailable',
@@ -262,6 +214,71 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
           output
         }
       }
+      const dispatch = db.dispatches.getDispatchContextById(params.dispatchId)
+      const peerRun = dispatch ? db.peerRuns.getPeerRun(dispatch.run_id) : undefined
+      if (!dispatch || !peerRun || peerRun.peer_fingerprint !== authenticatedCallerFingerprint) {
+        throw new OrchestrationError(
+          'dispatch_not_found',
+          `Remote Dispatch ${params.dispatchId} was not found for this Run home.`
+        )
+      }
+      const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(params.dispatchId)
+      await assertWorkerArchiveNotDeleted(runtime, db, params.dispatchId, { dispatch, resource })
+      const worker = db.workerDispatches.getWorkerDispatch(params.dispatchId)
+      if (worker?.state === 'failed' && !failedWorkerStartHasOutput(db, worker, dispatch)) {
+        throw new OrchestrationError(
+          'worker_never_started',
+          `Worker Dispatch ${params.dispatchId} never started.`
+        )
+      }
+      const workerState = worker?.state ?? 'unsupervised'
+      const readCommon = {
+        dispatchId: params.dispatchId,
+        workerState,
+        source: params.source,
+        cursor: params.cursor,
+        limit: params.limit
+      }
+      let output = null
+      if (resource && ['releasing', 'unknown', 'released'].includes(resource.release_state)) {
+        if (isStructuredWorkerHandle(resource.terminal_handle)) {
+          await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+        }
+        output = await readArchivedWorkerOutput({
+          db,
+          resource,
+          ...readCommon,
+          liveness: resource.release_state === 'released' ? 'exited' : 'unverifiable'
+        })
+      } else if (
+        resource &&
+        WORKER_SETTLED_STATE_SET.has(workerState) &&
+        runtime.getLiveTerminalPaneKey(resource.terminal_handle) === null
+      ) {
+        output = await readSettledMissingWorkerOutput({ db, resource, ...readCommon })
+      }
+      if (!output || output.archived !== true) {
+        throw new OrchestrationError(
+          'archive_unavailable',
+          `Dispatch ${params.dispatchId} was released without a preserved output archive.`
+        )
+      }
+      return {
+        dispatchId: params.dispatchId,
+        runtimeEpoch: runtime.getRuntimeId(),
+        output
+      }
+    }
+  }),
+  defineOrchestrationMethod({
+    name: 'orchestration.federationReadOutput',
+    access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: FederationOutputReadParams,
+    handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
+      const db = runtime.getOrchestrationDb()
       const attachment = requireHomeAttachment(
         runtime,
         params.dispatchId,

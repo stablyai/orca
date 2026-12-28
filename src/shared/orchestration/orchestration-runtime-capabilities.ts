@@ -16,6 +16,9 @@ export const ORCHESTRATION_FEDERATION_FLEET_SNAPSHOT_RUNTIME_CAPABILITY =
   'orchestration.federation-fleet-snapshot.v1' as const
 export const ORCHESTRATION_FEDERATION_RELEASE_ARCHIVE_RUNTIME_CAPABILITY =
   'orchestration.federation-release-archive.v1' as const
+/** Dedicated read-only archive RPC (`orchestration.federationReadArchive`); older peers strip flags on federationReadOutput. */
+export const ORCHESTRATION_FEDERATION_READ_ARCHIVE_RUNTIME_CAPABILITY =
+  'orchestration.federation-read-archive.v1' as const
 /** Settled workers release after a grace period; retain and reuse forward to the execution host. */
 export const ORCHESTRATION_WORKER_AUTO_RELEASE_RUNTIME_CAPABILITY =
   'orchestration.worker-auto-release.v1' as const
@@ -114,6 +117,7 @@ export const ORCHESTRATION_RUNTIME_CAPABILITIES = [
   ORCHESTRATION_FEDERATION_STRUCTURED_READ_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_FLEET_SNAPSHOT_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_RELEASE_ARCHIVE_RUNTIME_CAPABILITY,
+  ORCHESTRATION_FEDERATION_READ_ARCHIVE_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_AUTO_RELEASE_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_KEEP_OPEN_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_START_IMPLICIT_RUN_RUNTIME_CAPABILITY,

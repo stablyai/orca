@@ -32,14 +32,15 @@ vi.mock('@/lib/agent-session/open/activate-ai-vault-structured-session', async (
   }
 })
 
-function seedWorktree(id: string, instanceId?: string) {
+function seedWorktree(id: string, extra: { instanceId?: string; createdAt?: number } = {}) {
   const worktree = {
     id,
     repoId: 'repo',
     path: id.slice(id.indexOf('::') + 2),
     branch: 'feat/reused',
     isMainWorktree: false,
-    ...(instanceId ? { instanceId } : {})
+    ...(extra.instanceId ? { instanceId: extra.instanceId } : {}),
+    ...(extra.createdAt !== undefined ? { createdAt: extra.createdAt } : {})
   }
   useAppStore.setState({
     worktreesByRepo: {
@@ -61,7 +62,7 @@ describe('openOrchestrationWorker read-only archive guard (#88729)', () => {
 
   it('opens archive preview instead of mutating partyOpen when a replacement checkout reuses the same path and branch', async () => {
     const previews: BotWorkerArchiveModalRequest[] = []
-    seedWorktree('repo::/tmp/reused-path', 'instance-new-replacement')
+    seedWorktree('repo::/tmp/reused-path', { instanceId: 'instance-new-replacement' })
     callRuntimeRpcMock.mockResolvedValue({ location: null, lost: 'terminal' })
 
     const opened = await openOrchestrationWorker(
@@ -103,7 +104,7 @@ describe('openOrchestrationWorker read-only archive guard (#88729)', () => {
 
   it('fails safe to archive preview when checkout identity is ambiguous and when a missing settled worker has no lost marker', async () => {
     const previews: BotWorkerArchiveModalRequest[] = []
-    seedWorktree('repo::/tmp/ambiguous-path', 'instance-unknown')
+    seedWorktree('repo::/tmp/ambiguous-path', { instanceId: 'instance-unknown' })
     callRuntimeRpcMock.mockResolvedValue({ location: null })
 
     const opened = await openOrchestrationWorker(
@@ -195,6 +196,209 @@ describe('openOrchestrationWorker read-only archive guard (#88729)', () => {
         hostId: 'local',
         expectedHostId: 'runtime:env-paired-42',
         dispatchId: 'disp-remote'
+      })
+    ])
+  })
+
+  it('reopens a legacy released PTY in its original checkout when createdAt predates worker startedAt', async () => {
+    const previews: BotWorkerArchiveModalRequest[] = []
+    seedWorktree('repo::/tmp/original', { createdAt: 1_000 })
+    callRuntimeRpcMock.mockResolvedValue({ location: null, lost: 'terminal' })
+    openOrchestrationDispatchMock.mockResolvedValue(true)
+
+    const opened = await openOrchestrationWorker(
+      {
+        dispatchId: 'disp-legacy-pty',
+        title: 'Legacy released PTY',
+        worktreeId: 'repo::/tmp/original',
+        chatSessionId: null,
+        host: 'local'
+      },
+      { kind: 'local' },
+      undefined,
+      {
+        botId: 'bot-a',
+        startedAt: 2_000,
+        expectedHostId: 'local',
+        openPreview: (request) => previews.push(request)
+      }
+    )
+
+    expect(opened).toBe(true)
+    expect(openOrchestrationDispatchMock).toHaveBeenCalledTimes(1)
+    expect(previews).toHaveLength(0)
+  })
+
+  it('refuses to call agentSession.reveal for a retained native chat on a replacement or ambiguous checkout', async () => {
+    const previews: BotWorkerArchiveModalRequest[] = []
+    seedWorktree('repo::/tmp/reused-chat', { createdAt: 5_000 })
+    callRuntimeRpcMock.mockResolvedValue({
+      location: { kind: 'chat', sessionId: 'sess-chat-1', worktreeId: 'repo::/tmp/reused-chat' }
+    })
+
+    const opened = await openOrchestrationWorker(
+      {
+        dispatchId: 'disp-chat-replaced',
+        title: 'Retained chat attempt',
+        worktreeId: 'repo::/tmp/reused-chat',
+        chatSessionId: null,
+        host: 'local'
+      },
+      { kind: 'local' },
+      undefined,
+      {
+        botId: 'bot-a',
+        startedAt: 2_000,
+        expectedHostId: 'local',
+        openPreview: (request) => previews.push(request)
+      }
+    )
+
+    expect(opened).toBe(true)
+    expect(activateStructuredMock).not.toHaveBeenCalled()
+    expect(previews).toEqual([
+      expect.objectContaining({
+        botId: 'bot-a',
+        dispatchId: 'disp-chat-replaced',
+        expectedHostId: 'local'
+      })
+    ])
+  })
+
+  it('follows a pinned live pairedServer redirect before falling back to archive preview', async () => {
+    const previews: BotWorkerArchiveModalRequest[] = []
+    useAppStore.setState({
+      runtimeEnvironments: [
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test seeds only environment id, name, and peerFingerprint fields read by pinned redirect.
+        { id: 'env-paired-live', name: 'Live Box', peerFingerprint: 'fp-live-ok' } as never
+      ]
+    })
+    callRuntimeRpcMock
+      .mockResolvedValueOnce({
+        location: null,
+        pairedServer: 'env-paired-live',
+        pairedServerFingerprint: 'fp-live-ok'
+      })
+      .mockResolvedValueOnce({
+        location: { kind: 'terminal', handle: 'term-remote-live' }
+      })
+    focusTerminalMock.mockResolvedValue(true)
+
+    const opened = await openOrchestrationWorker(
+      {
+        dispatchId: 'disp-paired-live',
+        title: 'Live paired worker',
+        worktreeId: 'repo::/remote/live',
+        chatSessionId: null,
+        host: 'remote',
+        hostEnvironmentId: 'env-paired-live'
+      },
+      { kind: 'local' },
+      undefined,
+      {
+        botId: 'bot-a',
+        expectedHostId: 'runtime:env-paired-live',
+        openPreview: (request) => previews.push(request)
+      }
+    )
+
+    expect(opened).toBe(true)
+    expect(callRuntimeRpcMock).toHaveBeenNthCalledWith(
+      2,
+      { kind: 'environment', environmentId: 'env-paired-live' },
+      'orchestration.partyLocation',
+      { address: 'dispatch:disp-paired-live' },
+      expect.anything()
+    )
+    expect(focusTerminalMock).toHaveBeenCalledWith(
+      'term-remote-live',
+      'env-paired-live',
+      expect.objectContaining({ gone: expect.any(Function) }),
+      undefined
+    )
+    expect(previews).toHaveLength(0)
+  })
+
+  it('refuses pairedServer redirect and opens archive preview when peerFingerprint mismatches', async () => {
+    const previews: BotWorkerArchiveModalRequest[] = []
+    useAppStore.setState({
+      runtimeEnvironments: [
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test seeds only environment id, name, and peerFingerprint fields read by pinned redirect.
+        {
+          id: 'env-paired-mismatch',
+          name: 'Other Box',
+          peerFingerprint: 'fp-actual-different'
+        } as never
+      ]
+    })
+    callRuntimeRpcMock.mockResolvedValueOnce({
+      location: null,
+      pairedServer: 'env-paired-mismatch',
+      pairedServerFingerprint: 'fp-expected-original'
+    })
+
+    const opened = await openOrchestrationWorker(
+      {
+        dispatchId: 'disp-paired-mismatch',
+        title: 'Mismatched paired worker',
+        worktreeId: 'repo::/remote/other',
+        chatSessionId: null,
+        host: 'remote',
+        hostEnvironmentId: 'env-paired-mismatch'
+      },
+      { kind: 'local' },
+      undefined,
+      {
+        botId: 'bot-a',
+        expectedHostId: 'runtime:env-paired-mismatch',
+        openPreview: (request) => previews.push(request)
+      }
+    )
+
+    expect(opened).toBe(true)
+    expect(callRuntimeRpcMock).toHaveBeenCalledTimes(1)
+    expect(focusTerminalMock).not.toHaveBeenCalled()
+    expect(previews).toEqual([
+      expect.objectContaining({
+        botId: 'bot-a',
+        dispatchId: 'disp-paired-mismatch',
+        expectedHostId: 'runtime:env-paired-mismatch'
+      })
+    ])
+  })
+
+  it('refuses to call agentSession.reveal for a non-live retained native chat when checkout identity is ambiguous', async () => {
+    const previews: BotWorkerArchiveModalRequest[] = []
+    seedWorktree('repo::/tmp/ambig-chat')
+    callRuntimeRpcMock.mockResolvedValue({
+      location: { kind: 'chat', sessionId: 'sess-chat-ambig', worktreeId: 'repo::/tmp/ambig-chat' }
+    })
+
+    const opened = await openOrchestrationWorker(
+      {
+        dispatchId: 'disp-chat-ambig',
+        title: 'Ambiguous retained chat',
+        worktreeId: 'repo::/tmp/ambig-chat',
+        chatSessionId: null,
+        host: 'local'
+      },
+      { kind: 'local' },
+      undefined,
+      {
+        botId: 'bot-a',
+        isLive: false,
+        expectedHostId: 'local',
+        openPreview: (request) => previews.push(request)
+      }
+    )
+
+    expect(opened).toBe(true)
+    expect(activateStructuredMock).not.toHaveBeenCalled()
+    expect(previews).toEqual([
+      expect.objectContaining({
+        botId: 'bot-a',
+        dispatchId: 'disp-chat-ambig',
+        expectedHostId: 'local'
       })
     ])
   })

@@ -20,6 +20,12 @@ export function botWorkerRowOpener(
       worker ?? { ...row, worktreeId: workspaceId, chatSessionId: null },
       target,
       signal,
-      botId ? { botId } : undefined
+      botId
+        ? {
+            botId,
+            startedAt: row.at,
+            ...(worker?.liveness === 'live' ? { isLive: true } : {})
+          }
+        : undefined
     )
 }

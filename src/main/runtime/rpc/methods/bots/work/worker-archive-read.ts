@@ -40,6 +40,7 @@ import {
   readReleasingOrReleasedWorkerOutput,
   readSettledMissingWorkerOutput
 } from '../../orchestration/worker/output/worker-archive-read'
+import { assertWorkerArchiveNotDeleted } from '../../orchestration/worker/output/worker-archive-deletion'
 import { defineMethod, notShared, type RpcContext } from '../../../core'
 
 function unavailable(
@@ -205,6 +206,7 @@ export async function readBotWorkerArchive(
     }
 
     const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(params.dispatchId)
+    await assertWorkerArchiveNotDeleted(runtime, db, params.dispatchId, { dispatch, resource })
     if (resource && ['releasing', 'unknown', 'released'].includes(resource.release_state)) {
       const result = await readReleasingOrReleasedWorkerOutput({
         runtime,

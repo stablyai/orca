@@ -2,7 +2,10 @@ import type {
   ORCHESTRATION_WORKER_READ_SOURCES,
   OrchestrationWorkerReadResult
 } from '#shared/orchestration/workers/orchestration-worker-output'
-import { ORCHESTRATION_FEDERATION_STRUCTURED_READ_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_FEDERATION_READ_ARCHIVE_RUNTIME_CAPABILITY,
+  ORCHESTRATION_FEDERATION_STRUCTURED_READ_RUNTIME_CAPABILITY
+} from '#shared/orchestration/orchestration-runtime-capabilities'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { OrchestrationError } from '../orchestration-error'
 import { getOrchestrationPeerCapabilityCache } from '../federation/orchestration-peer-capability-cache'
@@ -130,7 +133,7 @@ export async function readFederatedWorkerArchiveOnly(args: {
     ? getOrchestrationPeerCapabilityCache(args.runtime).knownSupport(
         args.peerFingerprint,
         args.remoteRuntimeEpoch,
-        ORCHESTRATION_FEDERATION_STRUCTURED_READ_RUNTIME_CAPABILITY
+        ORCHESTRATION_FEDERATION_READ_ARCHIVE_RUNTIME_CAPABILITY
       )
     : undefined
   if (known?.supported === false) {
@@ -141,16 +144,15 @@ export async function readFederatedWorkerArchiveOnly(args: {
   }
   let remote: { runtimeEpoch: string; output: OrchestrationWorkerReadResult }
   try {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callOrchestrationWorkerServer returns the federationReadOutput response shape.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callOrchestrationWorkerServer returns the federationReadArchive response shape.
     remote = (await args.runtime.callOrchestrationWorkerServer(
       args.server.environmentId,
-      'orchestration.federationReadOutput',
+      'orchestration.federationReadArchive',
       {
         dispatchId: args.dispatchId,
         cursor: args.cursor,
         limit: args.limit,
-        source: args.source,
-        archiveOnly: true
+        source: args.source
       },
       15_000,
       undefined,
@@ -165,7 +167,7 @@ export async function readFederatedWorkerArchiveOnly(args: {
     }
     throw error
   }
-  // Older peers may ignore archiveOnly and answer with live output; refuse anything not marked archived.
+  // Refuse anything not marked archived even on a peer answering the archive RPC.
   if (remote.output.archived !== true) {
     throw new OrchestrationError(
       'archive_unavailable',

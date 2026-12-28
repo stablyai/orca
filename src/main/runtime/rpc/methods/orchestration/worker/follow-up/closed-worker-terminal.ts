@@ -6,6 +6,7 @@ import type { OrchestrationPartyLocation } from '../../../../../../../shared/orc
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { readWorkerResumeSession } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
+import { orchestrationTimestampToMs } from '../output/worker-output'
 import { userTabHoldingSession } from './worker-follow-up-choice'
 import { reopenWorkerTerminal } from './worker-follow-up-placement'
 
@@ -28,6 +29,21 @@ export async function openClosedWorkerTerminal(
     (resource.ownership_state !== 'released' && resource.release_state !== 'released') ||
     // An issued handle outlives its pane; only a connected PTY means the terminal is still there.
     runtime.getLiveTerminalPaneKey(handle) !== null
+  ) {
+    return null
+  }
+  const workspace = await runtime.parts.catalog
+    .showManagedTerminalWorkspace(`id:${resource.worktree_id}`)
+    .catch(() => null)
+  const resourceCreatedAtMs = orchestrationTimestampToMs(resource.created_at)
+  const effectiveCreatedAtMs = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(resource.created_at)
+    ? resourceCreatedAtMs + 999
+    : resourceCreatedAtMs
+  if (
+    !workspace ||
+    workspace.createdAt === undefined ||
+    resourceCreatedAtMs <= 0 ||
+    workspace.createdAt > effectiveCreatedAtMs
   ) {
     return null
   }

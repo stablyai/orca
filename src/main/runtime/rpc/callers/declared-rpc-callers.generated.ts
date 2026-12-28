@@ -2230,6 +2230,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'orchestration.federationImport': { phone: 'refused', teammate: 'refused' },
   'orchestration.federationPull': { phone: 'refused', teammate: 'refused' },
   'orchestration.federationRead': { phone: 'refused', teammate: 'refused' },
+  'orchestration.federationReadArchive': { phone: 'refused', teammate: 'refused' },
   'orchestration.federationReadOutput': { phone: 'refused', teammate: 'refused' },
   'orchestration.federationRelease': { phone: 'refused', teammate: 'refused' },
   'orchestration.federationRetain': { phone: 'refused', teammate: 'refused' },

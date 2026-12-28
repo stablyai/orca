@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BotChatTreeHost } from '../../../../../bots/chat-tree/bot-chat-tree-host'
 import type { Bot } from '#shared/bot-types'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   createWorkerReleaseFixture,
   type WorkerReleaseFixture
@@ -10,6 +11,7 @@ import {
 import { readBotWorkerArchive } from './worker-archive-read'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { ORCHESTRATION_FEDERATION_CONTROL_METHODS } from '../../../../orchestration/legacy-remote/federation-control'
+import { openClosedWorkerTerminal } from '../../orchestration/worker/follow-up/closed-worker-terminal'
 import type { AgentSessionRecordReader } from '../../../../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 
 const FIXED_NOW = Date.parse('2026-12-28T12:00:00.000Z')
@@ -160,6 +162,7 @@ function seedDispatch(
 }
 
 afterEach(() => {
+  setStructuredAgentSessionHost(null)
   for (const fixture of fixtures.splice(0)) {
     fixture.db.close()
   }
@@ -272,8 +275,8 @@ describe('bots.workerArchiveRead remote and federation (#88729)', () => {
     })
     expect(callRemote).toHaveBeenCalledWith(
       'env-paired-1',
-      'orchestration.federationReadOutput',
-      expect.objectContaining({ dispatchId: 'disp-remote-owned', archiveOnly: true }),
+      'orchestration.federationReadArchive',
+      expect.objectContaining({ dispatchId: 'disp-remote-owned' }),
       15_000,
       undefined,
       { expectedEnvironmentPairingRevision: 3 }
@@ -361,17 +364,18 @@ describe('bots.workerArchiveRead remote and federation (#88729)', () => {
     )
     expect(legacy).toMatchObject({ status: 'unavailable', reason: 'no_archive' })
     expect(callRemote).toHaveBeenCalledTimes(2)
-    expect(callRemote.mock.calls[1]?.[1]).toBe('orchestration.federationReadOutput')
+    expect(callRemote.mock.calls[1]?.[1]).toBe('orchestration.federationReadArchive')
     expect(f.db.federatedDispatches.getFederatedDispatch('disp-fed')?.remote_runtime_epoch).toBe(
       'epoch-old'
     )
   })
 
-  it('refuses live output and wrong fingerprint in federationReadOutput when archiveOnly is true', async () => {
+  it('refuses frozen archive in federationReadArchive when assignee has a DeletedChats tombstone, refuses live output and wrong fingerprint', async () => {
     const f = setup()
-    const readOutput = ORCHESTRATION_FEDERATION_CONTROL_METHODS.find(
-      (method) => method.name === 'orchestration.federationReadOutput'
-    )!
+    const readArchive = ORCHESTRATION_FEDERATION_CONTROL_METHODS.find(
+      (method) => method.name === 'orchestration.federationReadArchive'
+    )
+    expect(readArchive).toBeDefined()
     seedDispatch(f, {
       dispatchId: 'disp-peer-arch',
       creatorSessionId: 'sess-home',
@@ -399,6 +403,9 @@ describe('bots.workerArchiveRead remote and federation (#88729)', () => {
         })
       }
     })
+    f.db.db
+      .prepare(`UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?`)
+      .run('sess-tombstoned-1', 'disp-peer-arch')
     f.db.db
       .prepare(
         `INSERT INTO peer_mail_conversations (conversation_id, role, peer_fingerprint)
@@ -433,16 +440,25 @@ describe('bots.workerArchiveRead remote and federation (#88729)', () => {
       )
       .run()
 
+    const readTerminal = vi.spyOn(f.runtime.parts.queries, 'readTerminal')
+    const tombstones = new Set<string>()
+    setStructuredAgentSessionHost(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: archive deletion check reads only deps.store.deletedChats.hasSession.
+      {
+        deps: { store: { deletedChats: { hasSession: (id: string) => tombstones.has(id) } } }
+      } as never
+    )
+
     const ctxFor = (fingerprint: string) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only runtime and authenticatedCallerFingerprint.
       ({ runtime: f.runtime, authenticatedCallerFingerprint: fingerprint }) as never
 
     await expect(
-      readOutput.handler({ dispatchId: 'disp-peer-arch', archiveOnly: true }, ctxFor('fp-wrong'))
+      readArchive!.handler({ dispatchId: 'disp-peer-arch' }, ctxFor('fp-wrong'))
     ).rejects.toMatchObject({ code: 'dispatch_not_found' })
 
-    const archived = await readOutput.handler(
-      { dispatchId: 'disp-peer-arch', archiveOnly: true },
+    const archived = await readArchive!.handler(
+      { dispatchId: 'disp-peer-arch' },
       ctxFor('fp-owner-ok')
     )
     expect(archived).toMatchObject({
@@ -451,8 +467,49 @@ describe('bots.workerArchiveRead remote and federation (#88729)', () => {
     })
     expect(JSON.stringify(archived)).toContain('peer retained archive')
 
+    tombstones.add('sess-tombstoned-1')
     await expect(
-      readOutput.handler({ dispatchId: 'disp-peer-live', archiveOnly: true }, ctxFor('fp-owner-ok'))
+      readArchive!.handler({ dispatchId: 'disp-peer-arch' }, ctxFor('fp-owner-ok'))
     ).rejects.toMatchObject({ code: 'archive_unavailable' })
+
+    await expect(
+      readArchive!.handler({ dispatchId: 'disp-peer-live' }, ctxFor('fp-owner-ok'))
+    ).rejects.toMatchObject({ code: 'archive_unavailable' })
+    expect(readTerminal).not.toHaveBeenCalled()
+  })
+
+  it('refuses reopening a released worker terminal in a replacement checkout on the host', async () => {
+    const f = setup()
+    seedDispatch(f, {
+      dispatchId: 'disp-reopen-guard',
+      creatorSessionId: 'sess-home',
+      taskId: 'task-reopen',
+      title: 'Released PTY worker',
+      worktreeId: 'repo::/worktrees/reused',
+      workerState: 'succeeded',
+      releaseState: 'released'
+    })
+    f.db.db
+      .prepare(
+        `UPDATE worker_terminal_resources SET resume_session = ? WHERE owner_dispatch_id = ?`
+      )
+      .run(
+        JSON.stringify({
+          agent: 'claude',
+          providerSession: { key: 'session_id', id: 'sess-claude-1' },
+          connectionId: null
+        }),
+        'disp-reopen-guard'
+      )
+    vi.spyOn(f.runtime.parts.records, 'getLiveTerminalPaneKey').mockReturnValue(null)
+    vi.spyOn(f.runtime.parts.catalog, 'showManagedTerminalWorkspace').mockResolvedValue(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume guard reads only createdAt/instanceId on ResolvedWorktree.
+      { id: 'repo::/worktrees/reused', createdAt: Date.parse('2099-01-01T00:00:00.000Z') } as never
+    )
+    const reopen = vi.spyOn(f.runtime.parts.mobileTerminals, 'resumeAgentSessionInWorkspace')
+
+    const result = await openClosedWorkerTerminal(f.runtime, f.db, 'term_disp-reopen-guard')
+    expect(result).toBeNull()
+    expect(reopen).not.toHaveBeenCalled()
   })
 })

@@ -150,6 +150,8 @@ export function botChatTreeWorkerOpen(
         {
           botId: bot.id,
           branch: worker.branch ?? null,
+          startedAt: worker.startedAt,
+          isLive: botChatTreeWorkerRunning(worker),
           ...(worker.host === 'remote' && workerHost?.kind === 'runtime'
             ? { expectedHostId: workerHost.id }
             : worker.host === 'local'

@@ -824,6 +824,7 @@ import {
 } from './orca-account-params'
 import { ApprovalAnswerParams } from './orchestration/orchestration-approval-answer-params'
 import {
+  FederationArchiveReadParams,
   FederationDispatchParams,
   FederationFleetSnapshotParams,
   FederationOutputReadParams,
@@ -2361,6 +2362,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.federationImport': FederationImportParams,
   'orchestration.federationPull': FederationPullParams,
   'orchestration.federationRead': FederationReadParams,
+  'orchestration.federationReadArchive': FederationArchiveReadParams,
   'orchestration.federationReadOutput': FederationOutputReadParams,
   'orchestration.federationRelease': FederationReleaseParams,
   'orchestration.federationRetain': FederationDispatchParams,
