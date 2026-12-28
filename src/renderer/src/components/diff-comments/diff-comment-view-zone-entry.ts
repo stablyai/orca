@@ -42,15 +42,8 @@ export const ZONE_LINE_PX = 20
 export const ZONE_MIN_PX = 88
 const DRAFT_ZONE_DEFAULT_HEIGHT = 152
 
-/**
- * Keeps notes right below their line: above removed code, and shown when the next lines are folded.
- * Notes on folded lines all land on the line above the fold, so the ordinal keeps them in line order.
- */
-export function getNoteZonePlacement(
-  lineNumber: number
-): Pick<monacoEditor.IViewZone, 'afterLineNumber' | 'ordinal' | 'showInHiddenAreas'> {
-  return { afterLineNumber: lineNumber, ordinal: lineNumber - 1e9, showInHiddenAreas: true }
-}
+/** Below Monaco's default of 10000, so notes sit right under their line, above removed code. */
+export const NOTE_ZONE_ORDINAL = 0
 
 export type ResizableZoneEntry = {
   zoneId: string
@@ -125,7 +118,10 @@ export function createDraftZoneDelegate(
     }
   }
   return {
-    ...getNoteZonePlacement(lineNumber),
+    afterLineNumber: lineNumber,
+    ordinal: NOTE_ZONE_ORDINAL,
+    // Before folded lines Monaco would hide the box, and the note would be typed into the code.
+    showInHiddenAreas: true,
     heightInPx: DRAFT_ZONE_DEFAULT_HEIGHT,
     domNode: dom,
     marginDomNode: marginDom,

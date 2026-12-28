@@ -21,7 +21,7 @@ import { getRenderSignature, renderDiffCommentZoneCard } from './diff-comment-zo
 import type { DecoratedDiffComment } from './decorated-diff-comment'
 import { NotesViewTabContext } from '../editor/review-note-delivery/notes-placement-workspace'
 import {
-  getNoteZonePlacement,
+  NOTE_ZONE_ORDINAL,
   resizeDiffCommentZone,
   ZONE_CHROME_PX,
   ZONE_LINE_PX,
@@ -364,7 +364,8 @@ export function useDiffCommentDecorator({
         // Let card DOM receive mouse events instead of routing them to Monaco.
         const commentId = c.id
         const delegate: monacoEditor.IViewZone = {
-          ...getNoteZonePlacement(c.lineNumber),
+          afterLineNumber: c.lineNumber,
+          ordinal: NOTE_ZONE_ORDINAL,
           heightInPx,
           domNode: dom,
           suppressMouseDown: false,
