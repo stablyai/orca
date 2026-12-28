@@ -246,7 +246,7 @@ export function SkillRow({
             ) : null}
           </div>
           <div
-            className="shrink-0 opacity-0 pointer-events-none transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto has-[[data-state=open]]:opacity-100 has-[[data-state=open]]:pointer-events-auto [@media(hover:none)]:opacity-100 [@media(hover:none)]:pointer-events-auto"
+            className="shrink-0 invisible opacity-0 transition-opacity group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible has-[[data-state=open]]:opacity-100 has-[[data-state=open]]:visible [@media(hover:none)]:opacity-100 [@media(hover:none)]:visible"
             onClick={(event) => event.stopPropagation()}
             // The row would open the details on top of the menu.
             onKeyDown={(event) => {
