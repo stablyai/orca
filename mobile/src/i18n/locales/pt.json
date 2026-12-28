@@ -6889,7 +6889,8 @@
       "closeIssueTitle": "Fechar Issue",
       "closeIssueConfirm": "Fechar Issue #{{number}}?",
       "reopenIssueTitle": "Reabrir Issue",
-      "reopenIssueConfirm": "Reabrir Issue #{{number}}?"
+      "reopenIssueConfirm": "Reabrir Issue #{{number}}?",
+      "mergeWaitsForDetails": "Você poderá fazer o merge quando os detalhes forem carregados."
     },
     "repositories": {
       "count_one": "{{count}} repositório",

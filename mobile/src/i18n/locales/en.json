@@ -6789,7 +6789,8 @@
       "closeIssueTitle": "Close Issue",
       "closeIssueConfirm": "Close Issue #{{number}}?",
       "reopenIssueTitle": "Reopen Issue",
-      "reopenIssueConfirm": "Reopen Issue #{{number}}?"
+      "reopenIssueConfirm": "Reopen Issue #{{number}}?",
+      "mergeWaitsForDetails": "You can merge once the details have loaded."
     },
     "repositories": {
       "count_one": "{{count}} repository",

@@ -6978,7 +6978,8 @@
       "closeIssueTitle": "Закрыть задачу",
       "closeIssueConfirm": "Закрыть задачу #{{number}}?",
       "reopenIssueTitle": "Снова открыть задачу",
-      "reopenIssueConfirm": "Снова открыть задачу #{{number}}?"
+      "reopenIssueConfirm": "Снова открыть задачу #{{number}}?",
+      "mergeWaitsForDetails": "Слияние станет доступно после загрузки сведений."
     },
     "repositories": {
       "count_one": "{{count}} репозиторий",

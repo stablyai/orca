@@ -6658,7 +6658,8 @@
       "closeIssueTitle": "Sorunu Kapat",
       "closeIssueConfirm": "Sorun #{{number}} kapatılsın mı?",
       "reopenIssueTitle": "Sorunu Yeniden Aç",
-      "reopenIssueConfirm": "Sorun #{{number}} yeniden açılsın mı?"
+      "reopenIssueConfirm": "Sorun #{{number}} yeniden açılsın mı?",
+      "mergeWaitsForDetails": "Ayrıntılar yüklendiğinde merge edebilirsiniz."
     },
     "repositories": {
       "count_one": "{{count}} depo",
