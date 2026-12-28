@@ -170,12 +170,14 @@ export function registerWindowsNamespace(): void {
       getLastFocused: defineBrowserExtensionMethod(
         z.tuple([queryOptionsSchema.optional()]),
         (caller, options) => {
-          const windowId = getLastFocusedBrowserExtensionWindowId(caller.session)
-          return describe(
-            caller,
-            requireCallerWindow(caller, windowId ?? WINDOW_ID_CURRENT),
-            options
+          const windowId = getLastFocusedBrowserExtensionWindowId(
+            caller.session,
+            options?.windowTypes
           )
+          if (windowId === null) {
+            throw new BrowserExtensionApiError('No last-focused window')
+          }
+          return describe(caller, requireCallerWindow(caller, windowId), options)
         }
       ),
       create: defineBrowserExtensionMethod(

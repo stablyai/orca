@@ -159,10 +159,16 @@ export function listPopoutWindowsInSession(sess: Electron.Session): BrowserWindo
 }
 
 /** The most recently focused window `sess` may see; another profile's popouts never count. */
-export function getLastFocusedBrowserExtensionWindowId(sess: Electron.Session): number | null {
+export function getLastFocusedBrowserExtensionWindowId(
+  sess: Electron.Session,
+  windowTypes?: readonly string[]
+): number | null {
   let lastFocused: BrowserWindow | null = null
   let lastOrder = -1
-  for (const { window } of listBrowserExtensionWindows(sess)) {
+  for (const { window, type } of listBrowserExtensionWindows(sess)) {
+    if (windowTypes && !windowTypes.includes(type)) {
+      continue
+    }
     const order = focusOrderByWindowId.get(window.id) ?? 0
     if (order > lastOrder) {
       lastFocused = window
