@@ -1,10 +1,12 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
+import { BOT_WORK_CHOICES_REFUSAL } from '#shared/bots/settings/bot-work-choices'
+import { ownersRequestOnly } from './bots/access/owner-turn'
 import type { BotHostUpdates, BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
 import { ownerOnly } from './bots/access/caller-gates'
 import { prepareBotAgentSetupUpdate } from '../../../bots/settings/bot-agent-setup-validation'
 import { createBotUpdateSwitchTracker } from '../../../telemetry/bot-outcomes'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
-import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
+import { changedBotAnswer } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
 import { releaseHeldBotMail } from '../../../bots/chats/bot-paused-mail'
 import { InvalidArgumentError, type RpcContext } from '../core'
@@ -37,6 +39,12 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       throw new InvalidArgumentError(refusal)
     }
   }
+  if (u.codeWork !== undefined || u.questions !== undefined) {
+    await ownersRequestOnly(context, BOT_WORK_CHOICES_REFUSAL, {
+      botToken: params.botToken,
+      shared: context.runtime.bots.list().find(({ id }) => id === params.botId) ?? null
+    })
+  }
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
   }
@@ -47,7 +55,8 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.removeMembers !== undefined ||
     u.permissionMode !== undefined ||
     u.projectId !== undefined ||
-    u.projectSecretGrants !== undefined
+    u.projectSecretGrants !== undefined ||
+    u.skillProjects !== undefined
   ) {
     const refusal = 'Only your owner changes your Who can ask or permissions, in Orca.'
     ownerOnly(context, refusal)
@@ -179,6 +188,5 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       deviceId: context.pairedDeviceId ?? null
     })
   }
-  // A teammate's copy, as their list has it: never the share list, and their own Home.
-  return { bot: botShareScopedView(context)?.['bots.list']([bot])[0] ?? bot }
+  return changedBotAnswer(context, bot)
 }

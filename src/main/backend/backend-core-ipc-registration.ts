@@ -207,7 +207,7 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
     const mod =
       await import('../runtime/agent-session/installation/structured-agent-session-host-refusal')
     return mod.ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-      runtime.ensureStructuredAgentSessionHost()
+      runtime.parts.chatHost.ensureStructuredAgentSessionHost()
     )
   }
   configureAiVaultSessionSources({

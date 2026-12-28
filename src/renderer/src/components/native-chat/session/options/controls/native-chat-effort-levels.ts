@@ -31,6 +31,16 @@ export function effortSliderLevels(choices: readonly SessionOptionSelectChoice[]
   }
 }
 
+export function displayedEffortLevel(
+  stops: readonly SessionOptionSelectChoice[],
+  current: string | undefined
+): string | undefined {
+  // Claude runs Ultracode at xhigh. The remembered level is only for switching back.
+  return current === ULTRACODE_EFFORT
+    ? 'xhigh'
+    : (current ?? stops.find(isDefaultEffortLevel)?.value)
+}
+
 /** The level Ultracode returns to when turned off: the last one picked, else the one it runs at. */
 export function effortLevelUnderUltracode(
   stops: readonly SessionOptionSelectChoice[],

@@ -25,8 +25,7 @@ import {
 import {
   AGENT_SESSION_DELETE_RUNTIME_CAPABILITY,
   deletedChatSessionIds,
-  orcaChatDeleteRefusalText,
-  type OrcaChatDeleteResult
+  orcaChatDeleteRefusalText
 } from '../../../../../shared/agent-session/chat-deletion/orca-chat-delete'
 
 export type OrcaChatDeleteTarget = {
@@ -127,7 +126,7 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
         }
       }
       try {
-        const result = await callStructuredAgentSession<OrcaChatDeleteResult>(
+        const result = await callStructuredAgentSession(
           callTarget,
           'agentSession.delete',
           { sessionId: target.sessionId },

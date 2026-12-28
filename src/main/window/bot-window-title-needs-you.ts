@@ -8,6 +8,7 @@ import {
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { RuntimeWindowPart } from '../runtime/window-ownership/runtime-window-part'
 import type { WindowTitleStatusCoordinator } from './window-title-status'
 
 const BOT_NEEDS_YOU_PREFIX = 'bot-needs-you/'
@@ -21,10 +22,14 @@ export type BotWindowTitleNeedsYouRuntime = Pick<
     list(): readonly { readonly id: string; readonly folderWorkspaceId: string }[]
   }
   readonly botItems: Pick<OrcaRuntimeService['botItems'], 'needsYouCounts'>
-  readonly windowOwnership: Pick<
-    OrcaRuntimeService['windowOwnership'],
-    'claimsSnapshot' | 'ownerOf' | 'hasSecondaryClaims'
-  >
+  readonly parts: {
+    readonly window: {
+      readonly windowOwnership: Pick<
+        RuntimeWindowPart['windowOwnership'],
+        'claimsSnapshot' | 'ownerOf' | 'hasSecondaryClaims'
+      >
+    }
+  }
 }
 
 /** Keep popped-out bot window OS titles synced with bot renames and Needs-you attention counts.
@@ -36,12 +41,13 @@ export function installBotWindowTitleNeedsYouSync(
     'recordPaneStatus' | 'clearPaneStatus' | 'invalidateBaseTitles'
   >
 ): { syncOnOwnershipChanged(): void; dispose(): void } {
+  const { windowOwnership } = runtime.parts.window
   let disposed = false
   let seeded = false
   let lastCounts: Readonly<Record<string, number>> | null = null
   const trackedKeys = new Set<string>()
 
-  const claimedHomes = () => claimedBotHomesOf(runtime.windowOwnership.claimsSnapshot().claims)
+  const claimedHomes = () => claimedBotHomesOf(windowOwnership.claimsSnapshot().claims)
 
   const clearAll = (): void => {
     for (const key of trackedKeys) {
@@ -63,7 +69,7 @@ export function installBotWindowTitleNeedsYouSync(
         LOCAL_EXECUTION_HOST_ID,
         folderWorkspaceKey(bot.folderWorkspaceId)
       )
-      if (!homes.has(home) || runtime.windowOwnership.ownerOf(home) === MAIN_WINDOW_KEY) {
+      if (!homes.has(home) || windowOwnership.ownerOf(home) === MAIN_WINDOW_KEY) {
         continue
       }
       const key = `${BOT_NEEDS_YOU_PREFIX}${bot.id}`
@@ -125,7 +131,7 @@ export function installBotWindowTitleNeedsYouSync(
         coordinator.clearPaneStatus(staleKey)
       }
     }
-    if (runtime.windowOwnership.hasSecondaryClaims()) {
+    if (windowOwnership.hasSecondaryClaims()) {
       coordinator.invalidateBaseTitles()
     }
   })
