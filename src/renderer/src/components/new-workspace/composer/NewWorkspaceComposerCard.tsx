@@ -113,6 +113,23 @@ export default function NewWorkspaceComposerCard(
     draft: SparsePresetDraft
   } | null>(null)
   const sparseDraft = heldSparseDraft?.key === sparseDraftKey ? heldSparseDraft.draft : null
+  const ownsSparseSave = useLatestHandler(
+    (draft: SparsePresetDraft, selected: string | null, savedId?: string) => {
+      if (sparseDraft === draft && props.sparseSelectedPresetId === selected) {
+        return true
+      }
+      const session = draft.editSession
+      if (savedId && session) {
+        // The session follows edits across remounts, even while another project is active.
+        setHeldSparseDraft((current) =>
+          current?.draft.editSession === session && current.draft.mode === 'new'
+            ? { ...current, draft: { ...current.draft, mode: 'edit', presetId: savedId } }
+            : current
+        )
+      }
+      return false
+    }
+  )
   const handleSparseDraftChange = React.useCallback(
     (draft: SparsePresetDraft | null) =>
       setHeldSparseDraft((current) =>
@@ -340,6 +357,7 @@ export default function NewWorkspaceComposerCard(
       {...props}
       onSparseDraftStateChange={handleSparseDraftStateChange}
       sparseDraftState={sparseDraftState}
+      ownsSparseSave={ownsSparseSave}
       sparseDraft={sparseDraft}
       onSparseDraftChange={handleSparseDraftChange}
       branchNameInputId={branchNameInputId}

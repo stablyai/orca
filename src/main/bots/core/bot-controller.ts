@@ -1,3 +1,4 @@
+import { sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
 import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from '../sharing/bot-share-name-changes'
@@ -249,6 +250,13 @@ export class BotController {
         assertBotNameFree(store.getBotsIncludingPending(), updates.name, botId)
       }
       const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
+      // A change and restore still supersede the previous Home choice if chat sync was offline.
+      if (
+        (updates.agent !== undefined || updates.launch !== undefined) &&
+        !sameBotAgentSetup(bot, updated)
+      ) {
+        updated.launchRevision = (bot.launchRevision ?? 0) + 1
+      }
       // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
       // keeps the highest revision seen, so rewriting bot.json from a record that lost it can't lower it.
       if (pictureChoice) {
