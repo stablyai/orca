@@ -210,7 +210,7 @@ export function sendPtySpawnedToRenderer(session: PtyIpcSession, id: string): vo
     !getAppEnvironment().isPackaged() &&
     !session.runtime.windowOwnership.hasPtyBinding(id)
   ) {
-    const knownWorktree = session.runtime.getKnownWorktreeIdForPty?.(id)
+    const knownWorktree = session.runtime.parts.catalog.getKnownWorktreeIdForPty(id)
     if (knownWorktree) {
       console.error(
         `[window-ownership] PTY "${id}" has known workspace "${knownWorktree}" but no bindPty entry before pty:spawned`
