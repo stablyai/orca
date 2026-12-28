@@ -169,6 +169,10 @@ export function syncTerminalScrollIntentFromViewport(
     existing.bufferType === 'normal' &&
     snapshot.bufferType === 'alternate'
   ) {
+    if (options.allowBufferShrink) {
+      // The reader is using the full-screen app, so a repaint held for the pin must not leave it stale.
+      notifyTerminalFollowOutputWaiters(terminal)
+    }
     return
   }
   // Transient empty/short scrollback after replay/remount must not erase a durable pin.
