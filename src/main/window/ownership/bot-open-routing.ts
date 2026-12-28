@@ -1,4 +1,5 @@
 import { app, type BrowserWindow, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   parseBotOpenRequest,
@@ -26,6 +27,7 @@ type ItemClick = {
   readonly at: number
   readonly home: WorkspaceIdentity
   deliveredTo?: number
+  awaitingConfirmation?: boolean
 }
 let nextItemOrder = 0
 const resolvingItemByHome = new Map<WorkspaceIdentity, number>()
@@ -116,6 +118,14 @@ async function deliverBotOpenToOwner(
     if ((resolvingItemByHome.get(click.home) ?? 0) >= click.order) {
       return true
     }
+    if (click.deliveredTo === undefined) {
+      // Retire earlier confirmations as soon as a fresh click arrives, even if its lookup fails.
+      for (const [id, previous] of lastItemClick) {
+        if (previous.home === click.home) {
+          lastItemClick.delete(id)
+        }
+      }
+    }
     resolvingItemByHome.set(click.home, click.order)
   }
   let resolved
@@ -141,21 +151,14 @@ async function deliverBotOpenToOwner(
     }
     const selected = lastItemClick.get(id)
     if (selected && selected.order > click.order) {
-      // A different Home still owns the selection. Let the sender offer a retry.
-      return selected.home === click.home
-    }
-    // Home can move back before an old read finishes, even after its newer window closes.
-    for (const previous of lastItemClick.values()) {
-      if (previous.home !== click.home || previous === click) {
-        continue
-      }
-      if (previous.order > click.order) {
+      if (selected.home === click.home) {
         return true
       }
-      previous.deliveredTo = undefined
+      // A pending handoff still needs this window. A displayed Home can move independently.
+      if (selected.awaitingConfirmation || ownerOf(selected.home) === ownerKey) {
+        return false
+      }
     }
-    click.deliveredTo = id
-    lastItemClick.set(id, click)
     request = { ...request, itemOpenOrder: click.order }
   }
   if (options.focus) {
@@ -179,11 +182,20 @@ async function deliverBotOpenToOwner(
     !readyWebContentsIds.has(webContentsId)
   ) {
     setPendingBotOpen(window.webContents, request)
-    return true
+  } else {
+    pendingByWebContentsId.delete(webContentsId)
+    options.beforeOpen?.(window)
+    window.webContents.send(OWNERSHIP_BOT_OPEN_CHANNEL, request)
   }
-  pendingByWebContentsId.delete(webContentsId)
-  options.beforeOpen?.(window)
-  window.webContents.send(OWNERSHIP_BOT_OPEN_CHANNEL, request)
+  // Only a successful send or queue write transfers the selection to this window.
+  if (click) {
+    if (click.deliveredTo !== undefined && lastItemClick.get(click.deliveredTo) === click) {
+      lastItemClick.delete(click.deliveredTo)
+    }
+    click.deliveredTo = webContentsId
+    click.awaitingConfirmation = request.hostId !== LOCAL_EXECUTION_HOST_ID
+    lastItemClick.set(webContentsId, click)
+  }
   return true
 }
 
@@ -260,6 +272,7 @@ export function registerBotOpenRoutingIpc(
       // A stale renderer snapshot must never send this request back to the same window.
       const owner = ownerOf(workspaceIdentityOf(parsed.hostId, parsed.homeWorkspaceKey))
       if (appWindowByKey(owner)?.window.webContents === event.sender) {
+        click.awaitingConfirmation = false
         return { ok: true, stillOwner: true }
       }
       const request = { ...parsed, target: { ...parsed.target, forwardedClickAt: click.at } }
