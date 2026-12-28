@@ -267,29 +267,16 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
           t={t}
           onFoldChange={setFolded}
         />
-        {folder.children.length ? (
-          <NestedFolderMembers
-            entries={folded ? null : children}
-            holdOrder={holdOrder}
-            depth={depth + 1}
-            renderEntry={renderEntry}
-          />
-        ) : (
-          <FolderMembers
-            items={
-              folded
-                ? null
-                : descendants.map((row) => ({
-                    row,
-                    state: botFaceState(row, props.askingBotIds),
-                    nameComputer: named.has(row.key)
-                  }))
-            }
-            holdOrder={holdOrder}
-            onPin={onPin}
-            onOpen={props.onOpen}
-          />
-        )}
+        <FolderMembers
+          entries={folded ? null : children}
+          holdOrder={holdOrder}
+          depth={depth + 1}
+          renderEntry={renderEntry}
+          askingBotIds={props.askingBotIds}
+          named={named}
+          onPin={onPin}
+          onOpen={props.onOpen}
+        />
         <Presence>
           {!folded && elsewhere.length > 0 ? (
             <Text accessibilityLabel={elsewhereLine(elsewhere)} style={styles.elsewhere}>
@@ -369,50 +356,65 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
 })
 
 const EMPTY_ENTRIES: readonly Entry[] = []
+type RowProps = ComponentProps<typeof MobileHomeBotListRow>
 
-function NestedFolderMembers({
+// The last child can move to Needs you and back during a single scroll.
+function FolderMembers({
   entries,
   holdOrder,
   depth,
-  renderEntry
+  renderEntry,
+  askingBotIds,
+  named,
+  onPin,
+  onOpen
 }: {
   entries: readonly Entry[] | null
   holdOrder: ListOrderHold
   depth: number
   renderEntry: (entry: Entry, depth: number, nested: 'middle' | 'last') => React.ReactNode
+  askingBotIds: ReadonlySet<string>
+  named: ReadonlySet<string>
+  onPin: HomeBotPinHandlers
+  onOpen: RowProps['onOpen']
 }) {
   const held = useHeldListOrder(entries ?? EMPTY_ENTRIES, botEntryKey, entries ? holdOrder : null)
   return (
     <Presence>
       {entries &&
-        held.map((child, at) =>
-          renderEntry(child, depth, at === held.length - 1 ? 'last' : 'middle')
-        )}
+        (held.every((entry) => entry.kind === 'bot') ? (
+          <DirectFolderRows
+            items={held.map(({ row }) => ({
+              row,
+              state: botFaceState(row, askingBotIds),
+              nameComputer: named.has(row.key)
+            }))}
+            onPin={onPin}
+            onOpen={onOpen}
+          />
+        ) : (
+          held.map((child, at) =>
+            renderEntry(child, depth, at === held.length - 1 ? 'last' : 'middle')
+          )
+        ))}
     </Presence>
   )
 }
 
-type RowProps = ComponentProps<typeof MobileHomeBotListRow>
 type FolderMemberItem = Pick<RowProps, 'row' | 'state' | 'nameComputer'>
-const EMPTY_FOLDER_ITEMS: readonly FolderMemberItem[] = []
-const folderMemberKey = (item: FolderMemberItem) => item.row.key
 
-type FolderMembersProps = {
-  items: readonly FolderMemberItem[] | null
-  holdOrder: ListOrderHold
+type DirectFolderRowsProps = {
+  items: readonly FolderMemberItem[]
   onPin: HomeBotPinHandlers
   onOpen: RowProps['onOpen']
 }
 
 // Home keeps unchanged rows by reference. Leave deep comparisons to the individual rows.
-function sameFolderMembers(a: FolderMembersProps, b: FolderMembersProps): boolean {
-  if (a.holdOrder !== b.holdOrder || a.onOpen !== b.onOpen || a.onPin !== b.onPin) {
+function sameFolderMembers(a: DirectFolderRowsProps, b: DirectFolderRowsProps): boolean {
+  if (a.onOpen !== b.onOpen || a.onPin !== b.onPin) {
     return false
   }
   const next = b.items
-  if (!a.items || !next) {
-    return a.items === next
-  }
   return (
     a.items.length === next.length &&
     a.items.every((item, index) => {
@@ -426,31 +428,23 @@ function sameFolderMembers(a: FolderMembersProps, b: FolderMembersProps): boolea
   )
 }
 
-function FolderMembersComponent({ items, holdOrder, onPin, onOpen }: FolderMembersProps) {
-  const heldItems = useHeldListOrder(
-    items ?? EMPTY_FOLDER_ITEMS,
-    folderMemberKey,
-    items ? holdOrder : null
-  )
-  const visible = items === null ? null : heldItems
-  return (
-    <Presence>
-      {visible?.map(({ row, state, nameComputer }, at) => (
-        <MobileHomeBotListRow
-          key={row.key}
-          row={row}
-          state={state}
-          nameComputer={nameComputer}
-          nested={at === visible.length - 1 ? 'last' : 'middle'}
-          onPin={onPin}
-          onOpen={onOpen}
-        />
-      )) ?? null}
-    </Presence>
-  )
-}
-
-const FolderMembers = memo(FolderMembersComponent, sameFolderMembers)
+const DirectFolderRows = memo(function DirectFolderRows({
+  items,
+  onPin,
+  onOpen
+}: DirectFolderRowsProps) {
+  return items.map(({ row, state, nameComputer }, at) => (
+    <MobileHomeBotListRow
+      key={row.key}
+      row={row}
+      state={state}
+      nameComputer={nameComputer}
+      nested={at === items.length - 1 ? 'last' : 'middle'}
+      onPin={onPin}
+      onOpen={onOpen}
+    />
+  ))
+}, sameFolderMembers)
 
 const stylesSheet = themedStyleSheet((colors) => ({
   unread: { width: 9, height: 9, borderRadius: radii.pill, backgroundColor: colors.agentDone },
