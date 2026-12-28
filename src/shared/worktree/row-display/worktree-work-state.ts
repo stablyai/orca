@@ -6,6 +6,7 @@ import {
   type AgentStatusState
 } from '../../agent-status/contracts/agent-status-types'
 import { parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
+import { isFolderWorkspaceInstanceId } from '../id'
 import type { WorktreeStatus } from './worktree-status-rollup'
 
 export type WorktreeWorkState = 'working' | 'waiting' | 'parked' | 'completed'
@@ -122,6 +123,9 @@ export function resolveWorktreeWorkState(
     return { workState: 'parked' }
   }
   if (input.worktreeId) {
+    if (isFolderWorkspaceInstanceId(input.worktreeId)) {
+      return { workState: 'parked' }
+    }
     const scope = parseWorkspaceKey(input.worktreeId)
     if (scope && scope.type !== 'worktree') {
       return { workState: 'parked' }

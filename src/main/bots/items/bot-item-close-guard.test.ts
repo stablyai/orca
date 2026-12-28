@@ -340,6 +340,7 @@ describe('bot item close guard', () => {
   it('excludes main checkouts, folder workspaces, prunable checkouts, non-worktree file paths, and already-removed worktrees', async () => {
     const mainPath = '/Users/dev/repos/orca'
     const folderPath = '/Users/dev/folders/scratch'
+    const folderSessionPath = '/Users/dev/folders/proj'
     const childPath = '/Users/dev/workspaces/orca/wt-open'
     const prunablePath = '/Users/dev/workspaces/orca/wt-prunable'
     const removedPath = '/Users/dev/workspaces/orca/wt-removed'
@@ -350,6 +351,11 @@ describe('bot item close guard', () => {
           id: 'folder:folder-1',
           path: folderPath,
           workspaceKind: 'folder-workspace',
+          isMainWorktree: false
+        },
+        {
+          id: `repo-folder::${folderSessionPath}::workspace:11111111-1111-4111-8111-111111111111`,
+          path: folderSessionPath,
           isMainWorktree: false
         },
         { id: `repo-1::${childPath}`, path: childPath, branch: 'fix/open', isMainWorktree: false },
@@ -366,6 +372,7 @@ describe('bot item close guard', () => {
     const item = h.addItem('Excluded file refs', [
       { kind: 'file', ref: mainPath },
       { kind: 'file', ref: folderPath },
+      { kind: 'file', ref: folderSessionPath },
       { kind: 'file', ref: prunablePath },
       { kind: 'file', ref: `${childPath}/README.md` },
       { kind: 'file', ref: '/tmp/notes.md' },

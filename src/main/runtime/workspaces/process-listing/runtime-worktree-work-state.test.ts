@@ -300,6 +300,13 @@ describe('runtime worktree workState projection and CLI formatting', () => {
         latestDispatchStatus: 'completed'
       })
     ).toEqual({ workState: 'parked' })
+    expect(
+      resolveWorktreeWorkState({
+        worktreeId: 'repo-folder::/ws/folder-proj::workspace:11111111-1111-4111-8111-111111111111',
+        isMainWorktree: false,
+        latestDispatchStatus: 'completed'
+      })
+    ).toEqual({ workState: 'parked' })
     expect(resolveWorktreeWorkState({ botHome: true, latestDispatchStatus: 'completed' })).toEqual({
       workState: 'parked'
     })

@@ -6,6 +6,7 @@ import { getStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import { THREAD_HOME_GROUP_PREFIX } from '#shared/folder-workspaces/thread-home'
 import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { isFolderWorkspaceInstanceId } from '#shared/worktree/id'
 import { isThreadFolder } from '../../repositories/thread-home'
 import { orchestrationReader } from '../../orchestration/db/reader-worker/orchestration-reader-client'
 import { runtimeHiddenHostIds, withoutHiddenHosts } from '../catalog/runtime-visible-catalog'
@@ -118,7 +119,11 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
     }
     const candidateWorktrees = [...summaries.values()]
       .filter(
-        (row) => !row.isMainWorktree && row.workspaceKind !== 'folder-workspace' && !row.botHome
+        (row) =>
+          !row.isMainWorktree &&
+          row.workspaceKind !== 'folder-workspace' &&
+          !row.botHome &&
+          !isFolderWorkspaceInstanceId(row.worktreeId)
       )
       .map((row) => ({
         key: ps.runtimeWorktreePsRowKey(row),
@@ -157,7 +162,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
     )
     const ps = await loadWorktreePsHelpers()
     const candidates = resolvedWorktrees
-      .filter((wt) => !wt.isMainWorktree)
+      .filter((wt) => !wt.isMainWorktree && !isFolderWorkspaceInstanceId(wt.id))
       .map((wt) => {
         const hostId = wt.identity?.executionHostId ?? wt.hostId
         return {

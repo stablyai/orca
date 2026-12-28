@@ -13,6 +13,7 @@ import {
   resolveRuntimePath
 } from '../../file-access/cross-platform-path'
 import { parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
+import { isFolderWorkspaceInstanceId } from '../../worktree/id'
 import type { BotItemLinkView } from './bot-items'
 
 export type BotItemRegisteredWorktree = {
@@ -272,10 +273,13 @@ export function resolveWorktreeExecutionHost(hostId: string | null | undefined):
 
 /** Only registered non-main, non-prunable git worktrees qualify; main checkouts, prunable checkouts, and folder workspaces do not. */
 function isEligibleOpenChildWorktree(worktree: BotItemRegisteredWorktree): boolean {
-  if (!worktree.path.trim() || worktree.isMainWorktree === true || worktree.prunable === true) {
-    return false
-  }
-  if (worktree.workspaceKind === 'folder-workspace') {
+  if (
+    !worktree.path.trim() ||
+    worktree.isMainWorktree === true ||
+    worktree.prunable === true ||
+    worktree.workspaceKind === 'folder-workspace' ||
+    isFolderWorkspaceInstanceId(worktree.id)
+  ) {
     return false
   }
   const scope = parseWorkspaceKey(worktree.id)

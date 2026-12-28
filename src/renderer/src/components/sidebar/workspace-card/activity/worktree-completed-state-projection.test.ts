@@ -128,6 +128,26 @@ describe('sidebar completed-worktree projection', () => {
       })
     ).toBe(false)
 
+    // Folder-project sessions (`repo::/path::workspace:<uuid>`, workspaceKind unset) are excluded from completed state.
+    const folderSessionId =
+      'repo-folder::/ws/folder-proj::workspace:11111111-1111-4111-8111-111111111111'
+    const folderSessionState = makeAppState([], {
+      local: {
+        entries: {
+          [composeWorktreeHostIdentity('local', folderSessionId)]: {
+            state: 'completed',
+            completionReason: 'worker_done'
+          }
+        }
+      }
+    })
+    expect(
+      selectWorktreeCompletedState(folderSessionState, folderSessionId, {
+        hostId: 'local',
+        isMainWorktree: false
+      })
+    ).toBe(false)
+
     const idleState = makeAppState([makeEntry({ state: 'done', orchestration: undefined })])
     expect(
       selectWorktreeCompletedState(idleState, 'repo-1::/ws/wt-1', {
