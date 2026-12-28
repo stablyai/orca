@@ -12,7 +12,7 @@ import type { StructuredAgentModelCatalogDeps } from './structured-agent-runtime
 import { resolveStructuredCodexAccountKind } from '../environment/structured-agent-account-home'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { claudeStructuredAuthPolicyForSettings } from '../../../claude-accounts/runtime-auth/claude-structured-auth-policy'
-import { nativeChatJournalRetentionMs } from '../../../../shared/native-chat/settings/native-chat-journal-retention'
+import { nativeChatJournalRetentionIdleBefore } from '../../../../shared/native-chat/settings/native-chat-journal-retention'
 import { resolveStructuredAgentCommandAsync } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { structuredAgentConfiguredArgs } from '../../../native-chat/agent-launch/structured-agent-configured-args'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
@@ -72,7 +72,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     return localAgentSessionRecordStoreLocation(
       this.legacyStructuredSessionTabIds,
       this.teammateHomeBots,
-      () => nativeChatJournalRetentionMs(this.requireStore().getSettings())
+      () => nativeChatJournalRetentionIdleBefore(this.requireStore().getSettings())
     )
   }
 
