@@ -52,7 +52,6 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import {
   WINDOWS_ARM64_BLOCKMAP_ASSET,
   WINDOWS_ARM64_INSTALLER_ASSET,
@@ -64,6 +63,7 @@ import {
   parseDesktopVersion,
   parseWindowsUpdateManifest
 } from './windows-arm64-manifest.mjs'
+import { isDirectInvocation } from '../../tool-invocation/script-entry-detection.mjs'
 
 const API_VERSION = '2022-11-28'
 export const CANONICAL_RELEASE_REPO = 'stablyai/orca'
@@ -445,7 +445,7 @@ async function main() {
   )
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isDirectInvocation(import.meta.url, process.argv[1])) {
   main().catch((error) => {
     console.error(error instanceof Error ? error.message : String(error))
     process.exit(1)

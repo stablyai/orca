@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { pathToFileURL } from 'node:url'
+import { isDirectInvocation } from '../../tool-invocation/script-entry-detection.mjs'
 
 function timestamp(value, label) {
   const result = Date.parse(value)
@@ -157,7 +157,7 @@ export function compareReleaseDesktopTiming(baseline, candidate) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isDirectInvocation(import.meta.url, process.argv[1])) {
   const [baselineFile, candidateFile, outputFile] = process.argv.slice(2)
   assert(
     baselineFile && candidateFile && process.argv.length <= 5,

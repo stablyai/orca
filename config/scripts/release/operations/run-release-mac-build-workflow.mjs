@@ -1,5 +1,5 @@
 import { appendFileSync } from 'node:fs'
-import { pathToFileURL } from 'node:url'
+import { isDirectInvocation } from '../../tool-invocation/script-entry-detection.mjs'
 
 const DEFAULT_API_VERSION = '2026-03-10'
 // Cover release-mac-build.yml's 95-minute job timeout plus runner queue time; a shorter deadline
@@ -360,7 +360,7 @@ export async function executeReleaseMacBuildMode(mode, env = process.env, deps =
   throw new Error(`Unknown mac release build mode: ${mode}`)
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isDirectInvocation(import.meta.url, process.argv[1])) {
   executeReleaseMacBuildMode(process.argv[2]).catch((error) => {
     console.error(error)
     process.exitCode = 1

@@ -16,7 +16,6 @@ import {
 import { dirname, join, resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { pathToFileURL } from 'node:url'
 import {
   WINDOWS_ARM64_ASSET_NAMES,
   WINDOWS_ARM64_BLOCKMAP_ASSET,
@@ -35,6 +34,7 @@ import {
   validateWindowsArm64ManifestForRelease,
   verifyLocalWindowsArm64Triple
 } from './windows-arm64-manifest.mjs'
+import { isDirectInvocation } from '../../tool-invocation/script-entry-detection.mjs'
 
 export {
   WINDOWS_ARM64_ASSET_NAMES,
@@ -613,7 +613,7 @@ async function main() {
   )
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isDirectInvocation(import.meta.url, process.argv[1])) {
   main().catch((error) => {
     console.error(error instanceof Error ? error.message : String(error))
     process.exit(1)

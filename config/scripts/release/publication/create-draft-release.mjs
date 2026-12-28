@@ -2,12 +2,12 @@
 
 import { execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
-import { pathToFileURL } from 'node:url'
 import {
   formatWindowsArm64CarryForwardReleaseNote,
   inspectDraftWindowsArm64Assets,
   resolveCarryForwardWindowsArm64
 } from './windows-arm64-carry-forward.mjs'
+import { isDirectInvocation } from '../../tool-invocation/script-entry-detection.mjs'
 
 const API_VERSION = '2022-11-28'
 export const MAX_RELEASE_BODY_LENGTH = 120_000
@@ -470,7 +470,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isDirectInvocation(import.meta.url, process.argv[1])) {
   main().catch((error) => {
     console.error(error.message)
     process.exit(1)

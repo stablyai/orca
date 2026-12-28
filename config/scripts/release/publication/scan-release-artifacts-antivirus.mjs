@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { createReadStream, openAsBlob } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { basename } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { isDirectInvocation } from '../../tool-invocation/script-entry-detection.mjs'
 
 const VIRUSTOTAL_FILES_ENDPOINT = 'https://www.virustotal.com/api/v3/files'
 
@@ -120,7 +120,7 @@ export async function scanArtifacts(filePaths, { apiKey, upload = false } = {}) 
   return reports
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isDirectInvocation(import.meta.url, process.argv[1])) {
   const args = process.argv.slice(2)
   const upload = args.includes('--upload')
   const filePaths = args.filter((arg) => !arg.startsWith('--'))

@@ -2,7 +2,6 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
-import { pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 import {
   BUN_AOT_POLICY_MAX_BYTES,
@@ -11,6 +10,7 @@ import {
   parseBunAotStagedHelperPolicy,
   resolveBunAotEffectiveRolloutPercent
 } from '../../../src/shared/runtime/bun-aot-rollout-policy.ts'
+import { isDirectInvocation } from '../tool-invocation/script-entry-detection.mjs'
 
 // Apps up to 1.4.319 read the unversioned files; later ones read v2.
 export const BUN_AOT_POLICY_CHANNELS = ['next', 'stable', 'v2/next', 'v2/stable']
@@ -162,7 +162,7 @@ export function checkBunAotPolicyFiles(repoRoot, diffBase) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isDirectInvocation(import.meta.url, process.argv[1])) {
   const diffBase = process.argv[2] || null
   checkBunAotPolicyFiles(process.cwd(), diffBase)
   console.log('[check-bun-aot-policy] OK — next and stable policy files valid')

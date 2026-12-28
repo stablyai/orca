@@ -5,8 +5,8 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { agentStateRulesTag } from '../versioning/release-tag-patterns.mjs'
+import { isDirectInvocation } from '../../tool-invocation/script-entry-detection.mjs'
 
 const RULES_DIR = join(import.meta.dirname, '../../..', '..', 'src/main/runtime/agent-state-rules')
 export const AGENT_STATE_RULES_ASSET = 'agent-state-rules.json'
@@ -152,7 +152,7 @@ function main([command, ...args]) {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (isDirectInvocation(import.meta.url, process.argv[1])) {
   try {
     main(process.argv.slice(2))
   } catch (error) {

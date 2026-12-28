@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
 import { createHash } from 'node:crypto'
-import { pathToFileURL } from 'node:url'
 import {
   WINDOWS_ARM64_BLOCKMAP_ASSET,
   WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET,
@@ -12,6 +11,7 @@ import {
   validateBlockmapBuffer,
   validateWindowsArm64ManifestForRelease
 } from './windows-arm64-carry-forward.mjs'
+import { isDirectInvocation } from '../../tool-invocation/script-entry-detection.mjs'
 
 const API_VERSION = '2022-11-28'
 
@@ -289,7 +289,7 @@ async function main() {
   )
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isDirectInvocation(import.meta.url, process.argv[1])) {
   main().catch((error) => {
     console.error(error.message)
     process.exit(1)

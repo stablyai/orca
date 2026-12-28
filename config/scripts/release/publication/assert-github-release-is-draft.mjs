@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { pathToFileURL } from 'node:url'
+import { isDirectInvocation } from '../../tool-invocation/script-entry-detection.mjs'
 
 const API_VERSION = '2022-11-28'
 
@@ -109,7 +109,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isDirectInvocation(import.meta.url, process.argv[1])) {
   main().catch((error) => {
     console.error(error.message)
     process.exit(1)
