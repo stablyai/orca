@@ -110,12 +110,8 @@ export function installBackendAgentStatusPublisher(opts: {
       (event) => {
         if (event.type === 'terminalAgentAttention' && event.switchFailure) {
           const statusEvent = { ...event.switchFailure, switchFailure: true }
-          const push = {
-            kind: 'live',
-            worktreeId: event.worktreeId,
-            connectionId: null,
-            statusEvent
-          }
+          const { worktreeId } = event
+          const push = { kind: 'live', worktreeId, connectionId: null, statusEvent }
           enqueue('agentStatus:set', [push], statusEvent.paneKey)
         }
       },
