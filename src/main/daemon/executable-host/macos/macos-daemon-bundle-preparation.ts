@@ -1,4 +1,4 @@
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import * as macBundle from './macos-daemon-bundle'
 import { retireUnusedMacDaemonCopy } from './macos-daemon-bundle-retirement'
 import { macDaemonJitCopiesToKeep, recordMacDaemonNodeStandby } from './macos-daemon-jit-copy'
