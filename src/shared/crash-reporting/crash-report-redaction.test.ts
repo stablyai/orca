@@ -15,6 +15,30 @@ it('redacts env-style secret assignments whose key word has a prefix', () => {
   )
 })
 
+it('flags secret-shaped assignments without rejecting ordinary titles or placeholders', () => {
+  expect(containsSecretLike('password=hunter2')).toBe(true)
+  expect(containsSecretLike('password=correcthorsebatterystaple')).toBe(true)
+  expect(containsSecretLike('password=12345678')).toBe(true)
+  expect(containsSecretLike('DB_PASSWORD=synthetic-secret42')).toBe(true)
+  expect(containsSecretLike('password: synthetic-secret42')).toBe(true)
+  for (const title of [
+    'Reset password: the email never arrives',
+    'Client secret: move it to the vault',
+    'token=null crashes login',
+    'Refresh token: oauth2 flow fails',
+    'Access token: sha256 hash mismatch',
+    'Client secret: base64 padding bug',
+    'Reset password: issue123'
+  ]) {
+    expect(containsSecretLike(title), title).toBe(false)
+  }
+  expect(containsSecretLike('token=null&retry=1')).toBe(false)
+  for (const placeholder of ['password=null', 'password=...', 'password=${X}']) {
+    expect(containsSecretLike(placeholder), placeholder).toBe(false)
+  }
+  expect(containsSecretLike('max_tokens=4096 used; the secret is out')).toBe(false)
+})
+
 it('leaves prose and non-secret assignments alone', () => {
   const text =
     'max_tokens=4096 used; MY_TOKEN_COUNT is 3; sort_key=name; mytoken=abc; the secret is out'

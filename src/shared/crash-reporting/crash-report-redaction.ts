@@ -59,10 +59,42 @@ const PATH_PATTERNS = [
   /%(?:USERPROFILE|APPDATA|LOCALAPPDATA|HOMEDRIVE|HOMEPATH)%[^\s"'`<>)]*/gi
 ]
 
+// Only used to flag secret-shaped assignments; prose such as `Reset password: the email never arrives` must pass.
+const SECRET_ASSIGNMENT_VALUE_PATTERN = new RegExp(
+  String.raw`\b(?:${SECRET_KEY})(?:\\?["'])?\s*([=:])\s*(?:\\?["'])?([^\s"',;\\&]{6,})`,
+  'gi'
+)
+const SECRET_VALUE_PLACEHOLDER = /^(?:null|undefined|nil|none|\.{3,}|\$\{[^}]+\}|<[^>]+>)$/i
+
+function hasSecretShapedAssignment(value: string): boolean {
+  SECRET_ASSIGNMENT_VALUE_PATTERN.lastIndex = 0
+  for (const match of value.matchAll(SECRET_ASSIGNMENT_VALUE_PATTERN)) {
+    const operator = match[1]
+    const candidate = match[2] ?? ''
+    if (!candidate || SECRET_VALUE_PLACEHOLDER.test(candidate)) {
+      continue
+    }
+    const hasLetters = /[A-Za-z]/.test(candidate)
+    const hasDigits = /\d/.test(candidate)
+    if (operator === '=') {
+      if ((hasLetters && hasDigits) || candidate.length >= 8) {
+        return true
+      }
+      continue
+    }
+    if (candidate.length >= 10 && hasLetters && hasDigits) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Whether text holds a token, key or credentialed URL these patterns would redact. */
 export function containsSecretLike(value: string): boolean {
-  return [...SECRET_PATTERNS, ...PRIVATE_KEY_PATTERNS, CREDENTIAL_URL_PATTERN].some((pattern) =>
-    new RegExp(pattern.source, pattern.flags.replace('g', '')).test(value)
+  return (
+    [...SECRET_PATTERNS, ...PRIVATE_KEY_PATTERNS, CREDENTIAL_URL_PATTERN].some((pattern) =>
+      new RegExp(pattern.source, pattern.flags.replace('g', '')).test(value)
+    ) || hasSecretShapedAssignment(value)
   )
 }
 
