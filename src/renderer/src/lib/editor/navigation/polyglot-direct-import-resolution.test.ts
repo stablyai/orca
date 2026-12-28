@@ -66,38 +66,6 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
     expect(bad?.candidates.some((c) => c.includes('passwd') || c.includes('secret'))).toBe(false)
   })
 
-  it('reads Python imports past comments and backslash continuations, but not inside strings', () => {
-    const commented =
-      "import (  # core (v2)\n  legacy,  # TODO(alice): don't use C:\\\n  refund as pay,\n)"
-    expect(findPythonAbsoluteSymbolImport(`from app.billing ${commented}`, 'pay')).toMatchObject({
-      importedName: 'refund',
-      candidates: expect.arrayContaining(['app/billing.py'])
-    })
-    expect(findLocalSymbolImport(`from .billing ${commented}`, 'pay', 'python')).toEqual({
-      specifier: '.billing',
-      importedName: 'refund'
-    })
-
-    const continued = 'import \\\r\n  legacy, \\\r\n  refund  # v2\r\nrefund()'
-    expect(
-      findPythonAbsoluteSymbolImport(`from app.billing ${continued}`, 'refund')?.candidates
-    ).toContain('app/billing.py')
-    expect(findLocalSymbolImport(`from .billing ${continued}`, 'refund', 'python')?.specifier).toBe(
-      '.billing'
-    )
-    expect(
-      findPythonAbsoluteSymbolImport('import app.billing as b, \\\n  app.auth as auth', 'auth')
-        ?.candidates
-    ).toContain('app/auth.py')
-
-    const insideString = 'example = "#\\\nfrom .other import \\\nrefund#"\n'
-    expect(findLocalSymbolImport(insideString, 'refund', 'python')).toBeNull()
-
-    const quotesInComment =
-      '# comment mentioning """\n"""package docstring"""\nfrom ..billing import refund'
-    expect(pythonPackageImportsName(quotesInComment, 'refund', 'app/reexp/__init__.py')).toBe(true)
-  })
-
   it('resolves Java static imports of nested class members and doubly-nested wildcard imports without ripgrep', async () => {
     const files: Record<string, string> = {
       '/repo/src/main/java/com/acme/Order.java': [
@@ -205,5 +173,37 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
       'Mode'
     )
     expect(wildcardMatch?.candidates).toContain('src/main/java/com/acme/p11/Mode.java')
+  })
+
+  it('reads Python imports past comments and backslash continuations, but not inside strings', () => {
+    const commented =
+      "import (  # core (v2)\n  legacy,  # TODO(alice): don't use C:\\\n  refund as pay,\n)"
+    expect(findPythonAbsoluteSymbolImport(`from app.billing ${commented}`, 'pay')).toMatchObject({
+      importedName: 'refund',
+      candidates: expect.arrayContaining(['app/billing.py'])
+    })
+    expect(findLocalSymbolImport(`from .billing ${commented}`, 'pay', 'python')).toEqual({
+      specifier: '.billing',
+      importedName: 'refund'
+    })
+
+    const continued = 'import \\\r\n  legacy, \\\r\n  refund  # v2\r\nrefund()'
+    expect(
+      findPythonAbsoluteSymbolImport(`from app.billing ${continued}`, 'refund')?.candidates
+    ).toContain('app/billing.py')
+    expect(findLocalSymbolImport(`from .billing ${continued}`, 'refund', 'python')?.specifier).toBe(
+      '.billing'
+    )
+    expect(
+      findPythonAbsoluteSymbolImport('import app.billing as b, \\\n  app.auth as auth', 'auth')
+        ?.candidates
+    ).toContain('app/auth.py')
+
+    const insideString = 'example = "#\\\nfrom .other import \\\nrefund#"\n'
+    expect(findLocalSymbolImport(insideString, 'refund', 'python')).toBeNull()
+
+    const quotesInComment =
+      '# comment mentioning """\n"""package docstring"""\nfrom ..billing import refund'
+    expect(pythonPackageImportsName(quotesInComment, 'refund', 'app/reexp/__init__.py')).toBe(true)
   })
 })
