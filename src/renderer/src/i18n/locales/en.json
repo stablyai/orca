@@ -25103,6 +25103,7 @@
         "exitFullscreen": "Exit full screen",
         "hide": "Hide app",
         "hideServer": "Hide {{server}} app",
+        "hideServerEverywhere": "Hide {{server}} apps in every chat",
         "loading": "Loading the {{server}} app",
         "messageSend": "Send",
         "messageTitle": "Send this message from the {{server}} app?",

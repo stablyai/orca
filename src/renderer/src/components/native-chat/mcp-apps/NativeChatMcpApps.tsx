@@ -33,14 +33,13 @@ type Loaded = { snapshot: McpAppSnapshot; appVersion: string } | 'unavailable' |
 /** Mount near the viewport, then keep the frame mounted so the app's state survives scrolling away. */
 function NativeChatMcpApp({
   owner,
-  app,
-  shown
+  app
 }: {
   owner: NativeChatVisualOwner
   app: NativeChatMcpAppRef
-  shown: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const shown = useNativeChatMcpAppShown()(app)
   const boxRef = useRef<HTMLDivElement | null>(null)
   const [near, setNear] = useState(false)
   const [loaded, setLoaded] = useState<Loaded>(null)
@@ -49,6 +48,12 @@ function NativeChatMcpApp({
   // A failed read is tried again when the chat shows again, as well as from its button.
   if (!isVisible && loaded === 'unavailable') {
     setLoaded(null)
+  }
+  // A frame first mounted hidden would run its app before the bridge attaches, and stay blank.
+  const ready = loaded !== null && loaded !== 'unavailable'
+  const [mounted, setMounted] = useState(false)
+  if (mounted !== ready && (!ready || (shown && isVisible))) {
+    setMounted(ready)
   }
   const identity = nativeChatMcpAppKey(app)
   const row = useMemo<McpAppRow>(
@@ -114,7 +119,7 @@ function NativeChatMcpApp({
   return (
     <div ref={boxRef} className="mt-1" hidden={!shown}>
       {/* A hidden chat or app keeps nothing running; showing it again starts the app anew. */}
-      {loaded ? (
+      {loaded && mounted ? (
         // Hiding detaches the frame but keeps it until the app has wrapped up.
         <Activity mode={shown ? 'visible' : 'hidden'}>
           <NativeChatMcpAppFrame
@@ -149,7 +154,6 @@ export function NativeChatMcpApps({
   blocks: readonly NativeChatBlock[]
 }): React.JSX.Element | null {
   const owner = useNativeChatVisualOwner()
-  const isShown = useNativeChatMcpAppShown()
   const apps = useMemo(() => nativeChatMcpAppsOf(blocks), [blocks])
   if (!owner || apps.length === 0) {
     return null
@@ -157,12 +161,7 @@ export function NativeChatMcpApps({
   return (
     <>
       {apps.map((app) => (
-        <NativeChatMcpApp
-          key={nativeChatMcpAppKey(app)}
-          owner={owner}
-          app={app}
-          shown={isShown(app)}
-        />
+        <NativeChatMcpApp key={nativeChatMcpAppKey(app)} owner={owner} app={app} />
       ))}
     </>
   )

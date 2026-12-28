@@ -315,6 +315,14 @@ export function NativeChatMcpAppFrame({
         if (!running || !link.connected()) {
           host.dispose()
           link.dispose()
+          // Hidden before its handshake, this document can't bind again; StrictMode reattaches at once.
+          if (running) {
+            queueMicrotask(() => {
+              if (frameRef.current !== frame) {
+                live.current.onRetired()
+              }
+            })
+          }
           return
         }
         // Hidden or gone, the frame keeps its link until the app answers its teardown or times out.

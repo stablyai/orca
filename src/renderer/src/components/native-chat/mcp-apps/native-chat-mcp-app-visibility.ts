@@ -26,6 +26,13 @@ export function nativeChatHiddenMcpAppServers(settings: McpAppSettings): readonl
   return Array.isArray(servers) ? servers : NO_SERVERS
 }
 
+/** Whether a server's apps open by themselves. */
+export function nativeChatOpensMcpAppsOf(settings: McpAppSettings, server: string): boolean {
+  return (
+    nativeChatOpensMcpApps(settings) && !nativeChatHiddenMcpAppServers(settings).includes(server)
+  )
+}
+
 export function nativeChatMcpAppKey(app: NativeChatMcpAppRef): string {
   return JSON.stringify([app.itemId, app.server, app.tool, app.resourceUri, app.version])
 }
@@ -41,9 +48,12 @@ const openedListeners = createListenerSet()
 const readOpenedApps = (): ReadonlySet<string> => openedApps
 
 export function openNativeChatMcpApps(apps: readonly NativeChatMcpAppRef[], open: boolean): void {
+  const changed = apps.map(nativeChatMcpAppKey).filter((key) => openedApps.has(key) !== open)
+  if (changed.length === 0) {
+    return
+  }
   const next = new Set(openedApps)
-  for (const app of apps) {
-    const key = nativeChatMcpAppKey(app)
+  for (const key of changed) {
     void (open ? next.add(key) : next.delete(key))
   }
   openedApps = next
