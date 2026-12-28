@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { useAppStore } from '@/store'
 import { focusFrontPane } from '@/lib/pane-manager/pane-focus/front-pane-focus'
 
 export function useTabContextMenuOpening(
@@ -12,7 +13,13 @@ export function useTabContextMenuOpening(
         retirePendingActivation()
       } else {
         // The press on the tab took the keyboard from the pane, and the menu closes onto the body.
-        requestAnimationFrame(() => focusFrontPane(worktreeId))
+        const { activeWorktreeId } = useAppStore.getState()
+        requestAnimationFrame(() => {
+          // A workspace opened meanwhile focuses its own pane.
+          if (useAppStore.getState().activeWorktreeId === activeWorktreeId) {
+            focusFrontPane(worktreeId)
+          }
+        })
       }
       onOpenChange(open)
     },
