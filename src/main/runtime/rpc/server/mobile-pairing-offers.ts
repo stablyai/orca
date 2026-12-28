@@ -1,20 +1,20 @@
-import type { MobilePairingConnectionMode } from '../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import type { MobilePairingConnectionMode } from '#shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import { withTestRelayInvite } from './pairing/runtime-relay-test-invite'
 import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from './pairing/network/network-exposure-guidance'
 import {
   hasPendingMobileOfferRequiringRotation,
   MOBILE_PAIRING_OFFER_TTL_MS
 } from './pairing/pairing-offer-expiry'
-import { sanitizeDeviceLabel } from '../../../../shared/remote-runtime/pairing/device-key-proof'
+import { sanitizeDeviceLabel } from '#shared/remote-runtime/pairing/device-key-proof'
 import {
   mintAutomaticMobilePairingOffer,
   type AutomaticMobilePairingArgs,
   type AutomaticMobilePairingHost
 } from './pairing/mobile-pairing-offer-mint'
-import type { RuntimePairingReach } from '../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
+import type { RuntimePairingReach } from '#shared/remote-runtime/pairing/runtime-pairing-reach'
 import type { AccountPhone } from './pairing/device-entry'
 import type { RelayDeviceBinding } from '../../mobile-cloud-relay/pairing/relay-revoke-outbox'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
   RELAY_PAIRING_REQUEST_SUPERSEDED,

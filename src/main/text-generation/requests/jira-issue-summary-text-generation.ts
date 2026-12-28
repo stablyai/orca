@@ -3,12 +3,12 @@ import {
   sanitizeGeneratedJiraIssueSummary,
   type JiraIssueSummaryGenerationContext,
   type JiraIssueSummaryGenerationResult
-} from '../../../shared/jira/jira-issue-summary-generation'
-import type { ResolvedSourceControlAiGenerationParams } from '../../../shared/source-control/ai/source-control-ai-operation-resolution'
+} from '#shared/jira/jira-issue-summary-generation'
+import type { ResolvedSourceControlAiGenerationParams } from '#shared/source-control/ai/source-control-ai-operation-resolution'
 import {
   textGenerationFailure,
   textGenerationFailureCodeFields
-} from '../../../shared/text-generation/text-generation-failure-copy'
+} from '#shared/text-generation/text-generation-failure-copy'
 import { spawnSourceControlAgent } from '../execution/source-control-agent-launch'
 import { cancelLocalGeneration } from '../execution/source-control-generation-lanes'
 import { runGenerationRequest } from '../agent-generation-request'

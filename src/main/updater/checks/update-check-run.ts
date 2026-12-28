@@ -1,5 +1,5 @@
 import { writeMainThreadDiagnosticMarker } from '../../diagnostics/main-thread-churn-probe'
-import type { DelayedUpdate, UpdateCheckOptions } from '../../../shared/updater/update-status-types'
+import type { DelayedUpdate, UpdateCheckOptions } from '#shared/updater/update-status-types'
 import { prepareElectronUpdaterProxySession } from '../lifecycle/electron-updater-proxy-session'
 import { PrereleaseFallback } from '../releases/prerelease-fallback'
 import type { UpdateFeed } from '../releases/update-feed'

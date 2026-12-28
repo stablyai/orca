@@ -61,7 +61,8 @@ export const WorkspaceCleanupEvidenceRowSchema = lazyZodSchema(
             atRiskLocalFiles: z.object({
               count,
               samplePaths: z.array(text).max(16),
-              complete: z.boolean()
+              complete: z.boolean(),
+              trackedEdits: z.literal(true).optional()
             }),
             branch: text.optional()
           }),

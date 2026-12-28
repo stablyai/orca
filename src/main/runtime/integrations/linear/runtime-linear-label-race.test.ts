@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { LinearIssueTaskUpdateRequest } from '../../../../shared/linear/agent-access'
+import type { LinearIssueTaskUpdateRequest } from '#shared/linear/agent-access'
 import { createLinearClient } from '../../../linear/requests/linear-sdk'
 import { setMainHttpClient } from '../../../network/http-client'
 import { RuntimeLinearTaskFieldCommands } from './runtime-linear-task-field-commands'

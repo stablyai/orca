@@ -89,17 +89,6 @@ function maxTurnTokens(
   }
 }
 
-export function getClaudeUsageProjectionTimeZoneKey(): string {
-  const year = new Date().getFullYear()
-  // Intl cannot name every TZ setting that Date honors, so include the offsets.
-  return [
-    Intl.DateTimeFormat().resolvedOptions().timeZone,
-    process.env.TZ,
-    new Date(year, 0, 1).getTimezoneOffset(),
-    new Date(year, 6, 1).getTimezoneOffset()
-  ].join('|')
-}
-
 export async function projectClaudeUsageScanFile(
   read: ClaudeUsageScanFile,
   worktreeLookup: Map<string, ClaudeUsageWorktreeRef>,

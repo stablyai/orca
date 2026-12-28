@@ -1,25 +1,22 @@
 // A scan that leaves a workspace out proves no removal, so its unsaved texts stay saved until the window recovers them.
 
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '#shared/workspace/identity/workspace-scope'
 import {
   holdsUnsavedText,
   unsavedDraftFiles
-} from '../../../shared/workspace-session/repeated-editor-files'
+} from '#shared/workspace-session/repeated-editor-files'
 import type {
   PersistedOpenFile,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
-import { editorTabShowsFile } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import { structuralValuesEqual } from '../../../shared/collections/structural-value-equality'
-import type { RecoveredText, ReopenedText } from '../../../shared/workspace-session/recovered-text'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { HostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+} from '#shared/workspace-session/workspace-session-state-types'
+import { editorTabShowsFile } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
+import type { RecoveredText, ReopenedText } from '#shared/workspace-session/recovered-text'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { repairRestoredSessions } from './tab-terminal-pane-binding-repair'
 import { wasWorkspaceRemovedInOrca } from '../../workspaces/removal/workspaces-removed-in-orca'
 
@@ -160,6 +157,24 @@ function withoutTexts(
   return [{ ...clean, ...own, ...(waiting.length > 0 ? { strandedDrafts: waiting } : {}) }]
 }
 
+type FileName = Pick<PersistedOpenFile, 'worktreeId' | 'filePath'>
+type ByFile<T> = Map<string, Map<string, T[]>>
+
+function addToFile<T>(byFile: ByFile<T>, { worktreeId, filePath }: FileName, value: T): void {
+  const byPath = byFile.get(worktreeId) ?? new Map<string, T[]>()
+  byFile.set(worktreeId, byPath)
+  const values = byPath.get(filePath)
+  if (values) {
+    values.push(value)
+  } else {
+    byPath.set(filePath, [value])
+  }
+}
+
+function ofFile<T>(byFile: ByFile<T>, { worktreeId, filePath }: FileName): readonly T[] {
+  return byFile.get(worktreeId)?.get(filePath) ?? []
+}
+
 /** The window saved these texts in files of their own, so the waiting copies go; undefined when none was left. */
 export function withoutRecoveredTexts(
   session: WorkspaceSessionState,
@@ -167,18 +182,16 @@ export function withoutRecoveredTexts(
 ): { openFilesByWorktree: Record<string, PersistedOpenFile[]>; changed: Set<string> } | undefined {
   const openFilesByWorktree = { ...session.openFilesByWorktree }
   const changed = new Set<string>()
+  const contentsByFile: ByFile<string> = new Map()
+  for (const text of recovered) {
+    addToFile(contentsByFile, text, text.content)
+  }
   for (const [key, files] of Object.entries(openFilesByWorktree)) {
     const kept = files.flatMap((file) => {
-      const texts = recovered.filter(
-        ({ worktreeId, filePath }) => worktreeId === file.worktreeId && filePath === file.filePath
-      )
-      return texts.length === 0 || file.runtimeEnvironmentId
+      const contents = ofFile(contentsByFile, file)
+      return contents.length === 0 || file.runtimeEnvironmentId
         ? [file]
-        : withoutTexts(
-            file,
-            new Set(texts.map(({ content }) => content)),
-            hasTab(session, key, file)
-          )
+        : withoutTexts(file, new Set(contents), hasTab(session, key, file))
     })
     if (structuralValuesEqual(kept, files)) {
       continue
@@ -194,7 +207,7 @@ export function withoutRecoveredTexts(
 }
 
 /** The saved sessions hold the text in its new file too, and none that waits with it is locked. */
-export function canForgetWaitingText(
+function canForgetWaitingText(
   partitions: readonly { session: WorkspaceSessionState; isFenced: boolean }[],
   text: ReopenedText
 ): boolean {
@@ -216,4 +229,40 @@ export function canForgetWaitingText(
       )
   }
   return isStored
+}
+
+type SavedFile = { ownerKey: string; file: PersistedOpenFile }
+
+/** Per text, whether it can be forgotten. */
+export function forgettableWaitingTexts(
+  partitions: readonly { session: WorkspaceSessionState; isFenced: boolean }[],
+  texts: readonly ReopenedText[]
+): boolean[] {
+  const indexed = partitions.map((partition) => {
+    const savedByFile: ByFile<SavedFile> = new Map()
+    for (const [ownerKey, files] of Object.entries(partition.session.openFilesByWorktree ?? {})) {
+      for (const file of files) {
+        addToFile(savedByFile, file, { ownerKey, file })
+      }
+    }
+    return { ...partition, savedByFile }
+  })
+  return texts.map((text) =>
+    canForgetWaitingText(
+      indexed.map(({ session, isFenced, savedByFile }) => {
+        const saved = new Set(
+          [text, ...(text.nowIn ? [text.nowIn] : [])].flatMap((name) => ofFile(savedByFile, name))
+        )
+        const filesByOwner = new Map<string, PersistedOpenFile[]>()
+        for (const { ownerKey, file } of saved) {
+          filesByOwner.set(ownerKey, [...(filesByOwner.get(ownerKey) ?? []), file])
+        }
+        return {
+          session: { ...session, openFilesByWorktree: Object.fromEntries(filesByOwner) },
+          isFenced
+        }
+      }),
+      text
+    )
+  )
 }

@@ -2,8 +2,8 @@ import { vi, type Mock } from 'vitest'
 import type {
   OrcadMigrationCatalogState,
   OrcadMigrationManifest
-} from '../../../../../shared/orcad-migration/orcad-migration-manifest'
-import { parseOrcadMigrationManifest } from '../../../../../shared/orcad-migration/orcad-migration-manifest-validation'
+} from '#shared/orcad-migration/orcad-migration-manifest'
+import { parseOrcadMigrationManifest } from '#shared/orcad-migration/orcad-migration-manifest-validation'
 import { advertisedOrcadMigrationDestinationCapabilities } from '../../../../orcad/migration/orcad-migration-destination-capabilities'
 import { assertOrcadMigrationManifestDigest } from '../../../../orcad/migration/orcad-migration-manifest-digest'
 import type { Store } from '../../../../persistence/loading-store/store'

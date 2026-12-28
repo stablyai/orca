@@ -12,7 +12,7 @@ import { resolveOrcaSessionParty } from '../../../../orchestration/addressing/or
 import { readStructuredAgentSessionRecord } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 
 type UnreadMail = {
-  id: string
+  sequence: number
   from_handle: string
   run_id: string
   thread_id: string | null
@@ -54,14 +54,17 @@ export function oldestMailSender(
   return { from: unread[0].from_handle, caller: senderCaller(db, unread[0]) }
 }
 
-// Only the recorded answer passed the consumer check; a plain reply from `run:` (or Orca's own
-// unanswered-question notice) carries no proof its writer coordinates the Run.
+// Only the recorded answer and replies after it passed the consumer check; a plain reply from `run:`
+// (or Orca's own unanswered-question notice, always before the answer) carries no proof its writer coordinates the Run.
 function dispatchAnsweredByRun(db: OrchestrationDb, message: UnreadMail): string | undefined {
   if (message.from_handle !== `run:${message.run_id}` || !message.reply_to) {
     return undefined
   }
   const question = db.questions.getQuestion(message.reply_to)
-  return question?.answer_message_id === message.id ? question.dispatch_id : undefined
+  const answer = question?.answer_message_id
+    ? db.inbox.getMessageById(question.answer_message_id)
+    : undefined
+  return answer && message.sequence >= answer.sequence ? question?.dispatch_id : undefined
 }
 
 /** The sender continues as itself: a session as its session, a paired Orca as the coordinator of its Run. */

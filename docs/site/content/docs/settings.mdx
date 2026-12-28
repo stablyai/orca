@@ -35,7 +35,7 @@ If you go back to an Orca version without the settings file, it starts from your
 
 ## General
 
-- **Orca CLI** — register the bundled command-line tool for shells and agents.
+- **Command line** — register the bundled command-line tool for shells and agents.
 - **Update behavior** — under **General → Updates**, choose **Off**, **Check**, or **Install**. Check is the default for existing installs; Install downloads, installs, and relaunches automatically. Off stops background checks but still allows a manual check, subject to team policy. See [Install → Updates](/docs/install#updates).
 - **Updates** — check for and install updates. **Update Delay** waits None (the default), 1, 3, 7, 14, or 30 days after a release is published before offering it. A held update shows when it becomes available; choose **Skip Delay Once** to check without waiting. With a 14- or 30-day delay, a release may leave the feed before it becomes eligible. Modifier clicks on **Check for Updates**:
 
@@ -71,10 +71,11 @@ If you go back to an Orca version without the settings file, it starts from your
 
 ## Chat
 
-Choose whether agents open as chats under **Settings → Chat** or **Settings → Agents** for this computer (a [Remote Orca Server](/docs/remote-servers)'s settings page doesn't offer it). **Open agents as** sets the default to **Chat** or **Terminal**, and each supported agent's row in the **Installed** list has its own **Chat | CLI** override. Existing users keep their previous launch choices, and existing conversations keep their form. See [Chat UI](/docs/agents/native-chat).
+Choose whether agents open as chats under **Settings → Chat & voice** or **Settings → Agents** for this computer (a [Remote Orca Server](/docs/remote-servers)'s settings page doesn't offer it). **Open agents as** sets the default to **Chat** or **Terminal**, and each supported agent's row in the **Installed** list has its own **Chat | CLI** override. Existing users keep their previous launch choices, and existing conversations keep their form. See [Chat UI](/docs/agents/native-chat).
 
 - **Behavior** — choose whether follow-ups queue, whether sending moves the scroll position, when idle chat agents stop, whether working chats resume after a restart, and whether a usage-limited chat continues automatically after its limit resets. Set permission defaults for new sessions under **Agents**; an existing chat keeps its own mode.
 - **Background compaction** — prepare context summaries while Codex, Claude, Pi, and OpenCode 2.3.1 or later work. Prepared summaries count toward usage even if the chat ends before compaction.
+- **Claude Artifacts** — off by default. Turn it on to let Claude publish to claude.ai; it adds context and usage to every Claude request. The setting belongs to the host that runs the agent and takes effect the next time a Claude agent starts. A `CLAUDE_CODE_ARTIFACT` value set for Claude under **Settings → Agents** overrides the switch; a value inherited from your shell does not.
 - **Agents** — choose Chat or CLI for each supported agent. Choices apply to starts from this desktop, including CLI, orchestration, and relayed phone launches. If Antigravity's chat runtime is not installed, its row offers **Install**; **Remove** stops its running chats and removes the runtime while keeping chat history.
 - **Appearance** — choose a chat **Font family** (with a preview and suggestions from installed fonts), **Text size** and **Code text size** in pixels, **Line height**, **Width**, and **Contrast**. Turn on **Match terminal interface** to use your terminal's font and colors for the whole chat, and stay in sync if you change your terminal theme later; the font and size controls are disabled while it is on. **Reset chat appearance** restores the defaults.
 - **Inline visuals** — let the agent show charts, diagrams, and mockups inside its replies. Applies to newly started chats.
@@ -131,7 +132,7 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 
 - Optional saved accounts per provider (Claude, Codex, OpenCode, Devin, Antigravity, and the GLM Coding Plan). Without any, Orca uses your existing logins. Search provider account lists and look for the active badge to find the current account. On Linux, a saved credential that could not be encrypted is flagged here with a warning.
 - **Claude** and **Codex** — **Add Account** signs in a separate, isolated account; switching applies to new sessions. Each Claude account keeps its own config folder, and adding one offers **Copy sign-in link instead** when your default browser is already signed in to another Claude email. See [Hot-swap Codex accounts](/docs/agents/codex-hot-swap).
-- **Antigravity** — **Save current account** remembers the current `agy` login and **Select** switches the machine's shared `agy` login back to it. This is switching, not parallel accounts. Antigravity chats use their own sign-in; the Antigravity row also shows its chat runtime's install status and lets you install or remove it for that host. See [Antigravity accounts](/docs/agents/antigravity-accounts).
+- **Antigravity** — **Save current account** remembers the current `agy` login and **Select** switches the machine's shared `agy` login back to it. This is switching, not parallel accounts. With Google sign-in, Antigravity chats use the same `agy` account. The Antigravity row also shows its chat runtime's install status and lets you install or remove it for that host. See [Antigravity accounts](/docs/agents/antigravity-accounts).
 - **Automatic account switching** — turn on **Switch accounts automatically** under **Accounts** and accept the confirmation. When an agent hits a confirmed usage limit, Orca selects the next eligible saved account on that host and can restart eligible Codex terminals and workers on it. See [Usage tracking](/docs/agents/usage-tracking).
 - **OpenCode Go session cookie** — paste the full `opencode.ai` Cookie header, including `__Host-console_session`, to show Go rate limits. An `auth` cookie alone is insufficient.
 
@@ -144,7 +145,7 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 - Devtools opt-in.
 - **Remote server workspaces** — choose **This device** to render new paired-runtime browser pages on this desktop, or **Server (streamed)** to render them on the server. Traffic always goes through the remote server, and the choice applies to new pages only. See [Per-worktree browser → Remote workspaces](/docs/browser/overview#remote-workspaces).
 - **Browse through SSH workspace hosts** — send browser traffic and DNS through each workspace's SSH host. Turn it off to browse from this device instead.
-- **Link Routing** — open http(s) links from the terminal, markdown, and editor in Orca's browser or the system browser. Nested **Hold Shift…** inverts that default for one click (`⇧⌘-click` / `Shift+Ctrl+click`). See [Per-worktree browser](/docs/browser/overview#link-routing).
+- **Link routing** — open http(s) links from the terminal, markdown, and editor in Orca's browser or the system browser. Nested **Hold Shift…** inverts that default for one click (`⇧⌘-click` / `Shift+Ctrl+click`). See [Per-worktree browser](/docs/browser/overview#link-routing).
 - **Terminal URL clicks** — choose whether a plain URL click opens the action menu, opens directly, or requires a modifier; configure middle-click URL behavior separately.
 - **Show terminal link actions** — **on by default**. A plain click on a terminal link opens a compact action popover. Turn off to require `⌘`-click / `Ctrl`-click. See [Terminal → Link actions](/docs/terminal#link-actions).
 - **Default Search Engine** — used when you type non-URL text in the browser address bar or the [new-tab omnibox](/docs/model/quick-open#new-tab-omnibox).
