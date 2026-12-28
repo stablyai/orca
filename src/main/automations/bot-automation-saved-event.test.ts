@@ -37,13 +37,13 @@ const limitedTo = (...repos: string[]): Bot => ({
   github: { repos: repos.map((fullName) => ({ fullName })) }
 })
 
-/** A one-hour wait whose start on an acme/api event has failed `tries` times for a passing reason. */
-async function waitWithFailedStarts(tries: number) {
+/** A wait whose start on an acme/api event has failed `tries` times for a passing reason. */
+async function waitWithFailedStarts(tries: number, deadlineInMinutes = 60) {
   const { store, automation } = await storeWith({
     ...EVENT_ONLY_SCHEDULE,
     bot: { botId: bot.id, runsIn: 'chat', resultsTo: 'chat' },
     on: [{ id: 'rule-1', source: 'github', event: 'comment' }],
-    once: { by: START + 60 * MINUTE }
+    once: { by: START + deadlineInMinutes * MINUTE }
   })
   const event = commentIn('acme/api')
   for (let i = 0; i < tries; i++) {
@@ -168,6 +168,15 @@ describe('a saved GitHub event of a bot limited to some repositories', () => {
     wait.failures.push(new AutomationRetryableStartError('unreachable'))
     await wait.pass(10)
     expect(wait.started).toEqual(['deadline', 'deadline'])
+  })
+
+  it('runs at the deadline on time, not after the next try of an event it no longer takes', async () => {
+    const wait = await waitWithFailedStarts(4, 10)
+    service = wait.service
+    wait.saveBot(limitedTo('acme/web'))
+    service.start()
+    await wait.pass(12)
+    expect(wait.started).toEqual(['deadline'])
   })
 
   it('retries it while the bot listens there, also when the repository is put back before the deadline', async () => {

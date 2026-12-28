@@ -120,9 +120,14 @@ describe('GitHub work for a bot limited to some repositories', () => {
     })
     // A delivery's fields as a looser peer could send them: `admitted` among them.
     const smuggled = { memorySource: 'thread', admitted: true }
+    // No thread is linked yet, so a bot that isn't refused opens a chat.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: finding a link reads only these members.
+    const store = {
+      getRepos: () => [],
+      getAllWorktreeMeta: () => ({})
+    } as unknown as ExternalConversationLinkStore
     const chat = await botChatFor(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot is refused before the store is read.
-      {} as ExternalConversationLinkStore,
+      store,
       bots,
       { source: 'github', externalId: 'opaque-id' },
       { kind: 'bot', botId: 'bot-1' },

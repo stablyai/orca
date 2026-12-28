@@ -207,6 +207,8 @@ it('holds a teammate’s connector calls made as the owner’s to the shared age
   ]) {
     expect([method, await refusalOf(method, { botId: AGENT.id })]).toEqual([method, 'refused'])
   }
+  // Which GitHub repositories the agent hears is its owner's choice, turned away before the handler.
+  expect(await refusalOf('bots.github.setRepos', { botId: AGENT.id, repos: null })).toBe('refused')
   // Linear member lookup stays bounded to the shared agent's own Linear workspaces.
   expect(
     await refusalOf('bots.linear.members', { workspaceId: 'owners-other-linear', query: 'a' })
