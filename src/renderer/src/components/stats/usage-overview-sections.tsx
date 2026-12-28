@@ -1,4 +1,5 @@
 import { AlertCircle } from 'lucide-react'
+import { Collapse } from '@/components/ui/collapse'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { formatUsageCost } from './usage-overview-model'
@@ -250,6 +251,103 @@ export function DailyIntensityGrid({
   )
 }
 
+export function UsageOverviewCardSkeleton(): React.JSX.Element {
+  return (
+    <div aria-busy="true">
+      <div className="mt-4 grid gap-3 @md:grid-cols-2 @4xl:grid-cols-4">
+        {Array.from({ length: 4 }, (_, index) => (
+          <div
+            key={index}
+            className="flex items-center gap-3 rounded-lg border border-border/50 bg-card/60 px-4 py-3"
+          >
+            <div className="size-9 shrink-0 animate-pulse rounded-md bg-muted/60 motion-reduce:animate-none" />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="h-5 w-16 animate-pulse rounded bg-muted/70 motion-reduce:animate-none" />
+              <div className="h-3.5 w-20 animate-pulse rounded bg-muted/50 motion-reduce:animate-none" />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="mt-4 grid gap-4 @min-[580px]:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
+        <div className="rounded-lg border border-border/60 bg-card/40 p-4">
+          <div className="mb-3 space-y-1.5">
+            <div className="h-4 w-28 animate-pulse rounded bg-muted/70 motion-reduce:animate-none" />
+            <div className="h-3.5 w-52 animate-pulse rounded bg-muted/50 motion-reduce:animate-none" />
+          </div>
+          <div className="h-20 animate-pulse rounded bg-muted/40 motion-reduce:animate-none" />
+          <div className="mt-3 h-3.5 w-full animate-pulse rounded bg-muted/40 motion-reduce:animate-none" />
+        </div>
+        <div className="rounded-lg border border-border/60 bg-card/40 p-4">
+          <div className="mb-3 space-y-1.5">
+            <div className="h-4 w-24 animate-pulse rounded bg-muted/70 motion-reduce:animate-none" />
+            <div className="h-3.5 w-44 animate-pulse rounded bg-muted/50 motion-reduce:animate-none" />
+          </div>
+          <div className="h-3 w-full animate-pulse rounded-full bg-muted/50 motion-reduce:animate-none" />
+          <div className="mt-3 flex flex-wrap gap-3">
+            <div className="h-3.5 w-20 animate-pulse rounded bg-muted/50 motion-reduce:animate-none" />
+            <div className="h-3.5 w-16 animate-pulse rounded bg-muted/50 motion-reduce:animate-none" />
+            <div className="h-3.5 w-16 animate-pulse rounded bg-muted/50 motion-reduce:animate-none" />
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function UsageOverviewLoadingState(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="space-y-4" aria-busy="true">
+      <section className="@container rounded-lg border border-border/60 bg-card/30 p-4">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-foreground">
+              {t('auto.components.stats.UsageOverviewPane.c760c481c5', 'Usage Overview')}
+            </h3>
+            <div className="mt-1.5 h-3.5 w-36 animate-pulse rounded bg-muted/60 motion-reduce:animate-none" />
+          </div>
+          <div className="size-6 shrink-0 animate-pulse rounded bg-muted/50 motion-reduce:animate-none" />
+        </div>
+        <UsageOverviewCardSkeleton />
+      </section>
+
+      <section className="@container space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="space-y-1.5">
+            <h4 className="text-sm font-semibold text-foreground">
+              {t('auto.components.stats.UsageOverviewPane.33f7b043d2', 'Providers')}
+            </h4>
+            <div className="h-3.5 w-28 animate-pulse rounded bg-muted/50 motion-reduce:animate-none" />
+          </div>
+          <div className="h-5 w-24 animate-pulse rounded-full bg-muted/50 motion-reduce:animate-none" />
+        </div>
+        <div className="grid gap-3 @min-[580px]:grid-cols-2">
+          {Array.from({ length: 4 }, (_, index) => (
+            <div key={index} className="rounded-lg border border-border/60 bg-card/40 p-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <div className="h-4 w-16 animate-pulse rounded bg-muted/70 motion-reduce:animate-none" />
+                    <div className="h-5 w-16 animate-pulse rounded-full bg-muted/50 motion-reduce:animate-none" />
+                  </div>
+                  <div className="h-3.5 w-32 animate-pulse rounded bg-muted/50 motion-reduce:animate-none" />
+                </div>
+                <div className="h-6 w-14 shrink-0" />
+              </div>
+              <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                <div className="h-3.5 w-16 animate-pulse rounded bg-muted/50 motion-reduce:animate-none" />
+                <div className="h-3.5 w-20 animate-pulse rounded bg-muted/50 motion-reduce:animate-none" />
+                <div className="h-3.5 w-12 animate-pulse rounded bg-muted/50 motion-reduce:animate-none" />
+              </div>
+              <div className="mt-3 h-1.5 rounded-full bg-muted" />
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  )
+}
+
 export function ProviderUsageRow({
   provider,
   totalTokens,
@@ -277,7 +375,9 @@ export function ProviderUsageRow({
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-2">
             <h5 className="truncate text-sm font-semibold text-foreground">{provider.label}</h5>
-            <Badge variant={statusVariant}>{stateKnown ? status : '—'}</Badge>
+            <Badge variant={statusVariant} className="min-w-16 justify-center">
+              {stateKnown ? status : '—'}
+            </Badge>
           </div>
           <p className="mt-1 truncate text-xs text-muted-foreground">
             {provider.topModel ??
@@ -286,9 +386,18 @@ export function ProviderUsageRow({
           </p>
         </div>
         {!provider.enabled ? (
-          <Button variant="outline" size="xs" onClick={onEnable} disabled={!stateKnown}>
-            {t('auto.components.stats.usage.overview.sections.57d1448ef8', 'Enable')}
-          </Button>
+          <span className={!stateKnown ? 'pointer-events-none opacity-0' : undefined}>
+            <Button
+              variant="outline"
+              size="xs"
+              onClick={onEnable}
+              disabled={!stateKnown}
+              tabIndex={stateKnown ? undefined : -1}
+              aria-hidden={!stateKnown || undefined}
+            >
+              {t('auto.components.stats.usage.overview.sections.57d1448ef8', 'Enable')}
+            </Button>
+          </span>
         ) : null}
       </div>
 
@@ -309,12 +418,12 @@ export function ProviderUsageRow({
           }}
         />
       </div>
-      {provider.lastScanError ? (
-        <p className="mt-2 flex items-start gap-1 text-xs text-destructive wrap-anywhere">
+      <Collapse open={Boolean(provider.lastScanError)}>
+        <p className="flex items-start gap-1 pt-2 text-xs text-destructive wrap-anywhere">
           <AlertCircle className="mt-0.5 size-3 shrink-0" />
           {provider.lastScanError}
         </p>
-      ) : null}
+      </Collapse>
     </div>
   )
 }

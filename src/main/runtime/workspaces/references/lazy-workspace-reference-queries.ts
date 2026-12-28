@@ -1,5 +1,6 @@
 import type { RuntimeReferenceFindParams } from '#shared/workspace-attachments/runtime-reference-contracts'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { WorkspaceLookups } from '../catalog/workspace-lookups-contract'
 import type { WorkspaceReferenceQueries } from '../../runtime-workspace-reference-queries'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { AgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store'
@@ -14,7 +15,7 @@ export type LazyWorkspaceReferenceHost = {
   resolveRepo: WorkspaceReferenceQuerySources['resolveRepo']
   openedDb: () => OrchestrationDb | null
   openAgentSessionRecordStore: () => Promise<AgentSessionRecordStore>
-  listRepos: () => ReturnType<OrcaRuntimeService['listRepos']>
+  listRepos: WorkspaceLookups['listRepos']
 }
 
 export function createLazyWorkspaceReferenceQueries(host: LazyWorkspaceReferenceHost) {

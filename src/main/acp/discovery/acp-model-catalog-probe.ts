@@ -12,7 +12,8 @@ import { join } from 'node:path'
 import type {
   AgentModelCatalogProgress,
   AgentModelCatalogProbe,
-  AgentModelCatalogLookup
+  AgentModelCatalogLookup,
+  CatalogEnvironmentStatus
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import { acpModelCatalogStampWithConfig } from './acp-model-catalog-input-stamp'
 import { withoutLeadingTerminalEscapes } from '../../../shared/json-stream/terminal-escape-prefix'
@@ -58,8 +59,8 @@ type AcpListingConnect<C> = (
   options: AcpAgentConnectionOptions
 ) => C & ProviderAcquisitionConnection
 
-export type AcpModelCatalogProbeDeps = AcpLaunchInvocationDeps & {
-  resolveSavedEnvironment?: () => Promise<Record<string, string>>
+export type AcpModelCatalogProbeDeps = Omit<AcpLaunchInvocationDeps, 'resolveEnvironment'> & {
+  resolveEnvironment: (status?: CatalogEnvironmentStatus) => Promise<Record<string, string>>
   probeVersion?: AgentCliVersionReader
   connect?: AcpListingConnect<AcpModelCatalogConnection>
   connectSession?: AcpListingConnect<AcpModelCatalogSessionConnection>
@@ -87,28 +88,34 @@ export function createAcpModelCatalogProbe(
     }
     // Start in home; only explicit chat-folder discovery reads project config.
     const cwd = deps.homePath ?? homedir()
-    const resolved = await resolveAcpListingInvocation(accountSpec, accountHome, deps, {
-      lookup,
-      cwd,
-      operation
-    })
+    const status = { cachedOnly: lookup !== 'recover', stampPrefix: '' }
+    const resolved = await resolveAcpListingInvocation(
+      accountSpec,
+      accountHome,
+      { ...deps, resolveEnvironment: () => deps.resolveEnvironment(status) },
+      { lookup, cwd, operation }
+    )
     const { command, prefixArgs, env, envToDelete, spec } = resolved
     assertStructuredAgentResolutionCurrent(operation)
     const prepareFolder = discovery.kind === 'session' && discovery.prepareChatFolderListing
     const processCwd = prepareFolder && workspace ? workspace : cwd
     const project =
       prepareFolder && lookup !== 'saved' ? await prepareFolder(processCwd) : undefined
-    const { inputStamp, configInput } = await acpModelCatalogStampWithConfig(spec, {
+    const stamp = await acpModelCatalogStampWithConfig(spec, {
       command,
       prefixArgs,
       env,
       homePath: cwd,
       workspace
     })
+    const { configInput } = stamp
+    // DSH never learns defaults from chat. Its fallback reuses verified effort menus.
+    const prefix = spec.agent === 'dsh' ? '' : status.stampPrefix
     return {
       answerSignIn: spec.signIn?.answered,
       identity: { command, prefixArgs, cwd, workspace },
-      inputStamp,
+      inputStamp: prefix + stamp.inputStamp,
+      alternateInputStamp: stamp.alternateInputStamp && prefix + stamp.alternateInputStamp,
       run: async (
         signal?: AbortSignal,
         runOperation = operation,

@@ -153,27 +153,44 @@ export class RuntimeAccountController {
     }
   }
 
-  addDataFromHome(
+  async addDataFromHome(
     provider: ManagedDataAccountProvider,
     sourceDataHome: string,
     label: string,
     sourceConfigHome?: string
   ): Promise<ManagedDataAccountsState> {
-    return getManagedDataAccountService().add(provider, sourceDataHome, label, sourceConfigHome)
+    const state = await getManagedDataAccountService().add(
+      provider,
+      sourceDataHome,
+      label,
+      sourceConfigHome
+    )
+    if (provider === 'muse') {
+      this.services?.rateLimits.syncMuseAccountSelection(state.activeAccountId)
+    }
+    return state
   }
 
-  selectData(
+  async selectData(
     provider: ManagedDataAccountProvider,
     accountId: string | null
   ): Promise<ManagedDataAccountsState> {
-    return getManagedDataAccountService().select(provider, accountId)
+    const state = await getManagedDataAccountService().select(provider, accountId)
+    if (provider === 'muse') {
+      this.services?.rateLimits.syncMuseAccountSelection(state.activeAccountId)
+    }
+    return state
   }
 
-  removeData(
+  async removeData(
     provider: ManagedDataAccountProvider,
     accountId: string
   ): Promise<ManagedDataAccountsState> {
-    return getManagedDataAccountService().remove(provider, accountId)
+    const state = await getManagedDataAccountService().remove(provider, accountId)
+    if (provider === 'muse') {
+      this.services?.rateLimits.syncMuseAccountSelection(state.activeAccountId)
+    }
+    return state
   }
 
   async refreshForMobile(displayedAccounts?: readonly RuntimeTargetUsageProvider[]): Promise<void> {
