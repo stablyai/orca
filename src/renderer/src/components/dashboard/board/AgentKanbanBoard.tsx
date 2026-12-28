@@ -23,7 +23,7 @@ import './agent-board-transitions.css'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AgentSubjectReadIntent } from '@/attention/agent-subject-read-actions'
 import { createDashboardBoardProjection, type DashboardLane } from './agent-board-projection'
-import { dashboardCardIndex } from '../snapshot/dashboard-card-changes'
+import { dashboardCardKey } from '../snapshot/dashboard-card-changes'
 import { dashboardBucketLabel } from '@/components/dashboard/dashboard-bucket-label'
 
 /** Relay acknowledgments to the main renderer; optional calls tolerate dev-HMR preload skew until restart. */
@@ -45,7 +45,7 @@ function KanbanColumn({
   dialogPaneKey,
   onOpenTerminal
 }: {
-  bucket: DashboardBucket
+  bucket: DashboardBucket | 'unknown'
   cards: DashboardCard[]
   lane: DashboardLane
   repoIconsByRepoId: Record<string, RepoIcon | null> | undefined
@@ -125,11 +125,6 @@ export function AgentKanbanBoard({
   headerActions
 }: AgentKanbanBoardProps): React.JSX.Element {
   const t = useTranslate()
-  const visibleBuckets = useMemo(
-    () =>
-      DASHBOARD_BUCKET_ORDER.filter((bucket) => bucket !== 'idle' || snapshot.showIdle === true),
-    [snapshot.showIdle]
-  )
   const [query, setQuery] = useState('')
   const searchInputRef = useRef<HTMLInputElement>(null)
   const [filters, setFilters] = useState<DashboardFilters>(EMPTY_DASHBOARD_FILTERS)
@@ -140,6 +135,12 @@ export function AgentKanbanBoard({
     query,
     filters
   )
+  const visibleBuckets: (DashboardBucket | 'unknown')[] = DASHBOARD_BUCKET_ORDER.filter(
+    (bucket) => bucket !== 'idle' || snapshot.showIdle === true
+  )
+  if (lanes.unknown.indexes.length) {
+    visibleBuckets.push('unknown')
+  }
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (!hasRelativeTimestamps) {
@@ -178,7 +179,7 @@ export function AgentKanbanBoard({
       return null
     }
     return (
-      snapshot.cards[dashboardCardIndex(snapshot.cards, openedCard.paneKey)] ?? {
+      snapshot.cards.find((card) => dashboardCardKey(card) === dashboardCardKey(openedCard)) ?? {
         ...openedCard,
         ptyId: null,
         leafId: null
@@ -203,26 +204,26 @@ export function AgentKanbanBoard({
   const clickAcked = useRef<{ paneKey: string; stateChangedAt: number } | null>(null)
   const handleOpenTerminal = useCallback(
     (card: DashboardCard) => {
-      onAckAgent(card.paneKey, 'explicit')
-      clickAcked.current = { paneKey: card.paneKey, stateChangedAt: card.stateChangedAt }
+      if (!card.dispatchOnly) {
+        onAckAgent(card.paneKey, 'explicit')
+      }
+      clickAcked.current = { paneKey: dashboardCardKey(card), stateChangedAt: card.stateChangedAt }
       setOpenedCard(card)
     },
     [onAckAgent]
   )
+  const dialogKey = dialogCard ? dashboardCardKey(dialogCard) : null
   // Acknowledge state changes while watched so open-dialog cards do not become unseen again.
   useEffect(() => {
     // The click already read the state it opened on; only later changes are watched.
     const clicked = clickAcked.current
     if (
       dialogCard?.unseen &&
-      !(
-        clicked?.paneKey === dialogCard.paneKey &&
-        clicked.stateChangedAt === dialogCard.stateChangedAt
-      )
+      !(clicked?.paneKey === dialogKey && clicked.stateChangedAt === dialogCard.stateChangedAt)
     ) {
       onAckAgent(dialogCard.paneKey, 'view')
     }
-  }, [dialogCard?.paneKey, dialogCard?.unseen, dialogCard?.stateChangedAt, onAckAgent])
+  }, [dialogKey, dialogCard?.paneKey, dialogCard?.unseen, dialogCard?.stateChangedAt, onAckAgent])
 
   return (
     // Pop-outs have no app provider; supply the card tooltip provider in either host.
@@ -290,7 +291,7 @@ export function AgentKanbanBoard({
                 lane={lanes[bucket]}
                 repoIconsByRepoId={snapshot.repoIconsByRepoId}
                 now={now}
-                dialogPaneKey={openedCard?.paneKey ?? null}
+                dialogPaneKey={openedCard ? dashboardCardKey(openedCard) : null}
                 onOpenTerminal={handleOpenTerminal}
               />
             ))}

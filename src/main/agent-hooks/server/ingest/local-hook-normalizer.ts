@@ -1,3 +1,7 @@
+import {
+  localDispatchPrompt,
+  markLocalDispatch
+} from '../../observations/dashboard-dispatch-evidence'
 import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
 import { normalizeHookPayload } from '#shared/agent-hook-listener/normalization/normalize-hook-payload'
 import {
@@ -40,12 +44,16 @@ export class LocalHookNormalizer {
 
   /** Never scans a transcript on the event loop: a skipped Stop-text read comes back as a path. */
   normalize(source: AgentHookSource, body: unknown, isReplay = false): NormalizedLocalHook {
+    const dispatch = !isReplay && localDispatchPrompt(body)
     const { value, skipped } = withStopTranscriptReadsSkipped(() =>
       this.normalizeNow(source, body, isReplay)
     )
     const event = value.event && this.parts.rowFiling.file(value.event)
     if (!value.event) {
       this.parts.childWorkExpiry.followIgnoredHook(source, body)
+    }
+    if (event && dispatch) {
+      markLocalDispatch(event, dispatch)
     }
     retainTmuxHookWriterTopology(event, body)
     const droidVerdictTranscriptPath = droidStopTranscriptPath(source, event, body)

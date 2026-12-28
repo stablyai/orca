@@ -1,3 +1,5 @@
+import { dashboardCardKey } from './dashboard-card-changes'
+import { selectDashboardCards } from './dashboard-dispatch-cards'
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { AppState } from '@/store/types'
 import {
@@ -180,5 +182,11 @@ export function buildDashboardSnapshot(
     reuse.cursor = projection.changeCursor()
     reuse.snapshot = snapshot
   }
-  return snapshot
+  const cards = selectDashboardCards(inputs, snapshot.cards, now, reuse?.confirmed)
+  if (reuse) {
+    reuse.confirmed = new Map(
+      cards.filter((c) => c.dispatchId && !c.dispatchOnly).map((c) => [dashboardCardKey(c), c])
+    )
+  }
+  return cards === snapshot.cards ? snapshot : { ...snapshot, cards }
 }

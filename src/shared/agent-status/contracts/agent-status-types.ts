@@ -71,6 +71,7 @@ export function hasUnsettledOrchestrationDispatch(
 }
 
 export type AgentStatusEntry = {
+  dashboardDispatchId?: string
   paneSleep?: { ptyId: string; incarnationId?: string }
   /** Renderer-local status-feed confirmation for children; absent on hook rows. */
   subagentObservation?: 'live' | 'unverifiable'

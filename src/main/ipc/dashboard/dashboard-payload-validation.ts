@@ -1,4 +1,5 @@
 import {
+  MAX_DASHBOARD_CARDS,
   DASHBOARD_MAX_LABEL_LENGTH,
   type DashboardRevealAgentArgs,
   type DashboardSnapshot
@@ -19,7 +20,6 @@ import { admitDashboardWorkspaces } from './dashboard-workspace-payload-validati
 import { isDashboardFilterOptions } from './dashboard-filter-payload-validation'
 import { isFiniteNumber } from '#shared/validation/finite-number'
 
-const MAX_DASHBOARD_CARDS = 1_000
 const MAX_DASHBOARD_REPO_ICONS = 500
 // Repeated 250ms publishes otherwise decode entire icons just to read their headers.
 const MAX_CACHED_ICON_SRC_BYTES = 8 * 1024 * 1024
@@ -205,6 +205,8 @@ function isDashboardCard(value: unknown): boolean {
   }
   const card = value as Record<string, unknown>
   return (
+    (card.dispatchOnly === undefined || typeof card.dispatchOnly === 'boolean') &&
+    isOptionalBoundedString(card.dispatchId, MAX_ID_LENGTH) &&
     isBoundedString(card.paneKey, MAX_ID_LENGTH) &&
     (card.ptyId === null || isBoundedString(card.ptyId, MAX_ID_LENGTH)) &&
     isBoundedString(card.agentType, AGENT_TYPE_MAX_LENGTH) &&

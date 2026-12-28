@@ -26236,6 +26236,7 @@
       "description": "看板未能完成渲染，请重试以重新挂载，或重新打开"
     },
     "bucket": {
+      "unknown": "状态未知",
       "attention": "需要你",
       "working": "工作中",
       "idle": "空闲",

@@ -1,3 +1,4 @@
+import { dashboardDispatchEvidence } from '../observations/dashboard-dispatch-evidence'
 import type { EnrichedAgentHookEventPayload } from '../server/rows/status-row-types'
 import { toAgentStatusIpcPayload } from '../server/rows/status-ipc-payload'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
@@ -90,6 +91,7 @@ export function buildAgentStatusWindowPush(
     connectionId,
     statusEvent: {
       ...base,
+      ...dashboardDispatchEvidence(row.observation),
       ...(row.authorityRestartId &&
         row.isReplay !== true && { authorityRestartId: row.authorityRestartId }),
       ...(launchConfig !== undefined && { launchConfig }),

@@ -48,6 +48,7 @@ export type DashboardSnapshotReuse = {
   owners: Map<string, Set<string>>
   shownTabTitles: ShownTabTitles
   filterOptions: DashboardSnapshot['filterOptions']
+  confirmed?: Map<string, DashboardCard>
   snapshot?: DashboardSnapshot
 }
 

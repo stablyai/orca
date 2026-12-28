@@ -47,10 +47,27 @@ export function patchDashboardSnapshotFromAgentStatus(
     return { matched: false, snapshot }
   }
   const card = snapshot.cards[index]
+  // Dispatch ownership and evidence freshness are decided by the main renderer.
   if (
-    event.receivedAt <= (card.statusUpdatedAt ?? 0) ||
-    (event.worktreeId !== undefined && event.worktreeId !== card.worktreeId)
+    card.dispatchOnly ||
+    card.dispatchId ||
+    event.orchestration ||
+    event.dashboardDispatchId ||
+    (card.executionHostId !== undefined && !event.worktreeId) ||
+    event.isReplay ||
+    event.restoredUnconfirmed ||
+    event.observation?.kind === 'snapshot' ||
+    (card.executionHostId && card.executionHostId !== 'local') ||
+    event.connectionId ||
+    (card.statusDecaysAt !== undefined && card.statusDecaysAt <= event.receivedAt) ||
+    (event.evidenceObservedAt !== undefined &&
+      event.evidenceObservedAt <= (card.statusUpdatedAt ?? 0)) ||
+    (event.worktreeId !== undefined && event.worktreeId !== card.worktreeId) ||
+    event.stateStartedAt < card.stateChangedAt
   ) {
+    return { matched: false, snapshot }
+  }
+  if (event.receivedAt <= (card.statusUpdatedAt ?? 0)) {
     return { matched: true, snapshot }
   }
 
@@ -71,9 +88,6 @@ export function patchDashboardSnapshotFromAgentStatus(
     ...(event.prompt ? { task: event.prompt, lastUserMessage: event.prompt } : {}),
     ...(event.lastAssistantMessage !== undefined
       ? { lastAgentMessage: agentShownMessage(event.lastAssistantMessage) || undefined }
-      : {}),
-    ...(event.orchestration?.parentPaneKey
-      ? { parentPaneKey: event.orchestration.parentPaneKey }
       : {}),
     bucket,
     dotState,

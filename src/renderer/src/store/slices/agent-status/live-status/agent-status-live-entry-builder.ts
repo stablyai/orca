@@ -83,6 +83,35 @@ export function buildAgentStatusLiveEntry(
   ) {
     return { entry: null, reason: 'suppressed-inherited-terminal' }
   }
+  const prior = existing?.observation
+  const next = payload.observation
+  const ordered =
+    next &&
+    (!prior ||
+      next.authorityId !== prior.authorityId ||
+      next.incarnation > prior.incarnation ||
+      (next.incarnation === prior.incarnation && next.revision > prior.revision))
+  const fresh =
+    ordered &&
+    !timing?.isReplay &&
+    !payload.restoredUnconfirmed &&
+    next.kind === 'transition' &&
+    (!existing?.worktreeId || !routing?.worktreeId || existing.worktreeId === routing.worktreeId)
+  const sameTurn =
+    prior &&
+    next &&
+    next.authorityId === prior.authorityId &&
+    next.incarnation === prior.incarnation &&
+    !next.boundary &&
+    turnStartedAt !== undefined &&
+    turnStartedAt === existing?.turnStartedAt
+  const dashboardDispatchId = fresh
+    ? next.boundary
+      ? payload.dashboardDispatchId
+      : sameTurn
+        ? existing?.dashboardDispatchId
+        : undefined
+    : undefined
   const orchestration = resolveLiveEntryOrchestration(args, existing)
   const conversation = localAgentConversationAcceptance(args, identity.agentType)
   const predecessorEligible = canReuseStatusProviderSession(existing, {
@@ -176,6 +205,7 @@ export function buildAgentStatusLiveEntry(
     lastAssistantMessageIsToolOutput: payload.lastAssistantMessageIsToolOutput,
     ...(lastCompletedAssistantMessage ? { lastCompletedAssistantMessage } : {}),
     orchestration,
+    ...(dashboardDispatchId ? { dashboardDispatchId } : {}),
     ...(payload.subagentObservation ? { subagentObservation: payload.subagentObservation } : {}),
     ...liveEntryChildFields(existing, payload),
     ...(mainAgent ? { mainAgent } : {}),

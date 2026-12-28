@@ -48,3 +48,30 @@ it('gives a turn held by a watched background shell no decay deadline', () => {
   expect(monitoring.statusDecaysAt).toBeUndefined()
   expect(patched({}).statusDecaysAt).toBeTypeOf('number')
 })
+
+it('requires an authoritative frame for an unconfirmed dispatch, ambiguous target or replay', () => {
+  const event: AgentStatusIpcPayload = {
+    paneKey: card.paneKey,
+    connectionId: null,
+    agentType: 'claude',
+    state: 'working',
+    prompt: '',
+    receivedAt: startedAt + 100,
+    stateStartedAt: startedAt + 10
+  }
+  for (const cards of [
+    [{ ...card, dispatchOnly: true }],
+    [card, { ...card, worktreeId: 'other' }],
+    [{ ...card, dispatchId: 'ctx_B' }],
+    [{ ...card, statusDecaysAt: startedAt + 1 }]
+  ]) {
+    const snapshot = { generatedAt: startedAt, cards }
+    const result = patchDashboardSnapshotFromAgentStatus(snapshot, event)
+    expect(result.matched).toBe(false)
+    expect(result.snapshot).toBe(snapshot)
+  }
+  const snapshot = { generatedAt: startedAt, cards: [card] }
+  expect(
+    patchDashboardSnapshotFromAgentStatus(snapshot, { ...event, isReplay: true }).matched
+  ).toBe(false)
+})

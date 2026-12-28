@@ -1,3 +1,4 @@
+import { dashboardCardKey } from '../snapshot/dashboard-card-changes'
 import { memo } from 'react'
 import {
   ChevronRight,
@@ -83,6 +84,7 @@ function sameSubagents(a: DashboardCard['subagents'], b: DashboardCard['subagent
 
 function sameCard(a: DashboardCard, b: DashboardCard): boolean {
   return (
+    a.dispatchOnly === b.dispatchOnly &&
     a.paneKey === b.paneKey &&
     a.ptyId === b.ptyId &&
     a.agentType === b.agentType &&
@@ -246,7 +248,9 @@ export const AgentKanbanCard = memo(
     return (
       <div
         // Stable view-transition names animate bucket moves; escape paneKey characters forbidden in custom-ident.
-        style={{ viewTransitionName: `agentcard-${card.paneKey.replace(/[^a-zA-Z0-9]/g, '-')}` }}
+        style={{
+          viewTransitionName: `agentcard-${Array.from(dashboardCardKey(card), (c) => c.codePointAt(0)?.toString(16)).join('-')}`
+        }}
         className={cn(
           'group flex w-full flex-col gap-1.5 rounded-lg border p-2.5 text-left transition-colors',
           needsYou
@@ -276,7 +280,12 @@ export const AgentKanbanCard = memo(
             >
               {heading}
             </span>
-            {card.askSummary ? null : (
+            {card.dispatchOnly ? (
+              <span
+                className="ml-auto size-2 rounded-full border border-muted-foreground"
+                aria-label={t('dashboardPopout.bucket.unknown', 'Status unknown')}
+              />
+            ) : card.askSummary ? null : (
               <AgentStateDot state={dotState} unread={card.unseen} className="ml-auto" />
             )}
           </div>
@@ -302,7 +311,7 @@ export const AgentKanbanCard = memo(
             <button
               type="button"
               aria-expanded={subagentsOpen}
-              onClick={() => onToggleSubagents(card.paneKey)}
+              onClick={() => onToggleSubagents(dashboardCardKey(card))}
               className="flex items-center gap-1 text-[10.5px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               {formatSubagentCount(card.subagents.length, t)}

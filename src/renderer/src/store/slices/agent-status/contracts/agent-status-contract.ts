@@ -54,6 +54,7 @@ export type AgentLaunchConfigRegistryEntry = {
 }
 
 export type AgentStatusPayload = ParsedAgentStatusPayload & {
+  dashboardDispatchId?: string
   paneSleep?: AgentStatusEntry['paneSleep']
   subagentObservation?: AgentStatusEntry['subagentObservation']
   personSentAt?: AgentStatusEntry['personSentAt']

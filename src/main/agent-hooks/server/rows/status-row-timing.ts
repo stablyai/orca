@@ -1,3 +1,4 @@
+import { rememberDispatchObservation } from '../../observations/dashboard-dispatch-evidence'
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
 import { isNewTurnEvent } from '#shared/agent-hook-listener/provider-event-routing'
@@ -159,20 +160,23 @@ export class StatusRowTiming {
     observedAt: number,
     evidence = origin
   ): AgentStatusObservation {
-    return this.observations.observe(payload.paneKey, {
-      origin,
-      observedAt,
-      // Use provider classifiers; boundary event names vary.
-      boundary:
-        payload.opensTurn === true ||
-        (payload.source !== undefined && isNewTurnEvent(payload.source, payload.hookEventName)),
-      kind: payload.providerSessionOnly
-        ? 'identity-only'
-        : // Replay and OSC restate status rather than establish a fresh transition.
-          payload.isReplay === true || evidence === 'osc'
-          ? 'snapshot'
-          : 'transition'
-    })
+    return rememberDispatchObservation(
+      payload,
+      this.observations.observe(payload.paneKey, {
+        origin,
+        observedAt,
+        // Use provider classifiers; boundary event names vary.
+        boundary:
+          payload.opensTurn === true ||
+          (payload.source !== undefined && isNewTurnEvent(payload.source, payload.hookEventName)),
+        kind: payload.providerSessionOnly
+          ? 'identity-only'
+          : // Replay and OSC restate status rather than establish a fresh transition.
+            payload.isReplay === true || evidence === 'osc'
+            ? 'snapshot'
+            : 'transition'
+      })
+    )
   }
 
   noteTurnCompleted(paneKey: string, turnCompletedAt: number | undefined): void {

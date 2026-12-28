@@ -104,6 +104,12 @@ export function buildDashboardSnapshotCard(args: {
 
   const card: DashboardCard = {
     paneKey: row.paneKey,
+    executionHostId: dashboardCardMapWorkspaceMetadata(
+      workspace,
+      null,
+      undefined,
+      clientHost.platform
+    ).executionHostId,
     ptyId,
     agentType: row.agentType,
     bucket,

@@ -27422,6 +27422,7 @@
       "description": "The dashboard could not finish rendering. Retry to remount it, or reopen it."
     },
     "bucket": {
+      "unknown": "Status unknown",
       "attention": "Needs You",
       "working": "Working",
       "idle": "Idle",
