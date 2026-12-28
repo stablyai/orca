@@ -16,7 +16,10 @@ import {
   findDaemonAdapter,
   listProviderSessionIds
 } from './degraded-daemon-session-routing'
-import { DegradedDaemonFreshSpawnRouter } from './degraded-daemon-fresh-spawn-routing'
+import {
+  DegradedDaemonFreshSpawnRouter,
+  type DaemonSpawnProbeVerdict
+} from './degraded-daemon-fresh-spawn-routing'
 import { DegradedDaemonOwnerRecovery } from './degraded-daemon-owner-recovery'
 import { RoutedPtyProvider } from './routed-pty-provider'
 
@@ -31,6 +34,7 @@ export class DegradedDaemonPtyProvider extends RoutedPtyProvider implements IPty
   private freshSpawns: DegradedDaemonFreshSpawnRouter
   private ownerRecovery: DegradedDaemonOwnerRecovery
   private unsubscribers: (() => void)[] = []
+  private mayUnavailableCurrentRun: (() => Promise<boolean>) | null = null
   private readonly listeners = new DegradedDaemonListeners()
 
   constructor(opts: {
@@ -38,8 +42,10 @@ export class DegradedDaemonPtyProvider extends RoutedPtyProvider implements IPty
     legacy: DaemonPtyAdapter[]
     onLegacyRetainedForChats?: (adapter: DaemonPtyAdapter) => void
     fallback: IPtyProvider
-    probeCurrentDaemonSpawn?: () => Promise<boolean>
+    probeCurrentDaemonSpawn?: () => Promise<DaemonSpawnProbeVerdict>
     historyPath?: string
+    /** Set when the current daemon failed to start; it owns nothing here until its spawn probe succeeds. */
+    mayUnavailableCurrentRun?: () => Promise<boolean>
   }) {
     super()
     this.current = opts.current
@@ -66,6 +72,14 @@ export class DegradedDaemonPtyProvider extends RoutedPtyProvider implements IPty
         }
       )
     )
+    this.mayUnavailableCurrentRun = opts.mayUnavailableCurrentRun ?? null
+    if (this.isCurrentUnavailable) {
+      this.ownerRecovery.withhold(this.current)
+    }
+  }
+
+  get isCurrentUnavailable(): boolean {
+    return this.mayUnavailableCurrentRun !== null
   }
 
   async discoverDaemonSessions(): Promise<void> {
@@ -76,7 +90,14 @@ export class DegradedDaemonPtyProvider extends RoutedPtyProvider implements IPty
     return this.freshSpawns.routesToFallback
   }
 
-  recoverFreshSpawnRouting = (): Promise<boolean> => this.freshSpawns.recover()
+  recoverFreshSpawnRouting = async (): Promise<boolean> => {
+    const recovered = await this.freshSpawns.recover()
+    if (recovered && this.isCurrentUnavailable) {
+      this.mayUnavailableCurrentRun = null
+      this.ownerRecovery.admit(this.current)
+    }
+    return recovered
+  }
 
   supportsGitCredentialGuardHost = (id?: string): boolean =>
     this.freshSpawns.supportsGitGuardHost(id)
@@ -100,7 +121,8 @@ export class DegradedDaemonPtyProvider extends RoutedPtyProvider implements IPty
     if (mapped && (mapped.hasPty?.(id) ?? true)) {
       return true
     }
-    return await this.ownerRecovery.probe(id)
+    const alive = await this.ownerRecovery.probe(id)
+    return alive === false && (await this.mayUnavailableCurrentRun?.()) ? null : alive
   }
 
   // Unknown IDs cannot borrow listing authority from the fresh-spawn provider.
@@ -120,6 +142,8 @@ export class DegradedDaemonPtyProvider extends RoutedPtyProvider implements IPty
 
   setColorQueryReplyColors: IPtyProvider['setColorQueryReplyColors'] = (colors) =>
     this.allProviders().forEach((provider) => provider.setColorQueryReplyColors?.(colors))
+  syncDeviceThemes = (deviceId?: string): void =>
+    this.allProviders().forEach((provider) => provider.syncDeviceThemes?.(deviceId))
 
   // Foreground proof follows only an established route; other inspections keep their shipped unfenced shape.
   supportsForegroundObservation = (id: string) => this.ownerRecovery.observesForeground(id)
@@ -260,7 +284,7 @@ export class DegradedDaemonPtyProvider extends RoutedPtyProvider implements IPty
   getLegacyAdapters = (): readonly DaemonPtyAdapter[] => this.legacy
 
   getAllAdapters(): readonly DaemonPtyAdapter[] {
-    return this.allDaemonAdapters()
+    return this.isCurrentUnavailable ? this.legacy : this.allDaemonAdapters()
   }
 
   protected providerFor(sessionId: string): IPtyProvider {

@@ -2,19 +2,17 @@ import {
   getCyclicWorktreeLineageChildIds,
   isValidResolvedWorktreeLineageEdge
 } from '../../worktree/lineage/resolved-worktree-lineage'
-import type { ExecutionHostId } from '../../execution-host/execution-host'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 import type { WorktreeLineage } from '../../worktree/lineage-types'
 import type { FolderLineageRecordOf } from '../../worktree/lineage/folder-lineage-parents'
 import type { CrossStoreLineageView } from '../../worktree/lineage/cross-store-lineage-resolution'
 import {
   getProjectedWorktreeLineage,
-  resolveWorkspaceLineageParents,
-  type WorktreeWithInlineLineage
+  resolveWorkspaceLineageParents
 } from '../../worktree/lineage/workspace-lineage-graph'
 import type { Worktree } from '../../worktree/types'
 
-export type LineageRenderInfo =
+type LineageRenderInfo =
   | { state: 'none' }
   | { state: 'valid'; lineage: WorktreeLineage; parent: Worktree }
   | { state: 'missing'; lineage: WorktreeLineage }
@@ -124,51 +122,6 @@ export function getProjectedWorktreeLineageChildrenByParentId(
   }
   projection.childrenByParentId = childrenByParentId
   return childrenByParentId
-}
-
-/** Narrow to the target host before the id-keyed projection can collapse cross-host collisions. */
-export function getHostScopedWorktreeLineageInputs(
-  worktrees: readonly Worktree[],
-  lineageById: Readonly<Record<string, WorktreeLineage>>,
-  executionHostId: ExecutionHostId | undefined
-): { worktreeMap: Map<string, Worktree>; lineageById: Record<string, WorktreeLineage> } {
-  const worktreeMap = new Map<string, Worktree>()
-  const hostLineageById: Record<string, WorktreeLineage> = {}
-  for (const worktree of worktrees) {
-    if (executionHostId && worktree.hostId && worktree.hostId !== executionHostId) {
-      continue
-    }
-    worktreeMap.set(worktree.id, worktree)
-    const projected = lineageById[worktree.id]
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolved rows may carry an inline lineage the Worktree type omits; it is only read, never trusted over a matching projection.
-    const inline = (worktree as WorktreeWithInlineLineage).lineage
-    const lineage = projected?.worktreeInstanceId === worktree.instanceId ? projected : inline
-    if (lineage) {
-      hostLineageById[worktree.id] = lineage
-    }
-  }
-  return { worktreeMap, lineageById: hostLineageById }
-}
-
-export function getWorktreeLineageAncestors(
-  worktree: Worktree,
-  lineageById: Readonly<Record<string, WorktreeLineage>>,
-  worktreeMap: ReadonlyMap<string, Worktree>
-): Worktree[] {
-  const cyclicLineageIds = getCyclicProjectedWorktreeLineageIds(lineageById, worktreeMap)
-  const ancestors: Worktree[] = []
-  const seen = new Set<string>()
-  let current: Worktree | undefined = worktree
-  while (current && !seen.has(current.id)) {
-    seen.add(current.id)
-    const lineage = getLineageRenderInfo(current, lineageById, worktreeMap, cyclicLineageIds)
-    if (lineage.state !== 'valid') {
-      break
-    }
-    ancestors.push(lineage.parent)
-    current = lineage.parent
-  }
-  return ancestors
 }
 
 /** Child host identity → parent host identity, resolved once over every visible store's complete rows. */

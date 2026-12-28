@@ -19,7 +19,7 @@ import {
   isPtyPushDeliveryBlackholed,
   startTerminalDeliveryWatchdog
 } from './terminal-delivery-watchdog'
-import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
+import { recordTerminalFreezeBreadcrumb } from '@/lib/pane-manager/render-health/terminal-freeze-breadcrumbs'
 import { resyncRendererPtyVisibilityClaims } from './pty-renderer-delivery-claims'
 import { installTerminalFreezeReport } from '../../render-health/diagnostics/terminal-freeze-report'
 import {
@@ -51,8 +51,17 @@ const ptyExitSidecars = new Map<
   string,
   Set<(code: number, context: { hadPrimary: boolean }) => void>
 >()
-export const ptyWriteUnavailableHandlers = new Map<string, () => void>()
+export const ptyWriteUnavailableHandlers = new Map<string, (inputClosed?: boolean) => void>()
+type HostReconnectHandlers = {
+  onDroppedInput: (droppedInputPtyIds: readonly string[]) => void
+  onReconnected: () => void
+}
+let hostReconnectHandlers: HostReconnectHandlers | null = null
 let ptyDispatcherAttached = false
+
+export function setHostReconnectHandlers(handlers: HostReconnectHandlers | null): void {
+  hostReconnectHandlers = handlers
+}
 
 let pushListenerUnsubscribes: (() => void)[] = []
 
@@ -108,16 +117,20 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
   if (unsubscribeReset) {
     unsubscribes.push(unsubscribeReset)
   }
+  const unsubscribeDroppedInput = window.api.pty.onDroppedReconnectInput?.((dropped) => {
+    hostReconnectHandlers?.onDroppedInput(dropped)
+  })
+  if (unsubscribeDroppedInput) {
+    unsubscribes.push(unsubscribeDroppedInput)
+  }
   const unsubscribeReconnect = window.api.pty.onReconnected?.(() => {
-    for (const recover of Array.from(ptyWriteUnavailableHandlers.values())) {
-      recover()
-    }
+    hostReconnectHandlers?.onReconnected()
   })
   if (unsubscribeReconnect) {
     unsubscribes.push(unsubscribeReconnect)
   }
   const unsubscribeWriteUnavailable = window.api.pty.onWriteUnavailable?.((payload) => {
-    ptyWriteUnavailableHandlers.get(payload.id)?.()
+    ptyWriteUnavailableHandlers.get(payload.id)?.(payload.inputClosed)
   })
   if (unsubscribeWriteUnavailable) {
     unsubscribes.push(unsubscribeWriteUnavailable)

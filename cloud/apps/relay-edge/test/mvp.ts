@@ -211,7 +211,7 @@ async function run(
 ): Promise<void> {
   const jwt = await mint(key, host.relayHostId)
 
-  // E1: fetched JWKS + issuer; wrong issuer is 401 before the upgrade.
+  // Fetched JWKS + issuer; wrong issuer is 401 before the upgrade.
   {
     const bad = new WebSocket(`ws://127.0.0.1:${PORT}/v1/host/control`, {
       headers: { authorization: `Bearer ${await mint(key, host.relayHostId, 'https://evil.invalid')}` }
@@ -220,7 +220,7 @@ async function run(
     record('E1 JWKS fetched from URL; wrong issuer refused 401', status === 401 && jwksHits() >= 1, `status=${status} jwksFetches=${jwksHits()}`)
   }
 
-  // E1: assignment epoch check against the director's row.
+  // Assignment epoch check against the director's row.
   {
     const wrong = control(host, jwt, EPOCH - 1)
     const r = await wrong.client.connect().catch((e: Error) => e)
@@ -233,18 +233,18 @@ async function run(
   main.attach(ack.generation)
   record('E1 hello at the assigned epoch is accepted (shipped client)', ack.generation >= 1, `generation=${ack.generation}`)
 
-  // E2: invite-create through the shipped client's strict parser.
+  // Invite-create through the shipped client's strict parser.
   const invite = await main.client.createInvite('device-a').catch((e: Error) => e)
   record('E2 invite-create returns a strict invite-created', !(invite instanceof Error) && typeof invite.inviteToken === 'string', invite instanceof Error ? invite.message : `expiresIn=${Math.round((invite.expiresAt - Date.now()) / 1000)}s max=${invite.maxAttempts}`)
   if (invite instanceof Error) { return }
 
-  // E2: phone connects with the invite; shipped phone parser accepts relay-hello(invite).
+  // Phone connects with the invite; shipped phone parser accepts relay-hello(invite).
   const invitePhone = await phoneOutcome(host.relayHostId, invite.inviteToken)
   const inviteHello = RelayPhoneHelloSchema.safeParse(invitePhone.state.hello)
   const inviteConnId = main.events.opens.at(-1)?.connId ?? ''
   record('E2 invite phone admitted, relay-hello(invite) strict-parses', inviteHello.success && invitePhone.state.hello?.ok === true && invitePhone.state.hello?.credentialKind === 'invite', JSON.stringify(invitePhone.state.hello))
 
-  // E2: install a resume credential on the invite's basis; repeat is idempotent; status committed.
+  // Install a resume credential on the invite's basis; repeat is idempotent; status committed.
   const resumeToken = b64url(randomBytes(32))
   const install = { reqId: 'install-1', relayDeviceId: 'device-a', newResumeTokenHash: sha(resumeToken), authorization: { mode: 'relay-basis' as const, basisConnId: inviteConnId } }
   const first = await main.client.installCredential(install).catch((e: Error) => e)
@@ -257,7 +257,7 @@ async function run(
   )
   invitePhone.ws.close()
 
-  // E2: resume phone; confirm; repeat confirm idempotent.
+  // Resume phone; confirm; repeat confirm idempotent.
   const resumePhone = await phoneOutcome(host.relayHostId, resumeToken)
   const resumeHello = RelayPhoneHelloSchema.safeParse(resumePhone.state.hello)
   const resumeConnId = main.events.opens.at(-1)?.connId ?? ''
@@ -267,12 +267,12 @@ async function run(
   record('E2 device-resume-confirm commits; same reqId returns the stored result', !(c1 instanceof Error) && !(c2 instanceof Error) && JSON.stringify(c1) === JSON.stringify(c2), c1 instanceof Error ? c1.message : c2 instanceof Error ? c2.message : `acceptedAs=${c1.acceptedAs} renewed=${c1.renewed}`)
   resumePhone.ws.close()
 
-  // E2: a token the database doesn't know is 4401 (strict relay-hello ok:false).
+  // A token the database doesn't know is 4401 (strict relay-hello ok:false).
   const unknown = await phoneOutcome(host.relayHostId, b64url(randomBytes(32)))
   await waitFor(() => unknown.state.closed !== null, 2000)
   record('E2 unknown credential: relay-hello{ok:false,4401} and close 4401', unknown.state.hello?.ok === false && unknown.state.hello?.code === 4401 && unknown.state.closed === 4401 && RelayPhoneHelloSchema.safeParse(unknown.state.hello).success, `hello=${JSON.stringify(unknown.state.hello)} close=${unknown.state.closed}`)
 
-  // E2: host offline. Assignment names the edge -> 4404; names another cell -> 4409 (phone re-resolves).
+  // Host offline. Assignment names the edge -> 4404; names another cell -> 4409 (phone re-resolves).
   main.client.closeNow()
   await sleep(500)
   const offline = await phoneOutcome(host.relayHostId, resumeToken)
@@ -283,7 +283,7 @@ async function run(
   await seat('edge')
   record('E2 missing seat: 4404 when assigned here, 4409 when assigned elsewhere', offline.state.closed === 4404 && moved.state.closed === 4409, `here=${offline.state.closed}(${offline.state.reason}) elsewhere=${moved.state.closed}`)
 
-  // E2: revoke; the revoked token is now refused (4401).
+  // Revoke; the revoked token is now refused (4401).
   const back = control(host, jwt)
   const ack2 = await back.client.connect()
   back.attach(ack2.generation)
@@ -292,7 +292,7 @@ async function run(
   await waitFor(() => afterRevoke.state.closed !== null, 2000)
   record('E2 device-revoke, then the revoked resume token is refused 4401', revoked === 'ok' && afterRevoke.state.closed === 4401, `revoke=${revoked} close=${afterRevoke.state.closed}`)
 
-  // E2: database down. Phones get 4503 (never 4401), commands get control-error database_transient,
+  // Database down. Phones get 4503 (never 4401), commands get control-error database_transient,
   // a new hello is closed 4429. Then the database comes back and phones are admitted again.
   const invite2 = await back.client.createInvite('device-b').catch((e: Error) => e)
   execSync(`pg_ctl -D ${PGDATA} -m fast stop`, { stdio: 'ignore' })

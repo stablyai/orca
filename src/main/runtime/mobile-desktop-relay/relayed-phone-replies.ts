@@ -1,10 +1,10 @@
-import { RELAY_REQUEST_NOT_FORWARDED } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
-import { withRelayedHostedPageCapabilities } from '../../../shared/browser/runtime/page-hosting-runtime-capabilities'
+import { RELAY_REQUEST_NOT_FORWARDED } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { withRelayedHostedPageCapabilities } from '#shared/browser/runtime/page-hosting-runtime-capabilities'
 import {
   readTerminalStreamFrameId,
   writeTerminalStreamFrameId
-} from '../../../shared/terminal/stream/terminal-stream-protocol'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+} from '#shared/terminal/stream/terminal-stream-protocol'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Late replies to timed-out or aborted internal probes are swallowed for 60s without background timers. */
 export const RELAY_SWALLOW_TOMBSTONE_TTL_MS = 60_000
@@ -28,6 +28,7 @@ export class RelayedPhoneReplies {
       swallow: boolean
       redemption?: RelayRedemption
       method?: string
+      onBinaryChannel?: boolean
       browserScreencast?: () => boolean
       rewriteStatusResult?: (result: Record<string, unknown>) => boolean
       settle?: (reply: unknown) => void
@@ -46,6 +47,7 @@ export class RelayedPhoneReplies {
     requestId: string,
     options: {
       method?: string
+      onBinaryChannel?: boolean // its binary frames keep the host's stream ids, so its events do
       swallowReplies?: boolean
       browserScreencast?: () => boolean
       rewriteStatusResult?: (result: Record<string, unknown>) => boolean
@@ -68,6 +70,7 @@ export class RelayedPhoneReplies {
       redemption,
       swallow: false,
       method: options.method,
+      onBinaryChannel: options.onBinaryChannel,
       browserScreencast: options.browserScreencast,
       rewriteStatusResult: options.rewriteStatusResult
     })
@@ -150,7 +153,7 @@ export class RelayedPhoneReplies {
     this.finishHooks.set(requestId, hook)
   }
 
-  takeOpenRequests(): [string, { redemption?: RelayRedemption }][] {
+  takeOpenRequests(): [string, { redemption?: RelayRedemption; method?: string }][] {
     const requests = [...this.openRequests].filter(([, open]) => !open.swallow)
     for (const open of this.openRequests.values()) {
       open.cancel?.()
@@ -216,7 +219,7 @@ export class RelayedPhoneReplies {
     if (parsed.ok === true && isPlainRecord(result) && open.rewriteStatusResult?.(result)) {
       rewritten = true
     }
-    if (isPlainRecord(result) && typeof result.streamId === 'number') {
+    if (!open.onBinaryChannel && isPlainRecord(result) && typeof result.streamId === 'number') {
       result.streamId = this.desktopStreamId(result.streamId, open.hostStreamIds)
       rewritten = true
     }

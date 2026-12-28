@@ -1,29 +1,31 @@
 import { useTranslate } from '@/i18n/use-translate'
 import React, { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/class-names'
-import {
-  freeBotToolName,
-  type BotToolContext,
-  type BotToolDetails,
-  type BotToolInput,
-  type BotToolServer
+import type {
+  BotToolContext,
+  BotToolDetails,
+  BotToolInput,
+  BotToolServer
 } from '../../../../../shared/bot-tools'
-import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { parseBotToolPaste } from '../../../../../shared/bot-tool-paste'
 import { botToolErrorMessage } from './bot-tools-client'
-import { botAgentLabel } from '../bot-presentation'
 import {
   botToolDraftError,
   botToolDraftInput,
   draftFromServer,
-  emptyBotToolDraft
-} from '../../../../../shared/bots/bot-tool-draft'
+  emptyBotToolDraft,
+  type BotToolDraft
+} from '../../../../../shared/bots/tools/bot-tool-draft'
 import { BotToolDetailsFields } from './BotToolDetailsFields'
+import { BotToolEditorFooter } from './BotToolEditorFooter'
+import { BotToolExecutionContext } from './BotToolExecutionContext'
+import { BotToolNameCollision } from './BotToolNameCollision'
+import { BotToolPasteDecision } from './BotToolPasteDecision'
 import { BotToolPastedServers } from './BotToolPastedServers'
+import { BotToolSourceField } from './BotToolSourceField'
 
 /** The editor outside a bot (Settings › MCP servers): its own words, and no bot facts. */
 export type BotToolEditorWords = {
@@ -32,9 +34,46 @@ export type BotToolEditorWords = {
   nameTaken: (name: string) => string
 }
 
-// The source field as a growing box, for a pasted config: the input's look, many lines.
-const SOURCE_BOX =
-  'block max-h-60 min-h-9 w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none [field-sizing:content] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive dark:bg-input/30 data-[code=true]:font-mono data-[code=true]:text-xs'
+const addressChanged = (from: BotToolDraft, to: BotToolDraft): boolean =>
+  from.mode !== to.mode ||
+  from.url !== to.url ||
+  from.command !== to.command ||
+  from.args !== to.args
+
+function useToolSaving(onSavingChange?: (saving: boolean) => void) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const save = (saving: Promise<void>): void => {
+    setBusy(true)
+    onSavingChange?.(true)
+    setError(null)
+    void saving
+      .catch((caught: unknown) => setError(botToolErrorMessage(caught)))
+      .finally(() => {
+        setBusy(false)
+        onSavingChange?.(false)
+      })
+  }
+  return { busy, error, setError, save }
+}
+
+function CommandWarning({ host }: { host: string | null }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <p className="text-xs text-muted-foreground">
+      {host
+        ? t(
+            'settings.bots.tools.details.commandWarningOnHost',
+            'The command runs in this bot’s home folder on {{host}}. Orca may also run it to test the tool when you add or save it. Only add software you trust.',
+            { host }
+          )
+        : t(
+            'settings.bots.tools.details.commandWarning',
+            'The command runs in this bot’s home folder on this computer. Orca may also run it to test the tool when you add or save it. Only add software you trust.'
+          )}
+    </p>
+  )
+}
 
 export function BotToolEditor({
   heading,
@@ -72,12 +111,12 @@ export function BotToolEditor({
     saved ? draftFromServer(saved.server) : initial ? draftFromServer(initial) : emptyBotToolDraft()
   )
   const [source, setSource] = useState('')
+  const [readText, setReadText] = useState('')
   const [manual, setManual] = useState(Boolean(saved ?? initial))
   const [touched, setTouched] = useState(false)
   const [pending, setPending] = useState(false)
   const [expanded, setExpanded] = useState(Boolean(saved ?? initial))
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { busy, error, setError, save } = useToolSaving(onSavingChange)
   const [pasteError, setPasteError] = useState<string | null>(null)
   // A paste naming several servers, and the names left checked.
   const [found, setFound] = useState<BotToolServer[] | null>(null)
@@ -98,8 +137,10 @@ export function BotToolEditor({
   // A name already taken (before, or by an earlier try of this paste) is never added again.
   const picked =
     found?.filter((server) => checked.has(server.name) && !taken.has(server.name)) ?? []
-  const many = found !== null && onSaveMany !== undefined
-  const collision = !many && taken.has(draft.name)
+  // What was read before is not what typed text adds.
+  const unread = source !== readText
+  const many = !unread && found !== null && onSaveMany !== undefined
+  const collision = !unread && !many && taken.has(draft.name)
   const invalid = many
     ? picked.length === 0
       ? t('settings.mcpServers.custom.noneChecked', 'Check a server to add.')
@@ -112,10 +153,16 @@ export function BotToolEditor({
   // but do show validation errors right away after a paste or manual edit.
   const showInvalid = Boolean(invalid) && (touched || (!initial && hasDraftContent))
 
-  const apply = (text: string) => {
+  const warnsAboutCommand = (next: BotToolDraft): boolean => next.mode === 'command' && !words
+  const commandWarned = warnsAboutCommand(draft)
+
+  /** The one server the text names; null when it names several or can't be read. */
+  const apply = (text: string): BotToolDraft | null => {
+    setReadText(text)
     setPending(false)
     setManual(false)
     setError(null)
+    setPasteError(null)
     setFound(null)
     try {
       const servers = parsePaste ? parsePaste(text) : [parseBotToolPaste(text, context.platform, t)]
@@ -123,15 +170,15 @@ export function BotToolEditor({
         setFound(servers)
         setChecked(new Set(servers.map((server) => server.name)))
         setDraft(emptyBotToolDraft())
-      } else {
-        const nextDraft = servers[0] ? draftFromServer(servers[0]) : emptyBotToolDraft()
-        setDraft(nextDraft)
-        if (servers[0] && botToolDraftError(nextDraft, context.platform, t, saved)) {
-          setExpanded(true)
-          setTouched(true)
-        }
+        return null
       }
-      setPasteError(null)
+      const nextDraft = servers[0] ? draftFromServer(servers[0]) : emptyBotToolDraft()
+      setDraft(nextDraft)
+      if (servers[0] && botToolDraftError(nextDraft, context.platform, t, saved)) {
+        setExpanded(true)
+        setTouched(true)
+      }
+      return nextDraft
     } catch (caught) {
       setDraft(emptyBotToolDraft())
       setPasteError(
@@ -139,43 +186,64 @@ export function BotToolEditor({
           ? caught.message
           : t('bots.tools.pasteInvalid', 'The paste is invalid.')
       )
+      return null
     }
   }
-  const changeSource = (text: string): void => {
-    setSource(text)
+  const readSource = (text: string): BotToolDraft | null => {
     if (manual) {
+      setReadText(text)
       setPending(true)
       setPasteError(null)
-    } else {
-      apply(text)
+      return null
+    }
+    return apply(text)
+  }
+  /** The click or key then edits the details just read. */
+  const readBeforeEdit = (): void => {
+    if (unread) {
+      flushSync(() => readSource(source))
     }
   }
+  const clearSource = (): void => {
+    setPending(false)
+    setSource('')
+    setReadText('')
+  }
   const canSubmitUntouchedInitial = Boolean(initial) && !touched && !many
+  const canSubmit =
+    !busy &&
+    !pending &&
+    (unread || (!pasteError && !collision && (!invalid || canSubmitUntouchedInitial)))
   return (
     <form
       className={cn('flex min-h-0 min-w-0 flex-col gap-4', heading && 'flex-1')}
       onSubmit={(event) => {
         event.preventDefault()
-        if (busy || pending || pasteError || collision) {
+        if (!canSubmit) {
+          return
+        }
+        if (unread) {
+          const next = readSource(source)
+          // A command is saved by the next submit, once its warning shows.
+          if (
+            next &&
+            (commandWarned || !warnsAboutCommand(next)) &&
+            !taken.has(next.name) &&
+            !botToolDraftError(next, context.platform, t, saved)
+          ) {
+            save(onSave(botToolDraftInput(next)))
+          }
           return
         }
         if (invalid) {
           setTouched(true)
           return
         }
-        setBusy(true)
-        onSavingChange?.(true)
-        setError(null)
-        const saving =
+        save(
           many && found
             ? onSaveMany(picked.map((server) => botToolDraftInput(draftFromServer(server))))
             : onSave(botToolDraftInput(draft))
-        void saving
-          .catch((caught: unknown) => setError(botToolErrorMessage(caught)))
-          .finally(() => {
-            setBusy(false)
-            onSavingChange?.(false)
-          })
+        )
       }}
     >
       <div
@@ -187,57 +255,22 @@ export function BotToolEditor({
         {heading}
         <fieldset disabled={busy} className="min-w-0 space-y-4">
           {'folder' in context && !words ? (
-            <p className="text-xs text-muted-foreground">
-              {host
-                ? t('settings.bots.tools.details.executionContextOnHost', '{{agent}} · {{host}}', {
-                    agent: botAgentLabel(context.agent),
-                    host
-                  })
-                : t('settings.bots.tools.details.executionContext', '{{agent}} · This computer', {
-                    agent: botAgentLabel(context.agent)
-                  })}
-              <br />
-              {t('settings.bots.tools.details.workingFolder', 'Working folder:')}{' '}
-              <span className="break-all font-mono">{context.folder}</span>
-            </p>
+            <BotToolExecutionContext context={context} host={host} />
           ) : null}
-          {!saved && (!heading || !expanded || pending || pasteError || many) ? (
-            <div className="space-y-2">
-              <Label htmlFor="bot-tool-source">
-                {words?.sourceLabel ??
-                  t('settings.bots.tools.details.sourceLabel', 'Server URL or start command')}
-              </Label>
-              {words ? (
-                <ImeTextarea
-                  id="bot-tool-source"
-                  autoFocus={!initial}
-                  rows={1}
-                  spellCheck={false}
-                  value={source}
-                  data-code={/\n/.test(source)}
-                  aria-invalid={Boolean(pasteError)}
-                  placeholder={t('settings.bots.tools.sourcePlaceholder', 'https://… or npx …')}
-                  className={SOURCE_BOX}
-                  onChange={(event) => changeSource(event.target.value)}
-                />
-              ) : (
-                <Input
-                  id="bot-tool-source"
-                  autoFocus={!initial}
-                  value={source}
-                  aria-invalid={Boolean(pasteError)}
-                  placeholder={t('settings.bots.tools.sourcePlaceholder', 'https://… or npx …')}
-                  onChange={(event) => changeSource(event.target.value)}
-                />
-              )}
-              <p hidden={many} className="text-xs text-muted-foreground">
-                {words?.sourceHint ??
-                  t(
-                    'settings.bots.tools.details.sourceHint',
-                    'Paste a server URL or start command, or enter the details yourself.'
-                  )}
-              </p>
-            </div>
+          {!saved && (!heading || !expanded || unread || pending || pasteError || many) ? (
+            <BotToolSourceField
+              value={source}
+              onChange={(text, pasted) => {
+                setSource(text)
+                if (pasted) {
+                  readSource(text)
+                }
+              }}
+              invalid={Boolean(pasteError) && !unread}
+              autoFocus={!initial}
+              hintHidden={many}
+              words={words}
+            />
           ) : null}
           {many && found ? (
             <BotToolPastedServers
@@ -258,32 +291,13 @@ export function BotToolEditor({
             />
           ) : null}
           {pending ? (
-            <div className="space-y-2 rounded-md border border-border p-3" role="status">
-              <p className="text-sm">
-                {t(
-                  'settings.bots.tools.details.pasteDecision',
-                  'You’ve edited the details. Applying this paste will replace those edits.'
-                )}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" size="sm" variant="secondary" onClick={() => apply(source)}>
-                  {t('settings.bots.tools.details.usePaste', 'Use this paste')}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    setPending(false)
-                    setSource('')
-                    setPasteError(null)
-                    setExpanded(true)
-                  }}
-                >
-                  {t('settings.bots.tools.details.keepDetails', 'Keep my details')}
-                </Button>
-              </div>
-            </div>
+            <BotToolPasteDecision
+              onUsePaste={() => apply(source)}
+              onKeepDetails={() => {
+                clearSource()
+                setExpanded(true)
+              }}
+            />
           ) : null}
           <div className="!mb-2" hidden={many}>
             <Button
@@ -294,6 +308,9 @@ export function BotToolEditor({
               aria-controls={expanded ? 'bot-tool-details' : undefined}
               onClick={(event) => {
                 const button = event.currentTarget
+                if (unread) {
+                  readSource(source)
+                }
                 setExpanded(!expanded)
                 if (heading && !expanded) {
                   requestAnimationFrame(() => button.scrollIntoView({ block: 'start' }))
@@ -308,18 +325,29 @@ export function BotToolEditor({
             </Button>
           </div>
           {expanded && !many ? (
-            <div id="bot-tool-details" ref={detailsRef}>
+            <div
+              id="bot-tool-details"
+              ref={detailsRef}
+              onFocus={(event) => {
+                // Reading as a button is pressed could move it out from under the click.
+                if (unread && !event.target.matches('button')) {
+                  readSource(source)
+                }
+              }}
+              onClickCapture={readBeforeEdit}
+              onKeyDownCapture={readBeforeEdit}
+            >
               <BotToolDetailsFields
                 forBot={!words}
                 draft={draft}
                 focusName={Boolean(saved)}
                 onChange={(next) => {
+                  if (!pending && addressChanged(draft, next)) {
+                    clearSource()
+                  }
                   setDraft(next)
                   setManual(true)
                   setTouched(true)
-                  if (!pending) {
-                    setSource('')
-                  }
                   setPasteError(null)
                   setError(null)
                 }}
@@ -327,81 +355,33 @@ export function BotToolEditor({
             </div>
           ) : null}
           {collision ? (
-            <div className="space-y-2" role="alert">
-              <p className="text-xs text-destructive">
-                {words
-                  ? words.nameTaken(draft.name)
-                  : t(
-                      'settings.bots.tools.details.nameTaken',
-                      'A tool named {{name}} already exists. Choose another name.',
-                      { name: draft.name }
-                    )}
-              </p>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setDraft({ ...draft, name: freeBotToolName(draft.name, taken) })
-                  setManual(true)
-                  setTouched(true)
-                  setExpanded(true)
-                }}
-              >
-                {t('settings.bots.tools.details.useName', 'Use {{name}}', {
-                  name: freeBotToolName(draft.name, taken)
-                })}
-              </Button>
-            </div>
+            <BotToolNameCollision
+              name={draft.name}
+              taken={taken}
+              nameTaken={words?.nameTaken}
+              onUseName={(name) => {
+                setDraft({ ...draft, name })
+                setManual(true)
+                setTouched(true)
+                setExpanded(true)
+              }}
+            />
           ) : null}
-          {pasteError || error || showInvalid ? (
+          {!unread && (pasteError || error || showInvalid) ? (
             <p className="text-xs text-destructive" role="alert">
               {pasteError ?? error ?? invalid}
             </p>
           ) : null}
-          {draft.mode === 'command' && !words ? (
-            <p className="text-xs text-muted-foreground">
-              {host
-                ? t(
-                    'settings.bots.tools.details.commandWarningOnHost',
-                    'The command runs in this bot’s home folder on {{host}}. Orca may also run it to test the tool when you add or save it. Only add software you trust.',
-                    { host }
-                  )
-                : t(
-                    'settings.bots.tools.details.commandWarning',
-                    'The command runs in this bot’s home folder on this computer. Orca may also run it to test the tool when you add or save it. Only add software you trust.'
-                  )}
-            </p>
-          ) : null}
+          {commandWarned ? <CommandWarning host={host} /> : null}
         </fieldset>
       </div>
-      <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border pt-3">
-        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
-          {t('settings.bots.tools.details.cancel', 'Cancel')}
-        </Button>
-        <Button
-          type="submit"
-          size="sm"
-          disabled={
-            busy ||
-            pending ||
-            Boolean(pasteError) ||
-            collision ||
-            (Boolean(invalid) && !canSubmitUntouchedInitial)
-          }
-        >
-          {busy
-            ? t('settings.bots.tools.details.saving', 'Saving…')
-            : saved
-              ? t('settings.bots.tools.details.save', 'Save changes')
-              : many
-                ? t('settings.mcpServers.custom.addMany', 'Add {{count}} servers', {
-                    count: picked.length,
-                    defaultValue_one: 'Add {{count}} server'
-                  })
-                : t('settings.bots.tools.addButton', 'Add')}
-        </Button>
-      </div>
+      <BotToolEditorFooter
+        busy={busy}
+        canSubmit={canSubmit}
+        editing={Boolean(saved)}
+        addCount={many ? picked.length : null}
+        onCancel={onCancel}
+      />
     </form>
   )
 }

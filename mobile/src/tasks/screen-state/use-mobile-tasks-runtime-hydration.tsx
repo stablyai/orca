@@ -1,7 +1,9 @@
 import { replaceEqualDeep, useQueryClient } from '@tanstack/react-query'
+import { reconcileJiraConnection } from '../providers/jira/jira-mobile-connection'
 import { restoreStoredHostQueries } from '../../query/host-query-persistence'
 import { connectionHostStatus } from '../../query/host-status-query'
 import type { ClientSettingsActionsModel } from './use-mobile-tasks-client-settings-actions'
+import type { WorkspaceCreationState } from '../workspace-creation/use-workspace-creation-state'
 import { normalizeLinearFilter } from '../item-detail/mobile-tasks-item-mapping'
 import { taskRuntimeStatusRead } from './mobile-task-runtime-operations'
 import { firstPaintTaskKeys } from './task-query-storage'
@@ -22,14 +24,20 @@ import {
 import { translate } from '../../i18n/mobile-i18n'
 import { EMPTY_GITHUB_PROJECT_SETTINGS } from '../task-list/mobile-tasks-options'
 
-export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel) {
+export function useMobileTasksRuntimeHydration(
+  model: ClientSettingsActionsModel,
+  workspaceCreation: Pick<
+    WorkspaceCreationState,
+    'resetWorkspaceCreateState' | 'setOrcaYamlTrustPrompt'
+  >
+) {
+  const { resetWorkspaceCreateState, setOrcaYamlTrustPrompt } = workspaceCreation
   const {
     client,
     connState,
     defaultLinearTeamSelectionRef,
     hostId,
     resetGitHubItemsState,
-    resetWorkspaceCreateState,
     setActionItem,
     setDetailPayload,
     setError,
@@ -52,7 +60,6 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
     setLinearWorkspaces,
     setMergeMethodProjectRow,
     setMergeMethodTaskItem,
-    setOrcaYamlTrustPrompt,
     setPendingGitHubProjectViewSelection,
     setPendingHostedMerge,
     setPendingHostedStateChange,
@@ -272,7 +279,12 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
         .then((connection) => {
           if (!stale && jiraStatusRequestIdRef.current === jiraRequestId) {
             // Unchanged keeps its identity, so the list read it feeds is not restarted.
-            setJiraConnection((current) => replaceEqualDeep(current, connection))
+            setJiraConnection((current) =>
+              replaceEqualDeep(
+                current,
+                current.sitePicked ? reconcileJiraConnection(current, connection) : connection
+              )
+            )
           }
         })
         .catch(() => {})

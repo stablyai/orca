@@ -5,16 +5,8 @@ import type { DesktopLayoutView } from '../persistence/workspace-layout-beside'
 import { holdsEditorFileId } from '../editor-tabs/workspace-layout-editor-tab-file'
 import type { WorkspaceLayout } from '../workspace-layout-model'
 
-/** The one workspace window of an app instance. */
-export const DESKTOP_VIEW_ID = 'desktop'
-
-/** `device:<pairedDeviceId>` for a phone or paired web client. CLI and orchestration have no view. */
-export type LayoutViewId = typeof DESKTOP_VIEW_ID | `device:${string}`
-
 /** Shared view shape; persist desktop selection in legacy fields so downgraded builds restore it. */
-export type LayoutViewRecord = DesktopLayoutView
-
-export type LayoutViewStore = Readonly<Partial<Record<LayoutViewId, LayoutViewRecord>>>
+type LayoutViewRecord = DesktopLayoutView
 
 export function emptyLayoutViewRecord(): LayoutViewRecord {
   return {
@@ -28,9 +20,9 @@ export function emptyLayoutViewRecord(): LayoutViewRecord {
   }
 }
 
-export type ResolvedPaneSelection = { activeLeafId: string | null; expandedLeafId: string | null }
+type ResolvedPaneSelection = { activeLeafId: string | null; expandedLeafId: string | null }
 
-export type ResolvedWorkspaceSelection = {
+type ResolvedWorkspaceSelection = {
   activeGroupId: string | null
   /** Group id → its shown tab, and its tabs most recent last. */
   groups: Record<string, { activeTabId: string | null; recentTabIds: string[] }>

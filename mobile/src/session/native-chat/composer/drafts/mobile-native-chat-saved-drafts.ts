@@ -1,6 +1,7 @@
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { isStructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import { isPlainRecord } from '../../../../../../src/shared/validation/plain-record'
 
 // The saved shape of a workspace's chat drafts, `{chatDrafts: {[tabId]: draft}}`, in either store.
 
@@ -53,7 +54,17 @@ export type MobileNativeChatSavedQueuedSend = {
   targetSelection?: StructuredAgentSessionTargetSelection
 }
 
+// A group post that failed and came back to the box; sent again unchanged, it keeps this id.
+export type MobileNativeChatUnconfirmedPost = {
+  id: string
+  text: string
+  images: readonly MobileNativeChatSavedImage[]
+  restoredHash?: string
+}
+
 export type MobileNativeChatSavedDraft = {
+  // Finds the chat again when it was reopened under a new tab id.
+  sessionId?: string
   text: string
   skills: readonly AgentJournalSkillRef[]
   skillOrigin?: string
@@ -62,16 +73,13 @@ export type MobileNativeChatSavedDraft = {
   inFlight: readonly MobileNativeChatInFlightSend[]
   queued?: readonly MobileNativeChatSavedQueuedSend[]
   targetSelection?: MobileNativeChatSavedTargetSelection
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+  unconfirmedPost?: MobileNativeChatUnconfirmedPost
 }
 
 function parseList<T>(value: unknown, parse: (item: Record<string, unknown>) => T | null): T[] {
   return Array.isArray(value)
     ? value.flatMap((item) => {
-        const parsed = isRecord(item) ? parse(item) : null
+        const parsed = isPlainRecord(item) ? parse(item) : null
         return parsed === null ? [] : [parsed]
       })
     : []
@@ -141,7 +149,11 @@ const parseTarget = (value: unknown): StructuredAgentSessionTargetSelection | un
     : undefined
 
 const parseSavedTarget = (value: unknown): MobileNativeChatSavedTargetSelection | undefined => {
-  if (!isRecord(value) || typeof value.pickedFromAgent !== 'string' || !value.pickedFromAgent) {
+  if (
+    !isPlainRecord(value) ||
+    typeof value.pickedFromAgent !== 'string' ||
+    !value.pickedFromAgent
+  ) {
     return undefined
   }
   const target = parseTarget(value)
@@ -171,18 +183,32 @@ function parseQueued(send: Record<string, unknown>): MobileNativeChatSavedQueued
   }
 }
 
+const parseUnconfirmedPost = (value: unknown): MobileNativeChatUnconfirmedPost | undefined =>
+  isPlainRecord(value) && typeof value.id === 'string' && typeof value.text === 'string'
+    ? {
+        id: value.id,
+        text: value.text,
+        images: parseList(value.images, parseImage),
+        ...(typeof value.restoredHash === 'string' && value.restoredHash !== ''
+          ? { restoredHash: value.restoredHash }
+          : {})
+      }
+    : undefined
+
 // Anything else, including an older build's terminal drafts, reads as no drafts.
 export function parseSavedDrafts(value: unknown): Map<string, MobileNativeChatSavedDraft> {
   const saved = new Map<string, MobileNativeChatSavedDraft>()
-  if (!isRecord(value) || !isRecord(value.chatDrafts)) {
+  if (!isPlainRecord(value) || !isPlainRecord(value.chatDrafts)) {
     return saved
   }
   for (const [tabId, draft] of Object.entries(value.chatDrafts)) {
-    if (!isRecord(draft) || typeof draft.text !== 'string') {
+    if (!isPlainRecord(draft) || typeof draft.text !== 'string') {
       continue
     }
     const targetSelection = parseSavedTarget(draft.targetSelection)
+    const unconfirmedPost = parseUnconfirmedPost(draft.unconfirmedPost)
     const parsed: MobileNativeChatSavedDraft = {
+      ...(typeof draft.sessionId === 'string' ? { sessionId: draft.sessionId } : {}),
       text: draft.text,
       skills: parseList(draft.skills, parseSkill),
       skillOrigin: typeof draft.skillOrigin === 'string' ? draft.skillOrigin : undefined,
@@ -190,7 +216,8 @@ export function parseSavedDrafts(value: unknown): Map<string, MobileNativeChatSa
       files: parseList(draft.files, parseFile),
       inFlight: parseList(draft.inFlight, parseInFlight),
       queued: parseList(draft.queued, parseQueued),
-      ...(targetSelection ? { targetSelection } : {})
+      ...(targetSelection ? { targetSelection } : {}),
+      ...(unconfirmedPost ? { unconfirmedPost } : {})
     }
     if (isSavedDraftKept(parsed)) {
       saved.set(tabId, parsed)
@@ -214,6 +241,14 @@ export function savedDraftsValue(drafts: ReadonlyMap<string, MobileNativeChatSav
   return drafts.size === 0 ? null : { chatDrafts: Object.fromEntries(drafts) }
 }
 
+function withoutUnconfirmedPost(draft: MobileNativeChatSavedDraft): MobileNativeChatSavedDraft {
+  if (!draft.unconfirmedPost) {
+    return draft
+  }
+  const { unconfirmedPost: _dropped, ...rest } = draft
+  return rest
+}
+
 // Drafts that would push the value past its cap stay in memory, so a refused write never leaves sent text stored.
 export function fitSavedDrafts<Encoded>(
   value: unknown,
@@ -227,14 +262,36 @@ export function fitSavedDrafts<Encoded>(
   if (drafts.size === 0 || fits(whole)) {
     return whole
   }
-  const kept = new Map<string, MobileNativeChatSavedDraft>()
+  let kept = new Map<string, MobileNativeChatSavedDraft>()
   for (const [tabId, draft] of drafts) {
     kept.set(tabId, draft)
-    if (!fits(encode(savedDraftsValue(kept)))) {
-      kept.delete(tabId)
-      if (draft.text) {
-        omittedText.add(tabId)
+    if (fits(encode(savedDraftsValue(kept)))) {
+      continue
+    }
+    // Retry metadata duplicates the draft text; omit it before dropping a room's draft.
+    if (draft.unconfirmedPost) {
+      kept.set(tabId, withoutUnconfirmedPost(draft))
+      if (fits(encode(savedDraftsValue(kept)))) {
+        continue
       }
+    }
+    let strippedEarlier = false
+    const trimmed = new Map<string, MobileNativeChatSavedDraft>()
+    for (const [keptId, keptDraft] of kept) {
+      if (keptDraft.unconfirmedPost) {
+        trimmed.set(keptId, withoutUnconfirmedPost(keptDraft))
+        strippedEarlier = true
+      } else {
+        trimmed.set(keptId, keptDraft)
+      }
+    }
+    if (strippedEarlier && fits(encode(savedDraftsValue(trimmed)))) {
+      kept = trimmed
+      continue
+    }
+    kept.delete(tabId)
+    if (draft.text) {
+      omittedText.add(tabId)
     }
   }
   return encode(savedDraftsValue(kept))

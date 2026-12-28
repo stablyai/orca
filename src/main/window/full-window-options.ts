@@ -14,6 +14,8 @@ import {
 } from '../../shared/window-ownership/window-identity-arguments'
 import { getBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import { isSignInRequiredByManagedPolicy } from '../orca-profiles/managed-policy/managed-policy-state'
+import { isTelemetryEnabled, telemetrySettings } from '../telemetry/client'
+import { isHealthSampled } from '../telemetry/event-sampling'
 import {
   TITLEBAR_CSS_CENTER,
   TRAFFIC_LIGHT_RADIUS,
@@ -61,6 +63,9 @@ export function fullWindowPreloadArguments(
     formatWindowKeyArgument(windowKey),
     formatWindowKindArgument(kind),
     ...(isSignInRequiredByManagedPolicy() ? ['--orca-managed-device'] : []),
+    ...(isTelemetryEnabled() && isHealthSampled(telemetrySettings()?.installId)
+      ? ['--orca-health-sample']
+      : []),
     ...(hasNativeTitleBarOverlay ? ['--orca-title-bar-overlay'] : []),
     ...(windowMaterial === 'off' ? [] : [formatWindowMaterialArgument(windowMaterial)]),
     ...(pumpHiddenFrames ? [formatHiddenWindowFramePumpArgument()] : []),

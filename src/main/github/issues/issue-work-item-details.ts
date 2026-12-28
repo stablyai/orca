@@ -1,9 +1,7 @@
 import { GITHUB_BODY_MEDIA_TYPE, githubBodyImageUrls } from '../attachments/body-image-urls'
-import type {
-  GitHubIssueTimelineItem,
-  PRComment
-} from '../../../shared/github/comments/comment-types'
-import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
+import { hiddenCommentFields } from '../comments/hidden-comment-fields'
+import type { GitHubIssueTimelineItem, PRComment } from '#shared/github/comments/comment-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
 import {
   ISSUE_COMMENTS_QUERY,
   ISSUE_DETAILS_QUERY,
@@ -21,7 +19,7 @@ import {
 } from '../repositories/github-repository-identity'
 
 import { githubHostExecOptions } from '../repositories/github-repository-host'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import {
   collectIssueComments,
   laterCommentPageOptions,
@@ -99,7 +97,8 @@ export async function getIssueDetailsViaGraphQL(
             createdAt: comment.createdAt ?? '',
             url: comment.url ?? '',
             isBot: comment.author?.__typename === 'Bot',
-            ...(comment.viewerDidAuthor === true ? { viewerDidAuthor: true } : {})
+            ...(comment.viewerDidAuthor === true ? { viewerDidAuthor: true } : {}),
+            ...hiddenCommentFields(comment)
           }))
       )
     const { comments, add } = collectIssueComments(fresh)

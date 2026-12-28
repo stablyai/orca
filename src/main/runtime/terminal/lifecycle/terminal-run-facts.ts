@@ -55,21 +55,24 @@ export class TerminalRunFactsRegister {
   private readonly runsByPtyId = new Map<string, TerminalRunRecord>()
   // Why apart from the run record: input must count on a PTY main adopted without a commit.
   private readonly lastInputAtByPtyId = new Map<string, number>()
+  private readonly lastTextInputAtByPtyId = new Map<string, number>()
   private readonly lastDrivingInputAtByPtyId = new Map<string, number>()
   private readonly heldMailNoticeAtByPtyId = new Map<string, number>()
+  private readonly typedMailNoticeByPtyId = new Map<string, string>()
   private readonly lastAttentionInputAtByPtyId = new Map<string, number>()
   private readonly lastTypedInputAtByPtyId = new Map<string, number>()
   private readonly typedInputRevisionByPtyId = new Map<string, number>()
+  private readonly personTypingByPtyId = new Set<string>()
   private readonly userOpenedByPtyId = new Set<string>()
   private readonly unattributedDraftSeenAtByPtyId = new Map<string, number>()
   private readonly pendingByPtyId = new Map<
     string,
     { incarnationId: string | null; firstInputAt: number | null; firstClientInputAt: number | null }
   >()
-  private readonly inputListeners = new Set<(ptyId: string, now: number) => void>()
+  private readonly inputListeners = new Set<(ptyId: string, now: number, data: string) => void>()
 
   /** Called on driving input from any client (not launch writes or replies); keep it cheap. */
-  onInput(listener: (ptyId: string, now: number) => void): () => void {
+  onInput(listener: (ptyId: string, now: number, data: string) => void): () => void {
     this.inputListeners.add(listener)
     return () => this.inputListeners.delete(listener)
   }
@@ -110,11 +113,14 @@ export class TerminalRunFactsRegister {
       origin === 'reattach' && (incarnationId === null || !previous?.incarnationId)
     if (!sameProcess) {
       this.lastInputAtByPtyId.delete(commit.id)
+      this.lastTextInputAtByPtyId.delete(commit.id)
       this.lastDrivingInputAtByPtyId.delete(commit.id)
       this.heldMailNoticeAtByPtyId.delete(commit.id)
+      this.typedMailNoticeByPtyId.delete(commit.id)
       this.lastTypedInputAtByPtyId.delete(commit.id)
       this.lastAttentionInputAtByPtyId.delete(commit.id)
       this.typedInputRevisionByPtyId.delete(commit.id)
+      this.personTypingByPtyId.delete(commit.id)
       this.userOpenedByPtyId.delete(commit.id)
       this.unattributedDraftSeenAtByPtyId.delete(commit.id)
     }
@@ -142,6 +148,16 @@ export class TerminalRunFactsRegister {
       return
     }
     this.lastInputAtByPtyId.set(ptyId, now)
+    const isPointerReport = isTerminalPointerReportOnly(data)
+    if (!isPointerReport) {
+      this.lastTextInputAtByPtyId.set(ptyId, now)
+      // ESC CR is Shift+Enter, which starts a new line in the draft.
+      if (inputKind === 'driving' && (!data.endsWith('\r') || data.endsWith('\x1b\r'))) {
+        this.personTypingByPtyId.add(ptyId)
+      } else {
+        this.personTypingByPtyId.delete(ptyId)
+      }
+    }
     const run = this.runsByPtyId.get(ptyId)
     if (isDrivingInputKind(inputKind)) {
       if (inputKind === 'driving') {
@@ -149,13 +165,13 @@ export class TerminalRunFactsRegister {
         if (!isTerminalHoverOrWheelReportOnly(data)) {
           this.lastAttentionInputAtByPtyId.set(ptyId, now)
         }
-        if (!isTerminalPointerReportOnly(data)) {
+        if (!isPointerReport) {
           this.lastTypedInputAtByPtyId.set(ptyId, now)
           this.typedInputRevisionByPtyId.set(ptyId, this.readTypedInputRevision(ptyId) + 1)
         }
       }
       for (const listener of this.inputListeners) {
-        listener(ptyId, now)
+        listener(ptyId, now, data)
       }
       const clientInputAt = inputKind === 'driving' ? now : null
       const pending = this.pendingByPtyId.get(ptyId)
@@ -174,6 +190,16 @@ export class TerminalRunFactsRegister {
         run.firstClientInputAt ??= clientInputAt
       }
     }
+  }
+
+  /** The `driving` text just recorded came from a program such as the CLI, not from a person. */
+  noteProgramInput(ptyId: string): void {
+    this.personTypingByPtyId.delete(ptyId)
+  }
+
+  /** Whether a person typed the last text, and no Enter followed it. */
+  isPersonTyping(ptyId: string): boolean {
+    return this.personTypingByPtyId.has(ptyId)
   }
 
   /** Attaches the launch options to the run main just committed for this incarnation. */
@@ -219,6 +245,11 @@ export class TerminalRunFactsRegister {
     return this.lastInputAtByPtyId.get(ptyId) ?? null
   }
 
+  /** Like readLastInputAt, but not pointer reports, which submit nothing to the program. */
+  readLastTextInputAt(ptyId: string): number | null {
+    return this.lastTextInputAtByPtyId.get(ptyId) ?? null
+  }
+
   /** Like readLastInputAt, but only `driving` input, so Orca's own launch and orchestration writes don't count. */
   readLastDrivingInputAt(ptyId: string): number | null {
     return this.lastDrivingInputAtByPtyId.get(ptyId) ?? null
@@ -237,6 +268,15 @@ export class TerminalRunFactsRegister {
 
   readHeldMailNoticeAt(ptyId: string): number | null {
     return this.heldMailNoticeAtByPtyId.get(ptyId) ?? null
+  }
+
+  /** The last mailbox notice Orca typed; its delivery can end with no Enter and leave it in the box. */
+  noteTypedMailNotice(ptyId: string, notice: string): void {
+    this.typedMailNoticeByPtyId.set(ptyId, notice)
+  }
+
+  readTypedMailNotice(ptyId: string): string | null {
+    return this.typedMailNoticeByPtyId.get(ptyId) ?? null
   }
 
   /** Like readLastDrivingInputAt, but only input that can change what the program reads as text:
@@ -289,11 +329,14 @@ export class TerminalRunFactsRegister {
   delete(ptyId: string): void {
     this.runsByPtyId.delete(ptyId)
     this.lastInputAtByPtyId.delete(ptyId)
+    this.lastTextInputAtByPtyId.delete(ptyId)
     this.lastDrivingInputAtByPtyId.delete(ptyId)
     this.heldMailNoticeAtByPtyId.delete(ptyId)
+    this.typedMailNoticeByPtyId.delete(ptyId)
     this.lastTypedInputAtByPtyId.delete(ptyId)
     this.lastAttentionInputAtByPtyId.delete(ptyId)
     this.typedInputRevisionByPtyId.delete(ptyId)
+    this.personTypingByPtyId.delete(ptyId)
     this.userOpenedByPtyId.delete(ptyId)
     this.unattributedDraftSeenAtByPtyId.delete(ptyId)
     this.pendingByPtyId.delete(ptyId)
