@@ -1,3 +1,4 @@
+import { desktopServerCalls } from '../runtime/environments/requests/desktop-server-calls'
 import { MAX_FILE_RANGE_READ_BYTES } from '#shared/file-content/file-range-read'
 import type { RemoteFilePreviewAddress } from '#shared/file-preview/remote-file-preview-address'
 import { remoteFileRequest } from '#shared/file-access/remote-file-locator'
@@ -36,7 +37,7 @@ async function callRemote(
   intent?: RemotePreviewCallIntent
 ): Promise<unknown> {
   const { method, params } = remoteFileRequest(address.worktree, address, operation)
-  const response = await callRuntimeEnvironment(
+  const response = await (desktopServerCalls?.call ?? callRuntimeEnvironment)(
     // The registry the pairing IPC writes; the canonical path can differ in casing.
     getRuntimeEnvironmentRegistryRoot(),
     address.environmentId,
@@ -206,7 +207,7 @@ export async function renewRemotePreviewGrant(
   address: GrantedRemoteFilePreviewAddress,
   signal: AbortSignal
 ): Promise<GrantedRemoteFilePreviewAddress> {
-  const response = await callRuntimeEnvironment(
+  const response = await (desktopServerCalls?.call ?? callRuntimeEnvironment)(
     getRuntimeEnvironmentRegistryRoot(),
     address.environmentId,
     'files.resolveTerminalPath',

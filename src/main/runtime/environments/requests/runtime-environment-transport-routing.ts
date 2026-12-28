@@ -56,6 +56,8 @@ export type CallOptions = {
   onDispatched?: () => void
   /** The user asked for it: it may wake a WSL host Orca stopped idle (#46567). */
   wake?: boolean
+  /** A relayed WSL follow-up already waited for the host to wake. */
+  wakeBudget?: false
   /** An explicit act, not an inferred gesture: it may reconnect a host whose server is down. */
   personAsked?: boolean
   directSendQueuedAt?: number
