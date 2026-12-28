@@ -1,1 +1,1 @@
-{"parallel":1,"jobs":[{"arch":"x64","kinds":"desktop ssh","round":0,"trial":"1"}]}
+{"parallel":1,"jobs":[{"arch":"arm64","kinds":"desktop ssh","round":0,"trial":"1"}]}
