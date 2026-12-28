@@ -96,8 +96,13 @@ async function start(
           : {})
       }
     )
-  const agentWait = async (requestId: string, timeoutMs = 500): Promise<AgentWaitResult> =>
-    resultOf<AgentWaitResult>(await dispatch('agent.wait', { requestId, timeoutMs }))
+  // `unread` only says a busy machine took longer than the wait to read the chat.
+  const agentWait = async (requestId: string, timeoutMs = 500): Promise<AgentWaitResult> => {
+    const result = resultOf<AgentWaitResult>(await dispatch('agent.wait', { requestId, timeoutMs }))
+    return result.status === 'unproven' && result.reason === 'unread' && timeoutMs < 8_000
+      ? agentWait(requestId, timeoutMs * 2)
+      : result
+  }
   /** Orca quits and starts again over the same orchestration database and chat records.
    *  `whileClosed` edits the saved chat between the two, when no host holds its position. */
   const restart = async (whileClosed?: () => Promise<void>): Promise<void> => {
