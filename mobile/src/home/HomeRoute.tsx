@@ -16,6 +16,7 @@ import {
   homePageStalled,
   keepHomeLaunchInit
 } from './home-launch'
+import type * as BuiltInHomeModule from './MobileHomeScreen'
 import { homeFilled, onLaunchTap, readLaunchTap } from './launch-cover'
 import { useAppInForeground } from './use-app-in-foreground'
 import { useHomePageSwap, type HomePage } from './use-home-page-swap'
@@ -29,7 +30,7 @@ const HOME_BEHIND_MS = 4_000
 // A quarter of the code a launch runs, for a screen the page usually draws instead.
 function BuiltInHome() {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the type is of the module it requires.
-  const { MobileHomeScreen } = require('./MobileHomeScreen') as typeof import('./MobileHomeScreen')
+  const { MobileHomeScreen } = require('./MobileHomeScreen') as typeof BuiltInHomeModule
   return <MobileHomeScreen />
 }
 

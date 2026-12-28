@@ -8,7 +8,7 @@ import type { BridgeRpcClient } from '../../mobile-web-shell/bridge/client-state
 import {
   BRIDGE_SHARED_AGENTS_VERB,
   SHARED_AGENTS_WATCH_METHOD,
-  sharedAgentsParamsSchema,
+  type sharedAgentsParamsSchema,
   sharedAgentsResultSchema,
   sharedAgentsWatchEventSchema
 } from '../../mobile-web-shell/bridge/native-capabilities/bridge-shared-agents-verb'

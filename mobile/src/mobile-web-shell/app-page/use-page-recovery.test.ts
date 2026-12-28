@@ -50,7 +50,9 @@ it('replaces a page that never draws after it was restarted', () => {
   const screen = mount()
   act(() => screen.page.onPainted())
   act(() => screen.page.onLoadFailed('render-process-gone', true))
-  act(() => vi.advanceTimersByTime(10_000))
+  act(() => {
+    vi.advanceTimersByTime(10_000)
+  })
   expect(screen.reasons).toEqual(['stalled'])
 })
 
@@ -60,7 +62,9 @@ it('restarts a page the system took under another screen once it is back in view
   screen.show(false)
   act(() => screen.page.onLoadFailed('render-process-gone', true))
   act(() => screen.page.onLoadFailed('render-process-gone', true))
-  act(() => vi.advanceTimersByTime(60_000))
+  act(() => {
+    vi.advanceTimersByTime(60_000)
+  })
   expect(screen.restarts).toHaveLength(0)
   screen.show(true)
   expect(screen.restarts).toHaveLength(1)
