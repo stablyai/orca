@@ -8,38 +8,163 @@ import type { PreloadApi } from '../../api-types'
 
 type SaveOverlay = NonNullable<PreloadApi['session']['savePureClientDesktopOverlay']>
 
-export function queueOverlayChanges(
-  send: SaveOverlay,
-  onReturn: (resume: () => void) => void
-): SaveOverlay {
-  let returned = Promise.withResolvers<void>()
-  onReturn(() => {
-    returned.resolve()
-    returned = Promise.withResolvers<void>()
-  })
-  const pending: { args: Parameters<SaveOverlay>; done: () => void }[] = []
-  async function drain(): Promise<void> {
-    while (pending.length) {
-      const first = pending[0]!
-      // Capture before sending. A new core can arrive before the old call rejects.
-      const recovery = returned.promise
-      try {
-        await send(...first.args)
-      } catch {
-        await recovery
-        continue
-      }
-      pending.shift()
-      first.done()
+type OverlayChange = Parameters<SaveOverlay>
+type Patch = OverlayChange[1]
+
+// A tab leaving with its text is a handoff. Edits on its two sides can be independent copies.
+function enqueue(waiting: OverlayChange[], id: string, patch: Patch): void {
+  const texts = new Set(Object.keys(patch.draftsSet ?? {}))
+  const ended = new Set(patch.draftsEnded)
+  for (const key of patch.draftsRemove ?? []) {
+    if (!ended.has(key)) {
+      texts.delete(key)
     }
   }
-  return (...args) =>
-    new Promise<void>((done) => {
-      pending.push({ args, done })
-      if (pending.length === 1) {
-        void drain()
+  for (let index = waiting.length - 1; index >= 0; index--) {
+    const [server, previous] = waiting[index]!
+    if (server !== id) {
+      continue
+    }
+    const older = { ...previous }
+    for (const [key, recovered] of Object.entries(previous.draftsRecovered ?? {})) {
+      const next = patch.draftsRecovered?.[key]
+      if (next) {
+        patch = {
+          ...patch,
+          draftsRecovered: {
+            ...patch.draftsRecovered,
+            [key]: [...new Set([...recovered, ...next])]
+          }
+        }
       }
-    })
+    }
+    for (const field of [
+      'draftsSet',
+      'browserPagesSet',
+      'browserTabMetaSet',
+      'tabSelectionSet',
+      'draftsRecovered'
+    ] as const) {
+      const values = older[field]
+      if (!values || !patch[field]) {
+        continue
+      }
+      const kept = Object.entries(values).filter(([key]) =>
+        field === 'draftsSet' ? !texts.has(key) : !Object.hasOwn(patch[field]!, key)
+      )
+      if (kept.length) {
+        Object.assign(older, { [field]: Object.fromEntries(kept) })
+      } else {
+        delete older[field]
+      }
+    }
+    for (const key of previous.draftsRemove ?? []) {
+      if (!previous.draftsEnded?.includes(key)) {
+        texts.delete(key)
+        ended.delete(key)
+      }
+    }
+    for (const field of [
+      'draftsRemove',
+      'draftsEnded',
+      'browserPagesRemove',
+      'browserTabMetaRemove',
+      'workspacesRemoved'
+    ] as const) {
+      if (!older[field] || !patch[field]) {
+        continue
+      }
+      const kept = older[field].filter((key) =>
+        field === 'draftsRemove' || field === 'draftsEnded'
+          ? !ended.has(key)
+          : !patch[field]!.includes(key)
+      )
+      if (kept.length) {
+        Object.assign(older, { [field]: kept })
+      } else {
+        delete older[field]
+      }
+    }
+    if (!older.draftsRemove && !older.browserPagesRemove) {
+      delete older.workspacesGone
+    }
+    if (Object.keys(older).length) {
+      waiting[index] = [id, older]
+    } else {
+      waiting.splice(index, 1)
+    }
+  }
+  waiting.push([id, patch])
+}
+
+export function queueOverlayChanges(
+  send: SaveOverlay,
+  onConnection: (changed: (connected?: boolean) => void) => void,
+  onPageEnd?: (flush: () => void) => void
+): SaveOverlay {
+  const waiting: OverlayChange[] = []
+  let active: OverlayChange | undefined
+  let sending = false
+  let connected = true
+  let generation = 0
+  let delay = 500
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let completion: PromiseWithResolvers<void> | undefined
+
+  async function drain(): Promise<void> {
+    clearTimeout(timer)
+    if (sending || !connected) {
+      return
+    }
+    sending = true
+    while (connected && (active ??= waiting.shift())) {
+      const attempt = generation
+      try {
+        await send(...active)
+      } catch (error) {
+        if (attempt !== generation && connected) {
+          continue
+        }
+        sending = false
+        if (connected) {
+          completion?.reject(error)
+          completion = undefined
+          timer = setTimeout(() => void drain(), delay)
+          delay = Math.min(30_000, delay * 2)
+        }
+        return
+      }
+      active = undefined
+      delay = 500
+    }
+    sending = false
+    if (!waiting.length && !active) {
+      completion?.resolve()
+      completion = undefined
+    }
+  }
+  onConnection((online = true) => {
+    connected = online
+    generation++
+    void drain()
+  })
+  onPageEnd?.(() => {
+    connected = false
+    clearTimeout(timer)
+    if (!sending && active) {
+      waiting.unshift(active)
+    }
+    active = undefined
+    for (const change of waiting.splice(0)) {
+      void send(...change).catch(() => {})
+    }
+  })
+  return (id, patch) => {
+    enqueue(waiting, id, patch)
+    const result = (completion ??= Promise.withResolvers<void>())
+    void drain()
+    return result.promise
+  }
 }
 
 const saveOverlay: SaveOverlay = (id, patch) =>
@@ -76,13 +201,15 @@ export const sessionApi = {
   listUnsavedServerFiles: (environmentId) =>
     ipcRenderer.invoke('session:list-unsaved-server-files', environmentId),
   savePureClientDesktopOverlay: ORCA_DESKTOP_CORE_OWNER_IS_BACKEND
-    ? queueOverlayChanges(saveOverlay, (resume) => {
-        ipcRenderer.on(BACKEND_CONNECTION_CHANGED, (_event, state: BackendConnectionStatus) => {
-          if (state.connected) {
-            resume()
-          }
-        })
-      })
+    ? queueOverlayChanges(
+        saveOverlay,
+        (resume) => {
+          ipcRenderer.on(BACKEND_CONNECTION_CHANGED, (_event, state: BackendConnectionStatus) => {
+            resume(state.connected)
+          })
+        },
+        (flush) => window.addEventListener('pagehide', flush, { once: true })
+      )
     : saveOverlay,
   forgetRecoveredTexts: (texts) => ipcRenderer.invoke('session:forget-recovered-texts', texts),
   readTerminalScrollback: (args) => ipcRenderer.invoke('session:read-terminal-scrollback', args)

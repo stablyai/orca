@@ -39,6 +39,12 @@ export type BackendWindowHostDeps = {
 }
 export type BackendWindowHost = { dispose(): void }
 
+const windowKeys = new WeakMap<OrcaRuntimeService, () => readonly string[]>()
+
+export function backendWindowKeys(runtime: OrcaRuntimeService): readonly string[] {
+  return windowKeys.get(runtime)?.() ?? []
+}
+
 const noop = () => {}
 
 /** Owns backend window/persistence ownership ports over the control channel. */
@@ -169,6 +175,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       send(buildWindowPayloadAction(windowKey, payload, opts)),
     clearWindowPayload: (windowKey) => send({ type: 'payload', windowKey })
   }
+  windowKeys.set(runtime, windows.listRegisteredWindowKeys)
   own.setPorts({ windows, persistence })
   const titles = createBackendWindowTitles({ runtime, store, send })
 
@@ -311,6 +318,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       }
       disposed = true
       titles.dispose()
+      windowKeys.delete(runtime)
       table.clear()
       cancelAll()
       registrar.removeHandler?.(BACKEND_WINDOW_HOST_CORE_CHANNEL)

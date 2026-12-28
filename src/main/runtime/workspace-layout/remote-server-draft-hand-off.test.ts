@@ -584,3 +584,37 @@ it('replays only unanswered edits and removals, keeping the other window’s tex
   expect(disk()).not.toContain('typed here')
   expect(disk()).toContain('typed there')
 })
+
+it('keeps the last unsent text on both sides of a handoff after a write fails', async () => {
+  showFileIn('g-2')
+  partitions.overlay.setDesktopRun('run')
+  let refuse = true
+  const save = queueOverlayChanges(
+    async (_, patch) => {
+      if (refuse) {
+        refuse = false
+        throw new Error('disk full')
+      }
+      send(MAIN_WINDOW_KEY, patch)
+      await partitions.overlay.afterPatch()
+    },
+    () => {}
+  )
+  const edit = (text: string) =>
+    save(ENV, {
+      draftsSet: { [KEY]: { ...file, dirtyDraftContent: text, startedHere: true } }
+    })
+  await expect(edit('first')).rejects.toThrow('disk full')
+  await Promise.all([
+    edit('more'),
+    edit('moved'),
+    save(ENV, { draftsRemove: [KEY] }),
+    edit('new'),
+    edit('newer')
+  ])
+  await restartOrca()
+  expect(keptFile()).toMatchObject({
+    dirtyDraftContent: 'newer',
+    strandedDrafts: [{ dirtyDraftContent: 'moved' }]
+  })
+})
