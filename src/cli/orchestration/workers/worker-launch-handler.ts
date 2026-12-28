@@ -36,6 +36,21 @@ import { resolveRecipientReference } from '../../tab-reference/copied-tab-refere
 import { refuseAgentServerRoute } from '../identity/agent-server-route'
 import { readWorkerStartWakeNote } from './worker-start-wake-note'
 
+function assertTokenLimitCapability(status: unknown): void {
+  const capabilities =
+    status && typeof status === 'object' && 'capabilities' in status ? status.capabilities : null
+  if (
+    !Array.isArray(capabilities) ||
+    !capabilities.includes(ORCHESTRATION_WORKER_TOKEN_LIMIT_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'The connected Orca runtime does not support --max-tokens, so nothing was started. Update or restart Orca and try again.',
+      { requestSent: false }
+    )
+  }
+}
+
 export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration worker-start': async (ctx) => {
     const { flags, client, cwd, json } = ctx
@@ -50,14 +65,8 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     if (model || effort || maxTokens) {
       const status = await client.call<RuntimeStatus>('status.get')
       const { capabilities } = status.result
-      if (
-        maxTokens &&
-        !capabilities?.includes(ORCHESTRATION_WORKER_TOKEN_LIMIT_RUNTIME_CAPABILITY)
-      ) {
-        throw new RuntimeClientError(
-          'incompatible_runtime',
-          'The connected Orca runtime does not support --max-tokens, so nothing was started. Update or restart Orca and try again.'
-        )
+      if (maxTokens) {
+        assertTokenLimitCapability(status.result)
       }
       if (
         (model || effort) &&
@@ -119,7 +128,18 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       client,
       flags,
       'orchestration.workerStart',
-      params
+      params,
+      // Checked again on the socket that carries the start: an older replacement would drop the limit.
+      maxTokens
+        ? {
+            requestSelection: {
+              paramsForStatus: (status) => {
+                assertTokenLimitCapability(status)
+                return params
+              }
+            }
+          }
+        : undefined
     )
       .catch(async (error: unknown) => {
         if (!flags.has('retry-request')) {

@@ -35,7 +35,11 @@ import type { WorkerStopOptions } from '../../../../../orchestration/db/worker-d
 import { errorMessage } from '../../../../../../../shared/errors/error-message'
 import { bounceStoppedWorkerUnreadMail } from '../../../../../orchestration/workers/reports/unread-worker-mail-bounce'
 
-export type StopMutation = RpcContext['orchestrationMutation']
+type OrchestrationMutation = NonNullable<RpcContext['orchestrationMutation']>
+/** A stop only forwards the request ID; Orca's own stops have no caller to name. */
+export type StopMutation =
+  | (Pick<OrchestrationMutation, 'requestId'> & Partial<OrchestrationMutation>)
+  | undefined
 
 /** Fence and stop exactly one Dispatch's worker, as worker-stop always has. */
 export async function stopSingleWorker(
@@ -64,7 +68,9 @@ export async function stopSingleWorker(
         requestId ? { orchestrationRequestId: requestId } : undefined,
         { expectedEnvironmentPairingRevision: server.pairingRevision }
       )
-    const begun = db.workerStops.beginWorkerStop(dispatchId, runtime.getRuntimeId())
+    const begun = db.workerStops.beginWorkerStop(dispatchId, runtime.getRuntimeId(), {
+      retryUnproven: options.retryUnproven
+    })
     if (begun.disposition === 'already_settled') {
       // Its host may still run helpers an earlier, partial stop left; a capable host stops them.
       const settled = settledReceipt(dispatchId, begun.worker.state)

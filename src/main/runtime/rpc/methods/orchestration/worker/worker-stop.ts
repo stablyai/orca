@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { afterWorkerStartWait } from './start/readiness/worker-start-waits'
 import { isWorkerAwaitingAgent } from '../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -38,7 +39,7 @@ export function stopWorkerAndHelpers(
   mutation: StopMutation,
   options: WorkerStopOptions = {}
 ): Promise<WorkerStopReceipt> {
-  return dedupeWorkerStop(runtime, dispatchId, async () => {
+  return dedupeWorkerStop(runtime, dispatchId, options, async () => {
     const stopped = await stopSingleWorker(runtime, dispatchId, mutation, options)
     const db = runtime.getOrchestrationDb()
     // An unproven stop whose process is gone ends its worker as abandoned.
@@ -58,7 +59,9 @@ export function stopWorkerAtTokenLimit(
   runtime: OrcaRuntimeService,
   dispatchId: string
 ): Promise<WorkerStopReceipt> {
-  return stopWorkerAndHelpers(runtime, dispatchId, undefined, {
+  // A new ID per try: a server replays the first answer to a repeated one, an unproven stop included.
+  const mutation = { requestId: `token-limit:${randomUUID()}` }
+  return stopWorkerAndHelpers(runtime, dispatchId, mutation, {
     retryUnproven: true,
     evenIfKept: true
   })
@@ -215,13 +218,15 @@ export async function stopHelperAfterStart(
 
 const activeStopByRuntime = new WeakMap<
   OrcaRuntimeService,
-  Map<string, Promise<WorkerStopReceipt>>
+  Map<string, { rules: string; receipt: Promise<WorkerStopReceipt> }>
 >()
 
-/** Coalesce same-runtime stops so only one closes; beginWorkerStop admits this epoch only to recover a row stranded by a dead runtime. */
+/** Coalesce same-runtime stops under the same rules so only one closes; under other rules, wait, then decide anew.
+ *  beginWorkerStop admits this epoch only to recover a row stranded by a dead runtime. */
 function dedupeWorkerStop(
   runtime: OrcaRuntimeService,
   dispatchId: string,
+  options: WorkerStopOptions,
   stop: () => Promise<WorkerStopReceipt>
 ): Promise<WorkerStopReceipt> {
   let active = activeStopByRuntime.get(runtime)
@@ -230,14 +235,16 @@ function dedupeWorkerStop(
     activeStopByRuntime.set(runtime, active)
   }
   const inFlight = active.get(dispatchId)
+  const rules = `${options.retryUnproven === true}:${options.evenIfKept === true}`
   if (inFlight) {
-    return inFlight
+    const again = () => dedupeWorkerStop(runtime, dispatchId, options, stop)
+    return inFlight.rules === rules ? inFlight.receipt : inFlight.receipt.then(again, again)
   }
   const started = stop().finally(() => {
-    if (active.get(dispatchId) === started) {
+    if (active.get(dispatchId)?.receipt === started) {
       active.delete(dispatchId)
     }
   })
-  active.set(dispatchId, started)
+  active.set(dispatchId, { rules, receipt: started })
   return started
 }

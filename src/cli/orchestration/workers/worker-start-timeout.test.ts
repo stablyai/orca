@@ -5,7 +5,10 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
-import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_TOKEN_LIMIT_RUNTIME_CAPABILITY
+} from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { getRuntimeMetadataPath } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { RuntimeClient } from '../../runtime/client'
 import { attachMutationRecovery } from '../../runtime/connection/client-error-recovery'
@@ -114,6 +117,40 @@ test('a lost worker-start reply returns the original receipt without another sta
     await new Promise<void>((resolve) => server.close(() => resolve()))
     await rm(profile, { recursive: true })
   }
+})
+
+test('a limited start is not sent to an older Orca that replaced the one checked first', async () => {
+  const client = new RuntimeClient(tmpdir(), 1_000, null, null)
+  const started = vi.fn()
+  vi.spyOn(client, 'call').mockImplementation(async (method, params, options) => {
+    const reply = (result: unknown) => ({
+      id: method,
+      ok: true as const,
+      result,
+      _meta: { runtimeId: 'runtime' }
+    })
+    if (method === 'status.get') {
+      return reply({ capabilities: [ORCHESTRATION_WORKER_TOKEN_LIMIT_RUNTIME_CAPABILITY] })
+    }
+    // The socket that carries the start now reaches an older Orca.
+    options?.requestSelection?.paramsForStatus({ capabilities: [] })
+    started(params)
+    return reply({ dispatchId: 'dispatch:unlimited', state: 'ready' })
+  })
+  await expect(
+    ORCHESTRATION_WORKER_LAUNCH_HANDLER['orchestration worker-start']({
+      flags: new Map<string, string | boolean>([
+        ['agent', 'codex'],
+        ['task', 'task:1'],
+        ['from', 'term_fixture'],
+        ['max-tokens', '1000']
+      ]),
+      client,
+      cwd: tmpdir(),
+      json: true
+    })
+  ).rejects.toMatchObject({ code: 'incompatible_runtime' })
+  expect(started).not.toHaveBeenCalled()
 })
 
 test('a paired server completed receipt is not returned as a local start', async () => {
