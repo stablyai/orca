@@ -1,0 +1,25 @@
+# SCRATCH, never merged: lab/links/RULE.md
+name: scratch link cost
+on:
+  push:
+    branches: [nwparker/scratch-link-cost]
+permissions:
+  contents: read
+jobs:
+  cpu:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/links }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24.22.3 }
+      - run: |
+          mkdir -p ~/w/out; cp lab/links/run.py ~/w; for f in lab/links/bundles/*.txt; do cp "$f" ~/w/out/"$(basename "$f" .txt)"; done
+          cp ~/w/out/main.cjs ~/w/out/same.cjs; cd ~/w; sha256sum out/*; python3 run.py 20 links-${{ matrix.n }}.json
+      - uses: actions/upload-artifact@v7
+        with: { name: 'links-${{ matrix.n }}', path: '~/w/links-*.json', retention-days: 14 }

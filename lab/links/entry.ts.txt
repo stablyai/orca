@@ -1,0 +1,36 @@
+import { Terminal } from './src/packages/xterm/src/headless/public/Terminal'
+const [, , fast, kind, passes] = process.argv
+const L = (i: number, id = '') => `\x1b]8;${id};https://example.test/src/file-${i}.ts\x1b\\file-${i}.ts\x1b]8;;\x1b\\`
+const K: any = {
+  each: (i: number) => `${L(i)} 120 changed\r\n`,
+  tenth: (i: number) => (i % 10 ? `line ${i} the quick brown fox jumps\r\n` : `${L(i)} 120 changed\r\n`),
+  id: (i: number) => `${L(i, 'id=n' + (i >> 1))} 120 changed\r\n`,
+  alt: (i: number) => `\x1b[${1 + (i % 38)};1H${L(i)} 120 changed\x1b[K`
+}
+;(Terminal as any).setFastPath(fast === '1')
+let text = ''
+for (let i = 0; i < 6000; i++) text += K[kind](i)
+if (kind === 'alt') text = '\x1b[?1049h' + text
+const chunks: string[] = []
+for (let i = 0; i < text.length; i += 4096) chunks.push(text.slice(i, i + 4096))
+const mk = () => new Terminal({ cols: 120, rows: 40, scrollback: 5000, allowProposedApi: true, logLevel: 'off' } as any)
+const feed = (t: any) => { for (const c of chunks) t._core.writeSync(c) }
+console.warn = () => {}
+const t = mk()
+for (let i = 0; i < 6; i++) feed(t)
+const n = +passes
+const c0 = process.cpuUsage()
+for (let i = 0; i < n; i++) feed(t)
+const c = process.cpuUsage(c0)
+t.dispose()
+const gc = (globalThis as any).gc
+if (process.argv[5] !== "mem") { console.log(JSON.stringify({ ms: (c.user + c.system) / 1000 / n })); process.exit(0) }
+gc(); gc()
+const used = () => { const m = process.memoryUsage(); return m.heapUsed + m.external }
+const b = used(); const keep: any[] = []
+for (let i = 0; i < 10; i++) { const u = mk(); feed(u); keep.push(u) }
+if (process.argv[5] !== "mem") { console.log(JSON.stringify({ ms: (c.user + c.system) / 1000 / n })); process.exit(0) }
+gc(); gc()
+const mem = (used() - b) / 10
+console.log(JSON.stringify({ ms: (c.user + c.system) / 1000 / n, mem, n: keep.length }))
+process.exit(0)
