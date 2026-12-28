@@ -27,6 +27,9 @@ import { authorAgentOf } from './owner-message-author-agent'
 const CALLERS = { phone: 'refused', teammate: 'refused' } as const
 const OWNER_ONLY = 'Only your owner reads and clears these, in Orca.'
 
+// A body file written on Windows reads the same as any other, so an unchanged one is no new wording.
+const fileText = (text: string | undefined): string | undefined => text?.replace(/\r\n?/g, '\n')
+
 function changed(context: RpcContext): void {
   context.runtime.parts.mail.notifyOwnerMessagesChanged()
 }
@@ -78,8 +81,7 @@ export const OWNER_MESSAGE_METHODS = [
         .ownerMessages.add(author, {
           kind,
           title,
-          // A body file written on Windows reads the same as any other.
-          body: (body ?? '').replace(/\r\n?/g, '\n'),
+          body: fileText(body) ?? '',
           replies,
           ...authorAgentOf(context.runtime, author)
         })
@@ -99,7 +101,7 @@ export const OWNER_MESSAGE_METHODS = [
       }
       const message = context.runtime.parts.orchestration
         .getOrchestrationDb()
-        .ownerMessages.update(kind, id, author, { title, body, replies })
+        .ownerMessages.update(kind, id, author, { title, body: fileText(body), replies })
       changed(context)
       return { message }
     }
