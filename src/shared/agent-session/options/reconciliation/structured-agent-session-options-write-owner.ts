@@ -122,10 +122,10 @@ function effortShownWithModel(
       ? view.record.values.effort?.value
       : savedEffort?.())
   const listed = (level: unknown) => kind.choices.find(({ value }) => value === level)?.value
-  return (
-    listed(saved) ??
-    (saved && saved !== 'none' && kind.defaultIsCliDefault ? listed(kind.defaultValue) : undefined)
-  )
+  // A saved effort the host did not answer with may give way to the launch arguments, not to a default.
+  const takesDefault =
+    saved !== 'none' && view.acceptedInputSources?.effort && kind.defaultIsCliDefault
+  return listed(saved) ?? (saved && takesDefault ? listed(kind.defaultValue) : undefined)
 }
 
 export type StructuredAgentSessionOptionWriteOptions = {

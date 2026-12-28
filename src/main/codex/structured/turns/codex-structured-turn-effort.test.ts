@@ -345,6 +345,7 @@ it('steers a bot kickoff into a turn that opens while a cold host lists its mode
 
 const EVERY_LEVEL = [...LEVELS, 'ultra', 'persistent']
 const WITH_PERSISTENT = 'model-with-persistent'
+const THIRD_MODEL = 'model-with-two-levels'
 const WITHOUT_PERSISTENT = row([...LEVELS, 'ultra'], 'low')
 const PICKED = { model: MODEL, effort: 'persistent' }
 
@@ -357,7 +358,8 @@ async function savedCodexChat(
   const { models } = await listCodexModelPages(async () => ({
     data: [
       { model: WITH_PERSISTENT, ...row(EVERY_LEVEL, 'medium') },
-      { model: MODEL, ...listed }
+      { model: MODEL, ...listed },
+      { model: THIRD_MODEL, ...row(['low', 'medium'], 'medium') }
     ],
     nextCursor: null
   }))
@@ -528,9 +530,10 @@ it('answers with the chat as it is once the launch arguments are read', async ()
 async function codexPicker(
   options: Record<string, string>,
   reply: (operation: SelectionOperation) => Promise<SelectionOutcome>,
-  hasStatus = true
+  hasStatus = true,
+  launchArgsSetEffort = false
 ) {
-  const { chat, models, state } = await savedCodexChat(options, async () => false)
+  const { chat, models, state } = await savedCodexChat(options, async () => launchArgsSetEffort)
   const controller = createStructuredSessionSelectionController(() => {})
   const writes: Record<string, string> = {}
   const view = () => structuredAgentSessionOptionView(state, undefined, controller.overlay())
@@ -698,4 +701,13 @@ it('adds no level to a model click while reasoning is off', async () => {
 
   expect(picker.sends()).toEqual({ model: MODEL, effort: undefined })
   expect(picker.writes).toEqual({ model: MODEL })
+})
+
+it('adds no default to a model click while the launch arguments set a level', async () => {
+  const picker = await codexPicker(PICKED, unanswered, true, true)
+
+  void picker.pickModelOnPhone(THIRD_MODEL)
+
+  expect(picker.sends()).toEqual({ model: THIRD_MODEL, effort: undefined })
+  expect(picker.writes).toEqual({ model: THIRD_MODEL })
 })
