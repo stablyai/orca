@@ -2,7 +2,6 @@
 import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
 import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
-import { ORCAD_MANAGED_REMOTE_PORT } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   type OrcadTerminalCensus,
   UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
@@ -237,13 +236,13 @@ async function countIncumbentTerminals(
   dependencies: WslOrcadIncumbentDependencies,
   options: OrcadTerminalCensusRequestOptions
 ): Promise<OrcadTerminalCensus> {
+  const port = orcadBoundPort(readiness)
+  if (port === null) {
+    return UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
+  }
   let forward: StartedPortForward | null = null
   try {
-    forward = await dependencies.listen(
-      args.slot.conn,
-      orcadBoundPort(readiness) ?? ORCAD_MANAGED_REMOTE_PORT,
-      args.context.target
-    )
+    forward = await dependencies.listen(args.slot.conn, port, args.context.target)
     // Use enrolled grants; startup offers would enroll a fresh device on every census.
     const offer = parsePairingCode(
       tunneledOrcadPairingCode(readiness, forward.entry.localPort, args.paired)

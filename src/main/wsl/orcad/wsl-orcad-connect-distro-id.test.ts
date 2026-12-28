@@ -82,7 +82,7 @@ vi.mock('./wsl-orcad-version-gc-memo', () => ({ pruneWslOrcadVersionsUntilClean:
 vi.mock('../../managed-server/activation/orcad-active-readiness', async (original) => ({
   ...(await original<object>()),
   assertActiveOrcadLive: () => {},
-  activeOrcadReadinessFromOutput: () => ({ boundEndpoint: null })
+  activeOrcadReadinessFromOutput: () => ({ boundEndpoint: 'ws://127.0.0.1:6768' })
 }))
 // The guest's answer to the serving probe: alive, ready, its pid, and how it was started.
 vi.mock('../../managed-server/install/orcad-remote-runtime-control', async (original) => ({

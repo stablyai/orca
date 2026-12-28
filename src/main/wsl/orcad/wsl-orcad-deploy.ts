@@ -58,6 +58,7 @@ import {
   leaveUnansweredWslBunServer,
   wakeWslBunServer
 } from './wsl-orcad-runtime-choice'
+import { OrcadActiveReadinessError } from '../../managed-server/activation/orcad-active-readiness'
 import { withLeftoversSetAside } from './wsl-orcad-set-aside-leftovers'
 import { withOwnBuildLaunchEnv } from './wsl-orcad-own-build-launch-env'
 import { WSL_NODE_RUNTIME_DOWNLOAD_BUDGET } from '../execution/wsl-node-runtime-download-budget'
@@ -307,6 +308,14 @@ async function launchOverTransport(
     fullVersion: string
     readiness: ServeReadiness
   }): Promise<Extract<WslOrcadLaunch, { outcome: 'ready' }>> {
+    const port = orcadBoundPort(serving.readiness)
+    // Never guess the preferred port: another Orca may own it.
+    if (port === null) {
+      throw new OrcadActiveReadinessError(
+        'unverifiable',
+        `The Orca server in ${name} hasn’t said which port it uses. Try again in a moment.`
+      )
+    }
     // Every ready connect ends here, adopted or already serving included: the host serves.
     endOrcadLaunchBlockStreaksOn(transport)
     // The serving probe already read it; an admission that serves an incumbent did not.
@@ -318,7 +327,7 @@ async function launchOverTransport(
       outcome: 'ready',
       distro: name,
       distroId: await distroId,
-      port: orcadBoundPort(serving.readiness) ?? ORCAD_MANAGED_REMOTE_PORT,
+      port,
       fullVersion: serving.fullVersion,
       pid,
       readiness: serving.readiness,
