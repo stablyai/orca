@@ -2458,6 +2458,12 @@
       }
     },
     "bots": {
+      "useWorkers": "Worker-Agenten verwenden",
+      "useWorkersDescription": "Bots geben Codearbeit an andere Agenten weiter, sodass mehrere Aufgaben gleichzeitig laufen können. Wenn deaktiviert, erledigen sie dies selbst.",
+      "trackTasks": "Aufgaben und Fragen verfolgen",
+      "defaultSaveFailed": "Diese Einstellung konnte für deine Bots nicht gespeichert werden.",
+      "trackTasksDescription": "Bots listen sie unter „Braucht dich“ und „In Bearbeitung“. Wenn deaktiviert, erscheinen sie nur im Chat.",
+      "onlyForBot": "Nur für {{name}}",
       "permissionDefaultTooltipTeamDisabled": "Dein Team hat „{{configured}}“ deaktiviert. Der Bot startet deshalb im Modus „{{mode}}“.",
       "fileChangedOnDisk": "{{file}} wurde auf dem Datenträger geändert.",
       "pictureCurrent": "Aktuelles Bild",
@@ -24999,7 +25005,8 @@
         "questionNotSent": "{{agent}} hat deine Frage nicht erhalten",
         "questionNotSentDetail": "Deine Frage ist noch in diesem Chat. /btw erneut senden, um es noch einmal zu versuchen.",
         "questionUnconfirmed": "{{agent}} konnte nicht bestätigen, dass der Nebenchat deine Frage erhalten hat",
-        "questionUnconfirmedDetail": "Vor einer erneuten Frage den Nebenchat prüfen. Deine Frage ist noch in diesem Chat."
+        "questionUnconfirmedDetail": "Vor einer erneuten Frage den Nebenchat prüfen. Deine Frage ist noch in diesem Chat.",
+        "pendingSwitch": "Nebenchats verwenden {{target}}. Zurückwechseln oder zuerst eine normale Nachricht senden, um den Agenten zu wechseln."
       },
       "urlRequest": {
         "title": "Anmeldung angefordert",

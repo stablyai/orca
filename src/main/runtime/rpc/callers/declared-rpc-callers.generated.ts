@@ -553,10 +553,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     teammate: { class: 'filtered', hostWindow: 'none' }
   },
   'bots.github.unlink': { phone: 'execution-host', teammate: 'accountWide' },
-  'bots.github.users': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
+  'bots.github.users': { phone: 'execution-host', teammate: 'accountWide' },
   'bots.googleSetup.answer': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
@@ -803,10 +800,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
   },
-  'bots.tools.details': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
+  'bots.tools.details': { phone: 'execution-host', teammate: 'refused' },
   'bots.tools.finishSignIn': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
@@ -820,10 +814,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
   },
-  'bots.tools.setHostMcpServers': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
+  'bots.tools.setHostMcpServers': { phone: 'execution-host', teammate: 'accountWide' },
   'bots.tools.signIn.cancel': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }

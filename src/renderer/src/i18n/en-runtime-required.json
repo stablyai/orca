@@ -2016,7 +2016,7 @@
         "moveCount_other": "Move {{count}} items to"
       },
       "snooze": {
-        "inHours_one": "In {{count}} hours",
+        "inHours_one": "In {{count}} hour",
         "inHours_other": "In {{count}} hours",
         "later": "Later today",
         "monday": "Monday",
