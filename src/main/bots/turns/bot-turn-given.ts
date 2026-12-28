@@ -18,6 +18,7 @@ import { type BotTurnSkills, skillsAfterCompaction } from '../skills/bot-turn-li
 import type { BotTurnCarried } from './bot-turn-carried'
 import type { BotTurnMemorySnapshot } from '../soul-memory/bot-turn-memory-receipt'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
+import { botMemoryGuide, botMemoryOnDemand } from '../soul-memory/bot-memory-on-demand'
 import { readBotHomeFiles, type BotHomeFiles } from './bot-preamble'
 import type { Held } from './bot-turn-context-types'
 import {
@@ -34,11 +35,12 @@ export type BotTurnGiven = BotTurnSkills & {
   /** What the agent knows of MEMORY.md (`botMemoryKnown`), so a change sends only its lines; null:
    *  unknown. */
   memoryText: string | null
+  memoryOnDemand: boolean
   /** The files as the chat last had them, so a post-compaction or post-rewind resend names only a
    *  file that actually changed. */
   lastHad: { soul: string | null; memory: string | null }
   /** Home file keys rendered into this launch's prompt, persisted when a fresh or rebuilt open confirms. */
-  launchedHomeKeys: { soul: string; memory: string }
+  launchedHomeKeys: { soul: string; memory: string; memoryOnDemand: boolean }
   /** memory/ as the agent has seen it; null: unknown, so the next turn takes it as seen. */
   topics: BotMemoryTopics | null
   /** memory/ when the running turn started (its key); null: unchecked. */
@@ -110,10 +112,13 @@ export function launchedBotTurnGiven(launch: {
   const { files, delivered, prior, resumed, recordedKeys } = launch
   const lastKeys = resumed ? (recordedKeys ?? launch.heldKeys) : undefined
   const launchedHomeKeys = { soul: fingerprint(files.soul), memory: fingerprint(files.memory) }
-  // A rewind wipes the record's rules receipt; ignore in-memory `prior` from before the rewind.
-  const rewound =
+  // Compaction can also clear the rules receipt, but only a rewind drops the saved mode.
+  const lostRulesReceipt =
     prior !== undefined && prior.orcaRules.recorded !== null && launch.orcaRules.recorded === null
-  const kept = resumed && !rewound ? prior : undefined
+  const kept = resumed && !lostRulesReceipt ? prior : undefined
+  const memoryOnDemand =
+    (!delivered ? (kept?.memoryOnDemand ?? lastKeys?.memoryOnDemand) : undefined) ??
+    botMemoryOnDemand(files.soul)
   const resumedKey = <K extends keyof AgentSessionBotContextKeys & keyof BotTurnGiven>(k: K) =>
     resumed ? (kept ? kept[k] : (recordedKeys?.[k] ?? null)) : null
   const soul = delivered ? launchedHomeKeys.soul : resumedKey('soul')
@@ -123,16 +128,19 @@ export function launchedBotTurnGiven(launch: {
     folder: launch.folder,
     soul,
     memory,
-    memoryText: delivered
-      ? botMemoryKnown(null, files.memory)
-      : memory !== null && kept?.memory === memory
-        ? kept.memoryText
-        : null,
+    memoryOnDemand,
+    memoryText: memoryOnDemand
+      ? null
+      : delivered
+        ? botMemoryKnown(null, files.memory)
+        : memory !== null && kept?.memory === memory
+          ? kept.memoryText
+          : null,
     lastHad: {
       soul: prior?.soul ?? prior?.lastHad.soul ?? lastKeys?.soul ?? null,
       memory: prior?.memory ?? prior?.lastHad.memory ?? lastKeys?.memory ?? null
     },
-    launchedHomeKeys,
+    launchedHomeKeys: { ...launchedHomeKeys, memoryOnDemand },
     topics: resumed ? (prior?.topics ?? null) : null,
     topicsAtStart: null,
     // A failed receipt write can leave a stale digest on disk. Trust only this host's live copy.
@@ -222,8 +230,15 @@ export function botTurnHomeUpdate(
   const soul = files.soul === undefined ? entry.soul : fingerprint(files.soul)
   const memory = files.memory === undefined ? entry.memory : fingerprint(files.memory)
   const memoryNow =
-    memory !== entry.memory ? botMemoryUpdateText(entry.memoryText, files.memory ?? null) : null
-  const topicsNow = entry.topics && topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
+    memory === entry.memory
+      ? null
+      : entry.memoryOnDemand
+        ? `[Orca: Refresh your MEMORY.md index. Recheck earlier facts before relying on them.]\n${botMemoryGuide(files.memory ?? null)}`
+        : botMemoryUpdateText(entry.memoryText, files.memory ?? null)
+  const topicsNow =
+    entry.topics && topics
+      ? botMemoryTopicsUpdateText(entry.topics, topics, entry.memoryOnDemand)
+      : null
   const soulNow = soul !== entry.soul ? botSoulUpdateText(files.soul, personTurn) : null
   // The row names only a file that differs from what the chat last had, not a resume's resend.
   const hadSoul = entry.soul ?? entry.lastHad.soul
@@ -266,7 +281,9 @@ export function botTurnHomeUpdate(
         ? {}
         : {
             memory,
-            memoryText: botMemoryKnown(entry.memoryText, files.memory),
+            memoryText: entry.memoryOnDemand
+              ? null
+              : botMemoryKnown(entry.memoryText, files.memory),
             memoryRecord,
             topics: topicsRead
           })

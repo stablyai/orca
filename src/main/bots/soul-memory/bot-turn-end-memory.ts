@@ -297,7 +297,7 @@ export function endBotTurnMemory(
           ...(settledAt !== null ? { lastTurnCompletedAt: settledAt, turnActive: false } : {}),
           ...(ownMemory
             ? {
-                memoryText: botMemoryKnown(now.memoryText, tagged.text),
+                memoryText: now.memoryOnDemand ? null : botMemoryKnown(now.memoryText, tagged.text),
                 memoryRecord: record.version(entry.botId)
               }
             : {})
