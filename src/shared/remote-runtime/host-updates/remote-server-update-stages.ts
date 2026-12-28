@@ -168,7 +168,12 @@ export async function downloadRemoteServerUpdate(
       ) {
         throw new Error('remote_update_status_unavailable')
       }
-      if (pinnedVersion && from.status.version !== pinnedVersion) {
+      // A retry confirms the failed release, even if the feed now offers another one.
+      const retryVersion = entry.phase === 'failed' ? entry.targetVersion : null
+      if (
+        (pinnedVersion && from.status.version !== pinnedVersion) ||
+        (retryVersion && from.status.version !== retryVersion)
+      ) {
         throw new Error('remote_update_version_mismatch')
       }
     }
