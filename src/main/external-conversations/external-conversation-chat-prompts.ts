@@ -288,11 +288,23 @@ export function chatPromptFacts(chats: ConversationChatHost | undefined) {
       const reads = await currentChat(chats)?.journalReads(sessionId)
       return (await reads?.latestTaskList()) ?? null
     },
-    answeredByCard: async (sessionId: string, question: string) => {
+    answeredByCard: async (
+      sessionId: string,
+      { promptId, question }: { promptId: string; question: string }
+    ) => {
       const reads = await currentChat(chats)?.journalReads(sessionId)
-      const body = (await reads?.promptItem('last'))?.body
-      const asked = { question, multiSelect: false, options: [] }
-      return body?.kind === 'message' && quotedByQueuedAnswer(asked, [messageWords(body)])
+      if (!reads) {
+        throw new Error('chat journal unavailable')
+      }
+      const [asked, newest] = await Promise.all([reads.item(promptId), reads.promptItem('last')])
+      return (
+        newest?.body.kind === 'message' &&
+        // An answer to the same question asked earlier isn't this one's.
+        newest.sequence >= (asked?.sequence ?? Infinity) &&
+        quotedByQueuedAnswer({ question, multiSelect: false, options: [] }, [
+          messageWords(newest.body)
+        ])
+      )
     },
     resolvedPrompt: async (sessionId: string, itemId: string) => {
       const reads = await currentChat(chats)?.journalReads(sessionId)

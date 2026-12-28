@@ -81,7 +81,8 @@ export class AnsweredPrompts {
   private readonly shown = new Map<string, ShownPrompt>()
   // The prompt each pane's conversation was last told of live (a snapshot's tells none).
   private readonly told = new Map<string, string>()
-  private readonly settling = new Set<string>()
+  /** The prompt each pane settles now; only its own read ends that. */
+  private readonly settling = new Map<string, ShownPrompt>()
   private readonly answeredHere = new Map<string, string>()
   private generation = 0
 
@@ -166,6 +167,12 @@ export class AnsweredPrompts {
     )
   }
 
+  private settled(paneKey: string, shown: ShownPrompt): void {
+    if (this.settling.get(paneKey) === shown) {
+      this.settling.delete(paneKey)
+    }
+  }
+
   settle(paneKey: string): void {
     const shown = this.shown.get(paneKey)
     if (!shown && !this.told.has(paneKey)) {
@@ -195,7 +202,7 @@ export class AnsweredPrompts {
         const generation = this.generation
         const close = (how: { answeredHere?: true; answered?: true }) => {
           if (generation === this.generation) {
-            this.settling.delete(paneKey)
+            this.settled(paneKey, shown)
             this.deps.emit({ ...shown, closed: true, ...how })
             this.next(paneKey)
           }
@@ -204,9 +211,9 @@ export class AnsweredPrompts {
           close(answeredHere ? { answeredHere: true } : {})
           return
         }
-        this.settling.add(paneKey)
+        this.settling.set(paneKey, shown)
         void this.deps
-          .answeredByCard(linked.link.sessionId, shown.prompt.question)
+          .answeredByCard(linked.link.sessionId, shown.prompt)
           .catch(() => true)
           .then((answered) => close(answered ? { answered: true } : {}))
       }
@@ -215,13 +222,13 @@ export class AnsweredPrompts {
     // Working again, or on to another prompt (they leave the list only answered): answered in Orca.
     if (this.working(paneKey) || (first !== undefined && first !== shown.prompt.promptId)) {
       this.shown.delete(paneKey)
-      this.settling.add(paneKey)
+      this.settling.set(paneKey, shown)
       const generation = this.generation
       const emit = (item: AgentJournalRenderItem | null, unanswered = false) => {
         if (generation !== this.generation) {
           return
         }
-        this.settling.delete(paneKey)
+        this.settled(paneKey, shown)
         if (!unanswered) {
           const label = answeredWith(item)
           this.deps.emit({ ...shown, answered: true, ...(label ? { answeredWith: label } : {}) })

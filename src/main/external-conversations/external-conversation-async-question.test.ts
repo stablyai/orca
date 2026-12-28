@@ -562,6 +562,17 @@ describe('non-blocking async question state rule', () => {
     ],
     ['Skip', (r) => r.skip('ask-2'), true],
     ['/clear', (r) => r.clearChat(), true],
+    [
+      'Skip of the same question asked again',
+      async (r) => {
+        r.deliverHumanMessage(answer('Which color?'))
+        await r.flush()
+        r.ask('ask-3', [{ title: 'Which color?', options: ['Red', 'Blue'] }])
+        await r.flush()
+        r.skip('ask-3')
+      },
+      true
+    ],
     ['another message typed in Orca', (r) => r.deliverHumanMessage('Run the tests'), true],
     ["Orca's question card", (r) => r.deliverHumanMessage(answer('Which color?')), false],
     [
@@ -582,7 +593,7 @@ describe('non-blocking async question state rule', () => {
     r.refresh()
     await r.flush()
 
-    const told = r.events.findLast((e) => e.kind === 'prompt' && e.prompt.promptId === 'ask-2')
+    const told = r.events.findLast((e) => e.kind === 'prompt')
     const sentTo = (...features: string[]) => told && toConnectorEvent(told, new Set(features))
     // What the released app sends, and all a cloud that doesn't list the word is sent.
     const older = sentTo('prompts.audience')
