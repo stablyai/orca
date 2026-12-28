@@ -348,10 +348,10 @@
       "certificateVerificationFailed": "Orca 无法验证 {{value0}} 的证书",
       "proceedUnsafe": "仍然继续(不安全)",
       "connecting": "正在连接…",
-      "certificateChallengeExpired": "此证书审批已过期，请重试该页面以请求新的审批",
-      "certificateChallengeChanged": "证书请求已更改，请重试该页面并查看新的警告",
-      "certificateProceedFailed": "Orca 无法批准此证书请求，请重试该页面后再试，",
-      "certificateChallengeUnavailable": "此证书请求已不可用，请重试该页面以重新请求",
+      "certificateChallengeExpired": "此证书审批已过期。请重新加载页面以请求新的审批。",
+      "certificateChallengeChanged": "证书请求已更改。请重新加载页面并查看新的警告。",
+      "certificateProceedFailed": "Orca 无法批准此证书请求。请重新加载页面，然后再试。",
+      "certificateChallengeUnavailable": "此证书请求已不可用。请重新加载页面以发起新的证书请求。",
       "thisAddress": "此地址",
       "cantReachHost": "无法访问 {{value0}}",
       "cantLoadPage": "无法加载此页面",
@@ -401,8 +401,8 @@
       "openLink": "打开链接",
       "username": "用户名",
       "password": "密码",
-      "cookieImportTitleSingle": "代理请求使用你的 {{site}} 登录状态",
-      "cookieImportTitleMany": "代理请求使用 {{count}} 个网站的登录状态",
+      "cookieImportTitleSingle": "智能体请求使用你的 {{site}} 登录状态",
+      "cookieImportTitleMany": "智能体请求使用 {{count}} 个网站的登录状态",
       "cookieImportDescription": "从 {{source}} 导入 {{sites}} 的 Cookie 到此配置文件。不会影响其他网站。",
       "cookieRefreshDescription": "从 {{source}} 刷新此配置文件中 {{sites}} 的 Cookie。不会影响其他网站。",
       "dontAllow": "不允许",
@@ -767,7 +767,7 @@
       "unsent": "未发送"
     },
     "receipt": {
-      "cancelled": "取消",
+      "cancelled": "已取消",
       "cancelledBy": "于 {{device}} 取消",
       "emptyAnswer": "空回答",
       "resolved": "已解决",
@@ -845,14 +845,14 @@
       "settingsLocked": "本轮结束后将解锁模型设置",
       "workingAnnouncement": "智能体正在工作。本轮结束后将解锁模型设置",
       "title": "聊天选项",
-      "agent": "代理",
-      "agentLabel": "代理，{{value}}"
+      "agent": "智能体",
+      "agentLabel": "智能体，{{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "默认",
       "notReportedMarker": "未上报",
       "moreModels": "更多模型",
-      "fewerModels": "较少模型",
+      "fewerModels": "收起",
       "permissionModesNeedNewerOrca": "这里的所有聊天使用相同的权限。按聊天选择模式需要更新的版本。",
       "legacyTag": "旧版"
     },
@@ -1745,7 +1745,7 @@
       "hostUnsupported": "{{host}} 暂不支持切换智能体",
       "serverUnsupported": "此服务器暂不支持切换智能体",
       "hostUnreachable": "无法连接到 {{host}}",
-      "loadFailed": "无法加载代理"
+      "loadFailed": "无法加载智能体"
     },
     "turnSummary": {
       "fileEdited": "已编辑 1 个文件",
@@ -4821,7 +4821,7 @@
     },
     "useQuickCommands": {
       "loadFailed": "加载快捷命令失败",
-      "saveFailed": "保存快速命令失败"
+      "saveFailed": "保存快捷命令失败"
     },
     "useSessionTerminalSendActions": {
       "inputTooLarge": "输入内容过大（最大 256 KiB）",
@@ -7706,7 +7706,7 @@
         "filterBot": "Bot",
         "needsYouCount": "{{count}} 项需要你",
         "workingCount": "{{count}} 个进行中",
-        "filterShow": "显示来自以下位置的项目",
+        "filterShow": "显示来自以下位置的事项",
         "filterEverywhere": "所有位置",
         "allClearInGroup": "{{group}} 中暂无事项需要你",
         "showEverywhere": "显示所有位置",
@@ -8399,7 +8399,7 @@
         "merged": "已合并",
         "draft": "草稿",
         "closed": "已关闭",
-        "open": "打开",
+        "open": "开放",
         "checksPassing": "检查通过",
         "checksFailing": "检查失败",
         "checksPending": "检查进行中",
@@ -9154,7 +9154,7 @@
       "errors": {
         "signedOut": "要连接 {{service}}，请先让 {{host}} 登录 Orca Cloud",
         "accountChanged": "{{host}} 的 Orca 登录已变更。请重新开始",
-        "notRouted": "{{service}} 的页面必须在 Orca 中 {{host}} 的浏览器里打开。请重新连接 {{host}}，然后重新开始",
+        "notRouted": "{{service}} 的页面必须在 {{host}} 上的 Orca 浏览器中打开。请重新连接 {{host}}，然后重新开始",
         "updateMobile": "请更新 Orca Mobile 以从此手机连接 {{service}}。"
       }
     },
@@ -9505,7 +9505,7 @@
       "groupMentionAmbiguous": "请先修正有歧义的机器人提及，再发送",
       "groupMentionUnavailable": "请先修正不可用或有歧义的机器人提及，再发送",
       "groupReplierNotMember": "请先在“回复：”中选择一位房间成员",
-      "groupMailNeverStarted": "这封邮件从未开始一轮对话",
+      "groupMailNeverStarted": "这条消息从未开始一轮对话",
       "groupRemoteCompact": "{{name}} 在 {{host}} 上运行，无法从此处压缩",
       "groupRemoteUnreachable": "无法连接 {{host}}。{{detail}}",
       "groupRemoteUnreachableRetry": "无法连接 {{host}}。{{detail}} 重新发布即可重试",
@@ -9892,7 +9892,7 @@
       "account": "账户",
       "linkedAs": "已关联为",
       "defaultBot": "处理我的请求的默认 bot",
-      "opensOnHost": "将在 Orca 中 {{host}} 的浏览器里打开",
+      "opensOnHost": "将在 {{host}} 上的 Orca 浏览器中打开",
       "signedInAs": "已以 {{who}} 身份登录",
       "continueOn": "在 {{host}} 上继续",
       "openSignInPage": "打开登录页面",
