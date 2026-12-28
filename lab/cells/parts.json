@@ -1,0 +1,12 @@
+{
+  "from": "52391253520",
+  "runners": [],
+  "linux": ["ubuntu-24.04", "ubuntu-24.04-arm"],
+  "mac": [],
+  "windows": [],
+  "n": [1, 2, 3, 4, 5, 6],
+  "macn": [],
+  "rounds": "12",
+  "memory": 1,
+  "arms": "base,same,lines,options,lazy,parser"
+}
