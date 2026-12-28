@@ -7,6 +7,7 @@ import { structuredAgentSessionTabId } from '#shared/agent-session/view/structur
 import { isChatTabDrawnByThisWindow } from '@/lib/workspace/ownership/chat-tab-window'
 import { subscribeWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { NativeChatViewTabContext } from '@/components/native-chat/pane/ownership/native-chat-view-memory'
+import { supersedeOpenRecovery } from '@/lib/links/link-open-request'
 
 export type BotItemQuestionChatTarget = {
   hostId: ExecutionHostId
@@ -170,10 +171,12 @@ export function completeBotItemQuestionFailure(target: BotItemQuestionChatTarget
 }
 
 export function beginBotItemQuestionOpen(): number {
+  supersedeOpenRecovery()
   return cancelQuestion(true)
 }
 
 export function beginFreshBotItemQuestionOpen(): number {
+  supersedeOpenRecovery()
   return cancelQuestion()
 }
 

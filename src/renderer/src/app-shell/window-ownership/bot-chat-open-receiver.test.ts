@@ -20,7 +20,7 @@ vi.mock('@/lib/workspace/ownership/window-ownership-client', async (orig) => ({
   ...(await orig<object>()),
   waitForInitialOwnershipSync: ownershipSync
 }))
-vi.mock('sonner', () => ({ toast: { info: vi.fn(), error: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() } }))
 vi.mock('@/components/bots/chats/bot-session-open', () => ({
   openBotChatTab: vi.fn(async () => true)
 }))
@@ -49,6 +49,14 @@ const question = (questionId: string) =>
   })
 const openedQuestions = () =>
   vi.mocked(openBotChatTab).mock.calls.map((call) => call[4]?.questionId ?? null)
+
+function restoreApi(api: PropertyDescriptor | undefined): void {
+  if (api) {
+    Object.defineProperty(window, 'api', api)
+  } else {
+    Reflect.deleteProperty(window, 'api')
+  }
+}
 
 beforeEach(() => {
   ownershipSync.mockResolvedValue(undefined)
@@ -135,6 +143,171 @@ it('keeps a workspace selection made after a question reaches the window listene
     } else {
       Reflect.deleteProperty(window, 'api')
     }
+  }
+})
+
+it('offers a non-action recovery notice for an ambiguous buffered question and clears it on a newer question', async () => {
+  const pending = Promise.withResolvers<BotOpenRequest | null>()
+  const api = Object.getOwnPropertyDescriptor(window, 'api')
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: { ownership: { consumePendingBotOpen: () => pending.promise } }
+  })
+  const unsubs: (() => void)[] = []
+  try {
+    installBotOpenRoutingListener(unsubs)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }))
+    pending.resolve(question('ambiguous'))
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledOnce())
+    expect(toast.error).toHaveBeenCalledWith(expect.any(String), {
+      id: 'pending-bot-question-failed'
+    })
+    expect(openedQuestions()).toEqual([])
+    beginBotItemQuestionOpen()
+    expect(toast.dismiss).toHaveBeenCalledWith('pending-bot-question-failed')
+  } finally {
+    unsubs.forEach((stop) => stop())
+    restoreApi(api)
+  }
+})
+
+it('does not offer a buffered question after a newer local question', async () => {
+  const pending = Promise.withResolvers<BotOpenRequest | null>()
+  const api = Object.getOwnPropertyDescriptor(window, 'api')
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: { ownership: { consumePendingBotOpen: () => pending.promise } }
+  })
+  const unsubs: (() => void)[] = []
+  try {
+    installBotOpenRoutingListener(unsubs)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }))
+    beginBotItemQuestionOpen()
+    pending.resolve(question('older'))
+    await pending.promise
+    await Promise.resolve()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(openedQuestions()).toEqual([])
+  } finally {
+    unsubs.forEach((stop) => stop())
+    restoreApi(api)
+  }
+})
+
+it('reports an ambiguous question consumed after its listener was disposed', async () => {
+  const pending = Promise.withResolvers<BotOpenRequest | null>()
+  const api = Object.getOwnPropertyDescriptor(window, 'api')
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: { ownership: { consumePendingBotOpen: () => pending.promise } }
+  })
+  const unsubs: (() => void)[] = []
+  try {
+    installBotOpenRoutingListener(unsubs)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }))
+    unsubs.forEach((stop) => stop())
+    pending.resolve(question('ambiguous'))
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledOnce())
+    expect(openedQuestions()).toEqual([])
+  } finally {
+    restoreApi(api)
+  }
+})
+
+it('lets a newer routed question replace an ambiguous buffered question', async () => {
+  const pending = Promise.withResolvers<BotOpenRequest | null>()
+  let receive: ((value: BotOpenRequest) => void) | undefined
+  const api = Object.getOwnPropertyDescriptor(window, 'api')
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: {
+      ownership: {
+        consumePendingBotOpen: () => pending.promise,
+        onBotOpen: (listener: typeof receive) => ((receive = listener), () => {})
+      }
+    }
+  })
+  const unsubs: (() => void)[] = []
+  try {
+    installBotOpenRoutingListener(unsubs)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }))
+    receive?.(question('newer'))
+    pending.resolve(question('older'))
+    await vi.waitFor(() => expect(openedQuestions()).toEqual(['newer']))
+    expect(toast.error).not.toHaveBeenCalled()
+  } finally {
+    unsubs.forEach((stop) => stop())
+    restoreApi(api)
+  }
+})
+
+it('opens a buffered question after an automatic restore without input', async () => {
+  const pending = Promise.withResolvers<BotOpenRequest | null>()
+  const api = Object.getOwnPropertyDescriptor(window, 'api')
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: { ownership: { consumePendingBotOpen: () => pending.promise } }
+  })
+  const unsubs: (() => void)[] = []
+  try {
+    installBotOpenRoutingListener(unsubs)
+    runAsAutomaticWorkspaceOpen(() => useAppStore.setState({ activeWorktreeId: 'restored' }))
+    pending.resolve(question('restored'))
+    await vi.waitFor(() => expect(openedQuestions()).toEqual(['restored']))
+    expect(toast.error).not.toHaveBeenCalled()
+  } finally {
+    unsubs.forEach((stop) => stop())
+    restoreApi(api)
+  }
+})
+
+it('does not open a consumed question after a replacement listener observes newer input', async () => {
+  const pending = Promise.withResolvers<BotOpenRequest | null>()
+  const api = Object.getOwnPropertyDescriptor(window, 'api')
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: { ownership: { consumePendingBotOpen: () => pending.promise } }
+  })
+  const first: (() => void)[] = []
+  const next: (() => void)[] = []
+  try {
+    installBotOpenRoutingListener(first)
+    first.forEach((stop) => stop())
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: { ownership: { onBotOpen: () => () => {} } }
+    })
+    installBotOpenRoutingListener(next)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }))
+    pending.resolve(question('older'))
+    await pending.promise
+    await Promise.resolve()
+    expect(openedQuestions()).toEqual([])
+    expect(toast.error).not.toHaveBeenCalled()
+  } finally {
+    next.forEach((stop) => stop())
+    restoreApi(api)
+  }
+})
+
+it('reports a consumed question if the listener is disposed before its handler loads', async () => {
+  let receive: ((value: BotOpenRequest) => void) | undefined
+  const api = Object.getOwnPropertyDescriptor(window, 'api')
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: {
+      ownership: { onBotOpen: (listener: typeof receive) => ((receive = listener), () => {}) }
+    }
+  })
+  const unsubs: (() => void)[] = []
+  try {
+    installBotOpenRoutingListener(unsubs)
+    receive?.(question('consumed'))
+    unsubs.forEach((stop) => stop())
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledOnce())
+    expect(openedQuestions()).toEqual([])
+  } finally {
+    restoreApi(api)
   }
 })
 afterEach(() => {
