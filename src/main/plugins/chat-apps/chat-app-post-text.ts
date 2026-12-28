@@ -26,7 +26,7 @@ type Place = Shows & { inLink?: true; isAddress?: boolean }
 /** An answer in the small Markdown every chat app plugin knows: what the app cannot show of headings,
  *  tables, HTML and pictures becomes text and links, names ring nobody, the rest stays as written.
  *  Tags that may ring are still marked: see `takeTags`. */
-export async function toPostMarkdown(markdown: string, shows: Shows): Promise<string> {
+async function toPostMarkdown(markdown: string, shows: Shows): Promise<string> {
   try {
     const source = markTags(markdown)
     const root = (await loadMarkdownParser()).parse(source)
@@ -229,6 +229,17 @@ export function cutPosts(
     rest = left
   }
   return [...posts, rest].filter((post) => post.trim())
+}
+
+/** A text as Markdown in posts that the app takes. `nameOf`: only for what the assistant itself wrote;
+ *  nothing else may ring somebody. */
+export async function toPosts(
+  text: string,
+  limits: ChatConnected['limits']['text'],
+  nameOf?: NameOf
+): Promise<string[]> {
+  const shows = { rich: limits.rich, ...(limits.mentions && nameOf ? { nameOf } : {}) }
+  return cutPosts(await toPostMarkdown(text, shows), limits)
 }
 
 /** For a post that got too long in the format of the app; null when there is nothing left to cut. */
