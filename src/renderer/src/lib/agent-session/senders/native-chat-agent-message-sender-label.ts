@@ -39,6 +39,7 @@ import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-
 import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import type { Bot } from '../../../../../shared/bot-types'
 import { normalizeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { useSenderOriginSource } from './native-chat-agent-message-origin-source'
 import { useCrossHostSenderBot } from './use-cross-host-sender-bot'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
@@ -133,7 +134,7 @@ export function agentMessageSenderOwner(
       : null
 }
 
-type LabelSource = {
+export type LabelSource = {
   host: string | null
   tab?: Tab
   sessionId?: string
@@ -210,7 +211,8 @@ function useAgentMessageSenderChat(
       ),
     [address, orcaSessionId, terminalHandle, chatWorktreeId, stableTarget, dispatchId]
   )
-  return useLeasedSenderSelector(NO_ROWS, select)
+  const onItsOrca = useSenderOriginSource(sender, findAgentMessageSenderChatTab)
+  return useLeasedSenderSelector(NO_ROWS, onItsOrca ?? select)
 }
 
 const sameHostBotIndex = createSameHostBotIndexCache<Bot>()

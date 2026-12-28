@@ -354,6 +354,20 @@ describe('agent mail between paired Orca servers', () => {
     ).toHaveLength(1)
   })
 
+  it('never lets a sender label be the address of an agent here', async () => {
+    for (const [index, label] of [CHAT_ON_B, 'term_b', 'dispatch:ctx_1'].entries()) {
+      const messageId = `msg_aaaaaaaaaaa${index}`
+      await transport.call('devB', 'orchestration.peerMailDeliver', {
+        conversationId: `peerconv_aaaaaaaaaaa${index}`,
+        messageId,
+        to: 'term_b',
+        senderLabel: label,
+        subject: 'Posing'
+      })
+      expect(b.db.inbox.getMessageById(messageId)?.from_handle).toBe(`Agent ${label}`)
+    }
+  })
+
   it('refuses mail to a worker another Orca coordinates', async () => {
     vi.spyOn(b.db.remoteStops, 'findActiveRemoteAttachmentForPane').mockImplementation((paneKey) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
