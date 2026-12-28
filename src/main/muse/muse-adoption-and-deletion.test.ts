@@ -16,7 +16,10 @@ import { managedDataAccountResumeEnv } from '#shared/agent-launch/environment/ma
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { deleteAiVaultSessionFile } from '../ai-vault/deletion/session-delete'
 import { validateAiVaultSessionDeleteTarget } from '../ai-vault/deletion/session-delete-target'
-import { resolveLocalAiVaultScanRoots } from '../ai-vault/discovery/ai-vault-scan-roots'
+import {
+  resetAiVaultSessionSourcesForTests,
+  resolveLocalAiVaultScanRoots
+} from '../ai-vault/discovery/ai-vault-scan-roots'
 import {
   getManagedDataAccountService,
   ManagedDataAccountService
@@ -65,6 +68,7 @@ afterEach(async () => {
 })
 
 async function withIsolatedHost<T>(run: () => Promise<T>): Promise<T> {
+  resetAiVaultSessionSourcesForTests()
   const fakeHome = join(root, 'home')
   const userData = join(root, 'userData')
   await mkdir(fakeHome, { recursive: true })
