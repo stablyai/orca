@@ -119,7 +119,10 @@ function delimiterAppearsOnlyInHeader(
     ) ||
     (!hasConsistentCsvColumns(sampled) &&
       appearsOnlyInHeader(
-        sampleCsvDelimiterCounts(text, ',', truncated, { ignoreDecimalCommas: true })
+        sampleCsvDelimiterCounts(text, ',', truncated, {
+          ignoreDecimalCommas: true,
+          semicolonOpensField: true
+        })
       ))
   )
 }

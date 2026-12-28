@@ -67,6 +67,11 @@ it.each([
     ';'
   ],
   [
+    'decimal prices and a comma in a quoted note on the same row',
+    'Item, size;Price, EUR;Notes, tags\nTea;1,25;"green, loose"\nCoffee;2,50;"dark"\n',
+    ';'
+  ],
+  [
     'decimal commas quoted only in the last column',
     'Price, EUR;Net\n1,50;"1,20"\n2,00;"1,60"\n',
     ';'
