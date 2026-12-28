@@ -147,19 +147,22 @@ export async function rerunPRCheck(
       admitted = true
       signal?.throwIfAborted()
       if (target.kind === 'verify') {
-        const response = await ghExecFileAsync(['api', jobPath], { ...ghOptions, signal }).catch(
-          (err: unknown) => {
-            // A workflow reporter can create a check that has no corresponding Actions job.
-            if (
-              target.allowRerequest &&
-              !(err instanceof Error && err.name === 'AbortError') &&
-              /\(HTTP 404\)\s*$/i.test(extractExecError(err).stderr)
-            ) {
-              return null
-            }
-            throw err
+        const response = await ghExecFileAsync(['api', jobPath], {
+          ...ghOptions,
+          signal,
+          idempotent: false,
+          wslUrgent: false
+        }).catch((err: unknown) => {
+          // A workflow reporter can create a check that has no corresponding Actions job.
+          if (
+            target.allowRerequest &&
+            !(err instanceof Error && err.name === 'AbortError') &&
+            /\(HTTP 404\)\s*$/i.test(extractExecError(err).stderr)
+          ) {
+            return null
           }
-        )
+          throw err
+        })
         signal?.throwIfAborted()
         if (response === null) {
           rerequest = true

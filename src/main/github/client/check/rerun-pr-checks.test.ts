@@ -1,12 +1,14 @@
 import { expect, it, vi } from 'vitest'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { execFileCaptureToTermination } from '../../../git/command-runner/process-capture/exec-file-capture'
+import { acquire, hasSpareSlot, release } from '../../execution/github-operation-slots'
 import { resolveRerunCheckTarget } from '#shared/github/checks/rerun-check-target'
 import type { GitHubRerunPRCheckInput } from '#shared/github/checks/check-types'
 import { rerunPRCheck, rerunPRChecks } from './rerun-pr-checks'
 
-vi.mock('../../../git/command-runner/hosted-cli/gh-exec-file', async (original) => ({
-  ...(await original<Record<string, unknown>>()),
-  ghExecFileAsync: vi.fn()
+vi.mock('../../../git/command-runner/hosted-cli/gh-exec-file', { spy: true })
+vi.mock('../../../git/command-runner/process-capture/exec-file-capture', () => ({
+  execFileCaptureToTermination: vi.fn()
 }))
 vi.mock('../../repositories/github-api-repository', async (original) => ({
   ...(await original<Record<string, unknown>>()),
@@ -168,4 +170,29 @@ it('propagates cancellation during verification even when a job response arrives
   await expect(requestCheck({ url: job }, verified, new AbortController())).rejects.toMatchObject({
     name: 'AbortError'
   })
+})
+
+it('releases the slot after one rate-limited verification without posting a rerun', async () => {
+  vi.mocked(ghExecFileAsync).mockReset()
+  const capture = vi.mocked(execFileCaptureToTermination).mockClear()
+  capture.mockRejectedValue(
+    Object.assign(new Error('gh failed'), { stderr: 'gh: Too Many Requests (HTTP 429)' })
+  )
+  // With two slots held, hasSpareSlot changes as verification takes and releases the third.
+  await Promise.all([acquire(), acquire()])
+  try {
+    const result = await rerunPRCheck('/repo', { url: job })
+    expect(result.ok).toBe(false)
+    expect(hasSpareSlot()).toBe(true)
+    expect(capture.mock.calls.map(([, args]) => args)).toEqual([
+      ['api', 'repos/acme/widgets/actions/jobs/202']
+    ])
+    expect(vi.mocked(ghExecFileAsync).mock.calls[0][1]).toMatchObject({
+      idempotent: false,
+      wslUrgent: false
+    })
+  } finally {
+    release()
+    release()
+  }
 })
