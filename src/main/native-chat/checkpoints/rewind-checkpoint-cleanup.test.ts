@@ -291,6 +291,33 @@ describe('RewindCheckpoint cleanup admission tier, absence classification, and n
       expect(await chatsLeft(storage)).toEqual(['sess-RemovedToo'])
     })
 
+    it('keeps the rows when wsl.exe fails, which does not mean the repository is gone', async () => {
+      const { storage } = createSqliteStorage()
+      let now = 10_000
+      const service = new RewindCheckpointService(storage, silentLogger, () => now)
+      await leaveRow(storage, 'Ubuntu')
+      wsl.running.add('Ubuntu')
+      gitExecOverride = async () => {
+        throw Object.assign(new Error('wsl.exe failed'), {
+          code: 4294967295,
+          stdout: '',
+          stderr: ''
+        })
+      }
+
+      await service.drainDeletingCheckpoints()
+      expect(await chatsLeft(storage)).toEqual(['sess-Ubuntu'])
+
+      // Retried only after the delay, and then cleaned.
+      const callsBefore = recordedGitCalls.length
+      gitExecOverride = async () => ({ stdout: '', stderr: '' })
+      await service.drainDeletingCheckpoints()
+      expect(recordedGitCalls).toHaveLength(callsBefore)
+      now += 60_000
+      await service.drainDeletingCheckpoints()
+      expect(await chatsLeft(storage)).toEqual([])
+    })
+
     it('runs no second Git call once the distro stopped', async () => {
       const { storage } = createSqliteStorage()
       const service = new RewindCheckpointService(storage, silentLogger, () => 10_000)
