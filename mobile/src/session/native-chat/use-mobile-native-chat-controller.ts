@@ -9,6 +9,7 @@ import { useMobileNativeChatMessageSend } from './transcript/sending/use-mobile-
 import { useMobileNativeChatSessionOptionController } from './input/session-options/use-mobile-native-chat-session-option-controller'
 import { useMobileNativeChatSessionLane } from './conversation/use-mobile-native-chat-session-lane'
 import { useMobileStructuredNativeChatSendBridge } from './composer/delivery/use-mobile-structured-native-chat-send-bridge'
+import { useMobileNativeChatPendingHistory } from './transcript/ingestion/use-mobile-native-chat-pending-history'
 import { useMobileNativeChatTerminalTurn } from './transcript/ingestion/use-mobile-native-chat-terminal-turn'
 import type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
 import { useMobileBridgeChatPromptWrites } from './input/prompts/use-mobile-bridge-chat-prompt-writes'
@@ -155,6 +156,10 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     onSendResolved
   })
 
+  useMobileNativeChatPendingHistory(
+    showNativeChat && !activeChatStructured ? nativeChatSession : null,
+    chatPending
+  )
   const terminalTurn = useMobileNativeChatTerminalTurn({
     status: nativeChatStatus,
     resolution: activeChatResolution,
