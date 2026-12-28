@@ -1,4 +1,4 @@
-import { readKiroAccountStatus } from '../../../../kiro/kiro-account-status'
+import { readKiroAccountStatus } from './kiro-account-status'
 import { defineMethod, notShared } from '../../core'
 
 export const KIRO_ACCOUNT_METHOD = defineMethod({

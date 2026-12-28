@@ -207,6 +207,8 @@ export async function structuredAgentHostLaunchSources(
 ): Promise<{
   accountHome: AgentSessionAccountHome
   env: Record<string, string>
+  resolveEnv: () => Promise<Record<string, string>>
+  refreshEnvironmentAfterMiss: (askedAt: number) => Promise<void>
   commandSettings: StructuredAgentCommandSettings
   dataDirectory: string
 }> {
@@ -227,6 +229,9 @@ export async function structuredAgentHostLaunchSources(
   return {
     accountHome: await runtime.resolveStructuredAgentAccountHome(agent),
     env: await environment.resolveAgentEnvironment(agent),
+    // Reread after a missing-program refresh; `env` above is the capture from this call.
+    resolveEnv: () => environment.resolveAgentEnvironment(agent),
+    refreshEnvironmentAfterMiss: environment.refreshAfterMissingProgram,
     commandSettings: settings,
     // The chat host's own state root (ensureStructuredAgentSessionHost).
     dataDirectory: getProfileUserDataPath()

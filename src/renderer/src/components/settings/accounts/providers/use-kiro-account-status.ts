@@ -32,7 +32,8 @@ export function useKiroAccountStatus(environmentId: string | null): {
       runtimeTargetForOwnerEnvironment(environmentId),
       'accounts.kiroStatus',
       undefined,
-      { signal: controller.signal }
+      // A miss can wait on a shell capture, and whoami itself waits up to 15s.
+      { signal: controller.signal, abortableLocal: true, responseTimeoutMs: 60_000 }
     ).then(
       (status) => settle({ kind: 'read', status }),
       (error: unknown) =>

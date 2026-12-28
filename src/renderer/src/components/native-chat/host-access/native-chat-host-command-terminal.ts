@@ -75,13 +75,25 @@ async function isCommandTabStillRunning(
   return inspectionShowsSameRunningCommand(inspection, expected)
 }
 
+/** The caller already told the user why this terminal must not open. */
+export class HostCommandCancelled extends Error {}
+
+export type HostCommandTerminalOptions = {
+  /** Local tab shell. Pair with `forceHostRuntime` when the workspace would otherwise enter WSL. */
+  shellOverride?: string
+  forceHostRuntime?: boolean
+  /** Remote Windows shell, sent only when the host can apply one. */
+  shell?: string
+}
+
 /** Opens a visible terminal in `worktreeId` on that host running `command`; null `environmentId` is this app. */
 export function openHostCommandTerminal(
   environmentId: string | null,
   worktreeId: string,
   groupId: string | undefined,
   command: string,
-  readEnv?: () => Promise<Record<string, string> | undefined>
+  readEnv?: () => Promise<Record<string, string> | undefined>,
+  options?: HostCommandTerminalOptions
 ): Promise<boolean> {
   let inFlightKey: string | null = null
   return (async () => {
@@ -115,6 +127,7 @@ export function openHostCommandTerminal(
           targetGroupId: groupId,
           command,
           ...(env && { env }),
+          ...(options?.shell && { shell: options.shell }),
           viewMode: 'terminal',
           activate: true
         },
@@ -129,9 +142,10 @@ export function openHostCommandTerminal(
       }
     } else {
       const store = useAppStore.getState()
-      const tab = store.createTab(worktreeId, groupId, undefined, {
+      const tab = store.createTab(worktreeId, groupId, options?.shellOverride, {
         pendingStartup: { command, ...(env && { env }) },
-        viewMode: 'terminal'
+        viewMode: 'terminal',
+        ...(options?.forceHostRuntime ? { forceHostRuntime: true } : {})
       })
       openCommandTabs.set(key, { tabId: tab.id, createdAt: Date.now() })
       store.setActiveTabType('terminal', worktreeId)
@@ -139,7 +153,10 @@ export function openHostCommandTerminal(
     }
     return true
   })()
-    .catch(() => {
+    .catch((error: unknown) => {
+      if (error instanceof HostCommandCancelled) {
+        return false
+      }
       toast.error(
         translate(
           'auto.store.slices.worktrees.localBaseRefUnshallowFailed',

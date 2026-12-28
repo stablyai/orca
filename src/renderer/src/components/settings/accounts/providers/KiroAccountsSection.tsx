@@ -76,7 +76,10 @@ function KiroAccountDetails({
             : t('accounts.kiro.signedOut', 'Not signed in to Kiro CLI')}
         </p>
         <p className="text-xs text-muted-foreground">
-          {t('accounts.kiro.signInHint', 'Sign in opens a terminal that runs this command:')}
+          {t(
+            'accounts.kiro.signInHint',
+            'Sign in opens a terminal that runs this command. Refresh after it finishes.'
+          )}
         </p>
         <code className="block font-mono text-xs break-words text-foreground">
           {agentSessionSignInDisplayCommand('kiro', { remote })}
@@ -120,9 +123,9 @@ export function KiroAccountsSection({
   const server = hostNamed ? host.label : null
   const email = signedIn ? status.email : null
 
-  const signIn = (signInEnv: Record<string, string>): void => {
+  const signIn = (): void => {
     setOpening(true)
-    void openKiroSignIn(host.owner, signInEnv).finally(() => setOpening(false))
+    void openKiroSignIn(host.owner, refresh).finally(() => setOpening(false))
   }
 
   return (
@@ -172,11 +175,7 @@ export function KiroAccountsSection({
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {status?.state === 'signedOut' ? (
-            <Button
-              size="xs"
-              disabled={opening || loading}
-              onClick={() => signIn(status.signInEnv)}
-            >
+            <Button size="xs" disabled={opening || loading} onClick={() => signIn()}>
               {opening ? <LoadingSpinner className="size-3" /> : <LogIn className="size-3" />}
               {t('accounts.kiro.signIn', 'Sign in')}
             </Button>

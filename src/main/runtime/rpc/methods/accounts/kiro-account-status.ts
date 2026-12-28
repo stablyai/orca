@@ -3,13 +3,13 @@ import { isAbsolute } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { KiroAccountStatus } from '#shared/agent-accounts/kiro-account-status'
 import { processEnvWithoutAgentSession } from '#shared/agent-launch/startup/parent-agent-session-env'
-import { resolveAcpLaunchInvocation } from '../acp/launch/acp-structured-launch-resolution'
-import { isAgentSessionPreSpawnError } from '../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
-import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
-import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../runtime/agent-session/environment/structured-session-child-env'
-import { structuredAgentHostLaunchSources } from '../runtime/agent-session/launch/structured-agent-launch-support'
-import { KIRO_LAUNCH_SPEC } from './kiro-acp-launch-spec'
-import { KIRO_WHOAMI_ARGS, parseKiroWhoami } from './kiro-whoami'
+import { resolveAcpLaunchInvocation } from '../../../../acp/launch/acp-structured-launch-resolution'
+import { KIRO_LAUNCH_SPEC } from '../../../../kiro/kiro-acp-launch-spec'
+import { KIRO_WHOAMI_ARGS, parseKiroWhoami } from '../../../../kiro/kiro-whoami'
+import { isAgentSessionPreSpawnError } from '../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import { resolveProviderChildEnv } from '../../../../provider-process/provider-process-launch'
+import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../../../agent-session/environment/structured-session-child-env'
+import { structuredAgentHostLaunchSources } from '../../../agent-session/launch/structured-agent-launch-support'
 
 const WHOAMI_TIMEOUT_MS = 15_000
 const WHOAMI_MAX_OUTPUT_BYTES = 64 * 1024
@@ -23,7 +23,8 @@ export async function readKiroAccountStatus(
   try {
     const sources = await structuredAgentHostLaunchSources('kiro', runtime, release.signal)
     const invocation = await resolveAcpLaunchInvocation(KIRO_LAUNCH_SPEC, sources.accountHome, {
-      resolveEnvironment: async () => sources.env,
+      resolveEnvironment: () => sources.resolveEnv(),
+      refreshEnvironmentAfterMiss: sources.refreshEnvironmentAfterMiss,
       resolveCommandSettings: () => sources.commandSettings,
       dataDirectory: sources.dataDirectory,
       operation: { signal }
