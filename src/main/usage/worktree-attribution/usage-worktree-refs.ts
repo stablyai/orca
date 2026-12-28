@@ -1,22 +1,34 @@
-import { z } from 'zod'
-import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { UsageWorktreeRef } from './usage-worktree-metadata'
 import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
 
-const worktreeRowSchema = lazyZodSchema(() =>
-  z.object({
-    repoId: z.string(),
-    worktreeId: z.string(),
-    path: z.string(),
-    canonicalPath: z.string().nullish(),
-    targetUnavailable: z.literal(true).optional(),
-    displayName: z.string()
-  })
-)
-const fingerprintSchema = lazyZodSchema(() => z.array(z.string()))
-
 type FingerprintWorktree = UsageScanWorktreeRef & { targetUnavailable?: true }
+
+function parseWorktreeRow(raw: unknown): FingerprintWorktree | null {
+  if (!isPlainRecord(raw)) {
+    return null
+  }
+  const { repoId, worktreeId, path, displayName, canonicalPath, targetUnavailable } = raw
+  if (
+    typeof repoId !== 'string' ||
+    typeof worktreeId !== 'string' ||
+    typeof path !== 'string' ||
+    typeof displayName !== 'string' ||
+    (canonicalPath != null && typeof canonicalPath !== 'string') ||
+    (targetUnavailable !== undefined && targetUnavailable !== true)
+  ) {
+    return null
+  }
+  const row: FingerprintWorktree = { repoId, worktreeId, path, displayName }
+  if (canonicalPath !== undefined) {
+    row.canonicalPath = canonicalPath
+  }
+  if (targetUnavailable === true) {
+    row.targetUnavailable = true
+  }
+  return row
+}
 
 export function parseWorktreeFingerprintRows(
   fingerprint: string | null
@@ -25,17 +37,20 @@ export function parseWorktreeFingerprintRows(
     return null
   }
   try {
-    const rows = fingerprintSchema.safeParse(JSON.parse(fingerprint))
-    if (!rows.success) {
+    const rows: unknown = JSON.parse(fingerprint)
+    if (!Array.isArray(rows)) {
       return null
     }
     const parsed = new Map<string, FingerprintWorktree>()
-    for (const row of rows.data) {
-      const worktree = worktreeRowSchema.safeParse(JSON.parse(row))
-      if (!worktree.success) {
+    for (const row of rows) {
+      if (typeof row !== 'string') {
         return null
       }
-      parsed.set(row, worktree.data)
+      const worktree = parseWorktreeRow(JSON.parse(row))
+      if (!worktree) {
+        return null
+      }
+      parsed.set(row, worktree)
     }
     return parsed
   } catch {

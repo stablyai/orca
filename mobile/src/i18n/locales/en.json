@@ -7775,6 +7775,7 @@
       "kindGithub": "GitHub thread",
       "kindAutomation": "Automation run",
       "kindSide": "Side chat",
+      "personHome": "{{name}}’s Home",
       "replyingState": "Replying",
       "showMoreWorkers_one": "Show {{count}} more worker",
       "showMoreWorkers_other": "Show {{count}} more workers",
@@ -8084,7 +8085,8 @@
         "later": "Later today",
         "monday": "Monday",
         "week": "In a week",
-        "inHours": "In {{count}} hours"
+        "inHours_one": "In {{count}} hour",
+        "inHours_other": "In {{count}} hours"
       },
       "readFailedTitle": "Couldn’t load items",
       "ask": {

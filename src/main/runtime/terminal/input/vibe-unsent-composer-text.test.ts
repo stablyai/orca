@@ -39,7 +39,7 @@ async function show(ptyId: string, screen?: string): Promise<void> {
 function deliveryHold(ptyId: string) {
   return evaluatePtyDeliveryHold({
     ptyId,
-    facts: runtime.terminalRunFacts,
+    facts: runtime.parts.records.terminalRunFacts,
     state: runtime.parts.screens.terminalScreens.wholeModel(ptyId),
     hydrationPending: false,
     agent: 'mistral-vibe',

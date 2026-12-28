@@ -117,7 +117,9 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
           orchestrationCallerIdentity(runtime, {
             handle: params.from ?? '',
             session: orchestrationCaller,
-            paneKey: orchestrationCaller ? undefined : runtime.getTerminalPaneKey(params.from ?? '')
+            paneKey: orchestrationCaller
+              ? undefined
+              : runtime.parts.records.getTerminalPaneKey(params.from ?? '')
           })
         ),
         body: params.body
@@ -156,7 +158,9 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
           orchestrationCallerIdentity(runtime, {
             handle: params.from ?? '',
             session: orchestrationCaller,
-            paneKey: orchestrationCaller ? undefined : runtime.getTerminalPaneKey(params.from ?? '')
+            paneKey: orchestrationCaller
+              ? undefined
+              : runtime.parts.records.getTerminalPaneKey(params.from ?? '')
           })
         ),
         body: params.body
@@ -233,7 +237,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       : await prepareGroupMailBinding(runtime, inGroup ? orchestrationCaller : undefined)
     const senderDispatchId = db.dispatchLookup.getActiveDispatchForIdentity(
       replyFrom,
-      runtime.getTerminalPaneKey(replyFrom) ?? undefined
+      runtime.parts.records.getTerminalPaneKey(replyFrom) ?? undefined
     )?.id
     // Read before the reply is stored, so a reply to one's own mail never counts as newer mail.
     const supersededWarning = supersededReplyWarning(db, original)
@@ -316,7 +320,10 @@ function refuseNewlyLegacyAttachedSender(
   const from = original.from_handle
   // Cheap first for a terminal handle; a session address names its terminal only through the resolver.
   const session = from.startsWith(ORCA_SESSION_ADDRESS_PREFIX) || isOrcaSessionId(from)
-  if (!session && !legacyAttachmentRefusal(db, from, runtime.getLiveTerminalPaneKey(from))) {
+  if (
+    !session &&
+    !legacyAttachmentRefusal(db, from, runtime.parts.records.getLiveTerminalPaneKey(from))
+  ) {
     return
   }
   const current = resolveBareOrchestrationRecipient({

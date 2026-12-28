@@ -21,7 +21,9 @@ export async function readAntigravityListedEfforts(
   try {
     // Any other saved method lists a chat's own account, while a terminal runs agy's login.
     if (
-      !savedChatAuthIsPersonal(runtime.requireStore().getSettings().antigravityChatAuth) ||
+      !savedChatAuthIsPersonal(
+        runtime.parts.host.requireStore().getSettings().antigravityChatAuth
+      ) ||
       !(await runtime.parts.workers.startsOrchestrationAgentOnNativeHost(
         agent,
         await resolveTarget()
