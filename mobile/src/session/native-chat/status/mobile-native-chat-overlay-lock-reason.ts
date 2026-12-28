@@ -18,8 +18,9 @@ export function mobileNativeChatOverlayInputLockReason(
   if (leaseLockReason) {
     return leaseLockReason
   }
-  if (!isMobileNativeChatAgentConfirmed(tab)) {
-    return 'waiting'
+  // An exit clears the live status that confirms the agent; its notice still offers it back.
+  if (agentExited) {
+    return 'agent-exited'
   }
-  return agentExited ? 'agent-exited' : null
+  return isMobileNativeChatAgentConfirmed(tab) ? null : 'waiting'
 }
