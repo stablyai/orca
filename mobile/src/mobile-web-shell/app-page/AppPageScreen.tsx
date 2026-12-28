@@ -1,59 +1,47 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Linking, View } from 'react-native'
-import { useQueryClient } from '@tanstack/react-query'
 import { useIsFocused, useNavigation, useRouter, type Href } from 'expo-router'
 import {
   OrcaMobileWebShellView,
   type OrcaMobileWebShellViewHandle
 } from '../../../modules/orca-mobile-web-shell/src/index'
 import { parseMobileWebShellLoadState } from '../../../modules/orca-mobile-web-shell/src/load-state'
-import { loadHostCatalog } from '../../host-catalog/host-store'
 import { useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
-import { useNativeDeviceVerbs } from '../../platform/use-native-device-verbs'
-import { useNativeImageActions } from '../../platform/image-actions/native-image-actions'
-import { useOpenHostStackRoute } from '../../navigation/use-open-host-stack-route'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { useRpcClientContext } from '../../transport/connection/client-context'
-import { BRIDGE_APP_VERB } from '../bridge/app-page/bridge-app-page'
-import type { BridgeNativeVerb } from '../bridge/native-capabilities/bridge-native-verbs'
-import { readComputerFrame, tagComputerFrame } from '../bridge/app-page/computer-frames'
+import { tagComputerFrame } from '../bridge/app-page/computer-frames'
 import { createBridgeHost } from '../host-bridge/bridge-host'
-import type { BridgeHost } from '../host-bridge/bridge-host-contract'
 import { playPageHaptic } from '../native-capabilities/page-haptics'
-import { usePageAppPresence } from '../page-document/use-page-app-presence'
-import { claimHomeSparePage, takeAppPage } from '../page-document/home-spare-page'
 import { usePageFoldDivision } from '../page-geometry/page-fold-division'
 import { cancelledShellNavigationTarget } from '../routing/cancelled-navigation-target'
 import { useShellPageBack } from '../routing/use-shell-page-back'
-import { useShellPageStorageRefresh } from '../page-storage/use-shell-page-storage-refresh'
-import { mintShellSessionId } from '../session/shell-session-id'
 import type { AppPageGeneration } from './app-page-generation'
-import { createComputerBridges, type ComputerBridges } from './computer-bridges'
+import { createComputerBridges } from './computer-bridges'
 import { offlineRpcClient } from './offline-rpc-client'
-import { serveAppAct } from './serve-app-act'
+import { useAppPageFrames } from './use-app-page-frames'
+import { useAppPageSession } from './use-app-page-session'
+import { useAppPageVerbs } from './use-app-page-verbs'
+import { usePublishAppPageState } from './use-publish-app-page-state'
 import { serveComputerVerb } from './serve-computer-verb'
 import { useAppPageFacts } from './use-app-page-facts'
 import { usePageRecovery } from './use-page-recovery'
 import { useLaunchInit } from './use-launch-init'
 import { useAppPageStorage } from './use-app-page-storage'
 
-// How far from the edge a swipe back may start while something on the page is dragged sideways.
-const EDGE_SWIPE = 32
+function openUrl(url: string): void {
+  void Linking.openURL(url).catch((error: unknown) =>
+    console.warn('[app-page] could not open a URL for the page', { url, error })
+  )
+}
 
-// Answered per computer (serve-computer-verb.ts), or only on a computer's own page.
-const COMPUTER_VERBS = [
-  'native.storage.read',
-  'native.pdf.view',
-  'native.document.view',
-  'native.file.share',
-  'native.store.rows',
-  'native.video.save'
-] as const
-
-const isComputerVerb = (verb: BridgeNativeVerb): verb is (typeof COMPUTER_VERBS)[number] =>
-  COMPUTER_VERBS.some((known) => known === verb)
+function followOutside(url: string): void {
+  const target = cancelledShellNavigationTarget(url)
+  if (target !== null) {
+    openUrl(target)
+  }
+}
 
 const noParams = (): Record<string, string> => ({})
 
@@ -96,10 +84,7 @@ export function AppPageScreen({
   const styles = useThemedStyles(stylesSheet)
   const router = useRouter()
   const navigation = useNavigation()
-  const queryClient = useQueryClient()
   const connections = useRpcClientContext()
-  const openHostStackRoute = useOpenHostStackRoute()
-  const openInHostDocument = useOpenHostStackRoute(true)
   const colorScheme = useMobileColorScheme()
   const uiLocale = useMobileUiLocale()
   const keyboardInset = Math.max(0, useKeyboardOcclusion())
@@ -109,84 +94,17 @@ export function AppPageScreen({
   const focused = useIsFocused()
   const { facts, rereadComputers } = useAppPageFacts(focused, launchTap)
   const storage = useAppPageStorage(pathname)
-  // Null for the instant it takes to learn whether this page is already loading.
-  const [sessionId, setSessionId] = useState<string | null>(null)
-  useEffect(() => {
-    let stale = false
-    void takeAppPage(generation.directory, pathname)
-      .then((loading) => loading ?? claimHomeSparePage(generation.directory))
-      .then((loading) => {
-        if (!stale) {
-          setSessionId((held) => held ?? loading ?? mintShellSessionId())
-        }
-      })
-    return () => {
-      stale = true
-    }
-  }, [generation.directory, pathname])
+  const { sessionId, renew } = useAppPageSession(generation.directory, pathname)
   const [backClaimed, setBackClaimed] = useState(false)
   const viewRef = useRef<OrcaMobileWebShellViewHandle | null>(null)
-  const hostRef = useRef<BridgeHost | null>(null)
-  const computersRef = useRef<ComputerBridges | null>(null)
-  // What the page said before the stored values were in: its ready, and more from one already drawing.
-  const earlyFramesRef = useRef<string[]>([])
-  const receiveRef = useRef((json: string): void => {
-    const tagged = readComputerFrame(json)
-    if (hostRef.current === null) {
-      earlyFramesRef.current.push(json)
-    } else if (tagged === null) {
-      hostRef.current.receive(json)
-    } else if (tagged !== 'malformed') {
-      computersRef.current?.receive(tagged)
-    }
+  const { hostRef, computersRef, earlyFramesRef, receiveRef } = useAppPageFrames()
+  const serveNativeVerb = useAppPageVerbs({
+    sessionId,
+    readFacts: () => latestRef.current.facts,
+    rereadComputers,
+    keepLaunchPicture: () => saveLaunchInit(true),
+    filled: () => latestRef.current.onFilled?.()
   })
-  const serveDeviceVerb = useNativeDeviceVerbs(sessionId, '', false)
-  const serveImageAction = useNativeImageActions(sessionId)
-
-  const openUrl = (url: string): void => {
-    void Linking.openURL(url).catch((error: unknown) =>
-      console.warn('[app-page] could not open a URL for the page', { url, error })
-    )
-  }
-  const serveNativeVerb = (verb: BridgeNativeVerb, verbParams: unknown): Promise<unknown> => {
-    if (verb === BRIDGE_APP_VERB) {
-      return serveAppAct(verbParams, {
-        connections,
-        queryClient,
-        rereadComputers,
-        openPairing: (code) => router.push({ pathname: '/pair-confirm', params: { code } }),
-        isPaired: (hostId) =>
-          latestRef.current.facts.computers?.some(({ id }) => id === hostId) === true,
-        isRemovable: (hostId) =>
-          latestRef.current.facts.computers?.find(({ id }) => id === hostId)?.removable === true,
-        renewComputer: async (hostId) => {
-          const host = (await loadHostCatalog()).find(({ id }) => id === hostId)
-          if (host?.openedBy === undefined) {
-            return false
-          }
-          router.push({
-            pathname: '/open-computer',
-            params: { key: host.publicKeyB64, renew: '1' }
-          })
-          return true
-        },
-        keepLaunchPicture: () => saveLaunchInit(true),
-        backFromEdgeOnly: (on) =>
-          navigation.setOptions({
-            gestureResponseDistance: on ? { end: EDGE_SWIPE } : undefined
-          }),
-        filled: () => latestRef.current.onFilled?.(),
-        openComputerScreen: (hostId, target, inHostDocument) =>
-          (inHostDocument ? openInHostDocument : openHostStackRoute)(hostId, target)
-      })
-    }
-    if (verb === 'native.image.act') {
-      return serveImageAction(verbParams)
-    }
-    return isComputerVerb(verb)
-      ? Promise.reject(new Error(`${verb} belongs to a computer`))
-      : serveDeviceVerb(verb, verbParams)
-  }
   const latest = {
     facts,
     storage,
@@ -210,7 +128,7 @@ export function AppPageScreen({
     restart: () => {
       earlyFramesRef.current = []
       setBackClaimed(false)
-      setSessionId(mintShellSessionId())
+      renew()
     },
     giveUp: onFailed
   })
@@ -313,21 +231,14 @@ export function AppPageScreen({
     storageReady
   ])
 
-  useEffect(() => hostRef.current?.publishAppFacts(), [facts])
-  useShellPageStorageRefresh(
-    storage.refresh,
-    useCallback(() => hostRef.current?.publishStorage(), [])
-  )
-  useEffect(() => hostRef.current?.publishColorScheme(colorScheme), [colorScheme])
-  useEffect(() => hostRef.current?.publishUiLocale(uiLocale), [uiLocale])
-  useEffect(() => hostRef.current?.publishKeyboardInset(keyboardInset), [keyboardInset])
-  useEffect(
-    () => hostRef.current?.publishSafeAreaInsets(fold.safeAreaInsets),
-    [fold.safeAreaInsets]
-  )
-  useEffect(() => hostRef.current?.publishPageGeometry(fold.geometry), [fold.geometry])
-  useEffect(() => hostRef.current?.publishFoldDivision(fold.division), [fold.division])
-  usePageAppPresence('', (frame) => hostRef.current?.sendAppFrame(frame))
+  usePublishAppPageState(hostRef, {
+    facts,
+    refreshStorage: storage.refresh,
+    colorScheme,
+    uiLocale,
+    keyboardInset,
+    fold
+  })
   useShellPageBack({
     claimed: backClaimed,
     isFocused: () => navigation.isFocused(),
@@ -350,12 +261,7 @@ export function AppPageScreen({
           backEdgeSwipe={backClaimed}
           onBackEdgeSwipe={() => hostRef.current?.sendBack()}
           onBridgeMessage={({ nativeEvent: { json } }) => receiveRef.current(json)}
-          onExternalNavigation={(event) => {
-            const target = cancelledShellNavigationTarget(event.nativeEvent.url)
-            if (target !== null) {
-              openUrl(target)
-            }
-          }}
+          onExternalNavigation={({ nativeEvent: { url } }) => followOutside(url)}
           onLoadState={(event) => {
             const load = parseMobileWebShellLoadState(event.nativeEvent)
             if (load?.state === 'failed') {
