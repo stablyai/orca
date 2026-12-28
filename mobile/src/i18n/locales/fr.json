@@ -5605,7 +5605,7 @@
         "tidied_other": "{{count}} lignes rangées",
         "tidied_many": "{{count}} lignes rangées",
         "tidyUp": "Rangement · Annuler remet MEMORY.md dans son état d’avant le rangement",
-        "undo": "Annuler"
+        "undo": "Annulation"
       },
       "githubStatus": {
         "notInstalled": "Orca non installé",
@@ -9049,7 +9049,7 @@
         "exists": "est présent",
         "missing": "est absent",
         "text": "le corps contient « {{text}} »",
-        "subject": "concerne {{subject}}",
+        "subject": "cela concerne {{subject}}",
         "and": ", et "
       },
       "everyCall": "Chaque appel",
@@ -9120,8 +9120,8 @@
       "projectsMany": "{{count}} projets trouvés : {{names}}",
       "githubReading": "GitHub : lecture de vos PR ouvertes…",
       "githubDone": "GitHub : votre travail examiné",
-      "githubOne": "GitHub : 1 PR ouverte à vous",
-      "githubMany": "GitHub : {{count}} PR ouvertes à vous",
+      "githubOne": "GitHub : vous avez 1 PR ouverte",
+      "githubMany": "GitHub : vous avez {{count}} PR ouvertes",
       "linearReading": "Linear : lecture de vos issues ouvertes…",
       "linearDone": "Linear : vos issues examinées",
       "linearMore": "Linear : plus de {{count}} issues ouvertes qui vous sont assignées",
@@ -9339,7 +9339,7 @@
       "defaultProfile": "profil par défaut",
       "profile": "profil",
       "agent": "agent",
-      "rowDetail": "{{app}} {{kind}}",
+      "rowDetail": "{{kind}} {{app}}",
       "bringOver": "Importer",
       "otherApp": "Une autre app…",
       "noneFoundNote": "Aucun bot trouvé dans OpenClaw (~/.openclaw), Hermes (~/.hermes) ou OpenBot.",
@@ -9354,7 +9354,7 @@
       "newBot": "Nouveau bot",
       "nameAnother": "Nommer un nouveau bot",
       "update": "Mettre à jour {{bot}}",
-      "updateDraft": "Importe tout ce qui est nouveau de {{name}} dans {{app}}.",
+      "updateDraft": "Importez les nouveautés de {{name}} depuis {{app}}.",
       "keysStay": "Les clés et identifiants restent sur place",
       "lookingOn": "Recherche sur {{host}}…",
       "foundOn": "Bots trouvés sur {{host}} : {{count}}",
@@ -9562,7 +9562,7 @@
       "groupBotGone": "Un bot sélectionné n’est plus disponible.",
       "groupLocalOnly": "Les groupes ne prennent en charge pour l’instant que les bots de cet hôte local.",
       "groupChanged": "Le groupe a changé. Rouvrez cette boîte de dialogue et réessayez.",
-      "groupReplierGone": "Choisissez un membre actuel dans Réponses du salon.",
+      "groupReplierGone": "Choisissez un membre actuel sous « Réponses : ».",
       "groupEmptyBeforeThread": "Tous les bots ont quitté ce groupe. Ajoutez un bot avant de démarrer un fil.",
       "groupNeedsLocalBot": "Ce groupe a besoin d’au moins un bot sur cet ordinateur.",
       "groupNameTaken": "{{name}} est déjà dans ce groupe. Les membres doivent avoir des noms différents pour que les mentions restent sans ambiguïté.",
@@ -9775,7 +9775,7 @@
       "previewFile": "Aperçu de {{name}}",
       "outsideSkillWith": "Hors de {{project}} · {{description}}",
       "outsideSkill": "Hors de {{project}}",
-      "duplicateSkill": "Même nom, dans {{folder}} · non partagée",
+      "duplicateSkill": "Même nom, dans {{folder}} · non partagé",
       "all": "Tous",
       "memoryLimit": "Jusqu’à {{count}} fichiers",
       "flagOnLine": "{{flag}} à la ligne {{line}}",
@@ -9909,11 +9909,11 @@
       "needsUpdate": "Pour ajouter des personnes depuis {{services}}"
     },
     "usageLimit": {
-      "continuesAt": "Reprend à {{time}}",
+      "continuesAt": "Reprise : {{time}}",
       "reachedTitle": "Limite d'utilisation atteinte",
       "resetsDetail": "Réinitialisation : {{time}}",
-      "continues": "Reprend à {{time}}",
-      "hitLimit": "Limite atteinte · réinitialisation à {{time}}"
+      "continues": "Reprise : {{time}}",
+      "hitLimit": "Limite atteinte · réinitialisation : {{time}}"
     },
     "new": {
       "failed": "Impossible de créer le bot",
