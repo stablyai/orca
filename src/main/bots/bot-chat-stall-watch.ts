@@ -95,7 +95,22 @@ export class BotChatStallWatch {
       unsubscribe()
       return
     }
-    watch.unsubscribe = unsubscribe
+    // An agent still retrying a busy provider is working, though its journal stays quiet.
+    const stopRetries = this.journal.observeRetries?.(sessionId, () =>
+      this.retried(sessionId, watch)
+    )
+    watch.unsubscribe = () => {
+      stopRetries?.()
+      unsubscribe()
+    }
+  }
+
+  private retried(sessionId: string, watch: Watch): void {
+    if (this.watches.get(sessionId) === watch) {
+      watch.activityAt = this.now()
+      watch.fired = undefined
+      this.schedule(sessionId, watch)
+    }
   }
 
   /** Whether `turn` is still the silent one: same turn, no tool or prompt since, past the limit. */

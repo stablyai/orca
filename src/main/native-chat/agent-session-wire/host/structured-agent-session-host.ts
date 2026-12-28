@@ -320,6 +320,8 @@ export class StructuredAgentSessionHost {
   /** Opens the conversation at rest, starting no agent; Orca's own notes write through it. */
   conversation = (sessionId: string) => this.lifetime.conversation(sessionId)
   observeConversationPublications = this.sessions.observeConversationPublications
+  observeRetries = (id: string, onRetry: () => void) =>
+    this.clientDelivery.subscribers.observeRetries(id, onRetry)
   forkBoundary: Background['forkBoundary'] = (...a) => this.background.forkBoundary(...a)
   savedContent = (sessionId: string) => this.background.savedContent(sessionId)
   /** A conversation's bounded journal reads, opened at rest. */

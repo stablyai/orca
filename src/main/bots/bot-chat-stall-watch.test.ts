@@ -19,11 +19,16 @@ function rig() {
   let onItems: (items: AgentJournalRenderItem[]) => void = () => {}
   const emit = (items: AgentJournalRenderItem[]) => onItems(items)
   let seeded: (state: 'ready' | 'ended') => void = () => {}
+  let retry = () => {}
   const journal: ChatModelWaitJournal = {
     observe: (_id, items, onSeed) => {
       onItems = (next) => items(next)
       seeded = onSeed
       return () => {}
+    },
+    observeRetries: (_id, onRetry) => {
+      retry = onRetry
+      return () => (retry = () => {})
     }
   }
   const hung: HungBotTurn[] = []
@@ -66,7 +71,7 @@ function rig() {
     emit([item('turn', { kind: 'turn', turnId: 't1', state: 'running', startedAt: 0 })])
     seeded('ready')
   }
-  return { watch, hung, emit, item, advance, start }
+  return { watch, hung, emit, item, advance, start, retry: () => retry() }
 }
 
 describe('a bot chat stall watch', () => {
@@ -108,8 +113,9 @@ describe('a bot chat stall watch', () => {
     }
     let publish: (event: unknown) => void = () => {}
     setStructuredAgentSessionHost(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the journal watch reads only this host call.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the journal watch reads only these host calls.
       {
+        observeRetries: () => () => {},
         observeConversationPublications: (
           _id: string,
           sink: { next: (event: unknown) => void }
@@ -183,6 +189,18 @@ describe('a bot chat stall watch', () => {
     emit([item('tool', { kind: 'tool-call', name: 'bash', state: 'running', input: {} })])
     advance(120 * MIN)
     expect(hung).toEqual([])
+  })
+
+  it('never cuts an agent that keeps retrying a busy provider outside the journal', () => {
+    const { hung, advance, start, retry } = rig()
+    start()
+    for (let i = 0; i < 6 * 25; i += 1) {
+      advance(10_000)
+      retry()
+    }
+    expect(hung).toEqual([])
+    advance(11 * MIN)
+    expect(hung).toEqual([{ turnItemId: 'turn', turnId: 't1' }])
   })
 
   it('never cuts a slow turn that still streams', () => {
