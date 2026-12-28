@@ -21,7 +21,9 @@ const list = (title: string): OwnerMessageList => ({
       orcaSessionId: null,
       title,
       body: '',
-      createdAt: 1
+      createdAt: 1,
+      agent: null,
+      model: null
     }
   ]
 })

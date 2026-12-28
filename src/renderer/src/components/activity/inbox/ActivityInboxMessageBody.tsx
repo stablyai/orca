@@ -15,11 +15,13 @@ import { useOwnerMessageFileLinkContext } from './owner-message-file-links'
 export function ActivityInboxMessageBody({
   text,
   worktreeId,
-  hostId
+  hostId,
+  markdownClassName
 }: {
   text: string
   worktreeId: string | null
   hostId: ExecutionHostId
+  markdownClassName?: string
 }): React.JSX.Element {
   const pane = useRef<HTMLDivElement | null>(null)
   const fileLinkContext = useOwnerMessageFileLinkContext(worktreeId, hostId)
@@ -31,7 +33,12 @@ export function ActivityInboxMessageBody({
       <NativeChatFileLinkExistenceContext value={existence}>
         <NativeChatLinkClickContext value={links.onLinkClick}>
           <NativeChatLinkActionRequestContext value={links.linkActionHost}>
-            <BotItemClampedText text={text} clampClassName="max-h-60" clampLines={12} />
+            <BotItemClampedText
+              text={text}
+              clampClassName="max-h-60"
+              clampLines={12}
+              markdownClassName={markdownClassName}
+            />
           </NativeChatLinkActionRequestContext>
         </NativeChatLinkClickContext>
       </NativeChatFileLinkExistenceContext>
