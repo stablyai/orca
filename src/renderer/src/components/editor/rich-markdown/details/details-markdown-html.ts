@@ -85,7 +85,7 @@ export function detailsBodyHtmlToMarkdown(body: string): string {
   }
   let markdown = ''
   let copied = 0
-  for (const tag of maskMarkdownCodeTags(body).matchAll(PARAGRAPH_OR_BREAK_TAG)) {
+  for (const tag of maskDetailsCodeTags(body).matchAll(PARAGRAPH_OR_BREAK_TAG)) {
     markdown += body.slice(copied, tag.index)
     markdown += /^<p/i.test(tag[0]) ? '' : tag[0].startsWith('</') ? '\n\n' : '\n'
     copied = tag.index + tag[0].length

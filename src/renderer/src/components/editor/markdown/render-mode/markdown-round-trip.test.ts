@@ -170,6 +170,14 @@ describe('rich markdown round trip', () => {
     )
   })
 
+  it('preserves a code example in the paragraph after a nested title with a lone backtick', () => {
+    const source =
+      '<details><summary>Outer</summary>\n\n<details><summary>Use `</summary>Body</details><p>Outside `<p>`</p>\n\n</details>'
+    expect(markdownAfterTextReplace(source, 'Outside', 'Edited')).toContain(
+      '</details>\n\nEdited `<p>`\n\n</details>'
+    )
+  })
+
   it('keeps tags in quoted and list code inside a collapsible section', () => {
     for (const code of [
       '> ~~~html\n> <p>one<br>two</p>\n> ~~~',
