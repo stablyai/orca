@@ -232,6 +232,9 @@ async function createRig() {
         views: async (records: { uid: string }[]) =>
           records.map((record) => ({
             uid: record.uid,
+            status: items.get(record.uid)?.status,
+            owner: { botId: BOT_ID },
+            question: { eventId: `e${items.get(record.uid)?.questionEvent}` },
             links: items
               .links(record.uid)
               .map((link) => ({ kind: link.kind, ref: link.ref, pr: null }))
@@ -348,6 +351,40 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
     rig.items.set(uid, { status: 'waiting', note: 'upstream review' }, HOME_ACTOR, 4_000)
     rig.items.waitingCheckBacks(4_000 + BOT_ITEM_WAITING_CHECK_BACK_MS, [BOT_ID], [])
     expect((await deliverLatest()).label).toBe('another agent')
+  })
+
+  it('delivers the missing review after a crash between inbox insert and outbox acknowledgement', async () => {
+    const rig = await createRig()
+    for (const title of ['Release', 'Review']) {
+      const { uid } = rig.items.add(
+        {
+          ownerBotId: BOT_ID,
+          chatId: HOME,
+          source: { kind: 'home', title: null },
+          title,
+          status: 'working',
+          links: []
+        },
+        HOME_ACTOR
+      )
+      rig.items.set(uid, { status: 'needs_you', comment: 'Proceed?' }, HOME_ACTOR, 100)
+    }
+    rig.items.waitingCheckBacks(432000100, [BOT_ID], [], { [BOT_ID]: 5 })
+    const second = rig.items.owedMail(0).mails[0].changes[1].item
+    rig.items.ownerSnooze(
+      { items: [{ uid: second.uid, othersLastEventId: second.lastEventId }], until: 500000000 },
+      OWNER_ACTOR,
+      432000101
+    )
+    await sendBotItemMail(rig.runtime, rig.items.owedMail(0, 432000102).mails[0])
+    await rig.restart()
+    await sendBotItemMail(rig.runtime, rig.items.owedMail(0, 500000000).mails[0])
+    const delivered = rig.mail.inbox.getAllMessages(`orca_session_id:${HOME}`)
+    expect(
+      delivered.map((row) =>
+        JSON.parse(row.payload!).botItems.map((item: { number: number }) => item.number)
+      )
+    ).toEqual([[2], [1]])
   })
 
   it('stays idempotent across retries and host restarts without duplicating passive ask notes', async () => {

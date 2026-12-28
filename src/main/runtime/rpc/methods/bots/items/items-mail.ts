@@ -30,7 +30,10 @@ import {
 } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { agentSessionAttachmentReferences } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { BotItemNoteBy } from '../../../../../../shared/bots/items/bot-item-note'
-import { normalizeBotItemOwner } from '../../../../../../shared/bots/items/bot-item-owner'
+import {
+  normalizeBotItemOwner,
+  parseBotItemMailUids
+} from '../../../../../../shared/bots/items/bot-item-owner'
 import { appendBotItemNote, botItemNote } from '../../../../../bots/items/bot-item-chat-notes'
 import {
   botItemChangeMail,
@@ -169,6 +172,33 @@ function leadActor(botId: string, changes: BotItemMail['changes']): BotItemActor
   )
 }
 
+/** After a crash a snooze may have changed which items share a check-back mail. */
+function pendingItemMail(runtime: OrcaRuntimeService, batch: BotItemMail): BotItemMail | null {
+  const db = runtime.getOrchestrationDb()
+  const first = db.inbox.getMessageById(botItemMailId(batch.id))
+  const regrouped = batch.changes.some(
+    ({ event, item }) => isQuestionCheckBack(event) && item.lastEventId > event.id
+  )
+  if (!regrouped) {
+    return first ? null : batch
+  }
+  // A snooze may have excluded even the first item. Check each possible lead on replay.
+  const delivered = new Set<string>()
+  for (const { event, item } of batch.changes) {
+    if (delivered.has(item.uid)) {
+      continue
+    }
+    const sent = event.id === batch.id ? first : db.inbox.getMessageById(botItemMailId(event.id))
+    if (sent) {
+      for (const uid of parseBotItemMailUids(sent.payload)) {
+        delivered.add(uid)
+      }
+    }
+  }
+  const changes = batch.changes.filter(({ item }) => !delivered.has(item.uid))
+  return changes.length ? { ...batch, id: changes[0].event.id, changes } : null
+}
+
 function currentCheckBackChanges(
   owed: BotItemMail,
   questions: ReadonlyMap<string, BotItem>
@@ -199,11 +229,15 @@ function currentCheckBackChanges(
 /** Handles one owed item write: mails and wakes the chat unless every change is this bot's own sibling-chat echo, and appends the passive chat note. */
 export async function sendBotItemMail(
   runtime: OrcaRuntimeService,
-  owed: BotItemMail
+  batch: BotItemMail
 ): Promise<boolean> {
+  let owed = pendingItemMail(runtime, batch)
+  if (!owed) {
+    return true
+  }
   const db = runtime.getOrchestrationDb()
   const id = botItemMailId(owed.id)
-  if (db.inbox.getMessageById(id) || notedSelfEchoes.get(db)?.has(owed.id)) {
+  if (notedSelfEchoes.get(db)?.has(owed.id)) {
     return true
   }
   const reviews = owed.changes.flatMap(({ event, item }) =>
