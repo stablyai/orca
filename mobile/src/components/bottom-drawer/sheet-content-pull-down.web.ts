@@ -69,6 +69,10 @@ export function useSheetContentPullDown(
       owner = touch === undefined ? 'scroll' : null
     }
     const onMove = (event: TouchEvent) => {
+      // A second finger that landed outside the scroller never reached onStart.
+      if (event.touches.length !== 1) {
+        owner = 'scroll'
+      }
       const touch = owner === 'scroll' ? null : findTouch(event.touches, touchId)
       if (touch === null) {
         return
