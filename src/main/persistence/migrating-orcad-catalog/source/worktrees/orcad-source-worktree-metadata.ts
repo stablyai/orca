@@ -1,15 +1,15 @@
-import type { PersistedState } from '../../../../../shared/orca-profiles/persisted-state-types'
-import type { WorktreeMeta } from '../../../../../shared/worktree/meta-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 
 import {
   type OrcadMigrationManifest,
   serializeOrcadMigrationValue
-} from '../../../../../shared/orcad-migration/orcad-migration-manifest'
-import { canonicalWorktreeIdentity } from '../../../../../shared/worktree/identity'
+} from '#shared/orcad-migration/orcad-migration-manifest'
+import { canonicalWorktreeIdentity } from '#shared/worktree/identity'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   isWorktreeHostIdentity
-} from '../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import { pruneUnreferencedWorktreeIdentityMeta } from '../../../loading-store/worktree-metadata/worktree-identity-metadata'
 import {
   createOrcadMigrationSourceScope,

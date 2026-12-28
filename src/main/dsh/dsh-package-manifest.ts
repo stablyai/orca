@@ -1,5 +1,5 @@
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { isPlainRecord } from '../../shared/validation/plain-record'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   openLocalRegularFile,
   readLocalFileBounded

@@ -12,7 +12,7 @@ import {
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../bots/core/profile-state-root'
 import { writeSealedConnectorCredentials } from '../connector-cloud/local-connector-host-lifecycle'
-import { credentialFileExists, inCredentialFileOrder } from '../credentials/credential-file-io'
+import { credentialFileIsAbsent, inCredentialFileOrder } from '../credentials/credential-file-io'
 import {
   CredentialDecryptionError,
   readStoredCredentialToken,
@@ -201,7 +201,7 @@ export class LarkCredentialStore {
   }
 
   private async readMap(): Promise<Record<string, LarkAppCredential>> {
-    if (!(await credentialFileExists(this.filePath))) {
+    if (await credentialFileIsAbsent(this.filePath)) {
       return {}
     }
     const raw = await readFile(this.filePath)

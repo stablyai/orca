@@ -7,6 +7,8 @@ import {
   isNoSuchProcessError,
   type inspectDaemonProcessIdentity
 } from '../endpoint/identity/daemon-pid-identity'
+import { dirname } from 'node:path'
+import { removeBunDaemonRun } from './bun-daemon-run-record'
 import { exitCausedByDeliveredSignal } from './daemon-child-termination'
 import { safeCallback } from './daemon-cleanup-probes'
 import { peekDaemonExitRecord, takeLastDaemonExit } from './daemon-exit-record'
@@ -138,6 +140,8 @@ export async function stopIdentifiedDaemon(
     }
     return { kind: 'preserve', killed: false, observedLiveOwner }
   }
+  // Windows ends it at once, so it cannot say itself that this was no crash.
+  await removeBunDaemonRun(dirname(pidPath), owner.launchNonce ?? null)
   try {
     process.kill(pid, 'SIGTERM')
     sentSignals.add('SIGTERM')

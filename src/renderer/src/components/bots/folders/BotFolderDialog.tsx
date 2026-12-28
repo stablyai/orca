@@ -124,7 +124,22 @@ export function BotFolderDialog({
         }
       }}
     >
-      <DialogContent size="confirm" scrollable busy={saving}>
+      <DialogContent
+        size="confirm"
+        scrollable
+        busy={saving}
+        onOpenAutoFocus={(event) => {
+          // The closing menu takes the name's autofocus back; the first control here is the icon button.
+          const nameField =
+            creating && event.target instanceof HTMLElement
+              ? event.target.querySelector('input')
+              : null
+          if (nameField) {
+            event.preventDefault()
+            nameField.focus()
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <BotFolderDialogDescription kind={action.kind} name={name} moving={chosen.length} />

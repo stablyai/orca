@@ -1,3 +1,4 @@
+import { AGENT_PROMPT_SUBMIT } from '#shared/agent-launch/startup/agent-prompt-injection'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   MAILBOX_POINTER_ENTER_ATTEMPTED,
@@ -13,7 +14,7 @@ import type {
   OrchestrationMailboxPointerState
 } from './mailbox-pointer-state'
 import type { OrchestrationMailboxPointerHolds } from './mailbox-pointer-holds'
-import type { WriteSettlement } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import type { WriteSettlement } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 import type { LaunchedAgentForeground } from '../../../terminal/wait/launched-agent-foreground-verdict'
 import type { DeferredPointerComposerState } from '../../../terminal/input/agent-composer-draft-reader'
 
@@ -48,6 +49,7 @@ type PointerSubmitDependencies = {
   verifyDeferredPointerInComposer?: (ptyId: string, pointer: string) => DeferredPointerComposerState
   armDeliveryRecheck?: (ptyId: string) => void
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
+  readSubmitInput?: (ptyId: string) => Promise<string>
   settle: (
     ptyId: string,
     flight: OrchestrationMailboxDeliveryFlight,
@@ -109,6 +111,7 @@ export function submitOrchestrationMailboxPointer(
           return
         }
       }
+      const submitInput = (await deps.readSubmitInput?.(input.ptyId)) ?? AGENT_PROMPT_SUBMIT
       const foreground = (await deps.confirmForegroundBeforeEnter?.(input.ptyId)) ?? 'agent'
       if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
         finalizeReservation = false
@@ -205,7 +208,7 @@ export function submitOrchestrationMailboxPointer(
               input.expectedTarget.processIncarnation
         )
         queuedInTurn = deps.getRunningTurnStart(input.ptyId)
-        const enterSettlement = await deps.writePty(input.ptyId, '\r')
+        const enterSettlement = await deps.writePty(input.ptyId, submitInput)
         submitted = enterSettlement.outcome === 'accepted'
         if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
           finalizeReservation = false

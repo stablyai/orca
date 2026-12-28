@@ -1,7 +1,7 @@
 // What bots.list carries beyond each bot's record: active waits, paired server prompts, and visible
 // Needs you counts with their snapshot and refresh times.
-import { listBotWaits } from '../../../../../../shared/bots/automations/bot-list-waits'
-import { BOTS_PERSISTENT_NEEDS_YOU_CAPABILITY } from '../../../../../../shared/bot-runtime-capabilities'
+import { listBotWaits } from '#shared/bots/automations/bot-list-waits'
+import { BOTS_PERSISTENT_NEEDS_YOU_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { listPairedServerPromptBotIds } from '../../../../orchestration/db/federation/paired-server-asks-store'
 import type { RpcContext } from '../../../core'
@@ -44,7 +44,7 @@ export async function listedNeedsYouFacts(
 }
 
 export async function listedBotsFacts(runtime: OrcaRuntimeService, legacy: boolean) {
-  const db = runtime.getExistingOrchestrationDb()
+  const db = runtime.parts.orchestration.getExistingOrchestrationDb()
   return {
     // The agents showing a paired server's prompt, so each row says so without reading its chats.
     ...(db ? { pairedServerAskBotIds: listPairedServerPromptBotIds(db) } : {}),

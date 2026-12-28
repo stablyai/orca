@@ -29,8 +29,7 @@ export function isDuplicateSshTarget(
       // Manual adds default configHost to host, so only port/user tell such targets apart.
       (normalizeSshConfigAlias(target.configHost) === host &&
         targetHost === host &&
-        // A saved port 22 yields to the ssh -G Port at connect time, so it may be any port.
-        (target.port === 22 || target.port === candidate.port) &&
+        target.port === candidate.port &&
         isSameSshUser(target.username, candidate.username))
     )
   })

@@ -20,7 +20,7 @@ import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-sess
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 import { activeUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-disposition'
 import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-chain'
-import { refuseUnclassified } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { refuse } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import {
   usageLimitContinueAtForCut,
   usageLimitContinueResetForCut
@@ -54,7 +54,8 @@ export function structuredQueueHold(
 
 /** Send, Send all and Resume would only fail into a usage limit until its card offers Continue: at
  *  the reset, later while the account still shows spent, or when a switched account frees the chat.
- *  An unknown reset refuses nothing, and neither does the limit of a provider the chat has left. */
+ *  An unknown reset refuses nothing, and neither does the limit of a provider the chat has left.
+ *  While a message waits to switch agents the status names no time, so the limit's own reset decides. */
 export async function usageLimitRefusal(
   context: Pick<StructuredAgentSessionMutationContext, 'now'> & {
     readStatusSummary: (
@@ -64,7 +65,8 @@ export async function usageLimitRefusal(
   ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'journal'>,
   record: AgentSessionRecord | null
 ) {
-  const limited = activeUsageLimitCut(record, await ctx.journal.reads.usageLimitCut())
+  const cut = await ctx.journal.reads.usageLimitCut({ switchingFrom: record?.provider })
+  const limited = activeUsageLimitCut(record, cut)
   const published = context.readStatusSummary(ctx.sessionId)?.usageLimitContinue
   const resetsAt = usageLimitContinueResetForCut(published, limited)
   if (!limited || resetsAt === undefined) {
@@ -75,8 +77,9 @@ export async function usageLimitRefusal(
   return context.now() < until
     ? {
         ok: false as const,
-        refusal: refuseUnclassified(
+        refusal: refuse(
           'agent_session_operation_invalid',
+          { reason: 'usageLimitReached' },
           'This chat is at its usage limit.'
         )
       }

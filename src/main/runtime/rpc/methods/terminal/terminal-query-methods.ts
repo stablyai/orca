@@ -25,6 +25,7 @@ import {
   TerminalResolvePane,
   TerminalSetPaneTitle
 } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const TERMINAL_QUERY_METHODS = [
   defineMethod({
@@ -37,10 +38,10 @@ export const TERMINAL_QUERY_METHODS = [
       // Main places the swept workspace's live terminals itself, so this listing
       // names their panes and the window's sweep only reads it.
       if (params.placeUnshownLiveTerminals && params.worktree) {
-        await runtime.placeUnshownLiveTerminalsOf(params.worktree)
+        await runtime.parts.queries.placeUnshownLiveTerminalsOf(params.worktree)
       }
       const includePreview = params.includePreview !== false
-      const result = await runtime.listTerminals(params.worktree, params.limit, {
+      const result = await runtime.parts.queries.listTerminals(params.worktree, params.limit, {
         handles: params.handles,
         requireFreshPtyLiveness: params.requireFreshPtyLiveness,
         includeVisualLayouts: params.includeVisualLayouts,
@@ -57,7 +58,7 @@ export const TERMINAL_QUERY_METHODS = [
           ...terminal,
           ...(includePreview ? { preview } : {}),
           ...(params.includeAttention && terminal.ptyId
-            ? { attention: runtime.getTerminalAttention(terminal.ptyId) }
+            ? { attention: runtime.parts.views.getTerminalAttention(terminal.ptyId) }
             : {})
         }))
       }
@@ -70,7 +71,7 @@ export const TERMINAL_QUERY_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalResolveActive,
     handler: async (params, { runtime }) => ({
-      handle: await runtime.resolveActiveTerminal(
+      handle: await runtime.parts.queries.resolveActiveTerminal(
         params.worktree,
         params.requireUnambiguous ? { requireUnambiguous: true } : {}
       )
@@ -83,7 +84,7 @@ export const TERMINAL_QUERY_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalResolvePane,
     handler: async (params, { runtime }) => {
-      const terminal = runtime.resolveTerminalPane(params.paneKey, params.worktreeId)
+      const terminal = runtime.parts.queries.resolveTerminalPane(params.paneKey, params.worktreeId)
       if (!params.conversationId) {
         return { terminal }
       }
@@ -125,8 +126,8 @@ export const TERMINAL_QUERY_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalRecoverPane,
-    handler: async (params, { runtime }) => ({
-      terminal: await runtime.terminalPaneRecovery.recover(
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['terminal.recoverPane']> => ({
+      terminal: await runtime.parts.queries.terminalPaneRecovery.recover(
         params.paneKey,
         params.worktreeId,
         params.expectedTerminal
@@ -140,7 +141,7 @@ export const TERMINAL_QUERY_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalHandle,
     handler: async (params, { runtime }) => ({
-      terminal: await runtime.showTerminal(params.terminal)
+      terminal: await runtime.parts.queries.showTerminal(params.terminal)
     })
   }),
   defineMethod({
@@ -151,7 +152,7 @@ export const TERMINAL_QUERY_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalHandle,
     handler: async (params, { runtime }) => ({
-      identity: runtime.resolveTerminalIdentity(params.terminal)
+      identity: runtime.parts.records.resolveTerminalIdentity(params.terminal)
     })
   }),
   defineMethod({
@@ -161,7 +162,7 @@ export const TERMINAL_QUERY_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalRead,
     handler: async (params, { runtime }) => ({
-      terminal: await runtime.readTerminal(params.terminal, {
+      terminal: await runtime.parts.queries.readTerminal(params.terminal, {
         cursor: params.cursor,
         limit: params.limit,
         screen: params.screen
@@ -185,7 +186,7 @@ export const TERMINAL_QUERY_METHODS = [
           : {})
       }
       return {
-        process: await runtime.inspectTerminalProcess(
+        process: await runtime.parts.queries.inspectTerminalProcess(
           params.terminal,
           Object.keys(options).length > 0 ? options : undefined
         )
@@ -199,7 +200,7 @@ export const TERMINAL_QUERY_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalHandle,
     handler: async (params, { runtime }) => ({
-      isRunningAgent: await runtime.isTerminalRunningAgent(params.terminal)
+      isRunningAgent: await runtime.parts.agents.isTerminalRunningAgent(params.terminal)
     })
   }),
   defineMethod({
@@ -209,7 +210,7 @@ export const TERMINAL_QUERY_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalAgentStatus,
     handler: async (params, { runtime }) => ({
-      agentStatus: await runtime.getTerminalAgentStatus(params.terminal, {
+      agentStatus: await runtime.parts.agents.getTerminalAgentStatus(params.terminal, {
         retryForegroundWrappers: params.retryForegroundWrappers
       })
     })
@@ -221,7 +222,7 @@ export const TERMINAL_QUERY_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalRename,
     handler: async (params, { runtime }) => ({
-      rename: await runtime.renameTerminal(params.terminal, params.title || null)
+      rename: await runtime.parts.queries.renameTerminal(params.terminal, params.title || null)
     })
   }),
   defineLayoutWriteMethod({
@@ -231,7 +232,7 @@ export const TERMINAL_QUERY_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalSetPaneTitle,
     handler: async (params, { runtime }) => ({
-      paneTitle: await runtime.setPaneTitle(params.terminal, params.title)
+      paneTitle: await runtime.parts.queries.setPaneTitle(params.terminal, params.title)
     })
   }),
   defineMethod({
@@ -241,7 +242,7 @@ export const TERMINAL_QUERY_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalHandle,
     handler: async (params, { runtime }) => ({
-      clear: await runtime.clearTerminalBuffer(params.terminal)
+      clear: await runtime.parts.screens.clearTerminalBuffer(params.terminal)
     })
   }),
   defineMethod({
@@ -251,7 +252,7 @@ export const TERMINAL_QUERY_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalHandle,
     handler: async (params, { runtime }) => ({
-      reset: await runtime.resetTerminalInputModes(params.terminal)
+      reset: await runtime.parts.screens.resetTerminalInputModes(params.terminal)
     })
   }),
   defineMethod({
@@ -261,7 +262,7 @@ export const TERMINAL_QUERY_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalReadKittyFile,
     handler: async (params, { runtime, signal, clientKind, requestId }) => {
-      const result = await runtime.kittyFiles.read(params.terminal, params, signal)
+      const result = await runtime.parts.queries.kittyFiles.read(params.terminal, params, signal)
       const budget = remoteFileContentBudget(clientKind, requestId)
       if (budget !== undefined && remoteRpcResultExceedsContentBudget(result, budget)) {
         throw new Error('Kitty image file exceeds the connection reply limit')

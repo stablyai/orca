@@ -1,8 +1,8 @@
 import {
   BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
   BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL
-} from '../../shared/backend/backend-control-lane'
-import type { BackendRuntimeCoreIpcHostParams } from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-control-lane'
+import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import { setShownVisibleWindowChecker } from '../host/full-window-broadcast-port'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import { pruneUnwantedReasks } from '../ipc/preflight/wsl-renderer-reask-deferrals'

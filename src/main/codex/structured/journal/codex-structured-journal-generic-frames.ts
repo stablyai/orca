@@ -69,6 +69,7 @@ export class CodexJournalGenericFrames {
     > & {
       attributionFor: CodexRowAttribution
       model?: (threadId: string) => string | undefined
+      compactionFailed?: (threadId: string) => boolean
       stopTurnId?: (threadId: string, providerTurnId: string) => string
     },
     private readonly activeTurn: (threadId: string) => string | null
@@ -76,6 +77,7 @@ export class CodexJournalGenericFrames {
     this.failures = new CodexTurnFailures({
       account: deps.account,
       model: deps.model,
+      compactionFailed: deps.compactionFailed,
       localClock: deps.localClock === true,
       activeTurn,
       receivedAt: () => this.receiptTime(),

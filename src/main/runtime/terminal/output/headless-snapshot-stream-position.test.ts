@@ -7,7 +7,7 @@ const partial = 'prompt\r\n> \x1b[?'
 
 function createRuntime() {
   const runtime = new OrcaRuntimeService()
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,
@@ -35,12 +35,35 @@ async function replay(
   }
 }
 
+it('does not trust the surviving prompt when a write lost the rest of the screen', async () => {
+  const runtime = createRuntime()
+  const id = 'pty-snapshot'
+  try {
+    const { ingestion, screens } = runtime.parts
+    ingestion.onPtyData(id, '$ ', 1)
+    const model = screens.headlessTerminals.get(id)
+    assert(model)
+    await model.writeChain
+    assert(screens.terminalScreens.caughtUpModel(id))
+    model.emulator.responderParser.registerCsiHandler({ final: 'm' }, () => {
+      throw new Error('failed SGR')
+    })
+    ingestion.onPtyData(id, '\x1b[mConfirm action?', 2)
+    ingestion.onPtyData(id, ' ', 3)
+    await model.writeChain
+    expect(screens.terminalScreens.caughtUpModel(id)).toBeNull()
+    expect(await screens.serializeMainTerminalBuffer(id)).toBeNull()
+  } finally {
+    await runtime.parts.exits.onPtyExit(id, 0)
+  }
+})
+
 it('restores a screen and live suffix without repainting a consumed escape continuation', async () => {
   const runtime = createRuntime()
   const continuation = '1002h\x1b[>4;2m'
   try {
     runtime.parts.ingestion.onPtyData('pty-snapshot', partial, 1)
-    const pending = runtime.serializeHiddenOutputRecoveryBuffer('pty-snapshot')
+    const pending = runtime.parts.screens.serializeHiddenOutputRecoveryBuffer('pty-snapshot')
     queueMicrotask(() => runtime.parts.ingestion.onPtyData('pty-snapshot', continuation, 2))
     const snapshot = await pending
     expect(await replay(snapshot, (partial + continuation).slice(snapshot?.seq))).toEqual([
@@ -48,7 +71,7 @@ it('restores a screen and live suffix without repainting a consumed escape conti
       '>'
     ])
   } finally {
-    await runtime.onPtyExit('pty-snapshot', 0)
+    await runtime.parts.exits.onPtyExit('pty-snapshot', 0)
   }
 })
 
@@ -56,7 +79,7 @@ it.each([false, true])(
   'preserves seeded parser state through replay and live output (reset=%s)',
   async (reset) => {
     const runtime = createRuntime()
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => true,
       kill: () => true,
       getForegroundProcess: async () => null,
@@ -66,21 +89,21 @@ it.each([false, true])(
     })
     try {
       runtime.parts.ingestion.onPtyData('pty-seed', partial, 1)
-      let snapshot = await runtime.serializeHiddenOutputRecoveryBuffer('pty-seed')
+      let snapshot = await runtime.parts.screens.serializeHiddenOutputRecoveryBuffer('pty-seed')
       expect(snapshot?.seq).toBe(13)
       if (reset) {
-        await runtime.resetHeadlessTerminalInputModes('pty-seed')
-        snapshot = await runtime.serializeHiddenOutputRecoveryBuffer('pty-seed')
+        await runtime.parts.screens.resetHeadlessTerminalInputModes('pty-seed')
+        snapshot = await runtime.parts.screens.serializeHiddenOutputRecoveryBuffer('pty-seed')
       }
       const continuation = reset ? 'hello' : '1002h'
       const expected = reset ? ['prompt', '> hello'] : ['prompt', '>']
       expect(await replay(snapshot, continuation)).toEqual(expected)
 
       runtime.parts.ingestion.onPtyData('pty-seed', continuation, 2)
-      const live = await runtime.serializeHiddenOutputRecoveryBuffer('pty-seed')
+      const live = await runtime.parts.screens.serializeHiddenOutputRecoveryBuffer('pty-seed')
       expect(await replay(live, '')).toEqual(expected)
     } finally {
-      await runtime.onPtyExit('pty-seed', 0)
+      await runtime.parts.exits.onPtyExit('pty-seed', 0)
     }
   }
 )
@@ -90,25 +113,38 @@ it('resolves exact continued provider snapshotSeq even while live output advance
   try {
     // Before initialization, a continued attach cannot translate providerSequence without an established offset.
     expect(
-      runtime.resolveProviderSnapshotSequence(ptyId, { value: 50, generation: 'continued' })
+      runtime.parts.screens.resolveProviderSnapshotSequence(ptyId, {
+        value: 50,
+        generation: 'continued'
+      })
     ).toBeUndefined()
 
     // Establish provider offset via initial spawn at runtime sequence 10.
     runtime.parts.ingestion.onPtyData(ptyId, '0123456789', 1)
-    runtime.synchronizePtyOutputSequenceFromProvider(ptyId, { value: 0, generation: 'reset' }, 10)
+    runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(
+      ptyId,
+      { value: 0, generation: 'reset' },
+      10
+    )
     expect(
-      runtime.resolveProviderSnapshotSequence(ptyId, { value: 0, generation: 'reset' })
+      runtime.parts.screens.resolveProviderSnapshotSequence(ptyId, {
+        value: 0,
+        generation: 'reset'
+      })
     ).toBeUndefined()
 
     // Live output advances during reattach (20 chars before snapshot, 10 more after snapshot).
     runtime.parts.ingestion.onPtyData(ptyId, 'a'.repeat(30), 2)
-    expect(runtime.getPtyOutputSequence(ptyId)).toBe(40)
+    expect(runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(40)
     expect(
-      runtime.resolveProviderSnapshotSequence(ptyId, { value: 20, generation: 'continued' })
+      runtime.parts.screens.resolveProviderSnapshotSequence(ptyId, {
+        value: 20,
+        generation: 'continued'
+      })
     ).toBe(30)
     // A re-snapshot that painted past the attach point moves the cut to where its paint ends.
     expect(
-      runtime.resolveProviderSnapshotSequence(ptyId, {
+      runtime.parts.screens.resolveProviderSnapshotSequence(ptyId, {
         value: 20,
         snapshotValue: 25,
         generation: 'continued'
@@ -118,7 +154,7 @@ it('resolves exact continued provider snapshotSeq even while live output advance
     // A dropped connection caps the attach point at the loss; the painted lead still sits past it.
     runtime.parts.recovery.notePtyEndpointLoss(ptyId, 1)
     expect(
-      runtime.resolveProviderSnapshotSequence(ptyId, {
+      runtime.parts.screens.resolveProviderSnapshotSequence(ptyId, {
         value: 80,
         snapshotValue: 85,
         generation: 'continued',
@@ -126,6 +162,6 @@ it('resolves exact continued provider snapshotSeq even while live output advance
       })
     ).toBe(45)
   } finally {
-    await runtime.onPtyExit(ptyId, 0)
+    await runtime.parts.exits.onPtyExit(ptyId, 0)
   }
 })

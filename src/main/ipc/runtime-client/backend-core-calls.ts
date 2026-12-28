@@ -1,7 +1,7 @@
 import {
   BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
-} from '../../../shared/backend/backend-control-lane'
+} from '#shared/backend/backend-control-lane'
 import {
   ApproveUncHostResultSchema,
   AuthorizeLocalPathResultSchema,
@@ -15,7 +15,7 @@ import {
   type MainOwnedUiUpdates,
   type PermitShellNetworkPathsResult,
   type StoreLocalChatAttachmentResult
-} from '../../../shared/backend/backend-desktop-core-contract'
+} from '#shared/backend/backend-desktop-core-contract'
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 

@@ -106,7 +106,8 @@ export function getMarkdownRichModeUnsupportedReason(
   const hasHtml = htmlMatcher && hasHtmlOrJsx(contentWithoutCode, htmlMatcher.pattern)
   // Why: footnote and reference definitions both need `]:`; this literal scan skips their
   // indent-tolerant line patterns, which V8 cannot prefilter, on ordinary documents.
-  const mayHaveDefinition = contentWithoutCode.includes(']:')
+  // It reads the body because a definition's label can hold a backtick that pairs past its `]:`.
+  const mayHaveDefinition = body.includes(']:')
 
   for (const matcher of UNSUPPORTED_PATTERNS) {
     if (matcher.reason === 'html-or-jsx') {

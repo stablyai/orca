@@ -3,7 +3,7 @@
 // sent from the box, Sending… while it's on its way and Not sent · Retry · Discard if it didn't arrive.
 import { useEffect, useRef, useState, type Ref } from 'react'
 import { Animated, Pressable, Text, View, type HostInstance } from 'react-native'
-import { CircleAlert, UserRound } from 'lucide-react-native'
+import { CircleAlert } from 'lucide-react-native'
 import type { BotItemActivityEntry } from '../../../../src/shared/bots/items/bot-item-activity'
 import {
   botItemActorName,
@@ -20,6 +20,7 @@ import {
 import type { BotItemSentAnswers } from '../../../../src/shared/bots/items/use-bot-item-question-steps'
 import { PrCommentAvatar } from '../../source-control/review/pull-request/comments/PrCommentAvatar'
 import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
+import { MobileOwnerAvatar } from '../avatars/MobileOwnerAvatar'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { MobileNativeChatMarkdown } from '../../session/native-chat/transcript/message-content/MobileNativeChatMarkdown'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -56,8 +57,6 @@ function CommentFace({
   name: string
   botAvatar: MobileBotAvatarSource
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(botItemCommentCardStyles)
   const { actor } = event
   if (!showsBotItemSenderHeader(actor)) {
     return null
@@ -66,11 +65,7 @@ function CommentFace({
     return <MobileBotAvatar avatar={botAvatar} size={BOT_ITEM_COMMENT_FACE} circular />
   }
   if (actor.kind === 'owner') {
-    return (
-      <View style={styles.ownFace}>
-        <UserRound size={14} color={colors.textSecondary} strokeWidth={2.2} />
-      </View>
-    )
+    return <MobileOwnerAvatar size={BOT_ITEM_COMMENT_FACE} />
   }
   return <PrCommentAvatar login={name} label={botInitial(name)} size={BOT_ITEM_COMMENT_FACE} />
 }
@@ -286,14 +281,6 @@ export const botItemCommentCardStyles = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: spacing.xs
-  },
-  ownFace: {
-    width: BOT_ITEM_COMMENT_FACE,
-    height: BOT_ITEM_COMMENT_FACE,
-    borderRadius: radii.pill,
-    backgroundColor: colors.translucentFill,
-    alignItems: 'center',
-    justifyContent: 'center'
   },
   author: { ...type.rowTitle, flexShrink: 1, fontWeight: '600', color: colors.textPrimary },
   failed: {

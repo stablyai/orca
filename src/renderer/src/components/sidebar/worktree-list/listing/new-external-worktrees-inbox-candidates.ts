@@ -14,7 +14,10 @@ import type {
 } from '../../../../../../shared/repository/repo-types'
 import { getRepoOwnerWorktreeVisibilityDefaults } from '../../../../store/slices/worktrees/listing/worktree-visibility-defaults-by-host'
 import type { DetectedWorktreeListResult, Worktree } from '../../../../../../shared/worktree/types'
-import { getNewExternalWorktreeInboxWorktrees } from '../../../../../../shared/worktree/visibility/external-worktree-inbox'
+import {
+  getNewExternalWorktreeInboxWorktrees,
+  shouldOfferNewExternalWorktreeInbox
+} from '../../../../../../shared/worktree/visibility/external-worktree-inbox'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import { isRepoHiddenFromProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import type { NewExternalWorktreesInboxCandidate } from '../../../../../../shared/sidebar-list/row-types'
@@ -52,14 +55,18 @@ export function buildNewExternalWorktreesInboxCandidates(args: {
     if (!isGitRepoKind(repo) || isRepoHiddenFromProjects(repo)) {
       continue
     }
+    const visibilityDefaults = getRepoOwnerWorktreeVisibilityDefaults(
+      repo,
+      args.settings,
+      args.visibilityDefaultsByHost ?? {}
+    )
+    if (!shouldOfferNewExternalWorktreeInbox(repo, visibilityDefaults)) {
+      continue
+    }
     const inboxWorktrees = getNewExternalWorktreeInboxWorktrees(
       detectedWorktreesForNotice(args.detectedWorktreesByRepo[repo.id], repo, args.allRepos),
       repo,
-      getRepoOwnerWorktreeVisibilityDefaults(
-        repo,
-        args.settings,
-        args.visibilityDefaultsByHost ?? {}
-      )
+      visibilityDefaults
     )
     if (inboxWorktrees.length > 0) {
       candidates.set(repoKey, { repo, inboxWorktrees })

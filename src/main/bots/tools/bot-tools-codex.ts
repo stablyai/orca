@@ -4,15 +4,11 @@ import type { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import {
-  BotFailureError,
-  botFailure,
-  botFailureEnglish
-} from '../../../shared/bots/core/bot-failure-copy'
-import { ORCA_AGENT_SESSION_ID_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import type { BotToolProblem, BotToolServer } from '../../../shared/bot-tools'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { BotFailureError, botFailure, botFailureEnglish } from '#shared/bots/core/bot-failure-copy'
+import { ORCA_AGENT_SESSION_ID_ENV } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import type { BotToolProblem, BotToolServer } from '#shared/bot-tools'
 import { readMcpServerTomlOwnership } from '../../codex/configuration/toml/config-toml-mcp-servers'
 import type { CodexAppServerRpc } from '../../codex/app-server/codex-app-server-session'
 import { openWithoutRefusedCodexServers } from './bot-tools-codex-conflicts'

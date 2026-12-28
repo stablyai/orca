@@ -42,7 +42,7 @@ it('delivers a close for an already removed tab without reconnecting the window'
   onTestFinished(() => sync.close())
   sync.start()
   const positions: number[] = []
-  const sub = runtime.subscribeWorkspaceLayoutsForWindow(MAIN_WINDOW_KEY, (event) => {
+  const sub = runtime.parts.layout.subscribeWorkspaceLayoutsForWindow(MAIN_WINDOW_KEY, (event) => {
     if (event.type === 'records') {
       positions.push(event.seq)
     }
@@ -81,7 +81,7 @@ it('delivers a close for an already removed tab without reconnecting the window'
     }
   })
   const remove = (recordClose?: 'user') =>
-    runtime.applyLayoutCommand({
+    runtime.parts.layout.applyLayoutCommand({
       type: 'closeTabs',
       workspace: WORKTREE_ID,
       tabIds: [TAB_ID],
@@ -132,7 +132,7 @@ it("keeps a closed tab's agent row until its terminal exits, as a refused stop l
   const sync = openWorkspaceLayoutFrameSync(useAppStore)
   onTestFinished(() => sync.close())
   sync.start()
-  const sub = runtime.subscribeWorkspaceLayoutsForWindow(MAIN_WINDOW_KEY, sync.receive)
+  const sub = runtime.parts.layout.subscribeWorkspaceLayoutsForWindow(MAIN_WINDOW_KEY, sync.receive)
   onTestFinished(sub.unsubscribe)
   sync.receive({ type: 'snapshot', workspaces: sub.snapshot, seq: sub.seq, epoch: sub.epoch })
   await Promise.resolve()
@@ -141,7 +141,7 @@ it("keeps a closed tab's agent row until its terminal exits, as a refused stop l
   state().setAgentStatus(paneKey, { state: 'waiting', prompt: 'worker task', agentType: 'claude' })
   useAppStore.setState({ unreadAgentCompletionPanes: { [paneKey]: 'agent-completion' } })
 
-  await runtime.applyLayoutCommand({
+  await runtime.parts.layout.applyLayoutCommand({
     type: 'closeTabs',
     workspace: WORKTREE_ID,
     tabIds: [TAB_ID],

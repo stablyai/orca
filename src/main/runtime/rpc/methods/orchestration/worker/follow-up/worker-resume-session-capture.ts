@@ -1,16 +1,16 @@
 import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import {
   findHeldWorkerResourceForPane,
   recordWorkerResumeSession
 } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { WorkerTerminalResourceRow } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
+import type { AgentWorkersPart } from '../../../../../orchestration/workers/agent-workers-part'
 import { orchestrationTimestampToMs } from '../output/worker-output'
 
 /** Save the terminal agent's conversation while its hook rows still name it: at its report, and before stop or release closes it. */
 export function captureWorkerResumeSession(
-  runtime: Pick<OrcaRuntimeService, 'getExactWorkerProviderSession'>,
+  workers: Pick<AgentWorkersPart, 'getExactWorkerProviderSession'>,
   db: OrchestrationDb,
   resource: Pick<WorkerTerminalResourceRow, 'id' | 'terminal_handle'>,
   attachedAtMs: number
@@ -21,26 +21,26 @@ export function captureWorkerResumeSession(
   recordWorkerResumeSession(
     db,
     resource.id,
-    runtime.getExactWorkerProviderSession(resource.terminal_handle, attachedAtMs)
+    workers.getExactWorkerProviderSession(resource.terminal_handle, attachedAtMs)
   )
 }
 
 /** The worker_done edge: its Dispatch's resource and attach time, read from the settled rows. */
 export function captureReportedWorkerResumeSession(
-  runtime: Pick<OrcaRuntimeService, 'getExactWorkerProviderSession'>,
+  workers: Pick<AgentWorkersPart, 'getExactWorkerProviderSession'>,
   db: OrchestrationDb,
   dispatchId: string
 ): void {
   const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
   const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   if (resource && worker) {
-    captureWorkerResumeSession(runtime, db, resource, orchestrationTimestampToMs(worker.created_at))
+    captureWorkerResumeSession(workers, db, resource, orchestrationTimestampToMs(worker.created_at))
   }
 }
 
 /** A new turn, `/clear` or resumed session in a worker's pane: keep its newest conversation. */
 export function watchMovedWorkerResumeSessions(
-  runtime: Pick<OrcaRuntimeService, 'getExactWorkerProviderSession'>,
+  workers: Pick<AgentWorkersPart, 'getExactWorkerProviderSession'>,
   getDb: () => OrchestrationDb | null
 ): (panes: readonly { paneKey: string }[]) => void {
   return (panes) => {
@@ -48,7 +48,7 @@ export function watchMovedWorkerResumeSessions(
     for (const { paneKey } of db ? panes : []) {
       const owner = db && findHeldWorkerResourceForPane(db, paneKey)?.owner_dispatch_id
       if (db && owner) {
-        captureReportedWorkerResumeSession(runtime, db, owner)
+        captureReportedWorkerResumeSession(workers, db, owner)
       }
     }
   }

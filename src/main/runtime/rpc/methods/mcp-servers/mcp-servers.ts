@@ -70,7 +70,7 @@ export async function onHost<T>(
     const written = now !== epoch && now !== announcedEpoch
     if (changes === 'written' ? written : changes && done) {
       announcedEpoch = now
-      context.runtime.notifyMcpServersChanged()
+      context.runtime.parts.events.notifyMcpServersChanged()
       // A shared server removed, unshared or edited stops now, not on its next request.
       void sharedMcpProcesses.reconcile(folder).catch(() => {})
     }

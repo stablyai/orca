@@ -42,8 +42,8 @@ describe('bots.chats', () => {
     setStructuredAgentSessionHost(rig.host)
     await rig.host.tabs.setSessionTabVisibility(TASK_CHAT, true)
     const runtime = {
-      getOrchestrationDb: () => db!,
-      lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+      parts: { orchestration: { getOrchestrationDb: () => db! } }
     }
     const readOpenTab = () =>
       readBotChatsNow(runtime, makeBot(), null, true).find((chat) => chat.id === TASK_CHAT)?.openTab

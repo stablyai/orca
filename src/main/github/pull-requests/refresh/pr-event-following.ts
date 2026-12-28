@@ -1,9 +1,9 @@
 import type {
   GitHubPRRefreshCandidate,
   PRRefreshOutcome
-} from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { getPRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { getPRAutoRefreshCadence } from '#shared/source-control/hosted-review/review-refresh-policy'
 import { ghRepoExecOptions, githubRepoContext } from '../../repositories/github-repository-identity'
 import { prEventListener } from './pr-event-listener'
 import { refreshKey } from './pr-refresh-candidate-policy'

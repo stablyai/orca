@@ -65,6 +65,7 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
       fallbackModels: () => null,
       effortDefaultsToModel: false,
       listedSelection: spec.dialect.listedSelection,
+      chatModelSplitsVariant: spec.dialect.chatModelSplitsVariant,
       recordedModel: spec.conversationBackend?.recordedModel,
       switchedEffort: spec.dialect.switchedEffort
     }

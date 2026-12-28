@@ -1,7 +1,8 @@
-import type { GitLabMrStartPoint } from '../../../../shared/worktree/types'
+import type { GitLabMrStartPoint } from '#shared/worktree/types'
 import { isMissingRemoteRefGitError } from '#shared/git/refs/git-missing-remote-ref'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { gitFetchFailureReason } from '#shared/git/remotes/git-remote-error'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { requireRepoLocalGitRoute } from '../../../workspaces/execution-host/repo-execution-host'
 import { fetchReviewHead } from '../../../git/remotes/compare-base-ref-fetch'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
@@ -15,8 +16,8 @@ import {
 import type { ProjectRuntimeResolutionStore } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import { resolveRuntimeGitLabForkMrBase } from './runtime-gitlab-fork-mr-base'
 import { resolveRuntimeGitLabIssueSourceRemote } from './runtime-gitlab-issue-source-remote'
-import { reviewStartPointFailure } from '../../../../shared/worktree/hosted-review/review-start-point-failure-copy'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { reviewStartPointFailure } from '#shared/worktree/hosted-review/review-start-point-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 import { resolvePrStartPointUnlessWslStopped } from '../../../github/pull-requests/start-points/pr-start-point-wsl-gate'
 
 export type RuntimeGitLabWorktreeBaseArgs = {
@@ -160,7 +161,7 @@ async function resolveGitLabMrBaseInRepo(
     const message = errorMessage(error)
     return reviewStartPointFailure('fetchFailed', {
       ref: `${remote}/${sourceBranch}`,
-      detail: message.split('\n')[0]
+      detail: gitFetchFailureReason(message)
     })
   }
   const remoteRef = `${remote}/${sourceBranch}`

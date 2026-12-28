@@ -1,3 +1,4 @@
+import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { AgentResume } from '../agent-session/lifecycle/agent-resume-contract'
 import type { PaneAgents } from '../agent-session/status/pane-agents-contract'
 import type { RuntimeHost } from '../construction/runtime-host-contract'
@@ -13,7 +14,7 @@ import type { PtyHost } from '../terminal/lifecycle/pty-host-contract'
 import type { HeadlessScreens } from '../terminal/output/headless-screens-contract'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
 import type { TerminalRecords } from '../terminal/records/terminal-records-contract'
-import type { RestoredPaneTrigger } from '../terminal/recovery/restored-pane-start'
+import type { PreKillPaneResume } from '../terminal/recovery/restored-pane-start'
 import type { TerminalViews } from '../terminal/view/terminal-views-contract'
 import type { SavedSessions } from '../workspaces/session-hosts/saved-sessions-contract'
 import type { PaneRestartAdmission } from './projection/pane-restart-admission'
@@ -36,12 +37,10 @@ export type PaneRestarts = {
     stillCurrent?: () => boolean | Promise<boolean>,
     beforeStop?: (current: RuntimePtyWorktreeRecord) => boolean
   ): Promise<AgentPaneRestartResult>
-  replacedPaneStopOf(command: WindowLayoutCommand):
-    | {
-        replacesCodexPtyId?: string
-        preKillResume?: NonNullable<RestoredPaneTrigger['preKillResume']>
-      }
-    | undefined
+  restartCodexPane(
+    command: Extract<WindowLayoutCommand, { type: 'restartPane' }>
+  ): Promise<LayoutApplyReply | null>
+  replacedPaneStopOf(command: WindowLayoutCommand): PreKillPaneResume | undefined
   isPaneReplacing(worktreeId: string, tabId: string, leafId: string): boolean
   /** Only a drag waits. A worker or conversation still waiting for its first report needs this tab. */
   pendingPaneMove(

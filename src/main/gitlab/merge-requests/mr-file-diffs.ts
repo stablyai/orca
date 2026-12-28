@@ -91,7 +91,7 @@ export async function fetchMRFiles(
     const { stdout } = await glabExecFileAsync(
       [
         'api',
-        ...glabHostnameArgs(projectRef, connectionId),
+        ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
         `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/${endpoint}`
       ],
       glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)

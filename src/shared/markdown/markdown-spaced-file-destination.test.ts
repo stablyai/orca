@@ -51,3 +51,24 @@ it('opens a Windows path that markdown-it percent-encoded', () => {
     pathText: 'C:\\Users\\Ann Lee\\shot.png'
   })
 })
+
+it('reads a single unambiguous Codex destination without interpreting path markup', () => {
+  const urls = destinations(
+    [
+      ':codex-file-citation{purpose="output" path="C:\\[Exports]\\Q 1.xlsx"}',
+      ':codex-file-citation{path="/one file.pdf" path="/other.pdf" purpose="output"}',
+      ':codex-file-citation{path="//server/share/file a.pdf" purpose="source"}',
+      ':codex-file-citation{path="https://example.org/report?id=12#page=2" purpose="source"}'
+    ].join('\n')
+  )
+  expect(urls.map(routeNativeChatHref)).toEqual([
+    {
+      kind: 'file',
+      pathText: 'C:\\[Exports]\\Q 1.xlsx',
+      line: null,
+      column: null,
+      pathKind: 'literal'
+    },
+    { kind: 'web', url: 'https://example.org/report?id=12#page=2' }
+  ])
+})

@@ -26,7 +26,7 @@ async function callerTerminalList(
   if (scope?.kind !== 'bot-share') {
     return 'host'
   }
-  const worktree = await runtime.showManagedWorktree(worktreeSelector)
+  const worktree = await runtime.parts.catalog.showManagedWorktree(worktreeSelector)
   return callerListIn(runtime.bots.list(), worktree.id, scope)
 }
 

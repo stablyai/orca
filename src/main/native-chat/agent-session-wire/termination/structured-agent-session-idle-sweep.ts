@@ -237,7 +237,11 @@ export class StructuredAgentSessionIdleSweep {
     // Each answer can start a process, so chats that fall due together are asked one at a time.
     const answer = await (release
       ? confirm()
-      : runKeyedSerializedOperation(this.confirming, 'sweep', confirm))
+      : runKeyedSerializedOperation(this.confirming, 'sweep', async () =>
+          !this.deps.isDisposed() && this.deps.sessions.get(sessionId)?.child === unconfirmed
+            ? confirm()
+            : 'unknown'
+        ))
     if (answer === 'unknown' || this.deps.isDisposed()) {
       return
     }

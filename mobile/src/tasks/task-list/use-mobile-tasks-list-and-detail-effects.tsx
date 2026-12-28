@@ -126,7 +126,7 @@ export function useMobileTasksListAndDetailEffects(model: ProjectLoadingActionsM
     if (activeGitHubProject && activeGitHubProjectViewId) {
       void loadGitHubProjectTable({ queryOverride: appliedGithubProjectSearch })
     } else if (activeGitHubProject) {
-      void selectGitHubProject(activeGitHubProject)
+      void selectGitHubProject(activeGitHubProject, { reload: true })
     } else {
       void loadGitHubProjects().catch((err) => {
         setGithubProjectError(

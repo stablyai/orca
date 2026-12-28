@@ -30,7 +30,7 @@ export type RuntimeUploadSource = {
   expected: StagedRuntimeUploadFileIdentity
 }
 
-/** Stream one staged file to a temp path, then commit it; the temp path is always cleaned up. */
+/** Stream one staged file to a temp path, then commit it; the temp path never outlives the call. */
 export async function uploadRuntimeFileWithoutClobber(
   session: RuntimeFileImportSession,
   worktreeId: string,
@@ -42,6 +42,7 @@ export async function uploadRuntimeFileWithoutClobber(
 ): Promise<void> {
   const tempRelativePath = runtimeSiblingTempPath(relativePath, 'upload')
   const contactAtStart = readRuntimeHostContact(session.target.environmentId)
+  let hostRemovedTemp = false
   try {
     session.assertCurrent()
     // Main owns file/socket handles and streams slices; renderer never loads the whole body.
@@ -76,6 +77,8 @@ export async function uploadRuntimeFileWithoutClobber(
       },
       30_000
     )
+    // The commit removes the temp file; older servers could fail to over SSH without saying so.
+    hostRemovedTemp = !expectedSshTargetId
   } finally {
     const temp = {
       worktree: toRuntimeWorktreeSelector(worktreeId),
@@ -85,9 +88,11 @@ export async function uploadRuntimeFileWithoutClobber(
       expectedSshConnectionGeneration,
       expectedExecutionHostId
     }
-    await removeRuntimeTempFile(session, temp, contactAtStart, () =>
-      callRuntimeFileImportMutation(session, 'files.delete', temp, 15_000, { background: true })
-    )
+    if (!hostRemovedTemp) {
+      await removeRuntimeTempFile(session, temp, contactAtStart, () =>
+        callRuntimeFileImportMutation(session, 'files.delete', temp, 15_000, { background: true })
+      )
+    }
   }
 }
 

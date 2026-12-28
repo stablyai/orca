@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   REMOTE_SERVER_UPDATE_CAPABILITY,
   REMOTE_SERVER_UPDATE_PINNED_CAPABILITY
-} from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
-import { downloadRemoteServerUpdate } from '../../../../shared/remote-runtime/host-updates/remote-server-update-stages'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/host-catalog/remote-server-update'
+import { downloadRemoteServerUpdate } from '#shared/remote-runtime/host-updates/remote-server-update-stages'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RUNTIME_PASSTHROUGH_CODES } from '../../rpc/runtime-passthrough-codes'
 import { RemoteServerUpdates } from '../../../updater/lifecycle/remote-server-updates'
 import { createUpdaterCollaborators } from '../../../updater/updater-collaborators'

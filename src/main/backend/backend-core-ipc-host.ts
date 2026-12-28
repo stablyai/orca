@@ -10,6 +10,7 @@ import {
 import type { IpcHandleListener } from '../ipc/lazy-ipc-group'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import type { AgentStatusNotifyListener } from '../ipc/agent-hooks/agent-pane-authority-ipc'
+import type { RendererReplySource } from '../window/renderer-relays/renderer-reply-source'
 
 export { registerLazyIpcGroup as registerLazyBackendIpcGroup } from '../ipc/lazy-ipc-group'
 
@@ -110,7 +111,7 @@ export function createBackendSyntheticSenderRegistry(options?: {
       if (existing && !existing.destroyed) {
         return existing.sender
       }
-      const emitter = new EventEmitter()
+      const emitter = new EventEmitter().setMaxListeners(0)
       const entry: SyntheticSenderEntry = {
         emitter,
         destroyed: false,
@@ -167,7 +168,9 @@ const ALLOWED_CORE_IPC_CHANNELS = new Set<string>(BACKEND_CONTROL_IPC_INVOKE_CHA
 const ALLOWED_CORE_IPC_NOTIFY_CHANNELS = new Set<string>(BACKEND_CORE_IPC_NOTIFY_CHANNELS)
 
 export type BackendCoreIpcHost = {
-  readonly registrar: AgentHookIpcRegistrar
+  readonly registrar: AgentHookIpcRegistrar & RendererReplySource
+  getSender(senderId: number): SyntheticSender
+  getExistingOrEphemeralSender(senderId: number): SyntheticSender
   invoke(params: BackendRuntimeCoreIpcInvokeParams, signal: AbortSignal): Promise<unknown>
   notify(params: BackendRuntimeCoreIpcNotifyParams): void
   cleanupSender(senderId: number): void
@@ -220,6 +223,9 @@ export function createBackendCoreIpcHost(options?: {
         onListeners.delete(channel)
       }
     },
+    getSender: (senderId: number): SyntheticSender => senders.get(senderId),
+    getExistingOrEphemeralSender: (senderId: number): SyntheticSender =>
+      senders.getExistingOrEphemeral(senderId),
     async invoke(params, signal): Promise<unknown> {
       if (disposed) {
         throw new Error('Backend core IPC host is disposed.')
