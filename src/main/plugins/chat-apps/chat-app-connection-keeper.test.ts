@@ -1,6 +1,14 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PluginService } from '../plugin-service'
 import type { PluginWorkerChatHandle } from '../workers/parent-process/plugin-host-process-types'
@@ -9,7 +17,7 @@ import type {
   PluginChatConnection
 } from '../workers/parent-process/plugin-worker-chat-connections'
 
-type FakeConnection = { input: PluginChatConnectInput; closed: boolean }
+type FakeConnection = { input: PluginChatConnectInput; closed: boolean; started?: string }
 
 const SCOUT = { id: 'scout', name: 'Scout' }
 const APP = { pluginKey: 'acme.my-app', app: 'my-app' }
@@ -18,6 +26,7 @@ const APP = { pluginKey: 'acme.my-app', app: 'my-app' }
 class FakePlugin {
   tries: FakeConnection[] = []
   mostOpen = 0
+  started = 0
   me = SCOUT
   /** Runs inside `connect`; throws to fail it. */
   onConnect: (input: PluginChatConnectInput) => void | Promise<void> = () => undefined
@@ -61,7 +70,7 @@ class FakePlugin {
   }
 
   private async connect(input: PluginChatConnectInput): Promise<PluginChatConnection> {
-    const entry = { input, closed: false }
+    const entry: FakeConnection = { input, closed: false }
     this.tries.push(entry)
     this.mostOpen = Math.max(this.mostOpen, this.tries.filter(({ closed }) => !closed).length)
     try {
@@ -70,11 +79,15 @@ class FakePlugin {
       entry.closed = true
       throw error
     }
+    const { me } = this
     return {
-      me: this.me,
+      me,
       server: 'chat.example.com',
       limits: { text: { max: 4000, countIn: 'characters' } },
-      start: () => undefined,
+      start: () => {
+        this.started += 1
+        entry.started = me.id
+      },
       send: async () => ({ kind: 'done' }),
       close: async () => {
         await this.onClose()
@@ -108,10 +121,7 @@ describe('ChatAppConnectionKeeper', () => {
     rmSync(folder, { recursive: true, force: true })
   })
 
-  /** Orca starting on this folder; the saved accounts are the ones of the last run. */
-  async function startOrca(bots = ['bot-1']) {
-    await quitOrca()
-    vi.resetModules()
+  async function setTestSecrets() {
     const { setSecretStore } = await import('#shared/secure-storage/secret-store')
     setSecretStore({
       isEncryptionAvailable: () => true,
@@ -119,9 +129,15 @@ describe('ChatAppConnectionKeeper', () => {
       encryptString: (text) => Buffer.from(`sealed:${Buffer.from(text).toString('hex')}`),
       decryptString: (sealed) => Buffer.from(sealed.toString().slice(7), 'hex').toString()
     })
+  }
+
+  /** Orca starting on this folder; the saved accounts are the ones of the last run. */
+  async function startOrca(bots = ['bot-1']) {
+    await quitOrca()
+    vi.resetModules()
+    await setTestSecrets()
     const { ChatAppConnectionKeeper } = await import('./chat-app-connection-keeper')
     const { ChatAppAccountStore } = await import('./chat-app-account-store')
-    const { ChatAppRemovals } = await import('./chat-app-removals')
     const { bindChatAppPlugins } = await import('./chat-app-plugin-slot')
     const { publishSystemResume } = await import('../../power/system-power-lifecycle')
     const { notifyPluginRemoved } = await import('../installation/plugin-removal-events')
@@ -129,7 +145,6 @@ describe('ChatAppConnectionKeeper', () => {
     const store = new ChatAppAccountStore(join(folder, 'accounts.enc'))
     const keeper = new ChatAppConnectionKeeper({
       store,
-      removals: new ChatAppRemovals(join(folder, 'removals')),
       botExists: (botId) => bots.includes(botId),
       received: async () => undefined,
       clearPluginData: (pluginKey, account) => {
@@ -143,7 +158,7 @@ describe('ChatAppConnectionKeeper', () => {
     quitOrca = () => {
       keeper.stop()
       // Reads after every write that is still under way.
-      return store.list()
+      return store.change((rows) => rows).catch(() => undefined)
     }
     return { keeper, store, wakeUp: publishSystemResume, uninstall: notifyPluginRemoved }
   }
@@ -193,6 +208,9 @@ describe('ChatAppConnectionKeeper', () => {
       account: saved!.account,
       login: { token: 'second' }
     })
+    expect(keeper.list()[0]).toMatchObject({ state: 'connected' })
+    plugin.last.input.listener.status({ state: 'disconnected' })
+    await passed(0)
     expect(keeper.list()[0]).toMatchObject({ state: 'connected' })
   })
 
@@ -252,7 +270,7 @@ describe('ChatAppConnectionKeeper', () => {
       hang()
     }
     plugin.last.input.listener.status({ state: 'disconnected' })
-    await passed(30_000)
+    await passed(15_000)
     wakeUp()
     await passed(3 * 60 * 60_000)
     expect(minutes).toEqual([0, 1, 6, 21, 81, 141])
@@ -306,7 +324,7 @@ describe('ChatAppConnectionKeeper', () => {
     await passed(0)
     expect(keeper.list()[0]).toMatchObject({ account, state: 'connected', me: SCOUT })
     expect(plugin.last).toMatchObject({ closed: false, input: { login: { token: 'first' } } })
-    const [saved] = await store.list()
+    const [saved] = Object.values(store.rows)
     expect(saved).toMatchObject({ login: { token: 'first' } })
     expect(saved).not.toHaveProperty('halted')
     expect(plugin.mostOpen).toBe(1)
@@ -337,6 +355,7 @@ describe('ChatAppConnectionKeeper', () => {
         uninstall('acme.my-app')
         await vi.waitFor(() => expect(keeper.list()).toEqual([]))
       }
+      await vi.waitFor(() => expect(keeper.list()).toEqual([]))
       expect(plugin.last.closed).toBe(true)
       expect(existsSync(file)).toBe(false)
       expect(cleared).toEqual([`acme.my-app ${account}`])
@@ -345,27 +364,87 @@ describe('ChatAppConnectionKeeper', () => {
 
   // Either way the app may throw out the connection that worked.
   it('tries a login once at a time, also from two windows', async () => {
-    const { keeper, account } = await connected()
-    plugin.onConnect = () => passed(0).then(() => undefined)
+    const { keeper, account, wakeUp } = await connected()
+    plugin.onConnect = () => {
+      wakeUp()
+      return passed(0).then(() => undefined)
+    }
     const login = { token: 'second' }
     const results = await Promise.all([
       keeper.signInAgain(account, login),
-      keeper.connect({ ...APP, botId: 'bot-1', login })
+      keeper.connect({ ...APP, botId: 'bot-1', login }),
+      keeper.signInAgain(account, { token: 'third' })
     ])
     expect(results).toEqual([
       { ok: true, account },
-      { ok: false, reason: 'in-use' }
+      { ok: false, reason: 'in-use' },
+      { ok: false, reason: 'busy' }
     ])
     expect(plugin.mostOpen).toBe(1)
+    expect(plugin.tries).toHaveLength(2)
+  })
+
+  // Its text differs, so only the account it connects as tells. Two would answer everything twice.
+  it('refuses a second login of an account that is connected, and brings that one back', async () => {
+    const { keeper, account } = await connected()
+    const running = plugin.last
+    const started = plugin.started
+    plugin.onConnect = ({ login }) => {
+      if (login.token === 'second') {
+        running.input.listener.status({ state: 'blocked', text: 'Signed in elsewhere' })
+        running.closed = true
+      }
+    }
+    const second = { ...APP, botId: 'bot-1', login: { token: 'second' } }
+    expect(await keeper.connect(second)).toEqual({ ok: false, reason: 'in-use' })
+    expect(keeper.list()).toHaveLength(1)
+    await vi.waitFor(() => expect(keeper.list()).toMatchObject([{ account, state: 'connected' }]))
+    expect(plugin.tries.map(({ input, closed }) => [input.login.token, closed])).toEqual([
+      ['first', true],
+      ['second', true],
+      ['first', false]
+    ])
+    expect(plugin.started).toBe(started + 1)
+    // An app may also be slow to throw it out.
+    plugin.last.input.listener.status({ state: 'blocked' })
+    await passed(1_000)
+    expect(keeper.list()).toMatchObject([{ state: 'connected' }])
+  })
+
+  it('stays out where the app said so before another login was refused', async () => {
+    const { keeper, store } = await connected()
+    plugin.last.input.listener.status({ state: 'blocked' })
+    await passed(1_000)
+    const second = { ...APP, botId: 'bot-1', login: { token: 'second' } }
+    expect(await keeper.connect(second)).toMatchObject({ reason: 'in-use' })
+    await store.change((rows) => rows)
+    await passed(60_000)
+    expect(plugin.tries).toHaveLength(2)
+    expect(keeper.list()).toMatchObject([{ state: 'blocked' }])
+  })
+
+  it('takes one of two logins of the same account that are tried together', async () => {
+    const { keeper, store } = await startOrca()
+    const tries = ['first', 'second'].map((token) =>
+      keeper.connect({ ...APP, botId: 'bot-1', login: { token } })
+    )
+    const results = await Promise.all(tries)
+    expect(results.map((result) => result.ok || result.reason).sort()).toEqual(['in-use', true])
+    expect(plugin.started).toBe(1)
+    await vi.waitFor(() => expect(Object.keys(store.rows)).toHaveLength(1))
+    expect(plugin.tries.filter(({ closed }) => !closed)).toHaveLength(1)
   })
 
   it('goes on with the old login when the new one cannot be saved', async () => {
     const { keeper, store, account } = await connected()
     plugin.me = { id: 'scout', name: 'New name' }
-    const save = vi.spyOn(store, 'save').mockRejectedValueOnce(new Error('disk is full'))
-    await expect(keeper.signInAgain(account, { token: 'second' })).rejects.toThrow('disk is full')
+    vi.spyOn(store, 'change').mockRejectedValueOnce(new Error('disk is full'))
+    expect(await keeper.signInAgain(account, { token: 'second' })).toEqual({
+      ok: false,
+      reason: 'not-saved',
+      text: 'disk is full'
+    })
     await passed(0)
-    expect(save.mock.calls.map(([{ login }]) => login.token)).toEqual(['second', 'first'])
     expect(plugin.last).toMatchObject({ closed: false, input: { login: { token: 'first' } } })
     expect(plugin.mostOpen).toBe(1)
     await startOrca()
@@ -375,53 +454,63 @@ describe('ChatAppConnectionKeeper', () => {
 
   it('leaves nothing of a first login that cannot be saved', async () => {
     const { keeper, store } = await startOrca()
-    vi.spyOn(store, 'save').mockRejectedValueOnce(new Error('disk is full'))
     const input = { ...APP, botId: 'bot-1', login: { token: 'first' } }
-    await expect(keeper.connect(input)).rejects.toThrow('disk is full')
+    const change = vi.spyOn(store, 'change').mockRejectedValueOnce(new Error('disk is full'))
+    expect(await keeper.connect(input)).toMatchObject({ ok: false, reason: 'not-saved' })
+    expect(plugin.tries).toHaveLength(0)
+    plugin.onConnect = () => void change.mockRejectedValueOnce(new Error('disk is full'))
+    expect(await keeper.connect(input)).toMatchObject({ ok: false, reason: 'not-saved' })
     expect(plugin.last.closed).toBe(true)
+    await vi.waitFor(() => expect(store.rows).toEqual({}))
     expect(cleared).toEqual([`acme.my-app ${plugin.last.input.account}`])
+    plugin.onConnect = () => undefined
     expect(await keeper.connect(input)).toMatchObject({ ok: true })
   })
 
   // A plugin installed again would find the login and connect with it.
-  it.each([
-    ['uninstalled', 'connecting'],
-    ['uninstalled', 'saving'],
-    ['quit', 'connecting']
-  ])('keeps no login when %s while %s', async (what, when) => {
-    const { keeper, store, uninstall } = await startOrca()
-    const held = Promise.withResolvers<void>()
-    const reached = Promise.withResolvers<void>()
-    const hold = () => {
-      reached.resolve()
-      return held.promise
-    }
-    if (when === 'connecting') {
+  it.each(['uninstalled while connecting', 'uninstalled while saving', 'quit while connecting'])(
+    'keeps no login when %s',
+    async (what) => {
+      const { keeper, store, uninstall } = await startOrca()
+      const held = Promise.withResolvers<void>()
+      const reached = Promise.withResolvers<void>()
+      const hold = () => {
+        reached.resolve()
+        return held.promise
+      }
       plugin.onConnect = hold
-    } else {
-      const save = store.save.bind(store)
-      vi.spyOn(store, 'save').mockImplementation((record) => hold().then(() => save(record)))
+      const result = keeper.connect({ ...APP, botId: 'bot-1', login: { token: 'first' } })
+      await reached.promise
+      // An older Orca knows no `leaving`, but it does not connect what is halted.
+      expect(Object.values(store.rows)).toMatchObject([
+        { login: {}, halted: { state: 'signed-out' } }
+      ])
+      if (what.startsWith('quit')) {
+        keeper.stop()
+        held.resolve()
+      } else {
+        const uninstalled = uninstall('acme.my-app')
+        if (what.endsWith('saving')) {
+          held.resolve()
+        }
+        await uninstalled
+        held.resolve()
+      }
+      expect(keeper.list()).toEqual([])
+      expect(await result).toEqual({ ok: false, reason: 'gone' })
+      await store.change((rows) => rows)
+      expect(Object.values(store.rows).filter(({ leaving }) => !leaving)).toEqual([])
+      expect(JSON.stringify(store.rows)).not.toContain('first')
+      expect(plugin.tries.map(({ closed }) => closed)).toEqual([true])
     }
-    const result = keeper.connect({ ...APP, botId: 'bot-1', login: { token: 'first' } })
-    await reached.promise
-    if (what === 'quit') {
-      keeper.stop()
-    } else {
-      uninstall('acme.my-app')
-    }
-    held.resolve()
-    expect(await result).toEqual({ ok: false, reason: 'gone' })
-    await vi.waitFor(() => expect(keeper.list()).toEqual([]))
-    expect(await store.list()).toEqual([])
-    expect(plugin.tries.map(({ closed }) => closed)).toEqual([true])
-  })
+  )
 
   it('does not connect after Orca quit, also when a retry was being saved', async () => {
     const { keeper, store, account } = await connected()
     plugin.last.input.listener.status({ state: 'blocked' })
     await passed(0)
     const held = Promise.withResolvers<void>()
-    vi.spyOn(store, 'save').mockReturnValue(held.promise)
+    vi.spyOn(store, 'change').mockReturnValue(held.promise)
     const retried = keeper.retry(account)
     await passed(0)
     keeper.stop()
@@ -435,46 +524,101 @@ describe('ChatAppConnectionKeeper', () => {
     await connected()
     const { keeper } = await startOrca([])
     await keeper.forgetBot('bot-1')
-    expect(existsSync(join(folder, 'accounts.enc'))).toBe(false)
+    await vi.waitFor(() => expect(existsSync(join(folder, 'accounts.enc'))).toBe(false))
     expect(cleared).toHaveLength(1)
   })
 
-  it('finishes a removal that failed at the next start, and does not connect meanwhile', async () => {
-    const { keeper, account, wakeUp } = await connected()
+  it('says that a disconnect did not work, and changes nothing', async () => {
+    const { keeper, account } = await connected()
     const file = join(folder, 'accounts.enc')
-    const saved = readFileSync(file)
-    writeFileSync(file, 'unreadable')
-    clearFails = true
+    const unreadable = `sealed:${Buffer.from('{').toString('hex')}`
+    writeFileSync(file, unreadable)
     await expect(keeper.disconnect(account)).rejects.toThrow()
-    expect(readFileSync(file, 'utf8')).toBe('unreadable')
-    writeFileSync(file, saved)
+    expect(readFileSync(file, 'utf8')).toBe(unreadable)
+    expect(keeper.list()).toMatchObject([{ account, state: 'connected' }])
+    expect(plugin.last.closed).toBe(false)
+  })
+
+  it('finishes a removal at the next start of the app, and does not connect meanwhile', async () => {
+    const { keeper, store, account, wakeUp } = await connected()
+    clearFails = true
+    await keeper.disconnect(account)
     wakeUp()
     await keeper.retry(account)
     expect(await keeper.signInAgain(account, { token: 'second' })).toMatchObject({ ok: false })
     await passed(60_000)
-    expect(keeper.list()).toMatchObject([{ account, state: 'removing' }])
+    expect(keeper.list()).toMatchObject([{ account, state: 'removing', text: 'disk is full' }])
+    await store.update(account, { halted: undefined })
+    expect(Object.values(store.rows)).toMatchObject([{ halted: { state: 'signed-out' } }])
+    await quitOrca()
 
-    // The login goes this time, what the plugin saved only at the start after it.
-    for (const accounts of [1, 0]) {
-      const next = await startOrca()
-      expect(next.keeper.list()).toHaveLength(accounts)
-      await vi.waitFor(() => expect(existsSync(file)).toBe(false))
-      clearFails = false
-    }
-    await vi.waitFor(() => expect(cleared).toEqual([`acme.my-app ${account}`]))
-    await vi.waitFor(() => expect(readdirSync(join(folder, 'removals'))).toEqual([]))
+    vi.resetModules()
+    const { installChatAppHost } = await import('./chat-app-host-install')
+    const { chatAppAccountsPath } = await import('./chat-app-account-store')
+    const { PluginKvStore } = await import('../storage/plugin-storage-store')
+    const { getPluginsDataDir } = await import('../discovery/plugin-discovery')
+    const file = chatAppAccountsPath(folder)
+    mkdirSync(dirname(file), { recursive: true })
+    copyFileSync(join(folder, 'accounts.enc'), file)
+    await setTestSecrets()
+    const data = new PluginKvStore(getPluginsDataDir(folder), 'acme.my-app', 'storage.json')
+    data.set(`${account}/room`, 1)
+    data.set('own', 1)
+    const host = installChatAppHost({
+      userDataPath: folder,
+      deps: { botExists: () => true, received: async () => undefined }
+    })
+    await vi.waitFor(() => expect(existsSync(file)).toBe(false))
+    expect(data.keys()).toEqual(['own'])
     expect(plugin.tries).toHaveLength(1)
+    host.stop()
   })
 
   // Quitting while the connection still closes; the next start would try the login again.
   it('saves that it must stay out before the connection is closed', async () => {
-    const { store } = await connected()
+    const { store, keeper, account } = await connected()
     const closing = Promise.withResolvers<void>()
     plugin.onClose = () => closing.promise
     plugin.last.input.listener.status({ state: 'blocked' })
-    expect(await store.list()).toMatchObject([{ halted: { state: 'blocked' } }])
+    await passed(0)
+    await store.change((rows) => rows)
+    expect(Object.values(store.rows)).toMatchObject([{ halted: { state: 'blocked' } }])
     expect(plugin.last.closed).toBe(false)
+    // Not beside the one that still closes.
+    await keeper.retry(account)
+    await passed(1_000)
+    expect(plugin.tries).toHaveLength(1)
     closing.resolve()
+    await vi.waitFor(() => expect(keeper.list()).toMatchObject([{ state: 'connected' }]))
+    expect(plugin.mostOpen).toBe(1)
+  })
+
+  it('comes back in at the next start too when the owner was faster than the disk', async () => {
+    const { store, keeper, account } = await connected()
+    plugin.last.input.listener.status({ state: 'blocked' })
+    await passed(0)
+    expect(keeper.list()).toMatchObject([{ state: 'blocked' }])
+    await keeper.retry(account)
+    await store.change((rows) => rows)
+    expect(Object.values(store.rows)[0]).not.toHaveProperty('halted.state')
+  })
+
+  it('opens nothing when Orca quits while it starts', async () => {
+    await connected()
+    const { ChatAppConnectionKeeper } = await import('./chat-app-connection-keeper')
+    const { ChatAppAccountStore } = await import('./chat-app-account-store')
+    await quitOrca()
+    const keeper = new ChatAppConnectionKeeper({
+      store: new ChatAppAccountStore(join(folder, 'accounts.enc')),
+      botExists: () => true,
+      received: async () => undefined,
+      clearPluginData: () => undefined
+    })
+    const started = keeper.start()
+    keeper.stop()
+    await started
+    await passed(1_000)
+    expect(plugin.tries).toHaveLength(1)
   })
 
   it('leaves the accounts of a bot it does not know alone', async () => {
@@ -485,6 +629,152 @@ describe('ChatAppConnectionKeeper', () => {
     expect(keeper.list()).toEqual([])
     expect(existsSync(join(folder, 'accounts.enc'))).toBe(true)
   })
+
+  // Every fault found in this code so far was two of these at once, or a stop between two steps.
+  it('never has two connections, and does what the file says, whatever comes together', async () => {
+    for (let seed = 1; seed <= 100; seed += 1) {
+      await playAtRandom(seed)
+    }
+  })
+
+  async function playAtRandom(seed: number): Promise<void> {
+    let state = seed
+    const random = (below: number): number => {
+      state = Math.imul(state ^ (state >>> 15), 0x2c1b3c6d) + 0x9e3779b9
+      return ((state ^ (state >>> 13)) >>> 0) % below
+    }
+    const later = () => new Promise<void>((resolve) => setTimeout(resolve, random(4) * 200))
+    const input = (token: string) => ({ ...APP, botId: 'bot-1', login: { token } })
+    let faults = true
+    plugin = new FakePlugin()
+    rmSync(join(folder, 'accounts.enc'), { force: true })
+    const { keeper, store, wakeUp, uninstall } = await startOrca()
+    const change = store.change.bind(store)
+    const disk = vi.spyOn(store, 'change').mockImplementation(async (edit) => {
+      await later()
+      if (faults && random(5) === 0) {
+        throw new Error('disk is full')
+      }
+      await change(edit)
+    })
+    plugin.onConnect = async ({ login, signal }) => {
+      await later()
+      // Two logins of one account: `a1` and `a2`.
+      plugin.me = { id: login.token![0]!, name: 'Scout' }
+      if (signal?.aborted || (faults && random(4) === 0)) {
+        throw new Error('no network')
+      }
+    }
+    plugin.onClose = later
+    const check = (when: string): void => {
+      const open = plugin.tries.filter(({ closed }) => !closed)
+      const twice = (names: (string | undefined)[]) =>
+        names.some((name, index) => name !== undefined && names.indexOf(name) !== index)
+      expect(
+        [
+          twice(open.map((entry) => entry.input.account)),
+          twice(open.map((entry) => entry.input.login.token)),
+          twice(open.map((entry) => entry.started))
+        ],
+        `seed ${seed} ${when}: two connections`
+      ).toEqual([false, false, false])
+    }
+    /** Accounts the owner was told are connected, less those they were told are gone. */
+    const wanted = new Set<string>()
+    const account = () => [...wanted][random(wanted.size)] ?? 'none'
+    const taken = (result: { ok: boolean; account?: string }) =>
+      result.ok && wanted.add(result.account!)
+    const token = () => ['a1', 'a2', 'b1', 'c1'][random(4)]!
+    const actions: Record<string, () => unknown> = {
+      connect: () => keeper.connect(input(token())).then(taken),
+      again: () => keeper.signInAgain(account(), { token: token() }),
+      retry: () => keeper.retry(account()),
+      disconnect: () => {
+        const gone = account()
+        return keeper.disconnect(gone).then(() => wanted.delete(gone))
+      },
+      forget: () => random(4) === 0 && keeper.forgetBot('bot-1').then(() => wanted.clear()),
+      uninstall: () => random(4) === 0 && uninstall('acme.my-app'),
+      wake: wakeUp,
+      crash: () => plugin.tries.length > 0 && plugin.crash(),
+      start: () => plugin.startAgain(),
+      blocked: () => plugin.tries.at(-1)?.input.listener.status({ state: 'blocked' }),
+      lost: () => plugin.tries.at(-1)?.input.listener.status({ state: 'disconnected' }),
+      clearing: () => (clearFails = !clearFails)
+    }
+    const steps: string[] = []
+    const read = quitOrca
+    quitOrca = () => {
+      disk.mockRestore()
+      return read()
+    }
+    const act = async (): Promise<void> => {
+      const name = Object.keys(actions)[random(Object.keys(actions).length)]!
+      steps.push(name)
+      void Promise.resolve(actions[name]!()).catch(() => undefined)
+      await settle(random(3) * 150)
+      check(steps.join(' '))
+    }
+    for (let count = 0; count < 25; count += 1) {
+      await act()
+    }
+    if (seed % 2 === 0) {
+      faults = false
+      clearFails = false
+      plugin.startAgain()
+      for (let count = 0; count < 40; count += 1) {
+        await settle(60_000)
+        // Behind every write that has begun.
+        await change((rows) => rows)
+      }
+      check('after everything')
+      const rows = Object.values(store.rows)
+      const list = keeper.list()
+      const when = `seed ${seed} ${steps.join(' ')}`
+      expect(
+        rows.filter(({ leaving }) => leaving),
+        when
+      ).toEqual([])
+      expect(
+        rows.filter((row) => !wanted.has(row.account)),
+        when
+      ).toEqual([])
+      if (!steps.includes('uninstall')) {
+        expect(rows, when).toHaveLength(wanted.size)
+      }
+      expect(list.map((entry) => entry.account).sort(), when).toEqual(
+        rows.map((row) => row.account).sort()
+      )
+      const open = plugin.tries.filter(({ closed }) => !closed)
+      expect(open.map((entry) => entry.input.account).sort(), when).toEqual(
+        list
+          .filter((entry) => entry.state === 'connected')
+          .map((entry) => entry.account)
+          .sort()
+      )
+      for (const { state: shown, account: id } of list) {
+        const halted = rows.find((row) => row.account === id)?.halted?.state
+        expect(shown, when).toBe(halted ?? 'connected')
+      }
+    }
+    keeper.stop()
+    const tries = plugin.tries.length
+    for (let count = 0; count < 10; count += 1) {
+      await settle(1_000)
+      await change((rows) => rows)
+    }
+    expect(
+      plugin.tries.filter(({ closed }) => !closed),
+      `seed ${seed} after the end`
+    ).toEqual([])
+    expect(plugin.tries.length - tries, `seed ${seed} opened after the end`).toBe(0)
+  }
+
+  /** Lets time pass and the disk finish. */
+  async function settle(ms: number): Promise<void> {
+    await passed(ms)
+    await new Promise((resolve) => setImmediate(resolve))
+  }
 
   it('does nothing while the switch is off', async () => {
     await connected()

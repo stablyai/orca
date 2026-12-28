@@ -23,7 +23,10 @@ const chatAppAccountSchema = lazyZodSchema(() =>
         state: z.enum(['signed-out', 'blocked', 'other-bot']),
         text: z.string().optional()
       })
-      .optional()
+      .optional(),
+    /** Not an account for the owner: its login is `unproven`, or it is `removed`. What is left of it
+     *  is deleted. Such a record is `halted` too, so that an older Orca does not connect it. */
+    leaving: z.enum(['unproven', 'removed']).optional()
   })
 )
 
@@ -34,30 +37,35 @@ export function chatAppAccountsPath(userDataPath?: string): string {
   return join(connectorStateFolder('chat-apps', userDataPath), 'accounts.enc')
 }
 
-/** The connected accounts with their logins, encrypted as our own connectors keep theirs. */
+type Rows = Readonly<Record<string, ChatAppAccount>>
+
+/** The accounts with their logins, encrypted as our own connectors keep theirs. */
 export class ChatAppAccountStore {
   private readonly file: CredentialRecordFile<ChatAppAccount>
+  /** What the file says, as of the last change. */
+  rows: Rows = {}
 
   constructor(path: string) {
     this.file = new CredentialRecordFile(path, 'chat app', 'accounts', chatAppAccountSchema)
   }
 
-  list(): Promise<ChatAppAccount[]> {
-    return this.file.serialized(async () => Object.values(await this.file.read()))
-  }
-
-  save(record: ChatAppAccount): Promise<void> {
-    return this.file.serialized(async () =>
-      this.file.write({ ...(await this.file.read()), [record.account]: record })
-    )
-  }
-
-  delete(account: string): Promise<void> {
+  /** The only way to write. Each change sees the one before it; the same rows write nothing. */
+  change(edit: (rows: Rows) => Rows): Promise<void> {
     return this.file.serialized(async () => {
-      const { [account]: removed, ...rest } = await this.file.read()
-      if (removed) {
-        await this.file.write(rest)
+      const rows = await this.file.read()
+      const next = edit(rows)
+      if (next !== rows) {
+        await this.file.write(next)
       }
+      this.rows = next
+    })
+  }
+
+  /** Leaves an account alone that is gone or leaving. */
+  update(account: string, patch: Partial<ChatAppAccount>): Promise<void> {
+    return this.change((rows) => {
+      const row = rows[account]
+      return row && !row.leaving ? { ...rows, [account]: { ...row, ...patch } } : rows
     })
   }
 }
