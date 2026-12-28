@@ -62,7 +62,7 @@ exit 0`
 
 /** Route each distro through guest-owned profiles, history links, and selection pointers. */
 export class ClaudeWslProfileRouter {
-  private readonly setups = new Map<string, Promise<void>>()
+  private readonly setups = new Map<string, Promise<boolean>>()
   private readonly checks = new WslAddressChecks(() => this.args.getSettings(), this.setups)
   constructor(
     private readonly args: {
@@ -250,8 +250,7 @@ export class ClaudeWslProfileRouter {
     if (!shouldContinue() || this.selectedProfile(home, distro)?.home !== launchHome) {
       return false
     }
-    await this.setUp(distro, home, profile.accountId, requireRunningNow(distro))
-    return true
+    return this.setUp(distro, home, profile.accountId, requireRunningNow(distro))
   }
 
   async prepareAccount(distro: string, accountId: string): Promise<string> {
@@ -335,7 +334,7 @@ export class ClaudeWslProfileRouter {
     home: string,
     accountId: string,
     requireRunning?: () => Promise<void>
-  ): Promise<void> {
+  ): Promise<boolean> {
     const running = this.setups.get(accountId)
     if (running) {
       return running

@@ -130,6 +130,22 @@ it('distinguishes a Codex wrapper separator from a prompt or an unrelated comman
   expect(parse('runner -- codex --profile work -- exec')).toBe('codex')
 })
 
+it('skips background commands without mistaking a prompt or option value for one', () => {
+  expect(terminalHookAgent('claude', 'claude --model sonnet stop job', {})).toBeUndefined()
+  expect(terminalHookAgent('claude', 'claude --model stop --bg task', {})).toBeUndefined()
+  expect(terminalHookAgent('claude', 'claude --model stop', {})).toBe('claude')
+  expect(terminalHookAgent('opencode', 'opencode -p run', {})).toBe('opencode')
+})
+
+it('keeps the agent separator after npm has consumed its own', () => {
+  const prefix = 'npm --prefix "work tree" exec'
+  const parse = (command: string) => terminalHookAgent('codex', `${prefix} ${command}`, {})
+  expect(parse('codex')).toBe('codex')
+  expect(parse('codex -- exec task')).toBeUndefined()
+  expect(parse('-- codex -- exec')).toBe('codex')
+  expect(parse('echo -- codex')).toBeUndefined()
+})
+
 describe('managed hook selection', () => {
   let overrides: Record<string, string>
   let testHome = ''

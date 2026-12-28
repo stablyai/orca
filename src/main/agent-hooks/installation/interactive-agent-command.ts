@@ -1,0 +1,255 @@
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { AGENT_PROMPT_FLAGS } from '#shared/agent-launch/catalog/agent-prompt-flags'
+import { OMP_LAUNCH_VALUE_OPTIONS } from '#shared/agent-launch/permissions/omp-launch-option-names'
+import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
+import { codexArgsStartTui } from '#shared/agent-launch/startup/codex-shared-server-command'
+import { isHeadlessOneShotAgentCommand } from '#shared/agent-status/process/agent-headless-command'
+import {
+  agentArgOptionTokens,
+  agentRequiredValueOptions
+} from '#shared/agent-session/options/launch/agent-session-option-agent-args'
+import { isOpenCodeRunCommand } from '#shared/agent-status/process/opencode-headless-command'
+import { isPrintModeHeadlessOneShotCommand } from '#shared/agent-status/process/print-mode-headless-command'
+import { findOptionOccurrence } from '#shared/cli/command-option-occurrence'
+import { OMP_SUBCOMMANDS } from '../../pty/shell-startup/omp-shell-wrapper'
+
+const OPEN_CODE_TOOLS =
+  'acp api auth debug export import machine mcp models pair plugin reload serve service session stats uninstall update upgrade web'.split(
+    ' '
+  )
+const NON_INTERACTIVE_COMMANDS: Partial<Record<TuiAgent, readonly string[]>> = {
+  claude:
+    'accept-program agents auth auto-mode doctor gateway help import install kill logs mcp plugin plugins purge respawn rm setup-token stop ultrareview update upgrade'.split(
+      ' '
+    ),
+  opencode: OPEN_CODE_TOOLS,
+  opencode2: OPEN_CODE_TOOLS,
+  pi: 'auth config install list mcp remove uninstall update'.split(' '),
+  omp: [
+    ...OMP_SUBCOMMANDS,
+    ...'anonymize auth bash browser-relay cleanse clip collab compress debug find gc git help if-bench images login mv play predict ps render render-system secrets session sh share size-bench skill spot stream toks wm-bench zsh'.split(
+      ' '
+    )
+  ],
+  grok: 'agent clone completions disk-usage doctor du export help inspect leader login logout mcp memory models plugin sessions setup trace update usage v version worker worktree wrap'.split(
+    ' '
+  ),
+  antigravity:
+    'acp agent agents changelog conversations help install login logout mcp mic-serve models plugin plugins remote-control server update usage'.split(
+      ' '
+    ),
+  cursor:
+    'about bedrock create-chat generate-rule help install-shell-integration login logout mcp models plugin rule status team uninstall-shell-integration update whoami worker'.split(
+      ' '
+    ),
+  kiro: 'agent crew diagnostic help integrations issue login logout mcp powers profile settings update whoami'.split(
+    ' '
+  ),
+  copilot:
+    'app completion config help init instruction login lsp mcp memories plugin sandbox sessions skill update version workflow'.split(
+      ' '
+    ),
+  droid: ['exec'],
+  muse: ['login', 'logout', 'serve', 'usage'],
+  zcode: ['app-server', '__zcode-plugin-host'],
+  gemini: ['extensions', 'hooks', 'mcp', 'skills'],
+  'qwen-code':
+    'agents autofix-pr auth batch board channel daemon extensions hooks mcp memory review sandbox serve sessions update'.split(
+      ' '
+    ),
+  hermes: ['acp', 'gateway', 'model', 'profile', 'setup'],
+  kimi: 'acp app doctor export fork import-sessions install-desktop login migrate provider rc remote session update upgrade vis web'.split(
+    ' '
+  )
+}
+
+const OPEN_CODE_VALUES = ['--log-level', '--server', '--model', '-m', '--session', '-s', '--agent']
+
+// Additional values that can precede a subcommand, such as hermes --profile work gateway.
+const COMMAND_VALUE_OPTIONS: Partial<Record<TuiAgent, readonly string[]>> = {
+  claude: ['--resume', '-r', '--worktree', '-w'],
+  opencode: OPEN_CODE_VALUES,
+  opencode2: OPEN_CODE_VALUES,
+  omp: OMP_LAUNCH_VALUE_OPTIONS,
+  hermes: ['--profile', '-p', '--model', '-m', '--provider'],
+  copilot: ['--model', '--agent', '--resume'],
+  pi: ['--mode'],
+  grok: [
+    '--model',
+    '-m',
+    '--resume',
+    '-r',
+    '--agent',
+    '--session-id',
+    '-s',
+    '--cwd',
+    '--worktree',
+    '-w'
+  ],
+  kimi: ['--model', '-m', '--resume', '--session', '-S'],
+  kiro: ['--agent', '--resume-id', '--repo'],
+  'qwen-code': ['--model', '-m', '--session-id', '--resume', '-r']
+}
+
+// A prompt or required flag value can itself read "--print".
+function maskOptionValues(agent: TuiAgent, words: string[]): void {
+  const config = TUI_AGENT_CONFIG[agent]
+  const mode = config.promptInjectionMode
+  const marker =
+    mode === 'argv'
+      ? config.draftPromptFlag
+      : mode === 'hermes-query'
+        ? '--query'
+        : mode !== 'stdin-after-start'
+          ? AGENT_PROMPT_FLAGS[mode]
+          : undefined
+  const required = agentRequiredValueOptions(agent)
+  for (let i = 1; i < words.length - 1 && words[i] !== '--'; i++) {
+    const option = words[i]
+    if (
+      option === marker ||
+      (agent === 'hermes' && option === '-q') ||
+      (agent === 'copilot' && option === '--interactive') ||
+      ((agent === 'opencode' || agent === 'opencode2') && option === '-p') ||
+      ((agent === 'qwen-code' || agent === 'gemini') &&
+        (option === '-i' || option === '--prompt-interactive')) ||
+      (agent === 'antigravity' && (option === '-i' || option === '-prompt-interactive'))
+    ) {
+      words[++i] = ''
+    } else if (required.includes(option)) {
+      i++
+      if (words[i].startsWith('-')) {
+        words[i] = ''
+      }
+    }
+  }
+}
+
+function isAgentToolCommand(agent: TuiAgent, args: readonly string[]): boolean {
+  const excluded = NON_INTERACTIVE_COMMANDS[agent]
+  if (!excluded) {
+    return false
+  }
+  const required = agentRequiredValueOptions(agent)
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (!arg.startsWith('-')) {
+      if (agent === 'cursor' && arg === 'persist') {
+        return ['list', 'stop', 'help'].includes(args[i + 1])
+      }
+      return excluded.includes(arg)
+    }
+    if (required.includes(arg) || COMMAND_VALUE_OPTIONS[agent]?.includes(arg)) {
+      i++
+    }
+  }
+  return false
+}
+
+const GEMINI_FLAGS = [
+  '-v',
+  '-p',
+  '--prompt',
+  '-l',
+  '--list-extensions',
+  '--list-sessions',
+  '--delete-session'
+]
+const NON_INTERACTIVE_FLAGS: Partial<Record<TuiAgent, readonly string[]>> = {
+  claude: [
+    '-v',
+    '--init-only',
+    '--bare',
+    '--safe-mode',
+    '--restricted',
+    '--bg',
+    '--background',
+    '--desktop',
+    '--cloud',
+    '--environment'
+  ],
+  openclaude: ['-v'],
+  opencode: ['-v', '--completions'],
+  opencode2: ['-v', '--completions'],
+  kiro: ['--no-interactive', '--list-sessions', '-l', '--sessions', '--delete-session', '-d'],
+  amp: ['-x', '--execute'],
+  grok: ['-v', '-p', '--single', '--prompt-file', '--prompt-json'],
+  antigravity: ['--prompt', '--hub', '-hub'],
+  cursor: ['-v', '-p'],
+  copilot: ['-v', '-p', '--prompt'],
+  kimi: ['-p', '--prompt'],
+  gemini: GEMINI_FLAGS,
+  'qwen-code': [...GEMINI_FLAGS, '--bare', '--safe-mode'],
+  pi: ['-v', '--export'],
+  omp: ['-v', '--export', '--alias']
+}
+
+const QWEN_SWITCHES = (
+  '-d --debug -y --yolo -c --continue --fork-session --insecure --chat-recording --experimental-lsp ' +
+  '--openai-logging --screen-reader --include-partial-messages --telemetry --telemetry-log-prompts --restore-ask-user-question'
+).split(' ')
+
+// Qwen's positional query runs once. A model, profile or resume ID can also be a word.
+function qwenRunsQuery(args: readonly string[], hasTrailingPrompt: boolean): boolean {
+  if (findOptionOccurrence(args, ['-i', '--prompt-interactive'], true)) {
+    return false
+  }
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (!arg.startsWith('-')) {
+      return arg !== 'attach'
+    }
+    if (!arg.includes('=') && !QWEN_SWITCHES.includes(arg) && !args[i + 1]?.startsWith('-')) {
+      i++
+    }
+  }
+  return hasTrailingPrompt
+}
+
+export function isInteractiveHookCommand(agent: TuiAgent, invocation: readonly string[]): boolean {
+  const words = [...invocation]
+  maskOptionValues(agent, words)
+  const args = agentArgOptionTokens(words.slice(1))
+  const flags = [
+    '--help',
+    '-h',
+    '--version',
+    '-V',
+    '--print',
+    '--acp',
+    '--list-models',
+    ...(NON_INTERACTIVE_FLAGS[agent] ?? [])
+  ]
+  if (findOptionOccurrence(args, flags, true, agentRequiredValueOptions(agent))) {
+    return false
+  }
+  if (agent === 'codex') {
+    return codexArgsStartTui(args)
+  }
+  if (isAgentToolCommand(agent, args) || isHeadlessOneShotAgentCommand(agent, words)) {
+    return false
+  }
+  switch (agent) {
+    case 'hermes':
+      return args.includes('--tui') || !findOptionOccurrence(args, ['-q', '--query'], true)
+    case 'kiro':
+      return findOptionOccurrence(args, ['--output-format'], true)?.value !== 'stream-json'
+    case 'qwen-code':
+      return !qwenRunsQuery(args, words.length > args.length + 2)
+    case 'antigravity':
+      return !args.some((arg) => /^-(?:p|prompt|print)(?:=|$)/.test(arg))
+    case 'opencode':
+    case 'opencode2':
+      return !isOpenCodeRunCommand(words)
+    case 'pi':
+    case 'omp': {
+      const mode = findOptionOccurrence(args, ['--mode'], true)?.value
+      return (
+        !(mode && ['rpc', 'rpc-ui', 'json', 'acp'].includes(mode)) &&
+        !isPrintModeHeadlessOneShotCommand(words)
+      )
+    }
+    default:
+      return true
+  }
+}

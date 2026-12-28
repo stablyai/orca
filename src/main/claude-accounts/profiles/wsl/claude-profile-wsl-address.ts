@@ -22,7 +22,7 @@ export class WslAddressChecks {
 
   constructor(
     private readonly settings: () => ClaudeProfileRouterSettings,
-    private readonly setups: ReadonlyMap<string, Promise<void>>
+    private readonly setups: ReadonlyMap<string, Promise<unknown>>
   ) {}
 
   async scan(distro: string, home: string, selected?: string, publish = false) {

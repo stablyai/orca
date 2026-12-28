@@ -1,6 +1,6 @@
 // Typed OMP needs Orca's status extension explicitly; preserve PI_CODING_AGENT_DIR as the user's mutable auth/config/session home.
 
-const OMP_SUBCOMMANDS = [
+export const OMP_SUBCOMMANDS = [
   '__complete',
   'acp',
   'agents',
