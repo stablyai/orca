@@ -265,6 +265,8 @@ export type WorktreeSlice = {
       fromOwnerRouting?: boolean
       /** Restoring the previous workspace on exit from a teammate view must not respawn tabs. */
       skipActivationSpawn?: boolean
+      /** Deselecting an emptied workspace must not dismiss the creation covering it. */
+      keepPendingCreation?: boolean
     }
   ) => boolean
   /** Recovery remount detaches live PTY then reattaches/replays in fresh xterm. Update generation and row-owned admission ledger atomically; omitted request means external lifecycle remount without admission/ledger. */

@@ -5,7 +5,6 @@ import type {
   LinuxPackageInstallRecovery
 } from '../../../../../shared/updater/update-status-types'
 import { Button } from '../../ui/button'
-import { Collapse } from '../../ui/collapse'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { linuxPackageCommandUnavailableText } from '@/app-shell/updates/updater-message-copy'
@@ -55,10 +54,6 @@ export function LinuxPackageInstallRecoveryCard({
   const SHOW_PACKAGE_LABEL = t(
     'auto.components.LinuxPackageInstallRecoveryCard.showPackage',
     'Show package'
-  )
-  const COPY_COMMAND_LABEL = t(
-    'auto.components.LinuxPackageInstallRecoveryCard.copyCommand',
-    'Copy command'
   )
   const [showDetails, setShowDetails] = useState(false)
   const detailId = useId()
@@ -164,10 +159,9 @@ export function LinuxPackageInstallRecoveryCard({
     .join(' ')
 
   const primaryPending = pendingAction === (commandUnavailable ? 'show' : 'copy')
-  const primaryLabel = commandUnavailable ? SHOW_PACKAGE_LABEL : COPY_COMMAND_LABEL
 
   return (
-    <div className="flex flex-col p-4">
+    <div className="flex flex-col gap-2.5 p-4">
       <div className="flex items-start justify-between gap-3">
         <h3 className="text-sm font-semibold">
           {t('auto.components.LinuxPackageInstallRecoveryCard.title', 'Install update manually')}
@@ -182,10 +176,7 @@ export function LinuxPackageInstallRecoveryCard({
           <Minus className="size-3.5" />
         </Button>
       </div>
-      <p
-        role="status"
-        className="mt-2.5 text-xs leading-relaxed wrap-anywhere text-muted-foreground"
-      >
+      <p role="status" className="text-xs leading-relaxed wrap-anywhere text-muted-foreground">
         {copied?.recovery === recovery
           ? copiedNote(copied.file)
           : commandUnavailable
@@ -198,7 +189,7 @@ export function LinuxPackageInstallRecoveryCard({
                 'Quit Orca, then run it in a terminal.'
               )}
       </p>
-      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         <Button
           variant="default"
           size="toolbar"
@@ -208,7 +199,11 @@ export function LinuxPackageInstallRecoveryCard({
           // Reveal becomes primary only when no safe command exists.
           onClick={commandUnavailable ? handleShowPackage : handleCopyCommand}
         >
-          <StackedBusyLabel idle={primaryLabel} busy={CHECKING_LABEL} isBusy={primaryPending} />
+          {primaryPending
+            ? CHECKING_LABEL
+            : commandUnavailable
+              ? SHOW_PACKAGE_LABEL
+              : t('auto.components.LinuxPackageInstallRecoveryCard.copyCommand', 'Copy command')}
         </Button>
         {!commandUnavailable ? (
           <Button
@@ -218,11 +213,7 @@ export function LinuxPackageInstallRecoveryCard({
             aria-disabled={pendingAction !== null}
             onClick={handleShowPackage}
           >
-            <StackedBusyLabel
-              idle={SHOW_PACKAGE_LABEL}
-              busy={CHECKING_LABEL}
-              isBusy={pendingAction === 'show'}
-            />
+            {pendingAction === 'show' ? CHECKING_LABEL : SHOW_PACKAGE_LABEL}
           </Button>
         ) : releaseUrl ? (
           <Button variant="outline" size="toolbar" onClick={openRelease}>
@@ -244,60 +235,31 @@ export function LinuxPackageInstallRecoveryCard({
           />
         </Button>
       </div>
-      <Collapse open={Boolean(actionError)}>
-        <p className="pt-2.5 text-xs leading-relaxed text-destructive">{actionError}</p>
-      </Collapse>
-      <Collapse open={showDetails} id={detailId}>
-        <div className="pt-2.5">
-          <div className="flex flex-col gap-2 rounded-md bg-muted/40 px-3 py-2">
-            <p className="scrollbar-sleek max-h-44 overflow-y-auto break-words font-mono text-[11px] leading-relaxed text-muted-foreground">
-              {detail}
-            </p>
-            {!commandUnavailable && releaseUrl ? (
-              <Button
-                type="button"
-                variant="link-muted"
-                size="inlineText"
-                className="self-start"
-                onClick={openRelease}
-              >
-                {t(
-                  'auto.components.LinuxPackageInstallRecoveryCard.downloadManually',
-                  'Download manually'
-                )}
-                <ExternalLink />
-              </Button>
-            ) : null}
-          </div>
+      {actionError ? (
+        <p className="text-xs leading-relaxed text-destructive">{actionError}</p>
+      ) : null}
+      {showDetails ? (
+        <div id={detailId} className="flex flex-col gap-2 rounded-md bg-muted/40 px-3 py-2">
+          <p className="scrollbar-sleek max-h-44 overflow-y-auto break-words font-mono text-[11px] leading-relaxed text-muted-foreground">
+            {detail}
+          </p>
+          {!commandUnavailable && releaseUrl ? (
+            <Button
+              type="button"
+              variant="link-muted"
+              size="inlineText"
+              className="self-start"
+              onClick={openRelease}
+            >
+              {t(
+                'auto.components.LinuxPackageInstallRecoveryCard.downloadManually',
+                'Download manually'
+              )}
+              <ExternalLink />
+            </Button>
+          ) : null}
         </div>
-      </Collapse>
+      ) : null}
     </div>
-  )
-}
-
-function StackedBusyLabel({
-  idle,
-  busy,
-  isBusy
-}: {
-  idle: string
-  busy: string
-  isBusy: boolean
-}): React.JSX.Element {
-  return (
-    <span className="inline-grid items-center justify-items-center">
-      <span
-        aria-hidden={isBusy || undefined}
-        className={isBusy ? 'invisible col-start-1 row-start-1' : 'col-start-1 row-start-1'}
-      >
-        {idle}
-      </span>
-      <span
-        aria-hidden={!isBusy || undefined}
-        className={isBusy ? 'col-start-1 row-start-1' : 'invisible col-start-1 row-start-1'}
-      >
-        {busy}
-      </span>
-    </span>
   )
 }

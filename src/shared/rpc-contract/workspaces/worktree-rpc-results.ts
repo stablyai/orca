@@ -1,5 +1,10 @@
 import type { WorkspaceStatusWarning } from '../../workspace/status/workspace-status-warning'
 import type {
+  BranchAutoRenameDismissResult,
+  BranchAutoRenameRetryAvailability,
+  BranchAutoRenameRetryResult
+} from '../../worktree/branch-auto-rename-attempt'
+import type {
   RuntimeWorktreeListResult,
   RuntimeWorktreeRemoveResult
 } from '../../worktree/catalog/runtime-worktree-contracts'
@@ -74,6 +79,10 @@ export type WorktreeActivateResult = {
 export type WorktreeRpcResults = {
   'worktree.activate': WorktreeActivateResult
   'worktree.adoptProvisionedRoot': CreateWorktreeResult
+  'worktree.autoName.availability': BranchAutoRenameRetryAvailability
+  'worktree.autoName.dismiss': BranchAutoRenameDismissResult
+  'worktree.autoName.retry': BranchAutoRenameRetryResult
+  'worktree.autoName.wait': BranchAutoRenameRetryResult | null
   'worktree.create': CreateWorktreeResult & { agentTerminalHandle?: string }
   'worktree.detectedList': DetectedWorktreeListResult & { removalReceipt?: WorktreeRemovalReceipt }
   'worktree.forceDeleteBranch': ForceDeleteWorktreeBranchResult

@@ -1,6 +1,6 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { relativePathInsideRoot } from '../../../../../shared/file-access/cross-platform-path'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { DetectedWorktreeListResult, Worktree } from '../../../../../shared/worktree/types'
 import {
   callRuntimeEnvelope,
@@ -34,7 +34,9 @@ export async function listAllRuntimeDetectedWorktrees(
   }
 
   assertActiveEnvironment(expectedEnvironmentId)
-  const repos = (await callResult<{ repos: Repo[] }>('repo.list')).repos
+  const repos = (
+    await callResult<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>('repo.list')
+  ).repos
   const detectedLists = await Promise.all(
     repos.map((repo) =>
       callRuntimeDetectedWorktrees(repo.id, expectedEnvironmentId, callResult, callEnvelope)
@@ -56,7 +58,7 @@ export async function callRuntimeDetectedWorktrees(
 ): Promise<DetectedWorktreeListResult> {
   assertActiveEnvironment(expectedEnvironmentId)
   const hostId = toRuntimeExecutionHostId(expectedEnvironmentId)
-  const response = await callEnvelope<DetectedWorktreeListResult>(
+  const response = await callEnvelope(
     'worktree.detectedList',
     { repo: repoId, acceptRepoCatalogKind: true },
     15_000
@@ -74,7 +76,7 @@ export async function callRuntimeDetectedWorktrees(
   }
 
   assertActiveEnvironment(expectedEnvironmentId)
-  const legacy = await callResult<{ worktrees: Worktree[] }>(
+  const legacy = await callResult(
     'worktree.list',
     { repo: repoId, limit: WEB_RUNTIME_WORKTREE_LIST_LIMIT },
     15_000
