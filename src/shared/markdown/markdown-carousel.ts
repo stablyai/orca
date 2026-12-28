@@ -11,7 +11,7 @@ const SLIDE_SEPARATOR_PATTERN = /^<!--\s*slide\s*-->$/i
 const CAROUSEL_CLASS_PATTERN = /(?:^|\s)language-carousel(?:\s|$)/i
 const SAFE_IMAGE_SCHEME_PATTERN = /^(?:https?|file):/i
 const NATIVE_WINDOWS_PATH = /^(?:[A-Za-z]:\\|\\\\)(?!\\)/
-const PARENTHESIZED_WINDOWS_FOLDER = /\\\([^()<>/\\\s]+\)(?=[/\\])/y
+const PARENTHESIZED_WINDOWS_FOLDER = /\\\([^()<>/\\\r\n]+\)(?=[/\\])/y
 const OPTIONAL_LINE_SPACE_PATTERN = /[ \t]*(?:\r\n?|\n)?[ \t]*/y
 const MARKDOWN_ESCAPE_OR_ENTITY_PATTERN =
   /\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])|&(?:#([0-9]{1,7})|#[xX]([0-9a-fA-F]{1,6})|([A-Za-z][A-Za-z0-9]{1,31}));/g
