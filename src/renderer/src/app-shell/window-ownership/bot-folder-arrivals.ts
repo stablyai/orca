@@ -7,6 +7,7 @@ import {
   isMainWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { readBotFolders } from '@/components/bots/folders/bot-folder-storage'
+import { settledFolderClicks } from '@/components/bots/folders/bot-folder-clicks'
 import type { BotFolder } from '@/components/bots/folders/bot-sidebar-folders'
 import {
   botFolderOrigin,
@@ -36,7 +37,10 @@ import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 export const botClaimsOf = ({ claims }: WindowClaims) =>
   claims.flatMap((claim) => (claim.kind === 'bot' ? [claim] : []))
 
-export function heldByBotFolder(folders: readonly BotFolder[]): Map<string, string[]> {
+export function heldByBotFolder(
+  folders: readonly BotFolder[],
+  allWindows = false
+): Map<string, string[]> {
   const held = new Map<string, string[]>()
   const { claims, ownerByWorkspace } = getWindowOwnershipSnapshot()
   const here = currentWindowKey()
@@ -53,7 +57,7 @@ export function heldByBotFolder(folders: readonly BotFolder[]): Map<string, stri
   ]
   const { byKey } = indexBotFolders(folders)
   for (const { key, home } of homes) {
-    if ((ownerByWorkspace[home] ?? MAIN_WINDOW_KEY) !== here) {
+    if (!allWindows && (ownerByWorkspace[home] ?? MAIN_WINDOW_KEY) !== here) {
       continue
     }
     for (const folder of botFolderPath(byKey, key)) {
@@ -199,6 +203,7 @@ function followBotFolderOrigins(origins: BotFolderOrigins, folders: readonly Bot
         const unchanged = unchangedBotBranch(current)
         const { byKey } = indexBotFolders(current)
         const pending = readBotFolderHandoff(transfer, current, candidates)
+        const results = source === 'reset' ? undefined : settledFolderClicks(current, source)
         const groups = new Set(useAppStore.getState().collapsedGroups)
         let changed = false
         for (const id of active) {
@@ -220,7 +225,7 @@ function followBotFolderOrigins(origins: BotFolderOrigins, folders: readonly Bot
           }
           const preview = pending.get(id)
           const target =
-            source === 'reset' ? folder.folded : (source?.get(id) ?? preview ?? folder.folded)
+            source === 'reset' ? folder.folded : (results?.get(id) ?? preview ?? folder.folded)
           if (preview !== undefined) {
             displayed.set(id, preview)
           } else {

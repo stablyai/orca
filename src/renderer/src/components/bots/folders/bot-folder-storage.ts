@@ -62,6 +62,7 @@ function read(): Snapshot {
 type FoldTarget = { folded: boolean; queue: symbol; clickedAt: number }
 let pendingToggles = new Map<string, FoldTarget>()
 const readPendingToggles = () => pendingToggles
+export const hasPendingBotFolderToggle = (id: string): boolean => pendingToggles.has(id)
 
 type InheritedFolds = (folders: readonly BotFolder[]) => ReadonlyMap<string, boolean>
 let inheritedFolds: InheritedFolds | undefined
@@ -295,7 +296,7 @@ export function toggleBotFolder({ id, folded }: BotFolder): void {
   }
   // An earlier arrival may change the saved fold before this click gets the lock.
   const previous = pendingToggles.get(id)
-  const target = startFolderClick(id, folded, previous)
+  const target = startFolderClick(id, folded, readBotFolders(), previous)
   const clearTarget = (): boolean => {
     if (pendingToggles.get(id) !== target) {
       return false

@@ -202,10 +202,14 @@ it.each([true, false])(
     const current = readBotFolders()
     expect(current[0]!.folded).toBe(!saved)
     expect(readBotFolderHandoff(transfer, current).get('team') ?? current[0]!.folded).toBe(saved)
+    const changed = current.map((folder) =>
+      folder.id === 'api' ? { ...folder, keys: [...folder.keys, 'local/reviewer'] } : folder
+    )
+    expect(readBotFolderHandoff(transfer, changed).has('team')).toBe(false)
   }
 )
 
-it('retires a failed parent before a late handoff without dropping the pending child', async () => {
+function rejectHandoffWrites() {
   const storage = localStorage
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => storage.getItem(key),
@@ -217,6 +221,35 @@ it('retires a failed parent before a late handoff without dropping the pending c
       storage.setItem(key, value)
     }
   })
+}
+
+it('replays the open state from before a later click when the journal cannot be written', async () => {
+  rejectHandoffWrites()
+  vi.stubGlobal('api', { ui: { set: async () => {} } })
+  vi.stubGlobal('navigator', { locks: { request: async (_: string, run: () => boolean) => run() } })
+  localStorage.setItem(
+    BOT_FOLDER_KEY,
+    JSON.stringify({
+      folders: [{ id: 'team', name: 'Team', keys: ['local/crew', 'local/resident'] }]
+    })
+  )
+  const transfer = 'previous:1:1'
+  snapshotBotFolderHandoff(transfer, new Set(['team']), ['crew'])
+  toggleBotFolder(readBotFolders()[0]!)
+  await setImmediate()
+  expect(readBotFolders()[0]!.folded).toBe(true)
+  const received: boolean[] = []
+  followBotFolderHandoff(transfer, new Set(['team']), (_, done, source) => {
+    if (done && source && source !== 'reset') {
+      received.push(...(source.settled ?? []).map(([, folded]) => folded))
+    }
+  })
+  await vi.waitFor(() => expect(received).toEqual([false]))
+  expect(receivingBotFolderOrigins()).toEqual([])
+})
+
+it('retires a failed parent before a late handoff without dropping the pending child', async () => {
+  rejectHandoffWrites()
   localStorage.setItem(
     BOT_FOLDER_KEY,
     JSON.stringify({
