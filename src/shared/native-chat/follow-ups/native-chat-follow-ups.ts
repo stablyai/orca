@@ -80,20 +80,20 @@ export function splitNativeChatFollowUps(words: string): NativeChatFollowUpSplit
   const tracker = createMarkdownFenceTracker()
   let opener = { start: 0, bodyStart: 0 }
   let body: string | null = null
-  let misread = false
   forEachMarkdownLine(reply, (lineStart, lineEnd, nextLineStart) => {
     const wasInside = tracker.insideFence
-    tracker.consumeRange(reply, lineStart, lineEnd)
+    // To Markdown a mixed run is the open fence's own text, so the tracker never sees it.
+    if (!wasInside || CLOSING_FENCE.test(reply.slice(lineStart, lineEnd))) {
+      tracker.consumeRange(reply, lineStart, lineEnd)
+    }
     if (!wasInside && tracker.insideFence) {
       opener = { start: lineStart, bodyStart: nextLineStart }
     }
     // Every line sets it, so only a fence that closes on the reply's last line is left.
     body = wasInside && !tracker.insideFence ? reply.slice(opener.bodyStart, lineStart) : null
-    // Past a mixed run Markdown is still inside that fence, so a later one is only its example.
-    misread ||= body !== null && !CLOSING_FENCE.test(reply.slice(lineStart, lineEnd))
   })
   const openerLine = reply.slice(opener.start, opener.bodyStart).replace(/[\r\n]+$/, '')
-  if (misread || body === null || !NEXT_FENCE_OPENER.test(openerLine)) {
+  if (body === null || !NEXT_FENCE_OPENER.test(openerLine)) {
     return null
   }
   const followUps = readFollowUps(body)

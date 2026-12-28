@@ -24,6 +24,13 @@ describe('splitNativeChatFollowUps', () => {
     expect(split?.followUps.map(({ label }) => label)).toEqual(['Last'])
   })
 
+  it('offers the last fence after an example that holds mixed marks', () => {
+    const example = fence('```~~~', '```markdown')
+    const split = splitNativeChatFollowUps(`${example}\n\n${fence(entry('Last'))}`)
+    expect(split?.text).toBe(example)
+    expect(split?.followUps.map(({ label }) => label)).toEqual(['Last'])
+  })
+
   it.each([
     ['unclosed', `Done.\n\n\`\`\`next\n${TWO}`],
     ['closed by mixed marks', fence(TWO, '```next', '```~~~')],
