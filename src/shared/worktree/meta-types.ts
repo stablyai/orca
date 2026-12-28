@@ -127,6 +127,8 @@ export type WorktreeMeta = {
   botOwner?: WorkspaceBotOwner
   /** System-owned connector threads whose agents run here; never published on `Worktree`. */
   externalConversations?: ExternalConversationLink[]
+  /** Set during profile normalization when persisted `externalConversations` was corrupt (non-array). */
+  externalConversationsUnreadable?: true
   /** The move whose tabs for this workspace arrived after it, so a repeat never reopens closed ones. */
   stayedTabsFromMigration?: string
   /** What the host left out of them, for a repeat after a lost answer. */

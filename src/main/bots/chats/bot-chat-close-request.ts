@@ -170,7 +170,12 @@ export async function closeBotChatOnRequest(
       return refused(WORKING)
     }
     if (connectorGuard?.isLinked()) {
-      const durableReason = await connectorGuard.checkDurable()
+      let durableReason: string | null
+      try {
+        durableReason = await connectorGuard.checkDurable()
+      } catch {
+        durableReason = UNKNOWN
+      }
       if (durableReason) {
         return refused(durableReason)
       }

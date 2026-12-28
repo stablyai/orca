@@ -25,6 +25,7 @@ import type { BotController } from '../core/bot-controller'
 import type { BotWorkRecord } from '../work/bot-work-record'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { holdAgentSessionPublicationFence } from '../../runtime/agent-session/agent-session-publication-fence'
 import { chatPersonOf } from '../team-share/chat-tab-person'
 import { botSessionAgent } from '../turns/bot-preamble'
 import { connectorOpenerActsFor } from '../access/bot-stamped-askers'
@@ -206,10 +207,16 @@ function prepareClosedBotTabReopen(
       dispose,
       reopen: async () => {
         let committed = false
+        // Hold a revocable fence before eligibility checks so link/bot mutations abort the writer effect too.
+        const heldFence = holdAgentSessionPublicationFence([
+          JSON.stringify(['conversation', key.source, key.externalId]),
+          JSON.stringify(['bot', botId])
+        ])
         const stillEligible = (requireStillClosed: boolean): Bot | null => {
           if (
             movedToBackground ||
             reclosedAfterOpen ||
+            Atomics.load(heldFence.fence, 0) === 0 ||
             getStructuredAgentSessionHost() !== host ||
             store.readOnly
           ) {
@@ -237,6 +244,7 @@ function prepareClosedBotTabReopen(
           await showBotSessionTab(chats, liveBot, sessionId, {
             activate: false,
             workspaceAuthority: {
+              writerFence: heldFence.fence,
               check,
               current: () => stillEligible(!committed) !== null,
               committed: () => {
@@ -251,6 +259,7 @@ function prepareClosedBotTabReopen(
             { sessionId, botId, error }
           )
         } finally {
+          heldFence.release()
           dispose()
         }
       }

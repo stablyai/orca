@@ -61,4 +61,6 @@ export type FolderWorkspace = {
   orcadRetained?: OrcadRetainedMarker
   /** See {@link WorktreeMeta.externalConversations}. */
   externalConversations?: ExternalConversationLink[]
+  /** Set during profile normalization when persisted `externalConversations` was corrupt (non-array). */
+  externalConversationsUnreadable?: true
 }

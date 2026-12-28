@@ -26,7 +26,10 @@ import type { ConversationKey } from './external-conversation-types'
 
 export type { LinkedConversation }
 
-type LinkRecord = { externalConversations?: unknown }
+type LinkRecord = {
+  externalConversations?: unknown
+  externalConversationsUnreadable?: true
+}
 
 export type ExternalConversationLinksUpdate = {
   workspace: AgentPaneWorkspace

@@ -68,7 +68,7 @@ function parserDroppedGuardedField(
 
 function* rawLinkWorkspaces(
   store: ExternalConversationLinkStore
-): Generator<{ workspace: AgentPaneWorkspace; rawLinks: unknown }> {
+): Generator<{ workspace: AgentPaneWorkspace; rawLinks: unknown; unreadable: boolean }> {
   const hosts = new Set<ExecutionHostId>([
     LOCAL_EXECUTION_HOST_ID,
     ...store.getRepos().map(getRepoExecutionHostId)
@@ -76,13 +76,21 @@ function* rawLinkWorkspaces(
   for (const hostId of hosts) {
     const sshHostId = hostId === LOCAL_EXECUTION_HOST_ID ? null : hostId
     for (const [worktreeId, meta] of Object.entries(readAllWorktreeMetaForHost(store, hostId))) {
-      yield { workspace: { worktreeId, sshHostId }, rawLinks: meta.externalConversations }
+      yield {
+        workspace: { worktreeId, sshHostId },
+        rawLinks: meta.externalConversations,
+        unreadable:
+          meta.externalConversations === undefined && meta.externalConversationsUnreadable === true
+      }
     }
   }
-  for (const folder of store.getFolderWorkspaces?.() ?? []) {
+  for (const folder of store.getFolderWorkspaces!()) {
     yield {
       workspace: { worktreeId: folderWorkspaceKey(folder.id), sshHostId: null },
-      rawLinks: folder.externalConversations
+      rawLinks: folder.externalConversations,
+      unreadable:
+        folder.externalConversations === undefined &&
+        folder.externalConversationsUnreadable === true
     }
   }
 }
@@ -99,17 +107,23 @@ export function inspectPhysicalLinksForClose(
   const matches: PhysicalLinkMatch[] = []
   const allParsed: { workspace: AgentPaneWorkspace; link: ExternalConversationLink }[] = []
 
-  for (const { workspace, rawLinks } of rawLinkWorkspaces(store)) {
-    if (rawLinks === undefined || rawLinks === null) {
-      continue
-    }
-    if (!Array.isArray(rawLinks)) {
-      if (workspace.sshHostId === null && workspace.worktreeId === botWorkspaceId) {
+  for (const { workspace, rawLinks, unreadable } of rawLinkWorkspaces(store)) {
+    const isBotWorkspace = workspace.sshHostId === null && workspace.worktreeId === botWorkspaceId
+    if (unreadable) {
+      if (isBotWorkspace) {
         return { kind: 'malformed' }
       }
       continue
     }
-    const isBotWorkspace = workspace.sshHostId === null && workspace.worktreeId === botWorkspaceId
+    if (rawLinks === undefined || rawLinks === null) {
+      continue
+    }
+    if (!Array.isArray(rawLinks)) {
+      if (isBotWorkspace) {
+        return { kind: 'malformed' }
+      }
+      continue
+    }
     for (const raw of rawLinks) {
       if (!isRecord(raw)) {
         if (isBotWorkspace) {

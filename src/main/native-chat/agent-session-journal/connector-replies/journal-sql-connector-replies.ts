@@ -16,9 +16,18 @@ import type { JournalSqlMaintenance } from '../journal-sql-maintenance'
 // Writes share one lane of their own on the writer worker; reads use the reader pool.
 const LANE = 'journal.connector-replies'
 
+export type OutboxSessionWritePin = {
+  /** Monotonic revision of outbox writes targeting this session while pinned. */
+  revision: () => number
+  /** Releases this active pin so the tracker retains no idle session entries. */
+  release: () => void
+}
+
+type OutboxWritePinEntry = { refs: number; rev: number }
+
 type OutboxWriteTracker = {
   inFlightBySession: Map<string, number>
-  revisionBySession: Map<string, number>
+  pinnedBySession: Map<string, OutboxWritePinEntry>
 }
 
 const outboxTrackers = new WeakMap<object, OutboxWriteTracker>()
@@ -26,7 +35,7 @@ const outboxTrackers = new WeakMap<object, OutboxWriteTracker>()
 function trackerFor(db: object): OutboxWriteTracker {
   let tracker = outboxTrackers.get(db)
   if (!tracker) {
-    tracker = { inFlightBySession: new Map(), revisionBySession: new Map() }
+    tracker = { inFlightBySession: new Map(), pinnedBySession: new Map() }
     outboxTrackers.set(db, tracker)
   }
   return tracker
@@ -42,9 +51,29 @@ export class JournalSqlConnectorReplies {
     return this.db.readOnly
   }
 
-  /** Monotonic per-session write revision covering enqueueFilled and acknowledge writes on this DB. */
-  sessionWriteRevision(sessionId: string): number {
-    return trackerFor(this.db).revisionBySession.get(sessionId) ?? 0
+  /** Pins per-session outbox write tracking (enqueueFilled, acknowledge) during an active close attempt. */
+  pinSessionWrite(sessionId: string): OutboxSessionWritePin {
+    const tracker = trackerFor(this.db)
+    let entry = tracker.pinnedBySession.get(sessionId)
+    if (!entry) {
+      entry = { refs: 0, rev: 0 }
+      tracker.pinnedBySession.set(sessionId, entry)
+    }
+    entry.refs += 1
+    let released = false
+    return {
+      revision: () => entry.rev,
+      release: () => {
+        if (released) {
+          return
+        }
+        released = true
+        entry.refs -= 1
+        if (entry.refs <= 0) {
+          tracker.pinnedBySession.delete(sessionId)
+        }
+      }
+    }
   }
 
   /** Read-only: whether an outbox write targeting `sessionId` is currently in flight on this DB. */
@@ -55,7 +84,10 @@ export class JournalSqlConnectorReplies {
   private async trackSessionWrite<T>(sessionId: string, run: () => Promise<T>): Promise<T> {
     const tracker = trackerFor(this.db)
     tracker.inFlightBySession.set(sessionId, (tracker.inFlightBySession.get(sessionId) ?? 0) + 1)
-    tracker.revisionBySession.set(sessionId, (tracker.revisionBySession.get(sessionId) ?? 0) + 1)
+    const pinBefore = tracker.pinnedBySession.get(sessionId)
+    if (pinBefore) {
+      pinBefore.rev += 1
+    }
     try {
       return await run()
     } finally {
@@ -65,7 +97,10 @@ export class JournalSqlConnectorReplies {
       } else {
         tracker.inFlightBySession.delete(sessionId)
       }
-      tracker.revisionBySession.set(sessionId, (tracker.revisionBySession.get(sessionId) ?? 0) + 1)
+      const pinAfter = tracker.pinnedBySession.get(sessionId)
+      if (pinAfter) {
+        pinAfter.rev += 1
+      }
     }
   }
 

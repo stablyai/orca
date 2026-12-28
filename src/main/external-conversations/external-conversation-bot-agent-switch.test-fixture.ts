@@ -10,14 +10,18 @@ import { runtimeBotConversations } from '../bots/chats/bot-conversations'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   HOST_TEST_SESSION as SESSION,
-  HOST_TEST_THREAD as THREAD_HANDLE
+  HOST_TEST_THREAD as THREAD_HANDLE,
+  hostTestAttachParams,
+  hostTestOperationId
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { AskerImages } from './connector-asker-images'
 import {
   chatPaneKey,
   type ConversationChat,
@@ -105,6 +109,36 @@ export async function journalUserTexts(rig: QueuedMessageTestRig): Promise<strin
   )
 }
 
+export async function attachClaudeTab(
+  rig: QueuedMessageTestRig,
+  sessionId: string,
+  threadId = '019fd532-7c11-7a90-b6de-4e1a2c3d5f99'
+): Promise<void> {
+  expect(
+    await rig.host.attach(
+      QUEUED_RIG_CALLER,
+      hostTestAttachParams(null, {
+        provider: 'claude',
+        agent: 'claude',
+        accountHome: CLAUDE_HOME,
+        providerHandle: { kind: 'claude', sessionId: threadId, leafUuid: null },
+        location: {
+          executionHostId: LOCAL_EXECUTION_HOST_ID,
+          wslDistro: null,
+          workspaceId: WORKTREE_ID,
+          workspaceKind: 'folder'
+        },
+        envelope: {
+          sessionId,
+          clientOperationId: hostTestOperationId(),
+          expectedRuntimeFence: null,
+          payloadFingerprint: ''
+        }
+      })
+    )
+  ).toMatchObject({ ok: true })
+}
+
 export type PublishTabInput = {
   person: string
   workspaceId: string
@@ -112,6 +146,7 @@ export type PublishTabInput = {
   agent: string
   activate: boolean
   workspaceAuthority?: {
+    writerFence?: Int32Array
     check: () => void
     current: () => boolean
     committed: () => void
@@ -122,12 +157,14 @@ export type PublishTabInput = {
 export type Harness = {
   rig: QueuedMessageTestRig
   db: OrchestrationDb
+  linkStore: ExternalConversationLinkStore
+  setChatHost: (next: QueuedMessageTestRig['host'] | null) => void
   readonly seam: ExternalConversationSeam
   replaceSeam: () => { seam: ExternalConversationSeam; onLinked: ReturnType<typeof vi.fn> }
   host: ExternalConversationHost
   bot: () => Bot
   setBot: (next: Partial<Bot>) => void
-  link: () => ExternalConversationLink
+  link: () => ExternalConversationLink | undefined
   readonly onLinked: ReturnType<typeof vi.fn>
   dispose: () => Promise<void>
 }
@@ -140,6 +177,7 @@ export async function createAgentSwitchHarness(
     linkOverrides?: Partial<ExternalConversationLink>
     botOverrides?: Partial<Bot>
     beforeChatEnsure?: () => Promise<void>
+    askerImages?: AskerImages
     resolveSwitchAccountHome?: (agent: string) => Promise<typeof CLAUDE_HOME | typeof CODEX_HOME>
     publishTab?: (input: PublishTabInput) => Promise<void>
     getExistingOrchestrationDb?: (db: OrchestrationDb) => OrchestrationDb
@@ -194,6 +232,7 @@ export async function createAgentSwitchHarness(
       onWorkspaceRemoved: () => () => {},
       readHookRow: () => null,
       onAgentPaneChange: () => () => {},
+      ...(options.askerImages ? { askerImages: options.askerImages } : {}),
       onLinked,
       chatHost: () => chat
     })
@@ -277,9 +316,18 @@ export async function createAgentSwitchHarness(
     db.close()
   }
   cleanups.push(dispose)
+  const setChatHost = (next: QueuedMessageTestRig['host'] | null) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real host is what runtimeChatHost hands the seam.
+    chat = next as unknown as ConversationChat | null
+    if (options.publishTab) {
+      setStructuredAgentSessionHost(next)
+    }
+  }
   return {
     rig,
     db,
+    linkStore: store,
+    setChatHost,
     get seam() {
       return active.seam
     },
@@ -293,7 +341,7 @@ export async function createAgentSwitchHarness(
     setBot: (next) => {
       bot = { ...bot, ...next }
     },
-    link: () => folderRecord.externalConversations![0]!,
+    link: () => folderRecord.externalConversations?.[0],
     get onLinked() {
       return active.onLinked
     },

@@ -82,6 +82,9 @@ export async function admitStructuredSessionTabPublication(
     const openingHost = host
     await openingHost.tabs
       .setSessionTabVisibility(input.sessionId, true, input.tabId, {
+        ...(input.workspaceAuthority?.writerFence
+          ? { writerFence: input.workspaceAuthority.writerFence }
+          : {}),
         check: () => input.workspaceAuthority?.check(),
         capture: (winner) => {
           if (winner) {

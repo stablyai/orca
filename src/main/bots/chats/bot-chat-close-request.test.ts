@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { normalizeFolderWorkspaces } from '#shared/folder-workspaces/folder-workspaces'
 import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/codex-async-question-input'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -249,8 +250,14 @@ describe('orca bot chats close', () => {
       'It changed while it was being closed. Try again.'
     ])
     expect(place(TASK_CHAT)).toBe('tab')
-    await r.store.connectorReplies().sent([{ account: 'acct-1', deliveryId: 'raced-own-reply' }])
     vi.restoreAllMocks()
+
+    // 1b) L3: An already-existing filled unsent row before inspection also blocks opt-in close.
+    expect(await close([TASK_CHAT], undefined, undefined, allow)).toEqual([
+      'It is working, has a message waiting, or waits for an answer.'
+    ])
+    expect(place(TASK_CHAT)).toBe('tab')
+    await r.store.connectorReplies().sent([{ account: 'acct-1', deliveryId: 'raced-own-reply' }])
 
     // 2) Enqueue into an unrelated session at the same barrier -> TASK_CHAT still closes cleanly.
     interceptOutboxReadOnce(async () => {
@@ -341,18 +348,65 @@ describe('orca bot chats close', () => {
     seam.dispose('connectors_disabled')
   })
 
-  it('refuses connector close on duplicate/malformed links, link/item races, and teammate chats in a mixed batch', async () => {
-    const { r, d, store, bots, itemWrites, makeSeam, setLinks, setRawLinks, close, place } =
-      await setup()
+  it('refuses connector close on normalized corrupt links, partial/throwing stores, duplicate links, races, and teammate chats in a mixed batch', async () => {
+    const {
+      r,
+      d,
+      store,
+      bots,
+      itemWrites,
+      makeSeam,
+      setLinks,
+      setFolderRecord,
+      setStoreOverride,
+      close,
+      place
+    } = await setup()
     await r.store.backfillBackgroundSessions(() => false)
     const seam = makeSeam()
     const allow = { allowConnector: true }
 
-    // Malformed link array fails closed; duplicate physical rows are refused as ambiguous.
-    setRawLinks('corrupted')
+    // M6: Corrupt non-array externalConversations survives production profile normalization and fails closed.
+    const [normalizedCorrupt] = normalizeFolderWorkspaces(
+      [
+        {
+          id: HOME_FOLDER_ID,
+          projectGroupId: 'pg-bot-home',
+          projectId: 'proj-bot-home',
+          name: 'Bot Home',
+          folderPath: '/tmp/bot-home',
+          externalConversations: 'corrupted'
+        }
+      ],
+      []
+    )
+    expect(normalizedCorrupt?.externalConversationsUnreadable).toBe(true)
+    setFolderRecord(normalizedCorrupt!)
     expect(await close([TASK_CHAT], undefined, undefined, allow)).toEqual([
       'Orca cannot tell yet whether it is working. Try again.'
     ])
+
+    // L2: Partial store inventory (missing folder enumeration) and throwing store getters isolate to per-ID refusal.
+    setLinks([SLACK_LINK])
+    setStoreOverride({ getRepos: () => [], getAllWorktreeMeta: () => ({}) })
+    expect(await close([HOME, TASK_CHAT], undefined, undefined, allow)).toEqual([
+      'It is a Home Chat.',
+      'Orca cannot tell yet whether it is working. Try again.'
+    ])
+    setStoreOverride({
+      getRepos: () => [],
+      getAllWorktreeMeta: () => ({}),
+      getFolderWorkspaces: () => {
+        throw new Error('store_read_failed')
+      }
+    })
+    expect(await close([HOME, TASK_CHAT], undefined, undefined, allow)).toEqual([
+      'It is a Home Chat.',
+      'Orca cannot tell yet whether it is working. Try again.'
+    ])
+    setStoreOverride(undefined)
+
+    // Duplicate physical link rows are refused as ambiguous.
     setLinks([SLACK_LINK, { ...SLACK_LINK }])
     expect(await close([TASK_CHAT], undefined, undefined, allow)).toEqual([
       'It is linked to more than one external conversation.'

@@ -38,7 +38,16 @@ export function sameConversation(
   return link.source === key.source && link.externalId === key.externalId
 }
 
-const linkWriteRevisions = new WeakMap<ExternalConversationLinkStore, Map<string, number>>()
+export type ConversationLinkWritePin = {
+  /** Monotonic revision of link writes/removals for this conversation while pinned. */
+  revision: () => number
+  /** Releases this active pin so the map retains no idle entries. */
+  release: () => void
+}
+
+type LinkWritePinEntry = { refs: number; rev: number }
+
+const linkWritePins = new WeakMap<ExternalConversationLinkStore, Map<string, LinkWritePinEntry>>()
 
 function linkWriteKey(key: { source: string; externalId: string }): string {
   return JSON.stringify([key.source, key.externalId])
@@ -48,21 +57,43 @@ function bumpLinkWriteRevision(
   store: ExternalConversationLinkStore,
   key: { source: string; externalId: string }
 ): void {
-  let byConversation = linkWriteRevisions.get(store)
-  if (!byConversation) {
-    byConversation = new Map()
-    linkWriteRevisions.set(store, byConversation)
+  const entry = linkWritePins.get(store)?.get(linkWriteKey(key))
+  if (entry) {
+    entry.rev += 1
   }
-  const k = linkWriteKey(key)
-  byConversation.set(k, (byConversation.get(k) ?? 0) + 1)
 }
 
-/** Monotonic write revision for a conversation's link mutations on `store`. */
-export function conversationLinkWriteRevision(
+/** Pins write-revision tracking for a conversation's link mutations during an active close attempt. */
+export function pinConversationLinkWrite(
   store: ExternalConversationLinkStore,
   key: { source: string; externalId: string }
-): number {
-  return linkWriteRevisions.get(store)?.get(linkWriteKey(key)) ?? 0
+): ConversationLinkWritePin {
+  let byConversation = linkWritePins.get(store)
+  if (!byConversation) {
+    byConversation = new Map()
+    linkWritePins.set(store, byConversation)
+  }
+  const k = linkWriteKey(key)
+  let entry = byConversation.get(k)
+  if (!entry) {
+    entry = { refs: 0, rev: 0 }
+    byConversation.set(k, entry)
+  }
+  entry.refs += 1
+  let released = false
+  return {
+    revision: () => entry.rev,
+    release: () => {
+      if (released) {
+        return
+      }
+      released = true
+      entry.refs -= 1
+      if (entry.refs <= 0) {
+        byConversation.delete(k)
+      }
+    }
+  }
 }
 
 /** A pane answers one conversation, so linking it takes it from any earlier one (e.g. a bot's Chat). */

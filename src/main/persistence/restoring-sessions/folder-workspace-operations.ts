@@ -227,6 +227,9 @@ export class FolderWorkspacePersistenceOperations {
         Object.assign(workspace, { [key]: updates[key] })
       }
     }
+    if (Array.isArray(updates.externalConversations)) {
+      delete workspace.externalConversationsUnreadable
+    }
     if (updates.sortOrder !== undefined && Number.isFinite(updates.sortOrder)) {
       workspace.sortOrder = updates.sortOrder
     }

@@ -125,7 +125,11 @@ export async function setupBotChatCloseFixture() {
   }
   const automations: Automation[] = []
   const linked = new Set<string>()
-  let folderRecord: { id: string; externalConversations?: ExternalConversationLink[] } = {
+  let folderRecord: {
+    id: string
+    externalConversations?: ExternalConversationLink[]
+    externalConversationsUnreadable?: true
+  } = {
     id: HOME_FOLDER_ID,
     externalConversations: []
   }
@@ -143,6 +147,7 @@ export async function setupBotChatCloseFixture() {
       }
     }
   }
+  let storeOverride: unknown = undefined
   let seam: ExternalConversationSeam | null = null
   const makeSeam = () => {
     seam?.dispose('connectors_disabled')
@@ -168,7 +173,7 @@ export async function setupBotChatCloseFixture() {
   const beforeTabGoes: { run?: () => Promise<unknown> } = {}
   const runtime = asRuntime({
     ensureStructuredAgentSessionHost: async () => {},
-    requireStore: () => linkStore,
+    requireStore: () => (storeOverride !== undefined ? storeOverride : linkStore),
     bots: {
       enabled: () => true,
       list: () => bots,
@@ -248,10 +253,17 @@ export async function setupBotChatCloseFixture() {
   }
   const place = (id: string) => sessionTabPlaceCheck(readAgentSessionRecordStore()!)(id)
   const setLinks = (next: ExternalConversationLink[]) => {
-    folderRecord = { ...folderRecord, externalConversations: next }
+    folderRecord = { id: HOME_FOLDER_ID, externalConversations: next }
   }
-  const setRawLinks = (next: unknown) => {
-    Object.assign(folderRecord, { externalConversations: next })
+  const setFolderRecord = (next: {
+    id: string
+    externalConversations?: ExternalConversationLink[]
+    externalConversationsUnreadable?: true
+  }) => {
+    folderRecord = next
+  }
+  const setStoreOverride = (next: unknown) => {
+    storeOverride = next
   }
   const getLinks = () =>
     Array.isArray(folderRecord.externalConversations) ? folderRecord.externalConversations : []
@@ -284,7 +296,8 @@ export async function setupBotChatCloseFixture() {
     publishedTabs,
     makeSeam,
     setLinks,
-    setRawLinks,
+    setFolderRecord,
+    setStoreOverride,
     getLinks,
     makeConnectorHost,
     close,

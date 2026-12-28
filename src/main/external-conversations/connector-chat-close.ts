@@ -3,6 +3,7 @@ import type { OrcaSessionId } from '#shared/agent-session/identity/orca-session-
 import type { Bot } from '#shared/bot-types'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { structuredAgentSessionAwaitsAnswer } from '#shared/agent-session/view/structured-agent-session-async-questions'
+import type { OutboxSessionWritePin } from '../native-chat/agent-session-journal/connector-replies/journal-sql-connector-replies'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { readStructuredAgentSessionDetachedJobs } from '../native-chat/agent-session-wire/termination/structured-agent-session-detached-jobs'
@@ -15,7 +16,8 @@ import {
 import type { ConversationChat } from './external-conversation-chat'
 import type { ConversationChainPin } from './external-conversation-chain'
 import {
-  conversationLinkWriteRevision,
+  pinConversationLinkWrite,
+  type ConversationLinkWritePin,
   type ExternalConversationLinkStore
 } from './external-conversation-links'
 import { readChatResumeStateForClose } from './external-conversation-resume'
@@ -40,6 +42,7 @@ type CapturedConnectorSnapshot = {
   agentSwitchFence: number | undefined
   account: string | undefined
   createdAt: number
+  linkWritePin: ConversationLinkWritePin
   linkWriteRev: number
   admittedSendCount: number
   lineageRev: object
@@ -51,6 +54,7 @@ type CapturedConnectorSnapshot = {
   chainRevision: number
   deliveryGeneration: object | undefined
   deliveryClearCount: number
+  outboxWritePin: OutboxSessionWritePin
   outboxWriteRev: number
 }
 
@@ -77,12 +81,16 @@ function hasPendingLinkFacts(link: ExternalConversationLink): boolean {
   return Object.values(link.mirrorPosts ?? {}).some((post) => post.state === 'posting')
 }
 
-function isLinkStore(value: unknown): value is ExternalConversationLinkStore {
+function isCompleteLinkStore(value: unknown): value is ExternalConversationLinkStore {
   return (
     typeof value === 'object' &&
     value !== null &&
-    (('getAllWorktreeMeta' in value && typeof value.getAllWorktreeMeta === 'function') ||
-      ('getFolderWorkspaces' in value && typeof value.getFolderWorkspaces === 'function'))
+    'getRepos' in value &&
+    typeof value.getRepos === 'function' &&
+    'getAllWorktreeMeta' in value &&
+    typeof value.getAllWorktreeMeta === 'function' &&
+    'getFolderWorkspaces' in value &&
+    typeof value.getFolderWorkspaces === 'function'
   )
 }
 
@@ -94,7 +102,7 @@ function readLinkStoreStrict(
   }
   try {
     const store: unknown = runtime.requireStore()
-    return isLinkStore(store) ? store : null
+    return isCompleteLinkStore(store) ? store : null
   } catch {
     return null
   }
@@ -102,7 +110,7 @@ function readLinkStoreStrict(
 
 function sameSnapshot(
   a: CapturedConnectorSnapshot,
-  b: Omit<CapturedConnectorSnapshot, 'chainPin'>
+  b: Omit<CapturedConnectorSnapshot, 'chainPin' | 'linkWritePin' | 'outboxWritePin'>
 ): boolean {
   return (
     a.seam === b.seam &&
@@ -216,7 +224,7 @@ export function createConnectorChatCloseGuard(input: {
     return null
   }
 
-  const checkSync = (liveBot: Bot): string | null => {
+  const checkSyncInner = (liveBot: Bot): string | null => {
     if (getStructuredAgentSessionHost() !== host) {
       return reasons.changed
     }
@@ -283,7 +291,6 @@ export function createConnectorChatCloseGuard(input: {
       agentSwitchFence: link.agentSwitchFence,
       account: link.account,
       createdAt: link.createdAt,
-      linkWriteRev: conversationLinkWriteRevision(linkStore, key),
       admittedSendCount: host.deps.store.admittedSendCount(sessionId),
       lineageRev: host.deps.store.lineageRevision(),
       currentFence: conv.currentFence,
@@ -291,17 +298,39 @@ export function createConnectorChatCloseGuard(input: {
       providerSwitchedAtFence: host.deps.store.getRecord(sessionId)?.providerSwitchedAtFence,
       reopenedAt: conv.reopenedAt,
       deliveryGeneration: seamSnap.deliveryGeneration,
-      deliveryClearCount: seamSnap.deliveryClearCount,
-      outboxWriteRev: replyJournal.sessionWriteRevision(sessionId)
+      deliveryClearCount: seamSnap.deliveryClearCount
     }
     if (!snapshot) {
+      const linkWritePin = pinConversationLinkWrite(linkStore, key)
       const chainPin = seam.pinCloseActivity(key)
-      snapshot = { ...baseState, chainPin, chainRevision: chainPin.revision() }
+      const outboxWritePin = replyJournal.pinSessionWrite(sessionId)
+      snapshot = {
+        ...baseState,
+        linkWritePin,
+        linkWriteRev: linkWritePin.revision(),
+        chainPin,
+        chainRevision: chainPin.revision(),
+        outboxWritePin,
+        outboxWriteRev: outboxWritePin.revision()
+      }
       return null
     }
-    return sameSnapshot(snapshot, { ...baseState, chainRevision: snapshot.chainPin.revision() })
+    return sameSnapshot(snapshot, {
+      ...baseState,
+      linkWriteRev: snapshot.linkWritePin.revision(),
+      chainRevision: snapshot.chainPin.revision(),
+      outboxWriteRev: snapshot.outboxWritePin.revision()
+    })
       ? null
       : reasons.changed
+  }
+
+  const checkSync = (liveBot: Bot): string | null => {
+    try {
+      return checkSyncInner(liveBot)
+    } catch {
+      return reasons.unknown
+    }
   }
 
   const checkDurable = async (): Promise<string | null> => {
@@ -362,7 +391,9 @@ export function createConnectorChatCloseGuard(input: {
     isLinked: () => snapshot !== null,
     checkDurable,
     dispose: () => {
+      snapshot?.linkWritePin.release()
       snapshot?.chainPin.release()
+      snapshot?.outboxWritePin.release()
     }
   }
 }

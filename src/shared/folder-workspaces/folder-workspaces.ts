@@ -192,10 +192,13 @@ export function normalizeFolderWorkspaces(
         typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) ? raw.updatedAt : now,
       // Legacy #14112 builds stored notes inline; canonical storage is PersistedState.folderWorkspaceDiffComments.
       ...(Array.isArray(raw.diffComments) ? { diffComments: raw.diffComments } : {}),
-      // Entries are validated where they are read (external-conversation-links.ts).
+      // Entries are validated where they are read (external-conversation-links.ts); preserve corruption for fail-closed guards.
       ...(Array.isArray(raw.externalConversations)
         ? { externalConversations: raw.externalConversations }
-        : {}),
+        : (raw.externalConversations !== undefined && raw.externalConversations !== null) ||
+            raw.externalConversationsUnreadable === true
+          ? { externalConversationsUnreadable: true as const }
+          : {}),
       ...(orcadRetained ? { orcadRetained } : {})
     })
   }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { chatPaneKey } from './external-conversation-chat'
 import type { LinkedConversation } from './external-conversation-links'
@@ -70,61 +70,60 @@ describe('ConversationWorkers scoped pending activity and unverified retry', () 
   })
 
   it('tracks in-flight reads per pane without blocking unrelated panes, and retries zero-count workersUnverified panes', async () => {
-    const paneA = chatPaneKey('sess-a')
-    const paneB = chatPaneKey('sess-b')
-    const links = new Map([
-      [paneA, linkedOf('sess-a')],
-      [paneB, linkedOf('sess-b')]
-    ])
-    const firstReadEntered = Promise.withResolvers<void>()
-    const firstReadRelease = Promise.withResolvers<void>()
-    let pollCallback: (() => void) | null = null
-    let attempt = 0
-    const workers = new ConversationWorkers({
-      now: () => 1_000,
-      setTimer: (fn) => {
-        pollCallback = fn
-        return {
-          cancel: () => {
-            pollCallback = null
+    vi.useFakeTimers()
+    try {
+      const paneA = chatPaneKey('sess-a')
+      const paneB = chatPaneKey('sess-b')
+      const links = new Map([
+        [paneA, linkedOf('sess-a')],
+        [paneB, linkedOf('sess-b')]
+      ])
+      const firstReadEntered = Promise.withResolvers<void>()
+      const firstReadRelease = Promise.withResolvers<void>()
+      let attempt = 0
+      const workers = new ConversationWorkers({
+        now: () => Date.now(),
+        setTimer: (fn, ms) => {
+          const id = setTimeout(fn, ms)
+          return { cancel: () => clearTimeout(id) }
+        },
+        linkedFor: (paneKey) => links.get(paneKey) ?? null,
+        emit: () => {},
+        workerActivities: async (requested) => {
+          attempt += 1
+          if (attempt === 1) {
+            firstReadEntered.resolve()
+            await firstReadRelease.promise
+            return new Map(requested.map((link) => [link.sessionId, 'unread' as const]))
           }
+          return new Map(
+            requested.map((link) => [
+              link.sessionId,
+              { activity: 'none' as const, open: 0, active: 0, tasks: 0 }
+            ])
+          )
         }
-      },
-      linkedFor: (paneKey) => links.get(paneKey) ?? null,
-      emit: () => {},
-      workerActivities: async (requested) => {
-        attempt += 1
-        if (attempt === 1) {
-          firstReadEntered.resolve()
-          await firstReadRelease.promise
-          return new Map(requested.map((link) => [link.sessionId, 'unread' as const]))
-        }
-        return new Map(
-          requested.map((link) => [
-            link.sessionId,
-            { activity: 'none' as const, open: 0, active: 0, tasks: 0 }
-          ])
-        )
-      }
-    })
+      })
 
-    const firstCheck = workers.check(paneA, 'watch')
-    await firstReadEntered.promise
-    // While paneA's worker read is in flight, paneA is pending and unrelated paneB is not.
-    expect(workers.hasPendingActivity(paneA)).toBe(true)
-    expect(workers.hasPendingActivity(paneB)).toBe(false)
+      const firstCheck = workers.check(paneA, 'watch')
+      await firstReadEntered.promise
+      // While paneA's worker read is in flight, paneA is pending and unrelated paneB is not.
+      expect(workers.hasPendingActivity(paneA)).toBe(true)
+      expect(workers.hasPendingActivity(paneB)).toBe(false)
 
-    // Unreadable first read leaves paneA unverified with a scheduled poll refresh.
-    firstReadRelease.resolve()
-    await firstCheck
-    expect(workers.hasPendingActivity(paneA)).toBe(true)
-    expect(workers.hasPendingActivity(paneB)).toBe(false)
-    expect(pollCallback).not.toBeNull()
+      // Unreadable first read leaves paneA unverified with a scheduled poll refresh.
+      firstReadRelease.resolve()
+      await firstCheck
+      expect(workers.hasPendingActivity(paneA)).toBe(true)
+      expect(workers.hasPendingActivity(paneB)).toBe(false)
 
-    // Running the poll refreshes paneA and clears workersUnverified once the read succeeds.
-    pollCallback!()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(workers.hasPendingActivity(paneA)).toBe(false)
-    workers.clear()
+      // Advancing the fake poll timer refreshes paneA and clears workersUnverified deterministically.
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(attempt).toBe(2)
+      expect(workers.hasPendingActivity(paneA)).toBe(false)
+      workers.clear()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
