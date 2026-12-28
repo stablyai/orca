@@ -293,6 +293,21 @@ it('cuts a post again that is too long in the format of the app', async () => {
   expect(told).toEqual([])
 })
 
+it('tells of a post that nobody knows about also when that cannot be written down', async () => {
+  app = () => ({ kind: 'unknown' })
+  owe('hello')
+  const { state } = startOrca()
+  const { saved: write } = state
+  vi.spyOn(state, 'saved').mockImplementation(async () => {
+    if (asked.length > 0) {
+      throw new Error('the disk is full')
+    }
+    await write.call(state)
+  })
+  await expect.poll(codes).toEqual(['answerUnsure'])
+  expect(texts()).toEqual(['hello'])
+})
+
 it('sends nothing before it is written down that it goes', async () => {
   owe('hello')
   const { state } = startOrca()
