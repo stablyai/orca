@@ -1,6 +1,11 @@
 import { expect, it } from 'vitest'
 import { botMcpAppForTool } from '../bots/connectors/bot-mcp-apps'
-import { catalogEntryForServer, catalogInstallName, MCP_SERVER_CATALOG } from './mcp-server-catalog'
+import {
+  catalogEntryForServer,
+  catalogInstallName,
+  catalogServerTitle,
+  MCP_SERVER_CATALOG
+} from './mcp-server-catalog'
 
 // A name collision must never send Manage or sign-in to an unrelated server.
 it('keeps a custom atomicmail server separate when the preset gets a free name', () => {
@@ -30,4 +35,13 @@ it('keeps a custom atomicmail server separate when the preset gets a free name',
       expect(botMcpAppForTool({ name, detail, remote })?.id).toBe(app.id)
     }
   }
+})
+
+it('distinguishes saved accounts at the same endpoint in removal prompts', () => {
+  const app = MCP_SERVER_CATALOG.find((entry) => entry.id === 'atomicmail')!
+  const title = (name: string) =>
+    catalogServerTitle(name, catalogEntryForServer({ name, detail: app.url, transport: 'http' }))
+  expect(title('atomicmail')).toBe('Atomic Mail')
+  expect(title('support')).toBe('Atomic Mail (support)')
+  expect(title('ops')).toBe('Atomic Mail (ops)')
 })

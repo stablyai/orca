@@ -2,6 +2,7 @@
 // the two that bots reach through Orca's own connectors instead (GitHub, Linear).
 import { freeBotToolName } from '../bot-tools'
 import { BOT_MCP_APPS, matchesAppEndpoint, type BotMcpApp } from '../bots/connectors/bot-mcp-apps'
+import { botToolTitle } from '../bots/tools/bot-tool-labels'
 
 export type McpServerCatalogCategory = 'coding' | 'chat' | 'monitoring' | 'docs' | 'more'
 
@@ -65,6 +66,14 @@ export function catalogEntryForServer(server: SavedServer): McpServerCatalogEntr
         matchesAppEndpoint(entry, server.detail)
     ) ?? MCP_SERVER_CATALOG.find((entry) => !entry.matchByEndpoint && entry.id === server.name)
   )
+}
+
+/** Show the saved name on rows and removal prompts when several accounts share a URL. */
+export function catalogServerTitle(name: string, entry: McpServerCatalogEntry | undefined): string {
+  if (!entry) {
+    return botToolTitle(name)
+  }
+  return entry.matchByEndpoint && name !== entry.id ? `${entry.name} (${name})` : entry.name
 }
 
 export function catalogInstallName(

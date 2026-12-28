@@ -44,16 +44,7 @@ export type BotDirectApp = { category: BotAppCategory; composio?: readonly strin
       route: 'connector'
       connector: Exclude<BotConnector['id'], 'webhooks'>
     }
-  | {
-      /** An MCP server: added to the bot's tools by URL under `id`, then signed in to in a browser. */
-      route: 'mcp'
-      id: string
-      name: string
-      line: string
-      url: string
-      variable?: BotMcpApp['variable']
-      signIn: BotMcpApp['signIn']
-    }
+  | (BotMcpApp & { route: 'mcp' })
 )
 
 export const DIRECT_APPS: readonly BotDirectApp[] = [
@@ -65,19 +56,7 @@ export const DIRECT_APPS: readonly BotDirectApp[] = [
   { route: 'connector', connector: 'lark', category: 'chat' },
   { route: 'connector', connector: 'linear', category: 'docs', composio: ['linear'] },
   { route: 'connector', connector: 'google', category: 'mail', composio: ['gmail'] },
-  ...BOT_MCP_APPS.map(
-    ({ id, name, line, url, variable, signIn, category, composio }): BotDirectApp => ({
-      route: 'mcp',
-      id,
-      name,
-      line,
-      url,
-      variable,
-      signIn,
-      category,
-      composio
-    })
-  )
+  ...BOT_MCP_APPS.map((app): BotDirectApp => ({ ...app, route: 'mcp' }))
 ]
 
 /** A row's one line: what the app does for the bot, before it is added. */
