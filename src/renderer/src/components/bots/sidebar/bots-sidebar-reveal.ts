@@ -55,6 +55,32 @@ function subscribeBotMainConversationList(listener: () => void): () => void {
   }
 }
 
+const revealListeners = new Set<() => void>()
+const emptyReveal: BotsRevealContextValue = { request: null, settle: () => {} }
+let publishedReveal: BotsRevealContextValue = emptyReveal
+
+/** The sidebar's live reveal, for the page list that sits outside BotsRevealProvider. */
+export function getPublishedBotsReveal(): BotsRevealContextValue {
+  return publishedReveal
+}
+
+export function subscribePublishedBotsReveal(listener: () => void): () => void {
+  revealListeners.add(listener)
+  return () => {
+    revealListeners.delete(listener)
+  }
+}
+
+function setPublishedBotsReveal(value: BotsRevealContextValue): void {
+  if (publishedReveal === value) {
+    return
+  }
+  publishedReveal = value
+  for (const listener of revealListeners) {
+    listener()
+  }
+}
+
 type LiveRequest = {
   request: BotsRevealRequest
   sourceKey: string
@@ -375,5 +401,10 @@ export function useBotsSidebarReveal(
     [stop]
   )
 
-  return useMemo(() => ({ request, settle }), [request, settle])
+  const value = useMemo(() => ({ request, settle }), [request, settle])
+  useLayoutEffect(() => {
+    setPublishedBotsReveal(value)
+  }, [value])
+  useLayoutEffect(() => () => setPublishedBotsReveal(emptyReveal), [])
+  return value
 }

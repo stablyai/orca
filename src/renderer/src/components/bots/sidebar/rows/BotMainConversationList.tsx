@@ -15,7 +15,12 @@ import {
   useBotEntryShortcutWorkersLifecycle,
   type BotWindowEntryWorkersHandler
 } from '../../hosts/bot-window-scope'
-import { setBotMainConversationListElement } from '../bots-sidebar-reveal'
+import {
+  getPublishedBotsReveal,
+  setBotMainConversationListElement,
+  subscribePublishedBotsReveal
+} from '../bots-sidebar-reveal'
+import { BotsRevealProvider } from '../bots-sidebar-reveal-context'
 import { useBotLineLive, useLiveWorkspaceStatuses } from '../../work/use-bot-worker-statuses'
 import { BotSidebarList } from './BotSidebarEntry'
 import { useBotSidebarEntryWorkspaces } from './use-bot-sidebar-entry-workspaces'
@@ -61,6 +66,11 @@ function BotMainConversationListBody({
   const setListElement = useCallback((element: HTMLDivElement | null) => {
     setBotMainConversationListElement(element)
   }, [])
+  const reveal = useSyncExternalStore(
+    subscribePublishedBotsReveal,
+    getPublishedBotsReveal,
+    getPublishedBotsReveal
+  )
   const shortcutHandler = useSyncExternalStore(
     subscribeBotWindowPageShortcutHandler,
     getBotWindowPageShortcutHandler,
@@ -93,19 +103,21 @@ function BotMainConversationListBody({
       ref={setListElement}
       className="bot-sidebar-scrollbar empty:hidden max-h-64 shrink-0 overflow-y-auto border-b border-border px-2 py-1 [-webkit-app-region:no-drag]"
     >
-      <BotSidebarList
-        bot={bot}
-        workspaces={workspaces}
-        allWorkspaces={ordered}
-        lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
-        activeLine={activeLine}
-        lineLive={lineLive}
-        allowFold={false}
-        revealEntry
-        onOpen={noop}
-        onFrontRowShown={noop}
-        onShortcutWorkersChange={onShortcutWorkersChange}
-      />
+      <BotsRevealProvider value={reveal}>
+        <BotSidebarList
+          bot={bot}
+          workspaces={workspaces}
+          allWorkspaces={ordered}
+          lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
+          activeLine={activeLine}
+          lineLive={lineLive}
+          allowFold={false}
+          revealEntry
+          onOpen={noop}
+          onFrontRowShown={noop}
+          onShortcutWorkersChange={onShortcutWorkersChange}
+        />
+      </BotsRevealProvider>
     </div>
   )
 }

@@ -256,7 +256,10 @@ export function useBotWindowShortcutTargetsSync(
       }
       const { workersByEntryId } = state
       if (workers === null) {
-        workersByEntryId.delete(entryId)
+        // The page list unmounts while a worker is in front. Keep the rows it reported.
+        if (!state.chatsOnMain) {
+          workersByEntryId.delete(entryId)
+        }
       } else {
         workersByEntryId.set(entryId, workers)
       }
