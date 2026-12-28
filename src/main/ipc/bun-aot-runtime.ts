@@ -284,7 +284,11 @@ export async function startBunAotRuntimeLifecycle(store: Store): Promise<BunAotR
 export function registerBunAotRuntimeHandlers(
   store: Store,
   ipc: IpcHandleRegistrar,
-  broadcast: (channel: typeof BUN_AOT_RUNTIME_PROGRESS_CHANNEL, status: BunAotRuntimeStatus) => void
+  broadcast: (
+    channel: typeof BUN_AOT_RUNTIME_PROGRESS_CHANNEL,
+    status: BunAotRuntimeStatus
+  ) => void,
+  options?: { broadcastInitialStatus: boolean }
 ): void {
   const app = getAppEnvironment()
   const state = getOrCreateBootState(store)
@@ -294,7 +298,9 @@ export function registerBunAotRuntimeHandlers(
   }
   state.handlersRegistered = true
   const manager = getOrCreateManager(state, store)
+  let needsInitialStatus = options?.broadcastInitialStatus
   manager.subscribe((status: BunAotRuntimeStatus) => {
+    needsInitialStatus = false
     broadcast(BUN_AOT_RUNTIME_PROGRESS_CHANNEL, status)
   })
   const actions = createBunAotIpcActions({
@@ -308,4 +314,15 @@ export function registerBunAotRuntimeHandlers(
   ipc.handle('app:bunAotRuntime:install', actions.install)
   ipc.handle('app:bunAotRuntime:cancel', actions.cancel)
   ipc.handle('app:bunAotRuntime:remove', actions.remove)
+  // Settings can outlive the core. Progress during the initial read already refreshed it.
+  if (needsInitialStatus) {
+    void actions
+      .getStatus()
+      .then((status) => {
+        if (needsInitialStatus) {
+          broadcast(BUN_AOT_RUNTIME_PROGRESS_CHANNEL, status)
+        }
+      })
+      .catch((error) => console.warn('[runtime] Could not report initial status', error))
+  }
 }
