@@ -188,7 +188,7 @@ export function EditorMarkdownFileSurface({
         ) : null}
         {/* Use preview when TipTap cannot safely own the document or the user chose Preview. */}
         <div className="min-h-0 flex-1">
-          <MarkdownPreviewSizeGate content={currentContent}>
+          <MarkdownPreviewSizeGate content={currentContent} isInlinePreview>
             <MarkdownPreview
               key={`${viewStateScopeId}:${editorViewStateKey}`}
               content={currentContent}

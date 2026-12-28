@@ -1122,6 +1122,7 @@
     },
     "markdownPreview": {
       "tooLarge": "File is larger than the {{limit}} preview limit. Open the file to view its source.",
+      "tooLargeInline": "File is larger than the {{limit}} preview limit. Switch to Source to view this file.",
       "tooLargeInDiff": "File is larger than the {{limit}} preview limit. Switch to source mode to view the diff.",
       "blockTooLarge": "This block is too large to render. Open source view to read it.",
       "largeNotice": "Large preview. Use source view to copy the complete document. PDF export is unavailable.",
