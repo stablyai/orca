@@ -42,11 +42,14 @@ import {
   type AgentPickerEntry,
   type AgentPickerSurface
 } from '#shared/agent-launch/picker/agent-launch-picker'
+import { savedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
 import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
 
 type Agent = AgentPickerEntry['agent']
 
 const NO_CHOICES: readonly AgentPickerChoice[] = []
+/** Without the leading agents, other agents' models fill the list to this many. */
+const FEWEST_MODELS = 5
 
 // The form holds one agent's setup, so where each of the others last opened is kept here.
 const openedIn = new WeakMap<AgentPickerDraftOwner, Map<Agent, AgentPickerSurface>>()
@@ -204,8 +207,23 @@ export function AgentModelPicker({
       ? every
       : [
           ...models.leading,
-          ...models.others.filter(({ key, entry: from }) => key === kept || from.agent === agent)
+          ...models.others.filter(
+            ({ key, entry: from }, index) =>
+              key === kept || from.agent === agent || index < FEWEST_MODELS - models.leading.length
+          )
         ]
+    const unlisted =
+      entry && currentKey && currentModel && !every.some((row) => row.key === currentKey)
+        ? [
+            {
+              ...agentRow(entry),
+              key: currentKey,
+              label: savedModelLabel(entry.agent, currentModel),
+              detail: entry.label,
+              onSelect: () => pick(entry, { model: currentModel })
+            }
+          ]
+        : []
     return [
       ...(contacts.length
         ? [
@@ -221,7 +239,7 @@ export function AgentModelPicker({
       {
         key: 'models',
         title: t('agentPicker.models', 'Models'),
-        rows: modelsShown.map(modelRow),
+        rows: [...modelsShown.map(modelRow), ...unlisted],
         more: every.length - modelsShown.length,
         onMore: () => setAllModels(true)
       },
@@ -267,9 +285,12 @@ export function AgentModelPicker({
   }
   const sections = searching ? [{ key: 'found', rows: searchRows() }] : homeSections()
   const rows = sections.flatMap((section) => section.rows)
-  const shown =
-    rows.find((row) => row.key === moved) ??
-    (searching ? rows.find((row) => !row.disabled) : rows.find((row) => row.key === currentKey))
+  const currentRow = searching ? undefined : rows.find((row) => row.key === currentKey)
+  // Under the list, the setup is reached across other rows, so it stays the picked model's.
+  const shown = beside
+    ? (rows.find((row) => row.key === moved) ??
+      (searching ? rows.find((row) => !row.disabled) : currentRow))
+    : currentRow
   const shownEntry = shown?.disabled ? undefined : shown?.setup?.entry
   const shownPatch =
     shown?.setup?.patch && shown.key !== currentKey && shown.key !== edited
@@ -369,7 +390,7 @@ export function AgentModelPicker({
           }
         }}
         // The row stays lit while its setup is in use.
-        onPointerLeave={pointer.stop}
+        onPointerLeave={beside ? pointer.stop : highlight.command.onPointerLeave}
         onPointerDownCapture={() => {
           entered.current = false
         }}

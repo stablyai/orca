@@ -78,7 +78,9 @@ export function useWorkspaceIdentityState(
     !initialBaseBranchStartPoint
   )
 
-  const [compareBaseRef, setCompareBaseRef] = useState<string | undefined>(initialChoices?.compareBaseRef)
+  const [compareBaseRef, setCompareBaseRef] = useState<string | undefined>(
+    initialChoices?.compareBaseRef
+  )
 
   const [branchNameOverride, updateBranchNameOverride] = useState<string | undefined>(
     initialChoices ? initialChoices.branchNameOverride : initialLinearBranchName

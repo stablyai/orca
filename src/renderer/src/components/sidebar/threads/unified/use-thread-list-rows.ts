@@ -22,7 +22,7 @@ export function useThreadListRows(
   const { active, archived, workspaces, currentWorkspace, repoMap } = list
   const { hostIds, projectFilter } = list
   const records = useUnifiedThreads((state) => state.records)
-  const { threadGroupBy, threadSortBy } = view
+  const { threadGroupBy } = view
   const lanes = useThreadListLanes(threadGroupBy)
   const folded = useAppStoreKey('collapsedGroups')
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
@@ -74,7 +74,7 @@ export function useThreadListRows(
           ? t('sidebar.unified.doneThreads', 'Threads marked done')
           : t('threads.done', 'Done'),
         noProjectLabel: t('startPage.noProject', 'No project'),
-        view: { threadGroupBy, threadSortBy },
+        groupBy: threadGroupBy,
         lanes,
         folded: folds,
         opened,
@@ -89,7 +89,6 @@ export function useThreadListRows(
       workspaces,
       t,
       threadGroupBy,
-      threadSortBy,
       lanes,
       opened,
       frontKey,

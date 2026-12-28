@@ -185,8 +185,6 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
   const t = useTranslate()
   const composer = useComposerState({
     initialName: modalData.prefilledName ?? '',
-    // Quick create ignores legacy prompt-prefill payloads; the start page's box takes its own.
-    initialPrompt: '',
     initialNote: modalData.recovery?.note ?? modalData.resumed?.choices?.note,
     initialLinkedWorkItem: modalData.linkedWorkItem ?? null,
     initialGitHubWorkItem: modalData.initialGitHubWorkItem ?? null,
@@ -201,7 +199,6 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
     initialBaseBranchStartPoint: modalData.initialBaseBranchStartPoint,
     initialChoices: modalData.resumed?.choices,
     keepsSetupChoice: taskBox !== undefined,
-    persistDraft: false,
     onCreated: onClose,
     isSubmissionCancelled,
     ...(modalData.telemetrySource ? { telemetrySource: modalData.telemetrySource } : {}),

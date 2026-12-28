@@ -15,11 +15,10 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { unifiedSidebarView, type UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import type { WorkspaceViewSection } from '#shared/workspace-view/workspace-view-options'
-import { OptionChoiceList } from '../../worktree-list/controls/OptionChoiceList'
+import { OptionChoiceSubmenu } from '../../worktree-list/controls/OptionChoiceSubmenu'
 import {
   CARD_LAYOUT_OPTIONS,
-  GROUP_BY_OPTIONS,
-  SORT_OPTIONS
+  GROUP_BY_OPTIONS
 } from '../../worktree-list/controls/sidebar-workspace-option-items'
 import { RowDisplayItems } from '../ThreadDisplayMenu'
 
@@ -27,9 +26,6 @@ function saveView(patch: Partial<UnifiedSidebarView>): void {
   const saved = useAppStore.getState().settings?.unifiedSidebarView
   void appStoreActions.updateSettings({ unifiedSidebarView: { ...saved, ...patch } })
 }
-
-const isThreadSortBy = (id: string): id is UnifiedSidebarView['threadSortBy'] =>
-  id === 'smart' || id === 'recent' || id === 'name'
 
 function ViewCheckbox({
   option,
@@ -112,56 +108,41 @@ function ThreadRowDisplaySubmenu({ view }: { view: UnifiedSidebarView }): React.
   )
 }
 
-// What both lists offer comes first, so switching between them moves no row above the last ones.
-const GROUP_BY_CHOICES = (['none', 'repo', 'workspace-status', 'pr-status'] as const).flatMap(
-  (id) => GROUP_BY_OPTIONS.filter((option) => option.id === id)
-)
-const THREAD_SORT_CHOICES = (['smart', 'recent', 'name'] as const).flatMap((id) =>
-  SORT_OPTIONS.filter((option) => option.id === id)
-)
-const WORKSPACE_SORT_CHOICES = [
-  ...THREAD_SORT_CHOICES,
-  ...SORT_OPTIONS.filter((option) => !isThreadSortBy(option.id))
-]
+type ArrangementProps = { view: UnifiedSidebarView; preserveWorkspaceBoardOpen: boolean }
 
-function ListArrangementItems({ view }: { view: UnifiedSidebarView }): React.JSX.Element {
+function ShowSubmenu({ view, preserveWorkspaceBoardOpen }: ArrangementProps): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <OptionChoiceSubmenu
+      label={t('sidebar.unified.show', 'Show')}
+      choices={[
+        { id: 'threads', label: t('sidebar.unified.showThreads', 'Threads'), description: null },
+        {
+          id: 'workspaces',
+          label: t('sidebar.unified.showWorkspaces', 'Workspaces'),
+          description: null
+        }
+      ]}
+      value={view.workspaces ? 'workspaces' : 'threads'}
+      onChange={(list) => saveView({ workspaces: list === 'workspaces' })}
+      preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
+    />
+  )
+}
+
+function GroupBySubmenu({ view, preserveWorkspaceBoardOpen }: ArrangementProps): React.JSX.Element {
   const t = useTranslate()
   const groupBy = useAppStoreKey('groupBy')
-  const sortBy = useAppStoreKey('sortBy')
   return (
-    <>
-      <OptionChoiceList
-        label={t('sidebar.unified.list', 'List')}
-        choices={[
-          { id: 'threads', label: t('sidebar.unified.listThreads', 'Threads') },
-          { id: 'workspaces', label: t('sidebar.unified.listWorkspaces', 'Workspaces') }
-        ]}
-        value={view.workspaces ? 'workspaces' : 'threads'}
-        onChange={(list) => saveView({ workspaces: list === 'workspaces' })}
-      />
-      <DropdownMenuSeparator />
-      <OptionChoiceList
-        label={t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.dc0bb670bc', 'Group by')}
-        choices={GROUP_BY_CHOICES}
-        value={view.workspaces ? groupBy : view.threadGroupBy}
-        onChange={(id) =>
-          view.workspaces ? appStoreActions.setGroupBy(id) : saveView({ threadGroupBy: id })
-        }
-      />
-      <DropdownMenuSeparator />
-      <OptionChoiceList
-        label={t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.7bada3b1ab', 'Sort by')}
-        choices={view.workspaces ? WORKSPACE_SORT_CHOICES : THREAD_SORT_CHOICES}
-        value={view.workspaces ? sortBy : view.threadSortBy}
-        onChange={(id) => {
-          if (view.workspaces) {
-            appStoreActions.setSortBy(id)
-          } else if (isThreadSortBy(id)) {
-            saveView({ threadSortBy: id })
-          }
-        }}
-      />
-    </>
+    <OptionChoiceSubmenu
+      label={t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.dc0bb670bc', 'Group by')}
+      choices={GROUP_BY_OPTIONS}
+      value={view.workspaces ? groupBy : view.threadGroupBy}
+      onChange={(id) =>
+        view.workspaces ? appStoreActions.setGroupBy(id) : saveView({ threadGroupBy: id })
+      }
+      preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
+    />
   )
 }
 
@@ -169,15 +150,20 @@ function ListArrangementItems({ view }: { view: UnifiedSidebarView }): React.JSX
 export function UnifiedSidebarOptionItems({
   section,
   view,
+  preserveWorkspaceBoardOpen,
   children
-}: {
+}: ArrangementProps & {
   section: WorkspaceViewSection
-  view: UnifiedSidebarView
   children: ReactNode
 }): React.JSX.Element {
   return (
     <>
-      {section === 'group' ? <ListArrangementItems view={view} /> : null}
+      {section === 'arrange' ? (
+        <>
+          <ShowSubmenu view={view} preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen} />
+          <GroupBySubmenu view={view} preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen} />
+        </>
+      ) : null}
       {children}
       {section === 'arrange' && !view.workspaces ? <ThreadRowDisplaySubmenu view={view} /> : null}
     </>

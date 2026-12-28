@@ -5,7 +5,7 @@ import {
   FILE_REFERENCE_NODE,
   IMAGE_REFERENCE_NODE
 } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
-import { SIDE_CHAT_NODE } from './native-chat-side-chat-node'
+import { SIDE_CHAT_NODE } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 
 export type PromptPill = { node: Node; from: number | null }
 

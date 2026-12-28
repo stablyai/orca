@@ -14,7 +14,6 @@ export type UnifiedSidebarView = ThreadRowParts & {
   /** Unset follows today's `showProjectsSection`, which this never changes. */
   showProjectsSection?: boolean
   threadGroupBy: WorktreeGroupBy
-  threadSortBy: 'smart' | 'recent' | 'name'
   threadRows: 'compact' | 'detailed'
   /** Lists terminals that run no agent. */
   plainTerminals: boolean
@@ -27,7 +26,6 @@ export type UnifiedSidebarView = ThreadRowParts & {
 const DEFAULT_UNIFIED_SIDEBAR_VIEW: UnifiedSidebarView = {
   workspaces: true,
   threadGroupBy: 'repo',
-  threadSortBy: 'recent',
   threadRows: 'detailed',
   plainTerminals: false,
   reviews: true,

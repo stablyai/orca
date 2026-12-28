@@ -191,7 +191,7 @@ export const twoComputers = list(
   { grouped: true, twoComputers: true, folded: ['orca', 'shop'], height: 640 }
 )
 /** The oldest thread is in front, so it stays out of "more". */
-export const frontPastCap = list({ threadSortBy: 'name' }, { front: 'oldest' })
+export const frontPastCap = list({}, { front: 'oldest' })
 export const currentWorkspace = list({ threadRows: 'compact' })
 export const workspaceHoverCard = list(
   { threadRows: 'compact' },

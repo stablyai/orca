@@ -73,7 +73,7 @@ export function buildThreadListRows(
     records: ThreadRecords
     archivedLabel: string
     noProjectLabel: string
-    view: Pick<UnifiedSidebarView, 'threadGroupBy' | 'threadSortBy'>
+    groupBy: UnifiedSidebarView['threadGroupBy']
     /** Set while the threads sit under a status or pull request lane. */
     lanes: ThreadListLanes | null
     folded: ReadonlySet<string>
@@ -86,8 +86,8 @@ export function buildThreadListRows(
   }
 ): ThreadListRow[] {
   const rows: ThreadListRow[] = []
-  const { view, lanes, records } = args
-  const byProject = view.threadGroupBy === 'repo'
+  const { lanes, records } = args
+  const byProject = args.groupBy === 'repo'
   let depth = 0
   const addLine = (line: ThreadListLine) => rows.push({ ...line, depth })
   const addThreads = (threads: readonly SidebarThread[], archived = false): void => {
@@ -131,7 +131,7 @@ export function buildThreadListRows(
 
   const sentAt = threadSentAt(records)
   const timeOf = lanes || byProject ? sentAt : threadReturnedAt(records)
-  const threads = sortThreads(args.threads, view.threadSortBy, timeOf)
+  const threads = sortThreads(args.threads, timeOf)
   if (lanes) {
     const threadsByLane = groupedBy(threads, ({ worktree }) => lanes.keyOf(worktree))
     const { currentWorkspace } = args
@@ -163,7 +163,7 @@ export function buildThreadListRows(
     const count = args.archived.length
     addHeader({ key: ARCHIVED_GROUP_KEY, label: args.archivedLabel, depth: 0, folded, count })
     if (!folded) {
-      addThreads(sortThreads(args.archived, 'recent', threadDoneAt(records)), true)
+      addThreads(sortThreads(args.archived, threadDoneAt(records)), true)
     }
   }
   return rows

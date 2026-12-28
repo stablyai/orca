@@ -96,7 +96,7 @@ function prepareStatusRead(scope: JournalSqlScope, sql: string) {
     if (!String(error).includes('no such index: journal_submission_')) {
       throw error
     }
-    return scope.db.prepare(sql.replace(/INDEXED BY journal_submission_\w+/, ''))
+    return scope.db.prepare(sql.replace(/INDEXED BY journal_submission_\w+/g, ''))
   }
 }
 
@@ -138,6 +138,38 @@ export function journalDomainStatusInputs(scope: JournalSqlScope) {
   return [...entries.values()].sort(
     (a, b) => a.input.submittedAt - b.input.submittedAt || a.ordinal - b.ordinal
   )
+}
+
+const CARD_SENT_AT_SQL = `CASE WHEN json_valid(card.payload_json) THEN json_extract(card.payload_json,'$.sentAt') END`
+// A send handed over from the queue counts from when the person queued it.
+const SEND_SENT_AT_SQL = `COALESCE((SELECT ${CARD_SENT_AT_SQL} FROM journal_queue_cards card
+  WHERE card.session_id=send.session_id AND card.epoch=send.epoch
+  AND card.message_id=(CASE WHEN json_valid(send.payload_json) THEN json_extract(send.payload_json,'$.queuedMessageId') END)),
+  send.submitted_at)`
+
+/** When a person last sent a message, delivered or still waiting; undefined when none did. */
+export function readJournalDomainPersonSentAt(scope: JournalSqlScope): number | undefined {
+  const row = prepareStatusRead(
+    scope,
+    `SELECT MAX(sent_at) AS sent_at FROM (
+      SELECT * FROM (SELECT ${SEND_SENT_AT_SQL} AS sent_at
+        FROM journal_submission_attempts send INDEXED BY journal_submission_person_acceptance
+        WHERE session_id=? AND epoch=? AND dispatch_state='accepted' AND admitted_personal=1
+        ORDER BY accepted_sequence DESC LIMIT 1)
+      UNION ALL
+      SELECT ${SEND_SENT_AT_SQL}
+        FROM journal_submission_attempts send INDEXED BY journal_submission_unsettled
+        WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state IN ('pending','unknown')
+        AND admitted_personal=1
+      UNION ALL
+      SELECT * FROM (SELECT ${CARD_SENT_AT_SQL}
+        FROM journal_queue_cards card
+        WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')
+        AND (CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.from') IS NULL
+          AND json_extract(payload_json,'$.unattended') IS NOT 1 END)
+        ORDER BY position DESC,message_id DESC LIMIT 1))`
+  ).get(...scope.prefix, ...scope.prefix, ...scope.prefix)
+  return row?.sent_at == null ? undefined : Number(row.sent_at)
 }
 
 /** Non-refused positions break a same-position tie by message identity, as the input owner does. */

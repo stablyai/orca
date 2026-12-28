@@ -265,13 +265,10 @@ export function WorkspaceOptionsMenuItems({
     .filter((entry) => entry.options.length > 0)
 
   const optionItems = ({ section, options }: (typeof sections)[number]): JSX.Element => {
-    // The Unified sidebar lists grouping and sorting itself, and its thread list has no cards.
+    // The Unified sidebar draws its own grouping row; its thread list has no cards and sorts itself.
     const shown = options.filter(
       ({ key }) =>
-        !unifiedView ||
-        (key !== 'groupBy' &&
-          key !== 'sortBy' &&
-          (unifiedView.workspaces || section === 'show' || key === 'projectOrderBy'))
+        !unifiedView || (key !== 'groupBy' && (unifiedView.workspaces || section === 'show'))
     )
     const items = shown.map((option) => {
       const OptionItem = OPTION_ITEMS[option.key]
@@ -293,7 +290,11 @@ export function WorkspaceOptionsMenuItems({
     return (
       <>
         {unifiedView ? (
-          <UnifiedSidebarOptionItems section={section} view={unifiedView}>
+          <UnifiedSidebarOptionItems
+            section={section}
+            view={unifiedView}
+            preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
+          >
             {items}
           </UnifiedSidebarOptionItems>
         ) : (
@@ -314,7 +315,7 @@ export function WorkspaceOptionsMenuItems({
   const filters = unifiedView?.workspaces ? entryOf('filters') : undefined
   const pickers = unifiedView ? entryOf('show') : undefined
   const shownSections = unifiedView
-    ? sections.filter(({ section }) => section === 'group' || section === 'arrange')
+    ? sections.filter(({ section }) => section === 'arrange')
     : sections
 
   return (

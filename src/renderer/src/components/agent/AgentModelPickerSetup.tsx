@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
+import { cn } from '@/lib/class-names'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
 import { optionEdit } from './AgentLaunchSetupFooter'
@@ -55,7 +56,7 @@ function Reasoning({
   const levelName = (level: SessionOptionSelectChoice): string =>
     nativeChatSessionChoiceLabel(level, say, descriptor.id)
   return (
-    <div className="flex flex-col gap-2 pb-1">
+    <div className="flex flex-col gap-1">
       <div className="flex items-baseline justify-between gap-3 text-xs">
         <span>{label}</span>
         <span className="truncate text-muted-foreground">
@@ -64,8 +65,9 @@ function Reasoning({
       </div>
       {levels.length > 1 ? (
         <Slider
-          // With no level chosen, a thumb on the first stop would read as that level.
-          className={index === -1 ? '[&_[data-slot=slider-thumb]]:opacity-0' : undefined}
+          // As tall as its thumb, so a press beside the thin track counts. With no level chosen, a
+          // thumb on the first stop would read as that level.
+          className={cn('h-4', index === -1 && '[&_[data-slot=slider-thumb]]:opacity-0')}
           thumbLabels={[label]}
           thumbValueLabels={current ? [levelName(current)] : undefined}
           min={0}

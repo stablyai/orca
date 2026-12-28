@@ -23,6 +23,8 @@ export type SavedThread = {
   done?: boolean
   completionAt?: number
   turn?: number
+  /** When a person last sent it a message; its host may not say. */
+  sentAt?: number
   reopenedAt?: number
   /** When its idle CLI last reopened the session; a resume opens no turn. */
   resumedAt?: number
@@ -108,6 +110,7 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
       (entry?.state === 'working' && !entry.commandOnly && !isAgentStatusHeldOpenByChildWork(entry)
         ? entry.stateStartedAt
         : undefined),
+    sentAt: entry?.personSentAt,
     resumedAt: entry?.hasEarlierTurns ? entry.mainAgent?.stateStartedAt : undefined,
     protectedFromCompletion: Boolean(
       thread.currentAgentState ||
@@ -140,6 +143,9 @@ export function settleInactive(row: SavedThread, now: number): SavedThread {
   return { ...row, done: true, completionAt: now }
 }
 
+const laterSend = (row: SavedThread, other: SavedThread | undefined): number | undefined =>
+  Math.max(row.sentAt ?? 0, other?.sentAt ?? 0) || undefined
+
 function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread {
   if (other.turn && other.turn > (row.turn || row.at)) {
     return { ...other, key: row.key }
@@ -157,6 +163,7 @@ function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread 
     pendingClose: row.pendingClose ?? other.pendingClose,
     key: row.key,
     turn: Math.max(row.turn ?? 0, other.turn ?? 0),
+    sentAt: laterSend(row, other),
     completionAt: choice.completionAt,
     done: choice.done,
     archived: choice.archived,
@@ -203,6 +210,7 @@ export function mergeThread(
   const newTurn = !!prior && !!row.turn && row.turn > (prior.turn || prior.at)
   const pendingClose = newTurn || stopSettled ? undefined : prior?.pendingClose
   const turn = Math.max(row.turn ?? 0, prior?.turn ?? 0)
+  const sentAt = laterSend(row, prior)
   const provider = row.provider ?? (newTurn ? null : (old?.provider ?? null))
   const cwd = row.cwd ?? (newTurn ? undefined : prior?.cwd)
   const completionAt = newTurn ? undefined : prior?.completionAt
@@ -228,6 +236,7 @@ export function mergeThread(
     old.done === done &&
     old.completionAt === completionAt &&
     old.turn === turn &&
+    old.sentAt === sentAt &&
     old.reopenedAt === reopenedAt &&
     old.resumedAt === row.resumedAt &&
     old.protectedFromCompletion === row.protectedFromCompletion
@@ -247,6 +256,7 @@ export function mergeThread(
       done,
       completionAt,
       turn,
+      sentAt,
       reopenedAt
     },
     now

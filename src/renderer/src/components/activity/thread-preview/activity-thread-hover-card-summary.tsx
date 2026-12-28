@@ -151,10 +151,12 @@ export function ActivityThreadHoverCardSummary({
         </div>
         <div className="flex items-center gap-1 text-2xs text-muted-foreground">
           <span className="inline-flex shrink-0" aria-hidden>
-            {status === 'done' ? (
+            {facts ? (
+              facts.statusMark
+            ) : status === 'done' ? (
               <StatusIndicator status="done" showTooltip={false} />
             ) : (
-              {facts ? facts.statusMark : <AgentStateDot state={status} size="md" title={null} />}
+              <AgentStateDot state={status} size="md" title={null} />
             )}
           </span>
           <span className={cn('font-medium', STATUS_TEXT_CLASS[status])}>

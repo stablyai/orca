@@ -48,8 +48,15 @@ export function useDerivedComposerState(
   } = groups.runtimeTargetSelection
   const { name } = groups.sourceContextState
   const { linkedGitLabMR, linkedIssue, linkedPR } = groups.workspaceIdentityState
-  const { setupDecision, setSparseDirectories, setSparseEnabled, setSparseSelectedPresetId, sparseDirectories, sparseEnabled, sparseSelectedPresetId } =
-    groups.asyncComposerState
+  const {
+    setupDecision,
+    setSparseDirectories,
+    setSparseEnabled,
+    setSparseSelectedPresetId,
+    sparseDirectories,
+    sparseEnabled,
+    sparseSelectedPresetId
+  } = groups.asyncComposerState
   const { selectedRepoSlug } = groups
   const { checkedHooksContextKey, yamlHooks } = groups.setupHookCheck
 
