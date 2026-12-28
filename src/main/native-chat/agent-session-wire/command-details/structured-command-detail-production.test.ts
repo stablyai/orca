@@ -274,8 +274,12 @@ describe('a quiet, already-credited reader and a real membership writer', () => 
       queues: new Map(),
       changed: () => {},
       runtime: {
-        ensureStructuredAgentSessionHost: async () => {
-          throw new Error('no host in this test')
+        parts: {
+          chatHost: {
+            ensureStructuredAgentSessionHost: async () => {
+              throw new Error('no host in this test')
+            }
+          }
         },
         getOrchestrationDb: () => orchestration,
         bots: { list: () => [] },

@@ -1,7 +1,5 @@
 import { useRouter } from 'expo-router'
 import { useCallback, useState } from 'react'
-import { isAccountComputer, type HomeComputer } from '../account/computers/account-computers'
-import type { PhoneComputersState } from '../account/computers/phone-computers'
 import { refusesPhone } from '../account/computers/use-renew-refused-computer'
 import { computersServiceUrl } from '../account/sign-in-service-url'
 import type { HostProfile } from '../host-catalog/host-profile'
@@ -33,10 +31,13 @@ export function useHomeReconnect(
   return forceReconnect && reconnect
 }
 
-/** The computer that "Remove computer?" asks about; none once it turns out to be on the account. */
-export function useRemoveQuestion(account: PhoneComputersState) {
-  const [host, setHost] = useState<HomeComputer | HostProfile | null>(null)
-  if (host && isAccountComputer(host, account)) {
+/** The computer whose sheet is open; none for good once the sign-in that brought it is over. */
+export function useSheetHost(hosts: readonly HostProfile[]) {
+  const [host, setHost] = useState<HostProfile | null>(null)
+  if (
+    host?.openedBy &&
+    !hosts.some((one) => one.id === host.id && one.openedBy === host.openedBy)
+  ) {
     setHost(null)
   }
   return [host, setHost] as const

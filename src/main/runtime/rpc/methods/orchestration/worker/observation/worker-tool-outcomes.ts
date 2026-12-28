@@ -11,7 +11,6 @@ import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structur
 import { parseWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
 import { readJournalTurnOpenerRows } from '../../../../../../native-chat/agent-session-journal/items/journal-turn-opener-rows'
 import { getStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type {
   DispatchContextRow,
@@ -23,6 +22,7 @@ import {
   readStructuredLineageJournalPage,
   STRUCTURED_JOURNAL_PAGE_LIMIT
 } from '../../../../../orchestration/workers/archives/structured-worker-journal-page'
+import type { StructuredChatHost } from '../../../../../session-tabs/chat/structured-chat-host-contract'
 
 type ToolCall = { tool_name: string; status: AgentJournalToolCallLifecycle }
 
@@ -185,7 +185,7 @@ export async function readStructuredToolCalls(
 }
 
 export async function readWorkerToolCalls(
-  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>,
+  chatHost: Pick<StructuredChatHost, 'ensureStructuredAgentSessionHost'>,
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
   worker: WorkerDispatchRow
@@ -198,7 +198,7 @@ export async function readWorkerToolCalls(
     if (!chat) {
       return unavailableToolCalls('No local chat belongs exclusively to this dispatch.')
     }
-    await runtime.ensureStructuredAgentSessionHost()
+    await chatHost.ensureStructuredAgentSessionHost()
     const source = claudeSession(chat)
     if (!source) {
       return unavailableToolCalls('No verified local Claude chat.')

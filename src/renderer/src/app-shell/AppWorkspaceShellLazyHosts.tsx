@@ -9,7 +9,7 @@ import {
 import { useRightSidebarTabSelection } from '@/components/right-sidebar/activity-bar/use-right-sidebar-tab-routing'
 import { preloadRightSidebarPanel } from '@/components/right-sidebar/right-sidebar-panel-loaders'
 import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
-import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
@@ -126,8 +126,8 @@ export function RightSidebarLoadingFallback({
   const { effectiveTab } = useRightSidebarTabSelection(items)
   const pendingBot = useSharedBotPendingBot()
   const creatingWorktree = useAppStoreFields(
-    ['activeView', 'activePendingCreationId', 'pendingWorktreeCreations'],
-    selectWorktreeCreationSurfaceShown
+    ['activeView', 'activePendingCreationId', 'pendingWorktreeCreations', 'startPages'],
+    selectPendingCreationShown
   )
   const panel = pendingBot ? 'bot-chats' : creatingWorktree ? null : effectiveTab
   const hasWorkspace = useAppStoreKey('activeWorktreeId', (id) => id !== null)

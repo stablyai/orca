@@ -233,16 +233,17 @@ export async function composeDesktopCore(
     runtime.allowOrchestrationDbConversion()
     setOrchestrationPreRetirementHook(createOrchestrationDailyOutcomeReporter(store))
   }
+  const { windowOwnership } = runtime.parts.window
   core.rendererCheckpoint = createRendererShutdownCheckpointService(
     store,
     (session) => runtime.parts.resume.quitResumeRecordsFor(session),
     (session, partition) => runtime.parts.resume.shutdownReconnectFactsFor(session, partition),
     {
-      ownerOf: (workspace) => runtime.windowOwnership.ownerOf(workspace),
-      shareOf: (windowKey, workspace) => runtime.windowOwnership.shareOf(windowKey, workspace),
-      updateWindowView: (key, update) => runtime.windowOwnership.updateWindowView(key, update),
-      hasSecondaryClaims: () => runtime.windowOwnership.hasSecondaryClaims(),
-      runtimeRehydration: runtime.windowOwnership.runtimeRehydration
+      ownerOf: (workspace) => windowOwnership.ownerOf(workspace),
+      shareOf: (windowKey, workspace) => windowOwnership.shareOf(windowKey, workspace),
+      updateWindowView: (key, update) => windowOwnership.updateWindowView(key, update),
+      hasSecondaryClaims: () => windowOwnership.hasSecondaryClaims(),
+      runtimeRehydration: windowOwnership.runtimeRehydration
     }
   )
   core.automations = desktopAutomationService(runtime, {
@@ -294,7 +295,7 @@ export async function composeDesktopCore(
       return core.codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly()
     }
   })
-  bindFirstCliLaunch({ store, sendToPty: runtime.sendAgentHookNotice })
+  bindFirstCliLaunch({ store, sendToPty: runtime.parts.window.sendAgentHookNotice })
   native.startCrashObservers()
   // Await duplicate-pane repair behind queued writes; all later phases must read the repaired tree.
   await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime.parts)

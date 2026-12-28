@@ -17,7 +17,7 @@
       "startedMessage": "Envie um e-mail para help@stably.ai se precisar de ajuda.",
       "unsureTitle": "Não foi possível confirmar a exclusão",
       "failedTitle": "Não foi possível excluir sua conta",
-      "failedMessage": "Nada foi alterado. Tente novamente ou envie um e-mail para help@stably.ai.",
+      "failedMessage": "Tente novamente ou envie um e-mail para help@stably.ai.",
       "failed": "Não foi possível excluir sua conta. Nada foi alterado. Tente novamente ou envie um e-mail para help@stably.ai."
     },
     "title": "Conta",

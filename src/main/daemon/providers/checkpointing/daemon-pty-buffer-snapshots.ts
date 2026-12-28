@@ -130,7 +130,7 @@ export class DaemonPtyBufferSnapshots {
     if (this.parts.queue.isSaturated(sessionId)) {
       return liveSnapshot
     }
-    const recent = this.recentRestores.take(sessionId, liveSnapshot)
+    const recent = this.recentRestores.take(sessionId, liveSnapshot, scrollbackRows)
     if (recent) {
       return recent
     }
@@ -146,7 +146,7 @@ export class DaemonPtyBufferSnapshots {
       this.reportOverlayDeadline(sessionId)
       return liveSnapshot
     }
-    const rebuiltMeanwhile = this.recentRestores.take(sessionId, liveSnapshot)
+    const rebuiltMeanwhile = this.recentRestores.take(sessionId, liveSnapshot, scrollbackRows)
     if (rebuiltMeanwhile) {
       this.parts.admission.release(sessionId)
       return rebuiltMeanwhile

@@ -29,7 +29,7 @@
       "unsureTitle": "Löschung konnte nicht bestätigt werden",
       "unsureMessage": "Prüfe deine Internetverbindung und versuche es erneut oder schreibe eine E-Mail an help@stably.ai.",
       "failedTitle": "Dein Konto konnte nicht gelöscht werden",
-      "failedMessage": "Es wurde nichts geändert. Versuche es erneut oder schreibe eine E-Mail an help@stably.ai.",
+      "failedMessage": "Versuche es erneut oder schreibe eine E-Mail an help@stably.ai.",
       "failed": "Dein Konto konnte nicht gelöscht werden. Es wurde nichts geändert. Versuche es erneut oder schreibe eine E-Mail an help@stably.ai."
     },
     "noComputer": {

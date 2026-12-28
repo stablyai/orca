@@ -13,6 +13,8 @@ export const NATIVE_CHAT_SUBAGENT_SHEET_CLOSE_ATTRIBUTE = 'data-native-chat-suba
 export type NativeChatSubagentView = {
   agentId: string | null
   open: (agentId: string | null) => void
+  /** The reader opened it in the chat they were looking at, rather than came back to it. */
+  opened?: boolean
   /** The open view names the subagent that spawned it, which the header and Esc return to. */
   noteParent?: (parentId: string | null) => void
   /** Its rows are not read yet, so how it ended is not known. */

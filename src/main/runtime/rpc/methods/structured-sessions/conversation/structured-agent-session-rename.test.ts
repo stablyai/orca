@@ -58,7 +58,7 @@ function rename(sessionId: string, client?: Parameters<typeof call>[2], name = '
     client,
     {
       getOrchestrationDb: () => ({ db, botGroups: new BotGroupDb(db) }),
-      ensureStructuredAgentSessionHost: install
+      parts: { chatHost: { ensureStructuredAgentSessionHost: install } }
     },
     STRUCTURED_AGENT_SESSION_RENAME_METHODS
   )
@@ -231,7 +231,7 @@ describe('agentSession.rename access and capability gates', () => {
       STRUCTURED_MOBILE_CLIENT,
       {
         getOrchestrationDb: () => ({ db, botGroups: new BotGroupDb(db) }),
-        ensureStructuredAgentSessionHost: install
+        parts: { chatHost: { ensureStructuredAgentSessionHost: install } }
       },
       STRUCTURED_AGENT_SESSION_RENAME_METHODS
     )
