@@ -59,17 +59,18 @@ export function useChecksPanelPolling(groups: ChecksPanelPollingGroups) {
     activeGitLabReview ? hostedReviewCacheKey : prCacheKey
   ])
   const latestGitLabReadRef = useRef<{ key: string } | null>(null)
+  const sameFlushGitLabReadRef = useRef<{
+    key: string
+    read: ReturnType<typeof fetchGitLabMRDetailsForChecks>
+  } | null>(null)
   const { stateRequestKey } = groups.activeRead
   useEffect(() => {
     // Leaving a review invalidates its read even if the next review never starts one.
     if (latestGitLabReadRef.current?.key !== stateRequestKey) {
       latestGitLabReadRef.current = null
+      sameFlushGitLabReadRef.current = null
     }
   }, [stateRequestKey])
-  const sameFlushGitLabReadRef = useRef<{
-    key: string
-    read: ReturnType<typeof fetchGitLabMRDetailsForChecks>
-  } | null>(null)
   const fetchChecks = useCallback(
     async ({
       force = false,
