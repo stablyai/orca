@@ -27,6 +27,11 @@ export type WindowListUIStore = {
 
 /** Per-window payload, nesting parent, and secondary chrome UI state tracked beside live bounds. */
 export class WindowListMetadataStore implements WindowListUIStore {
+  // Transfer origins live only until settlement or window teardown, never in window-list.json.
+  private readonly botFolderOrigins = new Map<
+    string,
+    NonNullable<WindowChromeUIState['botFolderOrigins']>
+  >()
   private readonly byKey = new Map<string, WindowListMetadata>()
   private readonly uiListeners = new Set<(windowKey: string) => void>()
 
@@ -69,7 +74,10 @@ export class WindowListMetadataStore implements WindowListUIStore {
 
   get(windowKey: string): WindowChromeUIState | undefined {
     const ui = this.byKey.get(windowKey)?.ui
-    return ui ? cloneWindowChromeUIState(ui) : undefined
+    const origins = this.botFolderOrigins.get(windowKey)
+    return ui
+      ? { ...cloneWindowChromeUIState(ui), ...(origins && { botFolderOrigins: origins }) }
+      : undefined
   }
 
   seed(windowKey: string, initialUI: WindowChromeUIState): WindowChromeUIState {
@@ -95,6 +103,13 @@ export class WindowListMetadataStore implements WindowListUIStore {
       return undefined
     }
     const existing = this.byKey.get(windowKey)?.ui
+    if (patch.botFolderOrigins) {
+      if (patch.botFolderOrigins.length) {
+        this.botFolderOrigins.set(windowKey, patch.botFolderOrigins)
+      } else {
+        this.botFolderOrigins.delete(windowKey)
+      }
+    }
     const next = mergeWindowChromeUIState(existing, patch)
     if (!persistedUIValuesEqual(existing, next)) {
       this.setUI(windowKey, next)
@@ -105,6 +120,7 @@ export class WindowListMetadataStore implements WindowListUIStore {
   }
 
   clear(windowKey: string): void {
+    this.botFolderOrigins.delete(windowKey)
     const existing = this.byKey.get(windowKey)
     if (!existing?.ui) {
       return
@@ -145,6 +161,7 @@ export class WindowListMetadataStore implements WindowListUIStore {
   }
 
   delete(windowKey: string): void {
+    this.botFolderOrigins.delete(windowKey)
     const hadPayload = this.byKey.get(windowKey)?.hasPayload === true
     this.byKey.delete(windowKey)
     if (hadPayload) {
@@ -153,6 +170,7 @@ export class WindowListMetadataStore implements WindowListUIStore {
   }
 
   clearAll(): void {
+    this.botFolderOrigins.clear()
     this.byKey.clear()
     this.uiListeners.clear()
   }

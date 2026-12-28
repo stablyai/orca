@@ -5,6 +5,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { botFolderKey, botFolderPath, indexBotFolders } from '#shared/bots/folders/bot-folder-path'
 import { unfoldBotFolders } from './bot-folder-unfold'
 import {
+  receivingBotFolderOrigins,
   shareBotFolderFolds,
   stopReceivingBotFolds,
   withdrawBotFolderHandoff
@@ -88,7 +89,22 @@ export function mirrorArrivingBotFolds(readFolds: InheritedFolds | undefined): v
   void mirrorFolders()
 }
 
-let requested: string | undefined
+// The main window owns the phone mirror even when only a pop-out has Bots mounted.
+export function installBotFolderMirror(): () => void {
+  if (!isMainWindow() || isWebClientLocation()) {
+    return subscribeToNothing()
+  }
+  void mirrorFolders()
+  return subscribeBotFolders((previous) => {
+    if (previous !== undefined) {
+      void mirrorFolders()
+    }
+  })
+}
+
+let published: string | undefined
+let publishing: string | undefined
+let refresh = false
 async function mirrorFolders(layout = read().layout): Promise<void> {
   const set = window.api?.ui?.set
   if (!set || layout === unavailable.layout || !isMainWindow() || isWebClientLocation()) {
@@ -107,16 +123,25 @@ async function mirrorFolders(layout = read().layout): Promise<void> {
     }
   }
   const signature = JSON.stringify(botSidebarFolders)
-  if (signature === requested) {
+  // Share handoffs immediately, but never let a slower native write overtake a newer one.
+  if (publishing !== undefined) {
+    refresh = signature !== publishing
     return
   }
-  requested = signature
+  if (signature === published) {
+    return
+  }
+  publishing = signature
   try {
     await set({ botSidebarFolders })
+    published = signature
   } catch {
-    if (requested === signature) {
-      requested = undefined
-    }
+    published = undefined
+  }
+  publishing = undefined
+  if (refresh) {
+    refresh = false
+    void mirrorFolders()
   }
 }
 
@@ -259,7 +284,7 @@ export function cancelPendingBotFolderToggle(id: string): void {
 export function toggleBotFolder({ id, folded }: BotFolder): void {
   if (isSecondaryAppWindow()) {
     stopReceivingBotFolds(id)
-    appStoreActions.toggleCollapsedGroup(botFolderFoldKey(id))
+    appStoreActions.toggleCollapsedGroup(botFolderFoldKey(id), receivingBotFolderOrigins())
     return
   }
   // An earlier arrival may change the saved fold before this click gets the lock.
@@ -375,14 +400,16 @@ export function unfoldBotFolder(
   }
   if (isSecondaryAppWindow()) {
     const { collapsedGroups } = useAppStore.getState()
+    const receiving = receivingBotFolderOrigins().length
     original.forEach(({ id }) => stopReceivingBotFolds(id))
+    const origins = receivingBotFolderOrigins()
     const path = new Set(original.map(({ id }) => botFolderFoldKey(id)))
     const open = new Set([...collapsedGroups].filter((key) => !path.has(key)))
-    if (open.size === collapsedGroups.size) {
-      return false
+    const changed = open.size !== collapsedGroups.size
+    if (changed || receiving !== origins.length) {
+      appStoreActions.setCollapsedGroups(open, origins)
     }
-    appStoreActions.setCollapsedGroups(open)
-    return true
+    return changed
   }
   const listed = isBotPin(entryId) || original.some(({ id }) => isBotPin(botFolderKey(id)))
   const opensPins = readBotPins().folded && listed && saveBotPins(() => ({ folded: false }))

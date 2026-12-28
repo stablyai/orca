@@ -9,19 +9,27 @@ import {
 import { appWindowList } from '../window-list/app-window-list-coordinator'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 
+// A late receiver can recognize an already-completed transfer after its payload is reclaimed.
+const handoffSession = crypto.randomUUID()
+let nextHandoff = 0
+
 /** What a window has folded; main keeps its bot folders' folds with the folders. */
 export function readWindowFolds(
   windowKey: string,
   nativeSettings: NativeSettingsProjection | null
 ): WindowFolds {
   const main = windowKey === MAIN_WINDOW_KEY ? nativeSettings?.getUI() : undefined
-  const ui = main ?? appWindowList.ui.get(windowKey)
+  const secondary = main ? undefined : appWindowList.ui.get(windowKey)
+  const ui = main ?? secondary
   return {
     collapsedGroups: [
       ...(ui?.collapsedGroups ?? []),
       ...botFolderHandoffKeys(main?.botSidebarFolders)
     ],
-    ...(windowKey === MAIN_WINDOW_KEY && { botFolderHandoffId: crypto.randomUUID() }),
+    ...(windowKey === MAIN_WINDOW_KEY && {
+      botFolderHandoffId: `${handoffSession}:${++nextHandoff}`
+    }),
+    ...(secondary?.botFolderOrigins && { botFolderOrigins: secondary.botFolderOrigins }),
     ...(main && { pendingBotFolderFolds: pendingBotFolderFolds(main.botSidebarFolders) }),
     botChatFolds: ui?.botChatFolds ?? {}
   }

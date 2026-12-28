@@ -14,7 +14,6 @@ import {
   toggleBotFolder
 } from '@/components/bots/folders/bot-folder-storage'
 import { moveToFolder } from '@/components/bots/folders/bot-sidebar-folders'
-import { revealBotSidebarRow } from '@/components/bots/sidebar/reveal-bot-sidebar-row'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
@@ -286,9 +285,9 @@ const foldedBotFolders = () =>
     .filter(({ folded }) => folded)
     .map(({ id }) => id)
 
-it.each(['stays', 'leaves'])(
-  'keeps the first inherited fold only while its workspace %s through a second arrival',
-  async (first) => {
+it.each(['before', 'after', 'both leave'])(
+  'keeps the inherited fold while a joined member stays (save %s departure)',
+  (order) => {
     const { layout, arrival } = returnCrew()
     const second = 'local|folder:reviewer-home'
     publishBots([bot('crew'), bot('resident'), bot('reviewer')])
@@ -299,60 +298,19 @@ it.each(['stays', 'leaves'])(
     const writes = queueFolderWrites()
     applyOwnershipSnapshot({ ...owned([second]), foldsByWindow: arrival.foldsByWindow })
     applyOwnershipSnapshot({ ...arrival, ...from('win-2', []) })
-    if (first === 'leaves') {
-      applyOwnershipSnapshot(owned([HOME]))
+    if (order === 'before') {
+      writes.shift()!()
     }
-    writes.shift()!()
-
-    expect(foldedBotFolders()).toEqual(first === 'stays' ? ['team', 'backend', 'api'] : [])
-  }
-)
-
-it.each([true, false])(
-  'protects a search path on arrival retry only if revealed: %s',
-  async (current) => {
-    const { layout, arrival } = returnCrew()
-    publishBots([
-      bot('crew'),
-      bot('resident'),
-      { ...bot('backup'), folderWorkspaceId: 'crew-home' }
-    ])
-    layout.folders.push({ id: 'backup', name: 'Backup', folded: false, keys: ['local/backup'] })
-    localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(layout))
-    const incoming = {
-      ...arrival,
-      ...from('win-2', [
-        'bot-folder:team',
-        'bot-folder:backend',
-        'bot-folder:api',
-        'bot-folder:backup'
-      ])
+    applyOwnershipSnapshot(owned(order === 'both leave' ? [HOME, second] : [HOME]))
+    if (order !== 'before') {
+      writes.shift()!()
     }
-    const writes = queueFolderWrites()
-    applyOwnershipSnapshot(incoming)
-    writes.shift()!('lock')
-
-    const list = document.createElement('div')
-    const row = document.createElement('div')
-    row.dataset.botSidebarEntry = 'local/crew'
-    list.append(row)
-    revealBotSidebarRow({
-      sidebarKey: 'local/crew',
-      isCurrent: () => current,
-      defer: false,
-      focusName: false,
-      getList: () => list
-    })
-
-    applyOwnershipSnapshot(incoming)
-    await vi.waitFor(() => expect(writes).toHaveLength(1))
-    writes.shift()!()
-    expect(foldedBotFolders()).toEqual(current ? ['backup'] : ['team', 'backend', 'api', 'backup'])
+    expect(foldedBotFolders()).toEqual(order === 'both leave' ? [] : ['team', 'backend', 'api'])
   }
 )
 
 it.each(['found', 'cancelled'] as const)(
-  'keeps an open search path until the deferred reveal is %s',
+  'holds an open path across a failed arrival until the deferred reveal is %s',
   async (outcome) => {
     const { layout, arrival } = returnCrew()
     publishBots([bot('crew'), { ...bot('backup'), folderWorkspaceId: 'crew-home' }])
@@ -369,32 +327,13 @@ it.each(['found', 'cancelled'] as const)(
       ])
     })
 
-    const frames = new Map<number, FrameRequestCallback>()
-    let nextFrame = 0
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-      frames.set(++nextFrame, callback)
-      return nextFrame
-    })
-    vi.stubGlobal('cancelAnimationFrame', (frame: number) => frames.delete(frame))
-    const list = document.createElement('div')
-    const row = document.createElement('div')
-    row.dataset.botSidebarEntry = 'local/crew'
-    list.append(row)
-    const cancel = revealBotSidebarRow({
-      sidebarKey: 'local/crew',
-      isCurrent: () => true,
-      focusName: false,
-      getList: () => (readBotFolders().find(({ id }) => id === 'api')?.folded ? null : list)
-    })
+    writes.shift()!('lock')
+    const finish = startBotFolderReveal('local/crew', () => true)
+    await vi.waitFor(() => expect(writes).toHaveLength(1))
     writes.shift()!()
     expect(foldedBotFolders()).toEqual(['backup'])
 
-    if (outcome === 'found') {
-      frames.get(nextFrame)!(performance.now())
-    } else {
-      cancel()
-      expect(frames.size).toBe(0)
-    }
+    finish(outcome === 'found')
     await vi.waitFor(() => expect(writes).toHaveLength(1))
     writes.shift()!()
     expect(foldedBotFolders()).toEqual(
@@ -451,7 +390,7 @@ it('keeps a locally held ancestor and takes pending choices only for the arrivin
   expect(folds()).toEqual(['bot-folder:backend', 'bot-folder:team'])
 })
 
-it('carries the final open choice across an intervening write of the first click', () => {
+it('carries the final open choice across an intervening write of the first click', async () => {
   returnCrew()
   show('main', owned([]), [])
   const writes = queueFolderWrites()
@@ -459,6 +398,7 @@ it('carries the final open choice across an intervening write of the first click
   const team = readBotFolders().find(({ id }) => id === 'team')!
   toggleBotFolder(team)
   toggleBotFolder(team)
+  await Promise.resolve()
   const pending = mirror.pending()
   const arrival = { ...owned([HOME]), ...from('main', mirror.handoff()) }
   writes.shift()!()
@@ -511,6 +451,43 @@ it('follows two departures independently through an unrelated workspace leaving'
   shareBotFolderFolds(folders, new Map())
   window.dispatchEvent(new StorageEvent('storage', { key: `${BOT_FOLDER_KEY}.handoff` }))
   expect(folds()).toEqual(['bot-folder:other'])
+})
+
+it('preserves the local fold when shared edits add a resident before reconciliation', () => {
+  const { layout } = returnCrew()
+  const resident = 'local|folder:resident-home'
+  shareBotFolderFolds(readBotFolders(), new Map([['team', { folded: true }]]))
+  show('win-2', owned([resident]), [])
+  applyOwnershipSnapshot({
+    ...owned([resident, HOME]),
+    ...from('main', [], { botFolderHandoffId: 'late' })
+  })
+  expect(folds()).toEqual(['bot-folder:team'])
+  layout.folders[0]!.keys.push('local/resident')
+  layout.folders.at(-1)!.keys = []
+  localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(layout))
+  snapshotBotFolderHandoff('late')
+  shareBotFolderFolds(readBotFolders(), new Map())
+  window.dispatchEvent(new StorageEvent('storage', { key: `${BOT_FOLDER_KEY}.handoff` }))
+  expect(folds()).toEqual(['bot-folder:team'])
+})
+
+it('does not save a relayed click when the original write fails on return to main', async () => {
+  returnCrew()
+  show('main', owned([]), [])
+  const writes = queueFolderWrites()
+  toggleBotFolder(readBotFolders()[0]!)
+  applyOwnershipSnapshot({ ...owned([HOME]), ...from('main', [], { botFolderHandoffId: 'out' }) })
+  applyOwnershipSnapshot({
+    ...owned([]),
+    ...from('win-2', ['bot-folder:team'], { botFolderOrigins: [['team', 'out']] })
+  })
+  writes.shift()!('lock')
+  for (const write of writes) {
+    write()
+  }
+  await Promise.resolve()
+  expect(foldedBotFolders()).toEqual([])
 })
 
 it('drops a failed manual choice even when main saw the move before the destination', async () => {

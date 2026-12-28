@@ -66,15 +66,19 @@ export function createGroupPreferenceActions(set: AppStoreSet, get: AppStoreGet)
     },
 
     collapsedGroups: new Set<string>(),
-    toggleCollapsedGroup: (key) =>
+    toggleCollapsedGroup: (key, botFolderOrigins) =>
       set((s) => {
         const next = toggleCollapsedGroupSet(s.collapsedGroups, key)
-        window.api.ui.set({ collapsedGroups: [...next] }).catch(console.error)
+        window.api.ui
+          .set({ collapsedGroups: [...next], ...(botFolderOrigins && { botFolderOrigins }) })
+          .catch(console.error)
         return { collapsedGroups: next }
       }),
-    setCollapsedGroups: (keys) => {
+    setCollapsedGroups: (keys, botFolderOrigins) => {
       set({ collapsedGroups: keys })
-      window.api.ui.set({ collapsedGroups: [...keys] }).catch(console.error)
+      window.api.ui
+        .set({ collapsedGroups: [...keys], ...(botFolderOrigins && { botFolderOrigins }) })
+        .catch(console.error)
     }
   }
 }

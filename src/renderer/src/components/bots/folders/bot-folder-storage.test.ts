@@ -140,6 +140,9 @@ it('keeps outstanding departures separate when a deferred choice is withdrawn', 
   snapshotBotFolderHandoff('first', new Set(['team', 'api']))
   snapshotBotFolderHandoff('second', new Set(['other']))
   shareBotFolderFolds(folders, new Map())
+  for (let i = 0; i < 64; i++) {
+    snapshotBotFolderHandoff(`unrelated-${i}`, new Set())
+  }
   withdrawBotFolderHandoff('api')
 
   expect([...readBotFolderHandoff('first', folders)]).toEqual([['team', true]])
@@ -208,7 +211,7 @@ it('applies both clicks on the same rendered folder while its first save waits',
   toggleBotFolder(row)
   const first = mirrored
   toggleBotFolder(row)
-  const second = mirrored
+  const second = readBotFolderHandoff(undefined, readBotFolders()).get(row.id)
   lock.resolve()
   await queue
   expect([first, second, readBotFolders()[0]?.folded, mirrored]).toEqual([
