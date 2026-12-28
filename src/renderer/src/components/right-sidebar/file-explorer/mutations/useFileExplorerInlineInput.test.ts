@@ -142,16 +142,20 @@ it('keeps the same files selected through a rename and its Undo, so Delete hits 
   const { dirs, rename } = renderInlineInput()
   const rows = createFileExplorerRowProjection([])
   const { result } = renderHook(() =>
-    useFileExplorerSelection(rows, false, 'unresolved', FLOATING_TERMINAL_WORKTREE_ID)
+    useFileExplorerSelection(rows, false, 'unresolved', FLOATING_TERMINAL_WORKTREE_ID, '/repo')
   )
-  act(() => result.current.setSelectedPaths(new Set(['/repo/docs/a.md', '/repo/docs-2'])))
+  act(() => result.current.setSelectedPaths(new Set(['/repo/docs', '/repo/docs-2'])))
 
   await rename('docs', 'manual')
   expect(dirs.has('/repo/manual')).toBe(true)
-  expect([...result.current.selectedPaths]).toEqual(['/repo/manual/a.md', '/repo/docs-2'])
+  expect([...result.current.selectedPaths]).toEqual(['/repo/manual', '/repo/docs-2'])
 
   await act(undoFileExplorer)
-  expect([...result.current.selectedPaths]).toEqual(['/repo/docs/a.md', '/repo/docs-2'])
+  expect([...result.current.selectedPaths]).toEqual(['/repo/docs', '/repo/docs-2'])
+
+  await rename('docs', 'closed/docs')
+  expect(dirs.has('/repo/closed/docs')).toBe(true)
+  expect(result.current.selectedPaths.has('/repo/closed/docs')).toBe(false)
 })
 
 it('keeps a New File whose open tab holds an unsaved draft', async () => {
