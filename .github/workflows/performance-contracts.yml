@@ -275,6 +275,7 @@ jobs:
             else
               for x in "${files[@]}" "$helper"; do git show "$rev:$x" >"$x"; done
             fi
+            mkdir -p "${dirs[@]}"
             find "${dirs[@]}" -maxdepth 1 -name '*.generated.ts' -type f -delete
             for pass in cold warm; do
               timeout 120s python3 "$d/meter.py" "$pass" "$label" bash -c "cd mobile && $action"
