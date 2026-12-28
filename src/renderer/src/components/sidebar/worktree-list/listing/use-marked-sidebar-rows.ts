@@ -27,7 +27,11 @@ export function useMarkedSidebarRows(
     readonly hidePoppedOut?: boolean
     readonly projectWindowScope?: ProjectWindowScope | null
   }
-): { readonly markedSectionRows: HostSectionRow[]; readonly projectCollapseKeys: string[] } {
+): {
+  readonly markedSectionRows: HostSectionRow[]
+  readonly canCollapseProjects: boolean
+  readonly projectCollapseKeys: string[]
+} {
   const {
     visibleWorktrees,
     groupBy,
@@ -85,5 +89,9 @@ export function useMarkedSidebarRows(
         : getRenderedProjectCollapseKeys(markedSectionRows),
     [groupBy, markedSectionRows, projectWindowScope]
   )
-  return { markedSectionRows, projectCollapseKeys }
+  return {
+    markedSectionRows,
+    projectCollapseKeys,
+    canCollapseProjects: !projectWindowScope && groupBy === 'repo'
+  }
 }
