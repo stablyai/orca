@@ -4,8 +4,8 @@ import Database from '../../../sqlite/sync-database'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
 import { writeJournalDomainCurrentItem } from '../items/journal-domain-current-item'
 import { runJournalTransaction } from '../database/journal-database'

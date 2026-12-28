@@ -2,7 +2,7 @@ import type { JournalWriterCommit } from '../../native-chat/agent-session-journa
 // A finished call's PR obligations, saved in the transaction that commits the call, so a crash
 // between the call and its verification loses nothing and nothing older is ever replayed.
 
-import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type Database from '../../sqlite/sync-database'
 import type { PRActionOutput } from './pr-action-output'

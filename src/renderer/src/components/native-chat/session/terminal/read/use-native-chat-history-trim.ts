@@ -5,7 +5,7 @@ import {
   replaceList,
   type NativeChatMerger
 } from '../../../../../../../shared/native-chat/transcript/streaming/native-chat-merge'
-import { NATIVE_CHAT_INITIAL_LIMIT } from '../../../viewport/history/native-chat-pagination'
+import { NATIVE_CHAT_INITIAL_LIMIT } from '@/runtime/native-chat/session-read/native-chat-pagination'
 import type { ReadState } from './native-chat-live-session-contract'
 import type { NativeChatSessionTransport } from './native-chat-session-transport'
 import { pruneRowUpdates, trimReadWindow } from './native-chat-row-updates'

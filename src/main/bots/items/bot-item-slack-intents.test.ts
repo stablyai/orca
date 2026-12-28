@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { ConnectorMessageAsker } from '../../../shared/connector-message-asker'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { ConnectorMessageAsker } from '#shared/connector-message-asker'
 import { JournalWindowNotIndexed } from '../../native-chat/agent-session-journal/operation-window/journal-operation-window-sends'
 import SyncDatabase from '../../sqlite/sync-database'
 import { readSlackIntentCheckpoint } from './bot-item-slack-intents'
@@ -13,11 +13,11 @@ import {
   type BotItemSlackOrigin,
   type DirectSlackOriginCheck
 } from './bot-item-slack-origin'
-import type { BotItemBotActor, BotItemOwnerActor } from '../bot-items-input'
+import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import { BotItemsStore } from './bot-items-store'
 
 const mockHost: { items: AgentJournalRenderItem[]; calls: boolean[] } = { items: [], calls: [] }
-vi.mock('../bot-chat-session', () => ({
+vi.mock('../chats/bot-chat-session', () => ({
   requireStructuredHost: async () => ({
     journalReads: async () => ({
       operationWindow: async (a: { indexedOnly?: boolean }) => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Project } from '../../project/project-types'
-import { BotSchema } from '../bot-record-schemas'
+import { BotSchema } from '../core/bot-record-schemas'
 import { resolveBotProjectContext } from './bot-project-context'
 
 const sampleProject: Project = {

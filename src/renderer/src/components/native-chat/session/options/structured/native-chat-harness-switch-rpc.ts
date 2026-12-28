@@ -1,9 +1,7 @@
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
-import type {
-  AgentSessionMutationResult,
-  AgentSessionTargetSelectionResult
-} from '../../../../../../../shared/agent-session/agent-session-wire'
 import {
   createStructuredAgentSessionOperationId,
   structuredAgentSessionPayloadFingerprint
@@ -12,7 +10,7 @@ import type { StructuredAgentSessionTargetSelection } from '../../../../../../..
 import type { StructuredAgentSessionStagedTargetSelection } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatComposerPickedSwitch } from '../controls/native-chat-harness-switcher-options'
-import type { NativeChatComposerTargetSelection } from '../../../drafts/native-chat-composer-draft-storage'
+import type { NativeChatComposerTargetSelection } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 
 export async function setStructuredSessionStagedTarget(args: {
   target: RuntimeClientTarget
@@ -21,8 +19,9 @@ export async function setStructuredSessionStagedTarget(args: {
   targetSelection: StructuredAgentSessionTargetSelection | null
 }): Promise<boolean> {
   try {
+    // A saved pick's permission mode is any text; the host refuses one it does not know.
     const result = await callStructuredAgentSession<
-      AgentSessionMutationResult<AgentSessionTargetSelectionResult>
+      RpcResultByMethod['agentSession.setTargetSelection']
     >(args.target, 'agentSession.setTargetSelection', {
       envelope: {
         sessionId: args.sessionId,
@@ -35,7 +34,7 @@ export async function setStructuredSessionStagedTarget(args: {
         })
       },
       targetSelection: args.targetSelection
-    })
+    } satisfies RpcSendParamsExcept<'agentSession.setTargetSelection', 'targetSelection'>)
     return result.ok
   } catch {
     return false

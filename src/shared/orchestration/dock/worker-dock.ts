@@ -90,6 +90,8 @@ export type WorkerDockElsewhereEntry = z.infer<typeof WorkerDockElsewhereEntry>
 export const WorkerDockSnapshot = lazyZodSchema(() =>
   z.object({
     revision: z.number(),
+    /** The host's clock as it sent this, so a paired client can correct for skew. Absent from older hosts. */
+    hostNow: z.number().optional(),
     currentOnly: z.literal(true).optional(),
     nextExpiry: z.number().optional(),
     hasUnverifiedWorkers: z.boolean().optional(),

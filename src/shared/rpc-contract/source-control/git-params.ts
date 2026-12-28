@@ -137,7 +137,8 @@ export const GitPushTargetParam = lazyZodSchema(() =>
     branchName: z.string(),
     remoteUrl: z.string().optional(),
     remoteCreated: z.boolean().optional(),
-    localBranchName: z.string().optional()
+    localBranchName: z.string().optional(),
+    formerBranchTip: FullGitObjectId.optional()
   })
 )
 
@@ -204,6 +205,10 @@ export const GitLocalBaseBranchSync = lazyZodSchema(() =>
     remoteOid: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
     remoteTrackingRef: z.string().max(2048).refine(isRemoteTrackingRefName).optional()
   })
+)
+
+export const GitRetryStaleBase = lazyZodSchema(() =>
+  WorktreeSelector.extend({ baseRef: z.string().min(1).max(1024) })
 )
 
 export const GitContinueRebase = lazyZodSchema(() =>

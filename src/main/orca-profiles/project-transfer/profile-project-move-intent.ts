@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import {
-  bestEffortFsyncDirectorySync,
-  fsyncFileSync
-} from '../../../shared/secure-storage/secure-file'
+import { bestEffortFsyncDirectorySync, fsyncFileSync } from '#shared/secure-storage/secure-file'
 import { hashProfileStatePayload as hashProfileStateJson } from '../../persistence/profile-state/documents/profile-state-document-validation'
 import {
   readProfileStateWithRevision,

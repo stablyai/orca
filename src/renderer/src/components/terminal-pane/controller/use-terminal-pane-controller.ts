@@ -222,5 +222,11 @@ export type TerminalPaneController = Pick<
 > &
   Pick<TerminalPaneGroups['paneHost'], 'paneTransportsRef'> &
   Pick<TerminalPaneGroups['errors'], 'setTerminalError' | 'setTerminalErrorsByPaneId'> &
-  Pick<TerminalPaneGroups['paneProcess'], 'ptyRecoveryStatesByPaneId'> &
-  Pick<TerminalPaneGroups['activeView'], 'managedPanes' | 'showSshReconnectOverlay'>
+  Pick<
+    TerminalPaneGroups['paneProcess'],
+    'ptyRecoveryStatesByPaneId' | 'wslStartWaitingPaneIds' | 'setWslStartWaitingPaneIds'
+  > &
+  Pick<TerminalPaneGroups['activeView'], 'managedPanes' | 'showSshReconnectOverlay'> & {
+    /** False on a hidden tab or workspace, under the chat view, or behind an expanded pane. */
+    isPaneInView: (paneId: number) => boolean
+  }

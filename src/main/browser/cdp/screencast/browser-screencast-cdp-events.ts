@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-import type { BrowserScreencastFrameMetadata } from '../../../../shared/browser/screencast/browser-screencast-protocol'
+import type { BrowserScreencastFrameMetadata } from '#shared/browser/screencast/browser-screencast-protocol'
 import { enrichFrameMetadata, readFrameMetadata } from './browser-screencast-frame-metadata'
 import { readBrowserScreencastImageSize } from './browser-screencast-image-size'
 import type {
@@ -8,7 +8,7 @@ import type {
   PendingScreencastFrame
 } from './browser-screencast-stream-types'
 import { isLiveFrameCompatibleWithViewport } from './browser-screencast-viewport-fit'
-import type { BrowserJavaScriptDialogPrompt } from '../../../../shared/browser/prompts/browser-javascript-dialog'
+import type { BrowserJavaScriptDialogPrompt } from '#shared/browser/prompts/browser-javascript-dialog'
 
 export function browserScreencastDialogEvent(
   dialog: BrowserJavaScriptDialogPrompt

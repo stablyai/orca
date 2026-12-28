@@ -7,7 +7,7 @@ import type {
   AntigravityAccountUsage,
   RateLimitState
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { antigravityTargetMatchesFetchTarget } from '../../antigravity/native-account-usage-reading'
+import { antigravityTargetMatchesFetchTarget } from '../../antigravity/accounts/native-account-usage-reading'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import type { ActiveReadings } from './active-readings'
 import type { AntigravityFetchLane } from './antigravity-fetch-lane'

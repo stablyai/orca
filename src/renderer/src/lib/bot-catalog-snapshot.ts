@@ -9,7 +9,8 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { keepBotHostList } from './bot-host-kept-lists'
 import { reuseEqualJson } from '../../../shared/reuse-equal-json'
-import type { BotNeedsYouCounts } from '../../../shared/bots/bot-change-scope'
+import type { BotWorkIntro } from '#shared/bots/settings/bot-work-intro'
+import type { BotNeedsYouCounts } from '../../../shared/bots/core/bot-change-scope'
 import {
   botHostEntryFacts,
   emptyBotHostEntry,
@@ -83,6 +84,7 @@ export function publishBots(
     needsYouStaleInMs?: number
     connectorNeedsSignIn?: boolean
     connectorStatus?: BotHostConnectorStatus
+    workIntro?: BotWorkIntro
   },
   hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
 ): void {
@@ -119,6 +121,7 @@ export function publishBots(
     }
     entry.connectorNeedsSignIn = answer.connectorNeedsSignIn === true
     entry.connectorStatus = answer.connectorStatus
+    entry.workIntro = reuseEqualJson(entry.workIntro, answer.workIntro)
   }
   // An answer that changes nothing tells no one: every bot reader (sidebar, tab rows, Cmd+J, open
   // chats) would otherwise render again on each host notice.
@@ -297,6 +300,31 @@ export function readBotHostConnectorStatus(
   hostId: ExecutionHostId
 ): BotHostConnectorStatus | undefined {
   return entryOf(hostId)?.connectorStatus
+}
+
+let workIntros: ReadonlyMap<ExecutionHostId, BotWorkIntro> = new Map()
+let workIntrosRead = false
+
+/** What each computer says its owner was told of the work settings; the same map until one changes,
+ *  and empty until every connected one was read once. */
+export function readBotWorkIntros(): ReadonlyMap<ExecutionHostId, BotWorkIntro> {
+  workIntrosRead ||=
+    listingHydrated &&
+    liveHostIds.every((id) => /^(?:read|failed)$/.test(entryOf(id)?.listed ?? ''))
+  if (!workIntrosRead) {
+    return workIntros
+  }
+  const next = new Map<ExecutionHostId, BotWorkIntro>()
+  for (const id of liveHostIds) {
+    const intro = entryOf(id)?.workIntro
+    if (intro) {
+      next.set(id, intro)
+    }
+  }
+  if (next.size !== workIntros.size || [...next].some(([id, it]) => workIntros.get(id) !== it)) {
+    workIntros = next
+  }
+  return workIntros
 }
 
 export function readBotWebhooks(hostId: ExecutionHostId): boolean | undefined {

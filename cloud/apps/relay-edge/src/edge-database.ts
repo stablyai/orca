@@ -27,7 +27,9 @@ function returnsRows(sql: string): boolean {
 }
 
 function lockedStatement(sql: string, options: RelayLockOptions): string {
-  if (options.lockClauseInStatement) { return sql }
+  if (options.lockClauseInStatement) {
+    return sql
+  }
   return `${sql} FOR UPDATE${options.failIfUnavailable ? ' NOWAIT' : ''}`
 }
 
@@ -42,14 +44,32 @@ function retryableTransactionError(error: unknown): boolean {
 // Same classification as the cells' isRelayDatabaseTransientError: callers answer 4429/4503 (or
 // control-error database_transient), never a credential rejection.
 const TRANSIENT_STATES = new Set([
-  '40P01', '40001', '55P03', '57014', '53300', '57P03', '08000', '08001', '08003', '08006',
-  '57P01', '57P02', '25P03'
+  '40P01',
+  '40001',
+  '55P03',
+  '57014',
+  '53300',
+  '57P03',
+  '08000',
+  '08001',
+  '08003',
+  '08006',
+  '57P01',
+  '57P02',
+  '25P03'
 ])
 
 export function isEdgeDatabaseTransientError(error: unknown): boolean {
-  if (error instanceof EdgeDatabaseError) { return true }
+  if (error instanceof EdgeDatabaseError) {
+    return true
+  }
   const code = sqlState(error)
-  if (TRANSIENT_STATES.has(code) || code === 'ECONNRESET' || code === 'EPIPE' || code === 'ECONNREFUSED') {
+  if (
+    TRANSIENT_STATES.has(code) ||
+    code === 'ECONNRESET' ||
+    code === 'EPIPE' ||
+    code === 'ECONNREFUSED'
+  ) {
     return true
   }
   const message = error instanceof Error ? error.message : ''
@@ -76,11 +96,17 @@ class EdgeTransaction implements RelayDatabase {
     return run(this.client, sql, params)
   }
 
-  async queryLocked(sql: string, params: unknown[] = [], options: RelayLockOptions = {}): Promise<SqlRow[]> {
+  async queryLocked(
+    sql: string,
+    params: unknown[] = [],
+    options: RelayLockOptions = {}
+  ): Promise<SqlRow[]> {
     try {
       return await run(this.client, lockedStatement(sql, options), params)
     } catch (error) {
-      if (options.failIfUnavailable && sqlState(error) === '55P03') { throw new Error('database_lock_unavailable') }
+      if (options.failIfUnavailable && sqlState(error) === '55P03') {
+        throw new Error('database_lock_unavailable')
+      }
       throw error
     }
   }
@@ -141,11 +167,17 @@ export class EdgePostgresDatabase implements RelayDatabase {
     })
   }
 
-  async queryLocked(sql: string, params: unknown[] = [], options: RelayLockOptions = {}): Promise<SqlRow[]> {
+  async queryLocked(
+    sql: string,
+    params: unknown[] = [],
+    options: RelayLockOptions = {}
+  ): Promise<SqlRow[]> {
     try {
       return await this.query(lockedStatement(sql, options), params)
     } catch (error) {
-      if (options.failIfUnavailable && sqlState(error) === '55P03') { throw new Error('database_lock_unavailable') }
+      if (options.failIfUnavailable && sqlState(error) === '55P03') {
+        throw new Error('database_lock_unavailable')
+      }
       throw error
     }
   }
@@ -157,7 +189,9 @@ export class EdgePostgresDatabase implements RelayDatabase {
     return this.timed(() => this.runTransaction(operation))
   }
 
-  private async runTransaction<T>(operation: (transaction: RelayDatabase) => Promise<T>): Promise<T> {
+  private async runTransaction<T>(
+    operation: (transaction: RelayDatabase) => Promise<T>
+  ): Promise<T> {
     for (let attempt = 1; ; attempt++) {
       const client = await this.connect()
       let begun = false
@@ -168,8 +202,12 @@ export class EdgePostgresDatabase implements RelayDatabase {
         await client.query('COMMIT')
         return result
       } catch (error) {
-        if (begun) { await client.query('ROLLBACK').catch(() => {}) }
-        if (!retryableTransactionError(error) || attempt >= TRANSACTION_ATTEMPTS) { throw error }
+        if (begun) {
+          await client.query('ROLLBACK').catch(() => {})
+        }
+        if (!retryableTransactionError(error) || attempt >= TRANSACTION_ATTEMPTS) {
+          throw error
+        }
       } finally {
         await client.end().catch(() => {})
       }

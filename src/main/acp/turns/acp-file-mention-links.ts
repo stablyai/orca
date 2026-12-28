@@ -1,8 +1,8 @@
 import { realpath, stat } from 'node:fs/promises'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { nativeChatTextAttachmentParts } from '../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-import { splitAtProseUrlTerminators } from '../../../shared/text/prose-url-boundary'
+import { nativeChatTextAttachmentParts } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+import { splitAtProseUrlTerminators } from '#shared/text/prose-url-boundary'
 import type { ContentBlock } from '../generated/acp-protocol.generated'
 
 // The lookbehind tries each run only from its start; without it a long run costs quadratic time.

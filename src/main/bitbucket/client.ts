@@ -287,6 +287,12 @@ export async function getBitbucketPullRequestForBranch(
         localGitOptions
       })
       if (!isMergedImplicitMatch && !hideOnDefaultBranch) {
+        if (raw.isUnverifiedFork) {
+          if (throwOnFailure) {
+            throw new Error('Cannot establish the branch review source')
+          }
+          return null
+        }
         return normalizePullRequest(repo, raw)
       }
     }

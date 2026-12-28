@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { RuntimeClientError } from '../../runtime/connection/types'
+import { RuntimeClientError, RuntimeConnectionLostError } from '../../runtime/connection/types'
 import { attachMutationRecovery } from '../../runtime/connection/client-error-recovery'
 import type { RuntimeClient } from '../../runtime/client'
 import { ORCHESTRATION_REPLAY_ONLY_RETRY_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -101,6 +101,16 @@ function keyed(error: RuntimeClientError, requestId: string, unsent = false): ne
 function sentTimeout({ requestId }: SentAttempt): never {
   keyed(
     new RuntimeClientError('runtime_timeout', 'Timed out waiting for the Orca runtime to respond.'),
+    requestId
+  )
+}
+
+function sentConnectionLost({ requestId }: SentAttempt): never {
+  keyed(
+    new RuntimeConnectionLostError(
+      'remote_runtime_unavailable',
+      'Remote Orca runtime stopped responding; the connection was reset.'
+    ),
     requestId
   )
 }
@@ -220,11 +230,11 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-it('retries a possibly delivered worker_done timeout as a replay of the same key and payload', async () => {
-  const runtime = scriptedRuntime([
-    sentTimeout,
-    ({ requestId }) => completedReceipt(requestId, true)
-  ])
+it.each([
+  ['timeout', sentTimeout],
+  ['lost connection', sentConnectionLost]
+])('replays a possibly delivered worker_done after a %s, same key and payload', async (_, fail) => {
+  const runtime = scriptedRuntime([fail, ({ requestId }) => completedReceipt(requestId, true)])
 
   await expectSettles(send(runtime.call), 1_000)
 
@@ -238,6 +248,19 @@ it('retries a possibly delivered worker_done timeout as a replay of the same key
   expect(printOrchestrationResultMock.mock.calls[0][0].result).toEqual(
     completedReceipt(first.requestId, true)
   )
+})
+
+it('resends a worker_done as an ordinary send when the connection was lost before it left', async () => {
+  const runtime = scriptedRuntime([
+    ({ requestId }) =>
+      keyed(new RuntimeClientError('remote_runtime_unavailable', 'lost'), requestId, true),
+    unsentPreflightTimeout,
+    ({ requestId }) => completedReceipt(requestId, false)
+  ])
+
+  await expectSettles(send(runtime.call), 3_000)
+
+  expect(runtime.attempts.map((attempt) => attempt.replayOnly)).toEqual([false, false, false])
 })
 
 it('makes exactly one replay, and reports the original timeout when that replay fails', async () => {

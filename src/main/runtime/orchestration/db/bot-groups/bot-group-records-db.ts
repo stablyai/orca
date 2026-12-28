@@ -4,7 +4,7 @@ import {
   LegacyBotGroupSchema,
   type LegacyBotGroup,
   type BotGroup
-} from '../../../../../shared/bots/bot-group-schema'
+} from '../../../../../shared/bots/groups/bot-group-schema'
 
 export function parseRecord(record: unknown): unknown {
   try {

@@ -1,4 +1,4 @@
-import { E2EE_KEYPAIR_FILENAME } from '../../../../../shared/remote-runtime/host-store/runtime-e2ee-keypair-file'
+import { E2EE_KEYPAIR_FILENAME } from '#shared/remote-runtime/host-store/runtime-e2ee-keypair-file'
 
 export const DEVICE_REGISTRY_FILENAME = 'orca-devices.json'
 // Not migrated with the files below: their legacy folder predates sharing, and that copy needs all of them.

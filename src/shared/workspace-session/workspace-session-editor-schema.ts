@@ -14,6 +14,7 @@ const persistedEditorFileSchema = lazyZodSchema(() =>
     dirtyDraftContent: z.string().optional(),
     lastKnownDiskSignature: z.string().optional(),
     fromProjectMove: z.literal(true).optional(),
+    workspaceMissing: z.literal(true).optional(),
     readOnly: z.boolean().optional(),
     liveTail: z.boolean().optional(),
     isUntitled: z.boolean().optional(),

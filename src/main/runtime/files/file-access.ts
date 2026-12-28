@@ -1,3 +1,5 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type {
   RuntimeFileOpenPosition,
   RuntimeFileOpenResult
@@ -21,10 +23,13 @@ import {
 import { findTaskFolderGitMemberForPath } from '../../../shared/project/task-folder/task-folder-git-member-path'
 import type { Worktree } from '../../../shared/worktree/types'
 import type { RuntimeFileCommandHost } from './file-command-host'
-import { readTrackedDiffPath } from './tracked-diff-path'
+import { hasDiffAtPath, readTrackedDiffPath } from './tracked-diff-path'
 import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
-import { joinWorktreeRelativePath } from './paths/runtime-relative-paths'
-import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { joinWorktreeRelativePath } from '../../filesystem/runtime-relative-paths'
+import {
+  isENOENT,
+  isPathAbsentError
+} from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
   requireRuntimeFileProvider,
   requireRuntimeReadFileProvider,
@@ -102,7 +107,7 @@ export class RuntimeFileAccess {
   ): Promise<void> {
     let stats: FileStat
     try {
-      stats = await requireRuntimeFileProvider(target, this.host).stat(filePath)
+      stats = await requireRuntimeReadFileProvider(target, this.host).stat(filePath)
     } catch (error) {
       if (isENOENT(error)) {
         throw new Error(`ENOENT: no such file or directory, open '${filePath}'`)
@@ -147,6 +152,7 @@ export class RuntimeFileAccess {
         ? 'markdown'
         : 'text'
     const filePath = editorFilePath(worktree, relativePath, allowTaskFolderMembers)
+    await this.assertDiffTargetExists(worktreeSelector, filePath, relativePath, target)
     await this.host.openDiff(
       worktree.id,
       filePath,
@@ -157,6 +163,25 @@ export class RuntimeFileAccess {
       ...(oldPath ? ([oldPath] as const) : [])
     )
     return { worktree: worktree.id, relativePath, kind, opened: true }
+  }
+
+  // A deleted file still has a diff, so only a path Git reports no change for is missing.
+  private async assertDiffTargetExists(
+    worktreeSelector: string,
+    filePath: string,
+    relativePath: string,
+    target: { executionHostId: ExecutionHostId }
+  ): Promise<void> {
+    try {
+      await requireRuntimeReadFileProvider(target, this.host).stat(filePath)
+    } catch (error) {
+      if (
+        isPathAbsentError(error) &&
+        !(await hasDiffAtPath(this.host, worktreeSelector, filePath, relativePath))
+      ) {
+        throw new Error(`ENOENT: no such file or directory, open '${filePath}'`)
+      }
+    }
   }
 
   async listRuntimeMarkdownDocuments(worktreeSelector: string): Promise<MarkdownDocument[]> {
@@ -221,7 +246,12 @@ export class RuntimeFileAccess {
       isDirectory: fileStat.type === 'directory',
       mtime: fileStat.mtime,
       mode: fileStat.mode,
-      ...(fileStat.ctimeMs === undefined ? {} : { ctime: fileStat.ctimeMs })
+      ...(fileStat.ctimeMs === undefined
+        ? {}
+        : ({ ctime: fileStat.ctimeMs } satisfies AddedReplyField<
+            RpcResultByMethod['files.stat'],
+            'ctime'
+          >))
     }
   }
 }

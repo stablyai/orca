@@ -1,14 +1,11 @@
 // Fence, Sleep, then prove exit; refusal lifts the fence but leaves already-slept workspaces restorable.
-import {
-  wslMoveRewriteDrives,
-  type WslMoveCutover
-} from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMoveOtherDaemon } from '../../../../shared/wsl-move/wsl-move-other-daemon'
-import type { WslMovePauseReason } from '../../../../shared/wsl-move/wsl-move-pause-reason'
+import { wslMoveRewriteDrives, type WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMoveOtherDaemon } from '#shared/wsl-move/wsl-move-other-daemon'
+import type { WslMovePauseReason } from '#shared/wsl-move/wsl-move-pause-reason'
 import type { WslMoveExitProof, WslMoveExitProofScope } from './wsl-move-exit-proof'
-import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { decodeSavedLocalPtyId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import type { WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
+import { errorMessage } from '#shared/errors/error-message'
+import { decodeSavedLocalPtyId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import { wslMovePauseErrorWindow } from './wsl-move-pause-refusal'
 import type {
   WslMoveRestoreHintCapture,
@@ -71,9 +68,10 @@ export async function sleepUntilPaused(
 ): Promise<WslMoveSleepResult> {
   let pending = workspaceIds
   for (let attempt = 1; ; attempt += 1) {
+    const pendingIds = new Set(pending)
     const slept = await deps.sleepWorkspaces(
       pending,
-      workspaceIds.filter((id) => !pending.includes(id))
+      workspaceIds.filter((id) => !pendingIds.has(id))
     )
     if (slept.failedWorktreeIds.length === 0 || attempt >= SLEEP_ATTEMPTS) {
       return slept

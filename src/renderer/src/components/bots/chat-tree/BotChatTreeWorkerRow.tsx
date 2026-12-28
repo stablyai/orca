@@ -9,7 +9,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { botTarget } from '@/lib/bot-hosts'
 import { openOrchestrationWorker, revealWorkerPane } from '@/lib/open-orchestration-worker'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotChatTreeWorker } from '../../../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeWorker } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
 import { formatNativeChatDuration } from '../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -17,9 +17,9 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { openBotAutomation } from '../automations/bot-automation-open'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
-import { WorkerActivityRow } from '../WorkerActivityRow'
-import { useBotUsageLimitStopIndex } from '../use-bot-usage-limit-stops'
-import { UsageLimitStopMark, usageLimitStopMeta } from '../BotUsageLimitMark'
+import { WorkerActivityRow } from '../work/WorkerActivityRow'
+import { useBotUsageLimitStopIndex } from '../core/use-bot-usage-limit-stops'
+import { UsageLimitStopMark, usageLimitStopMeta } from '../core/BotUsageLimitMark'
 
 export function WorkerStateIcon({
   state

@@ -5,7 +5,7 @@
 import type { Bot } from '../../../../../../shared/bot-types'
 import { botOfAddress, parseBotAddress } from '../../../../../../shared/bot-roster'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
-import { botShareAskerOf } from '../../../../../../shared/bots/bot-home-of'
+import { botShareAskerOf } from '../../../../../../shared/bots/chats/bot-home-of'
 import type {
   BotActingTurn,
   BotRequestConversation
@@ -20,7 +20,7 @@ import {
   botNotFound,
   type BotRequestRefusal
 } from '../../../../../bots/requests/bot-request-policy'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
@@ -98,7 +98,10 @@ export function mayReachBot(
   to: string,
   sender: OrchestrationCallerIdentity
 ): boolean {
-  return botAddressReach(runtime, runtime.getOrchestrationDb(), to, sender).kind !== 'none'
+  return (
+    botAddressReach(runtime, runtime.parts.orchestration.getOrchestrationDb(), to, sender).kind !==
+    'none'
+  )
 }
 
 /** The bot an address reaches, or null when it reaches no bot. */
@@ -110,7 +113,7 @@ export async function receivingBot(
   if (reach.kind !== 'session') {
     return reach.kind === 'bot' ? reach.receiving : null
   }
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   // A bot is only ever a chat, so a terminal agent here reaches no bot.
   const session = readSessionRecipient(to, readAgentSessionRecordStore(), null)
   const sessionId = session && 'sessionId' in session ? session.sessionId : null

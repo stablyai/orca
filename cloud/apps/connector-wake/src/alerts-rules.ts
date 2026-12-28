@@ -1,6 +1,11 @@
 // Wake alert rules over per-window counts of the wake dataset (metrics.ts events; alerts.ts reads
 // them). Messages carry counts and shares only, never a host or account id.
-import { thresholds as edgeThresholds, type AlertsEnv, type Counts, type Thresholds } from '../../relay-edge/src/alerts-rules'
+import {
+  thresholds as edgeThresholds,
+  type AlertsEnv,
+  type Counts,
+  type Thresholds
+} from '../../relay-edge/src/alerts-rules'
 
 export type { Counts }
 
@@ -18,7 +23,12 @@ export type WakeAlertsEnv = AlertsEnv & {
   ALERT_STATE?: KVNamespace
 }
 
-export type WakeThresholds = Thresholds & { noSocketPct: number; noSocketMin: number; probesPerWindow: number; authMinUpgrades: number }
+export type WakeThresholds = Thresholds & {
+  noSocketPct: number
+  noSocketMin: number
+  probesPerWindow: number
+  authMinUpgrades: number
+}
 
 export const WINDOW_MIN = 15
 // The cron runs every 5 min, and each run's edge probe is one refused upgrade (refuse 401 'token').
@@ -50,7 +60,9 @@ const GRACEFUL_CLOSES = ['1000', '1001', '1005', '4409']
 
 function positive(value: string | undefined, fallback: number): number {
   const parsed = Number(value)
-  return value !== undefined && value !== '' && Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback
+  return value !== undefined && value !== '' && Number.isFinite(parsed) && parsed >= 0
+    ? parsed
+    : fallback
 }
 
 export function thresholds(env: WakeAlertsEnv): WakeThresholds {
@@ -89,7 +101,9 @@ export const COLUMNS = {
 export const SQL = (dataset: string, fromMin: number, atSec: number) => `
 SELECT
   intDiv(${atSec} - toUInt32(timestamp), 60) AS ago,
-${Object.entries(COLUMNS).map(([name, sum]) => `  ${sum} AS ${name}`).join(',\n')}
+${Object.entries(COLUMNS)
+  .map(([name, sum]) => `  ${sum} AS ${name}`)
+  .join(',\n')}
 FROM ${dataset}
 WHERE timestamp > toDateTime(${atSec - fromMin * 60}) AND timestamp <= toDateTime(${atSec})
 GROUP BY ago
@@ -106,32 +120,41 @@ export type Rule = {
 
 const pct = (a: number, b: number) => (b > 0 ? (100 * a) / b : 0)
 // Every upgrade that reached the token check or the country check.
-const upgrades = (c: Counts) => c.socket_open + c.refuse_401 + c.refuse_country + c.keys_unavailable + c.object_unavailable
+const upgrades = (c: Counts) =>
+  c.socket_open + c.refuse_401 + c.refuse_country + c.keys_unavailable + c.object_unavailable
 // Refusals other than the alerts' own probes.
 const refusals401 = (c: Counts, t: WakeThresholds) => Math.max(0, c.refuse_401 - t.probesPerWindow)
 // Never on an empty window, even with RECONNECT_SURGE_MIN set to 0.
-const surged = (now: number, before: number, t: WakeThresholds) => now > 0 && now >= Math.max(3 * before, t.surgeMin)
-const lateSurge = (c: Counts, t: WakeThresholds, prior: Counts) => surged(c.reconnects_late, prior.reconnects_late, t)
+const surged = (now: number, before: number, t: WakeThresholds) =>
+  now > 0 && now >= Math.max(3 * before, t.surgeMin)
+const lateSurge = (c: Counts, t: WakeThresholds, prior: Counts) =>
+  surged(c.reconnects_late, prior.reconnects_late, t)
 // Fewer extra reconnects than RECOVERED_SHARE of the extra drops: drops nobody came back from.
 const unrecovered = (c: Counts, prior: Counts) =>
   Math.max(0, c.reconnects - prior.reconnects) < RECOVERED_SHARE * (c.drops - prior.drops)
 const harmfulDrops = (c: Counts, t: WakeThresholds, prior: Counts) =>
   surged(c.drops, prior.drops, t) && (unrecovered(c, prior) || c.wake_error >= WAKE_ERRORS_MIN)
 // A retirement wave closes sockets 1006 before the desktops redial, so it replaces none.
-const replaceSurge = (c: Counts, t: WakeThresholds, prior: Counts) => surged(c.replaced, prior.replaced, t)
+const replaceSurge = (c: Counts, t: WakeThresholds, prior: Counts) =>
+  surged(c.replaced, prior.replaced, t)
 
 export const RULES: Rule[] = [
   {
     // A desktop refused at upgrade falls back to long-poll; a spike means good tokens are refused.
     id: 'auth-refusals',
-    breach: (c, t) => upgrades(c) >= t.authMinUpgrades && refusals401(c, t) >= LOW_VOLUME_401_MIN && pct(refusals401(c, t), upgrades(c)) > 0.5,
-    describe: (c, t) => `401 refusals ${refusals401(c, t)} = ${pct(refusals401(c, t), upgrades(c)).toFixed(2)}% of upgrades`
+    breach: (c, t) =>
+      upgrades(c) >= t.authMinUpgrades &&
+      refusals401(c, t) >= LOW_VOLUME_401_MIN &&
+      pct(refusals401(c, t), upgrades(c)) > 0.5,
+    describe: (c, t) =>
+      `401 refusals ${refusals401(c, t)} = ${pct(refusals401(c, t), upgrades(c)).toFixed(2)}% of upgrades`
   },
   {
     // Below the share rules' volume a handful of 401s is still worth a look.
     id: 'auth-refusals-low-volume',
     breach: (c, t) => upgrades(c) < t.authMinUpgrades && refusals401(c, t) >= LOW_VOLUME_401_MIN,
-    describe: (c, t) => `401 refusals ${refusals401(c, t)} in ${WINDOW_MIN} min at low volume (${upgrades(c)} upgrades)`
+    describe: (c, t) =>
+      `401 refusals ${refusals401(c, t)} in ${WINDOW_MIN} min at low volume (${upgrades(c)} upgrades)`
   },
   {
     // Sockets dropped en masse (deploy, eviction, runtime restart) and the desktops did not come
@@ -140,7 +163,8 @@ export const RULES: Rule[] = [
     // A drop wave every desktop is back from within seconds (an object retirement wave) is quiet.
     id: 'reconnect-surge',
     breach: (c, t, prior) =>
-      prior !== undefined && (lateSurge(c, t, prior) || harmfulDrops(c, t, prior) || replaceSurge(c, t, prior)),
+      prior !== undefined &&
+      (lateSurge(c, t, prior) || harmfulDrops(c, t, prior) || replaceSurge(c, t, prior)),
     describe: (c) =>
       `drops ${c.drops}, reconnects ${c.reconnects} (${c.reconnects_late} ${LATE_RECONNECT_MS / 1000} s - ` +
       `${LATE_RECONNECT_MAX_MS / 3_600_000} h late), replaced sockets ${c.replaced}, failed wakes ${c.wake_error} in ${WINDOW_MIN} min`
@@ -149,8 +173,11 @@ export const RULES: Rule[] = [
     // Upgrades whose forward to the host's object failed (a handled 503, so cloudflare-errors never
     // sees it). Same floor and share as cloudflare-errors, which counted these before they were caught.
     id: 'object-unavailable',
-    breach: (c, t) => c.object_unavailable > t.cfErrorsMin && pct(c.object_unavailable, upgrades(c)) > t.cfErrorsPct,
-    describe: (c) => `upgrades whose object forward failed ${c.object_unavailable} = ${pct(c.object_unavailable, upgrades(c)).toFixed(1)}% of ${upgrades(c)} upgrades in ${WINDOW_MIN} min`
+    breach: (c, t) =>
+      c.object_unavailable > t.cfErrorsMin &&
+      pct(c.object_unavailable, upgrades(c)) > t.cfErrorsPct,
+    describe: (c) =>
+      `upgrades whose object forward failed ${c.object_unavailable} = ${pct(c.object_unavailable, upgrades(c)).toFixed(1)}% of ${upgrades(c)} upgrades in ${WINDOW_MIN} min`
   },
   {
     // The connector's publisher calls refused: its key, issuer or body is wrong.
@@ -171,7 +198,8 @@ export const RULES: Rule[] = [
     // object no socket ever reached), so NO_SOCKET_PCT must sit above their share of the cohort.
     id: 'no-socket-share',
     breach: (c, t) => c.wakes >= t.noSocketMin && pct(c.wake_no_socket, c.wakes) > t.noSocketPct,
-    describe: (c) => `wakes with no socket ${c.wake_no_socket} = ${pct(c.wake_no_socket, c.wakes).toFixed(1)}% of ${c.wakes} wakes`
+    describe: (c) =>
+      `wakes with no socket ${c.wake_no_socket} = ${pct(c.wake_no_socket, c.wakes).toFixed(1)}% of ${c.wakes} wakes`
   },
   {
     // Dead man: sockets, wakes and admin calls stopped after a window that had some. Refusals are
@@ -186,7 +214,10 @@ export const RULES: Rule[] = [
     // Worker / Durable Object invocations that ended in an error (Cloudflare GraphQL; never breaching
     // when no token reads it).
     id: 'cloudflare-errors',
-    breach: (c, t) => (c.cf_errors ?? 0) > t.cfErrorsMin && pct(c.cf_errors ?? 0, c.cf_invocations ?? 0) > t.cfErrorsPct,
-    describe: (c) => `Worker/Durable Object errors ${c.cf_errors} = ${pct(c.cf_errors ?? 0, c.cf_invocations ?? 0).toFixed(1)}% of ${c.cf_invocations} invocations in ${WINDOW_MIN} min`
+    breach: (c, t) =>
+      (c.cf_errors ?? 0) > t.cfErrorsMin &&
+      pct(c.cf_errors ?? 0, c.cf_invocations ?? 0) > t.cfErrorsPct,
+    describe: (c) =>
+      `Worker/Durable Object errors ${c.cf_errors} = ${pct(c.cf_errors ?? 0, c.cf_invocations ?? 0).toFixed(1)}% of ${c.cf_invocations} invocations in ${WINDOW_MIN} min`
   }
 ]

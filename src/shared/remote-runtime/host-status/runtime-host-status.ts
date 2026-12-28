@@ -24,6 +24,8 @@ export type RuntimeHostStatusSnapshot = {
   transport: 'unknown' | 'connecting' | 'ready' | 'disconnected'
   remoteControl?: RemoteRuntimeSharedConnectionDiagnostics | null
   retired?: true
+  /** Retired only because its host opted out of reconnecting on launch; the user disconnected nothing. */
+  heldAtLaunch?: true
   /** WSL hosts only: checks have gone unanswered long enough to say so. */
   unanswered?: true
   /** A host shared with this account, reached over its share: it is in no paired-server catalog. */

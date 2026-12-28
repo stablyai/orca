@@ -1,6 +1,7 @@
 import React from 'react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -13,11 +14,13 @@ import type {
 import {
   wslMoveBrowserLoginsNotCarried,
   wslMoveChatsStayCopy,
-  wslMoveRefusalMessage
+  wslMoveRefusalMessage,
+  wslMoveRelayedPhonesCopy
 } from './wsl-move-copy'
 import { wslMoveRefusalRepairable, wslMoveScopeRefusalReason } from './wsl-move-scope-refusal-copy'
 import { WslMoveNotMovingList, type WslMoveNotMovingLine } from './WslMoveNotMovingList'
 import type { WslMoveCounts, WslMoveProjectRow } from './wsl-move-scope-rows'
+import { useWslBridgeWayBack } from './use-wsl-bridge-way-back'
 import { WslMoveBlockerList, type WslMoveBlockerView } from './WslMoveBlockerList'
 
 export type WslMovePreviewBodyProps = {
@@ -56,6 +59,8 @@ function countsLine(counts: WslMoveCounts, t: Translate = translate): string {
 export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.Element {
   const t = useTranslate()
   const { distro, rows, selected, preview, blockers } = props
+  const isOffline = useAppStoreKey('wslBridgeOffline')
+  const wayBack = useWslBridgeWayBack()
   const ready = selected.length > 0 && wslMovePreviewStartable(preview, blockers.length)
   return (
     <>
@@ -77,6 +82,9 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
           <p data-testid="wsl-move-browser-logins">
             {wslMoveBrowserLoginsNotCarried(preview.browserLoginsNotCarried, t)}
           </p>
+        ) : null}
+        {preview?.outcome === 'ready' && preview.relayedPhonesLoseProjects ? (
+          <p data-testid="wsl-move-relayed-phones">{wslMoveRelayedPhonesCopy(t)}</p>
         ) : null}
         {rows.length > 0 ? (
           <div className="space-y-1.5">
@@ -128,6 +136,9 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
               </ul>
             ) : null}
           </div>
+        ) : null}
+        {preview?.outcome === 'refused' && isOffline ? (
+          <p className="text-xs text-muted-foreground">{wayBack}</p>
         ) : null}
         {blockers.length > 0 ? (
           <WslMoveBlockerList blockers={blockers} onSkip={props.onSkip} />

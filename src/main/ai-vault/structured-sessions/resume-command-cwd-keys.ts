@@ -6,9 +6,9 @@ import {
   msysDrivePathToWindows,
   normalizeRuntimePathForLocalPlatform,
   resolveRuntimePath
-} from '../../../shared/file-access/cross-platform-path'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
-import type { StructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+} from '#shared/file-access/cross-platform-path'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { claudeProjectBuckets } from '../scanners/claude/claude-project-dir-encoding'
 
 const CASE_INSENSITIVE_HOST = process.platform === 'win32' || process.platform === 'darwin'

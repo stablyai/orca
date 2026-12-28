@@ -1,6 +1,6 @@
 // Calendar windows in the calendar's own time zone: "today" is that zone's day, not this host's.
 
-import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
+import { hasImpossibleLeadingDate } from '#shared/validation/calendar-date'
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 /** A wall-clock time without an offset (2026-11-04T10:00), read in the calendar's zone. */

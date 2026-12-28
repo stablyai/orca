@@ -5,13 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { completedGroupReplies } from './bot-group-completed-replies'
 import { runtimeBotGroups } from './bot-group-runtime'
-import { journalSubmission } from '../bot-journal-submission.test-fixture'
+import { journalSubmission } from '../chats/bot-journal-submission.test-fixture'
 
 const journal = vi.hoisted(() => vi.fn())
 vi.mock('../hosts/bot-structured-host', async (load) => ({
@@ -93,7 +93,7 @@ function openRuntime() {
   db = new OrchestrationDb(join(directory, 'orchestration.db'))
   const changed = vi.fn()
   const runtime = {
-    getOrchestrationDb: () => db,
+    parts: { orchestration: { getOrchestrationDb: () => db } },
     bots: {
       assertEnabled: () => {},
       list: () => [{ id: 'bot-0', name: 'Scout', avatar: null, agent: 'claude' }]

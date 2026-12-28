@@ -16,6 +16,7 @@ export const AGENT_HOOK_METHODS = [
     name: 'agentHooks.prepareCodexForWslPane',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PrepareCodexForWslPaneParams,
     handler: async (params, { runtime, clientKind }) => {
       if (clientKind !== undefined) {
@@ -28,7 +29,7 @@ export const AGENT_HOOK_METHODS = [
           WSL_DISTRO_NAME: params.wslDistro
         },
         hooksEnabled: isAgentStatusHooksEnabledForAgent(
-          agentHookHostSettings(runtime.requireStore().getSettings(), true),
+          agentHookHostSettings(runtime.parts.host.requireStore().getSettings(), true),
           'codex'
         )
       })
@@ -38,9 +39,10 @@ export const AGENT_HOOK_METHODS = [
     name: 'agentHooks.getClaudeSideloadPolicy',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) => {
-      const configDir = runtime.requireStore().getSettings().agentDefaultEnv
+      const configDir = runtime.parts.host.requireStore().getSettings().agentDefaultEnv
         ?.claude?.CLAUDE_CONFIG_DIR
       const blocked = await isClaudeSideloadingRefused({ configDir })
       return { blocked }
@@ -50,9 +52,10 @@ export const AGENT_HOOK_METHODS = [
     name: 'agentHooks.status',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime, clientKind }) => {
-      const settings = runtime.requireStore().getSettings()
+      const settings = runtime.parts.host.requireStore().getSettings()
       // Only local callers aggregate this desktop's managed SSH hosts; remote callers inspect this host alone.
       const [liveStatuses, managedHosts] = await Promise.all([
         getManagedAgentHookStatuses(),

@@ -18,7 +18,7 @@ import {
   botChangeConcerns,
   type BotChangeKind,
   type BotChangeScope
-} from '../../../../src/shared/bots/bot-change-scope'
+} from '../../../../src/shared/bots/core/bot-change-scope'
 import { publishHostBot, useHostBotsEntry } from '../core/host-bot-store'
 import { readHostBots } from '../core/host-bots-read'
 

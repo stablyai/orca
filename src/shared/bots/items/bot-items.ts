@@ -4,7 +4,7 @@ import type { BotItemCommentMail } from './bot-item-comment-wait'
 import type { AutomationLabelTrigger } from '../../automations/automation-wait-label'
 import type { BotItemDescriptionFields } from './bot-item-description-snippet'
 import type { BotItemQuestion } from './bot-item-question-view'
-import type { BotChatPerson } from '../bot-chat-tree'
+import type { BotChatPerson } from '../chat-tree/bot-chat-tree'
 
 /** Waiting: its work waits on something outside the bot and its owner; Needs you waits on the owner. */
 export const BOT_ITEM_STATUSES = [
@@ -93,14 +93,15 @@ export type BotItemWorkerState =
   | 'missing'
 
 /** A linked worker that may still be working: running, or unreadable. */
-export function isLiveBotItemWorker(state: BotItemWorkerState): boolean {
-  return state === 'working' || state === 'unknown'
-}
+export const isLiveBotItemWorker = (state: BotItemWorkerState): boolean =>
+  state === 'working' || state === 'unknown'
 
 /** An item with a linked worker that may still be working: mobile's In progress glyph spins. */
-export function isBotItemLive(item: Pick<BotItem, 'links'>): boolean {
-  return item.links.some((link) => link.kind === 'dispatch' && isLiveBotItemWorker(link.state))
-}
+export const isBotItemLive = (item: Pick<BotItem, 'links'>): boolean =>
+  item.links.some(
+    (l) =>
+      l.kind === 'dispatch' && (l.state === 'working' ? l.idle !== true : l.state === 'unknown')
+  )
 
 /** An item with a live worker or an active linked wait that will wake the bot for it. */
 export function botItemHasLiveWake(item: Pick<BotItem, 'links'>): boolean {
@@ -151,6 +152,8 @@ export type BotItemLinkView =
       latest: string | null
       title: string | null
       state: BotItemWorkerState
+      /** The turn ended while the dispatch remains open. */
+      idle?: true
       /** The worker's agent, when the host knows it. */
       agent?: string
       /** Its start failed before an agent ran, so there is no worker to open. Absent from older hosts. */

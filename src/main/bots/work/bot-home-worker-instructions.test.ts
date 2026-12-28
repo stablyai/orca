@@ -18,9 +18,15 @@ import {
 import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
 import { createBotMemoryRecord } from '../soul-memory/bot-memory-record'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
-import { botStructuredSessionWiring } from '../bot-structured-session-wiring'
+import { botStructuredSessionWiring } from '../chats/bot-structured-session-wiring'
 import { NO_BOT_CHAT_JOURNAL } from '../turns/bot-turn-rows'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
+
+const distro = vi.hoisted(() => ({ stopped: false }))
+vi.mock('../../wsl/filesystem/wsl-path-blocked-distro', () => ({
+  blockedWslDistroForPath: async () =>
+    distro.stopped ? { distro: 'Ubuntu', state: 'stopped' } : null
+}))
 
 const SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000003')
 const TASK: AgentJournalMessageItem = {
@@ -63,6 +69,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  distro.stopped = false
   structuredWorkerIdentities.clear()
   db.close()
   await rm(home, { recursive: true, force: true })
@@ -205,4 +212,17 @@ it('keeps the coordinator instructions of a bot chat, also when the worker looku
     throw new Error('database is not readable')
   })
   expect(unreadable.instructions).toBe(chat.instructions)
+})
+
+it('leaves a linked project in a stopped WSL distro unread, and lists its skills once it runs', async () => {
+  WORKERS['registered by this process']?.()
+  distro.stopped = true
+  const { wiring, linked } = await launch()
+  const { turnContext } = wiring
+  expect(linked.projects).toEqual([])
+  expect(await turnContext.plan(SESSION, TASK, null, 'send-1')).toBeNull()
+
+  distro.stopped = false
+  const listed = await turnContext.plan(SESSION, TASK, null, 'send-2')
+  expect(listed?.text).toContain('- Example repo: demo')
 })

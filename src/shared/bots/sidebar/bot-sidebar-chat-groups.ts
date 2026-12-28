@@ -1,7 +1,13 @@
 import type { WorktreeStatus } from '../../worktree/row-display/worktree-status-rollup'
+import { chatPaneKey } from '../../agent-session/view/chat-pane-address'
 import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
-import { CHAT_TREE_CAPS, type BotChatTreeChat, type BotChatTreeWorker } from '../bot-chat-tree'
+import {
+  CHAT_TREE_CAPS,
+  type BotChatTreeChat,
+  type BotChatTreeWorker
+} from '../chat-tree/bot-chat-tree'
 import { botWorkspaceHostKey } from '../workspaces/bot-workspace-chats'
+import type { BotRowLineChat } from './bot-row-line'
 
 export type BotSidebarChatGroup<T> = { chat: BotChatTreeChat; workspaces: T[] }
 
@@ -19,10 +25,28 @@ export function withViewerChatTabs(
   }))
 }
 
-/** The chats the sidebar lists: Home always, on any agent, owned or shared, made yet or not; the rest
- *  only with an open tab (an older host doesn't say, so its open chats all list). */
-export function botSidebarListedChats(chats: readonly BotChatTreeChat[]): BotChatTreeChat[] {
-  return chats.filter((chat) => !chat.closed && (chat.origin === 'home' || chat.tab !== false))
+/** The chats the sidebar lists: Home, those with an open tab (an older host doesn't say, so its open
+ *  chats all list), and the viewer's own side chats with an unfinished worker, tab or not. */
+export function botSidebarListedChats(
+  chats: readonly BotChatTreeChat[],
+  ownChats?: readonly BotRowLineChat[]
+): BotChatTreeChat[] {
+  const ownPanes = new Set(ownChats?.map((chat) => chat.paneKey))
+  return chats.filter((chat) => {
+    if (chat.closed) {
+      return false
+    }
+    if (chat.origin === 'home' || chat.tab !== false) {
+      return true
+    }
+    return (
+      chat.origin === 'side' &&
+      chat.running.some(
+        (worker) => worker.dispatchId && !worker.idle && worker.state !== 'unreachable'
+      ) &&
+      ownPanes.has(chatPaneKey(chat.liveSessionId ?? chat.chatId))
+    )
+  })
 }
 
 /** The viewer's own live lines: 0 while one waits on the owner, 1 while one works. */
@@ -55,6 +79,8 @@ export type BotSidebarWorkspaceLike = {
   hostId?: string
   /** `how: 'created'` keeps an idle line of an unlisted chat out of Home Chat, so callers must pass it. */
   botOwner?: { how?: string; released?: true; originChatSessionId?: string }
+  /** A pinned line always lists, so callers must pass it. */
+  isPinned?: boolean
 }
 
 function workspaceHostKey(workspace: BotSidebarWorkspaceLike): string {
@@ -176,16 +202,16 @@ export function createWorkspaceOriginChatResolver(
 
 /** The sidebar's chats (`botSidebarListedChats`) in the panel's order, each with the bot workspaces its
  *  workers have, live ones first. One whose chat is not listed goes under Home Chat, except one the bot
- *  created: it is left out unless the viewer's own work in it is live. */
+ *  created: it is left out unless it is pinned or the viewer's own work in it is live. */
 export function groupBotWorkspacesByChat<T extends BotSidebarWorkspaceLike>(
   chats: readonly BotChatTreeChat[],
   workspaces: readonly T[],
   workspaceChats: Readonly<Record<string, string>>,
   lineLive: BotLineLive = EMPTY_LINE_LIVE,
   workspaceChatsByHost?: Readonly<Record<string, string>>,
-  botHostId?: string
+  botHostId?: string,
+  open: readonly BotChatTreeChat[] = botSidebarListedChats(chats)
 ): BotSidebarChatGroup<T>[] {
-  const open = botSidebarListedChats(chats)
   const listed = [
     ...open.filter((chat) => chat.origin === 'home'),
     ...open.filter((chat) => chat.origin !== 'home')
@@ -209,7 +235,8 @@ export function groupBotWorkspacesByChat<T extends BotSidebarWorkspaceLike>(
       continue
     }
     // Of the bot's own, only the viewer's live ones move: a teammate's running one stays with its chat.
-    const staysInChatsTab = workspace.botOwner?.how === 'created' && !lineLive.has(workspace.id)
+    const staysInChatsTab =
+      workspace.botOwner?.how === 'created' && !workspace.isPinned && !lineLive.has(workspace.id)
     const group = byChatId.get(chatId) ?? (staysInChatsTab ? undefined : home)
     group?.workspaces.push(workspace)
   }

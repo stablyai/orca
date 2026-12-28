@@ -10,7 +10,7 @@ import {
   isImmutableBotSnapshot,
   markImmutableBotSnapshot,
   orderBotsBySavedOrder
-} from '../../../../shared/bots/bot-lookup-index'
+} from '../../../../shared/bots/core/bot-lookup-index'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-session/agent-session-publication-fence'

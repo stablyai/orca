@@ -197,10 +197,7 @@ export class PostgresTransaction implements RelayDatabase {
       }
       return rows
     } catch (error) {
-      if (
-        options.failIfUnavailable &&
-        String((error as { code?: unknown }).code) === '55P03'
-      ) {
+      if (options.failIfUnavailable && String((error as { code?: unknown }).code) === '55P03') {
         if (options.measureHoldMs) {
           this.lockUnavailable += 1
         }
@@ -208,7 +205,11 @@ export class PostgresTransaction implements RelayDatabase {
       }
       // A bounded wait that expires raises the same 55P03 without NOWAIT. This is
       // the request path, so it is counted apart from by-design sweep deferrals.
-      if (bounded && options.measureHoldMs && String((error as { code?: unknown }).code) === '55P03') {
+      if (
+        bounded &&
+        options.measureHoldMs &&
+        String((error as { code?: unknown }).code) === '55P03'
+      ) {
         this.lockTimeouts += 1
       }
       throw error

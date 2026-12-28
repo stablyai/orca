@@ -1,4 +1,4 @@
-import { access, lstat } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   journalDatabasePath,
@@ -15,7 +15,8 @@ export async function hasPersistedStructuredAgentSessionDatabaseFile(
     journalDatabasePath(stateDirectory)
   ]) {
     try {
-      await access(candidate)
+      // Not following a link: one whose target is missing still says this profile has chats.
+      await lstat(candidate)
       return true
     } catch {
       // Absent file; check the next candidate.

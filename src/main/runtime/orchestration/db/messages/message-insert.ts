@@ -27,7 +27,7 @@ import { recordWorkerDockDelegation } from '../../dock/worker-dock-delegations'
 import { workerDockDelegationWake } from '../../dock/worker-dock-delegation-wake'
 
 const MESSAGE_INSERT_SAVEPOINT = 'message_insert_batch'
-const WORKER_DONE_MESSAGE_SAVEPOINT = 'worker_done_message_commit'
+const MESSAGE_MUTATION_SAVEPOINT = 'message_mutation_commit'
 const HANDOFF_INSERT_SAVEPOINT = 'handoff_message_insert'
 
 export type MessageInsert = {
@@ -53,6 +53,8 @@ export type MessageInsert = {
   orcaAuthored?: OrcaAuthoredMail
   /** The chat the sender addressed (bare session id), before routing rewrote `to` to its mailbox. */
   addressedSession?: string
+  /** The Dispatch addressed before its worker's Run took over delivery. */
+  redirectedDispatchId?: string
   /** False for a group send's fan-out: it never records a handoff to one chat. */
   delegation?: boolean
   /** Store as already read and delivered so it stays on record without waking or queuing for a mailbox. */
@@ -117,9 +119,9 @@ export class MessageStore extends OrchestrationStore {
       INSERT INTO messages (
         id, run_id, delivery_contract, from_handle, to_handle, subject, body,
         type, priority, thread_id, payload, sender_pane_key, answer_sender_snapshot, reply_to, read,
-        delivered_at
+        delivered_at, redirected_dispatch_id
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN datetime('now') END)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN datetime('now') END, ?)
     `)
       const { lastInsertRowid } = stmt.run(
         id,
@@ -137,7 +139,8 @@ export class MessageStore extends OrchestrationStore {
         msg.answerSenderSnapshot ?? null,
         msg.replyTo ?? null,
         handled,
-        handled
+        handled,
+        msg.redirectedDispatchId ?? null
       )
       if (outboundDispatch && !isUsageLimitReminder(id, payload)) {
         // The reader also requires the exact SQLite receipt. An outer rollback leaves no proof.
@@ -195,7 +198,7 @@ export class MessageStore extends OrchestrationStore {
     }
   }
 
-  commitWorkerDoneMessageMutation<T>(mutation: () => T): T {
-    return runLifecycleWriteTransaction(this.db, WORKER_DONE_MESSAGE_SAVEPOINT, mutation)
+  commitMessageMutation<T>(mutation: () => T): T {
+    return runLifecycleWriteTransaction(this.db, MESSAGE_MUTATION_SAVEPOINT, mutation)
   }
 }

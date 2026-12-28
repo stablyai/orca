@@ -15,7 +15,7 @@ import {
   botDefaultPermissionTooltip,
   botDefaultPermissionUnknownLabel
 } from '@/components/bots/settings-view/bot-default-permission-copy'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
+import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { useBotComputerLabel, useBotHostLabel } from '@/components/bots/hosts/use-bot-host-label'
 import { useBotDefaultPermission } from '@/components/bots/settings-view/use-bot-new-chat-permission'
 import { useBotComputerName } from '@/components/bots/settings-view/BotComputerPage'
@@ -23,7 +23,7 @@ import {
   NATIVE_CHAT_PERMISSION_MODE_ICONS,
   nativeChatPermissionModeDescription,
   nativeChatPermissionModeLabel
-} from '@/components/native-chat/session/options/controls/native-chat-permission-mode-labels'
+} from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import {
   SettingsControlsOffContext,
   SettingsInsetGroup
@@ -79,7 +79,7 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           <p className="text-xs leading-4 text-muted-foreground">
             {t(
               'settings.bots.agentModelDescription',
-              'Applies to bot chats and automations. Existing Home Chats update on the next message.'
+              'Applies to bot chats and automations. Existing Home Chats and groups update on the next message.'
             )}
           </p>
         </div>

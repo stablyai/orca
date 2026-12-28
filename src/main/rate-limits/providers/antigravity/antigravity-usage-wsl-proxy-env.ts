@@ -2,7 +2,7 @@ import {
   normalizeNoProxyRules,
   PROXY_ENVIRONMENT_KEYS,
   type NetworkProxySettings
-} from '../../../../shared/network/network-proxy'
+} from '#shared/network/network-proxy'
 import { readInheritedBypassRules } from '../../../network/configured-proxy-child-env'
 import {
   DEFAULT_SYSTEM_PROXY_RESOLVE_TIMEOUT_MS,

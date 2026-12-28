@@ -17,7 +17,10 @@ import type {
   JournalConnectorReplyRow
 } from '../../../../shared/agent-session/journal/journal-connector-reply'
 import type { JournalStoredOutputPreparedRow } from '../output/journal-stored-output-oversized'
-import type { BotMemorySources, BotMemoryAfter } from '../../../../shared/bots/bot-memory-source'
+import type {
+  BotMemorySources,
+  BotMemoryAfter
+} from '../../../../shared/bots/turns/bot-memory-source'
 
 export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessionTabs'> & {
   sessionTabs: [tabId: string, sessionId: string][] | null
@@ -45,6 +48,7 @@ export type JournalSqlDatabaseRead =
   | { kind: 'retired-heads'; after: string | null; through: string | null }
   | { kind: 'attachment-claims'; after: number }
   | { kind: 'attachment-sessions'; uploadId: string }
+  | { kind: 'session-attachments'; sessionId: string }
   | { kind: 'attachment-sweeps'; after: string | null }
   | { kind: 'legacy-compares'; after: string | null }
   | { kind: 'legacy-absorbed' }
@@ -103,6 +107,7 @@ export type JournalSqlDatabaseReadResult =
     }
   | { kind: 'attachment-sweeps'; uploadIds: string[] }
   | { kind: 'attachment-sessions'; sessionIds: string[] }
+  | { kind: 'session-attachments'; uploadIds: string[] }
   | { kind: 'forgotten-chats'; sessionIds: string[] }
   | { kind: 'deleted-chats'; chats: DeletedChat[] }
   | { kind: 'connector-replies'; rows: JournalConnectorReplyRow[] }

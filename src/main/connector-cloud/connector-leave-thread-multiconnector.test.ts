@@ -17,14 +17,14 @@ import { readThreadMute } from '../external-conversations/external-conversation-
 import { writeLink } from '../external-conversations/external-conversation-links'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
-import { CONNECTOR_LEAVE_THREAD_METHOD } from '../runtime/rpc/methods/connector-leave-thread'
+import { CONNECTOR_LEAVE_THREAD_METHOD } from '../runtime/rpc/methods/connectors/connector-leave-thread'
 
 const journalState = vi.hoisted((): { items: unknown[] } => ({ items: [] }))
 vi.mock('../bots/chats/bot-session-tabs', () => ({
   botOfSession: (_bots: unknown, sessionId: string) =>
     sessionId === 'sess-bot1' ? { id: 'bot1', name: 'Scout' } : null
 }))
-vi.mock('../bots/bot-chat-session', () => ({
+vi.mock('../bots/chats/bot-chat-session', () => ({
   requireStructuredHost: async () => ({
     journalReads: async () => ({
       operationWindow: async () => ({ snapshot: { items: journalState.items, submissions: [] } })
@@ -89,7 +89,11 @@ describe('multi-connector leave-thread RPC, authority, and leave-line delivery',
           runtime: {
             bots: { enabled: () => true },
             lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-            requireStore: () => store,
+            parts: {
+              host: {
+                requireStore: () => store
+              }
+            },
             getConnectorCloud: () => ({ cloudFeatures: () => new Set(cloudFeatures) }),
             getExternalConversationSeam: () => ({
               replyTarget: () => ({ key, turnId }),

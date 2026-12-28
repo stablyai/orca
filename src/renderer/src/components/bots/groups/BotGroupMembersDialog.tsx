@@ -1,8 +1,8 @@
 import { missingText } from './bot-group-pick-copy'
-import { botErrorText } from '../bot-presentation'
+import { botErrorText } from '../core/bot-presentation'
 import { translate } from '@/i18n/i18n'
 import { botRefKey } from '@/lib/bot-hosts'
-import { callBotGroupRpc } from '@/lib/bot-group-rpc'
+import { callBotGroupRpc, createBotGroup } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   groupDialogLayout,
@@ -25,7 +25,7 @@ import { useBots } from '@/lib/bot-catalog'
 import { publishCreatedBotGroup } from '@/lib/bot-group-catalog-snapshot'
 import { refreshBotGroups } from '@/lib/bot-group-list'
 import { openCreatedBotGroup } from '../create/bot-create-open'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import type { Bot } from '../../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
@@ -122,7 +122,7 @@ export function BotGroupMembersDialog({
     group !== undefined && botGroupUnchanged({ name: group.name, botIds: savedKeys }, name, order)
   const shownBots = filterByName(allBots, query, (bot) => bot.name)
   // Keep the controls from moving mid-click after the user has interacted with search.
-  const showFilter = allBots.length > FILTER_FROM || (!group && (query !== '' || filterUsed))
+  const showFilter = allBots.length > FILTER_FROM || query !== '' || (!group && filterUsed)
   const noMatches = shownBots.length === 0 && query.trim() !== ''
   // Keep each row under the same parent when a computer appears or goes offline.
   const shownByHost = group ? null : Map.groupBy(shownBots, (bot) => bot.hostId)
@@ -193,11 +193,15 @@ export function BotGroupMembersDialog({
         // Sent only where a room spans computers, so a same-computer room's call is as before.
         ...(spans && remoteBots ? { remoteBots } : {})
       }
-      const { group: saved } = await callBotGroupRpc<{ group: BotGroup }>(
-        host,
-        group ? 'bots.groups.update' : 'bots.groups.create',
-        group ? { groupId: group.id, revision: group.revision, ...roster } : roster
-      )
+      const saved = group
+        ? (
+            await callBotGroupRpc<{ group: BotGroup }>(host, 'bots.groups.update', {
+              groupId: group.id,
+              revision: group.revision,
+              ...roster
+            })
+          ).group
+        : await createBotGroup(host, roster)
       await refreshBotGroups()
       onClose()
       if (!group) {

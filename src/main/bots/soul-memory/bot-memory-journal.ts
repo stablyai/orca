@@ -2,22 +2,28 @@
 // closes, with its PRs by number (no cached state, which goes stale), taken from Items. No model writes it and
 // no bot needs to, so finished work stays findable after status leaves MEMORY.md.
 import { join } from 'node:path'
-import { botMemoryDate } from '../../../shared/bot-memory-lines'
+import { botMemoryDate } from '#shared/bot-memory-lines'
 import {
   actsForOwner,
   type BotRequestAsker,
+  type BotRequestPerson,
   distinctAskers
-} from '../../../shared/bots/access/bot-acts-for'
-import type { BotItem } from '../../../shared/bots/items/bot-items'
-import { CONNECTOR_SOURCE_NAMES } from '../../../shared/connectors/external-conversation-link'
+} from '#shared/bots/access/bot-acts-for'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
-import type { BotItemClose } from '../bot-items-reads'
+import type { BotItemClose } from '../items/bot-items-reads'
 import { cleanBotWorkText } from '../work/bot-work-turn-note'
 
 export type JournalItem = Pick<BotItem, 'number' | 'title' | 'status' | 'links'> & {
   closedAt: number
   /** Whom its closing chat acted for, when not the owner (see `journalCloseLabel`). */
   closedFor?: string
+}
+
+const ASKER_SOURCE_NAMES: Record<BotRequestPerson['source'], string> = {
+  ...CONNECTOR_SOURCE_NAMES,
+  orca: 'Orca'
 }
 
 /** The label a close for someone other than the owner carries, so the journal never reads as the
@@ -33,7 +39,7 @@ function journalCloserLabel(askers: readonly BotRequestAsker[] | null): string |
       if (asker.kind !== 'person' || asker.role === 'owner') {
         return []
       }
-      const source = CONNECTOR_SOURCE_NAMES[asker.source]
+      const source = ASKER_SOURCE_NAMES[asker.source]
       const name = clean(asker.name ?? '') || `${source} user ${clean(asker.userId)}`
       return [`${name} via ${source}`]
     })
@@ -60,7 +66,7 @@ export function journalLines(item: JournalItem): string[] {
   const prs = [
     ...new Set(
       item.links.flatMap((link) => {
-        if (link.kind !== 'pr' && !(link.kind === 'dispatch' && link.pr)) {
+        if (link.kind !== 'pr' && !(link.kind === 'dispatch' && link.pr?.shown)) {
           return []
         }
         const ref = (link.pr?.shown ? link.pr.ref : link.ref).replace(/^pr:/, '')

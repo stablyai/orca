@@ -3,7 +3,7 @@
 // per project (3 -> 1 for 1 repo; 60 -> 20 for 20 repos) while preserving partial-error isolation
 // and serializing non-GraphQL / REST fallback search calls per operation slot.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { countIo } from '../../../../shared/testing/operation-count.test-support'
+import { countIo } from '#shared/testing/operation-count.test-support'
 import type * as GitHubApiRepository from '../../repositories/github-api-repository'
 import type * as WorkItemListRequest from './work-item-list-request'
 import {

@@ -1,4 +1,4 @@
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -8,12 +8,12 @@ import { activateWebRuntimeSessionTab } from '@/runtime/web-session-tabs-sync/ac
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
-import { readHomeBotLookup } from '@/components/bots/home-chat/bot-home-tab-order'
+import { readHomeBotLookup } from '@/lib/workspace/tabs/order/bot-home-tab-order'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import {
   withBotHomeFirstTabIds,
   type HomeBotLookup
-} from '@/components/tab-bar/model/pinned-home-tab'
+} from '@/lib/workspace/tabs/order/pinned-home-order'
 
 type TabNumberShortcutState = Pick<
   AppState,

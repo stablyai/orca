@@ -9,7 +9,7 @@ import { resolveOwnerOrLocal } from '../../workspace/ownership/worktree-runtime-
 import { findActiveRuntimeTerminal } from '../messaging/terminal/active-agent-note-target'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { authorityKey } from '../../../../../shared/execution-host/host-authority'
-import { openNativeChatSubagent } from '@/components/native-chat/subagents/native-chat-open-subagent'
+import { openNativeChatSubagent } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 
 const pendingViews = new Map<string, AbortController>()
 

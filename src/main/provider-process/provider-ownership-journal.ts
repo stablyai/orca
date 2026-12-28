@@ -5,7 +5,7 @@ import { hostname } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { profileStateAccessBootIdentity } from '../persistence/profile-state/access/profile-state-access-identity'
 import { readPosixProcessRow, providerOwnerPidAbsent } from './provider-process-row-read'
 import { proveProviderOwnershipBeforeLaunch } from './provider-ownership-launch-proof'
@@ -17,8 +17,8 @@ import {
 } from './provider-group-orphan-guard'
 import { PROVIDER_GROUP_REAP_TIMEOUT_MS } from './provider-process-supervisor'
 import { terminateProviderFaultDescendants } from './provider-fault-ownership'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { openDirectory } from '../../shared/open-directory'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { openDirectory } from '#shared/open-directory'
 
 const row = lazyZodSchema(() =>
   z.object({

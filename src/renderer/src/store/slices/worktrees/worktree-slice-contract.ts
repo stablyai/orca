@@ -41,8 +41,9 @@ import type { PreservedBranchForceDeleteFailure } from '../../../../../shared/gi
 import type { TerminalPaneRecoveryOutcome } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type {
   TerminalRecoveryRemountRequest,
-  TerminalRecoveryRemountResult
-} from '../../terminals/pty/terminal-tab-recovery-ledger'
+  TerminalRecoveryRemountResult,
+  TerminalRecoverySettlement
+} from '@/store/terminals/pty/terminal-tab-recovery-ledger'
 import type { RemoveWorktreeOptions } from './teardown/worktree-removal-options'
 import type { HostQualifiedDetectedWorktreeResult } from '../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 
@@ -119,6 +120,8 @@ export type WorktreeSlice = {
   hasHydratedWorktreePurge: boolean
   /** Startup owns the initial all-host refresh; sidebar repo-change refreshes stay gated until it finishes. */
   startupWorktreeRefreshCompleted: boolean
+  /** Session-only. This computer's project list, SSH hosts included, was read again after startup applied the saved session. */
+  startupLocalProjectsRead: boolean
   /** Session-only. False until startup applies the saved session; before then a null active workspace means not restored yet, not nothing to open. */
   startupSessionHydrated: boolean
   fetchDetectedWorktrees: (repoId: string) => Promise<DetectedWorktreeListResult | null>
@@ -162,7 +165,11 @@ export type WorktreeSlice = {
   ) => Promise<void>
   createWorktree: (call: CreateWorktreeCall) => Promise<CreatedWorktreeResult>
   /** Register an in-flight background creation and make it the active surface. */
-  beginPendingWorktreeCreation: (entry: PendingWorktreeCreation) => void
+  beginPendingWorktreeCreation: (
+    entry: PendingWorktreeCreation,
+    /** `select: false` leaves what the user is looking at. */
+    options?: { select?: boolean }
+  ) => void
   /** Merge a status patch into an existing pending entry. */
   updatePendingWorktreeCreation: (
     creationId: string,
@@ -258,6 +265,8 @@ export type WorktreeSlice = {
       fromOwnerRouting?: boolean
       /** Restoring the previous workspace on exit from a teammate view must not respawn tabs. */
       skipActivationSpawn?: boolean
+      /** Deselecting an emptied workspace must not dismiss the creation covering it. */
+      keepPendingCreation?: boolean
     }
   ) => boolean
   /** Recovery remount detaches live PTY then reattaches/replays in fresh xterm. Update generation and row-owned admission ledger atomically; omitted request means external lifecycle remount without admission/ledger. */
@@ -265,12 +274,12 @@ export type WorktreeSlice = {
     tabId: string,
     request?: TerminalRecoveryRemountRequest
   ) => TerminalRecoveryRemountResult
-  /** Record what a mounted pane observed for its recovery attempt. Ignored
-   *  unless `generation` is the row's current, still-pending ledger epoch. */
+  /** Settle the current attempt. Only a confirmed retry by the failed pane can revise a failure. */
   settleTerminalTabRecovery: (
     tabId: string,
     generation: number,
-    outcome: Exclude<TerminalPaneRecoveryOutcome, 'pending'>
+    outcome: Exclude<TerminalPaneRecoveryOutcome, 'pending'>,
+    settlement?: TerminalRecoverySettlement
   ) => void
   setActiveFolderWorkspace: (
     folderWorkspaceId: string,

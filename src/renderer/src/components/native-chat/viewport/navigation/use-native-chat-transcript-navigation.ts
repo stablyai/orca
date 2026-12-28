@@ -8,7 +8,8 @@ import type { NativeChatDiffTarget } from '../../../../../../shared/native-chat/
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatSubagentRow } from '../../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
 import type { NativeChatRailItem } from '../rail/native-chat-message-rail-items'
-import type { NativeChatOlderPageResult } from '../history/native-chat-pagination'
+import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-read/native-chat-pagination'
+import type { NativeChatCatchUp } from '../history/native-chat-catch-up'
 import type { NativeChatOlderHistoryAutoload } from '../history/use-native-chat-older-history-autoload'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 import { nativeChatSubagentHistoryStep } from '../../subagents/native-chat-subagent-history'
@@ -53,8 +54,10 @@ export function useNativeChatNavigation({
   roster,
   journalItems,
   subagentId,
+  subagentOpened,
   transcriptKey,
   session,
+  catchUp,
   isVisible,
   loadEarlier,
   offerManualPaging,
@@ -78,9 +81,12 @@ export function useNativeChatNavigation({
   journalItems: readonly AgentJournalRenderItem[] | undefined
   /** A subagent's view, which pages older history until the agent's spawn is loaded. */
   subagentId: string | null
+  /** The reader just opened it, rather than came back to it, so nothing it reads waits. */
+  subagentOpened?: boolean
   /** This transcript within its chat tab: session, subagent and conversation. */
   transcriptKey: string
   session: Pick<NativeChatLiveSession, 'sessionId' | 'readPhase' | 'readCurrent' | 'returnToLive'>
+  catchUp: NativeChatCatchUp
   isVisible: boolean
   loadEarlier: () => Promise<NativeChatOlderPageResult>
   offerManualPaging?: NativeChatOlderHistoryAutoload['offerManualPaging']
@@ -145,7 +151,6 @@ export function useNativeChatNavigation({
           return 'stop'
         }
         if (index < 0) {
-          holdHistory()
           return 'page'
         }
         issue({
@@ -173,13 +178,15 @@ export function useNativeChatNavigation({
         if (spawn !== undefined && journalItems?.length && journalItems[0]!.sequence <= spawn) {
           return 'stop'
         }
-        holdHistory()
       }
       return step === 'cleared' ? 'stop' : step
     },
     sessionKey: request.ownerKey,
     readCurrent: session.readCurrent,
+    catchUp: subagentOpened ? null : catchUp,
+    oldestSequence: journalItems?.[0]?.sequence,
     isVisible,
+    holdHistory,
     loadEarlier
   })
   const { start: startHistoryJump, abort: abortHistoryJump } = historyJump

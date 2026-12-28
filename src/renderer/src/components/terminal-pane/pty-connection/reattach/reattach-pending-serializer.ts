@@ -52,7 +52,7 @@ export function buildDeferredReattachConnectFields(args: {
 type ReattachPendingSerializerSession = PaneSessionBase &
   Pick<
     ConnectPanePtySession,
-    'runtimeEnvironmentId' | 'finishReattachLiveDataDeferral' | 'settlePaneSerializerAfterReplay'
+    'runtimeEnvironmentId' | 'reattachDeferral' | 'settlePaneSerializerAfterReplay'
   >
 
 /** Tracks the pending pane serializer declaration across one deferred reattach attempt. */
@@ -71,7 +71,7 @@ export function declareReattachPendingSerializer(
 
   return {
     async abandon(generation: number): Promise<void> {
-      session.finishReattachLiveDataDeferral(false, generation)
+      session.reattachDeferral.finish(false, generation)
       const gen = await preSignalPromise
       if (typeof gen === 'number') {
         void window.api.pty.clearPendingPaneSerializer(session.cacheKey, gen).catch(() => {})

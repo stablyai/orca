@@ -19,7 +19,7 @@ import {
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { SidebarBotsSection } from '../sidebar/SidebarBotsSection'
 import { SharedBotPendingPage } from './SharedBotPendingPage'
-import { BotChatsTab } from '../BotChatsPanel'
+import { BotChatsTab } from '../chats/BotChatsPanel'
 
 function ownBot(id: string, name: string, mascot: BotMascotId, createdAt: number): Bot {
   return {

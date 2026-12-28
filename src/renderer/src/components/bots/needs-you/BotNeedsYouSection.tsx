@@ -1,6 +1,6 @@
 // The rows of a bot's Needs you group: Orca's asks (approvals, then the rest, in botNow's order), then
-// the items the bot set to Needs you. Five rows, then Show N more; approvals never fold. Rows leave as
-// soon as their need clears where Orca reads it, and only focus that leaves with a row moves.
+// the items the bot set to Needs you. Five rows, then Show N more or Show fewer; approvals never fold.
+// Rows leave as soon as their need clears where Orca reads it, and only focus that leaves with a row moves.
 import { memo, useContext, useLayoutEffect, useMemo, useState } from 'react'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import { useTranslate } from '@/i18n/use-translate'
@@ -16,9 +16,9 @@ import { openBotAutomation } from '../automations/bot-automation-open'
 import { botWorkerRowOpener } from '../work/bot-worker-open'
 import { botActivityRowTitle } from '../work/bot-activity-row-title'
 import { botConnectorTitleText } from '../connectors/bot-connector-titles'
-import { openBotSession } from '../bot-session-open'
+import { openBotSession } from '../chats/bot-session-open'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
-import type { BotNeedView } from '../use-bot-now'
+import type { BotNeedView } from './use-bot-now'
 import { NEEDS_YOU_CAP, needsYouFold } from '../../../../../shared/bots/needs-you/needs-you-fold'
 import { useApprovalReports } from './use-approval-reports'
 import { NeedsYouRowCommit, useNeedsYouFocus, useNeedsYouRefocus } from './use-needs-you-focus'
@@ -27,7 +27,7 @@ import type { StoppedForSignIn } from './BotNeedRow'
 import { PairedAskNeedRow } from './BotPairedAskNeedRow'
 import { permissionNeedText, SessionNeedRow, type ReportApproval } from './BotSessionNeedRow'
 import { connectorNeed } from '../connectors/bot-connector-need'
-import { BotGroupFacePicturesContext, BotItemFaceFolded } from '../items/bot-group-face-pictures'
+import { BotGroupFacePicturesContext, BotItemFaceFolded } from '../groups/bot-group-face-pictures'
 import { botItemGroupName } from '../../../../../shared/bots/items/bot-item-status-name'
 
 /** Orca's asks as the group lists them, beside the items. */
@@ -233,7 +233,8 @@ export function BotNeedsYouSection({
   offline = false,
   expansion,
   focusFallback,
-  backRow = null
+  backRow = null,
+  onShownItems
 }: {
   /** The asks' bot, or in a group's merged list each ask's own, whose face its row then shows. */
   bot: Bot | ((need: BotNeedView) => Bot)
@@ -251,6 +252,8 @@ export function BotNeedsYouSection({
   focusFallback?: React.RefObject<HTMLElement | null>
   /** Back's item row, focused as it mounts. */
   backRow?: { uid: string; ref: (node: HTMLElement | null) => void } | null
+  /** Told the items whose rows show; none once this unmounts. */
+  onShownItems?: (items: readonly BotItem[]) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { needs, stoppedForSignIn, itemOf, placeOf, stoppedPlace = null } = asks
@@ -291,10 +294,14 @@ export function BotNeedsYouSection({
       setExpanded(false)
     }
   }, [resetExpanded, setExpanded])
+  const shown = new Set(fold.visible)
+  useLayoutEffect(() => {
+    onShownItems?.(items.filter((item) => shown.has(itemKey(item))))
+    return () => onShownItems?.([])
+  })
   if (rows.length === 0) {
     return null
   }
-  const shown = new Set(fold.visible)
   return (
     <div ref={cardRef} className="contents" onFocus={onFocus} onBlur={onBlur}>
       <NeedsYouRowCommit value={rowCommitted}>
@@ -344,14 +351,16 @@ export function BotNeedsYouSection({
           })}
         </div>
       </NeedsYouRowCommit>
-      {fold.hidden > 0 ? (
+      {fold.hidden > 0 || (expanded && fold.folds) ? (
         <button
           type="button"
-          aria-expanded={false}
-          onClick={() => setExpanded(true)}
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
           className="self-start py-0.5 pl-8 pr-2 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
-          {t('bots.items.group.showMore', 'Show {{count}} more', { count: fold.hidden })}
+          {expanded
+            ? t('bots.items.group.showFewer', 'Show fewer')
+            : t('bots.items.group.showMore', 'Show {{count}} more', { count: fold.hidden })}
         </button>
       ) : null}
     </div>

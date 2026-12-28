@@ -12,7 +12,7 @@ import {
   BotConnectorPageShown,
   BotConnectorRowKey,
   useBotRowOpen
-} from './bot-connector-page'
+} from '@/lib/bots/settings/bot-connector-page'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import type { BotConnector } from './bot-connectors'
 import { botConnectorTitleText, type BotConnectorTitle } from './bot-connector-titles'

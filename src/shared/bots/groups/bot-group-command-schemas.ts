@@ -1,11 +1,11 @@
 import * as z from 'zod'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../agent-session/agent-session-attachments'
-import { BotNameSchema } from '../bot-record-schemas'
+import { BotNameSchema } from '../core/bot-record-schemas'
 import {
   BotGroupRemoteBotsSchema as RemoteBots,
   BotGroupThreadName as ThreadName,
   BotGroupReplyMode
-} from '../bot-group-schema'
+} from './bot-group-schema'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 const GroupId = lazyZodSchema(() => z.object({ groupId: z.string().min(1) }))
@@ -18,7 +18,9 @@ export const BotGroupCreate = lazyZodSchema(() =>
     name: BotNameSchema,
     botIds: z.array(z.string().min(1)).min(1).max(32),
     remoteBots: RemoteBots.optional(),
-    openTab: z.boolean().optional()
+    openTab: z.boolean().optional(),
+    // Same shape as `ClientWriteId`; importing it puts the RPC primitives in the journal reader worker.
+    clientWriteId: z.string().min(1).max(128).optional()
   })
 )
 

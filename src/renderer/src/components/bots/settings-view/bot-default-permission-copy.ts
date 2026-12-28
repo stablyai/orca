@@ -1,6 +1,6 @@
 // @protected-copy scope=file
 // Wording for a bot's inherited default permission and any mode fallback.
-import { nativeChatPermissionModeLabel } from '@/components/native-chat/session/options/controls/native-chat-permission-mode-labels'
+import { nativeChatPermissionModeLabel } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import type { Translate } from '@/i18n/use-translate'
 import {
   resolveNewChatPermissionForSettings,
@@ -10,7 +10,7 @@ import {
 import { isAgentFullAccessBlocked } from '../../../../../shared/agent-launch/permissions/agent-full-access-policy'
 import type { AgentPickerKeptDefaultPermission } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { BotAgent } from '../../../../../shared/bot-types'
-import { botAgentLabel } from '../bot-presentation'
+import { botAgentLabel } from '../core/bot-presentation'
 import type { BotHostPermissionState } from './use-bot-new-chat-permission'
 
 export function botDefaultPermissionBadgeLabel(t: Translate): string {

@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createAutomationLaunchGate } from './launch/automation-launch-gate'
 import type {
@@ -8,8 +9,8 @@ import type { AutomationRun } from '../../shared/automations/history/automation-
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AutomationRunMessage } from '../../shared/automations/automation-run-message'
 import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
-import { automationHomeOf, type BotHomeOf } from '../../shared/bots/bot-home-of'
-import type { BotAccountShare } from '../../shared/bots/bot-team-shares'
+import { automationHomeOf, type BotHomeOf } from '../../shared/bots/chats/bot-home-of'
+import type { BotAccountShare } from '../../shared/bots/sharing/bot-team-shares'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
@@ -17,7 +18,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { withCallerHome } from '../runtime/rpc/methods/automations/runs-in-caller-chat'
 import type { BotRunFields } from '../bots/runs/bot-run-message-body'
 import { readBotActingTurn } from '../bots/access/bot-request-asker'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import {
   createBotAutomationDispatcher,
@@ -66,8 +67,12 @@ const db = {
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stamping reads the agent list and these records.
 const runtime = {
   bots: { list: () => [bot] },
-  getOrchestrationDb: () => db,
-  getExistingOrchestrationDb: () => db,
+  parts: {
+    orchestration: {
+      getOrchestrationDb: () => db,
+      getExistingOrchestrationDb: () => db
+    }
+  },
   listAutomationRuns: () => [],
   showAutomation: () => {
     throw new Error('gone')
@@ -140,7 +145,8 @@ async function launch(
       deliver: async () => ({ status: 'completed', outputSnapshot: null }),
       couldNotStart: () => {}
     },
-    overrides?.threads
+    overrides?.threads,
+    () => BOT_WORK_CHOICE_DEFAULTS
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test run reads only these fields.
   const automation = {
@@ -237,7 +243,11 @@ describe('Slack thread automation adoption propagates validated slackPlace', () 
     const target: AutomationBotTarget = { botId: bot.id, runsIn: 'new', resultsTo: 'thread' }
     const place = { teamId: 'T1', channelId: 'C1', threadTs: '1800000000.000100' }
 
-    await launch(target, { run: { trigger: 'event', event: slackEvent() }, threads })
+    await launch(target, {
+      run: { trigger: 'event', event: slackEvent({ account: 'user-a' }) },
+      threads
+    })
+    expect(adopted[0]!.chat.account).toBe('user-a')
     await launch(target, {
       run: {
         trigger: 'event',

@@ -2,7 +2,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/component
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import { makeTestBot } from '../../../../../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../../../../../shared/bots/core/bot.test-fixture'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { BotWindowClaim } from '../../../../../../shared/window-ownership/window-claims'

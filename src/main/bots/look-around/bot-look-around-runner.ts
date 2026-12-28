@@ -1,18 +1,16 @@
 // Starts each bot's looks: on its Look around hours, and on Look now (Settings, or a bot's onboarding).
 // A look is a new conversation in the bot's home whose session the store records before it starts,
 // which is how its launch, its tool calls and Orca's own commands know it may only read.
-import { botFailure, botFailureEnglishTable } from '../../../shared/bots/bot-failure-copy'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
+import { botFailure, botFailureEnglishTable } from '#shared/bots/core/bot-failure-copy'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
 import { randomUUID } from 'node:crypto'
-import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
-import type { Bot } from '../../../shared/bot-types'
-import {
-  botLookAround,
-  lookAroundSupported
-} from '../../../shared/bots/look-around/bot-look-around'
-import type { BotTurnEnd } from '../bot-run-turn-watch'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+import type { Bot } from '#shared/bot-types'
+import { botLookAround, lookAroundSupported } from '#shared/bots/look-around/bot-look-around'
+import type { BotTurnEnd } from '../runs/bot-run-turn-watch'
 import type { LookUsageLimit } from '../automations/bot-background-run-history'
+import { LOOK_AROUND_SUGGEST_TOOL } from '../bot-look-around-policy'
 import { botOrcaCliCommand } from '../turns/bot-orca-cli-command'
 import type { BotLookAroundRunnerDeps } from './bot-look-around-runner-deps'
 import {
@@ -246,9 +244,11 @@ export class BotLookAroundRunner {
   private async runRegistered(bot: Bot, sessionId: string, slot?: number): Promise<boolean> {
     const startedAt = this.deps.now()
     const text = lookAroundPrompt({
+      agent: bot.agent,
       focus: botLookAround(bot).focus,
       history: lookHistory(this.deps.store.get(bot.id), startedAt),
-      cliCommand: botOrcaCliCommand(bot.agent, { executionHostId: LOCAL_EXECUTION_HOST_ID })
+      cliCommand: botOrcaCliCommand(bot.agent, { executionHostId: LOCAL_EXECUTION_HOST_ID }),
+      ...(bot.agent === 'claude' ? { suggestTool: LOOK_AROUND_SUGGEST_TOOL } : {})
     })
     // Recorded before the session exists, so its launch already knows it only reads.
     let before: BotLookState | undefined

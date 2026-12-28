@@ -1,12 +1,37 @@
 import { useMemo } from 'react'
+import { shallow } from '@/store/shallow'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup, BotGroupMessage, BotGroupTurn } from '../../../../../shared/bots/bot-group'
-import { isBotGroupPersonPost } from '../../../../../shared/bots/bot-group-turn-takeovers'
+import type {
+  BotGroup,
+  BotGroupMessage,
+  BotGroupTurn
+} from '../../../../../shared/bots/groups/bot-group'
+import { isBotGroupPersonPost } from '../../../../../shared/bots/groups/bot-group-turn-takeovers'
 
 export type BotGroupReader = Pick<BotGroupTurn, 'sessionId' | 'agent'> & {
   operationIds: string[]
   /** The room's own person posts among them, which take over a turn they joined. */
   personOperationIds: ReadonlySet<string>
+}
+
+// Compare once per room refresh so recipient switches never rescan idle members' histories.
+function createReaderProjection() {
+  let previous = new Map<string, BotGroupReader>()
+  return (next: Map<string, BotGroupReader>) => {
+    for (const [id, reader] of next) {
+      const last = previous.get(id)
+      if (
+        last &&
+        last.agent === reader.agent &&
+        shallow(last.operationIds, reader.operationIds) &&
+        shallow(last.personOperationIds, reader.personOperationIds)
+      ) {
+        next.set(id, last)
+      }
+    }
+    previous = next
+    return [...next.values()]
+  }
 }
 
 /** One reader per member session, with the room operations it ran. */
@@ -15,9 +40,10 @@ export function useBotGroupReaders(
   bots: readonly Bot[],
   messages: readonly BotGroupMessage[]
 ): BotGroupReader[] {
+  const project = useMemo(() => createReaderProjection(), [])
   return useMemo(() => {
     if (!group) {
-      return []
+      return project(new Map())
     }
     const bySession = new Map<string, BotGroupReader & { personOperationIds: Set<string> }>()
     for (const member of group.members) {
@@ -51,6 +77,6 @@ export function useBotGroupReaders(
         }
       }
     }
-    return [...bySession.values()]
-  }, [group, bots, messages])
+    return project(bySession)
+  }, [group, bots, messages, project])
 }

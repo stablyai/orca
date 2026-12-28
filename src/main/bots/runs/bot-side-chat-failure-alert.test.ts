@@ -34,7 +34,7 @@ import type {
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { sideChatFailureAlertId } from './bot-side-chat-failure-alert'
 
 const HOME = testOrcaSessionId('00000000-0000-4000-8000-000000000001')
@@ -189,10 +189,6 @@ function runtime(options?: { botList?: () => ReturnType<typeof makeTestBot>[] })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only members read on this path.
   return {
     bots: { list: options?.botList ?? (() => [bot]), setHome: async () => bot },
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDb: () => db,
-    ensureStructuredAgentSessionHost: async () => {},
-    notifyMessageArrived: (to: string, type: string) => woke.push({ to, type }),
     lookAround: {
       botOfLook: (id: string) => (id === lookAroundSession ? bot.id : null),
       botOfTidyUp: () => null
@@ -206,6 +202,15 @@ function runtime(options?: { botList?: () => ReturnType<typeof makeTestBot>[] })
         return { id, bot: { botId: bot.id, runsIn: 'new' as const } }
       }
       throw new Error(`unexpected showAutomation(${id})`)
+    },
+    parts: {
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDb: () => db
+      },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+      chats: { hasPublishedStructuredAgentSessionTab: () => true },
+      mail: { notifyMessageArrived: (to: string, type: string) => woke.push({ to, type }) }
     }
   } as never
 }

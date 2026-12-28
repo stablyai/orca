@@ -1,13 +1,14 @@
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   readHostWorkspaceCleanupRules,
   serializeWorkspaceCleanupRulesForHost,
   type WorkspaceCleanupRules
-} from '../../shared/workspace-cleanup/workspace-cleanup-policy'
+} from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import {
   WORKSPACE_CLEANUP_APPLY_TIMEOUT_MS,
   type WorkspaceCleanupApplyResult
-} from '../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -140,7 +141,7 @@ export const WORKSPACE_CLEANUP_RULE_HANDLERS: Record<string, CommandHandler> = {
     }
     let response: RuntimeRpcSuccess<WorkspaceCleanupApplyResult>
     try {
-      response = await callRuleRpc<WorkspaceCleanupApplyResult>(
+      response = await callRuleRpc<RpcResultByMethod['workspaceCleanup.applyRules']>(
         client,
         'workspaceCleanup.applyRules',
         params,

@@ -14,8 +14,8 @@ import {
   useNestWorkspacesSetting
 } from './GeneralWorkspaceSettingsSection'
 import { useWorkspaceDirSetting } from './RemoteWorkspaceDirectorySetting'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
-import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   getGeneralCliSearchEntries,
   getGeneralNavigationSearchEntries,

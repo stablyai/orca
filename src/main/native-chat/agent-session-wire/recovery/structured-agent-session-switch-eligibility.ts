@@ -1,8 +1,8 @@
 import { agentSessionLeaseIsReleased } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { readAgyConversationBackend } from '../../../antigravity/agy-conversation-backend'
-import { agyQuotaGroup } from '../../../antigravity/agy-quota-group'
+import { readAgyConversationBackend } from '../../../antigravity/sessions/agy-conversation-backend'
+import { agyQuotaGroup } from '../../../antigravity/accounts/agy-quota-group'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import {
   isEligibleSwitchChain,

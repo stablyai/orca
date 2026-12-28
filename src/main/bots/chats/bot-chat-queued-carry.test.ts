@@ -19,8 +19,8 @@ import { QUEUED_MESSAGE_HELD_DELIVERY_UNCONFIRMED } from '../../native-chat/agen
 import { structuredAgentSessionCompactBody } from '../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
 import { replyEventsOf } from '../../connector-cloud/connector-reply-outbox'
 import { outcomeSentence } from '../../connector-cloud/connector-reply-outcome-sentence'
-import { botChatSessions } from '../bot-chat-session'
-import { withBotHome } from '../../../shared/bots/bot-home-of'
+import { botChatSessions } from './bot-chat-session'
+import { withBotHome } from '../../../shared/bots/chats/bot-home-of'
 import type { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 

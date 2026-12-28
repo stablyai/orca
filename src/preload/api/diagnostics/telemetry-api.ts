@@ -4,11 +4,7 @@ import type { PerfNoticeSignals } from '../../../shared/diagnostics/perf-notice-
 import type { TelemetryConsentState } from '../../../shared/telemetry/telemetry-consent-types'
 import type { OpenPerformanceCountInput } from '../../../shared/telemetry/schemas/telemetry-open-performance-schemas'
 import type { FrameMainWindowState } from '../../../shared/diagnostics/frame-window-state'
-import type { MemorySnapshot, StatsSummary } from '../../../shared/diagnostics/process-stats-types'
-
-export type StatsApi = {
-  getSummary: () => Promise<StatsSummary>
-}
+import type { MemorySnapshot } from '../../../shared/diagnostics/process-stats-types'
 
 // Diagnostics IPC payloads; mirror the runtime types in `src/main/observability/{index,bundle}.ts`.
 export type DiagnosticsStatusPayload = {
@@ -67,6 +63,5 @@ export type TelemetryApi = {
   telemetryAcknowledgeBanner: () => Promise<void>
   /** Present only in sampled full windows; counts one chat or workspace open outcome. */
   telemetryCountOpen?: (count: OpenPerformanceCountInput) => void
-  stats: StatsApi
   memory: MemoryApi
 }

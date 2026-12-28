@@ -12,7 +12,7 @@ import type {
 } from '../../native-chat-mention-chats'
 import type { NativeChatMentionChatDrill } from './use-native-chat-mention-chat-drill'
 import type { NativeChatRoomMention } from '../native-chat-composer-types'
-import type { BotChatTreeChat } from '../../../../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../../../../../../shared/bots/chat-tree/bot-chat-tree'
 import { NativeChatMentionMenu } from './NativeChatAutocompleteMenus'
 
 const avatar = (emoji: string, size = 'size-5') => (

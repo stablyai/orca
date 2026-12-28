@@ -20,7 +20,8 @@ import {
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { resolveStructuredSessionHostTabId } from '@/runtime/native-chat/tab-retirement/structured-agent-session-host-tab-retirement'
-import { stopStructuredAgentSessionSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+import { captureWorkspaceEmptiedReaction } from '@/lib/workspace/tabs/close/workspace-emptied-reaction'
+import { stopStructuredAgentSessionSends } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import { hostSnapshotAffirmsAgentSessions } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { isWebSessionTabsWorktreeRemovalFrame } from '@/runtime/web-session-tabs-sync/tracking/session-tabs-inventory-absence'
 import type {
@@ -66,6 +67,21 @@ export async function prepareThreadClose(
   thread: SidebarThread,
   record: SavedThread
 ): Promise<ThreadClose> {
+  const whenEmptied = captureWorkspaceEmptiedReaction(record.workspace)
+  const plan = await planThreadClose(thread, record)
+  return {
+    ...plan,
+    async close(assertCurrent) {
+      const closed = await plan.close(assertCurrent)
+      if (closed) {
+        whenEmptied()
+      }
+      return closed
+    }
+  }
+}
+
+async function planThreadClose(thread: SidebarThread, record: SavedThread): Promise<ThreadClose> {
   const { host, workspace, chat, pendingClose } = record
   const target = chat
     ? structuredAgentSessionTargetForHost(host)

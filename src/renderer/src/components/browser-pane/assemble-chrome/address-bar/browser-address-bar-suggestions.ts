@@ -179,7 +179,7 @@ function buildSuggestionRows({
     return []
   }
   const trimmed = value.trim()
-  if (trimmed === '' || trimmed === 'about:blank' || trimmed.startsWith('data:')) {
+  if (trimmed === '' || trimmed === 'about:blank' || /^data:(?!:)/.test(trimmed)) {
     return listBrowserHistoryRecents(browserUrlHistory, workspaceDocHistory).slice(
       0,
       MAX_BROWSER_ADDRESS_BAR_SUGGESTIONS

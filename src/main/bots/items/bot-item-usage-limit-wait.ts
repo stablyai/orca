@@ -5,10 +5,10 @@
 import type {
   AgentSessionStatusEvent,
   AgentSessionStatusSummary
-} from '../../../shared/agent-session/agent-session-wire'
-import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
-import { isLiveBotItemWorker } from '../../../shared/bots/items/bot-items'
-import { AUTO_CONTINUE_GRACE_MS, usageLimitStopOf } from '../../../shared/bots/bot-usage-limit-stop'
+} from '#shared/agent-session/agent-session-wire'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { isLiveBotItemWorker } from '#shared/bots/items/bot-items'
+import { AUTO_CONTINUE_GRACE_MS, usageLimitStopOf } from '#shared/bots/core/bot-usage-limit-stop'
 import type { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'

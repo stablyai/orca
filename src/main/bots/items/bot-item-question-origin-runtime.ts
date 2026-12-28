@@ -13,8 +13,11 @@ import { findLinkForSession } from '../../external-conversations/external-conver
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { writeStructuredAgentSessionOrcaNote } from '../../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { botChatMailReach, botChatTakingMail } from '../../runtime/rpc/methods/bots-chats'
-import { requireStructuredHost } from '../bot-chat-session'
+import {
+  botChatMailReach,
+  botChatTakingMail
+} from '../../runtime/rpc/methods/bots/chats/chat-reach'
+import { requireStructuredHost } from '../chats/bot-chat-session'
 import { resolveBotItemRuntimeHostId } from './bot-item-answer-format'
 import type { OriginThread } from './bot-item-question-origin-card'
 import { BotItemSlackDrain } from './bot-item-slack-drain'
@@ -44,11 +47,12 @@ export function runtimeBotItemQuestionOrigin(
   runtime: OrcaRuntimeService
 ): BotItemOriginRuntimeDeps {
   return {
-    enabled: () => runtime.requireStore().getSettings().experimentalSlackQuestionCards === true,
+    enabled: () =>
+      runtime.parts.host.requireStore().getSettings().experimentalSlackQuestionCards === true,
     linkOfChat: async (botId, chatId) => {
       const bot = runtime.bots.list().find((entry) => entry.id === botId)
       const live = bot ? await botChatTakingMail(runtime, bot, chatId) : null
-      const store = runtime.requireStore()
+      const store = runtime.parts.host.requireStore()
       return live ? (findLinkForSession(store, live.sessionId)?.link ?? null) : null
     },
     runningTurn: (thread) =>
@@ -121,7 +125,8 @@ export function runtimeSlackDrainReplyPending(
 export function runtimeBotItemSlackDrain(runtime: OrcaRuntimeService): BotItemSlackDrain {
   const origin = runtimeBotItemQuestionOrigin(runtime)
   return new BotItemSlackDrain({
-    enabled: () => runtime.requireStore().getSettings().experimentalSlackQuestionCards === true,
+    enabled: () =>
+      runtime.parts.host.requireStore().getSettings().experimentalSlackQuestionCards === true,
     existingStore: () => runtime.botItems.existingStore(false),
     accountId: () => runtime.getConnectorCloud()?.signedInAccount() ?? null,
     knownAccountId: () => runtime.getConnectorCloud()?.knownAccount() ?? null,
@@ -139,7 +144,7 @@ export function runtimeBotItemSlackDrain(runtime: OrcaRuntimeService): BotItemSl
         return 'unavailable'
       }
       return reach.kind === 'reachable'
-        ? (findLinkForSession(runtime.requireStore(), reach.sessionId)?.link ?? null)
+        ? (findLinkForSession(runtime.parts.host.requireStore(), reach.sessionId)?.link ?? null)
         : null
     },
     replyPending: runtimeSlackDrainReplyPending(runtime),

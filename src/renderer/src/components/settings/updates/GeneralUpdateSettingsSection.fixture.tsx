@@ -6,7 +6,7 @@ import {
   ORCAD_UPDATE_LEGACY_CHATS_CODE,
   orcadUpdateConsent
 } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import { managedServerOutcomeLabel } from '../runtime-environments/managed-servers/managed-server-copy'
+import { managedServerOutcomeLabel } from '@/runtime/hosts/updates/managed-server-copy'
 import { useAppStore } from '@/store'
 import {
   CARD_340_FRAME,

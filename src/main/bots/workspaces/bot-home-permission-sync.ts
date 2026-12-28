@@ -1,28 +1,30 @@
 // Carry a bot's Permissions choice into its existing Home chats and group seats, through the composer pill's own path.
-import { isAgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-values'
-import type { Bot } from '../../../shared/bot-types'
-import type { BotHomeFollowChanges } from '../bot-controller-store'
+import { isAgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-values'
+import type { Bot } from '#shared/bot-types'
+import type { BotHomeFollowChanges } from '../core/bot-controller-store'
 import {
   readBotGroupPermissionSessions,
   type BotGroupPermissionLookup
 } from '../groups/bot-group-permission-sessions'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
-import { botHomes } from '../../../shared/bots/bot-home-of'
-import { createBotLookupIndex } from '../../../shared/bots/bot-lookup-index'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { botHomes } from '#shared/bots/chats/bot-home-of'
+import { createBotLookupIndex } from '#shared/bots/core/bot-lookup-index'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
+import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
 
-type HomePermissionRuntime = Pick<
-  OrcaRuntimeService,
-  | 'bots'
-  | 'ensureStructuredAgentSessionHost'
-  | 'getExistingOrchestrationDbForReceipts'
-  | 'requireStore'
->
+type HomePermissionRuntime = Pick<OrcaRuntimeService, 'bots'> & {
+  parts: {
+    host: Pick<RuntimeHostPart, 'requireStore'>
+    orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDbForReceipts'>
+  }
+} & ChatHostRuntime
 
 const permissionSyncQueues = new Map<string, Promise<void>>()
 const defaultPassQueue = new Map<string, Promise<void>>()
@@ -75,7 +77,7 @@ async function applyBotPermission(
     ...(groupLookup.readable ? { activeGroupSessionIds: groupSessionIds } : {})
   }
   try {
-    const settings = bot.permissionMode ? null : runtime.requireStore().getSettings()
+    const settings = bot.permissionMode ? null : runtime.parts.host.requireStore().getSettings()
     const host: StructuredAgentSessionHost | null = followOnly
       ? getStructuredAgentSessionHost()
       : await (await import('../hosts/bot-structured-host')).requireStructuredHost(runtime)
@@ -87,8 +89,8 @@ async function applyBotPermission(
       { isAgentFullAccessBlocked },
       { resolveCompatiblePermissionMode }
     ] = await Promise.all([
-      import('../../../shared/agent-launch/permissions/agent-chat-permission-mode'),
-      import('../../../shared/agent-launch/permissions/agent-full-access-policy'),
+      import('#shared/agent-launch/permissions/agent-chat-permission-mode'),
+      import('#shared/agent-launch/permissions/agent-full-access-policy'),
       import('../../native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff')
     ])
     const { store } = host.deps
@@ -210,8 +212,8 @@ async function setChatMode(
     { computeAgentSessionPayloadFingerprint },
     { mintAgentSessionOperationId }
   ] = await Promise.all([
-    import('../../../shared/agent-launch/permissions/agent-chat-permission-mode'),
-    import('../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'),
+    import('#shared/agent-launch/permissions/agent-chat-permission-mode'),
+    import('#shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'),
     import('../../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id')
   ])
   const fields = { key: AGENT_CHAT_PERMISSION_MODE_OPTION_ID, value: mode }

@@ -1,9 +1,9 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { botGroupRoomMembers, type BotGroup } from '../../../shared/bots/bot-group'
+import { botGroupRoomMembers, type BotGroup } from '#shared/bots/groups/bot-group'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { pendingBotWorkResume } from '../../runtime/construction/bot-work-allowed'
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import {
   heldGroupMail,
   holdUnverifiedGroupMail,
@@ -52,7 +52,7 @@ async function recheckHolds(runtime: OrcaRuntimeService, db: OrchestrationDb): P
       if (
         isHostShuttingDown() ||
         db.isClosed ||
-        runtime.getExistingOrchestrationDbForReceipts() !== db ||
+        runtime.parts.orchestration.getExistingOrchestrationDbForReceipts() !== db ||
         !heldGroupMail.get(db)?.size
       ) {
         break

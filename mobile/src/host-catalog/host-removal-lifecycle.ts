@@ -6,9 +6,12 @@ import {
   deleteHostPageCache,
   forgetHostUpdateFailures
 } from '../mobile-web-shell/generations/removed-host-shell-cache'
+import { forgetHostPageStorage } from '../mobile-web-shell/page-storage/removed-host-page-storage'
 import { unregisterPushForRemovedHost } from '../notifications/push-registration'
 import { forgetNativeHostQueries } from '../query/native-query-persistence'
+import { forgetHostAppVersion } from '../host-descriptors/host-app-version-store'
 import { forgetHostDescriptor } from '../host-descriptors/host-descriptor-store'
+import { forgetHostPath } from '../transport/connection/host-path-memory'
 import { removeHost } from './host-store'
 import { forgetKeptBots } from '../bots/hosts/kept-server-bot-listings'
 import { forgetBotAvatarClients } from '../bots/avatars/bot-avatar-uploads'
@@ -48,4 +51,7 @@ export async function removeHostAndCloseClient(
   void deleteHostPageCache(hostId).catch(() => undefined)
   void wipeHostStore(hostId).catch(() => undefined)
   void discardConnectionLogs(hostId).catch(() => undefined)
+  void forgetHostAppVersion(hostId).catch(() => undefined)
+  void forgetHostPath(hostId).catch(() => undefined)
+  void forgetHostPageStorage(hostId).catch(() => undefined)
 }

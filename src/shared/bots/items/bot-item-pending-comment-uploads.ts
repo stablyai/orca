@@ -1,5 +1,5 @@
 // Per-entry staged attachment upload lifecycle and shared types for pending bot item comments.
-import type { BotChatPerson } from '../bot-chat-tree'
+import type { BotChatPerson } from '../chat-tree/bot-chat-tree'
 import type { BotItemQuestionShape } from './bot-item-ask'
 import type { BotItemCommentSkill, BotItemEvent } from './bot-items'
 

@@ -1,7 +1,7 @@
 import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
 import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/resume-invocations'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { resolveStartupCwdWithFallback } from '../../../ipc/pty/host-env/spawn-startup-target'
+import { resolveStartupCwdWithFallback } from '../../../pty/host-env/spawn-startup-target'
 import { getWslContextFromWorktreeId } from '../../../providers/local-pty/local-pty-launch-context'
 import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'

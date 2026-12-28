@@ -4,7 +4,7 @@
 // in Orca Cloud with a share credential whose hash the host installed there.
 import * as z from 'zod'
 import { isDevicePublicKeyB64 } from '../../remote-runtime/pairing/device-key-proof'
-import { BotShareIdSchema } from '../bot-team-shares'
+import { BotShareIdSchema } from './bot-team-shares'
 import { AgentCardSchema } from './agent-card-contract'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 

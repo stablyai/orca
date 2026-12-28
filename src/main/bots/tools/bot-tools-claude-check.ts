@@ -5,12 +5,12 @@ import {
   openClaudeStreamJsonConnection,
   type ClaudeStreamJsonLaunch
 } from '../../claude/claude-stream-json-connection'
-import type { BotToolProblem } from '../../../shared/bot-tools'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import type { BotToolProblem } from '#shared/bot-tools'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { forgetClaudeNeedsAuth } from '../../claude/configuration/claude-needs-auth-cache'
 import { claudeServerConfigs } from './bot-tools-claude'
-import type { BotToolsCli } from '../bot-tools-host'
+import type { BotToolsCli } from './bot-tools-host'
 import { noteClaudeMcpConfigRefused } from '../../mcp-servers/mcp-agent-problems'
 import type { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
 import {

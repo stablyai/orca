@@ -1,4 +1,3 @@
-import { claudeLeadForegroundCalls } from '../../child-work/claude-child-work-roster'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import { claudeBuildPermissionMode } from '../permissions/claude-plan-approval-mode'
@@ -16,7 +15,9 @@ import {
   ClaudePermissionModeUnsettled,
   setClaudeAllowedPermissionMode
 } from '../permissions/claude-permission-mode-ladder'
+import { grantClaudeAttachmentFolders } from '../permissions/claude-attachment-folder-grant'
 import { claudeStartedUnechoedSend } from '../turns/claude-command-lifecycle'
+import { backgroundClaudeWorkForSteer } from '../turns/claude-steer-background-work'
 import { claudeExecutionObservations } from '../turns/claude-structured-execution-observations'
 import { dispatchClaudeTurn } from '../dispatch/claude-structured-dispatch'
 import {
@@ -217,33 +218,6 @@ export async function applyClaudeFullAccessFallback(
   }
 }
 
-// Bounded so an unanswered request still lets the steer through.
-const CLAUDE_STEER_BACKGROUND_TIMEOUT_MS = 5_000
-
-/** A steer interrupts the running step but waits on foreground work, so top-level subagents and commands move to the background; Ctrl+B would also move a subagent's own commands, which die when it ends. */
-async function backgroundClaudeWorkForSteer(
-  session: ClaudeSession,
-  input: Parameters<StructuredAgentSessionAdapter['dispatch']>[0],
-  logger: StructuredAgentSessionLogger
-): Promise<void> {
-  const moves = claudeLeadForegroundCalls(session.childWork).map((toolUseId) =>
-    session.connection.backgroundTask(toolUseId, { timeoutMs: CLAUDE_STEER_BACKGROUND_TIMEOUT_MS })
-  )
-  for (const move of await Promise.allSettled(moves)) {
-    if (move.status === 'rejected') {
-      neverThrowingStructuredAgentSessionLogger(logger).warn(
-        'moving Claude foreground work to the background for a steer failed',
-        {
-          scope: 'claude-message-options',
-          sessionId: input.sessionId,
-          clientMessageId: input.clientMessageId,
-          error: move.reason
-        }
-      )
-    }
-  }
-}
-
 export async function dispatchClaudeMessage(
   session: ClaudeSession,
   input: Parameters<StructuredAgentSessionAdapter['dispatch']>[0],
@@ -292,6 +266,14 @@ export async function dispatchClaudeMessage(
           signal: input.signal
         })
       }
+      await waitForPromiseWithSignal(
+        grantClaudeAttachmentFolders(session, {
+          sessionId: input.sessionId,
+          timeoutMs,
+          logger
+        }),
+        input.signal
+      )
       input.signal?.throwIfAborted()
       await input.beforeDispatch?.()
       input.onExecutionSnapshot?.()

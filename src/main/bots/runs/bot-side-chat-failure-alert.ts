@@ -9,8 +9,8 @@ import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/ag
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { Bot } from '../../../shared/bot-types'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
-import { botHomeOfSession, botHomeOpenable } from '../../../shared/bots/bot-home-of'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
+import { botHomeOfSession, botHomeOpenable } from '../../../shared/bots/chats/bot-home-of'
 import { inlineUntrusted } from '../../../shared/quoted-text-fence'
 import { AgentSessionJournalError } from '../../native-chat/agent-session-journal/writing/journal-write-guards'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -32,9 +32,9 @@ import {
   type ChatRequestError
 } from '../../runtime/orchestration/workers/turn-stops/chat-worker-error-words'
 import { isBotBackgroundRun } from '../automations/bot-background-run-records'
-import { runtimeBotChats } from '../bot-chat-session'
+import { runtimeBotChats } from '../chats/bot-chat-session'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
-import { botChatTakingMailNow } from '../../runtime/rpc/methods/bots-chats'
+import { botChatTakingMailNow } from '../../runtime/rpc/methods/bots/chats/chat-reach'
 
 export type BotSideChatFailureContext = {
   error: ChatRequestError | null
@@ -227,7 +227,7 @@ export async function alertBotSideChatFailure(
   ) {
     return
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const id = sideChatFailureAlertId(root, failure)
   const host = getStructuredAgentSessionHost()
   if (
@@ -306,7 +306,7 @@ export async function alertBotSideChatFailure(
     }
     const notifiedTo = await runInHome(botHomeOfChat(runtime, latestBot, failure.sessionId))
     if (notifiedTo) {
-      runtime.notifyMessageArrived(notifiedTo, 'status')
+      runtime.parts.mail.notifyMessageArrived(notifiedTo, 'status')
     }
   } finally {
     inFlightAlerts.delete(id)

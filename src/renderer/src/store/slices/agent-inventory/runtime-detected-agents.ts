@@ -261,7 +261,7 @@ export const createRuntimeDetectedAgentsSlice: (
               }),
           nestedSsh
         )
-      const pending = (
+      const pending: Promise<TuiAgent[]> = (
         inflight
           ? inflight.then(() =>
               runtimeRefreshPromises.get(key) === pending

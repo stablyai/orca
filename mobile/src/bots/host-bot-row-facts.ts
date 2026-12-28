@@ -12,11 +12,11 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
-import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
 import type {
   BotChatTranslate as Translate,
   BotChatTreeChat
-} from '../../../src/shared/bots/bot-chat-tree'
+} from '../../../src/shared/bots/chat-tree/bot-chat-tree'
 import type { BotRowLineInput } from '../../../src/shared/bots/sidebar/bot-row-line'
 import type { BotOthersWork } from '../../../src/shared/bots/sharing/bot-others-work'
 import type { BotSearchRange } from '../../../src/shared/bots/sidebar/bot-sidebar-search'

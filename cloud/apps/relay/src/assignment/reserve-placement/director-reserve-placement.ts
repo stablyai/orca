@@ -3,7 +3,10 @@ import {
   reusedIdentityToken
 } from '../../authentication/google-metadata-identity-token.js'
 import { CellReserveClient } from '../../cell/reservations/cell-reserve-client.js'
-import type { ShadowSeatDirectory, ShadowSeatPoller } from '../../cell/seats/shadow-seat-directory.js'
+import type {
+  ShadowSeatDirectory,
+  ShadowSeatPoller
+} from '../../cell/seats/shadow-seat-directory.js'
 import type { RelayConfig } from '../../config.js'
 import type { RelayDatabase } from '../../database/database.js'
 import type { RelayAssignmentStore } from '../assignment-store.js'
@@ -80,12 +83,11 @@ export function startDirectorReservePlacement(input: {
 }
 
 // Warn until dead-man flips back: non-placing directors otherwise strand reserve-cell hosts in memory.
-function warnOfUnplacedReserveCells(
-  directory: ShadowSeatDirectory,
-  mode: 'off' | 'dry-run'
-): void {
+function warnOfUnplacedReserveCells(directory: ShadowSeatDirectory, mode: 'off' | 'dry-run'): void {
   setInterval(() => {
-    const cells = directory.cellIds().filter((cellId) => directory.admitModeOf(cellId) === 'reserve')
+    const cells = directory
+      .cellIds()
+      .filter((cellId) => directory.admitModeOf(cellId) === 'reserve')
     if (cells.length === 0) {
       return
     }

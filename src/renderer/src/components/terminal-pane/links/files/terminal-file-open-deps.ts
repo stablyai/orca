@@ -16,8 +16,11 @@ import {
   hostGrantedEditorFields,
   resolveHostWorkspaceFile,
   type HostWorkspaceFile
-} from '../../host-files/terminal-host-workspace-file'
-import type { ExplicitFileOpenDestination, FileOpenFailure } from './terminal-file-open-failure'
+} from '@/lib/files/open/terminal-host-workspace-file'
+import type {
+  ExplicitFileOpenDestination,
+  FileOpenFailure
+} from '@/lib/files/open/terminal-file-open-failure'
 
 /** How openDetectedFilePath opens one detected path: its owner, gesture and destination. */
 export type TerminalFileOpenDeps = {

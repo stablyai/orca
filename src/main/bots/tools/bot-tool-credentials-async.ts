@@ -1,7 +1,7 @@
 // Async reads and OAuth commits for a bot's sealed tool credentials, off the main event loop.
 import { readFile, rm } from 'node:fs/promises'
-import { BotFailureError } from '../../../shared/bots/bot-failure-copy'
-import type { BotToolServer } from '../../../shared/bot-tools'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
+import type { BotToolServer } from '#shared/bot-tools'
 import { inCredentialFileOrder, stageCredentialFile } from '../../credentials/credential-file-io'
 import { announceBotToolCredentialsEnded } from './bot-tool-credential-ended'
 import {

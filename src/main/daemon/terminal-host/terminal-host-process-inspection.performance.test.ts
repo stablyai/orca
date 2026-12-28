@@ -3,8 +3,8 @@ import type {
   LibprocAddon,
   LibprocProcessRow,
   LibprocQuery
-} from '../../../shared/process-observation/darwin/libproc-addon'
-import type { ProcessTableRow } from '../../../shared/process-observation/tables/process-table-snapshot'
+} from '#shared/process-observation/darwin/libproc-addon'
+import type { ProcessTableRow } from '#shared/process-observation/tables/process-table-snapshot'
 import type { Session } from '../sessions/session'
 import { inspectTerminalHostProcess } from './terminal-host-process-inspection'
 
@@ -17,12 +17,12 @@ const tables = vi.hoisted((): { strict: Mock; cheap: Mock } => ({
   strict: vi.fn(),
   cheap: vi.fn()
 }))
-vi.mock('../../../shared/process-observation/darwin/libproc-addon', async (importOriginal) => ({
+vi.mock('#shared/process-observation/darwin/libproc-addon', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   loadLibprocAddon: () => native.addon
 }))
 vi.mock(
-  '../../../shared/process-observation/tables/process-table-snapshot-reader',
+  '#shared/process-observation/tables/process-table-snapshot-reader',
   async (importOriginal) => ({
     ...(await importOriginal<object>()),
     getStrictProcessTableSnapshotWithAge: () => tables.strict(),
@@ -30,7 +30,7 @@ vi.mock(
   })
 )
 vi.mock(
-  '../../../shared/process-observation/tables/cheap-process-table-snapshot-reader',
+  '#shared/process-observation/tables/cheap-process-table-snapshot-reader',
   async (importOriginal) => ({
     ...(await importOriginal<object>()),
     getCheapProcessTableSnapshot: () => tables.cheap()

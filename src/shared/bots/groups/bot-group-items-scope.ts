@@ -1,10 +1,10 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { BotActivity } from '../work/bot-activity-model'
-import type { BotChatTreeChat } from '../bot-chat-tree'
-import { findBotGroupRoomOfSession, type BotGroup } from '../bot-group'
+import type { BotChatTreeChat } from '../chat-tree/bot-chat-tree'
+import { findBotGroupRoomOfSession, type BotGroup } from './bot-group'
 import type { BotGroupCountedSessions } from './bot-group-status'
 import type { BotItem } from '../items/bot-items'
-import { botActivityRowWaitsOnOwner } from '../bot-now'
+import { botActivityRowWaitsOnOwner } from '../needs-you/bot-now'
 import { scopeBotActivityForStatus, type BotOthersWorkScope } from '../sharing/bot-others-work'
 import { CONNECTOR_SOURCE_NAMES } from '../../connectors/external-conversation-link'
 

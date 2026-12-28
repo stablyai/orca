@@ -82,6 +82,59 @@ it('asks once for Tasks whose records cannot be read, and still sends the person
   }
 })
 
+it('sends a person card past mail waiting for another agent, but not past their own waiting pick', () => {
+  const db = new Database(':memory:')
+  try {
+    migrateJournalDomainSchema(db)
+    db.prepare(
+      "INSERT INTO journal_chat_state(session_id,workspace_id,epoch) VALUES('chat','workspace','epoch')"
+    ).run()
+    const insert = db.prepare(`INSERT INTO journal_queue_cards(session_id,epoch,message_id,revision,
+      state,position,payload_json) VALUES('chat','epoch',?,1,'waiting',?,?)`)
+    const mail: AgentMessageSource = {
+      kind: 'agent',
+      senders: [],
+      orchestration: { message: 'mail-notice', mailbox: 'home', dispatchId: null, messages: [] }
+    }
+    const card = (
+      messageId: string,
+      position: number,
+      { from, agent }: { from?: AgentMessageSource; agent?: string }
+    ) =>
+      insert.run(
+        messageId,
+        position,
+        JSON.stringify({
+          holdReason: null,
+          deliveryMode: 'queue',
+          targetSelection: agent && { agent },
+          body: { text: messageId, from }
+        })
+      )
+    const next = () =>
+      nextJournalDomainQueueCard(
+        db,
+        { sessionId: 'chat', epoch: 'epoch' },
+        {
+          reopenFloor: null,
+          now: 0,
+          steer: false,
+          automatic: true,
+          mail: [[journalMailSenderKey(mail), 'owed']],
+          picks: { owner: 'codex', owes: true }
+        }
+      )
+    card('claude-mail', 2, { from: mail, agent: 'claude' })
+    card('person', 3, {})
+    card('later-mail', 4, { from: mail })
+    expect(next()).toMatchObject({ card: { messageId: 'person' } })
+    card('claude-person', 1, { agent: 'claude' })
+    expect(next()).toMatchObject({ card: { messageId: 'later-mail' } })
+  } finally {
+    db.close()
+  }
+})
+
 it('keeps a stored card whose orchestration kind a newer build wrote behind a released failure', () => {
   const held = (message: string) =>
     queuedBefore(

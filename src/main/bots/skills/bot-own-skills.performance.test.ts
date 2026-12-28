@@ -94,7 +94,7 @@ vi.mock('./bot-skill-copy-tree', async (importOriginal) => {
 
 import { botOwnSkillsView, linkBotOwnSkills } from './bot-own-skills'
 import { useBotToolCredentialsRoot } from '../tools/bot-tool-credentials'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { readBotShareable } from '../sharing/bot-share-sources'
 
 const skillDoc = (name: string, body = 'Steps.'): string =>
