@@ -64,8 +64,11 @@ const TONE_VARIANT = {
 } as const
 
 /** The shared tone vocabulary on Orca's button variants: colour only where it marks a role. */
-function buttonVariant(props: PluginDeclarativeProps<'Button' | 'IconButton'>): ButtonVariant {
-  const variant = props.variant ?? 'outline'
+function buttonVariant(
+  props: PluginDeclarativeProps<'Button' | 'IconButton'>,
+  untonedDefault: 'outline' | 'ghost'
+): ButtonVariant {
+  const { variant } = props
   const solid = variant === 'solid'
   if (props.tone === 'danger' || props.tone === 'success' || props.tone === 'warning') {
     const toneVariant = TONE_VARIANT[props.tone]
@@ -77,7 +80,7 @@ function buttonVariant(props: PluginDeclarativeProps<'Button' | 'IconButton'>): 
   if (solid) {
     return props.tone === 'accent' ? 'default' : 'secondary'
   }
-  return variant
+  return variant ?? untonedDefault
 }
 
 export type PluginDeclarativeViewProps = {
@@ -204,7 +207,7 @@ function PluginDeclarativeNodeView({
       const button = (
         <Button
           type="button"
-          variant={buttonVariant(node.props)}
+          variant={buttonVariant(node.props, 'outline')}
           size={BUTTON_SIZE[node.props.size ?? 'sm']}
           disabled={node.props.disabled}
           ref={trackPress(node.props.onPress)}
@@ -231,7 +234,7 @@ function PluginDeclarativeNodeView({
           <TooltipTrigger asChild>
             <Button
               type="button"
-              variant={buttonVariant({ ...node.props, variant: node.props.variant ?? 'ghost' })}
+              variant={buttonVariant(node.props, 'ghost')}
               size={ICON_BUTTON_SIZE[node.props.size ?? 'sm']}
               disabled={node.props.disabled}
               aria-label={node.props.label}
