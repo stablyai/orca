@@ -33,7 +33,6 @@ import type { ChatAppStateStore } from './chat-app-state-store'
 /** Chats that start at the same time; each may have to start an agent. */
 const MOST_AT_ONCE = 8
 const QUOTE_MAX_CHARS = 8_000
-const PLACE_MAX_CHARS = 256
 
 /** The account a message came in on. */
 export type ChatAppInboxAccount = {
@@ -263,7 +262,7 @@ export class ChatAppInbox {
       appName: account.appName,
       place: {
         kind: isGroup ? 'group_message' : 'direct_message',
-        id: sliceAtCodeUnitLimit(chat.name || chat.id, PLACE_MAX_CHARS)
+        id: chat.name || chat.id
       },
       text,
       context

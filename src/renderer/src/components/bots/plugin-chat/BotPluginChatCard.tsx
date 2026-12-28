@@ -24,9 +24,10 @@ export function BotPluginChatCard({
   const confirm = useConfirmationDialog()
   const people = usePluginWhoCanAsk(bot, account)
   const { appName, id, name, pluginKey } = account
+  const label = name ? `${appName} · ${name}` : appName
   const remove = async (): Promise<void> => {
     const confirmed = await confirm({
-      title: t('bots.pluginChat.removeTitle', 'Remove {{app}}?', { app: appName }),
+      title: t('bots.pluginChat.removeTitle', 'Remove {{app}}?', { app: label }),
       description: t(
         'bots.pluginChat.removeNote',
         'Its login is deleted, and nobody can ask {{name}} there any more. The plugin stays installed.',
@@ -40,7 +41,7 @@ export function BotPluginChatCard({
     }
     const removed = await botPluginCalls(bot.hostId).disconnect({ botId: bot.id, accountId: id })
     if (!removed.ok) {
-      toast.error(t('bots.pluginChat.removeFailed', 'Could not remove {{app}}.', { app: appName }))
+      toast.error(t('bots.pluginChat.removeFailed', 'Could not remove {{app}}.', { app: label }))
     }
   }
   return (
@@ -58,7 +59,7 @@ export function BotPluginChatCard({
         bot.shareViewer
           ? undefined
           : {
-              label: t('bots.pluginChat.removeAction', 'Remove {{app}}…', { app: appName }),
+              label: t('bots.pluginChat.removeAction', 'Remove {{app}}…', { app: label }),
               onSelect: () => void remove()
             }
       }

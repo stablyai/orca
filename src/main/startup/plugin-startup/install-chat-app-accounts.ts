@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { isBotHandoverSuppressed } from '../../bots/runs/bot-side-chat-handover'
 import { botPluginAccounts } from '#shared/bot-types'
+import { persistBotStore } from '../../bots/core/bot-controller-store'
 import { runtimeConversationHost } from '../../external-conversations/external-conversation-runtime-host'
 import { localReplyJournal } from '../../local-connectors/disconnect-replies'
 import type { Store } from '../../persistence/loading-store/store'
@@ -19,9 +20,20 @@ export function installChatAppAccounts(
       botExists: (botId) => store.getBots().some((bot) => bot.id === botId),
       botBeingDeleted: isBotHandoverSuppressed,
       listAccounts: async (botId, accounts) => {
-        await runtime.bots.update(botId, (bot) =>
-          isDeepStrictEqual(botPluginAccounts(bot), accounts) ? null : { pluginAccounts: accounts }
-        )
+        try {
+          await runtime.bots.update(botId, (bot) =>
+            isDeepStrictEqual(botPluginAccounts(bot), accounts)
+              ? null
+              : { pluginAccounts: accounts }
+          )
+        } catch (error) {
+          // It waited for a deletion of the bot, so there is no list any more.
+          if (store.getBots().some((bot) => bot.id === botId)) {
+            throw error
+          }
+        }
+        // On the disk before the login goes, which nobody could match with the list afterwards.
+        await persistBotStore(store)
       },
       bot: (botId) => store.getBots().find((bot) => bot.id === botId),
       seam: () => runtime.getExternalConversationSeam(),

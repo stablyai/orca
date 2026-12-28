@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
@@ -56,13 +57,13 @@ async function startOrca() {
     deps: { store: { getConversation: () => ({ currentFence: 1 }) } },
     send: async (
       _caller: unknown,
-      { envelope, body }: { envelope: { sessionId: string }; body: Record<string, unknown> }
+      { envelope, body }: { envelope: { sessionId: string }; body: AgentJournalMessageItem }
     ) => {
       await onSend(() =>
         taken.push({
           session: envelope.sessionId,
           text: JSON.stringify(body.blocks),
-          delivery: body.connectorDelivery as Sent['delivery']
+          delivery: body.connectorDelivery!
         })
       )
       return { ok: true, value: { ...envelope, submission: { dispatchState: 'accepted' } } }
