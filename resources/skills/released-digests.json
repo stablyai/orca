@@ -42,12 +42,14 @@
       "84aa7cc18ed03df90f40c3c70650a0ad3df941a5e1f80870bd00cf6b9b7f7eab"
     ],
     "orca-azure-boards": [
+      "087c7f9275e02492ea460642d960bc404e5a02ec3ddae87abe07557c4eebe4a6",
       "c3435b89b7a4211d1d65ea3b743f7245d1a6a84d36f7310cd29eb9ce7b2adca6",
       "deffc35ec43d00c17ca8777ca0aa105d6bd4dcb3ad48c4b00ac7405c72721677"
     ],
     "orca-azure-devops-pr": [
       "4780bb95be266a0c3e2d5881167a02a4261872df81ad9b0aaf92138a9268fea1",
-      "8e71f7ca5a28a569aad27b49db54c9dd991b465b993f3b12bae178934ed0b733"
+      "8e71f7ca5a28a569aad27b49db54c9dd991b465b993f3b12bae178934ed0b733",
+      "ce66724ea97cafd4fbec8aafc64f02d6c469d512ebad445d251f42503e3f2d64"
     ],
     "orca-cli": [
       "06b7c1cc62bcae49e9d3ac18384f94cb58040e2fdc9eabb882fb516a119c4494",
