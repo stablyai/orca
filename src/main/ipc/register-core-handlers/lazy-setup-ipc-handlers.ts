@@ -124,6 +124,11 @@ export function registerLazySetupIpcHandlers(
     const { createStoreShellCorePort } = await import('../shell/shell-core-port')
     return createStoreShellCorePort(store)
   })
+  registerLazyOauthLoopbackHandlers()
+  registerLazyDashboardHandlers(createStoreNativeSettingsProjection(store), () => keybindings)
+}
+
+export function registerLazyOauthLoopbackHandlers(): void {
   // Capture renderer lifetime before the lazy import so a reload during first load cannot leak a listener.
   ipcMain.handle('oauthLoopback:open', async (event, raw: unknown) => {
     if (event.sender.isDestroyed()) {
@@ -145,7 +150,6 @@ export function registerLazySetupIpcHandlers(
       registerOauthLoopbackHandlers(ipc)
     }
   )
-  registerLazyDashboardHandlers(createStoreNativeSettingsProjection(store), () => keybindings)
 }
 
 export function registerLazyDashboardHandlers(

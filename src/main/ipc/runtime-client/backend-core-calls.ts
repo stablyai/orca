@@ -32,6 +32,7 @@ import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export type BackendDesktopCoreClient = {
   setPluginShortcuts(overrides: KeybindingOverrides, floating: boolean): Promise<void>
+  trustFloatingDirectory(path: string): Promise<void>
   authorizeLocalPath(path: string): Promise<AuthorizeLocalPathResult>
   storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
   saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
@@ -69,6 +70,11 @@ export function createBackendDesktopCoreCalls(
   return {
     async setPluginShortcuts(overrides, floating) {
       await invoke({ call: 'setPluginShortcuts', args: { overrides, floating } })
+    },
+    async trustFloatingDirectory(path) {
+      if ((await invoke({ call: 'trustFloatingDirectory', args: { path } })) !== true) {
+        throw new Error('Backend did not confirm the floating workspace directory.')
+      }
     },
     async authorizeLocalPath(path) {
       const raw = await invoke({ call: 'authorizeLocalPath', args: { path } })
