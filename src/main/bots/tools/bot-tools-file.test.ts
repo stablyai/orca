@@ -121,6 +121,8 @@ describe("a bot's tools file", () => {
       ['postgresql://admin:hunter2@db/prod', 'postgresql://[redacted]@db/prod'],
       ['postgres://admin:p@ss@db/prod', 'postgres://[redacted]@db/prod'],
       ['postgres://admin:p?ss@db/prod', 'postgres://[redacted]@db/prod'],
+      ['postgres://us?er:pw@host', 'postgres://[redacted]@host'],
+      ['https://us?er=x:pw@host', 'https://[redacted]@host'],
       ['redis://:hunter2@cache:6379', 'redis://[redacted]@cache:6379'],
       ['mongodb+srv://tok3n@h/x', 'mongodb+srv://[redacted]@h/x']
     ]) {
@@ -147,6 +149,10 @@ describe("a bot's tools file", () => {
     }
     expect(detail('https://al:hunter2@api.example.com/c?e=a@b.com')).toBe(
       'https://[redacted]@api.example.com/c?e=a@b.com'
+    )
+    expect(detail('https://us?er:pw@host')).toBe('https://[redacted]@host')
+    expect(detail('https://api.example.com?db=postgres://al:p@ss@db')).toBe(
+      'https://api.example.com?db=postgres://[redacted]@db'
     )
     const tokenUrl = `https://acme.test/mcp/${ghToken}`
     const redactedTokenUrl = detail(tokenUrl)
