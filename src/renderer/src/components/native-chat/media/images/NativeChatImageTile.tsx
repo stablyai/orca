@@ -32,7 +32,8 @@ import {
 import { useIsNativeChatStagedFileInScope } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import {
   uploadProgressPercent,
-  useNativeChatStagedUploadState
+  useNativeChatStagedUploadState,
+  type NativeChatStagedUploadState
 } from '@/store/native-chat/drafts/native-chat-staged-uploads'
 
 /** A thumbnail that asks to open the viewer; it reads its image only near the viewport. `className`
@@ -127,6 +128,51 @@ function useStickyFailure(failed: boolean, hasPreview: boolean): boolean {
     setStuck(next)
   }
   return next
+}
+
+/** The tile's box without a picture: empty while it loads, a quiet warning once it is gone. */
+function NativeChatImageTileFrame({
+  label,
+  tooltip,
+  gone,
+  viewed,
+  uploadState
+}: {
+  label: string
+  tooltip: string
+  gone: boolean
+  viewed?: boolean
+  uploadState: NativeChatStagedUploadState | undefined
+}): React.JSX.Element {
+  const t = useTranslate()
+  const unavailable = t('components.native-chat.visualImageUnavailable', 'Image unavailable')
+  const loading = t('components.native-chat.media.loadingImage', 'Loading image: {{name}}', {
+    name: label
+  })
+  return (
+    <div
+      role={gone ? 'alert' : 'status'}
+      aria-label={gone ? `${unavailable}: ${label}` : loading}
+      title={tooltip}
+      className={cn(
+        'flex min-w-0 flex-1 items-center justify-center overflow-hidden rounded-md border bg-muted/60 text-center text-xs text-chat-foreground-faint',
+        uploadState?.status === 'failed' ? 'border-destructive/70' : 'border-border'
+      )}
+    >
+      {gone && !uploadState ? (
+        <span
+          className={
+            viewed
+              ? 'inline-flex items-center gap-1.5 p-2'
+              : 'flex min-w-0 flex-col items-center gap-1 px-1'
+          }
+        >
+          <TriangleAlert className="size-3.5 shrink-0" />
+          <span>{unavailable}</span>
+        </span>
+      ) : null}
+    </div>
+  )
 }
 
 function NativeChatImageTileContent({
@@ -298,37 +344,15 @@ function NativeChatImageTileContent({
   ) : null
   // Loading, offscreen and unavailable keep the loaded tile's box, so nothing around it moves.
   if (!showPreview) {
-    const unavailableLabel = t('components.native-chat.visualImageUnavailable', 'Image unavailable')
     return (
       <div ref={ref} className={cn('relative flex shrink-0', className)}>
-        <div
-          role={gone ? 'alert' : 'status'}
-          aria-label={
-            gone
-              ? `${unavailableLabel}: ${label}`
-              : t('components.native-chat.media.loadingImage', 'Loading image: {{name}}', {
-                  name: label
-                })
-          }
-          title={tooltip}
-          className={cn(
-            'flex min-w-0 flex-1 items-center justify-center overflow-hidden rounded-md border bg-muted/60 text-center text-xs text-chat-foreground-faint',
-            uploadFailed ? 'border-destructive/70' : 'border-border'
-          )}
-        >
-          {gone ? (
-            <span
-              className={
-                viewed
-                  ? 'inline-flex items-center gap-1.5 p-2'
-                  : 'flex min-w-0 flex-col items-center gap-1 px-1'
-              }
-            >
-              <TriangleAlert className="size-3.5 shrink-0" />
-              <span>{unavailableLabel}</span>
-            </span>
-          ) : null}
-        </div>
+        <NativeChatImageTileFrame
+          label={label}
+          tooltip={tooltip}
+          gone={gone}
+          viewed={viewed}
+          uploadState={uploadState}
+        />
         {caption}
         {uploadOverlay}
       </div>
