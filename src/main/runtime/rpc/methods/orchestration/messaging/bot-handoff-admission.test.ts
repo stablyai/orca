@@ -125,6 +125,28 @@ test('a Claude model change drops effort the target does not offer', async () =>
   expect(chats.get(DOCS_REQUEST)).toEqual({ model: 'sonnet', permissionMode: 'ask' })
 })
 
+test('a Cursor handoff accepts an effort only the verified catalog lists', async () => {
+  const { bot, send } = setup([listed('gpt-5.3-codex', ['high', 'extra-high'])])
+  bot.agent = 'cursor'
+  bot.launch = { model: 'gpt-5.3-codex', options: { effort: 'high' } }
+  await send({ model: 'gpt-5.3-codex', effort: 'extra-high' })
+  expect(chats.get(DOCS_REQUEST)).toEqual({
+    model: 'gpt-5.3-codex',
+    effort: 'extra-high',
+    permissionMode: 'ask'
+  })
+})
+
+test('a Cursor handoff refuses an effort the verified catalog does not list', async () => {
+  const { bot, db, send } = setup([listed('gpt-5.3-codex', ['high', 'extra-high'])])
+  bot.agent = 'cursor'
+  await expect(send({ model: 'gpt-5.3-codex', effort: 'low' })).rejects.toMatchObject({
+    code: 'invalid_argument'
+  })
+  expect(chats.size).toBe(0)
+  expect(db.db.prepare('SELECT message_id FROM bot_requests').all()).toEqual([])
+})
+
 test('a model change keeps compatible saved Fast while explicit effort wins', async () => {
   const { bot, send } = setup([
     listed('sonnet', ['medium', 'high']),
@@ -157,6 +179,56 @@ test('a model change keeps a saved service tier the target offers', async () => 
   })
 })
 
+test('a Cursor base model keeps effort implied by the saved same-model selector', async () => {
+  const { bot, send } = setup([listed('gpt-5.3-codex', ['low', 'medium', 'high'])])
+  bot.agent = 'cursor'
+  bot.launch = { model: 'gpt-5.3-codex-low' }
+  await send({ model: 'gpt-5.3-codex' })
+  expect(chats.get(DOCS_REQUEST)).toEqual({
+    model: 'gpt-5.3-codex',
+    effort: 'low',
+    permissionMode: 'ask'
+  })
+})
+
+test('a Cursor explicit effort beats the saved model implied effort', async () => {
+  const { bot, send } = setup([listed('gpt-5.3-codex', ['low', 'medium', 'high'])])
+  bot.agent = 'cursor'
+  bot.launch = { model: 'gpt-5.3-codex-low' }
+  await send({ model: 'gpt-5.3-codex', effort: 'high' })
+  expect(chats.get(DOCS_REQUEST)).toEqual({
+    model: 'gpt-5.3-codex',
+    effort: 'high',
+    permissionMode: 'ask'
+  })
+})
+
+test('a saved Cursor explicit effort beats the saved model implied effort', async () => {
+  const { bot, send } = setup([listed('gpt-5.3-codex', ['low', 'medium', 'high'])])
+  bot.agent = 'cursor'
+  bot.launch = { model: 'gpt-5.3-codex-low', options: { effort: 'high' } }
+  await send({ model: 'gpt-5.3-codex' })
+  expect(chats.get(DOCS_REQUEST)).toEqual({
+    model: 'gpt-5.3-codex',
+    effort: 'high',
+    permissionMode: 'ask'
+  })
+})
+
+test('a Cursor model implied effort beats the saved model implied effort', async () => {
+  const { bot, send } = setup([
+    { ...listed('gpt-5.3-codex', ['low', 'high', 'extra-high']), supportsFastMode: true }
+  ])
+  bot.agent = 'cursor'
+  bot.launch = { model: 'gpt-5.3-codex-low' }
+  await send({ model: 'gpt-5.3-codex-xhigh-fast' })
+  expect(chats.get(DOCS_REQUEST)).toEqual({
+    model: 'gpt-5.3-codex-xhigh-fast',
+    fastMode: 'true',
+    permissionMode: 'ask'
+  })
+})
+
 test('a Cursor Fast variant overrides saved false on the same model', async () => {
   const { bot, send } = setup([
     { ...listed('gpt-5.3-codex', ['high', 'extra-high']), supportsFastMode: true }
@@ -169,6 +241,30 @@ test('a Cursor Fast variant overrides saved false on the same model', async () =
     fastMode: 'true',
     permissionMode: 'ask'
   })
+})
+
+test.each([undefined, false])(
+  'a Cursor Fast variant is refused when verified Fast is %s',
+  async (supportsFastMode) => {
+    const model = listed('gpt-5.3-codex', ['high', 'extra-high'])
+    const { bot, db, send } = setup([
+      supportsFastMode === undefined ? model : { ...model, supportsFastMode }
+    ])
+    bot.agent = 'cursor'
+    await expect(send({ model: 'gpt-5.3-codex-xhigh-fast' })).rejects.toMatchObject({
+      code: 'invalid_argument'
+    })
+    expect(chats.size).toBe(0)
+    expect(db.db.prepare('SELECT message_id FROM bot_requests').all()).toEqual([])
+  }
+)
+
+test('a saved Cursor Fast default is dropped when verified Fast is unavailable', async () => {
+  const { bot, send } = setup([listed('gpt-5.3-codex', ['high', 'extra-high'])])
+  bot.agent = 'cursor'
+  bot.launch = { model: 'gpt-5.3-codex', options: { fastMode: 'true' } }
+  await send({ model: 'gpt-5.3-codex' })
+  expect(chats.get(DOCS_REQUEST)).toEqual({ model: 'gpt-5.3-codex', permissionMode: 'ask' })
 })
 
 test.each([

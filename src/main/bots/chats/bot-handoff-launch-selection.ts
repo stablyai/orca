@@ -1,6 +1,7 @@
 import type { Bot } from '#shared/bot-types'
 import { checkAgentLaunchModelPreferences } from '#shared/agent-launch/choices/agent-launch-model-preferences'
 import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-model-catalog-wire'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import {
   findCatalogModel,
   findCatalogOption,
@@ -32,6 +33,103 @@ export function assertBotHandoffTarget(expected: Bot, current: Bot): void {
 }
 
 type LaunchSettings = Parameters<typeof botStartOptions>[0]
+type VerifiedModelCatalog = Extract<
+  AgentSessionModelCatalogResult,
+  { origin: 'live-session' | 'probe' }
+>
+
+function matchHandoffModel(
+  agent: string,
+  id: string,
+  models: readonly AgentSessionModelOption[]
+): ListedModelMatch | null {
+  const exact = matchListedModel(agent, id, models)
+  if (exact || agent !== 'opencode') {
+    return exact
+  }
+  const hash = id.indexOf('#')
+  const row = hash > 0 ? models.find((model) => model.id === id.slice(0, hash)) : undefined
+  return row && hash < id.length - 1 ? { row, impliedEffort: id.slice(hash + 1) } : null
+}
+
+function normalizeHandoffEffort(agent: string, level: string): string {
+  return agent === 'cursor' ? (CURSOR_CHAT_EFFORT_IDS.get(level) ?? level) : level
+}
+
+function acceptsHandoffEffort(args: {
+  agent: string
+  target: ListedModelMatch
+  listedEfforts: ReadonlySet<string> | null
+  staticEffort: ReturnType<typeof findCatalogOption>
+  level: string
+}): boolean {
+  const { agent, target, listedEfforts, staticEffort, level } = args
+  if (
+    target.impliedEffort &&
+    normalizeHandoffEffort(agent, target.impliedEffort) !== normalizeHandoffEffort(agent, level)
+  ) {
+    return false
+  }
+  if (listedEfforts) {
+    return [...listedEfforts].some(
+      (listed) => normalizeHandoffEffort(agent, listed) === normalizeHandoffEffort(agent, level)
+    )
+  }
+  return (
+    agent !== 'pi' &&
+    !confirmsListedEffortAtSend(agent) &&
+    staticEffort?.kind.type === 'select' &&
+    staticEffort.kind.choices.some(
+      (choice) =>
+        normalizeHandoffEffort(agent, choice.value) === normalizeHandoffEffort(agent, level)
+    )
+  )
+}
+
+function compatibleSavedHandoffOptions(args: {
+  agent: string
+  settings: LaunchSettings
+  bot: Pick<Bot, 'agent' | 'launch'>
+  target: ListedModelMatch
+  listing: VerifiedModelCatalog
+  models: readonly AgentSessionModelOption[]
+  listedEfforts: ReadonlySet<string> | null
+  staticEffort: ReturnType<typeof findCatalogOption>
+}): Record<string, string> {
+  const { agent, settings, bot, target, listing, models, listedEfforts, staticEffort } = args
+  const saved = botStartOptions(settings, bot, true)
+  const savedModel =
+    saved.model ??
+    (listing.listingNamesConfiguredModel ? models.find((row) => row.isDefault)?.id : undefined)
+  const savedTarget = savedModel ? matchHandoffModel(agent, savedModel, models) : null
+  const sameModel =
+    savedTarget !== null &&
+    (savedTarget.row.resolvedModel ?? savedTarget.row.id) ===
+      (target.row.resolvedModel ?? target.row.id)
+  const { effort: savedEffort, fastMode, serviceTier } = saved
+  const compatibleSavedEffort = savedEffort ?? (sameModel ? savedTarget?.impliedEffort : undefined)
+  const carriedEffort =
+    !target.impliedEffort &&
+    compatibleSavedEffort &&
+    acceptsHandoffEffort({
+      agent,
+      target,
+      listedEfforts,
+      staticEffort,
+      level: compatibleSavedEffort
+    })
+      ? compatibleSavedEffort
+      : undefined
+  const carriedFast =
+    fastMode === 'true' && target.row.supportsFastMode !== true ? undefined : fastMode
+  const carriesTier =
+    serviceTier === 'default' || target.row.serviceTiers?.some((tier) => tier.value === serviceTier)
+  return {
+    ...(carriedEffort ? { effort: carriedEffort } : {}),
+    ...(carriedFast !== undefined ? { fastMode: carriedFast } : {}),
+    ...(serviceTier && carriesTier ? { serviceTier } : {})
+  }
+}
 
 export async function botHandoffStartOptions(
   bot: Pick<Bot, 'agent' | 'launch'>,
@@ -46,7 +144,6 @@ export async function botHandoffStartOptions(
     agent,
     surface: 'chat',
     model,
-    effort,
     // The bot's structured launch is proven by its workspace's verified listing below.
     openCodeModelLaunchSupported: true
   })
@@ -61,24 +158,19 @@ export async function botHandoffStartOptions(
     )
   }
   const models = listing.models.filter((row) => !row.runningOnly)
-  const match = (id: string): ListedModelMatch | null => {
-    const exact = matchListedModel(agent, id, models)
-    if (exact || agent !== 'opencode') {
-      return exact
-    }
-    const hash = id.indexOf('#')
-    const row = hash > 0 ? models.find((row) => row.id === id.slice(0, hash)) : undefined
-    return row && hash < id.length - 1 ? { row, impliedEffort: id.slice(hash + 1) } : null
-  }
-  const target = match(model)
+  const target = matchHandoffModel(agent, model, models)
   if (!target) {
     throw new OrchestrationError(
       'invalid_argument',
       `Model "${model}" is not available for ${agent}. Run orca agent models --agent ${agent} to list model IDs.`
     )
   }
-  const normalize = (level: string) =>
-    agent === 'cursor' ? (CURSOR_CHAT_EFFORT_IDS.get(level) ?? level) : level
+  if (effort !== undefined && agent === 'opencode' && model.includes('#')) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'Cannot combine --effort with an OpenCode model that already includes a #variant.'
+    )
+  }
   const listedEfforts = agentSessionEffortLevels(target.row)
   const staticModel =
     catalog &&
@@ -86,41 +178,45 @@ export async function botHandoffStartOptions(
       findCatalogModel(catalog, target.row.id) ??
       (target.row.resolvedModel ? findCatalogModel(catalog, target.row.resolvedModel) : undefined))
   const staticEffort = findCatalogOption(staticModel ?? undefined, 'effort')
-  const acceptsEffort = (level: string): boolean => {
-    if (target.impliedEffort && normalize(target.impliedEffort) !== normalize(level)) {
-      return false
-    }
-    if (listedEfforts) {
-      return [...listedEfforts].some((listed) => normalize(listed) === normalize(level))
-    }
-    return (
-      agent !== 'pi' &&
-      !confirmsListedEffortAtSend(agent) &&
-      staticEffort?.kind.type === 'select' &&
-      staticEffort.kind.choices.some((choice) => normalize(choice.value) === normalize(level))
-    )
-  }
   const requestedEffort = effort ?? target.impliedEffort
-  if (requestedEffort !== undefined && !acceptsEffort(requestedEffort)) {
+  if (
+    requestedEffort !== undefined &&
+    !acceptsHandoffEffort({
+      agent,
+      target,
+      listedEfforts,
+      staticEffort,
+      level: requestedEffort
+    })
+  ) {
     throw new OrchestrationError(
       'invalid_argument',
       `Model "${model}" on ${agent} does not list support for effort "${requestedEffort}". Choose an offered effort or omit it.`
     )
   }
-  const { effort: savedEffort, fastMode, serviceTier } = botStartOptions(settings, bot, true)
-  const carriedEffort =
-    !target.impliedEffort && savedEffort && acceptsEffort(savedEffort) ? savedEffort : undefined
-  const launchEffort = effort ?? carriedEffort
-  const carriedFast =
-    fastMode === 'true' && target.row.supportsFastMode !== true ? undefined : fastMode
-  const launchFast = target.impliedFastMode ? 'true' : carriedFast
-  const carriesTier =
-    serviceTier === 'default' || target.row.serviceTiers?.some((tier) => tier.value === serviceTier)
+  if (target.impliedFastMode && target.row.supportsFastMode !== true) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      `Model "${model}" on ${agent} does not list support for Fast mode. Choose an offered model variant or omit Fast mode.`
+    )
+  }
+  const savedOptions = compatibleSavedHandoffOptions({
+    agent,
+    settings,
+    bot,
+    target,
+    listing,
+    models,
+    listedEfforts,
+    staticEffort
+  })
+  const launchEffort = effort ?? savedOptions.effort
+  const launchFast = target.impliedFastMode ? 'true' : savedOptions.fastMode
   const launch = {
     model,
     ...(launchEffort ? { effort: launchEffort } : {}),
     ...(launchFast !== undefined ? { fastMode: launchFast } : {}),
-    ...(serviceTier && carriesTier ? { serviceTier } : {})
+    ...(savedOptions.serviceTier ? { serviceTier: savedOptions.serviceTier } : {})
   }
   const supported = supportedStructuredSeedOptions(agent, launch)
   if (supported.model !== model || (effort !== undefined && supported.effort !== effort)) {
