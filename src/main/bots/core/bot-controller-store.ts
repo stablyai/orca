@@ -22,6 +22,7 @@ export type BotAllocationCheckpoint = (draft: Bot) => Promise<void>
 
 export type BotStore = Pick<
   RuntimeStore,
+  | 'runDurableMutation'
   | 'getBots'
   | 'getBotsIncludingPending'
   | 'saveBot'
@@ -46,6 +47,43 @@ export function requireBotStore(store: RuntimeStore | null): BotStore {
     throw new Error('runtime_unavailable')
   }
   return store
+}
+
+export class BotRecordEdits {
+  // During a serialized save, token checks must honor a revocation before owners can see it.
+  private pending?: { confirmed: Bot; effective: Bot }
+
+  visible(bots: Bot[], view: 'confirmed' | 'effective'): Bot[] {
+    const record = this.pending?.[view]
+    return record ? bots.map((bot) => (bot.id === record.id ? record : bot)) : bots
+  }
+
+  async save(store: BotStore, prior: Bot, next: Bot, updates: BotHostUpdates): Promise<void> {
+    const write = (record: Bot) => {
+      if (next.name !== prior.name) {
+        store.updateFolderWorkspace(record.folderWorkspaceId, { name: record.name })
+      }
+      store.saveBot(record)
+    }
+    if (updates.allowChatDeletion === undefined) {
+      write(next)
+      return
+    }
+    this.pending = { confirmed: prior, effective: updates.allowChatDeletion ? prior : next }
+    try {
+      await store.runDurableMutation(() => {
+        write(next)
+        return {
+          value: undefined,
+          writtenHostIds: [],
+          rollbackOnIndeterminate: true,
+          rollback: () => write(prior)
+        }
+      })
+    } finally {
+      this.pending = undefined
+    }
+  }
 }
 
 export type BotHomeAgentUpdate = BotAgent | { agent: BotAgent; launch?: BotLaunch | null }

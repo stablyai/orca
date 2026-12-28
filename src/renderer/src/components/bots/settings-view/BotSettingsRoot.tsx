@@ -59,6 +59,7 @@ import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-b
 import { BotShareFlow } from '../sharing/BotShareFlow'
 import { BotSharedFromLine } from './BotSharedFromLine'
 import { BotSharingGroup } from './BotSharingPage'
+import { BotChatDeletionRow } from './BotChatDeletionRow'
 import { useBotComputerName } from './BotComputerPage'
 import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
 import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
@@ -359,6 +360,7 @@ export function BotSettingsRoot({
           page="permissions"
           onOpen={() => open('permissions')}
         />
+        {!bot.shareViewer ? <BotChatDeletionRow bot={bot} update={update} /> : null}
         <SettingsInsetRow
           icon={bot.hostId === 'local' ? <Laptop /> : <Server />}
           title={t('bots.settingsView.computer', 'Computer')}

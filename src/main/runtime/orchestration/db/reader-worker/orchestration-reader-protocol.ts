@@ -100,6 +100,10 @@ export type OrchestrationReads = {
       reasons: Map<string, string>
     }
   }
+  botChatPendingMail: {
+    args: { botId: string; ids: string[] }
+    value: boolean
+  }
   botItemCommentMail: {
     args: { messageId: string }
     value: { to_handle: string; read: number } | null

@@ -1,6 +1,7 @@
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { BOT_REPLY_COMMAND_SPEC } from './bot-reply'
+import { BOT_CHATS_DELETE_COMMAND_SPEC } from './bot-chats-delete'
 import { BOT_CHATS_CLOSE_COMMAND_SPEC } from './bot-chats-close'
 
 const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orca/bots/<folder>.']
@@ -96,6 +97,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS]
   },
   BOT_CHATS_CLOSE_COMMAND_SPEC,
+  BOT_CHATS_DELETE_COMMAND_SPEC,
   {
     path: ['bot', 'chats', 'open'],
     summary: "Open one of a bot's chats in its tab bar, by the id `orca bot chats` prints",

@@ -311,6 +311,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.chats': CALLERS_8,
   'bots.chats.adoptContinuedHome': CALLERS_0,
   'bots.chats.close': CALLERS_0,
+  'bots.chats.delete': CALLERS_0,
   'bots.chats.open': CALLERS_0,
   'bots.chats.own': CALLERS_5,
   'bots.chats.search': CALLERS_8,

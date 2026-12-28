@@ -1,7 +1,11 @@
 // `orca bot chats close`: closes one of a bot's side chats on request, the way a finished one closes on
 // its own: its agent stops, its history stays and `orca bot chats open` brings it back. One that
 // answers a conversation in another app only loses its tab, as the tab's own close does.
-import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import {
+  isOrcaSessionId,
+  type OrcaSessionId
+} from '#shared/agent-session/identity/orca-session-address'
 import type { Bot } from '#shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
@@ -20,6 +24,7 @@ import {
   createChatOrcaSessionIdResolver
 } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
+  type AgentSessionRecordReader,
   readAgentSessionRecordStore,
   resolveLineageRunningSession
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
@@ -35,6 +40,51 @@ import { chatPersonOf } from '../team-share/chat-tab-person'
 const WORKING = 'It is working, has a message waiting, or waits for an answer.'
 const UNKNOWN = 'Orca cannot tell yet whether it is working. Try again.'
 const CHANGED = 'It changed while it was being closed. Try again.'
+
+/** Why a bot's side chat must stay as it is, for closing it and for deleting it for good. */
+export function sideChatKeptBecause(
+  runtime: OrcaRuntimeService,
+  host: StructuredAgentSessionHost,
+  store: AgentSessionRecordReader,
+  bot: Bot,
+  sessionId: OrcaSessionId,
+  fromIds: readonly OrcaSessionId[],
+  matchIds: ReadonlySet<string>
+): string | null {
+  const rootId = canonicalOrcaSessionId(sessionId, store)
+  if (botHomeOfSession(bot, rootId, createChatOrcaSessionIdResolver(store)) !== null) {
+    return 'It is a Home Chat.'
+  }
+  if (
+    resolveStructuredWorkerIdentityForSession(
+      sessionId,
+      runtime.parts.orchestration.getExistingOrchestrationDb()
+    )
+  ) {
+    return 'It is a worker.'
+  }
+  if (isBotGroupMemberSession(sessionId) || isBotGroupMemberSession(rootId)) {
+    return 'It belongs to a group chat.'
+  }
+  const { starter, tab } = chatPersonOf(runtime, runtime.bots.list(), sessionId)
+  if (starter !== 'owner' || tab !== 'owner') {
+    return "It is a teammate's chat."
+  }
+  if (runtime.parts.chats.chatTabPeople(sessionId).some((person) => person !== 'owner')) {
+    return 'A teammate has it open.'
+  }
+  if (sideChatBoundAutomations(runtime.listAutomations?.() ?? [], bot.id, matchIds).length > 0) {
+    return 'An automation runs in it.'
+  }
+  if (!sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)) {
+    return 'It has running workers, unread mail or an unanswered request.'
+  }
+  const status = host.readStatusSummary(sessionId)
+  if (status?.status === 'attention' || status?.awaitsAnswer || status?.usageLimitContinue) {
+    return WORKING
+  }
+  return host.reads.subscriberCount(sessionId) > 0 ? 'Someone is looking at it.' : null
+}
 
 /** Closes `chatId`, or leaves it open and says why. `askingChatId` is the chat the request came from. */
 export async function closeBotChatOnRequest(
@@ -79,38 +129,7 @@ export async function closeBotChatOnRequest(
     if (!liveBot) {
       return CHANGED
     }
-    if (botHomeOfSession(liveBot, rootId, createChatOrcaSessionIdResolver(store)) !== null) {
-      return 'It is a Home Chat.'
-    }
-    if (
-      resolveStructuredWorkerIdentityForSession(
-        sessionId,
-        runtime.parts.orchestration.getExistingOrchestrationDb()
-      )
-    ) {
-      return 'It is a worker.'
-    }
-    if (isBotGroupMemberSession(sessionId) || isBotGroupMemberSession(rootId)) {
-      return 'It belongs to a group chat.'
-    }
-    const { starter, tab } = chatPersonOf(runtime, runtime.bots.list(), sessionId)
-    if (starter !== 'owner' || tab !== 'owner') {
-      return "It is a teammate's chat."
-    }
-    if (runtime.parts.chats.chatTabPeople(sessionId).some((person) => person !== 'owner')) {
-      return 'A teammate has it open.'
-    }
-    if (sideChatBoundAutomations(runtime.listAutomations?.() ?? [], bot.id, matchIds).length > 0) {
-      return 'An automation runs in it.'
-    }
-    if (!sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)) {
-      return 'It has running workers, unread mail or an unanswered request.'
-    }
-    const status = host.readStatusSummary(sessionId)
-    if (status?.status === 'attention' || status?.awaitsAnswer || status?.usageLimitContinue) {
-      return WORKING
-    }
-    return host.reads.subscriberCount(sessionId) > 0 ? 'Someone is looking at it.' : null
+    return sideChatKeptBecause(runtime, host, store, liveBot, sessionId, fromIds, matchIds)
   }
 
   const tabPinned = (): boolean =>

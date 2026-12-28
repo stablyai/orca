@@ -125,9 +125,14 @@ export class AgentSessionStoreTransactions {
   }
 
   commandIfNeeded<C extends AgentSessionStoreCommand>(
-    build: () => C | null
+    build: () => C | null,
+    ready?: () => Promise<boolean>
   ): Promise<AgentSessionStoreCommandResult<C> | null> {
     return this.enqueue(async () => {
+      // Recheck after earlier commits, before the synchronous state checks in build.
+      if (ready && !(await ready())) {
+        return null
+      }
       const command = build()
       return command
         ? this.runMutation<AgentSessionStoreCommandResult<C>>({ kind: 'command', command })

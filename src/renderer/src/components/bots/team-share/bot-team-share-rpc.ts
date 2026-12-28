@@ -19,7 +19,12 @@ async function changeShares<Method extends TeamShareChange>(
   try {
     const answer = await callBotRpc(target, method, params)
     publishBots(
-      readHostBots(hostId).map((entry) => (entry.id === target.id ? answer.bot : entry)),
+      // The share reply can predate a permission save confirmed while the invite was pending.
+      readHostBots(hostId).map((entry) =>
+        entry.id === target.id
+          ? { ...answer.bot, allowChatDeletion: entry.allowChatDeletion }
+          : entry
+      ),
       undefined,
       hostId
     )

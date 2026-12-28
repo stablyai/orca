@@ -39,6 +39,8 @@ New conversations with a bot start in your chat permission setting unless you se
 
 For a bot other people can ask, or one that reads mail, issues or messages from outside, switch it to **Ask for approval** in its settings. With Codex, that means it works read-only until a request is approved. Conversations already open keep their permission.
 
+**Allow chat deletion** in a bot's settings is off by default. Turning it on lets that bot [permanently delete its own inactive side chats](/docs/cli/reference#delete-an-inactive-bot-chat) without confirming each deletion. Consider who can send it requests before you turn it on. Turning it off stops future deletions. It cannot restore deleted chats.
+
 Some agents have no approval modes, so their bots always run in Full access. If you need approvals, pick an agent that has them, such as Claude Code or Codex.
 
 When the bot asks for approval, whoever asked it can approve.
