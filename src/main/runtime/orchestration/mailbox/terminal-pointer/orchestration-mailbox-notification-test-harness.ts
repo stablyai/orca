@@ -173,7 +173,7 @@ export async function createRuntime(
   const foregroundProcess = options.foregroundProcess
   const observation = options.foregroundObservation
   runtime.parts.crew.setOrchestrationDb(db)
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write,
     writeWithSettlement: settledWriteStub(write),
     kill: vi.fn(),
