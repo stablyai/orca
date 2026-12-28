@@ -144,7 +144,7 @@ export const MobileBotGroupReader = memo(function Reader({
         (id) =>
           id === botGroupWokenOperation(turn.sessionId, row.itemId) ||
           groupTurnItems.readOperation(id).prompt === row ||
-          groupTurnItems(id).includes(row)
+          groupTurnItems.readTurn(id).items.includes(row)
       )
     )
   }, [groupTurnItems, items, submissions, turn])
