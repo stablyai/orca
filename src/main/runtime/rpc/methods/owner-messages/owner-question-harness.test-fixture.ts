@@ -39,12 +39,12 @@ export function createOwnerQuestionHarness() {
             }
           : null,
       getTerminalWorktreeIdForPaneKey: () => 'wt_1',
-      getAgentStatusRowsForPane: () => [],
       getTerminalHandleForPaneKey: (paneKey: string) => liveHandles[paneKey] ?? null,
       getLiveTerminalPaneKey: (handle: string) =>
         Object.keys(liveHandles).find((paneKey) => liveHandles[paneKey] === handle) ?? null,
       notifyMessageArrived,
       parts: {
+        agents: { getAgentStatusRowsForPane: () => [] },
         mail: { notifyOwnerMessagesChanged: vi.fn() },
         orchestration: {
           orchestrationCallerVerifier: {
