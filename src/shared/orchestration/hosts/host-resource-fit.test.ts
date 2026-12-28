@@ -20,6 +20,7 @@ function host(
 ): PlacementCandidate {
   return {
     ...defaultHostSettings(name),
+    trust: 'restricted' as const,
     maxWorkers,
     environmentId: name,
     name,

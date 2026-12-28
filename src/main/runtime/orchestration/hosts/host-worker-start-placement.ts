@@ -1,5 +1,6 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcContext } from '../../rpc/core'
+import type { OrchestrationWorkerServer } from '../federation/environment-transport'
 import { OrchestrationError } from '../orchestration-error'
 import { remoteForwardKey } from '../federation/remote-owned/remote-forward-caller'
 import { findHostPlacement } from '../db/hosts/host-placement-store'
@@ -41,6 +42,21 @@ function parseOn(on: string): HostSelector {
     }
     throw error
   }
+}
+
+/** A host that takes lent logins runs on the selected account unless the start named one. */
+function withLentAccount(
+  runtime: OrcaRuntimeService,
+  values: Values,
+  server: OrchestrationWorkerServer | null
+): Values {
+  const agent = typeof values.agent === 'string' ? values.agent : null
+  return values.account === undefined &&
+    server &&
+    reportsLogins(agent) &&
+    hostLendsSelectedAccount(runtime, server)
+    ? { ...values, account: WORKER_ACCOUNT_SELECTED }
+    : values
 }
 
 /** The caller's workspace a new-child start grows from (its project's other workers rank first). */
@@ -90,14 +106,6 @@ export async function placeWorkerStart(
             viaCoordinatorAccount: typeof values.account === 'string'
           })
     const environmentId = server?.environmentId ?? COORDINATOR_HOST_ID
-    // A host that takes lent logins runs on the selected account unless the start named one.
-    const account =
-      values.account === undefined &&
-      server &&
-      reportsLogins(agent) &&
-      hostLendsSelectedAccount(runtime, server)
-        ? { account: WORKER_ACCOUNT_SELECTED }
-        : {}
     const named = await placeOnNamedHost(runtime, {
       environmentId,
       name: server?.name ?? COORDINATOR_HOST_ID,
@@ -107,7 +115,11 @@ export async function placeWorkerStart(
       waitMs,
       projectKeys: projectKeysOf(runtime.getOrchestrationDb(), values)
     })
-    return { values: paramsFor({ ...values, ...account }, environmentId), ...named, key }
+    return {
+      values: paramsFor(withLentAccount(runtime, values, server), environmentId),
+      ...named,
+      key
+    }
   }
   const earlier = key ? findHostPlacement(runtime.getOrchestrationDb(), key) : null
   const placed = earlier
@@ -129,11 +141,12 @@ export async function placeWorkerStart(
         projectKeys: projectKeysOf(runtime.getOrchestrationDb(), values)
       })
   try {
-    if (placed.pin.environmentId !== COORDINATOR_HOST_ID) {
-      await checkStartTarget(runtime, placed.pin.environmentId, { pin: placed.pin })
-    }
+    const server =
+      placed.pin.environmentId === COORDINATOR_HOST_ID
+        ? null
+        : await checkStartTarget(runtime, placed.pin.environmentId, { pin: placed.pin })
     return {
-      values: paramsFor(values, placed.pin.environmentId),
+      values: paramsFor(withLentAccount(runtime, values, server), placed.pin.environmentId),
       release: placed.release,
       note: placed.note,
       explanation: placed.explanation,

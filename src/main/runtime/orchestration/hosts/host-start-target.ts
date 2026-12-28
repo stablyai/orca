@@ -25,7 +25,7 @@ function refused(message: string): OrchestrationError {
 /**
  * A worker named to a host (`worker-start --on <host>`, `worker-move --to <host>`) needs its trust
  * above none: a new or re-paired host starts at none until a person raises it. This Orca (`local`)
- * is owner. Selector placement, helpers attached to a worker and host jobs are not gated here.
+ * is owner. Selector placement refuses such hosts in its filter; helpers and host jobs are not gated.
  */
 export function refuseUntrustedHost(
   runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
@@ -48,10 +48,14 @@ export function hostLendsSelectedAccount(
   server: Pick<OrchestrationWorkerServer, 'environmentId' | 'peerFingerprint'>
 ): boolean {
   return (
-    isWorkerFleetOn(runtime) &&
-    getCredentialGateway() !== null &&
+    coordinatorGatewayLends(runtime) &&
     hostMayUseCoordinatorAccounts(server.environmentId, server.peerFingerprint)
   )
+}
+
+/** The gateway serves this coordinator's selected account to hosts whose trust allows it. */
+export function coordinatorGatewayLends(runtime: OrcaRuntimeService): boolean {
+  return isWorkerFleetOn(runtime) && getCredentialGateway() !== null
 }
 
 /**

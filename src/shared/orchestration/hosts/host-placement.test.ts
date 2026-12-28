@@ -10,6 +10,7 @@ function host(
 ): PlacementCandidate {
   return {
     ...defaultHostSettings(environmentId),
+    ...(environmentId === 'local' ? {} : { trust: 'restricted' as const }),
     environmentId,
     name: environmentId,
     facts: null,
@@ -174,6 +175,38 @@ describe('placeOnHosts', () => {
       reason:
         'No host can take heavy claude work for --on any: pair-a shares its claude login with local.'
     })
+  })
+
+  it('takes no unapproved host, and needs no own login where the gateway lends the account', () => {
+    const facts = {
+      os: 'linux',
+      appVersion: null,
+      machineName: null,
+      installationId: null,
+      agents: ['claude'],
+      observedAt: '2026-11-30T00:00:00Z'
+    }
+    const hosts = [
+      host('unapproved', 'live', { facts, logins: [{ agent: 'claude', key: 'u' }], trust: 'none' }),
+      host('pod', 'live', { facts, logins: [], trust: 'none', hostClass: 'ephemeral' }),
+      host('gateway', 'live', { facts, logins: [] })
+    ]
+    const request = {
+      selector: { kind: 'any' } as const,
+      weight: 'heavy' as const,
+      agent: 'claude'
+    }
+    expect(placeOnHosts(hosts, request)).toMatchObject({
+      ok: true,
+      ordered: [{ name: 'pod' }],
+      considered: [
+        { name: 'unapproved', refusal: 'is at trust none (not approved for work)' },
+        { name: 'pod', refusal: null },
+        { name: 'gateway', refusal: 'has no claude login of its own' }
+      ]
+    })
+    const lent = placeOnHosts(hosts, { ...request, gatewayLends: true })
+    expect(lent.ok && lent.ordered.map((h) => h.name)).toEqual(['gateway', 'pod'])
   })
 })
 

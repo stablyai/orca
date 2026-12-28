@@ -63,6 +63,7 @@ describe('onDemandPlanPools', () => {
     }
     const vm = (id: string) => ({
       ...defaultHostSettings(id),
+      trust: 'restricted' as const,
       maxWorkers: 4,
       environmentId: id,
       name: id,
@@ -152,6 +153,7 @@ describe('heavy pod size', () => {
     const heavyPods = heavyPodHosts(db)
     const host = (name: string) => ({
       ...defaultHostSettings(`env-${name}`),
+      trust: 'restricted' as const,
       maxWorkers: 8,
       environmentId: `env-${name}`,
       name,
@@ -201,6 +203,7 @@ describe('heavy pod size', () => {
     })
   const candidate = (name: string, heavyPod: boolean | 'unknown' | undefined) => ({
     ...defaultHostSettings(`env-${name}`),
+    trust: 'restricted' as const,
     maxWorkers: 8,
     environmentId: `env-${name}`,
     name,

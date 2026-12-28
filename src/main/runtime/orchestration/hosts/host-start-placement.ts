@@ -29,6 +29,7 @@ import { isPoolPodClosing } from '../worker-join/pool-manager/pool-pod-closing'
 import { randomUUID } from 'node:crypto'
 import type { StartSizeSource } from '#shared/orchestration/worker-join/pool-on-demand-settings'
 import { projectLimitRefusal } from './project-worker-limit'
+import { coordinatorGatewayLends } from './host-start-target'
 
 /** When a spread plan's host was not taken: which it was and why not, so plan and reality compare. */
 function planDrift(
@@ -146,6 +147,7 @@ export async function placeBySelector(
         agent,
         coordinatorLogins,
         viaCoordinatorAccount: placement.viaCoordinatorAccount === true,
+        gatewayLends: coordinatorGatewayLends(runtime),
         reportsNotBefore: Date.now() - HOST_RESOURCES_MAX_AGE_MS
       }
       const verdict = placeOnHosts(

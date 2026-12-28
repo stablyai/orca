@@ -5,7 +5,7 @@ import {
   type WorkWeight
 } from './host-registry-contract'
 import { formatHostSelector, hostMatchesSelector, type HostSelector } from './host-selector'
-import { agentRefusal, type HostWithLogins } from './host-agent-fit'
+import { agentRefusal, COORDINATOR_ACCOUNT_TIERS, type HostWithLogins } from './host-agent-fit'
 import type { WorkNeeds } from './host-resources-contract'
 import { capabilityRefusal, fleetRoleRefusal } from './host-fleet-role-contract'
 import {
@@ -45,6 +45,9 @@ export type PlacementRequest = {
   /** The agent runs on one of this coordinator's accounts (--account): only hosts whose trust lets
    *  them use those accounts qualify, and they need no login of their own. */
   viaCoordinatorAccount?: boolean
+  /** The coordinator's gateway serves its selected account: a host whose trust lets it use
+   *  coordinator accounts needs no login of its own, as when it is named. */
+  gatewayLends?: boolean
 }
 
 /** One host the selector matched: why it was refused, or (when it fits) why it fits. */
@@ -105,6 +108,14 @@ function refusal(
     // A cleaned pod takes work again, and a removed one makes room for a new pod.
     return { why: 'is an on-demand pod being removed or cleaned', room: true }
   }
+  // Pool members take their pool's trust and its work; any other host waits for a person's approval.
+  if (
+    host.trust === 'none' &&
+    host.hostClass !== 'ephemeral' &&
+    host.environmentId !== COORDINATOR_HOST_ID
+  ) {
+    return { why: 'is at trust none (not approved for work)', room: false }
+  }
   const role = fleetRoleRefusal(host) ?? unmeteredRefusal(host, host.fit)
   if (role) {
     return { why: role, room: false }
@@ -133,7 +144,8 @@ function refusal(
         request.agent,
         all,
         request.coordinatorLogins ?? null,
-        request.viaCoordinatorAccount === true
+        request.viaCoordinatorAccount === true ||
+          (request.gatewayLends === true && COORDINATOR_ACCOUNT_TIERS.includes(host.trust))
       )
     : null
   if (agent) {
