@@ -5527,7 +5527,9 @@
       "reconnectingToComputer": "正在重新連線…",
       "noChanges": "沒有變更",
       "regenerateHint": "清除訊息以重新產生。",
-      "stageAllNeedsNewerOrca": "暫存全部變更需要更新的版本。未暫存任何內容。"
+      "stageAllNeedsNewerOrca": "暫存全部變更需要更新的版本。未暫存任何內容。",
+      "statusReadFailed": "Git 無法讀取此工作區",
+      "statusReadFailedStale": "Git 無法讀取此工作區。顯示的變更可能已過時。"
     },
     "createPrAction": {
       "checkingStatus": "正在檢查審查狀態…",

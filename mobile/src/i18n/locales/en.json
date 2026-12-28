@@ -5741,7 +5741,9 @@
       "generateMessage": "Generate commit message with AI",
       "reconnectingToComputer": "Reconnecting…",
       "noChanges": "No changes",
-      "stageAllNeedsNewerOrca": "Staging all changes needs a newer version. Nothing was staged."
+      "stageAllNeedsNewerOrca": "Staging all changes needs a newer version. Nothing was staged.",
+      "statusReadFailed": "Git could not read this workspace",
+      "statusReadFailedStale": "Git could not read this workspace. Changes shown may be out of date."
     },
     "fileRows": {
       "bothModified": "Both modified",

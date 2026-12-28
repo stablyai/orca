@@ -5530,7 +5530,9 @@
       "regenerateHint": "Yeniden oluşturmak için mesajı temizleyin.",
       "reconnectingToComputer": "Yeniden bağlanılıyor…",
       "noChanges": "Değişiklik yok",
-      "stageAllNeedsNewerOrca": "Tüm değişiklikleri hazırlamak için daha yeni bir sürüm gerekiyor. Hiçbir şey hazırlanmadı."
+      "stageAllNeedsNewerOrca": "Tüm değişiklikleri hazırlamak için daha yeni bir sürüm gerekiyor. Hiçbir şey hazırlanmadı.",
+      "statusReadFailed": "Git bu çalışma alanını okuyamadı",
+      "statusReadFailedStale": "Git bu çalışma alanını okuyamadı. Gösterilen değişiklikler güncel olmayabilir."
     },
     "createPrAction": {
       "checkingStatus": "İnceleme durumu kontrol ediliyor…",

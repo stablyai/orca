@@ -5733,7 +5733,9 @@
       "reconnectingToComputer": "Reconectando…",
       "noChanges": "Nenhuma alteração",
       "regenerateHint": "Limpe a mensagem para gerar novamente.",
-      "stageAllNeedsNewerOrca": "Preparar todas as alterações requer uma versão mais recente. Nada foi preparado."
+      "stageAllNeedsNewerOrca": "Preparar todas as alterações requer uma versão mais recente. Nada foi preparado.",
+      "statusReadFailed": "O Git não conseguiu ler este espaço de trabalho",
+      "statusReadFailedStale": "O Git não conseguiu ler este espaço de trabalho. As alterações mostradas podem estar desatualizadas."
     },
     "createPrAction": {
       "checkingStatus": "Verificando status de review…",

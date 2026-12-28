@@ -3,6 +3,10 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Text, View, type LayoutChangeEvent } from 'react-native'
 import type { useMobileDiffReviewController } from '../use-mobile-diff-review-controller'
 import { useResponsiveLayout } from '../../../layout/responsive-layout'
+import {
+  mobileStatusReadError,
+  MobileStatusReadErrorNote
+} from '../../changes/MobileStatusReadError'
 import { MobileDiffReviewBody } from './MobileDiffReviewBody'
 import {
   useMobilePrCommentActions,
@@ -67,6 +71,11 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
   const partialBranchError =
     controller.filter === 'all' && item && controller.screenState.kind === 'ready'
       ? controller.screenState.branchError
+      : undefined
+  // Files listed from an earlier read stay up, so they need the warning Changes shows.
+  const staleReadError =
+    controller.filter !== 'branch' && item && controller.screenState.kind === 'ready'
+      ? mobileStatusReadError(controller.screenState.status)
       : undefined
   const github = controller.github
   const threadCommentActions = useMobilePrCommentActions({
@@ -168,6 +177,18 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
             {controller.actionError ? (
               <View style={styles.actionError}>
                 <Text style={styles.actionErrorText}>{controller.actionError}</Text>
+              </View>
+            ) : null}
+            {staleReadError !== undefined ? (
+              <View style={styles.actionError}>
+                <MobileStatusReadErrorNote error={staleReadError} status={gitStatus} />
+                {controller.retryAction ? (
+                  <MobileStateButton
+                    inRow
+                    label={t('common.retry', 'Retry')}
+                    onPress={controller.retryAction}
+                  />
+                ) : null}
               </View>
             ) : null}
             {partialBranchError ? (

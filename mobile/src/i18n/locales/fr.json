@@ -5733,7 +5733,9 @@
       "reconnectingToComputer": "Reconnexion…",
       "noChanges": "Aucune modification",
       "regenerateHint": "Effacez le message pour le régénérer.",
-      "stageAllNeedsNewerOrca": "Indexer toutes les modifications nécessite une version plus récente. Rien n’a été indexé."
+      "stageAllNeedsNewerOrca": "Indexer toutes les modifications nécessite une version plus récente. Rien n’a été indexé.",
+      "statusReadFailed": "Git n'a pas pu lire cet espace de travail",
+      "statusReadFailedStale": "Git n'a pas pu lire cet espace de travail. Les modifications affichées sont peut-être obsolètes."
     },
     "createPrAction": {
       "checkingStatus": "Vérification du statut de revue…",

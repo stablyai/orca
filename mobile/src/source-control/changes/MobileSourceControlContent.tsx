@@ -13,6 +13,11 @@ import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { MobileSourceControlChangesHeader } from './MobileSourceControlChangesHeader'
 import { MobileCommitFailurePanel } from '../commits/MobileCommitFailurePanel'
 import { MobileSourceControlFileList } from './MobileSourceControlFileList'
+import {
+  mobileStatusReadError,
+  MobileStatusReadErrorNote,
+  MobileStatusReadErrorState
+} from './MobileStatusReadError'
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
 import { stylesSheet } from '../mobile-source-control-styles'
 import { hubStylesSheet } from '../panel/mobile-source-control-hub-styles'
@@ -97,8 +102,10 @@ export function MobileSourceControlContent({
     openDiffForFile,
     resolveConflict,
     runGitAction,
-    setDiscardTarget
+    setDiscardTarget,
+    loadStatus
   } = state
+  const readError = mobileStatusReadError(status)
   const header = useMemo(
     () => (
       <MobileSourceControlChangesHeader
@@ -164,7 +171,10 @@ export function MobileSourceControlContent({
   )
   // Outside the list, so a failure stays in view however far the rows are scrolled.
   const feedback =
-    connState !== 'connected' || commitFailureRecovery || actionError ? (
+    connState !== 'connected' ||
+    (readError !== undefined && hasVisibleChanges) ||
+    commitFailureRecovery ||
+    actionError ? (
       <View style={hubStyles.changesControls}>
         {connState !== 'connected' ? (
           // Retained rows look actionable offline; say so in one quiet line above them.
@@ -174,6 +184,9 @@ export function MobileSourceControlContent({
               {t('sourceControl.content.reconnectingToComputer', 'Reconnecting…')}
             </Text>
           </View>
+        ) : null}
+        {readError !== undefined && hasVisibleChanges ? (
+          <MobileStatusReadErrorNote error={readError} status={status} />
         ) : null}
         {commitFailureRecovery ? (
           <MobileCommitFailurePanel
@@ -200,6 +213,22 @@ export function MobileSourceControlContent({
         ) : null}
       </View>
     ) : null
+  // A failed read lists nothing without proving the tree clean.
+  if (!hasVisibleChanges && readError !== undefined) {
+    return (
+      <View style={hubStyles.tabBody}>
+        {feedback}
+        {status?.branch || status?.head ? (
+          <View style={hubStyles.changesControls}>{header}</View>
+        ) : null}
+        <MobileStatusReadErrorState
+          error={readError}
+          onRetry={() => void loadStatus({ force: true })}
+          bottomInset={bottomInset}
+        />
+      </View>
+    )
+  }
   if (!hasVisibleChanges) {
     return (
       <View style={hubStyles.tabBody}>

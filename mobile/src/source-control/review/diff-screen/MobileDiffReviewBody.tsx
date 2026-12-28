@@ -7,6 +7,10 @@ import {
   MobileOfflineState,
   MobileStateView
 } from '../../../components/feedback/MobileStateView'
+import {
+  mobileStatusReadError,
+  MobileStatusReadErrorState
+} from '../../changes/MobileStatusReadError'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { HostUpdateNotice } from '../../../host-update-notice/HostUpdateNotice'
 import { MobileDiffReviewLines, type LineRange } from './MobileDiffReviewLines'
@@ -105,6 +109,14 @@ export function MobileDiffReviewBody({
     )
   }
   if (filteredCount === 0) {
+    const readError = filter === 'branch' ? undefined : mobileStatusReadError(screenState.status)
+    if (readError !== undefined) {
+      return offline ? (
+        <MobileOfflineState onReconnect={onRetry} />
+      ) : (
+        <MobileStatusReadErrorState error={readError} onRetry={onRetry} />
+      )
+    }
     const branchError =
       filter === 'branch' || filter === 'all' ? screenState.branchError : undefined
     if (branchError) {

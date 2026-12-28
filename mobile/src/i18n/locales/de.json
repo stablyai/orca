@@ -5601,7 +5601,9 @@
       "reconnectingToComputer": "Verbindung wird wiederhergestellt…",
       "noChanges": "Keine Änderungen",
       "regenerateHint": "Nachricht leeren, um sie neu zu generieren.",
-      "stageAllNeedsNewerOrca": "Zum Vormerken aller Änderungen ist eine neuere Version nötig. Nichts wurde vorgemerkt."
+      "stageAllNeedsNewerOrca": "Zum Vormerken aller Änderungen ist eine neuere Version nötig. Nichts wurde vorgemerkt.",
+      "statusReadFailed": "Git konnte diesen Arbeitsbereich nicht lesen",
+      "statusReadFailedStale": "Git konnte diesen Arbeitsbereich nicht lesen. Die angezeigten Änderungen sind möglicherweise veraltet."
     },
     "createPrAction": {
       "checkingStatus": "Review-Status wird geprüft…",

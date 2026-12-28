@@ -5594,7 +5594,9 @@
       "reconnectingToComputer": "再接続中…",
       "noChanges": "変更はありません",
       "regenerateHint": "再生成するには、メッセージをクリアしてください。",
-      "stageAllNeedsNewerOrca": "すべての変更をステージするには新しいバージョンが必要です。何もステージされていません。"
+      "stageAllNeedsNewerOrca": "すべての変更をステージするには新しいバージョンが必要です。何もステージされていません。",
+      "statusReadFailed": "Git がこのワークスペースを読み取れませんでした",
+      "statusReadFailedStale": "Git がこのワークスペースを読み取れませんでした。表示されている変更は最新でない可能性があります。"
     },
     "createPrAction": {
       "checkingStatus": "レビュー状態を確認中…",
