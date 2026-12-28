@@ -33,6 +33,7 @@ import {
 import { inheritOmpLaunchEnvironment } from '../../../pty/host-env/omp-launch-environment'
 import { createPtyHostBaseEnv, promoteAgentTeamsShimPath } from '../../../pty/host-env/path'
 import type { PtySpawnHostEnv, PtySpawnHostEnvArgs } from './spawn-host-env-types'
+import { savedCodexRestoreAccount } from './spawn-account'
 import { clearProviderPtyState } from '../provider/state-cleanup'
 
 /**
@@ -146,6 +147,12 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         settings: ptySettings
       }),
     ...(validateCodexResumeDispatch ? { validateCodexResumeDispatch } : {})
+  }
+  if (args.savedRestore && hostEnv.codexResumeHomeSelected && target.runtime !== 'wsl') {
+    codexResumeLaunch.restoredFromAccountId = savedCodexRestoreAccount(
+      args.savedCodexAccountId,
+      codexResumePreparation?.providerSession.transcriptPath
+    )
   }
   const sessionId = args.sessionId
   if (

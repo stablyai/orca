@@ -84,6 +84,7 @@ const TENTH_SAMPLED_EVENTS: ReadonlySet<string> = new Set<EventName>([
   'daemon_pty_cwd_readable',
   'native_chat_reset_continue',
   'terminal_agent_wake_outcome',
+  'codex_account_restore',
   'wsl_hook_install',
   'codex_server_launched'
 ])
