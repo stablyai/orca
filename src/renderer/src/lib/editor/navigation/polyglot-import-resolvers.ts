@@ -107,6 +107,53 @@ export function findPythonAbsoluteSymbolImport(
   return null
 }
 
+/** Where a type named by `import b.B;` can be declared in any module, or null when the cursor is on another type's member, as in `Other.B`. */
+export function findJavaTypeImport({
+  sourceText,
+  lineText,
+  lineNumber,
+  column,
+  symbolName
+}: {
+  sourceText: string
+  lineText: string
+  lineNumber: number
+  column: number
+  symbolName: string
+}): {
+  isNamedLike: (relativePath: string) => boolean
+  isDeclaredIn: (fileText: string) => boolean
+} | null {
+  const cleanText = sourceText.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (comment) =>
+    comment.replace(/[^\n]/g, ' ')
+  )
+  const imported = [...cleanText.matchAll(JAVA_IMPORT)].find(
+    (match) => !match[1] && match[2].endsWith(`.${symbolName}`)
+  )?.[2]
+  if (!imported) {
+    return null
+  }
+  const linesAbove = cleanText.split('\n').slice(0, lineNumber - 1)
+  const textBeforeCursor = [...linesAbove, lineText.slice(0, column - 1)].join('\n')
+  const isQualified = /\.\s*[\w$]*$/.test(textBeforeCursor)
+  if (isQualified && [...lineText.matchAll(JAVA_IMPORT)][0]?.[2] !== imported) {
+    return null
+  }
+  const parts = imported.split('.')
+  const typePaths = [parts]
+  // `import b.Outer.B;` is declared in `b/Outer.java`.
+  for (let end = parts.length - 1; end >= 1 && /^[A-Z]/.test(parts[end - 1]); end -= 1) {
+    typePaths.push(parts.slice(0, end))
+  }
+  const packageNames = typePaths.map((path) => path.slice(0, -1).join('.'))
+  return {
+    isNamedLike: (relativePath) =>
+      typePaths.some((path) => `/${relativePath}`.endsWith(`/${path.join('/')}.java`)),
+    // The path alone also matches `x/b/B.java`, which declares `x.b.B`.
+    isDeclaredIn: (fileText) => packageNames.includes(extractJavaPackageName(fileText) ?? '')
+  }
+}
+
 function inferJavaSourceRoots(currentRelativePath: string, packageName: string | null): string[] {
   const norm = currentRelativePath.replace(/\\/g, '/').replace(/^\/+/, '')
   const roots: string[] = []

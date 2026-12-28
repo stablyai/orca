@@ -156,8 +156,8 @@ describe('local project window move-in and move-back parked state preservation',
     resetAppWindowRegistryForTests()
   })
 
-  afterEach(() => {
-    closeTestStores()
+  afterEach(async () => {
+    await closeTestStores()
     resetAppWindowRegistryForTests()
     rmSync(tempDir, { recursive: true, force: true })
   })
