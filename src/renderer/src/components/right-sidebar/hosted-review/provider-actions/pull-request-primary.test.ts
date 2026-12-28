@@ -188,6 +188,71 @@ describe('resolvePullRequestPrimary', () => {
     })
   })
 
+  it('keeps conflicting files and commits behind on Disable auto-merge when AI actions are off', () => {
+    const primary = resolvePullRequestPrimary(
+      { ...OPEN, mergeable: 'CONFLICTING', autoMergeEnabled: true },
+      ACCESS,
+      {
+        ...BLOCKERS,
+        conflictSummary: {
+          baseRef: 'main',
+          baseCommit: 'abc1234',
+          commitsBehind: 3,
+          files: ['a.ts', 'b.ts']
+        },
+        merge: {
+          ...MERGE,
+          mergePresentation: {
+            ...PRESENTATION,
+            directMergeAvailable: false,
+            autoMergeAction: {
+              kind: 'disable',
+              label: 'Disable auto-merge',
+              tooltip: 'GitHub auto-merge is enabled for this pull request'
+            }
+          }
+        }
+      },
+      translate
+    )
+    expect(primary).toMatchObject({
+      label: 'Disable auto-merge',
+      disabled: false,
+      tooltip: [
+        'GitHub auto-merge is enabled for this pull request',
+        'a.ts',
+        'b.ts',
+        '3 commits behind'
+      ]
+    })
+  })
+
+  it('keeps conflicting files and commits behind on Ready for review for a conflicting draft when AI actions are off', () => {
+    const primary = resolvePullRequestPrimary(
+      { ...OPEN, state: 'draft', mergeable: 'CONFLICTING' },
+      ACCESS,
+      {
+        ...BLOCKERS,
+        conflictSummary: {
+          baseRef: 'main',
+          baseCommit: 'abc1234',
+          commitsBehind: 3,
+          files: ['a.ts', 'b.ts']
+        },
+        merge: {
+          ...MERGE,
+          mergePresentation: { ...PRESENTATION, directMergeAvailable: false }
+        }
+      },
+      translate
+    )
+    expect(primary).toMatchObject({
+      label: 'Ready for review',
+      disabled: false,
+      tooltip: ['a.ts', 'b.ts', '3 commits behind']
+    })
+  })
+
   it('separates merge methods from the auto-merge row in the merge menu', () => {
     const enable = { kind: 'enable' as const, label: 'Enable auto-merge', tooltip: 'auto' }
     expect(

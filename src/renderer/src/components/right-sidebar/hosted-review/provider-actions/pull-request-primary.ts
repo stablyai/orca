@@ -153,7 +153,8 @@ export function resolvePullRequestPrimary(
   }
   const statusPrimary = (
     item: 'ready' | 'reopen',
-    menu: PullRequestPrimary['menu']
+    menu: PullRequestPrimary['menu'],
+    hint: string[] = []
   ): PullRequestPrimary => {
     // Only a known refusal blocks; until access is read, the host answers the write itself.
     const denied = access !== null && !allowed.includes(item)
@@ -168,9 +169,10 @@ export function resolvePullRequestPrimary(
               'pullRequestSidebar.writePermissionDenied',
               "You don't have permission to change this {{review}}.",
               { review: reviewLabel }
-            )
+            ),
+            ...hint
           ]
-        : [],
+        : hint,
       menu
     }
   }
@@ -234,13 +236,14 @@ export function resolvePullRequestPrimary(
     }
   }
   const isConflicting = review.mergeable === 'CONFLICTING' || review.mergeStateStatus === 'DIRTY'
+  const conflictLines = isConflicting ? conflictTooltip(blockers.conflictSummary, t) : []
   if (review.mergeable === 'CONFLICTING' && blockers.conflicts) {
     return agentPrimary(
       'resolve-conflicts',
       t('pullRequestSidebar.resolveConflicts', 'Resolve conflicts'),
       blockers.conflicts,
       arrow(joinMenuSections(disableAutoMergeRow, stateRows)),
-      conflictTooltip(blockers.conflictSummary, t)
+      conflictLines
     )
   }
   if (blockers.failingChecks) {
@@ -248,18 +251,20 @@ export function resolvePullRequestPrimary(
       'fix-checks',
       t('pullRequestSidebar.fixChecks', 'Fix checks'),
       blockers.failingChecks,
-      mergeMenu
+      mergeMenu,
+      conflictLines
     )
   }
   if (isDraft) {
-    return statusPrimary('ready', arrow(statusRows(['close'])))
+    return statusPrimary('ready', arrow(statusRows(['close'])), conflictLines)
   }
   if (review.reviewDecision === 'CHANGES_REQUESTED' && blockers.openThreads) {
     return agentPrimary(
       'resolve-comments',
       t('pullRequestSidebar.resolveComments', 'Resolve comments'),
       blockers.openThreads,
-      mergeMenu
+      mergeMenu,
+      conflictLines
     )
   }
   if (isInMergeQueue(review) && !directMergeAvailable) {
@@ -271,7 +276,7 @@ export function resolvePullRequestPrimary(
         : t('pullRequestSidebar.queued', 'Queued'),
       variant: 'outline',
       disabled: !canLeave,
-      tooltip: [t('pullRequestSidebar.inMergeQueue', 'In merge queue')],
+      tooltip: [t('pullRequestSidebar.inMergeQueue', 'In merge queue'), ...conflictLines],
       menu: arrow(stateRows)
     }
   }
@@ -281,18 +286,19 @@ export function resolvePullRequestPrimary(
       label: autoMergeAction.label,
       variant: 'merge',
       disabled: false,
-      tooltip: [autoMergeAction.tooltip],
+      tooltip: [autoMergeAction.tooltip, ...conflictLines].filter(Boolean),
       menu: mergeMenu
     }
   }
-  const conflictLines =
-    !directMergeAvailable && isConflicting ? conflictTooltip(blockers.conflictSummary, t) : []
   return {
     action: { kind: 'merge', method: merge.mergeMethods.defaultMethod },
     label: t('auto.components.github.pr.merge.state.bd4f27b50e', 'Merge'),
     variant: 'merge',
     disabled: !directMergeAvailable,
-    tooltip: !directMergeAvailable || merge.isStack ? [mergeReason, ...conflictLines] : [],
+    tooltip:
+      !directMergeAvailable || merge.isStack
+        ? [mergeReason, ...conflictLines].filter(Boolean)
+        : conflictLines,
     menu: mergeMenu
   }
 }
