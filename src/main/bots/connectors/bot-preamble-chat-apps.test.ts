@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { describe, expect, it } from 'vitest'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { botRulesBlock, botRulesSections, botSessionPreamble } from '../turns/bot-preamble'
@@ -9,6 +10,7 @@ describe('per-bot chat app rules outside the shared preamble cache', () => {
   it('never leaks one bot’s connected chat apps through the shared rules cache', async () => {
     const slackBot = {
       id: 'b-slack',
+      choices: BOT_WORK_CHOICE_DEFAULTS,
       name: 'SlackBot',
       agent: 'claude' as const,
       folderWorkspaceId: 'home-slack',
@@ -17,6 +19,7 @@ describe('per-bot chat app rules outside the shared preamble cache', () => {
     }
     const plainBot = {
       id: 'b-plain',
+      choices: BOT_WORK_CHOICE_DEFAULTS,
       name: 'PlainBot',
       agent: 'claude' as const,
       folderWorkspaceId: 'home-plain',
@@ -50,9 +53,18 @@ describe('per-bot chat app rules outside the shared preamble cache', () => {
       'your own Slack thread/DM, `item set` says',
       "Ask an item's decision with"
     ]
-    const both = botRulesBlock('claude', { name: 'Both', ...slack, telegramBots })
+    const both = botRulesBlock('claude', {
+      name: 'Both',
+      choices: BOT_WORK_CHOICE_DEFAULTS,
+      ...slack,
+      telegramBots
+    })
     expect([both.includes(inSlack), both.includes(inChat)]).toEqual([true, true])
-    const only = botRulesBlock('claude', { name: 'Slack', ...slack })
+    const only = botRulesBlock('claude', {
+      name: 'Slack',
+      choices: BOT_WORK_CHOICE_DEFAULTS,
+      ...slack
+    })
     expect([only.includes(inSlack), only.includes(inChat)]).toEqual([true, false])
   })
 })
