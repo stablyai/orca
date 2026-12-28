@@ -93,10 +93,9 @@ export class StructuredChatHostPart implements StructuredChatHost {
     botRequestFailed: (failure) => this.deps.bots.botSessions.requestFailed(failure),
     getOrchestrationDb: () => this.deps.orchestration.getExistingOrchestrationDb(),
     stopWorker: async (dispatchId) => {
-      const { stopWorkerAndHelpers } =
+      const { stopWorkerAtTokenLimit } =
         await import('../../rpc/methods/orchestration/worker/worker-stop')
-      // A chat still using tokens is still running, whatever an unproven stop concluded.
-      return stopWorkerAndHelpers(this.deps.host.service, dispatchId, undefined, true)
+      return stopWorkerAtTokenLimit(this.deps.host.service, dispatchId)
     }
   })
 

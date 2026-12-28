@@ -48,7 +48,7 @@ function startWorker(startOptions: Record<string, unknown>, ready = true) {
   const stops: string[] = []
   const stop: StopLimitedWorker = async (id) => {
     stops.push(id)
-    const begun = db.workerStops.beginWorkerStop(id, 'epoch', true)
+    const begun = db.workerStops.beginWorkerStop(id, 'epoch', { retryUnproven: true })
     if (begun.disposition === 'already_settled') {
       return { state: begun.worker.state, alreadySettled: true }
     }

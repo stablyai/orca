@@ -9,10 +9,11 @@ import { unknownReceipt } from './structured-worker-dispatch-stop'
 /** The receipt of a stop that may not close its terminal: the user keeps it, or the worker no longer owns it. */
 export function refuseCloseOfHeldTerminal(
   db: OrchestrationDb,
-  dispatchId: string
+  dispatchId: string,
+  evenIfKept?: true
 ): WorkerStopReceipt | null {
   const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
-  const kept = isUserKeptWorkerTerminalOwner(db, dispatchId)
+  const kept = !evenIfKept && isUserKeptWorkerTerminalOwner(db, dispatchId)
   if (resource?.ownership_state === 'owned' && !kept) {
     return null
   }

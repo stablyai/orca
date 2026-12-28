@@ -227,7 +227,15 @@ export async function startRemoteOwnedWorker(
             params: { ...baseParams, model, effort },
             timeoutMs,
             requestId: forward.key,
-            whileLink: ['open']
+            whileLink: ['open'],
+            ...(params.maxTokens
+              ? {
+                  requires: {
+                    capability: ORCHESTRATION_WORKER_TOKEN_LIMIT_RUNTIME_CAPABILITY,
+                    refusal: serverTokenLimitError(server.name)
+                  }
+                }
+              : {})
           })
         )
     })

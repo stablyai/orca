@@ -1,5 +1,6 @@
 import type { AgentLaunchModeReceipt } from '#shared/agent-launch/contracts/agent-launch-intent'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
+import { UnsentRequestError } from '../../../../../../orchestration/federation/unsent-request-error'
 import type { WorkerStartInput } from '../worker-start-input'
 
 type LimitedStart = Pick<WorkerStartInput, 'maxTokens' | 'terminal'>
@@ -14,10 +15,11 @@ function refusal(reason: string): OrchestrationError {
   )
 }
 
-export function serverTokenLimitError(serverName: string): OrchestrationError {
-  return refusal(
+export function serverTokenLimitError(serverName: string): UnsentRequestError {
+  const { code, message, data } = refusal(
     `needs a newer Orca on '${serverName}', which cannot enforce it. Update Orca there and try again`
   )
+  return new UnsentRequestError(code, message, data)
 }
 
 /** A limit nobody enforces is worse than none, so a start that cannot count or stop is refused. */

@@ -2,6 +2,7 @@ import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { WorkerStopReceipt } from '../../../../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
 import type { StructuredWorkerIdentity } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+import { isUserKeptWorkerTerminalOwner } from '../../../../../orchestration/db/worker-terminal/worker-terminal-user-keep'
 import { stopStructuredWorker } from '../../structured-workers/orchestration-structured-worker-lifecycle'
 import { bounceStoppedWorkerUnreadMail } from '../../../../../orchestration/workers/reports/unread-worker-mail-bounce'
 
@@ -12,7 +13,10 @@ export async function stopStructuredDispatch(
   dispatchId: string,
   structured: StructuredWorkerIdentity
 ): Promise<WorkerStopReceipt> {
-  const stop = await stopStructuredWorker(structured, runtime, { evictedBy: 'worker-stop' })
+  const stop = await stopStructuredWorker(structured, runtime, {
+    evictedBy: 'worker-stop',
+    keepsTab: () => isUserKeptWorkerTerminalOwner(db, dispatchId)
+  })
   if (!stop.stopped && stop.whenStartEnds) {
     // Its agent is still starting: the stop stays pending until that start ends, never blocking here.
     void stop.whenStartEnds.then((stopped) =>

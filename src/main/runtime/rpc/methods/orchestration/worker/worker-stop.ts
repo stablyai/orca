@@ -11,6 +11,8 @@ import type {
   HelperStopOutcome,
   WorkerStopReceipt
 } from '../../../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
+import type { WorkerStopOptions } from '../../../../orchestration/db/worker-dispatch/worker-dispatch-stop'
+import { isUserKeptWorkerTerminalOwner } from '../../../../orchestration/db/worker-terminal/worker-terminal-user-keep'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { stopSingleWorker, type StopMutation } from './stop/single-worker-stop'
 import { settleRestartCutStart } from '../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
@@ -34,19 +36,31 @@ export function stopWorkerAndHelpers(
   runtime: OrcaRuntimeService,
   dispatchId: string,
   mutation: StopMutation,
-  retryUnproven = false
+  options: WorkerStopOptions = {}
 ): Promise<WorkerStopReceipt> {
   return dedupeWorkerStop(runtime, dispatchId, async () => {
-    const stopped = await stopSingleWorker(runtime, dispatchId, mutation, retryUnproven)
+    const stopped = await stopSingleWorker(runtime, dispatchId, mutation, options)
     const db = runtime.getOrchestrationDb()
     // An unproven stop whose process is gone ends its worker as abandoned.
     const ended =
       stopped.state === 'stopped' ||
       db.workerDispatches.getWorkerDispatch(dispatchId)?.state === 'abandoned'
-    if (ended && !stopped.alreadySettled) {
+    const tabStays = options.evenIfKept && isUserKeptWorkerTerminalOwner(db, dispatchId)
+    if (ended && !stopped.alreadySettled && !tabStays) {
       await closeStoppedWorkerTerminals(runtime, db, dispatchId)
     }
-    return withStoppedHelpers(runtime, dispatchId, mutation, stopped)
+    return withStoppedHelpers(runtime, dispatchId, mutation, stopped, options)
+  })
+}
+
+/** A chat still using tokens is still running, whatever an earlier unproven stop concluded. */
+export function stopWorkerAtTokenLimit(
+  runtime: OrcaRuntimeService,
+  dispatchId: string
+): Promise<WorkerStopReceipt> {
+  return stopWorkerAndHelpers(runtime, dispatchId, undefined, {
+    retryUnproven: true,
+    evenIfKept: true
   })
 }
 
@@ -55,11 +69,12 @@ export async function withStoppedHelpers(
   runtime: OrcaRuntimeService,
   creatorDispatchId: string,
   mutation: StopMutation,
-  receipt: WorkerStopReceipt
+  receipt: WorkerStopReceipt,
+  { retryUnproven }: WorkerStopOptions = {}
 ): Promise<WorkerStopReceipt> {
   const helpers = [
     ...(receipt.helpers ?? []),
-    ...(await stopHelpers(runtime, creatorDispatchId, mutation))
+    ...(await stopHelpers(runtime, creatorDispatchId, mutation, { retryUnproven }))
   ]
   return helpers.length ? { ...receipt, helpers } : receipt
 }
@@ -67,7 +82,9 @@ export async function withStoppedHelpers(
 async function stopHelpers(
   runtime: OrcaRuntimeService,
   creatorDispatchId: string,
-  mutation: StopMutation
+  mutation: StopMutation,
+  // Never `evenIfKept`: only the limited worker's own tokens are counted.
+  options: Pick<WorkerStopOptions, 'retryUnproven'>
 ): Promise<HelperStopOutcome[]> {
   const db = runtime.getOrchestrationDb()
   const outcomes = await mapWithConcurrency(
@@ -82,14 +99,15 @@ async function stopHelpers(
       if (state === 'starting' && !isWorkerAwaitingAgent(worker)) {
         return [
           { ...helper, outcome: 'starting', state },
-          ...(await stopHelpers(runtime, dispatchId, mutation))
+          ...(await stopHelpers(runtime, dispatchId, mutation, options))
         ]
       }
       try {
         const receipt = await stopWorkerAndHelpers(
           runtime,
           dispatchId,
-          helperMutation(mutation, dispatchId)
+          helperMutation(mutation, dispatchId),
+          options
         )
         // A helper whose host could not stop its own helpers is not done, settled or not.
         const outcome = receipt.helperStopError
@@ -115,7 +133,7 @@ async function stopHelpers(
         const lastError = errorMessage(error)
         return [
           { ...helper, outcome: 'unconfirmed', state, lastError },
-          ...(await stopHelpers(runtime, dispatchId, mutation))
+          ...(await stopHelpers(runtime, dispatchId, mutation, options))
         ]
       }
     }

@@ -57,6 +57,8 @@ export type StructuredAgentSessionCloseOptions = {
   keepPersonInputAfter?: number
   /** Worker auto-release can close a held tab after its Keep open countdown. */
   closesHeldTab?: true
+  /** Read once the agent stopped: its tab stays, as the user asked with Keep open. */
+  keepsTab?: () => boolean
   /** Callers that handle bot handover on their own boundary (delete, Home `/new`, member close) skip it here. */
   skipBotHandover?: boolean
   /** The chat stops existing (it is deleted): its tab closes in every person's list. */
@@ -135,7 +137,9 @@ export async function closeStructuredAgentSessionChild(
         'The structured session is still attached after close.'
     }
   }
-  await retireClosedChatTabs(host, sessionId, surface, options.runtime, options.chatGone)
+  if (!options.keepsTab?.()) {
+    await retireClosedChatTabs(host, sessionId, surface, options.runtime, options.chatGone)
+  }
   await handOver?.()
   return {
     stopped: true,
@@ -154,7 +158,7 @@ async function settleCancelledStart(
   host: StructuredAgentSessionHost,
   sessionId: string,
   surface: StructuredSessionSurface | null,
-  { runtime, chatGone }: StructuredAgentSessionCloseOptions,
+  { runtime, chatGone, keepsTab }: StructuredAgentSessionCloseOptions,
   handOver: (() => Promise<unknown>) | null
 ): Promise<boolean> {
   try {
@@ -162,7 +166,9 @@ async function settleCancelledStart(
     if (!structuredSessionCloseSettled(sessionId)) {
       return false
     }
-    await retireClosedChatTabs(host, sessionId, surface, runtime, chatGone)
+    if (!keepsTab?.()) {
+      await retireClosedChatTabs(host, sessionId, surface, runtime, chatGone)
+    }
     await handOver?.()
     return true
   } catch (error) {

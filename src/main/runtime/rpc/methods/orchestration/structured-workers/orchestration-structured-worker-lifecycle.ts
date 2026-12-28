@@ -71,7 +71,7 @@ export async function stopStructuredWorker(
     Pick<OrcaRuntimeService, 'forgetStructuredSessionMail'>,
   closeOptions: Pick<
     StructuredAgentSessionCloseOptions,
-    'evictedBy' | 'admitClose' | 'closesHeldTab'
+    'evictedBy' | 'admitClose' | 'closesHeldTab' | 'keepsTab'
   >
 ): Promise<StructuredWorkerStopOutcome> {
   const closed = new Set<string>()
