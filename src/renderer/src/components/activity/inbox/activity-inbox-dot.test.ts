@@ -1,150 +1,114 @@
-import { describe, expect, it } from 'vitest'
-import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
-import { paneKeyLeaf } from '#shared/agent-session/view/chat-read-mark-move'
-import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
-import { indexLoadedChatReadMarks } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
-import { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import { isOrphanedCompletedActivityChat } from '../events/activity-live-pane-builder'
-import { hasActivityInboxAgentAttention } from './activity-inbox'
+import { expect, it } from 'vitest'
+import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
+import { useAppStore } from '@/store'
+import { TEST_REPO } from '@/store/repos/repo.test-fixture'
+import {
+  advanceRuntimeEnvironmentConnectionGeneration,
+  getRuntimeEnvironmentConnectionGeneration
+} from '@/store/slices/runtime-status/runtime-status-connection-generation'
+import { getEnvironmentSshStateGeneration } from '@/store/slices/ssh/runtime-environment-ssh'
+import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
+import { worktreeCatalogVersionKey } from '@/store/slices/worktrees/listing/worktree-catalog-version-state'
+import { structuredTabPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { buildActivityEvents } from '../events/activity-event-builder'
+import {
+  createOrphanedActivityRowCheck,
+  isOrphanedActivityAgentRow
+} from '../events/activity-orphaned-chat'
+import { countActivityUnread } from '../events/useActivityUnreadCount'
+import {
+  activityEventsArgsFromStoreData,
+  selectAllAgentPaneThreadStoreData
+} from '../threads/use-agent-pane-thread-store-data'
+import { readActivityInboxAttention } from './use-activity-inbox-dot'
 
-const NOW = 10_000
-
-function makeEntry(overrides: Partial<AgentStatusEntry> & { paneKey: string }): AgentStatusEntry {
-  return {
-    state: 'done',
-    prompt: 'hello',
-    updatedAt: NOW - 1000,
-    stateStartedAt: NOW - 1000,
-    stateHistory: [],
-    connectionId: null,
-    ...overrides
-  }
-}
-
-function makeSource(entries: Record<string, AgentStatusEntry>) {
-  const agentStatusByPaneKey = new AcceptedAgentStatuses(new Map(Object.entries(entries)))
-  Object.defineProperty(agentStatusByPaneKey, 'projection', {
-    value: {
-      rowWorktree: (paneKey: string) =>
-        entries[paneKey] ? 'repo::/tmp/deleted-worktree' : undefined,
-      rowOwnersRevision: () => 0,
-      row: () => undefined
-    }
-  })
-  return {
-    agentStatusByPaneKey,
-    migrationUnsupportedByPtyId: {},
-    acknowledgedAgentsByPaneKey: {},
-    activityClearedAtByPaneKey: {}
-  }
-}
-
-describe('hasActivityInboxAgentAttention', () => {
-  it('applies a restored tab clear time only to earlier or equal outcomes in the same chat', ({
-    onTestFinished
-  }) => {
-    const chat = chatPaneKey('session-2')
-    const oldTab = `agent-chat-tab-v1-abc:${paneKeyLeaf(chat)}`
-    const empty = {
-      acknowledgedAgentsByPaneKey: {},
-      manuallyUnreadTurnsByPaneKey: {},
-      activityClearedAtByPaneKey: {}
-    }
-    const activityClearedAtByPaneKey = { [chat]: NOW - 1500, [oldTab]: NOW - 500 }
-    onTestFinished(() => indexLoadedChatReadMarks(empty, false))
-    indexLoadedChatReadMarks({ ...empty, activityClearedAtByPaneKey }, false)
-
-    function attention(
-      paneKey: string,
-      stateStartedAt: number,
-      state: AgentStatusEntry['state'] = 'done'
-    ): boolean {
-      const stateSource = makeSource({
-        [paneKey]: makeEntry({ paneKey, state, stateStartedAt, updatedAt: stateStartedAt })
-      })
-      return hasActivityInboxAgentAttention({ ...stateSource, activityClearedAtByPaneKey }, NOW)
-    }
-
-    expect(attention(chat, NOW - 1000)).toBe(false)
-    expect(attention(chat, NOW - 500)).toBe(false)
-    expect(attention(chat, NOW - 100)).toBe(true)
-    expect(attention(chatPaneKey('session-3'), NOW - 1000)).toBe(true)
-    expect(attention(chat, NOW - 1000, 'waiting')).toBe(true)
-  })
-
-  it('skips orphaned settled outcomes and failures while keeping live asks lit', () => {
-    const chat = chatPaneKey('session-orphan')
-    const doneSource = makeSource({ [chat]: makeEntry({ paneKey: chat, state: 'done' }) })
-    expect(
-      hasActivityInboxAgentAttention(doneSource, NOW, null, (worktreeId, entry) => {
-        return worktreeId === 'repo::/tmp/deleted-worktree' && entry.paneKey === chat
-      })
-    ).toBe(false)
-    expect(hasActivityInboxAgentAttention(doneSource, NOW, null, () => false)).toBe(true)
-
-    const failedDoneSource = makeSource({
-      [chat]: makeEntry({
-        paneKey: chat,
-        state: 'done',
-        mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: NOW - 1000 }
-      })
-    })
-    expect(hasActivityInboxAgentAttention(failedDoneSource, NOW, null, () => true)).toBe(false)
-
-    const waitingSource = makeSource({
-      [chat]: makeEntry({ paneKey: chat, state: 'waiting' })
-    })
-    expect(hasActivityInboxAgentAttention(waitingSource, NOW, null, () => true)).toBe(true)
-  })
+const ENVIRONMENT = 'env-1'
+const HOST = toRuntimeExecutionHostId(ENVIRONMENT)
+const WORKTREE = `${TEST_REPO.id}::/repo1/deleted`
+const TAB = makeStructuredChatTab({
+  id: 'chat-tab',
+  entityId: 'session-1',
+  worktreeId: WORKTREE,
+  executionHostId: HOST
 })
+const CHAT = structuredTabPaneKey({ ...TAB, contentType: 'agent-session' })
 
-describe('isOrphanedCompletedActivityChat', () => {
-  const baseArgs = () => ({
-    missingWorktree: true,
-    isChatPane: true,
-    entry: makeEntry({ paneKey: chatPaneKey('session-orphan'), state: 'done' }),
-    worktreeId: 'repo::/tmp/deleted-worktree',
-    tabHostId: 'local' as const,
-    worktreeMap: new Map(),
-    repos: [],
-    hasLivePty: false,
-    orchestration: undefined,
-    rowOrchestration: undefined
-  })
+function report(state: 'done' | 'waiting'): void {
+  const now = Date.now()
+  useAppStore
+    .getState()
+    .setAgentStatus(
+      CHAT,
+      { state, prompt: 'task', agentType: 'codex' },
+      'Codex',
+      { updatedAt: now, stateStartedAt: now },
+      { worktreeId: WORKTREE }
+    )
+}
 
-  it('returns true only when checkout is confirmed absent and nothing remains live', () => {
-    expect(isOrphanedCompletedActivityChat(baseArgs())).toBe(true)
-    expect(isOrphanedCompletedActivityChat({ ...baseArgs(), missingWorktree: false })).toBe(false)
-    expect(isOrphanedCompletedActivityChat({ ...baseArgs(), isChatPane: false })).toBe(false)
-    expect(
-      isOrphanedCompletedActivityChat({
-        ...baseArgs(),
-        entry: makeEntry({ paneKey: chatPaneKey('session-orphan'), state: 'working' })
-      })
-    ).toBe(false)
-    expect(
-      isOrphanedCompletedActivityChat({
-        ...baseArgs(),
-        entry: makeEntry({
-          paneKey: chatPaneKey('session-orphan'),
-          state: 'done',
-          structuredHostOwned: true
-        })
-      })
-    ).toBe(false)
-    expect(isOrphanedCompletedActivityChat({ ...baseArgs(), hasLivePty: true })).toBe(false)
-    expect(
-      isOrphanedCompletedActivityChat({
-        ...baseArgs(),
-        orchestration: { taskId: 't', dispatchId: 'd', dispatchStatus: 'dispatched' }
-      })
-    ).toBe(false)
-    expect(
-      isOrphanedCompletedActivityChat({
-        ...baseArgs(),
-        rowOrchestration: { taskId: 't', dispatchId: 'd', dispatchStatus: 'dispatched' }
-      })
-    ).toBe(false)
-    expect(isOrphanedCompletedActivityChat({ ...baseArgs(), tabHostId: undefined })).toBe(false)
+function shown() {
+  const state = useAppStore.getState()
+  const { events } = buildActivityEvents(
+    activityEventsArgsFromStoreData(selectAllAgentPaneThreadStoreData(state), new Map(), Date.now())
+  )
+  return {
+    listed: events.length,
+    dot: readActivityInboxAttention(state),
+    unread: countActivityUnread({
+      ...state,
+      isOrphanedRow: (id, entry) => isOrphanedActivityAgentRow(state, id, entry)
+    })
+  }
+}
+
+it('lights the dot and the badge only for chats of a deleted checkout that the list shows', () => {
+  const runtime = publicRuntimeEnvironment({ id: ENVIRONMENT, pairingRevision: 1 })
+  useAppStore.setState({
+    repos: [{ ...TEST_REPO, executionHostId: HOST }],
+    runtimeEnvironments: [runtime],
+    unifiedTabsByWorktree: { [WORKTREE]: [TAB] }
   })
+  report('done')
+  // The catalog has not loaded, so nothing proves the checkout is gone.
+  expect(shown()).toEqual({ listed: 1, dot: true, unread: 1 })
+
+  useAppStore.setState({
+    detectedWorktreesByRepo: {
+      [TEST_REPO.id]: {
+        repoId: TEST_REPO.id,
+        authoritative: true,
+        source: 'git',
+        worktrees: []
+      }
+    },
+    worktreeCatalogAuthorityByRepoHost: {
+      [worktreeCatalogVersionKey(TEST_REPO.id, HOST)]: {
+        executionHostId: HOST,
+        runtimeAuthority: {
+          environmentId: ENVIRONMENT,
+          connectionGeneration: getEnvironmentSshStateGeneration(ENVIRONMENT),
+          runtimeConnectionGeneration: getRuntimeEnvironmentConnectionGeneration(ENVIRONMENT)
+        },
+        pairingRevision: 1
+      }
+    }
+  })
+  expect(shown()).toEqual({ listed: 0, dot: false, unread: 0 })
+
+  report('waiting')
+  expect(readActivityInboxAttention(useAppStore.getState())).toBe(true)
+  report('done')
+  expect(readActivityInboxAttention(useAppStore.getState())).toBe(false)
+
+  // A reconnect writes nothing to the store, yet the old listing stops proving absence.
+  const check = createOrphanedActivityRowCheck()
+  const state = useAppStore.getState()
+  const entry = state.agentStatusByPaneKey.get(CHAT)
+  expect(entry && check.startScan(state)(WORKTREE, entry)).toBe(true)
+  const scanned = check.revision(state)
+  advanceRuntimeEnvironmentConnectionGeneration(ENVIRONMENT)
+  expect(check.revision(state)).not.toBe(scanned)
+  // The question and both outcomes.
+  expect(shown()).toEqual({ listed: 3, dot: true, unread: 3 })
 })

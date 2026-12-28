@@ -1,17 +1,8 @@
-import { findIndexedRepoOwner } from '@/lib/workspace/ownership/repo-owner-index'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import type { Translate } from '@/i18n/use-translate'
 import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import type {
-  AgentStatusEntry,
-  AgentStatusOrchestrationContext
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { hasUnsettledOrchestrationDispatch } from '#shared/agent-status/contracts/agent-status-types'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import type { Repo } from '#shared/repository/repo-types'
-import type { Worktree } from '#shared/worktree/types'
+import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { parseAgentStatusPaneIdentity } from '../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import { agentRowStateDecaysAfter } from '../../../../../shared/agent-status/presentation/agent-row-decay-state'
 import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
@@ -25,6 +16,7 @@ import {
 } from './activity-event-builder-context'
 import type { ActivityTabHostIndex } from '@/lib/workspace/activity/activity-tab-hosts'
 import { activityLiveAgentState } from './activity-event-state'
+import { isOrphanedCompletedActivityChat } from './activity-orphaned-chat'
 import type { LivePaneCacheSlot } from './activity-live-pane-slot-cache'
 
 function emptyLiveSlot(
@@ -67,47 +59,6 @@ export type LivePaneBuildContext = {
   representedTabs: ReadonlyMap<string, StructuredTab>
   ptyIdsByTabId: Record<string, string[]>
   t: Translate | undefined
-}
-
-/** Whether a settled chat belongs to a checkout confirmed absent and has nothing live to keep open. */
-export function isOrphanedCompletedActivityChat({
-  missingWorktree,
-  isChatPane,
-  entry,
-  worktreeId,
-  tabHostId,
-  worktreeMap,
-  repos,
-  hasLivePty,
-  orchestration,
-  rowOrchestration
-}: {
-  missingWorktree: boolean | undefined
-  isChatPane: boolean
-  entry: AgentStatusEntry
-  worktreeId: string
-  tabHostId: ExecutionHostId | null | undefined
-  worktreeMap: ReadonlyMap<string, Worktree>
-  repos: readonly Repo[] | undefined
-  hasLivePty: boolean
-  orchestration: AgentStatusOrchestrationContext | undefined
-  rowOrchestration: AgentStatusOrchestrationContext | undefined
-}): boolean {
-  // A deleted checkout has no tab to open. Retain its history and any active assignment.
-  return Boolean(
-    missingWorktree &&
-    isChatPane &&
-    entry.state === 'done' &&
-    // A chat with no tab host can report a null connection on either a local or a paired repo.
-    (entry.connectionId !== null ||
-      tabHostId ||
-      (!worktreeMap.has(worktreeId) &&
-        findIndexedRepoOwner(repos, getRepoIdFromWorktreeId(worktreeId)))) &&
-    !entry.structuredHostOwned &&
-    !hasLivePty &&
-    !hasUnsettledOrchestrationDispatch(orchestration) &&
-    !hasUnsettledOrchestrationDispatch(rowOrchestration)
-  )
 }
 
 /** Build one live status pane's cache slot, resolving its tab, owner, liveness and activity events. */
