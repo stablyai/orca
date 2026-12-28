@@ -155,7 +155,7 @@ describe('an owner answer its asking agent never read', () => {
     ).toHaveLength(1)
   })
 
-  it.each(['a Dispatch in', 'the coordinator seat of'])(
+  it.each(['a Dispatch in', 'the coordinator seat of', 'both the seat and a Dispatch of'])(
     'brings an unread answer to its asker that now holds %s another Run',
     async (next) => {
       const seat = { coordinatorHandle: 'term_boss', coordinatorPaneKey: null }
@@ -172,10 +172,13 @@ describe('an owner answer its asking agent never read', () => {
       await h.answer(question.id, 'Wait', h.context('owner'))
       db.dispatchCompletion.completeDispatch(first.id)
 
-      const mailbox =
-        next === 'a Dispatch in'
-          ? `dispatch:${dispatchIn(db.runs.createRun({ objective: 'Next', ...seat }).id).id}`
-          : `run:${db.runs.createRun({ objective: 'Helper', coordinatorHandle: 'term_live_a', coordinatorPaneKey: PANE_A }).id}`
+      const mine = { coordinatorHandle: 'term_live_a', coordinatorPaneKey: PANE_A }
+      const other = db.runs.createRun({
+        objective: 'Next',
+        ...(next === 'a Dispatch in' ? seat : mine)
+      })
+      const second = next === 'the coordinator seat of' ? null : dispatchIn(other.id)
+      const mailbox = next === 'a Dispatch in' ? `dispatch:${second!.id}` : `run:${other.id}`
       const reads = new OrchestrationMailboxOwner({
         getDb: () => db,
         getTerminal: () => null,

@@ -1,4 +1,6 @@
 import { QUESTION_MAIL_SENDER } from '#shared/owner-messages/owner-message'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { OrchestrationStore } from '../orchestration-store'
 import type { MessageType } from '../orchestration-records'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT, type MailboxRoutingPage } from './mailbox-routing-page'
@@ -35,8 +37,15 @@ export class DirectMailStore extends OrchestrationStore {
   }
 
   /** An owner's answer follows the agent that asked: filed under the Run the agent reads now, whichever Run it
-   *  asked in, so that Run's routing takes it, wakes the agent and shows it. */
+   *  asked in, so that Run's routing takes it, wakes the agent and shows it. A chat needs none of it: its own
+   *  address is delivered as a card, which must keep the Run it was sent with to count as read. */
   fileOwnerAnswersUnderRun(runId: string, directHandle: string): void {
+    if (
+      directHandle.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ||
+      isStructuredWorkerHandle(directHandle)
+    ) {
+      return
+    }
     const waiting = `to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'
          AND from_handle = '${QUESTION_MAIL_SENDER}' AND run_id <> ?`
     // Read first: this runs on every delivery check, and a write takes the database's lock.
@@ -69,7 +78,8 @@ export class DirectMailStore extends OrchestrationStore {
       try {
         const throughClause = throughSequence === undefined ? '' : ' AND sequence <= ?'
         const dispatchOwnershipClause = preserveActiveDispatchOwnership
-          ? ` AND NOT ${activeDispatchOwnsAddressSql('messages.run_id', 'messages.to_handle')}`
+          ? ` AND (from_handle = '${QUESTION_MAIL_SENDER}'
+             OR NOT ${activeDispatchOwnsAddressSql('messages.run_id', 'messages.to_handle')})`
           : ''
         const params: (string | number)[] = [runId, directHandle]
         if (throughSequence !== undefined) {
