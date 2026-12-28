@@ -1,11 +1,11 @@
 diff --git i/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts w/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts
-index a32fbeefc28..3c19314feb6 100644
+index a32fbeefc28..7bdd65d95f2 100644
 --- i/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts
 +++ w/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts
 @@ -1,11 +1,14 @@
  export const MAX_CONCURRENT_CHECKPOINTS = 4
  
-+type AdmissionWaiter = { sessionId: string; first: boolean; grant: () => void }
++type AdmissionWaiter = { sessionId: string; shown: boolean; grant: () => void }
 +
  /** Bounds non-final checkpoints across sessions, warning once per stall. */
  export class CheckpointAdmission {
@@ -21,16 +21,16 @@ index a32fbeefc28..3c19314feb6 100644
      return true
    }
  
-+  /** Waits its turn, `first` ahead of the rest; false once `waitMs` ran out, with nothing admitted. */
-+  async admitWithin(sessionId: string, waitMs: number, first: boolean): Promise<boolean> {
-+    if (this.canAdmit(sessionId)) {
++  /** Waits its turn instead of being refused; false once `waitMs` ran out, with nothing admitted. */
++  async admitWithin(sessionId: string, waitMs: number, shown: boolean): Promise<boolean> {
++    if (this.canAdmit(sessionId, shown)) {
 +      this.admitted.add(sessionId)
 +      return true
 +    }
 +    return await new Promise<boolean>((resolve) => {
 +      const waiter: AdmissionWaiter = {
 +        sessionId,
-+        first,
++        shown,
 +        grant: () => {
 +          clearTimeout(timer)
 +          resolve(true)
@@ -41,19 +41,19 @@ index a32fbeefc28..3c19314feb6 100644
 +        resolve(false)
 +      }, waitMs)
 +      timer.unref?.()
-+      const firstOther = first ? this.waiting.findIndex((other) => !other.first) : -1
-+      this.waiting.splice(firstOther === -1 ? this.waiting.length : firstOther, 0, waiter)
++      this.waiting.push(waiter)
 +    })
 +  }
 +
-+  private canAdmit(sessionId: string): boolean {
-+    return !this.isFull && !this.admitted.has(sessionId)
++  // A terminal on screen does not wait for hidden ones.
++  private canAdmit(sessionId: string, shown: boolean): boolean {
++    return !this.admitted.has(sessionId) && (shown || !this.isFull)
 +  }
 +
 +  // Slots pass on synchronously, so a periodic checkpoint cannot take one that a waiting restore needs.
 +  private admitWaiting(): void {
 +    const nextIndex = (): number =>
-+      this.waiting.findIndex((waiter) => this.canAdmit(waiter.sessionId))
++      this.waiting.findIndex((waiter) => this.canAdmit(waiter.sessionId, waiter.shown))
 +    for (let index = nextIndex(); index !== -1; index = nextIndex()) {
 +      const [waiter] = this.waiting.splice(index, 1)
 +      this.admitted.add(waiter.sessionId)

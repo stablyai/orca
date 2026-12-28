@@ -57,7 +57,7 @@ async function reopen(v) {
     if (v !== 'before') must(n.lines.short === 0, `${n.lines.short} short`)
   })
 }
-for (const v of ['before', 'before', 'fifo', 'shown', 'before', 'shown', 'fifo', 'fifo', 'before', 'shown', 'before', 'fifo', 'shown']) await reopen(v)
+for (const v of ['before', 'after', 'after', 'before', 'before', 'after', 'after', 'before', 'before', 'after', 'after', 'before']) await reopen(v)
 await step('daemon killed, app opened again: history read from disk', async (n) => {
   await d.quit(); const x = d.daemon().list[0]; process.kill(x.pid, 'SIGKILL'); await sleep(1500)
   await d.start(); await d.openProject(); await d.term().waitFor({ timeout: 30000 }); await sleep(12000); await d.clear()
