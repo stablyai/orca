@@ -8,9 +8,28 @@ import {
 import { botHomeOfChat } from '../../../../../bots/access/bot-conversation-acts-for'
 import { botItemChatOpenTarget } from '../../../../../bots/chats/bot-mail-chat'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import { sessionTabPlaceCheck } from '../../../../orchestration/mailbox/routing/structured-session-mail-address'
 import { defineMethod } from '../../../core'
 import { botChatMailReach } from '../chats/chat-reach'
 import { resolveItem } from './write-support'
+
+function isTablessAutomationRunSibling(
+  runtime: Pick<OrcaRuntimeService, 'botItems'>,
+  bot: Bot,
+  chatId: string,
+  liveSessionId: string
+): boolean {
+  const store = readAgentSessionRecordStore()
+  if (!store || sessionTabPlaceCheck(store)(liveSessionId) === 'tab') {
+    return false
+  }
+  const { botItems } = runtime
+  return (
+    botItems.chatSource(bot, chatId, (entry) => botItems.chatRootOf(entry), null).kind ===
+    'automation'
+  )
+}
 
 /** Follow the answer route without creating a Home or guessing when a chat is unavailable. */
 async function botItemAnswerSession(
@@ -21,7 +40,7 @@ async function botItemAnswerSession(
   if (isBotGroupMemberSession(chats.chatId)) {
     return undefined
   }
-  for (const id of [chats.sibling, chats.chatId, botHome(bot, 'owner')]) {
+  for (const [index, id] of [chats.sibling, chats.chatId, botHome(bot, 'owner')].entries()) {
     if (!id) {
       continue
     }
@@ -30,6 +49,13 @@ async function botItemAnswerSession(
     }
     const reach = await botChatMailReach(runtime, bot, id)
     if (reach.kind !== 'closed') {
+      if (
+        reach.kind === 'reachable' &&
+        index === 0 &&
+        isTablessAutomationRunSibling(runtime, bot, id, reach.sessionId)
+      ) {
+        return undefined
+      }
       return reach.kind === 'reachable' ? reach.sessionId : undefined
     }
   }
