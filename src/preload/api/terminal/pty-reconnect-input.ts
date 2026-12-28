@@ -22,6 +22,18 @@ type Shell = {
 
 const MAX_HELD = 4 * CLIPBOARD_TEXT_MEASURE_YIELD_CODE_UNITS
 
+// Match the pane's interrupted-line guard if a drain fails after the pane has already rebound.
+function dropInterruptedSuffix(shell: Shell | undefined, data: string): boolean {
+  if (shell?.interruptedAt === undefined) {
+    return false
+  }
+  const now = Date.now()
+  const drop = now - shell.interruptedAt < 700
+  shell.interruptedAt =
+    drop && !data.endsWith('\r') && !data.endsWith('\n') && !data.endsWith('\x03') ? now : undefined
+  return drop
+}
+
 /** One document owns the gap, across any number of failed restarts and pane remounts. */
 export function createReconnectInput(report: (id: string) => void) {
   const shells = new Map<string, Shell>()
@@ -189,18 +201,7 @@ export function createReconnectInput(report: (id: string) => void) {
     tryHold(id: string, data: string): boolean | undefined {
       const shell = shells.get(id)
       if (open && !shell?.hold && !shell?.awaitingAttach) {
-        if (shell?.interruptedAt !== undefined) {
-          const now = Date.now()
-          const drop = now - shell.interruptedAt < 700
-          shell.interruptedAt =
-            drop && !data.endsWith('\r') && !data.endsWith('\n') && !data.endsWith('\x03')
-              ? now
-              : undefined
-          if (drop) {
-            return false
-          }
-        }
-        return undefined
+        return dropInterruptedSuffix(shell, data) ? false : undefined
       }
       if (!shell) {
         report(id)
