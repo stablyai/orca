@@ -28,9 +28,9 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
   const runtime = {
     getRuntimeId: () => 'fixture-runtime',
     requireStore: () => ({ getSettings: () => ({ nativeChatProviders: { codex: true } }) }),
-    getStructuredAgentSessionCreateSupport: async () => ({ supported: true }),
     bots: { list: () => [] },
     parts: {
+      chatHost: { getStructuredAgentSessionCreateSupport: async () => ({ supported: true }) },
       catalog: {
         showTerminalWorkspaceLaunchScope: async () => {
           if (pauseBeforeSpawn) {

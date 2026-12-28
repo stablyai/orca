@@ -9,6 +9,79 @@ const POSIX_HOME = '/Users/dev'
 const SPACED_POSIX_HOME = '/Users/John Smith'
 const WINDOWS_HOME = 'C:\\Users\\dev'
 
+describe('Windows custom editor targets', () => {
+  it.each([
+    ['code --new-window', '"code --new-window --remote "wsl+Ubuntu" "/mnt/c/my repo""'],
+    ['code -n', '"code -n --remote "wsl+Ubuntu" "/mnt/c/my repo""'],
+    ['code --profile "R&D"', '"code --profile "R&D" --remote "wsl+Ubuntu" "/mnt/c/my repo""'],
+    ['cursor --wait', '"cursor --wait --remote "wsl+Ubuntu" "/mnt/c/my repo""'],
+    ['code --remote ssh-remote+dev', '"code --remote ssh-remote+dev "C:\\my repo""'],
+    ['code "--remote" ssh-remote+dev', '"code "--remote" ssh-remote+dev "C:\\my repo""'],
+    ['code "--remote=ssh-remote+dev"', '"code "--remote=ssh-remote+dev" "C:\\my repo""'],
+    ['code -n --', '"code -n -- "C:\\my repo""'],
+    ['code --goto', '"code --goto "C:\\my repo""'],
+    ['code -g -n', '"code -g -n "C:\\my repo""'],
+    ['code --transient', '"code --transient "C:\\my repo""'],
+    ['code --transient -n', '"code --transient -n "C:\\my repo""'],
+    ['code -n --transient', '"code -n --transient "C:\\my repo""'],
+    ['code --add', '"code --add "C:\\my repo""'],
+    ['code --diff', '"code --diff "C:\\my repo""'],
+    ['code -n --folder-uri', '"code -n --folder-uri "C:\\my repo""'],
+    ['code --file-uri', '"code --file-uri "C:\\my repo""'],
+    ['code --disable-extension', '"code --disable-extension "C:\\my repo""'],
+    ['code C:\\notes.txt', '"code C:\\notes.txt "C:\\my repo""'],
+    ['my-editor --wait', '"my-editor --wait "C:\\my repo""'],
+    ['code --version; my-editor', '"code --version; my-editor "C:\\my repo""'],
+    ['code --version && my-editor', '"code --version && my-editor "C:\\my repo""']
+  ])('selects the WSL target only for an editor that supports it: %s', (command, expected) => {
+    const spec = resolveExternalEditorLaunchSpec(command, 'C:\\my repo', {
+      platform: 'win32',
+      wslSharePath: '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\my repo'
+    })
+    expect(spec.spawnArgs.at(-1)).toBe(expected)
+  })
+
+  it.each([
+    ['my.app', true, '/mnt/c/my.app/'],
+    ['a.md', false, '/mnt/c/a.md'],
+    ['Makefile', false, '--goto /mnt/c/Makefile'],
+    ['repo', true, '/mnt/c/repo']
+  ])(
+    'tells the editor whether the WSL target %s is a folder',
+    (name, targetIsDirectory, target) => {
+      const spec = resolveExternalEditorLaunchSpec('code -n', `C:\\${name}`, {
+        platform: 'win32',
+        wslSharePath: `\\\\wsl.localhost\\Ubuntu\\mnt\\c\\${name}`,
+        targetIsDirectory
+      })
+      expect(spec.spawnArgs.at(-1)).toBe(`"code -n --remote "wsl+Ubuntu" ${target}"`)
+    }
+  )
+
+  it('opens a dotted WSL folder as a folder with plain code', () => {
+    const spec = resolveExternalEditorLaunchSpec(
+      'code',
+      '\\\\wsl.localhost\\Ubuntu\\home\\me\\my.app',
+      { platform: 'win32', fileExists: () => false, targetIsDirectory: true }
+    )
+    expect(spec.spawnArgs).toEqual(['--remote', 'wsl+Ubuntu', '/home/me/my.app/'])
+  })
+
+  it('keeps the Windows path for a local VS Code workspace', () => {
+    const spec = resolveExternalEditorLaunchSpec('code -n', 'C:\\my repo', { platform: 'win32' })
+    expect(spec.spawnArgs.at(-1)).toBe('"code -n "C:\\my repo""')
+  })
+
+  it('rejects a line break in the injected WSL remote argument', () => {
+    expect(() =>
+      resolveExternalEditorLaunchSpec('code -n', 'C:\\repo', {
+        platform: 'win32',
+        wslSharePath: '\\\\wsl.localhost\\Ubuntu\nDev\\mnt\\c\\repo'
+      })
+    ).toThrow('cmd.exe cannot receive an argument containing a line break')
+  })
+})
+
 describe('external editor tilde launcher paths', () => {
   it('expands quoted and spaced ~/ paths directly instead of sending them through a shell', () => {
     const vscodeCli = `${POSIX_HOME}/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code`
