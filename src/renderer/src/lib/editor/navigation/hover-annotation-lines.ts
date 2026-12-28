@@ -47,7 +47,8 @@ export function previousLineStart(sourceText: string, pos: number): number {
 
 /** The line that opens the annotations closed just above `end`; null when that line closes none. */
 function annotationStart(sourceText: string, end: number, walk: AnnotationWalk): number | null {
-  const opener = walk.family === 'csharp' ? /^\s*\[/ : ANNOTATION_LINE
+  const opener =
+    walk.family === 'csharp' ? /^\s*\[/ : walk.family === 'cpp' ? /^\s*\[\[/ : ANNOTATION_LINE
   let start = previousLineStart(sourceText, end)
   let lineEnd = end - 1
   const lastLine = sourceText.slice(start, lineEnd)
