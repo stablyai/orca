@@ -9,6 +9,6 @@ export function usePaintedChatHistory(
   slotIsBelowSelection: boolean
 ): void {
   useLayoutEffect(() => {
-    paint.record(search, painted ? { ...placement, expanded, slotIsBelowSelection } : null)
+    paint.record(painted ? { ...placement, search, expanded, slotIsBelowSelection } : null)
   }, [expanded, paint, painted, placement, search, slotIsBelowSelection])
 }

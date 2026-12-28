@@ -24,13 +24,14 @@ export type ChatHistoryPlacement = {
   end: VisiblePaletteExtraSection
   /** Rows of the first live section before "See more". */
   leadingPreview: number
+  /** How the first painted chats rank among the other sections. Later ones never move a section. */
+  qualityRank: number
+  hasExactName: boolean
 }
 
 /** What a search has painted, so later names never move the selected row or one above it. */
 export type PaintedChatHistory = ChatHistoryPlacement & {
   search: object
-  /** The first paint had no chats, so these can no longer lead or change another section's place. */
-  late: boolean
   expanded: number
   /** A row added after the slot's last one lands below the selection. */
   slotIsBelowSelection: boolean
@@ -44,11 +45,9 @@ export function createChatHistoryPaint() {
   return {
     /** Null for any other search than the one painted. */
     read: (search: object): PaintedChatHistory | null => (last?.search === search ? last : null),
-    record: (search: object, painted: Omit<PaintedChatHistory, 'search' | 'late'> | null): void => {
-      const listed = !!painted && painted.slot.visible.length + painted.end.visible.length > 0
-      shown = shown || listed
-      const late = last?.search === search ? last.late : !listed
-      last = painted && { ...painted, search, late }
+    record: (painted: PaintedChatHistory | null): void => {
+      last = painted
+      shown ||= !!painted && painted.slot.visible.length + painted.end.visible.length > 0
     },
     pick: (): void => {
       picked = true
@@ -56,8 +55,7 @@ export function createChatHistoryPaint() {
     /** What this opening did with past chats, null if it showed none; the next starts afresh. */
     takeUsage: (): { picked: boolean } | null => {
       const usage = shown ? { picked } : null
-      shown = false
-      picked = false
+      shown = picked = false
       return usage
     }
   }
@@ -77,11 +75,11 @@ export type ChatHistoryResults = {
 
 /** Places new chats around what is painted, or freely when nothing is. */
 export function placeChatHistory(
-  { items, count, expanded }: Pick<ChatHistoryResults, 'items' | 'count' | 'expanded'>,
-  painted: PaintedChatHistory | null,
+  { search, paint, items, count, expanded }: ChatHistoryResults,
   /** How many of Workspaces and Open Tabs match, and how well. */
   live: { sections: number; bestQualityRank: number }
 ): ChatHistoryPlacement {
+  const painted = paint.read(search)
   const inSlot = new Set(painted?.slot.visible.map((item) => item.id))
   const atEnd = new Set(painted?.end.visible.map((item) => item.id))
   const held = items.filter((item) => inSlot.has(item.id) || atEnd.has(item.id))
@@ -96,15 +94,20 @@ export function placeChatHistory(
   const overflow = count - visible.length
   const hintInSlot = slotTakesMore || slotKeepsHint
   const slotRows = slotTakesMore ? visible : visible.filter((item) => inSlot.has(item.id))
+  const qualityRank =
+    painted?.qualityRank ?? bestPaletteQualityRank(visible.map((item) => item.result.qualityClass))
   const leads =
     live.sections > 0 &&
     shouldExtraSectionLeadPaletteSections({
       bestEntityQualityRank: live.bestQualityRank,
-      bestExtraQualityRank: bestPaletteQualityRank(visible.map((item) => item.result.qualityClass)),
+      bestExtraQualityRank: qualityRank,
       leadsOnTie: false
     })
   const makesRoom = slotRows.length > 0 && live.sections > 1
   return {
+    qualityRank,
+    hasExactName:
+      painted?.hasExactName ?? visible.some((item) => (item.result.rank?.destination ?? 3) <= 1),
     slot: {
       source,
       visible: slotRows,

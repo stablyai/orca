@@ -62,7 +62,9 @@ export function appendMultiPrimaryPaletteSections({
   }
   pushTrailingHeader()
   appendPaletteListEntries(entries, layout.trailingFloor)
+  const floorEnd = entries.length
   pushExtras('after-previews')
+  const interrupted = entries.length > floorEnd
   const hasLeadingRest = layout.leadingRest.length > 0
   if (hasLeadingRest) {
     pushLeadingHeader(CONTINUED_SECTION_HEADER_ID_SUFFIX)
@@ -72,7 +74,7 @@ export function appendMultiPrimaryPaletteSections({
     )
   }
   if (layout.trailingRest.length > 0) {
-    if (hasLeadingRest) {
+    if (hasLeadingRest || interrupted) {
       pushTrailingHeader(CONTINUED_SECTION_HEADER_ID_SUFFIX)
     }
     appendPaletteListEntries(entries, layout.trailingRest)

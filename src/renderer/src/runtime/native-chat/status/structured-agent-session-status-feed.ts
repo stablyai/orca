@@ -105,7 +105,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       dropChatPlaces()
       placesRuntimeId = runtimeId
     }
-    const touched = new Set<string>()
+    const touched = dispatch.hasReaders() ? new Set<string>() : null
     let wholeHost = false
     if (event.type === 'snapshot') {
       // Naming metadata precedes the full status snapshot and says nothing about Sleep.
@@ -118,13 +118,15 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
         const next = new Set(event.namingActiveSessionIds)
         const moved = membershipChanges(namingActiveSessionIds, next)
         wholeHost ||= moved === null
-        moved?.forEach((sessionId) => touched.add(sessionId))
+        moved?.forEach((sessionId) => touched?.add(sessionId))
         namingActiveSessionIds = next
       }
       // Paired-host frames are unchecked; the names fold ignores a malformed list, so must this.
-      for (const note of Array.isArray(event.conversationNames) ? event.conversationNames : []) {
+      for (const note of touched && Array.isArray(event.conversationNames)
+        ? event.conversationNames
+        : []) {
         if (typeof note?.sessionId === 'string') {
-          touched.add(note.sessionId)
+          touched?.add(note.sessionId)
         }
       }
       for (const session of event.sessions) {
@@ -153,9 +155,11 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       namingRevision += 1
     }
     for (const sessionId of applyAgentSessionStatusEvent(snapshot, event)) {
-      touched.add(sessionId)
+      touched?.add(sessionId)
     }
-    emit(wholeHost ? null : touched)
+    if (touched) {
+      emit(wholeHost ? null : touched)
+    }
     if (places !== heldPlaces || placesChanged.length > 0) {
       placesDispatch.emit(places === heldPlaces ? placesChanged : null)
     }
