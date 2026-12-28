@@ -2,6 +2,8 @@ import type { ComposerGroups } from './composer-groups'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import type { WorkspaceCreateErrorDisplay } from '@/lib/workspace/creation/workspace-create-error-format'
 import { CONTEXTUAL_TOUR_ENABLE_AUTO_WORKSPACE_NAME_EVENT } from '@/lib/contextual-tours/contextual-tour-composer-events'
+import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
 import type {
   SmartGitHubPrStartPointSelection,
@@ -15,12 +17,14 @@ import {
 export function useComposerAsyncState(
   groups: Pick<
     ComposerGroups,
-    'composerTargetStore' | 'runtimeTargetSelection' | 'sourceContextState'
+    'composerTargetStore' | 'initialTargetState' | 'runtimeTargetSelection' | 'sourceContextState'
   >
 ) {
   const { initialChoices, initialGitHubWorkItem, initialName, initialNote, initialRepoId } =
     groups.composerTargetStore
-  const { selectedRepo } = groups.runtimeTargetSelection
+  const { selectedProjectGroup } = groups.initialTargetState
+  const { repoId, selectedRepo, selectedRepoConnectionId, selectedRepoExecutionHostId } =
+    groups.runtimeTargetSelection
   const { initialLinkedWorkItemSeed, name, note, setName } = groups.sourceContextState
 
   const [creating, setCreating] = useState(false)
@@ -34,10 +38,22 @@ export function useComposerAsyncState(
   // A pending request (non-zero) opens Advanced and brings the Run/Skip choice into view once; the
   // choice clears it after revealing so a later remount (project switch) cannot replay it.
   const [setupChoiceRevealRequest, setSetupChoiceRevealRequest] = useState(0)
-  const revealSetupChoice = useCallback(() => {
-    setAdvancedOpen(true)
-    setSetupChoiceRevealRequest((current) => current + 1)
-  }, [])
+  const target = JSON.stringify(
+    selectedProjectGroup
+      ? ['group', getRepoExecutionHostId(selectedProjectGroup), selectedProjectGroup.id]
+      : ['repo', selectedRepoExecutionHostId, selectedRepoConnectionId, repoId]
+  )
+  // Create can ask late: a hidden page waits until it shows, and another target drops the question.
+  const isShown = useAppStateViewActive()
+  const [revealTarget, setRevealTarget] = useState<string | null>(null)
+  if (revealTarget !== null && isShown) {
+    setRevealTarget(null)
+    if (revealTarget === target) {
+      setAdvancedOpen(true)
+      setSetupChoiceRevealRequest(setupChoiceRevealRequest + 1)
+    }
+  }
+  const revealSetupChoice = useCallback(() => setRevealTarget(target), [target])
   const clearSetupChoiceReveal = useCallback(() => setSetupChoiceRevealRequest(0), [])
 
   const [initialAutoName] = useState(() =>

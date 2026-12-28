@@ -37,7 +37,7 @@ export function useQuickCreationExecution(
     | 'quickSubmitPreparation'
   >
 ) {
-  const { draftScopeKey, isSubmissionCancelled, onCreated, settings, telemetrySource } =
+  const { draftScopeKey, isInFront, isSubmissionCancelled, onCreated, settings, telemetrySource } =
     groups.composerTargetStore
   const { resolvedInitialWorkspaceStatus } = groups.initialTargetState
   const {
@@ -87,6 +87,10 @@ export function useQuickCreationExecution(
       )
 
       if (!prepared) {
+        // The form that would ask what it still needs is out of sight; a handed-off row says so itself.
+        if (isInFront?.() === false && !isSubmissionCancelled() && !handoff?.isHandedOff()) {
+          onCreated?.('unsent')
+        }
         return
       }
 
@@ -288,6 +292,7 @@ export function useQuickCreationExecution(
       draftScopeKey,
       ephemeralVmRecipes,
       ephemeralVmsEnabled,
+      isInFront,
       isSubmissionCancelled,
       linkedGitLabIssue,
       linkedGitLabMR,

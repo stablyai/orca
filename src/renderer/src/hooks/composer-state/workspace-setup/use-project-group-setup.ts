@@ -88,7 +88,13 @@ export function useProjectGroupSetup(
     support,
     commitHooks: (result: GroupHookCheckResult) => {
       if (context) {
-        setInspection({ context, result })
+        const selected = selectedContext.current
+        // A late answer must not replace the one of the group selected by now.
+        setInspection((current) =>
+          current && current.context !== context && current.context === selected
+            ? current
+            : { context, result }
+        )
       }
     },
     decision,

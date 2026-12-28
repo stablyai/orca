@@ -79,6 +79,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
   )
   const asyncComposerState = useComposerAsyncState({
     composerTargetStore,
+    initialTargetState,
     runtimeTargetSelection,
     sourceContextState
   })
@@ -132,6 +133,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     repoId: runtimeTargetSelection.repoId,
     selectedRepo: runtimeTargetSelection.selectedRepo,
     executionHostId: runtimeTargetSelection.selectedRepoExecutionHostId,
+    connectionId: runtimeTargetSelection.selectedRepoConnectionId,
     runtimeEnvironmentId: runtimeTargetSelection.selectedRepoRuntimeEnvironmentId,
     support: setupSupport,
     enabled: preparingWorkspace,
