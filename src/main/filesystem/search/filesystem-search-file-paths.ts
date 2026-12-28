@@ -28,6 +28,7 @@ import {
 } from '#shared/ripgrep/ripgrep-process-availability'
 import {
   createNormalizedPathInsideOrEqualMatcher,
+  isDotfileRelativePath,
   normalizeRuntimePathForComparison
 } from '#shared/file-access/cross-platform-path'
 import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
@@ -64,6 +65,7 @@ export async function searchQuickOpenFilePaths(
     limit: number
     excludePaths?: string[]
     scopePath?: string
+    hideDotfiles?: boolean
     signal?: AbortSignal
   }
 ): Promise<QuickOpenFilePathSearchResult> {
@@ -108,6 +110,7 @@ export async function searchQuickOpenFilePaths(
       wslDistro,
       ranker,
       isInScope,
+      isVisible: args.hideDotfiles ? (path) => !isDotfileRelativePath(path, rootPath) : undefined,
       signal: args.signal,
       wslDistroForOutput
     })
@@ -141,6 +144,7 @@ function scanRipgrepPaths(args: {
   wslDistro?: string
   ranker: QuickOpenPathRanker
   isInScope?: (relPath: string) => boolean
+  isVisible?: (relPath: string) => boolean
   signal?: AbortSignal
   wslDistroForOutput?: string
 }): Promise<void> {
@@ -189,6 +193,7 @@ function scanRipgrepPaths(args: {
       parseablePathCount++
       if (
         shouldIncludeQuickOpenPath(relPath) &&
+        (!args.isVisible || args.isVisible(relPath)) &&
         !shouldExcludeQuickOpenRelPath(relPath, args.excludePathPrefixes) &&
         (!args.isInScope || args.isInScope(relPath))
       ) {
@@ -234,7 +239,11 @@ function scanRipgrepPaths(args: {
       if (foundPathTooLarge) {
         killSpawnedRipgrepProcess(child)
         finish(new Error('Quick Open file path exceeds the listing limit'))
+        return
       }
+      // libuv reads up to 32 chunks in a row; one per turn keeps the main thread responsive.
+      child.stdout?.pause()
+      setImmediate(() => child.stdout?.resume())
     }
     const handleStderrData = (): void => {
       /* drain */
