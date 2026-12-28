@@ -169,7 +169,7 @@ export function createRichMarkdownEditorConfig(
     }
   })
 
-  let tabKeyMayBeHeld = false
+  const heldTabKeys = new Set<string>()
 
   return {
     immediatelyRender: false,
@@ -219,10 +219,10 @@ export function createRichMarkdownEditorConfig(
       },
       handleKeyDown: (view, event) => {
         // The key that opened the tab must not type over the restored selection while it is held.
-        if (tabKeyMayBeHeld && event.repeat && (event.key === 'Enter' || event.key === ' ')) {
+        if (event.repeat && heldTabKeys.has(event.key)) {
           return true
         }
-        tabKeyMayBeHeld = false
+        heldTabKeys.delete(event.key)
         const current = readParams()
         return createRichMarkdownKeyHandler({
           ...current,
@@ -266,7 +266,7 @@ export function createRichMarkdownEditorConfig(
         active.getAttribute('data-active') === 'true'
       ) {
         // The tab still has focus. Apply the restored selection before the next keystroke.
-        tabKeyMayBeHeld = true
+        heldTabKeys.add('Enter').add(' ')
         nextEditor.view.focus()
         return
       }
