@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { RuntimeTerminalWait } from '../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalWait } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import '../../../../../orchestration/db/contract-constants'
 import '../../../../../orchestration/db/messages/mailbox-routing-page'
 import '../../../../../orchestration/db/dispatch-row-writer'

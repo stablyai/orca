@@ -13,7 +13,7 @@ import {
 import { keepMainRecordedPREntries } from '../../github/pull-requests/refresh/main-recorded-pr-entries'
 import type { Store } from '../../persistence/loading-store/store'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { readSettingsWithRuntimeEnvironmentPreference } from '../runtime-environments/catalog/runtime-environment-preference'
+import { readSettingsWithRuntimeEnvironmentPreference } from '../../runtime/environments/catalog/runtime-environment-preference'
 
 type SettledSettingsReader = {
   pendingRailSaves: Set<Promise<GlobalSettings>>

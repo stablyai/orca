@@ -1,4 +1,4 @@
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { pendingBotWorkResume } from '../../runtime/construction/bot-work-allowed'
 import { isHostShuttingDown } from '../../host/host-shutdown-state'
@@ -56,10 +56,7 @@ export async function migrateBotGroupHomes(
       const { anchorSessionId, reservedHome, ...group } = legacy
       let reserved = reservedHome
       if (reservedHome) {
-        const folders = groups.runtime.requireStore().getFolderWorkspaces?.()
-        if (!folders) {
-          throw new Error('Could not verify the reserved group home.')
-        }
+        const folders = groups.runtime.requireStore().getFolderWorkspaces()
         if (!folders.some((folder) => folder.id === reservedHome.folderWorkspaceId)) {
           groups.untrackHomeFolderId(reservedHome.folderWorkspaceId)
           reserved = undefined

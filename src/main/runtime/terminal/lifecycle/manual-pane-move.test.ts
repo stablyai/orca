@@ -109,8 +109,8 @@ it.each([
     })
     const prompts: string[] = []
     const saved = () =>
-      store.getWorkspaceSession?.('local').sleepingAgentSessionsByPaneKey?.[PANE_KEY]
-        ?.providerSession.id
+      store.getWorkspaceSession('local').sleepingAgentSessionsByPaneKey?.[PANE_KEY]?.providerSession
+        .id
     let checkpoint: string | undefined
     const controller = runtime.parts.ptyHost.ptyController!
     controller.prepareCodexAccountRestart = async ({ stop }) => {
@@ -140,7 +140,9 @@ it.each([
       if (scenario === 'late stop') {
         vi.setSystemTime(1_800_000_005_000)
       }
-      await runtime.onPtyExit(ptyId, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
+      await runtime.parts.exits.onPtyExit(ptyId, 0, 'mailbox-incarnation', {
+        hostExitConfirmed: true
+      })
       if (scenario === 'superseded') {
         current = false
       }
@@ -196,7 +198,7 @@ it.each([
     })
     if (scenario.startsWith('unsent')) {
       runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'unsent text')
-      runtime.onPtyData(PTY_ID, '❯ unsent text', 1)
+      runtime.parts.ingestion.onPtyData(PTY_ID, '❯ unsent text', 1)
     }
     const { snapshot } = await scanAutomaticPaneHolders(terminal, 'b')
     if (scenario === 'idle') {
@@ -204,7 +206,7 @@ it.each([
     }
     if (scenario === 'restarting') {
       const key = paneStartKey({ worktreeId: WORKTREE_ID, leafId: LEAF_ID })
-      runtime.parts.restarts.paneRestartAdmission.restarting.add(key)
+      runtime.parts.restarts.paneRestartAdmission.restarting.set(key, null)
     }
     const offer = await inspectManualPaneMove({
       runtime,
@@ -248,7 +250,7 @@ it.each([
     }
     if (scenario === 'drag' || scenario === 'stop failed') {
       const key = scenario === 'drag' ? dragged : PANE_KEY
-      expect(store.getWorkspaceSession!('local').sleepingAgentSessionsByPaneKey).toMatchObject({
+      expect(store.getWorkspaceSession('local').sleepingAgentSessionsByPaneKey).toMatchObject({
         [key]: { paneKey: key, origin: 'live', capturedAt: 1 }
       })
       if (stage === 'stop_failed') {
@@ -256,7 +258,7 @@ it.each([
       }
     } else if (scenario === 'idle' || scenario === 'failed create') {
       expect(
-        store.getWorkspaceSession!('local').sleepingAgentSessionsByPaneKey?.[PANE_KEY]
+        store.getWorkspaceSession('local').sleepingAgentSessionsByPaneKey?.[PANE_KEY]
       ).toMatchObject({
         origin: stage === 'stopped' ? 'worktree-sleep' : 'live',
         launchConfig

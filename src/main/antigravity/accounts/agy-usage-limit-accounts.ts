@@ -1,9 +1,9 @@
 // What a usage-limited Antigravity chat's hold needs about agy's saved accounts and chat sign-in
 // method: what billing identity a start would launch on now, its label, and word when it changes.
 
-import { resolveAntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { resolveAntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { UsageLimitAccountLabel } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-types'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
 import {

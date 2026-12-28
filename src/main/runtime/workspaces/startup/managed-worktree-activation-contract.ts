@@ -1,4 +1,4 @@
-import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
+import type { RuntimeNavigationTarget } from '#shared/remote-runtime/session-graph/runtime-navigation'
 import type { RpcContext } from '../../rpc/core'
 import type { RpcCallerScope } from '../../rpc/callers/rpc-caller-scope'
 

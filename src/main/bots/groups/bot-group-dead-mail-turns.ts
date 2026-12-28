@@ -1,5 +1,5 @@
-import { BOT_FAILURE_COPY, botFailure } from '../../../shared/bots/core/bot-failure-copy'
-import type { BotGroupMessage, BotGroupTurn } from '../../../shared/bots/groups/bot-group'
+import { BOT_FAILURE_COPY, botFailure } from '#shared/bots/core/bot-failure-copy'
+import type { BotGroupMessage, BotGroupTurn } from '#shared/bots/groups/bot-group'
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 

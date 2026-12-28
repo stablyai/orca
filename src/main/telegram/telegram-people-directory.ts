@@ -13,7 +13,7 @@ export async function listTelegramCandidatePeople(
   const byId = new Map<string, ConnectorTelegramPerson>(
     host.stateStore
       .listPeople(telegramBotId)
-      .map((p) => [p.userId, { userId: p.userId, name: p.name, username: p.username }])
+      .map(({ userId, name, username, app }) => [userId, { userId, name, username, app }])
   )
   const client = host.getClient(telegramBotId)
   if (client) {

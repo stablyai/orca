@@ -2,6 +2,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-note-protocol'
 import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground-verdict'
+import type { ExactAgentName } from '../wait/launched-agent-foreground'
 import type { RuntimePtyController } from './runtime-pty-controller-contract'
 import type {
   RuntimeLeafRecord,
@@ -25,7 +26,11 @@ export type DaemonLaunchNotesHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getLeavesForPty(ptyId: string): readonly RuntimeLeafRecord[]
   watchLaunchComposer(ptyId: string, agent: TuiAgent | null): void
-  readLaunchedAgentForeground(ptyId: string, agent: TuiAgent): Promise<LaunchedAgentForeground>
+  readLaunchedAgentForeground(
+    ptyId: string,
+    agent: TuiAgent,
+    exact?: ExactAgentName
+  ): Promise<LaunchedAgentForeground>
   /** Ends an agent whose launch main no longer holds, on the pane it was seen in. */
   retireLaunchlessAgent(paneKey: string): void
 }
@@ -72,8 +77,9 @@ export class DaemonLaunchNotes {
   /** A finished command or confirmed exit; the daemon outlives main, so a reattach must not re-arm it. */
   retireHeld(ptyId: string): RuntimePtyWorktreeRecord | undefined {
     const pty = this.host.getPty(ptyId)
-    if (pty?.launchEvidence?.kind === 'held') {
-      this.host.getPtyController()?.setLaunchNote?.(ptyId, { retire: pty.launchEvidence.token })
+    const evidence = pty?.launchEvidence
+    if (evidence && evidence.kind !== 'gone' && evidence.token) {
+      this.host.getPtyController()?.setLaunchNote?.(ptyId, { retire: evidence.token })
     }
     if (pty) {
       retireLaunch(pty)
@@ -102,8 +108,10 @@ export class DaemonLaunchNotes {
     note: DaemonLaunchNote,
     agent: TuiAgent
   ): Promise<void> {
+    const job: ExactAgentName | undefined =
+      note.handoverPgid === undefined ? undefined : { named: false }
     const foreground = await this.host
-      .readLaunchedAgentForeground(pty.ptyId, agent)
+      .readLaunchedAgentForeground(pty.ptyId, agent, job)
       .catch(() => 'unknown' as const)
     // Newer evidence (a later attach, a finished command, a fresh launch) outranks this read.
     if (
@@ -113,10 +121,12 @@ export class DaemonLaunchNotes {
     ) {
       return
     }
-    if (foreground === 'shell') {
-      this.host.getPtyController()?.setLaunchNote?.(pty.ptyId, { retire: note.launchToken })
-      retireLaunch(pty)
-    } else if (foreground === 'agent' && pty.launchAgent === agent) {
+    const agentInFront = foreground === 'agent' && pty.launchAgent === agent
+    // A surviving terminal alone doesn't prove the command survived the update.
+    const unproven = job && !(agentInFront && job.named && job.foregroundPgid === note.handoverPgid)
+    if (foreground === 'shell' || unproven) {
+      this.retireHeld(pty.ptyId)
+    } else if (agentInFront) {
       holdLaunch(pty, incarnationId, { agent, token: note.launchToken, config: note.launchConfig })
     }
   }

@@ -97,11 +97,9 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
     args.request.nameWasGenerated === true && isGeneratedWorktreeCreateName(sanitizedName)
   const exactName = args.request.branchIntent === 'create-exact'
   const retiredNameRegistry =
-    shouldRetireGeneratedName &&
-    args.store?.getRetiredWorktreeNameRegistry &&
-    args.store.mergeRetiredWorktreeNames
+    shouldRetireGeneratedName && args.store
       ? await getRetiredNameRegistryForRepo(
-          args.store as Parameters<typeof getRetiredNameRegistryForRepo>[0],
+          args.store,
           args.repo,
           args.store.getRepos(),
           args.settings

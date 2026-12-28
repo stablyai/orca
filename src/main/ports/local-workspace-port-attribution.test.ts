@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { attributePortToWorkspace } from './local-workspace-port-attribution'
+import { attributePortToWorkspace, enrichPort } from './local-workspace-port-attribution'
 
 function workspace(id: string, path: string) {
   return { id, repoId: 'repo', displayName: id, path }
@@ -51,5 +51,17 @@ describe('attributePortToWorkspace path separators', () => {
     expect(
       attributePortToWorkspace({ commandLine: 'node \\REPO\\app\\server.js' }, workspaces)
     ).toMatchObject({ worktreeId: 'repo', confidence: 'command' })
+  })
+})
+
+describe('enrichPort process label', () => {
+  it.each([
+    ['web-app', 'web-app'],
+    ['node server.js --token=secret', 'node'],
+    ['TOKEN=secret', 'node'],
+    ['Electron', 'node']
+  ])('shows a node title but never its arguments: %s', (commandLine, expected) => {
+    const port = { host: '127.0.0.1', port: 3000, processName: 'node', commandLine }
+    expect(enrichPort({ port, owner: undefined }, undefined).processName).toBe(expected)
   })
 })

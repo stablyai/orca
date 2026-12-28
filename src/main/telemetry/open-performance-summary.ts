@@ -56,6 +56,9 @@ function countKeyFor(input: OpenPerformanceCountInput): OpenPerformanceCountKey 
     seenChatLoad = true
     return `chat_failed_${input.reason}`
   }
+  if (input.kind === 'chat_failed_recovered') {
+    return 'chat_failed_recovered'
+  }
   if (input.kind === 'workspace') {
     return `${input.first ? 'workspace_first' : 'workspace_repeat'}_${input.band}`
   }
@@ -88,6 +91,20 @@ export function flushOpenPerformanceSummary(): boolean {
     ...(bucket ? { workspace_count_bucket: bucket } : {}),
     ...pending
   })
+}
+
+export function recordChatWriterReplacedReadOnly(): boolean {
+  if (!session?.isEligible()) {
+    clearOpenPerformanceSummary()
+    return false
+  }
+  const day = utcDayString(Date.now())
+  if (usageDay !== null && usageDay !== day) {
+    flushOpenPerformanceSummary()
+  }
+  usageDay = day
+  counts.chat_writer_replaced_readonly = (counts.chat_writer_replaced_readonly ?? 0) + 1
+  return true
 }
 
 export function recordOpenPerformanceCount(payload: unknown): boolean {

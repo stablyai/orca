@@ -11,7 +11,7 @@ const GRID = { cols: 80, rows: 24 }
 
 function createRuntime(): OrcaRuntimeService {
   const runtime = new OrcaRuntimeService()
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,
@@ -21,8 +21,12 @@ function createRuntime(): OrcaRuntimeService {
 }
 
 function establishProviderOffset(runtime: OrcaRuntimeService, ptyId: string, offset: number): void {
-  runtime.onPtyData(ptyId, 'x'.repeat(offset), 1)
-  runtime.synchronizePtyOutputSequenceFromProvider(ptyId, { value: 0, generation: 'reset' }, offset)
+  runtime.parts.ingestion.onPtyData(ptyId, 'x'.repeat(offset), 1)
+  runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(
+    ptyId,
+    { value: 0, generation: 'reset' },
+    offset
+  )
 }
 
 describe('continued attach snapshotSeq during live output', () => {
@@ -37,7 +41,7 @@ describe('continued attach snapshotSeq during live output', () => {
       const provider = {
         spawn: async () => {
           // Advance main's sequence past beforeAttach while the attach RPC is in flight.
-          runtime.onPtyData(ptyId, 'a'.repeat(30), 2)
+          runtime.parts.ingestion.onPtyData(ptyId, 'a'.repeat(30), 2)
           return {
             id: ptyId,
             isReattach: true,
@@ -60,12 +64,12 @@ describe('continued attach snapshotSeq during live output', () => {
         worktreeId: WORKTREE_ID
       })
 
-      expect(runtime.getPtyOutputSequence(ptyId)).toBe(offset + 30)
+      expect(runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(offset + 30)
       expect(adopted?.result.snapshotSeq).toBe(offset + daemonSnapshotSeq)
       expect(adopted?.result.snapshotKittyKeyboardFlags).toBe(1)
     } finally {
       clearProviderPtyState(ptyId, { exitProven: true })
-      await runtime.onPtyExit(ptyId, 0)
+      await runtime.parts.exits.onPtyExit(ptyId, 0)
     }
   })
 })

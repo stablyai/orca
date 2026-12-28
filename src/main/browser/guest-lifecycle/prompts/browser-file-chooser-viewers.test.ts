@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { WebContents } from 'electron'
 import { describe, expect, it } from 'vitest'
-import type { BrowserFileChooserRequest } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserFileChooserRequest } from '#shared/browser/runtime/runtime-browser-contracts'
 import {
   addBrowserFileChooserViewer,
   answerBrowserFileChooser,

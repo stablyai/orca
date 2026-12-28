@@ -29,7 +29,7 @@ import { usageBarFill } from '../../../../accounts/usage/UsageBar'
 import { useUsagePercentageDisplay } from '../../../../accounts/usage/usage-percentage-display-preference'
 import type { ProviderRateLimits } from '../../../../accounts/accounts-snapshot'
 import { mobileUsageLimitClock } from '../../../../bots/core/mobile-usage-limit-copy'
-import { useHostConnectionInputs } from '../../../../transport/connection/client-context-connection-metrics'
+import { useLastConnectedAt } from '../../../../transport/connection/client-context-connection-metrics'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { hostRpcErrorText } from '../../../../transport/rpc/rpc-refusal-message'
@@ -145,7 +145,7 @@ function MobileChatProviderAccountSheet({
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const { hostId, client, connState } = host
-  const { lastConnectedAt } = useHostConnectionInputs(hostId)
+  const lastConnectedAt = useLastConnectedAt(hostId)
   const accounts = useMobileAccountsSnapshot({ hostId, client, connState, lastConnectedAt })
   const { snapshot, error } = accounts
   const saved = accounts.orderedAccounts[provider]

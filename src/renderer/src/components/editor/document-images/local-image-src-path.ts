@@ -1,6 +1,7 @@
 import { repositoryRootHref } from '@/lib/editor/markdown/markdown-internal-links'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { getRemoteFileArgs } from '@/runtime/files/runtime-file-routing'
+import type { WorktreeFileChangeEventDetail } from '@/runtime/files/watching/worktree-file-change-event'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { isCommittedAgentSessionAttachmentPath } from '../../../../../shared/agent-session/agent-session-attachments'
 import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
@@ -110,6 +111,17 @@ export function getLocalImageCacheKey(
     rootPath ?? '',
     absolutePath
   ].join('\0')
+}
+
+/** Hosts can share a path. A runtime's changes name no SSH connection, so there its environment decides. */
+export function isLocalImageCacheKeyOnChangedHost(
+  key: string,
+  { payload, runtimeEnvironmentId }: WorktreeFileChangeEventDetail
+): boolean {
+  const [keyEnvironmentId, , keyConnectionId] = key.split('\0', 3)
+  return runtimeEnvironmentId === null
+    ? keyEnvironmentId === 'client' && keyConnectionId === (payload.connectionId ?? 'local')
+    : keyEnvironmentId === runtimeEnvironmentId
 }
 
 /** The file an image names, and the repository copy that wins over it when the source is root-relative. */

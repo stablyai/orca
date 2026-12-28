@@ -5,7 +5,10 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { emptyCodexAccountsState } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
-import { selectCodexProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
+import {
+  readCodexAccountsIfSwitched,
+  selectCodexProviderAccount
+} from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { useProviderAccountList } from './use-provider-account-list'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -131,7 +134,13 @@ export function useCodexSwitcherController(
         accountId,
         runtime: target.runtime,
         wslDistro: target.wslDistro
-      })
+      }).catch((error: unknown) =>
+        readCodexAccountsIfSwitched(
+          runtimeTarget,
+          error,
+          (accounts) => getCodexStatusActiveId(accounts, target) !== previousActiveAccountId
+        )
+      )
       recordFeatureInteraction('codex-account-switching')
       setAccounts(next)
       // Why: remote selections live on the server; local GlobalSettings are untouched, so refetching is pure churn.

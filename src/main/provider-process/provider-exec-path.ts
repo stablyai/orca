@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 
 export function resolveProviderExecPath(platform: NodeJS.Platform = process.platform): string {
   const app = getAppEnvironment()

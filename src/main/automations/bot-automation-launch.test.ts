@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createAutomationLaunchGate } from './launch/automation-launch-gate'
 import type {
@@ -140,7 +141,8 @@ async function launch(
       deliver: async () => ({ status: 'completed', outputSnapshot: null }),
       couldNotStart: () => {}
     },
-    overrides?.threads
+    overrides?.threads,
+    () => BOT_WORK_CHOICE_DEFAULTS
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test run reads only these fields.
   const automation = {
@@ -237,7 +239,11 @@ describe('Slack thread automation adoption propagates validated slackPlace', () 
     const target: AutomationBotTarget = { botId: bot.id, runsIn: 'new', resultsTo: 'thread' }
     const place = { teamId: 'T1', channelId: 'C1', threadTs: '1800000000.000100' }
 
-    await launch(target, { run: { trigger: 'event', event: slackEvent() }, threads })
+    await launch(target, {
+      run: { trigger: 'event', event: slackEvent({ account: 'user-a' }) },
+      threads
+    })
+    expect(adopted[0]!.chat.account).toBe('user-a')
     await launch(target, {
       run: {
         trigger: 'event',

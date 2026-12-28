@@ -3,22 +3,18 @@
  * Its caller has already ruled out a chat; a failed, partial or unreadable check proves nothing.
  */
 import { isAbsolute } from 'node:path'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { isShareOutsideWslDistro } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
-import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
-import {
-  composeWorktreeId,
-  splitWorktreeId,
-  worktreeIdsEqual
-} from '../../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { isShareOutsideWslDistro } from '#shared/wsl-move/wsl-mapped-drive-paths'
+import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
+import { composeWorktreeId, splitWorktreeId, worktreeIdsEqual } from '#shared/worktree/id'
 import { listWorktreeGraphSharedStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
 import {
   areWorktreePathsEqual,
@@ -32,6 +28,7 @@ import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-wo
 import { getPathOps } from '../../../workspaces/removal/worktree-removal-home-guard'
 import type { WslDistroRunningState } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { wslMappedDriveDistroForPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
+import { isDirectoryStat } from '../../../workspaces/removal/worktree-orphan-gitdir-proof'
 import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 
 // Why: each check can spawn wsl.exe, and stale rows pile up over time.
@@ -146,7 +143,11 @@ async function isRemovedWorkspace(
   // A project saved through a link is listed, and paused, under its real path.
   const listedPath = await listing.pathOf(await access.realPath(worktreePath))
   if (listedPath === null) {
-    return true
+    // The folder may now hold an independent clone, or a marker Git could not read.
+    return (
+      marker.kind === 'file' ||
+      isDirectoryStat(await access.statPath(getPathOps(worktreePath).join(worktreePath, '.git')))
+    )
   }
   const listedId = composeWorktreeId(repo.id, listedPath)
   // It can have been opened again since an earlier attempt paused it.

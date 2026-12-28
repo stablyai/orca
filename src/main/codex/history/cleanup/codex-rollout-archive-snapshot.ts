@@ -1,8 +1,8 @@
 import { readdir, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { codexPhysicalRolloutId } from '../../../native-chat/transcript-history/codex/codex-rollout-history-source'
-import { hasErrorCode } from '../../../../shared/errors/errno-code'
+import { hasErrorCode } from '#shared/errors/errno-code'
 
 export type ResolvedRoot = { kind: 'path'; path: string } | { kind: 'failed' }
 

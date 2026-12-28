@@ -11,6 +11,7 @@ import {
   persistWorktreeCreationBase,
   trackSameNameRemoteBase
 } from '../../../git/worktrees/creation/worktree-add'
+import { REMOVAL_STAT_ARGS } from '../../../git/worktrees/removal/worktree-removal-preflight'
 import { addMemberWorktreeOrUndo } from './task-folder-member-worktree-add'
 import { chosenRemoteDefaultBase, taskFolderBaseCandidates } from './task-folder-remote-base'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
@@ -74,6 +75,7 @@ export async function runTaskFolderGit(cwd: string, args: readonly string[]): Pr
 
 export async function isTaskFolderGitDirty(checkoutPath: string): Promise<boolean> {
   const status = await runTaskFolderGit(checkoutPath, [
+    ...REMOVAL_STAT_ARGS,
     'status',
     '--porcelain',
     '--untracked-files=normal',

@@ -1,3 +1,4 @@
+import { claudeTeammateTasksForRestart } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
 import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
 import { AGENT_STATUS_HYDRATE_MAX_AGE_MS as HYDRATE_MAX_AGE_MS } from '#shared/agent-status/contracts/agent-status-freshness'
 import { KeyedDeadlines } from '#shared/collections/keyed-deadlines'
@@ -28,6 +29,7 @@ export class LastStatusDocument {
   constructor(
     private readonly parts: {
       rows: HookListenerState['lastStatusByPaneKey']
+      claudeRosters: HookListenerState['claudeSubagentRosterByPaneKey']
       authority: LaunchAuthority
       exits: Map<string, AgentExitEvidence>
       placementKeepsRow: (row: EnrichedAgentHookEventPayload) => boolean
@@ -116,8 +118,22 @@ export class LastStatusDocument {
       entries[paneKey] = {
         ...(turnBootId ? { turnBootId } : {}),
         ...persistedPayload,
+        claudeTeammateTasks:
+          persistedStatus.agentType === 'claude'
+            ? claudeTeammateTasksForRestart(
+                this.parts.claudeRosters.get(paneKey),
+                persistedStatus.subagents
+              )
+            : undefined,
         agentPresence: toSavedAgentPresence(persistedPayload.agentPresence),
-        payload: persistedStatus,
+        payload: {
+          ...persistedStatus,
+          // The watch ends with this runtime; only a new hook starts another.
+          mainAgent: persistedStatus.mainAgent && {
+            ...persistedStatus.mainAgent,
+            shellEndWatched: undefined
+          }
+        },
         ...(launchTokenHash ? { launchTokenHash } : {}),
         ...(enrichedPayload.attachedFrom
           ? {

@@ -57,6 +57,7 @@ describe('useMobileStructuredHarnessSwitch', () => {
 
   function Harness(props: HookProps) {
     current = useMobileStructuredHarnessSwitch({
+      client: null,
       sessionKey: props.sessionKey ?? 'session-key-1',
       sessionId: props.sessionId ?? 'session-1',
       composerScopeKey: DRAFT_SCOPE,

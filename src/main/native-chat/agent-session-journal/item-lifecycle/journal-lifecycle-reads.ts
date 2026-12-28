@@ -1,7 +1,7 @@
 import type {
   AgentJournalMessageItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 
 /** The live epoch with the sends accepted after an offer's cursor, read together. */
 export type JournalRestartProgress = {

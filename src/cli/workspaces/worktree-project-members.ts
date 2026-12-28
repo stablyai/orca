@@ -10,6 +10,7 @@ import {
   relativePathInsideRoot
 } from '#shared/file-access/cross-platform-path'
 import type { Project, ProjectHostSetup, ProjectMember } from '#shared/project/project-types'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeRepoList } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { normalizeTypedName, stripWrappingQuotes } from '#shared/text/typed-name-normalization'
 import { getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
@@ -169,7 +170,8 @@ export async function resolveSelectedProjectGitMemberIds(
     )
   }
   const repos = project.members?.some((member) => member.repoId)
-    ? (await client.call<RuntimeRepoList>('repo.list')).result.repos
+    ? (await client.call<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>('repo.list'))
+        .result.repos
     : []
   return selectProjectGitMemberIds(selectors, project, setup, repos)
 }

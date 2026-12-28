@@ -6,7 +6,7 @@ import {
 import type {
   RuntimeMobileSessionTabCloseResult,
   RuntimeMobileSessionTabsResult
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 /** The list a close names, resolved once (`sessionTabCloseTarget`): a watched list's person's, or the
  *  caller's own on their device. */

@@ -165,7 +165,12 @@ export function dropBotMemoryFact(text: string, fact: string): { text: string; d
 }
 
 /** A fact line, and the non-blank line it followed (null: the top of the file). */
-export type BotMemoryLine = { line: string; after: string | null }
+export type BotMemoryLine = {
+  line: string
+  after: string | null
+  /** An Undo put it back in Orca's record only: the file already had the fact. */
+  alreadyInFile?: boolean
+}
 
 /** What a write did to MEMORY.md's facts, by their words: dates, marks and spacing aside. */
 export type BotMemoryChange = { added: BotMemoryLine[]; removed: BotMemoryLine[] }

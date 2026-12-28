@@ -65,6 +65,7 @@ export function buildRuntimeMobileOpenFilesProjection(openFiles: AppState['openF
               mode: file.mode,
               diffSource: file.diffSource,
               branchOldPath: file.branchOldPath,
+              stagedInSubmodule: file.stagedInSubmodule,
               isDirty: file.isDirty,
               mirroredFromRuntimeSession: file.mirroredFromRuntimeSession,
               isUntitled: file.isUntitled,

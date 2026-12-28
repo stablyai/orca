@@ -103,7 +103,7 @@ export function usePairedServerRig() {
       undefined
     )
     vi.spyOn(runtime, 'listAutomationRuns').mockReturnValue([])
-    runtime.setOrchestrationDb(db)
+    runtime.parts.crew.setOrchestrationDb(db)
     return {
       db,
       runtime,

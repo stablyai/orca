@@ -17,17 +17,18 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { defineMethod, InvalidArgumentError } from '../../core'
 import { readBotTurnOrigin } from '../orchestration/messaging/bot-turn-origin'
 import { wakeReplyPlace } from '../../../../bots/connectors/bot-wake-reply-place'
+import { noteSentFiles, sendingFile } from '../../../../bots/connectors/bot-note-sent-files'
 import { botTurnFor } from '../../../../bots/turns/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
-import { CONNECTOR_ACT_METHOD } from '../connector-act'
+import { CONNECTOR_ACT_METHOD } from './connector-act'
 import { connectorPostAttempts } from '../../../../external-conversations/connector-post-attempts'
 import {
   connectorAcknowledgement,
   observeSlackAction
 } from '../../../../external-conversations/connector-acknowledgement'
-import { CONNECTOR_REACT_METHOD } from '../connector-react'
+import { CONNECTOR_REACT_METHOD } from './connector-react'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { CONNECTOR_LEAVE_THREAD_METHOD } from '../connector-leave-thread'
+import { CONNECTOR_LEAVE_THREAD_METHOD } from './connector-leave-thread'
 import { splitSlackHtmlReply } from '../../../../../shared/connectors/slack-html-reply'
 import type { ConnectorCloudFeature } from '../../../../../shared/connector-cloud-features'
 import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
@@ -42,8 +43,8 @@ import {
 import { wakeReplyDrainers } from '../../../../external-conversations/connector-replies-filled'
 import { postToOwner } from '../../../../local-connectors/post-to-owner'
 import { sendLocalFiles } from '../../../../local-connectors/outbound-files'
-import { namedOrCallerBot } from '../bots-caller-bot'
-import { localTextOnlyRefusal } from '../connector-act-error'
+import { namedOrCallerBot } from '../bots/access/caller-bot'
+import { localTextOnlyRefusal } from './connector-act-error'
 
 export function requireSeam(
   runtime: Pick<OrcaRuntimeService, 'getExternalConversationSeam'>
@@ -97,6 +98,8 @@ export const CONNECTOR_METHODS = [
         }
         const journal = getStructuredAgentSessionHost()?.deps.store.connectorReplies()
         if (files?.length) {
+          const sending = await Promise.all(files.map(({ path }) => sendingFile(path)))
+          const own = sessionCallerOf(context.orchestrationCaller)?.sessionId
           return sendLocalFiles({
             runtime: context.runtime,
             journal,
@@ -104,7 +107,12 @@ export const CONNECTOR_METHODS = [
             replyId,
             target: { ...target, turnId: target.turnId },
             text,
-            files
+            files,
+            onSent: async (count) => {
+              if (own && 'sessionId' in params && own === params.sessionId) {
+                await noteSentFiles(own, { id: replyId, text, files: sending.slice(0, count) })
+              }
+            }
           })
         }
         await queueLocalReply(journal, {

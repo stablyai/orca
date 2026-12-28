@@ -2,7 +2,7 @@ import {
   getSecretStore,
   hasSecretStore,
   type SecretStore
-} from '../../../shared/secure-storage/secret-store'
+} from '#shared/secure-storage/secret-store'
 import { stageCredentialFile } from '../credential-file-io'
 
 /** Returns the host SecretStore only when real OS-keychain or host-key encryption is active (rejects Linux basic_text). */

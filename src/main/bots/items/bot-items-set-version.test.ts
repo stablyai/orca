@@ -52,3 +52,29 @@ it('keeps an owner answer, item history, and outgoing mail intact when an older 
     store.dispose()
   }
 })
+
+it('says a write moved the item to Needs you, by its status in the write itself', () => {
+  const store = BotItemsStore.open(':memory:')
+  try {
+    const chat = { kind: 'bot', botId: 'designer', chatId: 'item-chat' } as const
+    const { uid } = store.add(
+      {
+        ownerBotId: chat.botId,
+        chatId: chat.chatId,
+        source: { kind: 'chat', title: 'Design' },
+        title: 'Revise the design',
+        status: 'working',
+        links: []
+      },
+      chat
+    )
+    const ask = (comment: string) => store.set(uid, { status: 'needs_you', comment }, chat)
+    expect(ask('Which design?').asked).toBe(true)
+    expect(ask('Or which color?').asked).toBeUndefined()
+    // The owner's answer moves it on before the next ask lands.
+    store.ownerComment(uid, 'Blue.', { kind: 'owner' })
+    expect(ask('Which blue?').asked).toBe(true)
+  } finally {
+    store.dispose()
+  }
+})

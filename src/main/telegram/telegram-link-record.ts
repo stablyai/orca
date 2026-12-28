@@ -178,7 +178,6 @@ export function toTelegramBotStatus(
     canReadAllGroupMessages: c.canReadAllGroupMessages,
     canJoinGroups: c.canJoinGroups,
     hasTopicsEnabled: c.hasTopicsEnabled,
-    pollState: d?.pollState ?? 'disconnected',
-    lastError: d?.lastError
+    pollState: d?.pollState ?? 'disconnected'
   }
 }

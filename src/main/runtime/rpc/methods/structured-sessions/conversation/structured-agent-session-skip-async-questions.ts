@@ -1,4 +1,4 @@
-import { SkipAsyncQuestionsParams } from '../../../../../../shared/rpc-contract/structured-agent-session/skip-async-questions-params'
+import { SkipAsyncQuestionsParams } from '#shared/rpc-contract/structured-agent-session/skip-async-questions-params'
 import { defineMethod } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 

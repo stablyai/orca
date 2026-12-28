@@ -57,7 +57,8 @@ export const gitUpstreamStatusSchema = z.looseObject({
   hasConfiguredPushTarget: z.boolean().optional(),
   behindCommitsArePatchEquivalent: z.boolean().optional(),
   headOid: salvagedOptional('headOid', z.string()),
-  upstreamOid: salvagedOptional('upstreamOid', z.string())
+  upstreamOid: salvagedOptional('upstreamOid', z.string()),
+  formerBranchTip: salvagedOptional('formerBranchTip', z.string())
 })
 
 // Only entries is read unguarded; salvage malformed rows and optional fields instead of failing the screen.

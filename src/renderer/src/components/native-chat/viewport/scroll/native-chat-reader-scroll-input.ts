@@ -71,7 +71,8 @@ function gestureLeavesEnd(gesture: ReaderGesture, transcript: HTMLElement): bool
 }
 
 type ReaderScrollCallbacks = {
-  onReaderScroll: () => void
+  /** No gesture when a find step scrolls for the reader. */
+  onReaderScroll: (gesture?: ReaderGesture) => void
   /** The same gesture, for whatever was still moving the transcript to yield to it. */
   onTakeScroll?: () => void
   onLeaveEnd: () => void
@@ -96,7 +97,7 @@ export function nativeChatReaderScrollInputHandlers({
     const transcript = event.currentTarget
     if (gestureReachesTranscript(event.target, transcript, readerGestureDirection(gesture))) {
       if (gesture.kind !== 'content-press' && gesture.kind !== 'touch-drag') {
-        onReaderScroll()
+        onReaderScroll(gesture)
       }
       if (gestureLeavesEnd(gesture, transcript)) {
         onLeaveEnd()
@@ -116,7 +117,7 @@ export function nativeChatReaderScrollInputHandlers({
     },
     // A drag has no direction to check against nested scrollers, so it always ends pending navigation.
     onTouchMove: (event) => {
-      onReaderScroll()
+      onReaderScroll({ kind: 'touch-drag' })
       report({ kind: 'touch-drag' }, event)
     },
     onKeyDown: (event) => {
@@ -165,10 +166,13 @@ export function useNativeChatReaderScrollInput(
   /** A find step moves the transcript for the reader, so it ends following like a gesture. */
   revealFindMatch: (match: Range, bar: DOMRectReadOnly | null) => void
 } {
-  const onReaderScroll = useCallback(() => {
-    onScrollInput()
-    onTakeScroll?.()
-  }, [onScrollInput, onTakeScroll])
+  const onReaderScroll = useCallback(
+    (gesture?: ReaderGesture) => {
+      onScrollInput(gesture)
+      onTakeScroll?.()
+    },
+    [onScrollInput, onTakeScroll]
+  )
   const scrollerProps = useMemo(
     () =>
       nativeChatReaderScrollInputHandlers({
@@ -192,7 +196,7 @@ export function useNativeChatReaderScrollInput(
         }
         return
       }
-      onReaderScroll()
+      onReaderScroll(gesture)
       onScrollGesture(gesture)
     },
     [onLeaveEnd, onReaderAct, onScrollGesture, onReaderScroll, scrollRef]

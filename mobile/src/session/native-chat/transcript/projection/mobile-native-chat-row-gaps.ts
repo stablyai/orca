@@ -3,6 +3,7 @@
 import * as Chat from '../../../../../../src/shared/native-chat/native-chat-types'
 import { splitNativeChatBlocks } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-fold'
 import { nativeChatAskRunBlocks } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-row'
+import { isNativeChatThought } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-narration'
 import {
   deriveNativeChatRowContent,
   isBlankTextBlock
@@ -82,7 +83,7 @@ export function mobileNativeChatRowParts(
   message: Chat.NativeChatMessage,
   workRun?: readonly Chat.NativeChatMessage[]
 ): MobileNativeChatRowParts {
-  const isReasoning = message.role === 'reasoning'
+  const isReasoning = isNativeChatThought(message)
   if (isReasoning && !workRun) {
     return { lead: 'line', lines: false }
   }
@@ -222,7 +223,7 @@ export function mobileNativeChatContentEdges(
       ? { top: 'line', bottom: 'line' }
       : { top: 'card', bottom: 'card' }
   }
-  if (message.role === 'reasoning' && !row.workRun) {
+  if (isNativeChatThought(message) && !row.workRun) {
     const draws =
       deriveNativeChatRowContent(message.blocks).markdown.trim().length > 0 && !row.liveReasoning
     return draws ? { top: 'line', bottom: 'line' } : null

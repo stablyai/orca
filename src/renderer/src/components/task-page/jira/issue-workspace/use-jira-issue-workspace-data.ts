@@ -27,7 +27,6 @@ export function useJiraIssueWorkspaceData({
   const [issueLoading, setIssueLoading] = useState(false)
   const [priorities, setPriorities] = useState<JiraPriority[]>([])
   const [pendingField, setPendingField] = useState<string | null>(null)
-  const [titleDraft, setTitleDraft] = useState('')
   const [labelsDraft, setLabelsDraft] = useState('')
   // The labels as last filled in, so a label a teammate adds later never counts as removed here.
   const [labelsSource, setLabelsSource] = useState('')
@@ -75,7 +74,6 @@ export function useJiraIssueWorkspaceData({
     optimisticCommentsRef.current = []
     editedFieldsRef.current = new Set()
     setFullIssue(issue)
-    setTitleDraft(issue.title)
     setLabelsDraft(issue.labels.join(', '))
     setComments([])
     setCommentsError(null)
@@ -90,9 +88,6 @@ export function useJiraIssueWorkspaceData({
         }
         const edited = new Set(editedFieldsRef.current)
         setFullIssue((current) => mergeJiraIssueHydration(result, current, edited))
-        if (!edited.has('title')) {
-          setTitleDraft((draft) => (draft === issue.title ? result.title : draft))
-        }
         if (!edited.has('labels')) {
           setLabelsDraft((draft) =>
             draft === issue.labels.join(', ') ? result.labels.join(', ') : draft
@@ -155,8 +150,6 @@ export function useJiraIssueWorkspaceData({
     setLabelsSource,
     setPendingField,
     setPriorities,
-    setTitleDraft,
-    titleDraft,
     unsentComment
   }
 }

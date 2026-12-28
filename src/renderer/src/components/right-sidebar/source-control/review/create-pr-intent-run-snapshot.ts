@@ -133,7 +133,7 @@ export function createCreatePrIntentRunSnapshot({
     if (stagePaths.length === 0 && !listingIsCapped) {
       return true
     }
-    const operation = bulkOperation.begin(operationTarget.worktreeId)
+    const operation = bulkOperation.begin(operationTarget.worktreeId, 'stage')
     try {
       const context = operationGitContext(operationTarget)
       // A capped listing cannot name every change, so the host stages what it sees.

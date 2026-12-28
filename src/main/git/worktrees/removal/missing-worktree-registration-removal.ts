@@ -1,5 +1,4 @@
-import { randomUUID } from 'node:crypto'
-import { lstat, rename, rmdir } from 'node:fs/promises'
+import { lstat, mkdtemp, rename, rmdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
   throwIfSignalAborted,
@@ -16,6 +15,7 @@ import { SUBMODULE_REMOVAL_REFUSAL } from '../../../../shared/worktree/removal/r
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
+import { readWorktreeAdminHead } from '../catalog/worktree-list-reader'
 import { translateWslOutputPath } from '../../command-runner/host-routing/wsl-path-translation'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
@@ -138,11 +138,14 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
   throwIfSignalAborted(options.signal)
 
   const worktreesAdminParent = dirname(adminDir)
-  // Stage outside `worktrees/` so Git no longer lists it while we re-verify and dispose the private copy.
-  const stagedDir = join(dirname(worktreesAdminParent), `.orca-pruning-worktree-${randomUUID()}`)
+  // Keep the same depth outside worktrees/ so Git can resolve the staged entry's relative commondir.
+  const stagingRoot = await mkdtemp(join(dirname(worktreesAdminParent), '.orca-pruning-worktree-'))
+  const stagedDir = join(stagingRoot, 'admin')
   try {
+    throwIfSignalAborted(options.signal)
     await rename(adminDir, stagedDir)
   } catch (error) {
+    await rmdir(stagingRoot).catch(() => {})
     if (isDefinitiveAbsence(error)) {
       return
     }
@@ -166,9 +169,10 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
   } catch (error) {
     // A concurrent checkout, repair, lock, or submodule appeared: put the admin entry back untouched.
     await rename(stagedDir, adminDir).catch(() => {})
+    await rmdir(stagingRoot).catch(() => {})
     throw error
   }
-  await removeTree(stagedDir, { signal: options.signal })
+  await removeTree(stagingRoot, { signal: options.signal })
   await rmdir(worktreesAdminParent).catch(() => {})
   invalidateSparseCheckoutState(repoPath, worktreePath)
   bumpWorktreeScanGeneration(repoPath)
@@ -195,9 +199,7 @@ export async function preserveStagedWorktreeDetachedHead(
   fallback: { branch: string; head: string },
   options: GitWorktreeExecOptions
 ): Promise<RemoveWorktreeResult | undefined> {
-  const raw = stagedDir
-    ? (await readGitAdminFile(join(stagedDir, 'HEAD'), options.signal))?.trim()
-    : null
+  const raw = stagedDir ? await readWorktreeAdminHead(stagedDir, options) : null
   const head =
     raw && !raw.startsWith('ref:') ? raw : !raw && !fallback.branch ? fallback.head.trim() : null
   if (!head || !isFullGitObjectId(head) || /^0+$/.test(head)) {

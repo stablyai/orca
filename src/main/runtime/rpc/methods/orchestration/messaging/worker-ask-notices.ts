@@ -3,14 +3,16 @@
 
 import type { RuntimeKey } from '../../../../construction/runtime-key'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { AgentMailPart } from '../../../../orchestration/mailbox/agent-mail-part'
+import type { AgentResumePart } from '../../../../agent-session/lifecycle/agent-resume-part'
 import type { QuestionNoticeWriter } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { encodeFederatedControlMessage } from '../../../../orchestration/legacy-remote/federation-control-message'
 import { deliverQuestionAnswer } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
 import { armStrandedDispatchMailCheck } from './send-delivery-hold'
-import { currentRunCoordinatorSessionAddressSql } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
+import { currentRunCoordinatorAddressesSql } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
 import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 
-const COORDINATOR_ADDRESSES = `(r.coordinator_handle, ${currentRunCoordinatorSessionAddressSql('r')})`
+const COORDINATOR_ADDRESSES = currentRunCoordinatorAddressesSql('r')
 
 // A Run's ask is held only by its current coordinator's mail to the asker threaded to that question,
 // here or relayed to a paired computer. A reply ends the hold, as does the Run losing that
@@ -44,14 +46,21 @@ export function workerAskNotices(
     Pick<
       OrcaRuntimeService,
       | 'getOrchestrationDb'
-      | 'notifyMessageArrived'
       | 'notifyMessageWaiters'
-      | 'hasMessageWaiterFor'
       | 'ensureOrchestrationFederationRelay'
-      | 'readTerminalMailHold'
-      | 'waitForMailHoldVerdict'
       | 'getTerminalOrchestrationCliTarget'
-    >,
+    > & {
+      parts: {
+        mail: Pick<
+          AgentMailPart,
+          | 'notifyMessageArrived'
+          | 'hasMessageWaiterFor'
+          | 'readTerminalMailHold'
+          | 'waitForMailHoldVerdict'
+        >
+        resume: Pick<AgentResumePart, 'readSleepingMailHold'>
+      }
+    },
   taker: string
 ): QuestionNoticeWriter {
   const db = runtime.getOrchestrationDb()

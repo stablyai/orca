@@ -1,6 +1,6 @@
 // A teammate's messages held in Orca Cloud for a shared agent's host: where a send goes, the held
 // states the cloud reports, and Send again for one the host refused.
-import { UNKNOWN_SHARE_REFUSAL } from '../../../shared/connector-share-contract'
+import { UNKNOWN_SHARE_REFUSAL } from '#shared/connector-share-contract'
 import { agentShareCloudReason, reportAgentShareFailure } from '../../telemetry/agent-share-failure'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -10,14 +10,14 @@ import {
   SHARED_HOSTS_HOLD_WHILE_AWAY,
   type SharedBotHeldState,
   type SharedBotHeldView
-} from '../../../shared/bots/shared-with-me/shared-bot-hosts'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RpcResponse } from '../../../shared/remote-runtime/rpc/rpc-response-shape'
-import { SendParams } from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+} from '#shared/bots/shared-with-me/shared-bot-hosts'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RpcResponse } from '#shared/remote-runtime/rpc/rpc-response-shape'
+import { SendParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import {
   sharedBotHeldChat,
   sharedBotHeldRefusal
-} from '../../../shared/bots/shared-with-me/shared-bot-held-routing'
+} from '#shared/bots/shared-with-me/shared-bot-held-routing'
 import { sharedBotFailure, sharedBotOffline } from './shared-bot-host-answers'
 import { handOffSharedBotMessage, type HandOffResult } from './shared-bot-hand-off'
 import {
@@ -38,7 +38,7 @@ import {
   type SharedBotHeldAttachment
 } from './shared-bot-held-uploads'
 import type { SharedBotsCloud } from './shared-bots-cloud'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 // A new chat started live under the id its held messages name, and the session the host gave it.
 const NewChatParams = lazyZodSchema(() => z.looseObject({ newChatId: z.string() }))

@@ -1,4 +1,4 @@
-import { parseManualNetworkAddress } from '../../network/manual-address'
+import { parseManualNetworkAddress } from './manual-address'
 
 export const MAX_MOBILE_PAIRING_CUSTOM_ADDRESSES = 50
 

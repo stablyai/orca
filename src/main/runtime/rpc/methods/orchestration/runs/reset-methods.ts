@@ -17,8 +17,8 @@ export const ORCHESTRATION_RESET_METHODS = [
       // Removed mail may still wait as cards in chats; their send records outlive the reset until
       // those cards are deleted, and the reset never waits on that.
       const resetting = <T>(result: T): T => {
-        runtime.withdrawStaleChatMail()
-        runtime.releaseUsageLimitStalls()
+        runtime.parts.mail.withdrawStaleChatMail()
+        runtime.parts.workers.releaseUsageLimitStalls()
         return result
       }
       // Workers' records go with their Dispatches: a kept-open worker chat is then read by its stamp.
@@ -29,14 +29,14 @@ export const ORCHESTRATION_RESET_METHODS = [
       if (params.all) {
         runtime.stopOrchestrationFederationRelay()
         db.resets.resetAll()
-        runtime.disposeChatWorkerModelWaits()
+        runtime.parts.workers.disposeChatWorkerModelWaits()
         resumeOwedCancels(runtime)
         return resettingWork({ reset: 'all' })
       }
       if (params.tasks) {
         runtime.stopOrchestrationFederationRelay()
         const removed = db.resets.resetTasks()
-        runtime.disposeChatWorkerModelWaits()
+        runtime.parts.workers.disposeChatWorkerModelWaits()
         resumeOwedCancels(runtime)
         return resettingWork(removed ? { reset: 'tasks', removed } : { reset: 'tasks' })
       }
