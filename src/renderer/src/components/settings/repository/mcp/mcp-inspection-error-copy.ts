@@ -17,6 +17,11 @@ export function formatMcpConfigError(
       )
     case 'invalid-json':
       return config.errorDetail || t('settings.mcp.invalidJson', 'Invalid JSON')
+    case 'invalid-collection':
+      return t(
+        'settings.mcp.errors.invalidCollection',
+        'mcpServers must be an object keyed by server name.'
+      )
     case 'collection-too-large':
       return t(
         'settings.mcp.errors.collectionTooLarge',

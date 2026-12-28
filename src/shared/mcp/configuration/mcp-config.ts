@@ -227,7 +227,7 @@ function extractObjectAtPath(
   let current = value
   for (const segment of pathSegments) {
     if (!current || typeof current !== 'object' || Array.isArray(current)) {
-      return {}
+      return null
     }
     if (!Object.hasOwn(current, segment)) {
       return {}
