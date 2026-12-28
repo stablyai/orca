@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare preflight checks under contention with a private Git fixture
+run-name: Check test-file coverage and measure runner discovery
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Preflight wait time, test selection and cache behavior
+    name: Test-file collection and import fallback
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 12
     env:
@@ -25,223 +25,347 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 4ad266616d01b2221986dd4a86a3c7871fe619b5
+          ref: 436d6aff82603b94af839d6baf579c75e58abbd3
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
-      - name: Run baseline and PR preflight against the same occupied queue
+      - name: Check discovery, compare CLI output and measure both versions
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 4ad266616d01b2221986dd4a86a3c7871fe619b5
+          test "$(git rev-parse HEAD)" = 436d6aff82603b94af839d6baf579c75e58abbd3
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          export TMPDIR="$RUNNER_TEMP"
-          timeout 147s taskset -c "$cpus" pnpm run build:packages
-          export npm_execpath
-          npm_execpath=$(command -v pnpm)
-          export PNPM_CONFIG_OFFLINE=true npm_config_offline=true
-          cat > "$RUNNER_TEMP/harness.mjs" <<'PROBE'
-          import {execFileSync} from 'node:child_process'
-          import {cpSync,mkdirSync,mkdtempSync,writeFileSync,readFileSync,symlinkSync,existsSync,rmSync,readdirSync} from 'node:fs'
-          import {availableParallelism,tmpdir} from 'node:os'
+          export RUNDIR="$RUNNER_TEMP/check-runner"
+          mkdir -p "$RUNDIR"
+          cat > "$RUNDIR/meter.py" <<'PROBE'
+          import json, os, resource, subprocess, sys, time
+          from pathlib import Path
+          def tree_pss(pid):
+              result=0
+              pending={pid}
+              seen=set()
+              while pending:
+                  pid=pending.pop()
+                  if pid in seen:continue
+                  seen.add(pid)
+                  p=Path('/proc',str(pid))
+                  try:
+                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
+                      result+=sum(int(l.split()[1]) for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
+                      for task in (p/'task').iterdir():
+                          try:pending.update(int(t) for t in (task/'children').read_text().split())
+                          except OSError:pass
+                  except OSError:pass
+              return result/1024
+
+          import ctypes
+          # Capture esbuild CPU even if the client exits before its service is reaped.
+          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
+          kind,label=sys.argv[1:3]
+          peak=0
+          t=time.monotonic()
+          proc=subprocess.Popen(sys.argv[3:])
+          while proc.poll() is None:
+              peak=max(peak,tree_pss(proc.pid))
+              time.sleep(.015)
+          while True:
+              try:os.wait()
+              except ChildProcessError:break
+          elapsed=time.monotonic()-t
+          if proc.returncode:sys.exit(proc.returncode)
+          r=resource.getrusage(resource.RUSAGE_CHILDREN)
+          assert peak>0
+          row=dict(kind=kind,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
+          print(row,flush=True)
+          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
+          PROBE
+          cat > "$RUNDIR/report.py" <<'PROBE'
+          import json, os
+          from statistics import mean
+          from pathlib import Path
+          rows=[json.loads(line) for line in (Path(os.environ['RUNDIR'])/'metrics').read_text().splitlines()]
+          lines=['### Test-file collection on one Linux runner','','| Version | Runs | Wall s | CPU s | Peak process RSS MiB | Tree peak MiB |','|---|---:|---:|---:|---:|---:|']
+          metrics={}
+          for v in ['before','after']:
+           subset=[r for r in rows if r['label']==v]
+           assert len(subset)==2
+           vals=[mean(r[k] for r in subset) for k in ('wall','cpu','rss','pss')]
+           metrics[v]=vals
+           t,cpu,rss,m=vals
+           lines.append(f'| {v} | {len(subset)} | {t:.3f} | {cpu:.3f} | {rss:.1f} | {m:.1f} |')
+          lines+=['','Before, after, after, before on the same two CPUs with Node 24 and CI settings. Output matched byte for byte. Both revisions also passed the same disposable Git checks for indirect and missing suites, cache behavior and runner drift. Tree peak samples proportional anonymous memory, shared memory and swap every 15 ms.','']
+          report='\n'.join(lines)
+          print(report)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(report+'\n')
+          assert all(a<b for a,b in zip(metrics['after'],metrics['before']))
+          PROBE
+          cat > "$RUNDIR/edge.mjs" <<'PROBE'
+          import { strict as assert } from 'node:assert'
+          import { mkdtempSync, readFileSync, mkdirSync, writeFileSync, rmSync, readdirSync, existsSync } from 'node:fs'
+          import { execFileSync, spawnSync } from 'node:child_process'
+          import { pathToFileURL } from 'node:url'
           import path from 'node:path'
-          import assert from 'node:assert/strict'
-          import {setTimeout as delay} from 'node:timers/promises'
-          const version = process.argv[2]
-          assert.ok(['before','after','edge','verify'].includes(version))
-          delete process.env.CI
-          delete process.env.ORCA_CHECK_CHANGED_QUEUE
-          const base=process.cwd()
-          const absolute=(name)=>path.resolve(base,'config/scripts',name)
-          const m=await import(absolute('preflight/changed-checks/check-changed-pass-cache.mjs'))
-          const {main}=await import(absolute('preflight/changed-checks/check-changed.mjs'))
-          const {acquireHostTypecheckLease}=await import(absolute('typecheck/project-execution/typecheck-host-memory-lease.mjs'))
-          const {hostLeaseDirectory}=await import(absolute('typecheck/project-execution/typecheck-host-memory-lease-store.mjs'))
-          const leaseDir=hostLeaseDirectory('check-changed')
-          assert.ok(availableParallelism()<=2)
-          assert.ok(!existsSync(leaseDir) || !readdirSync(leaseDir).length)
-          const root=mkdtempSync(path.join(tmpdir(),'sample-repo-'))
-          const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'}).trim()
-          let lease
-          const hold=async()=>{lease=await acquireHostTypecheckLease({heapGib:1,budgetGib:1,leaseDir})}
-          const release=()=>{lease?.release();lease=null}
-          const waiting=()=>readdirSync(leaseDir).some(file=>file.endsWith('.wait.json'))
-          const edit=(name,content)=>{const p=path.join(root,name);mkdirSync(path.dirname(p),{recursive:true});writeFileSync(p,content)}
-          const workflow='.github/workflows/performance-contracts.yml'
-          const doc='docs/guide.md'
-          const input='data.json'
-          const mainBranch=['--base=main']
-          const removeCache=()=>rmSync(path.join(root,m.PASS_CACHE_PATH),{force:true})
-          const out=[]
-          const log=console.log
-          console.log=(...args)=>{out.push(args.join(' '));log(...args)}
-          try{
-           git('init','-q','-b','main')
-           for(const name of ['config','src','node_modules'])symlinkSync(path.join(base,name),path.join(root,name),'dir')
-           const pack=JSON.parse(readFileSync(path.join(base,'package.json')))
-           edit('.gitignore','.cache/\nnode_modules\nsrc\nconfig\n')
-           edit('package.json',JSON.stringify({private:true,name:'preflight-sample',version:'0.0.0',scripts:{'build:packages':pack.scripts['build:packages']}})+'\n')
-           edit('pnpm-workspace.yaml','verifyDepsBeforeRun: false\n')
-           edit(doc,'# Guide\n')
-           edit(workflow,'name: first\n')
-           edit(input,'{}\n')
-           edit('reader.test.ts',"import './data.json'\n")
-           git('add','--all')
-           git('-c','user.email=fixture@localhost','-c','user.name=Fixture','commit','-q','-m','initial')
-           const head=git('rev-parse','HEAD')
-           const hash=()=>m.computePassHash(root,head,m.collectChangedFiles(root,head))
-           const restore=()=>{git('restore','--worktree','--staged','--','.');removeCache();out.length=0}
-           if(version!=='before'){
-            const {workspacePackagesCurrent}=await import(absolute('workspace-package-build/build-workspace-packages.mjs'))
-            assert.equal(workspacePackagesCurrent(root),true,'Need warm packages')
+          const version=process.argv[2]
+          const root=process.cwd()
+          const cli=path.resolve('config/scripts/ci/unit-selection/check-test-file-runners.mjs')
+          const {findUncollectedTestFiles: find, TEST_RUNNERS, findRunnerDrift}=await import(pathToFileURL(cli))
+          const { nodeServerTestPaths }=await import(pathToFileURL(path.resolve('config/scripts/node-server/qualification/node-server-test-paths.mjs')))
+          const registration="import { test } from 'vitest'\ntest('indirect', () => {})\n"
+          const hidden = 'src/foo/hidden.spec.ts'
+          const run=(main,other=registration)=>find(new Map([
+            ['src/foo/start.ts', main],
+            ['src/foo/bridge.ts',"import './hidden.spec.js'\n"],
+            [hidden,other]
+          ]),[{include:['src/foo/start.ts']}])
+          assert.deepEqual(run(''),[hidden])
+          assert.deepEqual(run("import './bridge'"),[])
+          assert.deepEqual(run("import type { Foo } from './hidden.spec'"),[hidden])
+          assert.deepEqual(run("import { type Foo } from './hidden.spec'"),[hidden])
+          assert.deepEqual(run("import { Foo } from './hidden.spec'"),[hidden])
+          assert.deepEqual(run("import './hidden.spec.ts'"),[])
+          if(version==='after')assert.deepEqual(find(new Map([['entry.test.ts',registration]]),[{include:['*.test.ts']}],()=>{throw new Error('already direct')}),[])
+          assert.deepEqual(find(new Map([['indirect.ts',registration]]),[{include:['*.test.ts']}]),['indirect.ts'])
+          assert.deepEqual(find(new Map([['run.test.ts',"import '@/indirect'"],['src/renderer/src/indirect.ts',registration]]),[{include:['*.test.ts']}]),[])
+          assert.deepEqual(find(new Map([['run.test.ts',registration]]),[{include:['*.test.ts'], exclude:['run.test.ts']}]),['run.test.ts'])
+          assert.deepEqual(find(new Map([['entry.ts',"import './other'"],['other.ts',"import './entry'\n"+registration]]),[{include:['entry.ts'],within:['*.js']}]),['other.ts'])
+          assert.deepEqual(find(new Map([['entry.ts',"import './other'"],['other.ts',"import './entry'\n"+registration]]),[{include:['entry.ts'],within:['*.ts']}]),[])
+          assert.deepEqual(find(new Map([['b.ts',registration],['a.ts',registration]]),[{include:['*.spec.ts']}]),['b.ts','a.ts'])
+          assert.equal(findRunnerDrift(TEST_RUNNERS,()=>null).length>3,true)
+          console.log('PASS runners',version,'transitive and erased imports, aliases, cycles, inclusions, exclusions, within, missing mirrors and ordering')
+          const tmp=mkdtempSync(path.join(process.env.RUNDIR,'tree-'))
+          const write=(file,text)=>{const name=path.join(tmp,file);mkdirSync(path.dirname(name),{recursive:true});writeFileSync(name,text)}
+          const env={...process.env}
+          delete env.CI
+          delete env.ORCA_TEST_RUNNER_IMPORTS_CACHE
+          const git=(...args)=>execFileSync('git',args,{cwd:tmp,env,timeout:12000,stdio:'pipe'})
+          try {
+           git('init','-q')
+           for (const runner of TEST_RUNNERS) for(const file of runner.sources??[])write(file,readFileSync(path.join(root,file)))
+           const fixturePaths=nodeServerTestPaths().map(file=>file.endsWith('.ts')?file:file+'/sample.test.ts')
+           for(const file of fixturePaths) write(file,'')
+           const entry='src/probe/run.test.ts'
+           const helper='src/probe/registration.ts'
+           const bridge='src/probe/connector.ts'
+           const win='src/probe/check.windows.test.ts'
+           const cache=path.join(tmp,'.git','orca-cache','test-runner-imports')
+           const report=(name,code,pieces=[])=>{
+             git('add','-A')
+             const p=spawnSync(process.execPath,[cli],{env,cwd:tmp,timeout:22000,encoding:'utf8'})
+             assert.equal(p.status,code,JSON.stringify([name,p.error,p.stderr.slice(-500)]))
+             for(const v of pieces)assert.ok(p.stderr.includes(v),JSON.stringify([v,p.stderr]))
+             console.log('PASS runner gate',name, p.status,JSON.stringify(p.stderr.trim().split('\n').map(x=>x.slice(0,90))))
            }
-           if(version==='before'||version==='after'){
-            for(const name of [doc,workflow]){
-             restore()
-             edit(name,name===doc?'# Changed\n':'name: second\n')
-             if(name===doc)git('add','--',name)
-             await hold()
-             const start=performance.now()
-             const held=setTimeout(release,3500)
-             let status
-             try{status=await main(root,mainBranch)}finally{clearTimeout(held)}
-             const elapsed=(performance.now()-start)/1000
-             const underLoad=!!lease
-             release()
-             assert.equal(status,0,out.join('\n'))
-             assert.equal(underLoad,version==='after',name+' unexpected queue handling')
-             assert.equal(m.readPassHash(root),hash())
-             const jobs=out.filter(x=>x.startsWith('✓ ')&&!x.includes('check(s) passed')).map(x=>x.slice(2,x.lastIndexOf(' ('))).sort()
-             assert.deepEqual(jobs,['CI jobs of moved files','changed-code quality','format'])
-             assert.deepEqual(readdirSync(leaseDir),[])
-             log('PASS preflight',version,name,elapsed.toFixed(3),'s, busy before finish',underLoad,JSON.stringify(jobs))
-            }
-           }else if (version==='edge'){
-            async function queued(action,change,options=[]){
-             await hold()
-             let done=false
-             const queued=main(root,[...mainBranch,...options]).finally(()=>{done=true})
-             try{
-              for(let i=0;i<120&&!done&&!waiting();i++)await delay(25)
-              assert.ok(waiting(),action+' should queue')
-              await change()
-             }finally{release()}
-             assert.equal(await queued,0)
-             assert.deepEqual(readdirSync(leaseDir),[])
-             log('PASS queue behavior',action)
-            }
-            const pass=()=>m.writePassHash(root,hash())
-            restore()
-            edit(workflow,'name: transitive\n')
-            await queued('explicit related mode',()=>git('restore',workflow),['--related'])
-            restore()
-            edit(workflow,'name: missing-package\n')
-            rmSync(path.join(root,'src'))
-            try{await queued('missing package source',pass)}finally{symlinkSync(path.join(base,'src'),path.join(root,'src'),'dir')}
-            restore()
-            const fake=path.join(root,'.cache','incomplete')
-            const original=path.join(base,'src','packages')
-            mkdirSync(path.join(fake,'packages','process-host','node_modules'),{recursive:true})
-            rmSync(path.join(root,'src'))
-            symlinkSync(fake,path.join(root,'src'),'dir')
-            for(const entry of readdirSync(path.join(original,'process-host'),{withFileTypes:true})){
-              if(entry.name==='node_modules'||entry.name==='dist')continue
-              cpSync(path.join(original,'process-host',entry.name),path.join(fake,'packages','process-host',entry.name),{recursive:true})
-            }
-            edit(workflow,'name: empty-stamp\n')
-            try{await queued('package output missing',pass)}finally{rmSync(path.join(root,'src'));symlinkSync(path.join(base,'src'),path.join(root,'src'),'dir')}
-            restore()
-            const wide='x'.repeat(218)
-            for(let i=0;i<111;i++)edit('docs/oversized/'+wide+i+'.md','# File\n')
-            try{await queued('whole-tree format fallback',pass)}finally{rmSync(path.join(root,'docs/oversized'),{recursive:true})}
-            restore()
-            edit(workflow,'name: fallback\n')
-            const bin=path.join(root,'.cache','bin')
-            mkdirSync(bin,{recursive:true})
-            const gitPath=execFileSync('which',['git'],{encoding:'utf8'}).trim()
-            writeFileSync(path.join(bin,'git'),'#!/bin/sh\nif [ "$1" = "grep" ]; then exit 2; fi\nexec "'+gitPath+'" "$@"\n',{mode:0o700})
-            const oldPath=process.env.PATH
-            process.env.PATH=bin+path.delimiter+oldPath
-            try{await queued('git grep failure',pass)}finally{process.env.PATH=oldPath}
-            for(const [name,file,value] of [
-             ['importing test',input,'{"foo":1}\n'],
-             ['script','reader.test.ts',"import './data.json'\n// edit\n"],
-             ['project inputs','package.json',JSON.stringify({name:'other'})+'\n'],
-             ['specific checks','README.md','# Docs\n']
-            ]){
-             restore()
-             edit(file,value)
-             await queued(name,pass)
-             assert.ok(out.includes('Nothing changed since last passing run.'))
-             rmSync(path.join(root,'README.md'),{force:true})
-            }
-            restore()
-            edit(input,'{"changed":true}\n')
-            await queued('reverted while waiting',()=>git('restore',input))
-            assert.ok(out.some(line=>line.includes('no changes against')))
-            assert.equal(m.readPassHash(root),null)
-            restore()
-            edit(input,'{"changed":true}\n')
-            await queued('different change during wait',()=>{pass();git('restore',input);edit(doc,'# Latest\n')})
-            assert.ok(out.some(line=>line.includes('3 check(s) passed')))
-            assert.equal(m.readPassHash(root),hash())
-            out.length=0
-            assert.equal(await main(root,mainBranch),0)
-            assert.deepEqual(out,['Nothing changed since last passing run.'])
-            assert.equal(await main(root,[...mainBranch,'--force']),0)
-            assert.ok(out.some(line=>line.includes('3 check(s) passed')))
-            restore()
-            edit(doc,'# Bad formatting   \n\n\n')
-            await hold()
-            const fallback=setTimeout(release,4000)
-            const fail=await main(root,mainBranch)
-            clearTimeout(fallback)
-            assert.equal(fail,1)
-            assert.equal(m.readPassHash(root),null)
-            assert.ok(lease)
-            release()
-            log('PASS preflight retained format failure, stored no pass, same-hash and forced runs')
-           } else {
-            edit(doc,'# Value\n')
-            assert.equal(await main(root,mainBranch),0)
-            assert.equal(m.readPassHash(root),hash())
-           }
-          }finally{
-           release()
-           rmSync(root,{recursive:true,force:true})
-          }
+           write(entry,registration)
+           report('direct',0)
+           if(version==='after')assert.equal(existsSync(cache),false)
+           write(helper,registration)
+           report('uncollected',1,['No test runner collects '+helper])
+           assert.ok(readdirSync(cache).some(f=>f.endsWith('.json')))
+           write(entry,"import './connector'\n")
+           write(bridge,"import './registration.js'\n")
+           report('reachable',0)
+           write(bridge,"import type { X } from './registration'\n")
+           report('type-only',1,['No test runner collects '+helper])
+           write(bridge,"import './registration.js'\n")
+           write(win,registration)
+           report('windows',1,['No Windows job runs '+win])
+           rmSync(path.join(tmp,win))
+           rmSync(path.join(tmp,fixturePaths[0]))
+           report('server',1,['The headless Node server job lists '])
+           write('mobile/vitest.config.ts','')
+           report('drift',1,['Runner list is out of date: mobile'])
+           console.log('PASS runners',version,'real Git, cache misses and hits, Windows jobs, headless job and drift failure')
+          } finally {rmSync(tmp,{recursive:true,force:true})}
           PROBE
 
-          files=(
-            config/scripts/preflight/changed-checks/check-changed.mjs
-            config/scripts/preflight/changed-checks/check-changed-direct-tests.mjs
-            config/scripts/workspace-package-build/build-workspace-packages.mjs
-          )
-          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 3
-          trap 'git restore --source=HEAD --worktree -- "${files[@]}"' EXIT
-          git restore --source=HEAD^ --worktree -- "${files[@]}"
-          for mode in before after edge; do
-            if [[ "$mode" == after ]]; then
-              git restore --source=HEAD --worktree -- "${files[@]}"
+          file=config/scripts/ci/unit-selection/check-test-file-runners.mjs
+          test "$(git diff --name-only HEAD^ HEAD)" = "$file"
+          trap 'git restore --source=HEAD --worktree -- "$file"' EXIT
+          for entry in before-1 after-1 after-2 before-2; do
+            version=${entry%-*}
+            source=HEAD
+            if [[ "$version" == before ]]; then source=HEAD^; fi
+            git restore --source="$source" --worktree -- "$file"
+            timeout 100s taskset -c "$cpus" python3 "$RUNDIR/meter.py" repo "$version" node "$file" > "$RUNDIR/cli-$entry" || { tail -15 "$RUNDIR/cli-$entry"; exit 1; }
+            tail -1 "$RUNDIR/cli-$entry"
+            sed '$d' "$RUNDIR/cli-$entry" > "$RUNDIR/out-$entry"
+            cmp "$RUNDIR/out-before-1" "$RUNDIR/out-$entry"
+            if [[ "$entry" == *-1 ]]; then
+              timeout 95s taskset -c "$cpus" node "$RUNDIR/edge.mjs" "$version" | tee "$RUNDIR/edge-$version"
             fi
-            timeout 85s taskset -c "$cpus" node "$RUNNER_TEMP/harness.mjs" "$mode" > "$RUNNER_TEMP/$mode.log" 2>&1 || { tail -28 "$RUNNER_TEMP/$mode.log"; exit 1; }
-            grep '^PASS' "$RUNNER_TEMP/$mode.log"
           done
-          git diff --exit-code -- "${files[@]}"
-          python3 - <<'REPORT'
-          import re,os
+          diff -u <(grep '^PASS runner gate' "$RUNDIR/edge-before") <(grep '^PASS runner gate' "$RUNDIR/edge-after")
+          git restore --source=HEAD --worktree -- "$file"
+          git diff --exit-code -- "$file"
+          echo 'PASS byte-for-byte CLI and fallback diagnostics'
+          python3 "$RUNDIR/report.py"
+
+  android:
+    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
+    name: Android wrapper lifecycle with simulated SDK tools
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      GOMAXPROCS: '2'
+      RAYON_NUM_THREADS: '2'
+      UV_THREADPOOL_SIZE: '2'
+      ROLLDOWN_WORKER_THREADS: '2'
+      CARGO_BUILD_JOBS: '2'
+      ORCA_MOBILE_TYPECHECK_COMPILER: bun
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+          ref: f04988e5025d2213d11d8683de49dbe58825b71f
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: ./.github/actions/setup-pnpm
+        with:
+          package-json-file: mobile/package.json
+      - uses: ./.github/actions/install-mobile-dependencies
+      - name: Verify instance identity, command status and cleanup failures without a guest
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = f04988e5025d2213d11d8683de49dbe58825b71f
+          export TMPDIR="$RUNNER_TEMP"
+          export RUNDIR="$RUNNER_TEMP/probes"
+          mkdir -p "$RUNDIR"
+          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+          cat > "$RUNDIR/probe18.py" <<'PROBE'
+          import os,subprocess as sp,time,signal,sys,tempfile
           from pathlib import Path
-          times={}
-          for label in ['before','after']:
-           data=Path(os.environ['RUNNER_TEMP'],label+'.log').read_text()
-           pairs=re.findall(r'^PASS preflight '+label+r' (\S+) ([0-9.]+) s,',data,re.M)
-           assert len(pairs)==2
-           times[label]=dict(pairs)
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
-           print('### Preflight with a busy build queue\n\n| Change | Before (s) | After (s) |\n|---|---:|---:|',file=f)
-           for name,t in times['before'].items():print('|',name,'|',t,'|',times['after'][name],'|',file=f)
-           print('\nOne run each on the same two CPUs with a 3.5 second lease. Both versions used real Git fixtures and ran format, changed-code quality and moved-file CI checks. The revised command completed before the holder left. Also checked discovery failures, missing package inputs, whole-tree fallback, queued edits, cache behavior and a real formatting failure.',file=f)
-          REPORT
+          mobile=Path.cwd()/'mobile'
+          assert (mobile/'scripts/android-check.mjs').is_file()
+          command=['node','--import','tsx','--conditions=orca-source','scripts/android-check.mjs']
+          if 'pnpm' in sys.argv: command=['pnpm','android:check']
+          with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'],prefix='sdk spaces ') as home:
+           sdk=Path(home)
+           def write(file,code):
+            file=sdk/file
+            file.parent.mkdir(exist_ok=True,parents=True)
+            file.write_text('#!'+sys.executable+'\n'+"""
+          import os,socket,sys,time,signal
+          from pathlib import Path
+          mode=os.environ['PROBE_MODE']
+          root=Path(os.environ['ANDROID_HOME'])
+          args=sys.argv[1:]
+          def mark(name): (root/name).write_text(str(os.getpid()))
+          """+code)
+            file.chmod(0o700)
+           write('emulator/emulator',"""
+          assert all(x in args for x in ['-no-window','-no-audio','-no-snapshot','-no-metrics','-read-only','-idle-grpc-timeout'])
+          assert '-cores' not in args and '-memory' not in args
+          assert args[args.index('-avd')+1]=='Fake AVD'
+          assert not os.read(0,1024)
+          from uuid import UUID
+          id=args[args.index('-id')+1]
+          assert str(UUID(id,version=4))==id
+          (root/'owned').write_text(id)
+          mark('vm')
+          if mode=='early':sys.exit(0)
+          if mode=='no-report':time.sleep(21)
+          port=int(args[args.index('-report-console')+1].split(':')[-1])
+          for report in [b'not a serial',b'99891',b'5570']:
+           with socket.create_connection(('127.0.0.1',port),timeout=3) as c:
+            c.sendall(report[:2]);c.sendall(report[2:])
+          if mode=='early-boot':time.sleep(.24);sys.exit(0)
+          if mode=='early-check':
+           for _ in range(100):
+            if (root/'check').exists():break
+            time.sleep(.02)
+           sys.exit(17)
+          if mode=='stuck':signal.signal(signal.SIGTERM,signal.SIG_IGN)
+          time.sleep(22)
+          """)
+           write('platform-tools/adb',"""
+          if args[:2]==['-s','emulator-5570']:
+           if args[2:] == ['wait-for-device','emu','avd','id']:
+            mark('name')
+            print('33333333-2222-4111-8111-333333333333' if mode=='wrong-device' else (root/'owned').read_text())
+            print('OK')
+           else:
+            assert args[2]=='shell' and 'sys.boot_completed' in args[3]
+            mark('boot')
+            if mode in ('early-boot','no-boot'):time.sleep(17)
+            if mode=='boot-failure':sys.exit(12)
+            mark('ready')
+          else:
+           assert os.environ['ANDROID_SERIAL']=='emulator-5570'
+           assert (root/'ready').exists()
+           if mode=='batch':
+            assert args[:2]==['shell','-n']
+            with (root/'batch').open('a') as output:print(' '.join(args),file=output)
+           else:
+            assert args==['shell','--help','path with spaces','x && exit 7','$HOME','--','-h'],args
+           mark('check')
+           if mode=='nonzero':sys.exit(47)
+           if mode in ('cancel','check-timeout','early-check','tree'):time.sleep(17)
+          """)
+           modes=['success','nonzero','absent-check','empty','early','wrong-device','boot-failure','early-boot','early-check','no-report','no-boot','check-timeout','cancel','batch','stuck','tree','unverified','missing-vm']
+           if 'pnpm' in sys.argv:modes=['success','nonzero','batch']
+           if 'isolated' in sys.argv:modes=['unverified']
+           for mode in modes:
+            for name in ['vm','boot','name','ready','check','batch']:(sdk/name).unlink(missing_ok=True)
+            check=['adb','shell','--help','path with spaces','x && exit 7','$HOME','--','-h']
+            stdin=''
+            if mode=='empty':check=[]
+            if mode=='absent-check':check=['absent-fake-8862']
+            if mode=='missing-vm':(sdk/'emulator/emulator').unlink()
+            if mode=='batch':
+             check=['sh','-eu']
+             stdin='adb shell -n getprop ro.build.version.sdk\nadb shell -n wm size\n'
+            if mode=='tree':check=['sh','-c','"$@"; echo check-finished','probe',*check]
+            seconds=2 if mode in ('no-boot','no-report','check-timeout') else 8
+            env={**os.environ,'ANDROID_HOME':home,'PATH':str(sdk/'platform-tools')+os.pathsep+os.environ['PATH'],'ANDROID_SERIAL':'someone-else','PROBE_MODE':mode}
+            start=time.monotonic()
+            actual=command if mode!='unverified' else ['node','--import',Path(__file__).with_name('missing-confirmation.mjs').as_uri(),*command[1:]]
+            p=sp.Popen([*actual,'Fake AVD','--seconds',str(seconds),'--',*check],cwd=mobile,stdin=sp.PIPE,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,env=env)
+            try:
+             if mode in ('cancel','tree'):
+              while not (sdk/'check').exists() and time.monotonic()-start<5 and p.poll() is None:time.sleep(.02)
+              assert (sdk/'check').exists()
+              p.send_signal(signal.SIGTERM)
+             out=p.communicate(input=stdin,timeout=14)[0]
+             expected={'success':0,'nonzero':47,'batch':0,'stuck':0}.get(mode,1)
+             assert p.returncode==expected,(mode,p.returncode,out[-420:])
+             assert (sdk/'check').exists()==(mode in ('success','nonzero','early-check','check-timeout','cancel','batch','tree','stuck','unverified')),(mode,out[-420:])
+             if mode=='unverified':assert 'Could not confirm shutdown of' in out, out[-220:]
+             if mode=='wrong-device':assert not (sdk/'boot').exists() and 'does not match the emulator' in out
+             if mode=='batch':assert (sdk/'batch').read_text()==stdin.replace('adb ','')
+             if mode=='empty':assert not (sdk/'vm').exists()
+             alive=[]
+             for name in ('vm','name','boot','check'):
+              if not (sdk/name).exists():continue
+              pid=int((sdk/name).read_text())
+              try:os.kill(pid,0)
+              except ProcessLookupError:continue
+              if Path('/proc',str(pid),'status').exists() and 'Z (zombie)' in Path('/proc',str(pid),'status').read_text():continue
+              alive.append(name)
+             assert not alive,(mode,alive,out[-260:])
+             print('PASS lifecycle',mode,p.returncode,round(time.monotonic()-start,2),'s',flush=True)
+            finally:
+             if p.poll() is None:p.terminate();p.wait(timeout=12)
+          PROBE
+          cat > "$RUNDIR/missing-confirmation.mjs" <<'PROBE'
+          import { registerHooks } from 'node:module'
+          registerHooks({
+            resolve(specifier, context, next) {
+              if (specifier !== '@orca/process-host') return next(specifier,context)
+              const {url} = next(specifier,context)
+              const code = 'import {runProcess as real} from '+JSON.stringify(url)+';'+
+                'export function runProcess(spec){ if(spec.program.endsWith("/emulator") || spec.program.endsWith("\\\\emulator.exe")){ delete spec.onTreeTerminationVerified; } return real(spec) }'
+              return {shortCircuit:true,url:'data:text/javascript,'+encodeURIComponent(code)}
+            }
+          })
+          PROBE
+
+          timeout 92s taskset -c "$cpus" python3 "$RUNDIR/probe18.py"
+          timeout 55s taskset -c "$cpus" python3 "$RUNDIR/probe18.py" pnpm
