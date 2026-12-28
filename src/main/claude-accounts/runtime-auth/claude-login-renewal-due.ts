@@ -99,7 +99,8 @@ export async function checkClaudeLogin(
   now?: number,
   signal?: AbortSignal,
   cwd?: string,
-  fresh = false
+  fresh = false,
+  admit?: () => Promise<() => void>
 ): Promise<ClaudeLoginCheck> {
   throwIfSignalAborted(signal)
   const { configDir, home } = claudeLoginPaths(env, cwd)
@@ -110,11 +111,13 @@ export async function checkClaudeLogin(
   }
 
   const revision = loginRevision
+  const release = admit && (await admit())
   const check = readClaudeOAuthCredentials({
     credentialsFileConfigDir: configDir ?? path.join(home, '.claude'),
     keychainConfigDir: configDir,
     forRenewalCheck: true
   })
+    .finally(release)
     .then(
       ({
         hasRefreshableCredentials,

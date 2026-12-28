@@ -1,3 +1,4 @@
+import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { loginSaveResults, type LoginSaveResult } from '../../telemetry/claude-login-save'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
@@ -33,7 +34,10 @@ export function bindClaudeRefreshWait(child: ProviderChild, spec: ProviderSpawnS
 
 type Owner = { pid: number; parentPid?: number }
 type Stop = (owner: Owner | 'unknown' | 'free') => void
-const waiting = new Map<string, Map<symbol, Stop>>()
+type Group = { stops: Map<symbol, Stop>; controller: AbortController }
+const waiting = new Map<string, Group>()
+const logins = new Map<string, Promise<auth.ClaudeLoginCheck>>()
+const credentials = new PrioritySemaphore(2)
 const reads = new PrioritySemaphore(2)
 
 function waitForRelease(
@@ -47,26 +51,34 @@ function waitForRelease(
   const lock = resolve(configDir ?? resolve(home, '.claude'), '.oauth_refresh.lock')
   return new Promise((done) => {
     const id = Symbol()
-    let stops: Map<symbol, Stop> | undefined
+    let group: Group | undefined
+    let closed = false
     const began = performance.now()
-    const login = (fresh = false) => {
-      const check = auth.checkClaudeLogin(env, undefined, undefined, cwd, fresh)
-      return withTimeout(check, 1000, { due: false })
-    }
+    const login = (fresh = false) =>
+      dedupeInFlightRun(logins, JSON.stringify([lock, env.CLAUDE_CONFIG_DIR, fresh]), () => {
+        const controller = new AbortController()
+        const admit = () => credentials.acquire(0, controller.signal)
+        const read = auth.checkClaudeLogin(env, undefined, undefined, cwd, fresh, admit)
+        return withTimeout(read, 1000, { due: false }).finally(() => controller.abort())
+      })
     const starting = () => !child.stdout.readableDidRead && performance.now() < startingUntil
     let before: ReturnType<typeof login> | undefined
     let moment: LoginSaveResult['moment'] = 'renewing'
-    let closed = false
+    const startup =
+      starting() && lifetime !== 'one-shot' && auth.claudeRenewsStoredLogin(env) && login()
     let initial: NodeJS.Timeout | undefined
     const deadline = setTimeout(finish, interrupt ? RELAY_WAIT_MS : CLAUDE_REFRESH_WAIT_MS)
     function finish(): void {
       clearTimeout(deadline)
       child.off('exit', finish)
       clearTimeout(initial)
-      stops?.delete(id)
       closed = true
+      if (group?.stops.delete(id) && !group.stops.size) {
+        group.controller.abort()
+        waiting.delete(lock)
+      }
       done()
-      if (before) {
+      if (before && loginSaveResults.length < 64) {
         const ms = performance.now() - began
         const exited = child.leaderExited || child.exitCode !== null || child.signalCode !== null
         void Promise.all([before, login(true)]).then(([old, current]) => {
@@ -97,32 +109,28 @@ function waitForRelease(
       }
       if (interrupt) {
         moment = startingUntil ? 'starting' : 'renewing'
-        before = login()
+        before = startup || login()
         interrupt()
         interrupt = undefined
       }
     }
     child.once('exit', finish)
-    function start(due: boolean): void {
+    const ready = startup || Promise.resolve<auth.ClaudeLoginCheck>({ due: false })
+    void ready.then(({ due, expiresAt }) => {
       if (closed) {
         return
       }
-      startingUntil = due ? startingUntil : 0
-      initial = due ? undefined : setTimeout(finish, CLAUDE_REFRESH_WAIT_MS)
-      stops = waiting.get(lock) ?? new Map()
-      if (!waiting.has(lock)) {
-        waiting.set(lock, stops)
-        void poll(lock, stops)
+      if (!due || (expiresAt && expiresAt > Date.now() + 300_000)) {
+        startingUntil = 0
+        initial = setTimeout(finish, CLAUDE_REFRESH_WAIT_MS)
       }
-      stops.set(id, check)
-    }
-    if (starting() && lifetime !== 'one-shot' && auth.claudeRenewsStoredLogin(env)) {
-      void login().then(({ due, expiresAt }) =>
-        start(due && (!expiresAt || expiresAt <= Date.now() + 300_000))
-      )
-    } else {
-      start(false)
-    }
+      group = waiting.get(lock) ?? { stops: new Map(), controller: new AbortController() }
+      group.stops.set(id, check)
+      if (group.stops.size === 1) {
+        waiting.set(lock, group)
+        void poll(lock, group)
+      }
+    })
   })
 }
 
@@ -142,9 +150,13 @@ async function lockOwner(lock: string): Promise<Owner | 'unknown' | 'free'> {
   }
 }
 
-async function poll(lock: string, stops: Map<symbol, Stop>): Promise<void> {
+async function poll(lock: string, group: Group): Promise<void> {
+  const { stops, controller } = group
   // Leave workers available to the rest of the daemon even if two mounts stop responding.
-  const release = await reads.acquire(0)
+  const release = await reads.acquire(0, controller.signal).catch(() => undefined)
+  if (!release) {
+    return
+  }
   const snapshot = [...stops.keys()]
   const owner = snapshot.length ? await lockOwner(lock).catch(() => 'unknown' as const) : 'free'
   release()
@@ -152,8 +164,6 @@ async function poll(lock: string, stops: Map<symbol, Stop>): Promise<void> {
     stops.get(id)?.(owner)
   }
   if (stops.size) {
-    setTimeout(() => void poll(lock, stops), 100)
-  } else {
-    waiting.delete(lock)
+    setTimeout(() => void poll(lock, group), 100)
   }
 }
