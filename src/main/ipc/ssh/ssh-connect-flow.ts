@@ -204,9 +204,13 @@ async function doConnect(
   if (!target) {
     throw new Error(`SSH target "${targetId}" not found`)
   }
+  const admission = automatic ? getSshProviderAuthority(targetId) : undefined
   // Read after the lifecycle wait: a Stop or Forget this connect queued behind wrote the hold.
   if (automatic && (await isManagedServerRemovalHeld(target))) {
     throw createSshUserDisconnectedError(target.label)
+  }
+  if (admission && !isCurrentConnectAttempt(targetId, admission)) {
+    throw createCancelledConnectAttemptError()
   }
   // Managed-orcad and provisioning hosts own connectivity through their runtime tunnel; only bridged leases or interrupted migrations may auto-dial SSH (#71865).
   if (
@@ -219,8 +223,13 @@ async function doConnect(
     throw createSshUserDisconnectedError(target.label)
   }
 
+  // Automatic connects already registered before the removal check finished. Later windows join the rotated attempt.
+  const registered = automatic && !quiet ? connectInFlight.get(targetId) : undefined
   // A quiet retry rotates only once its move succeeds; a refusal must not cancel provider requests.
   let authority = quiet ? getSshProviderAuthority(targetId) : rotateSshProviderAuthority(targetId)
+  if (registered) {
+    registered.authority = authority
+  }
   if (replacePendingTransport) {
     await connectionManager!.disconnect(targetId)
     if (!isCurrentConnectAttempt(targetId, authority)) {

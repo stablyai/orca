@@ -1,4 +1,5 @@
 import type { BackendSupervisorOptions } from './backend-supervisor-state'
+import { backendSshHolds } from './backend-ssh-holds'
 import { randomUUID } from 'node:crypto'
 import { app, type MessagePortMain, type UtilityProcess } from 'electron'
 import {
@@ -92,6 +93,7 @@ export function sendBackendBootstrap(
           ...(role === 'runtime'
             ? {
                 desktopLaunchId,
+                sshHolds: backendSshHolds,
                 orcaRootTrace: orcaRootTraceAtEntry(),
                 desktopPid: process.pid,
                 windowRestoresTerminals,

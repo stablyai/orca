@@ -2,6 +2,7 @@ import { installCookieLimitReader } from '../rate-limits/cookie-limit-reader'
 import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
 import { BackendDocumentDelivery } from './backend-document-delivery'
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
+import { publishBackendSshHolds, restoreBackendSshHolds } from './backend-ssh-holds'
 import { startBackendSsh } from './backend-ssh-ipc-registration'
 import { installBackendHeavyWorkerHost } from '../host/backend-heavy-worker-host'
 import { createBackendNoticeSurface } from './backend-notifications'
@@ -104,6 +105,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   let closeObservability: () => Promise<void> = () => Promise.resolve()
   const profileShutdown = new BackendCoreProfileShutdown()
   // Before any gate read: backend-entry ignores inherited env, so take main's resolved gate.
+  restoreBackendSshHolds(config.sshHolds)
   await configureBackendWslHostsGate(config)
   if (config.orcaRootTrace) {
     adoptOrcaRootTraceAtEntry(config.orcaRootTrace)
@@ -207,6 +209,11 @@ export async function startDesktopBackendRuntimeHost(args: {
         installBackendAgentStatusPublisher({ runtime, agentHookServer, hostSend, registerCleanup }),
       startDesktopSsh: (runtime, store) =>
         startBackendSsh({
+          onLaunchHoldsReady: () =>
+            publishBackendSshHolds(
+              (value) => void notifyHost({ op: 'sshHolds', value }),
+              abortSignal
+            ),
           abortSignal,
           runtime,
           store,
