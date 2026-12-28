@@ -71,6 +71,8 @@ export type PtySpawnOptions = {
   envToDelete?: string[]
   /** Main-validated home provenance for an automatic Codex session resume. */
   codexHomePathOverride?: { value: string | null }
+  /** In-process only. An earlier decision can veto setup after asynchronous launch preparation. */
+  isHookLaunchCurrent?: (agent: TuiAgent, isWsl: boolean) => boolean
   /** In-process local spawn handoff: spawn assembly already ran Antigravity terminal preparation. */
   antigravityAccountPrepared?: true
   command?: string

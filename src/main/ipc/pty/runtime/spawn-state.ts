@@ -100,6 +100,7 @@ export type RuntimePtySpawnState = {
   skipCodexHomeEnv: boolean
   stripInheritedOrcaCodexHome: boolean
   validateCodexResumeDispatch?: () => void
+  isHookLaunchCurrent?: PtySpawnOptions['isHookLaunchCurrent']
   spawnOptions: PtySpawnOptions
   applyTeamRules?: (spawnOptions: PtySpawnOptions) => void
   provisionalPtySize: PtySpawnSizeSeed | undefined

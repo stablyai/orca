@@ -203,6 +203,7 @@ export async function prepareRuntimePtySpawn(
   ctx.skipCodexHomeEnv = hostEnv.skipCodexHomeEnv
   ctx.stripInheritedOrcaCodexHome = hostEnv.stripInheritedOrcaCodexHome
   ctx.validateCodexResumeDispatch = hostEnv.validateCodexResumeDispatch
+  ctx.isHookLaunchCurrent = hostEnv.isHookLaunchCurrent
 
   return null
 }

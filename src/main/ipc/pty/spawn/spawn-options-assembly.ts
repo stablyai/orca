@@ -67,6 +67,7 @@ export type PtySpawnLaunchOptionsInput = {
   expectedWslDistro: string | null
   requestedAgentTeamsPath: string | undefined
   selectedCodexHomePath: string | null
+  isHookLaunchCurrent?: PtySpawnOptions['isHookLaunchCurrent']
   shellOverride: string | undefined
   gitBashAvailable?: boolean
   paneKey: string | null | undefined
@@ -203,6 +204,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   }
   if (!connectionId && !input.isDaemonHostSpawn) {
     spawnOptions.codexHomePathOverride = { value: input.selectedCodexHomePath }
+    spawnOptions.isHookLaunchCurrent = input.isHookLaunchCurrent
   }
   const noDaemonLaunch = planCodexNoDaemonLaunch({
     command: launchCommand,

@@ -54,5 +54,6 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
   ctx.skipCodexHomeEnv = hostEnv.skipCodexHomeEnv
   ctx.stripInheritedOrcaCodexHome = hostEnv.stripInheritedOrcaCodexHome
   ctx.validateCodexResumeDispatch = hostEnv.validateCodexResumeDispatch
+  ctx.isHookLaunchCurrent = hostEnv.isHookLaunchCurrent
   ctx.spawnTiming.mark('host_env')
 }

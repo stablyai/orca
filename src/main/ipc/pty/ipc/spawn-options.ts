@@ -42,6 +42,7 @@ export async function buildPtyIpcSpawnOptions(
     expectedWslDistro: ctx.expectedWslDistro,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     selectedCodexHomePath: ctx.selectedCodexHomePath,
+    isHookLaunchCurrent: ctx.isHookLaunchCurrent,
     shellOverride: ctx.effectiveShellOverride,
     gitBashAvailable: ctx.gitBashAvailable,
     paneKey: ctx.reservationPaneKey,

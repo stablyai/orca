@@ -119,26 +119,36 @@ export function ptyHookSettings(
   getSettings: (() => GlobalSettings | undefined) | undefined,
   isWsl: boolean,
   launchAgent?: TuiAgent,
-  bareShell = false
+  bareShell = false,
+  isCurrent?: () => boolean
 ) {
   const settings = agentHookHostSettings(getSettings?.(), isWsl)
   const target = launchAgent && normalizeAgentHookWriteTarget(launchAgent)
   const enabled = isAgentStatusHooksEnabled(settings)
+  const enabledAtLaunch = !!launchAgent && isAgentStatusHooksEnabledForAgent(settings, launchAgent)
+  const enabledNow = (agent: TuiAgent) =>
+    isAgentStatusHooksEnabledForAgent(agentHookHostSettings(getSettings?.(), isWsl), agent)
   // A blank shell may inherit an existing integration. Only allowLocalHook can authorize a write.
   const reuseHook = (agent: TuiAgent) =>
     bareShell &&
     !launchAgent &&
     isAgentStatusHooksEnabledForAgent(settings, agent) &&
-    isAgentStatusHooksEnabledForAgent(agentHookHostSettings(getSettings?.(), isWsl), agent)
+    enabledNow(agent)
   const allowLocalHook = (agent: TuiAgent) =>
-    agent === target &&
-    !!launchAgent &&
-    isAgentStatusHooksEnabledForAgent(agentHookHostSettings(getSettings?.(), isWsl), launchAgent)
+    agent === target && enabledAtLaunch && isCurrent?.() !== false && enabledNow(launchAgent)
   return {
     settings,
     enabled,
     reuseHook,
-    claudeEnabled: allowLocalHook('claude'),
+    get claudeEnabled() {
+      return allowLocalHook('claude')
+    },
+    get prepareCodexHooks() {
+      // Disabled Codex homes still need cleanup, but a new grant must wait for the next launch.
+      return (
+        target === 'codex' && isCurrent?.() !== false && (enabledAtLaunch || !enabledNow('codex'))
+      )
+    },
     options() {
       const current = agentHookHostSettings(getSettings?.(), isWsl)
       return {

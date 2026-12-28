@@ -3,7 +3,7 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { CodexSessionResumePreparation } from '../../../codex/history/resume/codex-session-resume-home'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type {
   CodexResumeLaunch,
@@ -40,6 +40,7 @@ export type PtySpawnHostEnv = {
   skipCodexHomeEnv: boolean
   stripInheritedOrcaCodexHome: boolean
   validateCodexResumeDispatch?: () => void
+  isHookLaunchCurrent?: PtySpawnOptions['isHookLaunchCurrent']
 }
 
 export type PtySpawnHostEnvArgs = {

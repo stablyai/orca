@@ -1,7 +1,10 @@
 import { terminalHookLaunch } from '../../../agent-hooks/installation/managed-agent-hook-launch-reconcile'
 import { captureAgentHookLaunch } from '../../../agent-hooks/installation/agent-hook-launch-state'
 import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '#shared/agent-accounts/claude/claude-profile-routing'
-import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
+import {
+  agentHookHostSettings,
+  ptyHookSettings
+} from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { inheritOmpLaunchEnvironment } from '../../../pty/host-env/omp-launch-environment'
@@ -53,15 +56,6 @@ export function configureLocalPtyProvider(args: {
     baseEnv,
     ctx = {}
   ) => {
-    if (!ctx.antigravityAccountPrepared) {
-      await prepareAntigravityAccountForTerminalLaunch({
-        launchAgent: ctx.launchAgent,
-        command: ctx.command,
-        isWsl: ctx.isWsl,
-        env: baseEnv,
-        envIsComplete: true
-      })
-    }
     const isWsl = ctx.isWsl === true
     const codexSelectionTarget: CodexAccountSelectionTarget = isWsl
       ? { runtime: 'wsl', wslDistro: ctx.wslDistro ?? null }
@@ -74,27 +68,40 @@ export function configureLocalPtyProvider(args: {
       getSettings
     )
     const hookAgent = hookLaunch?.agent
-    const isCurrent = isWsl && hookAgent ? captureAgentHookLaunch(hookAgent, true) : undefined
+    const preflight = ctx.isHookLaunchCurrent
+    const isCurrent =
+      hookAgent &&
+      (preflight ? () => preflight(hookAgent, isWsl) : captureAgentHookLaunch(hookAgent, isWsl))
+    const hooks = ptyHookSettings(
+      getSettings,
+      isWsl,
+      hookAgent,
+      !ctx.launchAgent && !ctx.command?.trim(),
+      isCurrent
+    )
+    if (!ctx.antigravityAccountPrepared) {
+      await prepareAntigravityAccountForTerminalLaunch({
+        launchAgent: ctx.launchAgent,
+        command: ctx.command,
+        isWsl: ctx.isWsl,
+        env: baseEnv,
+        envIsComplete: true
+      })
+    }
     let installedCodexHome: string | undefined
     const selectedCodexHomePath = getCompatibleSelectedCodexHomePath(
       codexSelectionTarget,
       ctx.codexHomePathOverride
         ? ctx.codexHomePathOverride.value
         : ((await getSelectedCodexHomePath?.(codexSelectionTarget, baseEnv, {
-            launchesCodex: hookAgent === 'codex' && hookLaunch?.codexHome === undefined,
+            launchesCodex: hookLaunch?.codexHome === undefined && hooks.prepareCodexHooks,
             onWslHooksInstalled: (home) => {
               installedCodexHome = home
             }
           })) ?? null)
     )
     const skipCodexHomeEnv = isWsl && !selectedCodexHomePath
-    const hooks = ptyHookSettings(
-      getSettings,
-      isWsl,
-      hookAgent,
-      !ctx.launchAgent && !ctx.command?.trim()
-    )
-    const ptySettings = hooks.settings
+    const ptySettings = agentHookHostSettings(getSettings?.(), isWsl)
     const existingOmpExtension = await inheritOmpLaunchEnvironment(baseEnv, {
       reuseOmpStatus: hooks.reuseHook('omp'),
       shellPath: ctx.shellPath,
@@ -106,7 +113,7 @@ export function configureLocalPtyProvider(args: {
     // A home override comes from spawn preflight, which already prepared the guest.
     if (isWsl && hookAgent && !ctx.codexHomePathOverride) {
       await awaitWslAgentPluginGuestReadiness({
-        settings: ptySettings,
+        settings: hooks.settings,
         isCurrent,
         isWsl,
         distro: ctx.wslDistro,
@@ -118,7 +125,7 @@ export function configureLocalPtyProvider(args: {
         launchAgent: hookAgent
       })
     }
-    if (!ctx.codexHomePathOverride) {
+    if (!ctx.codexHomePathOverride && hooks.claudeEnabled) {
       await getClaudeAgentViewService().readyForLaunch({
         settings: ptySettings,
         isWsl: ctx.isWsl,

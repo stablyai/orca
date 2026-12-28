@@ -1,4 +1,7 @@
-import { prepareLocalHookChoice } from '../../../agent-hooks/installation/first-cli-launch-hook-notice'
+import {
+  canLiftChatHookHold,
+  prepareLocalHookChoice
+} from '../../../agent-hooks/installation/first-cli-launch-hook-notice'
 import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '#shared/agent-accounts/claude/claude-profile-routing'
 import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { captureAgentHookLaunch } from '../../../agent-hooks/installation/agent-hook-launch-state'
@@ -116,6 +119,14 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         )
   const agent = hookLaunch?.agent
   const isCurrent = agent && captureAgentHookLaunch(agent, isWsl)
+  const initial = agent && agentHookHostSettings(deps.getSettings?.(), isWsl)
+  const sequenced = !!agent && isSequencedAgentStartup(args.command, args.env)
+  // A later grant cannot authorize a request still probing for a live session.
+  const eligible =
+    !!agent &&
+    (!!pendingAgentHookBirthProof() ||
+      isAgentStatusHooksEnabledForAgent(initial, agent) ||
+      (!isWsl && !sequenced && canLiftChatHookHold(initial, agent)))
   const reattach = (agent || args.launchAgent === 'codex') && isPtyReattach(args)
   const attaching = reattach instanceof Promise ? await reattach : reattach
   let hookAgent = attaching ? undefined : agent
@@ -124,16 +135,16 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   if (hookAgent && !isWsl) {
     await pendingAgentHookBirthProof()
     // Workspace setup can fail or time out. Only a direct terminal launch lifts Chat's automatic hold.
-    if (!isSequencedAgentStartup(args.command, args.env)) {
+    if (!sequenced && eligible && isCurrent?.()) {
       await prepareLocalHookChoice(hookAgent)
-    } else if (deps.getSettings?.()?.agentStatusHooksEnabled === false) {
+    } else if (sequenced && deps.getSettings?.()?.agentStatusHooksEnabled === false) {
       hookAgent = undefined
     }
   }
   const hookEnabled = () =>
     !!hookAgent &&
     isAgentStatusHooksEnabledForAgent(agentHookHostSettings(deps.getSettings?.(), isWsl), hookAgent)
-  const enabledAtLaunch = hookEnabled()
+  const enabledAtLaunch = eligible && hookEnabled()
   // Keep disabled-home cleanup, but never grant hooks during a resume or an auth retry.
   const prepareCodexHooks = () =>
     hookAgent === 'codex' && !!isCurrent?.() && (enabledAtLaunch || !hookEnabled())
@@ -237,7 +248,8 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     args.isDaemonHostSpawn || isWsl ? deps.getSettings : undefined,
     isWsl,
     hookAgent,
-    !args.launchAgent && !launchCommand?.trim() && !args.preAdopted
+    !args.launchAgent && !launchCommand?.trim() && !args.preAdopted,
+    isCurrent
   )
   const ptySettings = hooks.settings
   const hostEnv: PtySpawnHostEnv = {
@@ -259,6 +271,10 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         settings: ptySettings
       }),
     ...(validateCodexResumeDispatch ? { validateCodexResumeDispatch } : {})
+  }
+  if (!args.isDaemonHostSpawn) {
+    hostEnv.isHookLaunchCurrent = (candidate, guest) =>
+      candidate === hookAgent && guest === isWsl && !!isCurrent?.()
   }
   const wslDistro = target.runtime === 'wsl' ? args.expectedWslDistro : null
   if (isWsl && hookAgent) {

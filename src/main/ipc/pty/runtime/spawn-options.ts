@@ -70,6 +70,7 @@ export async function buildRuntimePtySpawnOptions(
     expectedWslDistro: ctx.expectedWslDistro,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     selectedCodexHomePath: ctx.selectedCodexHomePath,
+    isHookLaunchCurrent: ctx.isHookLaunchCurrent,
     shellOverride: ctx.daemonShellOverride,
     gitBashAvailable: ctx.gitBashAvailable,
     paneKey: ctx.spawnIdentityPaneKey,

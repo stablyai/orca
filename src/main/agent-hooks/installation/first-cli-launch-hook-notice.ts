@@ -56,18 +56,19 @@ export function bindFirstCliLaunch(deps: NonNullable<typeof desktop>): void {
 }
 
 // Chat onboarding is an automatic hold. An explicit off never opens on launch.
+export function canLiftChatHookHold(settings: AgentStatusHooksSettings, agent: TuiAgent): boolean {
+  const admission = settings?.agentHookAdmission
+  return (
+    admission?.version === 3 &&
+    admission.phase !== 'waiting' &&
+    admission.autoOff === true &&
+    isAgentStatusHooksEnabledForAgent({ ...settings, agentStatusHooksEnabled: true }, agent)
+  )
+}
+
 export async function prepareLocalHookChoice(agent: TuiAgent): Promise<void> {
   const store = desktop?.store
-  const automatic = (settings: NoticeSettings) => {
-    const admission = settings.agentHookAdmission
-    return (
-      admission?.version === 3 &&
-      admission.phase !== 'waiting' &&
-      admission.autoOff &&
-      isAgentStatusHooksEnabledForAgent({ ...settings, agentStatusHooksEnabled: true }, agent)
-    )
-  }
-  if (!store || !automatic(store.getSettings())) {
+  if (!store || !canLiftChatHookHold(store.getSettings(), agent)) {
     return
   }
   await store
@@ -75,7 +76,8 @@ export async function prepareLocalHookChoice(agent: TuiAgent): Promise<void> {
       {},
       {
         notifyListeners: true,
-        shouldUpdate: (current) => !!automatic(current) && !isHookStartupQuitting(store),
+        shouldUpdate: (current) =>
+          canLiftChatHookHold(current, agent) && !isHookStartupQuitting(store),
         deriveUpdates: (current) => ({
           agentStatusHooksEnabled: true,
           agentHookAdmission: { ...readAgentHookAdmission(current)!, phase: 'awaiting_launch' }
