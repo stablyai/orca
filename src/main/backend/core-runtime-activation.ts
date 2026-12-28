@@ -279,7 +279,7 @@ export async function activateBackendRuntime(
 
   registerOrcadRuntimeShutdownSteps(runtime, profileStore, registerCleanup)
   returnFreePagesAtStop = () => maintainOrcadOrchestrationDbAtQuit(runtime)
-  // Recovery establishes terminal/dispatch identities before fencing observations; replay startup statuses into the resume recorder too.
+  // Replay startup statuses even when the window will restore terminal identities later.
   const hooks = bindSharedRuntimeAgentHooks(
     runtime,
     agentHookServer,
@@ -287,7 +287,10 @@ export async function activateBackendRuntime(
     observedStatusCapture
   )
   registerCleanup(hooks)
-  await publishOrcadRuntimeGraph(runtime, { permanentHeadless: !host.desktopTerminal })
+  await publishOrcadRuntimeGraph(runtime, {
+    permanentHeadless: !host.desktopTerminal,
+    windowRestoresTerminals: host.windowRestoresTerminals
+  })
 
   const connector = await installOrcadConnectorHost(runtime, profileStore, registerCleanup)
 

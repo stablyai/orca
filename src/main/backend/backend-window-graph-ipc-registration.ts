@@ -25,16 +25,19 @@ import type { RuntimeRendererReloadFence } from '../runtime/session-graph/render
 import { assertUniqueRuntimeGraphTabIds } from '../runtime/session-graph/runtime-graph-tab-ids'
 import { assertBrowserPageInventoryFrames } from '../runtime/session-tabs/inventory/mobile-session-inventory-base'
 import { publishMobileProjectSections } from '../runtime/sidebar-inputs/catalog/mobile-project-sections-snapshot'
+import type { BackendExposedCoreServices } from './core-runtime'
 import { resolveBackendSenderWindow } from './backend-core-ipc-host'
 
 /** Registers backend-owned `runtime:*` window-graph/status/browser-driver IPC and window lifecycle. */
 export function registerBackendWindowGraphIpcHandlers({
   registrar,
   runtime,
+  services,
   onWindowLifecycle
 }: {
   readonly registrar: AgentHookIpcRegistrar
   readonly runtime: OrcaRuntimeService
+  readonly services?: Pick<BackendExposedCoreServices, 'automations'>
   readonly onWindowLifecycle?: (ev: BackendWindowGraphLifecycleEvent) => void
 }): () => void {
   warmBundledMobileWebBundle()
@@ -156,6 +159,7 @@ export function registerBackendWindowGraphIpcHandlers({
       if (windows.get(windowId) === 'closed' || event.sender.isDestroyed()) {
         throw new Error('Runtime graph sender changed during publication')
       }
+      services?.automations.onWindowGraphReady()
       if (activeReload) {
         // A matching cancellation still has to restore the agent list.
         activeReload.fence = null

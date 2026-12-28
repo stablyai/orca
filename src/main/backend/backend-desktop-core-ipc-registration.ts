@@ -16,9 +16,7 @@ import type { BackendExposedCoreServices } from './core-runtime'
 export type BackendDesktopCoreCallsDeps = {
   readonly registrar: IpcHandleRegistrar & { removeHandler?(channel: string): void }
   readonly store: Store
-  readonly runtime:
-    | OrcaRuntimeService
-    | Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>
+  readonly runtime: OrcaRuntimeService
   readonly services?: Pick<BackendExposedCoreServices, 'codexRuntimeHome'>
 }
 
@@ -54,9 +52,6 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         return true
       }
       if (req.call === 'restoreTerminals') {
-        if (!('parts' in runtime)) {
-          throw new Error('Terminal restoration requires the full runtime.')
-        }
         const { restoreTerminalsForWindow } =
           await import('../startup/pty-startup/legacy-worker-renderer-recovery')
         await restoreTerminalsForWindow(runtime, req.args.step)

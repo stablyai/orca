@@ -261,6 +261,19 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     vi.restoreAllMocks()
   })
 
+  it('keeps overdue runs from launching a second agent before the window restores its terminals', async () => {
+    const runtime = createRealRuntime()
+    const { publishOrcadRuntimeGraph } =
+      await import('../orcad/host-runtime/orcad-runtime-attachments')
+    await publishOrcadRuntimeGraph(runtime, {
+      permanentHeadless: false,
+      windowRestoresTerminals: true
+    })
+    expect(runtime.canOpenRunTerminals()).toBe(false)
+    await runtime.parts.graph.syncWindowGraph(41, { tabs: [], leaves: [] })
+    expect(runtime.canOpenRunTerminals()).toBe(true)
+  })
+
   it('keeps reload separate from close: cancelled reload preserves live panes, close calls markGraphUnavailable', async () => {
     const runtime = createRealRuntime()
     publishHeadlessRuntimeGraph(runtime.parts.graph, { permanentHeadless: false })

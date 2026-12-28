@@ -25,7 +25,7 @@ export function startOrcadAutomations(
   stopScheduler = () => service.stop()
   // Stop before final profile flush so runs cannot persist afterward.
   registerCleanup(() => service.stop())
-  service.start()
+  service.start({ waitForWindow: !runtime.canOpenRunTerminals() })
   return service
 }
 

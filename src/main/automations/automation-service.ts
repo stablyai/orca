@@ -52,6 +52,7 @@ export class AutomationService {
   private timer: ReturnType<typeof setInterval> | null = null
   private readonly duePasses = createCoalescingKeyedRunner<void>()
   private stopped = false
+  private waitingForWindow = false
   private dispatchGeneration = 0
   private readonly allowRemoteHostScheduling: boolean
   /** Settled by the first admitted pass: held rows rerun within Grace, stranded owners hear of it. */
@@ -94,16 +95,27 @@ export class AutomationService {
     this.opts.onAutomationsChanged?.(payload)
   }
 
-  start(): void {
+  start(options?: { waitForWindow?: boolean }): void {
     if (this.timer) {
       return
     }
     this.stopped = false
+    this.waitingForWindow = options?.waitForWindow === true
     this.timer = setInterval(() => {
+      if (this.waitingForWindow) {
+        this.onWindowGraphReady()
+        return
+      }
       this.onTick?.()
       void this.evaluateDueRuns()
       void this.runTerminalRetention?.sweep()
     }, this.tickMs)
+    if (!this.waitingForWindow) {
+      this.reconcileStartupRuns()
+    }
+  }
+
+  private reconcileStartupRuns(): void {
     const { reconciled, catchUp } = holdRestartCatchUp(this.store, Boolean(this.completionWatcher))
     this.restartCatchUp = catchUp
     // Settles unclaimed pending rows before catch-up could claim one again.
@@ -111,6 +123,14 @@ export class AutomationService {
     reportAutomationScheduleDrift(this.store.listAutomations())
     if (this.availableLauncher()) {
       void this.evaluateDueRuns()
+    }
+  }
+
+  /** Drain the held startup pass once, even when several windows publish together. */
+  onWindowGraphReady(): void {
+    if (this.waitingForWindow && !this.stopped && this.availableLauncher()) {
+      this.waitingForWindow = false
+      this.reconcileStartupRuns()
     }
   }
 
@@ -323,7 +343,7 @@ export class AutomationService {
           launcher: () => this.availableLauncher(),
           botDispatcher: this.opts.botDispatcher ?? null,
           chatDispatcher:
-            this.allowRemoteHostScheduling || this.availableLauncher()
+            !this.waitingForWindow && (this.allowRemoteHostScheduling || this.availableLauncher())
               ? (this.opts.chatDispatcher ?? null)
               : null,
           resolveTarget: this.resolveTarget,
