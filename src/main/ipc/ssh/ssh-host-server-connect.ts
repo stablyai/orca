@@ -1,4 +1,4 @@
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type {
   SshConnectionState,
   SshManagedServerLinkedProject,
@@ -6,7 +6,7 @@ import type {
   SshManagedServerServingNote,
   SshManagedServerUpdateNote,
   SshTarget
-} from '../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 import type { HostServerOnConnectResult } from '../../ssh/host-server/ssh-host-server-on-connect'
 import {
   unservedHostServerMessage,
@@ -36,7 +36,7 @@ export async function decideHostServer(target: SshTarget): Promise<HostServerOnC
   )
 }
 
-/** Rechecks a host another desktop's update held during this connect, until the fence clears. */
+/** Rechecks a host another update held during this connect, until the fence clears or that update is finished. */
 export function recheckWhenManagedFenceClears(target: SshTarget, environmentId: string): void {
   void Promise.all([
     import('../../ssh/host-server/managed-server-fence-recheck'),

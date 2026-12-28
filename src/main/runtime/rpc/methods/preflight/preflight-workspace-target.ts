@@ -1,7 +1,7 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { resolveQualifiedFolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { resolveQualifiedFolderWorkspace } from '#shared/folder-workspaces/folder-workspace-execution-host'
 import {
   resolveConfiguredWindowsAgentDetectionHost,
   resolveWorkspaceAgentDetectionHost

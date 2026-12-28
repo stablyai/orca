@@ -14,7 +14,6 @@ import {
   BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY
 } from '../../shared/bot-runtime-capabilities'
-import type { BotLaunch } from '../../shared/bots/chats/bot-launch'
 import { applyBotAgentSetupEdit } from './bot-agent-setup-edit'
 import { BOT_TEMPLATES, botTemplate } from '../../shared/bots/create/bot-templates'
 import type { CommandHandler } from '../dispatch/dispatch'
@@ -27,6 +26,7 @@ import {
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import { callBots } from './bot'
 import { handedWorkspacesOf } from './bot-create-workspaces'
 
@@ -49,15 +49,12 @@ function permissionFlag(value: string | undefined): AgentChatPermissionMode | un
   return value
 }
 
-function createOffer(
-  client: RuntimeClient,
-  params: Record<string, unknown> & { agent?: BotAgent; launch?: BotLaunch; on?: string }
-) {
+function createOffer(client: RuntimeClient, params: RpcSendParams<'bots.createOffer'>) {
   const access = params.permissionMode !== undefined || params.project !== undefined
   if (!access && !params.agent && !params.launch && params.on === undefined) {
-    return callBots<{ offered: boolean; message: string }>(client, 'bots.createOffer', params)
+    return callBots(client, 'bots.createOffer', params)
   }
-  return client.call<{ offered: boolean; message: string }>('bots.createOffer', params, {
+  return client.call('bots.createOffer', params, {
     requestSelection: {
       paramsForStatus: (raw) => {
         const status = OfferHostStatus.safeParse(raw)

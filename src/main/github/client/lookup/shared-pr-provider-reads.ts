@@ -3,7 +3,7 @@ import {
   runCoalescedProbe,
   type CoalescedProbes
 } from '../../../git/remotes/coalesced-probe'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { codeHostReadExecutionScope as githubReadExecutionScope } from '../../../source-control/code-host-read-execution-scope'
 import { readCompletePRCheckObservation } from '../check/complete-pr-check-observation'
 import type { GhExecOptions } from '../github-exec-scope'

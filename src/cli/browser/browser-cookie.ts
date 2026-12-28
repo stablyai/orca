@@ -1,6 +1,6 @@
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { printResult } from '../output/command-result-output'
+import { printBrowserResult } from './browser-result-output'
 import {
   getOptionalStringFlag,
   getPresentNonBlankStringFlag,
@@ -36,7 +36,7 @@ export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
       url,
       ...target
     })
-    printResult(result, json, (v) => {
+    printBrowserResult(result, json, (v) => {
       if (v.cookies.length === 0) {
         return 'No cookies'
       }
@@ -76,7 +76,7 @@ export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
       params
     )
     const set = result.result.set === true
-    printResult(result, json, () =>
+    printBrowserResult(result, json, () =>
       set ? `Cookie "${name}" set` : `Failed to set cookie "${name}"`
     )
     // A reported failure should stop shell chains like `orca browser cookie set ... && next`.
@@ -101,7 +101,7 @@ export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
       params
     )
     const deleted = result.result.deleted !== false
-    printResult(result, json, () =>
+    printBrowserResult(result, json, () =>
       deleted ? `Cookie "${name}" deleted` : `No cookie "${name}" found`
     )
     // No matching cookie means nothing was deleted, so `cookie delete && next` stops.

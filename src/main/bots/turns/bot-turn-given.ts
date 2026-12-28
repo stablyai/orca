@@ -1,11 +1,8 @@
 // What a bot chat's agent was given, as far as Orca knows: per session, in memory.
 import { join } from 'node:path'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import {
-  botContextNoteBody,
-  type BotContextChange
-} from '../../../shared/bots/turns/bot-context-note'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionBotContextKeys } from '#shared/agent-session/lifecycle/agent-session-record'
+import { botContextNoteBody, type BotContextChange } from '#shared/bots/turns/bot-context-note'
 import { type BotListReceipt, freshBotLists, unknownBotLists } from './bot-turn-lists'
 import type { BotMemoryTopics } from '../soul-memory/bot-turn-memory-update'
 import {

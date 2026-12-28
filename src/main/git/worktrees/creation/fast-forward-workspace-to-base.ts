@@ -1,4 +1,5 @@
 import { fastForwardCheckedOutLocalBaseBranch } from '#shared/worktree/base-refs/local-base-branch-fast-forward'
+import { getGitConfigValue } from '#shared/git/remotes/git-configured-branch-target'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
 import { localBaseBranchGit } from './worktree-base-refresh'
@@ -27,6 +28,14 @@ export async function fastForwardWorkspaceToBase(
       () => ''
     )
     if (!fullRef.startsWith('refs/heads/')) {
+      return 'not_moved'
+    }
+    // The checkout may have switched branches since the create; `git branch -m` keeps this key.
+    const createdFrom = await getGitConfigValue(
+      (args) => git.exec(args, worktreePath),
+      `branch.${fullRef.slice('refs/heads/'.length)}.base`
+    )
+    if (createdFrom !== remoteTrackingRef) {
       return 'not_moved'
     }
     await fastForwardCheckedOutLocalBaseBranch(git, {

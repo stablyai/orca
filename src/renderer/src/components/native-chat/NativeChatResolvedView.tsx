@@ -136,7 +136,8 @@ export function NativeChatResolvedView({
     agent,
     session,
     composerRef,
-    workingEpoch: sendWorkingEpoch
+    workingEpoch: sendWorkingEpoch,
+    turnEpoch
   })
   const { pending, record, clear } = delivery
   // Slash commands are local session-scoped feedback, not user turns; cap and cache their markers.

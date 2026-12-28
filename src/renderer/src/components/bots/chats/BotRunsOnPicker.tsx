@@ -66,6 +66,7 @@ export function BotRunsOnPicker({
   keptPermission,
   onAddHost,
   onManageHosts,
+  onLeaveForSettings,
   showSubmitFeedback = false,
   chatDefault,
   agentAsked,
@@ -86,6 +87,8 @@ export function BotRunsOnPicker({
   keptPermission?: BotPermissionIntent
   onAddHost?: (mode: 'ssh' | 'server') => void
   onManageHosts?: () => void
+  /** Closes the dialog for Settings, asking first about an unsaved draft. */
+  onLeaveForSettings: (afterClose: () => void) => void
   showSubmitFeedback?: boolean
   /** Chat default as the Agent menu's first choice (`useBotAgentSetup`). */
   chatDefault?: BotAgentChatDefault
@@ -263,6 +266,7 @@ export function BotRunsOnPicker({
         state={setupState}
         onCancel={wslSetup.cancel}
         onRetry={wslSetup.retry}
+        onLeaveForSettings={onLeaveForSettings}
         onChooseAnother={() => {
           wslSetup.cancel()
           // Opens the Computer list, as a click on the field does.

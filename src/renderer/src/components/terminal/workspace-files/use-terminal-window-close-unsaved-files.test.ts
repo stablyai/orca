@@ -52,7 +52,10 @@ beforeEach(() => {
       confirmWindowClose: () => nativeAnswers.push('close'),
       cancelWindowClose: () => nativeAnswers.push('cancel')
     },
-    app: { awaitBeforeUnloadCheckpoint: () => Promise.resolve() }
+    app: {
+      awaitBeforeUnloadCheckpoint: () => Promise.resolve(),
+      onAutomaticUnload: subscribe
+    }
   })
   useAppStore.setState({
     openFiles: [unsavedFile('a.txt'), unsavedFile('b.txt')],

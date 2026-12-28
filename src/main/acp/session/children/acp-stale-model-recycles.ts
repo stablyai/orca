@@ -1,4 +1,4 @@
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type { AcpStaleModelRecycle } from '../../turns/acp-message-execution-options'
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'

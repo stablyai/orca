@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import type { GitCommitAction } from '../../../../shared/git/commands/git-commit-action'
+import type { GitCommitAction } from '#shared/git/commands/git-commit-action'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import type { gitOptionsForWorktree } from '../../command-runner/git-runtime-options'
 import { pathExists } from '../../source-control/mutations/git-conflict-operation'

@@ -94,7 +94,7 @@ function getStatusReadKey(worktreePath: string, options: GetStatusOptions): stri
 // Git's stderr is unbounded and travels to remote clients; the first lines say what failed.
 const STATUS_READ_ERROR_MAX_LENGTH = 1_000
 
-function describeStatusReadError(error: unknown): string {
+export function describeStatusReadError(error: unknown): string {
   const stderr = readGitCommandFailureStderr(error)?.trim()
   const text = stderr || errorMessage(error)
   return sliceAtCodeUnitLimit(text, STATUS_READ_ERROR_MAX_LENGTH)

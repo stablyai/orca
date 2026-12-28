@@ -21,13 +21,8 @@ export type OpenCodeSqliteProcessOptions = {
   idleTeardownMs?: number
   beforeSpawn?: (signal: AbortSignal) => Promise<void>
   /** The child exited without being retired, e.g. its WSL distro stopped under it. */
-  onUnexpectedExit?: (code: number | null) => void
-  /** A request passed its time limit without an answer. */
-  onOverdue?: () => void
+  onUnexpectedExit?: () => void
 }
-
-// The caller's timer for the same limit starts a little before ours.
-const TIMER_SLACK_MS = 100
 
 function createProcessTransport(options: OpenCodeSqliteProcessOptions): WorkerRequestTransport {
   const child = spawnProcess({
@@ -38,7 +33,6 @@ function createProcessTransport(options: OpenCodeSqliteProcessOptions): WorkerRe
   })
   const events = new EventEmitter()
   let retired = false
-  let deadline = Infinity
   const fault = (error: Error): void => {
     if (!retired) {
       events.emit('error', error)
@@ -57,7 +51,6 @@ function createProcessTransport(options: OpenCodeSqliteProcessOptions): WorkerRe
     ) {
       throw new Error('Invalid OpenCode SQLite process response.')
     }
-    deadline = Infinity
     events.emit('message', response)
   })
   child.stdout.on('data', (chunk: Buffer) => {
@@ -78,7 +71,7 @@ function createProcessTransport(options: OpenCodeSqliteProcessOptions): WorkerRe
   child.stderr.on('error', fault)
   child.on('exit', (code) => {
     if (!retired) {
-      options.onUnexpectedExit?.(code)
+      options.onUnexpectedExit?.()
       events.emit('exit', code ?? 1)
     }
   })
@@ -86,9 +79,6 @@ function createProcessTransport(options: OpenCodeSqliteProcessOptions): WorkerRe
     postMessage(request: unknown): void {
       if (retired || child.stdin.destroyed) {
         throw new Error('OpenCode SQLite reader process is unavailable.')
-      }
-      if (typeof request === 'object' && request !== null && 'timeoutMs' in request) {
-        deadline = performance.now() + Number(request.timeoutMs)
       }
       child.stdin.write(encodeOpenCodeSqliteFrame(request, OPENCODE_SQLITE_REQUEST_MAX_BYTES))
     },
@@ -101,9 +91,6 @@ function createProcessTransport(options: OpenCodeSqliteProcessOptions): WorkerRe
       }
     },
     async terminate(): Promise<number> {
-      if (!retired && performance.now() >= deadline - TIMER_SLACK_MS) {
-        options.onOverdue?.()
-      }
       retired = true
       // A launcher killed before its guest exits on EOF orphans the WSL session.
       closeWslProcessAfterEofGrace(child)

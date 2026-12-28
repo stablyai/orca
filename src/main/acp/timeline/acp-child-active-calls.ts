@@ -1,8 +1,8 @@
 // Tracks backgroundable running tool calls for live child sessions, separating registered
 // children from a bounded early-arrival buffer so orphan churn never evicts live child work.
 
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpSubagents } from './acp-subagents'

@@ -173,6 +173,7 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
         await session.applyMainBufferSnapshot(snapshot)
         if (
           session.disposed ||
+          isTerminalWritePipelineCertifiedDead(session.pane.terminal) ||
           session.hiddenRestore.generation !== restoreGeneration ||
           session.hiddenRestore.ptyId !== currentPtyId ||
           session.transport.getPtyId() !== currentPtyId
