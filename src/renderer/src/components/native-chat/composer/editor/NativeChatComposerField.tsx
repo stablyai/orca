@@ -162,6 +162,7 @@ export function NativeChatComposerField({
     if (droppedDraftClearRef.current) {
       droppedDraftClearRef.current = false
       element.value = imeComposedSegment(compositionBaseRef.current, element.value)
+      editorDraftRef.current = element.value
     }
     onImeSettled(element)
   }
