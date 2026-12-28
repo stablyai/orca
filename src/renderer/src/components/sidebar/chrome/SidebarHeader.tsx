@@ -98,7 +98,7 @@ const SidebarHeader = React.memo(function SidebarHeader({
   const inboxShowing = !scopedWindow && activityInbox && agentsViewActive
   const sidebarTitle = inboxShowing
     ? t('appRail.activity', 'Activity')
-    : scopedWindow && groupBy !== 'repo'
+    : groupBy !== 'repo'
       ? t('dashboard.sidebar.workspaces', 'Workspaces')
       : t('dashboard.sidebar.projects', 'Projects')
   const activityLabel = t(
