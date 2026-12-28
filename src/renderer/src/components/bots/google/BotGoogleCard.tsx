@@ -54,26 +54,7 @@ export function BotGoogleCard({
   const signIn = useGoogleSignIn(botTarget(bot))
   const setupRun = useGoogleSetupRun(bot)
   const [choosing, setChoosing] = useState(false)
-  if (bot.google !== true) {
-    return null
-  }
-  if (view.status === 'loading') {
-    return (
-      <BotConnectorRowFrame
-        icon={null}
-        logo={<BotAppBrandLogo app={{ id: 'google', Icon: GoogleIcon }} />}
-        name={title ?? 'Google'}
-        description={'\u00A0'}
-        status={null}
-        checking
-        defaultOpen={defaultOpen}
-        actions={{}}
-      >
-        {null}
-      </BotConnectorRowFrame>
-    )
-  }
-  if (view.status !== 'ready') {
+  if (view.status !== 'ready' || bot.google !== true) {
     return null
   }
   // The accounts on this computer the bot may use; a signed-out one stays chosen.
