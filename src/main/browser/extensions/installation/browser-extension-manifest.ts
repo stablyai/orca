@@ -74,35 +74,34 @@ async function readJson(path: string): Promise<unknown> {
   return parseBrowserExtensionJson(await readFile(path, 'utf8'))
 }
 
-// Chrome i18n message and placeholder names allow ASCII letters, digits, _, @, and -;
-// non-greedy matching stops at each token's closing `__` (matching Chromium's find("__")).
-const MSG_TOKEN_PATTERN = /__MSG_([A-Za-z0-9_@-]+?)__/g
-const PLACEHOLDER_OR_DOLLAR_PATTERN = /\$\$|\$([A-Za-z0-9_@-]+)\$/g
+// Chrome's MessageBundle ends each token at the first closing `__`.
+const MESSAGE_TOKEN_PATTERN = /__MSG_([A-Za-z0-9_@]+?)__/g
 
-function expandLocalizedMessage(record: Record<string, unknown>, message: string): string {
+function expandLocalizedMessage(entry: unknown): string | null {
+  const record = asRecord(entry)
+  if (typeof record?.message !== 'string') {
+    return null
+  }
   const placeholders = new Map(
     Object.entries(asRecord(record.placeholders) ?? {}).map(([name, placeholder]) => [
       name.toLowerCase(),
       asRecord(placeholder)?.content
     ])
   )
-  return message.replace(PLACEHOLDER_OR_DOLLAR_PATTERN, (whole, name?: string) => {
-    if (name === undefined) {
-      return '$'
-    }
+  return record.message.replace(/\$([\w@]+)\$/g, (whole, name: string) => {
     const content = placeholders.get(name.toLowerCase())
     return typeof content === 'string' ? content : whole
   })
 }
 
-/** Why: store manifests use `__MSG_key__` tokens; Settings and commands.getAll must show real text. */
+/** Why: store manifests name themselves with `__MSG_key__` tokens; Settings must show the real name even when unloaded. */
 export async function localizeManifestString(
   directory: string,
   manifest: Record<string, unknown>,
   value: string
 ): Promise<string> {
   const locale = manifest.default_locale
-  if (typeof locale !== 'string' || !/__MSG_[A-Za-z0-9_@-]+?__/.test(value)) {
+  if (value.search(MESSAGE_TOKEN_PATTERN) === -1 || typeof locale !== 'string') {
     return value
   }
   const messagesPath = resolveInsideExtensionDirectory(
@@ -113,25 +112,19 @@ export async function localizeManifestString(
     return value
   }
   try {
-    const messages = asRecord(await readJson(messagesPath)) ?? {}
-    const byLowerKey = new Map<string, Record<string, unknown>>()
-    for (const [key, entry] of Object.entries(messages)) {
-      const record = asRecord(entry)
-      const lower = key.toLowerCase()
-      if (record && typeof record.message === 'string' && !byLowerKey.has(lower)) {
-        byLowerKey.set(lower, record)
-      }
-    }
-    return value.replace(MSG_TOKEN_PATTERN, (whole, key: string) => {
-      const record = byLowerKey.get(key.toLowerCase())
-      return record && typeof record.message === 'string'
-        ? expandLocalizedMessage(record, record.message)
-        : whole
+    const messages = new Map(
+      Object.entries(asRecord(await readJson(messagesPath)) ?? {}).map(([key, entry]) => [
+        key.toLowerCase(),
+        entry
+      ])
+    )
+    return value.replace(MESSAGE_TOKEN_PATTERN, (whole, key: string) => {
+      return expandLocalizedMessage(messages.get(key.toLowerCase())) ?? whole
     })
   } catch {
-    // Fall back to the raw value.
-    return value
+    // Fall back to the raw key.
   }
+  return value
 }
 
 function pickIconPath(manifest: Record<string, unknown>): string | null {
