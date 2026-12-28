@@ -1,7 +1,7 @@
 // A teammate's own list in their agent's Home is never first read empty: before any of their calls
 // reads or writes a tab list, their Home Chat is opened into it, selected, as `bots.chat.open` makes it.
-import { botHomeOpenable } from '../../../shared/bots/chats/bot-home-of'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { botHomeOpenable } from '#shared/bots/chats/bot-home-of'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { tabListOfPty } from '../../runtime/session-tabs/person/person-workspace-target'
 import { runtimeBotChats } from '../chats/bot-chat-session'
@@ -59,7 +59,7 @@ export function teammateHomeFirst(
         runtimeBotChats(runtime).withChat(teammate.botId, of, async (sessionId) => {
           // A reveal of theirs may have filed a tab meanwhile; theirs then stands.
           if (!runtime.teammateWorkspaceFrames.hasHeldTabs(list)) {
-            await showBotSessionTab(runtime, agent, sessionId)
+            await showBotSessionTab(runtime.parts.chats, agent, sessionId)
           }
         })
       )

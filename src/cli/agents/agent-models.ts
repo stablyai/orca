@@ -14,7 +14,6 @@ import {
 } from '#shared/execution-host/execution-host'
 import { readOrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
-import type { RuntimeWorktreeRecord } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { errorMessage } from '#shared/errors/error-message'
 import { getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -65,7 +64,7 @@ async function modelWorkspace({ flags, client, cwd }: HandlerContext) {
   if (!selector) {
     return undefined
   }
-  const response = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+  const response = await client.call('worktree.show', {
     worktree: selector,
     matchFolderWorkspaces: true
   })

@@ -15,14 +15,13 @@ export function startPaneForLayoutCommand(
     return start({ byLayoutCommand: true })
   }
   const { paneKey, launchAgent } = command
-  const stopped = restarts().replacedPaneStopOf(command)
+  const preKillResume = restarts().replacedPaneStopOf(command)
   const resumedNothing = (): void =>
     recovery().terminalWorkerRestartResume.releaseReplacedPane(paneKey, null)
   return start({
     byLayoutCommand: true,
     trackAsWindowStart: true,
-    ...(stopped?.replacesCodexPtyId ? { replacesPtyId: stopped.replacesCodexPtyId } : {}),
-    ...(stopped?.preKillResume ? { preKillResume: stopped.preKillResume } : {}),
+    ...(preKillResume ? { preKillResume } : {}),
     ...(launchAgent ? { fallbackLaunchAgent: launchAgent } : {})
   }).then(
     (pty) => {

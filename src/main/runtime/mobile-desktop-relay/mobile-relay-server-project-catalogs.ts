@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { relayHostFence, type DescribedRelayHost } from './mobile-relay-host-descriptions'
 import { SERVER_FETCH_TIMEOUT_MS, withinFetchBound } from './server-worktree-fetch'
 import {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import { isBackgroundTaskBlock } from '#shared/native-chat/native-chat-types'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'

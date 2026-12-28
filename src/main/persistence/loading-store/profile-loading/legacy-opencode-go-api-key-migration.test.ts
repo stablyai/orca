@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
-import { getSecretStore, setSecretStore } from '../../../../shared/secure-storage/secret-store'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import { getSecretStore, setSecretStore } from '#shared/secure-storage/secret-store'
 import {
   closeTestStores,
   createSqliteTestStore,

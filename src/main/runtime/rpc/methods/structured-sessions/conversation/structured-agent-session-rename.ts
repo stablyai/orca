@@ -14,7 +14,7 @@ import {
 import {
   AdoptCodexThreadNamesParams,
   RenameParams
-} from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
 
 export const STRUCTURED_AGENT_SESSION_RENAME_METHODS = [
   defineLayoutWriteMethod({

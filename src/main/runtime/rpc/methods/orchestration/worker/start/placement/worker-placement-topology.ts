@@ -104,7 +104,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     )
   }
   const list = homeTabListOf(args.person, args.worktreeId, args.runtime.bots.list())
-  const terminal = await args.runtime.createTerminal(`id:${args.worktreeId}`, {
+  const terminal = await args.runtime.parts.launches.createTerminal(`id:${args.worktreeId}`, {
     ...(list !== 'host' ? { holder: list } : {}),
     // Resolve ids through agent config; cursor alone opens the desktop app, its CLI is cursor-agent.
     startupAgent: args.agent,
@@ -285,7 +285,7 @@ export function createWorkerTerminalBinder(args: {
       return
     }
     if (args.reusedProcess) {
-      args.runtime.assertTerminalPromptBinding(terminalHandle, args.reusedProcess)
+      args.runtime.parts.input.assertTerminalPromptBinding(terminalHandle, args.reusedProcess)
     }
     if (args.retained) {
       args.retained.assertStarting(dispatchId)

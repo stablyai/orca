@@ -34,7 +34,10 @@ import { withRepoRefMaintenancePaused } from '../../refs/maintenance/local-repo-
 import { bumpWorktreeScanGeneration, listWorktreeGraph } from '../catalog/worktree-scan-cache'
 import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-sparse-checkout-cache'
 import { runUnderWorktreeDeleteLimit } from './worktree-delete-limit'
-import { recheckSubmoduleCheckoutBeforeForce } from './worktree-removal-preflight'
+import {
+  UNFORCED_WORKTREE_REMOVE_ARGS,
+  recheckSubmoduleCheckoutBeforeForce
+} from './worktree-removal-preflight'
 import { removeUnusedSharedLinkExcludes } from '../content-paths/shared-link-excludes'
 import { removeWindowsCheckout, usesNativeWindowsRemoval } from './windows-worktree-removal'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
@@ -133,11 +136,9 @@ async function performRemoveWorktree(
     ...finalizationOptions,
     ...(options.checkoutDeleteSignal ? { signal: options.checkoutDeleteSignal } : {})
   }
-  const args = ['worktree', 'remove']
-  if (force) {
-    args.push('--force')
-  }
-  args.push('--', worktreePath)
+  const args = force
+    ? ['worktree', 'remove', '--force', '--', worktreePath]
+    : [...UNFORCED_WORKTREE_REMOVE_ARGS, '--', worktreePath]
   const targetPath =
     removedWorktree && 'path' in removedWorktree && typeof removedWorktree.path === 'string'
       ? removedWorktree.path

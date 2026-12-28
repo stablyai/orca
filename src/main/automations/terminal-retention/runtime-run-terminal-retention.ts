@@ -36,7 +36,9 @@ export function createRuntimeRunTerminalRetention(
     if (runTabWasFocused(runtime.parts.sessions, run)) {
       return 'used'
     }
-    return run.terminalPtyId ? runtime.readTerminalClientUse(run.terminalPtyId) : 'unknown'
+    return run.terminalPtyId
+      ? runtime.parts.views.readTerminalClientUse(run.terminalPtyId)
+      : 'unknown'
   }
   const runPaneHoldsLiveWork = (run: AutomationRun): boolean =>
     !!run.terminalPaneKey &&
@@ -60,7 +62,7 @@ export function createRuntimeRunTerminalRetention(
         return false
       }
       // Preserve user-created splits in the same tab.
-      await runtime.closeTerminal(handle)
+      await runtime.parts.tabClose.closeTerminal(handle)
       return true
     },
     // Shared workspaces must close run panes rather than accumulate sleeping tabs.

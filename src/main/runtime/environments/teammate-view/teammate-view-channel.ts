@@ -3,15 +3,16 @@
 // socket: each stream is a connection of its own, its terminal bytes routed both ways as the RPC
 // server routes a socket's.
 import { randomUUID } from 'node:crypto'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime/remote-runtime-client-capabilities'
-import { isEndResult } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-protocol'
-import type { PersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
-import { teammateViewKeyOf } from '../../../../shared/workspace/identity/teammate-view-owner-name'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
+import { isEndResult } from '#shared/remote-runtime/control/remote-runtime-shared-control-protocol'
+import type { PersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { teammateViewKeyOf } from '#shared/workspace/identity/teammate-view-owner-name'
 import {
   homeAnswerToView,
+  isTeammateViewSelector,
   teammateViewCaller,
   viewParamsToHome,
   type TeammateViewCaller
@@ -105,6 +106,12 @@ function resolveView(selector: string, fromWindow: boolean): ViewCall | null {
   const current = host
   const caller = key && current ? teammateViewCaller(key, current.runtime.bots.list()) : null
   return key && current && caller && fromWindow ? { key, caller, current } : null
+}
+
+/** Whether this computer answers the view itself: its own share ends it, never a removed server. */
+export function answersTeammateViewHere(selector: string): boolean {
+  // A view bound to a paired server is that server's, even while its agent is also shared here.
+  return isTeammateViewSelector(selector) && resolveView(selector, true) !== null
 }
 
 /** Refused as a call naming an unknown person is today. */

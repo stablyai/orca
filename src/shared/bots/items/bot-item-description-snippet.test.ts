@@ -14,4 +14,28 @@ describe('botItemDescriptionSnippet', () => {
     ].join('\r\n')
     expect(botItemDescriptionSnippet(description)).toBe('orca serve crashes on startup run() ls')
   })
+
+  it('drops list and heading marks inside blockquotes in the plain preview', () => {
+    const description = [
+      '> - first',
+      '> 1. second',
+      '> # heading',
+      '> > - deep',
+      '- > quote',
+      '- >50% of requests fail'
+    ].join('\n')
+    expect(botItemDescriptionSnippet(description)).toBe(
+      'first second heading deep quote >50% of requests fail'
+    )
+  })
+
+  it('keeps the underscores of a dunder name while stripping `__` bold', () => {
+    const description = [
+      'Add __init__.py to the package and move snapshots out of __tests__/',
+      'Guard the CLI with if __name__ == "__main__", this is __Not Optional__'
+    ].join('\n')
+    expect(botItemDescriptionSnippet(description)).toBe(
+      'Add __init__.py to the package and move snapshots out of __tests__/ Guard the CLI with if __name__ == "__main__", this is Not Optional'
+    )
+  })
 })

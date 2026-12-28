@@ -1,5 +1,6 @@
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 import { claudeMessageWithoutSyntheticText } from '../../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
+import { isClaudeToolResultContent } from '../../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 import type { ClaudeJournalTranslator } from './claude-journal-translator-contract'
 
 export { claudeMessageWithoutSyntheticText }
@@ -42,11 +43,13 @@ export function isClaudeTaskNotificationTurnStart(frame: Record<string, unknown>
 
 /** A delivered cross-session peer message (SendMessage): Claude saves it with isMeta and origin.kind "peer" (#78746). */
 export function isClaudePeerMessageTurnStart(frame: Record<string, unknown>): boolean {
+  const content = asRecord(frame.message)?.content
   return (
     frame.type === 'user' &&
     frame.isMeta === true &&
     asRecord(frame.origin)?.kind === 'peer' &&
     frame.isSynthetic !== true &&
-    frame.isCompactSummary !== true
+    frame.isCompactSummary !== true &&
+    !(Array.isArray(content) && content.some(isClaudeToolResultContent))
   )
 }

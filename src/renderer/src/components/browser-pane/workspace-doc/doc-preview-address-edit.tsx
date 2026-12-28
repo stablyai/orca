@@ -120,6 +120,8 @@ export function DocPreviewAddressEdit({
             'This browser tab cannot open local files. Use "Open Preview to the Side" on the file instead.'
           )
         )
+        // A pick blurs the bar; refocus so a refused one keeps the typed address.
+        inputRef.current?.focus()
         return
       }
       const converted = useAppStore.getState().convertBrowserPage(previewId, { kind: 'web', url })

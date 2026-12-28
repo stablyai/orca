@@ -54,7 +54,7 @@ import {
 } from './window-list-persistence'
 import { planWindowRestore } from './window-list-restore-plan'
 import { PERSISTED_WINDOW_LIST_VERSION, type PersistedWindowRecord } from './window-list-types'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const DISPLAY_PRIMARY: FakeDisplay = {
   id: 1,
