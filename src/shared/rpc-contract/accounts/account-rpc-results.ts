@@ -4,6 +4,7 @@ import type {
   AntigravityAccountState
 } from '../../agent-accounts/antigravity/antigravity-account-types'
 import type { AntigravityChatAuthConfig } from '../../agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { KiroAccountStatus } from '../../agent-accounts/kiro-account-status'
 import type {
   ClaudeAccountSelectResult,
   ClaudeHostRunningSessionsMove,
@@ -45,6 +46,7 @@ export type AccountRpcResults = {
     outcome?: CodexRateLimitResetOutcome
     status?: 'rejectedBeforeProvider'
   }
+  'accounts.kiroStatus': KiroAccountStatus
   'accounts.list': AccountsSnapshot
   'accounts.listData': Pick<AccountsSnapshot, 'opencode' | 'devin' | 'muse'>
   'accounts.removeClaude': ClaudeRateLimitAccountsState

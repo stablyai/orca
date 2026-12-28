@@ -14,6 +14,8 @@ import {
 } from './accounts-search'
 import { CopilotAccountsSection } from './providers/CopilotAccountsSection'
 import { CursorAccountsSection } from './providers/CursorAccountsSection'
+import { KiroAccountsSection } from './providers/KiroAccountsSection'
+import { getAccountsKiroSearchEntries } from './providers/kiro-accounts-search'
 import { MistralVibeAccountsSection } from './providers/MistralVibeAccountsSection'
 import { getAccountsMistralVibeSearchEntries } from './providers/mistral-vibe-accounts-search'
 import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
@@ -118,6 +120,11 @@ export function renderAccountsUsageSections(options: {
     (readsOwnerGrokCursor || remoteCliUsage?.rateLimits?.mistralVibe) &&
     matchesSettingsSearch(searchQuery, getAccountsMistralVibeSearchEntries()) ? (
       <MistralVibeAccountsSection key={`mistral-vibe:${accountOwnerKey}`} remote={remoteCliUsage} />
+    ) : null,
+    matchesSettingsSearch(searchQuery, getAccountsKiroSearchEntries()) ? (
+      <SettingsSearchScope key={`kiro:${accountOwnerKey}`} entries={getAccountsKiroSearchEntries()}>
+        <KiroAccountsSection host={usageCredentialHost} hostNamed={usageCredentialHostNamed} />
+      </SettingsSearchScope>
     ) : null,
     matchesSettingsSearch(
       searchQuery,

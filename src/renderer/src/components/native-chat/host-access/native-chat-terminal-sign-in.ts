@@ -47,7 +47,10 @@ export async function readNativeChatSignInEnv(
 
 /** Whether the sign-in terminal runs in WSL on a Windows host. The host's account home is a Windows
  *  path WSLENV forwards untranslated, so it keeps the agent's own home there. */
-function nativeChatSignInRunsInWsl(target: RuntimeClientTarget, worktreeId: string): boolean {
+export function nativeChatSignInRunsInWsl(
+  target: RuntimeClientTarget,
+  worktreeId: string
+): boolean {
   const state = useAppStore.getState()
   if (target.kind === 'local') {
     // The shell the sign-in tab gets, from the repo's project runtime as createTab resolves it.

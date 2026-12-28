@@ -28975,6 +28975,33 @@
     },
     "switchSessions": {
       "notChecked": "Couldn't check for running {{agent}} sessions. Any still running stay on the previous account until you restart them."
+    },
+    "kiro": {
+      "loading": "Loading…",
+      "outdated": "Update Orca on this host to see its Kiro CLI sign-in here.",
+      "readFailed": "Could not read Kiro CLI sign-in",
+      "notInstalledOn": "Kiro CLI is not installed on {{server}}",
+      "notInstalled": "Kiro CLI is not installed",
+      "installHint": "Install Kiro CLI, then click Refresh.",
+      "signedOutOn": "Not signed in to Kiro CLI on {{server}}",
+      "signedOut": "Not signed in to Kiro CLI",
+      "signInHint": "Sign in opens a terminal that runs this command:",
+      "signedIn": "Signed in",
+      "signedInOn": "Signed in to Kiro CLI on {{server}}.",
+      "signedInDetail": "Signed in to Kiro CLI.",
+      "descriptionOn": "Shows the Kiro CLI sign-in that Kiro chats on {{server}} use.",
+      "description": "Shows the Kiro CLI sign-in that Kiro chats use.",
+      "docs": "Kiro CLI docs",
+      "signIn": "Sign in",
+      "refresh": "Refresh",
+      "noWorkspace": "Open a workspace on this host to sign in to Kiro CLI.",
+      "searchTitle": "Kiro account",
+      "searchDescription": "Kiro CLI sign-in used by Kiro chats.",
+      "search": {
+        "kiro": "kiro",
+        "cli": "kiro-cli",
+        "signIn": "sign in"
+      }
     }
   },
   "fileSearch": {

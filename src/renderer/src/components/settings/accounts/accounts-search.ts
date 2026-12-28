@@ -1,3 +1,4 @@
+import { getAccountsKiroSearchEntries } from './providers/kiro-accounts-search'
 import { getAccountsMistralVibeSearchEntries } from './providers/mistral-vibe-accounts-search'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
@@ -233,6 +234,7 @@ function buildAccountsPaneSearchEntries(includeZcodeCliSetup: boolean): Settings
     ...getAccountsCursorSearchEntries(),
     ...getAccountsCopilotSearchEntries(),
     ...getAccountsMistralVibeSearchEntries(),
+    ...getAccountsKiroSearchEntries(),
     ...getAccountsZcodePlanSearchEntries({ includeCliSetup: includeZcodeCliSetup }),
     ...getAccountsDeepSeekSearchEntries()
   ]

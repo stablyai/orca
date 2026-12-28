@@ -75,6 +75,86 @@ async function isCommandTabStillRunning(
   return inspectionShowsSameRunningCommand(inspection, expected)
 }
 
+/** Opens a visible terminal in `worktreeId` on that host running `command`; null `environmentId` is this app. */
+export function openHostCommandTerminal(
+  environmentId: string | null,
+  worktreeId: string,
+  groupId: string | undefined,
+  command: string,
+  readEnv?: () => Promise<Record<string, string> | undefined>
+): Promise<boolean> {
+  let inFlightKey: string | null = null
+  return (async () => {
+    if (environmentId && !(await startStoppedWslHostForUserAct(environmentId))) {
+      return false
+    }
+    const env = await readEnv?.()
+    const key = hostCommandKey(environmentId, worktreeId, command, env)
+    if (inFlightCommandKeys.has(key)) {
+      return false
+    }
+    inFlightKey = key
+    inFlightCommandKeys.add(key)
+    const existing = openCommandTabs.get(key)
+    if (existing) {
+      if (await isCommandTabStillRunning(worktreeId, command, existing)) {
+        const store = useAppStore.getState()
+        if (store.tabsByWorktree[worktreeId]?.some((t) => t.id === existing.tabId)) {
+          store.setActiveTab(existing.tabId)
+          store.setActiveTabType('terminal', worktreeId)
+          return true
+        }
+      }
+      openCommandTabs.delete(key)
+    }
+    if (environmentId) {
+      const outcome = await createWebRuntimeSessionTerminalOnHost(
+        {
+          worktreeId,
+          environmentId,
+          targetGroupId: groupId,
+          command,
+          ...(env && { env }),
+          viewMode: 'terminal',
+          activate: true
+        },
+        { notifyFailure: false }
+      )
+      if (outcome.status === 'failed') {
+        notifyWebRuntimeTerminalCreateFailure(outcome.message, { environmentId, worktreeId })
+        return false
+      }
+      if (outcome.mirroredTabId) {
+        openCommandTabs.set(key, { tabId: outcome.mirroredTabId, createdAt: Date.now() })
+      }
+    } else {
+      const store = useAppStore.getState()
+      const tab = store.createTab(worktreeId, groupId, undefined, {
+        pendingStartup: { command, ...(env && { env }) },
+        viewMode: 'terminal'
+      })
+      openCommandTabs.set(key, { tabId: tab.id, createdAt: Date.now() })
+      store.setActiveTabType('terminal', worktreeId)
+      persistAgentLaunchTabOrder(worktreeId, tab.id)
+    }
+    return true
+  })()
+    .catch(() => {
+      toast.error(
+        translate(
+          'auto.store.slices.worktrees.localBaseRefUnshallowFailed',
+          'Could not open a terminal for this workspace'
+        )
+      )
+      return false
+    })
+    .finally(() => {
+      if (inFlightKey !== null) {
+        inFlightCommandKeys.delete(inFlightKey)
+      }
+    })
+}
+
 export type NativeChatHostCommandTerminal = {
   opening: boolean
   /** `readEnv` runs once the press is admitted and its host is up. */
@@ -101,77 +181,9 @@ export function useNativeChatHostCommandTerminal(input: {
         return Promise.resolve(false)
       }
       setOpening(true)
-      let inFlightKey: string | null = null
-      return (async () => {
-        if (environmentId && !(await startStoppedWslHostForUserAct(environmentId))) {
-          return false
-        }
-        const env = await readEnv?.()
-        const key = hostCommandKey(environmentId, worktreeId, command, env)
-        if (inFlightCommandKeys.has(key)) {
-          return false
-        }
-        inFlightKey = key
-        inFlightCommandKeys.add(key)
-        const existing = openCommandTabs.get(key)
-        if (existing) {
-          if (await isCommandTabStillRunning(worktreeId, command, existing)) {
-            const store = useAppStore.getState()
-            if (store.tabsByWorktree[worktreeId]?.some((t) => t.id === existing.tabId)) {
-              store.setActiveTab(existing.tabId)
-              store.setActiveTabType('terminal', worktreeId)
-              return true
-            }
-          }
-          openCommandTabs.delete(key)
-        }
-        if (environmentId) {
-          const outcome = await createWebRuntimeSessionTerminalOnHost(
-            {
-              worktreeId,
-              environmentId,
-              targetGroupId: groupId,
-              command,
-              ...(env && { env }),
-              viewMode: 'terminal',
-              activate: true
-            },
-            { notifyFailure: false }
-          )
-          if (outcome.status === 'failed') {
-            notifyWebRuntimeTerminalCreateFailure(outcome.message, { environmentId, worktreeId })
-            return false
-          }
-          if (outcome.mirroredTabId) {
-            openCommandTabs.set(key, { tabId: outcome.mirroredTabId, createdAt: Date.now() })
-          }
-        } else {
-          const store = useAppStore.getState()
-          const tab = store.createTab(worktreeId, groupId, undefined, {
-            pendingStartup: { command, ...(env && { env }) },
-            viewMode: 'terminal'
-          })
-          openCommandTabs.set(key, { tabId: tab.id, createdAt: Date.now() })
-          store.setActiveTabType('terminal', worktreeId)
-          persistAgentLaunchTabOrder(worktreeId, tab.id)
-        }
-        return true
-      })()
-        .catch(() => {
-          toast.error(
-            translate(
-              'auto.store.slices.worktrees.localBaseRefUnshallowFailed',
-              'Could not open a terminal for this workspace'
-            )
-          )
-          return false
-        })
-        .finally(() => {
-          if (inFlightKey !== null) {
-            inFlightCommandKeys.delete(inFlightKey)
-          }
-          setOpening(false)
-        })
+      return openHostCommandTerminal(environmentId, worktreeId, groupId, command, readEnv).finally(
+        () => setOpening(false)
+      )
     },
     [worktreeId, groupId, environmentId, readOpening, setOpening]
   )

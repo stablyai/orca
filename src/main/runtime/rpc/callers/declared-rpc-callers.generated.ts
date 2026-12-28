@@ -39,6 +39,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'accounts.hostSignInStart': { phone: 'paired-desktop', teammate: 'refused' },
   'accounts.hostSignInSubmitCode': { phone: 'paired-desktop', teammate: 'refused' },
   'accounts.hostSignInWait': { phone: 'paired-desktop', teammate: 'refused' },
+  'accounts.kiroStatus': { phone: 'refused', teammate: 'refused' },
   'accounts.list': { phone: 'paired-desktop', teammate: 'refused' },
   'accounts.listData': { phone: 'refused', teammate: 'refused' },
   'accounts.minimaxClearApiKey': { phone: 'refused', teammate: 'refused' },
