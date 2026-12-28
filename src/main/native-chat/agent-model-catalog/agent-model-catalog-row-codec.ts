@@ -172,6 +172,8 @@ function parsePersistedConfigured(value: unknown): AgentModelCatalogConfiguredDe
     modelId,
     ...(sameModelIds.length > 0 ? { sameModelIds } : {}),
     ...(effort ? { effort } : {}),
+    ...(configured.fromDiscovery === true ? { fromDiscovery: true } : {}),
+    ...(typeof configured.inputStamp === 'string' ? { inputStamp: configured.inputStamp } : {}),
     at: configured.at
   }
 }
