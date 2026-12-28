@@ -43,7 +43,11 @@ type RuntimeRpcLifecycleHost = {
   >
   listener: Pick<
     WebSocketListener,
-    'start' | 'rememberStartedPort' | 'fenceExposure' | 'forgetSocketAttachment'
+    | 'start'
+    | 'rememberStartedPort'
+    | 'fenceExposure'
+    | 'forgetSocketAttachment'
+    | 'usesDesktopSetting'
   >
   sockets: Pick<ClientSockets, 'dispose' | 'closeLog'>
   transports: Pick<LiveTransports, 'isServing' | 'serve' | 'release'>
@@ -114,10 +118,14 @@ export class RuntimeRpcLifecycle {
         } catch (error) {
           // WS is supplementary; keep Unix transport serving if it fails.
           console.error('[runtime] Failed to start WebSocket transport:', error)
-          host.sockets.dispose()
-          if (error instanceof PinnedPortUnavailableError) {
-            await socketTransport.stop().catch(() => {})
-            throw error
+          const pinnedPortTaken = error instanceof PinnedPortUnavailableError
+          // A taken desktop pin only turns direct connections off: Relay still needs this wiring.
+          if (!pinnedPortTaken || !host.listener.usesDesktopSetting) {
+            host.sockets.dispose()
+            if (pinnedPortTaken) {
+              await socketTransport.stop().catch(() => {})
+              throw error
+            }
           }
         }
       }

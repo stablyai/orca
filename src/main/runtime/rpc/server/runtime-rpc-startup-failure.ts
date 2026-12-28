@@ -125,6 +125,28 @@ export function createRuntimeRpcStartupFailureDialogOptions(
   }
 }
 
+export function createPinnedPortUnavailableDialogOptions(
+  port: number
+): RuntimeRpcStartupFailureDialog {
+  return {
+    type: 'error',
+    buttons: [translateMain('runtimeRpc.listenPortUnavailable.continueButton', 'Continue')],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+    title: translateMain('runtimeRpc.listenPortUnavailable.title', 'Listening port unavailable'),
+    message: translateMain(
+      'runtimeRpc.listenPortUnavailable.message',
+      "Orca couldn't listen on port {{port}}.",
+      { port }
+    ),
+    detail: translateMain(
+      'runtimeRpc.listenPortUnavailable.detail',
+      "Another app may be using it, or this computer doesn't allow it. Devices can't connect directly to this computer for now.\n\nFree the port or change Listening port in Settings → Mobile, then restart Orca."
+    )
+  }
+}
+
 export function recordRuntimeRpcStartFailure(error: unknown): void {
   console.error('[runtime] Failed to start local RPC transport:', error)
   try {
