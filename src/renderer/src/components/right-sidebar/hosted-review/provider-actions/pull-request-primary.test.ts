@@ -53,7 +53,7 @@ function resolve(
     primary && {
       label: primary.label,
       disabled: primary.disabled,
-      menu: primary.menu?.map((row) => (row === 'separator' ? '|' : row.label)) ?? null
+      menu: primary.menu?.map((row) => ('kind' in row ? '|' : row.label)) ?? null
     }
   )
 }

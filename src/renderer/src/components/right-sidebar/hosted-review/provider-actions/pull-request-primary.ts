@@ -15,12 +15,16 @@ import {
 import type { HostedReviewActionInfo } from './use-hosted-review-actions'
 
 const MAX_TOOLTIP_FILES = 8
-const SEPARATOR: PullRequestMenuRow = 'separator'
+type PullRequestMenuSection = { id: string; rows: PullRequestMenuRow[] }
 
-function joinMenuSections(...sections: PullRequestMenuRow[][]): PullRequestMenuRow[] {
+function joinMenuSections(...sections: PullRequestMenuSection[]): PullRequestMenuRow[] {
   return sections
-    .filter((section) => section.length > 0)
-    .flatMap((section, index) => (index > 0 ? [SEPARATOR, ...section] : section))
+    .filter((section) => section.rows.length > 0)
+    .flatMap((section, index) =>
+      index > 0
+        ? [{ kind: 'separator', id: `separator-${section.id}` }, ...section.rows]
+        : section.rows
+    )
 }
 
 export type PullRequestAction =
@@ -33,7 +37,7 @@ export type PullRequestAction =
 
 export type PullRequestMenuRow =
   | { action: PullRequestAction; label: string; disabled: boolean }
-  | 'separator'
+  | { kind: 'separator'; id: string }
 
 export type PullRequestPrimary = {
   action: PullRequestAction
@@ -214,7 +218,13 @@ export function resolvePullRequestPrimary(
         ]
       : []
   const disableAutoMergeRow = autoMergeAction?.kind === 'disable' ? autoMergeRow : []
-  const mergeMenu = arrow(joinMenuSections(methodRows, autoMergeRow, stateRows))
+  const mergeMenu = arrow(
+    joinMenuSections(
+      { id: 'methods', rows: methodRows },
+      { id: 'auto-merge', rows: autoMergeRow },
+      { id: 'status', rows: stateRows }
+    )
+  )
 
   const agentPrimary = (
     kind: 'resolve-conflicts' | 'fix-checks' | 'resolve-comments',
@@ -242,7 +252,12 @@ export function resolvePullRequestPrimary(
       'resolve-conflicts',
       t('pullRequestSidebar.resolveConflicts', 'Resolve conflicts'),
       blockers.conflicts,
-      arrow(joinMenuSections(disableAutoMergeRow, stateRows)),
+      arrow(
+        joinMenuSections(
+          { id: 'auto-merge', rows: disableAutoMergeRow },
+          { id: 'status', rows: stateRows }
+        )
+      ),
       conflictLines
     )
   }

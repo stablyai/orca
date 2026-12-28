@@ -158,9 +158,9 @@ export function PullRequestPrimaryButton({
           collisionPadding={4}
           className="w-52 max-w-(--radix-dropdown-menu-content-available-width)"
         >
-          {menu.map((row, index) => {
-            if (row === 'separator') {
-              return <DropdownMenuSeparator key={`separator-${index}`} />
+          {menu.map((row) => {
+            if ('kind' in row) {
+              return <DropdownMenuSeparator key={row.id} />
             }
             return (
               <DropdownMenuItem
