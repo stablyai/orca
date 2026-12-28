@@ -17,6 +17,7 @@ import { parseAntigravityNativeCredential } from '../credentials/native-credenti
 import {
   ANTIGRAVITY_LOGIN_FILES,
   antigravityTokenFileForSlot,
+  resolveActiveAntigravitySlot,
   type AntigravityCredentialSlot
 } from '../credentials/native-credential-slot'
 import { AGY_HOST_SELECTION } from '../accounts/agy-account-selection'
@@ -26,7 +27,6 @@ import {
   observeAgyDirectLoginGrant,
   type DirectLoginChangeOptions
 } from './agy-direct-login-revision'
-import { resolveAgyCopySlot } from './agy-login-copy-slot'
 import { lastAntigravityAgySignedOut, noteAgyLoginChanged } from '../chat/antigravity-chat-route'
 import { antigravityChatSignIn } from '../chat/antigravity-chat-account'
 import { forgetAntigravityHostAcpChecks } from '../acp/antigravity-host-acp'
@@ -127,13 +127,7 @@ export async function readAgyLoginStoreSnapshot(
   options?: { signal?: AbortSignal }
 ): Promise<AgyLoginStoreSnapshot> {
   const keyringBypassed = await agyKeyringBypassed()
-  const { slot } = await resolveAgyCopySlot({
-    userHome: store.home,
-    keyringBypassed,
-    env: process.env,
-    signal: options?.signal,
-    purpose: 'snapshot'
-  })
+  const slot = await resolveActiveAntigravitySlot({ userHome: store.home, keyringBypassed })
   if (slot === 'unreadable') {
     return UNREADABLE
   }

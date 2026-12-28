@@ -83,18 +83,15 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         const error = new Error(`the previous ${agent} child for ${sessionId} could not be stopped`)
         throw new AgentSessionAcquisitionExitUnprovenError(error)
       }
-      const start = () =>
-        startAcpStructuredSession(
-          this.deps,
-          this.children,
-          { ...input, signal: attempt.signal },
-          attempt,
-          this.now,
-          this.graceMs,
-          this.sharedServers
-        )
-      const account = this.deps.spec.launchAccount
-      return await (account?.withLaunch ? account.withLaunch(start) : start())
+      return await startAcpStructuredSession(
+        this.deps,
+        this.children,
+        { ...input, signal: attempt.signal },
+        attempt,
+        this.now,
+        this.graceMs,
+        this.sharedServers
+      )
     } catch (error) {
       throw acpAcquireFailure(error)
     } finally {

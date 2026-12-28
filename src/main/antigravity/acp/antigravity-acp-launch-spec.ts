@@ -49,7 +49,6 @@ import {
   agyDirectSharedServerRevision,
   onAgySharedServersRetire
 } from '../login/agy-direct-login-revision'
-import { withAgyLaunchKeyring } from '../login/agy-login-copy-slot'
 import { reconcileAgyDirectLoginFromDisk } from '../login/agy-login-store-snapshot'
 import { antigravityBillingAccountId } from '../accounts/agy-usage-limit-accounts'
 import { restoreSelectedAntigravityAccount } from '../accounts/native-account-launch'
@@ -228,7 +227,6 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   // Saved accounts swap agy's one login, which Orca's homes share too, so the home can't tell them
   // apart; an Orca home on a key or gcloud runs on no saved account.
   launchAccount: {
-    withLaunch: process.platform === 'linux' ? withAgyLaunchKeyring : undefined,
     atLaunch: async () => {
       const selected = await AGY_HOST_SELECTION.atLaunch()
       if (selected === '') {

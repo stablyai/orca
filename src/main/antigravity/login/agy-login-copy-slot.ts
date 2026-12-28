@@ -1,6 +1,4 @@
-import { AsyncLocalStorage } from 'node:async_hooks'
 import { join } from 'node:path'
-import { captureRestartAccount } from '../accounts/agy-restart-selection'
 import {
   antigravityTokenFileForSlot,
   probeLinuxAppDataUnifiedFlag,
@@ -14,38 +12,6 @@ import {
   probeFilePresence,
   readAntigravityKeyringFallback
 } from '../credentials/native-linux-file-fallback'
-
-type KeyringState = 'unavailable' | 'present' | 'unconfirmed' | 'unreadable'
-type LaunchRead = { home: string; unchanged: () => boolean; state: Promise<KeyringState> }
-type LaunchScope = { read?: LaunchRead | null }
-const launch = new AsyncLocalStorage<LaunchScope>()
-
-export function withAgyLaunchKeyring<T>(start: () => Promise<T>): Promise<T> {
-  const scope: LaunchScope = {}
-  return launch.run(scope, start).finally(() => {
-    // Long-lived child callbacks inherit the scope, too.
-    scope.read = null
-  })
-}
-
-function readKeyring(home: string, signal?: AbortSignal): Promise<KeyringState> {
-  const scope = signal ? undefined : launch.getStore()
-  if (scope?.read?.home === home && scope.read.unchanged()) {
-    return scope.read.state
-  }
-  const state: Promise<KeyringState> = readAntigravityLinuxCredential({
-    slot: 'legacy',
-    signal
-  }).then(
-    (cred) => (cred === null ? 'unavailable' : 'present'),
-    (error: unknown) => (isLinuxSecretToolMissingError(error) ? 'unconfirmed' : 'unreadable')
-  )
-  if (scope && scope.read !== null) {
-    const { unchanged } = captureRestartAccount()
-    scope.read = unchanged() ? { home, unchanged, state } : undefined
-  }
-  return state
-}
 
 const REWRITE_ATTEMPTS = 10
 const REWRITE_PAUSE_MS = 15
@@ -69,8 +35,8 @@ export async function resolveAgyCopySlot(input: {
   keyringBypassed: boolean
   env: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
-  signal?: AbortSignal
-  purpose?: 'snapshot' | 'discovery'
+  /** Answers `unreadable` when a missing secret-tool leaves the keyring unchecked. */
+  requireKeyringCheck?: boolean
 }): Promise<{ slot: AntigravityActiveSlot; needsFlag: boolean }> {
   const { userHome, keyringBypassed, env } = input
   const platform = input.platform ?? process.platform
@@ -94,26 +60,27 @@ export async function resolveAgyCopySlot(input: {
   }
   const unifiedPath = join(appDataDir, antigravityTokenFileForSlot('unified'))
   const unifiedPresence = await probeFilePresence(unifiedPath)
-  const unifiedMissing =
-    unifiedPresence === 'absent' && !(await hasCrossProcessAntigravityCredentialSwitch(unifiedPath))
-  if (unifiedMissing && input.purpose !== 'snapshot') {
+  if (
+    unifiedPresence === 'absent' &&
+    !(await hasCrossProcessAntigravityCredentialSwitch(unifiedPath))
+  ) {
     return { slot: 'legacy', needsFlag: false }
   }
   const keyringState =
     (await readAntigravityKeyringFallback(userHome, appDataDir)) === 'active'
       ? 'unavailable'
-      : await readKeyring(userHome, input.signal)
+      : await readAntigravityLinuxCredential({ slot: 'legacy' }).then(
+          (cred) => (cred === null ? 'unavailable' : 'present'),
+          (error: unknown) => (isLinuxSecretToolMissingError(error) ? 'unconfirmed' : 'unreadable')
+        )
   if (keyringState === 'unreadable') {
     return { slot: 'unreadable', needsFlag: false }
   }
   if (keyringState === 'present') {
-    return { slot: input.purpose === 'snapshot' ? 'unreadable' : 'legacy', needsFlag: false }
-  }
-  if (keyringState === 'unconfirmed' && input.purpose) {
-    return { slot: 'unreadable', needsFlag: false }
-  }
-  if (unifiedMissing) {
     return { slot: 'legacy', needsFlag: false }
+  }
+  if (keyringState === 'unconfirmed' && input.requireKeyringCheck) {
+    return { slot: 'unreadable', needsFlag: false }
   }
   if (unifiedPresence === 'unreadable') {
     return { slot: 'unreadable', needsFlag: false }
