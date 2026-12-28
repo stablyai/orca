@@ -145,7 +145,7 @@ function isClosedItem(item: BotItem): boolean {
 type DispatchLinkView = Extract<BotItemLinkView, { kind: 'dispatch' }>
 
 // A refresh may fetch many Closed pages. Index the previous list once, on the first timeout.
-export function reconcileBotItemPages(...sources: (readonly BotItem[] | undefined)[]) {
+export function reconcileBotItemPages(...sources: (Iterable<BotItem> | undefined)[]) {
   let prior: Map<string, DispatchLinkView> | undefined
   return (reply: BotItemsListRead): BotItemsListRead => {
     if (!reply.workersTimedOut && !reply.unresolvedWorkerRefs && !reply.unresolvedPrRefs) {
@@ -157,8 +157,13 @@ export function reconcileBotItemPages(...sources: (readonly BotItem[] | undefine
     }
     if (!prior) {
       prior = new Map()
+      const seen = new Set<string>()
       for (const source of new Set(sources)) {
         for (const item of source ?? []) {
+          if (seen.has(item.uid)) {
+            continue
+          }
+          seen.add(item.uid)
           for (const link of item.links) {
             if (link.kind === 'dispatch' && !prior.has(link.ref)) {
               prior.set(link.ref, link)
@@ -177,20 +182,12 @@ export function reconcileBotItemPages(...sources: (readonly BotItem[] | undefine
           return link
         }
         const old = index.get(link.ref)
-        if (!old) {
-          return link
-        }
-        if (workers.has(link.ref)) {
+        if (old && workers.has(link.ref)) {
           changed = true
           return old
         }
-        if (
-          prs.has(link.ref) &&
-          link.state !== 'missing' &&
-          link.latest === old.latest &&
-          !link.pr &&
-          old.pr
-        ) {
+        const same = old && link.state !== 'missing' && link.latest === old.latest
+        if (same && prs.has(link.ref) && !link.pr && old.pr) {
           changed = true
           return { ...link, pr: old.pr }
         }

@@ -149,7 +149,7 @@ export function usePhoneBotItems({
   const ownPages = pages?.key === key ? pages : null
   const refresh = useRef<{
     items: readonly BotItem[]
-    bases: (readonly BotItem[])[]
+    fallback: Map<string, BotItem>
     reconcile: ReturnType<typeof reconcileBotItemPages>
   } | null>(null)
   useEffect(() => {
@@ -157,17 +157,33 @@ export function usePhoneBotItems({
   }, [key])
   const reconcileFirst = useEffectEvent((answer: BotItemsListRead) => {
     const previous = queryClient.getQueryData<BotItemsListRead>(queryKey)?.items
-    // A row can leave the first page before its replacement Closed pages land.
-    const bases =
-      previous && previous !== ownPages?.baseItems
-        ? [previous, ...(refresh.current?.items === previous ? refresh.current.bases : [])]
-        : []
-    const reconcile = reconcileBotItemPages(...bases, ownPages?.items, ownPages?.baseItems)
+    const active = refresh.current
+    const { baseItems: base, items: pages } = ownPages ?? {}
+    const prior = previous === base ? undefined : previous
+    const held = active && active.items === previous ? active.fallback : undefined
+    let reconcile = reconcileBotItemPages(prior, held?.values(), pages, base)
     const first = reconcile(answer)
-    if (refresh.current) {
+    const fallback = new Map<string, BotItem>()
+    if (active) {
       generation.current++
+      // Only displaced rows need to survive another first page before Closed pages land.
+      const seen = new Set<string>()
+      for (const item of first.items) {
+        seen.add(item.uid)
+      }
+      for (const source of [prior, held?.values()]) {
+        for (const item of source ?? []) {
+          if (fallback.size === 200) {
+            break
+          }
+          if (!seen.has(item.uid) && item.links.length) {
+            fallback.set(item.uid, item)
+          }
+        }
+      }
+      reconcile = reconcileBotItemPages(first.items, fallback.values(), pages, base)
     }
-    refresh.current = ownPages ? { items: first.items, bases, reconcile } : null
+    refresh.current = ownPages ? { items: first.items, fallback, reconcile } : null
     return first
   })
 
@@ -306,10 +322,9 @@ async function readClosedPages(
       return null
     }
     retireClosedBotItemAskCardDrafts(hostKey, botId, answer.value.items, askedAt)
+    const reconciledItems = reconcile(answer.value).items
     items.push(
-      ...reconcile(answer.value).items.filter(
-        (item) => item.status === 'done' || item.status === 'canceled'
-      )
+      ...reconciledItems.filter((item) => item.status === 'done' || item.status === 'canceled')
     )
     next = answer.value.nextClosedCursor ?? null
   }
