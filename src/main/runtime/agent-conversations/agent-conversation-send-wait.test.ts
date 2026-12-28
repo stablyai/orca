@@ -133,7 +133,9 @@ async function handoffOf(current: QueuedMessageTestRig, draftId: string): Promis
   await eventually(async () => {
     id = await current.handoffId(draftId)
     const { submissions } = await readTestHostJournal(current.host, CHAT)
-    expect(submissions.find((entry) => entry.clientMessageId === id)?.handoverRecorded).toBe(true)
+    expect(submissions.find((entry) => entry.clientMessageId === id)?.handedOverAt).toBeTypeOf(
+      'number'
+    )
   })
   return id
 }
