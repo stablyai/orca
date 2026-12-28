@@ -117,6 +117,15 @@ describe("a bot's tools file", () => {
     ]) {
       expect(detail('acme-mcp', arg)).not.toContain('made-up')
     }
+    for (const [arg, shown] of [
+      ['postgresql://admin:hunter2@db/prod', 'postgresql://[redacted]@db/prod'],
+      ['postgres://admin:p@ss@db/prod', 'postgres://[redacted]@db/prod'],
+      ['postgres://admin:p?ss@db/prod', 'postgres://[redacted]@db/prod'],
+      ['redis://:hunter2@cache:6379', 'redis://[redacted]@cache:6379'],
+      ['mongodb+srv://tok3n@h/x', 'mongodb+srv://[redacted]@h/x']
+    ]) {
+      expect(detail('acme-mcp', arg)).toBe(`npx acme-mcp ${shown}`)
+    }
     const plain = ['-y', '@acme/mcp@1.2.0', '--dir', '/srv/data', 'C:\\srv\\data', 'npm:acme@1.0.0']
     expect(detail(...plain)).toBe(`npx ${plain.join(' ')}`)
   })
@@ -136,12 +145,16 @@ describe("a bot's tools file", () => {
       expect(redacted).not.toContain('made-up')
       expect(new URL(redacted).hostname).toBe(new URL(url).hostname)
     }
+    expect(detail('https://al:hunter2@api.example.com/c?e=a@b.com')).toBe(
+      'https://[redacted]@api.example.com/c?e=a@b.com'
+    )
     const tokenUrl = `https://acme.test/mcp/${ghToken}`
     const redactedTokenUrl = detail(tokenUrl)
     expect(redactedTokenUrl).not.toContain(ghToken)
     expect(new URL(redactedTokenUrl).hostname).toBe('acme.test')
     for (const plain of [
       'https://mcp.notion.com/mcp',
+      'https://api.example.com?email=alice@example.com',
       'https://server.smithery.ai/@owner/mcp?profile=prod'
     ]) {
       expect(detail(plain)).toBe(plain)

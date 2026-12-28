@@ -2,7 +2,8 @@ import { botToolDetail, type BotToolProblem, type BotToolServer } from '#shared/
 import { isCredentialName } from '#shared/observability/credential-assignment-redaction'
 import { redactString } from '#shared/observability/redactor'
 
-const URL_USERINFO = /(:\/\/)[^/@\s]+@/g
+// The shared redactor's userinfo pattern for every scheme: database URLs carry passwords too.
+const URL_USERINFO = /(:\/\/)(?:[^\s/?#"<>]+|[^\s/@:?#"<>]*:[^\s/@]+)@/g
 
 const redactText = (value: string): string =>
   redactString(value).replace(URL_USERINFO, '$1[redacted]@')
