@@ -24,6 +24,7 @@ import { remarkCodexFileCitations } from '#shared/markdown/remark-codex-file-cit
 import { withoutPendingCodexAutomationCard } from '../../../../../shared/agent-session/view/messages/codex-automation-cards'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-block-context'
+import { withNativeChatQuoteCopy } from './NativeChatBlockquote'
 import { useNativeChatVisualMarkdownExtension } from '../media/visuals/native-chat-visual-markdown-extension'
 import {
   useNativeChatFileLinkExists,
@@ -271,7 +272,7 @@ function createNativeChatImageExtension(
     slackPeople
   )
   const base = documentVariant ? withInsightCallouts(chat) : chat
-  return {
+  const extension: CommentMarkdownExtension = {
     ...base,
     ...(documentVariant
       ? {
@@ -334,6 +335,7 @@ function createNativeChatImageExtension(
       }
     }
   }
+  return documentVariant ? withNativeChatQuoteCopy(extension) : extension
 }
 
 export function NativeChatMarkdown({

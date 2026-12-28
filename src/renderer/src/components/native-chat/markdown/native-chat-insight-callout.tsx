@@ -1,3 +1,4 @@
+import type { Element } from 'hast'
 import type { Root } from 'mdast'
 import { useMemo } from 'react'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
@@ -40,8 +41,13 @@ function remarkNativeChatInsights(): (tree: Root) => void {
 
 const { blockquote: DocumentQuote } = createDocumentCommentMarkdownComponents()
 
+/** A quoted insight draws as a callout, not a quote. */
+export function isNativeChatInsightQuote(node: Element | undefined): boolean {
+  return node !== undefined && INSIGHT_PROPERTY in node.properties
+}
+
 const NativeChatQuote: CommentMarkdownExtension['components']['blockquote'] = (props) => {
-  if (props.node && INSIGHT_PROPERTY in props.node.properties) {
+  if (isNativeChatInsightQuote(props.node)) {
     return (
       <MarkdownGitHubCallout
         dir={markdownNodeDirection(props.node)}
