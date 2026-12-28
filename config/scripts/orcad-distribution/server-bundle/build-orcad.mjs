@@ -46,6 +46,8 @@ import {
   ORCAD_NODE_RUNTIME_MARKER_FILENAME,
   ORCAD_PARCEL_WATCHER_ENTRY,
   ORCAD_PARCEL_WATCHER_NATIVE,
+  ORCAD_PROCESS_QUERY_FILENAME,
+  ORCAD_PROCESS_QUERY_SLOT_FILE,
   ORCAD_PROVIDER_EXEC_FILENAME,
   ORCAD_PROVIDER_EXEC_SLOT_FILE,
   ORCAD_TERMINAL_HOST_FILENAME,
@@ -55,7 +57,8 @@ import {
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION_FILENAME,
   orcadNodePtySlotFiles,
-  orcadRipgrepArtifact
+  orcadRipgrepArtifact,
+  orcadTargetShipsProcessQuery
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import { computeOrcadFullVersion } from './orcad-artifact-version.mjs'
 import {
@@ -158,7 +161,14 @@ function stagePrebuildSlot(target) {
   const providerExec = targetIsWindows ? [] : [ORCAD_PROVIDER_EXEC_SLOT_FILE]
   const terminalHost = slotNeedsTerminalHost(target) ? [ORCAD_TERMINAL_HOST_SLOT_FILE] : []
   const cowClone = slotNeedsWorktreeCowClone(target) ? [ORCAD_WORKTREE_COW_CLONE_SLOT_FILE] : []
-  const expectedAll = [...expected, ...providerExec, ...terminalHost, ...cowClone].sort()
+  const processQuery = orcadTargetShipsProcessQuery(target) ? [ORCAD_PROCESS_QUERY_SLOT_FILE] : []
+  const expectedAll = [
+    ...expected,
+    ...providerExec,
+    ...terminalHost,
+    ...cowClone,
+    ...processQuery
+  ].sort()
   if (slotFiles.join('\0') !== expectedAll.join('\0')) {
     throw new Error(
       `[build-orcad] ${target} prebuild ships ${slotFiles.join(', ')}; orcad-artifacts.ts expects ${expectedAll.join(', ')}`
@@ -193,6 +203,12 @@ function stagePrebuildSlot(target) {
   }
   for (const file of cowClone) {
     const destination = join(OUT_DIR, ...ORCAD_WORKTREE_COW_CLONE_FILENAME.split('/'))
+    mkdirSync(dirname(destination), { recursive: true })
+    copyFileSync(join(PREBUILDS_DIR, target, ...file.split('/')), destination)
+    chmodSync(destination, 0o755)
+  }
+  for (const file of processQuery) {
+    const destination = join(OUT_DIR, ...ORCAD_PROCESS_QUERY_FILENAME.split('/'))
     mkdirSync(dirname(destination), { recursive: true })
     copyFileSync(join(PREBUILDS_DIR, target, ...file.split('/')), destination)
     chmodSync(destination, 0o755)

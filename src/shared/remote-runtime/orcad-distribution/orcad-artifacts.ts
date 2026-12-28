@@ -25,6 +25,12 @@ export const ORCAD_WORKTREE_COW_CLONE_SLOT_FILE = 'worktree-cow-clone/orca-workt
 export const orcadTargetShipsWorktreeCowClone = (target: string): boolean =>
   target.startsWith('linux-') && target.endsWith('-glibc')
 
+/** native/process-query-macos: without it a Mac server falls back to rationed ps reads, and chat starts can fail. */
+export const ORCAD_PROCESS_QUERY_FILENAME = 'bin/orca-process-query'
+export const ORCAD_PROCESS_QUERY_SLOT_FILE = 'process-query/orca-process-query'
+export const orcadTargetShipsProcessQuery = (target: string): boolean =>
+  target.startsWith('darwin-')
+
 /** Files every install path must mark executable; SFTP and plain copies drop the mode. */
 export const isOrcadExecutableArtifact = (filename: string): boolean =>
   /(?:^|\/)(?:orcad|rg|spawn-helper|orca-provider-exec|orca-process-query|journal-file-lock|orca-terminal-host|orca-sidecar|orca-worktree-cow-clone)$/.test(
@@ -367,7 +373,8 @@ export function orcadArtifactFilenames(
     : [
         ORCAD_PROVIDER_EXEC_FILENAME,
         ...(orcadTargetShipsTerminalHost(target) ? [ORCAD_TERMINAL_HOST_FILENAME] : []),
-        ...(orcadTargetShipsWorktreeCowClone(target) ? [ORCAD_WORKTREE_COW_CLONE_FILENAME] : [])
+        ...(orcadTargetShipsWorktreeCowClone(target) ? [ORCAD_WORKTREE_COW_CLONE_FILENAME] : []),
+        ...(orcadTargetShipsProcessQuery(target) ? [ORCAD_PROCESS_QUERY_FILENAME] : [])
       ]
   return [
     ...ORCAD_ARTIFACTS.filter((artifact) => !artifact.optional).map((a) => a.filename),
