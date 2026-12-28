@@ -4,10 +4,18 @@ import type {
   RuntimeReferenceListResult
 } from '../../../../shared/workspace-attachments/runtime-reference-contracts'
 import type { Worktree } from '../../../../shared/worktree/types'
-import { mergeWorktree } from '../../../ipc/worktrees/metadata/worktree-metadata-merge'
+import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { splitWorktreeIdForFilesystem, worktreeIdsEqual } from '../../../../shared/worktree/id'
+import {
+  type ExecutionHostId,
+  getRepoExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import {
+  isFolderWorkspaceInstanceId,
+  splitWorktreeIdForFilesystem,
+  worktreeIdsEqual
+} from '../../../../shared/worktree/id'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import {
@@ -24,6 +32,10 @@ import {
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { branchSelectorMatches, runtimePathsEqual } from '../catalog/runtime-worktree-path-identity'
 import { storedNameMatcher } from '../../../../shared/text/typed-name-normalization'
+import {
+  WORKSPACE_SELECTOR_NOT_FOUND,
+  isWorkspaceSelectorNotFound
+} from '../catalog/workspace-selector-candidates'
 
 export function listReferenceWorkspaces(
   store: Pick<
@@ -87,6 +99,7 @@ export function listReferenceWorkspaces(
       result.push({
         ...worktree,
         id,
+        path: (isFolderRepo(repo) && meta.taskFolderRoot) || parsed.worktreePath,
         kind: 'worktree',
         name: worktree.displayName,
         repo: repo.displayName,
@@ -110,8 +123,8 @@ export function listReferenceWorkspaces(
       linkedItems: getWorkspaceAttachments(worktree)
     })
   }
-  const groups = new Map((store.getProjectGroups?.() ?? []).map((group) => [group.id, group]))
-  for (const folder of store.getFolderWorkspaces?.() ?? []) {
+  const groups = new Map(store.getProjectGroups().map((group) => [group.id, group]))
+  for (const folder of store.getFolderWorkspaces()) {
     const worktree = folderWorkspaceToWorktree(folder)
     result.push({
       ...worktree,
@@ -155,24 +168,21 @@ export async function selectWarmedReferenceWorkspace(
   store: Parameters<typeof listReferenceWorkspaces>[0],
   listing: ReferenceWorktreeListing,
   selector: string,
-  cwd?: string
+  cwd?: string,
+  requiredHostId?: ExecutionHostId
 ): Promise<ReferenceWorkspace> {
+  const rowsOf = (worktrees: readonly Worktree[]) =>
+    listReferenceWorkspaces(store, worktrees).filter(
+      (row) => requiredHostId === undefined || row.hostId === requiredHostId
+    )
   const cached = listing.cached()
   try {
-    return selectReferenceWorkspace(
-      listReferenceWorkspaces(store, cached ?? (await listing.scan())),
-      selector,
-      cwd
-    )
+    return selectReferenceWorkspace(rowsOf(cached ?? (await listing.scan())), selector, cwd)
   } catch (error) {
-    if (!cached || !(error instanceof Error) || error.message !== 'selector_not_found') {
+    if (!cached || !isWorkspaceSelectorNotFound(error)) {
       throw error
     }
-    return selectReferenceWorkspace(
-      listReferenceWorkspaces(store, await listing.scan()),
-      selector,
-      cwd
-    )
+    return selectReferenceWorkspace(rowsOf(await listing.scan()), selector, cwd)
   }
 }
 
@@ -227,16 +237,18 @@ export function selectReferenceWorkspace(
         (row.branch && branchSelectorMatches(row.branch, selector))
     )
   }
-  // Deduplicate same-host path registrations; identical paths on different hosts remain distinct.
+  // Deduplicate same-host path registrations; identical paths on different hosts, and folder
+  // workspaces sharing one path, remain distinct.
   if (
     (selector === 'current' || selector.startsWith('path:')) &&
     matches.length > 1 &&
+    !matches.some((row) => row.kind === 'folder' || isFolderWorkspaceInstanceId(row.id)) &&
     new Set(matches.map((row) => row.hostId)).size === 1
   ) {
     return matches[0]
   }
   if (matches.length !== 1) {
-    throw new Error(matches.length ? 'selector_ambiguous' : 'selector_not_found')
+    throw new Error(matches.length ? 'selector_ambiguous' : WORKSPACE_SELECTOR_NOT_FOUND)
   }
   return matches[0]
 }

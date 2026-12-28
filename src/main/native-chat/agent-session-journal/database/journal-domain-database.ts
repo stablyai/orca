@@ -1,10 +1,21 @@
 import { ensurePRWatchTables } from '../../../github/pr-watch/pr-watch-tables'
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import {
+  existsSync,
+  linkSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+  statSync
+} from 'node:fs'
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import Database from '../../../sqlite/sync-database'
 import { hardenSqliteDatabaseFiles } from '../../../sqlite/harden-database-files'
+import { JOURNAL_BUSY_TIMEOUT_MS } from './journal-database-saved-chats'
 import {
-  JOURNAL_BUSY_TIMEOUT_MS,
   JOURNAL_SIZE_LIMIT_BYTES,
   journalPragmaNumber,
   type OpenJournalDatabase
@@ -15,8 +26,8 @@ import {
   journalDomainDatabasePath,
   journalRunningOrcaVersion
 } from './journal-host-database'
-import { tryFoldJournalTextTails } from '../journal-text-tail'
-import { JOURNAL_DOMAIN_SCHEMA_VERSION, migrateJournalDomainSchema } from '../journal-domain-schema'
+import { tryFoldJournalTextTails } from '../text-tail/journal-text-tail'
+import { JOURNAL_DOMAIN_SCHEMA_VERSION, migrateJournalDomainSchema } from './journal-domain-schema'
 import { importJournalDomainProfile } from './journal-domain-profile-import'
 import { openJournalLegacySource } from './journal-legacy-source'
 import {
@@ -40,6 +51,7 @@ export async function initializeJournalDomainDatabase(stateDirectory: string): P
     absorbOlderOrcaWrites(stateDirectory, destination)
     return destination
   }
+  refuseMissingLinkTarget(destination)
   const temporary = mkdtempSync(join(stateDirectory, `.journal-domain-import-${process.pid}-`))
   try {
     const filename = join(temporary, 'snapshot.db')
@@ -70,6 +82,42 @@ export async function initializeJournalDomainDatabase(stateDirectory: string): P
     return destination
   } finally {
     rmSync(temporary, { recursive: true, force: true })
+  }
+}
+
+// As many as Linux follows.
+const MAX_LINK_HOPS = 40
+
+/** Where a link leads. Its folder is resolved on disk, since `disk/..` is not here when `disk` is a link. */
+function linkTarget(link: string): string {
+  const written = readlinkSync(link)
+  const path = isAbsolute(written) ? written : `${dirname(link)}${sep}${written}`
+  try {
+    return join(realpathSync.native(dirname(path)), basename(path))
+  } catch {
+    return resolve(dirname(link), written)
+  }
+}
+
+/** SQLite would create an empty database where the link points, hiding every saved chat. */
+function refuseMissingLinkTarget(destination: string): void {
+  // Unlike existsSync, this throws for a target it may not read, which is not a missing one.
+  if (statSync(destination, { throwIfNoEntry: false })) {
+    return
+  }
+  // A link can lead to another link; name the file at the end, which is the one to restore.
+  let target = destination
+  for (
+    let hops = 0;
+    hops < MAX_LINK_HOPS && lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink();
+    hops++
+  ) {
+    target = linkTarget(target)
+  }
+  if (target !== destination) {
+    throw new Error(
+      `the chat database ${destination} links to ${target}, which is missing; restore that file, or remove the link to start without the saved chats`
+    )
   }
 }
 
@@ -132,6 +180,7 @@ export function openJournalDomainDatabase(
   filename: string,
   measureWriteVolume = false
 ): OpenJournalDatabase {
+  refuseMissingLinkTarget(filename)
   const db =
     measureWriteVolume === true
       ? new JournalSqlWriteVolumeDatabase(filename, { timeout: JOURNAL_BUSY_TIMEOUT_MS })

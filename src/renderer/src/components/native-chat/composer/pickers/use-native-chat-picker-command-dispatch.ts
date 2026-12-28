@@ -3,7 +3,7 @@ import type { AgentType } from '../../../../../../shared/agent-status/contracts/
 import {
   emitNativeChatMessageSent,
   emitNativeChatPickerItemAccepted
-} from '@/components/native-chat/telemetry/native-chat-telemetry'
+} from '@/lib/agent-session/telemetry/native-chat-telemetry'
 import {
   sendNativeChatMessage,
   sendNativeChatTypedCommand,
@@ -27,7 +27,7 @@ export function useNativeChatPickerCommandDispatch(args: {
   isDispatchingSessionOption: boolean
   resolveTarget: () => NativeChatResolvedTarget | null
   onSlashCommand?: (command: string, output?: string) => void
-  onCommandSent?: (command: string, delivery: NativeChatSendHandle) => void
+  onCommandSent: (command: string, delivery: NativeChatSendHandle) => void
   answerCommandLocally?: NativeChatLocalCommandAnswer
   onSubmitted?: () => void
   sessionOptionsSurface: NativeChatPtySessionOptionsSurface | null
@@ -88,9 +88,7 @@ export function useNativeChatPickerCommandDispatch(args: {
       trackPendingSend(delivery)
       emitNativeChatPickerItemAccepted({ agent, itemKind: 'command' })
       // Match typed-command composer cleanup; stale attachments must not ride the next prompt.
-      onSlashCommand?.(text)
-      sessionOptionsSurface?.recordOutgoingCommand(text)
-      onCommandSent?.(text, delivery)
+      onCommandSent(text, delivery)
       emitNativeChatMessageSent({
         agent,
         runtime: nativeChatComposerTargetIsRemote(target.ptyId) ? 'remote' : 'local'

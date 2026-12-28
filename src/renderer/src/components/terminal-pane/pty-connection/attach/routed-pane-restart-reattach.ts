@@ -8,11 +8,13 @@ import {
 } from '../spawn/main-pane-start-wait'
 import { resolveTerminalTabId } from '../terminal-tab-id'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { DeferredSessionReattachConnectSession } from '../reattach/deferred-session-reattach-connect-session'
 
 export const ROUTED_RESTART_BIND_TIMEOUT_MS = 10_000
 
 export function reattachRoutedPaneAfterStart(
-  session: ConnectPanePtySession,
+  session: DeferredSessionReattachConnectSession &
+    Pick<ConnectPanePtySession, 'resetFreshSpawnFollowOutput'>,
   replacedPtyId: string | null
 ): void {
   const attach = (): void => {
@@ -70,7 +72,7 @@ export function reattachRoutedPaneAfterStart(
         }
       }
     )
-    // Bound wait so a restart whose replacement handle never arrives surfaces a failure instead of hanging blank (S3).
+    // Bound wait so a restart whose replacement handle never arrives surfaces a failure instead of hanging blank.
     const timeout = setTimeout(() => {
       finish()
       showPaneStartFailure(session, 'terminal_not_started')

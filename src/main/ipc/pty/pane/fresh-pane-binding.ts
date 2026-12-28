@@ -1,8 +1,8 @@
-import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { paneSessionPartition } from '#shared/workspace-session/teammate-homes-session-partition'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { PersistPtyBindingArgs } from '../../../persistence/loading-store/terminal-bindings/pty-binding-persistence'
 import { ptyBindingIsRefused } from '../../../persistence/loading-store/terminal-bindings/pty-binding-refusals'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   isAbsentBindingReplay,
   PaneOwnerContentionError,
@@ -18,7 +18,7 @@ export async function persistFreshPaneBinding(
 ): Promise<boolean> {
   let targetChanged = false
   const hostId = paneSessionPartition(binding.worktreeId, connectionId)
-  const persisted = await store.persistPtyBinding(() => {
+  const persisted = await store.parts.ptyBindings.persistPtyBinding(() => {
     const session = store.getWorkspaceSession(hostId)
     const paneKey = makePaneKey(binding.tabId, binding.leafId)
     if (ptyBindingIsRefused(binding, session, binding.worktreeId, paneKey, [])) {

@@ -1,13 +1,12 @@
-import { readFileSync } from 'node:fs'
 import { readFile, readdir, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   discoverFirefoxProfilesWithFs,
   type DiscoveredFirefoxProfile
 } from './firefox-profile-discovery'
-import { firefoxInstallLocations } from './firefox-profiles-ini'
 import { resolveLinuxBrowserRoot } from './linux-browser-root'
 import type { BrowserSessionProfileSource } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type BrowserProfile = {
   name: string
@@ -208,14 +207,16 @@ function readPreferredProfileDirectories(profileSection: Record<string, unknown>
 }
 
 // Local State maps profile directories to display names and recency hints.
-export function discoverChromiumProfiles(browserRoot: string): DiscoveredChromiumProfiles {
+export async function discoverChromiumProfiles(
+  browserRoot: string
+): Promise<DiscoveredChromiumProfiles> {
   try {
     const localStatePath = join(browserRoot, 'Local State')
-    const raw = readFileSync(localStatePath, 'utf-8')
+    const raw = await readFile(localStatePath, 'utf-8')
     const localState: unknown = JSON.parse(raw)
     const profileSection =
-      isRecord(localState) && isRecord(localState.profile) ? localState.profile : null
-    if (!profileSection || !isRecord(profileSection.info_cache)) {
+      isPlainRecord(localState) && isPlainRecord(localState.profile) ? localState.profile : null
+    if (!profileSection || !isPlainRecord(profileSection.info_cache)) {
       return { profiles: [{ name: 'Default', directory: 'Default' }], preferredDirectories: [] }
     }
     const profiles: BrowserProfile[] = []
@@ -224,7 +225,7 @@ export function discoverChromiumProfiles(browserRoot: string): DiscoveredChromiu
       if (!isSafeBrowserProfileDirectory(dir)) {
         continue
       }
-      const meta = isRecord(info) ? info : null
+      const meta = isPlainRecord(info) ? info : null
       const profileName =
         typeof meta?.name === 'string' && meta.name.trim() ? meta.name.trim() : dir
       const account =
@@ -249,15 +250,7 @@ export function discoverChromiumProfiles(browserRoot: string): DiscoveredChromiu
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
 export type FirefoxProfileFolder = DiscoveredFirefoxProfile
-
-export function firefoxProfilesRoot(): string | null {
-  return firefoxInstallLocations()[0]?.profilesRoot ?? null
-}
 
 export async function discoverFirefoxProfiles(): Promise<FirefoxProfileFolder[]> {
   return discoverFirefoxProfilesWithFs({

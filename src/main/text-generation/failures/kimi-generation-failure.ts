@@ -1,9 +1,9 @@
-import { stripAnsiControlSequences } from '../../../shared/source-control/ai/generation/commit-message-agent-output'
+import { stripAnsiControlSequences } from '#shared/source-control/ai/generation/commit-message-agent-output'
 import { withMacTailscaleDnsHint } from '../../network/macos-tailscale-dns-diagnostic'
 import {
   textGenerationFailure,
   type TextGenerationFailureFields
-} from '../../../shared/text-generation/text-generation-failure-copy'
+} from '#shared/text-generation/text-generation-failure-copy'
 
 function emptyInputFailure(input: string): TextGenerationFailureFields | null {
   switch (input) {

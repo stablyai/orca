@@ -1,12 +1,12 @@
 import { statSync } from 'node:fs'
-import type { BrowserHistoryEntry } from '../../../shared/browser/workspaces/browser-workspace-types'
-import { redactBrowserMetadata } from '../../../shared/browser/browser-metadata-redaction'
-import { redactKagiSessionToken } from '../../../shared/browser/navigation/browser-url'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import type { BrowserHistoryEntry } from '#shared/browser/workspaces/browser-workspace-types'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   MAX_BROWSER_HISTORY_ENTRIES,
   normalizeBrowserHistoryUrl
-} from '../../../shared/workspace-session/workspace-session-browser-history'
+} from '#shared/workspace-session/workspace-session-browser-history'
 import { isMacPrivacyDenial } from '../../browser/cookies/sources/browser-cookie-macos-privacy-denial'
 import SyncDatabase from '../../sqlite/sync-database'
 import type {
@@ -18,6 +18,7 @@ import {
   isHistoryLockOrBusyError,
   readErrorCode
 } from './browser-history-snapshot'
+import { isRecord } from '#shared/validation/record'
 
 // Chrome stores times as microseconds since 1601-01-01 UTC.
 const CHROME_EPOCH_OFFSET_MS = 11_644_473_600_000n
@@ -147,10 +148,6 @@ function normalizeImportedHistoryRows(rows: readonly RawHistoryRow[]): {
   return { entries, skippedCount }
 }
 
-function isRowRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object'
-}
-
 function queryHistoryRows(
   databasePath: string,
   format: BrowserHistorySqliteFormat
@@ -172,7 +169,7 @@ function queryHistoryRows(
            LIMIT ?`
         )
         .all(limit)
-        .filter(isRowRecord)
+        .filter(isRecord)
         .map((row) => ({
           url: row.url,
           title: row.title,
@@ -190,7 +187,7 @@ function queryHistoryRows(
            LIMIT ?`
         )
         .all(limit)
-        .filter(isRowRecord)
+        .filter(isRecord)
         .map((row) => ({
           url: row.url,
           title: row.title,
@@ -224,7 +221,7 @@ function queryHistoryRows(
          ORDER BY t.last_visit_time DESC`
       )
       .all(limit)
-      .filter(isRowRecord)
+      .filter(isRecord)
       .map((row) => ({
         url: row.url,
         title: row.title,

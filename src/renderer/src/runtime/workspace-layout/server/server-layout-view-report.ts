@@ -10,6 +10,7 @@ import {
   type SelectionState
 } from '../../sync-runtime-graph/window-workspace-views'
 import { serverTabIdOf } from './server-layout-frame-ids'
+import { splitLayoutReport } from './server-layout-view-report-batches'
 import type { ReportedWorkspaceView } from '../../../../../shared/workspace-layout/workspace-layout-reported-view'
 
 export type ServerViewReport = {
@@ -129,7 +130,7 @@ export function createServerViewReport(
     }
     everReported = true
     const currentLiveViewIds = refresh && viewId && liveViewIds ? liveViewIds() : undefined
-    callRuntimeRpc({ kind: 'environment', environmentId }, 'layout.reportView', {
+    for (const params of splitLayoutReport({
       activeGroupByWorkspace,
       ...(Object.keys(viewByWorkspace).length > 0 ? { viewByWorkspace } : {}),
       ...(refresh ? { refresh: true } : {}),
@@ -137,20 +138,24 @@ export function createServerViewReport(
       ...(currentLiveViewIds && currentLiveViewIds.length > 0
         ? { liveViewIds: currentLiveViewIds }
         : {})
-    }).catch((error: unknown) => {
-      if (unsupported) {
-        return
-      }
-      if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
-        unsupported = true
-        console.warn(
-          '[layout-owner] this server takes no view reports; files open in its saved view'
-        )
-        return
-      }
-      // Not resent: the next change or stream reports again, and the server keeps its saved view.
-      console.warn('[layout-owner] a server did not take the view report:', errorMessage(error))
-    })
+    })) {
+      callRuntimeRpc({ kind: 'environment', environmentId }, 'layout.reportView', params).catch(
+        (error: unknown) => {
+          if (unsupported) {
+            return
+          }
+          if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+            unsupported = true
+            console.warn(
+              '[layout-owner] this server takes no view reports; files open in its saved view'
+            )
+            return
+          }
+          // Not resent: the next change or stream reports again, and the server keeps its saved view.
+          console.warn('[layout-owner] a server did not take the view report:', errorMessage(error))
+        }
+      )
+    }
   }
   return {
     update: (state, drawn, fromFrames = false) => {

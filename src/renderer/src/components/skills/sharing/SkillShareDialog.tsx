@@ -9,7 +9,6 @@ import {
   type SkillSharePreview,
   type SkillShareProgress
 } from '../../../../../shared/skills/sharing/skill-sharing-contract'
-import type { ManagedSkillInstall } from '../../../../../shared/skills/installation/skill-install-contract'
 import type { DiscoveredSkill } from '../../../../../shared/skills/discovery/skills'
 import {
   SkillShareDialogHeader,
@@ -18,7 +17,7 @@ import {
   SkillSharePublishedLink,
   skillShareDialogHasDescription
 } from './SkillShareReviewContent'
-import { matchingManagedSkillShareInstall } from './skill-share-package-selection'
+import { lookUpSkillShareInstall } from './skill-share-package-selection'
 import { derivedBundleName } from './skill-bundle-name'
 import { appStoreActions } from '@/store/actions'
 
@@ -52,6 +51,12 @@ function nameTakenError(cause: unknown, name: string): string | null {
     : null
 }
 
+function blockedByTeamError(cause: unknown): string | null {
+  return String(cause).includes('Skill sharing is turned off by your team.')
+    ? translate('settings.shareSkills.teamDisabled', 'Skill sharing is turned off by your team.')
+    : null
+}
+
 export function SkillShareDialog({
   skills,
   skill,
@@ -73,6 +78,10 @@ export function SkillShareDialog({
   const [publishingNewVersion, setPublishingNewVersion] = useState(false)
   const generation = useRef(0)
   const cancellationRequested = useRef(false)
+  /** Raised to prepare again while the dialog stays open. */
+  const [preparation, setPreparation] = useState(0)
+  const installUndecided = useRef(false)
+  const keepReleaseNotes = useRef(false)
   const publishButtonRef = useRef<HTMLButtonElement>(null)
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
@@ -85,6 +94,10 @@ export function SkillShareDialog({
     let disposed = false
     let retainedPreparationId: string | null = null
     setPreview(null)
+    if (!keepReleaseNotes.current) {
+      setReleaseNotes('')
+    }
+    keepReleaseNotes.current = false
     setShareUrl(null)
     setProgress(null)
     setError(null)
@@ -92,15 +105,11 @@ export function SkillShareDialog({
     setPreparing(true)
     const bundleName = derivedBundleName(selectedSkills)
     void (async () => {
-      let managedInstall: ManagedSkillInstall | null = null
-      try {
-        const operation = await window.api.skills.listManagedInstalls()
-        if (operation.status === 'ok') {
-          managedInstall = matchingManagedSkillShareInstall(selectedSkills, operation.value)
-        }
-      } catch (cause) {
-        console.warn('[skills] managed install lookup failed during share:', cause)
+      const { install: managedInstall, undecided } = await lookUpSkillShareInstall(selectedSkills)
+      if (disposed) {
+        return null
       }
+      installUndecided.current = undecided
       const nextPreview = await window.api.skills.prepareShare({
         skillIds: selectedSkills.map((skill) => skill.id),
         // Only these folders' roots may start a stopped WSL distro.
@@ -112,7 +121,11 @@ export function SkillShareDialog({
       const auth = await window.api.orcaProfiles.authStatus()
       return { nextPreview, auth, managedInstall }
     })()
-      .then(async ({ nextPreview, auth, managedInstall }) => {
+      .then(async (prepared) => {
+        if (!prepared) {
+          return
+        }
+        const { nextPreview, auth, managedInstall } = prepared
         if (disposed || generation.current !== current) {
           await window.api.skills.releaseShare(nextPreview.preparationId)
           return
@@ -160,7 +173,7 @@ export function SkillShareDialog({
         })
       }
     }
-  }, [open, selectedSkills])
+  }, [open, preparation, selectedSkills])
 
   useEffect(() => {
     if (!preview) {
@@ -180,13 +193,6 @@ export function SkillShareDialog({
     }
   }, [preview, shareUrl])
 
-  const progressPercent = useMemo(() => {
-    if (!progress || progress.totalBytes === 0) {
-      return 0
-    }
-    return Math.min(100, Math.round((progress.bytesSent / progress.totalBytes) * 100))
-  }, [progress])
-
   const close = async (): Promise<void> => {
     generation.current += 1
     onOpenChange(false)
@@ -198,6 +204,11 @@ export function SkillShareDialog({
     })
   }
 
+  const uploadCancelledText = t(
+    'auto.components.skills.SkillShareDialog.publishCancelled',
+    'Upload cancelled. The prepared copy is still available to retry.'
+  )
+
   const publish = async (): Promise<void> => {
     if (!preview) {
       return
@@ -206,6 +217,19 @@ export function SkillShareDialog({
     cancellationRequested.current = false
     setError(null)
     try {
+      // Its distro may have started since: show it as a new version instead of publishing a second skill.
+      const turnedUp =
+        installUndecided.current && (await lookUpSkillShareInstall(selectedSkills)).install
+      // Main can only cancel an upload that has started.
+      if (cancellationRequested.current) {
+        setError(uploadCancelledText)
+        return
+      }
+      if (turnedUp) {
+        keepReleaseNotes.current = true
+        setPreparation((count) => count + 1)
+        return
+      }
       const result = await window.api.skills.publishShare({
         preparationId: preview.preparationId,
         releaseNotes
@@ -219,14 +243,12 @@ export function SkillShareDialog({
       console.warn('[skills] publish failed:', cause)
       setError(
         cancellationRequested.current
-          ? t(
-              'auto.components.skills.SkillShareDialog.publishCancelled',
-              'Upload cancelled. The prepared copy is still available to retry.'
-            )
-          : t(
-              'auto.components.skills.SkillShareDialog.publishFailed',
-              'Could not publish this skill. The prepared copy is still available to retry.'
-            )
+          ? uploadCancelledText
+          : (blockedByTeamError(cause) ??
+              t(
+                'auto.components.skills.SkillShareDialog.publishFailed',
+                'Could not publish this skill. The prepared copy is still available to retry.'
+              ))
       )
     } finally {
       cancellationRequested.current = false
@@ -299,9 +321,7 @@ export function SkillShareDialog({
         </div>
 
         <div className="space-y-3">
-          {publishing ? (
-            <SkillSharePublishProgress progress={progress} progressPercent={progressPercent} />
-          ) : null}
+          {publishing ? <SkillSharePublishProgress progress={progress} /> : null}
           {error ? (
             <p className="text-xs text-destructive" role="alert">
               {error}

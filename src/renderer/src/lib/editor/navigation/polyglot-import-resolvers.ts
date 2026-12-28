@@ -1,4 +1,5 @@
 import { normalizePosixUnderRoot } from './import-candidate-paths'
+import { normalizePythonImportText } from './import-path-resolver'
 import { extractJavaPackageName } from './package-sibling-resolver'
 
 export type PolyglotImportMatch = {
@@ -60,9 +61,11 @@ export function findPythonAbsoluteSymbolImport(
     pushUniqueCandidate(out, seen, `src/${slashPath}.py`)
   }
 
-  for (const match of importText.matchAll(PY_ABS_FROM_IMPORT)) {
+  const code = normalizePythonImportText(importText)
+
+  for (const match of code.matchAll(PY_ABS_FROM_IMPORT)) {
     const modPath = match[1]
-    const rawList = (match[2] ?? match[3] ?? '').replace(/#[^\n]*/g, '')
+    const rawList = match[2] ?? match[3] ?? ''
     for (const part of rawList.split(',')) {
       const item = part.trim()
       if (!item || item === '*') {
@@ -82,7 +85,7 @@ export function findPythonAbsoluteSymbolImport(
     }
   }
 
-  for (const match of importText.matchAll(PY_ABS_IMPORT)) {
+  for (const match of code.matchAll(PY_ABS_IMPORT)) {
     for (const rawItem of match[1].split(',')) {
       const item = rawItem.trim()
       const alias = /^([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)$/.exec(item)
@@ -148,6 +151,7 @@ export function findJavaLocalSymbolImport(
   const roots = inferJavaSourceRoots(currentRelativePath, packageName)
   const wildcardCandidates: string[] = []
   const wildcardSeen = new Set<string>()
+  const enclosingTypePaths: string[] = []
   const addClassPath = (out: string[], seen: Set<string>, fqnSlash: string): void => {
     for (const root of roots) {
       pushUniqueCandidate(out, seen, root ? `${root}/${fqnSlash}.java` : `${fqnSlash}.java`)
@@ -163,6 +167,7 @@ export function findJavaLocalSymbolImport(
         addClassPath(wildcardCandidates, wildcardSeen, pkgSlash)
       } else {
         addClassPath(wildcardCandidates, wildcardSeen, `${pkgSlash}/${symbolName}`)
+        enclosingTypePaths.push(pkgSlash)
       }
       continue
     }
@@ -187,6 +192,11 @@ export function findJavaLocalSymbolImport(
     return explicitCandidates.length > 0
       ? { candidates: explicitCandidates, importedName: symbolName, searchAllExisting: true }
       : null
+  }
+
+  // `import q.Outer.*` can name a type in `q/Outer.java`; added last so package candidates keep the shared budget.
+  for (const enclosingTypePath of enclosingTypePaths) {
+    addClassPath(wildcardCandidates, wildcardSeen, enclosingTypePath)
   }
 
   return wildcardCandidates.length > 0

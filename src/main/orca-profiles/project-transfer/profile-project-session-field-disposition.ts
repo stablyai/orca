@@ -1,4 +1,4 @@
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
 export type SessionFieldRepoRemovalDisposition =
   /** Delete map keys belonging to the repo. */
@@ -185,16 +185,6 @@ export const WORKSPACE_SESSION_FIELD_DISPOSITION = {
     onRepoRemoval: 'notRepoScoped',
     onTransfer: 'notTransferred',
     onWorkspaceRemoval: 'ownerTabKey'
-  },
-  desktopRelayOwnerByTabId: {
-    onRepoRemoval: 'notRepoScoped',
-    onTransfer: 'notTransferred',
-    onWorkspaceRemoval: 'ownerTabKey'
-  },
-  desktopRelayAdoptionVersion: {
-    onRepoRemoval: 'notRepoScoped',
-    onTransfer: 'notTransferred',
-    onWorkspaceRemoval: 'kept'
   },
   lastVisitedAtByWorktreeId: {
     onRepoRemoval: 'prunedByOwnerKey',

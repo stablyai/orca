@@ -117,7 +117,7 @@ function SmartWorkspaceSourcePopover({
         {sourcesOpen || SourceResults.isLoaded() ? (
           <SourceResults.WithFallback
             fallback={
-              // Suspense can hold even a fast Retry for 300 ms before revealing the results.
+              // Avoid flashing a loading state on a fast load or Retry.
               <DelayedLoadingStatus
                 label={t('common.loading', 'Loading…')}
                 delayMs={350}
@@ -163,7 +163,7 @@ export function renderSmartWorkspaceNameField(
   const sourcesOpen = !disabled && open && mode !== 'text' && selectedSource === null
 
   return (
-    <div className="min-w-0 space-y-1.5">
+    <div ref={controller.fieldRef} className="min-w-0 space-y-1.5">
       {controller.textOnly ? null : (
         <SmartWorkspaceSourceTabs
           model={controller}

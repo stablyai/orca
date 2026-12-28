@@ -8,9 +8,11 @@ import { matchPluginFile } from '../../../../../shared/plugins/contributions/plu
 import { fileTypeOfPath } from '../../../../../shared/plugins/contributions/plugin-file-type'
 import { formatBytes } from '../../../../../shared/text/format-bytes'
 import { Button } from '../../ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { FileContent } from '../loading/editor-panel-content-types'
 import PluginCustomEditorFrame from './PluginCustomEditorFrame'
+import type { EditorTabViewStateOwner } from '@/lib/editor/view-state/editor-view-state-cache'
 import { ExternalFileChangeBanner } from '../external-changes/ExternalFileChangeBanner'
 import {
   editorBytesDocument,
@@ -62,13 +64,17 @@ export default function PluginBytesCustomEditorSurface({
   file,
   fileContent,
   onSave,
-  reloadContent
+  reloadContent,
+  viewStateKey,
+  viewStateOwner
 }: {
   editor: ActivePluginCustomEditor
   file: OpenFile
   fileContent: FileContent
   onSave: (content: string) => Promise<boolean>
   reloadContent: (file: OpenFile) => void
+  viewStateKey: string
+  viewStateOwner: EditorTabViewStateOwner
 }): React.JSX.Element {
   const t = useTranslate()
   const [state, setState] = useState<BytesState>({ status: 'ok' })
@@ -171,18 +177,20 @@ export default function PluginBytesCustomEditorSurface({
   }
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {file.externalMutation === 'changed' ? (
+      <Collapse open={file.externalMutation === 'changed'}>
         <ExternalFileChangeBanner
           file={file}
           currentContent=""
           reloadContent={reloadContent}
           binary
         />
-      ) : null}
+      </Collapse>
       <div className="min-h-0 flex-1">
         <PluginCustomEditorFrame
           editor={editor}
           fileId={fileId}
+          viewStateKey={viewStateKey}
+          viewStateOwner={viewStateOwner}
           content=""
           readOnly={file.readOnly === true}
           onContentChange={noopContentChange}

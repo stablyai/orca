@@ -7,6 +7,8 @@ const PLAIN: Record<AutomationRowMark, LucideIcon | null> = {
   github: null,
   slack: null,
   linear: null,
+  lark: null,
+  telegram: null,
   google: null,
   schedule: Clock,
   webhook: Webhook,

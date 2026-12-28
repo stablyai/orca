@@ -1,4 +1,4 @@
-import { getRepoExecutionHostId } from '../../execution-host/execution-host'
+import { getRepoExecutionHostId, getRepoSshConnectionId } from '../../execution-host/execution-host'
 import type { Repo } from '../repo-types'
 import type { RepoIcon } from './repo-icon'
 import { suggestRepoMonogram } from './repo-monogram'
@@ -20,11 +20,11 @@ type RepoMarkInput = Pick<Repo, 'id' | 'badgeColor' | 'repoIcon' | 'addedAt' | '
   connectionId?: Repo['connectionId']
 }
 
-// Same-ID repos can live on several hosts, so the host is part of the identity.
+// Same-ID repos can live on several hosts, or on one paired host and an SSH machine behind it.
 export function repoMarkKey(
   repo: Pick<RepoMarkInput, 'id' | 'executionHostId' | 'connectionId'>
 ): string {
-  return `${getRepoExecutionHostId(repo)}\0${repo.id}`
+  return `${getRepoExecutionHostId(repo)}\0${getRepoSshConnectionId(repo) ?? ''}\0${repo.id}`
 }
 
 const LETTERS_GROUP = '\0letters'

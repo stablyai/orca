@@ -1,5 +1,5 @@
-import type { JournalWorkReader } from '../../agent-session-journal/journal-work-read'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { JournalWorkReader } from '../../agent-session-journal/current-work/journal-work-read'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { selectableStructuredSubmission } from './structured-agent-session-input-selection'
 
