@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type WebSocket from 'ws'
 import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
 import type { MobileSocketWiring } from '../../rpc/mobile/mobile-socket-wiring'
+import type { OrcaRuntimeRpcServer } from '../../rpc/server/runtime-rpc'
+import { RelayAuthCoordinator } from '../authentication/relay-auth-coordinator'
+import { DesktopRelayService } from '../desktop-relay-service'
 import { deriveRelayHostId } from '../director/relay-http-client'
 import { sealRelayHostChallenge } from '../testing/relay-host-challenge.test-fixture'
 import { RelaySessionBroker } from './relay-session-broker'
@@ -12,6 +15,21 @@ const MINUTE = 60_000
 const AUTH = 'https://auth.example.test'
 const CELL = 'https://cell.example.test'
 const SECRET = 'S'.repeat(43)
+const AUTH_CONFIG = {
+  apiBaseUrl: AUTH,
+  authorizeEndpoint: `${AUTH}/authorize`,
+  sessionEndpoint: `${AUTH}/session`,
+  refreshEndpoint: `${AUTH}/refresh`,
+  capabilitiesEndpoint: `${AUTH}/capabilities`,
+  profileEndpoint: `${AUTH}/profile`,
+  orgEndpoint: `${AUTH}/org`,
+  logoutEndpoint: `${AUTH}/logout`,
+  relayTokenEndpoint: `${AUTH}/relay-token`,
+  connectorTokenEndpoint: `${AUTH}/connector-token`,
+  relayDirectorUrl: 'https://director.example.test',
+  clientId: 'client',
+  scope: 'openid'
+}
 
 class RelaySocket extends EventEmitter {
   readyState = 1
@@ -70,23 +88,8 @@ class SkewedRelay {
   }
 
   async connect(): Promise<RelaySessionBroker> {
-    const url = (name: string) => `${AUTH}/${name}`
     this.broker = await RelaySessionBroker.connect({
-      authConfig: {
-        apiBaseUrl: AUTH,
-        authorizeEndpoint: url('authorize'),
-        sessionEndpoint: url('session'),
-        refreshEndpoint: url('refresh'),
-        capabilitiesEndpoint: url('capabilities'),
-        profileEndpoint: url('profile'),
-        orgEndpoint: url('org'),
-        logoutEndpoint: url('logout'),
-        relayTokenEndpoint: url('relay-token'),
-        connectorTokenEndpoint: url('connector-token'),
-        relayDirectorUrl: 'https://director.example.test',
-        clientId: 'client',
-        scope: 'openid'
-      },
+      authConfig: AUTH_CONFIG,
       accessToken: 'access',
       identity: { userId: 'user-1', profileId: 'profile-1', organizationId: 'org-1' },
       keypair: {
@@ -104,6 +107,23 @@ class SkewedRelay {
       random: () => 0.5
     })
     return this.broker
+  }
+
+  desktopService(): DesktopRelayService {
+    return new DesktopRelayService({
+      authConfig: AUTH_CONFIG,
+      userDataPath: '/unused',
+      appVersion: '1.0.0',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what the service reads while minting an invite.
+      runtimeRpc: {
+        getE2EEKeypair: () => ({ ...this.keys, publicKeyB64: '' }),
+        getMobileSocketWiring: () => ({}),
+        getRelayRevokeOutbox: () => ({ pendingFor: () => [] }),
+        getDeviceRegistry: () => ({ listDevices: () => [] }),
+        getBotShareDevices: () => null
+      } as unknown as OrcaRuntimeRpcServer,
+      onStatus: () => {}
+    })
   }
 
   close(): void {
@@ -225,6 +245,24 @@ describe('RelaySessionBroker on a wrong local clock', () => {
       expect(relay.exchanges).toBe(5)
       // The 10 min control lease is rotated once.
       expect(relay.sockets).toHaveLength(2)
+    }
+  )
+
+  // Judged expired at once, a fresh invite no longer keeps the relay up for the phone scanning it.
+  it.each([20 * MINUTE, -20 * MINUTE])(
+    'keeps relay demand for the whole invite with a clock %i ms off',
+    async (skewMs) => {
+      relay = new SkewedRelay(skewMs)
+      const broker = await relay.connect()
+      vi.spyOn(RelayAuthCoordinator.prototype, 'reconcile').mockImplementation(() => {})
+      vi.spyOn(RelayAuthCoordinator.prototype, 'waitForReadiness').mockResolvedValue({
+        ready: true,
+        broker
+      })
+      const service = relay.desktopService()
+      const { binding } = await service.createPairingRelay('phone')
+      service.stop()
+      expect(binding.inviteExpiresAt).toBe(Date.now() + 9.5 * MINUTE)
     }
   )
 

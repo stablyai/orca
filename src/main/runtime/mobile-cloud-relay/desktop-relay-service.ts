@@ -127,7 +127,8 @@ export class DesktopRelayService {
           relayHostId: broker.hostId,
           relayDeviceId,
           ownerIdentityKey: broker.ownerIdentityKey,
-          inviteExpiresAt: relay.inviteExpiresAt
+          // On the local clock, which demand is judged by; the relay may have had to correct it.
+          inviteExpiresAt: relay.inviteExpiresAt - now() + Date.now()
         }
       }
     })
