@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { countIo, expectIoAtScale } from '../../../../shared/testing/operation-count.test-support'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import { start } from './structured-agent-session-host-background'
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'

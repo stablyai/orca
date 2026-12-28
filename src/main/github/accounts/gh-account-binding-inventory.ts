@@ -6,11 +6,11 @@ import {
   type GhCapabilityTarget
 } from './gh-capability-state'
 import { invalidateGhAccountTokenCache, resolveGhAccountToken } from './gh-account-token'
-import { normalizeGhAccountBinding } from '../../../shared/github/accounts/account-binding'
+import { normalizeGhAccountBinding } from '#shared/github/accounts/account-binding'
 import type {
   GhAccountBindingInventory,
   GhAccountBindingValidationResult
-} from '../../../shared/github/accounts/auth-types'
+} from '#shared/github/accounts/auth-types'
 import type { LocalGitExecOptions } from '../repositories/github-repository-identity'
 
 function capabilityTargetFromLocalGitOptions(

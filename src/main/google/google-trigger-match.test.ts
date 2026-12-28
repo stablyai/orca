@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AutomationGoogleTrigger } from '../../shared/automation-google-triggers'
+import type { AutomationGoogleTrigger } from '#shared/automation-google-triggers'
 import type { NewMail } from './google-gmail-changes'
 import { gmailRuleMatches, googleRuleTargets } from './google-trigger-match'
 

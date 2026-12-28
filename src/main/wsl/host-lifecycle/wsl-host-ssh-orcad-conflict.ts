@@ -10,6 +10,9 @@ import {
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { wslHostAddRefusal } from './wsl-host-add-admission'
+import { wslHostFailureReason } from './wsl-host-failure-reason'
+import { wslHostAddNotStartedRefusal } from './wsl-host-first-connect'
+import { noteWslHostSetupError } from './wsl-host-setup-failures'
 
 /** Keeps only the `publicKeyB64` value of an orcad key file on stdin; pipe into `head -n 1`. */
 export const ORCAD_PUBLIC_KEY_SED = `sed -n 's/.*"publicKeyB64"[[:space:]]*:[[:space:]]*"\\([A-Za-z0-9+/=]*\\)".*/\\1/p'`
@@ -63,10 +66,14 @@ export async function wslHostSshManagedRefusal(
       ? wslHostAddRefusal('ssh-managed', 'sshManaged', { distro, server: sharing.name })
       : null
   } catch (error) {
-    return {
-      ok: false,
-      kind: 'failed',
-      message: errorMessage(error)
-    }
+    void noteWslHostSetupError(distro, error, { adding: true })
+    return (
+      wslHostAddNotStartedRefusal(error, distro) ?? {
+        ok: false,
+        kind: 'failed',
+        message: errorMessage(error),
+        failureReason: wslHostFailureReason(error)
+      }
+    )
   }
 }

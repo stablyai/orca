@@ -194,7 +194,11 @@
         "distroListUnavailable": "Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.",
         "wsl1": "{{distro}} runs WSL 1, which Orca no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}",
         "notRegistered": "{{distro}} is not an installed WSL distro. Run {{command}} in a Windows terminal to see the installed ones, or reinstall it and try again.",
-        "sshManaged": "{{distro}} already runs the Orca server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet."
+        "sshManaged": "{{distro}} already runs the Orca server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet.",
+        "nodeDownload": "Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, or set a Node.js download mirror.",
+        "nodeDownloadMirrorTried": "Orca couldn’t download Node.js for the {{distro}} host, including from your Node.js download mirror. Check your network or proxy, and the mirror setting.",
+        "diskFull": "{{distro}} doesn’t have enough free disk space for Orca’s server. Free up space in {{distro}}, then try again.",
+        "nodeDownloadNoMirror": "Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, then try again."
       },
       "statusDetails": {
         "runningListUnavailable": "Windows didn’t report whether the distro is running.",
@@ -212,6 +216,8 @@
         "installLockWaitGivesUp_one": "Waiting for another Orca install in this distro to finish. If it doesn’t, Orca stops waiting in about {{count}} minute.",
         "installLockWaitGivesUp_other": "Waiting for another Orca install in this distro to finish. If it doesn’t, Orca stops waiting in about {{count}} minutes.",
         "installLockWaitHolderGone": "The other Orca install in this distro stopped. Orca takes over in a few seconds.",
+        "downloadingNode": "Downloading Node.js, which the Orca server needs. This can take several minutes on a slow connection.",
+        "downloadingNodeSized": "Downloading Node.js ({{mb}} MB), which the Orca server needs. This can take several minutes on a slow connection.",
         "setAsideServerRunning": "An Orca server is still running in {{distro}} (process {{pid}}). Close Orca anywhere else it’s connected to {{distro}}. If the server keeps running, stop it with `kill {{pid}}` in {{distro}}. That also ends its open terminals and agents. Then try again.",
         "setAsidePortHere": "A program in {{distro}} is using port {{port}}. Close it, then try again.",
         "setAsidePortOtherDistro": "A program in another WSL distro is using port {{port}}. Close it, then try again.",
@@ -331,7 +337,14 @@
       "savedUnderAnotherPath": "This folder is already a project here as {{path}}, which can't move to the {{distro}} host yet. Remove that project, then add the folder again to move it.",
       "existingTitle": "Add on the {{distro}} host (recommended)",
       "existingWhy": "{{distro}} already runs as a host, so Git, files and terminals run natively in Linux instead of across the Windows file share.",
-      "existingAccept": "Add on host"
+      "existingAccept": "Add on host",
+      "foldersNotAdded_one": "{{count}} WSL folder wasn't added",
+      "foldersNotAdded_other": "{{count}} WSL folders weren't added",
+      "foldersNotAddedWhy": "Add them one at a time. Orca then offers the host for each.",
+      "hostOnlyExistingTitle": "Add this folder on the {{distro}} host",
+      "hostOnlyExistingWhy": "Orca no longer opens WSL folders from Windows.",
+      "hostOnlyTitle": "Run {{distro}} as a host to add this folder",
+      "hostOnlyWhy": "Orca no longer opens WSL folders from Windows. On a host, Git, files and terminals run in Linux."
     },
     "hiddenProjects": {
       "hidden": "{{name}} hidden",
@@ -431,16 +444,6 @@
     "threadsSplit": {
       "resize": "Resize threads"
     },
-    "hoverCard": {
-      "pullRequest": "Pull request {{reference}}",
-      "mergeRequest": "Merge request {{reference}}",
-      "issue": "Issue {{reference}}",
-      "startedByAutomation": "Started by an automation",
-      "startedBy": "Started by {{name}}",
-      "madeWithCli": "Made with the Orca CLI",
-      "stopPort": "Stop",
-      "stopNamedPort": "Stop {{name}}"
-    },
     "workspaceDelete": {
       "startFailed": "Couldn't start the delete",
       "startFailedDetail": "Nothing was deleted. Try again."
@@ -476,6 +479,7 @@
       "explanationUpdated": "Orca skips device-bound Google cookies. For sign-in problems, clear Google cookies in the active profile and sign in again. Other sites stay signed in."
     },
     "loadFailure": {
+      "addressNotConfirmed": "Orca couldn’t confirm that the server opened this address.",
       "connectionNotSecure": "Connection isn't secure",
       "cantReachHost": "Can't reach {{value0}}",
       "cantLoadPage": "Can't load this page",
@@ -541,6 +545,8 @@
       "details": "Details",
       "noBrowserTitle": "Can’t open this tab here",
       "noBrowserBody": "This server has no browser.",
+      "connectionLostTitle": "Lost the connection to this page",
+      "connectionLostBody": "Retry when the server is connected again.",
       "download": {
         "started": "Downloading {{filename}}…",
         "completed": "Downloaded {{filename}}",
@@ -1100,7 +1106,13 @@
       "waitingTitle": "Unsaved text from {{project}} is waiting for {{host}}",
       "opensWhenBack": "It opens by itself once {{host}} is back.",
       "openHere": "Open here",
-      "openHereFailed": "Some files couldn't be opened here. The text is still kept."
+      "openHereFailed": "Some files couldn't be opened here. The text is still kept.",
+      "keptTitle": "{{workspace}} isn't listed right now",
+      "keptUntilListed": "Your unsaved text in {{files}} is kept and comes back when it is listed again.",
+      "onlyInWindow": "Copy your unsaved text in {{files}} before you close this window",
+      "copyText": "Copy text",
+      "copied": "Copied",
+      "copyFailed": "Couldn't copy the text"
     },
     "richMarkdown": {
       "tooLarge": "File is larger than the {{limit}} rich editing limit. Showing source mode instead.",
@@ -3945,6 +3957,20 @@
           "localBaseRefNotUpdatedDirty": "Uncommitted changes in {{value0}}.",
           "localBaseRefNotUpdatedNotFastForward": "Local-only commits on {{value0}}.",
           "localBaseRefNotUpdatedError": "Git error.",
+          "staleBaseTitle": "Couldn't fetch {{value0}}",
+          "staleBaseTimedOutTitle": "Fetching {{value0}} timed out",
+          "staleBaseMissingTitle": "{{value0}} no longer exists",
+          "staleBaseImpact": "This workspace may be out of date.",
+          "staleBaseCheckNetwork": "Check your network connection.",
+          "staleBaseCheckCredentials": "Check your Git credentials for {{value0}}.",
+          "staleBaseCheckNetworkAndCredentials": "Check your network and Git credentials.",
+          "staleBaseChooseAnother": "Choose another base branch next time.",
+          "staleBaseTryAgain": "Try again",
+          "staleBaseFetching": "Fetching…",
+          "staleBaseUpdated": "Updated to latest {{value0}}",
+          "staleBaseFetched": "Fetched {{value0}}",
+          "staleBaseNotMoved": "This workspace wasn't changed.",
+          "staleBaseRebase": "To update it, rebase from {{value0}} in Source Control.",
           "localBaseRefLocalOnlyCommits_one": "{{count}} commit only on local {{value0}}.",
           "localBaseRefLocalOnlyCommits_other": "{{count}} commits only on local {{value0}}.",
           "localBaseRefSync": "Sync",
@@ -4416,7 +4442,7 @@
         "wslDefault": "WSL default"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Failed to wake ephemeral VM workspace"
+        "wakeEphemeralVmFailed": "Couldn't wake the VM"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Failed to register the recipe-created project root on the runtime.",
@@ -4567,6 +4593,7 @@
         "unknownMany": "Couldn't upload these files."
       },
       "dropSkipReason": {
+        "folder": "Folders cannot be uploaded. Attach the files in them instead.",
         "missing": "No longer at its original path.",
         "symlink": "Symbolic links cannot be attached.",
         "permissionDenied": "Permission denied.",
@@ -9741,7 +9768,7 @@
           "checksStatus": "Checks: {{status}}"
         },
         "WorktreeCardPorts": {
-          "3240f320d7": "Live Ports",
+          "3240f320d7": "Live ports",
           "2f854442ff": "Stop Process",
           "c8067a829a": "Copy {{value0}}",
           "33bc7d7495": "Open in Browser",
@@ -10620,7 +10647,6 @@
         "useDaemonActions": {
           "01af244097": "Cancel",
           "1bbea41a77": "Kill all terminal sessions?",
-          "01d6b7c64e": "Open terminals and agents will restart. Terminals on remote hosts are not affected.",
           "922548bc66": "Restart the terminal service?",
           "0e9da1b98e": "Daemon restarted.",
           "71a8d342b0": "Terminal tabs absent: {{value0}}/{{value1}}. Failed close attempts: {{value2}}. Exact PTY shutdown requests accepted: {{value3}}; failed: {{value4}}.",
@@ -16028,6 +16054,7 @@
           "unsavedEditsAfterRestart": "Your unsaved edits in the moved projects will appear after you restart Orca.",
           "launchSessionEnded": "Terminals on this Mac may have lost local network access because the SSH session that started this host’s Orca server ended. Restart Orca’s server to restore it.",
           "behindRolledBack": "Runs an older version of Orca’s server than this app; the last update was rolled back. Use Update server to try again.",
+          "behindStartFailed": "Runs an older version of Orca’s server than this app; the new one failed to start twice. Use Update server to try again.",
           "behindNoTemplate": "Runs a version of Orca’s server this app can’t update; this build has no server for this host.",
           "behindMigrating": "Runs Orca’s server, which updates after its project move finishes.",
           "behindCheckFailed": "Runs Orca’s server; Orca couldn’t check whether it is behind this app.",
@@ -16661,7 +16688,8 @@
           "hashCopied": "Content hash copied",
           "hashCopyFailed": "Couldn't copy the hash.",
           "readme": "Read the README on {{value0}}",
-          "installs": "Installs"
+          "installs": "Installs",
+          "webPage": "View on orca.dev"
         },
         "PluginListEmptyStates": {
           "noFilterMatches": "No plugins match these filters",
@@ -17359,7 +17387,6 @@
             "476b77745b": "Change Base Ref",
             "ed34038d0d": "Refresh branch compare",
             "a9bf7c171a": "Commit Failed",
-            "011f9713fc": "Commit blocked",
             "cc199ccc5f": "More commit and remote actions",
             "4d6e1fd7f3": "More actions",
             "37a81f29ad": "Generating commit message. Click to stop.",
@@ -17513,14 +17540,11 @@
               "9e5ccd00aa": "Push failure context unavailable",
               "054ead86b1": "Fix Push Failure With AI",
               "15b7f210d7": "Choose the agent and edit the full command input before launch.",
-              "011f9713fc": "Push blocked",
               "60bd988f0b": "AI Fix",
               "03d238218c": "Details",
               "a9bf7c171a": "Push Failed",
               "834cb3f23d": "Fix with AI",
-              "783a808870": "Close",
-              "kindLint": "Lint",
-              "kindHook": "Hook"
+              "783a808870": "Close"
             },
             "97e7124eac": "Could not refresh Source Control. Try again.",
             "b8c2e1a904": "{{value0}} → {{value1}}",
@@ -18356,7 +18380,6 @@
             "agentSessionQueued": "{{value0}} session queued",
             "sessionHistory": "Agent Session History",
             "agents": "Agents",
-            "resumePastSessions": "Resume past sessions",
             "refreshSessionHistory": "Refresh Session History",
             "searchSessions": "Search sessions",
             "clearSearch": "Clear search",
@@ -18424,11 +18447,6 @@
             "daysAgo": "{{value0}}d ago",
             "monthsAgo": "{{value0}}mo ago",
             "yearsAgo": "{{value0}}y ago",
-            "userRole": "You",
-            "agentRole": "Agent",
-            "toolRole": "Tool",
-            "systemRole": "System",
-            "sessionRole": "Session",
             "worktree": "Worktree",
             "prompt": "Prompt",
             "firstPrompt": "First prompt",
@@ -18453,7 +18471,6 @@
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "No conversation preview available",
-            "recoverableBadge": "Not saved",
             "dragToResume": "Drag to resume in a new tab",
             "resumeInNewTab": "Resume in New Tab",
             "toggleSessionDetails": "{{value0}} session details",
@@ -18464,7 +18481,6 @@
             "revealArtifactsFolder": "Reveal Artifacts Folder",
             "copySessionId": "Copy Session ID",
             "copyLogPath": "Copy Log Path",
-            "messageCount": "{{value0}} msgs",
             "hideDetails": "Hide Details",
             "showDetails": "Show Details",
             "moreSessionActions": "More Session Actions",
@@ -18476,8 +18492,6 @@
             "sessionRole": "Session",
             "jumpToOriginalPane": "Jump to Original Pane",
             "jumpToWorktree": "Jump to Worktree",
-            "subagentCountSingular": "1 subagent",
-            "subagentCountPlural": "{{value0}} subagents",
             "delete": "Delete",
             "deleteReasonNonLocalHost": "Only sessions on this device can be deleted.",
             "deleteReasonHostUpdateRequired": "Update {{value0}} to delete its sessions from here.",
@@ -18538,7 +18552,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "Subagents ({{value0}})",
-            "messageCount": "{{value0}} msgs",
             "viewLog": "View Log"
           },
           "aiVaultSessionLogOpen": {
@@ -23390,8 +23403,13 @@
         "notDeliveredSendAgain": "This message was not delivered. Send it again to continue.",
         "commandRefused": "This command didn't run.",
         "commandRefusedTryAgain": "This command didn't run. Try it again.",
+        "contextFull": "Context is full.",
+        "contextFullNotFreed": "Context is full, and compacting could not free enough space. Start a new chat, or shorten large instruction files such as CLAUDE.md.",
         "compactionFailed": "Compaction failed.",
         "compactionFailedQuoted": "Compaction failed: {{detail}}.",
+        "compactionTooFewMessages": "Compaction failed: there are too few earlier messages to compact.",
+        "compactionNotEnoughFreed": "Compaction failed: it could not free enough space.",
+        "compactionMediaTooLarge": "Compaction failed: the attached images or files are too large.",
         "compactionUnconfirmed": "Compaction completion is unconfirmed.",
         "cancelUnconfirmed": "Cancellation was not confirmed.",
         "backgroundTaskNotStopped": "The background task wasn't stopped.",
@@ -23576,7 +23594,7 @@
       },
       "notices": {
         "automaticSwitchMoved": "Moved to {{account}}",
-        "automaticSwitchOnwardMoved": "{{from}} isn't signed in. Switched to {{to}}",
+        "automaticSwitchOnwardMoved": "{{from}} is signed out. Switched to {{to}}",
         "contextCleared": "Context cleared",
         "compaction": "Context compacted",
         "idleCompaction": "Context compacted while idle",
@@ -23760,6 +23778,7 @@
         "permissionAsk": "Ask for approval",
         "permissionAskDescription": "Asks before edits and commands your settings don't allow",
         "permissionAskSharedDescription": "Asks before edits or commands it isn't already allowed to make",
+        "permissionAskMiniMaxDescription": "Edits project files without asking; asks before other edits and riskier commands",
         "permissionAcceptEdits": "Accept edits",
         "permissionAcceptEditsDescription": "Approves file edits and file commands; asks for the rest",
         "permissionAcceptEditsAntigravityDescription": "Approves file edits; asks for the rest",
@@ -24738,7 +24757,8 @@
         "orcaOrchestration": "Run work in separate Orca worker agents and get their results back. Use when the user invokes /orchestration, asks for Orca workers or supervision (monitor, task DAGs, ask/reply, decision gates), or asks to split, parallelize or fan out code changes across agents, worktrees or branches; use Orca workers for those. Also use when the work needs a different agent (such as Codex from Claude) or its own Orca workspace: \"Have Codex (or Claude) review this and report back\" means an Orca worker of that agent. Also use when you are a dispatched worker (a prompt with Task and Dispatch IDs: ask, worker_done). Unless the user asks for Orca workers or a named agent, searches, reads and research in your workspace stay with your own subagents, even in parallel. Use `orca-cli` to hand work off with nothing expected back (\"hand off\", \"handover\", \"give this to another agent\", \"another worktree\"), and for terminal control, shell commands, worktree management, and reading or waiting on terminals."
       },
       "transcript": {
-        "imageFallback": "Image"
+        "imageFallback": "Image",
+        "viewedFile": "Viewed {{name}}"
       },
       "commandMarker": {
         "ran": "Ran {{command}}"
@@ -25303,7 +25323,13 @@
           "calendar": {
             "starting_soon": "Meeting starting soon"
           },
-          "other": "Event"
+          "other": "Event",
+          "lark": {
+            "message": "Message"
+          },
+          "telegram": {
+            "message": "Message"
+          }
         },
         "afterThirtyDays": "After 30 days",
         "cancel": "Cancel",
@@ -25325,7 +25351,9 @@
         "until": "Until {{time}}",
         "updatedAutomation": "Updated automation",
         "waiting": "Waiting",
-        "waitsFor": "Waits for"
+        "waitsFor": "Waits for",
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "Also posts to your DM with {{bot}}",
@@ -25381,10 +25409,10 @@
         "signedInNextAccount": "Signed in. Your next message uses {{nextAccount}}.",
         "notSent": "Not sent: {{agent}} isn't signed in.",
         "notSignedIn": "{{agent}} isn't signed in.",
-        "notSignedInOnAccount": "{{agent}} isn't signed in on {{account}}.",
-        "notSignedInNextAccount": "{{agent}} isn't signed in on {{account}}. Your next message uses {{nextAccount}}.",
+        "notSignedInOnAccount": "{{account}} is signed out.",
+        "notSignedInNextAccount": "{{account}} is signed out. Your next message uses {{nextAccount}}.",
         "notSignedInOnHost": "{{agent}} isn't signed in on {{host}}.",
-        "switchedAccountNotSignedIn": "Orca switched this chat to {{account}}, which isn't signed in.",
+        "switchedAccountNotSignedIn": "Orca switched this chat to {{account}}, which is signed out.",
         "opensAntigravitySettings": "Opens Settings → Accounts → Antigravity",
         "signIn": "Sign in",
         "signsInClaudeAccount": "Signs in this Claude account",
@@ -25626,14 +25654,13 @@
         "loading": "Loading attachment…"
       },
       "notes": {
-        "add": "Add",
-        "addNote": "Add note",
+        "saveNote": "Save note",
+        "keep": "Keep",
+        "discardAll": "Discard your notes?",
         "annotate": "Annotate",
         "annotateUnavailable": "Notes can’t be drawn on this image.",
         "atTime": "at {{time}}",
-        "clear": "Clear",
         "close": "Close",
-        "closeEditor": "Close editor",
         "controls": "Image controls",
         "copied": "Copied as PNG",
         "copy": "Copy image",
@@ -25642,8 +25669,6 @@
         "done": "Done",
         "download": "Download",
         "editNote": "Edit note {{number}}: {{text}}",
-        "emptyBox": "Drag to box an area",
-        "emptyPin": "Click to pin a spot",
         "fit": "Fit",
         "frameLimit": "Up to 8 video frames per message. Close to add these notes first, or add this note at a time that already has notes.",
         "hide": "Hide notes",
@@ -25654,11 +25679,8 @@
         "markUnadded": "Note {{number}}, not added yet",
         "mediaLabel": "Media. Click to pin a spot or drag to box an area; Enter pins the center.",
         "newNote": "New note",
-        "notAdded": "Note {{number}} isn’t added yet.",
-        "notSaved": "Your change to note {{number}} isn’t saved.",
         "noteNumber": "Note {{number}}",
         "placeholder": "Add a note",
-        "remove": "Remove",
         "removeNote": "Remove note {{number}}",
         "removed": "{{count}} removed",
         "removed_one": "{{count}} removed",
@@ -25687,10 +25709,7 @@
         "backToChat": "Back to chat",
         "saveAndReturn": "Save & return to chat",
         "unsavedChanges": "Unsaved changes",
-        "draftOnly": "Notes go to your draft. Nothing is sent.",
         "savedToDraft": "Video notes saved to draft",
-        "closeAdds": "Added to your message when you close",
-        "copyToRecover": "Copy notes, paste them somewhere safe, then Discard to close.",
         "closeAndAdd": "Close and add notes to message",
         "captureFailed": "Couldn’t capture this frame. Pin again to retry.",
         "openInEditor": "Open in editor",
@@ -27235,7 +27254,8 @@
         "adoptedTitle": "Restart the running terminal service?",
         "adoptedDescription": "Orca connected to an existing terminal service. Restarting it will end its terminals and agents, including those with no open tab. Unsaved work will be lost.",
         "killAllSessionsDescription": "Ends every terminal session and its agents, including ones with no open tab. Unsaved work is lost.",
-        "someSessionsUnchecked": "Some sessions couldn’t be checked."
+        "someSessionsUnchecked": "Some sessions couldn’t be checked.",
+        "restartDescription": "Restarting ends everything running in your open terminals, including agents. Unsaved work will be lost. Terminals on remote hosts are not affected."
       }
     },
     "ui": {
@@ -28085,7 +28105,6 @@
   "sessionSearch": {
     "panel": {
       "loadMore": "Load more matches",
-      "indexedHistory": "Indexed history",
       "hostsSkipped": "Not searched: {{value0}}",
       "sortRelevance": "Most relevant",
       "sortNewest": "Newest",
@@ -28181,6 +28200,23 @@
     }
   },
   "aiVault": {
+    "sessionType": "Session type",
+    "allSessions": "All sessions",
+    "mainSessions": "Main sessions",
+    "subagentSessions": "Sub-agents",
+    "messageCount_one": "{{count}} message",
+    "messageCount_other": "{{count}} messages",
+    "childSessions_one": "{{count}} child session",
+    "childSessions_other": "{{count}} child sessions",
+    "currentWorkspaceHint": "(current)",
+    "taskAssigned": "Task assigned",
+    "prompt": "Prompt",
+    "noMainSessions": "No main sessions in this list",
+    "noSubagents": "No sub-agents in this list",
+    "showAllSessions": "Show all sessions",
+    "includesOrcaWorkers": "Includes Orca workers",
+    "orcaWorker": "Orca worker",
+    "codexSubagent": "Sub-agent",
     "sessionAccount": "Account",
     "sessionAccountUnknown": "Unknown",
     "antigravityReferenceDescription": "Continues in a new Antigravity CLI conversation using this transcript as a reference.",
@@ -28429,6 +28465,12 @@
       "runHere": "Run immediately in the current terminal.",
       "insertHere": "Insert in the current terminal and wait for Enter.",
       "newTabRun": "The tab bar always runs this command in a new terminal."
+    },
+    "unkeptTerminalsBanner": {
+      "title": "New terminals end when Orca quits",
+      "body": "The terminal service on this computer can’t keep them running. Restart it to fix this. Restarting also ends your open terminals and agents.",
+      "restart": "Restart service",
+      "dismiss": "Dismiss"
     }
   },
   "fileExplorer": {
@@ -28557,6 +28599,7 @@
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} is out of usage. You only have one {{agent}} account saved, so there's nothing to switch to.",
+      "noOtherCodexAccount": "{{agent}} is out of usage, and there's no other saved {{agent}} account to switch to. Automatic switching only moves to accounts saved in Orca, not System default.",
       "allCoolingDown": "All saved {{agent}} accounts are out of usage. This chat will continue once one resets.",
       "allCoolingDownModel": "All saved {{agent}} accounts are out of {{model}} usage. This chat will continue once one resets.",
       "allCoolingDownUnnamedModel": "All saved {{agent}} accounts are out of this model's usage. This chat will continue once one resets.",
@@ -28566,7 +28609,7 @@
       "historyCannotMove": "{{agent}} is out of usage, but this chat can't continue on another account. Start a new chat to use one.",
       "staysOnProfile": "This chat stays on {{from}}. New chats use {{to}}.",
       "onwardMoved": "{{from}} isn't signed in. Switched to {{to}}.",
-      "onwardStopped": "{{from}} isn't signed in, and no other {{agent}} account is ready. Sign in to {{from}} to continue."
+      "onwardStopped": "{{from}} is signed out, and no other {{agent}} account is ready. Sign in to {{from}} to continue."
     },
     "wslAccountNotApplied": {
       "title": "Account selection not applied in {{distro}}",
@@ -28889,7 +28932,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "Could not save automatic account switching",
-      "title": "Switch accounts automatically"
+      "title": "Switch accounts automatically",
+      "codexSystemDefaultNote": "Automatic switching only moves to accounts saved in Orca."
     },
     "pause": {
       "pause": "Pause account from auto switching",
@@ -29676,7 +29720,13 @@
       "recordsUnreadable": "Orca could not read this repository’s worktree records at {{path}}. Check that the folder is reachable, then choose Repair again.",
       "partial": "Some worktree links were repaired, but these weren’t: {{paths}}. Choose Repair again.",
       "done": "Worktree links repaired.",
-      "failed": "Orca couldn’t repair these worktrees. Nothing was deleted. Check them with git worktree list, then try again."
+      "failed": "Orca couldn’t repair these worktrees. Nothing was deleted. Check them with git worktree list, then try again.",
+      "skipped": "Repair left these alone, because they are inside WSL: {{paths}}",
+      "skippedOnWindows": "Repair left these alone. They are inside WSL, or on a drive WSL had under another path: {{paths}}",
+      "doneExceptSome": "Some worktree links were repaired",
+      "notRepairedUnreadable": "These couldn’t be repaired: {{list}}. For a folder Orca can’t access, connect its drive or check its permissions, then choose Repair again.",
+      "notRepaired": "These couldn’t be repaired: {{list}}.",
+      "otherHost": "Repair works only for projects on this computer. This project is linked to another host."
     },
     "title": "Move projects to the {{distro}} host",
     "loading": "Checking the projects in {{distro}}…",
@@ -29944,6 +29994,11 @@
       "checkAgain": "Check again"
     },
     "offline": {
+      "addOnHost": "Add on {{distro}} host…",
+      "workspaceRestart": "WSL hosts are off. Restart Orca to open this workspace from Windows again. Your files stay where they are.",
+      "workspaceFinishRemoval": "Orca couldn’t finish removing the {{distro}} host. Remove it again in WSL hosts settings, and you can add this folder on it. Its tabs and chats stay with this entry.",
+      "workspaceAddOnHost": "You can also add this folder on the {{distro}} host. Its tabs and chats stay with this entry.",
+      "workspaceWsl1": "{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, and you can add this folder on its host. Its tabs and chats stay with this entry.",
       "title": "Offline: opened from Windows in {{distro}}",
       "driveTitle": "Offline: opened through {{distro}}",
       "why": "Orca no longer opens WSL projects from Windows. Move this project to the {{distro}} host to keep using it, or remove it from Orca. Your files stay where they are.",
@@ -29977,7 +30032,9 @@
       "folderDriveNoPathWhy": "Orca no longer opens Windows-drive folders through WSL, and these have no Windows drive path Orca can open. You can remove these folder workspaces from Orca. Your files stay where they are.",
       "wsl1CannotMove": "{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then open this menu again to see how to use this project on its host, or remove it from Orca.",
       "cannotMoveWhy": "Orca no longer opens WSL projects from Windows, and this one can’t move to the {{distro}} host as it is. See why and what you can do, or remove it from Orca. Your files stay where they are.",
-      "triesFailed": "The last tries to move projects to the {{distro}} host didn't work."
+      "triesFailed": "The last tries to move projects to the {{distro}} host didn't work.",
+      "moveToDrive": "Move to your Windows drive…",
+      "workspaceMoveInSettings": "Orca no longer opens folders inside WSL from Windows. To keep using this workspace, move it to your Windows drive in the project’s settings, under “Project runtime”. You can also open the folder in a WSL terminal, or remove it from Orca (its files stay in WSL)."
     },
     "keptEdits": {
       "answerNotSaved": "Orca couldn't save your choice, so this notice stays. Try again.",
@@ -30547,7 +30604,8 @@
       "wslWorktrees": "WSL Git created these workspaces, and Git for Windows cannot read them: {{paths}}. Choose Repair to point them at Windows paths (git in WSL terminals then can’t use them, as with workspaces Git for Windows creates), remove them, or keep this project on WSL Git.",
       "worktreeFolder": "New workspaces for this project are set to go inside WSL. Choose a folder on a Windows drive in this project’s settings first.",
       "worktreeLinksUnreadable": "Orca could not read this repository’s worktree records at {{path}}, so it did not convert. Check that the folder is reachable, then try again."
-    }
+    },
+    "wslWorktreesOnWindows": "Git for Windows can’t read these workspaces, which WSL Git linked: {{paths}}. Choose Repair to point them at Windows paths. If you still use Git in WSL, it keeps working in those on the same drive as the project, but not in those on another drive. Its own worktree cleanup may prune them afterwards."
   },
   "wslDriveRuntimeAsk": {
     "saveFailed": "Couldn't save your choice. Try again.",
@@ -30564,6 +30622,8 @@
     "project": {
       "title": "Run {{name}} on Windows",
       "why": "{{name}} is on a Windows drive but runs in {{distro}}. Orca is ending support for that, so run it on Windows instead (recommended). Agents may need you to sign in again on Windows.",
+      "whyMixed": "Orca already runs Git for {{name}} on Windows, but starts its agents and terminals in {{distro}}. Orca is ending support for this mix. Run them on Windows too (recommended), or clone the project into {{distro}} to keep them there. You may need to sign in to your agents again on Windows.",
+      "ownTerminal": "You can still open a {{distro}} terminal yourself.",
       "cloneOffer": "To keep working in {{distro}}, clone the repository into it instead. Uncommitted work is not copied over.",
       "cloneLater": "To keep working in {{distro}}, add it as a WSL host in Settings and clone the repository there. Uncommitted work is not copied over.",
       "review": "New terminals and agents in {{name}} start on Windows. Its tabs and workspaces stay, but chats started in WSL can’t be resumed on Windows.",
@@ -30574,7 +30634,10 @@
       "lineEndingsFailed": "Orca could not set core.autocrlf in this repo.",
       "otherDistro": "A workspace of {{name}} is inside {{otherDistro}}. Its terminals keep starting in {{otherDistro}} whichever you choose.",
       "wslFolder": "Part of {{name}} is inside {{distro}}, so it can’t switch to Windows as a whole. Clone its Windows-drive repository into {{distro}}, or remove the WSL folder from the project first.",
-      "repairOneWay": "Repair can’t be undone: those workspaces then work only with Git for Windows."
+      "repairOneWay": "Repair can’t be undone: those workspaces then work only with Git for Windows.",
+      "moveFirst": "These workspaces are inside {{distro}}. Move them to Windows in the project’s settings first: {{paths}}",
+      "openSettings": "Open project settings",
+      "movePaused": "These workspaces are inside {{distro}} and have to move to Windows first. Moving workspaces out of WSL is paused for now: {{paths}}"
     }
   },
   "wslHostWindowsDriveFolder": {
@@ -31090,12 +31153,21 @@
         "githubAccount_one": "a GitHub account",
         "githubAccount_other": "{{count}} GitHub accounts",
         "linearWorkspace_one": "a Linear workspace",
-        "linearWorkspace_other": "{{count}} Linear workspaces"
+        "linearWorkspace_other": "{{count}} Linear workspaces",
+        "larkGroup_one": "a Feishu / Lark group",
+        "larkGroup_other": "{{count}} Feishu / Lark groups",
+        "larkApp_one": "a Feishu / Lark app",
+        "larkApp_other": "{{count}} Feishu / Lark apps",
+        "telegramGroup_one": "a Telegram group",
+        "telegramBot_one": "a Telegram bot",
+        "telegramGroup_other": "{{count}} Telegram groups",
+        "telegramBot_other": "{{count}} Telegram bots"
       },
       "newDraft": "Set up an automation that runs when ",
       "addDraft": "Change the automation “{{name}}” so it also runs when ",
       "editDraft": "Change the automation “{{name}}”: ",
       "nextRun": "Runs on events",
+      "telegramTopic": "in a topic in {{group}}",
       "except": "except {{people}}",
       "project": "in project {{projects}}"
     },
@@ -31717,6 +31789,7 @@
         "retry": "Retry",
         "chooseAnother": "Choose another computer",
         "title": "Setting up {{distro}} as a host",
+        "subtitleDownloading": "Your Windows files and other distros aren’t touched.",
         "subtitle": "About a minute the first time. Your Windows files and other distros aren’t touched.",
         "cancel": "Cancel",
         "failedGeneric": "Orca’s server didn’t start in the distro. Details say what stopped it.",
@@ -32039,6 +32112,7 @@
       "hideBotWorkspaces": "Hide bot workspaces",
       "hideBotWorkspacesAria": "List a bot's workspaces, made or taken over, only under the bot, not in their project",
       "madeBy": "Made by {{name}}",
+      "botHeader": "Bot",
       "moveToProject": "Move to Project",
       "heading": "Workspaces · {{total}}"
     },
@@ -32386,7 +32460,9 @@
         "linearIssueMoved": "When a Linear issue moves",
         "webhookCall": "When its webhook is called",
         "gmailNewEmail": "On a new email",
-        "calendarStartingSoon": "Before a meeting starts"
+        "calendarStartingSoon": "Before a meeting starts",
+        "larkMessage": "On a Feishu / Lark message",
+        "telegramMessage": "On a Telegram message"
       },
       "google": {
         "minutesBefore": "{{count}} min before",
@@ -32819,7 +32895,6 @@
       "whoAnswers": "Who replies by default",
       "peerAsked": "{{from}} asked {{to}}",
       "peerTold": "{{from}} told {{to}}",
-      "peerFollowedUp": "{{bot}} followed up",
       "peerReadItems": "{{bot}} read an update to its items",
       "handoffsPaused": "Paused after {{count}} hand-offs. Reply to continue.",
       "peerReplyRead": "{{reader}} read {{peer}}'s reply",
@@ -35509,7 +35584,10 @@
         "appNotEnabledDetail": "An org admin in {{org}} must enable {{name}} before direct messages or <code>@{{name}}</code> mentions work.",
         "cantSendReplies": "Can’t send replies",
         "cantSendRepliesDetail": "{{name}} can’t reply in {{service}} until “Send messages as an app” is turned on and published.",
-        "openPermissions": "Open {{service}} permissions"
+        "openPermissions": "Open {{service}} permissions",
+        "planLimitReached": "{{service}} plan limit reached",
+        "planLimitDetail": "Your company’s {{service}} plan has no app usage left this month.",
+        "openAdmin": "Open {{service}} admin"
       }
     },
     "toolOauth": {
@@ -35625,7 +35703,6 @@
       "saveFailed": "Could not save pins on this device.",
       "removed": "{{name}} unpinned",
       "position": "{{name}}, {{at}} of {{count}}",
-      "also": "Also pinned:",
       "last": "Last pending decision"
     },
     "folders": {
@@ -36003,6 +36080,7 @@
     "loading": "Loading…",
     "choose": "Choose…",
     "automaticHelp": "Update supported CLIs between sessions",
+    "automaticOnceChosen": "Select {{mode}} again in Settings to update automatically: {{clis}}",
     "veto": "Auto-update unavailable on {{host}}",
     "saved": "Saved",
     "unchanged": "Unchanged",
@@ -36757,5 +36835,129 @@
   "resetUndo": {
     "message": "{{setting}} reset to default",
     "undo": "Undo"
+  },
+  "wslDriveWorktreeMove": {
+    "filesAndMore": "{{names}} and {{more}} more",
+    "card": {
+      "text": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive and switch this project to Git for Windows. The old folders stay on disk; Orca deletes nothing in them.",
+      "togetherOnly": "All of them have to move together, and these can’t yet:",
+      "move": "Move to Windows…",
+      "checkAgain": "Check again",
+      "distroStopped": "{{distro}} isn’t running, so Orca can’t check the workspaces this project has in it.",
+      "distroUnknown": "Orca can’t tell whether {{distro}} is running, so it didn’t check the workspaces this project has in it.",
+      "recordsUnreadable": "Orca couldn’t read this repository’s worktree records, so it can’t move anything.",
+      "text_one": "One workspace of this project is inside {{distro}}, where Git for Windows can’t use it. Orca can recreate it on your Windows drive and switch this project to Git for Windows. The old folder stays on disk; Orca deletes nothing in it.",
+      "text_other": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive and switch this project to Git for Windows. The old folders stay on disk; Orca deletes nothing in them.",
+      "notYet": "It can’t move yet:",
+      "gitTooOld": "This project has workspaces inside its WSL distro. To move them to your Windows drive, Orca needs Git for Windows 2.33 or later, and this computer has {{version}}. Update Git for Windows, then check again.",
+      "onWindowsGit_one": "One workspace of this project is inside {{distro}}, where Git for Windows can’t use it. Orca can recreate it on your Windows drive. The old folder stays on disk; Orca deletes nothing in it.",
+      "onWindowsGit_other": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive. The old folders stay on disk; Orca deletes nothing in them.",
+      "driveBlocked": "Git for Windows can’t take over these workspaces on your Windows drive yet, so nothing can move:",
+      "onDrive": "These workspaces are already on your Windows drive. They switch to Git for Windows with the move: {{paths}}"
+    },
+    "failed": "Orca could not move these workspaces.",
+    "confirm": {
+      "title": "Move {{count}} workspaces to Windows?",
+      "what": "Orca recreates these workspaces in the new folders, switches this project to Git for Windows and then restarts.",
+      "noBranch": "No branch, at {{commit}}",
+      "from": "From: {{path}}",
+      "to": "To: {{path}}",
+      "ignoredFiles": "These ignored files are not copied and exist only in the old folder:",
+      "together": "They move together: if one can’t be recreated, all go back to their old folders and the project stays on WSL Git.",
+      "oldFolders": "The old folders stay in {{distro}}, and Orca deletes nothing in them. The branches are then checked out in the new folders only.",
+      "terminals": "Terminals in these workspaces close, and anything running in them stops. Their tabs reopen in the new folders.",
+      "wslGit": "Git in WSL terminals can’t use the new folders.",
+      "nested": "These checkouts are inside an old folder and stay there: {{paths}}",
+      "closedChats": "{{count}} closed chats stay in the history, but you may not be able to continue them in the new folder: {{names}}",
+      "chatsUnreadable": "Orca couldn’t read all saved chats. Closed chats stay in the history, but you may not be able to continue them in the new folder.",
+      "unsettled": "Git stopped halfway. Orca restarts and then finishes the move or puts all workspaces back.",
+      "move": "Move and restart",
+      "moving": "Moving…",
+      "restarting": "Restarting…",
+      "title_one": "Move one workspace to Windows?",
+      "title_other": "Move {{count}} workspaces to Windows?",
+      "closedChats_one": "One closed chat stays in the history, but you may not be able to continue it in the new folder: {{names}}",
+      "closedChats_other": "{{count}} closed chats stay in the history, but you may not be able to continue them in the new folder: {{names}}",
+      "whatOnWindowsGit": "Orca recreates these workspaces in the new folders and then restarts.",
+      "togetherOnWindowsGit": "They move together: if one can’t be recreated, all go back to their old folders.",
+      "onDrive": "These workspaces stay where they are and switch to Git for Windows: {{paths}}. Git in WSL terminals keeps working only in those on the same drive as the project."
+    },
+    "notice": {
+      "copied": "Path copied",
+      "copyFailed": "Could not copy the path",
+      "moved": "{{count}} workspaces are now on your Windows drive, and this project uses Git for Windows.",
+      "oldFolders": "The old folders are still in {{distro}}. The branches are now checked out in the new folders only.",
+      "ignoredFilesEnv": "Some ignored files exist only in the old folders. Copy the ones you need, such as .env.",
+      "ignoredFiles": "Some ignored files exist only in the old folders. Copy the ones you need.",
+      "onlyThere": "Only in the old folder:",
+      "copyOldPath": "Copy old path",
+      "dismiss": "Dismiss",
+      "moved_one": "One workspace is now on your Windows drive, and this project uses Git for Windows.",
+      "moved_other": "{{count}} workspaces are now on your Windows drive, and this project uses Git for Windows."
+    },
+    "blocker": {
+      "uncommittedChanges": "Has uncommitted changes. Commit or stash them first.",
+      "operationInProgress": "A {{operation}} is in progress. Finish or cancel it first.",
+      "hiddenChanges": "Git is told to ignore changes to {{path}}, so Orca can’t tell whether it changed.",
+      "unsavedCommits": "Its latest commit is on no branch. Create a branch for it first.",
+      "noCommit": "Has no commit yet.",
+      "locked": "Locked with git worktree lock. Unlock it first.",
+      "worktreeInside": "Another workspace is inside its folder: {{path}}.",
+      "folderMissing": "Its folder is gone.",
+      "folderUnreadable": "Orca couldn’t read its folder.",
+      "otherRepo": "Its folder belongs to another repository.",
+      "submodules": "Uses submodules, which Orca can’t move yet. Remove this workspace to go on.",
+      "lfs": "Uses Git LFS, which Orca can’t move yet. Remove this workspace to go on.",
+      "contentFilter": "Uses a Git content filter, which Orca can’t move yet. Remove this workspace to go on.",
+      "sparseCheckout": "Uses sparse checkout, which Orca can’t move yet. Remove this workspace to go on.",
+      "worktreeConfig": "Has its own Git settings, which Orca can’t move yet. Remove this workspace to go on.",
+      "nameNotAllowed": "Windows doesn’t allow this file name: {{path}}.",
+      "namesDifferByCase": "Windows can’t keep both {{first}} and {{second}}: only upper and lower case differ.",
+      "symlinks": "Git for Windows can’t create symbolic links on this computer: {{path}}.",
+      "executableFile": "{{path}} is marked executable. Windows can’t keep that, so Git would show it as changed. To move it anyway, turn off core.fileMode in this repository, then check again.",
+      "pathTooLong": "The new path would be too long for Windows: {{path}}.",
+      "targetNotOnDrive": "New workspaces of this project don’t go to a Windows drive. Change the folder in project settings first.",
+      "noFreeFolder": "Orca found no free folder name for it.",
+      "checkFailed": "Orca couldn’t finish checking it."
+    },
+    "closeChatsFirst": "Close these chats first: {{names}}.",
+    "untitledChat": "Untitled chat",
+    "result": {
+      "changed": "Something changed since the check, so nothing was moved.",
+      "agentOpen": "An agent is running or asleep in one of these workspaces. Close it first.",
+      "pauseFailed": "Orca couldn’t close the terminals, so nothing was moved.",
+      "savedDataConflict": "Orca has different saved data for the old and the new folder of {{path}}, so nothing was moved.",
+      "movePending": "An earlier move finishes when Orca restarts.",
+      "gitTooOld": "This Git for Windows is too old to move workspaces. Update it to 2.33 or later.",
+      "incomplete": "Git recreated {{path}}, but its files differ from the commit.",
+      "gitRefused": "Git couldn’t recreate {{path}}. Git’s message: {{detail}}",
+      "changedOne": "{{path}} changed since the check.",
+      "nothingMoved": "Nothing was moved.",
+      "wentBack": "No workspace was moved; the project stays on WSL Git.",
+      "closeChatsIn": "Close these chats in {{folders}} first: {{names}}.",
+      "agentOpenIn": "An agent is running or asleep in {{folders}}. Close it first.",
+      "noneMoved": "No workspace was moved."
+    },
+    "left": {
+      "branch": "Orca took the move back, but couldn’t give {{branch}} back to {{path}} because a folder was changed meanwhile. The project stays on WSL Git.",
+      "noBranch": "Orca couldn’t take the move of {{path}} back completely because a folder was changed meanwhile. The project stays on WSL Git.",
+      "newFolder": "The new folder is still there: {{path}}. To remove it, first commit or copy what you need from it, then run “git worktree remove” with Git for Windows.",
+      "newFolderGone": "No new folder is left at {{path}}.",
+      "switchBack": "To go on with {{branch}} in the old folder, run “git switch {{branch}}” there once no other folder uses it.",
+      "branchOnWindowsGit": "Orca took the move back, but couldn’t give {{branch}} back to {{path}} because a folder was changed meanwhile.",
+      "noBranchOnWindowsGit": "Orca couldn’t take the move of {{path}} back completely because a folder was changed meanwhile."
+    },
+    "first": {
+      "distroMissing": "Orca can’t find {{distro}}, so it can’t move these workspaces: {{paths}}. Make {{distro}} available again. If it is gone for good, set “Project runtime” above to Windows.",
+      "paused": "Moving workspaces out of WSL is paused for now. Nothing was changed: {{paths}}",
+      "text": "These workspaces are inside {{distro}}, where Git for Windows can’t use them: {{paths}}",
+      "check": "Check if they can move"
+    },
+    "unknown": {
+      "folder": "New workspaces for this project are set to go inside WSL. First choose a folder on a Windows drive under “Worktree location”.",
+      "gitMissing": "Git for Windows is not installed. Install it from git-scm.com, then check again.",
+      "recordsUnreadable": "Orca couldn’t read this repository’s worktree records at {{path}}. Make sure the folder is reachable, then check again.",
+      "failed": "Orca couldn’t check whether this project has workspaces inside WSL."
+    }
   }
 }

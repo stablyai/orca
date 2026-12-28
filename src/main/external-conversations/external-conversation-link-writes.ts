@@ -8,10 +8,12 @@ import {
   parseSlackPlace,
   slackPlaceOfConversation
 } from '../../shared/connectors/slack-mirror-state'
+import { isLocalChatAppSource } from '#shared/connectors/chat-app-registry'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { AgentPaneWorkspace } from '../agent-hooks/observations/agent-transition-detector'
 import { chatLink, type LinkableChat } from './external-conversation-chat-delivery'
 import {
+  allLinks,
   findLink,
   findLinkForPane,
   linksOf,
@@ -140,7 +142,13 @@ export function readThreadMute(
   store: ExternalConversationLinkStore,
   key: ConversationKey
 ):
-  | { botId: string; muted: boolean; leaveLine?: number; slackPlace?: SlackPlace }
+  | {
+      botId: string
+      muted: boolean
+      leaveLine?: number
+      slackPlace?: SlackPlace
+      teamsChannel?: true
+    }
   | 'not_bot'
   | null {
   const link = findLink(store, key)?.link
@@ -152,7 +160,8 @@ export function readThreadMute(
         botId: link.bot.botId,
         muted: link.muted === true,
         ...(link.leaveLine !== undefined ? { leaveLine: link.leaveLine } : {}),
-        ...(link.slackPlace ? { slackPlace: link.slackPlace } : {})
+        ...(link.slackPlace ? { slackPlace: link.slackPlace } : {}),
+        ...(link.teamsChannel ? { teamsChannel: true as const } : {})
       }
     : 'not_bot'
 }
@@ -181,6 +190,29 @@ export function markThreadSeen(
     }
   }
   return false
+}
+
+/** Cloud chats an older Orca linked, kept as the first account's that watches. */
+export function claimLinks(store: ExternalConversationLinkStore, account: string): void {
+  for (const linked of allLinks(store)) {
+    if (linked.link.account === undefined && !isLocalChatAppSource(linked.link.source)) {
+      labelLink(store, linked, account)
+    }
+  }
+}
+
+/** Puts a cloud chat under the account whose cloud now brings its messages. */
+export function labelLink(
+  store: ExternalConversationLinkStore,
+  { workspace, link }: LinkedConversation,
+  account: string
+): void {
+  try {
+    writeLink(store, workspace, { ...link, account })
+  } catch (error) {
+    // Left without one, no cloud hears of it; the other chats go on.
+    console.warn("[connectors] could not save a chat's account", error)
+  }
 }
 
 /** A chat link, unless this exact one exists; a conversation names one place and a chat has one conversation. */
@@ -220,6 +252,7 @@ export function writeChatLink(
     // A rebind changes the recipient, never custody of the running turn's private opener.
     ...(adoptedTurn ? { adoptedTurn } : {}),
     // The thread's own facts go with it to its new chat.
+    ...(kept?.account && !chat.account ? { account: kept.account } : {}),
     ...(kept?.opener ? { opener: kept.opener } : {}),
     ...(kept?.mirror !== undefined ? { mirror: kept.mirror } : {}),
     ...(kept?.mirrorBlocked ? { mirrorBlocked: kept.mirrorBlocked } : {}),

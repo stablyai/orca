@@ -61,7 +61,7 @@ async function setupRuntimeApprovalWorker(options: {
   const runtime = new OrcaRuntimeService(partialRuntimeStore({}))
   const database = new OrchestrationDb(':memory:')
   db = database
-  runtime.setOrchestrationDb(database)
+  runtime.parts.crew.setOrchestrationDb(database)
 
   const ptyId = 'pty-agy-sec'
   const worktreeId = 'repo::/wt-agy'
@@ -134,7 +134,7 @@ async function setupRuntimeApprovalWorker(options: {
     pushScreen,
     cleanup: async () => {
       detach()
-      await runtime.onPtyExit(ptyId, 0)
+      await runtime.parts.exits.onPtyExit(ptyId, 0)
     }
   }
 }
@@ -173,14 +173,14 @@ describe('Antigravity terminal approval security boundaries', () => {
     })
 
     try {
-      const opened = await env.runtime.terminalWorkerApprovals.takeOpenApproval(
+      const opened = await env.runtime.parts.workers.terminalWorkerApprovals.takeOpenApproval(
         env.paneKey,
         env.dispatch.id
       )
       expect(opened).not.toBeNull()
       expect(opened?.allowedActions).toEqual(['allow', 'deny'])
 
-      const result = await env.runtime.terminalWorkerApprovals.answer({
+      const result = await env.runtime.parts.workers.terminalWorkerApprovals.answer({
         dispatchId: env.dispatch.id,
         approvalId: opened!.approvalId,
         decision: 'deny',
@@ -205,7 +205,7 @@ describe('Antigravity terminal approval security boundaries', () => {
       promptOutput: promptText
     })
     try {
-      const opened = await env.runtime.terminalWorkerApprovals.takeOpenApproval(
+      const opened = await env.runtime.parts.workers.terminalWorkerApprovals.takeOpenApproval(
         env.paneKey,
         env.dispatch.id
       )
@@ -217,7 +217,7 @@ describe('Antigravity terminal approval security boundaries', () => {
         (handle, _action, options) => originalSend(handle, { text: '1', enter: true }, options)
       )
 
-      const result = await env.runtime.terminalWorkerApprovals.answer({
+      const result = await env.runtime.parts.workers.terminalWorkerApprovals.answer({
         dispatchId: env.dispatch.id,
         approvalId: opened!.approvalId,
         decision: 'deny',
@@ -253,7 +253,7 @@ describe('Antigravity terminal approval security boundaries', () => {
     })
 
     try {
-      const opened = await env.runtime.terminalWorkerApprovals.takeOpenApproval(
+      const opened = await env.runtime.parts.workers.terminalWorkerApprovals.takeOpenApproval(
         env.paneKey,
         env.dispatch.id
       )
