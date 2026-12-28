@@ -5,12 +5,12 @@ import {
 import { startBrowserGuestHistoryRestore } from '../../guest-lifecycle/browser-guest-history-snapshot'
 import type { History } from '../../guest-lifecycle/browser-page-memory-state'
 import type { BrowserRouteWebContentsRegistryDependencies } from './browser-route-webcontents-registry-dependencies'
-import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
+import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
 import {
   isSameExtensionNavigation,
   parseChromeExtensionUrl
-} from '../../../../shared/browser/extensions/browser-extension-url'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
+} from '#shared/browser/extensions/browser-extension-url'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
 import type { WebContents } from 'electron'
 import {
   browserRoutePageKey,

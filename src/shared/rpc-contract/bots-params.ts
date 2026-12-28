@@ -261,9 +261,16 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     cancelledWait,
     lookAtRevision,
     lookAtEpoch,
+    codeWork,
+    questions,
     ...rest
   } = updates
-  const next: Bot = { ...bot, ...rest }
+  const next: Bot = {
+    ...bot,
+    ...rest,
+    ...(codeWork !== undefined ? { codeWork: codeWork ?? undefined } : {}),
+    ...(questions !== undefined ? { questions: questions ?? undefined } : {})
+  }
   if (sharedSpecialty !== undefined) {
     const revision = bot.sharedSpecialtyRevision ?? 0
     if (

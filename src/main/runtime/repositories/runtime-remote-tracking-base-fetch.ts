@@ -1,4 +1,4 @@
-import { GIT_FETCH_SKIP_AUTO_MAINTENANCE_CONFIG_ARGS } from '../../../shared/git/fetch/git-fetch-auto-maintenance'
+import { GIT_FETCH_SKIP_AUTO_MAINTENANCE_CONFIG_ARGS } from '#shared/git/fetch/git-fetch-auto-maintenance'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import type { GitExecOptions } from '../../git/command-runner/git-exec-options'
 import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
@@ -48,6 +48,19 @@ function fetchFailureAdvice(failure: RemoteFetchFailure | undefined, remote: str
         ? `Git said: ${failure.reason}`
         : `Check your network connection and Git credentials for ${remote}.`
   }
+}
+
+/** Why a create has no base to start from: this clone lacks the tracking ref and the refresh didn't bring it. */
+export function missingRemoteTrackingBaseError(
+  result: RemoteFetchResult,
+  baseBranch: string,
+  remote: string
+): Error {
+  return new Error(
+    result.ok || result.errorKind === 'missing_remote_ref'
+      ? `Base ref "${baseBranch}" was not found after fetching.`
+      : `Could not refresh base ref "${baseBranch}" from "${remote}". ${result.failure ? fetchFailureAdvice(result.failure, remote) : 'Check your network and try again.'}`
+  )
 }
 
 /** Why the workspace is on the tracking ref fetched earlier, when a failed refresh left it there. */

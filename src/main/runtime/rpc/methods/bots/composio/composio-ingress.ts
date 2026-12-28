@@ -1,11 +1,8 @@
 // The project's "Composio events" automation: Orca's one address for a Composio project's events.
 // It runs nothing itself; the host hands each call to the automation of the bot it's for.
-import {
-  automationWebhookTrigger,
-  EVENT_ONLY_SCHEDULE
-} from '../../../../../../shared/automation-event-triggers'
-import type { Bot } from '../../../../../../shared/bot-types'
-import { hookIdOfRule } from '../../../../../../shared/connector-webhook-contract'
+import { automationWebhookTrigger, EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
+import type { Bot } from '#shared/bot-types'
+import { hookIdOfRule } from '#shared/connector-webhook-contract'
 import type { ComposioIngress } from '../../../../../composio/composio-events-ingress'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { InvalidArgumentError } from '../../../core'

@@ -126,7 +126,7 @@ function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
       id: `pty-${++spawned}`
     })
   )
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     spawn: committingSpawn(runtime, spawn),
     write: () => true,
     kill: () => true,
@@ -219,7 +219,7 @@ export async function setupTerminals(
   // The active tab of `worktreeId` becomes a file, not a terminal.
   const openEditor = async (worktreeId: string): Promise<string> => {
     const tabId = `editor-${worktreeId}`
-    const reply = await runtime.applyLayoutCommand({
+    const reply = await runtime.parts.layout.applyLayoutCommand({
       type: 'openEditorTab',
       workspace: worktreeId,
       tabId,

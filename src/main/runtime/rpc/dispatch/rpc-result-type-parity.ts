@@ -1,4 +1,4 @@
-import type { RpcResultByMethod } from '../../../../shared/rpc-contract/rpc-result-by-method'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RegisteredRpcMethod } from '../methods/rpc-method-registry'
 
 type IsAny<T> = 0 extends 1 & T ? true : false

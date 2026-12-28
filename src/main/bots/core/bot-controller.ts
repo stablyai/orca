@@ -1,3 +1,4 @@
+import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { profileStateWriterFailureOutcome } from '../../persistence/profile-state/writer/profile-state-writer-errors'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from '../sharing/bot-share-name-changes'
@@ -123,6 +124,11 @@ export class BotController {
 
   assertEnabled(): void {
     assertHostBotsEnabled(this.deps.getStore()?.getSettings())
+  }
+
+  /** How `bot` works now, the host's default included; without one, the default alone. */
+  workChoices(bot: Pick<Bot, 'codeWork' | 'questions'> | null): BotWorkChoices {
+    return botWorkChoices(bot, this.deps.getStore()?.getSettings())
   }
 
   list(): Bot[] {

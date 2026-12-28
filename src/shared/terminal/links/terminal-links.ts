@@ -36,7 +36,10 @@ import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
 import { createTerminalLineSuffixReader } from './terminal-file-link-line-suffix'
 import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
 import { readGrepContextLineLinks } from './terminal-grep-context-line-link'
-import { detectGitBraceRenameLinks } from './terminal-git-brace-rename-links'
+import {
+  detectGitBraceRenameLinks,
+  detectGitSinglePathLinks
+} from './terminal-git-brace-rename-links'
 import { findRemoteTargetRanges } from './terminal-remote-target'
 
 export type ParsedTerminalFileLink = {
@@ -236,7 +239,7 @@ export type TerminalFileLinkReadings = {
   links: ParsedTerminalFileLink[]
   /** A path continued across the following words, cut before glued prose, or a Markdown destination with its backslashes kept; act on one only after the host finds it exists. */
   guesses: ParsedTerminalFileLink[]
-  /** Guesses git printed relative to the repository root (diff headers, `{old => new}` renames), not the cwd. */
+  /** Guesses git printed relative to the repository root (diff headers, `--stat` and rename lines), not the cwd. */
   repoRootGuesses: ParsedTerminalFileLink[]
 }
 
@@ -274,7 +277,14 @@ export function extractTerminalFileLinkReadings(
         ...bare
       })
     ].map(withLine),
-    repoRootGuesses: [...repoRootPaths, ...detectGitBraceRenameLinks(text)].map(withLine)
+    repoRootGuesses: [
+      ...repoRootPaths,
+      ...detectGitSinglePathLinks(text).filter(
+        ({ startIndex, endIndex }) =>
+          !remote.some(([start, end]) => start < endIndex && end > startIndex)
+      ),
+      ...detectGitBraceRenameLinks(text)
+    ].map(withLine)
   }
 }
 

@@ -11,6 +11,7 @@ import {
   type BotTakeOverParams,
   type BotUpdateParams
 } from '../../../shared/rpc-contract/bots-params'
+import type { BotConnectionChange } from '#shared/rpc-contract/bots-connector-setup-params'
 import type { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
 import { useShallow } from '@/store/shallow'
@@ -336,6 +337,16 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     return stampBotHost(hostId, bot)
   } finally {
     await endUpdate(saved)
+  }
+}
+
+/** A teammate's change to one place the shared bot is in; the host applies it to the list it has now. */
+export async function setBotConnection(bot: BotRef, change: BotConnectionChange): Promise<void> {
+  const endUpdate = beginBotHostUpdate(bot.hostId)
+  try {
+    await callBotRpc(bot, 'bots.connection.set', { botId: bot.id, ...change })
+  } finally {
+    await endUpdate()
   }
 }
 

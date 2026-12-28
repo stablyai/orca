@@ -88,7 +88,7 @@ export async function executePtySpawn(
         ) ?? false
     }
     const sequenceBeforeProviderSpawn = expectedPtyId
-      ? (ctx.deps.runtime?.getPtyOutputSequence?.(expectedPtyId) ?? 0)
+      ? (ctx.deps.runtime?.parts.output.getPtyOutputSequence(expectedPtyId) ?? 0)
       : 0
     ctx.spawnTiming?.mark('options')
     const validateDispatch = (): void => {
@@ -265,7 +265,7 @@ export async function executePtySpawn(
     assertSpawnRegistrationAllowed(ctx.deps.runtime?.parts.registry, ctx.result)
     if (ctx.result.providerSequence) {
       const runtimeSequenceBeforeReconcile =
-        ctx.deps.runtime?.getPtyOutputSequence?.(ctx.result.id) ?? 0
+        ctx.deps.runtime?.parts.output.getPtyOutputSequence(ctx.result.id) ?? 0
       const continuedSnapshotSeq = ctx.deps.runtime?.parts.screens.resolveProviderSnapshotSequence(
         ctx.result.id,
         ctx.result.providerSequence,

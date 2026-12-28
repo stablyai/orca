@@ -54,6 +54,16 @@ export function isSecondaryAppWindow(): boolean {
   return kind === 'project' || kind === 'bot' || kind === 'workspace' || kind === 'tab'
 }
 
+/** False in Orca Web: a browser tab has no other windows, and the server refuses window moves from it. */
+export function canMoveBetweenWindows(): boolean {
+  return (
+    !isPairedWebClientWindow() &&
+    typeof window !== 'undefined' &&
+    Boolean(window.api?.ownership) &&
+    typeof window.api?.runtime?.call === 'function'
+  )
+}
+
 /** Whether "Hide popped-out" applies for the effective view: main desktop window, never scoped or paired web. */
 export function canHidePoppedOut(options?: {
   readonly effectiveWindowKey?: string

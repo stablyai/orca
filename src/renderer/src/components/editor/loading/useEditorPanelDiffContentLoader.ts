@@ -19,7 +19,11 @@ import { canUseChangesModeForFile } from '../view-mode/editor-panel-file-mode'
 import type { EditorPanelContentLoadOptions } from '../external-changes/useEditorPanelExternalContentEvents'
 import { stampCleanTabDiskBaseline } from '../external-changes/editor-clean-tab-disk-baseline'
 import { translate } from '@/i18n/i18n'
-import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import {
+  isWslDistroNotRunningRefusal,
+  wslBridgeOfflineRefusal,
+  wslNotRunningRefusalDistro
+} from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
@@ -259,6 +263,7 @@ export function useEditorPanelDiffContentLoader({
                   error: readIpcErrorDetail(err) ?? String(err)
                 }
               )
+              const refusedByStoppedDistro = wslNotRunningRefusalDistro(err)
               return {
                 ...prev,
                 [file.id]: {
@@ -266,6 +271,8 @@ export function useEditorPanelDiffContentLoader({
                   originalContent: '',
                   modifiedContent: message,
                   loadError: message,
+                  ...(wslBridgeOfflineRefusal(err) ? { refusedOffline: true as const } : {}),
+                  ...(refusedByStoppedDistro ? { refusedByStoppedDistro } : {}),
                   originalIsBinary: false,
                   modifiedIsBinary: false
                 }

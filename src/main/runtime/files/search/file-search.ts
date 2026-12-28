@@ -3,13 +3,13 @@ import {
   getPreparedQuickOpenFiles,
   isQuickOpenQueryTooLarge,
   rankQuickOpenFilesWithTotalCount
-} from '../../../../shared/quick-open/quick-open-path-search'
-import type { RuntimeFileListResult } from '../../../../shared/file-listing/runtime-file-list'
-import type { SearchOptions, SearchResult } from '../../../../shared/file-search/code-search-types'
+} from '#shared/quick-open/quick-open-path-search'
+import type { RuntimeFileListResult } from '#shared/file-listing/runtime-file-list'
+import type { SearchOptions, SearchResult } from '#shared/file-search/code-search-types'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import { listQuickOpenFiles } from '../../../filesystem/search/filesystem-list-files'
 import { searchQuickOpenFilePaths as searchHostQuickOpenFilePaths } from '../../../filesystem/search/filesystem-search-file-paths'
 import { isMobileBinaryPath, isSafeMobileRelativePath } from '../mobile-file-kind'
@@ -19,7 +19,7 @@ import {
   type RuntimeLocalFileHost,
   type ResolvedRuntimeFileTarget
 } from '../file-target'
-import { getRuntimePathBasename } from '../../../../shared/file-access/cross-platform-path'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 import { RuntimeMobileFilePathSearchCache } from './mobile-path-search'
 
 const MOBILE_FILE_LIST_LIMIT = 5000
@@ -146,6 +146,8 @@ export class RuntimeFileSearch {
       includeIgnored?: boolean
       followSymlinks?: boolean
       allowLegacyIncludeIgnored?: boolean
+      scopePath?: string
+      hideDotfiles?: boolean
     } = {}
   ): Promise<RuntimeFileListResult> {
     const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)

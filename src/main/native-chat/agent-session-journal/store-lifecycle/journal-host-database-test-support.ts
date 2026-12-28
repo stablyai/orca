@@ -5,8 +5,8 @@ import {
 } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { journalRowSchemaVersion } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionJournalProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { journalRowSchemaVersion } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionJournalProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { JournalHostDatabase } from '../database/journal-host-database'
 
 import '../durable-rows/journal-row-schema'

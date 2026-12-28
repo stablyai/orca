@@ -12,7 +12,7 @@ import {
   BACKEND_TERMINAL_NOTIFY_CHANNELS,
   type BackendTerminalInvokeChannel,
   type BackendTerminalNotifyChannel
-} from '../../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 import { isFullTrustWindowSender } from '../../window/app-window-registry'
 import { isResourceWindowVisible } from '../../window/visibility/resource-view-admission'
 import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'

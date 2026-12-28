@@ -1,5 +1,5 @@
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { returnMessageToComposer } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-hand-back'
 import { chatWorkspaceByTabId } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import { useAppStore } from '@/store/index'
@@ -11,6 +11,7 @@ import {
   prunePendingSends,
   rejectNativeChatPendingSend,
   releaseEmptyTranscriptClaims,
+  retireOutsideSends,
   visibleNativeChatPendingSends,
   type NativeChatPendingSend
 } from '../../../../../../../shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
@@ -18,10 +19,14 @@ import {
   appendPendingSendCache,
   nextNativeChatPendingSendId,
   readPendingSendCache,
+  subscribePendingSendCache,
   writePendingSendCache
-} from './native-chat-pending'
+} from '@/store/native-chat/pending-sends/native-chat-pending-send-cache'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
-import type { ReadState } from '../read/native-chat-live-session-contract'
+import {
+  isNativeChatTranscriptUnsettled,
+  type ReadState
+} from '../read/native-chat-live-session-contract'
 
 /** Wait for transcript evidence after lost write acknowledgment; mobile uses the same hold. */
 export const NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS = 20_000
@@ -37,46 +42,52 @@ export function useNativeChatPendingDelivery(args: {
   agent: AgentType
   composerRef?: { current: NativeChatComposerHandle | null }
   workingEpoch?: number | null
+  turnEpoch: number | null
   /** `readPhase` 'ready' with a `sessionId` means an empty `messages` was a real read. */
   session: {
     messages: NativeChatMessage[]
+    hasMore: boolean
     readPhase?: ReadState['phase']
     sessionId?: string | null
   }
 }) {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
-  const { paneKey, terminalTabId, agent, composerRef, workingEpoch } = args
-  const { messages } = args.session
+  const { paneKey, terminalTabId, agent, composerRef, workingEpoch, turnEpoch } = args
+  const { messages, hasMore, readPhase } = args.session
   const sessionId = args.session.sessionId ?? null
   // Without a sessionId, ready is an unread placeholder.
-  const readEmptySessionId =
-    args.session.readPhase === 'ready' && messages.length === 0 ? sessionId : null
+  const readEmptySessionId = readPhase === 'ready' && messages.length === 0 ? sessionId : null
+  const historyUnread =
+    messages.length === 0 && readPhase !== undefined && isNativeChatTranscriptUnsettled(readPhase)
   const scope = useMemo(() => ({ paneKey, agent }), [paneKey, agent])
-  const [cachedPending, setPending] = useState(() => readPendingSendCache(scope))
-  const pending = useMemo(
-    () => releaseEmptyTranscriptClaims(cachedPending, sessionId),
-    [cachedPending, sessionId]
+  const cachedPending = useSyncExternalStore(subscribePendingSendCache, () =>
+    readPendingSendCache(scope)
   )
-  const [prevScope, setPrevScope] = useState(scope)
-  if (prevScope !== scope) {
-    setPrevScope(scope)
-    setPending(readPendingSendCache(scope))
-  }
+  const pending = useMemo(() => {
+    const entries = releaseEmptyTranscriptClaims(cachedPending, sessionId)
+    // Before the first read, an outside send may already have its row; it stays cached until then.
+    return historyUnread
+      ? entries.filter((entry) => !entry.outsideChat)
+      : retireOutsideSends(entries, messages, turnEpoch, hasMore)
+  }, [cachedPending, sessionId, historyUnread, messages, turnEpoch, hasMore])
   const save = useCallback(
     (update: (entries: NativeChatPendingSend[]) => NativeChatPendingSend[]) => {
       const current = readPendingSendCache(scope)
       const next = update(current)
       // Stream pruning runs frequently; no-op updates must not rerender the list.
       if (next !== current) {
-        setPending(writePendingSendCache(scope, next))
+        writePendingSendCache(scope, next)
       }
     },
     [scope]
   )
   useEffect(() => {
-    save((entries) => prunePendingSends(releaseEmptyTranscriptClaims(entries, sessionId), messages))
-  }, [messages, save, sessionId])
+    save((entries) => {
+      const pruned = prunePendingSends(releaseEmptyTranscriptClaims(entries, sessionId), messages)
+      return historyUnread ? pruned : retireOutsideSends(pruned, messages, turnEpoch, hasMore)
+    })
+  }, [messages, hasMore, historyUnread, save, sessionId, turnEpoch])
   const record = useCallback(
     (text: string, imagePaths?: string[], recovery = false) => {
       const sentAt = Date.now()
@@ -92,7 +103,7 @@ export function useNativeChatPendingDelivery(args: {
         ...(readEmptySessionId ? { afterEmptyTranscriptSessionId: readEmptySessionId } : {}),
         ...(imagePaths ? { imagePaths } : {})
       }
-      setPending(appendPendingSendCache(scope, entry))
+      appendPendingSendCache(scope, entry)
       return entry.id
     },
     [messages, readEmptySessionId, scope, workingEpoch]

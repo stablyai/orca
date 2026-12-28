@@ -3,7 +3,7 @@ import {
   typedEmailMatchesAccount,
   type AccountDeletionPreviewResult,
   type DesktopAccountDeletionStartResult
-} from '../../../shared/orca-profiles/account-deletion'
+} from '#shared/orca-profiles/account-deletion'
 import type { OrcaAccountService } from '../../orca-profiles/orca-account-service'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { isFullTrustUIRendererMainFrame } from '../ui'

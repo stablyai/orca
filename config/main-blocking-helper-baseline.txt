@@ -12,7 +12,7 @@
 1 src/main/agent-hooks/first-work/first-work-generation-target.ts
 2 src/main/agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup.ts # one-shot hook install/status read; the .bak is read only when a crash NUL-filled the hook config (#53927)
 3 src/main/agent-hooks/installation/configuration/hooks-json-read.ts # readCrashNulFilledHookConfigBackup: the .bak is read only when a crash NUL-filled the hook config (#53927)
-8 src/main/agent-hooks/installation/configuration/hooks-json-write.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 5)
+6 src/main/agent-hooks/installation/configuration/hooks-json-write.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 5)
 1 src/main/agent-hooks/installation/orca-root-trace.ts # one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 4 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 2)
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
@@ -73,7 +73,7 @@
 5 src/main/backend/backend-entry.ts
 1 src/main/backend/backend-ipc-rows.ts # one-shot catalog Git router registration moved from backend-runtime-host.ts (3 -> 2)
 2 src/main/backend/backend-runtime-host.ts # one-shot backend utility startup via activateBackendRuntime and acquireProfileStateRuntimeAdmission
-2 src/main/backend/backend-wsl-startup.ts # one-shot backend core startup: main's WSL steps (UNC conversion, move recovery), run here when main skips its foundation
+1 src/main/backend/backend-wsl-startup.ts # one-shot backend core startup: main's WSL steps (UNC conversion, move recovery), run here when main skips its foundation
 12 src/main/backend/core-runtime-activation.ts # +1 one-shot: registerRuntimeMetadataCleanup, which only runs its delete at the end of shutdown
 2 src/main/backend/core-runtime.ts
 1 src/main/backend/runtime-metadata-cleanup.ts # one-shot: clears this runtime's metadata file at the end of shutdown (the desktop does the same on quit)
@@ -144,11 +144,9 @@
 1 src/main/browser/cookies/route-partition/browser-route-partition-cookie-import.ts # browser cookie source detection moved here from the import IPC and client-route import
 1 src/main/browser/cookies/session-restore/browser-session-cookie-restore.ts
 1 src/main/browser/cookies/session-restore/browser-session-cookie-snapshot-file.ts
-3 src/main/browser/cookies/sources/browser-cookie-detection.ts
 4 src/main/browser/cookies/sources/browser-cookie-firefox-import.ts
 5 src/main/browser/cookies/sources/browser-cookie-key.ts
 5 src/main/browser/cookies/sources/browser-cookie-safari-import.ts
-1 src/main/browser/cookies/sources/resolve-cookie-import-browser.ts # source profile lookup moved here from browser-route-partition-cookie-import.ts, shared with the site-list worker
 3 src/main/browser/extensions/api-runtime/browser-extension-worker-shim-source.ts
 3 src/main/browser/extensions/browser-extension-management.ts
 6 src/main/browser/extensions/installation/browser-extension-load-directory.ts
@@ -164,7 +162,6 @@
 1 src/main/browser/guest-lifecycle/prompts/browser-system-dialogs.ts
 5 src/main/browser/identity/mode/browser-identity-mode-store.ts
 1 src/main/browser/import/browser-data-import-categories.ts # user-initiated import orchestrates existing cookie importer and off-main-thread history worker
-1 src/main/browser/import/import-browser-data.ts # user-initiated import looks up one browser family and shares one keychain lookup across categories
 1 src/main/browser/network/execution-routes/ssh-browser-network-execution-route.ts
 4 src/main/browser/routing/partitions/browser-route-partition-binding-store.ts
 1 src/main/browser/sessions/browser-session-frame-preloads.ts
@@ -369,7 +366,7 @@
 6 src/main/daemon/admission/host-terminal-ledger.ts
 1 src/main/daemon/admission/host-terminal-policy.ts
 1 src/main/daemon/admission/legacy-restore-records.ts
-12 src/main/daemon/daemon-entry.ts
+13 src/main/daemon/daemon-entry.ts # removes its run record as it stops, when nothing async may finish
 8 src/main/daemon/daemon-relay-entry.ts # standalone relay daemon entry one-shot startup calls
 7 src/main/daemon/endpoint/identity/daemon-pid-identity.ts
 1 src/main/daemon/endpoint/identity/daemon-process-inspection.ts
@@ -392,6 +389,7 @@
 2 src/main/daemon/history/storage/terminal-history-recovery-quarantine.ts
 2 src/main/daemon/history/storage/terminal-history-session-files.ts
 1 src/main/daemon/history/storage/terminal-history-session-writer.ts
+1 src/main/daemon/launch/bun-daemon-crash.ts # reads /proc once per dead daemon, before a daemon starts
 1 src/main/daemon/launch/daemon-bundle-staleness.ts
 3 src/main/daemon/launch/daemon-endpoint-adoption.ts
 2 src/main/daemon/launch/daemon-generation-liveness.ts # update-collection only: listLiveDaemonGenerations reuses the identity and endpoint probes, once per daemon generation; the file's own reads became async; and the path-alias recheck of a mismatched record
@@ -492,11 +490,10 @@
 1 src/main/filesystem/watcher-process/supervision/parcel-watcher-supervisor-disposal.ts
 1 src/main/filesystem/watcher-process/supervision/parcel-watcher-supervisor-subscribe.ts
 6 src/main/gemini/hook-service.ts
-4 src/main/git/command-runner/host-routing/git-command-resolution.ts
+2 src/main/git/command-runner/host-routing/git-command-resolution.ts
 1 src/main/git/command-runner/host-routing/wsl-aware-spawn.ts
 2 src/main/git/command-runner/host-routing/wsl-command-resolution.ts
 1 src/main/git/command-runner/host-routing/wsl-drive-checkout-git-routing.ts
-2 src/main/git/command-runner/host-routing/wsl-git-read-environment.ts
 1 src/main/git/command-runner/hosted-cli/default-wsl-cli-fallback.ts
 1 src/main/git/command-runner/hosted-cli/gh-exec-file.ts
 1 src/main/git/command-runner/hosted-cli/glab-exec-file.ts
@@ -540,7 +537,7 @@
 1 src/main/ipc/browser/browser-extensions.ts
 1 src/main/ipc/browser/browser-passwords-import-ipc.ts
 1 src/main/ipc/browser/browser-passwords-ipc.ts
-2 src/main/ipc/browser/browser-session-profile-ipc.ts
+1 src/main/ipc/browser/browser-session-profile-ipc.ts
 1 src/main/ipc/browser/lazy-browser-session-profile-ipc.ts # session-profile charge moved from browser.ts; the module imports on first invoke, so readFileSync never runs at boot
 6 src/main/ipc/cli.ts
 2 src/main/ipc/computer-use-permissions.ts
@@ -607,8 +604,9 @@
 1 src/main/ipc/worktrees/listing/detected-provider-listing.ts
 1 src/main/ipc/worktrees/listing/folder-repo-git-upgrade.ts
 1 src/main/ipc/worktrees/listing/ssh-worktree-fallback.ts
-1 src/main/ipc/wsl/wsl-drive-project-handlers.ts
-4 src/main/ipc/wsl/wsl-drive-unc-conversion-handlers.ts
+4 src/main/ipc/wsl/distro-worktree-move-handler.ts # one-shot: the user's click, right before a restart; same calls as wsl-drive-unc-conversion-handlers.ts; +1 profile index read per opening of a project's settings
+2 src/main/ipc/wsl/wsl-drive-project-handlers.ts # +1 one-shot: registers the worktree move, which reads the profile only on the user's click
+3 src/main/ipc/wsl/wsl-drive-unc-conversion-handlers.ts
 2 src/main/ipc/wsl/wsl-host-automation-wake-wiring.ts
 8 src/main/ipc/wsl/wsl-host-handlers.ts
 1 src/main/ipc/wsl/wsl-legacy-auth-look-wiring.ts # calls the look above once per distro and launch, 30 s after its host connects
@@ -641,12 +639,13 @@
 1 src/main/linear/projects/linear-project-team-queries.ts
 5 src/main/linear/teams/linear-team-queries.ts
 6 src/main/macos-permissions/macos-tcc-prompt-notice.ts
-7 src/main/managed-data-accounts/credential-capture.ts
+5 src/main/managed-data-accounts/credential-capture.ts
 1 src/main/managed-data-accounts/profile-removal.ts
 2 src/main/managed-data-accounts/service.ts
 2 src/main/managed-server/activation/orcad-activation-fence-hold.ts
 15 src/main/managed-server/activation/orcad-activation-lock.ts
 1 src/main/managed-server/activation/orcad-activation-recovery.ts
+1 src/main/managed-server/activation/orcad-answering-update-finish.ts # one-shot: finishes one interrupted server update under withStaleOrcadActivationRecoveryLock, the lock orcad-activation-recovery.ts already takes
 3 src/main/managed-server/activation/orcad-exited-own-lock.ts
 5 src/main/managed-server/activation/orcad-held-fence-tokens.ts
 1 src/main/managed-server/activation/orcad-installed-activation.ts
@@ -679,10 +678,10 @@
 1 src/main/muse-usage/store.ts
 1 src/main/muse/hook-config-json.ts # the .bak is read only when a crash NUL-filled the hook config (#53927)
 8 src/main/muse/hook-service.ts
+1 src/main/muse/msp/msp-connection.ts # one-shot: spawns one muse serve process per session via spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
+1 src/main/muse/msp/msp-launch.ts # one-shot: Windows process start-time availability check during session launch (cached readFileSync once per process)
 4 src/main/native-chat/agent-launch/structured-agent-command-resolution.ts
 1 src/main/native-chat/agent-model-catalog/agent-model-catalog-probe-runner.ts
-1 src/main/native-chat/agent-model-catalog/agent-model-catalog-refresh.ts
-1 src/main/native-chat/agent-model-catalog/agent-model-catalog-scope.ts
 4 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
 1 src/main/native-chat/agent-session-journal/database/journal-database-saved-chats.ts # moved from journal-database.ts with journalDatabaseHoldsAgentSessions
 11 src/main/native-chat/agent-session-journal/database/journal-database.ts
@@ -706,9 +705,6 @@
 3 src/main/native-chat/conversation-files/native-chat-media-path.ts
 2 src/main/native-chat/session-file-resolver.ts
 1 src/main/native-chat/transcript-discovery/transcript-path-admission.ts
-3 src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-dispatch.ts
-1 src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-spawn.ts
-2 src/main/native-chat/transcript-filesystem/wsl-transcript-fs-access.ts
 2 src/main/native-chat/transcript-history/codex/codex-rollout-history-source.ts
 1 src/main/network/macos-tailscale-dns-diagnostic.ts
 3 src/main/node-runtime/managed-runtime-installation.ts
@@ -1017,7 +1013,6 @@
 2 src/main/runtime/agent-session/records/agent-session-store-transactions.ts
 2 src/main/runtime/agent-session/runtime-bots-part.ts
 1 src/main/runtime/agent-session/status/follow-agent-changes.ts
-1 src/main/runtime/browser/commands/browser-profiles.ts
 1 src/main/runtime/client/settings/runtime-client-settings-hook-reconcile.ts # existing isWslHostOrcadProcess check moved here from runtime-client-settings.ts
 1 src/main/runtime/client/settings/runtime-client-settings.ts
 3 src/main/runtime/construction/desktop-workspace-services.ts
@@ -1053,7 +1048,7 @@
 2 src/main/runtime/orchestration/crew/crew-recipient-inputs.ts
 5 src/main/runtime/orchestration/crew/crew-source-inputs.ts
 1 src/main/runtime/orchestration/crew/orchestration-projection-debt.ts # scoped revision and the existing TEMP debt share a read
-7 src/main/runtime/orchestration/crew/orchestration-projection-facts.ts
+6 src/main/runtime/orchestration/crew/orchestration-projection-facts.ts
 1 src/main/runtime/orchestration/crew/orchestration-reply-inputs.ts
 1 src/main/runtime/orchestration/crew/presentation-dispatch-index.ts
 4 src/main/runtime/orchestration/crew/runtime-agent-orchestration-projection.ts
@@ -1319,7 +1314,7 @@
 2 src/main/runtime/repositories/runtime-nested-repo-import.ts
 1 src/main/runtime/repositories/runtime-project-host-setup-controller.ts
 1 src/main/runtime/repositories/runtime-repository-issue-command.ts
-2 src/main/runtime/repositories/runtime-repository-registration-controller.ts
+1 src/main/runtime/repositories/runtime-repository-registration-controller.ts
 1 src/main/runtime/repositories/runtime-repository-settings-controller.ts
 2 src/main/runtime/rpc/dispatcher.ts
 2 src/main/runtime/rpc/methods/accounts/accounts.ts
@@ -1548,7 +1543,7 @@
 1 src/main/startup/main-process-preflight-failure.ts
 24 src/main/startup/main-process-preflight.ts # set Wayland GPU switches before app readiness using the i915 probe; +1 one-shot startup captureBackendBootstrap desktop-core-owner resolution
 10 src/main/startup/main-process-ready-backend.ts # one-shot startup foundation + linux realtime scheduling guard + desktop-core-owner ready/quit/unavailable lifecycle hooks for backend-owned desktop mode
-12 src/main/startup/main-process-ready-foundation.ts
+11 src/main/startup/main-process-ready-foundation.ts
 2 src/main/startup/main-process-ready-runtime.ts
 2 src/main/startup/main-process-ready.ts # one-shot startup dispatch to initializeBackendOwnedMainProcessReady, initializeMainProcessI18nAndMenu, and Windows signing-bridge one-hop startup (#66318)
 1 src/main/startup/main-window/main-process-i18n-menu.ts
@@ -1581,6 +1576,7 @@
 2 src/main/startup/windows-startup/windows-renderer-runtime-files.ts
 1 src/main/startup/windows-startup/windows-std-handle-inheritance.ts
 5 src/main/startup/windows-startup/windows-user-data-acl.ts
+2 src/main/startup/wsl-startup/journaled-project-moves.ts # one-shot startup before the profile loads; one moved here from main-process-ready-foundation.ts and backend-wsl-startup.ts
 1 src/main/stats/collector.ts
 2 src/main/system/linux-rttime-limit.ts
 1 src/main/text-generation/agent-generation-request.ts
@@ -1672,13 +1668,15 @@
 1 src/main/wsl/execution/wsl-exe-process.ts
 2 src/main/wsl/execution/wsl-interop-spawn-directory.ts
 2 src/main/wsl/execution/wsl-node-runtime-prefetch.ts
+1 src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-journal.ts # one-shot: a small journal, written on the user's click and read once at startup before the profile loads
+5 src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-startup.ts # one-shot startup, only with a journaled move, before the profile loads
+3 src/main/wsl/filesystem/saved-state-rekey-commit.ts # moved from wsl-drive-unc-conversion-startup.ts (5 -> 2); one-shot startup before the profile loads
 1 src/main/wsl/filesystem/unc-path-access.ts
 4 src/main/wsl/filesystem/wsl-automount-root.ts
 1 src/main/wsl/filesystem/wsl-drive-project-new-default.ts
 1 src/main/wsl/filesystem/wsl-drive-unc-conversion-journal.ts
-5 src/main/wsl/filesystem/wsl-drive-unc-conversion-startup.ts
-7 src/main/wsl/filesystem/wsl-drive-unc-conversion-stores.ts
-2 src/main/wsl/filesystem/wsl-drive-unc-mounts.ts
+2 src/main/wsl/filesystem/wsl-drive-unc-conversion-startup.ts
+8 src/main/wsl/filesystem/wsl-drive-unc-conversion-stores.ts # +3 one-shot startup, only with a journaled move: a moved terminal's own small meta.json
 8 src/main/wsl/filesystem/wsl-guest-windows-drive-path.ts
 1 src/main/wsl/filesystem/wsl-unc-delete.ts
 1 src/main/wsl/host-lifecycle/wsl-host-account-migration.ts # per user Connect of an unpinned host after a mismatch: one root wsl.exe transport; its only sync step is the cached wsl.exe existsSync
@@ -1696,8 +1694,10 @@
 5 src/main/wsl/orcad/wsl-orcad-instance-adoption.ts
 1 src/main/wsl/orcad/wsl-orcad-liveness-transport.ts # moved from wsl-orcad-liveness-wiring.ts (its row is gone): the liveness transport's only sync step is the cached wsl.exe existsSync
 1 src/main/wsl/orcad/wsl-orcad-pairing-repair.ts
+1 src/main/zcode/app-server/zcode-app-server-connection.ts # one-shot: spawns one zcode app-server process per session via spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
 1 src/main/zcode/hook-config-json.ts # the .bak is read only when a crash NUL-filled the hook config (#53927)
 7 src/main/zcode/hook-service.ts # zcode-app-cli setting.json is read on the same one-shot startup, toggle and uninstall paths as config.json
+1 src/main/zcode/structured/credentials/zcode-account-config-push.ts # one-shot: reads ZCode v2 credentials once during session/probe startup via readZcodeV2PlanCredential
 3 src/main/zcode/zcode-plan-credential-commands.ts
 3 src/main/zcode/zcode-v2-plan-credentials.ts
 2 src/shared/agent-hook-listener/command-code-transcript.ts

@@ -66,12 +66,14 @@ export function createAttachmentPlacements() {
                   }
                   insert(
                     kept.map(({ path }) => path),
-                    points
+                    points,
+                    options?.staged
                   )
                   kept.forEach(({ id }) => entries.delete(id))
                   return true
                 }
-              : undefined
+              : undefined,
+            options?.staged
           )
         )
         references.forEach(({ id }) => release(id))

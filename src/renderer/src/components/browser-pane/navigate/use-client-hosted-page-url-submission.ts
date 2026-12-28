@@ -20,7 +20,7 @@ export function useClientHostedPageUrlSubmission(params: {
   onSetUrl: BrowserPageUrlSetter
   onUpdatePageState: (pageId: string, updates: Partial<BrowserTabPageState>) => void
   setAddressBarValue: (value: string) => void
-}): (value: string) => void {
+}): (value: string) => boolean {
   const {
     browserTabId,
     onInitializationAction,
@@ -40,7 +40,7 @@ export function useClientHostedPageUrlSubmission(params: {
         onLoadError: (loadError) => onUpdatePageState(browserTabId, { loadError })
       })
       if (consumedAsWorkspaceDoc) {
-        return
+        return false
       }
       const submission = resolveBrowserAddressBarSubmission(value, {
         allowFileUrls: false,
@@ -48,7 +48,7 @@ export function useClientHostedPageUrlSubmission(params: {
       })
       if (submission.status === 'invalid') {
         onUpdatePageState(browserTabId, { loadError: submission.loadError })
-        return
+        return false
       }
       const browserModelUrl = redactKagiSessionToken(submission.url)
       activeLoadFailureRef.current = null
@@ -61,17 +61,18 @@ export function useClientHostedPageUrlSubmission(params: {
         title: getBrowserDisplayTitle(browserModelUrl, browserModelUrl)
       })
       if (onInitializationAction) {
-        return
+        return true
       }
       const webview = webviewRef.current
       if (!webview) {
         deferBrowserPageNavigation(browserTabId, submission.url)
-        return
+        return true
       }
       // Why: loadURL rejects on any failed navigation; did-fail-load owns error reporting.
       void issueBrowserGuestNavigation(webview, () => webview.loadURL(submission.url))?.catch(
         () => {}
       )
+      return true
     },
     [
       activeLoadFailureRef,

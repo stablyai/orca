@@ -6,8 +6,8 @@ import {
   normalizeProxyBypassRules,
   normalizeProxyUrl,
   type NetworkProxySettings
-} from '../../../../shared/network/network-proxy'
-import { noProxyRulesForChromium } from '../../../../shared/network/proxy-bypass-rules'
+} from '#shared/network/network-proxy'
+import { noProxyRulesForChromium } from '#shared/network/proxy-bypass-rules'
 
 export const OPENCODE_BASE_URL = 'https://opencode.ai'
 

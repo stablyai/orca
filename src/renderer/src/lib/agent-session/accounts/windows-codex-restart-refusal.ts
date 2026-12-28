@@ -84,6 +84,17 @@ async function restoreStaleCodexRestartNotice(ptyId: string): Promise<boolean> {
   return true
 }
 
+export function notifyConfirmedCodexRestartRecovery(
+  ptyId: string,
+  replacedPtyId?: string | null
+): void {
+  if (getRendererAppPlatform() === 'win32') {
+    void notifyWindowsCodexRestartKeptOldAccount(ptyId, 'codex', replacedPtyId)
+  } else {
+    toast.error(windowsCodexRestartRefusalText(), { id: RESTART_TOAST_ID })
+  }
+}
+
 export async function notifyWindowsCodexRestartKeptOldAccount(
   ptyId: string,
   agent: unknown = 'codex',
@@ -130,7 +141,7 @@ export function showWindowsCodexRestartRefusal(ptyId: string): true {
 export function windowsCodexRestartRefusalText(t = translate): string {
   return t(
     'terminal.codexRestart.sharedWindowsHistory',
-    'Orca can’t safely restart Codex with shared history on Windows. Try Restart again, or open a new Codex pane on the selected account.'
+    'Orca can’t safely restart Codex on the selected account. Try Restart again, or open a new Codex pane.'
   )
 }
 
@@ -149,10 +160,10 @@ export function handleWindowsCodexRestartError(
     settlePaneAttachAttempt: (status: 'failed') => void
     reportError: (message: string) => void
   },
-  onKept: () => void
+  onKept: (ptyId: string) => void
 ): boolean {
   if (claimedReplacedPtyId && isWindowsCodexRestartKeptRunning(message)) {
-    onKept()
+    onKept(claimedReplacedPtyId)
     return true
   }
   const refusal = readWindowsCodexRestartRefusal(message)
@@ -170,12 +181,12 @@ export function settleKeptWindowsCodexRestartPty(
   keptPtyId: string,
   session: KeptCodexRestartSession,
   attemptGeneration: number,
-  cleanup: () => void,
+  cleanupWindowSpawn: (() => void) | null,
   // Caller-supplied so the terminal reattach graph stays in the lazy terminal chunk.
   reattachMounted: () => void
 ): string | null {
   session.userRestart = false
-  cleanup()
+  cleanupWindowSpawn?.()
   session.deps.consumeSuppressedPtyExit(keptPtyId)
   showWindowsCodexRestartRefusal(keptPtyId)
   if (!session.disposed && attemptGeneration === session.transportStreamGeneration) {
@@ -190,16 +201,18 @@ export function settleKeptWindowsCodexRestartPty(
   const { worktreeId, tabId } = session.deps
   const tab = state.tabsByWorktree[worktreeId]?.find((t) => t.id === tabId)
   const layout = state.terminalLayoutsByTabId[tabId]
-  const leafUnbound = !layout?.ptyIdsByLeafId?.[session.pane.leafId]
+  const bound = layout?.ptyIdsByLeafId?.[session.pane.leafId]
   const leafOpen = layout?.root
-    ? collectLeafIds(layout.root).includes(session.pane.leafId) && leafUnbound
-    : leafUnbound && !tab?.ptyId
+    ? collectLeafIds(layout.root).includes(session.pane.leafId) && (!bound || bound === keptPtyId)
+    : (!bound || bound === keptPtyId) && (!tab?.ptyId || tab.ptyId === keptPtyId)
   if (tab && (tab.generation ?? 0) === (session.tabGeneration ?? 0) && leafOpen) {
     session.deps.updateTabPtyId(tabId, keptPtyId)
     state.replaceTerminalLayoutPanePtyId?.(tabId, session.pane.leafId, keptPtyId)
     return keptPtyId
   }
-  // Pane closed or rebound while the refusal was in flight; stop the kept PTY so it cannot orphan.
-  void window.api.pty.kill(keptPtyId, { replaced: true }).catch(() => {})
+  // A tab missing from this window may have moved. Main retires its own terminals.
+  if (cleanupWindowSpawn) {
+    void window.api.pty.kill(keptPtyId, { replaced: true }).catch(() => {})
+  }
   return null
 }

@@ -34,7 +34,6 @@ import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-owners
 import { poppedOutBotEntryKeys } from '../hosts/bot-sidebar-entry-keys'
 import { FolderMenuContext, FolderGlyph, folderTint, movePinByKey, PinItem } from './BotFolderMenu'
 import { saveBotPins } from '../sidebar/ordering/bot-pins'
-import { revealBotSidebarRow } from '../sidebar/reveal-bot-sidebar-row'
 import { SectionHeaderCollapseAffordance } from '@/components/sidebar/worktree-list/rows/SectionHeaderCollapseAffordance'
 import type { useBotSidebarList } from '../sidebar/use-bot-sidebar-list'
 import { BotFolderNeedsYou } from '../needs-you/BotFolderNeedsYou'
@@ -309,27 +308,6 @@ export function BotFolderRow({
           <FolderActions row={row} context />
         </ContextMenuContent>
       </ContextMenu>
-      {!folder.folded && separate.length > 0 && (
-        <div className="flex flex-wrap gap-x-2 py-1 pl-5 text-xs text-muted-foreground">
-          {t('bots.pins.also', 'Also pinned:')}
-          {separate.map((entry) => (
-            <Button
-              key={entry.id}
-              variant="link"
-              size="inlineText"
-              onClick={() =>
-                revealBotSidebarRow({
-                  sidebarKey: entry.id,
-                  isCurrent: () => true,
-                  focusName: true
-                })
-              }
-            >
-              {(entry.kind === 'bot' ? entry.bot : entry.group).name}
-            </Button>
-          ))}
-        </div>
-      )}
       {!folder.folded && !members.length && (!filtered || showFilterHint) && (
         <div className="pl-3">
           {filtered ? (

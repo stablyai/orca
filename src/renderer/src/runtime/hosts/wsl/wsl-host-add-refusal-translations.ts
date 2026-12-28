@@ -36,6 +36,14 @@ export const WSL_HOST_ADD_REFUSAL_TRANSLATIONS: Record<
       ? null
       : translate('sidebar.wslHosts.addErrors.distroStopped', ADD.distroStopped, { distro })
   },
+  distroStoppedInSetUp: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate('sidebar.wslHosts.addErrors.distroStoppedInSetUp', ADD.distroStoppedInSetUp, {
+          distro
+        })
+  },
   distroUnverifiable: ({ text }) => {
     const distro = text('distro')
     return distro === null
@@ -63,6 +71,36 @@ export const WSL_HOST_ADD_REFUSAL_TRANSLATIONS: Record<
           distro,
           command: WSL_LIST_DISTROS_COMMAND
         })
+  },
+  nodeDownload: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate('sidebar.wslHosts.addErrors.nodeDownload', ADD.nodeDownload, { distro })
+  },
+  nodeDownloadMirrorTried: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.addErrors.nodeDownloadMirrorTried',
+          ADD.nodeDownloadMirrorTried,
+          { distro }
+        )
+  },
+  nodeDownloadNoMirror: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate('sidebar.wslHosts.addErrors.nodeDownloadNoMirror', ADD.nodeDownloadNoMirror, {
+          distro
+        })
+  },
+  diskFull: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate('sidebar.wslHosts.addErrors.diskFull', ADD.diskFull, { distro })
   },
   sshManaged: ({ text }) => {
     const distro = text('distro')

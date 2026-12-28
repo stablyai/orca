@@ -17,7 +17,8 @@ export type BrowserPageSiteDisplay = {
   /** False while the site uses Default Zoom. */
   siteHasZoom: boolean
   colorScheme: BrowserSiteColorScheme | null
-  fitWidth: boolean
+  /** Older hosts omit it. */
+  fitWidth?: boolean
 }
 
 export function isBrowserSiteColorScheme(value: unknown): value is BrowserSiteColorScheme {

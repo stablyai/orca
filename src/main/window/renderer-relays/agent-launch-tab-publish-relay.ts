@@ -1,31 +1,38 @@
 import { AGENT_HOOK_NOTICE_CHANNEL } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
+import type { RuntimeNotifierWindowChannel as WinCh } from '#shared/backend/backend-window-relay-channels'
 import { randomUUID } from 'node:crypto'
 
-import { ipcMain } from 'electron'
-import type { BrowserWindow } from 'electron'
 import type {
   AgentLaunchTabPublished,
   AgentLaunchTabPublishReply,
   AgentLaunchTabPublishRequest
 } from '../../../shared/agent-launch/contracts/agent-launch-tab-publication'
 import type { RuntimeNotifier } from '../../runtime/client/events/runtime-notifier-contract'
+import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
+import type {
+  RendererRelayWindow,
+  RendererReplyEvent,
+  RendererReplySource
+} from './renderer-reply-source'
 
 const AGENT_LAUNCH_TAB_PUBLISH_TIMEOUT_MS = 10_000
 
 /** Asks the window to show a launch's tab under the host's ids; resolves with where it landed. */
 export function requestAgentLaunchTabPublishFromRenderer(
-  mainWindow: BrowserWindow,
-  request: Omit<AgentLaunchTabPublishRequest, 'requestId'>
+  mainWindow: RendererRelayWindow,
+  request: Omit<AgentLaunchTabPublishRequest, 'requestId'>,
+  replySource: RendererReplySource
 ): Promise<AgentLaunchTabPublished> {
   if (mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) {
     return Promise.reject(new Error('renderer_unavailable'))
   }
   const webContents = mainWindow.webContents
+  const targetWebContentsId = webContents.id
   const requestId = randomUUID()
   return new Promise<AgentLaunchTabPublished>((resolve, reject) => {
     const finish = (error: Error | null, published?: AgentLaunchTabPublished): void => {
       clearTimeout(timeout)
-      ipcMain.removeListener('agentLaunch:tabPublishReply', onReply)
+      releaseReply()
       if (error) {
         reject(error)
       } else if (published) {
@@ -36,9 +43,9 @@ export function requestAgentLaunchTabPublishFromRenderer(
       () => finish(new Error('agent_launch_tab_publish_timeout')),
       AGENT_LAUNCH_TAB_PUBLISH_TIMEOUT_MS
     )
-    const onReply = (event: Electron.IpcMainEvent, reply: AgentLaunchTabPublishReply): void => {
+    const onReply = (event: RendererReplyEvent, reply: AgentLaunchTabPublishReply): void => {
       // Renderer-visible request IDs grant no authority; accept only the targeted window's reply.
-      if (event.sender !== webContents || reply.requestId !== requestId) {
+      if (event.sender.id !== targetWebContentsId || reply.requestId !== requestId) {
         return
       }
       if ('error' in reply) {
@@ -47,7 +54,7 @@ export function requestAgentLaunchTabPublishFromRenderer(
       }
       finish(null, { tabId: reply.tabId, created: reply.created, placement: reply.placement })
     }
-    ipcMain.on('agentLaunch:tabPublishReply', onReply)
+    const releaseReply = addFanoutListener(replySource, 'agentLaunch:tabPublishReply', onReply)
     webContents.send('ui:publishAgentLaunchTab', { ...request, requestId })
   })
 }
@@ -59,10 +66,11 @@ export function requestAgentLaunchTabPublishFromRenderer(
  * window showing it.
  */
 export function agentLaunchWindowNotices(routing: {
-  resolveWindowForWorktreeTab: (worktreeId: string, tabId: string) => BrowserWindow | null
-  sendTabEvent: (channel: string, payload: { worktreeId: string; tabId: string }) => unknown
-  sendToTabOwner: (tabId: string, channel: string, payload: unknown) => unknown
-  sendToPtyOwner: (ptyId: string, channel: string, payload: unknown) => unknown
+  resolveWindowForWorktreeTab: (worktreeId: string, tabId: string) => RendererRelayWindow | null
+  sendTabEvent: (channel: WinCh, payload: { worktreeId: string; tabId: string }) => unknown
+  sendToTabOwner: (tabId: string, channel: WinCh, payload: unknown) => unknown
+  sendToPtyOwner: (ptyId: string, channel: WinCh, payload: unknown) => unknown
+  readonly replySource: RendererReplySource
 }): Pick<
   RuntimeNotifier,
   | 'agentHeldForUnsentText'
@@ -78,7 +86,7 @@ export function agentLaunchWindowNotices(routing: {
       if (!targetWindow) {
         return Promise.reject(new Error('renderer_unavailable'))
       }
-      return requestAgentLaunchTabPublishFromRenderer(targetWindow, request)
+      return requestAgentLaunchTabPublishFromRenderer(targetWindow, request, routing.replySource)
     },
     agentLaunchPaneVerdict: (event) => routing.sendTabEvent('ui:agentLaunchPaneVerdict', event),
     startupDraftNotPasted: (event) => routing.sendTabEvent('ui:startupDraftNotPasted', event),
