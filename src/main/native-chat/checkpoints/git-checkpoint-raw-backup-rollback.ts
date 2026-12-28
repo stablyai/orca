@@ -1,3 +1,4 @@
+import { constants } from 'node:fs'
 import { chmod, copyFile, mkdir, rename, rm, symlink } from 'node:fs/promises'
 import path from 'node:path'
 import {
@@ -61,13 +62,20 @@ async function rollbackEntry(entry: BackupEntry): Promise<void> {
   }
   await mkdir(path.dirname(entry.hostPath), { recursive: true })
   await assertParentContainedInRoot(entry.hostBaseDir, entry.hostPath)
-  await rm(entry.hostPath, { recursive: true, force: true })
+  // A path that looked missing may exist by now, or just be unreadable: never replace it.
+  if (verdict !== 'missing') {
+    await rm(entry.hostPath, { recursive: true, force: true })
+  }
   if (entry.kind === 'moved') {
     await rename(entry.backupPath, entry.hostPath)
   } else if (entry.kind === 'symlink') {
     await symlink(entry.target, entry.hostPath)
   } else {
-    await copyFile(entry.backupPath, entry.hostPath)
+    await copyFile(
+      entry.backupPath,
+      entry.hostPath,
+      verdict === 'missing' ? constants.COPYFILE_EXCL : 0
+    )
     await chmod(entry.hostPath, entry.mode)
   }
 }

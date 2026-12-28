@@ -291,13 +291,17 @@ export type RollbackCandidateEntry = {
 /** Verify whether a backed-up path can be safely overwritten during rollback without clobbering concurrent edits. */
 export async function canSafelyOverwriteForRollback(
   entry: RollbackCandidateEntry
-): Promise<'overwrite' | 'already-original' | 'conflict'> {
+): Promise<'overwrite' | 'missing' | 'already-original' | 'conflict'> {
   const currentFingerprint =
     entry.kind === 'absent'
       ? await gitPathFingerprint(entry)
       : await pathStatFingerprint(entry.hostPath)
   if (entry.kind === 'moved' && !entry.expectedBlobOid) {
     return currentFingerprint === 'absent' ? 'overwrite' : 'conflict'
+  }
+  if ((entry.kind === 'file' || entry.kind === 'symlink') && currentFingerprint === 'absent') {
+    // Behind a new link, the file would land in another folder.
+    return (await findLinkedParent(entry)) ? 'conflict' : 'missing'
   }
   if ((entry.kind === 'file' || entry.kind === 'symlink') && entry.blockingAncestor) {
     if (currentFingerprint === entry.preFingerprint) {
