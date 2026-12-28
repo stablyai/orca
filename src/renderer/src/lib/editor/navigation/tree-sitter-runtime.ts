@@ -304,7 +304,7 @@ export async function findPythonReexportAlias(sourceText: string, symbolName: st
         return null
       }
       const specifier = statement.childForFieldName('module_name')?.text
-      const names = statement.childrenForFieldName('name')
+      const names = pythonNamesBoundTo(statement, symbolName)
       const importedName = names[0]?.childForFieldName('name')?.text
       if (
         names.length !== 1 ||
@@ -329,10 +329,14 @@ export async function findPythonReexportAlias(sourceText: string, symbolName: st
 function bindsPythonName(statement: Node, symbolName: string): boolean {
   return (
     statement.namedChildren.some((child) => child?.type === 'wildcard_import') ||
-    statement
-      .childrenForFieldName('name')
-      .some((name) => (name?.childForFieldName('alias') ?? name?.firstChild)?.text === symbolName)
+    pythonNamesBoundTo(statement, symbolName).length > 0
   )
+}
+
+function pythonNamesBoundTo(statement: Node, symbolName: string) {
+  return statement
+    .childrenForFieldName('name')
+    .filter((name) => (name?.childForFieldName('alias') ?? name?.firstChild)?.text === symbolName)
 }
 
 /** An import inside a function binds its name only there; one in a class body is not visible even in its methods. */

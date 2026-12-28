@@ -178,7 +178,8 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
   it('follows a renamed relative export only when the package does not rebind it', async () => {
     const implementation = 'def _build(): return 1\n\nclass Other:\n    def _build(self): pass'
     const files: Record<string, string> = {
-      '/repo/pkg/__init__.py': 'from .impl import _build as build\n\ndef other():\n    build = 42',
+      '/repo/pkg/__init__.py':
+        'from .impl import (_other as other, _build as build)\n\ndef local():\n    build = 42',
       '/repo/pkg/impl.py': implementation,
       '/repo/conditional/__init__.py':
         'from .impl import _build as build\nif outer:\n    if inner:\n        build = 42',
