@@ -106,8 +106,8 @@ export type BackendBootstrap = {
   desktopLaunchId?: string
   browserHostClientId?: string
   backendRestarted?: boolean
-  /** A previous runtime reached ready this launch, so windows may hold live state. */
-  coreWasReady?: boolean
+  /** When the first runtime reached ready this launch, in milliseconds since the epoch. */
+  coreReadyAt?: number
   restartElevatedTerminals?: boolean
   sshHolds?: unknown
   preferredSystemLanguages?: string[]

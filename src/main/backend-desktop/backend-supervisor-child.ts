@@ -117,7 +117,7 @@ function forkBackend(role: BackendSupervisorRole, startedAt: number) {
 
 export function spawnBackendChild(args: {
   windowRestoresTerminals: boolean
-  coreWasReady: boolean
+  coreReadyAt?: number
   role: BackendSupervisorRole
   store: UsageWorktreeSource | null
   options?: BackendSupervisorOptions
@@ -344,7 +344,7 @@ export function spawnBackendChild(args: {
     args.options,
     bootstrapFailed,
     args.windowRestoresTerminals,
-    args.coreWasReady
+    args.coreReadyAt
   )
   const stop = (deadlineMs: number): Promise<void> =>
     stopBackendUtilityChild({

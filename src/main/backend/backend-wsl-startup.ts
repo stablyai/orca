@@ -63,13 +63,14 @@ type MoveRestartReason = 'wsl-drive-conversion' | 'distro-worktree-move'
 
 function pendingMoveRestart(
   userDataPath: string,
-  profileId: string
+  profileId: string,
+  coreReadyAt: number
 ): MoveRestartReason | undefined {
   try {
     if (
       wslHostsGateOpen() &&
       listWslDriveUncConversionsForProfile(userDataPath, profileId).some(
-        ({ phase }) => phase === 'prepared'
+        ({ phase, createdAt }) => phase === 'prepared' && Date.parse(createdAt) > coreReadyAt
       )
     ) {
       return 'wsl-drive-conversion'
@@ -81,7 +82,10 @@ function pendingMoveRestart(
   try {
     if (
       listDistroWorktreeMoves(userDataPath).some(
-        (move) => move.profileId === profileId && !isDistroWorktreeMoveSettled(move)
+        (move) =>
+          move.profileId === profileId &&
+          !isDistroWorktreeMoveSettled(move) &&
+          Date.parse(move.createdAt) > coreReadyAt
       )
     ) {
       return 'distro-worktree-move'
@@ -97,15 +101,16 @@ function pendingMoveRestart(
  * store, so a slow conversion or move pass reads as progress rather than a stuck startup.
  */
 export function createBackendWslStartup(
-  { paths, coreWasReady }: Pick<BackendBootstrap, 'paths' | 'coreWasReady'>,
+  { paths, coreReadyAt }: Pick<BackendBootstrap, 'paths' | 'coreReadyAt'>,
   progress: (stage: string) => void,
   restartToFinishMove: (reason: MoveRestartReason) => void
 ): ProfileStateWslStartup {
   const userDataPath = paths.userData
   return {
     async beforeDriveAnswers(profileId) {
-      if (coreWasReady) {
-        const reason = pendingMoveRestart(userDataPath, profileId)
+      if (coreReadyAt !== undefined) {
+        // A clock change can suppress a restart, but never allow a rewrite under live windows.
+        const reason = pendingMoveRestart(userDataPath, profileId, coreReadyAt)
         if (reason) {
           restartToFinishMove(reason)
         }
@@ -127,7 +132,7 @@ export function createBackendWslStartup(
       progress('wsl-move-startup')
       const { startWslMoveStartup } =
         await import('../persistence/moving-wsl-projects/startup/wsl-move-startup')
-      if (coreWasReady) {
+      if (coreReadyAt !== undefined) {
         // Until the window relay takes over, a surviving page cannot confirm a safe rewrite.
         const { setWslMoveReloadableWindows } =
           await import('../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold')

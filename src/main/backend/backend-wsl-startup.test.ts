@@ -29,18 +29,23 @@ it('keeps a prepared conversion out from under live windows but resumes a failed
       phase: 'prepared',
       worktreeIds: [],
       rewrittenStores: [],
-      createdAt: '1970-01-01T00:00:00.000Z',
-      updatedAt: '1970-01-01T00:00:00.000Z'
+      createdAt: '1970-01-01T00:00:00.001Z',
+      updatedAt: '1970-01-01T00:00:00.001Z'
     })
-    const start = (coreWasReady: boolean) =>
+    const requests: string[] = []
+    const start = (coreReadyAt?: number) =>
       createBackendWslStartup(
-        { paths: { userData: root }, coreWasReady },
+        { paths: { userData: root }, coreReadyAt },
         () => {},
-        () => {}
+        (reason) => requests.push(reason)
       ).beforeDriveAnswers('p1')
-    await start(true)
+    await start(2)
+    expect(requests).toEqual([])
     expect(listWslDriveUncConversions(root)[0]?.phase).toBe('prepared')
-    await start(false)
+    await start(0)
+    expect(requests).toEqual(['wsl-drive-conversion'])
+    expect(listWslDriveUncConversions(root)[0]?.phase).toBe('prepared')
+    await start()
     expect(listWslDriveUncConversions(root)[0]?.phase).toBe('profile-rewritten')
   } finally {
     rmSync(root, { recursive: true, force: true })
