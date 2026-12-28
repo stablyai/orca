@@ -9,6 +9,15 @@ fetch_full_pack() {
   git fetch --refetch --no-tags --no-write-fetch-head --no-filter --depth="$1" origin "$(git rev-parse HEAD)"
 }
 
-fetch_full_pack "${1:-1}" || fetch_full_pack "${1:-1}" ||
+# Git Bash reports near-zero CPU time for native git.exe even on large checkouts.
+duration='%R s'
+if [[ "${RUNNER_OS:-}" != Windows ]]; then
+  duration+=' (%U s user, %S s system)'
+fi
+
+TIMEFORMAT="Checkout fetch took $duration"
+time fetch_full_pack "${1:-1}" || time fetch_full_pack "${1:-1}" ||
   echo "::warning::Full pack unavailable. Git will fetch missing files during checkout."
-git sparse-checkout disable || git sparse-checkout disable
+
+TIMEFORMAT="Checkout expansion took $duration"
+time git sparse-checkout disable || time git sparse-checkout disable
