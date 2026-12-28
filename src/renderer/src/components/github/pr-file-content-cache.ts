@@ -105,8 +105,11 @@ export function createPRFileContentCache(): {
     entries.delete(key)
   }
 
-  function touch(key: string, value: Promise<GitHubPRFileContents> | GitHubPRFileContents): void {
-    const byteCount = value instanceof Promise ? 0 : getRetainedPRFileContentsByteCount(value)
+  function setEntry(
+    key: string,
+    value: Promise<GitHubPRFileContents> | GitHubPRFileContents,
+    byteCount: number | null
+  ): void {
     // Reinserting marks the entry newest: Map order is the eviction order.
     remove(key)
     if (byteCount === null) {
@@ -126,6 +129,12 @@ export function createPRFileContentCache(): {
     }
   }
 
+  function promote(key: string, entry: PRFileContentCacheEntry): void {
+    // Reinserting marks the entry newest without rescanning its stored byte count.
+    entries.delete(key)
+    entries.set(key, entry)
+  }
+
   function evictRequest(
     args: PRFileContentRequestArgs,
     request: Promise<GitHubPRFileContents>
@@ -141,13 +150,13 @@ export function createPRFileContentCache(): {
     const cached = entries.get(cacheKey)
     // A wake read never joins a passive read in flight, which a stopped distro would refuse.
     if (cached && !(args.wakeWslDistro && cached.value instanceof Promise)) {
-      touch(cacheKey, cached.value)
+      promote(cacheKey, cached)
       return Promise.resolve(cached.value)
     }
     const request = requestPRFileContents(args)
       .then((contents) => {
         if (entries.get(cacheKey)?.value === request) {
-          touch(cacheKey, contents)
+          setEntry(cacheKey, contents, getRetainedPRFileContentsByteCount(contents))
         }
         return contents
       })
@@ -155,7 +164,7 @@ export function createPRFileContentCache(): {
         evictRequest(args, request)
         throw err
       })
-    touch(cacheKey, request)
+    setEntry(cacheKey, request, 0)
     return request
   }
 
