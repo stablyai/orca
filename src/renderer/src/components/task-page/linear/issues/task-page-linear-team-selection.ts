@@ -1,12 +1,5 @@
 import type { LinearTeam } from '../../../../../../shared/linear/workspace-types'
-
-// Treat malformed persisted selections as sticky-all; unvalidated strings previously crashed array filtering.
-export function storedLinearTeamSelection(value: unknown): string[] | null {
-  if (!Array.isArray(value)) {
-    return null
-  }
-  return value.filter((id): id is string => typeof id === 'string')
-}
+import { storedLinearTeamSelection } from '@/store/slices/linear/linear-team-choice'
 
 // Why `unknown`: this is the crash site, so it must hold for the raw setting too.
 export function reconcileLinearTeamSelection(

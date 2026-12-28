@@ -3,6 +3,8 @@
 // or no agent here is active.
 import type { Bot } from '#shared/bot-types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { AgentMailPart } from '../../mailbox/agent-mail-part'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 
 type BotsRead = {
   bots: { enabled(): boolean; list(): readonly Pick<Bot, 'id' | 'name' | 'paused'>[] }
@@ -16,8 +18,10 @@ export function listensForPairedServerAsks(runtime: BotsRead): boolean {
 
 type ListeningRuntime = BotsRead & {
   onBotsWritten(listener: () => void): () => void
-  listOrchestrationWorkerServers(): Promise<readonly unknown[]>
-  ensureOrchestrationPeerMailRelay(environmentId?: string, options?: { listen: true }): void
+  parts: {
+    mail: Pick<AgentMailPart, 'ensureOrchestrationPeerMailRelay'>
+    orchestration: Pick<RuntimeOrchestrationPart, 'listOrchestrationWorkerServers'>
+  }
 }
 
 /** Listens to the paired servers when an agent here can take an ask and a server is paired. */
@@ -27,11 +31,11 @@ export function listenForPairedServerAsksIfWanted(
   if (!listensForPairedServerAsks(runtime)) {
     return
   }
-  void runtime
+  void runtime.parts.orchestration
     .listOrchestrationWorkerServers()
     .then((servers) => {
       if (servers.length > 0) {
-        runtime.ensureOrchestrationPeerMailRelay(undefined, { listen: true })
+        runtime.parts.mail.ensureOrchestrationPeerMailRelay(undefined, { listen: true })
       }
     })
     .catch(() => undefined)

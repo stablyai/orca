@@ -56,7 +56,7 @@ export function workPersonOfSession(sources: WorkPersonSources, sessionId: strin
   if (!hasAccountShare(sources)) {
     return 'owner'
   }
-  const db = sources.getExistingOrchestrationDb()
+  const db = sources.parts.orchestration.getExistingOrchestrationDb()
   if (!db) {
     return 'owner'
   }
@@ -88,7 +88,7 @@ export function workPersonOfPane(
   if (sessionId !== null) {
     return workPersonOfSession(sources, sessionId)
   }
-  const run = sources
+  const run = sources.parts.orchestration
     .getExistingOrchestrationDb()
     ?.dispatchLookup.findActiveDispatchForAssignee(
       sources.getTerminalHandleForPaneKey?.(paneKey) ?? '',
@@ -130,7 +130,7 @@ export function readWorkPeople(
   tasks: Map<string, WorkPerson>
 } {
   // No database yet: no stamped chat, Dispatch or Task.
-  const db = sources.getExistingOrchestrationDb()
+  const db = sources.parts.orchestration.getExistingOrchestrationDb()
   const chats = ids.chats ?? []
   // Both an unstamped chat and one stamped solely for the owner read as the owner, even in a teammate's list.
   const stamps = readBotConversationActsForMany(

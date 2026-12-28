@@ -5,9 +5,9 @@ import process from 'node:process'
 import { Worker } from 'node:worker_threads'
 
 const SNAPSHOT_VARIABLE = 'ORCA_RATCHET_TREE_SNAPSHOT'
-const SNAPSHOT_FILE = /\.(?:[cm]?[jt]sx?|json|css|ya?ml|md)$/
+// Checks repeatedly scan JS and TS. Read catalogs, docs and other occasional inputs on demand.
+const SNAPSHOT_FILE = /\.[cm]?[jt]sx?$/
 const MAX_FILE_BYTES = 4 * 1024 * 1024
-const READ_BYTES = 8 * 1024 * 1024
 const SIGNAL_EXIT_CODES = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 }
 
 /** Reads on several threads: opening a file is mostly waiting. */
@@ -83,7 +83,20 @@ export function openTreeSnapshot(root) {
   if (index.root !== fs.realpathSync(root)) {
     return null
   }
-  const locations = new Map(index.entries.map(([file, start, size]) => [file, { start, size }]))
+  const locations = new Map()
+  for (const entry of index.entries) {
+    const [file, start, size] = entry
+    if (
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(size) ||
+      start < 0 ||
+      size < 0 ||
+      size > MAX_FILE_BYTES
+    ) {
+      throw new Error('Invalid source snapshot entry')
+    }
+    locations.set(file, entry)
+  }
   const snapshot = {
     has: (file) => locations.has(file),
     read(files, needles) {
@@ -93,15 +106,25 @@ export function openTreeSnapshot(root) {
     *entries(files, needles) {
       const wanted = needles?.map((needle) => Buffer.from(needle))
       const matches = (bytes) => !wanted || wanted.some((needle) => bytes.includes(needle))
+      // Only strings leave this iterator, so the next window can overwrite the same buffer.
+      const buffer = Buffer.allocUnsafe(MAX_FILE_BYTES)
       const fd = fs.openSync(path.join(directory, 'contents'), 'r')
-      const window = { start: 0, bytes: Buffer.alloc(0) }
-      const load = ({ start, size }) => {
-        if (start < window.start || start + size > window.start + window.bytes.length) {
-          const bytes = Buffer.allocUnsafe(Math.max(size, READ_BYTES))
-          window.bytes = bytes.subarray(0, fs.readSync(fd, bytes, 0, bytes.length, start))
-          window.start = start
+      let windowStart = 0
+      let windowEnd = 0
+      const load = ([, start, size]) => {
+        if (start < windowStart || start + size > windowEnd) {
+          windowStart = start
+          windowEnd = start
+          while (windowEnd < start + size) {
+            const used = windowEnd - start
+            const count = fs.readSync(fd, buffer, used, buffer.length - used, windowEnd)
+            if (count === 0) {
+              throw new Error('Incomplete source snapshot')
+            }
+            windowEnd += count
+          }
         }
-        return window.bytes.subarray(start - window.start, start - window.start + size)
+        return buffer.subarray(start - windowStart, start - windowStart + size)
       }
       try {
         for (const file of files) {
