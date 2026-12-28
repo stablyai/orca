@@ -64,6 +64,9 @@ export function attachSurfaceWheelHandler(
         if (!(effectiveCellH > 0)) {
           return
         }
+        if (scope.wheelAccumDeltaY * deltaY < 0) {
+          scope.wheelAccumDeltaY = 0
+        }
         scope.wheelAccumDeltaY += deltaY
         const lines = Math.trunc(scope.wheelAccumDeltaY / effectiveCellH)
         if (lines !== 0) {

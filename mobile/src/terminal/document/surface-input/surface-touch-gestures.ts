@@ -204,7 +204,17 @@ export function attachSurfaceEventHandlers(
         const deltaY = scope.touchGesture.lastY - y
         scope.touchGesture.lastTime = now
         if (shouldRouteScrollToTerminalInput(scope)) {
-          updateTouchVelocity(scope, deltaY, dt)
+          const reversed = scope.touchGesture.velY * deltaY < 0
+          if (reversed || dt > RELEASE_VELOCITY_MAX_AGE_MS) {
+            scope.touchGesture.velY = 0
+          }
+          if (scope.touchGesture.accumDelta * deltaY < 0) {
+            scope.touchGesture.accumDelta = 0
+          }
+          // A last-moment correction moves the requested rows without launching a second fling.
+          if (!reversed) {
+            updateTouchVelocity(scope, deltaY, dt)
+          }
           resetSmoothScrollOffset(scope)
           const effectiveCellH = getCellHeight(scope) * getTotalScale(scope)
           scope.touchGesture.accumDelta += deltaY
@@ -314,6 +324,13 @@ export function attachSurfaceEventHandlers(
         return
       }
       endPageSwipe(scope, 'cancel')
+      if (
+        scope.touchGesture.active &&
+        scope.interactionActive &&
+        shouldRouteScrollToTerminalInput(scope)
+      ) {
+        notify(scope, { type: 'terminal-interaction' })
+      }
       stopSurfaceTouchGestures(scope)
       resetSmoothScrollOffset(scope)
     },
