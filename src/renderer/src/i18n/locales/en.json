@@ -454,7 +454,19 @@
       "startFailed": "Couldn't start the delete",
       "startFailedDetail": "Nothing was deleted. Try again."
     },
-    "workspaceChangeNotSaved": "Couldn't save the change. Try again."
+    "workspaceChangeNotSaved": "Couldn't save the change. Try again.",
+    "unified": {
+      "show": "Show",
+      "agentStatus": "Agent status",
+      "openWorker": "Open worker · {{name}}",
+      "showThreads": "Threads",
+      "showWorkspaces": "Workspaces",
+      "view": "View",
+      "filter": "Filter",
+      "doneThreads": "Threads marked done",
+      "plainTerminals": "Plain terminals",
+      "closedThreads": "Closed threads"
+    }
   },
   "app": {
     "saving": {
@@ -1210,6 +1222,7 @@
       "intro": {
         "title": "Make the sidebar yours",
         "body": "Show only the sections you use: Projects, Bots, or the new Threads view.",
+        "bodyWithoutThreads": "Show only the sections you use: Projects or Bots.",
         "notNow": "Not now",
         "preview": "Try it",
         "previewTitle": "Choose your sections",
@@ -3556,6 +3569,17 @@
           "noRoute": "no route to host",
           "terminal": "terminal"
         }
+      },
+      "unifiedSidebar": {
+        "title": "Unified sidebar",
+        "description": "Threads and workspaces share one sidebar list, and New opens a start page instead of the create dialog. Replaces the Threads section. Thread history stays on this computer.",
+        "kw": {
+          "sidebar": "sidebar",
+          "threads": "threads",
+          "workspaces": "workspaces",
+          "projects": "projects",
+          "archive": "archive"
+        }
       }
     },
     "recoverServer": {
@@ -3617,6 +3641,11 @@
     "openIn": {
       "labelRequired": "Enter a menu label to save this app.",
       "commandRequired": "Enter a terminal command to save this app."
+    },
+    "unifiedSidebar": {
+      "newChatsStartIn": "New chats start in",
+      "newChatsStartInDescription": "Last workspace opens where you were. New workspace always starts with its own copy.",
+      "lastWorkspace": "Last workspace"
     }
   },
   "menu": {
@@ -23955,6 +23984,7 @@
         "queueAfterStop": "Queue a message to run after the stop",
         "sendAfterStop": "Send a message to run after the stop",
         "thinking": "Thinking",
+        "thinkingFor": "Thinking for {{duration}}",
         "workingFor": "Working for {{value0}}",
         "workedFor": "Worked for {{value0}}",
         "interruptedAfter": "Interrupted after {{value0}}",
@@ -28274,7 +28304,8 @@
     "close": "Close",
     "save": "Save",
     "undo": "Undo",
-    "deleteNamed": "Delete “{{name}}”?"
+    "deleteNamed": "Delete “{{name}}”?",
+    "back": "Back"
   },
   "terminal": {
     "codexRestart": {
@@ -29263,6 +29294,7 @@
   },
   "workspace": {
     "sourceSearch": {
+      "branches": "Branches",
       "failed": "Could not search {{value0}}."
     },
     "branchChoice": {
@@ -30975,7 +31007,18 @@
     "agents": "Agents",
     "openIn": "Open in",
     "surfaceChat": "Chat",
-    "surfaceTerminal": "Terminal"
+    "surfaceTerminal": "Terminal",
+    "inTerminal": "in terminal",
+    "opensInTerminal": "Opens in terminal",
+    "nothingMatches": "Nothing matches “{{query}}”",
+    "contactGroup": "Bot group",
+    "contactBot": "Bot",
+    "reasoning": "Reasoning",
+    "openInTerminal": "Open in terminal",
+    "bots": "Bots",
+    "models": "Models",
+    "searchBotsAndModels": "Search bots and models",
+    "countMore": "{{count}} more"
   },
   "automations": {
     "externalManagers": {
@@ -36801,6 +36844,10 @@
     "error": "Could not start thread",
     "reopenError": "Could not reopen thread",
     "new": "New thread",
+    "newChat": "New chat",
+    "options": "Thread options",
+    "optionsActiveFilters_one": "Thread options ({{count}} filter active)",
+    "optionsActiveFilters_other": "Thread options ({{count}} filters active)",
     "title": "Threads",
     "expand": "Expand threads",
     "collapse": "Collapse threads",
@@ -36831,6 +36878,7 @@
     "findAll": "Search all sessions",
     "missing": "This conversation is unavailable in Session History.",
     "unavailable": "That workspace is unavailable. Choose another workspace.",
+    "openElsewhere": "That workspace is open in another window. Start the thread there.",
     "loading": "Wait for settings to load and try again.",
     "host": "Threads without a project are unavailable on this host. Start in an open workspace instead.",
     "homeError": "Could not start a thread without a project.",
@@ -36842,7 +36890,23 @@
     "projectName": "Project name",
     "agentIcon": "Agent icon",
     "timestamp": "Last activity time",
-    "status": "Status indicator"
+    "status": "Status indicator",
+    "markDone": "Mark as done",
+    "markedDoneToast": "Marked as done",
+    "terminal": "Terminal",
+    "earlier": "{{count}} earlier",
+    "none": "No threads yet. Start an agent in a workspace to see it here.",
+    "markNotDone": "Mark as not done",
+    "markRead": "Mark as read",
+    "markUnread": "Mark as unread",
+    "reopenInNewTab": "Open in a new tab",
+    "archiveRunning": "This thread is running. Stop it or answer it first.",
+    "running": "Running",
+    "fewer": "Show fewer",
+    "showMore": "Show more",
+    "moreInHistory": "{{count}} more in Session History",
+    "limited": "Limited",
+    "unconfirmed": "Unconfirmed"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL distro '{{distro}}' is not running.",
@@ -37015,5 +37079,85 @@
       "recordsUnreadable": "Orca couldn’t read this repository’s worktree records at {{path}}. Make sure the folder is reachable, then check again.",
       "failed": "Orca couldn’t check whether this project has workspaces inside WSL."
     }
+  },
+  "startPage": {
+    "searchingFor": "Searching for “{{query}}”…",
+    "chatWith": "Chat with {{name}}",
+    "messageContact": "Message {{name}}",
+    "contactAway": "{{name}} can't chat right now.",
+    "notSaid": "Couldn't reach {{name}}. Try again.",
+    "keptAsDraft": "This didn't go through, so Orca kept it as a draft.",
+    "openTerminal": "Open terminal",
+    "openAgent": "Open {{agent}}",
+    "createWorkspace": "Create workspace",
+    "title": "What should we work on?",
+    "send": "Send",
+    "newWorkspace": "New workspace",
+    "where": "Where: {{place}}",
+    "whereWithOptions": "Where: {{place}}, options set",
+    "fromSource": "From an issue, PR or branch",
+    "nameHintLink": "Name or link (optional)",
+    "nameHintBranch": "Name, #1234, branch or link (optional)",
+    "nameHint": "Name, #1234 or link (optional)",
+    "searchIssues": "Search issues or paste a link",
+    "searchSources": "Search issues, PRs and branches, or paste a link",
+    "useItsBranchHint": "New commits go on {{branch}}",
+    "useItsBranch": "Use its branch",
+    "branchName": "Branch name",
+    "unsavedPreset": "Unsaved checkout preset. Save or cancel it in the New workspace options to create.",
+    "nameLabel": "Workspace name or source",
+    "noProject": "No project",
+    "command": "Command to run",
+    "commandPlaceholder": "Command to run (optional)",
+    "disconnected": "{{name}} is disconnected.",
+    "branchInUse": "A workspace already has {{branch}}.",
+    "taskPlaceholder": "Describe a task, / for skills, @ for files",
+    "taskPlaceholderFiles": "Describe a task, @ for files",
+    "baseBranchLookupFailedHelp": "Try again, or pick another branch to start from in Options.",
+    "missingBaseBranchHelp": "Create an initial commit (for example on main), or pick another branch to start from in Options, then try again.",
+    "projectOrFolder": "Project or folder",
+    "clearProject": "Work without a project",
+    "startFrom": "Start from",
+    "whereSearch": "Search workspaces",
+    "namedPlace": "{{place}} “{{name}}”",
+    "findSource": "Search issues, PRs and branches",
+    "findGroupSource": "Search issues and PRs",
+    "taskPlaceholderSources": "Describe a task, / for skills, @ for files, # for issues",
+    "findIssue": "Search issues",
+    "branchChoice": "Branch for this workspace",
+    "mainCheckout": "Main checkout",
+    "projectFolder": "Project folder",
+    "newWorkspaceOptions": "New workspace options",
+    "githubIssues": "GitHub issues",
+    "pullRequests": "Pull requests",
+    "gitlab": "GitLab issues and MRs",
+    "linearIssues": "Linear issues",
+    "jiraIssues": "Jira issues",
+    "branches": "Branches",
+    "add": "Add files, issues and more",
+    "addHeading": "Add",
+    "attachFiles": "Attach files",
+    "linkHeading": "Link",
+    "searchGithubIssues": "Search GitHub issues",
+    "searchPullRequests": "Search pull requests",
+    "sourceHint": "Type to search, or paste a link.",
+    "emptyPasteLink": "Paste a link to use one from another project.",
+    "noOpenIssues": "No open issues",
+    "noIssues": "No issues yet",
+    "noOpenPullRequests": "No open pull requests",
+    "noPullRequests": "No pull requests yet",
+    "noGitlab": "No issues or merge requests",
+    "noGitlabHelp": "Try another filter, or paste a link.",
+    "noLinearIssues": "No Linear issues",
+    "noLinearIssuesHelp": "Try another workspace, or paste a link.",
+    "findJiraIssue": "Find a Jira issue",
+    "noBranches": "No other branches",
+    "noBranchesHelp": "Branches that already have a workspace aren't listed.",
+    "noSourcesYet": "Nothing to show yet",
+    "noMatchesFor": "No matches for “{{query}}”",
+    "noMatchesHelp": "Try fewer words, or paste a link.",
+    "showClosedIssues": "Show closed issues",
+    "showClosedPullRequests": "Show merged and closed",
+    "noTypedSources": "No issues or pull requests yet"
   }
 }

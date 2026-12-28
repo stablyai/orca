@@ -31,8 +31,9 @@ function makeHostRuntime(
     getRuntimeId: () => runtimeEpoch,
     getTerminalPaneKey: () => null,
     getTerminalProcessIncarnation: () => null,
-    inspectTerminalProcessIncarnationLiveness: async () => liveness,
     parts: {
+      mail: { notifyMessageArrived: () => {} },
+      ptyHost: { inspectTerminalProcessIncarnationLiveness: async () => liveness },
       queries: {
         showTerminal: async () => {
           throw new Error('terminal_not_found')
@@ -46,8 +47,7 @@ function makeHostRuntime(
         }
       }
     },
-    closeBoundTerminalsForDispatch: async () => {},
-    notifyMessageArrived: () => {}
+    closeBoundTerminalsForDispatch: async () => {}
   } as unknown as OrcaRuntimeService
 }
 
@@ -62,7 +62,7 @@ function makeHomeRuntime(
     getRuntimeId: () => 'home-epoch-1',
     callOrchestrationWorkerServer: async (_envId: string, method: string, params: unknown) =>
       execHandler(method, params),
-    notifyMessageArrived: () => {}
+    parts: { mail: { notifyMessageArrived: () => {} } }
   } as unknown as WorkerTerminalReleaseRuntime
 }
 

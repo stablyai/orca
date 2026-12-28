@@ -51,12 +51,14 @@ async function coordinator(opts: { ownsVm?: boolean; silentHost?: () => boolean 
     resumeVm: async () => null
   }
   const runtime: WorkspaceSleepRuntime = {
-    listRepos: () => [{ id: 'repo-env', connectionId: null, executionHostId: 'runtime:env-1' }],
-    showManagedWorktree: async (selector) => {
-      await lookup.promise
-      return { id: selector.slice(3), repoId: 'repo-1' }
-    },
     parts: {
+      catalog: {
+        listRepos: () => [{ id: 'repo-env', connectionId: null, executionHostId: 'runtime:env-1' }],
+        showManagedWorktree: async (selector) => {
+          await lookup.promise
+          return { id: selector.slice(3), repoId: 'repo-1' }
+        }
+      },
       queries: {
         listTerminals: async () => {
           if (opts.silentHost?.()) {
