@@ -7,7 +7,10 @@ import { rmSync, writeFileSync } from 'node:fs'
 import { assertGuardedFileCurrent } from '../../../filesystem/concurrent-file-edit-guard'
 import { join } from 'node:path'
 import { createManagedCommandMatcher } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
-import type { HookDefinition } from '../../../agent-hooks/installation/configuration/hook-config-schema'
+import type {
+  HookCommandConfig,
+  HookDefinition
+} from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { isLoadableToml } from '../../../agent-hooks/installation/configuration/loadable-toml'
 import {
@@ -61,6 +64,15 @@ type HookTrustProvenance = { version: number; entries: Map<string, HookTrustProv
 
 // Version 1 snapshots could not record these events, so a missing entry there proves nothing.
 const EVENTS_UNRECORDED_BY_PROVENANCE_V1: ReadonlySet<CodexEventLabel> = new Set(['session_end'])
+
+// Codex hashes these handler fields but computeTrustedHash does not, so the two hashes can differ.
+const HANDLER_FIELDS_MISSING_FROM_ORCA_HASH = [
+  'additionalContextLimit',
+  'onFailure',
+  'includeWorkspaceRoots',
+  'commandWindows',
+  'command_windows'
+] as const
 
 export function getProvenancePath(runtimeHomePath: string): string {
   return join(runtimeHomePath, '.orca-hook-trust-provenance.json')
@@ -285,7 +297,9 @@ function collectDisplacedCommandHookTrust(
       systemHooksPath,
       systemHooks,
       eventName,
-      isManagedCommand
+      (hook) =>
+        !isManagedCommand(hook.command) &&
+        !HANDLER_FIELDS_MISSING_FROM_ORCA_HASH.some((field) => field in hook)
     )) {
       if (entry.command === undefined || promotedKeys.has(computeTrustKey(entry))) {
         continue
@@ -337,7 +351,7 @@ function collectSystemPromotionTargets(
     systemHooksPath,
     systemHooks,
     eventName,
-    isManagedCommand
+    (hook) => !isManagedCommand(hook.command)
   )) {
     if (getCodexUserHookMirrorSignature(systemEntry) === signature) {
       promotions.push({ ...systemEntry, trustedHash, enabled })
@@ -349,7 +363,7 @@ function listSystemUserHookEntries(
   systemHooksPath: string,
   systemHooks: Record<string, HookDefinition[]>,
   eventName: string,
-  isManagedCommand: (command: string | undefined) => boolean
+  includesHook: (hook: HookCommandConfig) => boolean
 ): CodexUserHookEntry[] {
   const definitions = systemHooks[eventName]
   if (!Array.isArray(definitions)) {
@@ -358,9 +372,8 @@ function listSystemUserHookEntries(
   return definitions.flatMap((definition, groupIndex) => {
     const hooks = Array.isArray(definition.hooks) ? definition.hooks : []
     return hooks.flatMap((hook, handlerIndex) => {
-      const entry = isManagedCommand(hook.command)
-        ? null
-        : createCodexUserHookEntry(
+      const entry = includesHook(hook)
+        ? createCodexUserHookEntry(
             systemHooksPath,
             eventName,
             groupIndex,
@@ -368,6 +381,7 @@ function listSystemUserHookEntries(
             definition,
             hook
           )
+        : null
       return entry ? [entry] : []
     })
   })

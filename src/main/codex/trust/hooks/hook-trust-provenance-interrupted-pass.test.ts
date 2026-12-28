@@ -250,6 +250,28 @@ describe.each([
     }
   })
 
+  it('keeps the hash Codex stored for a hook with a field missing from the Orca hash', () => {
+    const codexHash = 'sha256:codex-computed'
+    const systemToml = join(systemHome(), 'config.toml')
+    writeSystemSessionStart([
+      { hooks: [{ type: 'command', command: 'r', additionalContextLimit: 5000 }] },
+      commandGroup('n')
+    ])
+    upsertHookTrustEntries(systemToml, [
+      { ...sessionStartApproval(systemHome(), 0, 'r', true), trustedHash: codexHash },
+      sessionStartApproval(systemHome(), 1, 'r', true)
+    ])
+    runPass(runtimeHome())
+    approveSessionStartInRuntime(1, 'n')
+    runPass(runtimeHome())
+
+    const trust = readHookTrustEntries(systemToml)
+    const stateAt = (groupIndex: number) =>
+      trust.get(`${join(systemHome(), 'hooks.json')}:session_start:${groupIndex}:0`)
+    expect(stateAt(0)).toEqual({ trustedHash: codexHash, enabled: true })
+    expect(stateAt(1)).toEqual({ trustedHash: sessionStartHash('n'), enabled: true })
+  })
+
   it('still promotes an approval when a moved hook has an inline approval at its new position', () => {
     const keyAt = (groupIndex: number) =>
       `${join(systemHome(), 'hooks.json')}:session_start:${groupIndex}:0`
