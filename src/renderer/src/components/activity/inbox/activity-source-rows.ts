@@ -124,9 +124,13 @@ function hiddenRowsOf(
     }
     sessionTabs ??= openSessionTabs(state)
     const tab = sessionTabs.get(key)
-    return tab
-      ? [{ ...activitySourceKeys(state, bots, { ...tab, session: key }), name: tab.name }]
-      : []
+    if (!tab) {
+      return []
+    }
+    const { worktreeId, hostId, name } = tab
+    const { runtimeOwnerEnvironmentId } = state.getKnownWorktreeById(worktreeId, hostId) ?? {}
+    const origin = { worktreeId, hostId, runtimeOwnerEnvironmentId, session: key }
+    return [{ ...activitySourceKeys(state, bots, origin), name }]
   })
 }
 

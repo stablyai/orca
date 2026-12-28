@@ -56,7 +56,7 @@ export function useActivitySourceFilter(
   const originKeys = useCallback(
     (origin: ActivitySourceOrigin): ActivitySourceKeys => {
       const known = origin.bot === undefined ? '?' : (origin.bot?.id ?? '')
-      const id = `${origin.hostId ?? ''}\0${origin.worktreeId}\0${known}\0${origin.session ?? ''}`
+      const id = `${origin.hostId ?? ''}\0${origin.runtimeOwnerEnvironmentId ?? ''}\0${origin.worktreeId}\0${known}\0${origin.session ?? ''}`
       let keys = cache.get(id)
       if (!keys) {
         keys = activitySourceKeys(useAppStore.getState(), bots, origin)

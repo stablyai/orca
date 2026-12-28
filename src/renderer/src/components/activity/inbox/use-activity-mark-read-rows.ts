@@ -29,6 +29,7 @@ export function useActivityMarkReadRows(
       ...applySources(hiddenUnread, (thread) => ({
         worktreeId: thread.worktree.id,
         hostId: thread.worktree.hostId,
+        runtimeOwnerEnvironmentId: thread.worktree.runtimeOwnerEnvironmentId,
         session: activitySessionKey(thread.paneKey)
       }))
     ],

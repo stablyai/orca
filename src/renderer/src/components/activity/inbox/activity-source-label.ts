@@ -88,7 +88,8 @@ export function activitySourceLabel(
         : null
     }
     case 'workspace': {
-      const worktree = state.getKnownWorktreeById(id, hostId)
+      // A server's SSH workspace is keyed by the server, not by its own host.
+      const worktree = state.getKnownWorktreeById(id, hostId) ?? state.getKnownWorktreeById(id)
       const name = worktree
         ? getActivityThreadWorkspaceTitle(worktree)
         : getWorktreePathBasenameFromId(id)

@@ -14,6 +14,7 @@ export function activityEntryOrigin(entry: ActivityInboxEntry): ActivitySourceOr
       return {
         worktreeId: entry.thread.worktree.id,
         hostId: entry.thread.worktree.hostId,
+        runtimeOwnerEnvironmentId: entry.thread.worktree.runtimeOwnerEnvironmentId,
         bot: entry.bot,
         session: activitySessionKey(entry.thread.paneKey)
       }

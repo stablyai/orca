@@ -46,6 +46,10 @@ describe('activity source keys', () => {
       'repo:runtime:s1\0r1',
       'workspace:runtime:s1\0r1::/w'
     ])
+    const serverSsh = { worktreeId: 'r1::/w', hostId: 'ssh:x', runtimeOwnerEnvironmentId: 's1' }
+    expect(activitySourceKeys(twins, [], { ...serverSsh, hostId: 'ssh:x' }).path).toEqual(
+      pathOn('r1::/w', 'runtime:s1')
+    )
     expect(pathOn('folder:f1', 'local')).toEqual(['folder:f1'])
     expect(pathOn('folder:f1', 'runtime:s1')).toEqual(['folder:runtime:s1\0f1'])
   })

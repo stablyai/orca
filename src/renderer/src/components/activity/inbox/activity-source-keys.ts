@@ -8,6 +8,7 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
@@ -19,6 +20,8 @@ import { botOfWorkspace } from './activity-inbox-bot-workspace'
 export type ActivitySourceOrigin = {
   worktreeId: string
   hostId?: Parameters<typeof botOfWorkspace>[2]['hostId']
+  /** The paired server that lists the workspace; its SSH workspaces carry their own `hostId`. */
+  runtimeOwnerEnvironmentId?: string | null
   bot?: Bot | null
   /** The agent session's key, for a row one session wrote. */
   session?: string | null
@@ -72,7 +75,8 @@ function groupKey(
 function workspacePath(
   state: AppState,
   worktreeId: string,
-  rowHostId: ExecutionHostId | undefined
+  rowHostId: ExecutionHostId | undefined,
+  ownerEnvironmentId: string | null | undefined
 ): string[] {
   const scope = parseWorkspaceKey(worktreeId)
   if (scope?.type === 'folder') {
@@ -88,10 +92,14 @@ function workspacePath(
     ]
   }
   const repoId = getRepoIdFromWorktreeId(worktreeId)
+  const ownerHostId = ownerEnvironmentId ? toRuntimeExecutionHostId(ownerEnvironmentId) : null
   const repo = rowHostId
-    ? findIndexedRepoOwnerForHost(state.repos, repoId, rowHostId)
+    ? ((ownerHostId && findIndexedRepoOwnerForHost(state.repos, repoId, ownerHostId)) ??
+      findIndexedRepoOwnerForHost(state.repos, repoId, rowHostId))
     : state.repos.find((entry) => entry.id === repoId)
-  const hostId = rowHostId ?? (repo ? getRepoExecutionHostId(repo) : LOCAL_EXECUTION_HOST_ID)
+  const hostId = repo
+    ? getRepoExecutionHostId(repo)
+    : (ownerHostId ?? rowHostId ?? LOCAL_EXECUTION_HOST_ID)
   const workspace = `workspace:${hostedSourceId(worktreeId, hostId)}`
   // Another host's copy still says this is a project's, while this host's project list loads.
   return repo || state.repos.some((entry) => entry.id === repoId)
@@ -106,9 +114,11 @@ function workspacePath(
 export function activitySourceKeys(
   state: AppState,
   bots: readonly Bot[],
-  { worktreeId, hostId, bot: known, session }: ActivitySourceOrigin
+  { worktreeId, hostId, runtimeOwnerEnvironmentId, bot: known, session }: ActivitySourceOrigin
 ): ActivitySourceKeys {
   const bot = known === undefined ? botOfWorkspace(state, bots, { id: worktreeId, hostId }) : known
-  const path = bot ? [activityBotSourceKey(bot)] : workspacePath(state, worktreeId, hostId)
+  const path = bot
+    ? [activityBotSourceKey(bot)]
+    : workspacePath(state, worktreeId, hostId, runtimeOwnerEnvironmentId)
   return { path: session ? [...path, session] : path, bot }
 }

@@ -29,7 +29,7 @@ import {
   resolveActivityExecutionHostId
 } from '@/lib/workspace/activity/activity-tab-hosts'
 
-type WorkspaceRef = Pick<Worktree, 'id' | 'hostId'>
+type WorkspaceRef = Pick<Worktree, 'id' | 'hostId' | 'runtimeOwnerEnvironmentId'>
 
 /** The bot owning `workspace`, or null; reads the store and runtime statuses as they are now. */
 export function botOfWorkspace(
