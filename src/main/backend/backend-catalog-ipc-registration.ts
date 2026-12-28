@@ -154,7 +154,7 @@ export function registerBackendCatalogIpcHandlers(options: {
   )
   const disposeWorkspaceCleanup = registerWorkspaceCleanupHandlers(
     store,
-    () => runtime.getExistingOrchestrationDb(),
+    () => runtime.parts.orchestration.getExistingOrchestrationDb(),
     runtime,
     registrar
   )

@@ -237,7 +237,7 @@ export async function carryOpenBotRequests(
   replacedSessionId: string,
   nextSessionId: string
 ): Promise<CarriedBotRequests | null> {
-  const db = runtime.getExistingOrchestrationDb()
+  const db = runtime.parts.orchestration.getExistingOrchestrationDb()
   if (!db || !isOrcaSessionId(replacedSessionId) || !isOrcaSessionId(nextSessionId)) {
     return null
   }
@@ -282,7 +282,7 @@ export function deliverCarriedRequests(
   carried: CarriedBotRequests,
   listedRead: boolean
 ): void {
-  const db = runtime.getExistingOrchestrationDb()
+  const db = runtime.parts.orchestration.getExistingOrchestrationDb()
   if (db && !listedRead && carried.read.length > 0) {
     try {
       inOneWrite(db, () =>

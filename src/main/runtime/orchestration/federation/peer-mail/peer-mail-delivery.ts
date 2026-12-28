@@ -17,6 +17,7 @@ import type { BotRequestAsker } from '../../../../../shared/bots/access/bot-acts
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import type { AgentMailPart } from '../../mailbox/agent-mail-part'
 import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -27,14 +28,16 @@ import type { OrchestrationWorkerServer } from '../environment-transport'
 
 export type PeerMailRuntime = Pick<
   OrcaRuntimeService,
-  | 'getRuntimeId'
-  | 'getOrchestrationDb'
-  | 'resolveOrchestrationWorkerServer'
-  | 'callOrchestrationWorkerServer'
-  | 'readMachineName'
-  | 'getTerminalHandleForPaneKey'
-  | 'bots'
-> & { parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived' | 'orchestrationSenderNames'> } }
+  'getRuntimeId' | 'readMachineName' | 'getTerminalHandleForPaneKey' | 'bots'
+> & {
+  parts: {
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      'getOrchestrationDb' | 'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
+    >
+    mail: Pick<AgentMailPart, 'notifyMessageArrived' | 'orchestrationSenderNames'>
+  }
+}
 
 const NOTHING_SENT = { effectsApplied: false } as const
 const RuntimeStatusCapabilities = lazyZodSchema(() =>
@@ -106,9 +109,9 @@ export async function requirePeerMailServer(
   toBot = false,
   type?: z.infer<typeof PeerMailMessageType>
 ): Promise<OrchestrationWorkerServer & { takesFiles: boolean }> {
-  const server = await runtime.resolveOrchestrationWorkerServer(selector)
+  const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(selector)
   const status = RuntimeStatusCapabilities.safeParse(
-    await runtime.callOrchestrationWorkerServer(
+    await runtime.parts.orchestration.callOrchestrationWorkerServer(
       server.environmentId,
       'status.get',
       undefined,
@@ -194,7 +197,7 @@ export async function deliverPeerMail(
     askers?: readonly BotRequestAsker[]
   }
 ): Promise<z.infer<typeof PeerMailDeliveryHeld>[]> {
-  const result = await runtime.callOrchestrationWorkerServer(
+  const result = await runtime.parts.orchestration.callOrchestrationWorkerServer(
     server.environmentId,
     'orchestration.peerMailDeliver',
     {
