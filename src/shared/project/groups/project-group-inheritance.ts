@@ -9,11 +9,11 @@ export function applyInheritedProjectGroups(
   previous: readonly Repo[],
   fetched: readonly Repo[]
 ): Repo[] {
-  const projectGroupIdByProject = new Map<string, string | null>()
+  const projectGroupIdByProject = new Map<string, string>()
   for (const repo of previous) {
-    const projectGroupId =
-      repo.projectGroupId === undefined ? undefined : (repo.projectGroupId ?? null)
-    if (projectGroupId === undefined) {
+    const projectGroupId = repo.projectGroupId
+    // An ungrouped copy (`null` or absent) must not mask another copy's group.
+    if (!projectGroupId) {
       continue
     }
     const projectId = getProjectIdentityKey(repo)
