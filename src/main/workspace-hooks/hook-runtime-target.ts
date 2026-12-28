@@ -1,5 +1,6 @@
 import { parseWslPath } from '../wsl/filesystem/unc-path-access'
-import { toLinuxPath } from '#shared/file-access/wsl-paths'
+import { resolveWslGuestPaths } from '../wsl/filesystem/wsl-guest-drive-path'
+import { getSetupPathEnv } from './setup-hook-env-vars'
 import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 
 export type HookRuntimeTarget = {
@@ -30,20 +31,29 @@ export function getHookRuntimeTarget(
 export function getHookWslContext(
   cwd: string,
   runtimeTarget?: HookRuntimeTarget
-): { distro: string | null; linuxPath: string } | null {
-  const pathInfo = parseWslPath(cwd)
-  if (pathInfo) {
-    return pathInfo
-  }
+): { distro: string } | null {
+  const distro = parseWslPath(cwd)?.distro ?? runtimeTarget?.wslDistro?.trim()
+  return distro ? { distro } : null
+}
 
-  const wslDistro = runtimeTarget?.wslDistro?.trim()
-  if (!wslDistro) {
-    return null
+/** Resolve the cwd or runner and its environment against the same live drive mounts. */
+export async function resolveWslHookPaths(
+  distro: string,
+  path: string,
+  env: Record<string, string>
+): Promise<{ path: string; env: Record<string, string> }> {
+  // A group hook can run in the parent while its workspace names a child.
+  const paths = [path, env.ORCA_ROOT_PATH, env.ORCA_WORKTREE_PATH]
+  if (env.ORCA_WSL_CLI_DIR) {
+    paths.push(env.ORCA_WSL_CLI_DIR, env.ORCA_USER_DATA_PATH)
   }
-
-  // Project runtime may route a Windows checkout through WSL; hooks need its Linux path.
+  const [guestPath, root, workspace, cliDir, userData] = await resolveWslGuestPaths(distro, paths)
   return {
-    distro: wslDistro,
-    linuxPath: toLinuxPath(cwd)
+    path: guestPath,
+    env: {
+      ...env,
+      ...getSetupPathEnv(root, workspace),
+      ...(cliDir ? { ORCA_WSL_CLI_DIR: cliDir, ORCA_USER_DATA_PATH: userData } : {})
+    }
   }
 }

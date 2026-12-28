@@ -3,7 +3,6 @@ import {
   ORCA_SCRUB_SAFE_PANE_ENV
 } from '#shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
-import { toLinuxPath } from '#shared/file-access/wsl-paths'
 import { prependOrcaCliDirToChildPath } from '../cli/launchers/orca-cli-child-path'
 import { getManagedWslCliDir, getWslCliCommandName } from '../cli/wsl/wsl-managed-cli'
 import { WSL_MANAGED_CLI_PATH_RESTORE } from '../wsl/execution/wsl-managed-cli-path-restore'
@@ -48,7 +47,7 @@ export function applyHostHookOrcaCliEnv(env: Record<string, string | undefined>)
 }
 
 /**
- * The guest env and a script prefix that puts the managed WSL CLI first on PATH. Inherited pane
+ * Keep host paths for the hook's distro lookup. The prefix puts the managed CLI first on PATH. Pane
  * identity is blanked, since wsl.exe would otherwise carry the host's values in through WSLENV.
  */
 export function wslHookOrcaCliEnv(): { env: Record<string, string>; scriptPrefix: string } {
@@ -69,9 +68,9 @@ export function wslHookOrcaCliEnv(): { env: Record<string, string>; scriptPrefix
   return {
     env: {
       ...blankedIdentity,
-      ORCA_WSL_CLI_DIR: toLinuxPath(managedCliDir),
+      ORCA_WSL_CLI_DIR: managedCliDir,
       ORCA_CLI_COMMAND: getWslCliCommandName(app.isPackaged()),
-      ORCA_USER_DATA_PATH: toLinuxPath(userDataPath)
+      ORCA_USER_DATA_PATH: userDataPath
     },
     scriptPrefix: `${WSL_MANAGED_CLI_PATH_RESTORE}\n`
   }
