@@ -71,7 +71,10 @@ function parseManifest(data: Uint8Array): Record<string, unknown> {
 }
 
 /** Unpacks a verified CRX into a staging folder and reads what the prompt needs. */
-export async function stageWebStoreExtension(crx: VerifiedCrx): Promise<StagedWebStoreExtension> {
+export async function stageWebStoreExtension(
+  crx: VerifiedCrx,
+  source: 'webstore' | 'update' = 'webstore'
+): Promise<StagedWebStoreExtension> {
   const entries = await readBrowserExtensionArchive(crx.archive)
   const manifestEntry = entries.find((entry) => entry.path === 'manifest.json')
   if (!manifestEntry) {
@@ -100,7 +103,7 @@ export async function stageWebStoreExtension(crx: VerifiedCrx): Promise<StagedWe
       extensionId: crx.extensionId,
       version: String(manifest.version),
       directory,
-      summary: await readBrowserExtensionManifestViaWorker(directory),
+      summary: await readBrowserExtensionManifestViaWorker(directory, source),
       access: summarizeManifestPermissions(manifest)
     }
   } catch (error) {
