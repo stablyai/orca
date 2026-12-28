@@ -1,5 +1,6 @@
 // Reads each bot host's list: one read out per host, a few paired servers at once, never a disconnected one.
 import type { Bot } from '#shared/bot-types'
+import { BotWorkIntroSchema } from '#shared/bots/settings/bot-work-intro'
 import { reuseEqualJson } from '#shared/reuse-equal-json'
 import type { BotsListAnswer } from '../../../shared/rpc-contract/bots-rpc-results'
 import {
@@ -181,7 +182,8 @@ async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise
         needsYouStaleInMs: result.needsYouStaleInMs,
         needsYouOthersLast: readNumbers(result.needsYouOthersLast),
         connectorNeedsSignIn: result.connectorNeedsSignIn,
-        connectorStatus: result.connectorStatus
+        connectorStatus: result.connectorStatus,
+        workIntro: BotWorkIntroSchema.safeParse(result.workIntro).data
       },
       hostId
     )

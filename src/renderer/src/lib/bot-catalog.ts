@@ -26,6 +26,7 @@ import {
   readBotWaits,
   readBotPairedServerAsk,
   readBotWebhooks,
+  readBotWorkIntros,
   readBotHostConnectorStatus,
   readConnectorNeedsSignIn,
   type BotHostConnectorStatus,
@@ -261,6 +262,10 @@ export function useConnectorNeedsSignIn(hostId: ExecutionHostId): boolean {
   return useCatalogRead((): boolean => readConnectorNeedsSignIn(hostId))
 }
 
+/** Without loading the list, which the sidebar keeps loaded while bots are on. */
+export const useBotWorkIntros = (): ReturnType<typeof readBotWorkIntros> =>
+  useSyncExternalStore(subscribeToBotChanges, readBotWorkIntros)
+
 /** The host's link to Orca Cloud, from its last bots.list; undefined from an older host or without Orca Cloud. */
 export function useBotHostConnectorStatus(
   hostId: ExecutionHostId
@@ -338,7 +343,10 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     return stampBotHost(hostId, bot)
   } catch (error) {
     // The list isn't read again while its computer is away, so the refused answer would stay shown.
-    if (updates.codeWork !== undefined || updates.questions !== undefined) {
+    if (
+      (updates.codeWork !== undefined || updates.questions !== undefined) &&
+      generation === botHostGeneration(hostId)
+    ) {
       const refused = {
         ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
         ...(updates.questions !== undefined && { questions: before?.questions })
