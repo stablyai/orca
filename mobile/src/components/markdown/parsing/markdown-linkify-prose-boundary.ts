@@ -218,8 +218,8 @@ export function configureProseLinkify(markdown: MarkdownIt): void {
     const beforeHost = `(^|(?![\\\\./@_-])(?:[$+<=>^\`|\uff5c]|${re.src_ZPCc}))`
     Object.assign(re, {
       tpl_link_no_ip_fuzzy: `${beforeHost}((?=www\\.)${re.tpl_host_port_no_ip_fuzzy_strict}${re.src_path})`,
-      // Starting inside `billing=ops@`, `o'brien@` or `müller@` mails someone else; `icon@2x.png` is a file.
-      tpl_email_fuzzy: `(^|[^\\w\u00c0-\u036f.+/&=-])(?<!\\w['\u2019])([\\w.+-][\\w.+&-]*@(?![\\d.]+x\\.(?:png|jpe?g|webp|gif)\\b)(?:(?![\\w.-]*[$+=^\`|~])${re.tpl_host_fuzzy_strict}|(?:[\\w-]+\\.)+[\\w-]*[a-z](?![\\w\u00c0-\u024f-]|\\.\\w)))`
+      // Starting inside `billing=ops@`, `o'brien@` or `müller@` mails someone else; `icon@2x.png` and `C:\jo@acme.dev\a.md` are files.
+      tpl_email_fuzzy: `(^|[^\\w\u00c0-\u036f.+/\\\\&=$-])(?<!\\w[!#%'*?^{}~\u2019])([\\w.+-][\\w.+&-]*@(?![\\d.]+x\\.(?:png|jpe?g|webp|gif)\\b)(?:(?![\\w.-]*[$+=^\`|~])${re.tpl_host_fuzzy_strict}|(?:[\\w-]+\\.)+[\\w-]*[a-z](?![\\w\u00c0-\u024f-]|\\.(?!$|${re.src_ZPCc}))))`
     })
   }
   linkify.tlds('[a-z]{2,63}', true)
