@@ -21,7 +21,12 @@ export async function checkedWorkerOrigin(
   context: Pick<RpcContext, 'runtime' | 'orchestrationCaller'>,
   /** A follow-up's Dispatch: a chain the item links already adds no link. */
   followUpOf?: string
-): Promise<{ origin: string; itemUid: string; linkedItem: LinkedBotItem }> {
+): Promise<{
+  origin: string
+  itemUid: string
+  linkedItem: LinkedBotItem
+  itemWaitEvent?: number
+}> {
   if (!origin.startsWith(BOT_ITEM_ORIGIN_PREFIX)) {
     throw new BotItemError('invalid_argument', 'A worker origin is set by `worker-start --item`.')
   }
@@ -45,12 +50,18 @@ export async function checkedWorkerOrigin(
   const continues = followUpOf
     ? lineageAncestors(context.runtime.getOrchestrationDb(), followUpOf)
     : []
-  if (!links.some((link) => link.kind === 'dispatch' && continues.includes(link.ref))) {
+  const linked = links.some((link) => link.kind === 'dispatch' && continues.includes(link.ref))
+  if (!linked) {
     assertBotItemLinkRoom(links.length)
   }
   return {
     origin: `${BOT_ITEM_ORIGIN_PREFIX}${item.uid}`,
     itemUid: item.uid,
+    // An implicit follow-up inherits the same origin, but only an explicit one takes up this wait.
+    itemWaitEvent:
+      linked && item.status === 'waiting' && item.ownerBotId === writer.bot.id
+        ? (item.waitEvent ?? undefined)
+        : undefined,
     linkedItem: {
       number: item.number,
       title: item.title,
