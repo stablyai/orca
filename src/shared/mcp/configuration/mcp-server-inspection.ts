@@ -8,7 +8,7 @@ import type { McpServerIssueCode, McpServerSummary, McpServerTransport } from '.
 const SENSITIVE_ENV_KEY_PATTERN =
   /(api[_-]?key|auth|bearer|cookie|credential|password|private[_-]?key|secret|session|token)/i
 const SENSITIVE_ENV_VALUE_PATTERN =
-  /(sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{12,}|(?:xox[baprse]|xapp)-[A-Za-z0-9-]{12,})/
+  /(sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{12,}|xox[baprse]-[A-Za-z0-9-]{12,}|(?<![A-Za-z0-9])xapp-\d-[A-Za-z0-9-]{10,})/
 
 type BoundedString = { value?: string; oversized: boolean }
 type BoundedEnv = { value?: Record<string, string>; oversized: boolean }

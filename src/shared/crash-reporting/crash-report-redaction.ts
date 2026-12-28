@@ -19,7 +19,8 @@ const SECRET_PATTERNS = [
   /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g,
   /\bglpat-[A-Za-z0-9_-]{20,}\b/g,
   /\bsk-[A-Za-z0-9_-]{20,}\b/g,
-  /\b(?:xox[baprse]|xapp)-[A-Za-z0-9-]{10,}/g,
+  /\bxox[baprse]-[A-Za-z0-9-]{10,}/g,
+  /(?<![A-Za-z0-9])xapp-\d-[A-Za-z0-9-]{10,}/g,
   /\bAKIA[0-9A-Z]{16}\b/g,
   /\bBearer\s+[A-Za-z0-9._~+/-]{20,}/gi
 ]

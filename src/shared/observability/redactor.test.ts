@@ -391,9 +391,12 @@ describe('redactor — Slack tokens', () => {
       'socket mode [redacted:slack-token] failed'
     ],
     ['bot token xoxb-1234567890-abcdef123456 failed', 'bot token [redacted:slack-token] failed'],
-    ['short xapp-dev flag stays readable', 'short xapp-dev flag stays readable']
+    [
+      'linuxapp-deployment-1 nginxapp-frontend-web xapp-controller-service xapp-dev',
+      'linuxapp-deployment-1 nginxapp-frontend-web xapp-controller-service xapp-dev'
+    ]
   ])(
-    'redacts Slack app-level and xox tokens without touching short prefixes %#',
+    'redacts Slack app-level and xox tokens without touching ordinary names %#',
     (input, expected) => {
       expect(redactString(input)).toBe(expected)
       expect(redactString(expected)).toBe(expected)
