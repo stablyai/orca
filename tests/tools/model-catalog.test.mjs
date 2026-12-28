@@ -129,4 +129,6 @@ it('keeps a broken row out, and its text out of the report, beside good ones', a
   expect(printed).toContain('row 3: not a release id; row 4: unusual name; row 5: implausible')
   expect(printed).not.toMatch(/\[0m|example|99\.99/)
   expect(await listed()).toEqual(['claude-opus-5-6', 'claude-opus-5-7'])
+  answers.rows = [{ ...KNOWN, status: 'active' }, OLD, claude('claude-opus-5-7', 'Opus 5.7')]
+  expect(await go('check')).toBe(1)
 })

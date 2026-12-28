@@ -58,7 +58,20 @@ const VERSION = /^\d{1,4}(\.\d{1,5}){2}$/
 const UNRELEASED = /preview|alpha|beta|experimental|latest|internal|test/i
 const NEW = 'New models'
 const KNOWN = 'Changes to known models'
-const WITHHELD = ['hidden', 'restricted', 'preview', 'beta', 'internal', 'deprecated', 'disabled']
+const WITHHELD = [
+  'preview',
+  'alpha',
+  'beta',
+  'experimental',
+  'internal',
+  'hidden',
+  'restricted',
+  'disabled',
+  'deprecated',
+  'retired'
+]
+// The status words we know. Any other, null included, makes the row unreadable.
+const STATUS = new Map([['released', true], ...WITHHELD.map((word) => [word, false])])
 
 /** A reason that is safe to print: it never quotes what a source sent. */
 class Refused extends Error {}
@@ -69,8 +82,9 @@ const need = (ok, reason) => {
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
+/** True, false, or undefined for a status we don't know. */
 const isCurrent = (raw) =>
-  (raw.status ?? 'released') === 'released' && !WITHHELD.some((flag) => raw[flag])
+  STATUS.get('status' in raw ? raw.status : 'released') && !WITHHELD.some((flag) => raw[flag])
 const show = (value) =>
   value === null ? 'no minimum published' : [value ?? 'none'].flat().join(' ')
 const sha = (text) => createHash('sha256').update(text).digest('hex')
@@ -158,7 +172,9 @@ function judge({ agent, read }, raws, newestKnown) {
       need(!min || VERSION.test(min), 'unreadable minimum version')
       const jumps = newestKnown && min.split('.')[0] !== newestKnown.split('.')[0]
       need(!jumps, 'implausible minimum version')
-      row.offered &&= !UNRELEASED.test(`${id} ${row.name}`) && isCurrent(raw)
+      const current = isCurrent(raw)
+      need(current !== undefined, 'unknown status')
+      row.offered &&= !UNRELEASED.test(`${id} ${row.name}`) && current
       if (row.offered) {
         need(release && /^[\w.-]{1,64}$/.test(id), 'not a release id')
         need(/^[A-Za-z][A-Za-z0-9 .-]{0,63}$/.test(row.name), 'unusual name')
