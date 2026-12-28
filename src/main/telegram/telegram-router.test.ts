@@ -1,8 +1,9 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, assert, describe, expect, it } from 'vitest'
 import { BotSchema, type Bot } from '../../shared/bot-types'
+import { connectorAskerPrompt } from '#shared/connector-asker-prompt'
 import type { TelegramMessage } from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import { buildTelegramStartInput } from './telegram-media'
@@ -234,6 +235,39 @@ describe('TelegramRouter', () => {
     // A group on Who can ask lets its people ask, not the bots in it.
     expect(await quotedFrom(nora, -700)).toEqual([{ ...quoted, name: 'Nora' }])
     expect(await quotedFrom(otherBot, -700)).toEqual([{ ...quoted, name: 'Pip', noAccess: true }])
+  })
+
+  it.each([
+    ['Garden News', 'Garden News'],
+    ['🌱', 'garden_news']
+  ])('attributes a quoted channel post titled "%s" to %s in the prompt', async (title, name) => {
+    const { router, nowRef } = createRouter([makeBot('bot-scout', 'Scout')])
+    const date = Math.floor(nowRef.value / 1000)
+    const chat = { id: -700, type: 'supergroup' as const, title: 'Garden', username: 'garden' }
+    const routed = await router.routeUpdate(SCOUT_CRED, {
+      update_id: 1,
+      message: {
+        message_id: 12,
+        chat,
+        date,
+        from: { id: 500001, is_bot: false, first_name: 'Maya' },
+        text: '@scout_a8f29c10fe_bot summarize this',
+        reply_to_message: {
+          message_id: 11,
+          chat,
+          date,
+          from: { id: 136817688, is_bot: true, first_name: 'Channel', username: 'Channel_Bot' },
+          sender_chat: { id: -800, type: 'channel', title, username: 'garden_news' },
+          text: 'The garden opens tomorrow.'
+        }
+      }
+    })
+    assert(routed.kind === 'message')
+    const { asker } = buildTelegramStartInput(routed, routed.text, [])
+    assert(asker)
+    expect(connectorAskerPrompt('telegram', asker).text).toContain(
+      `the message being replied to, from ${name}, who does not have access`
+    )
   })
 
   it('hears another bot only when it is listed and names this one, at most 6 times until a person speaks', async () => {
