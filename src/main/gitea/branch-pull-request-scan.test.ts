@@ -2,8 +2,16 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
 import { getGiteaPullRequestForBranchOrThrow } from './client'
 import { _resetGiteaPullRequestScanCache } from './pull-request-scan-cache'
+import type * as RepositoryRef from './repository-ref'
 
-vi.mock('./repository-ref', () => ({
+const { getRepoDefaultBranchName, getReviewBranchSource } = vi.hoisted(() => ({
+  getRepoDefaultBranchName: vi.fn(),
+  getReviewBranchSource: vi.fn()
+}))
+
+vi.mock('../github/client/lookup/tracked-upstream-branch', () => ({ getReviewBranchSource }))
+vi.mock('./repository-ref', async (importOriginal) => ({
+  ...(await importOriginal<typeof RepositoryRef>()),
   getGiteaRepoRef: async () => ({
     owner: 'team',
     repo: 'repo',
@@ -11,19 +19,20 @@ vi.mock('./repository-ref', () => ({
   })
 }))
 vi.mock('../source-control/repo-default-branch', () => ({
-  getRepoDefaultBranchName: async () => 'main',
+  getRepoDefaultBranchName,
   shouldHideNonOpenReviewOnDefaultBranch: async () => false
 }))
 
 const BRANCH = 'dev/中文-分支'
+let serverDefaultBranch: string | undefined
 
-const pull = (number: number, ref: string, state: string) => ({
+const pull = (number: number, ref: string, state: string, headRepo = 'team/repo') => ({
   number,
   title: 'Review',
   state,
   html_url: `https://gitea.example/team/repo/pulls/${number}`,
-  head: { ref, label: ref, repo: { full_name: 'team/repo' } },
-  base: { repo: { full_name: 'team/repo' } }
+  head: { ref, label: ref, repo: { full_name: headRepo } },
+  base: { repo: { full_name: 'team/repo', default_branch: serverDefaultBranch } }
 })
 const unrelated = (count: number, state: string) =>
   Array.from({ length: count }, (_, i) => pull(1000 + i, `other-${i}`, state))
@@ -62,6 +71,9 @@ const lookup = (options: { active?: boolean; creationBaseBranch?: string }, bran
 
 beforeEach(() => {
   vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'https://gitea.example/api/v1')
+  serverDefaultBranch = undefined
+  getRepoDefaultBranchName.mockResolvedValue('main')
+  getReviewBranchSource.mockRejectedValue(new Error('no push source'))
 })
 
 afterEach(() => {
@@ -103,4 +115,28 @@ it('leaves background branches undecided without a request for each of them', as
     await expect(lookup({}, branch)).rejects.toThrow('scan is incomplete')
   }
   expect(exactRequests).toEqual([])
+})
+
+it('takes the default branch from the server, and never reports no PR without one', async () => {
+  getRepoDefaultBranchName.mockResolvedValue(null)
+  serve(unrelated(320, 'closed'), pull(77, BRANCH, 'closed'))
+  await expect(lookup({ active: true })).rejects.toThrow('scan is incomplete')
+
+  _resetGiteaPullRequestScanCache()
+  serverDefaultBranch = 'trunk'
+  const exactRequests = serve(unrelated(320, 'closed'), pull(77, BRANCH, 'closed'))
+  await expect(lookup({ active: true })).resolves.toMatchObject({ number: 77 })
+  expect(exactRequests).toEqual([
+    `/api/v1/repos/team/repo/pulls/trunk/${encodeURIComponent(`team:${BRANCH}`)}`
+  ])
+})
+
+it('does not take an older open fork PR for the branch while its push source is unknown', async () => {
+  serve([...unrelated(320, 'closed'), pull(42, BRANCH, 'open', 'stranger/repo')])
+  await expect(lookup({ active: true })).rejects.toThrow('scan is incomplete')
+  await expect(lookup({})).rejects.toThrow('scan is incomplete')
+  await expect(lookup({ creationBaseBranch: 'main' })).resolves.toBeNull()
+
+  getReviewBranchSource.mockResolvedValue({ urls: ['git@gitea.example:stranger/repo.git'] })
+  await expect(lookup({ active: true })).resolves.toMatchObject({ number: 42 })
 })
