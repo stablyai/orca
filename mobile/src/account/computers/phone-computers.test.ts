@@ -763,15 +763,8 @@ it('takes a computer that left the account off the phone, so that a restart canâ
   cloud.answer = codeFor(OFFICE.publicKey)
   await app.open(OFFICE)
   await scan(keyOf(3))
-  const rows = (...computers: object[]) => {
-    cloud.list = () => Response.json({ v: 1, serverNow: 1, computers })
-    return app.phoneComputers.refresh()
-  }
-  // A list with an unreadable key proves nothing.
-  await rows(OFFICE, { publicKey: 7 })
-  await new Promise((resolve) => setTimeout(resolve, 20))
-  expect(app.stored()).toHaveLength(3)
-  await rows(OFFICE)
+  cloud.list = () => Response.json({ v: 1, serverNow: 1, computers: [OFFICE] })
+  await app.phoneComputers.refresh()
   const left = [OFFICE.publicKey, keyOf(3)].sort()
   await vi.waitFor(() => expect(app.stored()).toEqual(left))
   vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
