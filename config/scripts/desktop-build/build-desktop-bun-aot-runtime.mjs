@@ -143,6 +143,7 @@ const bunBuildConfig = {
   minify: true,
   conditions: ['orca-source'],
   tsconfig: BUN_AOT_TSCONFIG,
+  subsetMainLocales: includeCore,
   define: {
     __ORCA_CLI_VERSION__: JSON.stringify(cliVersion),
     __ORCA_BUN_AOT__: 'true',

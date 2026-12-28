@@ -44,15 +44,17 @@ const SHARED_UNUSED_FEATURES = [
   'reload',
   'macros',
   'bun-info',
-  'password'
+  'password',
+  'temporal',
+  'profiler'
 ]
 
-/** Verified-unused features for `orca-runtime` and `orcad` (keeps interpreter, plugin, inspector, sqlite, intl, webassembly, node-vm, http2, temporal). */
+/** Verified-unused features for `orca-runtime` and `orcad` (keeps interpreter, plugin, inspector, sqlite, intl, webassembly, node-vm, http2). */
 export function bunAotRuntimeTrimRemove(platform) {
   return platform === 'linux' ? [...SHARED_UNUSED_FEATURES] : [...SHARED_UNUSED_FEATURES, 'ffi']
 }
 
-/** Verified-unused features for standalone `orca` CLI (no eval/plugins/FFI/inspector/WASM/HTTP2). */
+/** Verified-unused features for standalone `orca` CLI (no eval/plugins/FFI/inspector/WASM/HTTP2/Segmenter). */
 export const BUN_AOT_CLI_TRIM_REMOVE = [
   ...SHARED_UNUSED_FEATURES,
   'interpreter',
@@ -62,8 +64,8 @@ export const BUN_AOT_CLI_TRIM_REMOVE = [
   'udp',
   'node-vm',
   'inspector',
-  'profiler',
-  'plugin'
+  'plugin',
+  'intl-segmenter'
 ]
 
 /** Verified-unused features for `orca-daemon-runtime` (local socket terminal daemon only; no HTTP/TLS/SQLite/Intl/eval). */
@@ -84,9 +86,7 @@ export function bunAotDaemonTrimRemove(platform) {
     'brotli',
     'intl',
     'intl-segmenter',
-    'temporal',
     'inspector',
-    'profiler',
     'plugin',
     'execve',
     'process-report',
@@ -189,7 +189,14 @@ export function runBunAotBuild(bunExecutable, config, cwd, invoke) {
 }
 
 if (typeof Bun !== 'undefined' && import.meta.main) {
-  const config = JSON.parse(await Bun.stdin.text())
+  const { subsetMainLocales, ...config } = JSON.parse(await Bun.stdin.text())
+  if (subsetMainLocales) {
+    const { createBunAotMainLocaleSubsetPlugin } = await import('./bun-aot-main-locale-subset.mjs')
+    config.plugins = [
+      ...(config.plugins ?? []),
+      await createBunAotMainLocaleSubsetPlugin(process.cwd())
+    ]
+  }
   const result = await Bun.build(config)
   for (const log of result.logs) {
     console.error(log)

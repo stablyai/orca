@@ -16,10 +16,16 @@ let graphemeSegmenter: Intl.Segmenter | null | undefined
 
 function getGraphemeSegmenter(): Intl.Segmenter | null {
   if (graphemeSegmenter === undefined) {
-    graphemeSegmenter =
-      typeof Intl.Segmenter === 'function'
-        ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
-        : null
+    if (typeof Intl.Segmenter === 'function') {
+      try {
+        graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+      } catch {
+        // Trimmed Bun AOT binaries without intl-segmenter throw ERR_FEATURE_REMOVED.
+        graphemeSegmenter = null
+      }
+    } else {
+      graphemeSegmenter = null
+    }
   }
   return graphemeSegmenter
 }

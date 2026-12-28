@@ -178,6 +178,7 @@ const rootPackageVersion = JSON.parse(readFileSync(join(ROOT, 'package.json'), '
 const orcadDefines = {
   __ORCA_CLI_VERSION__: JSON.stringify(rootPackageVersion),
   __ORCA_BUN_AOT__: enableAot ? 'true' : 'false',
+  __ORCA_ORCAD_STANDALONE__: 'true',
   ...ORCAD_PRODUCTION_DEFINES
 }
 const baseBunArgs = buildOrcadCliBunArgs({
