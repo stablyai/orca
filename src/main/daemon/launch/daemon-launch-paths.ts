@@ -10,6 +10,7 @@ import {
 } from '../endpoint/publication/daemon-private-file-modes'
 import { scheduleTerminalHistoryPermissionRepair } from '../history/storage/terminal-history-permission-repair'
 import { getDaemonLogFilePath } from '../../observability/logs-directory'
+import { daemonSocketConnectPath } from '../endpoint/publication/daemon-socket-endpoint-path'
 import { daemonRuntimeDirFor } from '../endpoint/publication/daemon-runtime-dir'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { daemonRecoveryProbeTimeoutMs } from './daemon-recovery-budget'
@@ -96,7 +97,7 @@ export async function probeDaemonSocket(
     }
   }
   return new Promise<boolean>((resolve) => {
-    const socket = connect({ path: socketPath })
+    const socket = connect({ path: daemonSocketConnectPath(socketPath) })
     let settled = false
     let timer: ReturnType<typeof setTimeout>
     const finish = (alive: boolean, destroy = false): void => {

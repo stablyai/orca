@@ -4,14 +4,17 @@ import {
   DaemonConnectTimeoutError
 } from '../../protocol/daemon-connection-error'
 import { DaemonProtocolError } from '../../protocol/daemon-errors'
-import { ensureDaemonSocketDirAsync } from '../../endpoint/publication/daemon-socket-endpoint-path'
+import {
+  daemonSocketConnectPath,
+  ensureDaemonSocketDirAsync
+} from '../../endpoint/publication/daemon-socket-endpoint-path'
 import { startResponsiveDeadline } from './daemon-responsive-deadline'
 
 export async function connectDaemonSocket(socketPath: string, timeoutMs: number): Promise<Socket> {
   const deadline = performance.now() + timeoutMs
   await ensureDaemonSocketDirAsync(socketPath)
   return new Promise((resolve, reject) => {
-    const socket = connect(socketPath)
+    const socket = connect(daemonSocketConnectPath(socketPath))
     const cleanup = (): void => {
       cancelDeadline()
       socket.removeListener('connect', onConnect)
