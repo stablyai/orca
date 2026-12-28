@@ -12,6 +12,7 @@ import {
   testState
 } from '../../persistence/persistence-test-harness'
 import { setAgentHookRow } from './agent-hook-enable-result'
+import { captureAgentHookLaunch } from './agent-hook-launch-state'
 import { saveAgentHookEdit } from './agent-hook-settings-transition'
 import { serializeManagedAgentHookWork } from './managed-agent-hook-controls'
 import { ProfileStateSqliteAuthority } from '../../persistence/profile-state/profile-state-sqlite-authority'
@@ -117,6 +118,23 @@ it('honors rapid opt-outs and defers a re-enable until that agent launches', asy
   expect(isAgentStatusHooksEnabledForAgent(store.getSettings(), 'pi')).toBe(true)
   expect(kimiHookService.getStatus().state).toBe('not_installed')
   expect(isAgentStatusHooksEnabledForAgent(store.getSettings(), 'kimi')).toBe(false)
+})
+
+it('does not revive a pending plugin launch when its local row is turned off and back on', async () => {
+  const store = createStore()
+  store.updateSettings({
+    agentStatusHooksEnabled: true,
+    agentHookAdmission: { version: 3, phase: 'settled' }
+  })
+  const pending = captureAgentHookLaunch('omp')
+  const guest = captureAgentHookLaunch('omp', true)
+  const other = captureAgentHookLaunch('pi')
+  await setAgentHookRow(store, { agents: ['omp'], enabled: false })
+  await setAgentHookRow(store, { agents: ['omp'], enabled: true })
+  expect(isAgentStatusHooksEnabledForAgent(store.getSettings(), 'omp')).toBe(true)
+  expect(pending()).toBe(false)
+  expect(guest()).toBe(true)
+  expect(other()).toBe(true)
 })
 
 it('keeps a paired disable queued across re-enable while another agent is cleaning up', async () => {

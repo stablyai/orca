@@ -26,6 +26,7 @@ import {
   serializeManagedAgentHookWork
 } from './managed-agent-hook-controls'
 import { pendingLoginShellAgentHomes } from './agent-home-login-shell'
+import { recordHookRemoval } from './agent-hook-launch-state'
 import { grokHookService } from '../../grok/hook-service'
 import { errorStatus } from './managed-agent-hook-status-report'
 import { trackAgentHookRowSettingChange } from '../../telemetry/agent-hook-controls-telemetry'
@@ -148,9 +149,15 @@ export function prepareAgentHookEdit(edit: Partial<GlobalSettings>, row?: RowCom
     full: boolean
   ) {
     if (change.remove) {
-      return agents.length
+      // Plugins have no file remover to invalidate launches still in preflight.
+      const plugins = agents.filter((agent) => !isAgentHookTarget(agent))
+      if (plugins.length) {
+        recordHookRemoval(plugins, Promise.resolve())
+      }
+      const managed = agents.filter(isAgentHookTarget)
+      return managed.length
         ? removeManagedAgentHooks({
-            agents,
+            agents: managed,
             launchSettings: result,
             keepSharedEntries: isWslHostOrcadProcessAsync
           })
@@ -190,7 +197,7 @@ export function prepareAgentHookEdit(edit: Partial<GlobalSettings>, row?: RowCom
         }
       }
       // Queue in commit order, before Agent View or any other side effect can yield.
-      const agents = change.remove ? change.targets.filter(isAgentHookTarget) : [...change.targets]
+      const agents = change.targets
       const full =
         !change.remove &&
         (edit.agentStatusHooksEnabled === false || needsFullHookReconcile(previous, result, edit))
