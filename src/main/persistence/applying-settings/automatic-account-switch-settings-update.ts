@@ -101,7 +101,29 @@ export function applyAutomaticAccountSwitchSettingsUpdate(
     updates.automaticAccountSwitching =
       !legacyOptOut && requested.automaticAccountSwitching === true
   }
-  const patch = requested.automaticAccountSwitchingByProvider
+  const disabled = applyProviderChoices(
+    current,
+    requested.automaticAccountSwitchingByProvider,
+    updates
+  )
+  const all =
+    current.automaticAccountSwitching === true && updates.automaticAccountSwitching === false
+  if (all || disabled.length) {
+    Object.assign(
+      updates,
+      dismissAutomaticAccountSwitchCuts(
+        current,
+        all ? AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS : disabled
+      )
+    )
+  }
+}
+
+function applyProviderChoices(
+  current: GlobalSettings,
+  patch: GlobalSettings['automaticAccountSwitchingByProvider'],
+  updates: Partial<GlobalSettings>
+): AutomaticAccountSwitchProvider[] {
   const disabled: AutomaticAccountSwitchProvider[] = []
   if ('automaticAccountSwitchingByProvider' in updates) {
     const next = { ...current.automaticAccountSwitchingByProvider }
@@ -125,15 +147,5 @@ export function applyAutomaticAccountSwitchSettingsUpdate(
       delete updates.automaticAccountSwitchingByProvider
     }
   }
-  const all =
-    current.automaticAccountSwitching === true && updates.automaticAccountSwitching === false
-  if (all || disabled.length) {
-    Object.assign(
-      updates,
-      dismissAutomaticAccountSwitchCuts(
-        current,
-        all ? AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS : disabled
-      )
-    )
-  }
+  return disabled
 }
