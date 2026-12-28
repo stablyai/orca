@@ -1978,6 +1978,12 @@
       "wordsOnly": "Texte uniquement. Fermez cette barre pour envoyer des fichiers dans le chat.",
       "noLongerOpen": "Plus besoin de répondre. Fermez cette barre pour revenir au chat.",
       "openInItems": "Ouvrir dans Éléments"
+    },
+    "modelUpdate": {
+      "requires": "Nécessite {{product}} {{version}}+",
+      "switchTo": "Passer à {{target}}",
+      "channelLag": "Nécessite {{product}} {{version}}+ (canal v{{latest}})",
+      "runItOn": "Exécutez-la sur {{host}}"
     }
   },
   "common": {

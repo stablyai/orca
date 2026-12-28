@@ -1916,6 +1916,12 @@
       "wordsOnly": "텍스트로만 답변할 수 있습니다. 채팅에 파일을 보내려면 이 표시줄을 닫으세요.",
       "noLongerOpen": "더 이상 답변할 필요가 없습니다. 이 표시줄을 닫고 채팅으로 돌아가세요.",
       "openInItems": "항목에서 열기"
+    },
+    "modelUpdate": {
+      "requires": "{{product}} {{version}}+ 필요",
+      "switchTo": "{{target}}(으)로 전환",
+      "channelLag": "{{product}} {{version}}+ 필요 (채널 v{{latest}})",
+      "runItOn": "{{host}}에서 실행하세요"
     }
   },
   "common": {

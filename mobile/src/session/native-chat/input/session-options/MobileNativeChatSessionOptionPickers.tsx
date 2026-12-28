@@ -7,6 +7,8 @@ import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { MobileNativeChatModelCliUpdateSection } from './MobileNativeChatModelCliUpdateRow'
+import { useMobileModelCliUpdateSheet } from './use-mobile-model-cli-update-sheet'
 import { useMoreModelsShown } from './use-more-models-shown'
 import {
   MobileNativeChatModelSearchList,
@@ -139,6 +141,16 @@ function PickersBody(
   const page = presentation?.page ?? null
   const v = resolvePickerLists(controller.snapshot, harnessSwitch, pickerData, page)
   const { permission, model, homeRows, activeDescriptor } = v
+  const modelView = activeDescriptor !== undefined && activeDescriptor === model
+  const modelUpdate = useMobileModelCliUpdateSheet({
+    lists: v,
+    modelView,
+    context: props.harnessSwitchContext,
+    pickerData,
+    optionSurface: controller.optionSurface,
+    onClosePicker: () => onNavigate(null),
+    onOpenPicker: onDrawerOpen
+  })
   const canOpen = !sendInFlight && pendingId === null && v.hasControls
   useEffect(() => {
     if (open && !v.hasControls) {
@@ -161,8 +173,7 @@ function PickersBody(
   ) {
     setSearchLayout({
       page,
-      search:
-        activeDescriptor !== undefined && activeDescriptor === model && modelListNeedsSearch(model)
+      search: modelView && modelListNeedsSearch(model)
     })
   }
   const searchSheet = searchLayout.search
@@ -276,7 +287,9 @@ function PickersBody(
         onAfterClose={() => {
           moreModels.reset()
           setSearchLayout({ page: null, search: false })
-          onDrawerAfterClose?.()
+          if (!modelUpdate.followPicker()) {
+            onDrawerAfterClose?.()
+          }
         }}
       >
         {sheetVisible ? (
@@ -339,6 +352,8 @@ function PickersBody(
                     model={activeDescriptor}
                     disabled={locked(activeDescriptor)}
                     moreChoices={moreModels}
+                    cliUpdate={modelUpdate.cliUpdate}
+                    onOpenUpdateFailure={modelUpdate.openFailure}
                     onSetOption={(v) => applyOption(activeDescriptor, v)}
                   />
                 ) : (
@@ -358,6 +373,13 @@ function PickersBody(
                     )}
                   </ListGroup>
                 )}
+                {modelView && !modelSearchView ? (
+                  <MobileNativeChatModelCliUpdateSection
+                    model={activeDescriptor}
+                    cliUpdate={modelUpdate.cliUpdate}
+                    onOpenFailure={modelUpdate.openFailure}
+                  />
+                ) : null}
                 {showWorkingNotice ? <SessionOptionLockCaption /> : null}
                 {sessionOptionDispatchUnconfirmed(activeDescriptor) ? (
                   <SessionOptionCaption>
@@ -409,6 +431,7 @@ function PickersBody(
           </View>
         ) : null}
       </BottomDrawer>
+      {modelUpdate.sheet}
     </View>
   )
 }

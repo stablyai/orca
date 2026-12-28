@@ -1977,6 +1977,12 @@
       "earlierMessages": "Предыдущие сообщения",
       "notCarriedOver": "Не перенесены",
       "carriedOver": "Перенесены"
+    },
+    "modelUpdate": {
+      "requires": "Требуется {{product}} {{version}} или новее",
+      "switchTo": "Переключиться на {{target}}",
+      "channelLag": "Требуется {{product}} {{version}} или новее (в канале — v{{latest}})",
+      "runItOn": "Выполните на {{host}}"
     }
   },
   "common": {

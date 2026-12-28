@@ -25,6 +25,7 @@ export function HostAgentCliUpdateFailureSheet(props: {
   hostName: string
   online: boolean
   onClose: () => void
+  onAfterClose?: () => void
   copiedCommand: string | undefined
   onCopy: (command: string) => void
   onTryAgain: (agent: AgentCliUpdateAgent) => void
@@ -36,7 +37,11 @@ export function HostAgentCliUpdateFailureSheet(props: {
   const copied = props.copiedCommand === failure?.command
   const CopyIcon = copied ? Check : Copy
   return (
-    <BottomDrawer visible={failure !== null} onClose={props.onClose}>
+    <BottomDrawer
+      visible={failure !== null}
+      onClose={props.onClose}
+      onAfterClose={props.onAfterClose}
+    >
       {failure ? (
         <View>
           <SheetHeader

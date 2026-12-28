@@ -1978,6 +1978,12 @@
       "wordsOnly": "Solo se admite texto. Cierra esta barra para enviar archivos al chat.",
       "noLongerOpen": "Ya no hace falta responder. Cierra esta barra para volver al chat.",
       "openInItems": "Abrir en Elementos"
+    },
+    "modelUpdate": {
+      "requires": "Requiere {{product}} {{version}}+",
+      "switchTo": "Cambiar a {{target}}",
+      "channelLag": "Requiere {{product}} {{version}}+ (canal v{{latest}})",
+      "runItOn": "Ejecútalo en {{host}}"
     }
   },
   "common": {

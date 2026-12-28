@@ -9,6 +9,7 @@ import {
   AGENT_CLI_UPDATE_RUN_TIMEOUT_MS,
   agentCliUpdateRunAfter,
   callAgentCliUpdateRun,
+  mergeAgentCliRows,
   type AgentCliUpdateRun,
   type AgentCliUpdateRunAnswer
 } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
@@ -43,6 +44,7 @@ import {
   type HostEntry,
   type InFlightCheck
 } from './host-agent-cli-updates-state'
+import { hostOrcaUpdateKeyOwnedBy } from './host-orca-update-transport'
 import { createListenerSet } from '../../../../../src/shared/collections/listener-set'
 
 // Reopening Edit computer soon after reuses the answer; the host reads up to 17 CLI versions per check.
@@ -109,6 +111,54 @@ export function checkHostAgentCliUpdates(
   options: { force?: boolean } = {}
 ): Promise<void> {
   return checkEntry(hostId, entryFor(hostId), client, options.force === true).promise
+}
+
+/**
+ * Asks about one agent's CLI as its model list opens, with Orca's newest model list. A check of every
+ * CLI under way or just made answers it too.
+ */
+export function checkHostAgentCliUpdate(
+  hostId: string,
+  client: RpcClient,
+  agent: AgentCliUpdateAgent
+): void {
+  const entry = entryFor(hostId)
+  const sentClock = Date.now()
+  const askedAt = Math.max(entry.checkedAt, entry.agentCheckedAt.get(agent) ?? 0)
+  if (entry.check || sentClock - askedAt < CHECK_REUSE_MS) {
+    return
+  }
+  entry.agentCheckedAt.set(agent, Infinity)
+  const sentAt = entry.revision
+  void agentCliUpdatesCheck
+    .request(
+      client,
+      { agents: [agent], refreshModelList: true },
+      { timeoutMs: AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS }
+    )
+    .then((reply) => {
+      const answer = agentCliUpdatesCheck.interpret(reply)
+      entry.agentCheckedAt.set(agent, sentClock)
+      // A check of every CLI sent since knows more.
+      if (entry.checkedAt > sentClock) {
+        return
+      }
+      const { updates, channelLags } = filterStaleCheckAnswer(answer, entry.updatedAt, sentAt)
+      const asked = new Set([agent])
+      write(hostId, entry, (host) =>
+        applyHostCliCheckAnswer(
+          host,
+          answer.current,
+          mergeAgentCliRows(host.updates, updates, asked),
+          mergeAgentCliRows(host.channelLags ?? [], channelLags, asked),
+          [],
+          sentClock
+        )
+      )
+    })
+    .catch(() => {
+      entry.agentCheckedAt.delete(agent)
+    })
 }
 
 function checkEntry(
@@ -298,13 +348,14 @@ function markUnanswered(
   followLostRuns(entry.events, client, recheck, isCurrentEntry(hostId, entry), initialCheck)
 }
 
-/** Forgets a removed computer; a run still going settles into nothing. */
+/** Forgets a removed computer and the servers reached through it; a run still going settles into nothing. */
 export function forgetHostAgentCliUpdates(hostId: string): void {
-  const entry = entries.get(hostId)
-  if (entry) {
+  const owned = [...entries].filter(([key]) => hostOrcaUpdateKeyOwnedBy(key, hostId))
+  for (const [key, entry] of owned) {
     clearHostUpdateEventState(entry.events)
+    entries.delete(key)
   }
-  if (entries.delete(hostId)) {
+  if (owned.length > 0) {
     listeners.notify()
   }
 }

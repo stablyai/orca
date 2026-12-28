@@ -1922,6 +1922,12 @@
       "wordsOnly": "Nur Text möglich. Zum Senden von Dateien im Chat diese Leiste schließen.",
       "noLongerOpen": "Keine Antwort mehr nötig. Leiste schließen, um zum Chat zurückzukehren.",
       "openInItems": "Unter „Einträge“ öffnen"
+    },
+    "modelUpdate": {
+      "requires": "Erfordert {{product}} {{version}}+",
+      "switchTo": "Zu {{target}} wechseln",
+      "channelLag": "Erfordert {{product}} {{version}}+ (Kanal v{{latest}})",
+      "runItOn": "Auf {{host}} ausführen"
     }
   },
   "common": {

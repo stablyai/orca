@@ -163,7 +163,8 @@ export type SessionOptionsCliUpdate = {
 }
 
 export type SessionOptionsSurface = {
-  demandModelCatalog?: () => void
+  /** `onListed` runs once the asked-for list has arrived, or can't. */
+  demandModelCatalog?: (onListed?: () => void) => void
   /** Asks the host whether the chat's own agent CLI is behind; a picker showing another agent asks for that one. */
   checkCliUpdate?: () => void
   /** Absent for Orca's own CLI copy and a Command override, and while no listed model needs an update. */

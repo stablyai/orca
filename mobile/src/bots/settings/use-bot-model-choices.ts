@@ -95,9 +95,11 @@ export function useHostTargetModelChoices(
     scopeKey: string
     pickedModel?: string
     supportsEffortDiscovery?: boolean
+    /** A new one reads the lists again; `onListed` runs once they have arrived, or can't. */
+    relist?: { onListed?: () => void }
   }
 ): HostModelChoices | null {
-  const { agent, worktree, scopeKey: key, pickedModel } = target
+  const { agent, worktree, scopeKey: key, pickedModel, relist } = target
   const supportsEffortDiscovery =
     target.supportsEffortDiscovery === true && agent !== null && usesModelSpecificAcpEfforts(agent)
   const [answer, setAnswer] = useState<{ key: string; host: HostModelChoices | null } | null>(null)
@@ -135,6 +137,7 @@ export function useHostTargetModelChoices(
           baseState.attempted.add(initialModel)
         }
         setAnswer({ key, host: nextHost })
+        relist?.onListed?.()
       },
       () => {
         if (!live) {
@@ -142,12 +145,13 @@ export function useHostTargetModelChoices(
         }
         baseState.loading = false
         setAnswer((held) => (held?.key === key && held.host ? held : { key, host: null }))
+        relist?.onListed?.()
       }
     )
     return () => {
       live = false
     }
-  }, [client, online, agent, worktree, key])
+  }, [client, online, agent, worktree, key, relist])
   const demandedModel =
     supportsEffortDiscovery &&
     activeModel &&

@@ -24,6 +24,11 @@ import {
   selectListItemKey,
   type SelectListItem
 } from './MobileNativeChatSessionOptionRows'
+import {
+  MobileNativeChatModelCliUpdateRow,
+  modelCliUpdateMatch
+} from './MobileNativeChatModelCliUpdateRow'
+import type { MobileModelCliUpdate } from './use-mobile-model-cli-update'
 
 // More than fits one sheet gets a search field; more than two sheets opens on it.
 const SEARCH_FROM = 11
@@ -45,11 +50,15 @@ export function MobileNativeChatModelSearchList({
   model,
   disabled,
   moreChoices,
+  cliUpdate,
+  onOpenUpdateFailure,
   onSetOption
 }: {
   model: SessionOptionDescriptor
   disabled: boolean
   moreChoices: { shown: boolean; onToggle: () => void }
+  cliUpdate: MobileModelCliUpdate | null
+  onOpenUpdateFailure: () => void
   onSetOption: (value: SessionOptionValue) => void
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
@@ -83,6 +92,7 @@ export function MobileNativeChatModelSearchList({
     Keyboard.dismiss()
     onSetOption(value)
   }
+  const updateMatch = modelCliUpdateMatch(cliUpdate, model, query)
   const only = matches && items.length === 1 ? items[0] : undefined
   return (
     <>
@@ -100,12 +110,14 @@ export function MobileNativeChatModelSearchList({
         style={styles.search}
       />
       {items.length === 0 ? (
-        <MobileNoMatchState
-          message={t('chat.sessionOptionPickers.noModelsMatch', 'No models match “{{query}}”', {
-            query: query.trim()
-          })}
-          onClear={() => setQuery('')}
-        />
+        updateMatch ? null : (
+          <MobileNoMatchState
+            message={t('chat.sessionOptionPickers.noModelsMatch', 'No models match “{{query}}”', {
+              query: query.trim()
+            })}
+            onClear={() => setQuery('')}
+          />
+        )
       ) : (
         <FlatList
           data={items}
@@ -128,6 +140,13 @@ export function MobileNativeChatModelSearchList({
           showsVerticalScrollIndicator={false}
         />
       )}
+      {cliUpdate && updateMatch ? (
+        <MobileNativeChatModelCliUpdateRow
+          match={updateMatch}
+          cliUpdate={cliUpdate}
+          onOpenFailure={onOpenUpdateFailure}
+        />
+      ) : null}
     </>
   )
 }

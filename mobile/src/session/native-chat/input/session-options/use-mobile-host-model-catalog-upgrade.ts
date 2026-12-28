@@ -48,7 +48,7 @@ export function useMobileHostModelCatalogUpgrade(args: {
   updateOptionState: (
     update: (current: StructuredAgentSessionOptionState) => StructuredAgentSessionOptionState
   ) => void
-}): () => void {
+}): (onListed?: () => void) => void {
   const {
     activeOptionRecordRef,
     agent,
@@ -70,9 +70,13 @@ export function useMobileHostModelCatalogUpgrade(args: {
     receiver.current = args.receiveCatalog
     recordsNewChat.current = newLaunch && args.hasTurn !== true
   }, [args.receiveCatalog, newLaunch, args.hasTurn])
-  const [rereads, setRereads] = useState(0)
+  const [reread, setReread] = useState<{ onListed?: () => void }>({})
   const selectedModel = usesModelSpecificAcpEfforts(agent ?? '') ? args.selectedModel : undefined
-  const recheck = useCallback(() => setRereads((count) => count + 1), [])
+  const recheck = useCallback(
+    // A later demand's list answers an earlier one still waiting.
+    (onListed?: () => void) => setReread((held) => ({ onListed: onListed ?? held.onListed })),
+    []
+  )
   useEffect(() => {
     if (!client || !sessionId || !enabled || !agent || !optionCatalog) {
       return
@@ -114,11 +118,15 @@ export function useMobileHostModelCatalogUpgrade(args: {
         modelCatalogCache?.record(worktree ?? '', catalog)
       }
       receiver.current(catalog, settled ? 'settled' : event)
+      if (!catalog.listingInProgress) {
+        reread.onListed?.()
+      }
     }
     // A refused or failed read is no list: the built-in one becomes usable, naming nothing.
     const settleBuiltin = (): void => {
       if (!stale) {
         receiver.current(null, 'demand')
+        reread.onListed?.()
       }
     }
     let leave: (() => void) | undefined
@@ -186,7 +194,7 @@ export function useMobileHostModelCatalogUpgrade(args: {
     selectedModel,
     updateOptionState,
     worktree,
-    rereads
+    reread
   ])
   return recheck
 }

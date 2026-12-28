@@ -1916,6 +1916,12 @@
       "wordsOnly": "回答はテキストのみです。チャットにファイルを送るには、このバーを閉じてください。",
       "noLongerOpen": "回答はもう必要ありません。このバーを閉じてチャットに戻ってください。",
       "openInItems": "「アイテム」で開く"
+    },
+    "modelUpdate": {
+      "requires": "{{product}} {{version}}+ が必要",
+      "switchTo": "{{target}} に切り替え",
+      "channelLag": "{{product}} {{version}}+ が必要（チャンネル v{{latest}}）",
+      "runItOn": "{{host}} で実行してください"
     }
   },
   "common": {
