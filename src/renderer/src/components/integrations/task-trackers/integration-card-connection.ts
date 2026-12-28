@@ -65,7 +65,7 @@ export type LinearCardConnection = IntegrationCardConnection<
 > & {
   /** False while the status is a stand-in, so nothing is said about what the host supports. */
   statusKnown: boolean
-  choose: (choice: LinearConnectionChoice) => Promise<void>
+  choose: (choice: LinearConnectionChoice) => Promise<LinearConnectionStatus>
   connectViaClaude: () => Promise<{ ok: boolean; error?: string }>
 }
 

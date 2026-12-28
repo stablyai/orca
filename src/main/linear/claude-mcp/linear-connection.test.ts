@@ -259,6 +259,17 @@ it('drops a check or read of Claude that is still running when its connection en
   expect(await shown()).toEqual([])
 })
 
+it('does not let a connect that was still running undo a disconnect when nothing was picked', async () => {
+  let started = (): void => {}
+  claude.starting = new Promise((resolve) => (started = resolve))
+  const connecting = connectViaClaude()
+  await vi.waitFor(() => expect(claude.calls).toHaveBeenCalledOnce())
+  await disconnect()
+  started()
+  expect(await connecting).toMatchObject({ ok: false })
+  expect(await getStatus()).toMatchObject({ connectionChoice: null })
+})
+
 it('leaves the last choice standing when changes overlap', async () => {
   await chooseConnection('claude')
   await Promise.all([disconnect(), connectViaClaude(), chooseConnection('apiKey')])

@@ -114,7 +114,12 @@ it('lets only a person at a paired app pick the Linear connection', async () => 
     ['linear.connect', { viaClaude: true }]
   ] as const
   const localCli = allowed["this host's own orca CLI"]
-  for (const [who, options] of Object.entries({ ...refused, localCli })) {
+  const phone: RpcDispatchStreamingOptions = {
+    callerScope: { kind: 'mobile' },
+    pairedDeviceId: 'phone-1',
+    clientKind: 'mobile'
+  }
+  for (const [who, options] of Object.entries({ ...refused, localCli, phone })) {
     for (const [method, params] of choices) {
       await expect(
         call(method, params, options),

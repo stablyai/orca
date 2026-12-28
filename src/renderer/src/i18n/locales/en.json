@@ -27321,6 +27321,7 @@
         "claudeWorks": "Connected to {{workspace}} through Claude Code.",
         "checkAgain": "Check again",
         "claudeNotWorking": "Claude cannot reach Linear yet. Orca does not switch to a saved key by itself.",
+        "connect": "Connect",
         "disconnect": "Disconnect"
       },
       "jira": {
@@ -30862,7 +30863,7 @@
         "claudeNoServer": "Claude Code has no usable Linear MCP server. Add Linear to Claude Code, then try again.",
         "claudeSignIn": "Claude Code is not signed in to Linear. Run /mcp in Claude Code to sign in, then try again.",
         "claudeRefused": "Claude Code’s permission rules refused this Linear request.",
-        "claudeOtherWorkspace": "Claude Code now uses a different Linear workspace. Check the connection again in Settings > Integrations > Linear to use it.",
+        "claudeOtherWorkspace": "Claude Code now uses a different Linear workspace. To use it, disconnect and connect again in Settings > Integrations > Linear.",
         "claudeUnsupported": "The Linear MCP server in Claude Code does not offer this. Add a Linear API key to use it.",
         "claudeReadOnly": "Orca can only read Linear through Claude Code, so nothing was changed. To make changes, choose API key in Settings > Integrations > Linear.",
         "claudeFailed": "Could not read from Linear through Claude Code. Try again.",

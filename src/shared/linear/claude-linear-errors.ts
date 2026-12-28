@@ -7,7 +7,7 @@ export const CLAUDE_LINEAR_ERRORS = {
     'Claude Code is not signed in to Linear. Run /mcp in Claude Code to sign in, then try again.',
   'linear.claudeRefused': 'Claude Code’s permission rules refused this Linear request.',
   'linear.claudeOtherWorkspace':
-    'Claude Code now uses a different Linear workspace. Check the connection again in Settings > Integrations > Linear to use it.',
+    'Claude Code now uses a different Linear workspace. To use it, disconnect and connect again in Settings > Integrations > Linear.',
   'linear.claudeUnsupported':
     'The Linear MCP server in Claude Code does not offer this. Add a Linear API key to use it.',
   'linear.claudeReadOnly':

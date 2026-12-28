@@ -28,7 +28,7 @@ const COPY: Record<TaskProviderErrorCode, () => string> = {
   'linear.claudeOtherWorkspace': () =>
     translate(
       'taskProviders.errors.linear.claudeOtherWorkspace',
-      'Claude Code now uses a different Linear workspace. Check the connection again in Settings > Integrations > Linear to use it.'
+      'Claude Code now uses a different Linear workspace. To use it, disconnect and connect again in Settings > Integrations > Linear.'
     ),
   'linear.claudeUnsupported': () =>
     translate(

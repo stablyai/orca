@@ -69,7 +69,7 @@ export type LinearSlice = {
   connectLinear: (
     access: string | { viaClaude: true }
   ) => Promise<{ ok: true; viewer: LinearViewer } | { ok: false; error: string }>
-  chooseLinearConnection: (choice: LinearConnectionChoice) => Promise<void>
+  chooseLinearConnection: (choice: LinearConnectionChoice) => Promise<LinearConnectionStatus>
   /** Drops what was read from a host whose Linear connection changed outside this slice. */
   forgetLinearReads: (target: RuntimeClientTarget) => void
   testLinearConnection: (

@@ -29,9 +29,13 @@ const LINEAR_ACCESS_CHANGE_REFUSAL =
   "An agent's CLI cannot change this server's Linear access over a pairing. On the server itself, run the Orca CLI's `linear connect --environment local` with the API key on stdin."
 
 function assertPersonChoosesConnection(context: RpcContext): void {
-  if (!isPersonRpcCaller(context) || context.orchestrationCaller !== undefined) {
+  if (
+    !isPersonRpcCaller(context) ||
+    context.orchestrationCaller !== undefined ||
+    context.callerScope?.kind === 'mobile'
+  ) {
     throw new InvalidArgumentError(
-      'Only the user can choose how Orca connects to Linear, in Settings > Integrations > Linear.'
+      'Only the user can choose how Orca connects to Linear, on a computer in Settings > Integrations > Linear.'
     )
   }
 }

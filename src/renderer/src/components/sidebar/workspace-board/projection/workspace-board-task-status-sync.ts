@@ -204,11 +204,12 @@ async function syncLinearWorktreeStatus(
     }
 
     if (issue.readOnly) {
-      const matches =
-        normalizeStateName(issue.state.name) === normalizeStateName(args.targetStatus.label)
+      const settled =
+        normalizeStateName(issue.state.name) === normalizeStateName(args.targetStatus.label) ||
+        args.getLatestWorkspaceStatus(worktreeKey) !== args.targetStatus.id
       return skipped(
         result,
-        matches ? undefined : { kind: 'issue-read-only', issueIdentifier: issue.identifier }
+        settled ? undefined : { kind: 'issue-read-only', issueIdentifier: issue.identifier }
       )
     }
 

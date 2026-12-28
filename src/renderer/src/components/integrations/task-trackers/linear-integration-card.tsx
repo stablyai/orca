@@ -109,7 +109,7 @@ function LinearIntegrationCardView({
   const t = useTranslate()
   const mountedRef = useMountedRef()
   const { status: linearStatus, unreachableNote, writeBlockedNote } = connection
-  const claudeCheck = useClaudeLinearCheck(connection)
+  const { claudeCheck, connectViaClaude } = useClaudeLinearCheck(connection)
   const claudePicked = linearStatus.connectionChoice === 'claude'
   const checking = connection.checking || claudeCheck?.state === 'checking'
   // A saved Claude workspace alone does not show that Claude still reaches Linear.
@@ -198,6 +198,7 @@ function LinearIntegrationCardView({
           key={hostKey}
           connection={connection}
           claudeCheck={claudeCheck}
+          onConnectViaClaude={connectViaClaude}
           onDisconnect={(workspaceId) => void handleDisconnect(workspaceId)}
         />
       )}

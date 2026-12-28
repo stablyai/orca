@@ -198,8 +198,11 @@ export function usePickedHostLinearConnection(hostScope: SettingsHostScope): Lin
     }),
     statusKnown: true,
     choose: async (choice) => {
-      await host.change((target, pin) => linearChooseConnectionForTarget(target, choice, pin))
+      const status = await host.change((target, pin) =>
+        linearChooseConnectionForTarget(target, choice, pin)
+      )
       appStoreActions.forgetLinearReads(hostScope.target)
+      return status
     },
     connectViaClaude: () => host.connect({ viaClaude: true })
   }

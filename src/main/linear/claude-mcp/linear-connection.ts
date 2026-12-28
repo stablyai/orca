@@ -111,11 +111,9 @@ export async function disconnect(workspaceId?: string): Promise<void> {
     const ofClaude =
       (await savedLinearConnectionChoice()) === 'claude' &&
       (!workspaceId || workspaceId === (await savedClaudeLinearWorkspace())?.id)
-    if (ofClaude) {
-      await clearClaudeLinearChoice()
+    await (ofClaude ? clearClaudeLinearChoice() : account.disconnect(workspaceId))
+    if (ofClaude || !workspaceId) {
       await withdrawClaudeLinearAccess()
-    } else {
-      await account.disconnect(workspaceId)
     }
   })
 }
@@ -146,6 +144,9 @@ export async function testConnection(
     })
     return read ? { ok: true, viewer: read, workspace: read } : notConnected()
   } catch (error) {
+    // The next check then sees a sign-in the user has changed in Claude.
+    const { renewClaudeLinearSession } = await import('./claude-linear-session')
+    renewClaudeLinearSession()
     return { ok: false, error: errorMessage(error) }
   }
 }

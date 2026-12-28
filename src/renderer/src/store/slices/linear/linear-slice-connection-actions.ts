@@ -104,6 +104,7 @@ export function createLinearConnectionActions(
         detachLinearIssuePublication(scope, true)
         publishLinearAccountStatus(set, get, scope, status)
       }
+      return status
     },
     selectLinearWorkspace: async (scope, workspaceId) => {
       const { current } = begin(scope)
