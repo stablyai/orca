@@ -209,8 +209,13 @@ function moreRowsLines(view: SheetsReadView, serverFlag?: string): string[] {
       `More rows: --range ${view.nextRange} of this tab; its name holds characters that cannot be printed safely, so pass it with --tab.`
     ]
   }
+  const tabFlag = tab?.startsWith('--')
+    ? ` ${quoteCliCommandArgument(`--tab=${tab}`)}`
+    : tab
+      ? ` --tab ${quoteCliCommandArgument(tab)}`
+      : ''
   return [
-    `More rows: ${resolveInvokedCliCommand()} sheets read ${quoteCliCommandArgument(view.id)}${tab ? ` --tab ${quoteCliCommandArgument(tab)}` : ''} --range ${quoteCliCommandArgument(view.nextRange)}${accountFlag(view.account, serverFlag)}`
+    `More rows: ${resolveInvokedCliCommand()} sheets read ${quoteCliCommandArgument(view.id)}${tabFlag} --range ${quoteCliCommandArgument(view.nextRange)}${accountFlag(view.account, serverFlag)}`
   ]
 }
 
