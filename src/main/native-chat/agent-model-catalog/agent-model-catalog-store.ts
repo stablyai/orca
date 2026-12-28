@@ -1,5 +1,8 @@
 import { BoundedMap } from '#shared/collections/bounded-map'
-import type { ClaudeListingProof } from '../../claude/model-catalog/claude-published-models'
+import {
+  lacksPublishedClaudeModel,
+  type ClaudeListingProof
+} from '../../claude/model-catalog/claude-published-models'
 import { AgentModelCatalogInputs } from './agent-model-catalog-inputs'
 import { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-discovery'
 import { createAgentModelCatalogFences } from './agent-model-catalog-fences'
@@ -157,8 +160,15 @@ export class AgentModelCatalogStore {
 
   /** Live saves must not delay account-level discovery. */
   isStale(entry: AgentModelCatalogEntry): boolean {
-    return agentModelCatalogEntryIsStale(entry, this.dueEntries.has(entry.fingerprint), this.now())
+    return (
+      agentModelCatalogEntryIsStale(entry, this.dueEntries.has(entry.fingerprint), this.now()) ||
+      this.awaitsProof(entry)
+    )
   }
+
+  /** Saved before this start without its login proof, which its missing models need to show again. */
+  private readonly awaitsProof = ({ agent, fingerprint, models }: AgentModelCatalogEntry) =>
+    agent === 'claude' && !this.proofs.has(fingerprint) && lacksPublishedClaudeModel(models)
 
   private readonly noteProof = (fingerprint: string, proof?: ClaudeListingProof): void =>
     void this.proofs.set(fingerprint, { stamp: this.inputs.stampFor(fingerprint), proof })
@@ -262,6 +272,7 @@ export class AgentModelCatalogStore {
   private readonly lifetimeState = (startedAt?: number) => ({
     startedAt,
     noteProof: this.noteProof,
+    awaitsProof: this.awaitsProof,
     entries: this.entries,
     retiredObservations: this.retiredObservations,
     dueEntries: this.dueEntries,

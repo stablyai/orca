@@ -115,3 +115,9 @@ export function publishedClaudeModels(
   }
   return held
 }
+
+const ANY_LOGIN: ClaudeListingProof = { cliVersion: '9999.0.0', ownProgram: false, disabled: [] }
+
+/** Whether some personal login could be missing a published model from these rows. */
+export const lacksPublishedClaudeModel = (listed: AgentSessionModelOption[]): boolean =>
+  publishedClaudeModels(listed, ANY_LOGIN).models.length > listed.length

@@ -70,6 +70,7 @@ export function recordAgentModelCatalogListingFailure(
     dueEntries: Set<string>
     partialAttempts: Map<string, { agent: string; at: number }>
     now: () => number
+    awaitsProof: (entry: AgentModelCatalogEntry) => boolean
   },
   fingerprint: string,
   agent: string,
@@ -80,7 +81,7 @@ export function recordAgentModelCatalogListingFailure(
     const now = state.now()
     return (
       entry !== undefined &&
-      agentModelListingExpired(entry, now) &&
+      (agentModelListingExpired(entry, now) || state.awaitsProof(entry)) &&
       agentModelCatalogEntryIsVerified(state, entry, now)
     )
   }
