@@ -20,8 +20,7 @@ export type ComposerChoices = {
   setupDecision?: 'run' | 'skip'
   /** The project copy (`getRepoRowIdentity`) that answer is for. */
   setupDecisionRow?: string
-  /** After Reopen: the only project copy whose PR lookup counts. */
-  pullRequestRow?: string
+  pullRequestPick?: PullRequestPick
   sparse?: { presetId: string; directories: string }
   compareBaseRef?: string
   branchNameOverride?: string
@@ -34,6 +33,14 @@ export type ComposerChoices = {
   pushTarget?: GitPushTarget
   forkPushWarning?: string
 } & ComposerAutoFills
+
+/** Where the PR was picked; its number and branches can mean something else on another project copy. */
+type PullRequestPick = {
+  /** `getRepoRowIdentity` of that copy; absent while its computer had not answered. */
+  row?: string
+  /** After Reopen: Create looks the PR up on that copy alone, also from a saved draft. */
+  onlyThere?: boolean
+}
 
 type ComposerAutoFills = {
   /** The name still is the one its source gave it. */
@@ -58,8 +65,7 @@ export type ComposerFilled = {
   autoFills: ComposerAutoFills
   /** The picked PR, whose start point Create looks up again. */
   pullRequest: GitHubWorkItem | null
-  /** The project copy it was picked on. */
-  pullRequestRow: string | undefined
+  pullRequestPick: PullRequestPick | undefined
 }
 
 export function composerSnapshotSource(
@@ -130,7 +136,10 @@ export function readComposerFilled(
       branchAutoName: branchAutoNameRef.current || undefined
     },
     pullRequest: source?.kind === 'github-pr' ? withoutListDetails(source.item) : null,
-    pullRequestRow: source?.kind === 'github-pr' ? source.pickedRow : undefined
+    pullRequestPick:
+      source?.kind === 'github-pr'
+        ? { row: source.pickedRow, onlyThere: source.onlyOnPickedRow || undefined }
+        : undefined
   }
 }
 

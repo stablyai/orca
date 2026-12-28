@@ -82,7 +82,7 @@ export function useStartPageDraftReport({
     ) {
       return
     }
-    const { autoFills, pullRequest } = readFilled()
+    const { autoFills, pullRequest, pullRequestPick } = readFilled()
     const draft: StartPageDraft = {
       text,
       repoId,
@@ -94,7 +94,7 @@ export function useStartPageDraftReport({
             initialGitHubWorkItem: pullRequest ?? undefined,
             resumed: resume.resumed && {
               ...resume.resumed,
-              choices: { ...resume.resumed.choices, ...autoFills }
+              choices: { ...resume.resumed.choices, ...autoFills, pullRequestPick }
             }
           }
         : {}

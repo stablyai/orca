@@ -77,8 +77,9 @@ export function useComposerAsyncState(
         linkedWorkItem: initialLinkedWorkItemSeed,
         repoId: selectedRepo?.id ?? initialRepoId,
         pickedRow:
-          initialChoices?.pullRequestRow ?? (selectedRepo && getRepoRowIdentity(selectedRepo)),
-        onlyOnPickedRow: initialChoices?.pullRequestRow !== undefined
+          initialChoices?.pullRequestPick?.row ??
+          (selectedRepo && getRepoRowIdentity(selectedRepo)),
+        onlyOnPickedRow: initialChoices?.pullRequestPick?.onlyThere
       })
     )
   const smartSourceSelectionRef = useRef<SmartSourceSelection | null>(
