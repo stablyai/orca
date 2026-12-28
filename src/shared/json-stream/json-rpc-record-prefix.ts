@@ -12,54 +12,89 @@ export type LeadingProperty = {
   unreadableNumber?: true
 }
 
-function readJsonStringEnd(value: string, start: number): number | null {
-  if (value[start] !== '"') {
+function isJsonWhitespace(code: number): boolean {
+  // Match /\s/ for JSON whitespace plus Unicode whitespace if ever present.
+  return code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d
+}
+
+function skipWhitespaceAt(prefix: string, cursor: number): number {
+  const len = prefix.length
+  while (cursor < len) {
+    const code = prefix.charCodeAt(cursor)
+    if (isJsonWhitespace(code)) {
+      cursor += 1
+    } else if (code > 0x7f && /\s/.test(prefix[cursor])) {
+      cursor += 1
+    } else {
+      break
+    }
+  }
+  return cursor
+}
+
+function readJsonString(value: string, start: number): { end: number; text: string } | null {
+  if (value.charCodeAt(start) !== 0x22) {
     return null
   }
   let escaped = false
-  for (let index = start + 1; index < value.length; index += 1) {
-    const character = value[index]
+  let needsParse = false
+  const len = value.length
+  for (let index = start + 1; index < len; index += 1) {
+    const code = value.charCodeAt(index)
     if (escaped) {
       escaped = false
-    } else if (character === '\\') {
+    } else if (code === 0x5c) {
       escaped = true
-    } else if (character === '"') {
-      return index + 1
+      needsParse = true
+    } else if (code === 0x22) {
+      if (!needsParse) {
+        return { end: index + 1, text: value.slice(start + 1, index) }
+      }
+      try {
+        const parsed: unknown = JSON.parse(value.slice(start, index + 1))
+        return typeof parsed === 'string' ? { end: index + 1, text: parsed } : null
+      } catch {
+        return null
+      }
+    } else if (code < 0x20) {
+      // Unescaped control characters are invalid JSON strings; match JSON.parse rejection.
+      return null
     }
   }
   return null
 }
 
 function skipJsonContainer(value: string, start: number): number | null {
-  const opening = value[start]
-  const closing = opening === '{' ? '}' : opening === '[' ? ']' : null
-  if (!closing) {
+  const opening = value.charCodeAt(start)
+  const closing = opening === 0x7b ? 0x7d : opening === 0x5b ? 0x5d : 0
+  if (closing === 0) {
     return null
   }
   const stack = [closing]
   let escaped = false
   let inString = false
-  for (let index = start + 1; index < value.length; index += 1) {
-    const character = value[index]
+  const len = value.length
+  for (let index = start + 1; index < len; index += 1) {
+    const code = value.charCodeAt(index)
     if (inString) {
       if (escaped) {
         escaped = false
-      } else if (character === '\\') {
+      } else if (code === 0x5c) {
         escaped = true
-      } else if (character === '"') {
+      } else if (code === 0x22) {
         inString = false
       }
       continue
     }
-    if (character === '"') {
+    if (code === 0x22) {
       inString = true
       continue
     }
-    if (character === '{') {
-      stack.push('}')
-    } else if (character === '[') {
-      stack.push(']')
-    } else if (character === stack.at(-1)) {
+    if (code === 0x7b) {
+      stack.push(0x7d)
+    } else if (code === 0x5b) {
+      stack.push(0x5d)
+    } else if (code === stack.at(-1)) {
       stack.pop()
       if (stack.length === 0) {
         return index + 1
@@ -70,12 +105,77 @@ function skipJsonContainer(value: string, start: number): number | null {
 }
 
 function skipJsonLiteral(value: string, start: number): number | null {
-  for (const literal of ['true', 'false', 'null']) {
-    if (value.startsWith(literal, start)) {
-      return start + literal.length
-    }
+  const first = value.charCodeAt(start)
+  if (first === 0x74 && value.startsWith('true', start)) {
+    return start + 4
+  }
+  if (first === 0x66 && value.startsWith('false', start)) {
+    return start + 5
+  }
+  if (first === 0x6e && value.startsWith('null', start)) {
+    return start + 4
   }
   return null
+}
+
+function isNumberDelimiter(prefix: string, index: number): boolean {
+  if (index >= prefix.length) {
+    return false
+  }
+  const code = prefix.charCodeAt(index)
+  return (
+    code === 0x2c ||
+    code === 0x7d ||
+    isJsonWhitespace(code) ||
+    (code > 0x7f && /\s/.test(prefix[index]))
+  )
+}
+
+function readJsonNumber(
+  prefix: string,
+  cursor: number,
+  ch: number
+): { end: number; value: number } | 'unreadable' | null {
+  const len = prefix.length
+  // Fast path for non-fractional JSON integers (nearly all JSON-RPC ids), avoiding slice + RegExp.
+  if (ch === 0x2d || (ch >= 0x30 && ch <= 0x39)) {
+    const digitsStart = ch === 0x2d ? cursor + 1 : cursor
+    let numEnd = digitsStart
+    if (numEnd < len) {
+      const firstDigit = prefix.charCodeAt(numEnd)
+      if (firstDigit === 0x30) {
+        numEnd += 1
+      } else if (firstDigit >= 0x31 && firstDigit <= 0x39) {
+        numEnd += 1
+        while (numEnd < len) {
+          const d = prefix.charCodeAt(numEnd)
+          if (d < 0x30 || d > 0x39) {
+            break
+          }
+          numEnd += 1
+        }
+      }
+      const nextCode = numEnd < len ? prefix.charCodeAt(numEnd) : 0
+      if (
+        numEnd > digitsStart &&
+        nextCode !== 0x2e &&
+        nextCode !== 0x65 &&
+        nextCode !== 0x45 &&
+        isNumberDelimiter(prefix, numEnd)
+      ) {
+        return { end: numEnd, value: Number(prefix.slice(cursor, numEnd)) }
+      }
+    }
+  }
+  // The whole JSON number, ended by a delimiter, so `1e3` or a `12` cut from `123` is never read
+  // as another id.
+  const rest = prefix.slice(cursor)
+  const match = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(rest)
+  const numberEnd = cursor + (match?.[0].length ?? 0)
+  if (!match || !isNumberDelimiter(prefix, numberEnd)) {
+    return match || /^-?$/.test(rest) ? 'unreadable' : null
+  }
+  return { end: numberEnd, value: Number(match[0]) }
 }
 
 /**
@@ -102,95 +202,74 @@ export function leadingJsonEnvelope(
 ): { properties: LeadingProperty[]; complete: boolean } {
   const properties: LeadingProperty[] = []
   let complete = false
-  let cursor = 0
-  const skipWhitespace = (): void => {
-    while (/\s/.test(prefix[cursor] ?? '')) {
-      cursor += 1
-    }
-  }
-  /** Steps past the separator after a value; true when another field follows. */
-  const next = (): boolean => {
-    skipWhitespace()
-    complete = prefix[cursor] === '}'
-    cursor += 1
-    return prefix[cursor - 1] === ','
-  }
-  skipWhitespace()
-  if (prefix[cursor] !== '{') {
+  const len = prefix.length
+  let cursor = skipWhitespaceAt(prefix, 0)
+  if (cursor >= len || prefix.charCodeAt(cursor) !== 0x7b) {
     return { properties, complete }
   }
   cursor += 1
-  while (properties.length < (options.maxFields ?? 8)) {
-    skipWhitespace()
-    const keyEnd = readJsonStringEnd(prefix, cursor)
-    if (keyEnd === null) {
-      break
-    }
-    let key: unknown
-    try {
-      key = JSON.parse(prefix.slice(cursor, keyEnd))
-    } catch {
-      break
-    }
-    cursor = keyEnd
-    skipWhitespace()
-    if (prefix[cursor] !== ':') {
-      break
-    }
+  const maxFields = options.maxFields ?? 8
+  const stopAtContainer = options.stopAtContainer === true
+  const stepSeparator = (afterValue: number): boolean => {
+    cursor = skipWhitespaceAt(prefix, afterValue)
+    const sep = cursor < len ? prefix.charCodeAt(cursor) : 0
+    complete = sep === 0x7d
     cursor += 1
-    skipWhitespace()
-    if (prefix[cursor] === '{' || prefix[cursor] === '[') {
-      properties.push({ key: String(key) })
-      if (options.stopAtContainer) {
+    return sep === 0x2c
+  }
+  while (properties.length < maxFields) {
+    cursor = skipWhitespaceAt(prefix, cursor)
+    const parsedKey = readJsonString(prefix, cursor)
+    if (parsedKey === null) {
+      break
+    }
+    const key = parsedKey.text
+    cursor = skipWhitespaceAt(prefix, parsedKey.end)
+    if (cursor >= len || prefix.charCodeAt(cursor) !== 0x3a) {
+      break
+    }
+    cursor = skipWhitespaceAt(prefix, cursor + 1)
+    const ch = cursor < len ? prefix.charCodeAt(cursor) : 0
+    if (ch === 0x7b || ch === 0x5b) {
+      properties.push({ key, value: undefined, unreadableNumber: undefined })
+      if (stopAtContainer) {
         complete = true
         break
       }
       const valueEnd = skipJsonContainer(prefix, cursor)
-      if (valueEnd === null) {
-        break
-      }
-      cursor = valueEnd
-      if (!next()) {
+      if (valueEnd === null || !stepSeparator(valueEnd)) {
         break
       }
       continue
     }
     const literalEnd = skipJsonLiteral(prefix, cursor)
     if (literalEnd !== null) {
-      properties.push({ key: String(key) })
-      cursor = literalEnd
-      if (!next()) {
+      properties.push({ key, value: undefined, unreadableNumber: undefined })
+      if (!stepSeparator(literalEnd)) {
         break
       }
       continue
     }
-    const stringEnd = readJsonStringEnd(prefix, cursor)
-    if (stringEnd !== null) {
-      try {
-        properties.push({ key: String(key), value: JSON.parse(prefix.slice(cursor, stringEnd)) })
-      } catch {
+    if (ch === 0x22) {
+      const parsedValue = readJsonString(prefix, cursor)
+      if (parsedValue === null) {
         break
       }
-      cursor = stringEnd
-      if (!next()) {
+      properties.push({ key, value: parsedValue.text, unreadableNumber: undefined })
+      if (!stepSeparator(parsedValue.end)) {
         break
       }
       continue
     }
-    // The whole JSON number, ended by a delimiter, so `1e3` or a `12` cut from `123` is never read
-    // as another id.
-    const rest = prefix.slice(cursor)
-    const match = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(rest)
-    const numberEnd = cursor + (match?.[0].length ?? 0)
-    if (!match || !/[\s,}]/.test(prefix[numberEnd] ?? '')) {
-      if (match || /^-?$/.test(rest)) {
-        properties.push({ key: String(key), unreadableNumber: true })
+    const parsedNumber = readJsonNumber(prefix, cursor, ch)
+    if (parsedNumber === null || parsedNumber === 'unreadable') {
+      if (parsedNumber === 'unreadable') {
+        properties.push({ key, value: undefined, unreadableNumber: true })
       }
       break
     }
-    properties.push({ key: String(key), value: Number(match[0]) })
-    cursor = numberEnd
-    if (!next()) {
+    properties.push({ key, value: parsedNumber.value, unreadableNumber: undefined })
+    if (!stepSeparator(parsedNumber.end)) {
       break
     }
   }
