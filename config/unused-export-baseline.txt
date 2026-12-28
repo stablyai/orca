@@ -46,8 +46,6 @@ bot-recipient.test-fixture.ts dispatchWorker
 bot-recipient.test-fixture.ts serveLiveChats
 bot-share-chats.ts callerBotHome
 branch-conflict-ref-probes.ts listRemoteNamesViaExec
-bridge-app-page.ts BridgeAppComputer
-bridge-app-settings.ts BridgeAppSettings
 bridge-page-route-grants.ts BridgePageRouteGrants
 browser-cookie-import-picker-rows.ts BrowserCookieImportPickerSection
 browser-page-prompt-held-state.ts hasHeldBrowserPagePrompt
@@ -63,6 +61,7 @@ chat-worker-usage-limit-stall.ts USAGE_LIMIT_UNKNOWN_RESET_STALL_MS
 claude-sideload-policy.ts parseClaudeSideloadPolicyObject
 cohort-classifier.ts _resetSessionWarnFlagForTests
 cohort-classifier.ts _setStoreForTests
+computer-bridges.ts createComputerBridges
 connector-bot-lark-contract.ts larkPermissionsImportJson
 connector-bot-telegram-contract.ts TELEGRAM_BOT_USERNAME_PATTERN
 connector-share-contract.ts ConnectorShareDeviceRequest
@@ -174,6 +173,8 @@ schedule-driver.ts REQUIRED_SCHEDULES
 schedule-driver.ts interruptionSchedules
 schedule-driver.ts siblingSchedules
 send-delivery-hold.ts sendDeliveryHoldWarning
+serve-app-act.ts serveAppAct
+serve-computer-verb.ts serveComputerVerb
 session-host-partitions.ts withRequiredWorkspaceSessionMaps
 session-scanner-antigravity-metadata.ts antigravityWorkspacePath
 session-workers-method.ts workerResultSummary
@@ -222,6 +223,8 @@ terminal-worker-restart-resume.ts RESTART_RESUME_REOPEN_WAIT_MS
 testing-host.ts MockHostError
 testing-panel.ts StoredValue
 testing-plugin-data.ts MockPluginData
+use-app-page-facts.ts useAppPageFacts
+use-app-page-storage.ts useAppPageStorage
 use-mcp-host-workspaces.ts useMcpHostWorkspacesLoading
 use-native-chat-media-viewer-focus.ts nominateNativeChatMediaViewerReplacement
 use-phone-bot-item-question-steps.ts useBotItemHeldAnswers
