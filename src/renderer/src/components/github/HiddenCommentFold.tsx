@@ -1,7 +1,6 @@
 import React, { useId, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { hiddenCommentLabel } from '../../../../shared/github/comments/hidden-comment-label'
@@ -33,7 +32,7 @@ export function HiddenCommentFold({
     <div className={cn('min-w-0', hiddenReason && 'rounded-lg border border-border/40 bg-card/40')}>
       {hiddenReason ? (
         <Collapsible open={open} onOpenChange={setOpen}>
-          <CollapsibleTrigger variant="summary" aria-controls={contentId}>
+          <CollapsibleTrigger variant="summary" aria-controls={opened ? contentId : undefined}>
             <span className="min-w-0 truncate text-[13px] font-medium">
               {hiddenCommentLabel(hiddenReason, author, t)}
             </span>
@@ -42,9 +41,11 @@ export function HiddenCommentFold({
         </Collapsible>
       ) : null}
       {/* Stays mounted once opened, so closing the fold keeps a typed reply. */}
-      <Collapse id={contentId} open={open} keepMounted>
-        {opened ? <div className={cn(hiddenReason && 'px-2.5 pb-2')}>{children}</div> : null}
-      </Collapse>
+      {opened ? (
+        <div id={contentId} hidden={!open} className={cn(hiddenReason && 'px-2.5 pb-2')}>
+          {children}
+        </div>
+      ) : null}
     </div>
   )
 }

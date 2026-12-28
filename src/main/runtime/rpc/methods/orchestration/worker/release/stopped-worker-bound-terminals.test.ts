@@ -56,7 +56,7 @@ describe('a worker whose unconfirmed stop is settled by its exit', () => {
     const { db, runtime } = fixture
     observeTerminalWorkerExit(
       db,
-      runtime.getRuntimeId(),
+      runtime.parts.host.getRuntimeId(),
       {
         handle: 'term_worker',
         paneKey: workerPaneKey,
