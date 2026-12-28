@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify caching parsed sources for local main-process checks
+run-name: Check concurrent edits and peak memory across worktrees
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare three checks, seven counts, full callers, memory, CPU and time
+    name: Run two simultaneous blocking checks after different edits
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -33,192 +33,97 @@ jobs:
           native-runtime: node
           node-version: '24'
 
-      - name: Compare file counts and findings after moving, editing and repairing files
+      - name: Check two worktrees, reads and peak memory
         shell: bash
         run: |
           set -euo pipefail
           export RUNDIR="$RUNNER_TEMP/blocking"
           mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/compare.mjs" <<'PROBE'
-          import {resolve,join} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import {readdirSync,statSync,readFileSync,writeFileSync,renameSync,existsSync} from 'node:fs'
-          import {spawnSync,execFileSync} from 'node:child_process'
-          import {strict as assert} from 'node:assert'
-          const root = process.cwd(), d=process.env.RUNDIR
-          const local = (path) => import(pathToFileURL(resolve('config/scripts',path)).href)
-          const {resolvePinnedBunExecutable}=await local('tool-invocation/pinned-bun-executable.mjs')
-          const {ratchetTreeEnv,MAIN_BLOCKING_RATCHET_ENV}=await local('static-analysis/ratchet-runner/run-ratchets.mjs')
-          const bun = resolvePinnedBunExecutable(root)
-          assert(bun,'pinned bun')
-          const file='config/scripts/static-analysis/ratchet-runner/run-main-blocking-ratchets.mjs'
-          const change='src/shared/agent-accounts/claude/claude-system-default-usage.ts'
-          const facts='config/scripts/static-analysis/process-boundaries/event-loop-source-facts.mjs'
-          const original=readFileSync(change)
-          const files=[file,facts].map(path=>({path,before:execFileSync('git',['show','HEAD^:'+path]),after:readFileSync(path)}))
-          const apply=(kind)=>{for(const row of files)writeFileSync(row.path,row[kind])}
-          const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim()
-          assert.equal(git('rev-parse','HEAD'),'85d54ac60b0316c6ab0b784e4c8132b7ed93f9e9')
-          assert.deepEqual(git('diff','--name-only','HEAD^','HEAD').split('\n').sort(),[facts,file,'config/scripts/static-analysis/README.md'].sort())
-          const injected = Buffer.concat([original,Buffer.from("\nimport { readFileSync as devexRead } from 'node:fs'\nexport function devexProbe() {return devexRead('example')}\n")])
-          const profile=process.platform==='linux'
-          const memo=new Map()
-          const cache=join(root,'.git','orca-cache')
-          let snap
-          function run(kind,label,command,extra={},failure=false,ci=false){
-           const env={...process.env,...extra,...MAIN_BLOCKING_RATCHET_ENV,NO_COLOR:'1'}
-           delete env.FORCE_COLOR
-           if(!ci){delete env.CI;delete env.GITHUB_ACTIONS}
-           apply(kind)
-           const useMeter=profile&&!failure&&label!=="restored"
-           const args=useMeter?['python3',join(d,'meter.py'),kind,label,command,file]:[command,file]
-           const start=performance.now()
-           const proc=spawnSync(args[0],args.slice(1),{env,encoding:'utf8',timeout:145000,windowsHide:true})
-           const text=(proc.stdout+proc.stderr).replaceAll('\r','').trim()
-           const findings=text.split('\n').filter(s=>!s.startsWith("{'kind': ")).join('\n')
-           console.log('RUN',kind,label,proc.status,Math.round(performance.now()-start),'ms',findings.split('\n').length,'lines')
-           if(proc.error||proc.status!==(failure?1:0)){console.log(text.slice(-1800));throw (proc.error??Error('expected exit status'))}
-           assert.equal((findings.match(/ratchet OK/g)??[]).length,failure?6:7,findings.slice(-1250))
-           if(failure)assert(findings.includes(change+': 1 sync fs call(s), baseline allows 0.'),findings.slice(-1300))
-           const key=failure?'failure':'success'
-           if(memo.has(key))assert.equal(findings,memo.get(key))
-           else {memo.set(key,findings);console.log(findings.slice(0,630))}
-          }
-          const runLocal=(exe,script,args=[])=>{
-           const env={...process.env,...MAIN_BLOCKING_RATCHET_ENV,NO_COLOR:'1'}
-           delete env.CI;delete env.GITHUB_ACTIONS;delete env.FORCE_COLOR
-           const output=execFileSync(exe,[join(d,script),...args],{windowsHide:true,encoding:'utf8',timeout:145000,env})
-           console.log(output.trim().split('\n').at(-1))
-          }
-          const shards=join(cache,'event-loop-facts-shards')
-          try{
-           for(const command of [bun,process.execPath])runLocal(command,'edge.mjs')
-           snap=profile?await ratchetTreeEnv(root,31):{}
-           if(profile)assert(snap.ORCA_RATCHET_TREE_SNAPSHOT)
-           if(existsSync(cache))renameSync(cache,join(d,'from-setup'))
-           for(const kind of ['before','after']){
-            run(kind,'first',bun,snap)
-            assert.equal(existsSync(shards),kind==='after')
-            if(kind==='after'){
-             const data=readdirSync(shards).filter(f=>f.endsWith('.json'))
-             console.log('CACHE', data.length,'shards',data.reduce((n,k)=>n+statSync(join(shards,k)).size,0),'bytes')
-             assert(data.length)
-            }
-            renameSync(cache,join(d,kind))
-           }
-           for(const kind of (profile?['after','before','before','after']:['after','before'])){
-            renameSync(join(d,kind),cache)
-            run(kind,'repeat',bun,snap)
-            renameSync(cache,join(d,kind))
-           }
-           if(profile){
-            for(const kind of ['after','before'])run(kind,'ci',bun,snap,false,true)
-            assert(!existsSync(shards))
-            for(const kind of ['before','after'])run(kind,'node',process.execPath,{},false,true)
-            assert(!existsSync(shards))
-           }
-           if(existsSync(cache))renameSync(cache,join(d,'ci-only'))
-           for(const kind of ['before','after']){
-            renameSync(join(d,kind),cache)
-            apply(kind)
-            if(profile)runLocal(bun,'all.mjs',[kind])
-            writeFileSync(change,injected)
-            run(kind,'violation',bun,{},true)
-            writeFileSync(change,original)
-            run(kind,'restored',bun)
-            renameSync(cache,join(d,kind))
-           }
-           if(profile)assert(readFileSync(join(d,'before.json')).equals(readFileSync(join(d,'after.json'))))
-           console.log('Verified seven counts, matching diagnostics on an edited import and repaired results on',process.platform)
-          } finally {
-           apply('after');writeFileSync(change,original)
-          }
-          assert.equal(git('diff','--name-only'),'')
+          cat > "$RUNDIR/compare.py" <<'PROBE'
+          import json,os,sys,shutil,subprocess as sp
+          from pathlib import Path
+          d=Path(os.environ['RUNDIR'])
+          peer=d/'second';root=Path.cwd()
+          def git(*args):return sp.check_output(['git',*args],timeout=80)
+          assert git('rev-parse','HEAD').decode().strip()=='85d54ac60b0316c6ab0b784e4c8132b7ed93f9e9'
+          assert not git('status','--porcelain','--untracked-files=no')
+          assert not peer.exists()
+          scripts=['config/scripts/static-analysis/process-boundaries/event-loop-source-facts.mjs','config/scripts/static-analysis/ratchet-runner/run-main-blocking-ratchets.mjs']
+          change='src/shared/agent-accounts/claude/claude-system-default-usage.ts'
+          original=(root/change).read_bytes()
+          old={p:git('show','HEAD^:'+p)for p in scripts}
+          new={p:(root/p).read_bytes()for p in scripts}
+          def apply(k):
+           for path,source in (new if k=='after'else old).items():
+            for repo in [root,peer]:(repo/path).write_bytes(source)
+          bun=sp.check_output(['node','--input-type=module','-e',"import {resolvePinnedBunExecutable}from './config/scripts/tool-invocation/pinned-bun-executable.mjs';console.log(resolvePinnedBunExecutable(process.cwd()))"],timeout=10,text=True).strip()
+          assert Path(bun).is_file()
+          node=shutil.which('node')
+          cache=root/'.git/orca-cache'
+          env={**os.environ,'NO_COLOR':'1','BUN_JSC_useFTLJIT':'0'}
+          for flag in ('CI','GITHUB_ACTIONS','FORCE_COLOR'):env.pop(flag,None)
+          baseline=None
+          def run(label,k,mode='one',command=bun):
+           global baseline
+           apply(k)
+           if (d/k).is_dir():(d/k).rename(cache)
+           p=sp.run([sys.executable,d/'meter.py',k,label,sys.executable,d/'couple.py',command,mode],env=env,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,timeout=186)
+           if p.returncode:print(p.stdout[-1750:],flush=True);raise RuntimeError(label)
+           reports='\n'.join(l for l in p.stdout.splitlines() if 'ratchet ' in l)
+           if baseline is None:baseline=reports
+           assert baseline==reports and reports.count('ratchet OK')==7,reports
+           assert (cache/'event-loop-facts-shards').is_dir()==(k=='after')
+           cache.rename(d/k)
+           metrics=json.loads((d/'metrics').read_text().splitlines()[-1])
+           print('PASS',k,label,mode,round(metrics['wall'],2),'s',metrics['roles'],flush=True)
+          git('worktree','add','--quiet','--detach',str(peer),'HEAD')
+          try:
+           (peer/'node_modules').symlink_to(root/'node_modules',target_is_directory=True)
+           if cache.exists():cache.rename(d/'initial')
+           for k in ['after','before']:run('cold',k)
+           for k in ['before','after','after','before']:run('repeat',k)
+           for index,order in enumerate([['after','before'],['before','after']]):
+            for i,r in enumerate([root,peer]):(r/change).write_bytes(original+f'\n// independent source edit {i},{index}\n'.encode())
+            for k in order:run('two edits',k,'two')
+           for r in [root,peer]:(r/change).write_bytes(original)
+           for k in ['before','after']:run('revisit',k,'two')
+           for k in ['after','before']:run('Node cold',k,'one',node)
+           for k in ['before','after']:run('Node repeat',k,'one',node)
+           print('Identical seven checks in every run on both source trees.',flush=True)
+          finally:
+           (root/change).write_bytes(original)
+           for path,source in new.items():(root/path).write_bytes(source)
+           git('worktree','remove','--force',str(peer))
+          assert not git('diff','--name-only')
           PROBE
-          cat > "$RUNDIR/edge.mjs" <<'PROBE'
-          import {pathToFileURL} from 'node:url'
-          import {mkdtempSync,writeFileSync,readdirSync,readFileSync,rmSync,existsSync} from 'node:fs'
-          import {resolve,join} from 'node:path'
-          import {strict as assert} from 'node:assert'
-          import {execFileSync} from 'node:child_process'
-          import {hash} from 'node:crypto'
-          const s=resolve('config/scripts/static-analysis')
-          const local=path=>import(pathToFileURL(path).href)
-          const {cacheEventLoopSourceFacts,eventLoopSourceFacts}=await local(join(s,'process-boundaries/event-loop-source-facts.mjs'))
-          const {collectDirectBlockingSites,collectMainBlockingHelperUses}=await local(join(s,'ratchets/runtime-lifecycle/check-main-blocking-helper-ratchet.mjs'))
-          const {countBlockingApis}=await local(join(s,'ratchets/runtime-lifecycle/check-main-blocking-api-ratchet.mjs'))
-          const {collectMainSyncFsCounts}=await local(join(s,'ratchets/runtime-lifecycle/check-main-sync-fs-ratchet.mjs'))
-          const root=mkdtempSync(join(process.env.RUNDIR,'event-'))
-          const cacheDir=join(root,'.git/orca-cache/event-loop-facts-shards')
-          const mod='src/main/a/impl.ts', alt='src/main/b/impl.ts', barrel='src/main/a/index.ts', user='src/main/user.ts', peer='src/main/peer.ts'
-          const src=`import * as fs from "node:fs"
-          const local=fs.readFileSync
-          const indirect=local
-          export function read(){return indirect("name")}
-          export function helper(){return read()}`
-          const via=`import { use } from "./a"; export function handle(){return use()}`
-          const graph=[
-           [mod,src],[barrel,`export {helper as use} from "./impl"`],[user,via],[peer,`import {handle} from './user'; export const click=()=>handle()`],
-           ['src/preload/api.ts',`import ipc from "electron"; ipc.sendSync("rpc")`],['src/main/crypto.ts',`const cp=require("child_process");const f=cp.execFileSync; f("name");Atomics.wait(x,0,1);ipc.returnValue=true`]
-          ]
-          async function measure(entries,cache=true){
-           const sources=new Map(entries)
-           const c=cache?cacheEventLoopSourceFacts(root,sources):null
-           const fs=await collectMainSyncFsCounts(root,sources)
-           const apis=countBlockingApis(sources)
-           const direct=collectDirectBlockingSites(sources)
-           const helpers=await collectMainBlockingHelperUses(root,2,sources)
-           const list=[...sources].map(([f])=>eventLoopSourceFacts(sources,f))
-           c?.save()
-           return {fs,apis,direct,helpers,list}
-          }
-          try{
-           execFileSync('git',['init','-q',root],{windowsHide:true})
-           const old=await measure(graph,false)
-           assert.equal(old.fs.get(mod),1)
-           assert.equal(old.apis.get('atomics').size,1)
-           assert.equal(old.apis.get('ipc').size,2)
-           assert(old.helpers.has(user))
-           const cold=await measure(graph)
-           assert.deepEqual(cold,old)
-           assert(readdirSync(cacheDir).length>=1)
-           const warm=await measure(graph)
-           assert.deepEqual(warm,old)
-           const uses=warm.list[0].uses
-           assert.equal(uses.aliases[0].initializer,uses.members[0])
-           assert(uses.identifiers.includes(uses.aliases[1].initializer))
-           for(const entries of [
-             [[mod,'export function read(){};export function helper(){return read()}'],...graph.slice(1)],
-             [...graph,[alt,src]],
-             [...graph.slice(0,1),[barrel,'export * from "./impl"'],...graph.slice(2)],
-             [...graph,[alt,"export {helper as wrap} from './impl'"]],
-             [[mod,src.replace('readFileSync','statSync')],...graph.slice(1)]
-           ]){
-             const expected=await measure(entries,false)
-             assert.deepEqual(await measure(entries),expected)
-             assert.deepEqual(await measure(entries),expected)
-           }
-           await assert.rejects(()=>measure([[mod,'import * as fs from "node:fs"; const a =']]),/Cannot parse/)
-           const files=readdirSync(cacheDir)
-           for(const file of files)writeFileSync(join(cacheDir,file),'broken')
-           assert.deepEqual(await measure(graph),old)
-           let repaired=0
-           for(const file of readdirSync(cacheDir)){
-            const filename=join(cacheDir,file)
-            const text=readFileSync(filename,'utf8')
-            if(text==='broken')continue
-            ++repaired
-            const entries=JSON.parse(text.slice(65))
-            const body=JSON.stringify(entries.map(([key,[day]])=>[key,[day,'malformed']]))
-            writeFileSync(filename,hash('sha256',body)+'\n'+body)
-           }
-           assert.deepEqual(await measure(graph),old)
-           assert(repaired>0)
-           process.env.ORCA_EVENT_LOOP_FACTS_CACHE='0'
-           assert.equal(cacheEventLoopSourceFacts(root,new Map()),undefined)
-           assert.deepEqual(await measure(graph),old)
-           console.log(process.versions.bun??process.version,'cold, warm and disabled results identical including chained aliases, movement, reexports, two levels, IPC, atomics, broken syntax and damaged cache fallback')
-          }finally{rmSync(root,{force:true,recursive:true})}
+          cat > "$RUNDIR/couple.py" <<'PROBE'
+          from pathlib import Path
+          from subprocess import Popen,PIPE,STDOUT
+          import sys,os,json
+          here=Path.cwd()
+          peer=Path(os.environ['RUNDIR'])/'second'
+          cpu=sorted(os.sched_getaffinity(0))
+          assert len(cpu)==2
+          runner='config/scripts/static-analysis/ratchet-runner/run-main-blocking-ratchets.mjs'
+          bin=sys.argv[1]
+          dirs=[here,peer] if sys.argv[2]=='two' else [here]
+          ps=[]
+          try:
+           for i,root in enumerate(dirs):
+            cpus=str(cpu[i])if len(dirs)>1 else ','.join(map(str,cpu))
+            extra={'GOMAXPROCS':'1','RAYON_NUM_THREADS':'1','UV_THREADPOOL_SIZE':'1'}if len(dirs)>1 else {}
+            ps.append(Popen(['taskset','-c',cpus,bin,runner],env={**os.environ,**extra},cwd=root,stdout=PIPE,stderr=STDOUT))
+           out=[]
+           for p in ps:
+            log=p.communicate(timeout=130)[0].decode('utf8',errors='replace')
+            if p.returncode:print(log[-2000:],flush=True)
+            assert p.returncode==0 and log.count('ratchet OK')==7,log[-320:]
+            out.append(log.strip())
+           assert len(set(out))==1
+           print(out[0],flush=True)
+          finally:
+           for p in ps:
+            if p.poll() is None:p.terminate();p.wait(timeout=7)
           PROBE
           cat > "$RUNDIR/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
@@ -251,9 +156,11 @@ jobs:
           kind,label=sys.argv[1:3]
           esbuildSeconds=esbuildMemory=0;roles={};peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
           t=time.monotonic()
+          values=[]
           proc=subprocess.Popen(sys.argv[3:])
           while proc.poll() is None:
               sample,by_role=tree_pss(proc.pid)
+              values.append(sample)
               stamp=time.monotonic()-t
               memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
               if by_role.get('esbuild'):
@@ -272,287 +179,22 @@ jobs:
           if proc.returncode:sys.exit(proc.returncode)
           r=resource.getrusage(resource.RUSAGE_CHILDREN)
           assert peak>0
-          row=dict(kind=kind,roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
+          row=dict(sustained=max(min(values[i:i+3])for i in range(len(values)-2)),kind=kind,roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/all.mjs" <<'PROBE'
-          import {createRequire} from 'node:module'
-          import {pathToFileURL} from 'node:url'
-          const local=path=>import(pathToFileURL(path).href)
-          import {hash} from 'node:crypto'
-          import {resolve,join} from 'node:path'
-          import {writeFileSync,existsSync} from 'node:fs'
-          import {strict as assert} from 'node:assert'
-          const root=process.cwd()
-          const code=resolve('config/scripts/static-analysis')
-          const [label,branch=code]=process.argv.slice(2)
-          let t=performance.now(),cpu=process.cpuUsage()
-          function step(tag,data){
-           const delta=process.cpuUsage(cpu), m=process.memoryUsage()
-           console.log(tag,Math.round(performance.now()-t),'ms', Math.round((delta.user+delta.system)/1e3),'cpu ms', 'rss/heap',Math.round(m.rss/1048576),Math.round(m.heapUsed/1048576),data??'')
-           t=performance.now();cpu=process.cpuUsage()
-          }
-          globalThis.mainprobe=step
-          const {readEventLoopSources}=await local(resolve(branch,'process-boundaries/main-blocking-import-graph.mjs'))
-          const {collectBlockingHelperUses}=await local(resolve(branch,'process-boundaries/main-blocking-helper-propagation.mjs'))
-          const r=resolve(branch,'ratchets/runtime-lifecycle')
-          const {countBlockingApis}=await local(join(r,'check-main-blocking-api-ratchet.mjs'))
-          const {collectDirectBlockingSites}=await local(join(r,'check-main-blocking-helper-ratchet.mjs'))
-          const {collectMainSyncFsCounts}=await local(join(r,'check-main-sync-fs-ratchet.mjs'))
-          step('load')
-          const sources=await readEventLoopSources(root)
-          await createRequire(resolve(root,'package.json'))('esbuild').stop()
-          const {cacheEventLoopSourceFacts}=await local(resolve(branch,'process-boundaries/event-loop-source-facts.mjs'))
-          const cache=cacheEventLoopSourceFacts?.(root,sources)
-
-          step('sources',sources.size)
-          const fs=await collectMainSyncFsCounts(root,sources)
-          step('fs',fs.size)
-          const apis=countBlockingApis(sources)
-          step('apis',[...apis].reduce((sum,[,g])=>sum+g.size,0))
-          const direct=collectDirectBlockingSites(sources)
-          step('direct',direct.size)
-          const helpers=collectBlockingHelperUses(sources,direct,{depth:2})
-          step('helpers',helpers.uses.size)
-          cache?.save()
-          const payload=JSON.stringify({sources:[...sources.keys()].sort(),fs,apis,direct,helpers},(_k,v)=>v instanceof Map?[...v].sort((a,b)=>a[0]>b[0]?1:-1):v instanceof Set?[...v].sort():v)
-          if(label) writeFileSync(join(process.env.RUNDIR,label+'.json'),payload)
-          console.log(label,payload.length,hash('sha256',payload))
-          PROBE
           cat > "$RUNDIR/report.py" <<'PROBE'
-          import json,os
           from pathlib import Path
-          from statistics import mean
-          rows=list(map(json.loads,(Path(os.environ['RUNDIR'])/'metrics').read_text().splitlines()))
-          print('| Group | Runner | n | Time s | CPU s | Peak MiB | MiB s | Written MiB | esbuild s | esbuild MiB s |')
-          for label in ('first','repeat','ci','node'):
+          import os,json,statistics
+          rows=[json.loads(l)for l in (Path(os.environ['RUNDIR'])/'metrics').read_text().splitlines()]
+          print('| Batch | Version | N | seconds | CPU | peak MiB | 3-sample minimum peak | MiB s | writes MiB |')
+          for label in ('cold','repeat','two edits','revisit','Node cold','Node repeat'):
            for kind in ('before','after'):
-            a=[r for r in rows if r['kind']==kind and r['label']==label]
-            assert len(a)==(2 if label=='repeat' else 1)
-            print('|',label,'|',kind,'|',len(a),'|',' | '.join(str(round(mean(r[k] for r in a),3)) for k in ('wall','cpu','pss','memorySeconds','writes','compilerTime','compilerMemory')),'|')
-            print('Peaks',label,kind,[t['roles']for t in a])
+            r=[row for row in rows if row['kind']==kind and row['label']==label]
+            assert len(r)==(2 if label in ('repeat','two edits')else 1)
+            print('|',label,'|',kind,'|',len(r),'|',' | '.join(str(round(statistics.mean(t[k]for t in r),2)) for k in ['wall','cpu','pss','sustained','memorySeconds','writes']),'|')
           PROBE
 
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          timeout 1010s taskset -c "$cpus" node "$RUNDIR/compare.mjs"
+          timeout 990s taskset -c "$cpus" python3 -u "$RUNDIR/compare.py"
           python3 "$RUNDIR/report.py"
-
-  platform:
-    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Verify main-process diagnostics on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 16
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        os: [windows-2022, macos-15]
-    env:
-      ORCA_BACKGROUND_LAUNCH: '1'
-      GOMAXPROCS: '2'
-      RAYON_NUM_THREADS: '2'
-      ROLLDOWN_WORKER_THREADS: '2'
-      UV_THREADPOOL_SIZE: '2'
-      CARGO_BUILD_JOBS: '2'
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: 85d54ac60b0316c6ab0b784e4c8132b7ed93f9e9
-          fetch-depth: 2
-          persist-credentials: false
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          cache-pnpm-store: 'false'
-          native-runtime: node
-          node-version: '24'
-
-      - name: Compare file counts and findings after moving, editing and repairing files
-        shell: bash
-        run: |
-          set -euo pipefail
-          export RUNDIR="$RUNNER_TEMP/blocking"
-          mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/compare.mjs" <<'PROBE'
-          import {resolve,join} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import {readdirSync,statSync,readFileSync,writeFileSync,renameSync,existsSync} from 'node:fs'
-          import {spawnSync,execFileSync} from 'node:child_process'
-          import {strict as assert} from 'node:assert'
-          const root = process.cwd(), d=process.env.RUNDIR
-          const local = (path) => import(pathToFileURL(resolve('config/scripts',path)).href)
-          const {resolvePinnedBunExecutable}=await local('tool-invocation/pinned-bun-executable.mjs')
-          const {ratchetTreeEnv,MAIN_BLOCKING_RATCHET_ENV}=await local('static-analysis/ratchet-runner/run-ratchets.mjs')
-          const bun = resolvePinnedBunExecutable(root)
-          assert(bun,'pinned bun')
-          const file='config/scripts/static-analysis/ratchet-runner/run-main-blocking-ratchets.mjs'
-          const change='src/shared/agent-accounts/claude/claude-system-default-usage.ts'
-          const facts='config/scripts/static-analysis/process-boundaries/event-loop-source-facts.mjs'
-          const original=readFileSync(change)
-          const files=[file,facts].map(path=>({path,before:execFileSync('git',['show','HEAD^:'+path]),after:readFileSync(path)}))
-          const apply=(kind)=>{for(const row of files)writeFileSync(row.path,row[kind])}
-          const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim()
-          assert.equal(git('rev-parse','HEAD'),'85d54ac60b0316c6ab0b784e4c8132b7ed93f9e9')
-          assert.deepEqual(git('diff','--name-only','HEAD^','HEAD').split('\n').sort(),[facts,file,'config/scripts/static-analysis/README.md'].sort())
-          const injected = Buffer.concat([original,Buffer.from("\nimport { readFileSync as devexRead } from 'node:fs'\nexport function devexProbe() {return devexRead('example')}\n")])
-          const profile=process.platform==='linux'
-          const memo=new Map()
-          const cache=join(root,'.git','orca-cache')
-          let snap
-          function run(kind,label,command,extra={},failure=false,ci=false){
-           const env={...process.env,...extra,...MAIN_BLOCKING_RATCHET_ENV,NO_COLOR:'1'}
-           delete env.FORCE_COLOR
-           if(!ci){delete env.CI;delete env.GITHUB_ACTIONS}
-           apply(kind)
-           const useMeter=profile&&!failure&&label!=="restored"
-           const args=useMeter?['python3',join(d,'meter.py'),kind,label,command,file]:[command,file]
-           const start=performance.now()
-           const proc=spawnSync(args[0],args.slice(1),{env,encoding:'utf8',timeout:145000,windowsHide:true})
-           const text=(proc.stdout+proc.stderr).replaceAll('\r','').trim()
-           const findings=text.split('\n').filter(s=>!s.startsWith("{'kind': ")).join('\n')
-           console.log('RUN',kind,label,proc.status,Math.round(performance.now()-start),'ms',findings.split('\n').length,'lines')
-           if(proc.error||proc.status!==(failure?1:0)){console.log(text.slice(-1800));throw (proc.error??Error('expected exit status'))}
-           assert.equal((findings.match(/ratchet OK/g)??[]).length,failure?6:7,findings.slice(-1250))
-           if(failure)assert(findings.includes(change+': 1 sync fs call(s), baseline allows 0.'),findings.slice(-1300))
-           const key=failure?'failure':'success'
-           if(memo.has(key))assert.equal(findings,memo.get(key))
-           else {memo.set(key,findings);console.log(findings.slice(0,630))}
-          }
-          const runLocal=(exe,script,args=[])=>{
-           const env={...process.env,...MAIN_BLOCKING_RATCHET_ENV,NO_COLOR:'1'}
-           delete env.CI;delete env.GITHUB_ACTIONS;delete env.FORCE_COLOR
-           const output=execFileSync(exe,[join(d,script),...args],{windowsHide:true,encoding:'utf8',timeout:145000,env})
-           console.log(output.trim().split('\n').at(-1))
-          }
-          const shards=join(cache,'event-loop-facts-shards')
-          try{
-           for(const command of [bun,process.execPath])runLocal(command,'edge.mjs')
-           snap=profile?await ratchetTreeEnv(root,31):{}
-           if(profile)assert(snap.ORCA_RATCHET_TREE_SNAPSHOT)
-           if(existsSync(cache))renameSync(cache,join(d,'from-setup'))
-           for(const kind of ['before','after']){
-            run(kind,'first',bun,snap)
-            assert.equal(existsSync(shards),kind==='after')
-            if(kind==='after'){
-             const data=readdirSync(shards).filter(f=>f.endsWith('.json'))
-             console.log('CACHE', data.length,'shards',data.reduce((n,k)=>n+statSync(join(shards,k)).size,0),'bytes')
-             assert(data.length)
-            }
-            renameSync(cache,join(d,kind))
-           }
-           for(const kind of (profile?['after','before','before','after']:['after','before'])){
-            renameSync(join(d,kind),cache)
-            run(kind,'repeat',bun,snap)
-            renameSync(cache,join(d,kind))
-           }
-           if(profile){
-            for(const kind of ['after','before'])run(kind,'ci',bun,snap,false,true)
-            assert(!existsSync(shards))
-            for(const kind of ['before','after'])run(kind,'node',process.execPath,{},false,true)
-            assert(!existsSync(shards))
-           }
-           if(existsSync(cache))renameSync(cache,join(d,'ci-only'))
-           for(const kind of ['before','after']){
-            renameSync(join(d,kind),cache)
-            apply(kind)
-            if(profile)runLocal(bun,'all.mjs',[kind])
-            writeFileSync(change,injected)
-            run(kind,'violation',bun,{},true)
-            writeFileSync(change,original)
-            run(kind,'restored',bun)
-            renameSync(cache,join(d,kind))
-           }
-           if(profile)assert(readFileSync(join(d,'before.json')).equals(readFileSync(join(d,'after.json'))))
-           console.log('Verified seven counts, matching diagnostics on an edited import and repaired results on',process.platform)
-          } finally {
-           apply('after');writeFileSync(change,original)
-          }
-          assert.equal(git('diff','--name-only'),'')
-          PROBE
-          cat > "$RUNDIR/edge.mjs" <<'PROBE'
-          import {pathToFileURL} from 'node:url'
-          import {mkdtempSync,writeFileSync,readdirSync,readFileSync,rmSync,existsSync} from 'node:fs'
-          import {resolve,join} from 'node:path'
-          import {strict as assert} from 'node:assert'
-          import {execFileSync} from 'node:child_process'
-          import {hash} from 'node:crypto'
-          const s=resolve('config/scripts/static-analysis')
-          const local=path=>import(pathToFileURL(path).href)
-          const {cacheEventLoopSourceFacts,eventLoopSourceFacts}=await local(join(s,'process-boundaries/event-loop-source-facts.mjs'))
-          const {collectDirectBlockingSites,collectMainBlockingHelperUses}=await local(join(s,'ratchets/runtime-lifecycle/check-main-blocking-helper-ratchet.mjs'))
-          const {countBlockingApis}=await local(join(s,'ratchets/runtime-lifecycle/check-main-blocking-api-ratchet.mjs'))
-          const {collectMainSyncFsCounts}=await local(join(s,'ratchets/runtime-lifecycle/check-main-sync-fs-ratchet.mjs'))
-          const root=mkdtempSync(join(process.env.RUNDIR,'event-'))
-          const cacheDir=join(root,'.git/orca-cache/event-loop-facts-shards')
-          const mod='src/main/a/impl.ts', alt='src/main/b/impl.ts', barrel='src/main/a/index.ts', user='src/main/user.ts', peer='src/main/peer.ts'
-          const src=`import * as fs from "node:fs"
-          const local=fs.readFileSync
-          const indirect=local
-          export function read(){return indirect("name")}
-          export function helper(){return read()}`
-          const via=`import { use } from "./a"; export function handle(){return use()}`
-          const graph=[
-           [mod,src],[barrel,`export {helper as use} from "./impl"`],[user,via],[peer,`import {handle} from './user'; export const click=()=>handle()`],
-           ['src/preload/api.ts',`import ipc from "electron"; ipc.sendSync("rpc")`],['src/main/crypto.ts',`const cp=require("child_process");const f=cp.execFileSync; f("name");Atomics.wait(x,0,1);ipc.returnValue=true`]
-          ]
-          async function measure(entries,cache=true){
-           const sources=new Map(entries)
-           const c=cache?cacheEventLoopSourceFacts(root,sources):null
-           const fs=await collectMainSyncFsCounts(root,sources)
-           const apis=countBlockingApis(sources)
-           const direct=collectDirectBlockingSites(sources)
-           const helpers=await collectMainBlockingHelperUses(root,2,sources)
-           const list=[...sources].map(([f])=>eventLoopSourceFacts(sources,f))
-           c?.save()
-           return {fs,apis,direct,helpers,list}
-          }
-          try{
-           execFileSync('git',['init','-q',root],{windowsHide:true})
-           const old=await measure(graph,false)
-           assert.equal(old.fs.get(mod),1)
-           assert.equal(old.apis.get('atomics').size,1)
-           assert.equal(old.apis.get('ipc').size,2)
-           assert(old.helpers.has(user))
-           const cold=await measure(graph)
-           assert.deepEqual(cold,old)
-           assert(readdirSync(cacheDir).length>=1)
-           const warm=await measure(graph)
-           assert.deepEqual(warm,old)
-           const uses=warm.list[0].uses
-           assert.equal(uses.aliases[0].initializer,uses.members[0])
-           assert(uses.identifiers.includes(uses.aliases[1].initializer))
-           for(const entries of [
-             [[mod,'export function read(){};export function helper(){return read()}'],...graph.slice(1)],
-             [...graph,[alt,src]],
-             [...graph.slice(0,1),[barrel,'export * from "./impl"'],...graph.slice(2)],
-             [...graph,[alt,"export {helper as wrap} from './impl'"]],
-             [[mod,src.replace('readFileSync','statSync')],...graph.slice(1)]
-           ]){
-             const expected=await measure(entries,false)
-             assert.deepEqual(await measure(entries),expected)
-             assert.deepEqual(await measure(entries),expected)
-           }
-           await assert.rejects(()=>measure([[mod,'import * as fs from "node:fs"; const a =']]),/Cannot parse/)
-           const files=readdirSync(cacheDir)
-           for(const file of files)writeFileSync(join(cacheDir,file),'broken')
-           assert.deepEqual(await measure(graph),old)
-           let repaired=0
-           for(const file of readdirSync(cacheDir)){
-            const filename=join(cacheDir,file)
-            const text=readFileSync(filename,'utf8')
-            if(text==='broken')continue
-            ++repaired
-            const entries=JSON.parse(text.slice(65))
-            const body=JSON.stringify(entries.map(([key,[day]])=>[key,[day,'malformed']]))
-            writeFileSync(filename,hash('sha256',body)+'\n'+body)
-           }
-           assert.deepEqual(await measure(graph),old)
-           assert(repaired>0)
-           process.env.ORCA_EVENT_LOOP_FACTS_CACHE='0'
-           assert.equal(cacheEventLoopSourceFacts(root,new Map()),undefined)
-           assert.deepEqual(await measure(graph),old)
-           console.log(process.versions.bun??process.version,'cold, warm and disabled results identical including chained aliases, movement, reexports, two levels, IPC, atomics, broken syntax and damaged cache fallback')
-          }finally{rmSync(root,{force:true,recursive:true})}
-          PROBE
-
-          node "$RUNDIR/compare.mjs"
